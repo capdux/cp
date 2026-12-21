@@ -1111,17 +1111,24 @@ pub fn applyPatchInMemory(
             const content_chg = dupBytes(alloc, new_content)?;
             errdefer if (content_chg.len > 0) alloc.free(content_chg);
 
-            resulting_files.append(alloc, OwnedVfsFile {
+            const empty_old = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
+            errdefer if (empty_old.len > 0) alloc.free(empty_old);
+
+            // Reserve capacity BEFORE transferring ownership so no OOM can trigger double-free via errdefer
+            resulting_files.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+
+            resulting_files.appendAssumeCapacity(OwnedVfsFile {
                 path: path_snap,
                 content: new_content,
-            }) catch return PatchError.OutOfMemory;
+            });
 
-            changes.append(alloc, PlannedFile {
+            changes.appendAssumeCapacity(PlannedFile {
                 action: PatchActionKind.Added,
                 path: path_chg,
-                old_path: alloc.alloc(u8, 0) catch return PatchError.OutOfMemory,
+                old_path: empty_old,
                 content: content_chg,
-            }) catch return PatchError.OutOfMemory;
+            });
 
             stats.files_added += 1;
             stats.lines_added += op.add_lines.items.len;
@@ -1132,16 +1139,20 @@ pub fn applyPatchInMemory(
             const path_chg = dupBytes(alloc, op.path)?;
             errdefer if (path_chg.len > 0) alloc.free(path_chg);
 
+            const empty_old = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
+            const empty_content = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
+            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+
             const old_entry = resulting_files.orderedRemove(idx);
             if (old_entry.path.len > 0) alloc.free(old_entry.path);
             if (old_entry.content.len > 0) alloc.free(old_entry.content);
 
-            changes.append(alloc, PlannedFile {
+            changes.appendAssumeCapacity(PlannedFile {
                 action: PatchActionKind.Deleted,
                 path: path_chg,
-                old_path: alloc.alloc(u8, 0) catch return PatchError.OutOfMemory,
-                content: alloc.alloc(u8, 0) catch return PatchError.OutOfMemory,
-            }) catch return PatchError.OutOfMemory;
+                old_path: empty_old,
+                content: empty_content,
+            });
 
             stats.files_deleted += 1;
             stats.lines_removed += removed_lines;
@@ -1187,25 +1198,32 @@ pub fn applyPatchInMemory(
             const content_chg = dupBytes(alloc, updated_content)?;
             errdefer if (content_chg.len > 0) alloc.free(content_chg);
 
-            // Commit to working snapshot
-            if (is_move) {
-                const new_snap_path = dupBytes(alloc, op.move_to)?;
+            const new_snap_path: ([]u8)? = if (is_move) dupBytes(alloc, op.move_to)? else null;
+            errdefer if (nsp := new_snap_path) {
+                if (nsp.len > 0) alloc.free(nsp);
+            }
+
+            // Reserve capacity BEFORE mutating working snapshot so no OOM can double-free updated_content
+            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+
+            // Commit to working snapshot (infallible past this point)
+            if (nsp := new_snap_path) {
                 if (resulting_files.items[idx].path.len > 0) {
                     alloc.free(resulting_files.items[idx].path);
                 }
-                resulting_files.items[idx].path = new_snap_path;
+                resulting_files.items[idx].path = nsp;
             }
             if (resulting_files.items[idx].content.len > 0) {
                 alloc.free(resulting_files.items[idx].content);
             }
             resulting_files.items[idx].content = updated_content;
 
-            changes.append(alloc, PlannedFile {
+            changes.appendAssumeCapacity(PlannedFile {
                 action: if (is_move) PatchActionKind.Moved else PatchActionKind.Updated,
                 path: path_chg,
                 old_path: old_path_chg,
                 content: content_chg,
-            }) catch return PatchError.OutOfMemory;
+            });
 
             stats.files_updated += 1;
             if (is_move) {

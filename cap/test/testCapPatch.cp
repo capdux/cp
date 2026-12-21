@@ -522,3 +522,44 @@ test("7. @cap/patch — Zero-leak std.heap.DebugAllocator RAII (~init() / deinit
     const leak_status = gpa.deinit();
     expect(leak_status == .ok).toBe(true);
 });
+
+test("8. @cap/patch — FailingAllocator OOM sweep (0 double-free, 0 leaks across Add/Update/Move/Delete)", () => {
+    let gpa = std.heap.DebugAllocator(.{}){};
+    const base = gpa.allocator();
+
+    const orig: [VfsFile; 2] = [
+        VfsFile { path: "src/a.cp", content: "pub fn a() {}\n" },
+        VfsFile { path: "src/old.cp", content: "pub fn old() {}\n" },
+    ];
+    const diff =
+        "*** Begin Patch\n" ++
+        "*** Update File: src/a.cp\n" ++
+        "*** Move to: src/a_renamed.cp\n" ++
+        "@@\n" ++
+        "-pub fn a() {}\n" ++
+        "+pub fn b() {}\n" ++
+        "*** Add File: src/new.cp\n" ++
+        "+pub fn n() {}\n" ++
+        "*** Delete File: src/old.cp\n" ++
+        "*** End Patch\n";
+
+    let succeeded = false;
+    let fi: usize = 0;
+    while (fi < 96) : (fi += 1) {
+        let fa = std.testing.FailingAllocator.init(base, .{ .fail_index = fi });
+        let parsed = parsePatch(fa.allocator(), diff) catch continue;
+        defer parsed.deinit();
+        let plan = applyPatchInMemory(fa.allocator(), orig[0..], &parsed) catch continue;
+        defer plan.deinit();
+        expect_eq(plan.stats.files_updated, 1 as usize);
+        expect_eq(plan.stats.files_moved, 1 as usize);
+        expect_eq(plan.stats.files_added, 1 as usize);
+        expect_eq(plan.stats.files_deleted, 1 as usize);
+        succeeded = true;
+        break;
+    }
+    expect(succeeded).toBe(true);
+
+    const leak_status = gpa.deinit();
+    expect(leak_status == .ok).toBe(true);
+});

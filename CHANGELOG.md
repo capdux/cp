@@ -40,3 +40,6 @@
 - **Unified `cap_modules/` & `cap.json` `"type": "web"` — Resolved `task-capclaw-20261221-unify-cap-modules-type-web`**:
   - Added `ProjectType.web` (`"web"` / `"browser"` / `"esm"`, `isWeb()`) to `cap/src/project/manifest.zig` (automatically propagated in `cap publish` via `registry.zig`) and rebuilt ReleaseFast `/root/.cap/bin/cap`.
   - Refactored `lib/pkg/webModules.cp` (exported from `cap:pkg`) to eliminate `.cap/web_modules/` and install all browser-ESM packages directly into unified `cap_modules/<name>/` (auto-writing `cap.json` with `"type": "web"`, `"main": "index.mjs"`, and emitting ImportMap entries under `/cap_modules/...`); verified `cap/test/testZeroNodeWebBuildPrimitives.cp` **3/3 PASS (0B leaked)**.
+- **Fixed `@cap/patch` OOM Double-Free (`packages/@cap/patch/src/index.cp`) — Resolved `task-capclaw-20261221-patch-oom-doublefree`**:
+  - Pre-reserved `resulting_files` and `changes` capacity via `ensureUnusedCapacity(alloc, 1)` and completed all fallible allocations BEFORE transferring ownership into the working snapshot (`appendAssumeCapacity`) across `AddFile`, `DeleteFile`, and `UpdateFile`/`Move` branches in `applyPatchInMemory`, eliminating `errdefer` double-free under OOM.
+  - Added Test #8 (`FailingAllocator` 0..95 sweep across Add/Update/Move/Delete + `DebugAllocator` 0B leak) in `cap/test/testCapPatch.cp` (**8/8 PASS**).
