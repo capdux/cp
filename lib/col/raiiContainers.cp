@@ -329,6 +329,31 @@ pub struct ManagedVec<T> {
         _.items = _.buf[0..0];
     }
 
+    /// Transfers an exact-length owned slice to the caller and resets `self` to empty.
+    pub fn toOwnedSlice(*_): RaiiColError![]T {
+        if (_.len == 0) {
+            if (_.buf.len > 0) {
+                unsafe {
+                    _.alloc.free(_.buf);
+                }
+                _.buf = _.buf[0..0];
+            }
+            _.items = _.buf[0..0];
+            return unsafe { _.alloc.alloc(T, 0) } catch return RaiiColError.OutOfMemory;
+        }
+        const out = unsafe { _.alloc.alloc(T, _.len) } catch return RaiiColError.OutOfMemory;
+        @memcpy(out[0.._.len], _.buf[0.._.len]);
+        if (_.buf.len > 0) {
+            unsafe {
+                _.alloc.free(_.buf);
+            }
+            _.buf = _.buf[0..0];
+        }
+        _.len = 0;
+        _.items = _.buf[0..0];
+        return out;
+    }
+
     pub fn deinit(*_) {
         _.~init();
     }
