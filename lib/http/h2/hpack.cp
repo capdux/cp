@@ -8,6 +8,7 @@
 // - 16-lane @Vector(16, u8) SIMD acceleration for copy, lowercase name validation, and byte comparison
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type HpackVec16 = @Vector(16, u8);
 
@@ -784,8 +785,10 @@ pub struct HpackDynamicTable {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.count) : (i += 1) {
-            _.allocator.free(_.entries[i].name);
-            _.allocator.free(_.entries[i].value);
+            unsafe {
+                _.allocator.free(_.entries[i].name);
+                _.allocator.free(_.entries[i].value);
+            }
         }
         _.count = 0;
         _.current_size = 0;
@@ -795,8 +798,10 @@ pub struct HpackDynamicTable {
         if (_.count == 0) return false;
         const last = _.count - 1;
         const sz = _.entries[last].byteSize();
-        _.allocator.free(_.entries[last].name);
-        _.allocator.free(_.entries[last].value);
+        unsafe {
+            _.allocator.free(_.entries[last].name);
+            _.allocator.free(_.entries[last].value);
+        }
         _.count -= 1;
         _.current_size -= sz;
         _.evictions += 1;
@@ -825,9 +830,11 @@ pub struct HpackDynamicTable {
         }
         if (_.count >= MAX_HPACK_DYNAMIC_ENTRIES) return false;
 
-        const n_dup = _.allocator.dupe(u8, name) catch return false;
-        const v_dup = _.allocator.dupe(u8, value) catch {
-            _.allocator.free(n_dup);
+        const n_dup = unsafe { _.allocator.dupe(u8, name) } catch return false;
+        const v_dup = unsafe { _.allocator.dupe(u8, value) } catch {
+            unsafe {
+                _.allocator.free(n_dup);
+            }
             return false;
         };
 
@@ -1018,10 +1025,16 @@ pub struct HpackSessionCodec {
     pub static fn freeDecodedHeaders(alloc: std.mem.Allocator, headers: []HpackOwnedHeader) {
         let i: usize = 0;
         while (i < headers.len) : (i += 1) {
-            if (headers[i].name.len > 0) alloc.free(headers[i].name);
-            if (headers[i].value.len > 0) alloc.free(headers[i].value);
+            unsafe {
+                if (headers[i].name.len > 0) alloc.free(headers[i].name);
+                if (headers[i].value.len > 0) alloc.free(headers[i].value);
+            }
         }
-        if (headers.len > 0) alloc.free(headers);
+        if (headers.len > 0) {
+            unsafe {
+                alloc.free(headers);
+            }
+        }
     }
 
     /// Strict RFC 7541 / `hyperium/h2` full header-block decoder:
@@ -1036,19 +1049,26 @@ pub struct HpackSessionCodec {
         block: []const u8,
         max_header_list_size: usize = HPACK_DEFAULT_MAX_HEADER_LIST_SIZE,
     ): ([]HpackOwnedHeader) ! HpackError {
-        let list: std.ArrayList(HpackOwnedHeader) = .empty;
+        let list = ManagedVec<HpackOwnedHeader>.init(alloc);
+        defer list.deinit();
         errdefer {
             for (h of list.items) {
-                if (h.name.len > 0) alloc.free(h.name);
-                if (h.value.len > 0) alloc.free(h.value);
+                unsafe {
+                    if (h.name.len > 0) alloc.free(h.name);
+                    if (h.value.len > 0) alloc.free(h.value);
+                }
             }
-            list.deinit(alloc);
         }
 
-        let name_scratch = alloc.alloc(u8, 8192) catch return HpackError.OutOfMemory;
-        defer alloc.free(name_scratch);
-        let val_scratch = alloc.alloc(u8, 16384) catch return HpackError.OutOfMemory;
-        defer alloc.free(val_scratch);
+        let name_scratch_buf = OwnedBytes.init(alloc);
+        defer name_scratch_buf.deinit();
+        name_scratch_buf.reserve(8192) catch return HpackError.OutOfMemory;
+        let name_scratch = name_scratch_buf.buf[0..8192];
+
+        let val_scratch_buf = OwnedBytes.init(alloc);
+        defer val_scratch_buf.deinit();
+        val_scratch_buf.reserve(16384) catch return HpackError.OutOfMemory;
+        let val_scratch = val_scratch_buf.buf[0..16384];
 
         let pos: usize = 0;
         let seen_header = false;
@@ -1144,26 +1164,41 @@ pub struct HpackSessionCodec {
             }
             total_list_size += entry_cost;
 
-            let n_copy = alloc.alloc(u8, hdr_name.len) catch return HpackError.OutOfMemory;
-            errdefer alloc.free(n_copy);
+            let n_copy = unsafe { alloc.alloc(u8, hdr_name.len) } catch return HpackError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(n_copy);
+                }
+            }
             const n_copied = simdCopyBytes(n_copy, hdr_name);
             if (n_copied != hdr_name.len) return HpackError.BufferTooSmall;
 
             let v_copy: []u8 = [];
             if (hdr_val.len > 0) {
-                v_copy = alloc.alloc(u8, hdr_val.len) catch return HpackError.OutOfMemory;
+                v_copy = unsafe { alloc.alloc(u8, hdr_val.len) } catch return HpackError.OutOfMemory;
                 const v_copied = simdCopyBytes(v_copy, hdr_val);
                 if (v_copied != hdr_val.len) return HpackError.BufferTooSmall;
             }
-            errdefer if (v_copy.len > 0) alloc.free(v_copy);
+            errdefer {
+                if (v_copy.len > 0) {
+                    unsafe {
+                        alloc.free(v_copy);
+                    }
+                }
+            }
 
-            list.append(alloc, HpackOwnedHeader{
+            list.push(HpackOwnedHeader{
                 name: n_copy,
                 value: v_copy,
                 never_index: never_idx,
             }) catch return HpackError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(alloc) catch return HpackError.OutOfMemory;
+        if (list.len == 0) {
+            return [];
+        }
+        const out = unsafe { alloc.alloc(HpackOwnedHeader, list.len) } catch return HpackError.OutOfMemory;
+        @memcpy(out, list.asSlice());
+        return out;
     }
 }

@@ -11,6 +11,7 @@
 //   - StorageQuota & accurate usage tracking
 
 import std from "std";
+import { OwnedBytes } from "cap:col";
 import { mkdir, exists, remove, readFileSync, writeFileSync } from "cap:fs";
 import {
     OpfsError,
@@ -34,17 +35,22 @@ import { StagingFile, recoverOrigin } from "./staging.cp";
 import { SyncBacking } from "./sync_backing.cp";
 
 fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
-    let out = alloc.alloc(u8, a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
-    std.mem.copyForwards(u8, out[0..a.len], a);
-    out[a.len] = '/';
-    std.mem.copyForwards(u8, out[a.len + 1 ..], b);
-    return out;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
+    out.appendSlice(a) catch return OpfsError.OutOfMemory;
+    out.appendByte('/') catch return OpfsError.OutOfMemory;
+    out.appendSlice(b) catch return OpfsError.OutOfMemory;
+    return out.toOwnedSlice() catch return OpfsError.OutOfMemory;
 }
 
 fn deleteBackingBlobBestEffort(alloc: std.mem.Allocator, blobs_root: []const u8, backing_id: u64) {
     if (backing_id == 0) return;
     const path = formatBackingPath(alloc, blobs_root, backing_id) catch return;
-    defer alloc.free(path);
+    defer {
+        unsafe {
+            alloc.free(path);
+        }
+    }
     if (exists(path)) {
         remove(path);
     }
@@ -77,18 +83,42 @@ pub struct OpfsStorage {
             return OpfsError.SecurityError;
         }
         const origin_key = sanitizeOriginKey(alloc, origin)?;
-        errdefer alloc.free(origin_key);
-        const origin_dup = alloc.dupe(u8, origin) catch return OpfsError.OutOfMemory;
-        errdefer alloc.free(origin_dup);
+        errdefer {
+            unsafe {
+                alloc.free(origin_key);
+            }
+        }
+        const origin_dup = unsafe { alloc.dupe(u8, origin) } catch return OpfsError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(origin_dup);
+            }
+        }
 
         const origin_root = joinPath2(alloc, base_dir, origin_key)?;
-        errdefer alloc.free(origin_root);
+        errdefer {
+            unsafe {
+                alloc.free(origin_root);
+            }
+        }
         const blobs_root = joinPath2(alloc, origin_root, "blobs")?;
-        errdefer alloc.free(blobs_root);
-        const data_root = alloc.dupe(u8, blobs_root) catch return OpfsError.OutOfMemory;
-        errdefer alloc.free(data_root);
+        errdefer {
+            unsafe {
+                alloc.free(blobs_root);
+            }
+        }
+        const data_root = unsafe { alloc.dupe(u8, blobs_root) } catch return OpfsError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(data_root);
+            }
+        }
         const staging_root = joinPath2(alloc, origin_root, ".staging")?;
-        errdefer alloc.free(staging_root);
+        errdefer {
+            unsafe {
+                alloc.free(staging_root);
+            }
+        }
 
         if (!exists(blobs_root)) {
             mkdir(blobs_root);
@@ -132,12 +162,14 @@ pub struct OpfsStorage {
     pub fn deinit(*_) {
         _.locks.deinit();
         _.catalog.deinit();
-        _.alloc.free(_.origin);
-        _.alloc.free(_.origin_key);
-        _.alloc.free(_.origin_root);
-        _.alloc.free(_.data_root);
-        _.alloc.free(_.blobs_root);
-        _.alloc.free(_.staging_root);
+        unsafe {
+            _.alloc.free(_.origin);
+            _.alloc.free(_.origin_key);
+            _.alloc.free(_.origin_root);
+            _.alloc.free(_.data_root);
+            _.alloc.free(_.blobs_root);
+            _.alloc.free(_.staging_root);
+        }
     }
 
     /// Explicitly run origin crash recovery and return the resulting RecoveryReport.
@@ -208,9 +240,17 @@ pub struct OpfsStorage {
         defer dst_path.deinit();
 
         const src_vpath = src_path.display(_.alloc)?;
-        defer _.alloc.free(src_vpath);
+        defer {
+            unsafe {
+                _.alloc.free(src_vpath);
+            }
+        }
         const dst_vpath = dst_path.display(_.alloc)?;
-        defer _.alloc.free(dst_vpath);
+        defer {
+            unsafe {
+                _.alloc.free(dst_vpath);
+            }
+        }
 
         if (_.locks.hasConflict(0, src_vpath, LockMode.Exclusive)) {
             return OpfsError.NoModificationAllowedError;
@@ -279,7 +319,11 @@ pub struct FileSystemDirectoryHandle {
         }
 
         const vpath = child_path.display(_.storage.alloc)?;
-        defer _.storage.alloc.free(vpath);
+        defer {
+            unsafe {
+                _.storage.alloc.free(vpath);
+            }
+        }
         if (_.storage.locks.hasConflict(0, vpath, LockMode.Exclusive)) {
             return OpfsError.NoModificationAllowedError;
         }
@@ -289,7 +333,11 @@ pub struct FileSystemDirectoryHandle {
             * = _.storage.catalog.removeEntryById(created.entry_id);
             return e;
         };
-        defer _.storage.alloc.free(blob_path);
+        defer {
+            unsafe {
+                _.storage.alloc.free(blob_path);
+            }
+        }
 
         writeFileSync(blob_path, "");
 
@@ -327,7 +375,11 @@ pub struct FileSystemDirectoryHandle {
         }
 
         const vpath = child_path.display(_.storage.alloc)?;
-        defer _.storage.alloc.free(vpath);
+        defer {
+            unsafe {
+                _.storage.alloc.free(vpath);
+            }
+        }
         if (_.storage.locks.hasConflict(0, vpath, LockMode.Exclusive)) {
             return OpfsError.NoModificationAllowedError;
         }
@@ -349,7 +401,11 @@ pub struct FileSystemDirectoryHandle {
         defer child_path.deinit();
 
         const vpath = child_path.display(_.storage.alloc)?;
-        defer _.storage.alloc.free(vpath);
+        defer {
+            unsafe {
+                _.storage.alloc.free(vpath);
+            }
+        }
         if (_.storage.locks.hasConflict(0, vpath, LockMode.Exclusive)) {
             return OpfsError.NoModificationAllowedError;
         }
@@ -363,7 +419,13 @@ pub struct FileSystemDirectoryHandle {
         }
 
         const backing_ids = _.storage.catalog.removeSubtree(target_id, _.storage.alloc)?;
-        defer if (backing_ids.len > 0) _.storage.alloc.free(backing_ids);
+        defer {
+            if (backing_ids.len > 0) {
+                unsafe {
+                    _.storage.alloc.free(backing_ids);
+                }
+            }
+        }
 
         _.storage.usage = _.storage.catalog.used_bytes;
         _.storage.persistCatalog()?;
@@ -385,38 +447,60 @@ pub struct FileSystemDirectoryHandle {
 
     pub fn keys(alloc: std.mem.Allocator): ([][]u8)! {
         const list = _.entries(alloc)?;
-        let out = alloc.alloc([]u8, list.len) catch {
+        let out = unsafe { alloc.alloc([]u8, list.len) } catch {
             let j: usize = 0;
             while (j < list.len) : (j += 1) {
-                alloc.free(list[j].name);
+                unsafe {
+                    alloc.free(list[j].name);
+                }
             }
-            if (list.len > 0) alloc.free(list);
+            if (list.len > 0) {
+                unsafe {
+                    alloc.free(list);
+                }
+            }
             return OpfsError.OutOfMemory;
         };
         let i: usize = 0;
         while (i < list.len) : (i += 1) {
             out[i] = list[i].name;
         }
-        if (list.len > 0) alloc.free(list);
+        if (list.len > 0) {
+            unsafe {
+                alloc.free(list);
+            }
+        }
         return out;
     }
 
     pub fn values(alloc: std.mem.Allocator): ([]EntryKind)! {
         const list = _.entries(alloc)?;
-        let out = alloc.alloc(EntryKind, list.len) catch {
+        let out = unsafe { alloc.alloc(EntryKind, list.len) } catch {
             let j: usize = 0;
             while (j < list.len) : (j += 1) {
-                alloc.free(list[j].name);
+                unsafe {
+                    alloc.free(list[j].name);
+                }
             }
-            if (list.len > 0) alloc.free(list);
+            if (list.len > 0) {
+                unsafe {
+                    alloc.free(list);
+                }
+            }
             return OpfsError.OutOfMemory;
         };
         let i: usize = 0;
         while (i < list.len) : (i += 1) {
             out[i] = list[i].kind;
-            alloc.free(list[i].name);
+            unsafe {
+                alloc.free(list[i].name);
+            }
         }
-        if (list.len > 0) alloc.free(list);
+        if (list.len > 0) {
+            unsafe {
+                alloc.free(list);
+            }
+        }
         return out;
     }
 }
@@ -473,18 +557,30 @@ pub struct FileSystemFileHandle {
         if (!e.has_backing) return OpfsError.CorruptCatalog;
 
         const blob_path = formatBackingPath(alloc, _.storage.blobs_root, e.backing_id)?;
-        defer alloc.free(blob_path);
+        defer {
+            unsafe {
+                alloc.free(blob_path);
+            }
+        }
 
         if (!exists(blob_path)) {
             return OpfsError.NotFoundError;
         }
         const raw = readFileSync(blob_path);
-        defer std.heap.page_allocator.free(raw);
-        const bytes = alloc.dupe(u8, raw) catch return OpfsError.OutOfMemory;
-        errdefer alloc.free(bytes);
+        defer {
+            unsafe {
+                std.heap.page_allocator.free(raw);
+            }
+        }
+        const bytes = unsafe { alloc.dupe(u8, raw) } catch return OpfsError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(bytes);
+            }
+        }
         const size_u64: u64 = @intCast(bytes.len);
 
-        const fname = alloc.dupe(u8, _.name()) catch return OpfsError.OutOfMemory;
+        const fname = unsafe { alloc.dupe(u8, _.name()) } catch return OpfsError.OutOfMemory;
         return FileData {
             name: fname,
             size: size_u64,
@@ -499,7 +595,11 @@ pub struct FileSystemFileHandle {
         if (!e.has_backing) return OpfsError.CorruptCatalog;
 
         const vpath = _.path.display(_.storage.alloc)?;
-        defer _.storage.alloc.free(vpath);
+        defer {
+            unsafe {
+                _.storage.alloc.free(vpath);
+            }
+        }
 
         const lock_mode = if (opts.mode == WritableMode.Exclusive)
             LockMode.Exclusive
@@ -510,7 +610,13 @@ pub struct FileSystemFileHandle {
 
         const committed_size = e.size;
         let src_blob_path: ([]u8)? = null;
-        defer if (p := src_blob_path) _.storage.alloc.free(p);
+        defer {
+            if (p := src_blob_path) {
+                unsafe {
+                    _.storage.alloc.free(p);
+                }
+            }
+        }
         if (opts.keep_existing_data) {
             src_blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, e.backing_id)?;
         }
@@ -540,7 +646,11 @@ pub struct FileSystemFileHandle {
         if (!e.has_backing) return OpfsError.CorruptCatalog;
 
         const vpath = _.path.display(_.storage.alloc)?;
-        defer _.storage.alloc.free(vpath);
+        defer {
+            unsafe {
+                _.storage.alloc.free(vpath);
+            }
+        }
 
         const lock_mode = switch (opts.mode) {
             SyncAccessMode.ReadWrite => LockMode.Exclusive,
@@ -551,7 +661,11 @@ pub struct FileSystemFileHandle {
         errdefer _.storage.locks.release(lock_id);
 
         const blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, e.backing_id)?;
-        defer _.storage.alloc.free(blob_path);
+        defer {
+            unsafe {
+                _.storage.alloc.free(blob_path);
+            }
+        }
 
         const writable = opts.mode != SyncAccessMode.ReadOnly;
         const backing = SyncBacking.open(blob_path, entry_id, e.backing_id, writable)?;
@@ -628,7 +742,11 @@ pub struct FileSystemWritableFileStream {
             _.staging.discard(_.storage.alloc);
             return e_path;
         };
-        defer _.storage.alloc.free(new_blob_path);
+        defer {
+            unsafe {
+                _.storage.alloc.free(new_blob_path);
+            }
+        }
 
         _.staging.promote(_.storage.alloc, new_blob_path)?;
 

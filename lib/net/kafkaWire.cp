@@ -1,6 +1,7 @@
 // Reference-hardened against tychedelia/kafka-protocol-rs (MIT/Apache-2.0)
 // Source: cp/lib/kafka_wire/wire.cp (Kafka Wire Protocol binary primitives & 16-lane SIMD byte ops)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type KafkaVec16u8 = @Vector(16, u8);
 
@@ -288,33 +289,33 @@ pub struct KafkaReader {
 
 pub struct KafkaWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): KafkaWriter {
         return KafkaWriter{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn len(): usize {
-        return _.buf.items.len;
+        return _.buf.length();
     }
 
     pub fn items(): []const u8 {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     pub fn toOwnedSlice(*_): KafkaError![]u8 {
-        return _.buf.toOwnedSlice(_.alloc) catch return KafkaError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return KafkaError.OutOfMemory;
     }
 
     pub fn writeU8(*_, v: u8): KafkaError!void {
-        _.buf.append(_.alloc, v) catch return KafkaError.OutOfMemory;
+        _.buf.appendByte(v) catch return KafkaError.OutOfMemory;
     }
 
     pub fn writeI8(*_, v: i8): KafkaError!void {
@@ -322,7 +323,7 @@ pub struct KafkaWriter {
     }
 
     pub fn writeBytes(*_, data: []const u8): KafkaError!void {
-        _.buf.appendSlice(_.alloc, data) catch return KafkaError.OutOfMemory;
+        _.buf.appendSlice(data) catch return KafkaError.OutOfMemory;
     }
 
     pub fn writeU16(*_, v: u16): KafkaError!void {

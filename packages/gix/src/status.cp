@@ -673,7 +673,7 @@ fn checkWorktreeEntryModification(
     const content = file.readToEndAlloc(repo.allocator, 64 * 1024 * 1024) catch {
         return WorktreeModificationKind.ContentModified;
     };
-    defer repo.allocator.free(content);
+    defer { unsafe { repo.allocator.free(content); } }
 
     const disk_oid = hashObjectBytes(repo.hash_kind, ObjectKind.Blob, content);
     if (!disk_oid.eql(entry.id)) {

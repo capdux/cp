@@ -3,29 +3,30 @@
 // owners/agents and detecting deadlocks via iterative 3-color DFS cycle detection.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 struct WaitNode {
     id: []u8,
-    edges: std.ArrayList(usize) = .empty,
+    edges: ManagedVec<usize>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.edges.deinit(alloc);
-        alloc.free(_.id);
+        _.edges.deinit();
+        unsafe { alloc.free(_.id); }
     }
 }
 
 /// Directed wait-for graph tracking `waiter -> holder` dependencies.
 pub struct WaitForGraph {
     alloc: std.mem.Allocator = undefined,
-    nodes: std.ArrayList(WaitNode) = .empty,
-    node_index: std.StringHashMapUnmanaged(usize) = .empty,
+    nodes: ManagedVec<WaitNode>,
+    node_index: ManagedStringMap<usize>,
 
     /// Initializes an empty `WaitForGraph` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): WaitForGraph {
         return WaitForGraph{
             alloc: alloc,
-            nodes: .empty,
-            node_index: .empty,
+            nodes: ManagedVec<WaitNode>.init(alloc),
+            node_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -34,25 +35,25 @@ pub struct WaitForGraph {
         for (*n of _.nodes.items) {
             n.deinit(_.alloc);
         }
-        _.nodes.deinit(_.alloc);
-        _.node_index.deinit(_.alloc);
+        _.nodes.deinit();
+        _.node_index.deinit();
     }
 
     fn ensureNode(*_, id: string): usize ! {
         if (idx := _.node_index.get(id)) {
             return idx;
         }
-        const owned = _.alloc.dupe(u8, id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(owned);
+        const owned = unsafe { _.alloc.dupe(u8, id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned); } }
 
         const idx = _.nodes.items.len;
-        _.nodes.append(_.alloc, WaitNode{
+        _.nodes.push(WaitNode{
             id: owned,
-            edges: .empty,
+            edges: ManagedVec<usize>.init(_.alloc),
         }) catch return error.OutOfMemory;
         errdefer * = _.nodes.pop();
 
-        _.node_index.put(_.alloc, owned, idx) catch return error.OutOfMemory;
+        _.node_index.put(owned, idx) catch return error.OutOfMemory;
         return idx;
     }
 
@@ -66,7 +67,7 @@ pub struct WaitForGraph {
                 return;
             }
         }
-        _.nodes.items[w_idx].edges.append(_.alloc, h_idx) catch return error.OutOfMemory;
+        _.nodes.items[w_idx].edges.push(h_idx) catch return error.OutOfMemory;
     }
 
     /// Removes the directed wait edge `waiter -> holder` if present.
@@ -113,14 +114,12 @@ pub struct WaitForGraph {
             return false;
         }
 
-        let state = alloc.alloc(u8, n) catch return error.OutOfMemory;
-        defer alloc.free(state);
+        let state = unsafe { alloc.alloc(u8, n) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(state); } }
         @memset(state, 0);
 
-        let stack_node: std.ArrayList(usize) = .empty;
-        defer stack_node.deinit(alloc);
-        let stack_cursor: std.ArrayList(usize) = .empty;
-        defer stack_cursor.deinit(alloc);
+        let stack_node = ManagedVec<usize>.init(alloc);
+        let stack_cursor = ManagedVec<usize>.init(alloc);
 
         let start: usize = 0;
         while (start < n) : (start += 1) {
@@ -129,8 +128,8 @@ pub struct WaitForGraph {
             }
 
             state[start] = 1;
-            stack_node.append(alloc, start) catch return error.OutOfMemory;
-            stack_cursor.append(alloc, 0) catch return error.OutOfMemory;
+            stack_node.push(start) catch return error.OutOfMemory;
+            stack_cursor.push(0) catch return error.OutOfMemory;
 
             while (stack_node.items.len > 0) {
                 const depth = stack_node.items.len - 1;
@@ -146,8 +145,8 @@ pub struct WaitForGraph {
                     }
                     if (state[v] == 0) {
                         state[v] = 1;
-                        stack_node.append(alloc, v) catch return error.OutOfMemory;
-                        stack_cursor.append(alloc, 0) catch return error.OutOfMemory;
+                        stack_node.push(v) catch return error.OutOfMemory;
+                        stack_cursor.push(0) catch return error.OutOfMemory;
                     }
                 } else {
                     state[u] = 2;

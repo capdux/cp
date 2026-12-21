@@ -66,7 +66,7 @@ pub struct PlaywrightRemoteServer {
         _.stop();
         if (b := _.browser) {
             b.deinit();
-            _.allocator.destroy(b);
+            unsafe { _.allocator.destroy(b); }
             _.browser = null;
         }
     }
@@ -119,13 +119,13 @@ pub struct PlaywrightRemoteServer {
             detail_str = "playwright-cp/1.66.0-next";
         } else if (std.mem.eql(u8, method, "launch")) {
             if (_.browser == null) {
-                let bp = _.allocator.create(Browser) catch return PlaywrightError.OutOfMemory;
+                let bp = unsafe { _.allocator.create(Browser) } catch return PlaywrightError.OutOfMemory;
                 bp.* = ChromiumBrowserType.launch(_.allocator, LaunchOptions{
                     headless: true,
                     transport_fn: _.transport_fn,
                     transport_ctx: _.transport_ctx,
                 }) catch |e| {
-                    _.allocator.destroy(bp);
+                    unsafe { _.allocator.destroy(bp); }
                     return e;
                 };
                 _.browser = bp;
@@ -133,13 +133,13 @@ pub struct PlaywrightRemoteServer {
             detail_str = "chromium-launched";
         } else if (std.mem.eql(u8, method, "newPage")) {
             if (_.browser == null) {
-                let bp = _.allocator.create(Browser) catch return PlaywrightError.OutOfMemory;
+                let bp = unsafe { _.allocator.create(Browser) } catch return PlaywrightError.OutOfMemory;
                 bp.* = ChromiumBrowserType.launch(_.allocator, LaunchOptions{
                     headless: true,
                     transport_fn: _.transport_fn,
                     transport_ctx: _.transport_ctx,
                 }) catch |e| {
-                    _.allocator.destroy(bp);
+                    unsafe { _.allocator.destroy(bp); }
                     return e;
                 };
                 _.browser = bp;
@@ -204,7 +204,7 @@ pub struct PlaywrightRemoteClient {
         if (!std.mem.startsWith(u8, ws_endpoint, "ws://") && !std.mem.startsWith(u8, ws_endpoint, "wss://")) {
             return PlaywrightError.InvalidUrl;
         }
-        const duped = alloc.dupe(u8, ws_endpoint) catch return PlaywrightError.OutOfMemory;
+        const duped = unsafe { alloc.dupe(u8, ws_endpoint) } catch return PlaywrightError.OutOfMemory;
         return PlaywrightRemoteClient{
             allocator: alloc,
             ws_endpoint: duped,
@@ -217,7 +217,7 @@ pub struct PlaywrightRemoteClient {
     pub fn deinit(*_) {
         _.close();
         if (_.owned_endpoint.len > 0) {
-            _.allocator.free(_.owned_endpoint);
+            unsafe { _.allocator.free(_.owned_endpoint); }
             _.owned_endpoint = &.{};
             _.ws_endpoint = "";
         }

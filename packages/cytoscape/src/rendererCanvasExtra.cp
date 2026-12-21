@@ -19,14 +19,14 @@ pub struct RgbaCanvas {
     pub static fn init(allocator: std.mem.Allocator, width: u32, height: u32, bg: RgbaColor): !RgbaCanvas {
         const w = @max(width, @as(u32, 1));
         const h = @max(height, @as(u32, 1));
-        let pixels = try allocator.alloc(u8, @as(usize, w) * @as(usize, h) * 4);
+        let pixels = try unsafe { allocator.alloc(u8, @as(usize, w) * @as(usize, h) * 4) };
         let canvas = RgbaCanvas{ width: w, height: h, pixels: pixels };
         canvas.clear(bg);
         return canvas;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pixels);
+        unsafe { allocator.free(_.pixels); }
     }
 
     pub fn clear(*_, bg: RgbaColor) {
@@ -151,9 +151,9 @@ pub struct RgbaCanvas {
     /// Encode framebuffer as binary PPM (P6) image bytes for lightweight headless snapshot export.
     pub fn toPpm(allocator: std.mem.Allocator): ![]u8 {
         const header = try std.fmt.allocPrint(allocator, "P6\n{d} {d}\n255\n", .{ _.width, _.height });
-        defer allocator.free(header);
+        defer { unsafe { allocator.free(header); } }
         const rgbLen = @as(usize, _.width) * @as(usize, _.height) * 3;
-        let out = try allocator.alloc(u8, header.len + rgbLen);
+        let out = try unsafe { allocator.alloc(u8, header.len + rgbLen) };
         @memcpy(out[0..header.len], header);
         let srcOff: usize = 0;
         let dstOff: usize = header.len;
@@ -214,7 +214,7 @@ pub fn rasterizeGraph(
 
             if ((geom.curveKind == CurveStyleKind.Bezier || geom.curveKind == CurveStyleKind.UnbundledBezier) && geom.controlPoints.items.len >= 1) {
                 const samples = try sampleQuadraticEdge(allocator, geom.startPoint, geom.controlPoints.items[0], geom.endPoint, 12);
-                defer allocator.free(samples);
+                defer { unsafe { allocator.free(samples); } }
                 let si: usize = 0;
                 while (si + 1 < samples.len) {
                     const a = modelToRenderedPosition(samples[si], zoom, pan);

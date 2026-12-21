@@ -18,8 +18,8 @@ pub struct SwarmJoinTokens {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.worker) alloc.free(v);
-        if (v := _.manager) alloc.free(v);
+        if (v := _.worker) unsafe { alloc.free(v); }
+        if (v := _.manager) unsafe { alloc.free(v); }
         _.worker = null;
         _.manager = null;
     }
@@ -46,9 +46,9 @@ pub struct SwarmModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created_at) alloc.free(v);
-        if (v := _.updated_at) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created_at) unsafe { alloc.free(v); }
+        if (v := _.updated_at) unsafe { alloc.free(v); }
         _.join_tokens.deinit(alloc);
     }
 }
@@ -76,11 +76,11 @@ pub struct ServiceModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created_at) alloc.free(v);
-        if (v := _.updated_at) alloc.free(v);
-        if (v := _.name) alloc.free(v);
-        if (v := _.image) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created_at) unsafe { alloc.free(v); }
+        if (v := _.updated_at) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.image) unsafe { alloc.free(v); }
     }
 }
 
@@ -113,14 +113,14 @@ pub struct NodeModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created_at) alloc.free(v);
-        if (v := _.updated_at) alloc.free(v);
-        if (v := _.hostname) alloc.free(v);
-        if (v := _.role) alloc.free(v);
-        if (v := _.availability) alloc.free(v);
-        if (v := _.status_state) alloc.free(v);
-        if (v := _.addr) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created_at) unsafe { alloc.free(v); }
+        if (v := _.updated_at) unsafe { alloc.free(v); }
+        if (v := _.hostname) unsafe { alloc.free(v); }
+        if (v := _.role) unsafe { alloc.free(v); }
+        if (v := _.availability) unsafe { alloc.free(v); }
+        if (v := _.status_state) unsafe { alloc.free(v); }
+        if (v := _.addr) unsafe { alloc.free(v); }
     }
 }
 
@@ -193,21 +193,21 @@ pub struct TaskModel {
             container_id: try extractJsonStringFieldAlloc(alloc, json_text, "ContainerID"),
         };
         if (st := try extractJsonStringFieldAlloc(alloc, json_text, "State")) {
-            defer alloc.free(st);
+            defer { unsafe { alloc.free(st); } }
             model.state = TaskState.parse(st);
         }
         if (ds := try extractJsonStringFieldAlloc(alloc, json_text, "DesiredState")) {
-            defer alloc.free(ds);
+            defer { unsafe { alloc.free(ds); } }
             model.desired_state = TaskState.parse(ds);
         }
         return model;
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.service_id) alloc.free(v);
-        if (v := _.node_id) alloc.free(v);
-        if (v := _.container_id) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.service_id) unsafe { alloc.free(v); }
+        if (v := _.node_id) unsafe { alloc.free(v); }
+        if (v := _.container_id) unsafe { alloc.free(v); }
     }
 }
 
@@ -230,10 +230,10 @@ pub struct SecretModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created_at) alloc.free(v);
-        if (v := _.updated_at) alloc.free(v);
-        if (v := _.name) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created_at) unsafe { alloc.free(v); }
+        if (v := _.updated_at) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
     }
 }
 
@@ -256,10 +256,10 @@ pub struct PluginModel {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.name) alloc.free(v);
-        if (v := _.plugin_reference) alloc.free(v);
-        if (v := _.description) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.plugin_reference) unsafe { alloc.free(v); }
+        if (v := _.description) unsafe { alloc.free(v); }
     }
 }
 
@@ -293,7 +293,7 @@ pub struct ImageSearchResponseItem {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.name) alloc.free(v);
-        if (v := _.description) alloc.free(v);
+        if (v := _.name) unsafe { alloc.free(v); }
+        if (v := _.description) unsafe { alloc.free(v); }
     }
 }

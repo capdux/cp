@@ -10,7 +10,7 @@ pub fn hasDockerEnvFile(): bool {
 
 pub fn hasDockerInCgroup(): bool {
     const contents = readFile(std.heap.page_allocator, "/proc/self/cgroup") catch return false;
-    defer std.heap.page_allocator.free(contents);
+    defer { unsafe { std.heap.page_allocator.free(contents); } }
     return std.mem.indexOf(u8, contents, "docker") != null;
 }
 

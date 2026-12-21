@@ -70,6 +70,6 @@ export fn parseGitdir(alloc: std.mem.Allocator, input: []const u8): PathBufResul
     if (!std.unicode.utf8ValidateSlice(rest)) {
         return PathBufResult { err: DiscoverError.InvalidGitdirFormat };
     }
-    const dup = alloc.dupe(u8, rest) catch return PathBufResult { err: DiscoverError.OutOfMemory };
+    const dup = unsafe { alloc.dupe(u8, rest) } catch return PathBufResult { err: DiscoverError.OutOfMemory };
     return PathBufResult { ok: dup };
 }

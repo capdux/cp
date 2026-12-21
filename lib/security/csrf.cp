@@ -145,7 +145,7 @@ pub class CSRF {
             },
             .Hex => {
                 const hex_chars = "0123456789abcdef";
-                let out = allocator.alloc(u8, 128)?;
+                let out = unsafe { allocator.alloc(u8, 128) }?;
                 for (i of 0..64) {
                     const b = raw_slice[i];
                     out[i * 2] = hex_chars[b >> 4];
@@ -167,7 +167,11 @@ pub class CSRF {
         switch (format) {
             .Base64Url, .Base64 => {
                 const decoded = Base64.decodeURLSafeAlloc(allocator, token) catch return false;
-                defer allocator.free(decoded);
+                defer {
+                    unsafe {
+                        allocator.free(decoded);
+                    }
+                }
                 if (decoded.len != 64) return false;
                 for (i of 0..64) {
                     raw[i] = decoded[i];

@@ -400,7 +400,7 @@ pub struct Money {
         if (is_neg) sign_len = 1;
         // "<sign><num> <CCY>"
         const total_len = sign_len + num_len + (4 as usize);
-        let out = allocator.alloc(u8, total_len) catch return FxError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, total_len) } catch return FxError.OutOfMemory;
 
         let pos: usize = 0;
         if (is_neg) {
@@ -510,11 +510,11 @@ pub struct Money {
         const is_neg = _.amount_minor < 0;
         const mag = absU128(_.amount_minor);
 
-        let base_mags = allocator.alloc(u128, n) catch return FxError.OutOfMemory;
-        defer allocator.free(base_mags);
+        let base_mags = unsafe { allocator.alloc(u128, n) } catch return FxError.OutOfMemory;
+        defer { unsafe { allocator.free(base_mags); } }
 
-        let rems = allocator.alloc(ShareRem, n) catch return FxError.OutOfMemory;
-        defer allocator.free(rems);
+        let rems = unsafe { allocator.alloc(ShareRem, n) } catch return FxError.OutOfMemory;
+        defer { unsafe { allocator.free(rems); } }
 
         let assigned: u128 = 0;
         for (i of 0..n) {
@@ -541,8 +541,8 @@ pub struct Money {
             k += 1;
         }
 
-        let out = allocator.alloc(Money, n) catch return FxError.OutOfMemory;
-        errdefer allocator.free(out);
+        let out = unsafe { allocator.alloc(Money, n) } catch return FxError.OutOfMemory;
+        errdefer { unsafe { allocator.free(out); } }
 
         for (i of 0..n) {
             const signed_share = u128ToI128(base_mags[i], is_neg)?;

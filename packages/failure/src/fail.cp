@@ -52,21 +52,21 @@ pub struct FailNode {
         display_msg: []const u8,
         debug_msg: []const u8,
     ): !*FailNode {
-        let node = try alloc.create(FailNode);
-        errdefer alloc.destroy(node);
+        let node = try unsafe { alloc.create(FailNode) };
+        errdefer { unsafe { alloc.destroy(node); } }
 
-        const disp_dup = try alloc.dupe(u8, display_msg);
-        errdefer alloc.free(disp_dup);
-        const dbg_dup = try alloc.dupe(u8, debug_msg);
-        errdefer alloc.free(dbg_dup);
+        const disp_dup = try unsafe { alloc.dupe(u8, display_msg) };
+        errdefer { unsafe { alloc.free(disp_dup); } }
+        const dbg_dup = try unsafe { alloc.dupe(u8, debug_msg) };
+        errdefer { unsafe { alloc.free(dbg_dup); } }
 
-        let name_dup: []u8 = try alloc.alloc(u8, 0);
+        let name_dup: []u8 = try unsafe { alloc.alloc(u8, 0) };
         let has_name = false;
         if (nm := name_opt) {
-            name_dup = try alloc.dupe(u8, nm);
+            name_dup = try unsafe { alloc.dupe(u8, nm) };
             has_name = true;
         }
-        const empty_payload: []u8 = try alloc.alloc(u8, 0);
+        const empty_payload: []u8 = try unsafe { alloc.alloc(u8, 0) };
 
         node.* = FailNode {
             type_id: type_id,
@@ -109,7 +109,7 @@ pub struct FailNode {
         errdefer node.destroy(alloc);
         const raw_bytes = std.mem.asBytes(&value);
         if (raw_bytes.len > 0) {
-            node.payload = try alloc.dupe(u8, raw_bytes);
+            node.payload = try unsafe { alloc.dupe(u8, raw_bytes) };
         }
         return node;
     }
@@ -232,7 +232,7 @@ pub struct FailNode {
         errdefer copy.destroy(alloc);
 
         if (_.payload.len > 0) {
-            copy.payload = try alloc.dupe(u8, _.payload);
+            copy.payload = try unsafe { alloc.dupe(u8, _.payload) };
         }
         if (_.has_bt) {
             copy.bt = try _.bt.clone(alloc);
@@ -254,11 +254,11 @@ pub struct FailNode {
             _.bt.deinit(alloc);
             _.has_bt = false;
         }
-        if (_.display_msg.len > 0) alloc.free(_.display_msg);
-        if (_.debug_msg.len > 0) alloc.free(_.debug_msg);
-        if (_.has_name && _.type_name.len > 0) alloc.free(_.type_name);
-        if (_.payload.len > 0) alloc.free(_.payload);
-        alloc.destroy(_);
+        if (_.display_msg.len > 0) unsafe { alloc.free(_.display_msg); }
+        if (_.debug_msg.len > 0) unsafe { alloc.free(_.debug_msg); }
+        if (_.has_name && _.type_name.len > 0) unsafe { alloc.free(_.type_name); }
+        if (_.payload.len > 0) unsafe { alloc.free(_.payload); }
+        unsafe { alloc.destroy(_); }
     }
 }
 
@@ -274,11 +274,11 @@ pub struct BoxStd {
         debug_repr: []const u8,
         source_name: []const u8,
     ): !BoxStd {
-        const d1 = try alloc.dupe(u8, description);
-        errdefer alloc.free(d1);
-        const d2 = try alloc.dupe(u8, debug_repr);
-        errdefer alloc.free(d2);
-        const d3 = try alloc.dupe(u8, source_name);
+        const d1 = try unsafe { alloc.dupe(u8, description) };
+        errdefer { unsafe { alloc.free(d1); } }
+        const d2 = try unsafe { alloc.dupe(u8, debug_repr) };
+        errdefer { unsafe { alloc.free(d2); } }
+        const d3 = try unsafe { alloc.dupe(u8, source_name) };
         return BoxStd {
             description_msg: d1,
             debug_msg: d2,
@@ -308,9 +308,9 @@ pub struct BoxStd {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.description_msg.len > 0) alloc.free(_.description_msg);
-        if (_.debug_msg.len > 0) alloc.free(_.debug_msg);
-        if (_.source_name.len > 0) alloc.free(_.source_name);
+        if (_.description_msg.len > 0) unsafe { alloc.free(_.description_msg); }
+        if (_.debug_msg.len > 0) unsafe { alloc.free(_.debug_msg); }
+        if (_.source_name.len > 0) unsafe { alloc.free(_.source_name); }
         _.description_msg = _.description_msg[0..0];
         _.debug_msg = _.debug_msg[0..0];
         _.source_name = _.source_name[0..0];

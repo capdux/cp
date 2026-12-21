@@ -4,6 +4,8 @@
 // Absorbed from Bun: src/shell/builtin/seq.cp
 // ============================================================================
 
+import { OwnedBytes } from "cap:col";
+
 /// 默认最大步数上限（防畸形极小步长导致资源耗尽）
 pub const DEFAULT_SEQ_MAX_STEPS: usize = 1000000;
 
@@ -229,8 +231,7 @@ pub fn formatSeq(allocator: std.mem.Allocator, opts: SeqOptions): []u8! {
         return err.StepLimitExceeded;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let pad_width: usize = 0;
     if (opts.fixed_width) {
@@ -246,25 +247,25 @@ pub fn formatSeq(allocator: std.mem.Allocator, opts: SeqOptions): []u8! {
     while (val := it.next()) {
         const raw_str = formatSeqNumber(val, num_buf[0..]);
         if (opts.fixed_width && pad_width > 0) {
-            appendPaddedNumber(allocator, &out, raw_str, pad_width)?;
+            appendPaddedNumber(&out, raw_str, pad_width)?;
         } else {
-            out.appendSlice(allocator, raw_str) catch {
+            out.appendSlice(raw_str) catch {
                 return err.OutOfMemory;
             };
         }
-        out.appendSlice(allocator, opts.separator) catch {
+        out.appendSlice(opts.separator) catch {
             return err.OutOfMemory;
         };
         emitted += 1;
     }
 
     if (emitted > 0 && opts.terminator.len > 0) {
-        out.appendSlice(allocator, opts.terminator) catch {
+        out.appendSlice(opts.terminator) catch {
             return err.OutOfMemory;
         };
     }
 
-    return out.toOwnedSlice(allocator) catch {
+    return out.toOwnedSlice() catch {
         return err.OutOfMemory;
     };
 }
@@ -324,42 +325,41 @@ fn integerDisplayWidth(val: f64): usize {
 }
 
 fn appendPaddedNumber(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     num_str: []const u8,
     target_width: usize,
 ): ! {
     const int_len = std.mem.indexOfScalar(u8, num_str, '.') ?? num_str.len;
     if (int_len >= target_width) {
-        out.appendSlice(allocator, num_str) catch {
+        out.appendSlice(num_str) catch {
             return err.OutOfMemory;
         };
         return;
     }
     const pad_count = target_width - int_len;
     if (num_str.len > 0 && num_str[0] == '-') {
-        out.append(allocator, '-') catch {
+        out.appendByte('-') catch {
             return err.OutOfMemory;
         };
         let p: usize = 0;
         while (p < pad_count) {
-            out.append(allocator, '0') catch {
+            out.appendByte('0') catch {
                 return err.OutOfMemory;
             };
             p += 1;
         }
-        out.appendSlice(allocator, num_str[1..]) catch {
+        out.appendSlice(num_str[1..]) catch {
             return err.OutOfMemory;
         };
     } else {
         let p: usize = 0;
         while (p < pad_count) {
-            out.append(allocator, '0') catch {
+            out.appendByte('0') catch {
                 return err.OutOfMemory;
             };
             p += 1;
         }
-        out.appendSlice(allocator, num_str) catch {
+        out.appendSlice(num_str) catch {
             return err.OutOfMemory;
         };
     }

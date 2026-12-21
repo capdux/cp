@@ -4,6 +4,8 @@
 // Absorbed from Bun: src/http/ThreadSafeStreamBuffer.cp & src/io/PipeWriter.cp
 // ============================================================================
 
+import { OwnedBytes } from "cap:col";
+
 /// Zig 0.17 兼容的轻量原子互斥锁（零外部依赖）
 struct StreamMutex {
     state: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
@@ -49,7 +51,7 @@ pub struct StreamDrainCallback {
 /// 高性能游标式字节流缓冲区（零拷贝读切片 + 自动压缩 + 阈值收缩 + 可选背压上限）
 pub struct StreamBuffer {
     allocator: std.mem.Allocator,
-    list: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    list: OwnedBytes,
     cursor: usize = 0,
     shrink_threshold: usize = DEFAULT_STREAM_SHRINK_THRESHOLD,
     max_bytes: usize = 0,
@@ -58,6 +60,7 @@ pub struct StreamBuffer {
     static fn init(allocator: std.mem.Allocator): StreamBuffer {
         return StreamBuffer{
             allocator: allocator,
+            list: OwnedBytes.init(allocator),
         };
     }
 
@@ -65,29 +68,29 @@ pub struct StreamBuffer {
     static fn initBounded(allocator: std.mem.Allocator, max_bytes: usize): StreamBuffer {
         return StreamBuffer{
             allocator: allocator,
+            list: OwnedBytes.init(allocator),
             max_bytes: max_bytes,
         };
     }
 
     /// RAII 确定性析构函数
     ~init() {
-        _.list.deinit(_.allocator);
+        _.list.deinit();
         _.cursor = 0;
     }
 
     /// 显式释放底层内存（幂等，可安全重复调用）
     fn deinit(*_) {
-        _.list.deinit(_.allocator);
-        _.list = std.ArrayListUnmanaged(u8).empty;
+        _.list.deinit();
         _.cursor = 0;
     }
 
     /// 返回当前未消费的字节数
     fn size(): usize {
-        if (_.cursor >= _.list.items.len) {
+        if (_.cursor >= _.list.len) {
             return 0;
         }
-        return _.list.items.len - _.cursor;
+        return _.list.len - _.cursor;
     }
 
     /// 判断缓冲区是否为空
@@ -102,13 +105,13 @@ pub struct StreamBuffer {
 
     /// 返回底层已分配容量（内存占用评估）
     fn memoryCost(): usize {
-        return _.list.capacity;
+        return _.list.capacity();
     }
 
     /// 返回当前未消费数据的零拷贝只读切片
     fn slice(): []const u8 {
-        if (_.cursor >= _.list.items.len) {
-            return _.list.items[_.list.items.len..];
+        if (_.cursor >= _.list.len) {
+            return _.list.items[_.list.len..];
         }
         return _.list.items[_.cursor..];
     }
@@ -132,7 +135,7 @@ pub struct StreamBuffer {
                 return err.BufferOverflow;
             }
         }
-        _.list.ensureUnusedCapacity(_.allocator, additional) catch {
+        _.list.ensureUnusedCapacity(additional) catch {
             return err.OutOfMemory;
         };
     }
@@ -153,7 +156,8 @@ pub struct StreamBuffer {
             _.list.items[i] = _.list.items[_.cursor + i];
             i += 1;
         }
-        _.list.items.len = remaining;
+        _.list.len = remaining;
+        _.list.items = _.list.buf[0..remaining];
         _.cursor = 0;
     }
 
@@ -169,10 +173,10 @@ pub struct StreamBuffer {
             }
         }
         // 当头部已消费空洞 >= 已写入长度的一半且达到 1024 字节时自动压缩，防止游标无限漂移
-        if (_.cursor >= 1024 && _.cursor * 2 >= _.list.items.len) {
+        if (_.cursor >= 1024 && _.cursor * 2 >= _.list.len) {
             _.compact();
         }
-        _.list.appendSlice(_.allocator, data) catch {
+        _.list.appendSlice(data) catch {
             return err.OutOfMemory;
         };
     }
@@ -214,8 +218,8 @@ pub struct StreamBuffer {
 
     /// 若底层容量超过 `shrink_threshold` 且缓冲区为空，则收缩释放多余内存
     fn maybeShrink(*_) {
-        if (_.size() == 0 && _.list.capacity > _.shrink_threshold) {
-            _.list.shrinkAndFree(_.allocator, 0);
+        if (_.size() == 0 && _.list.capacity() > _.shrink_threshold) {
+            _.list.deinit();
         }
     }
 

@@ -111,7 +111,7 @@ pub fn zipCryptoDecrypt(
     }
 
     const payload_len = data.len - 12;
-    let out = try allocator.alloc(u8, payload_len);
+    let out = try unsafe { allocator.alloc(u8, payload_len) };
     for (i of 0..payload_len) {
         out[i] = keys.decryptSingle(data[12 + i]);
     }
@@ -126,7 +126,7 @@ pub fn zipCryptoEncrypt(
     salt_seed: u64,
 ): ![]u8 {
     let keys = ZipCryptoKeys.init(password);
-    let out = try allocator.alloc(u8, plain.len + 12);
+    let out = try unsafe { allocator.alloc(u8, plain.len + 12) };
 
     // Build 12-byte encryption header with deterministic/seeded salt + check byte
     let state: u64 = salt_seed ^ 0x9e3779b97f4a7c15;

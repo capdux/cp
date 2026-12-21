@@ -158,12 +158,12 @@ pub fn validatePropKey(key: []const u8): void! {
 
 fn dupOwnedStr(alloc: std.mem.Allocator, s: []const u8): ([]const u8)! {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return AnalyticsError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return AnalyticsError.OutOfMemory;
 }
 
 fn freeOwnedStr(alloc: std.mem.Allocator, s: []const u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe { alloc.free(s); }
     }
 }
 
@@ -233,12 +233,12 @@ pub fn cloneEventWithSanitization(
             freeProp(alloc, &owned_props[idx]);
         }
         if (owned_props.len > 0) {
-            alloc.free(owned_props);
+            unsafe { alloc.free(owned_props); }
         }
     }
 
     if (props.len > 0) {
-        owned_props = alloc.alloc(EventProp, props.len) catch return AnalyticsError.OutOfMemory;
+        owned_props = unsafe { alloc.alloc(EventProp, props.len) } catch return AnalyticsError.OutOfMemory;
         let i: usize = 0;
         while (i < props.len) : (i += 1) {
             owned_props[i] = try sanitizeAndCloneProp(alloc, props[i]);
@@ -264,7 +264,7 @@ pub fn freeEvent(alloc: std.mem.Allocator, ev: *AnalyticsEvent) {
         freeProp(alloc, &ev.props[i]);
     }
     if (ev.props.len > 0) {
-        alloc.free(ev.props);
+        unsafe { alloc.free(ev.props); }
     }
     ev.name = "";
     ev.distinct_id = "";
@@ -278,6 +278,6 @@ pub fn freeEventBatch(alloc: std.mem.Allocator, batch: []AnalyticsEvent) {
         freeEvent(alloc, &batch[i]);
     }
     if (batch.len > 0) {
-        alloc.free(batch);
+        unsafe { alloc.free(batch); }
     }
 }

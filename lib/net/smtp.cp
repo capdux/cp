@@ -2,6 +2,7 @@
 // Accelerated with 16-lane @Vector(16, u8) SIMD header-injection/ASCII/dot-stuffing scanning and comptime 256-entry LUT.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Base64 } from "cap:encoding";
 
 type SmtpVec16 = @Vector(16, u8);
@@ -220,14 +221,14 @@ pub struct SmtpReply {
     /// Frees all heap-allocated line slices and enhanced status code owned by this reply.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (enh := _.enhanced) {
-            allocator.free(enh);
+            unsafe { allocator.free(enh); }
             _.enhanced = null;
         }
         for (line of _.lines) {
-            allocator.free(line);
+            unsafe { allocator.free(line); }
         }
         if (_.lines.len > 0) {
-            allocator.free(_.lines);
+            unsafe { allocator.free(_.lines); }
             _.lines = [];
         }
     }
@@ -270,14 +271,14 @@ pub fn parseReply(allocator: std.mem.Allocator, raw: []const u8): SmtpReply ! Sm
     let saw_final_line = false;
     let enhanced_slice: ([]const u8)? = null;
 
-    let collected: std.ArrayListUnmanaged(string) = .empty;
+    let collected = ManagedVec<string>.init(allocator);
     errdefer {
-        for (item of collected.items) {
-            allocator.free(item);
+        for (item of collected.asSlice()) {
+            unsafe { allocator.free(item); }
         }
-        collected.deinit(allocator);
+        collected.deinit();
         if (enh := enhanced_slice) {
-            allocator.free(enh);
+            unsafe { allocator.free(enh); }
         }
     }
 
@@ -321,25 +322,27 @@ pub fn parseReply(allocator: std.mem.Allocator, raw: []const u8): SmtpReply ! Sm
 
         if (enhanced_slice == null) {
             if (enh := extractEnhancedCode(body)) {
-                enhanced_slice = allocator.dupe(u8, enh) catch return SmtpError.OutOfMemory;
+                enhanced_slice = unsafe { allocator.dupe(u8, enh) catch return SmtpError.OutOfMemory };
             }
         }
 
-        const duped_line = allocator.dupe(u8, body) catch return SmtpError.OutOfMemory;
-        collected.append(allocator, duped_line) catch {
-            allocator.free(duped_line);
+        const duped_line = unsafe { allocator.dupe(u8, body) catch return SmtpError.OutOfMemory };
+        collected.push(duped_line) catch {
+            unsafe { allocator.free(duped_line); }
             return SmtpError.OutOfMemory;
         };
     }
 
-    if (expected_code == null || collected.items.len == 0) {
+    if (expected_code == null || collected.isEmpty()) {
         return SmtpError.TruncatedLine;
     }
     if (!saw_final_line) {
         return SmtpError.TruncatedLine;
     }
 
-    const owned_lines = collected.toOwnedSlice(allocator) catch return SmtpError.OutOfMemory;
+    const owned_lines = unsafe { allocator.alloc(string, collected.length()) catch return SmtpError.OutOfMemory };
+    @memcpy(owned_lines, collected.asSlice());
+    collected.deinit();
     return SmtpReply{
         code: expected_code.?,
         enhanced: enhanced_slice,
@@ -365,21 +368,20 @@ pub static struct SmtpCommandCodec {
         if (hasCrLfOrNul(user) || hasCrLfOrNul(pass)) {
             return SmtpError.HeaderInjection;
         }
-        const raw_len = 1 + user.len + 1 + pass.len;
-        let raw = allocator.alloc(u8, raw_len) catch return SmtpError.OutOfMemory;
-        defer allocator.free(raw);
+        let raw = OwnedBytes.init(allocator);
+        defer raw.deinit();
 
-        raw[0] = 0;
+        raw.appendByte(0) catch return SmtpError.OutOfMemory;
         if (user.len > 0) {
-            @memcpy(raw[1 .. 1 + user.len], user);
+            raw.appendSlice(user) catch return SmtpError.OutOfMemory;
         }
-        raw[1 + user.len] = 0;
+        raw.appendByte(0) catch return SmtpError.OutOfMemory;
         if (pass.len > 0) {
-            @memcpy(raw[2 + user.len .. raw_len], pass);
+            raw.appendSlice(pass) catch return SmtpError.OutOfMemory;
         }
 
-        const b64 = Base64.encodeAlloc(allocator, raw) catch return SmtpError.OutOfMemory;
-        defer allocator.free(b64);
+        const b64 = Base64.encodeAlloc(allocator, raw.asSlice()) catch return SmtpError.OutOfMemory;
+        defer unsafe { allocator.free(b64); }
 
         return std.fmt.allocPrint(allocator, "AUTH PLAIN {s}\r\n", .{ b64 }) catch return SmtpError.OutOfMemory;
     }
@@ -409,22 +411,22 @@ pub static struct SmtpCommandCodec {
 
 /// Applies RFC 5321 §4.5.2 dot-stuffing (doubling leading `.` on any line) and appends `\r\n.\r\n`.
 pub fn dotStuff(allocator: std.mem.Allocator, raw_mail: []const u8): ([]u8) ! SmtpError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < raw_mail.len) {
         if (raw_mail[i] == '.') {
-            out.append(allocator, '.') catch return SmtpError.OutOfMemory;
+            out.appendByte('.') catch return SmtpError.OutOfMemory;
         }
         const lf_pos = simdFindLfSmtp(raw_mail, i);
         const next_i = if (lf_pos < raw_mail.len) (lf_pos + 1) else raw_mail.len;
-        out.appendSlice(allocator, raw_mail[i..next_i]) catch return SmtpError.OutOfMemory;
+        out.appendSlice(raw_mail[i..next_i]) catch return SmtpError.OutOfMemory;
         i = next_i;
     }
 
-    out.appendSlice(allocator, "\r\n.\r\n") catch return SmtpError.OutOfMemory;
-    return out.toOwnedSlice(allocator) catch return SmtpError.OutOfMemory;
+    out.appendSlice("\r\n.\r\n") catch return SmtpError.OutOfMemory;
+    return out.toOwnedSlice() catch return SmtpError.OutOfMemory;
 }
 
 /// Reverses RFC 5321 §4.5.2 dot-stuffing and strips the trailing `\r\n.\r\n` DATA terminator.
@@ -438,8 +440,8 @@ pub fn dotUnstuff(allocator: std.mem.Allocator, stuffed_wire: []const u8): ([]u8
         return SmtpError.TruncatedLine;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < content.len) {
@@ -449,11 +451,11 @@ pub fn dotUnstuff(allocator: std.mem.Allocator, stuffed_wire: []const u8): ([]u8
         }
         const lf_pos = simdFindLfSmtp(content, start);
         const next_i = if (lf_pos < content.len) (lf_pos + 1) else content.len;
-        out.appendSlice(allocator, content[start..next_i]) catch return SmtpError.OutOfMemory;
+        out.appendSlice(content[start..next_i]) catch return SmtpError.OutOfMemory;
         i = next_i;
     }
 
-    return out.toOwnedSlice(allocator) catch return SmtpError.OutOfMemory;
+    return out.toOwnedSlice() catch return SmtpError.OutOfMemory;
 }
 
 /// MIME attachment descriptor for `MailBuilder`.
@@ -503,37 +505,36 @@ fn hasQuoteOrControl(s: []const u8): bool {
     return false;
 }
 
-fn appendBase64Wrapped76(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), data: []const u8): void ! SmtpError {
+fn appendBase64Wrapped76(allocator: std.mem.Allocator, out: *OwnedBytes, data: []const u8): void ! SmtpError {
     if (data.len == 0) return;
     const b64 = Base64.encodeAlloc(allocator, data) catch return SmtpError.OutOfMemory;
-    defer allocator.free(b64);
+    defer unsafe { allocator.free(b64); }
 
     let offset: usize = 0;
     while (offset < b64.len) {
         const end = if (offset + 76 < b64.len) offset + 76 else b64.len;
-        out.appendSlice(allocator, b64[offset..end]) catch return SmtpError.OutOfMemory;
-        out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+        out.appendSlice(b64[offset..end]) catch return SmtpError.OutOfMemory;
+        out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
         offset = end;
     }
 }
 
 fn appendAddressListHeader(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     header_name: []const u8,
-    addrs: [][]const u8,
+    addrs: []const []const u8,
 ): void ! SmtpError {
     if (addrs.len == 0) return;
-    out.appendSlice(allocator, header_name) catch return SmtpError.OutOfMemory;
-    out.appendSlice(allocator, ": ") catch return SmtpError.OutOfMemory;
+    out.appendSlice(header_name) catch return SmtpError.OutOfMemory;
+    out.appendSlice(": ") catch return SmtpError.OutOfMemory;
     let i: usize = 0;
     while (i < addrs.len) : (i += 1) {
         if (i > 0) {
-            out.appendSlice(allocator, ", ") catch return SmtpError.OutOfMemory;
+            out.appendSlice(", ") catch return SmtpError.OutOfMemory;
         }
-        out.appendSlice(allocator, addrs[i]) catch return SmtpError.OutOfMemory;
+        out.appendSlice(addrs[i]) catch return SmtpError.OutOfMemory;
     }
-    out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+    out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
 }
 
 /// RFC 5322 & MIME (RFC 2045/2046/2047) email message builder with strict header injection protection.
@@ -541,11 +542,11 @@ pub struct MailBuilder {
     allocator: std.mem.Allocator;
     from_addr: []const u8;
     subject: []const u8;
-    to_list: std.ArrayListUnmanaged(string) = .empty;
-    cc_list: std.ArrayListUnmanaged(string) = .empty;
+    to_list: ManagedVec<string>;
+    cc_list: ManagedVec<string>;
     text_body: ([]const u8)? = null;
     html_body: ([]const u8)? = null;
-    attachments: std.ArrayListUnmanaged(SmtpAttachment) = .empty;
+    attachments: ManagedVec<SmtpAttachment>;
 
     /// Initializes a new `MailBuilder` with sender address and subject.
     pub static fn init(allocator: std.mem.Allocator, from_addr: []const u8, subject: []const u8): MailBuilder {
@@ -553,26 +554,29 @@ pub struct MailBuilder {
             allocator: allocator,
             from_addr: from_addr,
             subject: subject,
+            to_list: ManagedVec<string>.init(allocator),
+            cc_list: ManagedVec<string>.init(allocator),
+            attachments: ManagedVec<SmtpAttachment>.init(allocator),
         };
     }
 
     /// Releases internal recipient and attachment lists.
     pub fn deinit(*_) {
-        _.to_list.deinit(_.allocator);
-        _.cc_list.deinit(_.allocator);
-        _.attachments.deinit(_.allocator);
+        _.to_list.deinit();
+        _.cc_list.deinit();
+        _.attachments.deinit();
     }
 
     /// Adds a `To` recipient after validating against header injection and invalid email syntax.
     pub fn addTo(*_, addr: []const u8): void ! SmtpError {
         validateAddress(addr, false)?;
-        _.to_list.append(_.allocator, addr) catch return SmtpError.OutOfMemory;
+        _.to_list.push(addr) catch return SmtpError.OutOfMemory;
     }
 
     /// Adds a `Cc` recipient after validating against header injection and invalid email syntax.
     pub fn addCc(*_, addr: []const u8): void ! SmtpError {
         validateAddress(addr, false)?;
-        _.cc_list.append(_.allocator, addr) catch return SmtpError.OutOfMemory;
+        _.cc_list.push(addr) catch return SmtpError.OutOfMemory;
     }
 
     /// Sets the `text/plain; charset="UTF-8"` body.
@@ -593,7 +597,7 @@ pub struct MailBuilder {
         if (att.filename.len == 0 || att.content_type.len == 0 || hasQuoteOrControl(att.filename) || hasQuoteOrControl(att.content_type)) {
             return SmtpError.InvalidAttachment;
         }
-        _.attachments.append(_.allocator, att) catch return SmtpError.OutOfMemory;
+        _.attachments.push(att) catch return SmtpError.OutOfMemory;
     }
 
     /// Builds the complete RFC 5322 / MIME wire message (caller owns returned slice).
@@ -605,13 +609,13 @@ pub struct MailBuilder {
         if (boundary.len == 0 || hasQuoteOrControl(boundary)) {
             return SmtpError.InvalidAttachment;
         }
-        for (addr of _.to_list.items) {
+        for (addr of _.to_list.asSlice()) {
             validateAddress(addr, false)?;
         }
-        for (addr of _.cc_list.items) {
+        for (addr of _.cc_list.asSlice()) {
             validateAddress(addr, false)?;
         }
-        for (att of _.attachments.items) {
+        for (att of _.attachments.asSlice()) {
             if (hasCrLfOrNul(att.filename) || hasCrLfOrNul(att.content_type)) {
                 return SmtpError.HeaderInjection;
             }
@@ -620,123 +624,123 @@ pub struct MailBuilder {
             }
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         // From
-        out.appendSlice(allocator, "From: ") catch return SmtpError.OutOfMemory;
-        out.appendSlice(allocator, _.from_addr) catch return SmtpError.OutOfMemory;
-        out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+        out.appendSlice("From: ") catch return SmtpError.OutOfMemory;
+        out.appendSlice(_.from_addr) catch return SmtpError.OutOfMemory;
+        out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
 
         // To & Cc
-        appendAddressListHeader(allocator, &out, "To", _.to_list.items)?;
-        appendAddressListHeader(allocator, &out, "Cc", _.cc_list.items)?;
+        appendAddressListHeader(&out, "To", _.to_list.asSlice())?;
+        appendAddressListHeader(&out, "Cc", _.cc_list.asSlice())?;
 
         // Subject (RFC 2047 UTF-8 Base64 if non-ASCII)
-        out.appendSlice(allocator, "Subject: ") catch return SmtpError.OutOfMemory;
+        out.appendSlice("Subject: ") catch return SmtpError.OutOfMemory;
         if (containsNonAscii(_.subject)) {
             const subj_b64 = Base64.encodeAlloc(allocator, _.subject) catch return SmtpError.OutOfMemory;
-            defer allocator.free(subj_b64);
-            out.appendSlice(allocator, "=?UTF-8?B?") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, subj_b64) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "?=") catch return SmtpError.OutOfMemory;
+            defer unsafe { allocator.free(subj_b64); }
+            out.appendSlice("=?UTF-8?B?") catch return SmtpError.OutOfMemory;
+            out.appendSlice(subj_b64) catch return SmtpError.OutOfMemory;
+            out.appendSlice("?=") catch return SmtpError.OutOfMemory;
         } else {
-            out.appendSlice(allocator, _.subject) catch return SmtpError.OutOfMemory;
+            out.appendSlice(_.subject) catch return SmtpError.OutOfMemory;
         }
-        out.appendSlice(allocator, "\r\nMIME-Version: 1.0\r\n") catch return SmtpError.OutOfMemory;
+        out.appendSlice("\r\nMIME-Version: 1.0\r\n") catch return SmtpError.OutOfMemory;
 
-        const has_atts = _.attachments.items.len > 0;
+        const has_atts = _.attachments.length() > 0;
         const has_text = _.text_body != null;
         const has_html = _.html_body != null;
 
         if (has_atts) {
-            out.appendSlice(allocator, "Content-Type: multipart/mixed; boundary=\"") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\"\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("Content-Type: multipart/mixed; boundary=\"") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\"\r\n\r\n") catch return SmtpError.OutOfMemory;
 
             if (has_text && has_html) {
                 const alt_boundary = std.fmt.allocPrint(allocator, "{s}_alt", .{ boundary }) catch return SmtpError.OutOfMemory;
-                defer allocator.free(alt_boundary);
+                defer unsafe { allocator.free(alt_boundary); }
 
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: multipart/alternative; boundary=\"") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, alt_boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\"\r\n\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: multipart/alternative; boundary=\"") catch return SmtpError.OutOfMemory;
+                out.appendSlice(alt_boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\"\r\n\r\n") catch return SmtpError.OutOfMemory;
 
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, alt_boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, _.text_body.?) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(alt_boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice(_.text_body.?) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
 
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, alt_boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, _.html_body.?) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, alt_boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "--\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(alt_boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice(_.html_body.?) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\n--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(alt_boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("--\r\n") catch return SmtpError.OutOfMemory;
             } else if (has_text) {
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, _.text_body.?) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice(_.text_body.?) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
             } else if (has_html) {
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, _.html_body.?) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+                out.appendSlice(_.html_body.?) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
             }
 
-            for (att of _.attachments.items) {
-                out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\r\nContent-Type: ") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, att.content_type) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "; name=\"") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, att.filename) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\"\r\nContent-Disposition: attachment; filename=\"") catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, att.filename) catch return SmtpError.OutOfMemory;
-                out.appendSlice(allocator, "\"\r\nContent-Transfer-Encoding: base64\r\n\r\n") catch return SmtpError.OutOfMemory;
+            for (att of _.attachments.asSlice()) {
+                out.appendSlice("--") catch return SmtpError.OutOfMemory;
+                out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\r\nContent-Type: ") catch return SmtpError.OutOfMemory;
+                out.appendSlice(att.content_type) catch return SmtpError.OutOfMemory;
+                out.appendSlice("; name=\"") catch return SmtpError.OutOfMemory;
+                out.appendSlice(att.filename) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\"\r\nContent-Disposition: attachment; filename=\"") catch return SmtpError.OutOfMemory;
+                out.appendSlice(att.filename) catch return SmtpError.OutOfMemory;
+                out.appendSlice("\"\r\nContent-Transfer-Encoding: base64\r\n\r\n") catch return SmtpError.OutOfMemory;
                 appendBase64Wrapped76(allocator, &out, att.data)?;
             }
 
-            out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "--\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("--") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("--\r\n") catch return SmtpError.OutOfMemory;
         } else if (has_text && has_html) {
-            out.appendSlice(allocator, "Content-Type: multipart/alternative; boundary=\"") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\"\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("Content-Type: multipart/alternative; boundary=\"") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\"\r\n\r\n") catch return SmtpError.OutOfMemory;
 
-            out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, _.text_body.?) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("--") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice(_.text_body.?) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
 
-            out.appendSlice(allocator, "--") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, _.html_body.?) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n--") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, boundary) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "--\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("--") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice(_.html_body.?) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\n--") catch return SmtpError.OutOfMemory;
+            out.appendSlice(boundary) catch return SmtpError.OutOfMemory;
+            out.appendSlice("--\r\n") catch return SmtpError.OutOfMemory;
         } else if (has_html) {
-            out.appendSlice(allocator, "Content-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, _.html_body.?) catch return SmtpError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("Content-Type: text/html; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice(_.html_body.?) catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
         } else {
-            out.appendSlice(allocator, "Content-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("Content-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n") catch return SmtpError.OutOfMemory;
             if (txt := _.text_body) {
-                out.appendSlice(allocator, txt) catch return SmtpError.OutOfMemory;
+                out.appendSlice(txt) catch return SmtpError.OutOfMemory;
             }
-            out.appendSlice(allocator, "\r\n") catch return SmtpError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SmtpError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(allocator) catch return SmtpError.OutOfMemory;
+        return out.toOwnedSlice() catch return SmtpError.OutOfMemory;
     }
 }

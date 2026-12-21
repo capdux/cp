@@ -27,7 +27,7 @@ pub fn stringBytesSize(s: []const u8, enc: NanEncoding): usize {
 /// Write decoded bytes of `s` under `enc` into `dst`, returning number of bytes written (`StringBytes::Write`).
 pub fn stringBytesWrite(allocator: std.mem.Allocator, dst: []u8, s: []const u8, enc: NanEncoding): !usize {
     const decoded = try nanDecode(allocator, s, enc);
-    defer allocator.free(decoded);
+    defer { unsafe { allocator.free(decoded); } }
     let n = if (decoded.len < dst.len) decoded.len else dst.len;
     if (n > 0) @memcpy(dst[0..n], decoded[0..n]);
     return n;

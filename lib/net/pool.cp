@@ -96,14 +96,16 @@ pub struct ConnectionPool {
         while (new_cap < needed) {
             new_cap *= 2;
         }
-        let next = std.heap.page_allocator.alloc(PoolEntry, new_cap) catch unreachable;
+        let next = unsafe { std.heap.page_allocator.alloc(PoolEntry, new_cap) } catch unreachable;
         let i: usize = 0;
         while (i < _.len) {
             next[i] = _.entries[i];
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.entries);
+            unsafe {
+                std.heap.page_allocator.free(_.entries);
+            }
         }
         _.entries = next;
         _.cap = new_cap;
@@ -276,7 +278,9 @@ pub struct ConnectionPool {
     fn deinit(*_) {
         _.clear();
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.entries);
+            unsafe {
+                std.heap.page_allocator.free(_.entries);
+            }
             _.entries = [];
             _.cap = 0;
         }

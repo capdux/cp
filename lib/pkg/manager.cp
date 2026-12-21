@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JSON, JsonValue } from "cap:json";
 import { PackageJson } from "../resolver/pkgJson.cp";
 import { Integrity } from "../resolver/integrity.cp";
@@ -43,11 +44,14 @@ pub struct TarballSourceEntry {
     tgz_bytes: []const u8 = "",
     integrity: Integrity = Integrity{},
     bin: BinLink = BinLink{},
-    dependencies: std.ArrayListUnmanaged(Dependency) = .empty,
+    dependencies: ManagedVec<Dependency>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.bin.deinit(allocator);
-        _.dependencies.deinit(allocator);
+        if (_.dependencies != null) {
+            _.dependencies.?.deinit();
+            _.dependencies = null;
+        }
     }
 }
 
@@ -75,13 +79,17 @@ pub struct InstallPlanItem {
 }
 
 pub struct InstallPlan {
-    items: std.ArrayListUnmanaged(InstallPlanItem) = .empty,
+    items: ManagedVec<InstallPlanItem>? = null,
     total_dependencies: usize = 0,
     cache_hits: usize = 0,
     extracts_needed: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        if (_.items != null) {
+            _.items.?.deinit();
+            _.items = null;
+        }
     }
 }
 
@@ -104,15 +112,19 @@ pub struct PackageManager {
     allocator: std.mem.Allocator,
     config: PackageManagerConfig,
     registry_config: RegistryConfig = RegistryConfig.init(),
-    packuments: std.ArrayListUnmanaged(PackumentEntry) = .empty,
-    tarball_sources: std.ArrayListUnmanaged(TarballSourceEntry) = .empty,
-    patch_sources: std.ArrayListUnmanaged(PatchSourceEntry) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    packuments: ManagedVec<PackumentEntry>,
+    tarball_sources: ManagedVec<TarballSourceEntry>,
+    patch_sources: ManagedVec<PatchSourceEntry>,
+    owned_strings: ManagedVec<[]u8>,
 
     pub static fn init(allocator: std.mem.Allocator, config: PackageManagerConfig): PackageManager {
         return PackageManager{
             allocator: allocator,
             config: config,
+            packuments: ManagedVec<PackumentEntry>.init(allocator),
+            tarball_sources: ManagedVec<TarballSourceEntry>.init(allocator),
+            patch_sources: ManagedVec<PatchSourceEntry>.init(allocator),
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
@@ -121,23 +133,23 @@ pub struct PackageManager {
         for (*p of _.packuments.items) {
             p.manifest.deinit(_.allocator);
         }
-        _.packuments.deinit(_.allocator);
+        _.packuments.deinit();
         for (*tb of _.tarball_sources.items) {
             tb.deinit(_.allocator);
         }
-        _.tarball_sources.deinit(_.allocator);
-        _.patch_sources.deinit(_.allocator);
+        _.tarball_sources.deinit();
+        _.patch_sources.deinit();
         for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
         }
-        _.owned_strings.deinit(_.allocator);
+        _.owned_strings.deinit();
     }
 
     fn internStr(*_, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        const copy = try _.allocator.dupe(u8, s);
-        errdefer _.allocator.free(copy);
-        try _.owned_strings.append(_.allocator, copy);
+        const copy = try unsafe { _.allocator.dupe(u8, s) };
+        errdefer { unsafe { _.allocator.free(copy); } }
+        try _.owned_strings.push(copy);
         return copy;
     }
 
@@ -150,7 +162,7 @@ pub struct PackageManager {
         const owned_json = try _.internStr(json_bytes);
         const manifest = try NpmPackageManifest.parsePackument(_.allocator, owned_json);
         const owned_name = try _.internStr(pkg_name);
-        try _.packuments.append(_.allocator, PackumentEntry{
+        try _.packuments.push(PackumentEntry{
             name: owned_name,
             manifest: manifest,
         });
@@ -180,17 +192,14 @@ pub struct PackageManager {
             },
         };
         errdefer entry.deinit(_.allocator);
-        for (be of bin.entries.items) {
-            try entry.bin.entries.append(_.allocator, BinEntry{
-                name: try _.internStr(be.name),
-                target: try _.internStr(be.target),
-            });
+        for (be of bin.entrySlice()) {
+            try entry.bin.addEntry(_.allocator, try _.internStr(be.name), try _.internStr(be.target));
         }
-        try _.tarball_sources.append(_.allocator, entry);
+        try _.tarball_sources.push(entry);
     }
 
     pub fn registerPatch(*_, name_and_version: []const u8, patch_path: []const u8, patch_text: []const u8): ! {
-        try _.patch_sources.append(_.allocator, PatchSourceEntry{
+        try _.patch_sources.push(PatchSourceEntry{
             name_and_version: try _.internStr(name_and_version),
             patch_path: try _.internStr(patch_path),
             patch_text: try _.internStr(patch_text),
@@ -232,7 +241,7 @@ pub struct PackageManager {
 
     fn cachePkgPathAlloc(pkg_name: []const u8, version: []const u8): ([]u8)! {
         const escaped = try PackageLinker.escapeStoreNameAlloc(_.allocator, pkg_name);
-        defer _.allocator.free(escaped);
+        defer { unsafe { _.allocator.free(escaped); } }
         return std.fmt.allocPrint(_.allocator, "{s}/{s}@{s}", .{
             std.mem.trimEnd(u8, _.config.cache_dir, "/"),
             escaped,
@@ -242,9 +251,9 @@ pub struct PackageManager {
 
     fn isPackageCached(pkg_name: []const u8, version: []const u8): bool! {
         const cache_path = try _.cachePkgPathAlloc(pkg_name, version);
-        defer _.allocator.free(cache_path);
+        defer { unsafe { _.allocator.free(cache_path); } }
         const marker = try std.fmt.allocPrint(_.allocator, "{s}/package.json", .{cache_path});
-        defer _.allocator.free(marker);
+        defer { unsafe { _.allocator.free(marker); } }
         return exists(cache_path) && exists(marker);
     }
 
@@ -253,10 +262,10 @@ pub struct PackageManager {
         const path = try std.fmt.allocPrint(_.allocator, "{s}/package.json", .{
             std.mem.trimEnd(u8, _.config.project_dir, "/"),
         });
-        defer _.allocator.free(path);
+        defer { unsafe { _.allocator.free(path); } }
         const bytes = try readFile(_.allocator, path);
         const owned = try _.internStr(bytes);
-        _.allocator.free(bytes);
+        unsafe { _.allocator.free(bytes); }
         return PackageJson.parse(_.allocator, owned);
     }
 
@@ -329,7 +338,7 @@ pub struct PackageManager {
             std.mem.trimEnd(u8, _.config.project_dir, "/"),
             _.config.lockfile_name,
         });
-        defer _.allocator.free(lock_path);
+        defer { unsafe { _.allocator.free(lock_path); } }
 
         let existing_lf: Lockfile? = null;
         if (exists(lock_path)) {
@@ -339,13 +348,13 @@ pub struct PackageManager {
             if (*lf := existing_lf) lf.deinit(_.allocator);
         }
 
-        let plan = InstallPlan{};
+        let plan = InstallPlan{ items: ManagedVec<InstallPlanItem>.init(_.allocator) };
         errdefer plan.deinit(_.allocator);
 
         for (dep of deps.slice()) {
             const ver_entry = try _.resolveDepToVersion(dep, if (existing_lf != null) &existing_lf.? else null);
             const cached = try _.isPackageCached(dep.name, ver_entry.version_str);
-            try plan.items.append(_.allocator, InstallPlanItem{
+            try plan.items.?.push(InstallPlanItem{
                 name: dep.name,
                 version: ver_entry.version_str,
                 requested_spec: dep.version.literal,
@@ -373,7 +382,7 @@ pub struct PackageManager {
         dep: Dependency,
         existing_lf: (*Lockfile)?,
         is_direct: bool,
-        direct_flags: *std.ArrayListUnmanaged(bool),
+        direct_flags: *ManagedVec<bool>,
     ): ! {
         const target_name = dep.realName();
         const ver_entry = try _.resolveDepToVersion(dep, existing_lf);
@@ -391,7 +400,7 @@ pub struct PackageManager {
         if (tb_url.len == 0) {
             const built_url = try scope.tarballUrlAlloc(_.allocator, target_name, ver_entry.version_str);
             tb_url = try _.internStr(built_url);
-            _.allocator.free(built_url);
+            unsafe { _.allocator.free(built_url); }
         }
 
         let meta = PackageMeta{
@@ -405,19 +414,19 @@ pub struct PackageManager {
         };
         const res = Resolution.initNpm(ver_entry.version_str, tb_url);
         const pkg_id = try lf.addPackage(_.allocator, dep.name, ver_entry.version_str, res, meta);
-        try direct_flags.append(_.allocator, is_direct);
+        try direct_flags.push(is_direct);
 
         // Also inspect extracted package.json bin if manifest didn't provide one
         try lf.setPackageBin(_.allocator, pkg_id, ver_entry.bin);
         try lf.addDependency(_.allocator, parent_id, dep.name, dep.version.literal, dep.behavior, pkg_id);
 
         // Resolve transitive dependencies from packument entry
-        for (sub of ver_entry.dependencies.items) {
+        for (sub of ver_entry.depSlice()) {
             const sub_dep = try Dependency.init(sub.name, sub.spec, Behavior.normal());
             try _.resolveRecursive(lf, pkg_id, sub_dep, existing_lf, false, direct_flags);
         }
         if (_.config.features.optional_dependencies) {
-            for (sub of ver_entry.optional_dependencies.items) {
+            for (sub of ver_entry.optionalDepSlice()) {
                 const sub_dep = try Dependency.init(sub.name, sub.spec, Behavior.optionalOnly());
                 _.resolveRecursive(lf, pkg_id, sub_dep, existing_lf, false, direct_flags) catch {};
             }
@@ -437,9 +446,9 @@ pub struct PackageManager {
         const clean_proj = std.mem.trimEnd(u8, _.config.project_dir, "/");
         const clean_cache = std.mem.trimEnd(u8, _.config.cache_dir, "/");
         const modules_dir = try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ clean_proj, _.config.modules_dir_name });
-        defer _.allocator.free(modules_dir);
+        defer { unsafe { _.allocator.free(modules_dir); } }
         const bin_dir = try std.fmt.allocPrint(_.allocator, "{s}/.bin", .{modules_dir});
-        defer _.allocator.free(bin_dir);
+        defer { unsafe { _.allocator.free(bin_dir); } }
 
         try mkdirAll(clean_cache, 0o755);
         try mkdirAll(modules_dir, 0o755);
@@ -452,7 +461,7 @@ pub struct PackageManager {
 
         // Load optional existing lockfile
         const lock_path = try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ clean_proj, _.config.lockfile_name });
-        defer _.allocator.free(lock_path);
+        defer { unsafe { _.allocator.free(lock_path); } }
         let existing_lf: Lockfile? = null;
         if (exists(lock_path)) {
             existing_lf = PackageManager.tryLoadLockfile(_.allocator, lock_path);
@@ -464,13 +473,13 @@ pub struct PackageManager {
         let lf = Lockfile.init();
         defer lf.deinit(_.allocator);
 
-        let direct_flags: std.ArrayListUnmanaged(bool) = .empty;
-        defer direct_flags.deinit(_.allocator);
+        let direct_flags = ManagedVec<bool>.init(_.allocator);
+        defer direct_flags.deinit();
 
         const root_name = if (root_pkg.name.len > 0) root_pkg.name else "root";
         const root_ver = if (root_pkg.version.len > 0) root_pkg.version else "0.0.0";
         const root_id = try lf.addPackage(_.allocator, root_name, root_ver, Resolution.initRoot(), PackageMeta{ origin: .Workspace });
-        try direct_flags.append(_.allocator, false);
+        try direct_flags.push(false);
 
         if (td_val := root_pkg.root.get("trustedDependencies")) {
             if (td_val.tag == .Array) {
@@ -488,21 +497,21 @@ pub struct PackageManager {
         report.has_cycle = try lf.hasCycle(_.allocator);
 
         let link_stats = LinkStats{};
-        let installed_dirs: std.ArrayListUnmanaged(string) = .empty;
-        defer installed_dirs.deinit(_.allocator);
-        try installed_dirs.append(_.allocator, "");
+        let installed_dirs = ManagedVec<string>.init(_.allocator);
+        defer installed_dirs.deinit();
+        try installed_dirs.push("");
 
         // Materialize & link each resolved non-root package (id >= 1)
         let idx: usize = 1;
-        while (idx < lf.packages.items.len) : (idx += 1) {
-            const pkg = lf.packages.items[idx];
+        while (idx < lf.packageCount()) : (idx += 1) {
+            const pkg = lf.packageSlice()[idx];
             if (pkg.meta.isDisabledForCurrentPlatform()) {
-                try installed_dirs.append(_.allocator, "");
+                try installed_dirs.push("");
                 continue;
             }
 
             const cache_pkg_dir = try _.cachePkgPathAlloc(pkg.name, pkg.version);
-            defer _.allocator.free(cache_pkg_dir);
+            defer { unsafe { _.allocator.free(cache_pkg_dir); } }
 
             const cached = try _.isPackageCached(pkg.name, pkg.version);
             if (cached) {
@@ -515,8 +524,8 @@ pub struct PackageManager {
                     expected_integrity: if (pkg.meta.integrity.tag.isSupported()) pkg.meta.integrity else tb_src.integrity,
                 };
                 const estats = try TarballExtractor.extractBytesToDir(_.allocator, tb_src.tgz_bytes, cache_pkg_dir, extract_opts);
-                if (!lf.packages.items[idx].meta.integrity.tag.isSupported()) {
-                    lf.packages.items[idx].meta.integrity = estats.computed_integrity;
+                if (!lf.packageSlice()[idx].meta.integrity.tag.isSupported()) {
+                    lf.packageSliceMut()[idx].meta.integrity = estats.computed_integrity;
                 }
                 report.tarballs_extracted += 1;
             }
@@ -534,14 +543,14 @@ pub struct PackageManager {
                 &link_stats,
             );
             const owned_inst_dir = try _.internStr(inst_dir);
-            _.allocator.free(inst_dir);
-            try installed_dirs.append(_.allocator, owned_inst_dir);
+            unsafe { _.allocator.free(inst_dir); }
+            try installed_dirs.push(owned_inst_dir);
 
             // Apply registered patch if any
             if (ps := _.findPatch(pkg.name, pkg.version)) {
                 try PackageLinker.applyPatchToDir(_.allocator, owned_inst_dir, ps.patch_text, &link_stats);
                 const nv = try std.fmt.allocPrint(_.allocator, "{s}@{s}", .{ pkg.name, pkg.version });
-                defer _.allocator.free(nv);
+                defer { unsafe { _.allocator.free(nv); } }
                 try lf.addPatchedDependency(_.allocator, nv, ps.patch_path, 0);
             }
 
@@ -550,10 +559,10 @@ pub struct PackageManager {
                 try BinLinker.linkPackageBins(_.allocator, bin_dir, owned_inst_dir, pkg.name, pkg.bin, &link_stats);
             } else {
                 const pkg_json_path = try std.fmt.allocPrint(_.allocator, "{s}/package.json", .{owned_inst_dir});
-                defer _.allocator.free(pkg_json_path);
+                defer { unsafe { _.allocator.free(pkg_json_path); } }
                 if (exists(pkg_json_path)) {
                     const pj_bytes = try readFile(_.allocator, pkg_json_path);
-                    defer _.allocator.free(pj_bytes);
+                    defer { unsafe { _.allocator.free(pj_bytes); } }
                     if (pj_val := PackageManager.tryParseJson(_.allocator, pj_bytes)) {
                         if (pj_val.tag == .Object) {
                             let dir_bin: JsonValue? = null;
@@ -575,19 +584,19 @@ pub struct PackageManager {
         // For Isolated strategy: wire transitive dependency symlinks inside each `.cap/<pkg>@<ver>/node_modules/<dep>`
         if (_.config.strategy == .Isolated) {
             let pi: usize = 1;
-            while (pi < lf.packages.items.len) : (pi += 1) {
-                const pkg = lf.packages.items[pi];
-                if (pkg.dependencies.items.len == 0) continue;
+            while (pi < lf.packageCount()) : (pi += 1) {
+                const pkg = lf.packageSlice()[pi];
+                if (pkg.depSlice().len == 0) continue;
                 const store_mods = try PackageLinker.isolatedStoreModulesDirAlloc(_.allocator, modules_dir, pkg.name, pkg.version);
-                defer _.allocator.free(store_mods);
-                for (edge of pkg.dependencies.items) {
+                defer { unsafe { _.allocator.free(store_mods); } }
+                for (edge of pkg.depSlice()) {
                     if (edge.resolved_pkg_id == INVALID_PACKAGE_ID) continue;
                     const tid = edge.resolved_pkg_id as usize;
                     if (tid >= installed_dirs.items.len) continue;
                     const target_dir = installed_dirs.items[tid];
                     if (target_dir.len == 0) continue;
                     const link_dest = try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ store_mods, edge.name });
-                    defer _.allocator.free(link_dest);
+                    defer { unsafe { _.allocator.free(link_dest); } }
                     try PackageLinker.linkPackageSymlink(target_dir, link_dest);
                 }
             }
@@ -600,7 +609,7 @@ pub struct PackageManager {
         }
         if (_.config.save_binary_lockfile) {
             const bin_lock_path = try std.fmt.allocPrint(_.allocator, "{s}/{s}", .{ clean_proj, _.config.binary_lockfile_name });
-            defer _.allocator.free(bin_lock_path);
+            defer { unsafe { _.allocator.free(bin_lock_path); } }
             try lf.saveBinaryFile(_.allocator, bin_lock_path);
             report.lockfile_written = true;
         }

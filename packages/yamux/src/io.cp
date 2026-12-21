@@ -76,17 +76,17 @@ pub struct FrameIo {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.read_state) {
             .body => |b| {
-                if (b.body.len > 0) alloc.free(b.body);
+                if (b.body.len > 0) unsafe { alloc.free(b.body); }
             },
             else => {},
         }
         _.read_state = ReadState.init;
         switch (_.write_state) {
             .writing_header => |wh| {
-                if (wh.body.len > 0) alloc.free(wh.body);
+                if (wh.body.len > 0) unsafe { alloc.free(wh.body); }
             },
             .writing_body => |wb| {
-                if (wb.body.len > 0) alloc.free(wb.body);
+                if (wb.body.len > 0) unsafe { alloc.free(wb.body); }
             },
             .idle => {},
         }
@@ -160,7 +160,7 @@ pub struct FrameIo {
                     _.bytes_written_total += @as(u64, @intCast(take));
                     const new_off = wb.offset + take;
                     if (new_off >= wb.body.len) {
-                        alloc.free(wb.body);
+                        unsafe { alloc.free(wb.body); }
                         _.write_state = WriteState.idle;
                         _.frames_written_total += 1;
                     } else {
@@ -228,7 +228,7 @@ pub struct FrameIo {
                                 },
                             };
                         }
-                        const body = alloc.alloc(u8, blen) catch {
+                        const body = unsafe { alloc.alloc(u8, blen) } catch {
                             _.read_state = ReadState.init;
                             return ReadStepResult {
                                 consumed: pos,
@@ -296,7 +296,7 @@ pub struct FrameIo {
                 return FrameDecodeError.unexpected_eof;
             },
             .body => |b| {
-                if (b.body.len > 0) alloc.free(b.body);
+                if (b.body.len > 0) unsafe { alloc.free(b.body); }
                 _.read_state = ReadState.init;
                 return FrameDecodeError.unexpected_eof;
             },

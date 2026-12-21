@@ -47,7 +47,7 @@ pub struct ImageData {
         return .{
             .width = width,
             .height = height,
-            .bytes = try allocator.dupe(u8, rgba),
+            .bytes = try unsafe { allocator.dupe(u8, rgba) },
         };
     }
 
@@ -55,7 +55,7 @@ pub struct ImageData {
     pub static fn solid(allocator: std.mem.Allocator, width: usize, height: usize, r: u8, g: u8, b: u8, a: u8): !ImageData {
         if (width == 0 or height == 0) return ArboardError.InvalidImageData;
         const total = width * height * 4;
-        let buf = try allocator.alloc(u8, total);
+        let buf = try unsafe { allocator.alloc(u8, total) };
         let i: usize = 0;
         while (i < total) : (i += 4) {
             buf[i + 0] = r;
@@ -92,7 +92,7 @@ pub struct ImageData {
 
     /// Convert RGBA8888 pixels to BGRA8888 byte order (for Win32 `CF_DIB` / `CF_DIBV5`).
     pub fn toBgra(allocator: std.mem.Allocator): ![]u8 {
-        let out = try allocator.alloc(u8, _.bytes.len);
+        let out = try unsafe { allocator.alloc(u8, _.bytes.len) };
         let i: usize = 0;
         while (i + 3 < _.bytes.len) : (i += 4) {
             out[i + 0] = _.bytes[i + 2];
@@ -107,7 +107,7 @@ pub struct ImageData {
     pub static fn fromBgra(allocator: std.mem.Allocator, width: usize, height: usize, bgra: []const u8): !ImageData {
         const expected = width * height * 4;
         if (width == 0 or height == 0 or bgra.len != expected) return ArboardError.InvalidImageData;
-        let out = try allocator.alloc(u8, expected);
+        let out = try unsafe { allocator.alloc(u8, expected) };
         let i: usize = 0;
         while (i + 3 < expected) : (i += 4) {
             out[i + 0] = bgra[i + 2];
@@ -122,7 +122,7 @@ pub struct ImageData {
         return .{
             .width = _.width,
             .height = _.height,
-            .bytes = try allocator.dupe(u8, _.bytes),
+            .bytes = try unsafe { allocator.dupe(u8, _.bytes) },
         };
     }
 
@@ -132,7 +132,7 @@ pub struct ImageData {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.bytes);
+        unsafe { allocator.free(_.bytes); }
     }
 }
 

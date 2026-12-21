@@ -129,10 +129,10 @@ pub fn friFoldEvaluations(
     let two_inv = Fp.fromU64(domain.fp, 2).inverse() catch return PolyError.FieldFailure;
 
     let xs = try domain.elements(alloc);
-    defer alloc.free(xs);
+    defer { unsafe { alloc.free(xs); } }
 
-    let x_invs = alloc.alloc(Fp, half) catch return PolyError.OutOfMemory;
-    defer alloc.free(x_invs);
+    let x_invs = unsafe { alloc.alloc(Fp, half) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(x_invs); } }
     let i: usize = 0;
     while (i < half) {
         x_invs[i] = xs[i];
@@ -140,7 +140,7 @@ pub fn friFoldEvaluations(
     }
     batchInversion(alloc, x_invs) catch return PolyError.FieldFailure;
 
-    let out = alloc.alloc(Fp, half) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, half) } catch return PolyError.OutOfMemory;
     i = 0;
     while (i < half) {
         // Because omega^{half} = -1, xs[i + half] == -xs[i]!
@@ -192,8 +192,8 @@ pub fn plonkGrandProductEvals(
 ): PolyError![]Fp {
     if (num.len != den.len || num.len == 0) return PolyError.InvalidDomainSize;
     let n = num.len;
-    let den_invs = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(den_invs);
+    let den_invs = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(den_invs); } }
     let i: usize = 0;
     while (i < n) {
         if (den[i].isZero()) return PolyError.DivisionByZero;
@@ -202,7 +202,7 @@ pub fn plonkGrandProductEvals(
     }
     batchInversion(alloc, den_invs) catch return PolyError.FieldFailure;
 
-    let z = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+    let z = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
     z[0] = Fp.one(fp);
     i = 0;
     while (i + 1 < n) {
@@ -234,11 +234,11 @@ pub fn verifyMultiplicativeRelationOnDomain(
     let n = domain.domainSize();
     if (a_evals.len != n || b_evals.len != n || c_evals.len != n) return PolyError.IncompatibleDomains;
     let a_c = try domain.ifft(alloc, a_evals);
-    defer alloc.free(a_c);
+    defer { unsafe { alloc.free(a_c); } }
     let b_c = try domain.ifft(alloc, b_evals);
-    defer alloc.free(b_c);
+    defer { unsafe { alloc.free(b_c); } }
     let c_c = try domain.ifft(alloc, c_evals);
-    defer alloc.free(c_c);
+    defer { unsafe { alloc.free(c_c); } }
 
     let pa = try DensePolynomial.fromCoefficientsSlice(alloc, domain.fp, a_c);
     defer pa.deinit(alloc);
@@ -274,7 +274,7 @@ pub fn evalPlonkGateConstraint(
     if (b.len != n || c.len != n || q_m.len != n || q_l.len != n || q_r.len != n || q_o.len != n || q_c.len != n) {
         return PolyError.IncompatibleDomains;
     }
-    let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < n) {
         let t1 = q_m[i].mul(a[i]).mul(b[i]);
@@ -295,8 +295,8 @@ pub fn computeQuotientPolyOnCoset(
     coset_domain: Radix2EvaluationDomain,
 ): PolyError!DensePolynomial {
     let q_evals = try divideByVanishingOnCoset(alloc, gate_evals_on_coset, sub_domain, coset_domain);
-    defer alloc.free(q_evals);
+    defer { unsafe { alloc.free(q_evals); } }
     let q_coeffs = try coset_domain.ifft(alloc, q_evals);
-    defer alloc.free(q_coeffs);
+    defer { unsafe { alloc.free(q_coeffs); } }
     return try DensePolynomial.fromCoefficientsSlice(alloc, coset_domain.fp, q_coeffs);
 }

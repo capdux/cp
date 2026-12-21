@@ -82,7 +82,7 @@ fn formatByPolicy(alloc: std.mem.Allocator, s: []const u8, policy: SeparatorPoli
     let iter = SeparatorIterator.init(policy, span.count);
     const extra = iter.sepLen() * policy.separator.len;
 
-    let out = try alloc.alloc(u8, s.len + extra);
+    let out = try unsafe { alloc.alloc(u8, s.len + extra) };
     let pos: usize = 0;
 
     if (span.before.len > 0) {

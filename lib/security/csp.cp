@@ -255,7 +255,7 @@ pub struct CspBuilder {
             return err.UnsafeCspDirective;
         }
         if (_.count == 0) {
-            return alloc.alloc(u8, 0)?;
+            return unsafe { alloc.alloc(u8, 0) }?;
         }
 
         let total_len: usize = 0;
@@ -264,7 +264,7 @@ pub struct CspBuilder {
             total_len += _.directives[i].name_len + 1 + _.directives[i].val_len;
         }
 
-        let out = alloc.alloc(u8, total_len)?;
+        let out = unsafe { alloc.alloc(u8, total_len) }?;
         let pos: usize = 0;
         for (i of 0.._.count) {
             if (i > 0) {

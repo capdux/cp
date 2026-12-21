@@ -138,7 +138,7 @@ struct ByteBuf {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = [];
             _.len = 0;
         }
@@ -153,9 +153,9 @@ struct ByteBuf {
             new_cap *= 2;
         }
         if (_.items.len == 0) {
-            _.items = alloc.alloc(u8, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.alloc(u8, new_cap) } catch return IdnaError.OutOfMemory;
         } else {
-            _.items = alloc.realloc(_.items, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.realloc(_.items, new_cap) } catch return IdnaError.OutOfMemory;
         }
     }
 
@@ -175,7 +175,7 @@ struct ByteBuf {
     }
 
     fn toOwnedSlice(*_, alloc: std.mem.Allocator): ([]u8) ! IdnaError {
-        const out = alloc.alloc(u8, _.len) catch return IdnaError.OutOfMemory;
+        const out = unsafe { alloc.alloc(u8, _.len) } catch return IdnaError.OutOfMemory;
         if (_.len > 0) {
             @memcpy(out, _.items[0.._.len]);
         }
@@ -190,7 +190,7 @@ struct U32Buf {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = [];
             _.len = 0;
         }
@@ -205,9 +205,9 @@ struct U32Buf {
             new_cap *= 2;
         }
         if (_.items.len == 0) {
-            _.items = alloc.alloc(u32, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.alloc(u32, new_cap) } catch return IdnaError.OutOfMemory;
         } else {
-            _.items = alloc.realloc(_.items, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.realloc(_.items, new_cap) } catch return IdnaError.OutOfMemory;
         }
     }
 
@@ -277,7 +277,7 @@ pub fn decodeUtf8Codepoints(alloc: std.mem.Allocator, input: []const u8): ([]u32
         }
     }
 
-    const out = alloc.alloc(u32, buf.len) catch return IdnaError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u32, buf.len) } catch return IdnaError.OutOfMemory;
     if (buf.len > 0) {
         @memcpy(out, buf.items[0..buf.len]);
     }
@@ -354,11 +354,11 @@ fn thresholdForK(k: u32, bias: u32): u32 {
 /// Caller owns the returned slice and must free it with `alloc.free(...)`.
 pub fn punycodeEncode(alloc: std.mem.Allocator, utf8_label: []const u8): ([]u8) ! IdnaError {
     if (utf8_label.len == 0) {
-        return alloc.alloc(u8, 0) catch return IdnaError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return IdnaError.OutOfMemory;
     }
 
     const cps = decodeUtf8Codepoints(alloc, utf8_label)?;
-    defer alloc.free(cps);
+    defer { unsafe { alloc.free(cps); } }
 
     let out = ByteBuf{};
     errdefer out.deinit(alloc);
@@ -451,7 +451,7 @@ pub fn punycodeEncode(alloc: std.mem.Allocator, utf8_label: []const u8): ([]u8) 
 /// Caller owns the returned slice and must free it with `alloc.free(...)`.
 pub fn punycodeDecode(alloc: std.mem.Allocator, ascii_punycode: []const u8): ([]u8) ! IdnaError {
     if (ascii_punycode.len == 0) {
-        return alloc.alloc(u8, 0) catch return IdnaError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return IdnaError.OutOfMemory;
     }
 
     // 16-lane SIMD fast-reject of any non-ASCII byte

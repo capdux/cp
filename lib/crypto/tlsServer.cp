@@ -2,6 +2,7 @@
 // Reference: /data/dev/_ref/traefik/pkg/tls/, /data/dev/_ref/traefik/pkg/provider/acme/ (SNI Multi-Domain TLS 1.2/1.3 Server & ACME HTTP-01)
 // Pure CP (zero escape, zero var): Zero-link runtime dlopen OpenSSL 3.x SNI TLS Server & ACME HTTP-01 Store
 
+import { OwnedBytes } from "cap:col";
 import {
     isTlsClientHello,
     extractSniFromClientHello,
@@ -827,8 +828,7 @@ pub struct TlsCertStore {
 
     /// Serializes loaded TLS certificates and ACME challenge status as JSON.
     fn certsStatusJson(*_, alloc: std.mem.Allocator): ([]u8)! {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const avail_str = if (g_ssl_api.state == 1) "true" else "false";
         let hdr_buf: [160]u8 = undefined;
@@ -837,14 +837,14 @@ pub struct TlsCertStore {
             "{{\"tls_available\":{s},\"cert_count\":{d},\"acme_challenges\":{d},\"certs\":[",
             .{ avail_str, _.cert_count, _.acme_count },
         ) catch return error.OutOfMemory;
-        out.appendSlice(alloc, hdr) catch return error.OutOfMemory;
+        out.appendSlice(hdr) catch return error.OutOfMemory;
 
         let first = true;
         let i: usize = 0;
         while (i < MAX_CERT_SLOTS) : (i += 1) {
             if (!_.slots[i].active) continue;
             if (!first) {
-                out.append(alloc, ',') catch return error.OutOfMemory;
+                out.appendByte(',') catch return error.OutOfMemory;
             }
             first = false;
             const dom = _.slots[i].domain_buf[0.._.slots[i].domain_len];
@@ -859,11 +859,11 @@ pub struct TlsCertStore {
                 "{{\"domain\":\"{s}\",\"wildcard\":{s},\"default\":{s},\"self_signed\":{s},\"acme\":{s}}}",
                 .{ dom, wc_s, df_s, ss_s, ac_s },
             ) catch return error.OutOfMemory;
-            out.appendSlice(alloc, item) catch return error.OutOfMemory;
+            out.appendSlice(item) catch return error.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "]}") catch return error.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        out.appendSlice("]}") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }
 

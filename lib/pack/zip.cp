@@ -876,10 +876,10 @@ pub struct ZipArchive {
             if (comp_len != expected_len) {
                 return ZipError.TruncatedEntry;
             }
-            const out = std.heap.page_allocator.alloc(u8, expected_len) catch return ZipError.OutOfMemory;
+            const out = unsafe { std.heap.page_allocator.alloc(u8, expected_len) } catch return ZipError.OutOfMemory;
             copyStoredSimd(out, comp_data);
             if (Crc32.checksum(out) != entry.crc32) {
-                std.heap.page_allocator.free(out);
+                unsafe { std.heap.page_allocator.free(out); }
                 return ZipError.CrcMismatch;
             }
             return out;
@@ -893,11 +893,11 @@ pub struct ZipArchive {
                 return ZipError.DecompressFailed;
             };
             if (inflated.len != expected_len) {
-                std.heap.page_allocator.free(inflated);
+                unsafe { std.heap.page_allocator.free(inflated); }
                 return ZipError.TruncatedEntry;
             }
             if (Crc32.checksum(inflated) != entry.crc32) {
-                std.heap.page_allocator.free(inflated);
+                unsafe { std.heap.page_allocator.free(inflated); }
                 return ZipError.CrcMismatch;
             }
             return inflated;

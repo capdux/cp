@@ -59,7 +59,7 @@ fn saturatingSub(val: usize, delta: usize): usize {
 
 fn posixMkdir(alloc: std.mem.Allocator, dir: string): FsErrorKind {
     const zdir = alloc.dupeSentinel(u8, dir, 0) catch return FsErrorKind.Other;
-    defer alloc.free(zdir);
+    defer { unsafe { alloc.free(zdir); } }
     const rc = std.posix.system.mkdir(zdir.ptr, 0o777);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
     return FsErrorKind.None;

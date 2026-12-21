@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StreamError, ReadableState, StreamReadResult, ByobReadResult } from "./errors.cp";
 import { QueuingStrategy, StrategySnapshot } from "./strategy.cp";
 import { ChunkQueue } from "./queue.cp";
@@ -79,7 +80,7 @@ pub struct ArrayBuffer {
     }
 
     static fn alloc(allocator: std.mem.Allocator, byte_length: usize): ArrayBuffer ! StreamError {
-        const mem = allocator.alloc(u8, byte_length) catch return StreamError.OutOfMemory;
+        const mem = unsafe { allocator.alloc(u8, byte_length) } catch return StreamError.OutOfMemory;
         @memset(mem, 0);
         return ArrayBuffer{
             data: mem,
@@ -91,7 +92,9 @@ pub struct ArrayBuffer {
     fn deinit(*_) {
         if (a := _.allocator) {
             if (_.data.len > 0) {
-                a.free(_.data);
+                unsafe {
+                    a.free(_.data);
+                }
             }
             _.data = [];
             _.allocator = null;
@@ -569,7 +572,7 @@ pub struct ReadableStream {
     pull_count: usize = 0,
     strategy: QueuingStrategy = QueuingStrategy{},
     queue: ChunkQueue = undefined,
-    pull_into_descriptors: std.ArrayListUnmanaged(PullIntoDescriptor) = .empty,
+    pull_into_descriptors: ManagedVec<PullIntoDescriptor> = undefined,
     stored_error: ([]u8)? = null,
     source: UnderlyingSource = UnderlyingSource{},
 
@@ -588,7 +591,7 @@ pub struct ReadableStream {
             pull_count: 0,
             strategy: strategy,
             queue: ChunkQueue.init(allocator),
-            pull_into_descriptors: .empty,
+            pull_into_descriptors: ManagedVec<PullIntoDescriptor>.init(allocator),
             stored_error: null,
             source: UnderlyingSource{},
         };
@@ -617,7 +620,7 @@ pub struct ReadableStream {
             pull_count: 0,
             strategy: strategy,
             queue: ChunkQueue.init(allocator),
-            pull_into_descriptors: .empty,
+            pull_into_descriptors: ManagedVec<PullIntoDescriptor>.init(allocator),
             stored_error: null,
             source: source,
         };
@@ -701,9 +704,11 @@ pub struct ReadableStream {
 
     fn deinit(*_) {
         _.queue.deinit();
-        _.pull_into_descriptors.deinit(_.allocator);
+        _.pull_into_descriptors.deinit();
         if (err_buf := _.stored_error) {
-            _.allocator.free(err_buf);
+            unsafe {
+                _.allocator.free(err_buf);
+            }
             _.stored_error = null;
         }
     }
@@ -864,7 +869,7 @@ pub struct ReadableStream {
         if (_.state == ReadableState.Errored) {
             return StreamError.Errored;
         }
-        _.pull_into_descriptors.append(_.allocator, desc) catch return StreamError.OutOfMemory;
+        _.pull_into_descriptors.push(desc) catch return StreamError.OutOfMemory;
     }
 
     /// Advances the PullIntoDescriptor queue when not inside synchronous `readIntoDescriptorInternal`,
@@ -1007,11 +1012,13 @@ pub struct ReadableStream {
         _.pull_into_descriptors.clearRetainingCapacity();
         _.pull_again = false;
         if (old_err := _.stored_error) {
-            _.allocator.free(old_err);
+            unsafe {
+                _.allocator.free(old_err);
+            }
             _.stored_error = null;
         }
         if (reason.len > 0) {
-            const copied = _.allocator.dupe(u8, reason) catch null;
+            const copied = unsafe { _.allocator.dupe(u8, reason) } catch null;
             _.stored_error = copied;
         }
     }
@@ -1159,7 +1166,7 @@ pub struct ReadableStream {
         }
 
         // Push descriptor onto pull_into_descriptors queue and pull until ready or stalled
-        _.pull_into_descriptors.append(_.allocator, desc) catch return StreamError.OutOfMemory;
+        _.pull_into_descriptors.push(desc) catch return StreamError.OutOfMemory;
         _.in_byob_read = true;
         defer _.in_byob_read = false;
 
@@ -1194,7 +1201,7 @@ pub struct ReadableStream {
             return StreamError.Errored;
         }
 
-        const final_desc = if (_.pull_into_descriptors.items.len > 0) _.pull_into_descriptors.orderedRemove(0) else desc;
+        const final_desc = if (_.pull_into_descriptors.items.len > 0) (_.pull_into_descriptors.orderedRemove(0) ?? desc) else desc;
 
         if (final_desc.bytes_filled > 0) {
             if (_.close_requested && _.queue.isEmpty()) {
@@ -1253,7 +1260,9 @@ pub struct ReadableStream {
 
     /// Frees an owned chunk returned by `ReadableStreamDefaultReader.read()`.
     fn freeChunk(chunk: []u8) {
-        _.allocator.free(chunk);
+        unsafe {
+            _.allocator.free(chunk);
+        }
     }
 }
 

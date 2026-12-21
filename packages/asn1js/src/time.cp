@@ -129,7 +129,7 @@ pub struct UTCTime {
         let t = UTCTime{};
         t.fromDate(dt);
         const buf = try t.toBuffer(alloc);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         try t.inner.value_hex.setValueHex(alloc, buf);
         try t.inner.setValue(alloc, buf);
         return t;
@@ -194,7 +194,7 @@ pub struct UTCTime {
     pub fn fromBuffer(*_, input_buffer: []const u8) { _.fromString(input_buffer); }
 
     pub fn toString(alloc: std.mem.Allocator): ([]u8)! {
-        let out = try alloc.alloc(u8, 13);
+        let out = try unsafe { alloc.alloc(u8, 13) };
         writeZeroPadded(out[0..2], @intCast(@mod(_.year, 100)), 2);
         writeZeroPadded(out[2..4], _.month, 2);
         writeZeroPadded(out[4..6], _.day, 2);
@@ -227,7 +227,7 @@ pub struct UTCTime {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.inner.value_hex.value_hex_view.len == 0 && _.year > 0) {
             const buf = try _.toBuffer(alloc);
-            defer alloc.free(buf);
+            defer { unsafe { alloc.free(buf); } }
             try _.inner.value_hex.setValueHex(alloc, buf);
         }
         return _.inner.toBER(alloc, size_only);
@@ -236,7 +236,7 @@ pub struct UTCTime {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         if (_.inner.value_hex.value_hex_view.len == 0 && _.year > 0) {
             const buf = try _.toBuffer(alloc);
-            defer alloc.free(buf);
+            defer { unsafe { alloc.free(buf); } }
             try _.inner.value_hex.setValueHex(alloc, buf);
         }
         return _.inner.toBERWithWriter(alloc, size_only, writer);
@@ -244,7 +244,7 @@ pub struct UTCTime {
 
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const iso = try _.toDate().toIsoString(alloc);
-        defer alloc.free(iso);
+        defer { unsafe { alloc.free(iso); } }
         return std.fmt.allocPrint(alloc, "UTCTime : {s}", .{ iso });
     }
 }
@@ -278,7 +278,7 @@ pub struct GeneralizedTime {
         let t = GeneralizedTime{};
         t.fromDate(dt);
         const buf = try t.toBuffer(alloc);
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         try t.inner.value_hex.setValueHex(alloc, buf);
         try t.inner.setValue(alloc, buf);
         return t;
@@ -427,7 +427,7 @@ pub struct GeneralizedTime {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.inner.value_hex.value_hex_view.len == 0 && _.year > 0) {
             const buf = try _.toBuffer(alloc);
-            defer alloc.free(buf);
+            defer { unsafe { alloc.free(buf); } }
             try _.inner.value_hex.setValueHex(alloc, buf);
         }
         return _.inner.toBER(alloc, size_only);
@@ -436,7 +436,7 @@ pub struct GeneralizedTime {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         if (_.inner.value_hex.value_hex_view.len == 0 && _.year > 0) {
             const buf = try _.toBuffer(alloc);
-            defer alloc.free(buf);
+            defer { unsafe { alloc.free(buf); } }
             try _.inner.value_hex.setValueHex(alloc, buf);
         }
         return _.inner.toBERWithWriter(alloc, size_only, writer);
@@ -444,7 +444,7 @@ pub struct GeneralizedTime {
 
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const iso = try _.toDate().toIsoString(alloc);
-        defer alloc.free(iso);
+        defer { unsafe { alloc.free(iso); } }
         return std.fmt.allocPrint(alloc, "GeneralizedTime : {s}", .{ iso });
     }
 }

@@ -653,13 +653,13 @@ pub struct Byte {
     /// Allocates and returns the default string representation (`format!("{}", byte)`).
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [64]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 
     /// Allocates and returns the formatted string with `FormatOptions`.
     pub fn toStringWithOptions(allocator: std.mem.Allocator, opts: FormatOptions): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatWithOptions(&buf, opts));
+        return try unsafe { allocator.dupe(u8, _.formatWithOptions(&buf, opts)) };
     }
 
     // =========================================================================
@@ -770,13 +770,13 @@ pub struct AdjustedByte {
     /// Allocates and returns the default formatted string (e.g. `"125.952 KB"`).
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 
     /// Allocates and returns the formatted string with fixed `precision` decimal places.
     pub fn toStringPrecision(allocator: std.mem.Allocator, precision: usize): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatPrecisionBuf(&buf, precision));
+        return try unsafe { allocator.dupe(u8, _.formatPrecisionBuf(&buf, precision)) };
     }
 
     /// Serializes this `AdjustedByte` as a JSON string (e.g. `"125.952 KB"`).

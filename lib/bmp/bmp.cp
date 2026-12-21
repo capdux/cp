@@ -46,7 +46,7 @@ pub struct BmpImage {
 
     /// Frees the pixel buffer owned by this image.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.pixels);
+        unsafe { allocator.free(_.pixels); }
     }
 }
 
@@ -114,8 +114,8 @@ fn encodeInternal(
     }
 
     const total_size = total_size64 as usize;
-    let out = allocator.alloc(u8, total_size) catch return BmpError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, total_size) } catch return BmpError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     // Zero-initialize headers and row padding bytes.
     @memset(out, 0);
@@ -297,8 +297,8 @@ pub fn decodeWithMaxDimensions(
     }
 
     const out_len = out_len64 as usize;
-    let pixels = allocator.alloc(u8, out_len) catch return BmpError.OutOfMemory;
-    errdefer allocator.free(pixels);
+    let pixels = unsafe { allocator.alloc(u8, out_len) } catch return BmpError.OutOfMemory;
+    errdefer { unsafe { allocator.free(pixels); } }
 
     const w = width as usize;
     const h = height as usize;

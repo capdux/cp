@@ -239,7 +239,7 @@ pub fn expand(
         .Cfg => expandCfgPair(allocator, arg.expr, func),
         .Feature => blk: {
             const cfg_expr = try std.fmt.allocPrint(allocator, "feature = \"{s}\"", .{arg.expr});
-            defer allocator.free(cfg_expr);
+            defer { unsafe { allocator.free(cfg_expr); } }
             break :blk expandCfgPair(allocator, cfg_expr, func);
         },
     };
@@ -248,9 +248,9 @@ pub fn expand(
 /// Emit `#[cfg(<expr>)] const fn ...` paired with `#[cfg(not(<expr>))] fn ...`.
 fn expandCfgPair(allocator: std.mem.Allocator, cfg_expr: []const u8, func: ParsedFunc): ![]u8 {
     const const_ver = try func.render(allocator, true);
-    defer allocator.free(const_ver);
+    defer { unsafe { allocator.free(const_ver); } }
     const non_const_ver = try func.render(allocator, false);
-    defer allocator.free(non_const_ver);
+    defer { unsafe { allocator.free(non_const_ver); } }
 
     return std.fmt.allocPrint(
         allocator,
@@ -462,15 +462,15 @@ pub struct CfgAttrPair {
     pub negative: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.positive);
-        allocator.free(_.negative);
+        unsafe { allocator.free(_.positive); }
+        unsafe { allocator.free(_.negative); }
     }
 }
 
 /// Build `(#[cfg(<expr>)], #[cfg(not(<expr>))])` for conditional const expansion.
 pub fn buildCfgAttrs(allocator: std.mem.Allocator, cfg_expr: []const u8): !CfgAttrPair {
     const pos_s = try std.fmt.allocPrint(allocator, "#[cfg({s})]", .{cfg_expr});
-    errdefer allocator.free(pos_s);
+    errdefer { unsafe { allocator.free(pos_s); } }
     const neg_s = try std.fmt.allocPrint(allocator, "#[cfg(not({s}))]", .{cfg_expr});
     return CfgAttrPair{ .positive = pos_s, .negative = neg_s };
 }

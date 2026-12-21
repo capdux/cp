@@ -4,6 +4,7 @@
 // SMA/EMA smoothing, Welford summary statistics, Z-score anomaly detection, and compact JSON export.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Error set for time-series operations.
 pub err TimeSeriesError {
@@ -149,8 +150,8 @@ fn aggregateBucket(alloc: std.mem.Allocator, bucket: []const DataPoint, op: AggO
             return bucket[bucket.len - 1].value;
         },
         .P95 => {
-            let vals = alloc.alloc(f64, bucket.len) catch return TimeSeriesError.OutOfMemory;
-            defer alloc.free(vals);
+            let vals = unsafe { alloc.alloc(f64, bucket.len) } catch return TimeSeriesError.OutOfMemory;
+            defer { unsafe { alloc.free(vals); } }
             for (i of 0..bucket.len) {
                 vals[i] = bucket[i].value;
             }
@@ -162,24 +163,24 @@ fn aggregateBucket(alloc: std.mem.Allocator, bucket: []const DataPoint, op: AggO
     }
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, text: string): void ! TimeSeriesError {
-    buf.append(alloc, '"') catch return TimeSeriesError.OutOfMemory;
+fn appendJsonEscaped(buf: *OwnedBytes, text: string): void ! TimeSeriesError {
+    buf.appendByte('"') catch return TimeSeriesError.OutOfMemory;
     for (ch of text) {
         switch (ch) {
             '"' => {
-                buf.appendSlice(alloc, "\\\"") catch return TimeSeriesError.OutOfMemory;
+                buf.appendSlice("\\\"") catch return TimeSeriesError.OutOfMemory;
             },
             '\\' => {
-                buf.appendSlice(alloc, "\\\\") catch return TimeSeriesError.OutOfMemory;
+                buf.appendSlice("\\\\") catch return TimeSeriesError.OutOfMemory;
             },
             '\n' => {
-                buf.appendSlice(alloc, "\\n") catch return TimeSeriesError.OutOfMemory;
+                buf.appendSlice("\\n") catch return TimeSeriesError.OutOfMemory;
             },
             '\r' => {
-                buf.appendSlice(alloc, "\\r") catch return TimeSeriesError.OutOfMemory;
+                buf.appendSlice("\\r") catch return TimeSeriesError.OutOfMemory;
             },
             '\t' => {
-                buf.appendSlice(alloc, "\\t") catch return TimeSeriesError.OutOfMemory;
+                buf.appendSlice("\\t") catch return TimeSeriesError.OutOfMemory;
             },
             else => {
                 if (ch < 0x20) {
@@ -188,14 +189,14 @@ fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator,
                     zig {
                         s = std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{ch}) catch return TimeSeriesError.OutOfMemory;
                     }
-                    buf.appendSlice(alloc, s) catch return TimeSeriesError.OutOfMemory;
+                    buf.appendSlice(s) catch return TimeSeriesError.OutOfMemory;
                 } else {
-                    buf.append(alloc, ch) catch return TimeSeriesError.OutOfMemory;
+                    buf.appendByte(ch) catch return TimeSeriesError.OutOfMemory;
                 }
             },
         }
     }
-    buf.append(alloc, '"') catch return TimeSeriesError.OutOfMemory;
+    buf.appendByte('"') catch return TimeSeriesError.OutOfMemory;
 }
 
 /// Monotonic time-series container with retention eviction, range queries, downsampling,
@@ -204,7 +205,7 @@ pub struct TimeSeries {
     alloc: std.mem.Allocator;
     name: string;
     retention_ms: i64;
-    points: std.ArrayListUnmanaged(DataPoint) = .empty;
+    points: ManagedVec<DataPoint> = ManagedVec<DataPoint>.init(std.heap.page_allocator);
     head: usize = 0;
 
     /// Initializes an empty TimeSeries. `retention_ms <= 0` disables automatic head eviction.
@@ -213,14 +214,14 @@ pub struct TimeSeries {
             alloc: alloc,
             name: name,
             retention_ms: retention_ms,
-            points: .empty,
+            points: ManagedVec<DataPoint>.init(alloc),
             head: 0,
         };
     }
 
     /// Releases all owned buffers.
     pub fn deinit(*_) {
-        _.points.deinit(_.alloc);
+        _.points.deinit();
         _.head = 0;
     }
 
@@ -246,7 +247,7 @@ pub struct TimeSeries {
             return TimeSeriesError.OutOfOrderTimestamp;
         }
 
-        _.points.append(_.alloc, DataPoint{ ts_ms: ts_ms, value: val }) catch return TimeSeriesError.OutOfMemory;
+        _.points.push(DataPoint{ ts_ms: ts_ms, value: val }) catch return TimeSeriesError.OutOfMemory;
 
         if (_.retention_ms > 0) {
             const cutoff = ts_ms - _.retention_ms;
@@ -259,7 +260,8 @@ pub struct TimeSeries {
                 if (rem > 0) {
                     std.mem.copyForwards(DataPoint, _.points.items[0..rem], _.points.items[_.head..]);
                 }
-                _.points.items.len = rem;
+                _.points.len = rem;
+                _.points.items = _.points.buf[0.._.points.len];
                 _.head = 0;
             }
         }
@@ -268,15 +270,15 @@ pub struct TimeSeries {
     /// Queries points in the inclusive time range `[start_ms, end_ms]` using O(log N) binary search.
     pub fn queryRange(alloc: std.mem.Allocator, start_ms: i64, end_ms: i64): []DataPoint ! TimeSeriesError {
         if (end_ms < start_ms) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
         const active = _.points.items[_.head..];
         const lo = lowerBound(active, start_ms);
         const hi = upperBound(active, end_ms);
         if (lo >= hi) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
-        const out = alloc.alloc(DataPoint, hi - lo) catch return TimeSeriesError.OutOfMemory;
+        const out = unsafe { alloc.alloc(DataPoint, hi - lo) } catch return TimeSeriesError.OutOfMemory;
         @memcpy(out, active[lo..hi]);
         return out;
     }
@@ -293,18 +295,17 @@ pub struct TimeSeries {
             return TimeSeriesError.InvalidStep;
         }
         if (end_ms < start_ms) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
         const active = _.points.items[_.head..];
         const lo = lowerBound(active, start_ms);
         const hi = upperBound(active, end_ms);
         if (lo >= hi) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
-        let out: std.ArrayListUnmanaged(DataPoint) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<DataPoint>.init(alloc);
 
         const slice = active[lo..hi];
         let idx: usize = 0;
@@ -318,29 +319,30 @@ pub struct TimeSeries {
                 end_idx += 1;
             }
             const agg_val = aggregateBucket(alloc, slice[idx..end_idx], op)?;
-            out.append(alloc, DataPoint{ ts_ms: bucket_ts, value: agg_val }) catch return TimeSeriesError.OutOfMemory;
+            out.push(DataPoint{ ts_ms: bucket_ts, value: agg_val }) catch return TimeSeriesError.OutOfMemory;
             idx = end_idx;
         }
 
-        return out.toOwnedSlice(alloc) catch return TimeSeriesError.OutOfMemory;
+        const slice_out = unsafe { alloc.alloc(DataPoint, out.len) } catch return TimeSeriesError.OutOfMemory;
+        if (out.len > 0) @memcpy(slice_out, out.items);
+        return slice_out;
     }
 
     /// Computes per-second rate of change (`dv / dt_sec`) for monotonic counters in `[start_ms, end_ms]`,
     /// safely handling counter resets where `v[i] < v[i - 1]`.
     pub fn rate(alloc: std.mem.Allocator, start_ms: i64, end_ms: i64): []DataPoint ! TimeSeriesError {
         if (end_ms < start_ms) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
         const active = _.points.items[_.head..];
         const lo = lowerBound(active, start_ms);
         const hi = upperBound(active, end_ms);
         if (hi <= lo || hi - lo < 2) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
         const slice = active[lo..hi];
-        let out: std.ArrayListUnmanaged(DataPoint) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<DataPoint>.init(alloc);
 
         for (i of 1..slice.len) {
             const dt_ms = slice[i].ts_ms - slice[i - 1].ts_ms;
@@ -350,10 +352,12 @@ pub struct TimeSeries {
             const cur_val = slice[i].value;
             // Counter reset: if current value dropped below previous, treat reset baseline as 0.
             const dv = if (cur_val < prev_val) (if (cur_val >= 0.0) cur_val else 0.0) else (cur_val - prev_val);
-            out.append(alloc, DataPoint{ ts_ms: slice[i].ts_ms, value: dv / dt_sec }) catch return TimeSeriesError.OutOfMemory;
+            out.push(DataPoint{ ts_ms: slice[i].ts_ms, value: dv / dt_sec }) catch return TimeSeriesError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(alloc) catch return TimeSeriesError.OutOfMemory;
+        const slice_out = unsafe { alloc.alloc(DataPoint, out.len) } catch return TimeSeriesError.OutOfMemory;
+        if (out.len > 0) @memcpy(slice_out, out.items);
+        return slice_out;
     }
 
     /// Computes Simple Moving Average (SMA) over `window` samples.
@@ -363,10 +367,10 @@ pub struct TimeSeries {
         }
         const active = _.points.items[_.head..];
         if (active.len == 0) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
-        let out = alloc.alloc(DataPoint, active.len) catch return TimeSeriesError.OutOfMemory;
+        let out = unsafe { alloc.alloc(DataPoint, active.len) } catch return TimeSeriesError.OutOfMemory;
         let running_sum: f64 = 0.0;
         let i: usize = 0;
         while (i < active.len) : (i += 1) {
@@ -390,10 +394,10 @@ pub struct TimeSeries {
         }
         const active = _.points.items[_.head..];
         if (active.len == 0) {
-            return alloc.alloc(DataPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(DataPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
-        let out = alloc.alloc(DataPoint, active.len) catch return TimeSeriesError.OutOfMemory;
+        let out = unsafe { alloc.alloc(DataPoint, active.len) } catch return TimeSeriesError.OutOfMemory;
         out[0] = active[0];
         const one_minus_alpha = 1.0 - alpha;
         for (i of 1..active.len) {
@@ -413,22 +417,21 @@ pub struct TimeSeries {
         }
         const active = _.points.items[_.head..];
         if (active.len < 2) {
-            return alloc.alloc(AnomalyPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(AnomalyPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
         const stats = _.summarize()?;
         if (stats.stddev <= 0.0) {
-            return alloc.alloc(AnomalyPoint, 0) catch return TimeSeriesError.OutOfMemory;
+            return unsafe { alloc.alloc(AnomalyPoint, 0) } catch return TimeSeriesError.OutOfMemory;
         }
 
-        let out: std.ArrayListUnmanaged(AnomalyPoint) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<AnomalyPoint>.init(alloc);
 
         for (p of active) {
             const z = (p.value - stats.mean) / stats.stddev;
             const abs_z = if (z >= 0.0) z else -z;
             if (abs_z >= z_threshold) {
-                out.append(alloc, AnomalyPoint{
+                out.push(AnomalyPoint{
                     ts_ms: p.ts_ms,
                     value: p.value,
                     z_score: z,
@@ -436,7 +439,9 @@ pub struct TimeSeries {
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return TimeSeriesError.OutOfMemory;
+        const slice_out = unsafe { alloc.alloc(AnomalyPoint, out.len) } catch return TimeSeriesError.OutOfMemory;
+        if (out.len > 0) @memcpy(slice_out, out.items);
+        return slice_out;
     }
 
     /// Computes descriptive summary statistics using Welford's numerically stable single-pass algorithm.
@@ -481,44 +486,43 @@ pub struct TimeSeries {
 
     /// Exports the time-series as compact JSON. Caller owns the returned slice and must free it with `_.alloc`.
     pub fn toJson(): string ! TimeSeriesError {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(_.alloc);
+        let out = OwnedBytes.init(_.alloc);
 
         const active = _.points.items[_.head..];
         let num_buf: [64]u8 = undefined;
 
-        out.appendSlice(_.alloc, "{\"name\":") catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice("{\"name\":") catch return TimeSeriesError.OutOfMemory;
         appendJsonEscaped(*out, _.alloc, _.name)?;
 
-        out.appendSlice(_.alloc, ",\"retention_ms\":") catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice(",\"retention_ms\":") catch return TimeSeriesError.OutOfMemory;
         const ret_ms = _.retention_ms;
         let ret_s: []const u8 = "";
         zig {
             ret_s = std.fmt.bufPrint(&num_buf, "{d}", .{ret_ms}) catch return TimeSeriesError.OutOfMemory;
         }
-        out.appendSlice(_.alloc, ret_s) catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice(ret_s) catch return TimeSeriesError.OutOfMemory;
 
-        out.appendSlice(_.alloc, ",\"count\":") catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice(",\"count\":") catch return TimeSeriesError.OutOfMemory;
         let cnt_s: []const u8 = "";
         zig {
             cnt_s = std.fmt.bufPrint(&num_buf, "{d}", .{active.len}) catch return TimeSeriesError.OutOfMemory;
         }
-        out.appendSlice(_.alloc, cnt_s) catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice(cnt_s) catch return TimeSeriesError.OutOfMemory;
 
-        out.appendSlice(_.alloc, ",\"points\":[") catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice(",\"points\":[") catch return TimeSeriesError.OutOfMemory;
         for (i of 0..active.len) {
             if (i > 0) {
-                out.append(_.alloc, ',') catch return TimeSeriesError.OutOfMemory;
+                out.appendByte(',') catch return TimeSeriesError.OutOfMemory;
             }
             const p = active[i];
             let pt_s: []const u8 = "";
             zig {
                 pt_s = std.fmt.bufPrint(&num_buf, "{{\"ts_ms\":{d},\"value\":{d}}}", .{ p.ts_ms, p.value }) catch return TimeSeriesError.OutOfMemory;
             }
-            out.appendSlice(_.alloc, pt_s) catch return TimeSeriesError.OutOfMemory;
+            out.appendSlice(pt_s) catch return TimeSeriesError.OutOfMemory;
         }
-        out.appendSlice(_.alloc, "]}") catch return TimeSeriesError.OutOfMemory;
+        out.appendSlice("]}") catch return TimeSeriesError.OutOfMemory;
 
-        return out.toOwnedSlice(_.alloc) catch return TimeSeriesError.OutOfMemory;
+        return out.toOwnedSlice() catch return TimeSeriesError.OutOfMemory;
     }
 }

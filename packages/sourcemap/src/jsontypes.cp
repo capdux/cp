@@ -36,8 +36,8 @@ pub struct SourceMapSummary {
     pub has_facebook_offsets: bool,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (f := _.file) allocator.free(f);
-        if (sr := _.source_root) allocator.free(sr);
+        if (f := _.file) unsafe { allocator.free(f); }
+        if (sr := _.source_root) unsafe { allocator.free(sr); }
     }
 
     pub fn isValidV3(): bool {
@@ -105,10 +105,10 @@ pub fn inspectSourceMapJson(allocator: std.mem.Allocator, raw_slice: []const u8)
         }
     }
     if (f := root.get("file")) {
-        if (s := f.asString()) summary.file = try allocator.dupe(u8, s);
+        if (s := f.asString()) summary.file = try unsafe { allocator.dupe(u8, s) };
     }
     if (sr := root.get("sourceRoot")) {
-        if (s := sr.asString()) summary.source_root = try allocator.dupe(u8, s);
+        if (s := sr.asString()) summary.source_root = try unsafe { allocator.dupe(u8, s) };
     }
     if (did := root.get("debugId")) {
         if (s := did.asString()) summary.debug_id = DebugId.parse(s);

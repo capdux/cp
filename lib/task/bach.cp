@@ -119,10 +119,10 @@ pub fn runParallelFns(alloc: std.mem.Allocator, fns: []const TaskFn, max_jobs: u
     let offset: usize = 0;
     while (offset < fns.len) {
         const batch_len = @min(jobs, fns.len - offset);
-        let ctxs = alloc.alloc(ParallelWorkerCtx, batch_len)?;
-        defer alloc.free(ctxs);
-        let threads = alloc.alloc(std.Thread?, batch_len)?;
-        defer alloc.free(threads);
+        let ctxs = unsafe { alloc.alloc(ParallelWorkerCtx, batch_len) }?;
+        defer { unsafe { alloc.free(ctxs); } }
+        let threads = unsafe { alloc.alloc(std.Thread?, batch_len) }?;
+        defer { unsafe { alloc.free(threads); } }
 
         let i: usize = 0;
         while (i < batch_len) : (i += 1) {

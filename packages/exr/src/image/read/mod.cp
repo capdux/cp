@@ -62,7 +62,7 @@ pub fn readMetaDataFromFile(
     pedantic: bool,
 ): MetaData ! ExrError {
     const bytes = readFileBytes(allocator, path) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return MetaData.readFromSlice(allocator, bytes, pedantic);
 }
 
@@ -77,12 +77,12 @@ fn decodeLayerFromReader(
     if (header.deep) return ExrError.NotSupported;
 
     const ch_count = header.channels.list.len;
-    let channels = allocator.alloc(AnyChannel, ch_count) catch return ExrError.OutOfMemory;
+    let channels = unsafe { allocator.alloc(AnyChannel, ch_count) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) channels[j].deinit(allocator);
-        allocator.free(channels);
+        unsafe { allocator.free(channels); }
     }
 
     while (built < ch_count) : (built += 1) {
@@ -108,7 +108,7 @@ fn decodeLayerFromReader(
             let b = blocks[bi];
             b.deinit(allocator);
         }
-        allocator.free(blocks);
+        unsafe { allocator.free(blocks); }
     }
 
     for (blk of blocks) {
@@ -116,7 +116,7 @@ fn decodeLayerFromReader(
         if (blk.index.level.x != 0 || blk.index.level.y != 0) continue;
 
         const lines = blk.enumerateLines(allocator, header) catch |e| return e;
-        defer allocator.free(lines);
+        defer { unsafe { allocator.free(lines); } }
 
         for (lr of lines) {
             const ch_idx = lr.location.channel;
@@ -175,12 +175,12 @@ pub fn readAllFlatLayersFromSlice(
     const layer_count = br.meta_data.headers.len;
     if (layer_count == 0) return ExrError.InvalidHeader;
 
-    let layers = allocator.alloc(Layer, layer_count) catch return ExrError.OutOfMemory;
+    let layers = unsafe { allocator.alloc(Layer, layer_count) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) layers[j].deinit(allocator);
-        allocator.free(layers);
+        unsafe { allocator.free(layers); }
     }
 
     while (built < layer_count) : (built += 1) {
@@ -349,7 +349,7 @@ pub fn readAllFlatLayersFromFile(
     path: []const u8,
 ): FlatImage ! ExrError {
     const bytes = readFileBytes(allocator, path) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return readAllFlatLayersFromSlice(allocator, bytes, ReadConfig.default());
 }
 
@@ -359,7 +359,7 @@ pub fn readFirstFlatLayerFromFile(
     path: []const u8,
 ): FlatImage ! ExrError {
     const bytes = readFileBytes(allocator, path) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return readFirstFlatLayerFromSlice(allocator, bytes, ReadConfig.default());
 }
 
@@ -369,6 +369,6 @@ pub fn readFirstRgbaLayerFromFile(
     path: []const u8,
 ): RgbaImage ! ExrError {
     const bytes = readFileBytes(allocator, path) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return readFirstRgbaLayerFromSlice(allocator, bytes, ReadConfig.default());
 }

@@ -30,13 +30,13 @@ pub struct Rand {
         if (_.source == null) {
             return randomBytes(len);
         }
-        const buf = std.heap.page_allocator.alloc(u8, len) catch unreachable;
+        const buf = unsafe { std.heap.page_allocator.alloc(u8, len) } catch unreachable;
         _._randInto(buf);
         return buf;
     }
 
     pub fn generateAlloc(alloc: std.mem.Allocator, len: usize): ([]u8)! {
-        const buf = try alloc.alloc(u8, len);
+        const buf = try unsafe { alloc.alloc(u8, len) };
         _._randInto(buf);
         return buf;
     }

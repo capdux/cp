@@ -1,6 +1,7 @@
 // Reference-hardened against RustCrypto/SSH (MIT/Apache-2.0)
 // Source: cp/lib/ssh_wire/openssh_key.cp (OpenSSH openssh-key-v1 Private Key Codec)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     SSH_MAX_WIRE_STRING_LEN,
     SshError,
@@ -24,7 +25,7 @@ pub struct OpenSshPrivateKey {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         std.crypto.secureZero(u8, &_.ed25519_secret);
-        alloc.free(_.comment);
+        unsafe { alloc.free(_.comment); }
     }
 }
 
@@ -34,72 +35,72 @@ pub fn decodePemArmoring(alloc: std.mem.Allocator, pem_text: []const u8, header:
     const end_idx = std.mem.indexOf(u8, after_header, footer) orelse return SshError.InvalidFormat;
     const body = after_header[0..end_idx];
 
-    let b64_clean = std.ArrayList(u8).empty;
+    let b64_clean = OwnedBytes.init(alloc);
     defer {
-        std.crypto.secureZero(u8, b64_clean.items);
-        b64_clean.deinit(alloc);
+        std.crypto.secureZero(u8, b64_clean.asMutSlice());
+        b64_clean.deinit();
     }
     for (ch of body) {
         if (ch != ' ' and ch != '\t' and ch != '\r' and ch != '\n') {
-            if (b64_clean.items.len >= SSH_MAX_WIRE_STRING_LEN) {
+            if (b64_clean.length() >= SSH_MAX_WIRE_STRING_LEN) {
                 return SshError.PayloadTooLarge;
             }
-            b64_clean.append(alloc, ch) catch return SshError.OutOfMemory;
+            b64_clean.appendByte(ch) catch return SshError.OutOfMemory;
         }
     }
-    if (b64_clean.items.len == 0) {
+    if (b64_clean.isEmpty()) {
         return SshError.InvalidFormat;
     }
 
-    const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_clean.items) catch return SshError.InvalidBase64;
+    const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_clean.asSlice()) catch return SshError.InvalidBase64;
     if (dec_len > SSH_MAX_WIRE_STRING_LEN) {
         return SshError.PayloadTooLarge;
     }
-    const out = alloc.alloc(u8, dec_len) catch return SshError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, dec_len) catch return SshError.OutOfMemory };
     errdefer {
         std.crypto.secureZero(u8, out);
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
-    std.base64.standard.Decoder.decode(out, b64_clean.items) catch return SshError.InvalidBase64;
+    std.base64.standard.Decoder.decode(out, b64_clean.asSlice()) catch return SshError.InvalidBase64;
     return out;
 }
 
 pub fn encodePemArmoring(alloc: std.mem.Allocator, payload: []const u8, header: []const u8, footer: []const u8) -> SshError![]u8 {
     const b64_len = std.base64.standard.Encoder.calcSize(payload.len);
-    const b64_buf = alloc.alloc(u8, b64_len) catch return SshError.OutOfMemory;
+    const b64_buf = unsafe { alloc.alloc(u8, b64_len) catch return SshError.OutOfMemory };
     defer {
         std.crypto.secureZero(u8, b64_buf);
-        alloc.free(b64_buf);
+        unsafe { alloc.free(b64_buf); }
     }
     const b64 = std.base64.standard.Encoder.encode(b64_buf, payload);
 
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(alloc);
     errdefer {
-        std.crypto.secureZero(u8, out.items);
-        out.deinit(alloc);
+        std.crypto.secureZero(u8, out.asMutSlice());
+        out.deinit();
     }
 
-    out.appendSlice(alloc, header) catch return SshError.OutOfMemory;
-    out.append(alloc, '\n') catch return SshError.OutOfMemory;
+    out.appendSlice(header) catch return SshError.OutOfMemory;
+    out.appendByte('\n') catch return SshError.OutOfMemory;
 
     let pos: usize = 0;
     while (pos < b64.len) {
         const end = @min(pos + 70, b64.len);
-        out.appendSlice(alloc, b64[pos..end]) catch return SshError.OutOfMemory;
-        out.append(alloc, '\n') catch return SshError.OutOfMemory;
+        out.appendSlice(b64[pos..end]) catch return SshError.OutOfMemory;
+        out.appendByte('\n') catch return SshError.OutOfMemory;
         pos = end;
     }
 
-    out.appendSlice(alloc, footer) catch return SshError.OutOfMemory;
-    out.append(alloc, '\n') catch return SshError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return SshError.OutOfMemory;
+    out.appendSlice(footer) catch return SshError.OutOfMemory;
+    out.appendByte('\n') catch return SshError.OutOfMemory;
+    return out.toOwnedSlice() catch return SshError.OutOfMemory;
 }
 
 pub fn parseOpenSshPrivateKey(alloc: std.mem.Allocator, pem_text: []const u8) -> SshError!OpenSshPrivateKey {
     const raw = try decodePemArmoring(alloc, pem_text, PEM_HEADER, PEM_FOOTER);
     defer {
         std.crypto.secureZero(u8, raw);
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
     }
 
     let reader = SshReader.init(raw);
@@ -193,7 +194,7 @@ pub fn parseOpenSshPrivateKey(alloc: std.mem.Allocator, pem_text: []const u8) ->
     simdSshCopyBytes(&ed25519_pub, pub_bytes_inner);
     simdSshCopyBytes(&ed25519_secret, priv_bytes);
 
-    const comment_owned = alloc.dupe(u8, comment_slice) catch return SshError.OutOfMemory;
+    const comment_owned = unsafe { alloc.dupe(u8, comment_slice) catch return SshError.OutOfMemory };
     return OpenSshPrivateKey{
         key_type: .Ed25519,
         ed25519_pub: ed25519_pub,
@@ -212,11 +213,11 @@ pub fn encodeOpenSshPrivateKeyEd25519(
     simdSshCopyBytes(&pub_32, secret_64[32..64]);
 
     const pub_blob = try buildEd25519PublicKeyBlob(alloc, pub_32);
-    defer alloc.free(pub_blob);
+    defer unsafe { alloc.free(pub_blob); }
 
     let priv_writer = SshWriter.init(alloc);
     defer {
-        std.crypto.secureZero(u8, priv_writer.buf.items);
+        std.crypto.secureZero(u8, priv_writer.buf.asMutSlice());
         priv_writer.deinit();
     }
     try priv_writer.writeU32(checkint);
@@ -238,7 +239,7 @@ pub fn encodeOpenSshPrivateKeyEd25519(
 
     let outer = SshWriter.init(alloc);
     defer {
-        std.crypto.secureZero(u8, outer.buf.items);
+        std.crypto.secureZero(u8, outer.buf.asMutSlice());
         outer.deinit();
     }
     try outer.writeRaw(OPENSSH_KEY_MAGIC);

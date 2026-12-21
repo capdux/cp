@@ -99,7 +99,7 @@ pub struct Decrypt {
     }
 
     pub fn decryptAlloc(*_, allocator: std.mem.Allocator, data: []const u8): ![]u8 {
-        let out = try allocator.alloc(u8, data.len);
+        let out = try unsafe { allocator.alloc(u8, data.len) };
         let i: usize = 0;
         while (i < data.len) : (i += 1) {
             out[i] = _.decryptByte(data[i]);
@@ -125,7 +125,7 @@ pub fn encryptZipPayload(
     check_byte: u8,
 ): ![]u8 {
     let enc = Decrypt.withPassword(password);
-    let out = try allocator.alloc(u8, 12 + plain.len);
+    let out = try unsafe { allocator.alloc(u8, 12 + plain.len) };
     let i: usize = 0;
     while (i < 11) : (i += 1) {
         const salt: u8 = @intCast((i * 37 + 19) & 0xFF);

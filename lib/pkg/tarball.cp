@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { gzip, gunzip, TarHeader, TarReader, TAR_BLOCK_SIZE } from "cap:pack";
 import { Integrity } from "../resolver/integrity.cp";
 import { mkdirAll, writeFile, readFile, symlink } from "cap:sys";
@@ -40,8 +41,8 @@ pub struct TarEntryInput {
 /// Builds USTAR `.tar` and `.tar.gz` archives in memory for packaging & testing.
 pub struct TarballBuilder {
     pub static fn buildTarAlloc(allocator: std.mem.Allocator, entries: []const TarEntryInput): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        defer out.deinit();
 
         let hdr: [TAR_BLOCK_SIZE]u8 = undefined;
         let zeros: [TAR_BLOCK_SIZE]u8 = [0; TAR_BLOCK_SIZE];
@@ -66,30 +67,30 @@ pub struct TarballBuilder {
                 hdr[155] = ' ';
             }
 
-            try out.appendSlice(allocator, hdr[0..TAR_BLOCK_SIZE]);
+            try out.appendSlice(hdr[0..TAR_BLOCK_SIZE]);
 
             if (payload_size > 0) {
-                try out.appendSlice(allocator, entry.data);
+                try out.appendSlice(entry.data);
                 const rem = entry.data.len % TAR_BLOCK_SIZE;
                 if (rem != 0) {
                     const pad = TAR_BLOCK_SIZE - rem;
-                    try out.appendSlice(allocator, zeros[0..pad]);
+                    try out.appendSlice(zeros[0..pad]);
                 }
             }
         }
 
         // Standard 1024-byte (2 x 512) EOF marker
-        try out.appendSlice(allocator, zeros[0..TAR_BLOCK_SIZE]);
-        try out.appendSlice(allocator, zeros[0..TAR_BLOCK_SIZE]);
-        return out.toOwnedSlice(allocator);
+        try out.appendSlice(zeros[0..TAR_BLOCK_SIZE]);
+        try out.appendSlice(zeros[0..TAR_BLOCK_SIZE]);
+        return out.toOwnedSlice();
     }
 
     pub static fn buildTgzAlloc(allocator: std.mem.Allocator, entries: []const TarEntryInput): ([]u8)! {
         const tar_bytes = try TarballBuilder.buildTarAlloc(allocator, entries);
-        defer allocator.free(tar_bytes);
+        defer { unsafe { allocator.free(tar_bytes); } }
         const gz = gzip(tar_bytes, 6);
         if (gz.len == 0) return error.TarballDecompressFailed;
-        return try allocator.dupe(u8, gz);
+        return try unsafe { allocator.dupe(u8, gz) };
     }
 
     pub static fn computeSha512(tgz_bytes: []const u8): Integrity {
@@ -216,7 +217,7 @@ pub struct TarballExtractor {
                 std.mem.trimEnd(u8, dest_dir, "/"),
                 rel_path,
             });
-            defer allocator.free(full_path);
+            defer { unsafe { allocator.free(full_path); } }
 
             if (entry.isDirectory()) {
                 try mkdirAll(full_path, opts.dir_mode);
@@ -288,7 +289,7 @@ pub struct TarballExtractor {
         opts: TarballExtractOptions,
     ): ExtractStats! {
         const bytes = try readFile(allocator, tgz_path);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return TarballExtractor.extractBytesToDir(allocator, bytes, dest_dir, opts);
     }
 }

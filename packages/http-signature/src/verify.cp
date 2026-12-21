@@ -36,7 +36,7 @@ pub fn verifyHMAC(alloc: std.mem.Allocator, parsed: *const ParsedSignature, secr
     const raw_mac = computeHmac(spec.hash_algo, secret, parsed.signing_string, &raw_mac_buf);
 
     const sig_bytes = decodeAlloc(alloc, parsed.params.signature, Base64Variant.Standard) catch return false;
-    defer alloc.free(sig_bytes);
+    defer { unsafe { alloc.free(sig_bytes); } }
 
     let h1_buf: [64]u8 = undefined;
     const h1 = computeHmac(spec.hash_algo, secret, raw_mac, &h1_buf);
@@ -54,7 +54,7 @@ pub fn verifySignature(alloc: std.mem.Allocator, parsed: *const ParsedSignature,
     if (pubkey_bytes.len != 32) return false;
 
     const sig_bytes = decodeAlloc(alloc, parsed.params.signature, Base64Variant.Standard) catch return false;
-    defer alloc.free(sig_bytes);
+    defer { unsafe { alloc.free(sig_bytes); } }
     if (sig_bytes.len != 64) return false;
 
     const pk = std.crypto.sign.Ed25519.PublicKey.fromBytes(pubkey_bytes[0..32].*) catch return false;

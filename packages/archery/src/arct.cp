@@ -12,7 +12,7 @@ pub struct ArcTInner<T> {
     value: T;
 
     pub static fn create(alloc: std.mem.Allocator, val: T): !*ArcTInner<T> {
-        let node = try alloc.create(@This());
+        let node = try unsafe { alloc.create(@This()) };
         node.count = std.atomic.Value(usize).init(1);
         node.value = val;
         return node;
@@ -97,7 +97,7 @@ pub struct ArcTBox<T> {
             const fresh = try ArcTInner<T>.create(_.alloc, copy_val);
             const rem = _.inner.decCount();
             if (rem == 0) {
-                _.alloc.destroy(_.inner);
+                unsafe { _.alloc.destroy(_.inner); }
             }
             _.inner = fresh;
         }
@@ -110,7 +110,7 @@ pub struct ArcTBox<T> {
             return null;
         }
         const val = _.inner.value;
-        _.alloc.destroy(_.inner);
+        unsafe { _.alloc.destroy(_.inner); }
         return val;
     }
 
@@ -118,7 +118,7 @@ pub struct ArcTBox<T> {
     pub fn deinit(*_) {
         const rem = _.inner.decCount();
         if (rem == 0) {
-            _.alloc.destroy(_.inner);
+            unsafe { _.alloc.destroy(_.inner); }
         }
     }
 }

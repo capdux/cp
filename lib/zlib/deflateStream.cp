@@ -1,6 +1,7 @@
 // Source: cp/lib/zlib/deflate_stream.cp (RFC 1951 Prefix Decompressor & Stored-Block Compressor)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { ZlibError } from "./types.cp";
 
 pub struct DeflateStreamResult {
@@ -192,11 +193,10 @@ fn buildFixedDistTree(): HuffTree ! ZlibError {
 }
 
 fn decodeHuffmanBlock(
-    alloc: std.mem.Allocator,
     br: *BitReader,
     lit_tree: *const HuffTree,
     dist_tree: *const HuffTree,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     max_bytes: usize,
 ): void ! ZlibError {
     while (true) {
@@ -205,7 +205,7 @@ fn decodeHuffmanBlock(
             if (out.items.len >= max_bytes) {
                 return ZlibError.OutputTooLarge;
             }
-            out.append(alloc, sym as u8) catch return ZlibError.OutOfMemory;
+            out.appendByte(sym as u8) catch return ZlibError.OutOfMemory;
         } else if (sym == 256) {
             break;
         } else {
@@ -235,7 +235,7 @@ fn decodeHuffmanBlock(
             let k: usize = 0;
             while (k < match_len) {
                 const b = out.items[out.items.len - dist];
-                out.append(alloc, b) catch return ZlibError.OutOfMemory;
+                out.appendByte(b) catch return ZlibError.OutOfMemory;
                 k += 1;
             }
         }
@@ -249,8 +249,7 @@ pub fn decompressDeflatePrefix(
     max_bytes: usize,
 ): DeflateStreamResult ! ZlibError {
     let br = BitReader.init(compressed);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let bfinal: u32 = 0;
     while (bfinal == 0) {
@@ -275,13 +274,13 @@ pub fn decompressDeflatePrefix(
             let i: usize = 0;
             while (i < ulen) {
                 const b = br.readByteAligned() ?;
-                out.append(allocator, b) catch return ZlibError.OutOfMemory;
+                out.appendByte(b) catch return ZlibError.OutOfMemory;
                 i += 1;
             }
         } else if (btype == 1) {
             const lit_tree = buildFixedLitTree() ?;
             const dist_tree = buildFixedDistTree() ?;
-            decodeHuffmanBlock(allocator, &br, &lit_tree, &dist_tree, &out, max_bytes) ?;
+            decodeHuffmanBlock(&br, &lit_tree, &dist_tree, &out, max_bytes) ?;
         } else if (btype == 2) {
             const hlit = (br.readBits(5) ?) as usize + 257;
             const hdist = (br.readBits(5) ?) as usize + 1;
@@ -350,7 +349,7 @@ pub fn decompressDeflatePrefix(
 
             const lit_tree = HuffTree.build(total_lengths[0..hlit]) ?;
             const dist_tree = HuffTree.build(total_lengths[hlit..total_needed]) ?;
-            decodeHuffmanBlock(allocator, &br, &lit_tree, &dist_tree, &out, max_bytes) ?;
+            decodeHuffmanBlock(&br, &lit_tree, &dist_tree, &out, max_bytes) ?;
         } else {
             return ZlibError.InvalidBlockType;
         }
@@ -358,7 +357,7 @@ pub fn decompressDeflatePrefix(
 
     br.alignToByte();
     const consumed = br.bytesConsumed();
-    const slice = out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    const slice = out.toOwnedSlice() catch return ZlibError.OutOfMemory;
     return DeflateStreamResult{
         .data = slice,
         .bytes_consumed = consumed,
@@ -367,17 +366,16 @@ pub fn decompressDeflatePrefix(
 
 /// Compresses `input` into uncompressed RFC 1951 stored blocks (level 0 / None).
 pub fn compressStoredDeflate(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! ZlibError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (input.len == 0) {
         // Single empty final stored block: BFINAL=1, BTYPE=00 -> 0x01, LEN=0, NLEN=0xffff
-        out.append(allocator, 0x01) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0x00) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0x00) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0xff) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0xff) catch return ZlibError.OutOfMemory;
-        return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+        out.appendByte(0x01) catch return ZlibError.OutOfMemory;
+        out.appendByte(0x00) catch return ZlibError.OutOfMemory;
+        out.appendByte(0x00) catch return ZlibError.OutOfMemory;
+        out.appendByte(0xff) catch return ZlibError.OutOfMemory;
+        out.appendByte(0xff) catch return ZlibError.OutOfMemory;
+        return out.toOwnedSlice() catch return ZlibError.OutOfMemory;
     }
 
     let offset: usize = 0;
@@ -390,15 +388,15 @@ pub fn compressStoredDeflate(allocator: std.mem.Allocator, input: []const u8): (
         const len_u16 = block_len as u16;
         const nlen_u16 = len_u16 ^ 0xffff;
 
-        out.append(allocator, header_byte) catch return ZlibError.OutOfMemory;
-        out.append(allocator, (len_u16 & 0xff) as u8) catch return ZlibError.OutOfMemory;
-        out.append(allocator, ((len_u16 >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-        out.append(allocator, (nlen_u16 & 0xff) as u8) catch return ZlibError.OutOfMemory;
-        out.append(allocator, ((nlen_u16 >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-        out.appendSlice(allocator, input[offset .. offset + block_len]) catch return ZlibError.OutOfMemory;
+        out.appendByte(header_byte) catch return ZlibError.OutOfMemory;
+        out.appendByte((len_u16 & 0xff) as u8) catch return ZlibError.OutOfMemory;
+        out.appendByte(((len_u16 >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+        out.appendByte((nlen_u16 & 0xff) as u8) catch return ZlibError.OutOfMemory;
+        out.appendByte(((nlen_u16 >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+        out.appendSlice(input[offset .. offset + block_len]) catch return ZlibError.OutOfMemory;
 
         offset += block_len;
     }
 
-    return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    return out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }

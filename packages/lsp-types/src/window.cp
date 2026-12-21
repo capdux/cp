@@ -144,7 +144,7 @@ pub struct ShowMessageRequestParams {
         try b.put("type", _.typ.toJson());
         try b.putStr("message", _.message);
         if (acts := _.actions) {
-            let arr = try allocator.alloc(JsonValue, acts.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, acts.len) };
             let i: usize = 0;
             while (i < acts.len) {
                 arr[i] = try acts[i].toJson(allocator);

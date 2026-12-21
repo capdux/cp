@@ -114,7 +114,7 @@ pub struct InlineCompletionList {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.items.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.items.len) };
         let i: usize = 0;
         while (i < _.items.len) {
             arr[i] = try _.items[i].toJson(allocator);

@@ -27,18 +27,18 @@ pub enum Encoding {
 
 pub fn decodeInput(alloc: std.mem.Allocator, data: []const u8, enc: Encoding): ([]u8)! {
     switch (enc) {
-        .utf8, .ascii, .latin1, .binary, .raw => return try alloc.dupe(u8, data),
+        .utf8, .ascii, .latin1, .binary, .raw => return try unsafe { alloc.dupe(u8, data) },
         .hex => {
             if (data.len % 2 != 0) return error.InvalidHexLength;
-            const out = try alloc.alloc(u8, data.len / 2);
-            errdefer alloc.free(out);
+            const out = try unsafe { alloc.alloc(u8, data.len / 2) };
+            errdefer { unsafe { alloc.free(out); } }
             * = try std.fmt.hexToBytes(out, data);
             return out;
         },
         .base64 => {
             const dec_len = try std.base64.standard.Decoder.calcSizeForSlice(data);
-            const out = try alloc.alloc(u8, dec_len);
-            errdefer alloc.free(out);
+            const out = try unsafe { alloc.alloc(u8, dec_len) };
+            errdefer { unsafe { alloc.free(out); } }
             try std.base64.standard.Decoder.decode(out, data);
             return out;
         },
@@ -48,17 +48,17 @@ pub fn decodeInput(alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (
 pub fn formatDigest(alloc: std.mem.Allocator, raw: []const u8, enc: Encoding): ([]u8)! {
     switch (enc) {
         .hex => {
-            const out = try alloc.alloc(u8, raw.len * 2);
+            const out = try unsafe { alloc.alloc(u8, raw.len * 2) };
             * = writeHex(raw, out);
             return out;
         },
         .base64 => {
             const enc_len = std.base64.standard.Encoder.calcSize(raw.len);
-            const out = try alloc.alloc(u8, enc_len);
+            const out = try unsafe { alloc.alloc(u8, enc_len) };
             * = std.base64.standard.Encoder.encode(out, raw);
             return out;
         },
-        .utf8, .ascii, .latin1, .binary, .raw => return try alloc.dupe(u8, raw),
+        .utf8, .ascii, .latin1, .binary, .raw => return try unsafe { alloc.dupe(u8, raw) },
     }
 }
 

@@ -39,12 +39,12 @@ pub struct BoxedAny {
     pub destroy_fn: *const fn (std.mem.Allocator, *anyopaque) void,
 
     pub static fn create(allocator: std.mem.Allocator, comptime T: type, value: T) -> std.mem.Allocator.Error!BoxedAny {
-        let slot = try allocator.create(T);
+        let slot = try unsafe { allocator.create(T) };
         slot.* = value;
         const Helper = struct {
             static fn destroy(alloc: std.mem.Allocator, raw: *anyopaque) {
                 const typed: *T = unsafe { @ptrCast(@alignCast(raw)) };
-                alloc.destroy(typed);
+                unsafe { alloc.destroy(typed); }
             }
         };
         return BoxedAny {
@@ -76,7 +76,7 @@ pub struct BoxedAny {
         if (_.type_id != typeIdOf(T)) return null;
         const typed: *T = unsafe { @ptrCast(@alignCast(_.ptr)) };
         const val = typed.*;
-        allocator.destroy(typed);
+        unsafe { allocator.destroy(typed); }
         return val;
     }
 

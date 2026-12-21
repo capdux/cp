@@ -23,14 +23,14 @@ pub fn compressImageSection(
     pixel_section: IntegerBounds,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     if (header.compression == .uncompressed) {
-        let out = allocator.alloc(u8, uncompressed_ne.len) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, uncompressed_ne.len) } catch return ExrError.OutOfMemory;
         @memcpy(out, uncompressed_ne);
         convertEndiannessByChannels(out, header.channels, pixel_section) catch |e| {
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             return e;
         };
         return out;
@@ -55,11 +55,11 @@ pub fn compressImageSection(
 
     // OpenEXR spec: if compressed data does not shrink, store uncompressed instead
     if (compressed.len >= uncompressed_ne.len) {
-        allocator.free(compressed);
-        let fallback = allocator.alloc(u8, uncompressed_ne.len) catch return ExrError.OutOfMemory;
+        unsafe { allocator.free(compressed); }
+        let fallback = unsafe { allocator.alloc(u8, uncompressed_ne.len) } catch return ExrError.OutOfMemory;
         @memcpy(fallback, uncompressed_ne);
         convertEndiannessByChannels(fallback, header.channels, pixel_section) catch |e| {
-            allocator.free(fallback);
+            unsafe { allocator.free(fallback); }
             return e;
         };
         return fallback;
@@ -81,16 +81,16 @@ pub fn decompressImageSection(
     const expected_byte_size = expectedBlockByteSize(header.channels, pixel_section) catch |e| return e;
 
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     // OpenEXR spec: if stored byte size equals uncompressed size, it was stored uncompressed
     if (header.compression == .uncompressed || compressed_le.len == expected_byte_size) {
         if (compressed_le.len != expected_byte_size) return ExrError.DecompressedSizeMismatch;
-        let out = allocator.alloc(u8, expected_byte_size) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, expected_byte_size) } catch return ExrError.OutOfMemory;
         @memcpy(out, compressed_le);
         convertEndiannessByChannels(out, header.channels, pixel_section) catch |e| {
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             return e;
         };
         return out;

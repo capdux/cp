@@ -75,13 +75,13 @@ pub struct JsonValue {
             while (i < _.arr_val.len) : (i += 1) {
                 _.arr_val[i].deinit(allocator);
             }
-            if (_.arr_val.len > 0) allocator.free(_.arr_val);
+            if (_.arr_val.len > 0) unsafe { allocator.free(_.arr_val); }
         } else if (_.tag == .Object) {
             let i: usize = 0;
             while (i < _.obj_val.len) : (i += 1) {
                 _.obj_val[i].value.deinit(allocator);
             }
-            if (_.obj_val.len > 0) allocator.free(_.obj_val);
+            if (_.obj_val.len > 0) unsafe { allocator.free(_.obj_val); }
         }
     }
 

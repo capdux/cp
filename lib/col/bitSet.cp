@@ -909,8 +909,8 @@ pub class DynamicBitSet {
     pub static fn initEmpty(bit_len: usize): *DynamicBitSet {
         const num_words = (bit_len + 63) / 64;
         const alloc_words = if (num_words > 0) num_words else 1;
-        let bs = std.heap.page_allocator.create(@This()) catch unreachable;
-        let m = std.heap.page_allocator.alloc(u64, alloc_words) catch unreachable;
+        let bs = unsafe { std.heap.page_allocator.create(@This()) } catch unreachable;
+        let m = unsafe { std.heap.page_allocator.alloc(u64, alloc_words) } catch unreachable;
         let i: usize = 0;
         while (i < alloc_words) {
             m[i] = 0;
@@ -1053,7 +1053,7 @@ pub class DynamicBitSet {
             if (new_cap_words < new_words) {
                 new_cap_words = new_words;
             }
-            let new_m = std.heap.page_allocator.alloc(u64, new_cap_words) catch unreachable;
+            let new_m = unsafe { std.heap.page_allocator.alloc(u64, new_cap_words) } catch unreachable;
             let i: usize = 0;
             while (i < old_words) {
                 new_m[i] = _.masks[i];
@@ -1064,7 +1064,7 @@ pub class DynamicBitSet {
                 i += 1;
             }
             if (_.cap_words > 0) {
-                std.heap.page_allocator.free(_.masks);
+                unsafe { std.heap.page_allocator.free(_.masks); }
             }
             _.masks = new_m;
             _.cap_words = new_cap_words;
@@ -1227,7 +1227,7 @@ pub class DynamicBitSet {
 
     pub fn deinit(*_) {
         if (_.cap_words > 0) {
-            std.heap.page_allocator.free(_.masks);
+            unsafe { std.heap.page_allocator.free(_.masks); }
             _.masks = [];
             _.cap_words = 0;
             _.bit_length = 0;
@@ -1236,6 +1236,6 @@ pub class DynamicBitSet {
 
     ~init() {
         _.deinit();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }

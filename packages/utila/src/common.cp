@@ -78,7 +78,7 @@ pub fn clone(alloc: std.mem.Allocator, item: JsonValue): anyerror!JsonValue {
         .Null => JsonValue { tag: .Null },
         .Bool => JsonValue { tag: .Bool, bool_val: item.bool_val },
         .Number => JsonValue { tag: .Number, num_val: item.num_val },
-        .String => JsonValue { tag: .String, str_val: try alloc.dupe(u8, item.str_val) },
+        .String => JsonValue { tag: .String, str_val: try unsafe { alloc.dupe(u8, item.str_val) } },
         .Array => cloneArray(alloc, item),
         .Object => cloneObject(alloc, item),
     };
@@ -86,7 +86,7 @@ pub fn clone(alloc: std.mem.Allocator, item: JsonValue): anyerror!JsonValue {
 
 pub fn cloneArray(alloc: std.mem.Allocator, item: JsonValue): anyerror!JsonValue {
     if (item.tag != .Array) return clone(alloc, item);
-    let out = try alloc.alloc(JsonValue, item.arr_val.len);
+    let out = try unsafe { alloc.alloc(JsonValue, item.arr_val.len) };
     for (i of 0..item.arr_val.len) {
         out[i] = try clone(alloc, item.arr_val[i]);
     }
@@ -95,10 +95,10 @@ pub fn cloneArray(alloc: std.mem.Allocator, item: JsonValue): anyerror!JsonValue
 
 pub fn cloneObject(alloc: std.mem.Allocator, item: JsonValue): anyerror!JsonValue {
     if (item.tag != .Object) return clone(alloc, item);
-    let fields = try alloc.alloc(JsonField, item.obj_val.len);
+    let fields = try unsafe { alloc.alloc(JsonField, item.obj_val.len) };
     for (i of 0..item.obj_val.len) {
         fields[i] = JsonField {
-            key: try alloc.dupe(u8, item.obj_val[i].key),
+            key: try unsafe { alloc.dupe(u8, item.obj_val[i].key) },
             value: try clone(alloc, item.obj_val[i].value),
         };
     }

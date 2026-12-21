@@ -178,7 +178,7 @@ export struct Hashery {
     }
 
     static fn buildCacheKey(allocator: std.mem.Allocator, algorithm: []const u8, data: []const u8): ![]u8 {
-        let key = try allocator.alloc(u8, algorithm.len + 1 + data.len);
+        let key = try unsafe { allocator.alloc(u8, algorithm.len + 1 + data.len) };
         @memcpy(key[0..algorithm.len], algorithm);
         key[algorithm.len] = ':';
         @memcpy(key[algorithm.len + 1..], data);
@@ -188,10 +188,10 @@ export struct Hashery {
     static fn truncateAlloc(allocator: std.mem.Allocator, hash: []const u8, max_length: usize?): ![]u8 {
         if (ml := max_length) {
             if (ml > 0 && hash.len > ml) {
-                return try allocator.dupe(u8, hash[0..ml]);
+                return try unsafe { allocator.dupe(u8, hash[0..ml]) };
             }
         }
-        return try allocator.dupe(u8, hash);
+        return try unsafe { allocator.dupe(u8, hash) };
     }
 
     /// Generates a cryptographic or non-cryptographic hash of the provided string/bytes.
@@ -207,7 +207,7 @@ export struct Hashery {
         }
 
         const cache_key = try Hashery.buildCacheKey(_.allocator, ctx.algorithm, ctx.data);
-        defer _.allocator.free(cache_key);
+        defer { unsafe { _.allocator.free(cache_key); } }
 
         if (_._cache.enabled()) {
             if (cached := _._cache.get(cache_key)) {
@@ -232,7 +232,7 @@ export struct Hashery {
         const provider = provider_opt.?;
 
         const full_hash = try provider.toHash(_.allocator, ctx.data);
-        defer _.allocator.free(full_hash);
+        defer { unsafe { _.allocator.free(full_hash); } }
 
         if (_._cache.enabled()) {
             try _._cache.set(cache_key, full_hash);
@@ -259,7 +259,7 @@ export struct Hashery {
             algorithm: options.algorithm ?? _._default_algorithm,
             max_length: options.hash_length,
         });
-        defer _.allocator.free(hash);
+        defer { unsafe { _.allocator.free(hash); } }
         return try mapHexHashToRange(hash, options.min, options.max);
     }
 
@@ -275,7 +275,7 @@ export struct Hashery {
         }
 
         const cache_key = try Hashery.buildCacheKey(_.allocator, ctx.algorithm, ctx.data);
-        defer _.allocator.free(cache_key);
+        defer { unsafe { _.allocator.free(cache_key); } }
 
         if (_._cache.enabled()) {
             if (cached := _._cache.get(cache_key)) {
@@ -306,7 +306,7 @@ export struct Hashery {
         }
 
         const full_hash = try provider.toHashSync(_.allocator, ctx.data);
-        defer _.allocator.free(full_hash);
+        defer { unsafe { _.allocator.free(full_hash); } }
 
         if (_._cache.enabled()) {
             try _._cache.set(cache_key, full_hash);
@@ -333,7 +333,7 @@ export struct Hashery {
             algorithm: options.algorithm ?? _._default_algorithm_sync,
             max_length: options.hash_length,
         });
-        defer _.allocator.free(hash);
+        defer { unsafe { _.allocator.free(hash); } }
         return try mapHexHashToRange(hash, options.min, options.max);
     }
 

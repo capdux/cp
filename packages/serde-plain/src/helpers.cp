@@ -36,7 +36,7 @@ pub fn PlainCodec(comptime T: type): type {
         /// Round-trips `val` through plain-text serialization and deserialization.
         pub static fn roundtrip(alloc: std.mem.Allocator, val: T): SerdePlainError!T {
             const text = try toString(alloc, val);
-            defer alloc.free(text);
+            defer { unsafe { alloc.free(text); } }
             return fromStr(T, text);
         }
     };
@@ -94,5 +94,5 @@ pub fn optionalToString(alloc: std.mem.Allocator, val: anytype, default_str: []c
     if (inner := val) {
         return toString(alloc, inner);
     }
-    return alloc.dupe(u8, default_str);
+    return unsafe { alloc.dupe(u8, default_str) };
 }

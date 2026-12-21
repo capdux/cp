@@ -34,7 +34,7 @@ pub struct MultiLineWriter {
 
     pub static fn init(alloc: std.mem.Allocator, inner: ByteWriter, buf_cap: usize): !MultiLineWriter {
         const cap = if (buf_cap == 0) 512 else buf_cap;
-        const buf = try alloc.alloc(u8, cap);
+        const buf = try unsafe { alloc.alloc(u8, cap) };
         return MultiLineWriter{
             .allocator = alloc,
             .inner = inner,
@@ -145,6 +145,6 @@ pub struct MultiLineWriter {
 
     pub fn deinit(*_) {
         _.flushBuffer() catch {};
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
     }
 }

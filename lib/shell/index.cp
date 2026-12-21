@@ -488,7 +488,7 @@ pub fn sh(command_str: []const u8): ShellResult {
     let script_ptr = parser.parseScriptHeap();
     defer {
         script_ptr.destroy();
-        std.heap.page_allocator.destroy(script_ptr);
+        unsafe { std.heap.page_allocator.destroy(script_ptr); }
     }
     let sess = ShellSession.init();
     defer sess.~init();

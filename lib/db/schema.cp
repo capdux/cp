@@ -2,6 +2,7 @@
 // Pure CP JSON Schema AST, fluent builder & JSON Schema Draft 2020-12 / OpenAI / MCP parser.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JsonValue, JsonTag, JsonField, JsonParser } from "cap:json";
 
 type Str = []const u8;
@@ -462,20 +463,20 @@ pub struct Schema {
         // Enum & Const
         if (enum_val := node.get("enum")) {
             const arr = enum_val.asArray() ?? return err.InvalidSchema;
-            let enum_list: std.ArrayList(Str) = .empty;
+            let enum_list = ManagedVec<Str>.init(arena_alloc);
             for (item of arr) {
                 const str_item = item.asString() ?? return err.UnsupportedSchemaType;
-                enum_list.append(arena_alloc, Schema.dupeStr(arena_alloc, str_item)?)?;
+                enum_list.push(Schema.dupeStr(arena_alloc, str_item)?) catch return error.OutOfMemory;
             }
-            s.enum_strings = enum_list.toOwnedSlice(arena_alloc)?;
+            s.enum_strings = unsafe { arena_alloc.dupe(Str, enum_list.asSlice()) } catch return error.OutOfMemory;
             if (!has_explicit_type) {
                 s.schema_type = .String;
             }
         } else if (const_val := node.get("const")) {
             if (cs := const_val.asString()) {
-                let const_list: std.ArrayList(Str) = .empty;
-                const_list.append(arena_alloc, Schema.dupeStr(arena_alloc, cs)?)?;
-                s.enum_strings = const_list.toOwnedSlice(arena_alloc)?;
+                let const_list = ManagedVec<Str>.init(arena_alloc);
+                const_list.push(Schema.dupeStr(arena_alloc, cs)?) catch return error.OutOfMemory;
+                s.enum_strings = unsafe { arena_alloc.dupe(Str, const_list.asSlice()) } catch return error.OutOfMemory;
                 if (!has_explicit_type) {
                     s.schema_type = .String;
                 }
@@ -506,37 +507,37 @@ pub struct Schema {
         }
 
         // Object constraints
-        let req_keys: std.ArrayList(Str) = .empty;
+        let req_keys = ManagedVec<Str>.init(arena_alloc);
         if (req_val := node.get("required")) {
             const req_arr = req_val.asArray() ?? return err.InvalidSchema;
             for (r of req_arr) {
                 const rname = r.asString() ?? return err.InvalidSchema;
-                req_keys.append(arena_alloc, Schema.dupeStr(arena_alloc, rname)?)?;
+                req_keys.push(Schema.dupeStr(arena_alloc, rname)?) catch return error.OutOfMemory;
             }
         }
-        const req_slice = req_keys.toOwnedSlice(arena_alloc)?;
+        const req_slice = unsafe { arena_alloc.dupe(Str, req_keys.asSlice()) } catch return error.OutOfMemory;
 
         if (props_val := node.get("properties")) {
             const props_fields = props_val.asObject() ?? return err.InvalidSchema;
-            let prop_list: std.ArrayList(PropertySchema) = .empty;
+            let prop_list = ManagedVec<PropertySchema>.init(arena_alloc);
             for (f of props_fields) {
                 const pname = Schema.dupeStr(arena_alloc, f.key)?;
                 const pschema = Schema.parseNode(arena_alloc, f.value, depth + 1)?;
                 const is_req = Schema.containsString(req_slice, pname);
-                prop_list.append(arena_alloc, PropertySchema{
+                prop_list.push(PropertySchema{
                     name: pname,
                     schema: pschema,
                     required: is_req,
-                })?;
+                }) catch return error.OutOfMemory;
             }
-            s.properties = prop_list.toOwnedSlice(arena_alloc)?;
+            s.properties = unsafe { arena_alloc.dupe(PropertySchema, prop_list.asSlice()) } catch return error.OutOfMemory;
             if (!has_explicit_type) {
                 s.schema_type = .Object;
             }
         }
 
         if (req_slice.len > 0) {
-            let missing_req: std.ArrayList(Str) = .empty;
+            let missing_req = ManagedVec<Str>.init(arena_alloc);
             for (rk of req_slice) {
                 let in_props = false;
                 for (p of s.properties) {
@@ -546,10 +547,10 @@ pub struct Schema {
                     }
                 }
                 if (!in_props) {
-                    missing_req.append(arena_alloc, rk)?;
+                    missing_req.push(rk) catch return error.OutOfMemory;
                 }
             }
-            s.extra_required = missing_req.toOwnedSlice(arena_alloc)?;
+            s.extra_required = unsafe { arena_alloc.dupe(Str, missing_req.asSlice()) } catch return error.OutOfMemory;
             if (!has_explicit_type) {
                 s.schema_type = .Object;
             }
@@ -572,13 +573,13 @@ pub struct Schema {
     /// Parses a `Schema` directly from an already-parsed `JsonValue`.
     /// Call `schema.deinit()` when finished to free internal schema allocations.
     pub static fn fromJsonValue(alloc: std.mem.Allocator, root: JsonValue): Schema! {
-        let schema_arena = alloc.create(std.heap.ArenaAllocator)?;
+        let schema_arena = unsafe { alloc.create(std.heap.ArenaAllocator) }?;
         unsafe {
             schema_arena.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             schema_arena.deinit();
-            alloc.destroy(schema_arena);
+            unsafe { alloc.destroy(schema_arena); }
         }
 
         let s = Schema.parseNode(schema_arena.allocator(), root, 0)?;

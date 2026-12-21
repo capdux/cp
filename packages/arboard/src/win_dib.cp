@@ -93,9 +93,9 @@ pub fn encodeImageToDibV5(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
     const hdr = BitmapV5Header.forImage(img.width, img.height);
     const hdr_bytes = hdr.toBytes();
     const bgra = try img.toBgra(allocator);
-    defer allocator.free(bgra);
+    defer { unsafe { allocator.free(bgra); } }
 
-    let out = try allocator.alloc(u8, BITMAPV5HEADER_SIZE + bgra.len);
+    let out = try unsafe { allocator.alloc(u8, BITMAPV5HEADER_SIZE + bgra.len) };
     @memcpy(out[0..BITMAPV5HEADER_SIZE], &hdr_bytes);
     @memcpy(out[BITMAPV5HEADER_SIZE..], bgra);
     return out;
@@ -111,7 +111,7 @@ pub fn decodeImageFromDibV5(allocator: std.mem.Allocator, dibv5: []const u8): !I
     const start = @as(usize, hdr.size);
     if (start + pix_bytes > dibv5.len) return ArboardError.ConversionFailure;
 
-    let rgba = try allocator.alloc(u8, pix_bytes);
+    let rgba = try unsafe { allocator.alloc(u8, pix_bytes) };
     const row_len = w * 4;
     let y: usize = 0;
     while (y < h) : (y += 1) {

@@ -15,13 +15,13 @@ fn isValidBlobTypeChar(ch: u8): bool {
 }
 
 fn normalizeBlobType(allocator: std.mem.Allocator, raw: string): !string {
-    if (raw.len == 0) return try allocator.alloc(u8, 0);
+    if (raw.len == 0) return try unsafe { allocator.alloc(u8, 0) };
     for (ch of raw) {
         if (!isValidBlobTypeChar(ch)) {
-            return try allocator.alloc(u8, 0);
+            return try unsafe { allocator.alloc(u8, 0) };
         }
     }
-    let out = try allocator.alloc(u8, raw.len);
+    let out = try unsafe { allocator.alloc(u8, raw.len) };
     let i: usize = 0;
     while (i < raw.len) {
         const ch = raw[i];
@@ -36,8 +36,8 @@ pub fn blobFromParts(allocator: std.mem.Allocator, parts: []const string, opts: 
     for (p of parts) {
         totalLen += p.len;
     }
-    let buf = try allocator.alloc(u8, totalLen);
-    errdefer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, totalLen) };
+    errdefer { unsafe { allocator.free(buf); } }
     let pos: usize = 0;
     for (p of parts) {
         @memcpy(buf[pos .. pos + p.len], p);
@@ -57,9 +57,9 @@ pub fn blobFromBytes(allocator: std.mem.Allocator, data: string, contentType: st
 }
 
 pub fn blobDeinit(b: *Blob, allocator: std.mem.Allocator) {
-    allocator.free(b.bytes);
+    unsafe { allocator.free(b.bytes); }
     if (b.ownedType) {
-        allocator.free(b.contentType);
+        unsafe { allocator.free(b.contentType); }
     }
 }
 
@@ -89,9 +89,9 @@ pub fn blobSlice(allocator: std.mem.Allocator, b: *const Blob, startOpt: i64?, e
 }
 
 pub fn blobText(allocator: std.mem.Allocator, b: *const Blob): !string {
-    return try allocator.dupe(u8, b.bytes);
+    return try unsafe { allocator.dupe(u8, b.bytes) };
 }
 
 pub fn blobArrayBuffer(allocator: std.mem.Allocator, b: *const Blob): ![]u8 {
-    return try allocator.dupe(u8, b.bytes);
+    return try unsafe { allocator.dupe(u8, b.bytes) };
 }

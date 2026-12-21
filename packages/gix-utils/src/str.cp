@@ -19,7 +19,7 @@ pub struct CowStr {
 
     pub fn deinit(*_) {
         if (_.owned and _.text.len > 0) {
-            _.alloc.free(_.text);
+            unsafe { _.alloc.free(_.text); }
             _.text = "";
             _.owned = false;
         }
@@ -138,7 +138,7 @@ pub fn precompose(alloc: std.mem.Allocator, s: string): CowStr {
     let out_bytes: CpVec<u8> = CpVec<u8>.new();
     defer out_bytes.deinit();
     for (i of 0..out_cps.len) pushCodepoint(&out_bytes, out_cps.get(i).?);
-    const dup = alloc.dupe(u8, out_bytes.asSlice()) catch return CowStr.borrowed(s);
+    const dup = unsafe { alloc.dupe(u8, out_bytes.asSlice()) } catch return CowStr.borrowed(s);
     return CowStr.fromOwned(alloc, dup);
 }
 
@@ -160,7 +160,7 @@ pub fn decompose(alloc: std.mem.Allocator, s: string): CowStr {
         }
     }
     if (!changed) return CowStr.borrowed(s);
-    const dup = alloc.dupe(u8, out_bytes.asSlice()) catch return CowStr.borrowed(s);
+    const dup = unsafe { alloc.dupe(u8, out_bytes.asSlice()) } catch return CowStr.borrowed(s);
     return CowStr.fromOwned(alloc, dup);
 }
 
@@ -183,6 +183,6 @@ pub fn precomposePath(alloc: std.mem.Allocator, path: string): CowStr {
         }
     }
     if (!changed) return CowStr.borrowed(path);
-    const dup = alloc.dupe(u8, out_bytes.asSlice()) catch return CowStr.borrowed(path);
+    const dup = unsafe { alloc.dupe(u8, out_bytes.asSlice()) } catch return CowStr.borrowed(path);
     return CowStr.fromOwned(alloc, dup);
 }

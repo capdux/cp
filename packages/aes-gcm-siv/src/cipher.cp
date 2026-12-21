@@ -158,8 +158,8 @@ pub struct Aes128GcmSiv {
     }
 
     pub fn encrypt(allocator: std.mem.Allocator, nonce: Nonce, associated_data: []const u8, plaintext: []const u8): ![]u8 {
-        let out = try allocator.alloc(u8, plaintext.len + TAG_SIZE);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(u8, plaintext.len + TAG_SIZE) };
+        errdefer { unsafe { allocator.free(out); } }
         @memcpy(out[0..plaintext.len], plaintext);
         const tag = try _.encryptInPlaceDetached(nonce, associated_data, out[0..plaintext.len]);
         @memcpy(out[plaintext.len..(plaintext.len + TAG_SIZE)], tag[0..16]);
@@ -171,8 +171,8 @@ pub struct Aes128GcmSiv {
         const msg_len: usize = ciphertext_with_tag.len - TAG_SIZE;
         let tag: Tag = [0; 16];
         @memcpy(tag[0..16], ciphertext_with_tag[msg_len..ciphertext_with_tag.len]);
-        let out = try allocator.alloc(u8, msg_len);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(u8, msg_len) };
+        errdefer { unsafe { allocator.free(out); } }
         @memcpy(out[0..msg_len], ciphertext_with_tag[0..msg_len]);
         try _.decryptInPlaceDetached(nonce, associated_data, out, tag);
         return out;
@@ -252,8 +252,8 @@ pub struct Aes256GcmSiv {
     }
 
     pub fn encrypt(allocator: std.mem.Allocator, nonce: Nonce, associated_data: []const u8, plaintext: []const u8): ![]u8 {
-        let out = try allocator.alloc(u8, plaintext.len + TAG_SIZE);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(u8, plaintext.len + TAG_SIZE) };
+        errdefer { unsafe { allocator.free(out); } }
         @memcpy(out[0..plaintext.len], plaintext);
         const tag = try _.encryptInPlaceDetached(nonce, associated_data, out[0..plaintext.len]);
         @memcpy(out[plaintext.len..(plaintext.len + TAG_SIZE)], tag[0..16]);
@@ -265,8 +265,8 @@ pub struct Aes256GcmSiv {
         const msg_len: usize = ciphertext_with_tag.len - TAG_SIZE;
         let tag: Tag = [0; 16];
         @memcpy(tag[0..16], ciphertext_with_tag[msg_len..ciphertext_with_tag.len]);
-        let out = try allocator.alloc(u8, msg_len);
-        errdefer allocator.free(out);
+        let out = try unsafe { allocator.alloc(u8, msg_len) };
+        errdefer { unsafe { allocator.free(out); } }
         @memcpy(out[0..msg_len], ciphertext_with_tag[0..msg_len]);
         try _.decryptInPlaceDetached(nonce, associated_data, out, tag);
         return out;

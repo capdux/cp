@@ -112,7 +112,7 @@ pub fn toPosixSlash(alloc: std.mem.Allocator, path: string): string ! PathError 
     if (containsNullByte(path)) {
         return PathError.NullByteFound;
     }
-    let out = alloc.alloc(u8, path.len) catch return PathError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, path.len) } catch return PathError.OutOfMemory;
     let i: usize = 0;
     while (i < path.len) {
         if (path[i] == '\\') {
@@ -130,7 +130,7 @@ pub fn toWindowsSlash(alloc: std.mem.Allocator, path: string): string ! PathErro
     if (containsNullByte(path)) {
         return PathError.NullByteFound;
     }
-    let out = alloc.alloc(u8, path.len) catch return PathError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, path.len) } catch return PathError.OutOfMemory;
     let i: usize = 0;
     while (i < path.len) {
         if (path[i] == '/') {

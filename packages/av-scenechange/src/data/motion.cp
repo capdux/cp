@@ -115,7 +115,7 @@ pub const FrameMEStats = struct {
 
     pub static fn new(allocator: std.mem.Allocator, cols: usize, rows: usize): !FrameMEStats {
         const total = cols * rows;
-        let buf = allocator.alloc(MEStats, total)?;
+        let buf = unsafe { allocator.alloc(MEStats, total) }?;
         for (i in 0..total) {
             buf[i] = MEStats.default();
         }
@@ -128,7 +128,7 @@ pub const FrameMEStats = struct {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.data);
+        unsafe { _.allocator.free(_.data); }
         _.data = _.data[0..0];
         _.cols = 0;
         _.rows = 0;

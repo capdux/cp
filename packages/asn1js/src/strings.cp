@@ -36,7 +36,7 @@ pub struct LocalStringValueBlock {
     pub static fn blockName(): string { return "StringValueBlock"; }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.hex.deinit(alloc);
-        if (_.owns_value && _.value.len > 0) alloc.free(_.value);
+        if (_.owns_value && _.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = "";
         _.owns_value = false;
     }

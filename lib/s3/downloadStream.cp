@@ -70,7 +70,7 @@ pub fn formatRangeHeader(offset: usize, size: usize?, out: []u8): usize {
 pub fn formatRangeString(offset: usize, size: usize?, allocator: std.mem.Allocator): !string {
     let buf: [64]u8 = undefined;
     let len = formatRangeHeader(offset, size, buf[0..64]);
-    let result = allocator.alloc(u8, len)?;
+    let result = unsafe { allocator.alloc(u8, len) }?;
     std.mem.copyForwards(u8, result, buf[0..len]);
     return result;
 }

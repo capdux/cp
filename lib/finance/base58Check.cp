@@ -23,8 +23,8 @@ pub fn encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     while (zeros < data.len and data[zeros] == 0) : (zeros += 1) {}
 
     const cap_len = (data.len - zeros) * 138 / 100 + 2;
-    let digits = try alloc.alloc(u8, cap_len);
-    defer alloc.free(digits);
+    let digits = try unsafe { alloc.alloc(u8, cap_len) };
+    defer { unsafe { alloc.free(digits); } }
     @memset(digits, 0);
 
     let d_len: usize = 0;
@@ -41,7 +41,7 @@ pub fn encode(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     }
 
     const total = zeros + d_len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     while (pos < zeros) : (pos += 1) {
         out[pos] = '1';
@@ -59,8 +59,8 @@ pub fn decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     while (zeros < encoded.len and encoded[zeros] == '1') : (zeros += 1) {}
 
     const cap_len = (encoded.len - zeros) * 733 / 1000 + 2;
-    let bytes = try alloc.alloc(u8, cap_len);
-    defer alloc.free(bytes);
+    let bytes = try unsafe { alloc.alloc(u8, cap_len) };
+    defer { unsafe { alloc.free(bytes); } }
     @memset(bytes, 0);
 
     let b_len: usize = 0;
@@ -77,7 +77,7 @@ pub fn decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     }
 
     const total = zeros + b_len;
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     while (pos < zeros) : (pos += 1) {
         out[pos] = 0;
@@ -98,8 +98,8 @@ fn doubleSha256(data: []const u8): [32]u8 {
 }
 
 pub fn encodeCheck(alloc: std.mem.Allocator, version: u8, payload: []const u8): ![]u8 {
-    let buf = try alloc.alloc(u8, 1 + payload.len + 4);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, 1 + payload.len + 4) };
+    defer { unsafe { alloc.free(buf); } }
     buf[0] = version;
     @memcpy(buf[1 .. 1 + payload.len], payload);
     const chk = doubleSha256(buf[0 .. 1 + payload.len]);
@@ -112,13 +112,13 @@ pub const CheckDecoded = struct {
     payload: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.payload); }
     }
 };
 
 pub fn decodeCheck(alloc: std.mem.Allocator, encoded: []const u8): !CheckDecoded {
     const raw = try decode(alloc, encoded);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     if (raw.len < 5) { return Base58Error.PayloadTooShort; }
 
     const body_len = raw.len - 4;
@@ -127,7 +127,7 @@ pub fn decodeCheck(alloc: std.mem.Allocator, encoded: []const u8): !CheckDecoded
         return Base58Error.InvalidChecksum;
     }
 
-    const payload = try alloc.dupe(u8, raw[1..body_len]);
+    const payload = try unsafe { alloc.dupe(u8, raw[1..body_len]) };
     return CheckDecoded{
         .version = raw[0],
         .payload = payload,

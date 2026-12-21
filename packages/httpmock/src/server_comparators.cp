@@ -350,10 +350,10 @@ pub struct JsonEqualsComparator {
         if (_.negated) return 1;
         const exp = expected ?? return 0;
         const exp_s = try exp.stringifyPretty(alloc);
-        defer alloc.free(exp_s);
+        defer { unsafe { alloc.free(exp_s); } }
         if (act := actual) {
             const act_s = try act.stringifyPretty(alloc);
-            defer alloc.free(act_s);
+            defer { unsafe { alloc.free(act_s); } }
             return try stringDistance(alloc, true, exp_s, act_s);
         }
         return exp_s.len;
@@ -387,10 +387,10 @@ pub struct JsonIncludesComparator {
         if (_.negated) return 1;
         const exp = expected ?? return 0;
         const exp_s = try exp.stringifyPretty(alloc);
-        defer alloc.free(exp_s);
+        defer { unsafe { alloc.free(exp_s); } }
         if (act := actual) {
             const act_s = try act.stringifyPretty(alloc);
-            defer alloc.free(act_s);
+            defer { unsafe { alloc.free(act_s); } }
             return distanceForSubstring(true, false, exp_s, act_s);
         }
         return exp_s.len;

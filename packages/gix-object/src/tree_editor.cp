@@ -93,7 +93,7 @@ pub struct TreeEditor {
         let i: usize = 0;
         while (i < _.entries.len) {
             if (_.entries.ptr[i].path.len > 0) {
-                _.allocator.free(_.entries.ptr[i].path);
+                unsafe { _.allocator.free(_.entries.ptr[i].path); }
             }
             i += 1;
         }
@@ -135,7 +135,7 @@ pub struct TreeEditor {
             i += 1;
         }
 
-        const path_copy = try _.allocator.dupe(u8, path);
+        const path_copy = try unsafe { _.allocator.dupe(u8, path) };
         _.entries.push(EditorEntry{
             path: path_copy,
             mode: kind.toMode(),

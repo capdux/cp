@@ -122,29 +122,29 @@ pub struct AstGrammar {
     symbols: []AstSymbol;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.uses);
-        alloc.free(_.grammar_params);
-        alloc.free(_.match_rules);
-        alloc.free(_.extern_rules);
+        unsafe { alloc.free(_.uses); }
+        unsafe { alloc.free(_.grammar_params); }
+        unsafe { alloc.free(_.match_rules); }
+        unsafe { alloc.free(_.extern_rules); }
         let i: usize = 0;
         while (i < _.nonterminals.len) {
-            alloc.free(_.nonterminals[i].args);
+            unsafe { alloc.free(_.nonterminals[i].args); }
             let j: usize = 0;
             while (j < _.nonterminals[i].alternatives.len) {
-                alloc.free(_.nonterminals[i].alternatives[j].attrs);
-                alloc.free(_.nonterminals[i].alternatives[j].symbols);
+                unsafe { alloc.free(_.nonterminals[i].alternatives[j].attrs); }
+                unsafe { alloc.free(_.nonterminals[i].alternatives[j].symbols); }
                 j += 1;
             }
-            alloc.free(_.nonterminals[i].alternatives);
+            unsafe { alloc.free(_.nonterminals[i].alternatives); }
             i += 1;
         }
-        alloc.free(_.nonterminals);
+        unsafe { alloc.free(_.nonterminals); }
         i = 0;
         while (i < _.symbols.len) {
-            alloc.free(_.symbols[i].children);
+            unsafe { alloc.free(_.symbols[i].children); }
             i += 1;
         }
-        alloc.free(_.symbols);
+        unsafe { alloc.free(_.symbols); }
     }
 
     pub fn findNonterminal(name: []const u8): usize? {
@@ -248,17 +248,17 @@ pub struct NormGrammar {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         _.interner.deinit(alloc);
-        alloc.free(_.terminals);
-        alloc.free(_.nonterminals);
+        unsafe { alloc.free(_.terminals); }
+        unsafe { alloc.free(_.nonterminals); }
         let i: usize = 0;
         while (i < _.productions.len) {
-            alloc.free(_.productions[i].rhs);
+            unsafe { alloc.free(_.productions[i].rhs); }
             i += 1;
         }
-        alloc.free(_.productions);
-        alloc.free(_.uses);
-        alloc.free(_.grammar_params);
-        alloc.free(_.match_rules);
+        unsafe { alloc.free(_.productions); }
+        unsafe { alloc.free(_.uses); }
+        unsafe { alloc.free(_.grammar_params); }
+        unsafe { alloc.free(_.match_rules); }
     }
 
     pub fn numTerminals(): usize {

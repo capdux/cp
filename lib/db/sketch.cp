@@ -45,7 +45,7 @@ pub struct HyperLogLog {
             return SketchError.InvalidPrecision;
         }
         const m: usize = @as(usize, 1) << (precision as u6);
-        const regs = alloc.alloc(u8, m) catch return SketchError.OutOfMemory;
+        const regs = unsafe { alloc.alloc(u8, m) } catch return SketchError.OutOfMemory;
         @memset(regs, 0);
         return HyperLogLog{
             alloc: alloc,
@@ -58,7 +58,7 @@ pub struct HyperLogLog {
     /// Release backing register storage.
     pub fn deinit(*_) {
         if (_.registers.len > 0) {
-            _.alloc.free(_.registers);
+            unsafe { _.alloc.free(_.registers); }
             _.registers = [];
         }
     }
@@ -211,7 +211,7 @@ pub struct QuantileDigest {
             return SketchError.InvalidCapacity;
         }
         const buf_cap = max_centroids * 4;
-        const buf = alloc.alloc(Centroid, buf_cap) catch return SketchError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(Centroid, buf_cap) } catch return SketchError.OutOfMemory;
         return QuantileDigest{
             alloc: alloc,
             max_centroids: max_centroids,
@@ -222,7 +222,7 @@ pub struct QuantileDigest {
     /// Release backing centroid buffer.
     pub fn deinit(*_) {
         if (_.centroids.len > 0) {
-            _.alloc.free(_.centroids);
+            unsafe { _.alloc.free(_.centroids); }
             _.centroids = [];
         }
     }
@@ -429,7 +429,7 @@ pub fn ReservoirSampler(comptime T: type): type {
             if (capacity == 0) {
                 return SketchError.InvalidCapacity;
             }
-            const buf = alloc.alloc(T, capacity) catch return SketchError.OutOfMemory;
+            const buf = unsafe { alloc.alloc(T, capacity) } catch return SketchError.OutOfMemory;
             return Self{
                 alloc: alloc,
                 capacity: capacity,
@@ -441,7 +441,7 @@ pub fn ReservoirSampler(comptime T: type): type {
         /// Release backing reservoir slice.
         pub fn deinit(*_) {
             if (_.items.len > 0) {
-                _.alloc.free(_.items);
+                unsafe { _.alloc.free(_.items); }
                 _.items = [];
             }
         }

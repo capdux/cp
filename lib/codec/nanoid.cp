@@ -82,7 +82,7 @@ pub static struct NanoId {
             return IdError.InvalidLength;
         }
 
-        let out = allocator.alloc(u8, len) catch return IdError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, len) } catch return IdError.OutOfMemory;
 
         if (alphabet.len == 1) {
             const ch = alphabet[0];

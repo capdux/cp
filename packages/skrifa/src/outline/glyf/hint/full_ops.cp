@@ -129,10 +129,10 @@ pub struct HintSnapshot {
         storage: Storage,
         gs: GraphicsState,
     ): HintSnapshot! {
-        const cvtBase = allocator.dupe(i32, cvt.values.items) catch return HintError.OutOfMemory;
-        errdefer allocator.free(cvtBase);
-        const storageBase = allocator.dupe(i32, storage.values.items) catch return HintError.OutOfMemory;
-        errdefer allocator.free(storageBase);
+        const cvtBase = unsafe { allocator.dupe(i32, cvt.values.items) } catch return HintError.OutOfMemory;
+        errdefer { unsafe { allocator.free(cvtBase); } }
+        const storageBase = unsafe { allocator.dupe(i32, storage.values.items) } catch return HintError.OutOfMemory;
+        errdefer { unsafe { allocator.free(storageBase); } }
 
         return HintSnapshot {
             .allocator = allocator,
@@ -147,8 +147,8 @@ pub struct HintSnapshot {
     pub fn deinit(*_) {
         _.cvtCow.deinit();
         _.storageCow.deinit();
-        _.allocator.free(_.cvtBase);
-        _.allocator.free(_.storageBase);
+        unsafe { _.allocator.free(_.cvtBase); }
+        unsafe { _.allocator.free(_.storageBase); }
     }
 
     /// Resets per-glyph COW mutations back to the `prep` baseline in O(1).

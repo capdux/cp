@@ -96,11 +96,11 @@ pub const CoseHeader = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (k := _.kid) {
-            alloc.free(k);
+            unsafe { alloc.free(k); }
             _.kid = null;
         }
         if (ct := _.content_type) {
-            alloc.free(ct);
+            unsafe { alloc.free(ct); }
             _.content_type = null;
         }
     }

@@ -23,8 +23,8 @@ pub fn computeChecksum64(data: []const u8): u64 {
 
 pub fn appendStandaloneTrailer(alloc: std.mem.Allocator, exe_bytes: []const u8, payload: []const u8, magic8: [8]u8): []u8! {
     const total_len = exe_bytes.len + payload.len + TRAILER_FOOTER_SIZE;
-    let out = alloc.alloc(u8, total_len)?;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, total_len) }?;
+    errdefer { unsafe { alloc.free(out); } }
 
     @memcpy(out[0..exe_bytes.len], exe_bytes);
     const payload_start = exe_bytes.len;

@@ -3,6 +3,7 @@
 // borrow/merge rebalancing, root height contraction, rangeScan, prefixScan, and lowerBound.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for B+ Tree operations.
 pub err BPlusError {
@@ -27,11 +28,46 @@ struct SearchResult {
 
 struct BPlusNode {
     is_leaf: bool = true;
-    keys: std.ArrayList([]u8) = .empty;
-    values: std.ArrayList([]u8) = .empty;
-    children: std.ArrayList(usize) = .empty;
+    keys: ManagedVec<[]u8>;
+    values: ManagedVec<[]u8>;
+    children: ManagedVec<usize>;
     next_leaf: usize = NULL_IDX;
     prev_leaf: usize = NULL_IDX;
+
+    static fn init(alloc: std.mem.Allocator, is_leaf: bool): BPlusNode {
+        return BPlusNode{
+            is_leaf: is_leaf,
+            keys: ManagedVec<[]u8>.init(alloc),
+            values: ManagedVec<[]u8>.init(alloc),
+            children: ManagedVec<usize>.init(alloc),
+            next_leaf: NULL_IDX,
+            prev_leaf: NULL_IDX,
+        };
+    }
+}
+
+fn pushBytesSlice(dst: *ManagedVec<[]u8>, src: []const []u8): void ! BPlusError {
+    dst.reserve(src.len) catch return BPlusError.OutOfMemory;
+    for (item of src) {
+        dst.push(item) catch return BPlusError.OutOfMemory;
+    }
+}
+
+fn pushUsizeSlice(dst: *ManagedVec<usize>, src: []const usize): void ! BPlusError {
+    dst.reserve(src.len) catch return BPlusError.OutOfMemory;
+    for (item of src) {
+        dst.push(item) catch return BPlusError.OutOfMemory;
+    }
+}
+
+fn truncateBytesVec(v: *ManagedVec<[]u8>, new_len: usize) {
+    v.len = new_len;
+    v.items = if (new_len == 0) v.buf[0..0] else v.buf[0..new_len];
+}
+
+fn truncateUsizeVec(v: *ManagedVec<usize>, new_len: usize) {
+    v.len = new_len;
+    v.items = if (new_len == 0) v.buf[0..0] else v.buf[0..new_len];
 }
 
 fn lowerBoundKey(keys: []const []u8, target: string): SearchResult {
@@ -72,8 +108,8 @@ fn upperBoundKey(keys: []const []u8, target: string): usize {
 pub struct BPlusTree {
     alloc: std.mem.Allocator;
     order: usize;
-    nodes: std.ArrayList(BPlusNode) = .empty;
-    free_slots: std.ArrayList(usize) = .empty;
+    nodes: ManagedVec<BPlusNode>;
+    free_slots: ManagedVec<usize>;
     root: usize = NULL_IDX;
     head_leaf: usize = NULL_IDX;
     tail_leaf: usize = NULL_IDX;
@@ -88,8 +124,8 @@ pub struct BPlusTree {
         return BPlusTree{
             alloc: alloc,
             order: order,
-            nodes: .empty,
-            free_slots: .empty,
+            nodes: ManagedVec<BPlusNode>.init(alloc),
+            free_slots: ManagedVec<usize>.init(alloc),
             root: NULL_IDX,
             head_leaf: NULL_IDX,
             tail_leaf: NULL_IDX,
@@ -102,17 +138,17 @@ pub struct BPlusTree {
     pub fn deinit(*_) {
         for (*node of _.nodes.items) {
             for (k of node.keys.items) {
-                _.alloc.free(k);
+                unsafe { _.alloc.free(k); }
             }
-            node.keys.deinit(_.alloc);
+            node.keys.deinit();
             for (v of node.values.items) {
-                _.alloc.free(v);
+                unsafe { _.alloc.free(v); }
             }
-            node.values.deinit(_.alloc);
-            node.children.deinit(_.alloc);
+            node.values.deinit();
+            node.children.deinit();
         }
-        _.nodes.deinit(_.alloc);
-        _.free_slots.deinit(_.alloc);
+        _.nodes.deinit();
+        _.free_slots.deinit();
         _.root = NULL_IDX;
         _.head_leaf = NULL_IDX;
         _.tail_leaf = NULL_IDX;
@@ -133,30 +169,30 @@ pub struct BPlusTree {
     }
 
     fn allocNode(*_, is_leaf: bool): usize ! BPlusError {
-        const node = BPlusNode{ is_leaf: is_leaf };
+        const node = BPlusNode.init(_.alloc, is_leaf);
         if (_.free_slots.items.len > 0) {
             const idx = _.free_slots.pop().?;
             _.nodes.items[idx] = node;
             return idx;
         }
         const idx = _.nodes.items.len;
-        _.nodes.append(_.alloc, node) catch return BPlusError.OutOfMemory;
+        _.nodes.push(node) catch return BPlusError.OutOfMemory;
         return idx;
     }
 
     fn freeNode(*_, idx: usize) {
         const node = &_.nodes.items[idx];
         for (k of node.keys.items) {
-            _.alloc.free(k);
+            unsafe { _.alloc.free(k); }
         }
-        node.keys.deinit(_.alloc);
+        node.keys.deinit();
         for (v of node.values.items) {
-            _.alloc.free(v);
+            unsafe { _.alloc.free(v); }
         }
-        node.values.deinit(_.alloc);
-        node.children.deinit(_.alloc);
-        _.nodes.items[idx] = BPlusNode{};
-        _.free_slots.append(_.alloc, idx) catch {};
+        node.values.deinit();
+        node.children.deinit();
+        _.nodes.items[idx] = BPlusNode.init(_.alloc, true);
+        _.free_slots.push(idx) catch {};
     }
 
     fn findLeaf(key: string): usize {
@@ -242,14 +278,14 @@ pub struct BPlusTree {
     /// Returns `true` if a new key was inserted, or `false` if an existing key was overwritten.
     pub fn put(*_, key: string, value: string): bool ! BPlusError {
         if (_.root == NULL_IDX) {
-            const owned_k = _.alloc.dupe(u8, key) catch return BPlusError.OutOfMemory;
-            errdefer _.alloc.free(owned_k);
-            const owned_v = _.alloc.dupe(u8, value) catch return BPlusError.OutOfMemory;
-            errdefer _.alloc.free(owned_v);
+            const owned_k = unsafe { _.alloc.dupe(u8, key) } catch return BPlusError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_k); } }
+            const owned_v = unsafe { _.alloc.dupe(u8, value) } catch return BPlusError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_v); } }
 
             const leaf_idx = _.allocNode(true)?;
-            _.nodes.items[leaf_idx].keys.append(_.alloc, owned_k) catch return BPlusError.OutOfMemory;
-            _.nodes.items[leaf_idx].values.append(_.alloc, owned_v) catch return BPlusError.OutOfMemory;
+            _.nodes.items[leaf_idx].keys.push(owned_k) catch return BPlusError.OutOfMemory;
+            _.nodes.items[leaf_idx].values.push(owned_v) catch return BPlusError.OutOfMemory;
             _.root = leaf_idx;
             _.head_leaf = leaf_idx;
             _.tail_leaf = leaf_idx;
@@ -274,19 +310,19 @@ pub struct BPlusTree {
         const leaf_idx = cur;
         const res = lowerBoundKey(_.nodes.items[leaf_idx].keys.items, key);
         if (res.found) {
-            const owned_v = _.alloc.dupe(u8, value) catch return BPlusError.OutOfMemory;
-            _.alloc.free(_.nodes.items[leaf_idx].values.items[res.idx]);
+            const owned_v = unsafe { _.alloc.dupe(u8, value) } catch return BPlusError.OutOfMemory;
+            unsafe { _.alloc.free(_.nodes.items[leaf_idx].values.items[res.idx]); }
             _.nodes.items[leaf_idx].values.items[res.idx] = owned_v;
             return false;
         }
 
-        const owned_k = _.alloc.dupe(u8, key) catch return BPlusError.OutOfMemory;
-        errdefer _.alloc.free(owned_k);
-        const owned_v = _.alloc.dupe(u8, value) catch return BPlusError.OutOfMemory;
-        errdefer _.alloc.free(owned_v);
+        const owned_k = unsafe { _.alloc.dupe(u8, key) } catch return BPlusError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned_k); } }
+        const owned_v = unsafe { _.alloc.dupe(u8, value) } catch return BPlusError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned_v); } }
 
-        _.nodes.items[leaf_idx].keys.insert(_.alloc, res.idx, owned_k) catch return BPlusError.OutOfMemory;
-        _.nodes.items[leaf_idx].values.insert(_.alloc, res.idx, owned_v) catch return BPlusError.OutOfMemory;
+        _.nodes.items[leaf_idx].keys.insert(res.idx, owned_k) catch return BPlusError.OutOfMemory;
+        _.nodes.items[leaf_idx].values.insert(res.idx, owned_v) catch return BPlusError.OutOfMemory;
         _.length += 1;
 
         if (_.nodes.items[leaf_idx].keys.items.len <= _.maxKeys()) {
@@ -298,10 +334,10 @@ pub struct BPlusTree {
         const mid = total / 2;
         const right_idx = _.allocNode(true)?;
 
-        _.nodes.items[right_idx].keys.appendSlice(_.alloc, _.nodes.items[leaf_idx].keys.items[mid..total]) catch return BPlusError.OutOfMemory;
-        _.nodes.items[right_idx].values.appendSlice(_.alloc, _.nodes.items[leaf_idx].values.items[mid..total]) catch return BPlusError.OutOfMemory;
-        _.nodes.items[leaf_idx].keys.items.len = mid;
-        _.nodes.items[leaf_idx].values.items.len = mid;
+        pushBytesSlice(&_.nodes.items[right_idx].keys, _.nodes.items[leaf_idx].keys.items[mid..total])?;
+        pushBytesSlice(&_.nodes.items[right_idx].values, _.nodes.items[leaf_idx].values.items[mid..total])?;
+        truncateBytesVec(&_.nodes.items[leaf_idx].keys, mid);
+        truncateBytesVec(&_.nodes.items[leaf_idx].values, mid);
 
         // Link right_idx into doubly-linked leaf chain after leaf_idx
         const old_next = _.nodes.items[leaf_idx].next_leaf;
@@ -314,7 +350,7 @@ pub struct BPlusTree {
         }
         _.nodes.items[leaf_idx].next_leaf = right_idx;
 
-        let sep_key = _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) catch return BPlusError.OutOfMemory;
+        let sep_key = unsafe { _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) } catch return BPlusError.OutOfMemory;
         let right_child = right_idx;
 
         // Propagate split up the ancestor path
@@ -323,8 +359,8 @@ pub struct BPlusTree {
             const parent_idx = path_nodes[depth];
             const child_pos = path_pos[depth];
 
-            _.nodes.items[parent_idx].keys.insert(_.alloc, child_pos, sep_key) catch return BPlusError.OutOfMemory;
-            _.nodes.items[parent_idx].children.insert(_.alloc, child_pos + 1, right_child) catch return BPlusError.OutOfMemory;
+            _.nodes.items[parent_idx].keys.insert(child_pos, sep_key) catch return BPlusError.OutOfMemory;
+            _.nodes.items[parent_idx].children.insert(child_pos + 1, right_child) catch return BPlusError.OutOfMemory;
 
             if (_.nodes.items[parent_idx].keys.items.len <= _.maxKeys()) {
                 return true;
@@ -336,10 +372,10 @@ pub struct BPlusTree {
             const up_key = _.nodes.items[parent_idx].keys.items[p_mid];
             const new_right = _.allocNode(false)?;
 
-            _.nodes.items[new_right].keys.appendSlice(_.alloc, _.nodes.items[parent_idx].keys.items[p_mid + 1 .. p_total]) catch return BPlusError.OutOfMemory;
-            _.nodes.items[new_right].children.appendSlice(_.alloc, _.nodes.items[parent_idx].children.items[p_mid + 1 .. p_total + 1]) catch return BPlusError.OutOfMemory;
-            _.nodes.items[parent_idx].keys.items.len = p_mid;
-            _.nodes.items[parent_idx].children.items.len = p_mid + 1;
+            pushBytesSlice(&_.nodes.items[new_right].keys, _.nodes.items[parent_idx].keys.items[p_mid + 1 .. p_total])?;
+            pushUsizeSlice(&_.nodes.items[new_right].children, _.nodes.items[parent_idx].children.items[p_mid + 1 .. p_total + 1])?;
+            truncateBytesVec(&_.nodes.items[parent_idx].keys, p_mid);
+            truncateUsizeVec(&_.nodes.items[parent_idx].children, p_mid + 1);
 
             sep_key = up_key;
             right_child = new_right;
@@ -347,9 +383,9 @@ pub struct BPlusTree {
 
         // Root split: create a new root and increase tree height
         const new_root = _.allocNode(false)?;
-        _.nodes.items[new_root].keys.append(_.alloc, sep_key) catch return BPlusError.OutOfMemory;
-        _.nodes.items[new_root].children.append(_.alloc, _.root) catch return BPlusError.OutOfMemory;
-        _.nodes.items[new_root].children.append(_.alloc, right_child) catch return BPlusError.OutOfMemory;
+        _.nodes.items[new_root].keys.push(sep_key) catch return BPlusError.OutOfMemory;
+        _.nodes.items[new_root].children.push(_.root) catch return BPlusError.OutOfMemory;
+        _.nodes.items[new_root].children.push(right_child) catch return BPlusError.OutOfMemory;
         _.root = new_root;
         _.tree_height += 1;
         return true;
@@ -377,8 +413,8 @@ pub struct BPlusTree {
         const res = lowerBoundKey(_.nodes.items[leaf_idx].keys.items, key);
         if (!res.found) return false;
 
-        _.alloc.free(_.nodes.items[leaf_idx].keys.items[res.idx]);
-        _.alloc.free(_.nodes.items[leaf_idx].values.items[res.idx]);
+        unsafe { _.alloc.free(_.nodes.items[leaf_idx].keys.items[res.idx]); }
+        unsafe { _.alloc.free(_.nodes.items[leaf_idx].values.items[res.idx]); }
         * = _.nodes.items[leaf_idx].keys.orderedRemove(res.idx);
         * = _.nodes.items[leaf_idx].values.orderedRemove(res.idx);
         _.length -= 1;
@@ -408,11 +444,11 @@ pub struct BPlusTree {
             if (_.nodes.items[left_idx].keys.items.len > _.minLeafKeys()) {
                 const borrowed_k = _.nodes.items[left_idx].keys.pop().?;
                 const borrowed_v = _.nodes.items[left_idx].values.pop().?;
-                _.nodes.items[leaf_idx].keys.insert(_.alloc, 0, borrowed_k) catch {};
-                _.nodes.items[leaf_idx].values.insert(_.alloc, 0, borrowed_v) catch {};
+                _.nodes.items[leaf_idx].keys.insert(0, borrowed_k) catch {};
+                _.nodes.items[leaf_idx].values.insert(0, borrowed_v) catch {};
 
-                const new_sep: []u8 = _.alloc.dupe(u8, borrowed_k) catch unreachable;
-                _.alloc.free(_.nodes.items[parent_idx].keys.items[pos - 1]);
+                const new_sep: []u8 = unsafe { _.alloc.dupe(u8, borrowed_k) } catch unreachable;
+                unsafe { _.alloc.free(_.nodes.items[parent_idx].keys.items[pos - 1]); }
                 _.nodes.items[parent_idx].keys.items[pos - 1] = new_sep;
                 return true;
             }
@@ -422,13 +458,13 @@ pub struct BPlusTree {
         if (pos + 1 < _.nodes.items[parent_idx].children.items.len) {
             const right_idx = _.nodes.items[parent_idx].children.items[pos + 1];
             if (_.nodes.items[right_idx].keys.items.len > _.minLeafKeys()) {
-                const borrowed_k = _.nodes.items[right_idx].keys.orderedRemove(0);
-                const borrowed_v = _.nodes.items[right_idx].values.orderedRemove(0);
-                _.nodes.items[leaf_idx].keys.append(_.alloc, borrowed_k) catch {};
-                _.nodes.items[leaf_idx].values.append(_.alloc, borrowed_v) catch {};
+                const borrowed_k = _.nodes.items[right_idx].keys.orderedRemove(0).?;
+                const borrowed_v = _.nodes.items[right_idx].values.orderedRemove(0).?;
+                _.nodes.items[leaf_idx].keys.push(borrowed_k) catch {};
+                _.nodes.items[leaf_idx].values.push(borrowed_v) catch {};
 
-                const new_sep: []u8 = _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) catch unreachable;
-                _.alloc.free(_.nodes.items[parent_idx].keys.items[pos]);
+                const new_sep: []u8 = unsafe { _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) } catch unreachable;
+                unsafe { _.alloc.free(_.nodes.items[parent_idx].keys.items[pos]); }
                 _.nodes.items[parent_idx].keys.items[pos] = new_sep;
                 return true;
             }
@@ -437,10 +473,10 @@ pub struct BPlusTree {
         // 3. Merge leaf with sibling
         if (pos > 0) {
             const left_idx = _.nodes.items[parent_idx].children.items[pos - 1];
-            _.nodes.items[left_idx].keys.appendSlice(_.alloc, _.nodes.items[leaf_idx].keys.items) catch {};
-            _.nodes.items[left_idx].values.appendSlice(_.alloc, _.nodes.items[leaf_idx].values.items) catch {};
-            _.nodes.items[leaf_idx].keys.items.len = 0;
-            _.nodes.items[leaf_idx].values.items.len = 0;
+            pushBytesSlice(&_.nodes.items[left_idx].keys, _.nodes.items[leaf_idx].keys.items) catch {};
+            pushBytesSlice(&_.nodes.items[left_idx].values, _.nodes.items[leaf_idx].values.items) catch {};
+            truncateBytesVec(&_.nodes.items[leaf_idx].keys, 0);
+            truncateBytesVec(&_.nodes.items[leaf_idx].values, 0);
 
             const next_idx = _.nodes.items[leaf_idx].next_leaf;
             _.nodes.items[left_idx].next_leaf = next_idx;
@@ -451,14 +487,14 @@ pub struct BPlusTree {
             }
 
             _.freeNode(leaf_idx);
-            _.alloc.free(_.nodes.items[parent_idx].keys.orderedRemove(pos - 1));
+            unsafe { _.alloc.free(_.nodes.items[parent_idx].keys.orderedRemove(pos - 1).?); }
             * = _.nodes.items[parent_idx].children.orderedRemove(pos);
         } else {
             const right_idx = _.nodes.items[parent_idx].children.items[pos + 1];
-            _.nodes.items[leaf_idx].keys.appendSlice(_.alloc, _.nodes.items[right_idx].keys.items) catch {};
-            _.nodes.items[leaf_idx].values.appendSlice(_.alloc, _.nodes.items[right_idx].values.items) catch {};
-            _.nodes.items[right_idx].keys.items.len = 0;
-            _.nodes.items[right_idx].values.items.len = 0;
+            pushBytesSlice(&_.nodes.items[leaf_idx].keys, _.nodes.items[right_idx].keys.items) catch {};
+            pushBytesSlice(&_.nodes.items[leaf_idx].values, _.nodes.items[right_idx].values.items) catch {};
+            truncateBytesVec(&_.nodes.items[right_idx].keys, 0);
+            truncateBytesVec(&_.nodes.items[right_idx].values, 0);
 
             const next_idx = _.nodes.items[right_idx].next_leaf;
             _.nodes.items[leaf_idx].next_leaf = next_idx;
@@ -469,7 +505,7 @@ pub struct BPlusTree {
             }
 
             _.freeNode(right_idx);
-            _.alloc.free(_.nodes.items[parent_idx].keys.orderedRemove(pos));
+            unsafe { _.alloc.free(_.nodes.items[parent_idx].keys.orderedRemove(pos).?); }
             * = _.nodes.items[parent_idx].children.orderedRemove(pos + 1);
         }
 
@@ -503,8 +539,8 @@ pub struct BPlusTree {
                     const up_k = _.nodes.items[l_idx].keys.pop().?;
                     const moved_child = _.nodes.items[l_idx].children.pop().?;
 
-                    _.nodes.items[cur_idx].keys.insert(_.alloc, 0, down_k) catch {};
-                    _.nodes.items[cur_idx].children.insert(_.alloc, 0, moved_child) catch {};
+                    _.nodes.items[cur_idx].keys.insert(0, down_k) catch {};
+                    _.nodes.items[cur_idx].children.insert(0, moved_child) catch {};
                     _.nodes.items[p_idx].keys.items[c_pos - 1] = up_k;
                     break;
                 }
@@ -515,11 +551,11 @@ pub struct BPlusTree {
                 const r_idx = _.nodes.items[p_idx].children.items[c_pos + 1];
                 if (_.nodes.items[r_idx].keys.items.len > _.minInternalKeys()) {
                     const down_k = _.nodes.items[p_idx].keys.items[c_pos];
-                    const up_k = _.nodes.items[r_idx].keys.orderedRemove(0);
-                    const moved_child = _.nodes.items[r_idx].children.orderedRemove(0);
+                    const up_k = _.nodes.items[r_idx].keys.orderedRemove(0).?;
+                    const moved_child = _.nodes.items[r_idx].children.orderedRemove(0).?;
 
-                    _.nodes.items[cur_idx].keys.append(_.alloc, down_k) catch {};
-                    _.nodes.items[cur_idx].children.append(_.alloc, moved_child) catch {};
+                    _.nodes.items[cur_idx].keys.push(down_k) catch {};
+                    _.nodes.items[cur_idx].children.push(moved_child) catch {};
                     _.nodes.items[p_idx].keys.items[c_pos] = up_k;
                     break;
                 }
@@ -528,22 +564,22 @@ pub struct BPlusTree {
             // Merge internal node with sibling
             if (c_pos > 0) {
                 const l_idx = _.nodes.items[p_idx].children.items[c_pos - 1];
-                const down_k = _.nodes.items[p_idx].keys.orderedRemove(c_pos - 1);
-                _.nodes.items[l_idx].keys.append(_.alloc, down_k) catch {};
-                _.nodes.items[l_idx].keys.appendSlice(_.alloc, _.nodes.items[cur_idx].keys.items) catch {};
-                _.nodes.items[l_idx].children.appendSlice(_.alloc, _.nodes.items[cur_idx].children.items) catch {};
-                _.nodes.items[cur_idx].keys.items.len = 0;
-                _.nodes.items[cur_idx].children.items.len = 0;
+                const down_k = _.nodes.items[p_idx].keys.orderedRemove(c_pos - 1).?;
+                _.nodes.items[l_idx].keys.push(down_k) catch {};
+                pushBytesSlice(&_.nodes.items[l_idx].keys, _.nodes.items[cur_idx].keys.items) catch {};
+                pushUsizeSlice(&_.nodes.items[l_idx].children, _.nodes.items[cur_idx].children.items) catch {};
+                truncateBytesVec(&_.nodes.items[cur_idx].keys, 0);
+                truncateUsizeVec(&_.nodes.items[cur_idx].children, 0);
                 * = _.nodes.items[p_idx].children.orderedRemove(c_pos);
                 _.freeNode(cur_idx);
             } else {
                 const r_idx = _.nodes.items[p_idx].children.items[c_pos + 1];
-                const down_k = _.nodes.items[p_idx].keys.orderedRemove(c_pos);
-                _.nodes.items[cur_idx].keys.append(_.alloc, down_k) catch {};
-                _.nodes.items[cur_idx].keys.appendSlice(_.alloc, _.nodes.items[r_idx].keys.items) catch {};
-                _.nodes.items[cur_idx].children.appendSlice(_.alloc, _.nodes.items[r_idx].children.items) catch {};
-                _.nodes.items[r_idx].keys.items.len = 0;
-                _.nodes.items[r_idx].children.items.len = 0;
+                const down_k = _.nodes.items[p_idx].keys.orderedRemove(c_pos).?;
+                _.nodes.items[cur_idx].keys.push(down_k) catch {};
+                pushBytesSlice(&_.nodes.items[cur_idx].keys, _.nodes.items[r_idx].keys.items) catch {};
+                pushUsizeSlice(&_.nodes.items[cur_idx].children, _.nodes.items[r_idx].children.items) catch {};
+                truncateBytesVec(&_.nodes.items[r_idx].keys, 0);
+                truncateUsizeVec(&_.nodes.items[r_idx].children, 0);
                 * = _.nodes.items[p_idx].children.orderedRemove(c_pos + 1);
                 _.freeNode(r_idx);
             }
@@ -560,11 +596,10 @@ pub struct BPlusTree {
             return BPlusError.InvalidRange;
         }
         if (_.root == NULL_IDX || (std.mem.eql(u8, start_key, end_key) && !include_end)) {
-            return alloc.alloc(BPlusEntry, 0) catch return BPlusError.OutOfMemory;
+            return unsafe { alloc.alloc(BPlusEntry, 0) } catch return BPlusError.OutOfMemory;
         }
 
-        let results: std.ArrayList(BPlusEntry) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<BPlusEntry>.init(alloc);
 
         let leaf_idx = _.findLeaf(start_key);
         let start_pos = lowerBoundKey(_.nodes.items[leaf_idx].keys.items, start_key).idx;
@@ -575,9 +610,9 @@ pub struct BPlusTree {
                 const k = leaf.keys.items[i];
                 const ord = std.mem.order(u8, k, end_key);
                 if (ord == .gt || (ord == .eq && !include_end)) {
-                    return results.toOwnedSlice(alloc) catch return BPlusError.OutOfMemory;
+                    return unsafe { alloc.dupe(BPlusEntry, results.asSlice()) } catch return BPlusError.OutOfMemory;
                 }
-                results.append(alloc, BPlusEntry{
+                results.push(BPlusEntry{
                     key: k,
                     value: leaf.values.items[i],
                 }) catch return BPlusError.OutOfMemory;
@@ -586,18 +621,17 @@ pub struct BPlusTree {
             start_pos = 0;
         }
 
-        return results.toOwnedSlice(alloc) catch return BPlusError.OutOfMemory;
+        return unsafe { alloc.dupe(BPlusEntry, results.asSlice()) } catch return BPlusError.OutOfMemory;
     }
 
     /// Scan all entries whose keys start with `prefix` in sorted ascending order.
     /// Caller owns the returned slice and must free it with `alloc.free(entries)`.
     pub fn prefixScan(alloc: std.mem.Allocator, prefix: string): []BPlusEntry ! BPlusError {
         if (_.root == NULL_IDX) {
-            return alloc.alloc(BPlusEntry, 0) catch return BPlusError.OutOfMemory;
+            return unsafe { alloc.alloc(BPlusEntry, 0) } catch return BPlusError.OutOfMemory;
         }
 
-        let results: std.ArrayList(BPlusEntry) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<BPlusEntry>.init(alloc);
 
         let leaf_idx = _.findLeaf(prefix);
         let start_pos = lowerBoundKey(_.nodes.items[leaf_idx].keys.items, prefix).idx;
@@ -607,9 +641,9 @@ pub struct BPlusTree {
             for (i of start_pos..leaf.keys.items.len) {
                 const k = leaf.keys.items[i];
                 if (!std.mem.startsWith(u8, k, prefix)) {
-                    return results.toOwnedSlice(alloc) catch return BPlusError.OutOfMemory;
+                    return unsafe { alloc.dupe(BPlusEntry, results.asSlice()) } catch return BPlusError.OutOfMemory;
                 }
-                results.append(alloc, BPlusEntry{
+                results.push(BPlusEntry{
                     key: k,
                     value: leaf.values.items[i],
                 }) catch return BPlusError.OutOfMemory;
@@ -618,7 +652,7 @@ pub struct BPlusTree {
             start_pos = 0;
         }
 
-        return results.toOwnedSlice(alloc) catch return BPlusError.OutOfMemory;
+        return unsafe { alloc.dupe(BPlusEntry, results.asSlice()) } catch return BPlusError.OutOfMemory;
     }
 
     fn verifyNode(idx: usize, depth: usize, min_bound: string?, max_bound: string?, expected_depth: usize, leaf_count: *usize): bool {

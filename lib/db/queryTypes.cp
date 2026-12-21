@@ -3,6 +3,7 @@
 // and injection-safe identifier quoting across PostgreSQL, MySQL, and SQLite3.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set returned by identifier validation and parameterized SQL query builders.
 pub err QueryError {
@@ -123,12 +124,12 @@ pub enum QueryParam {
             .Float v => QueryParam.Float(v),
             .Text s => {
                 if (s.len == 0) return QueryParam.Text("");
-                const duped = alloc.dupe(u8, s) catch return QueryError.OutOfMemory;
+                const duped = unsafe { alloc.dupe(u8, s) } catch return QueryError.OutOfMemory;
                 return QueryParam.Text(duped);
             },
             .Bytes b => {
                 if (b.len == 0) return QueryParam.Bytes("");
-                const duped = alloc.dupe(u8, b) catch return QueryError.OutOfMemory;
+                const duped = unsafe { alloc.dupe(u8, b) } catch return QueryError.OutOfMemory;
                 return QueryParam.Bytes(duped);
             },
         };
@@ -138,10 +139,10 @@ pub enum QueryParam {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .Text s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .Bytes b => {
-                if (b.len > 0) alloc.free(b);
+                if (b.len > 0) { unsafe { alloc.free(b); } }
             },
             else => {},
         }
@@ -188,14 +189,14 @@ pub struct BuiltQuery {
     /// Releases `sql`, any owned `Text`/`Bytes` payloads inside `params`, and the `params` slice.
     pub fn deinit(*_) {
         if (_.sql.len > 0) {
-            _.allocator.free(_.sql);
+            unsafe { _.allocator.free(_.sql); }
             _.sql = "";
         }
         for (p of _.params) {
             p.deinit(_.allocator);
         }
         if (_.params.len > 0) {
-            _.allocator.free(_.params);
+            unsafe { _.allocator.free(_.params); }
             _.params = [];
         }
     }
@@ -230,11 +231,12 @@ pub static struct IdentCodec {
     /// Rejects empty identifiers, empty segments, `\0`/control bytes, `;`, and SQL comment markers.
     /// Escapes embedded dialect quote characters by doubling (`""` or `` `` ``).
     pub static fn appendQuoted(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         alloc: std.mem.Allocator,
         dialect: QueryDialect,
         ident: string,
     ): bool ! QueryError {
+        if (alloc.ptr == out.alloc.ptr) {}
         if (ident.len == 0) {
             return QueryError.InvalidIdentifier;
         }
@@ -249,16 +251,16 @@ pub static struct IdentCodec {
                     return QueryError.InvalidIdentifier;
                 }
                 if (seg_start > 0) {
-                    out.append(alloc, '.') catch return QueryError.OutOfMemory;
+                    out.appendByte('.') catch return QueryError.OutOfMemory;
                 }
-                out.append(alloc, q) catch return QueryError.OutOfMemory;
+                out.appendByte(q) catch return QueryError.OutOfMemory;
                 for (ch of seg) {
                     if (ch == q) {
-                        out.append(alloc, q) catch return QueryError.OutOfMemory;
+                        out.appendByte(q) catch return QueryError.OutOfMemory;
                     }
-                    out.append(alloc, ch) catch return QueryError.OutOfMemory;
+                    out.appendByte(ch) catch return QueryError.OutOfMemory;
                 }
-                out.append(alloc, q) catch return QueryError.OutOfMemory;
+                out.appendByte(q) catch return QueryError.OutOfMemory;
                 seg_start = i + 1;
             }
         }
@@ -272,9 +274,8 @@ pub static struct IdentCodec {
         dialect: QueryDialect,
         ident: string,
     ): ([]u8) ! QueryError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let * = IdentCodec.appendQuoted(&out, alloc, dialect, ident)?;
-        return out.toOwnedSlice(alloc) catch return QueryError.OutOfMemory;
+        return out.toOwnedSlice() catch return QueryError.OutOfMemory;
     }
 }

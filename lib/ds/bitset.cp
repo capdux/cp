@@ -35,7 +35,7 @@ export struct BitSet {
 
     pub static fn initEmpty(alloc: std.mem.Allocator, bit_len: usize) -> !BitSet {
         const wc: usize = BitSet.wordCount(bit_len);
-        let words = alloc.alloc(u64, wc)?;
+        let words = unsafe { alloc.alloc(u64, wc) }?;
         @memset(words, 0);
         return BitSet {
             words: words,
@@ -46,7 +46,7 @@ export struct BitSet {
 
     pub static fn initFull(alloc: std.mem.Allocator, bit_len: usize) -> !BitSet {
         const wc: usize = BitSet.wordCount(bit_len);
-        let words = alloc.alloc(u64, wc)?;
+        let words = unsafe { alloc.alloc(u64, wc) }?;
         @memset(words, 0xFFFFFFFFFFFFFFFF);
         let bs = BitSet {
             words: words,
@@ -59,7 +59,7 @@ export struct BitSet {
 
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.alloc.free(_.words);
+            unsafe { _.alloc.free(_.words); }
         }
         _.words = [];
         _.bit_len = 0;

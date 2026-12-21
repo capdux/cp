@@ -299,7 +299,7 @@ pub fn parseEasing(allocator: std.mem.Allocator, raw: []const u8): EasingSpec {
             const name = trimAscii(s[0..open]);
             const inner = trimAscii(s[open + 1..s.len - 1]);
             const parts = splitComma(allocator, inner) catch return EasingSpec.linear();
-            defer allocator.free(parts);
+            defer { unsafe { allocator.free(parts); } }
             if (eqlIgnoreCase(name, "cubic-bezier") && parts.len == 4) {
                 const x1 = parseFloatLoose(parts[0]) orelse 0.25;
                 const y1 = parseFloatLoose(parts[1]) orelse 0.1;

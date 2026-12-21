@@ -192,7 +192,7 @@ pub struct ClaimRegistry {
 
     pub static fn withCapacity(capacity: usize): ClaimRegistry {
         const cap = tableCapacityFor(capacity);
-        let buf = std.heap.page_allocator.alloc(ClaimSlot, cap) catch {
+        let buf = unsafe { std.heap.page_allocator.alloc(ClaimSlot, cap) } catch {
             let empty: [0]ClaimSlot = [];
             return ClaimRegistry {
                 slots: empty[0..0],
@@ -245,7 +245,7 @@ pub struct ClaimRegistry {
             i += 1;
         }
         if (_.slot_cap > 0) {
-            std.heap.page_allocator.free(_.slots);
+            unsafe { std.heap.page_allocator.free(_.slots); }
         }
         let empty: [0]ClaimSlot = [];
         _.slots = empty[0..0];
@@ -255,7 +255,7 @@ pub struct ClaimRegistry {
     }
 
     fn rehash(*_, new_cap: usize): bool {
-        let new_slots = std.heap.page_allocator.alloc(ClaimSlot, new_cap) catch return false;
+        let new_slots = unsafe { std.heap.page_allocator.alloc(ClaimSlot, new_cap) } catch return false;
         let i: usize = 0;
         while (i < new_cap) {
             new_slots[i] = ClaimSlot.empty();
@@ -274,7 +274,7 @@ pub struct ClaimRegistry {
             j += 1;
         }
         if (_.slot_cap > 0) {
-            std.heap.page_allocator.free(_.slots);
+            unsafe { std.heap.page_allocator.free(_.slots); }
         }
         _.slots = new_slots;
         _.slot_cap = new_cap;
@@ -548,7 +548,7 @@ pub struct ClaimTableU64 {
 
     pub static fn withCapacity(capacity: usize): ClaimTableU64 {
         const cap = tableCapacityFor(capacity);
-        let buf = std.heap.page_allocator.alloc(ClaimSlotU64, cap) catch {
+        let buf = unsafe { std.heap.page_allocator.alloc(ClaimSlotU64, cap) } catch {
             let empty: [0]ClaimSlotU64 = [];
             return ClaimTableU64 {
                 slots: empty[0..0],
@@ -580,7 +580,7 @@ pub struct ClaimTableU64 {
 
     pub fn deinit(*_) {
         if (_.slot_cap > 0) {
-            std.heap.page_allocator.free(_.slots);
+            unsafe { std.heap.page_allocator.free(_.slots); }
         }
         let empty: [0]ClaimSlotU64 = [];
         _.slots = empty[0..0];
@@ -590,7 +590,7 @@ pub struct ClaimTableU64 {
     }
 
     fn rehash(*_, new_cap: usize): bool {
-        let new_slots = std.heap.page_allocator.alloc(ClaimSlotU64, new_cap) catch return false;
+        let new_slots = unsafe { std.heap.page_allocator.alloc(ClaimSlotU64, new_cap) } catch return false;
         let i: usize = 0;
         while (i < new_cap) {
             new_slots[i] = ClaimSlotU64.empty();
@@ -610,7 +610,7 @@ pub struct ClaimTableU64 {
             j += 1;
         }
         if (_.slot_cap > 0) {
-            std.heap.page_allocator.free(_.slots);
+            unsafe { std.heap.page_allocator.free(_.slots); }
         }
         _.slots = new_slots;
         _.slot_cap = new_cap;

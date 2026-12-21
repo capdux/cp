@@ -698,14 +698,16 @@ pub struct CidrAllowlist {
     fn addV4(*_, cidr: Ipv4Cidr) {
         if (_.v4_len >= _.v4_cap) {
             const new_cap: usize = if (_.v4_cap == 0) 8 else _.v4_cap * 2;
-            let next = std.heap.page_allocator.alloc(Ipv4Cidr, new_cap) catch unreachable;
+            let next = unsafe { std.heap.page_allocator.alloc(Ipv4Cidr, new_cap) } catch unreachable;
             let i: usize = 0;
             while (i < _.v4_len) {
                 next[i] = _.v4_rules[i];
                 i += 1;
             }
             if (_.v4_cap > 0) {
-                std.heap.page_allocator.free(_.v4_rules);
+                unsafe {
+                    std.heap.page_allocator.free(_.v4_rules);
+                }
             }
             _.v4_rules = next;
             _.v4_cap = new_cap;
@@ -717,14 +719,16 @@ pub struct CidrAllowlist {
     fn addV6(*_, cidr: Ipv6Cidr) {
         if (_.v6_len >= _.v6_cap) {
             const new_cap: usize = if (_.v6_cap == 0) 8 else _.v6_cap * 2;
-            let next = std.heap.page_allocator.alloc(Ipv6Cidr, new_cap) catch unreachable;
+            let next = unsafe { std.heap.page_allocator.alloc(Ipv6Cidr, new_cap) } catch unreachable;
             let i: usize = 0;
             while (i < _.v6_len) {
                 next[i] = _.v6_rules[i];
                 i += 1;
             }
             if (_.v6_cap > 0) {
-                std.heap.page_allocator.free(_.v6_rules);
+                unsafe {
+                    std.heap.page_allocator.free(_.v6_rules);
+                }
             }
             _.v6_rules = next;
             _.v6_cap = new_cap;
@@ -809,13 +813,17 @@ pub struct CidrAllowlist {
 
     fn deinit(*_) {
         if (_.v4_cap > 0) {
-            std.heap.page_allocator.free(_.v4_rules);
+            unsafe {
+                std.heap.page_allocator.free(_.v4_rules);
+            }
             _.v4_rules = [];
             _.v4_cap = 0;
             _.v4_len = 0;
         }
         if (_.v6_cap > 0) {
-            std.heap.page_allocator.free(_.v6_rules);
+            unsafe {
+                std.heap.page_allocator.free(_.v6_rules);
+            }
             _.v6_rules = [];
             _.v6_cap = 0;
             _.v6_len = 0;

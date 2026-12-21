@@ -321,5 +321,5 @@ pub fn serializeColor(
 ): ([]u8)! {
     let tmp: [256]u8 = undefined;
     const s = serializeColorBuf(space, coords, alpha, opts, &tmp);
-    return try allocator.dupe(u8, s);
+    return try unsafe { allocator.dupe(u8, s) };
 }

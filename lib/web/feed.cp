@@ -4,6 +4,7 @@
 // and lossless cross-format serialization.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { XmlParser, XmlNode, XmlWriter } from "cap:xml";
 import { JsonParser, JsonValue, JsonField, JsonSerializer } from "cap:json";
 
@@ -53,7 +54,7 @@ pub struct Feed {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -158,7 +159,7 @@ pub struct FeedCodec {
         if (s.len == 0) {
             return "";
         }
-        return aa.dupe(u8, s) catch return FeedError.OutOfMemory;
+        return unsafe { aa.dupe(u8, s) } catch return FeedError.OutOfMemory;
     }
 
     static fn childText(aa: std.mem.Allocator, parent: XmlNode, tag: []const u8): ([]const u8) ! FeedError {
@@ -187,7 +188,8 @@ pub struct FeedCodec {
             updated = FeedCodec.childText(aa, channel, "pubDate")?;
         }
 
-        let items_list: std.ArrayList(FeedItem) = .empty;
+        let items_list = ManagedVec<FeedItem>.init(aa);
+        defer items_list.deinit();
         for (c of channel.children) {
             if (c.kind != .Element || !std.mem.eql(u8, c.tag, "item")) {
                 continue;
@@ -216,19 +218,23 @@ pub struct FeedCodec {
                 item_pub = FeedCodec.childText(aa, c, "dc:date")?;
             }
 
-            let tags_list: std.ArrayList(string) = .empty;
+            let tags_list = ManagedVec<string>.init(aa);
+            defer tags_list.deinit();
             for (sub of c.children) {
                 if (sub.kind == .Element && std.mem.eql(u8, sub.tag, "category")) {
                     const raw_tag = sub.innerText(aa) catch return FeedError.OutOfMemory;
                     const trimmed_tag = std.mem.trim(u8, raw_tag, " \t\r\n");
                     if (trimmed_tag.len > 0) {
-                        tags_list.append(aa, trimmed_tag) catch return FeedError.OutOfMemory;
+                        tags_list.push(trimmed_tag) catch return FeedError.OutOfMemory;
                     }
                 }
             }
-            const tags_slice = tags_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+            const tags_slice = unsafe { aa.alloc(string, tags_list.length()) } catch return FeedError.OutOfMemory;
+            if (tags_list.length() > 0) {
+                @memcpy(tags_slice, tags_list.asSlice());
+            }
 
-            items_list.append(aa, FeedItem{
+            items_list.push(FeedItem{
                 id: item_id,
                 title: item_title,
                 link: item_link,
@@ -240,7 +246,10 @@ pub struct FeedCodec {
             }) catch return FeedError.OutOfMemory;
         }
 
-        const items_slice = items_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+        const items_slice = unsafe { aa.alloc(FeedItem, items_list.length()) } catch return FeedError.OutOfMemory;
+        if (items_list.length() > 0) {
+            @memcpy(items_slice, items_list.asSlice());
+        }
         return Feed{
             format: .Rss2,
             title: title,
@@ -289,7 +298,8 @@ pub struct FeedCodec {
         const language = FeedCodec.dupeStr(aa, root.getAttr("xml:lang") ?? "")?;
         const updated = FeedCodec.childText(aa, root, "updated")?;
 
-        let items_list: std.ArrayList(FeedItem) = .empty;
+        let items_list = ManagedVec<FeedItem>.init(aa);
+        defer items_list.deinit();
         for (c of root.children) {
             if (c.kind != .Element || !std.mem.eql(u8, c.tag, "entry")) {
                 continue;
@@ -323,7 +333,8 @@ pub struct FeedCodec {
                 item_pub = FeedCodec.childText(aa, c, "updated")?;
             }
 
-            let tags_list: std.ArrayList(string) = .empty;
+            let tags_list = ManagedVec<string>.init(aa);
+            defer tags_list.deinit();
             for (sub of c.children) {
                 if (sub.kind == .Element && std.mem.eql(u8, sub.tag, "category")) {
                     let tag_val: []const u8 = "";
@@ -336,13 +347,16 @@ pub struct FeedCodec {
                         tag_val = std.mem.trim(u8, raw_t, " \t\r\n");
                     }
                     if (tag_val.len > 0) {
-                        tags_list.append(aa, tag_val) catch return FeedError.OutOfMemory;
+                        tags_list.push(tag_val) catch return FeedError.OutOfMemory;
                     }
                 }
             }
-            const tags_slice = tags_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+            const tags_slice = unsafe { aa.alloc(string, tags_list.length()) } catch return FeedError.OutOfMemory;
+            if (tags_list.length() > 0) {
+                @memcpy(tags_slice, tags_list.asSlice());
+            }
 
-            items_list.append(aa, FeedItem{
+            items_list.push(FeedItem{
                 id: item_id,
                 title: item_title,
                 link: item_link,
@@ -354,7 +368,10 @@ pub struct FeedCodec {
             }) catch return FeedError.OutOfMemory;
         }
 
-        const items_slice = items_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+        const items_slice = unsafe { aa.alloc(FeedItem, items_list.length()) } catch return FeedError.OutOfMemory;
+        if (items_list.length() > 0) {
+            @memcpy(items_slice, items_list.asSlice());
+        }
         return Feed{
             format: .Atom1,
             title: title,
@@ -398,7 +415,8 @@ pub struct FeedCodec {
         const description = FeedCodec.jsonFieldStr(aa, root, "description")?;
         const language = FeedCodec.jsonFieldStr(aa, root, "language")?;
 
-        let items_list: std.ArrayList(FeedItem) = .empty;
+        let items_list = ManagedVec<FeedItem>.init(aa);
+        defer items_list.deinit();
         if (items_val := root.get("items")) {
             if (arr := items_val.asArray()) {
                 for (item_val of arr) {
@@ -441,22 +459,26 @@ pub struct FeedCodec {
                         item_pub = FeedCodec.jsonFieldStr(aa, item_val, "date_modified")?;
                     }
 
-                    let tags_list: std.ArrayList(string) = .empty;
+                    let tags_list = ManagedVec<string>.init(aa);
+                    defer tags_list.deinit();
                     if (tags_val := item_val.get("tags")) {
                         if (tags_arr := tags_val.asArray()) {
                             for (t of tags_arr) {
                                 if (ts := t.asString()) {
                                     if (ts.len > 0) {
                                         const duped = FeedCodec.dupeStr(aa, ts)?;
-                                        tags_list.append(aa, duped) catch return FeedError.OutOfMemory;
+                                        tags_list.push(duped) catch return FeedError.OutOfMemory;
                                     }
                                 }
                             }
                         }
                     }
-                    const tags_slice = tags_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+                    const tags_slice = unsafe { aa.alloc(string, tags_list.length()) } catch return FeedError.OutOfMemory;
+                    if (tags_list.length() > 0) {
+                        @memcpy(tags_slice, tags_list.asSlice());
+                    }
 
-                    items_list.append(aa, FeedItem{
+                    items_list.push(FeedItem{
                         id: item_id,
                         title: item_title,
                         link: item_link,
@@ -470,7 +492,10 @@ pub struct FeedCodec {
             }
         }
 
-        const items_slice = items_list.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+        const items_slice = unsafe { aa.alloc(FeedItem, items_list.length()) } catch return FeedError.OutOfMemory;
+        if (items_list.length() > 0) {
+            @memcpy(items_slice, items_list.asSlice());
+        }
         return Feed{
             format: .JsonFeed1,
             title: title,
@@ -487,13 +512,13 @@ pub struct FeedCodec {
     pub static fn parse(alloc: std.mem.Allocator, raw: []const u8): Feed ! FeedError {
         const fmt = FeedCodec.detectFormat(raw)?;
 
-        let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return FeedError.OutOfMemory;
+        let arena_ptr = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return FeedError.OutOfMemory;
         unsafe {
             arena_ptr.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             arena_ptr.deinit();
-            alloc.destroy(arena_ptr);
+            unsafe { alloc.destroy(arena_ptr); }
         }
         const aa = arena_ptr.allocator();
 
@@ -679,90 +704,104 @@ pub struct FeedCodec {
         defer tmp_arena.deinit();
         const aa = tmp_arena.allocator();
 
-        let root_fields: std.ArrayList(JsonField) = .empty;
-        root_fields.append(aa, JsonField{
+        let root_fields = ManagedVec<JsonField>.init(aa);
+        defer root_fields.deinit();
+        root_fields.push(JsonField{
             key: "version",
             value: FeedCodec.jsonStrVal("https://jsonfeed.org/version/1.1"),
         }) catch return FeedError.OutOfMemory;
-        root_fields.append(aa, JsonField{
+        root_fields.push(JsonField{
             key: "title",
             value: FeedCodec.jsonStrVal(feed.title),
         }) catch return FeedError.OutOfMemory;
         if (feed.link.len > 0) {
-            root_fields.append(aa, JsonField{
+            root_fields.push(JsonField{
                 key: "home_page_url",
                 value: FeedCodec.jsonStrVal(feed.link),
             }) catch return FeedError.OutOfMemory;
         }
         if (feed.description.len > 0) {
-            root_fields.append(aa, JsonField{
+            root_fields.push(JsonField{
                 key: "description",
                 value: FeedCodec.jsonStrVal(feed.description),
             }) catch return FeedError.OutOfMemory;
         }
         if (feed.language.len > 0) {
-            root_fields.append(aa, JsonField{
+            root_fields.push(JsonField{
                 key: "language",
                 value: FeedCodec.jsonStrVal(feed.language),
             }) catch return FeedError.OutOfMemory;
         }
 
-        let json_items: std.ArrayList(JsonValue) = .empty;
+        let json_items = ManagedVec<JsonValue>.init(aa);
+        defer json_items.deinit();
         for (item of feed.items) {
-            let fields: std.ArrayList(JsonField) = .empty;
+            let fields = ManagedVec<JsonField>.init(aa);
+            defer fields.deinit();
             const item_id = if (item.id.len > 0) item.id else (if (item.link.len > 0) item.link else item.title);
-            fields.append(aa, JsonField{ key: "id", value: FeedCodec.jsonStrVal(item_id) }) catch return FeedError.OutOfMemory;
+            fields.push(JsonField{ key: "id", value: FeedCodec.jsonStrVal(item_id) }) catch return FeedError.OutOfMemory;
             if (item.title.len > 0) {
-                fields.append(aa, JsonField{ key: "title", value: FeedCodec.jsonStrVal(item.title) }) catch return FeedError.OutOfMemory;
+                fields.push(JsonField{ key: "title", value: FeedCodec.jsonStrVal(item.title) }) catch return FeedError.OutOfMemory;
             }
             if (item.link.len > 0) {
-                fields.append(aa, JsonField{ key: "url", value: FeedCodec.jsonStrVal(item.link) }) catch return FeedError.OutOfMemory;
+                fields.push(JsonField{ key: "url", value: FeedCodec.jsonStrVal(item.link) }) catch return FeedError.OutOfMemory;
             }
             if (item.summary.len > 0) {
-                fields.append(aa, JsonField{ key: "summary", value: FeedCodec.jsonStrVal(item.summary) }) catch return FeedError.OutOfMemory;
+                fields.push(JsonField{ key: "summary", value: FeedCodec.jsonStrVal(item.summary) }) catch return FeedError.OutOfMemory;
             }
             if (item.content_html.len > 0) {
-                fields.append(aa, JsonField{ key: "content_html", value: FeedCodec.jsonStrVal(item.content_html) }) catch return FeedError.OutOfMemory;
+                fields.push(JsonField{ key: "content_html", value: FeedCodec.jsonStrVal(item.content_html) }) catch return FeedError.OutOfMemory;
             }
             if (item.published.len > 0) {
-                fields.append(aa, JsonField{ key: "date_published", value: FeedCodec.jsonStrVal(item.published) }) catch return FeedError.OutOfMemory;
+                fields.push(JsonField{ key: "date_published", value: FeedCodec.jsonStrVal(item.published) }) catch return FeedError.OutOfMemory;
             }
             if (item.author.len > 0) {
-                let author_fields = aa.alloc(JsonField, 1) catch return FeedError.OutOfMemory;
+                let author_fields = unsafe { aa.alloc(JsonField, 1) } catch return FeedError.OutOfMemory;
                 author_fields[0] = JsonField{ key: "name", value: FeedCodec.jsonStrVal(item.author) };
-                let authors_arr = aa.alloc(JsonValue, 1) catch return FeedError.OutOfMemory;
+                let authors_arr = unsafe { aa.alloc(JsonValue, 1) } catch return FeedError.OutOfMemory;
                 authors_arr[0] = JsonValue{ tag: .Object, obj_val: author_fields };
-                fields.append(aa, JsonField{
+                fields.push(JsonField{
                     key: "authors",
                     value: JsonValue{ tag: .Array, arr_val: authors_arr },
                 }) catch return FeedError.OutOfMemory;
             }
             if (item.tags.len > 0) {
-                let tags_arr: std.ArrayList(JsonValue) = .empty;
+                let tags_arr = ManagedVec<JsonValue>.init(aa);
+                defer tags_arr.deinit();
                 for (tag of item.tags) {
                     if (tag.len > 0) {
-                        tags_arr.append(aa, FeedCodec.jsonStrVal(tag)) catch return FeedError.OutOfMemory;
+                        tags_arr.push(FeedCodec.jsonStrVal(tag)) catch return FeedError.OutOfMemory;
                     }
                 }
-                if (tags_arr.items.len > 0) {
-                    const tags_slice = tags_arr.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
-                    fields.append(aa, JsonField{
+                if (tags_arr.length() > 0) {
+                    const tags_slice = unsafe { aa.alloc(JsonValue, tags_arr.length()) } catch return FeedError.OutOfMemory;
+                    @memcpy(tags_slice, tags_arr.asSlice());
+                    fields.push(JsonField{
                         key: "tags",
                         value: JsonValue{ tag: .Array, arr_val: tags_slice },
                     }) catch return FeedError.OutOfMemory;
                 }
             }
-            const fields_slice = fields.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
-            json_items.append(aa, JsonValue{ tag: .Object, obj_val: fields_slice }) catch return FeedError.OutOfMemory;
+            const fields_slice = unsafe { aa.alloc(JsonField, fields.length()) } catch return FeedError.OutOfMemory;
+            if (fields.length() > 0) {
+                @memcpy(fields_slice, fields.asSlice());
+            }
+            json_items.push(JsonValue{ tag: .Object, obj_val: fields_slice }) catch return FeedError.OutOfMemory;
         }
 
-        const items_slice = json_items.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
-        root_fields.append(aa, JsonField{
+        const items_slice = unsafe { aa.alloc(JsonValue, json_items.length()) } catch return FeedError.OutOfMemory;
+        if (json_items.length() > 0) {
+            @memcpy(items_slice, json_items.asSlice());
+        }
+        root_fields.push(JsonField{
             key: "items",
             value: JsonValue{ tag: .Array, arr_val: items_slice },
         }) catch return FeedError.OutOfMemory;
 
-        const root_slice = root_fields.toOwnedSlice(aa) catch return FeedError.OutOfMemory;
+        const root_slice = unsafe { aa.alloc(JsonField, root_fields.length()) } catch return FeedError.OutOfMemory;
+        if (root_fields.length() > 0) {
+            @memcpy(root_slice, root_fields.asSlice());
+        }
         const root_val = JsonValue{ tag: .Object, obj_val: root_slice };
         return JsonSerializer.stringifyPretty(alloc, root_val, 2) catch return FeedError.OutOfMemory;
     }

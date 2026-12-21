@@ -17,7 +17,7 @@ pub struct Vec8Triple {
 /// Converts a slice of `[3]u8` RGB colors into an owned slice of `Lab` values using 8-lane SIMD.
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn rgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]Lab {
-    let out = try allocator.alloc(Lab, rgbs.len);
+    let out = try unsafe { allocator.alloc(Lab, rgbs.len) };
     let offset: usize = 0;
 
     while (offset + 8 <= rgbs.len) {
@@ -48,7 +48,7 @@ pub fn rgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]Lab {
 /// values using 8-lane SIMD. Trailing bytes beyond a multiple of 3 are ignored.
 pub fn rgbBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![]Lab {
     const count = bytes.len / 3;
-    let out = try allocator.alloc(Lab, count);
+    let out = try unsafe { allocator.alloc(Lab, count) };
     let byte_offset: usize = 0;
     let out_offset: usize = 0;
 

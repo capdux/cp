@@ -40,7 +40,7 @@ pub fn buildAuthorizeUrl(
 
     let joined_scopes: ([]u8)? = null;
     defer {
-        if (s := joined_scopes) alloc.free(s);
+        if (s := joined_scopes) unsafe { alloc.free(s); }
     }
     if (config.scopes.len > 0) {
         joined_scopes = joinScopes(alloc, config.scopes)?;
@@ -98,7 +98,7 @@ pub fn buildAuthorizeUrl(
         i += 1;
     }
 
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     @memcpy(out[0..config.authorize_url.len], config.authorize_url);
     pos += config.authorize_url.len;
@@ -192,7 +192,7 @@ pub fn parseCallbackQuery(alloc: std.mem.Allocator, query_or_url: []const u8): C
             const raw_val = if (eq_idx < pair.len) pair[(eq_idx + 1)..] else "";
 
             const key = percentDecode(alloc, raw_key, true)?;
-            defer alloc.free(key);
+            defer { unsafe { alloc.free(key); } }
 
             if (std.mem.eql(u8, key, "code")) {
                 if (res.code != null) return OAuth2Error.InvalidCallback;

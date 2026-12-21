@@ -1,5 +1,6 @@
 // Source: cp/lib/shell_parser/lexer.cp (pure CP POSIX shell lexer)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 const Allocator = std.mem.Allocator;
 
 pub const ShellError = error{
@@ -35,7 +36,7 @@ pub const ShellToken = struct {
 
     pub fn deinit(*_, alloc: Allocator) {
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
         }
     }
 };
@@ -43,11 +44,11 @@ pub const ShellToken = struct {
 pub fn deinitTokens(alloc: Allocator, tokens: []ShellToken) {
     for (tok of tokens) {
         if (tok.value.len > 0) {
-            alloc.free(tok.value);
+            unsafe { alloc.free(tok.value); }
         }
     }
     if (tokens.len > 0) {
-        alloc.free(tokens);
+        unsafe { alloc.free(tokens); }
     }
 }
 
@@ -194,12 +195,12 @@ fn detectVar(input: []const u8, idx: usize): bool {
 }
 
 pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
-    let tokens = std.ArrayList(ShellToken).empty;
+    let tokens = ManagedVec<ShellToken>.init(alloc);
     errdefer {
         for (*tok of tokens.items) {
             tok.deinit(alloc);
         }
-        tokens.deinit(alloc);
+        
     }
 
     let i: usize = 0;
@@ -231,9 +232,9 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
 
         // Fd-prefixed stderr redirects at token boundary
         if (startsWithAt(input, i, "2>&1")) {
-            const val = try alloc.dupe(u8, "2>&1");
-            errdefer alloc.free(val);
-            try tokens.append(alloc, ShellToken{
+            const val = try unsafe { alloc.dupe(u8, "2>&1") };
+            errdefer { unsafe { alloc.free(val); } }
+            try tokens.push(ShellToken{
                 .kind = .RedirectErrToOut,
                 .value = val,
                 .quoted = false,
@@ -245,9 +246,9 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
             continue;
         }
         if (startsWithAt(input, i, "2>>")) {
-            const val = try alloc.dupe(u8, "2>>");
-            errdefer alloc.free(val);
-            try tokens.append(alloc, ShellToken{
+            const val = try unsafe { alloc.dupe(u8, "2>>") };
+            errdefer { unsafe { alloc.free(val); } }
+            try tokens.push(ShellToken{
                 .kind = .RedirectErrAppend,
                 .value = val,
                 .quoted = false,
@@ -259,9 +260,9 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
             continue;
         }
         if (startsWithAt(input, i, "2>")) {
-            const val = try alloc.dupe(u8, "2>");
-            errdefer alloc.free(val);
-            try tokens.append(alloc, ShellToken{
+            const val = try unsafe { alloc.dupe(u8, "2>") };
+            errdefer { unsafe { alloc.free(val); } }
+            try tokens.push(ShellToken{
                 .kind = .RedirectErrOut,
                 .value = val,
                 .quoted = false,
@@ -308,9 +309,9 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                 op_len = 1;
             }
 
-            const val = try alloc.dupe(u8, input[start .. start + op_len]);
-            errdefer alloc.free(val);
-            try tokens.append(alloc, ShellToken{
+            const val = try unsafe { alloc.dupe(u8, input[start .. start + op_len]) };
+            errdefer { unsafe { alloc.free(val); } }
+            try tokens.push(ShellToken{
                 .kind = kind,
                 .value = val,
                 .quoted = false,
@@ -324,8 +325,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
 
         // Word token (may combine unquoted, single-quoted, and double-quoted segments)
         const start = i;
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         let quoted = false;
         let has_var = false;
 
@@ -343,7 +343,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                     return error.UnterminatedQuote;
                 }
                 if (sq_end > i) {
-                    try buf.appendSlice(alloc, input[i..sq_end]);
+                    try buf.appendSlice(input[i..sq_end]);
                 }
                 i = sq_end + 1;
                 continue;
@@ -356,7 +356,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                 while (i < input.len) {
                     const hit = findDoubleQuoteSpecialSimd(input, i);
                     if (hit > i) {
-                        try buf.appendSlice(alloc, input[i..hit]);
+                        try buf.appendSlice(input[i..hit]);
                         i = hit;
                     }
                     if (i >= input.len) break;
@@ -380,19 +380,19 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                             continue;
                         }
                         if (esc == '"' or esc == '\\' or esc == '$' or esc == '`') {
-                            try buf.append(alloc, esc);
+                            try buf.appendByte(esc);
                             i += 2;
                             continue;
                         }
-                        try buf.append(alloc, '\\');
-                        try buf.append(alloc, esc);
+                        try buf.appendByte('\\');
+                        try buf.appendByte(esc);
                         i += 2;
                         continue;
                     }
                     if (qc == '$' and detectVar(input, i)) {
                         has_var = true;
                     }
-                    try buf.append(alloc, qc);
+                    try buf.appendByte(qc);
                     i += 1;
                 }
                 if (!closed) {
@@ -414,7 +414,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                     i += 3;
                     continue;
                 }
-                try buf.append(alloc, esc);
+                try buf.appendByte(esc);
                 i += 2;
                 continue;
             }
@@ -423,24 +423,24 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                 if (detectVar(input, i)) {
                     has_var = true;
                 }
-                try buf.append(alloc, ch);
+                try buf.appendByte(ch);
                 i += 1;
                 continue;
             }
 
             const plain_end = findWordSpecialSimd(input, i);
             if (plain_end > i) {
-                try buf.appendSlice(alloc, input[i..plain_end]);
+                try buf.appendSlice(input[i..plain_end]);
                 i = plain_end;
             } else {
-                try buf.append(alloc, ch);
+                try buf.appendByte(ch);
                 i += 1;
             }
         }
 
-        const word_slice = try buf.toOwnedSlice(alloc);
-        errdefer alloc.free(word_slice);
-        try tokens.append(alloc, ShellToken{
+        const word_slice = try buf.toOwnedSlice();
+        errdefer { unsafe { alloc.free(word_slice); } }
+        try tokens.push(ShellToken{
             .kind = .Word,
             .value = word_slice,
             .quoted = quoted,
@@ -450,5 +450,8 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
         });
     }
 
-    return try tokens.toOwnedSlice(alloc);
+    const out_tokens = try unsafe { alloc.alloc(ShellToken, tokens.len) };
+    if (tokens.len > 0) @memcpy(out_tokens, tokens.items);
+    tokens.clear();
+    return out_tokens;
 }

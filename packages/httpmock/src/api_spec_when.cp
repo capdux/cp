@@ -111,15 +111,15 @@ pub struct When {
     // ------------------------------------------------------------------------
 
     pub fn scheme(*_, s: []const u8): (*When)! {
-        const copy = try _.alloc.dupe(u8, s);
-        if (old := _.requirements.scheme) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, s) };
+        if (old := _.requirements.scheme) unsafe { _.alloc.free(old); }
         _.requirements.scheme = copy;
         return _;
     }
 
     pub fn schemeNot(*_, s: []const u8): (*When)! {
-        const copy = try _.alloc.dupe(u8, s);
-        if (old := _.requirements.scheme_not) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, s) };
+        if (old := _.requirements.scheme_not) unsafe { _.alloc.free(old); }
         _.requirements.scheme_not = copy;
         return _;
     }
@@ -137,44 +137,44 @@ pub struct When {
     // ------------------------------------------------------------------------
 
     pub fn host(*_, h: []const u8): (*When)! {
-        const copy = try _.alloc.dupe(u8, h);
-        if (old := _.requirements.host) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, h) };
+        if (old := _.requirements.host) unsafe { _.alloc.free(old); }
         _.requirements.host = copy;
         return _;
     }
 
     pub fn hostNot(*_, h: []const u8): (*When)! {
-        try _.requirements.host_not.append(_.alloc, try _.alloc.dupe(u8, h));
+        try _.requirements.host_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, h) });
         return _;
     }
 
     pub fn hostContains(*_, sub: []const u8): (*When)! {
-        try _.requirements.host_contains.append(_.alloc, try _.alloc.dupe(u8, sub));
+        try _.requirements.host_contains.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn hostExcludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.host_excludes.append(_.alloc, try _.alloc.dupe(u8, sub));
+        try _.requirements.host_excludes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn hostPrefix(*_, pfx: []const u8): (*When)! {
-        try _.requirements.host_prefix.append(_.alloc, try _.alloc.dupe(u8, pfx));
+        try _.requirements.host_prefix.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn hostSuffix(*_, sfx: []const u8): (*When)! {
-        try _.requirements.host_suffix.append(_.alloc, try _.alloc.dupe(u8, sfx));
+        try _.requirements.host_suffix.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn hostPrefixNot(*_, pfx: []const u8): (*When)! {
-        try _.requirements.host_prefix_not.append(_.alloc, try _.alloc.dupe(u8, pfx));
+        try _.requirements.host_prefix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn hostSuffixNot(*_, sfx: []const u8): (*When)! {
-        try _.requirements.host_suffix_not.append(_.alloc, try _.alloc.dupe(u8, sfx));
+        try _.requirements.host_suffix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
@@ -206,8 +206,8 @@ pub struct When {
     }
 
     pub fn methodStr(*_, m: []const u8): (*When)! {
-        const copy = try _.alloc.dupe(u8, m);
-        if (old := _.requirements.method) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, m) };
+        if (old := _.requirements.method) unsafe { _.alloc.free(old); }
         _.requirements.method = copy;
         return _;
     }
@@ -217,7 +217,7 @@ pub struct When {
     }
 
     pub fn methodNotStr(*_, m: []const u8): (*When)! {
-        try _.requirements.method_not.append(_.alloc, try _.alloc.dupe(u8, m));
+        try _.requirements.method_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, m) });
         return _;
     }
 
@@ -254,44 +254,44 @@ pub struct When {
     // ------------------------------------------------------------------------
 
     pub fn path(*_, p: []const u8): (*When)! {
-        const copy = try _.alloc.dupe(u8, p);
-        if (old := _.requirements.path) _.alloc.free(old);
+        const copy = try unsafe { _.alloc.dupe(u8, p) };
+        if (old := _.requirements.path) unsafe { _.alloc.free(old); }
         _.requirements.path = copy;
         return _;
     }
 
     pub fn pathNot(*_, p: []const u8): (*When)! {
-        try _.requirements.path_not.append(_.alloc, try _.alloc.dupe(u8, p));
+        try _.requirements.path_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, p) });
         return _;
     }
 
     pub fn pathIncludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.path_includes.append(_.alloc, try _.alloc.dupe(u8, sub));
+        try _.requirements.path_includes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn pathExcludes(*_, sub: []const u8): (*When)! {
-        try _.requirements.path_excludes.append(_.alloc, try _.alloc.dupe(u8, sub));
+        try _.requirements.path_excludes.append(_.alloc, try unsafe { _.alloc.dupe(u8, sub) });
         return _;
     }
 
     pub fn pathPrefix(*_, pfx: []const u8): (*When)! {
-        try _.requirements.path_prefix.append(_.alloc, try _.alloc.dupe(u8, pfx));
+        try _.requirements.path_prefix.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn pathSuffix(*_, sfx: []const u8): (*When)! {
-        try _.requirements.path_suffix.append(_.alloc, try _.alloc.dupe(u8, sfx));
+        try _.requirements.path_suffix.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
     pub fn pathPrefixNot(*_, pfx: []const u8): (*When)! {
-        try _.requirements.path_prefix_not.append(_.alloc, try _.alloc.dupe(u8, pfx));
+        try _.requirements.path_prefix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, pfx) });
         return _;
     }
 
     pub fn pathSuffixNot(*_, sfx: []const u8): (*When)! {
-        try _.requirements.path_suffix_not.append(_.alloc, try _.alloc.dupe(u8, sfx));
+        try _.requirements.path_suffix_not.append(_.alloc, try unsafe { _.alloc.dupe(u8, sfx) });
         return _;
     }
 
@@ -370,7 +370,7 @@ pub struct When {
 
     pub fn authorizationBearer(*_, token: []const u8): (*When)! {
         const val = try std.fmt.allocPrint(_.alloc, "Bearer {s}", .{token});
-        defer _.alloc.free(val);
+        defer { unsafe { _.alloc.free(val); } }
         return try _.header("authorization", val);
     }
 

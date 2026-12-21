@@ -60,7 +60,7 @@ pub struct Nfa {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!Nfa {
         let cap: usize = 64;
-        let states = alloc.alloc(NfaState, cap) catch return LalrpopError.OutOfMemory;
+        let states = unsafe { alloc.alloc(NfaState, cap) } catch return LalrpopError.OutOfMemory;
         let nfa = Nfa { states: states, len: 0, cap: cap, start_state: 0 };
         nfa.start_state = try nfa.newState(alloc);
         return nfa;
@@ -69,26 +69,26 @@ pub struct Nfa {
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.len) {
-            alloc.free(_.states[i].edges);
+            unsafe { alloc.free(_.states[i].edges); }
             i += 1;
         }
-        alloc.free(_.states);
+        unsafe { alloc.free(_.states); }
     }
 
     pub fn newState(*_, alloc: std.mem.Allocator): LalrpopError!usize {
         if (_.len >= _.cap) {
             let new_cap = _.cap * 2;
-            let next = alloc.alloc(NfaState, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(NfaState, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.states[i];
                 i += 1;
             }
-            alloc.free(_.states);
+            unsafe { alloc.free(_.states); }
             _.states = next;
             _.cap = new_cap;
         }
-        let edges = alloc.alloc(NfaEdge, 4) catch return LalrpopError.OutOfMemory;
+        let edges = unsafe { alloc.alloc(NfaEdge, 4) } catch return LalrpopError.OutOfMemory;
         let id = _.len;
         _.states[id] = NfaState {
             edges: edges,
@@ -105,13 +105,13 @@ pub struct Nfa {
     pub fn addEdge(*_, alloc: std.mem.Allocator, src_state: usize, edge: NfaEdge): LalrpopError!void {
         if (_.states[src_state].edge_len >= _.states[src_state].edge_cap) {
             let new_cap = _.states[src_state].edge_cap * 2;
-            let next = alloc.alloc(NfaEdge, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(NfaEdge, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.states[src_state].edge_len) {
                 next[i] = _.states[src_state].edges[i];
                 i += 1;
             }
-            alloc.free(_.states[src_state].edges);
+            unsafe { alloc.free(_.states[src_state].edges); }
             _.states[src_state].edges = next;
             _.states[src_state].edge_cap = new_cap;
         }
@@ -401,9 +401,9 @@ pub struct LexerDfa {
 
     pub static fn fromNfa(alloc: std.mem.Allocator, nfa: *const Nfa): LalrpopError!LexerDfa {
         let cap: usize = 64;
-        let dfa_states = alloc.alloc(DfaState, cap) catch return LalrpopError.OutOfMemory;
-        let sets = alloc.alloc(BitSet, cap) catch {
-            alloc.free(dfa_states);
+        let dfa_states = unsafe { alloc.alloc(DfaState, cap) } catch return LalrpopError.OutOfMemory;
+        let sets = unsafe { alloc.alloc(BitSet, cap) } catch {
+            unsafe { alloc.free(dfa_states); }
             return LalrpopError.OutOfMemory;
         };
         let len: usize = 0;
@@ -439,16 +439,16 @@ pub struct LexerDfa {
                     } else {
                         if (len >= cap) {
                             let new_cap = cap * 2;
-                            let nd = alloc.alloc(DfaState, new_cap) catch return LalrpopError.OutOfMemory;
-                            let ns = alloc.alloc(BitSet, new_cap) catch return LalrpopError.OutOfMemory;
+                            let nd = unsafe { alloc.alloc(DfaState, new_cap) } catch return LalrpopError.OutOfMemory;
+                            let ns = unsafe { alloc.alloc(BitSet, new_cap) } catch return LalrpopError.OutOfMemory;
                             let i: usize = 0;
                             while (i < len) {
                                 nd[i] = dfa_states[i];
                                 ns[i] = sets[i];
                                 i += 1;
                             }
-                            alloc.free(dfa_states);
-                            alloc.free(sets);
+                            unsafe { alloc.free(dfa_states); }
+                            unsafe { alloc.free(sets); }
                             dfa_states = nd;
                             sets = ns;
                             cap = new_cap;
@@ -471,10 +471,10 @@ pub struct LexerDfa {
             sets[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(sets);
+        unsafe { alloc.free(sets); }
 
-        let out = alloc.alloc(DfaState, len) catch {
-            alloc.free(dfa_states);
+        let out = unsafe { alloc.alloc(DfaState, len) } catch {
+            unsafe { alloc.free(dfa_states); }
             return LalrpopError.OutOfMemory;
         };
         i = 0;
@@ -482,12 +482,12 @@ pub struct LexerDfa {
             out[i] = dfa_states[i];
             i += 1;
         }
-        alloc.free(dfa_states);
+        unsafe { alloc.free(dfa_states); }
         return LexerDfa { states: out };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.states);
+        unsafe { alloc.free(_.states); }
     }
 
     pub fn numStates(): usize {
@@ -497,7 +497,7 @@ pub struct LexerDfa {
     /// Run maximal-munch DFA tokenization on `input`, skipping `is_skip` tokens (e.g. whitespace).
     pub fn tokenize(alloc: std.mem.Allocator, input: []const u8): LalrpopError![]LexedToken {
         let cap: usize = 32;
-        let buf = alloc.alloc(LexedToken, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(LexedToken, cap) } catch return LalrpopError.OutOfMemory;
         let len: usize = 0;
 
         let pos: usize = 0;
@@ -529,13 +529,13 @@ pub struct LexerDfa {
                     pos += 1;
                     continue;
                 }
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return LalrpopError.LexError;
             }
             if (!best_skip) {
                 if (len >= cap) {
-                    let next = alloc.alloc(LexedToken, cap * 2) catch {
-                        alloc.free(buf);
+                    let next = unsafe { alloc.alloc(LexedToken, cap * 2) } catch {
+                        unsafe { alloc.free(buf); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -543,7 +543,7 @@ pub struct LexerDfa {
                         next[i] = buf[i];
                         i += 1;
                     }
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     buf = next;
                     cap *= 2;
                 }
@@ -557,8 +557,8 @@ pub struct LexerDfa {
             pos = best_end;
         }
 
-        let out = alloc.alloc(LexedToken, len) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(LexedToken, len) } catch {
+            unsafe { alloc.free(buf); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -566,18 +566,18 @@ pub struct LexerDfa {
             out[i] = buf[i];
             i += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return out;
     }
 }
 
 fn epsilonClosure(alloc: std.mem.Allocator, nfa: *const Nfa, start_id: usize): LalrpopError!BitSet {
     let set = try BitSet.init(alloc, nfa.len);
-    let stack = alloc.alloc(usize, nfa.len) catch {
+    let stack = unsafe { alloc.alloc(usize, nfa.len) } catch {
         set.deinit(alloc);
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(stack);
+    defer { unsafe { alloc.free(stack); } }
     let sp: usize = 0;
     let _ins = set.insert(start_id);
     stack[sp] = start_id;
@@ -606,11 +606,11 @@ fn epsilonClosure(alloc: std.mem.Allocator, nfa: *const Nfa, start_id: usize): L
 
 fn moveAndClosure(alloc: std.mem.Allocator, nfa: *const Nfa, current: BitSet, ch: u8): LalrpopError!BitSet {
     let set = try BitSet.init(alloc, nfa.len);
-    let stack = alloc.alloc(usize, nfa.len) catch {
+    let stack = unsafe { alloc.alloc(usize, nfa.len) } catch {
         set.deinit(alloc);
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(stack);
+    defer { unsafe { alloc.free(stack); } }
     let sp: usize = 0;
 
     let s: usize = 0;

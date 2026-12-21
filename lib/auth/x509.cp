@@ -4,6 +4,7 @@
 // UTCTime/GeneralizedTime validator, and issuer chain verifier.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Asn1Error,
     DerElement,
@@ -88,7 +89,7 @@ pub struct X509Certificate {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (owned := _.owned_arena) {
             owned.deinit();
-            allocator.destroy(owned);
+            unsafe { allocator.destroy(owned); }
             _.owned_arena = null;
         }
         _.serial_number = "";
@@ -108,7 +109,7 @@ pub struct X509Certificate {
             return X509Error.InvalidDer;
         }
 
-        let arena_ptr = allocator.create(std.heap.ArenaAllocator) catch return X509Error.OutOfMemory;
+        let arena_ptr = unsafe { allocator.create(std.heap.ArenaAllocator) } catch return X509Error.OutOfMemory;
         unsafe {
             arena_ptr.* = std.heap.ArenaAllocator.init(allocator);
         }
@@ -202,12 +203,19 @@ pub struct X509Certificate {
         }
 
         // 1.9 Optional [3] EXPLICIT extensions (0xA3)
-        let san_list: std.ArrayList(SanEntry) = .empty;
+        let san_list = ManagedVec<SanEntry>.init(arena_alloc);
+        defer san_list.deinit();
         if (tbs.hasContextExplicit(3)) {
             let ext_reader = tbs.readContextExplicit(3) catch e => return mapAsn1Error(e);
             cert.basic_constraints = parseExtensions(arena_alloc, &ext_reader, &san_list)?;
         }
-        cert.sans = san_list.toOwnedSlice(arena_alloc) catch return X509Error.OutOfMemory;
+        if (san_list.length() > 0) {
+            const san_slice = unsafe { arena_alloc.alloc(SanEntry, san_list.length()) } catch return X509Error.OutOfMemory;
+            @memcpy(san_slice, san_list.asSlice());
+            cert.sans = san_slice;
+        } else {
+            cert.sans = [];
+        }
 
         if (tbs.hasNext()) {
             return X509Error.InvalidCertificate;
@@ -318,7 +326,7 @@ pub struct X509Certificate {
 
     /// Returns the 64-character lowercase SHA-256 certificate fingerprint hex string allocated via `allocator`.
     pub fn fingerprintSha256(allocator: std.mem.Allocator): ([]u8) ! X509Error {
-        let out = allocator.alloc(u8, 64) catch return X509Error.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, 64) } catch return X509Error.OutOfMemory;
         let i: usize = 0;
         while (i < 32) : (i += 1) {
             const b = _.sha256_digest[i];
@@ -529,7 +537,7 @@ fn formatIpv6(arena_alloc: std.mem.Allocator, bytes: []const u8): ([]const u8) !
 fn parseExtensions(
     arena_alloc: std.mem.Allocator,
     ext_wrapper: *DerReader,
-    san_list: *std.ArrayList(SanEntry),
+    san_list: *ManagedVec<SanEntry>,
 ): (BasicConstraints?) ! X509Error {
     let ext_seq = ext_wrapper.readSequence() catch e => return mapAsn1Error(e);
     if (ext_wrapper.hasNext()) {
@@ -564,16 +572,16 @@ fn parseExtensions(
                 const gn = gn_seq.readElement() catch e => return mapAsn1Error(e);
                 if (gn.tag == 0x82) {
                     // [2] IMPLICIT dNSName IA5String
-                    const duped = arena_alloc.dupe(u8, gn.content) catch return X509Error.OutOfMemory;
-                    san_list.append(arena_alloc, SanEntry{ DnsName: duped }) catch return X509Error.OutOfMemory;
+                    const duped = unsafe { arena_alloc.dupe(u8, gn.content) } catch return X509Error.OutOfMemory;
+                    san_list.push(SanEntry{ DnsName: duped }) catch return X509Error.OutOfMemory;
                 } else if (gn.tag == 0x87) {
                     // [7] IMPLICIT iPAddress OCTET STRING (4 bytes IPv4 or 16 bytes IPv6)
                     if (gn.content.len == 4) {
                         const ip_str = formatIpv4(arena_alloc, gn.content)?;
-                        san_list.append(arena_alloc, SanEntry{ IpAddress: ip_str }) catch return X509Error.OutOfMemory;
+                        san_list.push(SanEntry{ IpAddress: ip_str }) catch return X509Error.OutOfMemory;
                     } else if (gn.content.len == 16) {
                         const ip_str = formatIpv6(arena_alloc, gn.content)?;
-                        san_list.append(arena_alloc, SanEntry{ IpAddress: ip_str }) catch return X509Error.OutOfMemory;
+                        san_list.push(SanEntry{ IpAddress: ip_str }) catch return X509Error.OutOfMemory;
                     } else {
                         return X509Error.InvalidCertificate;
                     }

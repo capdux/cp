@@ -9,7 +9,7 @@ pub fn quantizeBinary(alloc: std.mem.Allocator, vec: []const f32): QuantError!Bi
     }
 
     const num_words: usize = (vec.len + 63) / 64;
-    let bits = alloc.alloc(u64, num_words) catch return QuantError.OutOfMemory;
+    let bits = unsafe { alloc.alloc(u64, num_words) } catch return QuantError.OutOfMemory;
     let w: usize = 0;
     while (w < num_words) {
         bits[w] = 0;

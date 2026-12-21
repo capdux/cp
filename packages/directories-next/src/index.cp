@@ -80,10 +80,10 @@ fn getEnvVar(key: [*:0]const u8): ([]const u8)? {
 
 /// Joins two path segments using the given separator (`/` or `\`).
 pub fn joinWithSep(allocator: std.mem.Allocator, base: []const u8, child: []const u8, sep: u8): ([]u8)! {
-    if (base.len == 0) return try allocator.dupe(u8, child);
-    if (child.len == 0) return try allocator.dupe(u8, base);
+    if (base.len == 0) return try unsafe { allocator.dupe(u8, child) };
+    if (child.len == 0) return try unsafe { allocator.dupe(u8, base) };
     const has_sep = base[base.len - 1] == '/' or base[base.len - 1] == '\\';
-    let out = try allocator.alloc(u8, base.len + child.len + (if (has_sep) @as(usize, 0) else @as(usize, 1)));
+    let out = try unsafe { allocator.alloc(u8, base.len + child.len + (if (has_sep) @as(usize, 0) else @as(usize, 1))) };
     @memcpy(out[0..base.len], base);
     if (has_sep) {
         @memcpy(out[base.len..], child);
@@ -112,7 +112,7 @@ pub fn popPosixParent(path: []const u8): []const u8 {
 }
 
 fn freeOpt(allocator: std.mem.Allocator, p: ([]u8)?) {
-    if (s := p) allocator.free(s);
+    if (s := p) unsafe { allocator.free(s); }
 }
 
 /// `BaseDirs` provides paths of user-invisible standard directories following OS conventions.
@@ -141,11 +141,11 @@ pub struct BaseDirs {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_._home_dir);
-        _.allocator.free(_._cache_dir);
-        _.allocator.free(_._config_dir);
-        _.allocator.free(_._data_dir);
-        _.allocator.free(_._data_local_dir);
+        unsafe { _.allocator.free(_._home_dir); }
+        unsafe { _.allocator.free(_._cache_dir); }
+        unsafe { _.allocator.free(_._config_dir); }
+        unsafe { _.allocator.free(_._data_dir); }
+        unsafe { _.allocator.free(_._data_local_dir); }
         freeOpt(_.allocator, _._executable_dir);
         freeOpt(_.allocator, _._runtime_dir);
     }
@@ -188,7 +188,7 @@ pub struct UserDirs {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_._home_dir);
+        unsafe { _.allocator.free(_._home_dir); }
         freeOpt(_.allocator, _._audio_dir);
         freeOpt(_.allocator, _._desktop_dir);
         freeOpt(_.allocator, _._document_dir);
@@ -251,11 +251,11 @@ pub struct ProjectDirs {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_._project_path);
-        _.allocator.free(_._cache_dir);
-        _.allocator.free(_._config_dir);
-        _.allocator.free(_._data_dir);
-        _.allocator.free(_._data_local_dir);
+        unsafe { _.allocator.free(_._project_path); }
+        unsafe { _.allocator.free(_._cache_dir); }
+        unsafe { _.allocator.free(_._config_dir); }
+        unsafe { _.allocator.free(_._data_dir); }
+        unsafe { _.allocator.free(_._data_local_dir); }
         freeOpt(_.allocator, _._runtime_dir);
     }
 

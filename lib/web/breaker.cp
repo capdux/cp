@@ -3,6 +3,7 @@
 // deterministic monotonic millisecond clock injection, and HalfOpen probe gating.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for resilience circuit breaker, backoff policy, and bulkhead operations.
 pub err CircuitError {
@@ -45,7 +46,7 @@ pub struct CircuitBreaker {
     alloc: std.mem.Allocator,
     config: CircuitConfig,
     state: CircuitState,
-    outcomes: []u8,
+    outcomes: OwnedBytes,
     window_head: usize,
     window_calls: usize,
     window_failures: usize,
@@ -70,8 +71,12 @@ pub struct CircuitBreaker {
         {
             return CircuitError.InvalidConfig;
         }
-        const outcomes = alloc.alloc(u8, config.window_size) catch return CircuitError.OutOfMemory;
-        @memset(outcomes, 0);
+        let outcomes = OwnedBytes.init(alloc);
+        outcomes.reserve(config.window_size) catch return CircuitError.OutOfMemory;
+        let i: usize = 0;
+        while (i < config.window_size) : (i += 1) {
+            outcomes.appendByte(0) catch return CircuitError.OutOfMemory;
+        }
         return CircuitBreaker{
             alloc: alloc,
             config: config,
@@ -91,10 +96,7 @@ pub struct CircuitBreaker {
 
     /// Releases the sliding-window ring buffer.
     pub fn deinit(*_) {
-        if (_.outcomes.len > 0) {
-            _.alloc.free(_.outcomes);
-            _.outcomes = [];
-        }
+        _.outcomes.deinit();
         _.window_head = 0;
         _.window_calls = 0;
         _.window_failures = 0;
@@ -111,18 +113,18 @@ pub struct CircuitBreaker {
     fn pushWindowOutcome(*_, failed: u8) {
         const cap = _.config.window_size;
         if (_.window_calls == cap) {
-            _.window_failures -= _.outcomes[_.window_head] as usize;
+            _.window_failures -= _.outcomes.items[_.window_head] as usize;
         } else {
             _.window_calls += 1;
         }
-        _.outcomes[_.window_head] = failed;
+        _.outcomes.items[_.window_head] = failed;
         _.window_failures += failed as usize;
         _.window_head = (_.window_head + 1) % cap;
     }
 
     fn clearWindow(*_) {
-        if (_.outcomes.len > 0) {
-            @memset(_.outcomes, 0);
+        if (_.outcomes.length() > 0) {
+            @memset(_.outcomes.asMutSlice(), 0);
         }
         _.window_head = 0;
         _.window_calls = 0;

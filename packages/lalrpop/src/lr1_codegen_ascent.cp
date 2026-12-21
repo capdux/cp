@@ -110,11 +110,11 @@ pub struct ParseTreeResult {
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.nodes.len) {
-            alloc.free(_.nodes[i].children);
+            unsafe { alloc.free(_.nodes[i].children); }
             i += 1;
         }
-        alloc.free(_.nodes);
-        alloc.free(_.reductions);
+        unsafe { alloc.free(_.nodes); }
+        unsafe { alloc.free(_.reductions); }
     }
 
     pub fn numNodes(): usize {
@@ -134,10 +134,10 @@ pub fn runLrParser(
     tokens: []const LexedToken,
 ): LalrpopError!ParseTreeResult {
     let max_stack: usize = 4096;
-    let state_stack = alloc.alloc(usize, max_stack) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(state_stack);
-    let node_stack = alloc.alloc(usize, max_stack) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(node_stack);
+    let state_stack = unsafe { alloc.alloc(usize, max_stack) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(state_stack); } }
+    let node_stack = unsafe { alloc.alloc(usize, max_stack) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(node_stack); } }
 
     let sp: usize = 0;
     state_stack[0] = 0;
@@ -145,12 +145,12 @@ pub fn runLrParser(
     let nsp: usize = 0;
 
     let node_cap: usize = 64;
-    let nodes = alloc.alloc(ParseNode, node_cap) catch return LalrpopError.OutOfMemory;
+    let nodes = unsafe { alloc.alloc(ParseNode, node_cap) } catch return LalrpopError.OutOfMemory;
     let node_len: usize = 0;
 
     let red_cap: usize = 64;
-    let reductions = alloc.alloc(usize, red_cap) catch {
-        alloc.free(nodes);
+    let reductions = unsafe { alloc.alloc(usize, red_cap) } catch {
+        unsafe { alloc.free(nodes); }
         return LalrpopError.OutOfMemory;
     };
     let red_len: usize = 0;
@@ -163,7 +163,7 @@ pub fn runLrParser(
         let la_tid = if (tok_pos < tokens.len) tokens[tok_pos].token_id else sm.eof_terminal;
         if (la_tid >= sm.num_terminals) {
             freeNodesPartial(alloc, nodes, node_len);
-            alloc.free(reductions);
+            unsafe { alloc.free(reductions); }
             return LalrpopError.RuntimeParseError;
         }
         let act = sm.states[cur_state].actions[la_tid];
@@ -172,7 +172,7 @@ pub fn runLrParser(
             ActionKindLR.Shift => {
                 if (sp >= max_stack || tok_pos >= tokens.len) {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.RuntimeParseError;
                 }
                 let tok = tokens[tok_pos];
@@ -180,9 +180,9 @@ pub fn runLrParser(
 
                 // Allocate leaf node
                 if (node_len >= node_cap) {
-                    let next = alloc.alloc(ParseNode, node_cap * 2) catch {
+                    let next = unsafe { alloc.alloc(ParseNode, node_cap * 2) } catch {
                         freeNodesPartial(alloc, nodes, node_len);
-                        alloc.free(reductions);
+                        unsafe { alloc.free(reductions); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -190,13 +190,13 @@ pub fn runLrParser(
                         next[i] = nodes[i];
                         i += 1;
                     }
-                    alloc.free(nodes);
+                    unsafe { alloc.free(nodes); }
                     nodes = next;
                     node_cap *= 2;
                 }
-                let empty_kids = alloc.alloc(usize, 0) catch {
+                let empty_kids = unsafe { alloc.alloc(usize, 0) } catch {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.OutOfMemory;
                 };
                 let nid = node_len;
@@ -221,14 +221,14 @@ pub fn runLrParser(
                 let pop_n = prod.rhs.len;
                 if (pop_n > nsp || pop_n + 1 > sp) {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.RuntimeParseError;
                 }
 
                 // Pop `pop_n` children from node_stack and states from state_stack
-                let kids = alloc.alloc(usize, pop_n) catch {
+                let kids = unsafe { alloc.alloc(usize, pop_n) } catch {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.OutOfMemory;
                 };
                 let span_acc = Span.empty();
@@ -248,10 +248,10 @@ pub fn runLrParser(
 
                 // Record reduction
                 if (red_len >= red_cap) {
-                    let nr = alloc.alloc(usize, red_cap * 2) catch {
-                        alloc.free(kids);
+                    let nr = unsafe { alloc.alloc(usize, red_cap * 2) } catch {
+                        unsafe { alloc.free(kids); }
                         freeNodesPartial(alloc, nodes, node_len);
-                        alloc.free(reductions);
+                        unsafe { alloc.free(reductions); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -259,7 +259,7 @@ pub fn runLrParser(
                         nr[i] = reductions[i];
                         i += 1;
                     }
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     reductions = nr;
                     red_cap *= 2;
                 }
@@ -268,10 +268,10 @@ pub fn runLrParser(
 
                 // Create nonterminal node
                 if (node_len >= node_cap) {
-                    let next = alloc.alloc(ParseNode, node_cap * 2) catch {
-                        alloc.free(kids);
+                    let next = unsafe { alloc.alloc(ParseNode, node_cap * 2) } catch {
+                        unsafe { alloc.free(kids); }
                         freeNodesPartial(alloc, nodes, node_len);
-                        alloc.free(reductions);
+                        unsafe { alloc.free(reductions); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -279,7 +279,7 @@ pub fn runLrParser(
                         next[i] = nodes[i];
                         i += 1;
                     }
-                    alloc.free(nodes);
+                    unsafe { alloc.free(nodes); }
                     nodes = next;
                     node_cap *= 2;
                 }
@@ -298,7 +298,7 @@ pub fn runLrParser(
                 let goto_s = sm.states[top_state].gotos[prod.lhs];
                 if (goto_s < 0) {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.RuntimeParseError;
                 }
                 node_stack[nsp] = nid;
@@ -308,9 +308,9 @@ pub fn runLrParser(
             },
             ActionKindLR.Accept => {
                 let root = if (nsp > 0) node_stack[nsp - 1] else 0;
-                let nodes_out = alloc.alloc(ParseNode, node_len) catch {
+                let nodes_out = unsafe { alloc.alloc(ParseNode, node_len) } catch {
                     freeNodesPartial(alloc, nodes, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.OutOfMemory;
                 };
                 let i: usize = 0;
@@ -318,11 +318,11 @@ pub fn runLrParser(
                     nodes_out[i] = nodes[i];
                     i += 1;
                 }
-                alloc.free(nodes);
+                unsafe { alloc.free(nodes); }
 
-                let reds_out = alloc.alloc(usize, red_len) catch {
+                let reds_out = unsafe { alloc.alloc(usize, red_len) } catch {
                     freeNodesPartial(alloc, nodes_out, node_len);
-                    alloc.free(reductions);
+                    unsafe { alloc.free(reductions); }
                     return LalrpopError.OutOfMemory;
                 };
                 i = 0;
@@ -330,29 +330,29 @@ pub fn runLrParser(
                     reds_out[i] = reductions[i];
                     i += 1;
                 }
-                alloc.free(reductions);
+                unsafe { alloc.free(reductions); }
                 return ParseTreeResult { nodes: nodes_out, root: root, reductions: reds_out };
             },
             ActionKindLR.Error => {
                 freeNodesPartial(alloc, nodes, node_len);
-                alloc.free(reductions);
+                unsafe { alloc.free(reductions); }
                 return LalrpopError.RuntimeParseError;
             },
         }
     }
 
     freeNodesPartial(alloc, nodes, node_len);
-    alloc.free(reductions);
+    unsafe { alloc.free(reductions); }
     return LalrpopError.RuntimeParseError;
 }
 
 fn freeNodesPartial(alloc: std.mem.Allocator, nodes: []ParseNode, len: usize) {
     let i: usize = 0;
     while (i < len) {
-        alloc.free(nodes[i].children);
+        unsafe { alloc.free(nodes[i].children); }
         i += 1;
     }
-    alloc.free(nodes);
+    unsafe { alloc.free(nodes); }
 }
 
 /// Convenience function: lex `input` with `dfa` and parse with `sm` in one step!
@@ -364,6 +364,6 @@ pub fn lexAndParse(
     input: []const u8,
 ): LalrpopError!ParseTreeResult {
     let tokens = try dfa.tokenize(alloc, input);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
     return try runLrParser(alloc, grammar, sm, tokens);
 }

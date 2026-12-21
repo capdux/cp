@@ -18,14 +18,14 @@ pub struct SparseTermMV {
     vars: []VarPower;
 
     pub static fn constant(alloc: std.mem.Allocator): PolyError!SparseTermMV {
-        let empty = alloc.alloc(VarPower, 0) catch return PolyError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(VarPower, 0) } catch return PolyError.OutOfMemory;
         return SparseTermMV { vars: empty };
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, raw: []const VarPower): PolyError!SparseTermMV {
         if (raw.len == 0) return try SparseTermMV.constant(alloc);
-        let copy = alloc.alloc(VarPower, raw.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(copy);
+        let copy = unsafe { alloc.alloc(VarPower, raw.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(copy); } }
         let i: usize = 0;
         while (i < raw.len) {
             copy[i] = raw[i];
@@ -44,8 +44,8 @@ pub struct SparseTermMV {
             i += 1;
         }
         // Merge duplicate var_idx and drop zero powers
-        let merged = alloc.alloc(VarPower, copy.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(merged);
+        let merged = unsafe { alloc.alloc(VarPower, copy.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(merged); } }
         let count: usize = 0;
         i = 0;
         while (i < copy.len) {
@@ -61,7 +61,7 @@ pub struct SparseTermMV {
                 count += 1;
             }
         }
-        let out = alloc.alloc(VarPower, count) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(VarPower, count) } catch return PolyError.OutOfMemory;
         i = 0;
         while (i < count) {
             out[i] = merged[i];
@@ -71,11 +71,11 @@ pub struct SparseTermMV {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.vars);
+        unsafe { alloc.free(_.vars); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): PolyError!SparseTermMV {
-        let out = alloc.alloc(VarPower, _.vars.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(VarPower, _.vars.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.vars.len) {
             out[i] = _.vars[i];
@@ -141,8 +141,8 @@ pub struct SparseTermMV {
     }
 
     pub fn mul(alloc: std.mem.Allocator, other: SparseTermMV): PolyError!SparseTermMV {
-        let combined = alloc.alloc(VarPower, _.vars.len + other.vars.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(VarPower, _.vars.len + other.vars.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < _.vars.len) {
             combined[i] = _.vars[i];
@@ -169,7 +169,7 @@ pub struct SparsePolynomialMV {
     terms: []MVTerm;
 
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig, num_vars: usize): PolyError!SparsePolynomialMV {
-        let empty = alloc.alloc(MVTerm, 0) catch return PolyError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(MVTerm, 0) } catch return PolyError.OutOfMemory;
         return SparsePolynomialMV { fp: fp, num_vars: num_vars, terms: empty };
     }
 
@@ -181,7 +181,7 @@ pub struct SparsePolynomialMV {
         raw: []const MVTerm,
     ): PolyError!SparsePolynomialMV {
         if (raw.len == 0) return try SparsePolynomialMV.zero(alloc, fp, num_vars);
-        let copy = alloc.alloc(MVTerm, raw.len) catch return PolyError.OutOfMemory;
+        let copy = unsafe { alloc.alloc(MVTerm, raw.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < raw.len) {
             copy[i] = MVTerm {
@@ -192,7 +192,7 @@ pub struct SparsePolynomialMV {
                         copy[k].term.deinit(alloc);
                         k += 1;
                     }
-                    alloc.free(copy);
+                    unsafe { alloc.free(copy); }
                     return PolyError.OutOfMemory;
                 },
             };
@@ -213,13 +213,13 @@ pub struct SparsePolynomialMV {
         }
 
         // Merge equal monomials
-        let merged = alloc.alloc(MVTerm, copy.len) catch {
+        let merged = unsafe { alloc.alloc(MVTerm, copy.len) } catch {
             let k: usize = 0;
             while (k < copy.len) {
                 copy[k].term.deinit(alloc);
                 k += 1;
             }
-            alloc.free(copy);
+            unsafe { alloc.free(copy); }
             return PolyError.OutOfMemory;
         };
         let count: usize = 0;
@@ -240,15 +240,15 @@ pub struct SparsePolynomialMV {
                 base_term.deinit(alloc);
             }
         }
-        alloc.free(copy);
+        unsafe { alloc.free(copy); }
 
-        let out = alloc.alloc(MVTerm, count) catch {
+        let out = unsafe { alloc.alloc(MVTerm, count) } catch {
             let k: usize = 0;
             while (k < count) {
                 merged[k].term.deinit(alloc);
                 k += 1;
             }
-            alloc.free(merged);
+            unsafe { alloc.free(merged); }
             return PolyError.OutOfMemory;
         };
         i = 0;
@@ -256,7 +256,7 @@ pub struct SparsePolynomialMV {
             out[i] = merged[i];
             i += 1;
         }
-        alloc.free(merged);
+        unsafe { alloc.free(merged); }
         return SparsePolynomialMV { fp: fp, num_vars: num_vars, terms: out };
     }
 
@@ -266,7 +266,7 @@ pub struct SparsePolynomialMV {
             _.terms[i].term.deinit(alloc);
             i += 1;
         }
-        alloc.free(_.terms);
+        unsafe { alloc.free(_.terms); }
     }
 
     pub fn isZero(): bool {
@@ -297,7 +297,7 @@ pub struct SparsePolynomialMV {
     }
 
     pub fn neg(alloc: std.mem.Allocator): PolyError!SparsePolynomialMV {
-        let out = alloc.alloc(MVTerm, _.terms.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(MVTerm, _.terms.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.terms.len) {
             out[i] = MVTerm {
@@ -308,7 +308,7 @@ pub struct SparsePolynomialMV {
                         out[k].term.deinit(alloc);
                         k += 1;
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return PolyError.OutOfMemory;
                 },
             };
@@ -319,7 +319,7 @@ pub struct SparsePolynomialMV {
 
     pub fn scale(alloc: std.mem.Allocator, s: Fp): PolyError!SparsePolynomialMV {
         if (s.isZero() || _.isZero()) return try SparsePolynomialMV.zero(alloc, _.fp, _.num_vars);
-        let out = alloc.alloc(MVTerm, _.terms.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(MVTerm, _.terms.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.terms.len) {
             out[i] = MVTerm {
@@ -330,7 +330,7 @@ pub struct SparsePolynomialMV {
                         out[k].term.deinit(alloc);
                         k += 1;
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return PolyError.OutOfMemory;
                 },
             };
@@ -342,8 +342,8 @@ pub struct SparsePolynomialMV {
     pub fn add(alloc: std.mem.Allocator, other: SparsePolynomialMV): PolyError!SparsePolynomialMV {
         let nv = _.num_vars;
         if (other.num_vars > nv) nv = other.num_vars;
-        let combined = alloc.alloc(MVTerm, _.terms.len + other.terms.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(MVTerm, _.terms.len + other.terms.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < _.terms.len) {
             combined[i] = _.terms[i];
@@ -369,7 +369,7 @@ pub struct SparsePolynomialMV {
         if (_.isZero() || other.isZero()) return try SparsePolynomialMV.zero(alloc, _.fp, nv);
 
         let total = _.terms.len * other.terms.len;
-        let raw = alloc.alloc(MVTerm, total) catch return PolyError.OutOfMemory;
+        let raw = unsafe { alloc.alloc(MVTerm, total) } catch return PolyError.OutOfMemory;
         let built: usize = 0;
         let i: usize = 0;
         while (i < _.terms.len) {
@@ -381,7 +381,7 @@ pub struct SparsePolynomialMV {
                         raw[k].term.deinit(alloc);
                         k += 1;
                     }
-                    alloc.free(raw);
+                    unsafe { alloc.free(raw); }
                     return PolyError.OutOfMemory;
                 };
                 raw[built] = MVTerm {
@@ -399,7 +399,7 @@ pub struct SparsePolynomialMV {
                 raw[k].term.deinit(alloc);
                 k += 1;
             }
-            alloc.free(raw);
+            unsafe { alloc.free(raw); }
             return PolyError.OutOfMemory;
         };
         let k: usize = 0;
@@ -407,14 +407,14 @@ pub struct SparsePolynomialMV {
             raw[k].term.deinit(alloc);
             k += 1;
         }
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
         return res;
     }
 
     /// Formal partial derivative d/dx_{var_idx}.
     pub fn partialDerivative(alloc: std.mem.Allocator, var_idx: usize): PolyError!SparsePolynomialMV {
         if (_.isZero()) return try SparsePolynomialMV.zero(alloc, _.fp, _.num_vars);
-        let raw = alloc.alloc(MVTerm, _.terms.len) catch return PolyError.OutOfMemory;
+        let raw = unsafe { alloc.alloc(MVTerm, _.terms.len) } catch return PolyError.OutOfMemory;
         let built: usize = 0;
         let i: usize = 0;
         while (i < _.terms.len) {
@@ -429,13 +429,13 @@ pub struct SparsePolynomialMV {
                 k += 1;
             }
             if (found_power > 0) {
-                let vp_buf = alloc.alloc(VarPower, t.vars.len) catch {
+                let vp_buf = unsafe { alloc.alloc(VarPower, t.vars.len) } catch {
                     let c: usize = 0;
                     while (c < built) {
                         raw[c].term.deinit(alloc);
                         c += 1;
                     }
-                    alloc.free(raw);
+                    unsafe { alloc.free(raw); }
                     return PolyError.OutOfMemory;
                 };
                 let m: usize = 0;
@@ -448,16 +448,16 @@ pub struct SparsePolynomialMV {
                     m += 1;
                 }
                 let new_term = SparseTermMV.fromSlice(alloc, vp_buf) catch {
-                    alloc.free(vp_buf);
+                    unsafe { alloc.free(vp_buf); }
                     let c: usize = 0;
                     while (c < built) {
                         raw[c].term.deinit(alloc);
                         c += 1;
                     }
-                    alloc.free(raw);
+                    unsafe { alloc.free(raw); }
                     return PolyError.OutOfMemory;
                 };
-                alloc.free(vp_buf);
+                unsafe { alloc.free(vp_buf); }
                 raw[built] = MVTerm {
                     coeff: _.terms[i].coeff.mul(Fp.fromU64(_.fp, @intCast(found_power))),
                     term: new_term,
@@ -472,7 +472,7 @@ pub struct SparsePolynomialMV {
                 raw[c].term.deinit(alloc);
                 c += 1;
             }
-            alloc.free(raw);
+            unsafe { alloc.free(raw); }
             return PolyError.OutOfMemory;
         };
         let c: usize = 0;
@@ -480,7 +480,7 @@ pub struct SparsePolynomialMV {
             raw[c].term.deinit(alloc);
             c += 1;
         }
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
         return res;
     }
 }

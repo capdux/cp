@@ -38,7 +38,7 @@ pub struct CompiledExpression {
         const instr_res = compileExprAstToInstructions(alloc, &arena, expr_src);
         if (instr_res.isErr()) return Result(CompiledExpression){ .Err = instr_res.unwrapErr() };
 
-        const src_copy = alloc.dupe(u8, expr_src) catch {
+        const src_copy = unsafe { alloc.dupe(u8, expr_src) } catch {
             let ins = instr_res.unwrap();
             ins.deinit(alloc);
             return Result(CompiledExpression){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
@@ -90,7 +90,7 @@ pub struct CompiledExpression {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.source_str);
+        unsafe { alloc.free(_.source_str); }
         _.instrs.deinit(alloc);
     }
 }

@@ -46,7 +46,7 @@ pub fn clearDlError() {
 /// Open a shared library by path or SONAME with optional POSIX `RTLD_*` flags.
 pub fn openLib(allocator: std.mem.Allocator, name: []const u8, flags: c_int?): !*anyopaque {
     const cpath = try toCStringAlloc(allocator, name);
-    defer allocator.free(cpath);
+    defer { unsafe { allocator.free(cpath); } }
     clearDlError();
     const fl = flags orelse DEFAULT_FLAGS;
     const h = unsafe { dlopen(cpath.ptr, fl) };
@@ -65,7 +65,7 @@ pub fn openSelf(): !*anyopaque {
 /// Look up a raw symbol pointer from `handle` (may return `null` if symbol legitimately has NULL value).
 pub fn getRawSym(allocator: std.mem.Allocator, handle: *anyopaque, name: []const u8): !((*anyopaque)?) {
     const cname = try toCStringAlloc(allocator, name);
-    defer allocator.free(cname);
+    defer { unsafe { allocator.free(cname); } }
     clearDlError();
     const sym = unsafe { dlsym(handle, cname.ptr) };
     if (sym == null) {
@@ -144,7 +144,7 @@ pub struct OverlappingSymbol {
     pub addr: *const anyopaque,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 
@@ -155,7 +155,7 @@ pub struct AddressInfo {
     pub overlapping_symbol: OverlappingSymbol?,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.dll_path);
+        unsafe { allocator.free(_.dll_path); }
         if (_.overlapping_symbol != null) _.overlapping_symbol.?.deinit(allocator);
     }
 }
@@ -179,12 +179,12 @@ pub struct AddressInfoObtainer {
         if (rc == 0) return DlopenError.AddrNotMatchingDll;
 
         const fname = if (p := info.dli_fname) std.mem.span(p) else "";
-        const dll_path = try allocator.dupe(u8, fname);
-        errdefer allocator.free(dll_path);
+        const dll_path = try unsafe { allocator.dupe(u8, fname) };
+        errdefer { unsafe { allocator.free(dll_path); } }
 
         let ov: OverlappingSymbol? = null;
         if (info.dli_saddr != null and info.dli_sname != null) {
-            const sname = try allocator.dupe(u8, std.mem.span(info.dli_sname.?));
+            const sname = try unsafe { allocator.dupe(u8, std.mem.span(info.dli_sname.?)) };
             ov = .{ .name = sname, .addr = info.dli_saddr.? };
         }
 

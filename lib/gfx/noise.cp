@@ -305,7 +305,7 @@ pub struct NoiseGen {
         if (cfg.frequency <= 0.0) return NoiseError.InvalidFrequency;
 
         const total_len = width * height;
-        let grid = alloc.alloc(f64, total_len) catch return NoiseError.OutOfMemory;
+        let grid = unsafe { alloc.alloc(f64, total_len) } catch return NoiseError.OutOfMemory;
 
         let row: usize = 0;
         while (row < height) : (row += 1) {
@@ -314,7 +314,7 @@ pub struct NoiseGen {
             while (col < width) : (col += 1) {
                 const nx = x0 + f64(col) * step;
                 const v = _.fbm2(nx, ny, cfg) catch e => {
-                    alloc.free(grid);
+                    unsafe { alloc.free(grid); }
                     return e;
                 };
                 grid[row * width + col] = clampF64((v + 1.0) * 0.5, 0.0, 1.0);

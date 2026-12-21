@@ -159,7 +159,7 @@ pub struct TreeEntryRef {
     }
 
     pub fn toOwned(allocator: std.mem.Allocator): !TreeEntry {
-        const copy = try allocator.dupe(u8, _.filename);
+        const copy = try unsafe { allocator.dupe(u8, _.filename) };
         return TreeEntry{ mode: _.mode, filename: copy, oid: _.oid };
     }
 }
@@ -171,12 +171,12 @@ pub struct TreeEntry {
     pub oid: ObjectId,
 
     pub static fn new(allocator: std.mem.Allocator, mode: EntryMode, filename: []const u8, oid: ObjectId): !TreeEntry {
-        const copy = try allocator.dupe(u8, filename);
+        const copy = try unsafe { allocator.dupe(u8, filename) };
         return TreeEntry{ mode: mode, filename: copy, oid: oid };
     }
 
     pub fn freeOwned(*_, allocator: std.mem.Allocator) {
-        if (_.filename.len > 0) allocator.free(_.filename);
+        if (_.filename.len > 0) unsafe { allocator.free(_.filename); }
         _.filename = "";
     }
 

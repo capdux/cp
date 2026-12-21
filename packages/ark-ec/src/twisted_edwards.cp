@@ -382,13 +382,13 @@ pub struct TEProjective {
 
     /// Batch normalization via Montgomery's trick.
     pub static fn normalizeBatch(alloc: std.mem.Allocator, points: []const TEProjective): TEError![]TEAffine {
-        let out = alloc.alloc(TEAffine, points.len) catch return TEError.OutOfMemory;
+        let out = unsafe { alloc.alloc(TEAffine, points.len) } catch return TEError.OutOfMemory;
         if (points.len == 0) return out;
-        let zs = alloc.alloc(Fp, points.len) catch {
-            alloc.free(out);
+        let zs = unsafe { alloc.alloc(Fp, points.len) } catch {
+            unsafe { alloc.free(out); }
             return TEError.OutOfMemory;
         };
-        defer alloc.free(zs);
+        defer { unsafe { alloc.free(zs); } }
 
         let i: usize = 0;
         while (i < points.len) {
@@ -396,7 +396,7 @@ pub struct TEProjective {
             i += 1;
         }
         batchInversion(alloc, zs) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return TEError.InvalidPoint;
         };
         i = 0;

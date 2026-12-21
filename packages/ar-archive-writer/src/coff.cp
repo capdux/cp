@@ -124,14 +124,14 @@ pub fn getArm64ecDemangledFunctionName(alloc: std.mem.Allocator, name: []const u
     if (name.len == 0) return null;
     const first_char = name[0];
     if (first_char == '#') {
-        return try alloc.dupe(u8, name[1..]);
+        return try unsafe { alloc.dupe(u8, name[1..]) };
     }
     if (first_char != '?') {
         return null;
     }
 
     if (std.mem.startsWith(u8, name, "??@") && std.mem.endsWith(u8, name, "@$$h@")) {
-        return try alloc.dupe(u8, name[0 .. name.len - 4]);
+        return try unsafe { alloc.dupe(u8, name[0 .. name.len - 4]) };
     }
 
     if (idx := std.mem.indexOf(u8, name, "$$h")) {

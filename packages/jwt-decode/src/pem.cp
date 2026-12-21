@@ -297,7 +297,7 @@ pub struct ParsedPem {
     /// Releases the decoded DER buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.contents.len > 0) {
-            alloc.free(_.contents);
+            unsafe { alloc.free(_.contents); }
             _.contents = _.contents[0..0];
         }
     }
@@ -352,10 +352,10 @@ pub fn parse_pem(alloc: std.mem.Allocator, input: []const u8): JwtResult<ParsedP
 
     // Strip ASCII whitespace from the Base64 body before decoding.
     const raw_body = input[body_start..end_pos];
-    let cleaned = alloc.alloc(u8, raw_body.len) catch {
+    let cleaned = unsafe { alloc.alloc(u8, raw_body.len) } catch {
         return JwtResult<ParsedPem>.fail_kind(.InvalidKeyFormat);
     };
-    defer alloc.free(cleaned);
+    defer { unsafe { alloc.free(cleaned); } }
     let w: usize = 0;
     let i: usize = 0;
     while (i < raw_body.len) {
@@ -401,7 +401,7 @@ pub struct PemEncodedKey {
         const pem_block = parsed.unwrap();
         // Verify root DER element parses cleanly.
         if (parse_der_element(pem_block.contents, 0) == null) {
-            alloc.free(pem_block.contents);
+            unsafe { alloc.free(pem_block.contents); }
             return JwtResult<PemEncodedKey>.fail_kind(.InvalidKeyFormat);
         }
 
@@ -422,7 +422,7 @@ pub struct PemEncodedKey {
 
         if (strEql(pem_block.tag, "PRIVATE KEY") || strEql(pem_block.tag, "PUBLIC KEY") || strEql(pem_block.tag, "CERTIFICATE")) {
             const cls = classify_der(pem_block.contents) orelse {
-                alloc.free(pem_block.contents);
+                unsafe { alloc.free(pem_block.contents); }
                 return JwtResult<PemEncodedKey>.fail_kind(.InvalidKeyFormat);
             };
             const is_private = strEql(pem_block.tag, "PRIVATE KEY");
@@ -438,7 +438,7 @@ pub struct PemEncodedKey {
             });
         }
 
-        alloc.free(pem_block.contents);
+        unsafe { alloc.free(pem_block.contents); }
         return JwtResult<PemEncodedKey>.fail_kind(.InvalidKeyFormat);
     }
 
@@ -488,7 +488,7 @@ pub struct PemEncodedKey {
     /// Releases the internal DER buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
             _.content = _.content[0..0];
         }
     }

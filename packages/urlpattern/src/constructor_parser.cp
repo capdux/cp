@@ -61,15 +61,15 @@ pub struct OwnedPatternInit {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (v := _.protocol) allocator.free(v);
-        if (v := _.username) allocator.free(v);
-        if (v := _.password) allocator.free(v);
-        if (v := _.hostname) allocator.free(v);
-        if (v := _.port) allocator.free(v);
-        if (v := _.pathname) allocator.free(v);
-        if (v := _.search) allocator.free(v);
-        if (v := _.hash) allocator.free(v);
-        if (v := _.base_url) allocator.free(v);
+        if (v := _.protocol) unsafe { allocator.free(v); }
+        if (v := _.username) unsafe { allocator.free(v); }
+        if (v := _.password) unsafe { allocator.free(v); }
+        if (v := _.hostname) unsafe { allocator.free(v); }
+        if (v := _.port) unsafe { allocator.free(v); }
+        if (v := _.pathname) unsafe { allocator.free(v); }
+        if (v := _.search) unsafe { allocator.free(v); }
+        if (v := _.hash) unsafe { allocator.free(v); }
+        if (v := _.base_url) unsafe { allocator.free(v); }
         _.protocol = null;
         _.username = null;
         _.password = null;
@@ -178,7 +178,7 @@ struct ConstructorParser {
     fn makeComponentString(allocator: std.mem.Allocator): ([]u8)! {
         const start_tok = _.tokens[_.component_start];
         const end_tok = _.tokens[_.token_index];
-        return allocator.dupe(u8, _.input[start_tok.index..end_tok.index]);
+        return unsafe { allocator.dupe(u8, _.input[start_tok.index..end_tok.index]) };
     }
 
     fn rewind(*_) {
@@ -205,38 +205,38 @@ struct ConstructorParser {
             const val = try _.makeComponentString(allocator);
             switch (_.state) {
                 CtorState.Protocol => {
-                    if (old := _.result.protocol) allocator.free(old);
+                    if (old := _.result.protocol) unsafe { allocator.free(old); }
                     _.result.protocol = val;
                 },
                 CtorState.Username => {
-                    if (old := _.result.username) allocator.free(old);
+                    if (old := _.result.username) unsafe { allocator.free(old); }
                     _.result.username = val;
                 },
                 CtorState.Password => {
-                    if (old := _.result.password) allocator.free(old);
+                    if (old := _.result.password) unsafe { allocator.free(old); }
                     _.result.password = val;
                 },
                 CtorState.Hostname => {
-                    if (old := _.result.hostname) allocator.free(old);
+                    if (old := _.result.hostname) unsafe { allocator.free(old); }
                     _.result.hostname = val;
                 },
                 CtorState.Port => {
-                    if (old := _.result.port) allocator.free(old);
+                    if (old := _.result.port) unsafe { allocator.free(old); }
                     _.result.port = val;
                 },
                 CtorState.Pathname => {
-                    if (old := _.result.pathname) allocator.free(old);
+                    if (old := _.result.pathname) unsafe { allocator.free(old); }
                     _.result.pathname = val;
                 },
                 CtorState.Search => {
-                    if (old := _.result.search) allocator.free(old);
+                    if (old := _.result.search) unsafe { allocator.free(old); }
                     _.result.search = val;
                 },
                 CtorState.Hash => {
-                    if (old := _.result.hash) allocator.free(old);
+                    if (old := _.result.hash) unsafe { allocator.free(old); }
                     _.result.hash = val;
                 },
-                else => allocator.free(val),
+                else => unsafe { allocator.free(val) },
             }
         }
 
@@ -245,7 +245,7 @@ struct ConstructorParser {
                 (new_state == CtorState.Pathname or new_state == CtorState.Search or new_state == CtorState.Hash))
             {
                 if (_.result.hostname == null) {
-                    _.result.hostname = try allocator.alloc(u8, 0);
+                    _.result.hostname = try unsafe { allocator.alloc(u8, 0) };
                 }
             }
             if ((_.state == CtorState.Protocol or _.state == CtorState.Authority or _.state == CtorState.Username or _.state == CtorState.Password or _.state == CtorState.Hostname or _.state == CtorState.Port) and
@@ -253,15 +253,15 @@ struct ConstructorParser {
             {
                 if (_.result.pathname == null) {
                     if (_.protocol_matches_special) {
-                        _.result.pathname = try allocator.dupe(u8, "/");
+                        _.result.pathname = try unsafe { allocator.dupe(u8, "/") };
                     } else {
-                        _.result.pathname = try allocator.alloc(u8, 0);
+                        _.result.pathname = try unsafe { allocator.alloc(u8, 0) };
                     }
                 }
             }
             if (_.state != CtorState.Search and new_state == CtorState.Hash) {
                 if (_.result.search == null) {
-                    _.result.search = try allocator.alloc(u8, 0);
+                    _.result.search = try unsafe { allocator.alloc(u8, 0) };
                 }
             }
         }
@@ -319,7 +319,7 @@ struct ConstructorParser {
                 CtorState.Protocol => {
                     if (_.isProtocolSuffix()) {
                         const proto_val = try _.makeComponentString(allocator);
-                        if (old := _.result.protocol) allocator.free(old);
+                        if (old := _.result.protocol) unsafe { allocator.free(old); }
                         _.result.protocol = proto_val;
                         _.computeProtocolMatchesSpecial();
 
@@ -406,7 +406,7 @@ struct ConstructorParser {
 /// into an `OwnedPatternInit` dictionary.
 pub fn parseConstructorString(allocator: std.mem.Allocator, input: []const u8): OwnedPatternInit! {
     const tokens = try tokenize(allocator, input, TokenizePolicy.Lenient);
-    defer allocator.free(tokens);
+    defer { unsafe { allocator.free(tokens); } }
 
     let parser = ConstructorParser {
         .input = input,

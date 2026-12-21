@@ -175,7 +175,7 @@ pub fn truncateByWidth(
 ): ![]u8 {
     const total_w = displayWidth(s);
     if (total_w <= max_width) {
-        let copy = alloc.alloc(u8, s.len) catch return UnicodeError.OutOfMemory;
+        let copy = unsafe { alloc.alloc(u8, s.len) } catch return UnicodeError.OutOfMemory;
         if (s.len > 0) {
             @memcpy(copy, s);
         }
@@ -183,7 +183,7 @@ pub fn truncateByWidth(
     }
 
     if (max_width == 0) {
-        return alloc.alloc(u8, 0) catch return UnicodeError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return UnicodeError.OutOfMemory;
     }
 
     const ellipsis_w = displayWidth(ellipsis);
@@ -205,7 +205,7 @@ pub fn truncateByWidth(
         cut_end = span.end;
     }
 
-    let out = alloc.alloc(u8, cut_end + ellipsis.len) catch return UnicodeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, cut_end + ellipsis.len) } catch return UnicodeError.OutOfMemory;
     if (cut_end > 0) {
         @memcpy(out[0..cut_end], s[0..cut_end]);
     }

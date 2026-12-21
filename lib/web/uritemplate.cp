@@ -5,6 +5,7 @@
 // (`simdUriFindBrace`) and output expansion limit protection (`URI_TEMPLATE_DEFAULT_MAX_OUTPUT`).
 
 const std = @import("std");
+import { OwnedStr, ManagedVec } from "cap:col";
 
 /// Module-local 16-lane byte vector alias for URI Template lexical brace scanning.
 type UriTplVec16u8 = @Vector(16, u8);
@@ -147,13 +148,13 @@ struct UriAssocPairOwned {
 /// Variable bindings container supporting scalar strings, string lists, and associative maps.
 pub struct TemplateVars {
     alloc: std.mem.Allocator;
-    entries: std.ArrayList(UriVarEntry) = .empty;
+    entries: ManagedVec<UriVarEntry>;
 
     /// Initialize an empty variable binding container.
     pub static fn init(alloc: std.mem.Allocator): TemplateVars {
         return TemplateVars{
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedVec<UriVarEntry>.init(alloc),
         };
     }
 
@@ -163,28 +164,30 @@ pub struct TemplateVars {
         while (i < _.entries.items.len) : (i += 1) {
             _.freeEntry(&_.entries.items[i]);
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     fn freeEntry(*_, entry: *UriVarEntry) {
-        _.alloc.free(entry.name);
-        switch (entry.kind) {
-            .Scalar => {
-                if (entry.scalar.len > 0) _.alloc.free(entry.scalar);
-            },
-            .List => {
-                for (item of entry.list) {
-                    _.alloc.free(item);
-                }
-                if (entry.list.len > 0) _.alloc.free(entry.list);
-            },
-            .Assoc => {
-                for (pair of entry.assoc) {
-                    _.alloc.free(pair.key);
-                    _.alloc.free(pair.value);
-                }
-                if (entry.assoc.len > 0) _.alloc.free(entry.assoc);
-            },
+        unsafe {
+            _.alloc.free(entry.name);
+            switch (entry.kind) {
+                .Scalar => {
+                    if (entry.scalar.len > 0) _.alloc.free(entry.scalar);
+                },
+                .List => {
+                    for (item of entry.list) {
+                        _.alloc.free(item);
+                    }
+                    if (entry.list.len > 0) _.alloc.free(entry.list);
+                },
+                .Assoc => {
+                    for (pair of entry.assoc) {
+                        _.alloc.free(pair.key);
+                        _.alloc.free(pair.value);
+                    }
+                    if (entry.assoc.len > 0) _.alloc.free(entry.assoc);
+                },
+            }
         }
     }
 
@@ -211,11 +214,11 @@ pub struct TemplateVars {
 
     /// Bind a scalar string value to a variable name (overwrites any previous binding).
     pub fn set(*_, name: []const u8, value: []const u8): void ! UriTemplateError {
-        const val_copy = _.alloc.dupe(u8, value) catch return UriTemplateError.OutOfMemory;
-        errdefer _.alloc.free(val_copy);
+        const val_copy = unsafe { _.alloc.dupe(u8, value) } catch return UriTemplateError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(val_copy); }
 
         if (idx := _.findIndex(name)) {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
             _.freeEntry(&_.entries.items[idx]);
             _.entries.items[idx] = UriVarEntry{
                 name: name_copy,
@@ -223,10 +226,10 @@ pub struct TemplateVars {
                 scalar: val_copy,
             };
         } else {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
-            errdefer _.alloc.free(name_copy);
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(name_copy); }
 
-            _.entries.append(_.alloc, UriVarEntry{
+            _.entries.push(UriVarEntry{
                 name: name_copy,
                 kind: .Scalar,
                 scalar: val_copy,
@@ -236,22 +239,24 @@ pub struct TemplateVars {
 
     /// Bind a list of string values to a variable name (overwrites any previous binding).
     pub fn setList(*_, name: []const u8, items: []const []const u8): void ! UriTemplateError {
-        let copied = _.alloc.alloc(OwnedBytes, items.len) catch return UriTemplateError.OutOfMemory;
+        let copied = unsafe { _.alloc.alloc(OwnedBytes, items.len) } catch return UriTemplateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
-            let k: usize = 0;
-            while (k < built) : (k += 1) {
-                _.alloc.free(copied[k]);
+            unsafe {
+                let k: usize = 0;
+                while (k < built) : (k += 1) {
+                    _.alloc.free(copied[k]);
+                }
+                _.alloc.free(copied);
             }
-            _.alloc.free(copied);
         }
 
         while (built < items.len) : (built += 1) {
-            copied[built] = _.alloc.dupe(u8, items[built]) catch return UriTemplateError.OutOfMemory;
+            copied[built] = unsafe { _.alloc.dupe(u8, items[built]) } catch return UriTemplateError.OutOfMemory;
         }
 
         if (idx := _.findIndex(name)) {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
             _.freeEntry(&_.entries.items[idx]);
             _.entries.items[idx] = UriVarEntry{
                 name: name_copy,
@@ -259,10 +264,10 @@ pub struct TemplateVars {
                 list: copied,
             };
         } else {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
-            errdefer _.alloc.free(name_copy);
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(name_copy); }
 
-            _.entries.append(_.alloc, UriVarEntry{
+            _.entries.push(UriVarEntry{
                 name: name_copy,
                 kind: .List,
                 list: copied,
@@ -272,21 +277,23 @@ pub struct TemplateVars {
 
     /// Bind an associative list of key-value pairs to a variable name (overwrites any previous binding).
     pub fn setAssoc(*_, name: []const u8, pairs: []const AssocPair): void ! UriTemplateError {
-        let copied = _.alloc.alloc(UriAssocPairOwned, pairs.len) catch return UriTemplateError.OutOfMemory;
+        let copied = unsafe { _.alloc.alloc(UriAssocPairOwned, pairs.len) } catch return UriTemplateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
-            let k: usize = 0;
-            while (k < built) : (k += 1) {
-                _.alloc.free(copied[k].key);
-                _.alloc.free(copied[k].value);
+            unsafe {
+                let k: usize = 0;
+                while (k < built) : (k += 1) {
+                    _.alloc.free(copied[k].key);
+                    _.alloc.free(copied[k].value);
+                }
+                _.alloc.free(copied);
             }
-            _.alloc.free(copied);
         }
 
         while (built < pairs.len) : (built += 1) {
-            const k_copy = _.alloc.dupe(u8, pairs[built].key) catch return UriTemplateError.OutOfMemory;
-            errdefer _.alloc.free(k_copy);
-            const v_copy = _.alloc.dupe(u8, pairs[built].value) catch return UriTemplateError.OutOfMemory;
+            const k_copy = unsafe { _.alloc.dupe(u8, pairs[built].key) } catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(k_copy); }
+            const v_copy = unsafe { _.alloc.dupe(u8, pairs[built].value) } catch return UriTemplateError.OutOfMemory;
             copied[built] = UriAssocPairOwned{
                 key: k_copy,
                 value: v_copy,
@@ -294,7 +301,7 @@ pub struct TemplateVars {
         }
 
         if (idx := _.findIndex(name)) {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
             _.freeEntry(&_.entries.items[idx]);
             _.entries.items[idx] = UriVarEntry{
                 name: name_copy,
@@ -302,10 +309,10 @@ pub struct TemplateVars {
                 assoc: copied,
             };
         } else {
-            const name_copy = _.alloc.dupe(u8, name) catch return UriTemplateError.OutOfMemory;
-            errdefer _.alloc.free(name_copy);
+            const name_copy = unsafe { _.alloc.dupe(u8, name) } catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(name_copy); }
 
-            _.entries.append(_.alloc, UriVarEntry{
+            _.entries.push(UriVarEntry{
                 name: name_copy,
                 kind: .Assoc,
                 assoc: copied,
@@ -337,12 +344,12 @@ pub struct UriTemplate {
 
     /// Parse and validate an RFC 6570 URI template pattern using 16-lane SIMD brace scanning.
     pub static fn parse(alloc: std.mem.Allocator, pattern: []const u8): UriTemplate ! UriTemplateError {
-        let part_list: std.ArrayList(UriTemplatePart) = .empty;
+        let part_list = ManagedVec<UriTemplatePart>.init(alloc);
         errdefer {
-            for (part of part_list.items) {
+            for (part of part_list.asSlice()) {
                 uriFreeTemplatePart(alloc, part);
             }
-            part_list.deinit(alloc);
+            part_list.deinit();
         }
 
         let i: usize = 0;
@@ -360,9 +367,9 @@ pub struct UriTemplate {
             }
             // ch == '{'
             if (brace_pos > lit_start) {
-                const lit = alloc.dupe(u8, pattern[lit_start..brace_pos]) catch return UriTemplateError.OutOfMemory;
-                errdefer alloc.free(lit);
-                part_list.append(alloc, UriTemplatePart{ .Literal = lit }) catch return UriTemplateError.OutOfMemory;
+                const lit = unsafe { alloc.dupe(u8, pattern[lit_start..brace_pos]) } catch return UriTemplateError.OutOfMemory;
+                errdefer unsafe { alloc.free(lit); }
+                part_list.push(UriTemplatePart{ .Literal = lit }) catch return UriTemplateError.OutOfMemory;
             }
 
             const expr_start = brace_pos + 1;
@@ -375,19 +382,23 @@ pub struct UriTemplate {
             const expr_body = pattern[expr_start..end_idx];
             const parsed_expr = uriParseExpression(alloc, expr_body)?;
             errdefer uriFreeExprPart(alloc, parsed_expr);
-            part_list.append(alloc, UriTemplatePart{ .Expr = parsed_expr }) catch return UriTemplateError.OutOfMemory;
+            part_list.push(UriTemplatePart{ .Expr = parsed_expr }) catch return UriTemplateError.OutOfMemory;
 
             i = end_idx + 1;
             lit_start = i;
         }
 
         if (lit_start < pattern.len) {
-            const lit = alloc.dupe(u8, pattern[lit_start..pattern.len]) catch return UriTemplateError.OutOfMemory;
-            errdefer alloc.free(lit);
-            part_list.append(alloc, UriTemplatePart{ .Literal = lit }) catch return UriTemplateError.OutOfMemory;
+            const lit = unsafe { alloc.dupe(u8, pattern[lit_start..pattern.len]) } catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { alloc.free(lit); }
+            part_list.push(UriTemplatePart{ .Literal = lit }) catch return UriTemplateError.OutOfMemory;
         }
 
-        const owned_parts = part_list.toOwnedSlice(alloc) catch return UriTemplateError.OutOfMemory;
+        const owned_parts = unsafe { alloc.alloc(UriTemplatePart, part_list.length()) } catch return UriTemplateError.OutOfMemory;
+        if (part_list.length() > 0) {
+            @memcpy(owned_parts, part_list.asSlice());
+        }
+        part_list.deinit();
         return UriTemplate{
             alloc: alloc,
             parts: owned_parts,
@@ -400,19 +411,21 @@ pub struct UriTemplate {
             uriFreeTemplatePart(_.alloc, part);
         }
         if (_.parts.len > 0) {
-            _.alloc.free(_.parts);
+            unsafe { _.alloc.free(_.parts); }
         }
         _.parts = [];
     }
 
     /// Extract deduplicated variable names declared in the template in order of first appearance.
     pub fn variables(alloc: std.mem.Allocator): [][]u8 ! UriTemplateError {
-        let names: std.ArrayList([]u8) = .empty;
+        let names = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (n of names.items) {
-                alloc.free(n);
+            unsafe {
+                for (n of names.asSlice()) {
+                    alloc.free(n);
+                }
             }
-            names.deinit(alloc);
+            names.deinit();
         }
 
         for (part of _.parts) {
@@ -421,42 +434,47 @@ pub struct UriTemplate {
                 .Expr => |expr| {
                     for (vs of expr.vars) {
                         let exists = false;
-                        for (existing of names.items) {
+                        for (existing of names.asSlice()) {
                             if (std.mem.eql(u8, existing, vs.name)) {
                                 exists = true;
                                 break;
                             }
                         }
                         if (!exists) {
-                            const copy = alloc.dupe(u8, vs.name) catch return UriTemplateError.OutOfMemory;
-                            errdefer alloc.free(copy);
-                            names.append(alloc, copy) catch return UriTemplateError.OutOfMemory;
+                            const copy = unsafe { alloc.dupe(u8, vs.name) } catch return UriTemplateError.OutOfMemory;
+                            errdefer unsafe { alloc.free(copy); }
+                            names.push(copy) catch return UriTemplateError.OutOfMemory;
                         }
                     }
                 },
             }
         }
 
-        return names.toOwnedSlice(alloc) catch return UriTemplateError.OutOfMemory;
+        const out = unsafe { alloc.alloc([]u8, names.length()) } catch return UriTemplateError.OutOfMemory;
+        if (names.length() > 0) {
+            @memcpy(out, names.asSlice());
+        }
+        names.deinit();
+        return out;
     }
 
     /// Expand the URI template with an explicit `max_output_len` cap to prevent expansion blowup.
     pub fn expandWithLimit(alloc: std.mem.Allocator, vars: *TemplateVars, max_output_len: usize): []u8 ! UriTemplateError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedStr.init(alloc);
+        errdefer out.deinit();
 
         for (part of _.parts) {
             switch (part) {
                 .Literal => |lit| {
-                    uriAppendBoundedSlice(alloc, &out, lit, max_output_len)?;
+                    uriAppendBoundedSlice(&out, lit, max_output_len)?;
                 },
                 .Expr => |expr| {
-                    uriExpandExpression(alloc, &out, expr, vars, max_output_len)?;
+                    uriExpandExpression(&out, expr, vars, max_output_len)?;
                 },
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return UriTemplateError.OutOfMemory;
+        return out.toOwnedSlice() catch return UriTemplateError.OutOfMemory;
     }
 
     /// Expand the URI template using the supplied variable bindings (RFC 6570 Levels 1-4).
@@ -465,28 +483,32 @@ pub struct UriTemplate {
     }
 }
 
-fn uriAppendBoundedByte(alloc: std.mem.Allocator, out: *std.ArrayList(u8), b: u8, max_len: usize): void ! UriTemplateError {
+fn uriAppendBoundedByte(out: *OwnedStr, b: u8, max_len: usize): void ! UriTemplateError {
     if (out.items.len >= max_len) return UriTemplateError.OutputTooLarge;
-    out.append(alloc, b) catch return UriTemplateError.OutOfMemory;
+    out.appendByte(b) catch return UriTemplateError.OutOfMemory;
 }
 
-fn uriAppendBoundedSlice(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8, max_len: usize): void ! UriTemplateError {
+fn uriAppendBoundedSlice(out: *OwnedStr, s: []const u8, max_len: usize): void ! UriTemplateError {
     if (s.len > max_len || out.items.len > max_len - s.len) return UriTemplateError.OutputTooLarge;
-    out.appendSlice(alloc, s) catch return UriTemplateError.OutOfMemory;
+    out.appendSlice(s) catch return UriTemplateError.OutOfMemory;
 }
 
 fn uriFreeExprPart(alloc: std.mem.Allocator, expr: UriExprPart) {
-    for (vs of expr.vars) {
-        alloc.free(vs.name);
-    }
-    if (expr.vars.len > 0) {
-        alloc.free(expr.vars);
+    unsafe {
+        for (vs of expr.vars) {
+            alloc.free(vs.name);
+        }
+        if (expr.vars.len > 0) {
+            alloc.free(expr.vars);
+        }
     }
 }
 
 fn uriFreeTemplatePart(alloc: std.mem.Allocator, part: UriTemplatePart) {
     switch (part) {
-        .Literal => |lit| alloc.free(lit),
+        .Literal => |lit| {
+            unsafe { alloc.free(lit); }
+        },
         .Expr => |expr| uriFreeExprPart(alloc, expr),
     }
 }
@@ -576,7 +598,7 @@ fn uriParseVarSpec(alloc: std.mem.Allocator, raw: []const u8): UriVarSpec ! UriT
         return UriTemplateError.InvalidVarName;
     }
 
-    const owned_name = alloc.dupe(u8, name_slice) catch return UriTemplateError.OutOfMemory;
+    const owned_name = unsafe { alloc.dupe(u8, name_slice) } catch return UriTemplateError.OutOfMemory;
     return UriVarSpec{
         name: owned_name,
         explode: explode,
@@ -618,12 +640,14 @@ fn uriParseExpression(alloc: std.mem.Allocator, body: []const u8): UriExprPart !
 
     if (rest.len == 0) return UriTemplateError.InvalidVarName;
 
-    let specs: std.ArrayList(UriVarSpec) = .empty;
+    let specs = ManagedVec<UriVarSpec>.init(alloc);
     errdefer {
-        for (vs of specs.items) {
-            alloc.free(vs.name);
+        unsafe {
+            for (vs of specs.asSlice()) {
+                alloc.free(vs.name);
+            }
         }
-        specs.deinit(alloc);
+        specs.deinit();
     }
 
     let start: usize = 0;
@@ -631,13 +655,17 @@ fn uriParseExpression(alloc: std.mem.Allocator, body: []const u8): UriExprPart !
     while (i <= rest.len) : (i += 1) {
         if (i == rest.len || rest[i] == ',') {
             const spec = uriParseVarSpec(alloc, rest[start..i])?;
-            errdefer alloc.free(spec.name);
-            specs.append(alloc, spec) catch return UriTemplateError.OutOfMemory;
+            errdefer unsafe { alloc.free(spec.name); }
+            specs.push(spec) catch return UriTemplateError.OutOfMemory;
             start = i + 1;
         }
     }
 
-    const owned_specs = specs.toOwnedSlice(alloc) catch return UriTemplateError.OutOfMemory;
+    const owned_specs = unsafe { alloc.alloc(UriVarSpec, specs.length()) } catch return UriTemplateError.OutOfMemory;
+    if (specs.length() > 0) {
+        @memcpy(owned_specs, specs.asSlice());
+    }
+    specs.deinit();
     return UriExprPart{
         op: op,
         vars: owned_specs,
@@ -659,15 +687,14 @@ fn uriIsReserved(c: u8): bool {
     };
 }
 
-fn uriAppendPctEncoded(alloc: std.mem.Allocator, out: *std.ArrayList(u8), byte: u8, max_len: usize): void ! UriTemplateError {
+fn uriAppendPctEncoded(out: *OwnedStr, byte: u8, max_len: usize): void ! UriTemplateError {
     const hex = "0123456789ABCDEF";
     const buf: [3]u8 = ['%', hex[byte >> 4], hex[byte & 0x0F]];
-    uriAppendBoundedSlice(alloc, out, buf[0..3], max_len)?;
+    uriAppendBoundedSlice(out, buf[0..3], max_len)?;
 }
 
 fn uriAppendEncoded(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedStr,
     value: []const u8,
     allow_reserved: bool,
     max_len: usize,
@@ -676,23 +703,23 @@ fn uriAppendEncoded(
     while (i < value.len) {
         const c = value[i];
         if (uriIsUnreserved(c)) {
-            uriAppendBoundedByte(alloc, out, c, max_len)?;
+            uriAppendBoundedByte(out, c, max_len)?;
             i += 1;
             continue;
         }
         if (allow_reserved) {
             if (uriIsReserved(c)) {
-                uriAppendBoundedByte(alloc, out, c, max_len)?;
+                uriAppendBoundedByte(out, c, max_len)?;
                 i += 1;
                 continue;
             }
             if (c == '%' && i + 2 < value.len && uriIsHexDigit(value[i + 1]) && uriIsHexDigit(value[i + 2])) {
-                uriAppendBoundedSlice(alloc, out, value[i .. i + 3], max_len)?;
+                uriAppendBoundedSlice(out, value[i .. i + 3], max_len)?;
                 i += 3;
                 continue;
             }
         }
-        uriAppendPctEncoded(alloc, out, c, max_len)?;
+        uriAppendPctEncoded(out, c, max_len)?;
         i += 1;
     }
 }
@@ -724,8 +751,7 @@ fn uriTruncateUtf8Prefix(s: []const u8, max_chars: usize): []const u8 {
 }
 
 fn uriExpandExpression(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayList(u8),
+    out: *OwnedStr,
     expr: UriExprPart,
     vars: *TemplateVars,
     max_len: usize,
@@ -745,61 +771,61 @@ fn uriExpandExpression(
                     raw_val = uriTruncateUtf8Prefix(entry.scalar, ml);
                 }
                 if (is_first) {
-                    uriAppendBoundedSlice(alloc, out, op.first(), max_len)?;
+                    uriAppendBoundedSlice(out, op.first(), max_len)?;
                     is_first = false;
                 } else {
-                    uriAppendBoundedSlice(alloc, out, op.sep(), max_len)?;
+                    uriAppendBoundedSlice(out, op.sep(), max_len)?;
                 }
                 if (named) {
-                    uriAppendBoundedSlice(alloc, out, vs.name, max_len)?;
+                    uriAppendBoundedSlice(out, vs.name, max_len)?;
                     if (raw_val.len == 0) {
-                        uriAppendBoundedSlice(alloc, out, op.ifEmpty(), max_len)?;
+                        uriAppendBoundedSlice(out, op.ifEmpty(), max_len)?;
                     } else {
-                        uriAppendBoundedByte(alloc, out, '=', max_len)?;
-                        uriAppendEncoded(alloc, out, raw_val, allow_res, max_len)?;
+                        uriAppendBoundedByte(out, '=', max_len)?;
+                        uriAppendEncoded(out, raw_val, allow_res, max_len)?;
                     }
                 } else {
-                    uriAppendEncoded(alloc, out, raw_val, allow_res, max_len)?;
+                    uriAppendEncoded(out, raw_val, allow_res, max_len)?;
                 }
             },
             .List => {
                 if (entry.list.len == 0) continue;
                 if (is_first) {
-                    uriAppendBoundedSlice(alloc, out, op.first(), max_len)?;
+                    uriAppendBoundedSlice(out, op.first(), max_len)?;
                     is_first = false;
                 } else {
-                    uriAppendBoundedSlice(alloc, out, op.sep(), max_len)?;
+                    uriAppendBoundedSlice(out, op.sep(), max_len)?;
                 }
 
                 if (!vs.explode) {
                     if (named) {
-                        uriAppendBoundedSlice(alloc, out, vs.name, max_len)?;
-                        uriAppendBoundedByte(alloc, out, '=', max_len)?;
+                        uriAppendBoundedSlice(out, vs.name, max_len)?;
+                        uriAppendBoundedByte(out, '=', max_len)?;
                     }
                     let idx: usize = 0;
                     while (idx < entry.list.len) : (idx += 1) {
                         if (idx > 0) {
-                            uriAppendBoundedByte(alloc, out, ',', max_len)?;
+                            uriAppendBoundedByte(out, ',', max_len)?;
                         }
-                        uriAppendEncoded(alloc, out, entry.list[idx], allow_res, max_len)?;
+                        uriAppendEncoded(out, entry.list[idx], allow_res, max_len)?;
                     }
                 } else {
                     let idx: usize = 0;
                     while (idx < entry.list.len) : (idx += 1) {
                         if (idx > 0) {
-                            uriAppendBoundedSlice(alloc, out, op.sep(), max_len)?;
+                            uriAppendBoundedSlice(out, op.sep(), max_len)?;
                         }
                         const item = entry.list[idx];
                         if (named) {
-                            uriAppendBoundedSlice(alloc, out, vs.name, max_len)?;
+                            uriAppendBoundedSlice(out, vs.name, max_len)?;
                             if (item.len == 0) {
-                                uriAppendBoundedSlice(alloc, out, op.ifEmpty(), max_len)?;
+                                uriAppendBoundedSlice(out, op.ifEmpty(), max_len)?;
                             } else {
-                                uriAppendBoundedByte(alloc, out, '=', max_len)?;
-                                uriAppendEncoded(alloc, out, item, allow_res, max_len)?;
+                                uriAppendBoundedByte(out, '=', max_len)?;
+                                uriAppendEncoded(out, item, allow_res, max_len)?;
                             }
                         } else {
-                            uriAppendEncoded(alloc, out, item, allow_res, max_len)?;
+                            uriAppendEncoded(out, item, allow_res, max_len)?;
                         }
                     }
                 }
@@ -807,39 +833,39 @@ fn uriExpandExpression(
             .Assoc => {
                 if (entry.assoc.len == 0) continue;
                 if (is_first) {
-                    uriAppendBoundedSlice(alloc, out, op.first(), max_len)?;
+                    uriAppendBoundedSlice(out, op.first(), max_len)?;
                     is_first = false;
                 } else {
-                    uriAppendBoundedSlice(alloc, out, op.sep(), max_len)?;
+                    uriAppendBoundedSlice(out, op.sep(), max_len)?;
                 }
 
                 if (!vs.explode) {
                     if (named) {
-                        uriAppendBoundedSlice(alloc, out, vs.name, max_len)?;
-                        uriAppendBoundedByte(alloc, out, '=', max_len)?;
+                        uriAppendBoundedSlice(out, vs.name, max_len)?;
+                        uriAppendBoundedByte(out, '=', max_len)?;
                     }
                     let idx: usize = 0;
                     while (idx < entry.assoc.len) : (idx += 1) {
                         if (idx > 0) {
-                            uriAppendBoundedByte(alloc, out, ',', max_len)?;
+                            uriAppendBoundedByte(out, ',', max_len)?;
                         }
-                        uriAppendEncoded(alloc, out, entry.assoc[idx].key, allow_res, max_len)?;
-                        uriAppendBoundedByte(alloc, out, ',', max_len)?;
-                        uriAppendEncoded(alloc, out, entry.assoc[idx].value, allow_res, max_len)?;
+                        uriAppendEncoded(out, entry.assoc[idx].key, allow_res, max_len)?;
+                        uriAppendBoundedByte(out, ',', max_len)?;
+                        uriAppendEncoded(out, entry.assoc[idx].value, allow_res, max_len)?;
                     }
                 } else {
                     let idx: usize = 0;
                     while (idx < entry.assoc.len) : (idx += 1) {
                         if (idx > 0) {
-                            uriAppendBoundedSlice(alloc, out, op.sep(), max_len)?;
+                            uriAppendBoundedSlice(out, op.sep(), max_len)?;
                         }
                         const pair = entry.assoc[idx];
-                        uriAppendEncoded(alloc, out, pair.key, allow_res, max_len)?;
+                        uriAppendEncoded(out, pair.key, allow_res, max_len)?;
                         if (named && pair.value.len == 0) {
-                            uriAppendBoundedSlice(alloc, out, op.ifEmpty(), max_len)?;
+                            uriAppendBoundedSlice(out, op.ifEmpty(), max_len)?;
                         } else {
-                            uriAppendBoundedByte(alloc, out, '=', max_len)?;
-                            uriAppendEncoded(alloc, out, pair.value, allow_res, max_len)?;
+                            uriAppendBoundedByte(out, '=', max_len)?;
+                            uriAppendEncoded(out, pair.value, allow_res, max_len)?;
                         }
                     }
                 }

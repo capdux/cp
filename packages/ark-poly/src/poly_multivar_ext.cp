@@ -25,7 +25,7 @@ pub struct BivariatePoly {
 
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig, nx: usize, ny: usize): PolyError!BivariatePoly {
         let total = nx * ny;
-        let buf = alloc.alloc(Fp, total) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, total) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < total) {
             buf[i] = Fp.zero(fp);
@@ -35,7 +35,7 @@ pub struct BivariatePoly {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.coeffs);
+        unsafe { alloc.free(_.coeffs); }
     }
 
     pub fn get(ix: usize, iy: usize): Fp {
@@ -67,8 +67,8 @@ pub struct BivariatePoly {
 
     /// Fix `x = x0` to obtain a univariate `DensePolynomial` in `y`.
     pub fn fixX(alloc: std.mem.Allocator, x0: Fp): PolyError!DensePolynomial {
-        let row = alloc.alloc(Fp, _.ny) catch return PolyError.OutOfMemory;
-        defer alloc.free(row);
+        let row = unsafe { alloc.alloc(Fp, _.ny) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(row); } }
         let iy: usize = 0;
         while (iy < _.ny) {
             let acc = Fp.zero(_.fp);
@@ -85,8 +85,8 @@ pub struct BivariatePoly {
 
     /// Fix `y = y0` to obtain a univariate `DensePolynomial` in `x`.
     pub fn fixY(alloc: std.mem.Allocator, y0: Fp): PolyError!DensePolynomial {
-        let col = alloc.alloc(Fp, _.nx) catch return PolyError.OutOfMemory;
-        defer alloc.free(col);
+        let col = unsafe { alloc.alloc(Fp, _.nx) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(col); } }
         let ix: usize = 0;
         while (ix < _.nx) {
             let acc = Fp.zero(_.fp);
@@ -131,8 +131,8 @@ pub fn mvHomogeneousPart(
     target_deg: usize,
 ): PolyError!SparsePolynomialMV {
     if (poly.isZero()) return try SparsePolynomialMV.zero(alloc, poly.fp, poly.num_vars);
-    let raw = alloc.alloc(MVTerm, poly.terms.len) catch return PolyError.OutOfMemory;
-    defer alloc.free(raw);
+    let raw = unsafe { alloc.alloc(MVTerm, poly.terms.len) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(raw); } }
     let count: usize = 0;
     let i: usize = 0;
     while (i < poly.terms.len) {
@@ -155,12 +155,12 @@ pub fn mvRestrictToLine(
     if (a.len < poly.num_vars || b.len < poly.num_vars) return PolyError.InvalidPointLength;
     let deg = poly.degree();
     let num_pts = deg + 1;
-    let xs = alloc.alloc(Fp, num_pts) catch return PolyError.OutOfMemory;
-    defer alloc.free(xs);
-    let ys = alloc.alloc(Fp, num_pts) catch return PolyError.OutOfMemory;
-    defer alloc.free(ys);
-    let pt = alloc.alloc(Fp, poly.num_vars) catch return PolyError.OutOfMemory;
-    defer alloc.free(pt);
+    let xs = unsafe { alloc.alloc(Fp, num_pts) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(xs); } }
+    let ys = unsafe { alloc.alloc(Fp, num_pts) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(ys); } }
+    let pt = unsafe { alloc.alloc(Fp, poly.num_vars) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(pt); } }
 
     let k: usize = 0;
     while (k < num_pts) {
@@ -187,10 +187,10 @@ pub fn batchEvaluateMles(
     mles: []const DenseMultilinearExtension,
     point: []const Fp,
 ): PolyError![]Fp {
-    let out = alloc.alloc(Fp, mles.len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, mles.len) } catch return PolyError.OutOfMemory;
     if (mles.len == 0) return out;
     let eq_table = DenseMultilinearExtension.eqPolyEvals(alloc, mles[0].fp, point) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer eq_table.deinit(alloc);
@@ -198,7 +198,7 @@ pub fn batchEvaluateMles(
     let k: usize = 0;
     while (k < mles.len) {
         if (mles[k].num_vars != point.len) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.InvalidPointLength;
         }
         let acc = Fp.zero(mles[0].fp);
@@ -222,7 +222,7 @@ pub fn mleFixLastVariable(
 ): PolyError!DenseMultilinearExtension {
     if (mle.num_vars == 0) return PolyError.InvalidNumVars;
     let half = mle.evaluations.len >> 1;
-    let out = alloc.alloc(Fp, half) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, half) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < half) {
         let low = mle.evaluations[i];
@@ -245,7 +245,7 @@ pub fn mlePadVariables(
 ): PolyError!DenseMultilinearExtension {
     if (target_vars < mle.num_vars || target_vars > 24) return PolyError.InvalidNumVars;
     let new_len: usize = @as(usize, 1) << @intCast(target_vars);
-    let out = alloc.alloc(Fp, new_len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, new_len) } catch return PolyError.OutOfMemory;
     let old_len = mle.evaluations.len;
     let i: usize = 0;
     while (i < new_len) {

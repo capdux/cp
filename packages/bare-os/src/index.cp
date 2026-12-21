@@ -116,27 +116,27 @@ pub fn endianness(): []const u8 {
 
 pub fn osType(allocator: std.mem.Allocator): ![]u8 {
     let info: UnameInfo = try uname();
-    return allocator.dupe(u8, info.sysnameStr());
+    return unsafe { allocator.dupe(u8, info.sysnameStr()) };
 }
 
 pub fn release(allocator: std.mem.Allocator): ![]u8 {
     let info: UnameInfo = try uname();
-    return allocator.dupe(u8, info.releaseStr());
+    return unsafe { allocator.dupe(u8, info.releaseStr()) };
 }
 
 pub fn version(allocator: std.mem.Allocator): ![]u8 {
     let info: UnameInfo = try uname();
-    return allocator.dupe(u8, info.versionStr());
+    return unsafe { allocator.dupe(u8, info.versionStr()) };
 }
 
 pub fn machine(allocator: std.mem.Allocator): ![]u8 {
     let info: UnameInfo = try uname();
-    return allocator.dupe(u8, info.machineStr());
+    return unsafe { allocator.dupe(u8, info.machineStr()) };
 }
 
 pub fn hostname(allocator: std.mem.Allocator): ![]u8 {
     let info: UnameInfo = try uname();
-    return allocator.dupe(u8, info.nodenameStr());
+    return unsafe { allocator.dupe(u8, info.nodenameStr()) };
 }
 
 pub fn pid(): i32 {
@@ -171,7 +171,7 @@ pub fn homedir(allocator: std.mem.Allocator): ![]u8 {
     if (h := try homeDir(allocator)) {
         return h;
     }
-    return allocator.dupe(u8, "/");
+    return unsafe { allocator.dupe(u8, "/") };
 }
 
 pub fn cwd(allocator: std.mem.Allocator): ![]u8 {
@@ -180,7 +180,7 @@ pub fn cwd(allocator: std.mem.Allocator): ![]u8 {
     const signed: isize = @bitCast(rc);
     if (signed <= 0) return error.GetCwdFailed;
     const len: usize = @intCast(rc - 1);
-    return allocator.dupe(u8, buf[0..len]);
+    return unsafe { allocator.dupe(u8, buf[0..len]) };
 }
 
 pub fn chdir(dir: []const u8): !void {
@@ -257,7 +257,7 @@ pub fn getEnv(allocator: std.mem.Allocator, name: []const u8): !([]u8)? {
     key_buf[name.len] = 0;
     const z: [*:0]const u8 = key_buf[0..name.len :0].ptr;
     const raw = std.c.getenv(z) orelse return null;
-    return try allocator.dupe(u8, std.mem.span(raw));
+    return try unsafe { allocator.dupe(u8, std.mem.span(raw)) };
 }
 
 pub fn hasEnv(name: []const u8): !bool {

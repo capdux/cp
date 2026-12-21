@@ -70,7 +70,7 @@ pub struct ParsedUrl {
             const rawPath = afterScheme[pathStart..];
             decodedPath = percentDecodeUtf8(allocator, rawPath)?;
             if (std.mem.indexOfScalar(u8, rawPath, '%') != null) {
-                escapedPath = allocator.dupe(u8, rawPath) catch return UrlError.OutOfMemory;
+                escapedPath = unsafe { allocator.dupe(u8, rawPath) } catch return UrlError.OutOfMemory;
             }
         }
 
@@ -121,7 +121,7 @@ pub struct ParsedUrl {
             return UrlError.SchemeRequiresHost;
         }
 
-        const schemeDup = allocator.dupe(u8, schemeStr) catch return UrlError.OutOfMemory;
+        const schemeDup = unsafe { allocator.dupe(u8, schemeStr) } catch return UrlError.OutOfMemory;
         return ParsedUrl {
             scheme: schemeDup,
             username: username,
@@ -182,7 +182,7 @@ fn hexVal(c: u8): u8? {
 
 /// Percent-decode arbitrary bytes without UTF-8 validation.
 pub fn percentDecodeBytes(allocator: std.mem.Allocator, input: []const u8): ([]const u8)! {
-    let buf = allocator.alloc(u8, input.len) catch return UrlError.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, input.len) } catch return UrlError.OutOfMemory;
     let outLen: usize = 0;
     let i: usize = 0;
     while (i < input.len) {
@@ -256,7 +256,7 @@ pub fn percentEncodeHttpPath(allocator: std.mem.Allocator, input: []const u8): (
         if (needsHttpPathEncode(input[i])) extra += 2;
         i += 1;
     }
-    let out = allocator.alloc(u8, input.len + extra) catch return UrlError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, input.len + extra) } catch return UrlError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < input.len) {
@@ -287,7 +287,7 @@ pub fn percentEncodeUserinfo(
         if (needsUserinfoEncode(input[i], encodeColon)) extra += 2;
         i += 1;
     }
-    let out = allocator.alloc(u8, input.len + extra) catch return UrlError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, input.len + extra) } catch return UrlError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < input.len) {
@@ -308,7 +308,7 @@ pub fn percentEncodeUserinfo(
 
 /// Lowercase an ASCII string into a newly allocated buffer.
 pub fn toAsciiLower(allocator: std.mem.Allocator, input: []const u8): ([]const u8)! {
-    let out = allocator.alloc(u8, input.len) catch return UrlError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, input.len) } catch return UrlError.OutOfMemory;
     let i: usize = 0;
     while (i < input.len) {
         out[i] = std.ascii.toLower(input[i]);
@@ -459,7 +459,7 @@ pub fn normalizeHttpHostname(allocator: std.mem.Allocator, host: []const u8): ([
     if (isNormalizableHostname(host)) {
         return toAsciiLower(allocator, host);
     }
-    return allocator.dupe(u8, host) catch return UrlError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, host) } catch return UrlError.OutOfMemory;
 }
 
 /// Decode percent escapes before normalizing DNS-like hostnames for non-HTTP authorities.

@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type UrlVec16 = @Vector(16, u8);
 
@@ -149,15 +150,24 @@ pub struct UrlMatcher {
                         return true;
                     }
                 } else {
-                    const alloc = std.heap.page_allocator;
-                    if (heap_buf := alloc.alloc(u8, total_len) catch null) {
-                        defer alloc.free(heap_buf);
-                        @memcpy(heap_buf[0..prefix.len], prefix);
-                        @memcpy(heap_buf[prefix.len .. prefix.len + alt.len], alt);
-                        @memcpy(heap_buf[prefix.len + alt.len .. total_len], suffix);
-                        if (UrlMatcher.matchesWithBraces(heap_buf, text, depth + 1)) {
-                            return true;
-                        }
+                    let heap_buf = OwnedBytes.init(std.heap.page_allocator);
+                    defer heap_buf.deinit();
+                    let ok = true;
+                    heap_buf.appendSlice(prefix) catch {
+                        ok = false;
+                    };
+                    if (ok) {
+                        heap_buf.appendSlice(alt) catch {
+                            ok = false;
+                        };
+                    }
+                    if (ok) {
+                        heap_buf.appendSlice(suffix) catch {
+                            ok = false;
+                        };
+                    }
+                    if (ok && UrlMatcher.matchesWithBraces(heap_buf.asSlice(), text, depth + 1)) {
+                        return true;
                     }
                 }
                 seg_start = j + 1;
@@ -239,9 +249,9 @@ pub struct UrlMatcher {
 
     /// Convert a Playwright URL glob pattern into an anchored regular expression string (`^...$`).
     pub static fn globToRegexPattern(alloc: std.mem.Allocator, glob: []const u8): ([]u8)!std.mem.Allocator.Error {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.append(alloc, '^')?;
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
+        out.appendByte('^') catch return error.OutOfMemory;
 
         let in_group: usize = 0;
         let i: usize = 0;
@@ -252,11 +262,11 @@ pub struct UrlMatcher {
                     i += 1;
                     const nc = glob[i];
                     if (nc == '.' || nc == '+' || nc == '^' || nc == '$' || nc == '(' || nc == ')' || nc == '[' || nc == ']' || nc == '{' || nc == '}' || nc == '|' || nc == '\\' || nc == '*' || nc == '?' || nc == '/') {
-                        out.append(alloc, '\\')?;
+                        out.appendByte('\\') catch return error.OutOfMemory;
                     }
-                    out.append(alloc, nc)?;
+                    out.appendByte(nc) catch return error.OutOfMemory;
                 } else {
-                    out.appendSlice(alloc, "\\\\")?;
+                    out.appendSlice("\\\\") catch return error.OutOfMemory;
                 }
             } else if (c == '*') {
                 let star_count: usize = 1;
@@ -267,41 +277,41 @@ pub struct UrlMatcher {
                 if (star_count >= 2) {
                     if (i + 1 < glob.len && glob[i + 1] == '/') {
                         i += 1;
-                        out.appendSlice(alloc, "(?:.*/)?")?;
+                        out.appendSlice("(?:.*/)?") catch return error.OutOfMemory;
                     } else {
-                        out.appendSlice(alloc, ".*")?;
+                        out.appendSlice(".*") catch return error.OutOfMemory;
                     }
                 } else {
-                    out.appendSlice(alloc, "[^/]*")?;
+                    out.appendSlice("[^/]*") catch return error.OutOfMemory;
                 }
             } else if (c == '?') {
-                out.append(alloc, '.')?;
+                out.appendByte('.') catch return error.OutOfMemory;
             } else if (c == '{') {
                 in_group += 1;
-                out.appendSlice(alloc, "(?:")?;
+                out.appendSlice("(?:") catch return error.OutOfMemory;
             } else if (c == '}') {
                 if (in_group > 0) {
                     in_group -= 1;
-                    out.append(alloc, ')')?;
+                    out.appendByte(')') catch return error.OutOfMemory;
                 } else {
-                    out.appendSlice(alloc, "\\}")?;
+                    out.appendSlice("\\}") catch return error.OutOfMemory;
                 }
             } else if (c == ',') {
                 if (in_group > 0) {
-                    out.append(alloc, '|')?;
+                    out.appendByte('|') catch return error.OutOfMemory;
                 } else {
-                    out.append(alloc, ',')?;
+                    out.appendByte(',') catch return error.OutOfMemory;
                 }
             } else if (c == '.' || c == '+' || c == '^' || c == '$' || c == '(' || c == ')' || c == '[' || c == ']' || c == '|' || c == '/') {
-                out.append(alloc, '\\')?;
-                out.append(alloc, c)?;
+                out.appendByte('\\') catch return error.OutOfMemory;
+                out.appendByte(c) catch return error.OutOfMemory;
             } else {
-                out.append(alloc, c)?;
+                out.appendByte(c) catch return error.OutOfMemory;
             }
         }
 
-        out.append(alloc, '$')?;
-        return out.toOwnedSlice(alloc);
+        out.appendByte('$') catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Iterative backtracking glob matcher supporting `*` (multi-char), `?` (single-char),

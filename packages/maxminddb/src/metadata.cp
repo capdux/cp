@@ -47,11 +47,11 @@ pub struct Metadata {
     /// Release heap slices owned by `Metadata` (`description` and `languages` arrays).
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.description.len > 0) {
-            alloc.free(_.description);
+            unsafe { alloc.free(_.description); }
             _.description = [];
         }
         if (_.languages.len > 0) {
-            alloc.free(_.languages);
+            unsafe { alloc.free(_.languages); }
             _.languages = [];
         }
     }
@@ -147,8 +147,8 @@ pub fn decodeMetadata(alloc: std.mem.Allocator, buf: []const u8, value_offset: u
     let languages: []const []const u8 = [];
 
     errdefer {
-        if (descriptions.len > 0) alloc.free(descriptions);
-        if (languages.len > 0) alloc.free(languages);
+        if (descriptions.len > 0) unsafe { alloc.free(descriptions); }
+        if (languages.len > 0) unsafe { alloc.free(languages); }
     }
 
     for (i of 0..map_entries.len) {
@@ -169,11 +169,11 @@ pub fn decodeMetadata(alloc: std.mem.Allocator, buf: []const u8, value_offset: u
             record_size = entry.value.asU16() orelse return MaxMindDbError.DecodingError;
         } else if (std.mem.eql(u8, entry.key, "description")) {
             const desc_map = entry.value.asMap() orelse return MaxMindDbError.DecodingError;
-            if (descriptions.len > 0) alloc.free(descriptions);
-            let out = try alloc.alloc(DescriptionEntry, desc_map.len);
+            if (descriptions.len > 0) unsafe { alloc.free(descriptions); }
+            let out = try unsafe { alloc.alloc(DescriptionEntry, desc_map.len) };
             for (j of 0..desc_map.len) {
                 const txt = desc_map[j].value.asStr() orelse {
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return MaxMindDbError.DecodingError;
                 };
                 out[j] = DescriptionEntry {
@@ -184,11 +184,11 @@ pub fn decodeMetadata(alloc: std.mem.Allocator, buf: []const u8, value_offset: u
             descriptions = out;
         } else if (std.mem.eql(u8, entry.key, "languages")) {
             const lang_arr = entry.value.asArray() orelse return MaxMindDbError.DecodingError;
-            if (languages.len > 0) alloc.free(languages);
-            let out = try alloc.alloc([]const u8, lang_arr.len);
+            if (languages.len > 0) unsafe { alloc.free(languages); }
+            let out = try unsafe { alloc.alloc([]const u8, lang_arr.len) };
             for (j of 0..lang_arr.len) {
                 const s = lang_arr[j].asStr() orelse {
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                     return MaxMindDbError.DecodingError;
                 };
                 out[j] = s;

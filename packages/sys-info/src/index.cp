@@ -118,22 +118,22 @@ pub struct LinuxOSReleaseInfo {
     pub variant_id: ([]u8)? = null,
 
     pub fn deinit(*_) {
-        if (v := _.id) _.allocator.free(v);
-        if (v := _.id_like) _.allocator.free(v);
-        if (v := _.name) _.allocator.free(v);
-        if (v := _.pretty_name) _.allocator.free(v);
-        if (v := _.version) _.allocator.free(v);
-        if (v := _.version_id) _.allocator.free(v);
-        if (v := _.version_codename) _.allocator.free(v);
-        if (v := _.ansi_color) _.allocator.free(v);
-        if (v := _.home_url) _.allocator.free(v);
-        if (v := _.documentation_url) _.allocator.free(v);
-        if (v := _.support_url) _.allocator.free(v);
-        if (v := _.bug_report_url) _.allocator.free(v);
-        if (v := _.privacy_policy_url) _.allocator.free(v);
-        if (v := _.build_id) _.allocator.free(v);
-        if (v := _.variant) _.allocator.free(v);
-        if (v := _.variant_id) _.allocator.free(v);
+        if (v := _.id) unsafe { _.allocator.free(v); }
+        if (v := _.id_like) unsafe { _.allocator.free(v); }
+        if (v := _.name) unsafe { _.allocator.free(v); }
+        if (v := _.pretty_name) unsafe { _.allocator.free(v); }
+        if (v := _.version) unsafe { _.allocator.free(v); }
+        if (v := _.version_id) unsafe { _.allocator.free(v); }
+        if (v := _.version_codename) unsafe { _.allocator.free(v); }
+        if (v := _.ansi_color) unsafe { _.allocator.free(v); }
+        if (v := _.home_url) unsafe { _.allocator.free(v); }
+        if (v := _.documentation_url) unsafe { _.allocator.free(v); }
+        if (v := _.support_url) unsafe { _.allocator.free(v); }
+        if (v := _.bug_report_url) unsafe { _.allocator.free(v); }
+        if (v := _.privacy_policy_url) unsafe { _.allocator.free(v); }
+        if (v := _.build_id) unsafe { _.allocator.free(v); }
+        if (v := _.variant) unsafe { _.allocator.free(v); }
+        if (v := _.variant_id) unsafe { _.allocator.free(v); }
     }
 }
 
@@ -150,17 +150,17 @@ pub fn osType(allocator: std.mem.Allocator): ![]u8 {
         .dragonfly => "DragonFly",
         else => "Unknown",
     };
-    return allocator.dupe(u8, name);
+    return unsafe { allocator.dupe(u8, name) };
 }
 
 /// Get the OS kernel release version string (e.g. from `/proc/sys/kernel/osrelease` on Linux).
 pub fn osRelease(allocator: std.mem.Allocator): ![]u8 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/sys/kernel/osrelease");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseFirstNonEmptyLine(allocator, raw);
     }
-    return allocator.dupe(u8, "unknown");
+    return unsafe { allocator.dupe(u8, "unknown") };
 }
 
 /// Parse `/etc/os-release` text into `LinuxOSReleaseInfo`.
@@ -192,7 +192,7 @@ pub fn linuxOsRelease(allocator: std.mem.Allocator): !LinuxOSReleaseInfo {
         return SysInfoError.UnsupportedSystem;
     }
     const raw = try proc.readProcFile(allocator, "/etc/os-release");
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return parseLinuxOsReleaseText(allocator, raw);
 }
 
@@ -200,7 +200,7 @@ pub fn linuxOsRelease(allocator: std.mem.Allocator): !LinuxOSReleaseInfo {
 pub fn cpuNum(allocator: std.mem.Allocator): !u32 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/cpuinfo");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseCpuCountFromCpuinfo(raw);
     }
     return 1;
@@ -210,7 +210,7 @@ pub fn cpuNum(allocator: std.mem.Allocator): !u32 {
 pub fn cpuSpeed(allocator: std.mem.Allocator): !u64 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/cpuinfo");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseCpuSpeedMhzFromCpuinfo(raw);
     }
     return 0;
@@ -220,7 +220,7 @@ pub fn cpuSpeed(allocator: std.mem.Allocator): !u64 {
 pub fn loadavg(allocator: std.mem.Allocator): !LoadAvg {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/loadavg");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         const vals = try proc.parseLoadavgLine(raw);
         return LoadAvg.init(vals[0], vals[1], vals[2]);
     }
@@ -231,7 +231,7 @@ pub fn loadavg(allocator: std.mem.Allocator): !LoadAvg {
 pub fn procTotal(allocator: std.mem.Allocator): !u64 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/loadavg");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseProcTotalFromLoadavg(raw);
     }
     return 1;
@@ -261,7 +261,7 @@ pub fn parseMemInfoText(text: []const u8): MemInfo {
 pub fn memInfo(allocator: std.mem.Allocator): !MemInfo {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/meminfo");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return parseMemInfoText(raw);
     }
     return MemInfo{
@@ -279,17 +279,17 @@ pub fn memInfo(allocator: std.mem.Allocator): !MemInfo {
 pub fn hostname(allocator: std.mem.Allocator): ![]u8 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/sys/kernel/hostname");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseFirstNonEmptyLine(allocator, raw);
     }
-    return allocator.dupe(u8, "localhost");
+    return unsafe { allocator.dupe(u8, "localhost") };
 }
 
 /// Get system boot time as `TimeVal` (Unix epoch seconds + microseconds).
 pub fn boottime(allocator: std.mem.Allocator): !TimeVal {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/stat");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         if (btime := proc.parseBtimeFromProcStat(raw)) {
             return TimeVal.init(@intCast(btime), 0);
         }
@@ -301,7 +301,7 @@ pub fn boottime(allocator: std.mem.Allocator): !TimeVal {
 pub fn uptimeSeconds(allocator: std.mem.Allocator): !f64 {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/uptime");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return proc.parseUptimeSeconds(raw);
     }
     return 0.0;
@@ -322,11 +322,11 @@ pub struct SystemSnapshot {
 
     pub static fn capture(allocator: std.mem.Allocator): !SystemSnapshot {
         const ot = try osType(allocator);
-        errdefer allocator.free(ot);
+        errdefer { unsafe { allocator.free(ot); } }
         const orl = try osRelease(allocator);
-        errdefer allocator.free(orl);
+        errdefer { unsafe { allocator.free(orl); } }
         const hn = try hostname(allocator);
-        errdefer allocator.free(hn);
+        errdefer { unsafe { allocator.free(hn); } }
         return SystemSnapshot{
             .allocator = allocator,
             .os_type = ot,
@@ -342,9 +342,9 @@ pub struct SystemSnapshot {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.os_type);
-        _.allocator.free(_.os_release);
-        _.allocator.free(_.host_name);
+        unsafe { _.allocator.free(_.os_type); }
+        unsafe { _.allocator.free(_.os_release); }
+        unsafe { _.allocator.free(_.host_name); }
     }
 
     pub fn summaryAlloc(allocator: std.mem.Allocator): ![]u8 {
@@ -419,7 +419,7 @@ pub struct ProcStateCounts {
 pub fn procStateCounts(allocator: std.mem.Allocator): !ProcStateCounts {
     if (comptime @import("builtin").os.tag == .linux) {
         const raw = try proc.readProcFile(allocator, "/proc/stat");
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return ProcStateCounts{
             .running = proc.countRunningProcsFromStat(raw) orelse 0,
             .blocked = proc.countBlockedProcsFromStat(raw) orelse 0,

@@ -32,7 +32,7 @@ export { RelativeParseResult, Clock, RelativeUnit, parseRelative, parseNamed, co
 pub fn parse(allocator: std.mem.Allocator, input: []const u8, now: ZonedDateTime?): ParseTimeResult {
     const trimmed = std.mem.trim(u8, input, " \t\r\n");
     const normalized_opt = normalizeNamedTimezone(allocator, trimmed);
-    defer if (norm := normalized_opt) allocator.free(norm);
+    defer if (norm := normalized_opt) unsafe { allocator.free(norm); }
     const absolute_input: []const u8 = normalized_opt ?? trimmed;
 
     if (trimmed.len > 0 && trimmed[0] == '@') {

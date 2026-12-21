@@ -365,14 +365,14 @@ pub struct ConfValue {
     pub fn clone(allocator: std.mem.Allocator): ConfValue! {
         return switch (_.tag) {
             .Null, .Bool, .Int, .Float => _.*,
-            .String => ConfValue.makeString(try allocator.dupe(u8, _.str_val)),
+            .String => ConfValue.makeString(try unsafe { allocator.dupe(u8, _.str_val) }),
             .DateTime => {
                 let dt = _.dt_val;
-                dt.raw = try allocator.dupe(u8, _.dt_val.raw);
+                dt.raw = try unsafe { allocator.dupe(u8, _.dt_val.raw) };
                 return ConfValue.makeDateTime(dt);
             },
             .Array => {
-                let items = try allocator.alloc(ConfValue, _.arr_val.len);
+                let items = try unsafe { allocator.alloc(ConfValue, _.arr_val.len) };
                 let i: usize = 0;
                 while (i < _.arr_val.len) : (i += 1) {
                     items[i] = try _.arr_val[i].clone(allocator);
@@ -380,11 +380,11 @@ pub struct ConfValue {
                 return ConfValue.makeArray(items);
             },
             .Object => {
-                let fields = try allocator.alloc(ConfField, _.obj_val.len);
+                let fields = try unsafe { allocator.alloc(ConfField, _.obj_val.len) };
                 let i: usize = 0;
                 while (i < _.obj_val.len) : (i += 1) {
                     fields[i] = ConfField{
-                        key: try allocator.dupe(u8, _.obj_val[i].key),
+                        key: try unsafe { allocator.dupe(u8, _.obj_val[i].key) },
                         value: try _.obj_val[i].value.clone(allocator),
                     };
                 }
@@ -402,7 +402,7 @@ pub struct ConfValue {
             .String => JsonValue{ tag: JsonTag.String, str_val: _.str_val },
             .DateTime => JsonValue{ tag: JsonTag.String, str_val: _.dt_val.raw },
             .Array => {
-                let items = try allocator.alloc(JsonValue, _.arr_val.len);
+                let items = try unsafe { allocator.alloc(JsonValue, _.arr_val.len) };
                 let i: usize = 0;
                 while (i < _.arr_val.len) : (i += 1) {
                     items[i] = try _.arr_val[i].toJsonValue(allocator);
@@ -410,7 +410,7 @@ pub struct ConfValue {
                 return JsonValue{ tag: JsonTag.Array, arr_val: items };
             },
             .Object => {
-                let fields = try allocator.alloc(JsonField, _.obj_val.len);
+                let fields = try unsafe { allocator.alloc(JsonField, _.obj_val.len) };
                 let i: usize = 0;
                 while (i < _.obj_val.len) : (i += 1) {
                     fields[i] = JsonField{

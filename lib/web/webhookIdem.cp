@@ -3,9 +3,9 @@
 // preventing duplicate delivery processing within a configurable expiration window.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 
 struct IdempotencyEntry {
-    key_buf: []u8,
     expires_at_ms: u64,
 }
 
@@ -13,24 +13,20 @@ struct IdempotencyEntry {
 pub struct IdempotencyStore {
     allocator: std.mem.Allocator,
     default_ttl_ms: u64,
-    entries: std.StringHashMapUnmanaged(IdempotencyEntry) = .empty,
+    entries: ManagedStringMap<IdempotencyEntry>,
 
     /// Initializes an empty `IdempotencyStore` with `default_ttl_ms` expiration window.
     pub static fn init(alloc: std.mem.Allocator, default_ttl_ms: u64): IdempotencyStore {
         return IdempotencyStore{
             allocator: alloc,
             default_ttl_ms: default_ttl_ms,
-            entries: .empty,
+            entries: ManagedStringMap<IdempotencyEntry>.init(alloc),
         };
     }
 
     /// Releases all owned event ID buffers and underlying map storage.
     pub fn deinit(*_) {
-        let iter = _.entries.iterator();
-        while (entry := iter.next()) {
-            _.allocator.free(entry.value_ptr.key_buf);
-        }
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Checks whether `event_id` is currently active within its TTL window at `now_ms`.
@@ -51,15 +47,10 @@ pub struct IdempotencyStore {
             return true;
         }
 
-        const owned_key = _.allocator.dupe(u8, event_id) catch return false;
         const entry = IdempotencyEntry{
-            key_buf: owned_key,
             expires_at_ms: expires_at,
         };
-        _.entries.put(_.allocator, owned_key, entry) catch {
-            _.allocator.free(owned_key);
-            return false;
-        };
+        _.entries.put(event_id, entry) catch return false;
         return true;
     }
 
@@ -79,18 +70,20 @@ pub struct IdempotencyStore {
         while (true) {
             let batch: [64][]const u8 = undefined;
             let batch_len: usize = 0;
-            let iter = _.entries.iterator();
-            while (entry := iter.next()) {
-                if (now_ms >= entry.value_ptr.expires_at_ms) {
-                    batch[batch_len] = entry.key_ptr.*;
-                    batch_len += 1;
-                    if (batch_len == 64) break;
+            const slots = _.entries.slotCount();
+            let slot: usize = 0;
+            while (slot < slots) : (slot += 1) {
+                if (_.entries.isOccupied(slot)) {
+                    if (now_ms >= _.entries.valueAt(slot).expires_at_ms) {
+                        batch[batch_len] = _.entries.keyAt(slot);
+                        batch_len += 1;
+                        if (batch_len == 64) break;
+                    }
                 }
             }
             if (batch_len == 0) break;
             for (i of 0..batch_len) {
-                if (kv := _.entries.fetchRemove(batch[i])) {
-                    _.allocator.free(kv.value.key_buf);
+                if (_.entries.remove(batch[i])) {
                     removed += 1;
                 }
             }
@@ -100,11 +93,7 @@ pub struct IdempotencyStore {
 
     /// Removes a specific `event_id` from the store, freeing its owned key. Returns `true` if removed.
     pub fn remove(*_, event_id: []const u8): bool {
-        if (kv := _.entries.fetchRemove(event_id)) {
-            _.allocator.free(kv.value.key_buf);
-            return true;
-        }
-        return false;
+        return _.entries.remove(event_id);
     }
 
     /// Returns the total number of entries currently stored (including unpurged expired entries).

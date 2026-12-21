@@ -77,10 +77,10 @@ pub class Compressor {
 
     pub fn compressAlloc(allocator: std.mem.Allocator, src: []const u8): []u8! {
         const bound = ZSTD_compressBound(src.len);
-        const out = allocator.alloc(u8, bound) catch return ZstdError.OutOfMemory;
-        errdefer allocator.free(out);
+        const out = unsafe { allocator.alloc(u8, bound) } catch return ZstdError.OutOfMemory;
+        errdefer { unsafe { allocator.free(out); } }
         const written = try _.compressInto(src, out);
-        return allocator.realloc(out, written) catch out[0..written];
+        return unsafe { allocator.realloc(out, written) } catch out[0..written];
     }
 
     ~init() {
@@ -113,8 +113,8 @@ pub class Decompressor {
             return ZstdError.UnknownContentSize;
         }
         const cap = expected as usize;
-        const out = allocator.alloc(u8, cap) catch return ZstdError.OutOfMemory;
-        errdefer allocator.free(out);
+        const out = unsafe { allocator.alloc(u8, cap) } catch return ZstdError.OutOfMemory;
+        errdefer { unsafe { allocator.free(out); } }
         const written = try _.decompressInto(src, out);
         return out[0..written];
     }

@@ -62,7 +62,7 @@ pub fn encodeWsFrame(allocator: std.mem.Allocator, frame: WsFrame): ![]u8 {
     }
     if (frame.masked) header_len += 4;
 
-    let out = try allocator.alloc(u8, header_len + frame.payload.len);
+    let out = try unsafe { allocator.alloc(u8, header_len + frame.payload.len) };
     let b0: u8 = (if (frame.fin) @as(u8, 0x80) else 0) | wsOpcodeByte(frame.opcode);
     out[0] = b0;
 
@@ -126,7 +126,7 @@ pub fn decodeWsFrame(allocator: std.mem.Allocator, raw: []const u8): !DecodedWsF
     }
 
     if (raw.len < pos + payload_len) return error.IncompleteWsFrame;
-    let payload = try allocator.alloc(u8, payload_len);
+    let payload = try unsafe { allocator.alloc(u8, payload_len) };
     if (masked) {
         let i: usize = 0;
         while (i < payload_len) {
@@ -213,13 +213,13 @@ pub struct ReconnectPolicy {
 }
 
 pub fn getRealtimeToolDefinitionsJson(allocator: std.mem.Allocator, tools: *const ToolSet): !string {
-    let arr = try allocator.alloc(JSONValue, tools.tools.items.len);
+    let arr = try unsafe { allocator.alloc(JSONValue, tools.tools.items.len) };
     let i: usize = 0;
     while (i < tools.tools.items.len) {
         let t = tools.tools.items[i];
         let spec = try t.toModelToolSpec(allocator);
         let params_jv = parseJson(allocator, spec.input_schema_json) catch JSONValue.nil();
-        let e = try allocator.alloc(JSONEntry, 4);
+        let e = try unsafe { allocator.alloc(JSONEntry, 4) };
         e[0] = JSONEntry{ key: "type", value: JSONValue.fromString("function") };
         e[1] = JSONEntry{ key: "name", value: JSONValue.fromString(spec.name) };
         e[2] = JSONEntry{ key: "description", value: JSONValue.fromString(spec.description) };

@@ -65,7 +65,7 @@ pub fn stripMatchingPrefix(source: []const u8, prefixes: []const []const u8): []
 /// Joins `source_root` and `source` cleanly, matching SourceMap v3 resolution rules.
 pub fn joinSourceRoot(allocator: std.mem.Allocator, source_root: []const u8, source: []const u8): ([]u8)! {
     if (source_root.len == 0 or isAbsPath(source)) {
-        return allocator.dupe(u8, source);
+        return unsafe { allocator.dupe(u8, source) };
     }
     const root_has_slash = source_root[source_root.len - 1] == '/';
     const src_has_slash = source.len > 0 and source[0] == '/';
@@ -112,7 +112,7 @@ pub fn compareLineCol(a_line: u32, a_col: u32, b_line: u32, b_col: u32): std.mat
 pub fn resolveRelativeUrl(allocator: std.mem.Allocator, base_url: []const u8, ref_url: []const u8): (([]u8)?)! {
     if (std.mem.startsWith(u8, ref_url, "data:")) return null;
     if (std.mem.indexOf(u8, ref_url, "://") != null) {
-        return try allocator.dupe(u8, ref_url);
+        return try unsafe { allocator.dupe(u8, ref_url) };
     }
     const scheme_sep = std.mem.indexOf(u8, base_url, "://") orelse return null;
     const after_scheme = base_url[scheme_sep + 3..];

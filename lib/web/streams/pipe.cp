@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { StreamError, PipeOptions, ReadableState, AbortSignal } from "./errors.cp";
 import { ReadableStream, ReadableStreamDefaultReader } from "./readable.cp";
 import { WritableStream, WritableStreamDefaultWriter } from "./writable.cp";
@@ -445,13 +446,12 @@ pub fn teeWithOptions(
                 return StreamError.OutOfMemory;
             };
             if (clone_for_branch2) {
-                const cloned = allocator.dupe(u8, chunk) catch {
+                const cloned = OwnedBytes.fromSlice(allocator, chunk) catch {
                     b1.deinit();
                     b2.deinit();
                     return StreamError.OutOfMemory;
                 };
-                defer allocator.free(cloned);
-                b2.enqueue(cloned) catch {
+                b2.enqueue(cloned.asSlice()) catch {
                     b1.deinit();
                     b2.deinit();
                     return StreamError.OutOfMemory;
@@ -527,15 +527,21 @@ pub struct TeeCoordinator {
         _.branch1.deinit();
         _.branch2.deinit();
         if (r1 := _.reason1) {
-            _.allocator.free(r1);
+            unsafe {
+                _.allocator.free(r1);
+            }
             _.reason1 = null;
         }
         if (r2 := _.reason2) {
-            _.allocator.free(r2);
+            unsafe {
+                _.allocator.free(r2);
+            }
             _.reason2 = null;
         }
         if (agg := _.aggregated_cancel_reason) {
-            _.allocator.free(agg);
+            unsafe {
+                _.allocator.free(agg);
+            }
             _.aggregated_cancel_reason = null;
         }
         unsafe {
@@ -619,9 +625,8 @@ pub struct TeeCoordinator {
                 }
                 if (!_.canceled2 && _.branch2.isReadable() && !_.branch2.close_requested) {
                     if (_.clone_for_branch2) {
-                        const cloned = _.allocator.dupe(u8, chunk) catch return StreamError.OutOfMemory;
-                        defer _.allocator.free(cloned);
-                        _.branch2.enqueue(cloned)?;
+                        const cloned = OwnedBytes.fromSlice(_.allocator, chunk) catch return StreamError.OutOfMemory;
+                        _.branch2.enqueue(cloned.asSlice())?;
                         _.branch2_clone_count += 1;
                     } else {
                         _.branch2.enqueue(chunk)?;
@@ -641,24 +646,26 @@ pub struct TeeCoordinator {
         const r2 = _.cancelReason2();
         // Format composite reason as "[reason1, reason2]" matching WHATWG CreateArrayFromList(«reason1, reason2»)
         const total_len = 1 + r1.len + 2 + r2.len + 1;
-        const buf = _.allocator.alloc(u8, total_len) catch null;
-        if (buf != null) {
-            let composite = buf.?;
-            let pos: usize = 0;
-            composite[pos] = '[';
-            pos += 1;
-            if (r1.len > 0) {
-                @memcpy(composite[pos..pos + r1.len], r1);
-                pos += r1.len;
-            }
-            composite[pos] = ',';
-            composite[pos + 1] = ' ';
-            pos += 2;
-            if (r2.len > 0) {
-                @memcpy(composite[pos..pos + r2.len], r2);
-                pos += r2.len;
-            }
-            composite[pos] = ']';
+        let out = OwnedBytes.init(_.allocator);
+        let ok = true;
+        out.reserve(total_len) catch { ok = false; };
+        if (ok) {
+            out.appendByte('[') catch { ok = false; };
+        }
+        if (ok && r1.len > 0) {
+            out.appendSlice(r1) catch { ok = false; };
+        }
+        if (ok) {
+            out.appendSlice(", ") catch { ok = false; };
+        }
+        if (ok && r2.len > 0) {
+            out.appendSlice(r2) catch { ok = false; };
+        }
+        if (ok) {
+            out.appendByte(']') catch { ok = false; };
+        }
+        const buf: ([]u8)? = if (ok) (out.toOwnedSlice() catch null) else null;
+        if (composite := buf) {
             _.aggregated_cancel_reason = composite;
             unsafe {
                 _.source.cancelInternal(composite) catch {};
@@ -674,7 +681,7 @@ pub struct TeeCoordinator {
         if (_.canceled1) return;
         _.canceled1 = true;
         if (reason.len > 0) {
-            _.reason1 = _.allocator.dupe(u8, reason) catch null;
+            _.reason1 = unsafe { _.allocator.dupe(u8, reason) } catch null;
         }
         _.branch1.cancelInternal(reason) catch {};
         _.finalizeCompositeCancel();
@@ -684,7 +691,7 @@ pub struct TeeCoordinator {
         if (_.canceled2) return;
         _.canceled2 = true;
         if (reason.len > 0) {
-            _.reason2 = _.allocator.dupe(u8, reason) catch null;
+            _.reason2 = unsafe { _.allocator.dupe(u8, reason) } catch null;
         }
         _.branch2.cancelInternal(reason) catch {};
         _.finalizeCompositeCancel();

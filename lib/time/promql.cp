@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (PromQL Lexer & AST Parser)
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 export type StrSlice = []const u8;
 
@@ -38,7 +39,7 @@ export struct VectorSelector {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.matchers.len > 0) {
-            alloc.free(_.matchers);
+            unsafe { alloc.free(_.matchers); }
         }
     }
 }
@@ -71,13 +72,13 @@ export struct AggregationExpr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.expr.deinit(alloc);
-        alloc.destroy(_.expr);
+        unsafe { alloc.destroy(_.expr); }
         if (p := _.param) {
             p.deinit(alloc);
-            alloc.destroy(p);
+            unsafe { alloc.destroy(p); }
         }
         if (_.grouping.len > 0) {
-            alloc.free(_.grouping);
+            unsafe { alloc.free(_.grouping); }
         }
     }
 }
@@ -114,10 +115,10 @@ export struct VectorMatching {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.matching_labels.len > 0) {
-            alloc.free(_.matching_labels);
+            unsafe { alloc.free(_.matching_labels); }
         }
         if (_.include_labels.len > 0) {
-            alloc.free(_.include_labels);
+            unsafe { alloc.free(_.include_labels); }
         }
     }
 }
@@ -131,9 +132,9 @@ export struct BinaryExpr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.lhs.deinit(alloc);
-        alloc.destroy(_.lhs);
+        unsafe { alloc.destroy(_.lhs); }
         _.rhs.deinit(alloc);
-        alloc.destroy(_.rhs);
+        unsafe { alloc.destroy(_.rhs); }
         if (m := _.matching) {
             let mut_m = m;
             mut_m.deinit(alloc);
@@ -152,7 +153,7 @@ export struct UnaryExpr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.expr.deinit(alloc);
-        alloc.destroy(_.expr);
+        unsafe { alloc.destroy(_.expr); }
     }
 }
 
@@ -166,7 +167,7 @@ export struct CallExpr {
             mut_arg.deinit(alloc);
         }
         if (_.args.len > 0) {
-            alloc.free(_.args);
+            unsafe { alloc.free(_.args); }
         }
     }
 }
@@ -176,7 +177,7 @@ export struct ParenExpr {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.expr.deinit(alloc);
-        alloc.destroy(_.expr);
+        unsafe { alloc.destroy(_.expr); }
     }
 }
 
@@ -628,7 +629,7 @@ struct Parser {
     }
 
     fn allocExpr(*_, val: Expr) -> !*Expr {
-        let ptr = _.alloc.create(Expr) catch return PromqlError.OutOfMemory;
+        let ptr = unsafe { _.alloc.create(Expr) } catch return PromqlError.OutOfMemory;
         ptr.* = val;
         return ptr;
     }
@@ -686,7 +687,7 @@ struct Parser {
             };
             const rhs_ptr = _.allocExpr(rhs) catch {
                 lhs_ptr.deinit(_.alloc);
-                _.alloc.destroy(lhs_ptr);
+                unsafe { _.alloc.destroy(lhs_ptr); }
                 rhs.deinit(_.alloc);
                 return PromqlError.OutOfMemory;
             };
@@ -707,13 +708,12 @@ struct Parser {
 
     fn parseLabelList(*_) -> ![]StrSlice {
         * = _.expect(.LParen)?;
-        let list = std.ArrayList(StrSlice).empty;
-        errdefer list.deinit(_.alloc);
+        let list = ManagedVec<StrSlice>.init(_.alloc);
 
         if (_.curr.kind != .RParen) {
             while (true) {
                 const tok = _.expect(.Identifier)?;
-                list.append(_.alloc, tok.lexeme) catch return PromqlError.OutOfMemory;
+                list.push(tok.lexeme) catch return PromqlError.OutOfMemory;
                 if (_.curr.kind == .Comma) {
                     * = _.advance()?;
                     if (_.curr.kind == .RParen) {
@@ -725,7 +725,9 @@ struct Parser {
             }
         }
         * = _.expect(.RParen)?;
-        return list.toOwnedSlice(_.alloc) catch return PromqlError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(StrSlice, list.len) } catch return PromqlError.OutOfMemory;
+        if (list.len > 0) @memcpy(out, list.items);
+        return out;
     }
 
     fn parseVectorMatching(*_) -> !VectorMatching? {
@@ -734,7 +736,7 @@ struct Parser {
         let matching_labels: []StrSlice = [];
         errdefer {
             if (matching_labels.len > 0) {
-                _.alloc.free(matching_labels);
+                unsafe { _.alloc.free(matching_labels); }
             }
         }
 
@@ -756,7 +758,7 @@ struct Parser {
         let include_labels: []StrSlice = [];
         errdefer {
             if (include_labels.len > 0) {
-                _.alloc.free(include_labels);
+                unsafe { _.alloc.free(include_labels); }
             }
         }
 
@@ -850,7 +852,7 @@ struct Parser {
         let has_pre_grouping = false;
         errdefer {
             if (grouping.len > 0) {
-                _.alloc.free(grouping);
+                unsafe { _.alloc.free(grouping); }
             }
         }
 
@@ -874,7 +876,7 @@ struct Parser {
         errdefer {
             if (p := param_ptr) {
                 p.deinit(_.alloc);
-                _.alloc.destroy(p);
+                unsafe { _.alloc.destroy(p); }
             }
         }
 
@@ -915,19 +917,18 @@ struct Parser {
 
     fn parseCall(*_, func_name: []const u8) -> !Expr {
         * = _.expect(.LParen)?;
-        let args = std.ArrayList(Expr).empty;
+        let args = ManagedVec<Expr>.init(_.alloc);
         errdefer {
             for (arg of args.items) {
                 let mut_arg = arg;
                 mut_arg.deinit(_.alloc);
             }
-            args.deinit(_.alloc);
         }
 
         if (_.curr.kind != .RParen) {
             while (true) {
                 let arg = _.parseExpr(1)?;
-                args.append(_.alloc, arg) catch {
+                args.push(arg) catch {
                     arg.deinit(_.alloc);
                     return PromqlError.OutOfMemory;
                 };
@@ -942,7 +943,9 @@ struct Parser {
             }
         }
         * = _.expect(.RParen)?;
-        const slice = args.toOwnedSlice(_.alloc) catch return PromqlError.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(Expr, args.len) } catch return PromqlError.OutOfMemory;
+        if (args.len > 0) @memcpy(slice, args.items);
+        args.clear();
         return Expr{
             .Call = CallExpr{
                 .func_name = func_name,
@@ -952,8 +955,7 @@ struct Parser {
     }
 
     fn parseVectorOrMatrix(*_, metric_name: []const u8) -> !Expr {
-        let matchers = std.ArrayList(LabelMatcher).empty;
-        errdefer matchers.deinit(_.alloc);
+        let matchers = ManagedVec<LabelMatcher>.init(_.alloc);
 
         if (_.curr.kind == .LBrace) {
             * = _.advance()?;
@@ -974,7 +976,7 @@ struct Parser {
                     }
                     * = _.advance()?;
                     const val_tok = _.expect(.String)?;
-                    matchers.append(_.alloc, LabelMatcher{
+                    matchers.push(LabelMatcher{
                         .name = label_tok.lexeme,
                         .op = op,
                         .value = val_tok.lexeme,
@@ -993,10 +995,11 @@ struct Parser {
             * = _.expect(.RBrace)?;
         }
 
-        const slice = matchers.toOwnedSlice(_.alloc) catch return PromqlError.OutOfMemory;
+        const slice = unsafe { _.alloc.alloc(LabelMatcher, matchers.len) } catch return PromqlError.OutOfMemory;
+        if (matchers.len > 0) @memcpy(slice, matchers.items);
         errdefer {
             if (slice.len > 0) {
-                _.alloc.free(slice);
+                unsafe { _.alloc.free(slice); }
             }
         }
 

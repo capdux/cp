@@ -107,7 +107,7 @@ pub struct Scheme {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Scheme {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Scheme {
             raw: dup,
             owned: dup,
@@ -163,7 +163,7 @@ pub struct Scheme {
             _.normalized = true;
             return;
         }
-        let lower = try alloc.alloc(u8, _.raw.len);
+        let lower = try unsafe { alloc.alloc(u8, _.raw.len) };
         for (i of 0.._.raw.len) {
             lower[i] = std.ascii.toLower(_.raw[i]);
         }

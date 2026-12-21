@@ -33,7 +33,7 @@ pub fn drvfsPath(alloc: std.mem.Allocator, path: []const u8): !(([]u8)?) {
 
     const upper_drive: u8 = if (drive >= 'a' and drive <= 'z') (drive - 32) else drive;
     if (rest.len == 1) {
-        let out = alloc.alloc(u8, 3) catch return OpenError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 3) } catch return OpenError.OutOfMemory;
         out[0] = upper_drive;
         out[1] = ':';
         out[2] = '\\';
@@ -42,7 +42,7 @@ pub fn drvfsPath(alloc: std.mem.Allocator, path: []const u8): !(([]u8)?) {
     if (rest[1] != '/') return null;
 
     const tail = rest[2..];
-    let out = alloc.alloc(u8, 3 + tail.len) catch return OpenError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 3 + tail.len) } catch return OpenError.OutOfMemory;
     out[0] = upper_drive;
     out[1] = ':';
     out[2] = '\\';
@@ -59,7 +59,7 @@ pub fn drvfsPath(alloc: std.mem.Allocator, path: []const u8): !(([]u8)?) {
 /// - `/home/alice/doc.pdf` with distro `"Ubuntu"` -> `\\wsl$\Ubuntu\home\alice\doc.pdf`
 pub fn interopPath(alloc: std.mem.Allocator, path: []const u8, distro: ([]const u8)?): ![]u8 {
     if (path.len == 0 or path[0] != '/') {
-        return alloc.dupe(u8, path) catch return OpenError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, path) } catch return OpenError.OutOfMemory;
     }
     if (win_path := try drvfsPath(alloc, path)) {
         return win_path;
@@ -68,7 +68,7 @@ pub fn interopPath(alloc: std.mem.Allocator, path: []const u8, distro: ([]const 
         if (d.len > 0) {
             const prefix = "\\\\wsl$\\";
             const total = prefix.len + d.len + path.len;
-            let out = alloc.alloc(u8, total) catch return OpenError.OutOfMemory;
+            let out = unsafe { alloc.alloc(u8, total) } catch return OpenError.OutOfMemory;
             @memcpy(out[0..prefix.len], prefix);
             @memcpy(out[prefix.len..(prefix.len + d.len)], d);
             const base = prefix.len + d.len;
@@ -79,7 +79,7 @@ pub fn interopPath(alloc: std.mem.Allocator, path: []const u8, distro: ([]const 
             return out;
         }
     }
-    return alloc.dupe(u8, path) catch return OpenError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, path) } catch return OpenError.OutOfMemory;
 }
 
 /// Prepend `OPEN_RS_TARGET` to `WSLENV` so WSL forwards it to Windows PowerShell processes.
@@ -87,14 +87,14 @@ pub fn wslenvWithTarget(alloc: std.mem.Allocator, existing: ([]const u8)?): ![]u
     const tag = "OPEN_RS_TARGET";
     if (ex := existing) {
         if (ex.len > 0) {
-            let out = alloc.alloc(u8, tag.len + 1 + ex.len) catch return OpenError.OutOfMemory;
+            let out = unsafe { alloc.alloc(u8, tag.len + 1 + ex.len) } catch return OpenError.OutOfMemory;
             @memcpy(out[0..tag.len], tag);
             out[tag.len] = ':';
             @memcpy(out[(tag.len + 1)..], ex);
             return out;
         }
     }
-    return alloc.dupe(u8, tag) catch return OpenError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, tag) } catch return OpenError.OutOfMemory;
 }
 
 /// Build the WSL PowerShell command with explicit distro and existing `WSLENV` value.
@@ -105,9 +105,9 @@ pub fn wslCommandWithDistro(
     existing_wslenv: ([]const u8)?,
 ): !OpenCommand {
     const target = try interopPath(alloc, path, distro);
-    defer alloc.free(target);
+    defer { unsafe { alloc.free(target); } }
     const wslenv = try wslenvWithTarget(alloc, existing_wslenv);
-    defer alloc.free(wslenv);
+    defer { unsafe { alloc.free(wslenv); } }
 
     let cmd = try OpenCommand.init(alloc, "powershell.exe");
     errdefer cmd.deinit();

@@ -182,7 +182,7 @@ pub struct SyntaxString {
     ~init() {
         if (slice := _.components) {
             if (alloc := _.allocator) {
-                alloc.free(slice);
+                unsafe { alloc.free(slice); }
             }
             _.components = null;
         }

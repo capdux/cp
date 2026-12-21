@@ -173,17 +173,17 @@ pub fn goldilocksPolyMul(
     b: []const Goldilocks,
 ): PolyError![]Goldilocks {
     if (a.len == 0 || b.len == 0) {
-        return alloc.alloc(Goldilocks, 0) catch return PolyError.OutOfMemory;
+        return unsafe { alloc.alloc(Goldilocks, 0) } catch return PolyError.OutOfMemory;
     }
     let res_len = a.len + b.len - 1;
     let n = nextPowerOfTwo(res_len);
     let log_n = log2Exact(n);
     let omega = try Goldilocks.twoAdicRootOfUnity(log_n);
 
-    let fa = alloc.alloc(Goldilocks, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(fa);
-    let fb = alloc.alloc(Goldilocks, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(fb);
+    let fa = unsafe { alloc.alloc(Goldilocks, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(fa); } }
+    let fb = unsafe { alloc.alloc(Goldilocks, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(fb); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -200,7 +200,7 @@ pub fn goldilocksPolyMul(
     }
     try goldilocksInttInPlace(fa, omega);
 
-    let out = alloc.alloc(Goldilocks, res_len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Goldilocks, res_len) } catch return PolyError.OutOfMemory;
     i = 0;
     while (i < res_len) {
         out[i] = fa[i];
@@ -221,8 +221,8 @@ pub fn goldilocksCosetLde(
     let log_n = log2Exact(n);
     let omega_n = try Goldilocks.twoAdicRootOfUnity(log_n);
 
-    let coeffs = alloc.alloc(Goldilocks, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(coeffs);
+    let coeffs = unsafe { alloc.alloc(Goldilocks, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(coeffs); } }
     let i: usize = 0;
     while (i < n) {
         coeffs[i] = evals[i];
@@ -234,7 +234,7 @@ pub fn goldilocksCosetLde(
     let log_ext = log2Exact(ext_n);
     let omega_ext = try Goldilocks.twoAdicRootOfUnity(log_ext);
 
-    let out = alloc.alloc(Goldilocks, ext_n) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Goldilocks, ext_n) } catch return PolyError.OutOfMemory;
     let shift_pow = Goldilocks.one();
     i = 0;
     while (i < ext_n) {

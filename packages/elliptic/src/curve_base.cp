@@ -139,12 +139,12 @@ pub struct BasePointHeader {
 
 pub fn encodeAffineBytes(alloc: std.mem.Allocator, x: BigUint, y: BigUint, coord_len: usize, compact: bool): ([]u8)! {
     if (compact) {
-        let out = try alloc.alloc(u8, 1 + coord_len);
+        let out = try unsafe { alloc.alloc(u8, 1 + coord_len) };
         out[0] = if (y.isEven()) 0x02 else 0x03;
         x.toBytesBE(out[1 .. 1 + coord_len]);
         return out;
     }
-    let out = try alloc.alloc(u8, 1 + coord_len * 2);
+    let out = try unsafe { alloc.alloc(u8, 1 + coord_len * 2) };
     out[0] = 0x04;
     x.toBytesBE(out[1 .. 1 + coord_len]);
     y.toBytesBE(out[1 + coord_len .. 1 + coord_len * 2]);
@@ -153,7 +153,7 @@ pub fn encodeAffineBytes(alloc: std.mem.Allocator, x: BigUint, y: BigUint, coord
 
 pub fn encodeAffineHex(alloc: std.mem.Allocator, x: BigUint, y: BigUint, coord_len: usize, compact: bool): ([]u8)! {
     const raw = try encodeAffineBytes(alloc, x, y, coord_len, compact);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return toHex(alloc, raw);
 }
 

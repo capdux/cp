@@ -147,11 +147,11 @@ pub struct SafeBuffer {
         if (needed <= _.data.len) return;
         let new_cap: usize = if (_.data.len == 0) 32 else _.data.len * 2;
         while (new_cap < needed) new_cap *= 2;
-        let new_buf = _.alloc.alloc(u8, new_cap) catch return RpasswordError.OutOfMemory;
+        let new_buf = unsafe { _.alloc.alloc(u8, new_cap) } catch return RpasswordError.OutOfMemory;
         if (_.len > 0) @memcpy(new_buf[0.._.len], _.data[0.._.len]);
         if (_.data.len > 0) {
             zeroizeBytes(_.data);
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
         }
         _.data = new_buf;
     }
@@ -182,7 +182,7 @@ pub struct SafeBuffer {
 
     /// Return a newly allocated copy of the contents and securely clear this buffer.
     pub fn intoOwnedSlice(*_): ![]u8 {
-        const out = _.alloc.alloc(u8, _.len) catch return RpasswordError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(u8, _.len) } catch return RpasswordError.OutOfMemory;
         if (_.len > 0) @memcpy(out, _.data[0.._.len]);
         _.deinit();
         return out;
@@ -191,7 +191,7 @@ pub struct SafeBuffer {
     pub fn deinit(*_) {
         if (_.data.len > 0) {
             zeroizeBytes(_.data);
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
             let empty: [0]u8 = [];
             _.data = empty[0..0];
         }

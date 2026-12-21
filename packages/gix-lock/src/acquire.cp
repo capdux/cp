@@ -54,7 +54,7 @@ pub struct Fail {
 
     pub fn describe(alloc: std.mem.Allocator): ([]u8) ! LockError {
         if (_.kind == FailKind.Immediately) {
-            return alloc.dupe(u8, "immediately") catch LockError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, "immediately") } catch LockError.OutOfMemory;
         }
         const secs: f64 = @as(f64, @floatFromInt(_.duration.asMillis())) / 1000.0;
         return std.fmt.allocPrint(alloc, "after {d:.2}s", .{secs}) catch LockError.OutOfMemory;
@@ -67,30 +67,30 @@ pub enum AutoRemove { Tempfile, TempfileAndEmptyParentDirectoriesUntil }
 pub type ResolveResourceFn = fn (std.mem.Allocator, string) []u8;
 
 pub fn keepResource(alloc: std.mem.Allocator, path: string): []u8 {
-    return alloc.dupe(u8, path) catch alloc.alloc(u8, 0) catch unreachable;
+    return unsafe { alloc.dupe(u8, path) } catch unsafe { alloc.alloc(u8, 0) } catch unreachable;
 }
 
 /// Resolve up to 5 consecutive symbolic links at `path`, returning the final target.
 pub fn resolveSymlink(alloc: std.mem.Allocator, path: string): []u8 {
-    let cur = alloc.dupe(u8, path) catch return alloc.alloc(u8, 0) catch unreachable;
+    let cur = unsafe { alloc.dupe(u8, path) } catch return unsafe { alloc.alloc(u8, 0) } catch unreachable;
     for (_i of 0..MAX_SYMLINK_DEPTH) {
         if (dest := readLink(alloc, cur)) {
-            defer alloc.free(dest);
+            defer { unsafe { alloc.free(dest); } }
             let next_opt: ([]u8)? = null;
             if (dest.len > 0 and dest[0] == '/') {
-                next_opt = alloc.dupe(u8, dest) catch null;
+                next_opt = unsafe { alloc.dupe(u8, dest) } catch null;
             } else {
                 const parent_dir: string = parentPath(cur) orelse "";
                 if (parent_dir.len == 0) {
-                    next_opt = alloc.dupe(u8, dest) catch null;
+                    next_opt = unsafe { alloc.dupe(u8, dest) } catch null;
                 } else {
                     const joined = joinPath(alloc, parent_dir, dest);
-                    next_opt = alloc.dupe(u8, joined) catch null;
-                    alloc.free(joined);
+                    next_opt = unsafe { alloc.dupe(u8, joined) } catch null;
+                    unsafe { alloc.free(joined); }
                 }
             }
             if (np := next_opt) {
-                alloc.free(cur);
+                unsafe { alloc.free(cur); }
                 cur = np;
             } else {
                 break;
@@ -103,7 +103,7 @@ pub fn resolveSymlink(alloc: std.mem.Allocator, path: string): []u8 {
 }
 
 pub fn addLockSuffix(alloc: std.mem.Allocator, resource_path: string): ([]u8) ! LockError {
-    const out = alloc.alloc(u8, resource_path.len + DOT_LOCK_SUFFIX.len) catch return LockError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, resource_path.len + DOT_LOCK_SUFFIX.len) } catch return LockError.OutOfMemory;
     @memcpy(out[0..resource_path.len], resource_path);
     @memcpy(out[resource_path.len..], DOT_LOCK_SUFFIX);
     return out;
@@ -138,7 +138,7 @@ fn tryCreateExclusive(
     }
 
     const zlock = alloc.dupeSentinel(u8, lock_path, 0) catch return LockError.OutOfMemory;
-    defer alloc.free(zlock);
+    defer { unsafe { alloc.free(zlock); } }
     const flags: std.c.O = if (open_rw)
         .{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true }
     else
@@ -185,19 +185,19 @@ pub fn acquireRaw(
         if (rf := resolve_fn) {
             res_owned = rf(alloc, at_path);
         } else {
-            res_owned = alloc.dupe(u8, at_path) catch return LockError.OutOfMemory;
+            res_owned = unsafe { alloc.dupe(u8, at_path) } catch return LockError.OutOfMemory;
         }
 
         if (res_owned.len == 0 and at_path.len > 0) return LockError.OutOfMemory;
 
         const lock_owned = addLockSuffix(alloc, res_owned) catch (e) {
-            alloc.free(res_owned);
+            unsafe { alloc.free(res_owned); }
             return e;
         };
 
         const fd = tryCreateExclusive(alloc, lock_owned, open_rw, boundary_directory, shared_perms) catch (e) {
-            alloc.free(lock_owned);
-            alloc.free(res_owned);
+            unsafe { alloc.free(lock_owned); }
+            unsafe { alloc.free(res_owned); }
             if (e == LockError.AlreadyLocked and mode.kind == FailKind.AfterDurationWithBackoff) {
                 if (wait := bounded.next()) {
                     attempts += 1;
@@ -215,14 +215,14 @@ pub fn acquireRaw(
 
         let b_copy: ([]u8)? = null;
         if (b := boundary_directory) {
-            b_copy = alloc.dupe(u8, b) catch {
+            b_copy = unsafe { alloc.dupe(u8, b) } catch {
                 if (fd >= 0) * = std.c.close(fd);
                 if (zl := alloc.dupeSentinel(u8, lock_owned, 0) catch null) {
                     * = std.c.unlink(zl.ptr);
-                    alloc.free(zl);
+                    unsafe { alloc.free(zl); }
                 }
-                alloc.free(lock_owned);
-                alloc.free(res_owned);
+                unsafe { alloc.free(lock_owned); }
+                unsafe { alloc.free(res_owned); }
                 return LockError.OutOfMemory;
             };
         }
@@ -239,7 +239,7 @@ pub fn acquireRaw(
 pub fn cleanupLockPath(alloc: std.mem.Allocator, lock_path: string, boundary_dir: ([]const u8)?) {
     if (zl := alloc.dupeSentinel(u8, lock_path, 0) catch null) {
         * = std.c.unlink(zl.ptr);
-        alloc.free(zl);
+        unsafe { alloc.free(zl); }
     }
     if (bdir := boundary_dir) {
         if (p := parentPath(lock_path)) {

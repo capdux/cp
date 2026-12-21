@@ -54,7 +54,7 @@ pub struct ApiCallOutcome {
     pub routingHeaderSent: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.routingHeaderSent.len > 0) alloc.free(_.routingHeaderSent);
+        if (_.routingHeaderSent.len > 0) unsafe { alloc.free(_.routingHeaderSent); }
     }
 
     pub fn isOk(): bool {

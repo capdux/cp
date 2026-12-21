@@ -59,7 +59,7 @@ pub fn typeNameOf(comptime T: type): []const u8 {
 pub fn printObject(comptime T: type, alloc: std.mem.Allocator, value: T, mode: PrintMode): !([]u8)? {
     if (comptime isStringType(T)) {
         switch (mode) {
-            .Default => return try alloc.dupe(u8, asStringSlice(T, value)),
+            .Default => return try unsafe { alloc.dupe(u8, asStringSlice(T, value)) },
             .Expanded => return null,
         }
     }

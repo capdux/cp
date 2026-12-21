@@ -9,6 +9,7 @@
 //     `Actor` / `WebActor` (`_.kv.put` / `_.kv.get` / `{sleep, state}` / 3-node `ha_repl`)
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import {
     zstdCompressWithLevel,
     zstdCompressWithDict,
@@ -67,11 +68,15 @@ pub struct WarmPoolEntry {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.session_id.len > 0) {
-            alloc.free(_.session_id);
+            unsafe {
+                alloc.free(_.session_id);
+            }
             _.session_id = "";
         }
         if (_.compressed_blob.len > 0) {
-            alloc.free(_.compressed_blob);
+            unsafe {
+                alloc.free(_.compressed_blob);
+            }
             _.compressed_blob = "";
         }
         _.raw_len = 0;
@@ -94,7 +99,7 @@ pub struct ZstdWarmPool {
     decompress_ops: u64 = 0,
     warm_raw_bytes: u64 = 0,
     warm_compressed_bytes: u64 = 0,
-    entries: std.ArrayList(WarmPoolEntry) = std.ArrayList(WarmPoolEntry).empty,
+    entries: ManagedVec<WarmPoolEntry>? = null,
 
     /// Creates a new `ZstdWarmPool` with compression level clamped to `1..=6`.
     pub static fn init(level: i32 = WARM_POOL_DEFAULT_LEVEL): ZstdWarmPool {
@@ -124,7 +129,7 @@ pub struct ZstdWarmPool {
             decompress_ops: 0,
             warm_raw_bytes: 0,
             warm_compressed_bytes: 0,
-            entries: std.ArrayList(WarmPoolEntry).empty,
+            entries: null,
         };
     }
 
@@ -207,10 +212,12 @@ pub struct ZstdWarmPool {
     }
 
     fn findIndex(session_id: []const u8): usize? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.entries.items[i].session_id, session_id)) {
-                return i;
+        if (entries := _.entries) {
+            let i: usize = 0;
+            while (i < entries.items.len) : (i += 1) {
+                if (std.mem.eql(u8, entries.items[i].session_id, session_id)) {
+                    return i;
+                }
             }
         }
         return null;
@@ -228,8 +235,11 @@ pub struct ZstdWarmPool {
         if (session_id.len == 0) {
             return CompressedStoreError.InvalidSessionId;
         }
+        if (_.entries == null) {
+            _.entries = ManagedVec<WarmPoolEntry>.init(alloc);
+        }
 
-        const blob_copy: []u8 = alloc.alloc(u8, compressed.len) catch {
+        const blob_copy: []u8 = unsafe { alloc.alloc(u8, compressed.len) } catch {
             return CompressedStoreError.OutOfMemory;
         };
         if (compressed.len > 0) {
@@ -237,8 +247,8 @@ pub struct ZstdWarmPool {
         }
 
         if (idx := _.findIndex(session_id)) {
-            const old_raw: u64 = @as(u64, @intCast(_.entries.items[idx].raw_len));
-            const old_comp: u64 = @as(u64, @intCast(_.entries.items[idx].compressed_blob.len));
+            const old_raw: u64 = @as(u64, @intCast(_.entries.?.items[idx].raw_len));
+            const old_comp: u64 = @as(u64, @intCast(_.entries.?.items[idx].compressed_blob.len));
             if (_.warm_raw_bytes >= old_raw) {
                 _.warm_raw_bytes -= old_raw;
             } else {
@@ -249,31 +259,37 @@ pub struct ZstdWarmPool {
             } else {
                 _.warm_compressed_bytes = 0;
             }
-            if (_.entries.items[idx].compressed_blob.len > 0) {
-                alloc.free(_.entries.items[idx].compressed_blob);
+            if (_.entries.?.items[idx].compressed_blob.len > 0) {
+                unsafe {
+                    alloc.free(_.entries.?.items[idx].compressed_blob);
+                }
             }
-            _.entries.items[idx].compressed_blob = blob_copy;
-            _.entries.items[idx].raw_len = raw_len;
-            _.entries.items[idx].updated_at = updated_at;
+            _.entries.?.items[idx].compressed_blob = blob_copy;
+            _.entries.?.items[idx].raw_len = raw_len;
+            _.entries.?.items[idx].updated_at = updated_at;
             _.warm_raw_bytes += @as(u64, @intCast(raw_len));
             _.warm_compressed_bytes += @as(u64, @intCast(blob_copy.len));
             return;
         }
 
-        const sid_copy: []u8 = alloc.alloc(u8, session_id.len) catch {
-            alloc.free(blob_copy);
+        const sid_copy: []u8 = unsafe { alloc.alloc(u8, session_id.len) } catch {
+            unsafe {
+                alloc.free(blob_copy);
+            }
             return CompressedStoreError.OutOfMemory;
         };
         @memcpy(sid_copy, session_id);
 
-        _.entries.append(alloc, WarmPoolEntry {
+        _.entries.?.push(WarmPoolEntry {
             session_id: sid_copy,
             compressed_blob: blob_copy,
             raw_len: raw_len,
             updated_at: updated_at,
         }) catch {
-            alloc.free(sid_copy);
-            alloc.free(blob_copy);
+            unsafe {
+                alloc.free(sid_copy);
+                alloc.free(blob_copy);
+            }
             return CompressedStoreError.OutOfMemory;
         };
         _.warm_raw_bytes += @as(u64, @intCast(raw_len));
@@ -292,7 +308,11 @@ pub struct ZstdWarmPool {
             return CompressedStoreError.InvalidSessionId;
         }
         const compressed = _.compressSession(alloc, raw)?;
-        defer alloc.free(compressed);
+        defer {
+            unsafe {
+                alloc.free(compressed);
+            }
+        }
         _.putCompressed(alloc, session_id, compressed, raw.len, updated_at)?;
         return compressed.len;
     }
@@ -300,7 +320,7 @@ pub struct ZstdWarmPool {
     /// Returns a zero-copy read-only view of the compressed blob in the warm pool, or `null`.
     pub fn getCompressed(session_id: []const u8): ([]const u8)? {
         if (idx := _.findIndex(session_id)) {
-            return _.entries.items[idx].compressed_blob;
+            return _.entries.?.items[idx].compressed_blob;
         }
         return null;
     }
@@ -312,7 +332,7 @@ pub struct ZstdWarmPool {
         session_id: []const u8,
     ): ([]u8)? ! CompressedStoreError {
         if (idx := _.findIndex(session_id)) {
-            const blob = _.entries.items[idx].compressed_blob;
+            const blob = _.entries.?.items[idx].compressed_blob;
             const raw = _.decompressSession(alloc, blob)?;
             return raw;
         }
@@ -326,14 +346,17 @@ pub struct ZstdWarmPool {
 
     /// Returns the number of compressed sessions currently held in the warm pool.
     pub fn count(): usize {
-        return _.entries.items.len;
+        if (entries := _.entries) {
+            return entries.items.len;
+        }
+        return 0;
     }
 
     /// Removes and frees `session_id` from the warm pool. Returns `true` if removed.
     pub fn remove(*_, alloc: std.mem.Allocator, session_id: []const u8): bool {
         if (idx := _.findIndex(session_id)) {
-            const old_raw: u64 = @as(u64, @intCast(_.entries.items[idx].raw_len));
-            const old_comp: u64 = @as(u64, @intCast(_.entries.items[idx].compressed_blob.len));
+            const old_raw: u64 = @as(u64, @intCast(_.entries.?.items[idx].raw_len));
+            const old_comp: u64 = @as(u64, @intCast(_.entries.?.items[idx].compressed_blob.len));
             if (_.warm_raw_bytes >= old_raw) {
                 _.warm_raw_bytes -= old_raw;
             } else {
@@ -344,8 +367,8 @@ pub struct ZstdWarmPool {
             } else {
                 _.warm_compressed_bytes = 0;
             }
-            _.entries.items[idx].deinit(alloc);
-            * = _.entries.swapRemove(idx);
+            _.entries.?.items[idx].deinit(alloc);
+            * = _.entries.?.swapRemove(idx);
             return true;
         }
         return false;
@@ -353,11 +376,14 @@ pub struct ZstdWarmPool {
 
     /// Releases all warm-pool session buffers and backing storage.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            _.entries.items[i].deinit(alloc);
+        if (_.entries != null) {
+            let i: usize = 0;
+            while (i < _.entries.?.items.len) : (i += 1) {
+                _.entries.?.items[i].deinit(alloc);
+            }
+            _.entries.?.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
         _.warm_raw_bytes = 0;
         _.warm_compressed_bytes = 0;
     }
@@ -469,7 +495,7 @@ pub struct LocalSqliteSessionStore {
         }
 
         const view = stmt.columnBlob(0);
-        const out: []u8 = alloc.alloc(u8, view.len) catch {
+        const out: []u8 = unsafe { alloc.alloc(u8, view.len) } catch {
             return CompressedStoreError.OutOfMemory;
         };
         if (view.len > 0) {

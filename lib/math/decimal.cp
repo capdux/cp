@@ -747,6 +747,6 @@ pub struct Decimal {
     fn format(alloc: std.mem.Allocator): ([]u8) ! DecimalError {
         let stack_buf: [80]u8 = undefined;
         const rendered = _.formatBuf(&stack_buf)?;
-        return alloc.dupe(u8, rendered) catch return DecimalError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, rendered) } catch return DecimalError.OutOfMemory;
     }
 }

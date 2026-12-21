@@ -80,7 +80,7 @@ pub fn appendOrNewRaw(
     encodeCompactU32Fixed(&prefix_buf, new_item_count);
 
     const total_len = new_prefix_len + body.len + encoded_items_payload.len;
-    const result = allocator.alloc(u8, total_len) catch {
+    const result = unsafe { allocator.alloc(u8, total_len) } catch {
         return DecodeBytesResult.fail(
             ScaleError.fromStr("cannot append new items into a SCALE-encoded vector: new vector won't fit in memory"),
         );
@@ -267,7 +267,7 @@ pub struct ScaleJoiner {
 
 /// Returns an encoding prepended by `prepend_key`, matching `KeyedVec::to_keyed_vec`.
 pub fn toKeyedVec(allocator: std.mem.Allocator, prepend_key: []const u8, encoded_value: []const u8): ![]u8 {
-    const out = try allocator.alloc(u8, prepend_key.len + encoded_value.len);
+    const out = try unsafe { allocator.alloc(u8, prepend_key.len + encoded_value.len) };
     @memcpy(out[0..prepend_key.len], prepend_key);
     @memcpy(out[prepend_key.len .. prepend_key.len + encoded_value.len], encoded_value);
     return out;

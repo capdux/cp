@@ -7,7 +7,7 @@ import { FsErrorKind, mapErrno, parentPath, joinPath } from "./permissions.cp";
 
 fn posixRmdir(alloc: std.mem.Allocator, dir: string): FsErrorKind {
     const zdir = alloc.dupeSentinel(u8, dir, 0) catch return FsErrorKind.Other;
-    defer alloc.free(zdir);
+    defer { unsafe { alloc.free(zdir); } }
     const rc = std.posix.system.rmdir(zdir.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
     return FsErrorKind.None;
@@ -94,22 +94,22 @@ pub fn emptyDepthFirst(alloc: std.mem.Allocator, delete_dir: string): FsErrorKin
     let stack: CpVec<string> = CpVec<string>.new();
     defer {
         for (i of 0..stack.len) {
-            if (p := stack.get(i)) alloc.free(p);
+            if (p := stack.get(i)) unsafe { alloc.free(p); }
         }
         stack.deinit();
     }
-    const root_dup = alloc.dupe(u8, delete_dir) catch return FsErrorKind.Other;
+    const root_dup = unsafe { alloc.dupe(u8, delete_dir) } catch return FsErrorKind.Other;
     stack.push(root_dup);
 
     while (dir_to_del := stack.pop()) {
         const zdir = alloc.dupeSentinel(u8, dir_to_del, 0) catch {
-            alloc.free(dir_to_del);
+            unsafe { alloc.free(dir_to_del); }
             return FsErrorKind.Other;
         };
         const dir_handle = std.c.opendir(zdir.ptr);
-        alloc.free(zdir);
+        unsafe { alloc.free(zdir); }
         if (dir_handle == null) {
-            alloc.free(dir_to_del);
+            unsafe { alloc.free(dir_to_del); }
             return FsErrorKind.Other;
         }
         let children: CpVec<string> = CpVec<string>.new();
@@ -135,17 +135,17 @@ pub fn emptyDepthFirst(alloc: std.mem.Allocator, delete_dir: string): FsErrorKin
 
         if (found_file) {
             for (i of 0..children.len) {
-                if (c := children.get(i)) alloc.free(c);
+                if (c := children.get(i)) unsafe { alloc.free(c); }
             }
             children.deinit();
-            alloc.free(dir_to_del);
+            unsafe { alloc.free(dir_to_del); }
             return FsErrorKind.DirectoryNotEmpty;
         }
 
         if (children.len == 0) {
             children.deinit();
             const r = posixRmdir(alloc, dir_to_del);
-            alloc.free(dir_to_del);
+            unsafe { alloc.free(dir_to_del); }
             if (r != FsErrorKind.None) return r;
         } else {
             stack.push(dir_to_del);

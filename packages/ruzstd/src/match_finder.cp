@@ -94,12 +94,12 @@ pub struct HashChainMatchFinder {
 
     pub static fn init(alloc: std.mem.Allocator, config: MatchFinderConfig): !HashChainMatchFinder {
         const hash_size: usize = @as(usize, 1) << config.hash_log;
-        let head = try alloc.alloc(u32, hash_size);
-        errdefer alloc.free(head);
+        let head = try unsafe { alloc.alloc(u32, hash_size) };
+        errdefer { unsafe { alloc.free(head); } }
         @memset(head, 0xffff_ffff);
 
         const win_pow2: usize = MAX_BLOCK_SIZE;
-        let prev = try alloc.alloc(u32, win_pow2);
+        let prev = try unsafe { alloc.alloc(u32, win_pow2) };
         @memset(prev, 0xffff_ffff);
 
         return HashChainMatchFinder {
@@ -112,8 +112,8 @@ pub struct HashChainMatchFinder {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.head.len > 0) { alloc.free(_.head); _.head = &.{}; }
-        if (_.prev.len > 0) { alloc.free(_.prev); _.prev = &.{}; }
+        if (_.head.len > 0) { unsafe { alloc.free(_.head); } _.head = &.{}; }
+        if (_.prev.len > 0) { unsafe { alloc.free(_.prev); } _.prev = &.{}; }
     }
 
     pub fn reset(*_) {

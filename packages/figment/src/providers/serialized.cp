@@ -209,7 +209,7 @@ pub struct Serialized {
         _.value.deinit(alloc);
         if (_.key_owned) {
             if (k := _.key_path) {
-                if (k.len > 0) alloc.free(k);
+                if (k.len > 0) unsafe { alloc.free(k); }
             }
         }
         _.target_profile.deinit(alloc);

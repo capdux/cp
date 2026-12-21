@@ -68,7 +68,7 @@ pub struct ProbeReport {
     /// Free the owned JSON report buffer.
     pub fn deinit(*_) {
         if (_.details_json.len > 0) {
-            _.alloc.free(_.details_json);
+            unsafe { _.alloc.free(_.details_json); }
             _.details_json = "";
         }
     }
@@ -103,7 +103,7 @@ struct JsonBuf {
 
     fn deinit(*_) {
         if (_.buf.len > 0) {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
             _.buf = [];
             _.len = 0;
         }
@@ -116,12 +116,12 @@ struct JsonBuf {
             while (new_cap < needed) {
                 new_cap *= 2;
             }
-            const new_buf = _.alloc.alloc(u8, new_cap) catch return HealthError.OutOfMemory;
+            const new_buf = unsafe { _.alloc.alloc(u8, new_cap) } catch return HealthError.OutOfMemory;
             if (_.len > 0) {
                 std.mem.copyForwards(u8, new_buf[0.._.len], _.buf[0.._.len]);
             }
             if (_.buf.len > 0) {
-                _.alloc.free(_.buf);
+                unsafe { _.alloc.free(_.buf); }
             }
             _.buf = new_buf;
         }
@@ -195,7 +195,7 @@ struct JsonBuf {
     }
 
     fn toOwnedSlice(*_): string ! HealthError {
-        const out = _.alloc.alloc(u8, _.len) catch return HealthError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(u8, _.len) } catch return HealthError.OutOfMemory;
         if (_.len > 0) {
             std.mem.copyForwards(u8, out, _.buf[0.._.len]);
         }
@@ -226,11 +226,11 @@ pub struct HealthRegistry {
         let i: usize = 0;
         while (i < _.checks_len) : (i += 1) {
             if (_.checks[i].name.len > 0) {
-                _.alloc.free(_.checks[i].name);
+                unsafe { _.alloc.free(_.checks[i].name); }
             }
         }
         if (_.checks.len > 0) {
-            _.alloc.free(_.checks);
+            unsafe { _.alloc.free(_.checks); }
         }
         _.checks = [];
         _.checks_len = 0;
@@ -254,15 +254,15 @@ pub struct HealthRegistry {
 
         if (_.checks_len == _.checks.len) {
             const new_cap: usize = if (_.checks.len == 0) 8 else _.checks.len * 2;
-            const new_arr = _.alloc.alloc(CheckEntry, new_cap) catch return HealthError.OutOfMemory;
+            const new_arr = unsafe { _.alloc.alloc(CheckEntry, new_cap) } catch return HealthError.OutOfMemory;
             if (_.checks_len > 0) {
                 std.mem.copyForwards(CheckEntry, new_arr[0.._.checks_len], _.checks[0.._.checks_len]);
-                _.alloc.free(_.checks);
+                unsafe { _.alloc.free(_.checks); }
             }
             _.checks = new_arr;
         }
 
-        const owned_name = _.alloc.dupe(u8, name) catch return HealthError.OutOfMemory;
+        const owned_name = unsafe { _.alloc.dupe(u8, name) } catch return HealthError.OutOfMemory;
         _.checks[_.checks_len] = CheckEntry{
             name: owned_name,
             kind: kind,
@@ -280,7 +280,7 @@ pub struct HealthRegistry {
         while (i < _.checks_len) : (i += 1) {
             if (std.mem.eql(u8, _.checks[i].name, name)) {
                 if (_.checks[i].name.len > 0) {
-                    _.alloc.free(_.checks[i].name);
+                    unsafe { _.alloc.free(_.checks[i].name); }
                 }
                 let j = i;
                 while (j + 1 < _.checks_len) : (j += 1) {
@@ -439,14 +439,14 @@ pub struct ShutdownCoordinator {
         let i: usize = 0;
         while (i < _.hooks_len) : (i += 1) {
             if (_.hooks[i].name.len > 0) {
-                _.alloc.free(_.hooks[i].name);
+                unsafe { _.alloc.free(_.hooks[i].name); }
             }
         }
         if (_.hooks.len > 0) {
-            _.alloc.free(_.hooks);
+            unsafe { _.alloc.free(_.hooks); }
         }
         if (_.executed.len > 0) {
-            _.alloc.free(_.executed);
+            unsafe { _.alloc.free(_.executed); }
         }
         _.hooks = [];
         _.hooks_len = 0;
@@ -474,15 +474,15 @@ pub struct ShutdownCoordinator {
 
         if (_.hooks_len == _.hooks.len) {
             const new_cap: usize = if (_.hooks.len == 0) 8 else _.hooks.len * 2;
-            const new_arr = _.alloc.alloc(HookEntry, new_cap) catch return HealthError.OutOfMemory;
+            const new_arr = unsafe { _.alloc.alloc(HookEntry, new_cap) } catch return HealthError.OutOfMemory;
             if (_.hooks_len > 0) {
                 std.mem.copyForwards(HookEntry, new_arr[0.._.hooks_len], _.hooks[0.._.hooks_len]);
-                _.alloc.free(_.hooks);
+                unsafe { _.alloc.free(_.hooks); }
             }
             _.hooks = new_arr;
         }
 
-        const owned_name = _.alloc.dupe(u8, name) catch return HealthError.OutOfMemory;
+        const owned_name = unsafe { _.alloc.dupe(u8, name) } catch return HealthError.OutOfMemory;
         _.hooks[_.hooks_len] = HookEntry{
             name: owned_name,
             priority: priority,
@@ -522,7 +522,7 @@ pub struct ShutdownCoordinator {
         }
 
         if (_.executed.len < _.hooks_len) {
-            const exec_buf = _.alloc.alloc(string, _.hooks_len) catch {
+            const exec_buf = unsafe { _.alloc.alloc(string, _.hooks_len) } catch {
                 // Fallback: still execute all hooks even if tracking buffer fails
                 let k: usize = 0;
                 while (k < _.hooks_len) : (k += 1) {
@@ -531,7 +531,7 @@ pub struct ShutdownCoordinator {
                 return _.hooks_len;
             };
             if (_.executed.len > 0) {
-                _.alloc.free(_.executed);
+                unsafe { _.alloc.free(_.executed); }
             }
             _.executed = exec_buf;
         }

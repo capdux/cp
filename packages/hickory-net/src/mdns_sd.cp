@@ -13,21 +13,21 @@ pub struct ServiceInstanceName {
     domain: []u8 = [],
 
     pub static fn init(alloc: std.mem.Allocator, instance: []const u8, service_type: []const u8, domain: []const u8): ServiceInstanceName! {
-        const inst = alloc.dupe(u8, instance)?;
-        errdefer alloc.free(inst);
-        const st = alloc.dupe(u8, service_type)?;
-        errdefer alloc.free(st);
+        const inst = unsafe { alloc.dupe(u8, instance) }?;
+        errdefer { unsafe { alloc.free(inst); } }
+        const st = unsafe { alloc.dupe(u8, service_type) }?;
+        errdefer { unsafe { alloc.free(st); } }
         return ServiceInstanceName{
             instance: inst,
             service_type: st,
-            domain: alloc.dupe(u8, if (domain.len > 0) domain else "local.")?,
+            domain: unsafe { alloc.dupe(u8, if (domain.len > 0) domain else "local.") }?,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.instance.len > 0) alloc.free(_.instance);
-        if (_.service_type.len > 0) alloc.free(_.service_type);
-        if (_.domain.len > 0) alloc.free(_.domain);
+        if (_.instance.len > 0) unsafe { alloc.free(_.instance); }
+        if (_.service_type.len > 0) unsafe { alloc.free(_.service_type); }
+        if (_.domain.len > 0) unsafe { alloc.free(_.domain); }
     }
 
     pub fn formatFull(alloc: std.mem.Allocator): ([]u8)! {

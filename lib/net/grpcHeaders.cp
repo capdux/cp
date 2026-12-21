@@ -2,6 +2,7 @@
 // Source: cp/lib/grpc_wire/headers.cp (grpc-timeout, percent-encoded grpc-message, -bin base64 headers & 16-lane SIMD metadata precheck)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type GrpcHdrVec16u8 = @Vector(16, u8);
 
@@ -171,30 +172,28 @@ fn grpcParseHexVal(ch: u8): u8? {
 
 pub fn percentEncodeGrpcMessage(alloc: std.mem.Allocator, msg: []const u8): ![]u8 {
     if (!simdGrpcNeedsPercentEncode(msg)) {
-        return alloc.dupe(u8, msg);
+        return unsafe { alloc.dupe(u8, msg) };
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < msg.len) {
         const b = msg[i];
         if (b >= 0x20 and b <= 0x7E and b != '%') {
-            try out.append(alloc, b);
+            out.appendByte(b) catch return error.OutOfMemory;
         } else {
-            try out.append(alloc, '%');
-            try out.append(alloc, grpcHexDigit(b >> 4));
-            try out.append(alloc, grpcHexDigit(b & 0x0F));
+            out.appendByte('%') catch return error.OutOfMemory;
+            out.appendByte(grpcHexDigit(b >> 4)) catch return error.OutOfMemory;
+            out.appendByte(grpcHexDigit(b & 0x0F)) catch return error.OutOfMemory;
         }
         i += 1;
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn percentDecodeGrpcMessage(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < encoded.len) {
@@ -205,20 +204,20 @@ pub fn percentDecodeGrpcMessage(alloc: std.mem.Allocator, encoded: []const u8): 
             }
             const hi = grpcParseHexVal(encoded[i + 1]) orelse return error.InvalidPercentEncoding;
             const lo = grpcParseHexVal(encoded[i + 2]) orelse return error.InvalidPercentEncoding;
-            try out.append(alloc, (hi << 4) | lo);
+            out.appendByte((hi << 4) | lo) catch return error.OutOfMemory;
             i += 3;
         } else {
-            try out.append(alloc, b);
+            out.appendByte(b) catch return error.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn encodeBinHeader(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const encoder = std.base64.standard.Encoder;
     const out_len = encoder.calcSize(raw.len);
-    const buf = try alloc.alloc(u8, out_len);
+    const buf = try unsafe { alloc.alloc(u8, out_len) };
     * = encoder.encode(buf, raw);
     return buf;
 }
@@ -237,15 +236,19 @@ pub fn decodeBinHeader(alloc: std.mem.Allocator, b64: []const u8): ![]u8 {
     if (has_pad) {
         const decoder = std.base64.standard.Decoder;
         const max_len = decoder.calcSizeForSlice(b64) catch return error.InvalidBinHeader;
-        const buf = try alloc.alloc(u8, max_len);
-        errdefer alloc.free(buf);
+        const buf = try unsafe { alloc.alloc(u8, max_len) };
+        errdefer unsafe {
+            alloc.free(buf);
+        }
         decoder.decode(buf, b64) catch return error.InvalidBinHeader;
         return buf;
     } else {
         const decoder = std.base64.standard_no_pad.Decoder;
         const max_len = decoder.calcSizeForSlice(b64) catch return error.InvalidBinHeader;
-        const buf = try alloc.alloc(u8, max_len);
-        errdefer alloc.free(buf);
+        const buf = try unsafe { alloc.alloc(u8, max_len) };
+        errdefer unsafe {
+            alloc.free(buf);
+        }
         decoder.decode(buf, b64) catch return error.InvalidBinHeader;
         return buf;
     }

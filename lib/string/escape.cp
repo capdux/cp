@@ -221,41 +221,41 @@ pub struct StringEscape {
 
     pub static fn escapeHtmlAlloc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         if (!StringEscape.needsHtmlEscape(input)) {
-            return allocator.dupe(u8, input);
+            return unsafe { allocator.dupe(u8, input) };
         }
         // Worst case: every byte becomes `&#x27;` or `&quot;` (6x)
         const max_len = input.len * 6;
-        const buf = try allocator.alloc(u8, max_len);
+        const buf = try unsafe { allocator.alloc(u8, max_len) };
         const written = StringEscape.escapeHtml(input, buf);
         if (written == max_len) {
             return buf;
         }
-        return try allocator.realloc(buf, written);
+        return try unsafe { allocator.realloc(buf, written) };
     }
 
     pub static fn escapeRegExpAlloc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         const max_len = input.len * 4;
-        if (max_len == 0) return allocator.dupe(u8, "");
-        const buf = try allocator.alloc(u8, max_len);
+        if (max_len == 0) return unsafe { allocator.dupe(u8, "") };
+        const buf = try unsafe { allocator.alloc(u8, max_len) };
         const written = StringEscape.escapeRegExp(input, buf);
         if (written == max_len) {
             return buf;
         }
-        return try allocator.realloc(buf, written);
+        return try unsafe { allocator.realloc(buf, written) };
     }
 
     pub static fn escapeJsAlloc(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         if (!StringEscape.needsJsEscape(input)) {
-            return allocator.dupe(u8, input);
+            return unsafe { allocator.dupe(u8, input) };
         }
         // Worst case: every byte becomes `\u00XX` (6x)
         const max_len = input.len * 6;
-        const buf = try allocator.alloc(u8, max_len);
+        const buf = try unsafe { allocator.alloc(u8, max_len) };
         const written = StringEscape.escapeJs(input, buf);
         if (written == max_len) {
             return buf;
         }
-        const shrunk = try allocator.realloc(buf, written);
+        const shrunk = try unsafe { allocator.realloc(buf, written) };
         return shrunk;
     }
 }

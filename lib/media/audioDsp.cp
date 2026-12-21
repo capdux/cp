@@ -37,7 +37,7 @@ pub struct EnergyVad {
             return AudioError.InvalidParameter;
         }
         if (samples.len == 0) {
-            return alloc.alloc(SpeechSegment, 0) catch return AudioError.OutOfMemory;
+            return unsafe { alloc.alloc(SpeechSegment, 0) } catch return AudioError.OutOfMemory;
         }
 
         // Pass 1: count speech segments
@@ -67,7 +67,7 @@ pub struct EnergyVad {
             seg_count += 1;
         }
 
-        let segments = alloc.alloc(SpeechSegment, seg_count) catch return AudioError.OutOfMemory;
+        let segments = unsafe { alloc.alloc(SpeechSegment, seg_count) } catch return AudioError.OutOfMemory;
         if (seg_count == 0) return segments;
 
         // Pass 2: record exact [start_sample, end_sample) boundaries
@@ -118,7 +118,7 @@ pub struct EnergyVad {
 pub static struct AudioDsp {
     /// Converts 16-bit signed PCM samples into normalized `f32` samples in `[-1.0, 1.0]`.
     static fn pcm16ToF32(alloc: std.mem.Allocator, pcm: []const i16): ([]f32)! {
-        let out = alloc.alloc(f32, pcm.len) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(f32, pcm.len) } catch return AudioError.OutOfMemory;
         for (i of 0..pcm.len) {
             const s = pcm[i];
             if (s < 0) {
@@ -132,7 +132,7 @@ pub static struct AudioDsp {
 
     /// Converts `f32` samples to 16-bit signed PCM with `[-1.0, 1.0]` saturation clamping.
     static fn f32ToPcm16(alloc: std.mem.Allocator, floats: []const f32): ([]i16)! {
-        let out = alloc.alloc(i16, floats.len) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(i16, floats.len) } catch return AudioError.OutOfMemory;
         for (i of 0..floats.len) {
             const v = floats[i];
             if (std.math.isNan(v)) {
@@ -156,7 +156,7 @@ pub static struct AudioDsp {
     static fn stereoToMono(alloc: std.mem.Allocator, stereo: []const i16): ([]i16)! {
         if (stereo.len % 2 != 0) return AudioError.InvalidParameter;
         const mono_len = stereo.len / 2;
-        let out = alloc.alloc(i16, mono_len) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(i16, mono_len) } catch return AudioError.OutOfMemory;
         for (i of 0..mono_len) {
             const left = stereo[i * 2] as i32;
             const right = stereo[i * 2 + 1] as i32;
@@ -175,17 +175,17 @@ pub static struct AudioDsp {
     ): ([]f32)! {
         if (from_rate == 0 || to_rate == 0) return AudioError.InvalidParameter;
         if (samples.len == 0) {
-            return alloc.alloc(f32, 0) catch return AudioError.OutOfMemory;
+            return unsafe { alloc.alloc(f32, 0) } catch return AudioError.OutOfMemory;
         }
         if (from_rate == to_rate) {
-            let copy = alloc.alloc(f32, samples.len) catch return AudioError.OutOfMemory;
+            let copy = unsafe { alloc.alloc(f32, samples.len) } catch return AudioError.OutOfMemory;
             @memcpy(copy, samples);
             return copy;
         }
 
         const out_len_u64: u64 = ((samples.len as u64) * (to_rate as u64)) / (from_rate as u64);
         const out_len: usize = out_len_u64 as usize;
-        let out = alloc.alloc(f32, out_len) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(f32, out_len) } catch return AudioError.OutOfMemory;
         if (out_len == 0) return out;
 
         const ratio: f64 = (from_rate as f64) / (to_rate as f64);
@@ -254,7 +254,7 @@ pub static struct AudioDsp {
         amplitude: f32,
     ): ([]f32)! {
         if (sample_rate == 0 || freq_hz < 0.0) return AudioError.InvalidParameter;
-        let out = alloc.alloc(f32, num_samples) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(f32, num_samples) } catch return AudioError.OutOfMemory;
         const phase_inc: f64 = (2.0 * std.math.pi * freq_hz) / (sample_rate as f64);
         const amp: f64 = amplitude as f64;
         for (i of 0..num_samples) {

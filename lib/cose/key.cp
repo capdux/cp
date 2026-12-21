@@ -15,23 +15,23 @@ pub const CoseKey = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.kid) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.kid = null;
         }
         if (v := _.x) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.x = null;
         }
         if (v := _.y) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.y = null;
         }
         if (v := _.d) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.d = null;
         }
         if (v := _.k) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.k = null;
         }
     }
@@ -147,11 +147,11 @@ pub fn decodeCoseKey(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErro
     let neg1_bstr_opt: ([]const u8)? = null;
 
     errdefer {
-        if (v := kid_opt) alloc.free(v);
-        if (v := x_opt) alloc.free(v);
-        if (v := y_opt) alloc.free(v);
-        if (v := d_opt) alloc.free(v);
-        if (v := neg1_bstr_opt) alloc.free(v);
+        if (v := kid_opt) unsafe { alloc.free(v); }
+        if (v := x_opt) unsafe { alloc.free(v); }
+        if (v := y_opt) unsafe { alloc.free(v); }
+        if (v := d_opt) unsafe { alloc.free(v); }
+        if (v := neg1_bstr_opt) unsafe { alloc.free(v); }
     }
 
     let i: usize = 0;
@@ -164,7 +164,7 @@ pub fn decodeCoseKey(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErro
             },
             2 => {
                 const b = try r.readBstr();
-                kid_opt = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                kid_opt = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
             },
             3 => {
                 const v = try r.readInt();
@@ -175,7 +175,7 @@ pub fn decodeCoseKey(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErro
                 const major = try r.peekMajor();
                 if (major == 2) {
                     const b = try r.readBstr();
-                    neg1_bstr_opt = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                    neg1_bstr_opt = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
                 } else {
                     const v = try r.readInt();
                     crv_opt = try CoseCurve.fromInt(v);
@@ -183,15 +183,15 @@ pub fn decodeCoseKey(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErro
             },
             -2 => {
                 const b = try r.readBstr();
-                x_opt = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                x_opt = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
             },
             -3 => {
                 const b = try r.readBstr();
-                y_opt = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                y_opt = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
             },
             -4 => {
                 const b = try r.readBstr();
-                d_opt = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                d_opt = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
             },
             else => {
                 try r.skipValue();
@@ -206,7 +206,7 @@ pub fn decodeCoseKey(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErro
         neg1_bstr_opt = null;
     } else {
         if (v := neg1_bstr_opt) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             neg1_bstr_opt = null;
             return CoseError.UnexpectedType;
         }

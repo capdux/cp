@@ -28,7 +28,7 @@ pub struct LinkReader {
 
     pub fn deinit(*_) {
         if (t := _.resolved_target) {
-            _.allocator.free(t);
+            unsafe { _.allocator.free(t); }
             _.resolved_target = null;
         }
         _.base.markClosed();

@@ -22,7 +22,7 @@ pub fn generatePreviewFromRgbaF32(
 
     const px_count = checkedMulUsize(preview_size.x, preview_size.y) catch return ExrError.IntegerOverflow;
     const byte_count = checkedMulUsize(px_count, 4) catch return ExrError.IntegerOverflow;
-    let out = allocator.alloc(u8, byte_count) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, byte_count) } catch return ExrError.OutOfMemory;
 
     const scale_x: f32 = (src_size.x as f32) / (preview_size.x as f32);
     const scale_y: f32 = (src_size.y as f32) / (preview_size.y as f32);

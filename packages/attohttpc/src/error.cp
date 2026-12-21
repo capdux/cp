@@ -225,24 +225,24 @@ pub struct AttoError {
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            ErrorKind.Ok => try allocator.dupe(u8, "ok"),
-            ErrorKind.ConnectNotSupported => try allocator.dupe(u8, "CONNECT is not supported"),
+            ErrorKind.Ok => try unsafe { allocator.dupe(u8, "ok") },
+            ErrorKind.ConnectNotSupported => try unsafe { allocator.dupe(u8, "CONNECT is not supported") },
             ErrorKind.ConnectError => try std.fmt.allocPrint(allocator, "proxy CONNECT failed with status {d}: {s}", .{ _.status_code, _.detail }),
             ErrorKind.Http => try std.fmt.allocPrint(allocator, "HTTP error: {s}", .{ _.detail }),
             ErrorKind.Io => try std.fmt.allocPrint(allocator, "IO error: {s}", .{ _.detail }),
             ErrorKind.InvalidBaseUrl => try std.fmt.allocPrint(allocator, "invalid base URL: {s}", .{ _.detail }),
-            ErrorKind.InvalidUrlHost => try allocator.dupe(u8, "invalid URL host"),
-            ErrorKind.InvalidUrlPort => try allocator.dupe(u8, "invalid URL port"),
+            ErrorKind.InvalidUrlHost => try unsafe { allocator.dupe(u8, "invalid URL host") },
+            ErrorKind.InvalidUrlPort => try unsafe { allocator.dupe(u8, "invalid URL port") },
             ErrorKind.InvalidResponse => try std.fmt.allocPrint(allocator, "invalid response: {s}", .{ _.invalid_response.description() }),
-            ErrorKind.TooManyRedirections => try allocator.dupe(u8, "too many redirections"),
+            ErrorKind.TooManyRedirections => try unsafe { allocator.dupe(u8, "too many redirections") },
             ErrorKind.StatusCode => try std.fmt.allocPrint(allocator, "HTTP error status code: {d}", .{ _.status_code }),
             ErrorKind.Json => try std.fmt.allocPrint(allocator, "JSON error: {s}", .{ _.detail }),
             ErrorKind.UrlEncoded => try std.fmt.allocPrint(allocator, "URL-encoded form error: {s}", .{ _.detail }),
             ErrorKind.Tls => try std.fmt.allocPrint(allocator, "TLS error: {s}", .{ _.detail }),
             ErrorKind.InvalidDnsName => try std.fmt.allocPrint(allocator, "invalid DNS name: {s}", .{ _.detail }),
             ErrorKind.InvalidMimeType => try std.fmt.allocPrint(allocator, "invalid MIME type: {s}", .{ _.detail }),
-            ErrorKind.TlsDisabled => try allocator.dupe(u8, "TLS is not enabled"),
-            ErrorKind.EmptyCertStore => try allocator.dupe(u8, "empty certificate store"),
+            ErrorKind.TlsDisabled => try unsafe { allocator.dupe(u8, "TLS is not enabled") },
+            ErrorKind.EmptyCertStore => try unsafe { allocator.dupe(u8, "empty certificate store") },
         };
     }
 }

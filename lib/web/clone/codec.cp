@@ -3,6 +3,7 @@
 // (cyclic & shared references), typed arrays/DataView, and Transferable support.
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     StructuredCloneError,
     WIRE_MAGIC,
@@ -21,48 +22,48 @@ import {
 
 struct ByteWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes = undefined,
 
     static fn init(alloc: std.mem.Allocator): ByteWriter {
-        return ByteWriter { alloc: alloc, buf: .empty };
+        return ByteWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendByte(v) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = [0, 0];
         std.mem.writeInt(u16, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..]) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..]) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = [0, 0, 0, 0];
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..]) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..]) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeI32(*_, v: i32): void! {
         let tmp: [4]u8 = [0, 0, 0, 0];
         std.mem.writeInt(i32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..]) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..]) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..]) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..]) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeI64(*_, v: i64): void! {
         let tmp: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
         std.mem.writeInt(i64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..]) catch return StructuredCloneError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..]) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn writeF64(*_, v: f64): void! {
@@ -73,12 +74,12 @@ struct ByteWriter {
     fn writeBytes(*_, data: []const u8): void! {
         _.writeU32(@intCast(data.len))?;
         if (data.len > 0) {
-            _.buf.appendSlice(_.alloc, data) catch return StructuredCloneError.OutOfMemory;
+            _.buf.appendSlice(data) catch return StructuredCloneError.OutOfMemory;
         }
     }
 
     fn toOwnedSlice(*_): []u8! {
-        return _.buf.toOwnedSlice(_.alloc) catch return StructuredCloneError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return StructuredCloneError.OutOfMemory;
     }
 }
 
@@ -163,8 +164,8 @@ struct EncoderState {
     writer: ByteWriter,
     ref_ids: []u32,
     next_ref_id: u32 = 0,
-    transfers: std.ArrayList(TransferBinding) = .empty,
-    captured_buffers: std.ArrayList(TransferredArrayBuffer) = .empty,
+    transfers: ManagedVec<TransferBinding> = undefined,
+    captured_buffers: ManagedVec<TransferredArrayBuffer> = undefined,
 
     fn findTransfer(*_, node_id: u32): (*TransferBinding)? {
         let i: usize = 0;
@@ -180,13 +181,17 @@ struct EncoderState {
         if (binding.captured) return;
         let dup: []u8 = [];
         if (bytes.len > 0) {
-            dup = _.alloc.dupe(u8, bytes) catch return StructuredCloneError.OutOfMemory;
+            dup = unsafe { _.alloc.dupe(u8, bytes) } catch return StructuredCloneError.OutOfMemory;
         }
-        _.captured_buffers.append(_.alloc, TransferredArrayBuffer {
+        _.captured_buffers.push(TransferredArrayBuffer {
             transfer_id: binding.transfer_id,
             bytes: dup,
         }) catch {
-            if (dup.len > 0) _.alloc.free(dup);
+            if (dup.len > 0) {
+                unsafe {
+                    _.alloc.free(dup);
+                }
+            }
             return StructuredCloneError.OutOfMemory;
         };
         binding.captured = true;
@@ -383,30 +388,30 @@ pub fn structuredSerialize(
     const node_count = graph.nodes.items.len;
     if (root_id >= node_count) return StructuredCloneError.InvalidReference;
 
-    let ref_ids = alloc.alloc(u32, node_count) catch return StructuredCloneError.OutOfMemory;
-    defer alloc.free(ref_ids);
+    let ref_ids = ManagedVec<u32>.init(alloc);
+    ref_ids.reserve(node_count) catch return StructuredCloneError.OutOfMemory;
     let idx: usize = 0;
     while (idx < node_count) : (idx += 1) {
-        ref_ids[idx] = INVALID_NODE_ID;
+        ref_ids.push(INVALID_NODE_ID) catch return StructuredCloneError.OutOfMemory;
     }
 
     let state = EncoderState {
         alloc: alloc,
         graph: graph,
         writer: ByteWriter.init(alloc),
-        ref_ids: ref_ids,
+        ref_ids: ref_ids.asMutSlice(),
         next_ref_id: 0,
-        transfers: .empty,
-        captured_buffers: .empty,
+        transfers: ManagedVec<TransferBinding>.init(alloc),
+        captured_buffers: ManagedVec<TransferredArrayBuffer>.init(alloc),
     };
     defer state.writer.deinit();
-    defer state.transfers.deinit(alloc);
+    defer state.transfers.deinit();
     errdefer {
         let j: usize = 0;
         while (j < state.captured_buffers.items.len) : (j += 1) {
             state.captured_buffers.items[j].deinit(alloc);
         }
-        state.captured_buffers.deinit(alloc);
+        state.captured_buffers.deinit();
     }
 
     // Validate transfer list: no duplicates, must be non-detached ArrayBuffer.
@@ -423,7 +428,7 @@ pub fn structuredSerialize(
         if (state.findTransfer(tid) != null) {
             return StructuredCloneError.DuplicateTransfer;
         }
-        state.transfers.append(alloc, TransferBinding {
+        state.transfers.push(TransferBinding {
             node_id: tid,
             transfer_id: @intCast(t),
             captured: false,
@@ -462,7 +467,7 @@ pub fn structuredSerialize(
         alloc: alloc,
         wire_bytes: wire_bytes,
         transferred_array_buffers: state.captured_buffers,
-        transferred_message_ports: .empty,
+        transferred_message_ports: ManagedVec<u64>.init(alloc),
     };
 }
 
@@ -471,10 +476,10 @@ struct DecoderState {
     reader: ByteReader,
     payload: *const StructuredCloneBytes,
     graph: CloneGraph,
-    ref_table: std.ArrayList(u32) = .empty,
+    ref_table: ManagedVec<u32> = undefined,
 
     fn registerRef(*_, node_id: u32): void! {
-        _.ref_table.append(_.alloc, node_id) catch return StructuredCloneError.OutOfMemory;
+        _.ref_table.push(node_id) catch return StructuredCloneError.OutOfMemory;
     }
 
     fn findTransferredBytes(transfer_id: u32): ([]const u8)! {
@@ -564,13 +569,12 @@ struct DecoderState {
             }
             // Pre-allocate and register ref BEFORE decoding backing buffer.
             const id: u32 = @intCast(_.graph.nodes.items.len);
-            _.graph.nodes.append(_.alloc, CloneNode {
-                kind: CloneValueKind.TypedArray,
-                typed_array_kind: kind,
-                buffer_node: INVALID_NODE_ID,
-                byte_offset: byte_offset,
-                byte_length: byte_length,
-            }) catch return StructuredCloneError.OutOfMemory;
+            let ta_init = CloneNode.init(_.alloc, CloneValueKind.TypedArray);
+            ta_init.typed_array_kind = kind;
+            ta_init.buffer_node = INVALID_NODE_ID;
+            ta_init.byte_offset = byte_offset;
+            ta_init.byte_length = byte_length;
+            _.graph.nodes.push(ta_init) catch return StructuredCloneError.OutOfMemory;
             _.registerRef(id)?;
 
             const buf_id = _.decodeNode(depth + 1)?;
@@ -589,12 +593,11 @@ struct DecoderState {
             const byte_offset: usize = @intCast(_.reader.readU64()?);
             const byte_length: usize = @intCast(_.reader.readU64()?);
             const id: u32 = @intCast(_.graph.nodes.items.len);
-            _.graph.nodes.append(_.alloc, CloneNode {
-                kind: CloneValueKind.DataView,
-                buffer_node: INVALID_NODE_ID,
-                byte_offset: byte_offset,
-                byte_length: byte_length,
-            }) catch return StructuredCloneError.OutOfMemory;
+            let dv_init = CloneNode.init(_.alloc, CloneValueKind.DataView);
+            dv_init.buffer_node = INVALID_NODE_ID;
+            dv_init.byte_offset = byte_offset;
+            dv_init.byte_length = byte_length;
+            _.graph.nodes.push(dv_init) catch return StructuredCloneError.OutOfMemory;
             _.registerRef(id)?;
 
             const buf_id = _.decodeNode(depth + 1)?;
@@ -696,9 +699,9 @@ pub fn structuredDeserialize(
         reader: ByteReader.init(payload.wire_bytes),
         payload: payload,
         graph: CloneGraph.init(alloc),
-        ref_table: .empty,
+        ref_table: ManagedVec<u32>.init(alloc),
     };
-    defer state.ref_table.deinit(alloc);
+    defer state.ref_table.deinit();
     errdefer state.graph.deinit();
 
     // Validate header: Magic + Version + Flags

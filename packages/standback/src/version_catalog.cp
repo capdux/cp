@@ -121,7 +121,7 @@ pub fn countRequiredBackports(rustc_ver: RustVersion): usize {
 /// Format a summary of backports needed for `rustc_ver`.
 pub fn formatBackportSummary(allocator: std.mem.Allocator, rustc_ver: RustVersion): ![]u8 {
     const vstr = try rustc_ver.format(allocator);
-    defer allocator.free(vstr);
+    defer { unsafe { allocator.free(vstr); } }
     const needed = countRequiredBackports(rustc_ver);
     return try std.fmt.allocPrint(
         allocator,

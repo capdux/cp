@@ -10,6 +10,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     BrotliOperation,
@@ -307,15 +308,15 @@ struct BrOutputSink {
     ext_buf: []u8,
     use_ext: bool,
     ext_pos: usize,
-    list: std.ArrayList(u8),
+    list: OwnedBytes,
     alloc: std.mem.Allocator,
 
     static fn initDynamic(alloc: std.mem.Allocator): BrOutputSink {
         return BrOutputSink{
-            ext_buf: std.ArrayList(u8).empty.items,
+            ext_buf: &.{},
             use_ext: false,
             ext_pos: 0,
-            list: std.ArrayList(u8).empty,
+            list: OwnedBytes.init(alloc),
             alloc: alloc,
         };
     }
@@ -325,14 +326,14 @@ struct BrOutputSink {
             ext_buf: buf,
             use_ext: true,
             ext_pos: 0,
-            list: std.ArrayList(u8).empty,
+            list: OwnedBytes.init(alloc),
             alloc: alloc,
         };
     }
 
     fn deinit(*_) {
         if (!_.use_ext) {
-            _.list.deinit(_.alloc);
+            _.list.deinit();
         }
     }
 
@@ -359,7 +360,7 @@ struct BrOutputSink {
             _.ext_pos += 1;
             return;
         }
-        _.list.append(_.alloc, b) catch return BrotliError.OutOfMemory;
+        _.list.appendByte(b) catch return BrotliError.OutOfMemory;
     }
 
     fn appendSlice(*_, data: []const u8): void ! BrotliError {
@@ -375,7 +376,9 @@ struct BrOutputSink {
             return;
         }
         const old_len = _.list.items.len;
-        _.list.resize(_.alloc, old_len + data.len) catch return BrotliError.OutOfMemory;
+        _.list.reserve(data.len) catch return BrotliError.OutOfMemory;
+        _.list.len = old_len + data.len;
+        _.list.items = _.list.buf[0.._.list.len];
         brSimdCopyBytes(_.list.items[old_len .. (old_len + data.len)], data);
     }
 
@@ -434,8 +437,10 @@ struct BrOutputSink {
             return;
         }
 
-        // Dynamic ArrayList sink: reserve once then run identical 16-lane SIMD copy
-        _.list.resize(_.alloc, cur_len + copy_len) catch return BrotliError.OutOfMemory;
+        // Dynamic OwnedBytes sink: reserve once then run identical 16-lane SIMD copy
+        _.list.reserve(copy_len) catch return BrotliError.OutOfMemory;
+        _.list.len = cur_len + copy_len;
+        _.list.items = _.list.buf[0.._.list.len];
         let dst = _.list.items;
         if (dist == 1) {
             const fill_b: u8 = dst[cur_len - 1];
@@ -496,8 +501,8 @@ struct BrHuffmanTree {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.symbols.len > 0) {
-            alloc.free(_.symbols);
-            _.symbols = std.ArrayList(u16).empty.items;
+            unsafe { alloc.free(_.symbols); }
+            _.symbols = &.{};
         }
     }
 
@@ -523,8 +528,8 @@ struct BrHuffmanTree {
             return BrotliError.InvalidHuffmanCode;
         }
 
-        let symbols = alloc.alloc(u16, nonzero_count) catch return BrotliError.OutOfMemory;
-        errdefer alloc.free(symbols);
+        let symbols = unsafe { alloc.alloc(u16, nonzero_count) } catch return BrotliError.OutOfMemory;
+        errdefer { unsafe { alloc.free(symbols); } }
 
         if (nonzero_count == 1) {
             symbols[0] = single_sym;
@@ -630,8 +635,8 @@ fn brReadCodeLengthCode(br: *BrBitReader): u8 ! BrotliError {
 }
 
 fn brReadPrefixCode(alloc: std.mem.Allocator, br: *BrBitReader, alphabet_size: usize): BrHuffmanTree ! BrotliError {
-    let lengths = alloc.alloc(u8, alphabet_size) catch return BrotliError.OutOfMemory;
-    defer alloc.free(lengths);
+    let lengths = unsafe { alloc.alloc(u8, alphabet_size) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(lengths); } }
     @memset(lengths, 0);
 
     const hskip = br.readBits(2)?;
@@ -811,8 +816,8 @@ fn brDecodeContextMap(
     map_size: usize,
 ): BrContextMapResult ! BrotliError {
     const num_trees = brDecodeVarUint8(br)? + 1;
-    let map = alloc.alloc(u8, map_size) catch return BrotliError.OutOfMemory;
-    errdefer alloc.free(map);
+    let map = unsafe { alloc.alloc(u8, map_size) } catch return BrotliError.OutOfMemory;
+    errdefer { unsafe { alloc.free(map); } }
 
     if (num_trees == 1) {
         @memset(map, 0);
@@ -979,7 +984,7 @@ fn brFreeTreeSlice(alloc: std.mem.Allocator, trees: []BrHuffmanTree, built: usiz
     while (i < built) : (i += 1) {
         trees[i].deinit(alloc);
     }
-    alloc.free(trees);
+    unsafe { alloc.free(trees); }
 }
 
 fn brDecodeWindowBits(br: *BrBitReader): u8 ! BrotliError {
@@ -1074,8 +1079,8 @@ fn brDecodeCompressedMetaBlock(
     const num_dist_syms = 16 + (ndirect as usize) + ((48 as usize) << (npostfix as u5));
 
     // 3. Context modes for literal block types
-    let context_modes = alloc.alloc(u8, nbltypes_l) catch return BrotliError.OutOfMemory;
-    defer alloc.free(context_modes);
+    let context_modes = unsafe { alloc.alloc(u8, nbltypes_l) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(context_modes); } }
     let cm_i: usize = 0;
     while (cm_i < nbltypes_l) : (cm_i += 1) {
         context_modes[cm_i] = br.readBits(2)? as u8;
@@ -1083,27 +1088,27 @@ fn brDecodeCompressedMetaBlock(
 
     // 4. Context maps for Literals and Distances
     const lit_cmap = brDecodeContextMap(alloc, br, nbltypes_l * 64)?;
-    defer alloc.free(lit_cmap.map);
+    defer { unsafe { alloc.free(lit_cmap.map); } }
 
     const dist_cmap = brDecodeContextMap(alloc, br, nbltypes_d * 4)?;
-    defer alloc.free(dist_cmap.map);
+    defer { unsafe { alloc.free(dist_cmap.map); } }
 
     // 5. Prefix Code Trees
-    let lit_trees = alloc.alloc(BrHuffmanTree, lit_cmap.num_trees) catch return BrotliError.OutOfMemory;
+    let lit_trees = unsafe { alloc.alloc(BrHuffmanTree, lit_cmap.num_trees) } catch return BrotliError.OutOfMemory;
     let lit_built: usize = 0;
     defer brFreeTreeSlice(alloc, lit_trees, lit_built);
     while (lit_built < lit_cmap.num_trees) : (lit_built += 1) {
         lit_trees[lit_built] = brReadPrefixCode(alloc, br, BR_NUM_LITERAL_SYMBOLS)?;
     }
 
-    let iac_trees = alloc.alloc(BrHuffmanTree, nbltypes_i) catch return BrotliError.OutOfMemory;
+    let iac_trees = unsafe { alloc.alloc(BrHuffmanTree, nbltypes_i) } catch return BrotliError.OutOfMemory;
     let iac_built: usize = 0;
     defer brFreeTreeSlice(alloc, iac_trees, iac_built);
     while (iac_built < nbltypes_i) : (iac_built += 1) {
         iac_trees[iac_built] = brReadPrefixCode(alloc, br, BR_NUM_INSERT_COPY_SYMBOLS)?;
     }
 
-    let dist_trees = alloc.alloc(BrHuffmanTree, dist_cmap.num_trees) catch return BrotliError.OutOfMemory;
+    let dist_trees = unsafe { alloc.alloc(BrHuffmanTree, dist_cmap.num_trees) } catch return BrotliError.OutOfMemory;
     let dist_built: usize = 0;
     defer brFreeTreeSlice(alloc, dist_trees, dist_built);
     while (dist_built < dist_cmap.num_trees) : (dist_built += 1) {
@@ -1446,15 +1451,15 @@ pub fn brotliCompressInto(input: []const u8, out: *[]u8): usize ! BrotliError {
 /// 纯 CP RFC 7932 Brotli 无损编码器（分配器版本）
 pub fn brotliCompress(allocator: std.mem.Allocator, input: []const u8): []u8 ! BrotliError {
     const cap: usize = if (input.len == 0) 1 else (input.len + ((input.len + 65535) / 65536) * 4 + 2);
-    let buf = allocator.alloc(u8, cap) catch return BrotliError.OutOfMemory;
-    errdefer allocator.free(buf);
+    let buf = unsafe { allocator.alloc(u8, cap) } catch return BrotliError.OutOfMemory;
+    errdefer { unsafe { allocator.free(buf); } }
     const written = brotliCompressInto(input, buf)?;
     if (written == cap) {
         return buf;
     }
-    let exact = allocator.alloc(u8, written) catch return BrotliError.OutOfMemory;
+    let exact = unsafe { allocator.alloc(u8, written) } catch return BrotliError.OutOfMemory;
     brSimdCopyBytes(exact, buf[0..written]);
-    allocator.free(buf);
+    unsafe { allocator.free(buf); }
     return exact;
 }
 
@@ -1469,7 +1474,7 @@ pub fn brotliDecompressWithLimits(
     errdefer sink.deinit();
 
     brDecodeStream(allocator, compressed, &sink, max_window_bytes, max_output_bytes)?;
-    return sink.list.toOwnedSlice(allocator) catch return BrotliError.OutOfMemory;
+    return sink.list.toOwnedSlice() catch return BrotliError.OutOfMemory;
 }
 
 /// 完整 RFC 7932 Brotli 解压器（使用默认安全上限：16MiB 窗口 / 64MiB 输出）
@@ -1576,21 +1581,21 @@ pub struct Brotli {
 
 struct BrBitWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     acc: u64,
     nbits: u6,
 
     static fn init(alloc: std.mem.Allocator): BrBitWriter {
         return BrBitWriter{
             alloc: alloc,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(alloc),
             acc: 0,
             nbits: 0,
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeBits(*_, val: u32, count: u6): void ! BrotliError {
@@ -1601,7 +1606,7 @@ struct BrBitWriter {
         _.acc |= ((val as u64) & mask) << _.nbits;
         _.nbits += count;
         while (_.nbits >= 8) {
-            _.buf.append(_.alloc, (_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
+            _.buf.appendByte((_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
             _.acc >>= 8;
             _.nbits -= 8;
         }
@@ -1609,11 +1614,11 @@ struct BrBitWriter {
 
     fn finish(*_): []u8 ! BrotliError {
         if (_.nbits > 0) {
-            _.buf.append(_.alloc, (_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
+            _.buf.appendByte((_.acc & 0xFF) as u8) catch return BrotliError.OutOfMemory;
             _.acc = 0;
             _.nbits = 0;
         }
-        return _.buf.toOwnedSlice(_.alloc) catch return BrotliError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return BrotliError.OutOfMemory;
     }
 }
 
@@ -1657,14 +1662,14 @@ fn brBuildCodeLengths(
     }
 
     // 收集活跃符号并按频次升序排序（相同频次按符号升序）
-    let syms = alloc.alloc(usize, active_count) catch return BrotliError.OutOfMemory;
-    defer alloc.free(syms);
-    let weights = alloc.alloc(u64, active_count * 2) catch return BrotliError.OutOfMemory;
-    defer alloc.free(weights);
-    let parent = alloc.alloc(i32, active_count * 2) catch return BrotliError.OutOfMemory;
-    defer alloc.free(parent);
-    let depth = alloc.alloc(u8, active_count * 2) catch return BrotliError.OutOfMemory;
-    defer alloc.free(depth);
+    let syms = unsafe { alloc.alloc(usize, active_count) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(syms); } }
+    let weights = unsafe { alloc.alloc(u64, active_count * 2) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(weights); } }
+    let parent = unsafe { alloc.alloc(i32, active_count * 2) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(parent); } }
+    let depth = unsafe { alloc.alloc(u8, active_count * 2) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(depth); } }
 
     let k: usize = 0;
     i = 0;
@@ -1923,10 +1928,8 @@ fn brWritePrefixCode(
     }
 
     // 使用 RLE-17 (零游程) 压缩码长序列，统计 cl 符号频次 (0..17)
-    let rle_syms = std.ArrayList(u8).empty;
-    defer rle_syms.deinit(alloc);
-    let rle_extra = std.ArrayList(u8).empty;
-    defer rle_extra.deinit(alloc);
+    let rle_syms = OwnedBytes.init(alloc);
+    let rle_extra = OwnedBytes.init(alloc);
     let cl_freqs: [18]u32 = [0; 18];
 
     i = 0;
@@ -1938,8 +1941,8 @@ fn brWritePrefixCode(
                 let rem = run;
                 while (rem >= 3) {
                     const chunk: usize = if (rem > 10) 10 else rem;
-                    rle_syms.append(alloc, 17) catch return BrotliError.OutOfMemory;
-                    rle_extra.append(alloc, (chunk - 3) as u8) catch return BrotliError.OutOfMemory;
+                    rle_syms.appendByte(17) catch return BrotliError.OutOfMemory;
+                    rle_extra.appendByte((chunk - 3) as u8) catch return BrotliError.OutOfMemory;
                     cl_freqs[17] += 1;
                     rem -= chunk;
                     // 若紧接着还要发射 17，需避免 RFC 7932 §3.5 连续 17 的累积乘法，
@@ -1951,23 +1954,23 @@ fn brWritePrefixCode(
                 i += emitted;
                 // 若后继仍有零，先用直接 0 消耗，避免连续 17 触发累积状态机
                 while (i < last_nonzero && out_lengths[i] == 0) : (i += 1) {
-                    rle_syms.append(alloc, 0) catch return BrotliError.OutOfMemory;
-                    rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    rle_syms.appendByte(0) catch return BrotliError.OutOfMemory;
+                    rle_extra.appendByte(0) catch return BrotliError.OutOfMemory;
                     cl_freqs[0] += 1;
                 }
             } else {
                 let k: usize = 0;
                 while (k < run) : (k += 1) {
-                    rle_syms.append(alloc, 0) catch return BrotliError.OutOfMemory;
-                    rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+                    rle_syms.appendByte(0) catch return BrotliError.OutOfMemory;
+                    rle_extra.appendByte(0) catch return BrotliError.OutOfMemory;
                     cl_freqs[0] += 1;
                 }
                 i += run;
             }
         } else {
             const l = out_lengths[i];
-            rle_syms.append(alloc, l) catch return BrotliError.OutOfMemory;
-            rle_extra.append(alloc, 0) catch return BrotliError.OutOfMemory;
+            rle_syms.appendByte(l) catch return BrotliError.OutOfMemory;
+            rle_extra.appendByte(0) catch return BrotliError.OutOfMemory;
             cl_freqs[l] += 1;
             i += 1;
         }
@@ -2263,16 +2266,15 @@ pub fn brotliCompressWithQuality(
     const max_window = brotliWindowSizeFromBits(wbits)?;
 
     // 分配 LZ77 哈希链与命令缓冲
-    let head = allocator.alloc(i32, BR_LZ_HASH_SIZE) catch return BrotliError.OutOfMemory;
-    defer allocator.free(head);
+    let head = unsafe { allocator.alloc(i32, BR_LZ_HASH_SIZE) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { allocator.free(head); } }
     @memset(head, -1);
 
-    let prev = allocator.alloc(i32, input.len) catch return BrotliError.OutOfMemory;
-    defer allocator.free(prev);
+    let prev = unsafe { allocator.alloc(i32, input.len) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { allocator.free(prev); } }
     @memset(prev, -1);
 
-    let cmds = std.ArrayList(BrLzCmd).empty;
-    defer cmds.deinit(allocator);
+    let cmds = ManagedVec<BrLzCmd>.init(allocator);
 
     // Pass 1: LZ77 匹配与惰性匹配搜索
     let pos: usize = 0;
@@ -2304,7 +2306,7 @@ pub fn brotliCompressWithQuality(
         }
 
         if (best.len >= min_match) {
-            cmds.append(allocator, BrLzCmd{
+            cmds.push(BrLzCmd{
                 lit_start: lit_start,
                 insert_len: pos - lit_start,
                 copy_len: best.len,
@@ -2331,7 +2333,7 @@ pub fn brotliCompressWithQuality(
 
     // 处理尾部剩余字面量
     if (lit_start < input.len) {
-        cmds.append(allocator, BrLzCmd{
+        cmds.push(BrLzCmd{
             lit_start: lit_start,
             insert_len: input.len - lit_start,
             copy_len: 2,
@@ -2479,7 +2481,7 @@ pub fn brotliCompressWithQuality(
     // 若压缩结果未优于无压缩封装（例如高熵随机字节），回退至标准无压缩元块
     const uncomp_est = input.len + ((input.len + 65535) / 65536) * 3 + 1;
     if (compressed.len >= uncomp_est) {
-        allocator.free(compressed);
+        unsafe { allocator.free(compressed); }
         return brotliCompress(allocator, input);
     }
     return compressed;

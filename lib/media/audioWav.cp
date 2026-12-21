@@ -136,7 +136,7 @@ pub struct WavAudio {
     /// Releases the sample buffer owned by this `WavAudio`.
     fn deinit(*_) {
         if (_.samples.len > 0) {
-            _.allocator.free(_.samples);
+            unsafe { _.allocator.free(_.samples); }
             _.samples = [];
         }
     }
@@ -160,7 +160,7 @@ pub struct WavFloatAudio {
     /// Releases the float sample buffer owned by this `WavFloatAudio`.
     fn deinit(*_) {
         if (_.samples.len > 0) {
-            _.allocator.free(_.samples);
+            unsafe { _.allocator.free(_.samples); }
             _.samples = [];
         }
     }
@@ -354,9 +354,9 @@ pub static struct WavCodec {
         if (data_bytes_u64 + 44 > 4294967295) return AudioError.InvalidParameter;
         const data_bytes: usize = data_bytes_u64 as usize;
 
-        let out = alloc.alloc(u8, data_bytes + 44) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, data_bytes + 44) } catch return AudioError.OutOfMemory;
         if (!writeWaveHeader(out, 1, channels, sample_rate, 16, data_bytes as u32)) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return AudioError.InvalidParameter;
         }
 
@@ -372,7 +372,7 @@ pub static struct WavCodec {
     static fn decodePcm16(alloc: std.mem.Allocator, bytes: []const u8): WavAudio! {
         const parsed = parseWavChunks(bytes, 1, 16)?;
         const num_samples = parsed.data_len / 2;
-        let samples = alloc.alloc(i16, num_samples) catch return AudioError.OutOfMemory;
+        let samples = unsafe { alloc.alloc(i16, num_samples) } catch return AudioError.OutOfMemory;
 
         let i: usize = 0;
         while (i < num_samples) : (i += 1) {
@@ -403,9 +403,9 @@ pub static struct WavCodec {
         if (data_bytes_u64 + 44 > 4294967295) return AudioError.InvalidParameter;
         const data_bytes: usize = data_bytes_u64 as usize;
 
-        let out = alloc.alloc(u8, data_bytes + 44) catch return AudioError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, data_bytes + 44) } catch return AudioError.OutOfMemory;
         if (!writeWaveHeader(out, 3, channels, sample_rate, 32, data_bytes as u32)) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return AudioError.InvalidParameter;
         }
 
@@ -421,7 +421,7 @@ pub static struct WavCodec {
     static fn decodeF32(alloc: std.mem.Allocator, bytes: []const u8): WavFloatAudio! {
         const parsed = parseWavChunks(bytes, 3, 32)?;
         const num_samples = parsed.data_len / 4;
-        let samples = alloc.alloc(f32, num_samples) catch return AudioError.OutOfMemory;
+        let samples = unsafe { alloc.alloc(f32, num_samples) } catch return AudioError.OutOfMemory;
 
         let i: usize = 0;
         while (i < num_samples) : (i += 1) {

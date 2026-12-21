@@ -75,7 +75,7 @@ pub struct CharClassMap {
 pub fn minimizeDfa(alloc: std.mem.Allocator, dfa: *const LexerDfa): LalrpopError!LexerDfa {
     let n = dfa.states.len;
     if (n <= 1) {
-        let copy = alloc.alloc(DfaState, n) catch return LalrpopError.OutOfMemory;
+        let copy = unsafe { alloc.alloc(DfaState, n) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < n) {
             copy[i] = dfa.states[i];
@@ -85,10 +85,10 @@ pub fn minimizeDfa(alloc: std.mem.Allocator, dfa: *const LexerDfa): LalrpopError
     }
 
     // Initial partition: group states by (accept_token, is_skip)
-    let group = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(group);
-    let next_group = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(next_group);
+    let group = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(group); } }
+    let next_group = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(next_group); } }
 
     let num_groups: usize = 0;
     let s: usize = 0;
@@ -158,12 +158,12 @@ pub fn minimizeDfa(alloc: std.mem.Allocator, dfa: *const LexerDfa): LalrpopError
     }
 
     // Construct minimized DFA states
-    let min_states = alloc.alloc(DfaState, num_groups) catch return LalrpopError.OutOfMemory;
-    let built = alloc.alloc(bool, num_groups) catch {
-        alloc.free(min_states);
+    let min_states = unsafe { alloc.alloc(DfaState, num_groups) } catch return LalrpopError.OutOfMemory;
+    let built = unsafe { alloc.alloc(bool, num_groups) } catch {
+        unsafe { alloc.free(min_states); }
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(built);
+    defer { unsafe { alloc.free(built); } }
     let g: usize = 0;
     while (g < num_groups) {
         built[g] = false;

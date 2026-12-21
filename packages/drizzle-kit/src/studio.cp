@@ -49,7 +49,7 @@ pub struct StudioServerConfig {
 
     pub fn gatewayUrl(allocator: std.mem.Allocator): ![]u8 {
         if (_.port == DEFAULT_STUDIO_PORT and std.mem.eql(u8, _.host, DEFAULT_STUDIO_HOST)) {
-            return try allocator.dupe(u8, "https://local.drizzle.studio");
+            return try unsafe { allocator.dupe(u8, "https://local.drizzle.studio") };
         }
         return try std.fmt.allocPrint(allocator, "https://local.drizzle.studio?port={d}&host={s}", .{ _.port, _.host });
     }

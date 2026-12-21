@@ -51,7 +51,7 @@ pub struct RipMaps {
         while (i < _.map_data.len) : (i += 1) {
             _.map_data[i].deinit(allocator);
         }
-        if (_.map_data.len > 0) allocator.free(_.map_data);
+        if (_.map_data.len > 0) unsafe { allocator.free(_.map_data); }
         _.map_data = &[];
         _.level_count = Vec2Usize.zero();
     }
@@ -109,7 +109,7 @@ pub union(enum) Levels {
                 while (i < mm.level_data.len) : (i += 1) {
                     mm.level_data[i].deinit(allocator);
                 }
-                if (mm.level_data.len > 0) allocator.free(mm.level_data);
+                if (mm.level_data.len > 0) unsafe { allocator.free(mm.level_data); }
                 mm.level_data = &[];
             },
             .rip_maps => |*rm| rm.deinit(allocator),
@@ -125,7 +125,7 @@ pub fn downsampleBoxF32(
     dst_size: Vec2Usize,
 ): ([]f32) ! ExrError {
     const dst_count = checkedMulUsize(dst_size.x, dst_size.y) catch return ExrError.IntegerOverflow;
-    let dst = allocator.alloc(f32, dst_count) catch return ExrError.OutOfMemory;
+    let dst = unsafe { allocator.alloc(f32, dst_count) } catch return ExrError.OutOfMemory;
 
     const scale_x: f32 = (src_size.x as f32) / (dst_size.x as f32);
     const scale_y: f32 = (src_size.y as f32) / (dst_size.y as f32);
@@ -166,7 +166,7 @@ pub fn downsampleBoxF16(
     dst_size: Vec2Usize,
 ): ([]F16) ! ExrError {
     const dst_count = checkedMulUsize(dst_size.x, dst_size.y) catch return ExrError.IntegerOverflow;
-    let dst = allocator.alloc(F16, dst_count) catch return ExrError.OutOfMemory;
+    let dst = unsafe { allocator.alloc(F16, dst_count) } catch return ExrError.OutOfMemory;
 
     const scale_x: f32 = (src_size.x as f32) / (dst_size.x as f32);
     const scale_y: f32 = (src_size.y as f32) / (dst_size.y as f32);
@@ -216,7 +216,7 @@ pub fn downsampleFlatSamples(
         .u32_samples => |s| {
             // Nearest-neighbor for integer ID channels
             const dst_count = checkedMulUsize(dst_size.x, dst_size.y) catch return ExrError.IntegerOverflow;
-            let dst = allocator.alloc(u32, dst_count) catch return ExrError.OutOfMemory;
+            let dst = unsafe { allocator.alloc(u32, dst_count) } catch return ExrError.OutOfMemory;
             let dy: usize = 0;
             while (dy < dst_size.y) : (dy += 1) {
                 const sy = minUsize((dy * src_size.y) / dst_size.y, src_size.y - 1);
@@ -240,12 +240,12 @@ pub fn generateMipMaps(
 ): Levels ! ExrError {
     const max_dim = if (base_size.x > base_size.y) base_size.x else base_size.y;
     const count = computeLevelCount(rounding_mode, max_dim);
-    let levels = allocator.alloc(LevelData, count) catch return ExrError.OutOfMemory;
+    let levels = unsafe { allocator.alloc(LevelData, count) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) levels[j].deinit(allocator);
-        allocator.free(levels);
+        unsafe { allocator.free(levels); }
     }
 
     const base_clone = base_samples.clone(allocator) catch |e| return e;
@@ -287,12 +287,12 @@ pub fn generateRipMaps(
     const nx = computeLevelCount(rounding_mode, base_size.x);
     const ny = computeLevelCount(rounding_mode, base_size.y);
     const total = checkedMulUsize(nx, ny) catch return ExrError.IntegerOverflow;
-    let levels = allocator.alloc(LevelData, total) catch return ExrError.OutOfMemory;
+    let levels = unsafe { allocator.alloc(LevelData, total) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) levels[j].deinit(allocator);
-        allocator.free(levels);
+        unsafe { allocator.free(levels); }
     }
 
     let ly: usize = 0;

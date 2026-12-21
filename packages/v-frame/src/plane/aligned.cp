@@ -53,7 +53,7 @@ pub fn AlignedData(comptime T: type): type {
         /// Release the aligned allocation.
         pub fn deinit(*_) {
             if (_.buf.len > 0) {
-                _.alloc.free(_.buf);
+                unsafe { _.alloc.free(_.buf); }
                 _.buf = &.{};
             }
         }

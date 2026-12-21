@@ -23,9 +23,9 @@ pub struct AtomEntry {
     pub alloc: std.mem.Allocator,
 
     pub static fn create(alloc: std.mem.Allocator, text: []const u8, hash_val: u64): !*AtomEntry {
-        let entry = try alloc.create(AtomEntry);
-        errdefer alloc.destroy(entry);
-        const dup = try alloc.dupe(u8, text);
+        let entry = try unsafe { alloc.create(AtomEntry) };
+        errdefer { unsafe { alloc.destroy(entry); } }
+        const dup = try unsafe { alloc.dupe(u8, text) };
         entry.* = AtomEntry {
             ref_count: 1,
             hash: hash_val,
@@ -98,7 +98,7 @@ pub struct AtomStore {
         while (cap < initial_cap * 2) {
             cap *= 2;
         }
-        let slots = try alloc.alloc(StoreSlot, cap);
+        let slots = try unsafe { alloc.alloc(StoreSlot, cap) };
         for (i of 0..cap) {
             slots[i] = StoreSlot { entry: null, hash: 0 };
         }
@@ -116,7 +116,7 @@ pub struct AtomStore {
                 _.slots[i].entry = null;
             }
         }
-        _.alloc.free(_.slots);
+        unsafe { _.alloc.free(_.slots); }
         _.slots = &.{};
         _.count = 0;
     }
@@ -135,7 +135,7 @@ pub struct AtomStore {
 
     fn grow(*_): !void {
         const new_cap = if (_.slots.len == 0) 64 else _.slots.len * 2;
-        let new_slots = try _.alloc.alloc(StoreSlot, new_cap);
+        let new_slots = try unsafe { _.alloc.alloc(StoreSlot, new_cap) };
         for (i of 0..new_cap) {
             new_slots[i] = StoreSlot { entry: null, hash: 0 };
         }
@@ -151,7 +151,7 @@ pub struct AtomStore {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
         _.slots = new_slots;
     }
@@ -214,7 +214,7 @@ pub struct AtomStore {
     pub fn gc(*_): !usize {
         if (_.count == 0) return 0;
         const cap = _.slots.len;
-        let new_slots = try _.alloc.alloc(StoreSlot, cap);
+        let new_slots = try unsafe { _.alloc.alloc(StoreSlot, cap) };
         for (i of 0..cap) {
             new_slots[i] = StoreSlot { entry: null, hash: 0 };
         }
@@ -237,7 +237,7 @@ pub struct AtomStore {
                 }
             }
         }
-        _.alloc.free(_.slots);
+        unsafe { _.alloc.free(_.slots); }
         _.slots = new_slots;
         _.count = kept;
         return freed;
@@ -253,9 +253,9 @@ pub struct AtomStore {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
-        let fresh = try _.alloc.alloc(StoreSlot, 64);
+        let fresh = try unsafe { _.alloc.alloc(StoreSlot, 64) };
         for (i of 0..64) {
             fresh[i] = StoreSlot { entry: null, hash: 0 };
         }

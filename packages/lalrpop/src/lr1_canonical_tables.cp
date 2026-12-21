@@ -46,7 +46,7 @@ pub fn encodeParseTables(alloc: std.mem.Allocator, tables: *const CompiledParseT
     let body_entries = tables.action_table.len + tables.eof_action_table.len + tables.goto_table.len;
     let total_bytes = header_len + body_entries * 4;
 
-    let out = alloc.alloc(u8, total_bytes) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_bytes) } catch return LalrpopError.OutOfMemory;
     out[0] = PARSE_TABLE_MAGIC[0];
     out[1] = PARSE_TABLE_MAGIC[1];
     out[2] = PARSE_TABLE_MAGIC[2];
@@ -101,14 +101,14 @@ pub fn decodeParseTables(alloc: std.mem.Allocator, blob: []const u8): LalrpopErr
     let expected_bytes = 20 + (act_len + eof_len + goto_len) * 4;
     if (blob.len != expected_bytes) return LalrpopError.InvalidConfig;
 
-    let actions = alloc.alloc(i64, act_len) catch return LalrpopError.OutOfMemory;
-    let eofs = alloc.alloc(i64, eof_len) catch {
-        alloc.free(actions);
+    let actions = unsafe { alloc.alloc(i64, act_len) } catch return LalrpopError.OutOfMemory;
+    let eofs = unsafe { alloc.alloc(i64, eof_len) } catch {
+        unsafe { alloc.free(actions); }
         return LalrpopError.OutOfMemory;
     };
-    let gotos = alloc.alloc(i64, goto_len) catch {
-        alloc.free(actions);
-        alloc.free(eofs);
+    let gotos = unsafe { alloc.alloc(i64, goto_len) } catch {
+        unsafe { alloc.free(actions); }
+        unsafe { alloc.free(eofs); }
         return LalrpopError.OutOfMemory;
     };
 
@@ -168,9 +168,9 @@ pub fn parseTablesEqual(a: *const CompiledParseTables, b: *const CompiledParseTa
 /// Compute SHA-256 hex digest of the encoded binary parse tables for caching & reproducible builds.
 pub fn hashParseTables(alloc: std.mem.Allocator, tables: *const CompiledParseTables): LalrpopError![]u8 {
     let blob = try encodeParseTables(alloc, tables);
-    defer alloc.free(blob);
+    defer { unsafe { alloc.free(blob); } }
     let h = sha256(blob);
-    let out = alloc.alloc(u8, h.len) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, h.len) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < h.len) {
         out[i] = h[i];
@@ -184,7 +184,7 @@ pub fn verifyBinaryTableRoundtrip(alloc: std.mem.Allocator, sm: *const LRStateMa
     let t1 = try CompiledParseTables.build(alloc, sm);
     defer t1.deinit(alloc);
     let blob = try encodeParseTables(alloc, &t1);
-    defer alloc.free(blob);
+    defer { unsafe { alloc.free(blob); } }
     let t2 = try decodeParseTables(alloc, blob);
     defer t2.deinit(alloc);
     return parseTablesEqual(&t1, &t2);
@@ -195,7 +195,7 @@ pub fn formatBinaryTableStats(alloc: std.mem.Allocator, sm: *const LRStateMachin
     let t = try CompiledParseTables.build(alloc, sm);
     defer t.deinit(alloc);
     let blob = try encodeParseTables(alloc, &t);
-    defer alloc.free(blob);
+    defer { unsafe { alloc.free(blob); } }
     let digest = sha256(blob);
 
     let sb = try StringBuf.init(alloc);

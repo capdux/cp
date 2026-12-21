@@ -24,7 +24,7 @@ pub fn computePgMd5Password(
 
     const outer_hex = std.fmt.bytesToHex(outer_digest, .lower);
 
-    let out = try alloc.alloc(u8, 35);
+    let out = try unsafe { alloc.alloc(u8, 35) };
     out[0] = 'm';
     out[1] = 'd';
     out[2] = '5';

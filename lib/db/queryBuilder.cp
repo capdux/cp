@@ -3,6 +3,7 @@
 // MySQL (?, `ident`), and SQLite (?, "ident") dialects while preventing SQL injection.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     QueryError,
     QueryDialect,
@@ -103,7 +104,7 @@ fn isValidOperator(op_raw: string): bool {
 
 fn dupOwnedString(alloc: std.mem.Allocator, s: string): string ! QueryError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return QueryError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return QueryError.OutOfMemory;
 }
 
 fn initTableField(alloc: std.mem.Allocator, table: string, pending_err: *PendingErr): string {
@@ -118,17 +119,17 @@ fn initTableField(alloc: std.mem.Allocator, table: string, pending_err: *Pending
 }
 
 fn freeOwnedString(alloc: std.mem.Allocator, s: string) {
-    if (s.len > 0) alloc.free(s);
+    if (s.len > 0) { unsafe { alloc.free(s); } }
 }
 
-fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayList(string)) {
+fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<string>) {
     for (s of list.items) {
         freeOwnedString(alloc, s);
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeWhereList(alloc: std.mem.Allocator, list: *std.ArrayList(WhereClause)) {
+fn freeWhereList(alloc: std.mem.Allocator, list: *ManagedVec<WhereClause>) {
     for (w of list.items) {
         freeOwnedString(alloc, w.col);
         freeOwnedString(alloc, w.op);
@@ -136,59 +137,61 @@ fn freeWhereList(alloc: std.mem.Allocator, list: *std.ArrayList(WhereClause)) {
         for (v of w.vals) {
             v.deinit(alloc);
         }
-        if (w.vals.len > 0) alloc.free(w.vals);
+        if (w.vals.len > 0) { unsafe { alloc.free(w.vals); } }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn freeParamsList(alloc: std.mem.Allocator, params: *std.ArrayList(QueryParam)) {
+fn freeParamsList(alloc: std.mem.Allocator, params: *ManagedVec<QueryParam>) {
     for (p of params.items) {
         p.deinit(alloc);
     }
-    params.deinit(alloc);
+    params.deinit();
 }
 
 fn appendPlaceholder(
-    sql: *std.ArrayList(u8),
+    sql: *OwnedBytes,
     alloc: std.mem.Allocator,
     dialect: QueryDialect,
     param_index_1based: usize,
 ): bool ! QueryError {
+    if (alloc.ptr == sql.alloc.ptr) {}
     if (dialect.usesNumberedPlaceholders()) {
         let buf: [32]u8 = undefined;
         const rendered = std.fmt.bufPrint(&buf, "${d}", .{param_index_1based}) catch return QueryError.OutOfMemory;
-        sql.appendSlice(alloc, rendered) catch return QueryError.OutOfMemory;
+        sql.appendSlice(rendered) catch return QueryError.OutOfMemory;
     } else {
-        sql.append(alloc, '?') catch return QueryError.OutOfMemory;
+        sql.appendByte('?') catch return QueryError.OutOfMemory;
     }
     return true;
 }
 
 fn appendU64Decimal(
-    sql: *std.ArrayList(u8),
+    sql: *OwnedBytes,
     alloc: std.mem.Allocator,
     n: u64,
 ): bool ! QueryError {
+    if (alloc.ptr == sql.alloc.ptr) {}
     let buf: [32]u8 = undefined;
     const rendered = std.fmt.bufPrint(&buf, "{d}", .{n}) catch return QueryError.OutOfMemory;
-    sql.appendSlice(alloc, rendered) catch return QueryError.OutOfMemory;
+    sql.appendSlice(rendered) catch return QueryError.OutOfMemory;
     return true;
 }
 
 fn appendSelectColumn(
-    sql: *std.ArrayList(u8),
+    sql: *OwnedBytes,
     alloc: std.mem.Allocator,
     dialect: QueryDialect,
     col: string,
 ): bool ! QueryError {
     if (std.mem.eql(u8, col, "*")) {
-        sql.append(alloc, '*') catch return QueryError.OutOfMemory;
+        sql.appendByte('*') catch return QueryError.OutOfMemory;
         return true;
     }
     if (col.len > 2 && std.mem.endsWith(u8, col, ".*")) {
         const prefix = col[0 .. col.len - 2];
         let * = IdentCodec.appendQuoted(sql, alloc, dialect, prefix)?;
-        sql.appendSlice(alloc, ".*") catch return QueryError.OutOfMemory;
+        sql.appendSlice(".*") catch return QueryError.OutOfMemory;
         return true;
     }
     let * = IdentCodec.appendQuoted(sql, alloc, dialect, col)?;
@@ -196,17 +199,17 @@ fn appendSelectColumn(
 }
 
 fn appendReturningClause(
-    sql: *std.ArrayList(u8),
+    sql: *OwnedBytes,
     alloc: std.mem.Allocator,
     dialect: QueryDialect,
     cols: []const string,
 ): bool ! QueryError {
     if (cols.len == 0) return true;
-    sql.appendSlice(alloc, " RETURNING ") catch return QueryError.OutOfMemory;
+    sql.appendSlice(" RETURNING ") catch return QueryError.OutOfMemory;
     let i: usize = 0;
     while (i < cols.len) : (i += 1) {
         if (i > 0) {
-            sql.appendSlice(alloc, ", ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(", ") catch return QueryError.OutOfMemory;
         }
         let * = appendSelectColumn(sql, alloc, dialect, cols[i])?;
     }
@@ -214,24 +217,24 @@ fn appendReturningClause(
 }
 
 fn appendWhereClauses(
-    sql: *std.ArrayList(u8),
-    params: *std.ArrayList(QueryParam),
+    sql: *OwnedBytes,
+    params: *ManagedVec<QueryParam>,
     alloc: std.mem.Allocator,
     dialect: QueryDialect,
     wheres: []const WhereClause,
 ): bool ! QueryError {
     if (wheres.len == 0) return true;
-    sql.appendSlice(alloc, " WHERE ") catch return QueryError.OutOfMemory;
+    sql.appendSlice(" WHERE ") catch return QueryError.OutOfMemory;
     let i: usize = 0;
     while (i < wheres.len) : (i += 1) {
         const w = wheres[i];
         if (i > 0) {
             switch (w.joiner) {
                 .And => {
-                    sql.appendSlice(alloc, " AND ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(" AND ") catch return QueryError.OutOfMemory;
                 },
                 .Or => {
-                    sql.appendSlice(alloc, " OR ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(" OR ") catch return QueryError.OutOfMemory;
                 },
             }
         }
@@ -243,37 +246,37 @@ fn appendWhereClauses(
                     return QueryError.InvalidIdentifier;
                 }
                 const op = trimAscii(w.op);
-                sql.append(alloc, ' ') catch return QueryError.OutOfMemory;
-                sql.appendSlice(alloc, op) catch return QueryError.OutOfMemory;
-                sql.append(alloc, ' ') catch return QueryError.OutOfMemory;
+                sql.appendByte(' ') catch return QueryError.OutOfMemory;
+                sql.appendSlice(op) catch return QueryError.OutOfMemory;
+                sql.appendByte(' ') catch return QueryError.OutOfMemory;
 
                 const cloned = w.val.clone(alloc)?;
                 errdefer cloned.deinit(alloc);
-                params.append(alloc, cloned) catch return QueryError.OutOfMemory;
+                params.push(cloned) catch return QueryError.OutOfMemory;
                 let * = appendPlaceholder(sql, alloc, dialect, params.items.len)?;
             },
             .In => {
                 if (w.vals.len == 0) {
                     return QueryError.EmptyValues;
                 }
-                sql.appendSlice(alloc, " IN (") catch return QueryError.OutOfMemory;
+                sql.appendSlice(" IN (") catch return QueryError.OutOfMemory;
                 let j: usize = 0;
                 while (j < w.vals.len) : (j += 1) {
                     if (j > 0) {
-                        sql.appendSlice(alloc, ", ") catch return QueryError.OutOfMemory;
+                        sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                     }
                     const cloned = w.vals[j].clone(alloc)?;
                     errdefer cloned.deinit(alloc);
-                    params.append(alloc, cloned) catch return QueryError.OutOfMemory;
+                    params.push(cloned) catch return QueryError.OutOfMemory;
                     let * = appendPlaceholder(sql, alloc, dialect, params.items.len)?;
                 }
-                sql.append(alloc, ')') catch return QueryError.OutOfMemory;
+                sql.appendByte(')') catch return QueryError.OutOfMemory;
             },
             .IsNull => {
-                sql.appendSlice(alloc, " IS NULL") catch return QueryError.OutOfMemory;
+                sql.appendSlice(" IS NULL") catch return QueryError.OutOfMemory;
             },
             .IsNotNull => {
-                sql.appendSlice(alloc, " IS NOT NULL") catch return QueryError.OutOfMemory;
+                sql.appendSlice(" IS NOT NULL") catch return QueryError.OutOfMemory;
             },
         }
     }
@@ -282,7 +285,7 @@ fn appendWhereClauses(
 
 fn pushWhereOp(
     alloc: std.mem.Allocator,
-    wheres: *std.ArrayList(WhereClause),
+    wheres: *ManagedVec<WhereClause>,
     pending_err: *PendingErr,
     joiner: WhereJoiner,
     col: string,
@@ -309,7 +312,7 @@ fn pushWhereOp(
         pending_err.* = .OutOfMemory;
         return;
     };
-    wheres.append(alloc, WhereClause{
+    wheres.push(WhereClause{
         joiner: joiner,
         kind: .Op,
         col: col_copy,
@@ -326,7 +329,7 @@ fn pushWhereOp(
 
 fn pushWhereIn(
     alloc: std.mem.Allocator,
-    wheres: *std.ArrayList(WhereClause),
+    wheres: *ManagedVec<WhereClause>,
     pending_err: *PendingErr,
     col: string,
     vals: []const QueryParam,
@@ -340,7 +343,7 @@ fn pushWhereIn(
         pending_err.* = .OutOfMemory;
         return;
     };
-    let copied = alloc.alloc(QueryParam, vals.len) catch {
+    let copied = unsafe { alloc.alloc(QueryParam, vals.len) } catch {
         freeOwnedString(alloc, col_copy);
         pending_err.* = .OutOfMemory;
         return;
@@ -352,13 +355,13 @@ fn pushWhereIn(
             while (k < count) : (k += 1) {
                 copied[k].deinit(alloc);
             }
-            alloc.free(copied);
+            unsafe { alloc.free(copied); }
             freeOwnedString(alloc, col_copy);
             pending_err.* = .OutOfMemory;
             return;
         };
     }
-    wheres.append(alloc, WhereClause{
+    wheres.push(WhereClause{
         joiner: .And,
         kind: .In,
         col: col_copy,
@@ -369,7 +372,7 @@ fn pushWhereIn(
         for (item of copied) {
             item.deinit(alloc);
         }
-        alloc.free(copied);
+        unsafe { alloc.free(copied); }
         freeOwnedString(alloc, col_copy);
         pending_err.* = .OutOfMemory;
     };
@@ -377,7 +380,7 @@ fn pushWhereIn(
 
 fn pushWhereNullness(
     alloc: std.mem.Allocator,
-    wheres: *std.ArrayList(WhereClause),
+    wheres: *ManagedVec<WhereClause>,
     pending_err: *PendingErr,
     col: string,
     is_not_null: bool,
@@ -387,7 +390,7 @@ fn pushWhereNullness(
         pending_err.* = .OutOfMemory;
         return;
     };
-    wheres.append(alloc, WhereClause{
+    wheres.push(WhereClause{
         joiner: .And,
         kind: if (is_not_null) .IsNotNull else .IsNull,
         col: col_copy,
@@ -402,7 +405,7 @@ fn pushWhereNullness(
 
 fn appendColumnNamesToList(
     alloc: std.mem.Allocator,
-    dest: *std.ArrayList(string),
+    dest: *ManagedVec<string>,
     pending_err: *PendingErr,
     cols: []const string,
 ) {
@@ -412,7 +415,7 @@ fn appendColumnNamesToList(
             pending_err.* = .OutOfMemory;
             return;
         };
-        dest.append(alloc, duped) catch {
+        dest.push(duped) catch {
             freeOwnedString(alloc, duped);
             pending_err.* = .OutOfMemory;
             return;
@@ -426,11 +429,11 @@ pub struct SelectBuilder {
     dialect: QueryDialect = .Postgres,
     table: string = "",
     is_distinct: bool = false,
-    cols: std.ArrayList(string) = .empty,
-    joins: std.ArrayList(JoinClause) = .empty,
-    wheres: std.ArrayList(WhereClause) = .empty,
-    groups: std.ArrayList(string) = .empty,
-    orders: std.ArrayList(OrderItem) = .empty,
+    cols: ManagedVec<string>,
+    joins: ManagedVec<JoinClause>,
+    wheres: ManagedVec<WhereClause>,
+    groups: ManagedVec<string>,
+    orders: ManagedVec<OrderItem>,
     limit_val: u64? = null,
     offset_val: u64? = null,
     pending_err: PendingErr = .None,
@@ -442,11 +445,11 @@ pub struct SelectBuilder {
             dialect: dialect,
             table: "",
             is_distinct: false,
-            cols: .empty,
-            joins: .empty,
-            wheres: .empty,
-            groups: .empty,
-            orders: .empty,
+            cols: ManagedVec<string>.init(alloc),
+            joins: ManagedVec<JoinClause>.init(alloc),
+            wheres: ManagedVec<WhereClause>.init(alloc),
+            groups: ManagedVec<string>.init(alloc),
+            orders: ManagedVec<OrderItem>.init(alloc),
             limit_val: null,
             offset_val: null,
             pending_err: .None,
@@ -465,13 +468,13 @@ pub struct SelectBuilder {
             freeOwnedString(_.allocator, j.on_left);
             freeOwnedString(_.allocator, j.on_right);
         }
-        _.joins.deinit(_.allocator);
+        _.joins.deinit();
         freeWhereList(_.allocator, &_.wheres);
         freeStringList(_.allocator, &_.groups);
         for (o of _.orders.items) {
             freeOwnedString(_.allocator, o.col);
         }
-        _.orders.deinit(_.allocator);
+        _.orders.deinit();
     }
 
     /// Adds projection columns (defaults to `*` when omitted).
@@ -507,7 +510,7 @@ pub struct SelectBuilder {
             _.pending_err = .OutOfMemory;
             return _;
         };
-        _.joins.append(_.allocator, JoinClause{
+        _.joins.push(JoinClause{
             kind: kind,
             table: t_copy,
             on_left: l_copy,
@@ -574,7 +577,7 @@ pub struct SelectBuilder {
             _.pending_err = .OutOfMemory;
             return _;
         };
-        _.groups.append(_.allocator, duped) catch {
+        _.groups.push(duped) catch {
             freeOwnedString(_.allocator, duped);
             _.pending_err = .OutOfMemory;
         };
@@ -587,7 +590,7 @@ pub struct SelectBuilder {
             _.pending_err = .OutOfMemory;
             return _;
         };
-        _.orders.append(_.allocator, OrderItem{ col: duped, desc: desc }) catch {
+        _.orders.push(OrderItem{ col: duped, desc: desc }) catch {
             freeOwnedString(_.allocator, duped);
             _.pending_err = .OutOfMemory;
         };
@@ -625,75 +628,74 @@ pub struct SelectBuilder {
             return QueryError.EmptyTable;
         }
 
-        let sql: std.ArrayList(u8) = .empty;
-        errdefer sql.deinit(_.allocator);
-        let params: std.ArrayList(QueryParam) = .empty;
+        let sql = OwnedBytes.init(_.allocator);
+        let params = ManagedVec<QueryParam>.init(_.allocator);
         errdefer freeParamsList(_.allocator, &params);
 
-        sql.appendSlice(_.allocator, if (_.is_distinct) "SELECT DISTINCT " else "SELECT ") catch return QueryError.OutOfMemory;
+        sql.appendSlice(if (_.is_distinct) "SELECT DISTINCT " else "SELECT ") catch return QueryError.OutOfMemory;
 
         if (_.cols.items.len == 0) {
-            sql.append(_.allocator, '*') catch return QueryError.OutOfMemory;
+            sql.appendByte('*') catch return QueryError.OutOfMemory;
         } else {
             let i: usize = 0;
             while (i < _.cols.items.len) : (i += 1) {
                 if (i > 0) {
-                    sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                 }
                 let * = appendSelectColumn(&sql, _.allocator, _.dialect, _.cols.items[i])?;
             }
         }
 
-        sql.appendSlice(_.allocator, " FROM ") catch return QueryError.OutOfMemory;
+        sql.appendSlice(" FROM ") catch return QueryError.OutOfMemory;
         let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.table)?;
 
         for (j of _.joins.items) {
-            sql.appendSlice(_.allocator, if (j.kind == .Inner) " INNER JOIN " else " LEFT JOIN ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(if (j.kind == .Inner) " INNER JOIN " else " LEFT JOIN ") catch return QueryError.OutOfMemory;
             let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, j.table)?;
-            sql.appendSlice(_.allocator, " ON ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" ON ") catch return QueryError.OutOfMemory;
             let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, j.on_left)?;
-            sql.appendSlice(_.allocator, " = ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" = ") catch return QueryError.OutOfMemory;
             let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, j.on_right)?;
         }
 
         let * = appendWhereClauses(&sql, &params, _.allocator, _.dialect, _.wheres.items)?;
 
         if (_.groups.items.len > 0) {
-            sql.appendSlice(_.allocator, " GROUP BY ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" GROUP BY ") catch return QueryError.OutOfMemory;
             let i: usize = 0;
             while (i < _.groups.items.len) : (i += 1) {
                 if (i > 0) {
-                    sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                 }
                 let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.groups.items[i])?;
             }
         }
 
         if (_.orders.items.len > 0) {
-            sql.appendSlice(_.allocator, " ORDER BY ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" ORDER BY ") catch return QueryError.OutOfMemory;
             let i: usize = 0;
             while (i < _.orders.items.len) : (i += 1) {
                 if (i > 0) {
-                    sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                 }
                 let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.orders.items[i].col)?;
-                sql.appendSlice(_.allocator, if (_.orders.items[i].desc) " DESC" else " ASC") catch return QueryError.OutOfMemory;
+                sql.appendSlice(if (_.orders.items[i].desc) " DESC" else " ASC") catch return QueryError.OutOfMemory;
             }
         }
 
         if (lim := _.limit_val) {
-            sql.appendSlice(_.allocator, " LIMIT ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" LIMIT ") catch return QueryError.OutOfMemory;
             let * = appendU64Decimal(&sql, _.allocator, lim)?;
         }
 
         if (off := _.offset_val) {
-            sql.appendSlice(_.allocator, " OFFSET ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" OFFSET ") catch return QueryError.OutOfMemory;
             let * = appendU64Decimal(&sql, _.allocator, off)?;
         }
 
-        const owned_sql = sql.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
-        errdefer _.allocator.free(owned_sql);
-        const owned_params = params.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
+        const owned_sql = sql.toOwnedSlice() catch return QueryError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_sql); } }
+        const owned_params = unsafe { _.allocator.dupe(QueryParam, params.asSlice()) } catch return QueryError.OutOfMemory;
 
         return BuiltQuery{
             allocator: _.allocator,
@@ -708,9 +710,9 @@ pub struct InsertBuilder {
     allocator: std.mem.Allocator = undefined,
     dialect: QueryDialect = .Postgres,
     table: string = "",
-    cols: std.ArrayList(string) = .empty,
-    rows: std.ArrayList([]QueryParam) = .empty,
-    ret_cols: std.ArrayList(string) = .empty,
+    cols: ManagedVec<string>,
+    rows: ManagedVec<[]QueryParam>,
+    ret_cols: ManagedVec<string>,
     pending_err: PendingErr = .None,
 
     /// Initializes an `INSERT` query builder targeting `table` under `dialect`.
@@ -719,9 +721,9 @@ pub struct InsertBuilder {
             allocator: alloc,
             dialect: dialect,
             table: "",
-            cols: .empty,
-            rows: .empty,
-            ret_cols: .empty,
+            cols: ManagedVec<string>.init(alloc),
+            rows: ManagedVec<[]QueryParam>.init(alloc),
+            ret_cols: ManagedVec<string>.init(alloc),
             pending_err: .None,
         };
         b.table = initTableField(alloc, table, &b.pending_err);
@@ -737,9 +739,9 @@ pub struct InsertBuilder {
             for (p of row) {
                 p.deinit(_.allocator);
             }
-            if (row.len > 0) _.allocator.free(row);
+            if (row.len > 0) { unsafe { _.allocator.free(row); } }
         }
-        _.rows.deinit(_.allocator);
+        _.rows.deinit();
         freeStringList(_.allocator, &_.ret_cols);
     }
 
@@ -756,7 +758,7 @@ pub struct InsertBuilder {
             _.pending_err = .EmptyValues;
             return _;
         }
-        let copied = _.allocator.alloc(QueryParam, vals.len) catch {
+        let copied = unsafe { _.allocator.alloc(QueryParam, vals.len) } catch {
             _.pending_err = .OutOfMemory;
             return _;
         };
@@ -767,16 +769,16 @@ pub struct InsertBuilder {
                 while (k < count) : (k += 1) {
                     copied[k].deinit(_.allocator);
                 }
-                _.allocator.free(copied);
+                unsafe { _.allocator.free(copied); }
                 _.pending_err = .OutOfMemory;
                 return _;
             };
         }
-        _.rows.append(_.allocator, copied) catch {
+        _.rows.push(copied) catch {
             for (item of copied) {
                 item.deinit(_.allocator);
             }
-            _.allocator.free(copied);
+            unsafe { _.allocator.free(copied); }
             _.pending_err = .OutOfMemory;
         };
         return _;
@@ -810,52 +812,51 @@ pub struct InsertBuilder {
             }
         }
 
-        let sql: std.ArrayList(u8) = .empty;
-        errdefer sql.deinit(_.allocator);
-        let params: std.ArrayList(QueryParam) = .empty;
+        let sql = OwnedBytes.init(_.allocator);
+        let params = ManagedVec<QueryParam>.init(_.allocator);
         errdefer freeParamsList(_.allocator, &params);
 
-        sql.appendSlice(_.allocator, "INSERT INTO ") catch return QueryError.OutOfMemory;
+        sql.appendSlice("INSERT INTO ") catch return QueryError.OutOfMemory;
         let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.table)?;
 
         if (_.cols.items.len > 0) {
-            sql.appendSlice(_.allocator, " (") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" (") catch return QueryError.OutOfMemory;
             let i: usize = 0;
             while (i < _.cols.items.len) : (i += 1) {
                 if (i > 0) {
-                    sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                 }
                 let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.cols.items[i])?;
             }
-            sql.append(_.allocator, ')') catch return QueryError.OutOfMemory;
+            sql.appendByte(')') catch return QueryError.OutOfMemory;
         }
 
-        sql.appendSlice(_.allocator, " VALUES ") catch return QueryError.OutOfMemory;
+        sql.appendSlice(" VALUES ") catch return QueryError.OutOfMemory;
         let r_idx: usize = 0;
         while (r_idx < _.rows.items.len) : (r_idx += 1) {
             if (r_idx > 0) {
-                sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                sql.appendSlice(", ") catch return QueryError.OutOfMemory;
             }
-            sql.append(_.allocator, '(') catch return QueryError.OutOfMemory;
+            sql.appendByte('(') catch return QueryError.OutOfMemory;
             const row = _.rows.items[r_idx];
             let c_idx: usize = 0;
             while (c_idx < row.len) : (c_idx += 1) {
                 if (c_idx > 0) {
-                    sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                    sql.appendSlice(", ") catch return QueryError.OutOfMemory;
                 }
                 const cloned = row[c_idx].clone(_.allocator)?;
                 errdefer cloned.deinit(_.allocator);
-                params.append(_.allocator, cloned) catch return QueryError.OutOfMemory;
+                params.push(cloned) catch return QueryError.OutOfMemory;
                 let * = appendPlaceholder(&sql, _.allocator, _.dialect, params.items.len)?;
             }
-            sql.append(_.allocator, ')') catch return QueryError.OutOfMemory;
+            sql.appendByte(')') catch return QueryError.OutOfMemory;
         }
 
         let * = appendReturningClause(&sql, _.allocator, _.dialect, _.ret_cols.items)?;
 
-        const owned_sql = sql.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
-        errdefer _.allocator.free(owned_sql);
-        const owned_params = params.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
+        const owned_sql = sql.toOwnedSlice() catch return QueryError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_sql); } }
+        const owned_params = unsafe { _.allocator.dupe(QueryParam, params.asSlice()) } catch return QueryError.OutOfMemory;
 
         return BuiltQuery{
             allocator: _.allocator,
@@ -870,9 +871,9 @@ pub struct UpdateBuilder {
     allocator: std.mem.Allocator = undefined,
     dialect: QueryDialect = .Postgres,
     table: string = "",
-    sets: std.ArrayList(SetItem) = .empty,
-    wheres: std.ArrayList(WhereClause) = .empty,
-    ret_cols: std.ArrayList(string) = .empty,
+    sets: ManagedVec<SetItem>,
+    wheres: ManagedVec<WhereClause>,
+    ret_cols: ManagedVec<string>,
     pending_err: PendingErr = .None,
 
     /// Initializes an `UPDATE` query builder targeting `table` under `dialect`.
@@ -881,9 +882,9 @@ pub struct UpdateBuilder {
             allocator: alloc,
             dialect: dialect,
             table: "",
-            sets: .empty,
-            wheres: .empty,
-            ret_cols: .empty,
+            sets: ManagedVec<SetItem>.init(alloc),
+            wheres: ManagedVec<WhereClause>.init(alloc),
+            ret_cols: ManagedVec<string>.init(alloc),
             pending_err: .None,
         };
         b.table = initTableField(alloc, table, &b.pending_err);
@@ -898,7 +899,7 @@ pub struct UpdateBuilder {
             freeOwnedString(_.allocator, s.col);
             s.val.deinit(_.allocator);
         }
-        _.sets.deinit(_.allocator);
+        _.sets.deinit();
         freeWhereList(_.allocator, &_.wheres);
         freeStringList(_.allocator, &_.ret_cols);
     }
@@ -915,7 +916,7 @@ pub struct UpdateBuilder {
             _.pending_err = .OutOfMemory;
             return _;
         };
-        _.sets.append(_.allocator, SetItem{ col: col_copy, val: val_copy }) catch {
+        _.sets.push(SetItem{ col: col_copy, val: val_copy }) catch {
             freeOwnedString(_.allocator, col_copy);
             val_copy.deinit(_.allocator);
             _.pending_err = .OutOfMemory;
@@ -971,35 +972,34 @@ pub struct UpdateBuilder {
             return QueryError.EmptyValues;
         }
 
-        let sql: std.ArrayList(u8) = .empty;
-        errdefer sql.deinit(_.allocator);
-        let params: std.ArrayList(QueryParam) = .empty;
+        let sql = OwnedBytes.init(_.allocator);
+        let params = ManagedVec<QueryParam>.init(_.allocator);
         errdefer freeParamsList(_.allocator, &params);
 
-        sql.appendSlice(_.allocator, "UPDATE ") catch return QueryError.OutOfMemory;
+        sql.appendSlice("UPDATE ") catch return QueryError.OutOfMemory;
         let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.table)?;
-        sql.appendSlice(_.allocator, " SET ") catch return QueryError.OutOfMemory;
+        sql.appendSlice(" SET ") catch return QueryError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.sets.items.len) : (i += 1) {
             if (i > 0) {
-                sql.appendSlice(_.allocator, ", ") catch return QueryError.OutOfMemory;
+                sql.appendSlice(", ") catch return QueryError.OutOfMemory;
             }
             const s = _.sets.items[i];
             let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, s.col)?;
-            sql.appendSlice(_.allocator, " = ") catch return QueryError.OutOfMemory;
+            sql.appendSlice(" = ") catch return QueryError.OutOfMemory;
             const cloned = s.val.clone(_.allocator)?;
             errdefer cloned.deinit(_.allocator);
-            params.append(_.allocator, cloned) catch return QueryError.OutOfMemory;
+            params.push(cloned) catch return QueryError.OutOfMemory;
             let * = appendPlaceholder(&sql, _.allocator, _.dialect, params.items.len)?;
         }
 
         let * = appendWhereClauses(&sql, &params, _.allocator, _.dialect, _.wheres.items)?;
         let * = appendReturningClause(&sql, _.allocator, _.dialect, _.ret_cols.items)?;
 
-        const owned_sql = sql.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
-        errdefer _.allocator.free(owned_sql);
-        const owned_params = params.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
+        const owned_sql = sql.toOwnedSlice() catch return QueryError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_sql); } }
+        const owned_params = unsafe { _.allocator.dupe(QueryParam, params.asSlice()) } catch return QueryError.OutOfMemory;
 
         return BuiltQuery{
             allocator: _.allocator,
@@ -1014,8 +1014,8 @@ pub struct DeleteBuilder {
     allocator: std.mem.Allocator = undefined,
     dialect: QueryDialect = .Postgres,
     table: string = "",
-    wheres: std.ArrayList(WhereClause) = .empty,
-    ret_cols: std.ArrayList(string) = .empty,
+    wheres: ManagedVec<WhereClause>,
+    ret_cols: ManagedVec<string>,
     pending_err: PendingErr = .None,
 
     /// Initializes a `DELETE` query builder targeting `table` under `dialect`.
@@ -1024,8 +1024,8 @@ pub struct DeleteBuilder {
             allocator: alloc,
             dialect: dialect,
             table: "",
-            wheres: .empty,
-            ret_cols: .empty,
+            wheres: ManagedVec<WhereClause>.init(alloc),
+            ret_cols: ManagedVec<string>.init(alloc),
             pending_err: .None,
         };
         b.table = initTableField(alloc, table, &b.pending_err);
@@ -1085,20 +1085,19 @@ pub struct DeleteBuilder {
             return QueryError.EmptyTable;
         }
 
-        let sql: std.ArrayList(u8) = .empty;
-        errdefer sql.deinit(_.allocator);
-        let params: std.ArrayList(QueryParam) = .empty;
+        let sql = OwnedBytes.init(_.allocator);
+        let params = ManagedVec<QueryParam>.init(_.allocator);
         errdefer freeParamsList(_.allocator, &params);
 
-        sql.appendSlice(_.allocator, "DELETE FROM ") catch return QueryError.OutOfMemory;
+        sql.appendSlice("DELETE FROM ") catch return QueryError.OutOfMemory;
         let * = IdentCodec.appendQuoted(&sql, _.allocator, _.dialect, _.table)?;
 
         let * = appendWhereClauses(&sql, &params, _.allocator, _.dialect, _.wheres.items)?;
         let * = appendReturningClause(&sql, _.allocator, _.dialect, _.ret_cols.items)?;
 
-        const owned_sql = sql.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
-        errdefer _.allocator.free(owned_sql);
-        const owned_params = params.toOwnedSlice(_.allocator) catch return QueryError.OutOfMemory;
+        const owned_sql = sql.toOwnedSlice() catch return QueryError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_sql); } }
+        const owned_params = unsafe { _.allocator.dupe(QueryParam, params.asSlice()) } catch return QueryError.OutOfMemory;
 
         return BuiltQuery{
             allocator: _.allocator,

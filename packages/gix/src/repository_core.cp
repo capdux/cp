@@ -188,7 +188,7 @@ pub fn repoCommitter(repo: *const Repository) -> ActorSignature? {
 
 fn gitDirFileExists(repo: *const Repository, rel: []const u8) -> bool {
     const p = gixJoinPath(repo.allocator, repo.git_dir, rel) orelse return false;
-    defer repo.allocator.free(p);
+    defer { unsafe { repo.allocator.free(p); } }
     return fsExists(p);
 }
 
@@ -235,10 +235,10 @@ pub fn repoShallowFilePath(repo: *const Repository) -> ([]u8)? {
 
 pub fn repoShallowCommits(repo: *const Repository) -> ShallowCommits {
     const path = repoShallowFilePath(repo) orelse return ShallowCommits.empty();
-    defer repo.allocator.free(path);
+    defer { unsafe { repo.allocator.free(path); } }
     if (!fsExists(path)) return ShallowCommits.empty();
     const bytes = fsReadFileSync(repo.allocator, path) catch return ShallowCommits.empty();
-    defer repo.allocator.free(bytes);
+    defer { unsafe { repo.allocator.free(bytes); } }
     return parseShallowFile(repo.allocator, bytes);
 }
 
@@ -448,28 +448,28 @@ pub fn repoExcludes(repo: *const Repository) -> ExcludesStack {
         if (fsExists(ef)) {
             if (bytes := fsReadFileSync(alloc, ef) catch null) {
                 stack.addFileBytes(alloc, bytes);
-                alloc.free(bytes);
+                unsafe { alloc.free(bytes); }
             }
         }
     }
     // 2. <common_dir>/info/exclude
     if (info_ex := gixJoinPath(alloc, repoCommonDir(repo), "info/exclude")) {
-        defer alloc.free(info_ex);
+        defer { unsafe { alloc.free(info_ex); } }
         if (fsExists(info_ex)) {
             if (bytes := fsReadFileSync(alloc, info_ex) catch null) {
                 stack.addFileBytes(alloc, bytes);
-                alloc.free(bytes);
+                unsafe { alloc.free(bytes); }
             }
         }
     }
     // 3. <work_dir>/.gitignore
     if (wd := repo.work_dir) {
         if (gi := gixJoinPath(alloc, wd, ".gitignore")) {
-            defer alloc.free(gi);
+            defer { unsafe { alloc.free(gi); } }
             if (fsExists(gi)) {
                 if (bytes := fsReadFileSync(alloc, gi) catch null) {
                     stack.addFileBytes(alloc, bytes);
-                    alloc.free(bytes);
+                    unsafe { alloc.free(bytes); }
                 }
             }
         }
@@ -507,7 +507,7 @@ pub struct AttributesStack {
                 if (adup := dupBytes(allocator, attrs)) {
                     * = _.entries.append(allocator, AttributeEntry{ pattern: pdup, attrs: adup });
                 } else {
-                    allocator.free(pdup);
+                    unsafe { allocator.free(pdup); }
                 }
             }
         }
@@ -564,26 +564,26 @@ pub fn repoAttributes(repo: *const Repository) -> AttributesStack {
         if (fsExists(af)) {
             if (bytes := fsReadFileSync(alloc, af) catch null) {
                 stack.addFileBytes(alloc, bytes);
-                alloc.free(bytes);
+                unsafe { alloc.free(bytes); }
             }
         }
     }
     if (info_attr := gixJoinPath(alloc, repoCommonDir(repo), "info/attributes")) {
-        defer alloc.free(info_attr);
+        defer { unsafe { alloc.free(info_attr); } }
         if (fsExists(info_attr)) {
             if (bytes := fsReadFileSync(alloc, info_attr) catch null) {
                 stack.addFileBytes(alloc, bytes);
-                alloc.free(bytes);
+                unsafe { alloc.free(bytes); }
             }
         }
     }
     if (wd := repo.work_dir) {
         if (ga := gixJoinPath(alloc, wd, ".gitattributes")) {
-            defer alloc.free(ga);
+            defer { unsafe { alloc.free(ga); } }
             if (fsExists(ga)) {
                 if (bytes := fsReadFileSync(alloc, ga) catch null) {
                     stack.addFileBytes(alloc, bytes);
-                    alloc.free(bytes);
+                    unsafe { alloc.free(bytes); }
                 }
             }
         }

@@ -63,7 +63,7 @@ pub fn buildNewIpv4AddressPacket(
     try am.attributes.append(allocator, .{ .address = .{ .v4 = ip } });
     try am.attributes.append(allocator, .{ .local = .{ .v4 = ip } });
     if (label.len > 0) {
-        try am.attributes.append(allocator, .{ .label = try allocator.dupe(u8, label) });
+        try am.attributes.append(allocator, .{ .label = try unsafe { allocator.dupe(u8, label) } });
     }
     let pkt = RouteNetlinkPacket.fromPayload(.{ .inner = .{ .new_address = am } });
     pkt.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_REPLACE;

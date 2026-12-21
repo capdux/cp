@@ -23,8 +23,8 @@ pub struct Coverage {
         const format = try s.readU16();
         if (format == 1) {
             const count = @as(usize, try s.readU16());
-            let glyphs = try allocator.alloc(u16, count);
-            errdefer allocator.free(glyphs);
+            let glyphs = try unsafe { allocator.alloc(u16, count) };
+            errdefer { unsafe { allocator.free(glyphs); } }
             let i: usize = 0;
             while (i < count) {
                 glyphs[i] = try s.readU16();
@@ -33,13 +33,13 @@ pub struct Coverage {
             return Coverage {
                 format: format,
                 glyphs: glyphs,
-                ranges: try allocator.alloc(CoverageRange, 0),
+                ranges: try unsafe { allocator.alloc(CoverageRange, 0) },
                 allocator: allocator,
             };
         } else if (format == 2) {
             const count = @as(usize, try s.readU16());
-            let ranges = try allocator.alloc(CoverageRange, count);
-            errdefer allocator.free(ranges);
+            let ranges = try unsafe { allocator.alloc(CoverageRange, count) };
+            errdefer { unsafe { allocator.free(ranges); } }
             let i: usize = 0;
             while (i < count) {
                 ranges[i] = CoverageRange {
@@ -51,22 +51,22 @@ pub struct Coverage {
             }
             return Coverage {
                 format: format,
-                glyphs: try allocator.alloc(u16, 0),
+                glyphs: try unsafe { allocator.alloc(u16, 0) },
                 ranges: ranges,
                 allocator: allocator,
             };
         }
         return Coverage {
             format: format,
-            glyphs: try allocator.alloc(u16, 0),
-            ranges: try allocator.alloc(CoverageRange, 0),
+            glyphs: try unsafe { allocator.alloc(u16, 0) },
+            ranges: try unsafe { allocator.alloc(CoverageRange, 0) },
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.glyphs);
-        _.allocator.free(_.ranges);
+        unsafe { _.allocator.free(_.glyphs); }
+        unsafe { _.allocator.free(_.ranges); }
     }
 
     /// Return coverage index for `gid`, or -1 if not covered.
@@ -124,8 +124,8 @@ pub struct ClassDef {
         if (format == 1) {
             const startGlyph = try s.readU16();
             const count = @as(usize, try s.readU16());
-            let vals = try allocator.alloc(u16, count);
-            errdefer allocator.free(vals);
+            let vals = try unsafe { allocator.alloc(u16, count) };
+            errdefer { unsafe { allocator.free(vals); } }
             let i: usize = 0;
             while (i < count) {
                 vals[i] = try s.readU16();
@@ -135,13 +135,13 @@ pub struct ClassDef {
                 format: format,
                 startGlyph: startGlyph,
                 classValues: vals,
-                ranges: try allocator.alloc(ClassRange, 0),
+                ranges: try unsafe { allocator.alloc(ClassRange, 0) },
                 allocator: allocator,
             };
         } else if (format == 2) {
             const count = @as(usize, try s.readU16());
-            let ranges = try allocator.alloc(ClassRange, count);
-            errdefer allocator.free(ranges);
+            let ranges = try unsafe { allocator.alloc(ClassRange, count) };
+            errdefer { unsafe { allocator.free(ranges); } }
             let i: usize = 0;
             while (i < count) {
                 ranges[i] = ClassRange {
@@ -154,7 +154,7 @@ pub struct ClassDef {
             return ClassDef {
                 format: format,
                 startGlyph: 0,
-                classValues: try allocator.alloc(u16, 0),
+                classValues: try unsafe { allocator.alloc(u16, 0) },
                 ranges: ranges,
                 allocator: allocator,
             };
@@ -162,15 +162,15 @@ pub struct ClassDef {
         return ClassDef {
             format: format,
             startGlyph: 0,
-            classValues: try allocator.alloc(u16, 0),
-            ranges: try allocator.alloc(ClassRange, 0),
+            classValues: try unsafe { allocator.alloc(u16, 0) },
+            ranges: try unsafe { allocator.alloc(ClassRange, 0) },
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.classValues);
-        _.allocator.free(_.ranges);
+        unsafe { _.allocator.free(_.classValues); }
+        unsafe { _.allocator.free(_.ranges); }
     }
 
     pub fn getClass(gid: u16): u16 {
@@ -310,30 +310,30 @@ pub struct OTLayoutTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.scripts.len) {
-            if (dl := _.scripts[i].defaultLangSys) _.allocator.free(dl.featureIndices);
+            if (dl := _.scripts[i].defaultLangSys) unsafe { _.allocator.free(dl.featureIndices); }
             let j: usize = 0;
             while (j < _.scripts[i].langSysRecords.len) {
-                _.allocator.free(_.scripts[i].langSysRecords[j].featureIndices);
+                unsafe { _.allocator.free(_.scripts[i].langSysRecords[j].featureIndices); }
                 j += 1;
             }
-            _.allocator.free(_.scripts[i].langSysRecords);
+            unsafe { _.allocator.free(_.scripts[i].langSysRecords); }
             i += 1;
         }
-        _.allocator.free(_.scripts);
+        unsafe { _.allocator.free(_.scripts); }
 
         let f: usize = 0;
         while (f < _.features.len) {
-            _.allocator.free(_.features[f].lookupListIndices);
+            unsafe { _.allocator.free(_.features[f].lookupListIndices); }
             f += 1;
         }
-        _.allocator.free(_.features);
+        unsafe { _.allocator.free(_.features); }
 
         let l: usize = 0;
         while (l < _.lookups.len) {
-            _.allocator.free(_.lookups[l].subtableOffsets);
+            unsafe { _.allocator.free(_.lookups[l].subtableOffsets); }
             l += 1;
         }
-        _.allocator.free(_.lookups);
+        unsafe { _.allocator.free(_.lookups); }
     }
 
     pub fn findScript(tag: []const u8): ScriptRecord? {
@@ -351,7 +351,7 @@ fn parseLangSys(allocator: std.mem.Allocator, data: []const u8, offset: usize, t
     * = try s.readU16(); // lookupOrder (reserved)
     const reqFeat = try s.readU16();
     const count = @as(usize, try s.readU16());
-    let indices = try allocator.alloc(u16, count);
+    let indices = try unsafe { allocator.alloc(u16, count) };
     let i: usize = 0;
     while (i < count) {
         indices[i] = try s.readU16();
@@ -365,17 +365,17 @@ fn parseLangSys(allocator: std.mem.Allocator, data: []const u8, offset: usize, t
 }
 
 fn parseScriptList(allocator: std.mem.Allocator, data: []const u8, offset: usize): ![]ScriptRecord {
-    if (offset == 0 or offset + 2 > data.len) return try allocator.alloc(ScriptRecord, 0);
+    if (offset == 0 or offset + 2 > data.len) return try unsafe { allocator.alloc(ScriptRecord, 0) };
     let s = DecodeStream.initAt(data, offset);
     const count = @as(usize, try s.readU16());
-    let scripts = try allocator.alloc(ScriptRecord, count);
+    let scripts = try unsafe { allocator.alloc(ScriptRecord, count) };
     let i: usize = 0;
     while (i < count) {
         const tag = try s.readTag();
         const relOff = @as(usize, try s.readU16());
         const absOff = offset + relOff;
         let defLang: LangSysRecord? = null;
-        let langList = try allocator.alloc(LangSysRecord, 0);
+        let langList = try unsafe { allocator.alloc(LangSysRecord, 0) };
         if (absOff + 4 <= data.len) {
             let ss = DecodeStream.initAt(data, absOff);
             const defOff = @as(usize, try ss.readU16());
@@ -384,8 +384,8 @@ fn parseScriptList(allocator: std.mem.Allocator, data: []const u8, offset: usize
                 defLang = try parseLangSys(allocator, data, absOff + defOff, ['d', 'f', 'l', 't']);
             }
             if (langCount > 0) {
-                allocator.free(langList);
-                langList = try allocator.alloc(LangSysRecord, langCount);
+                unsafe { allocator.free(langList); }
+                langList = try unsafe { allocator.alloc(LangSysRecord, langCount) };
                 let j: usize = 0;
                 while (j < langCount) {
                     const lTag = try ss.readTag();
@@ -406,22 +406,22 @@ fn parseScriptList(allocator: std.mem.Allocator, data: []const u8, offset: usize
 }
 
 fn parseFeatureList(allocator: std.mem.Allocator, data: []const u8, offset: usize): ![]FeatureRecord {
-    if (offset == 0 or offset + 2 > data.len) return try allocator.alloc(FeatureRecord, 0);
+    if (offset == 0 or offset + 2 > data.len) return try unsafe { allocator.alloc(FeatureRecord, 0) };
     let s = DecodeStream.initAt(data, offset);
     const count = @as(usize, try s.readU16());
-    let feats = try allocator.alloc(FeatureRecord, count);
+    let feats = try unsafe { allocator.alloc(FeatureRecord, count) };
     let i: usize = 0;
     while (i < count) {
         const tag = try s.readTag();
         const relOff = @as(usize, try s.readU16());
         const absOff = offset + relOff;
-        let indices = try allocator.alloc(u16, 0);
+        let indices = try unsafe { allocator.alloc(u16, 0) };
         if (absOff + 4 <= data.len) {
             let fs = DecodeStream.initAt(data, absOff);
             * = try fs.readU16(); // featureParamsOffset
             const lCount = @as(usize, try fs.readU16());
-            allocator.free(indices);
-            indices = try allocator.alloc(u16, lCount);
+            unsafe { allocator.free(indices); }
+            indices = try unsafe { allocator.alloc(u16, lCount) };
             let j: usize = 0;
             while (j < lCount) {
                 indices[j] = try fs.readU16();
@@ -438,15 +438,15 @@ fn parseFeatureList(allocator: std.mem.Allocator, data: []const u8, offset: usiz
 }
 
 fn parseLookupList(allocator: std.mem.Allocator, data: []const u8, offset: usize): ![]LookupHeader {
-    if (offset == 0 or offset + 2 > data.len) return try allocator.alloc(LookupHeader, 0);
+    if (offset == 0 or offset + 2 > data.len) return try unsafe { allocator.alloc(LookupHeader, 0) };
     let s = DecodeStream.initAt(data, offset);
     const count = @as(usize, try s.readU16());
-    let lookups = try allocator.alloc(LookupHeader, count);
+    let lookups = try unsafe { allocator.alloc(LookupHeader, count) };
     let i: usize = 0;
     while (i < count) {
         const relOff = @as(usize, try s.readU16());
         const absOff = offset + relOff;
-        let subOffs = try allocator.alloc(usize, 0);
+        let subOffs = try unsafe { allocator.alloc(usize, 0) };
         let lType: u16 = 0;
         let lFlags: u16 = 0;
         let markFilter: u16 = 0;
@@ -455,8 +455,8 @@ fn parseLookupList(allocator: std.mem.Allocator, data: []const u8, offset: usize
             lType = try ls.readU16();
             lFlags = try ls.readU16();
             const subCount = @as(usize, try ls.readU16());
-            allocator.free(subOffs);
-            subOffs = try allocator.alloc(usize, subCount);
+            unsafe { allocator.free(subOffs); }
+            subOffs = try unsafe { allocator.alloc(usize, subCount) };
             let j: usize = 0;
             while (j < subCount) {
                 subOffs[j] = absOff + @as(usize, try ls.readU16());
@@ -515,8 +515,8 @@ pub struct FvarTable {
         const instanceCount = @as(usize, try s.readU16());
         const instanceSize = @as(usize, try s.readU16());
 
-        let axes = try allocator.alloc(VariationAxis, axisCount);
-        errdefer allocator.free(axes);
+        let axes = try unsafe { allocator.alloc(VariationAxis, axisCount) };
+        errdefer { unsafe { allocator.free(axes); } }
         s.seek(axesArrayOff);
         let i: usize = 0;
         while (i < axisCount) {
@@ -533,13 +533,13 @@ pub struct FvarTable {
             i += 1;
         }
 
-        let instances = try allocator.alloc(VariationInstance, instanceCount);
+        let instances = try unsafe { allocator.alloc(VariationInstance, instanceCount) };
         let j: usize = 0;
         while (j < instanceCount) {
             const startPos = s.pos;
             const nameID = try s.readU16();
             const flags = try s.readU16();
-            let coords = try allocator.alloc(f64, axisCount);
+            let coords = try unsafe { allocator.alloc(f64, axisCount) };
             let k: usize = 0;
             while (k < axisCount) {
                 coords[k] = try s.readFixed1616();
@@ -569,13 +569,13 @@ pub struct FvarTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.axes);
+        unsafe { _.allocator.free(_.axes); }
         let i: usize = 0;
         while (i < _.instances.len) {
-            _.allocator.free(_.instances[i].coord);
+            unsafe { _.allocator.free(_.instances[i].coord); }
             i += 1;
         }
-        _.allocator.free(_.instances);
+        unsafe { _.allocator.free(_.instances); }
     }
 }
 
@@ -600,11 +600,11 @@ pub struct AvarTable {
         const minor = try s.readU16();
         s.skip(2); // reserved
         const axisCount = @as(usize, try s.readU16());
-        let segments = try allocator.alloc(SegmentMap, axisCount);
+        let segments = try unsafe { allocator.alloc(SegmentMap, axisCount) };
         let i: usize = 0;
         while (i < axisCount) {
             const pairCount = @as(usize, try s.readU16());
-            let maps = try allocator.alloc(AxisValueMap, pairCount);
+            let maps = try unsafe { allocator.alloc(AxisValueMap, pairCount) };
             let j: usize = 0;
             while (j < pairCount) {
                 maps[j] = AxisValueMap {
@@ -627,10 +627,10 @@ pub struct AvarTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.segments.len) {
-            _.allocator.free(_.segments[i].maps);
+            unsafe { _.allocator.free(_.segments[i].maps); }
             i += 1;
         }
-        _.allocator.free(_.segments);
+        unsafe { _.allocator.free(_.segments); }
     }
 
     /// Piecewise-linear mapping of a normalized coordinate through axis `axisIdx`.
@@ -678,7 +678,7 @@ pub struct GvarTable {
         const offsetToData = try s.readU32();
 
         const count = @as(usize, glyphCount) + 1;
-        let offsets = try allocator.alloc(u32, count);
+        let offsets = try unsafe { allocator.alloc(u32, count) };
         let i: usize = 0;
         while (i < count) {
             if ((flags & 1) == 0) {
@@ -703,7 +703,7 @@ pub struct GvarTable {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.offsets);
+        unsafe { _.allocator.free(_.offsets); }
     }
 }
 

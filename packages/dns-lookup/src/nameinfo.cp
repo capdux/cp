@@ -13,8 +13,8 @@ pub struct NameInfo {
     pub service: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.host);
-        alloc.free(_.service);
+        unsafe { alloc.free(_.host); }
+        unsafe { alloc.free(_.service); }
     }
 }
 
@@ -67,9 +67,9 @@ pub fn getnameinfo(
         return error.InvalidUtf8Service;
     }
 
-    const host_out = try alloc.dupe(u8, c_host[0..host_len]);
-    errdefer alloc.free(host_out);
-    const serv_out = try alloc.dupe(u8, c_serv[0..serv_len]);
+    const host_out = try unsafe { alloc.dupe(u8, c_host[0..host_len]) };
+    errdefer { unsafe { alloc.free(host_out); } }
+    const serv_out = try unsafe { alloc.dupe(u8, c_serv[0..serv_len]) };
 
     return NameInfo {
         host: host_out,

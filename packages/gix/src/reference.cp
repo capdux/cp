@@ -267,9 +267,9 @@ pub fn readReflogForName(repo: *const Repository, full_name: []const u8) -> Refe
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     const base_dir = if (eqBytes(full_name, "HEAD")) repo.git_dir else common;
     const logs_dir = gixJoinPath(alloc, base_dir, "logs") orelse return ReferenceLog.empty();
-    defer alloc.free(logs_dir);
+    defer { unsafe { alloc.free(logs_dir); } }
     const log_path = gixJoinPath(alloc, logs_dir, full_name) orelse return ReferenceLog.empty();
-    defer alloc.free(log_path);
+    defer { unsafe { alloc.free(log_path); } }
 
     if (!fsExists(log_path)) return ReferenceLog.empty();
     const raw = fsReadFileSync(alloc, log_path) catch return ReferenceLog.empty();
@@ -297,9 +297,9 @@ pub fn reflogExistsForName(repo: *const Repository, full_name: []const u8) -> bo
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     const base_dir = if (eqBytes(full_name, "HEAD")) repo.git_dir else common;
     const logs_dir = gixJoinPath(alloc, base_dir, "logs") orelse return false;
-    defer alloc.free(logs_dir);
+    defer { unsafe { alloc.free(logs_dir); } }
     const log_path = gixJoinPath(alloc, logs_dir, full_name) orelse return false;
-    defer alloc.free(log_path);
+    defer { unsafe { alloc.free(log_path); } }
     return fsExists(log_path);
 }
 
@@ -338,10 +338,10 @@ pub fn findInPackedRefs(repo: *const Repository, full_name: []const u8) -> RawRe
     const alloc = repo.allocator;
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     const packed_path = gixJoinPath(alloc, common, "packed-refs") orelse return null;
-    defer alloc.free(packed_path);
+    defer { unsafe { alloc.free(packed_path); } }
     if (!fsExists(packed_path)) return null;
     const bytes = fsReadFileSync(alloc, packed_path) catch return null;
-    defer alloc.free(bytes);
+    defer { unsafe { alloc.free(bytes); } }
 
     let pos: usize = 0;
     let matched_oid: ObjectId? = null;
@@ -397,14 +397,14 @@ pub fn findRefExact(repo: *const Repository, full_name: []const u8) -> RawRefRec
             const name_dup = dupBytes(alloc, r.name) orelse return null;
             if (r.is_symbolic) {
                 const tgt = Target.symbolic(alloc, r.symbolic_target) orelse {
-                    alloc.free(name_dup);
+                    unsafe { alloc.free(name_dup); }
                     return null;
                 };
                 return RawRefRecord{ name: name_dup, target: tgt, peeled: r.peeled_id };
             } else if (oid := r.target_id) {
                 return RawRefRecord{ name: name_dup, target: Target.object(oid), peeled: r.peeled_id };
             }
-            alloc.free(name_dup);
+            unsafe { alloc.free(name_dup); }
             return null;
         }
     }
@@ -416,10 +416,10 @@ pub fn findRefExact(repo: *const Repository, full_name: []const u8) -> RawRefRec
     else
         common;
     if (loose_path := gixJoinPath(alloc, base_dir, full_name)) {
-        defer alloc.free(loose_path);
+        defer { unsafe { alloc.free(loose_path); } }
         if (fsExists(loose_path) and !fsIsDirectory(loose_path)) {
             if (content := fsReadFileSync(alloc, loose_path) catch null) {
-                defer alloc.free(content);
+                defer { unsafe { alloc.free(content); } }
                 if (tgt := parseLooseRefContent(alloc, content)) {
                     const name_dup = dupBytes(alloc, full_name) orelse {
                         let t2 = tgt;
@@ -786,7 +786,7 @@ pub fn applyReferenceEdit(repo: *Repository, edit: ReferenceEdit) -> GixError {
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     const base_dir = if (eqBytes(edit.name, "HEAD")) repo.git_dir else common;
     const disk_path = gixJoinPath(alloc, base_dir, edit.name);
-    defer if (dp := disk_path) alloc.free(dp);
+    defer if (dp := disk_path) unsafe { alloc.free(dp); }
 
     switch (edit.change_kind) {
         .Delete => {
@@ -805,7 +805,7 @@ pub fn applyReferenceEdit(repo: *Repository, edit: ReferenceEdit) -> GixError {
                 target_id: oid,
                 peeled_id: null,
             })) {
-                alloc.free(name_dup);
+                unsafe { alloc.free(name_dup); }
                 return GixError.make(GixErrorKind.OutOfMemory, "oom");
             }
             if (dp := disk_path) {
@@ -822,7 +822,7 @@ pub fn applyReferenceEdit(repo: *Repository, edit: ReferenceEdit) -> GixError {
         .UpdateSymbolic => {
             const name_dup = dupBytes(alloc, edit.name) orelse return GixError.make(GixErrorKind.OutOfMemory, "oom");
             const sym_dup = dupBytes(alloc, edit.new_symbolic) orelse {
-                alloc.free(name_dup);
+                unsafe { alloc.free(name_dup); }
                 return GixError.make(GixErrorKind.OutOfMemory, "oom");
             };
             if (!repo.mem_refs.append(alloc, MemRefEntry{
@@ -832,8 +832,8 @@ pub fn applyReferenceEdit(repo: *Repository, edit: ReferenceEdit) -> GixError {
                 target_id: null,
                 peeled_id: null,
             })) {
-                alloc.free(name_dup);
-                alloc.free(sym_dup);
+                unsafe { alloc.free(name_dup); }
+                unsafe { alloc.free(sym_dup); }
                 return GixError.make(GixErrorKind.OutOfMemory, "oom");
             }
             if (dp := disk_path) {
@@ -911,7 +911,7 @@ pub struct ReferencesPlatform {
                         repo: _.repo,
                     });
                 } else {
-                    alloc.free(name_dup);
+                    unsafe { alloc.free(name_dup); }
                 }
             } else if (oid := r.target_id) {
                 * = out.refs.append(alloc, Reference{
@@ -921,17 +921,17 @@ pub struct ReferencesPlatform {
                     repo: _.repo,
                 });
             } else {
-                alloc.free(name_dup);
+                unsafe { alloc.free(name_dup); }
             }
         }
 
         // 2. Collect matching packed-refs not already in out
         const common: []const u8 = _.repo.common_dir orelse _.repo.git_dir;
         if (packed_path := gixJoinPath(alloc, common, "packed-refs")) {
-            defer alloc.free(packed_path);
+            defer { unsafe { alloc.free(packed_path); } }
             if (fsExists(packed_path)) {
                 if (bytes := fsReadFileSync(alloc, packed_path) catch null) {
-                    defer alloc.free(bytes);
+                    defer { unsafe { alloc.free(bytes); } }
                     let pos: usize = 0;
                     while (pos < bytes.len) {
                         let end = pos;

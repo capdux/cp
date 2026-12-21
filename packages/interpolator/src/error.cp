@@ -220,7 +220,7 @@ pub union(enum) ErrorDetail {
             ),
             .parse => |p| {
                 const sub = try p.formatMessage(allocator);
-                defer allocator.free(sub);
+                defer { unsafe { allocator.free(sub); } }
                 return std.fmt.allocPrint(allocator, "error while parsing input: {s}", .{ sub });
             },
             .missing_value => |mv| std.fmt.allocPrint(

@@ -209,7 +209,7 @@ pub struct DNSKEY {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.public_key.len > 0) {
-            alloc.free(_.public_key);
+            unsafe { alloc.free(_.public_key); }
         }
         _.public_key = "";
         _.owned = false;
@@ -249,8 +249,8 @@ pub struct DNSKEY {
         defer enc.deinit();
         owner_name.emitAsCanonical(*enc, true)?;
         _.emit(*enc)?;
-        let out = alloc.alloc(u8, dlen) catch return error.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(u8, dlen) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
         * = digest_type.hashInto(enc.asSlice(), out)?;
         return out;
     }
@@ -366,7 +366,7 @@ pub struct CDNSKEY {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.public_key.len > 0) {
-            alloc.free(_.public_key);
+            unsafe { alloc.free(_.public_key); }
         }
         _.public_key = "";
         _.owned = false;
@@ -450,7 +450,7 @@ pub struct DS {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.digest.len > 0) {
-            alloc.free(_.digest);
+            unsafe { alloc.free(_.digest); }
         }
         _.digest = "";
         _.owned = false;
@@ -474,7 +474,7 @@ pub struct DS {
             return false;
         }
         const computed = dnskey.toDigestAlloc(alloc, owner_name, _.digest_type)?;
-        defer alloc.free(computed);
+        defer { unsafe { alloc.free(computed); } }
         return ctEqual(_.digest, computed);
     }
 
@@ -572,7 +572,7 @@ pub struct CDS {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.digest.len > 0) {
-            alloc.free(_.digest);
+            unsafe { alloc.free(_.digest); }
         }
         _.digest = "";
         _.owned = false;
@@ -656,7 +656,7 @@ pub struct KEY {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.public_key.len > 0) {
-            alloc.free(_.public_key);
+            unsafe { alloc.free(_.public_key); }
         }
         _.public_key = "";
         _.owned = false;
@@ -764,7 +764,7 @@ pub struct RRSIG {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.sig.len > 0) {
-            alloc.free(_.sig);
+            unsafe { alloc.free(_.sig); }
         }
         _.sig = "";
         _.owned = false;

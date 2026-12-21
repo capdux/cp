@@ -10,6 +10,7 @@
 //     RLE single-byte fill (`offset == 1`), and encoder match-length extension (0-byte diff vs scalar)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for Snappy raw block and framing compression/decompression.
 pub err SnappyError {
@@ -51,23 +52,23 @@ fn readU32LE(buf: []const u8, pos: usize): u32 {
         ((buf[pos + 3] as u32) << 24);
 }
 
-fn writeU24LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! SnappyError {
+fn writeU24LE(out: *OwnedBytes, v: u32): void ! SnappyError {
     const b: [3]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, b[0..]) catch return SnappyError.OutOfMemory;
+    out.appendSlice(b[0..]) catch return SnappyError.OutOfMemory;
 }
 
-fn writeU32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! SnappyError {
+fn writeU32LE(out: *OwnedBytes, v: u32): void ! SnappyError {
     const b: [4]u8 = [
         (v & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 24) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, b[0..]) catch return SnappyError.OutOfMemory;
+    out.appendSlice(b[0..]) catch return SnappyError.OutOfMemory;
 }
 
 /// Computes Castagnoli CRC32C (polynomial `0x82F63B78`, nibble-accelerated).
@@ -412,11 +413,11 @@ pub fn compressInto(input: []const u8, dst: *[]u8): usize ! SnappyError {
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn compress(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! SnappyError {
     const max_len = maxCompressLen(input.len);
-    let scratch = allocator.alloc(u8, max_len) catch return SnappyError.OutOfMemory;
-    defer allocator.free(scratch);
+    let scratch = unsafe { allocator.alloc(u8, max_len) } catch return SnappyError.OutOfMemory;
+    defer { unsafe { allocator.free(scratch); } }
 
     const out_pos: usize = compressInto(input, scratch)?;
-    let result = allocator.alloc(u8, out_pos) catch return SnappyError.OutOfMemory;
+    let result = unsafe { allocator.alloc(u8, out_pos) } catch return SnappyError.OutOfMemory;
     snappyCopyLitSimd(result, 0, scratch[0..out_pos]);
     return result;
 }
@@ -520,8 +521,8 @@ pub fn decompressWithMaxSize(allocator: std.mem.Allocator, compressed: []const u
         return SnappyError.OutputTooLarge;
     }
 
-    let out = allocator.alloc(u8, target_len) catch return SnappyError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, target_len) } catch return SnappyError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     * = decompressInto(compressed, out)?;
     return out;
@@ -540,15 +541,14 @@ pub fn decompress(allocator: std.mem.Allocator, compressed: []const u8): ([]u8) 
 /// Encodes a Snappy Framing Padding chunk (`0xFE`) of `pad_len` zero bytes.
 pub fn encodeFramedPaddingChunk(allocator: std.mem.Allocator, pad_len: usize): ([]u8) ! SnappyError {
     if (pad_len > 0x00FF_FFFF) return SnappyError.ChunkTooLarge;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    out.append(allocator, 0xFE) catch return SnappyError.OutOfMemory;
-    writeU24LE(*out, allocator, pad_len as u32)?;
+    let out = OwnedBytes.init(allocator);
+    out.appendByte(0xFE) catch return SnappyError.OutOfMemory;
+    writeU24LE(*out, pad_len as u32)?;
     let i: usize = 0;
     while (i < pad_len) : (i += 1) {
-        out.append(allocator, 0) catch return SnappyError.OutOfMemory;
+        out.appendByte(0) catch return SnappyError.OutOfMemory;
     }
-    return out.toOwnedSlice(allocator) catch return SnappyError.OutOfMemory;
+    return out.toOwnedSlice() catch return SnappyError.OutOfMemory;
 }
 
 /// Encodes a Snappy Framing Reserved Skippable chunk (`chunk_type` in `0x80..0xFD`).
@@ -559,25 +559,23 @@ pub fn encodeFramedSkippableChunk(
 ): ([]u8) ! SnappyError {
     if (chunk_type < 0x80 || chunk_type > 0xFD) return SnappyError.UnsupportedChunkType;
     if (payload.len > 0x00FF_FFFF) return SnappyError.ChunkTooLarge;
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    out.append(allocator, chunk_type) catch return SnappyError.OutOfMemory;
-    writeU24LE(*out, allocator, payload.len as u32)?;
-    out.appendSlice(allocator, payload) catch return SnappyError.OutOfMemory;
-    return out.toOwnedSlice(allocator) catch return SnappyError.OutOfMemory;
+    let out = OwnedBytes.init(allocator);
+    out.appendByte(chunk_type) catch return SnappyError.OutOfMemory;
+    writeU24LE(*out, payload.len as u32)?;
+    out.appendSlice(payload) catch return SnappyError.OutOfMemory;
+    return out.toOwnedSlice() catch return SnappyError.OutOfMemory;
 }
 
 /// Compresses `input` into the official Snappy Framing Format (`sNaPpY`) with
 /// 64KB chunking, uncompressed fallback when incompressible, and Masked CRC32C per chunk.
 pub fn compressFramed(allocator: std.mem.Allocator, input: []const u8): ([]u8) ! SnappyError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     // 10-byte Stream Identifier chunk
-    out.appendSlice(allocator, SNAPPY_STREAM_IDENTIFIER[0..]) catch return SnappyError.OutOfMemory;
+    out.appendSlice(SNAPPY_STREAM_IDENTIFIER[0..]) catch return SnappyError.OutOfMemory;
 
-    let comp_scratch = allocator.alloc(u8, maxCompressLen(SNAPPY_FRAME_CHUNK_SIZE)) catch return SnappyError.OutOfMemory;
-    defer allocator.free(comp_scratch);
+    let comp_scratch = unsafe { allocator.alloc(u8, maxCompressLen(SNAPPY_FRAME_CHUNK_SIZE)) } catch return SnappyError.OutOfMemory;
+    defer { unsafe { allocator.free(comp_scratch); } }
 
     let pos: usize = 0;
     while (pos < input.len) {
@@ -589,21 +587,21 @@ pub fn compressFramed(allocator: std.mem.Allocator, input: []const u8): ([]u8) !
         const comp_len: usize = compressInto(chunk, comp_scratch)?;
         if (comp_len < chunk.len) {
             // Compressed Data Chunk (0x00)
-            out.append(allocator, 0x00) catch return SnappyError.OutOfMemory;
-            writeU24LE(*out, allocator, (comp_len + 4) as u32)?;
-            writeU32LE(*out, allocator, masked_crc)?;
-            out.appendSlice(allocator, comp_scratch[0..comp_len]) catch return SnappyError.OutOfMemory;
+            out.appendByte(0x00) catch return SnappyError.OutOfMemory;
+            writeU24LE(*out, (comp_len + 4) as u32)?;
+            writeU32LE(*out, masked_crc)?;
+            out.appendSlice(comp_scratch[0..comp_len]) catch return SnappyError.OutOfMemory;
         } else {
             // Uncompressed Data Chunk (0x01)
-            out.append(allocator, 0x01) catch return SnappyError.OutOfMemory;
-            writeU24LE(*out, allocator, (chunk.len + 4) as u32)?;
-            writeU32LE(*out, allocator, masked_crc)?;
-            out.appendSlice(allocator, chunk) catch return SnappyError.OutOfMemory;
+            out.appendByte(0x01) catch return SnappyError.OutOfMemory;
+            writeU24LE(*out, (chunk.len + 4) as u32)?;
+            writeU32LE(*out, masked_crc)?;
+            out.appendSlice(chunk) catch return SnappyError.OutOfMemory;
         }
         pos += chunk_len;
     }
 
-    return out.toOwnedSlice(allocator) catch return SnappyError.OutOfMemory;
+    return out.toOwnedSlice() catch return SnappyError.OutOfMemory;
 }
 
 /// Decompresses a Snappy Framing Format (`sNaPpY`) stream while enforcing `max_bytes`,
@@ -620,10 +618,9 @@ pub fn decompressFramedWithMaxSize(
         if (framed[si] != SNAPPY_STREAM_IDENTIFIER[si]) return SnappyError.InvalidStreamIdentifier;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    let chunk_buf = allocator.alloc(u8, SNAPPY_FRAME_CHUNK_SIZE) catch return SnappyError.OutOfMemory;
-    defer allocator.free(chunk_buf);
+    let out = OwnedBytes.init(allocator);
+    let chunk_buf = unsafe { allocator.alloc(u8, SNAPPY_FRAME_CHUNK_SIZE) } catch return SnappyError.OutOfMemory;
+    defer { unsafe { allocator.free(chunk_buf); } }
 
     let pos: usize = 10;
     while (pos < framed.len) {
@@ -653,7 +650,7 @@ pub fn decompressFramedWithMaxSize(
             const actual_masked: u32 = snappyMaskChecksum(snappyCrc32c(chunk_buf[0..written]));
             if (actual_masked != expected_masked) return SnappyError.ChecksumMismatch;
             if (max_bytes - out.items.len < written) return SnappyError.OutputTooLarge;
-            out.appendSlice(allocator, chunk_buf[0..written]) catch return SnappyError.OutOfMemory;
+            out.appendSlice(chunk_buf[0..written]) catch return SnappyError.OutOfMemory;
         } else if (ctype == 0x01) {
             // Uncompressed Data Chunk
             if (clen < 4) return SnappyError.TruncatedInput;
@@ -664,7 +661,7 @@ pub fn decompressFramedWithMaxSize(
             const actual_masked: u32 = snappyMaskChecksum(snappyCrc32c(raw_data));
             if (actual_masked != expected_masked) return SnappyError.ChecksumMismatch;
             if (max_bytes - out.items.len < raw_len) return SnappyError.OutputTooLarge;
-            out.appendSlice(allocator, raw_data) catch return SnappyError.OutOfMemory;
+            out.appendSlice(raw_data) catch return SnappyError.OutOfMemory;
         } else if (ctype == 0xFE || (ctype >= 0x80 && ctype <= 0xFD)) {
             // Padding or Reserved Skippable Chunk -> safely skip
             continue;
@@ -674,7 +671,7 @@ pub fn decompressFramedWithMaxSize(
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return SnappyError.OutOfMemory;
+    return out.toOwnedSlice() catch return SnappyError.OutOfMemory;
 }
 
 /// Decompresses a Snappy Framing Format (`sNaPpY`) stream without a custom size cap.

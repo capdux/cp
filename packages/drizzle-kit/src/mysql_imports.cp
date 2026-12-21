@@ -167,8 +167,8 @@ pub fn mysqlRelationsToTypeScript(
     let ti: usize = 0;
     while (ti < schema.tables.items.len) {
         if (ti > 0) try sb.append(allocator, ", ");
-        const v = if (casing == .camel) try toCamelCase(allocator, schema.tables.items[ti].name) else try allocator.dupe(u8, schema.tables.items[ti].name);
-        defer allocator.free(v);
+        const v = if (casing == .camel) try toCamelCase(allocator, schema.tables.items[ti].name) else try unsafe { allocator.dupe(u8, schema.tables.items[ti].name) };
+        defer { unsafe { allocator.free(v); } }
         try sb.append(allocator, v);
         ti += 1;
     }
@@ -176,16 +176,16 @@ pub fn mysqlRelationsToTypeScript(
 
     for (t of schema.tables.items) {
         if (t.foreign_keys.items.len == 0) continue;
-        const tv = if (casing == .camel) try toCamelCase(allocator, t.name) else try allocator.dupe(u8, t.name);
-        defer allocator.free(tv);
+        const tv = if (casing == .camel) try toCamelCase(allocator, t.name) else try unsafe { allocator.dupe(u8, t.name) };
+        defer { unsafe { allocator.free(tv); } }
         try sb.append(allocator, "export const ");
         try sb.append(allocator, tv);
         try sb.append(allocator, "Relations = relations(");
         try sb.append(allocator, tv);
         try sb.append(allocator, ", ({ one }) => ({\n");
         for (fk of t.foreign_keys.items) {
-            const rv = if (casing == .camel) try toCamelCase(allocator, fk.table_to) else try allocator.dupe(u8, fk.table_to);
-            defer allocator.free(rv);
+            const rv = if (casing == .camel) try toCamelCase(allocator, fk.table_to) else try unsafe { allocator.dupe(u8, fk.table_to) };
+            defer { unsafe { allocator.free(rv); } }
             try sb.append(allocator, "\t");
             try sb.append(allocator, rv);
             try sb.append(allocator, ": one(");
@@ -194,8 +194,8 @@ pub fn mysqlRelationsToTypeScript(
             let ci: usize = 0;
             while (ci < fk.columns_from.items.len) {
                 if (ci > 0) try sb.append(allocator, ", ");
-                const cf = if (casing == .camel) try toCamelCase(allocator, fk.columns_from.items[ci]) else try allocator.dupe(u8, fk.columns_from.items[ci]);
-                defer allocator.free(cf);
+                const cf = if (casing == .camel) try toCamelCase(allocator, fk.columns_from.items[ci]) else try unsafe { allocator.dupe(u8, fk.columns_from.items[ci]) };
+                defer { unsafe { allocator.free(cf); } }
                 try sb.append(allocator, tv);
                 try sb.appendByte(allocator, '.');
                 try sb.append(allocator, cf);
@@ -205,8 +205,8 @@ pub fn mysqlRelationsToTypeScript(
             let ri: usize = 0;
             while (ri < fk.columns_to.items.len) {
                 if (ri > 0) try sb.append(allocator, ", ");
-                const ct = if (casing == .camel) try toCamelCase(allocator, fk.columns_to.items[ri]) else try allocator.dupe(u8, fk.columns_to.items[ri]);
-                defer allocator.free(ct);
+                const ct = if (casing == .camel) try toCamelCase(allocator, fk.columns_to.items[ri]) else try unsafe { allocator.dupe(u8, fk.columns_to.items[ri]) };
+                defer { unsafe { allocator.free(ct); } }
                 try sb.append(allocator, rv);
                 try sb.appendByte(allocator, '.');
                 try sb.append(allocator, ct);

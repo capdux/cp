@@ -20,7 +20,7 @@ export struct DecodedImage {
 
     ~init() {
         if (_.rgba.len > 0) {
-            _.allocator.free(_.rgba);
+            unsafe { _.allocator.free(_.rgba); }
             _.rgba = &[];
         }
     }
@@ -305,8 +305,8 @@ export fn decode(allocator: std.mem.Allocator, hash: []const u8): DecodedImage! 
     const ratio = toF32(lx) / toF32(ly);
     const w: u32 = if (ratio > 1.0) 32 else @intFromFloat(@round(32.0 * ratio));
     const h: u32 = if (ratio > 1.0) @intFromFloat(@round(32.0 / ratio)) else 32;
-    let rgba = allocator.alloc(u8, @as(usize, w) * @as(usize, h) * 4)?;
-    errdefer allocator.free(rgba);
+    let rgba = unsafe { allocator.alloc(u8, @as(usize, w) * @as(usize, h) * 4) }?;
+    errdefer { unsafe { allocator.free(rgba); } }
 
     let fx: [7]f32 = [0.0; 7];
     let fy: [7]f32 = [0.0; 7];

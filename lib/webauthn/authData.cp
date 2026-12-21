@@ -41,8 +41,8 @@ pub fn parseAuthenticatorData(alloc: std.mem.Allocator, raw: []const u8): WebAut
         if (pos + cred_id_len > raw.len) {
             return WebAuthnError.InvalidLength;
         }
-        const cred_id = alloc.dupe(u8, raw[pos .. pos + cred_id_len]) catch return WebAuthnError.OutOfMemory;
-        errdefer alloc.free(cred_id);
+        const cred_id = unsafe { alloc.dupe(u8, raw[pos .. pos + cred_id_len]) } catch return WebAuthnError.OutOfMemory;
+        errdefer { unsafe { alloc.free(cred_id); } }
         pos += cred_id_len;
 
         if (pos >= raw.len) {
@@ -67,7 +67,7 @@ pub fn parseAuthenticatorData(alloc: std.mem.Allocator, raw: []const u8): WebAut
     let ext_opt: ([]u8)? = null;
     errdefer {
         if (ext := ext_opt) {
-            alloc.free(ext);
+            unsafe { alloc.free(ext); }
         }
     }
 
@@ -78,7 +78,7 @@ pub fn parseAuthenticatorData(alloc: std.mem.Allocator, raw: []const u8): WebAut
         let ext_reader = CborReader.init(raw[pos..]);
         ext_reader.skipValue() catch return WebAuthnError.InvalidCbor;
         const ext_len = ext_reader.pos;
-        const ext_bytes = alloc.dupe(u8, raw[pos .. pos + ext_len]) catch return WebAuthnError.OutOfMemory;
+        const ext_bytes = unsafe { alloc.dupe(u8, raw[pos .. pos + ext_len]) } catch return WebAuthnError.OutOfMemory;
         ext_opt = ext_bytes;
         pos += ext_len;
     }

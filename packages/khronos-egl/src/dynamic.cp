@@ -62,8 +62,8 @@ pub struct DynamicInstance {
     }
 
     pub static fn loadFromFilename(allocator: std.mem.Allocator, filename: []const u8, ver: Version): !DynamicInstance {
-        const name = try allocator.dupe(u8, filename);
-        errdefer allocator.free(name);
+        const name = try unsafe { allocator.dupe(u8, filename) };
+        errdefer { unsafe { allocator.free(name); } }
         const inst = try Instance.init(allocator);
         return .{
             .library_name = name,
@@ -105,7 +105,7 @@ pub struct DynamicInstance {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.library_name);
+        unsafe { allocator.free(_.library_name); }
         _.instance.deinit(allocator);
     }
 }

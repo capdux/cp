@@ -4,6 +4,7 @@
 // half-packet / sticky-packet stream decoder.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const PROTOCOL_HEADER: []const u8 = "AMQP\x00\x00\x09\x01";
 pub const FRAME_END: u8 = 0xCE;
@@ -68,12 +69,16 @@ pub fn deinitFieldTable(alloc: std.mem.Allocator, fields: []AmqpField) {
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
         if (fields[i].name.len > 0) {
-            alloc.free(fields[i].name);
+            unsafe {
+                alloc.free(fields[i].name);
+            }
         }
         fields[i].value.deinit(alloc);
     }
     if (fields.len > 0) {
-        alloc.free(fields);
+        unsafe {
+            alloc.free(fields);
+        }
     }
 }
 
@@ -111,7 +116,9 @@ pub enum AmqpValue {
         switch (_) {
             .long_str s => {
                 if (s.len > 0) {
-                    alloc.free(s);
+                    unsafe {
+                        alloc.free(s);
+                    }
                 }
             },
             .field_array items => {
@@ -120,7 +127,9 @@ pub enum AmqpValue {
                     items[i].deinit(alloc);
                 }
                 if (items.len > 0) {
-                    alloc.free(items);
+                    unsafe {
+                        alloc.free(items);
+                    }
                 }
             },
             .field_table fields => {
@@ -189,25 +198,25 @@ pub enum AmqpValue {
 // Big-Endian Wire Helpers
 // ============================================================================
 
-fn writeU16BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u16): void! {
+fn writeU16BE(list: *OwnedBytes, v: u16): void! {
     let b: [2]u8 = [
         ((v >> 8) & 0xFF) as u8,
         (v & 0xFF) as u8,
     ];
-    list.appendSlice(alloc, &b) catch return err.OutOfMemory;
+    list.appendSlice(&b) catch return err.OutOfMemory;
 }
 
-fn writeU32BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn writeU32BE(list: *OwnedBytes, v: u32): void! {
     let b: [4]u8 = [
         ((v >> 24) & 0xFF) as u8,
         ((v >> 16) & 0xFF) as u8,
         ((v >> 8) & 0xFF) as u8,
         (v & 0xFF) as u8,
     ];
-    list.appendSlice(alloc, &b) catch return err.OutOfMemory;
+    list.appendSlice(&b) catch return err.OutOfMemory;
 }
 
-fn writeU64BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn writeU64BE(list: *OwnedBytes, v: u64): void! {
     let b: [8]u8 = [
         ((v >> 56) & 0xFF) as u8,
         ((v >> 48) & 0xFF) as u8,
@@ -218,7 +227,7 @@ fn writeU64BE(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), v: u6
         ((v >> 8) & 0xFF) as u8,
         (v & 0xFF) as u8,
     ];
-    list.appendSlice(alloc, &b) catch return err.OutOfMemory;
+    list.appendSlice(&b) catch return err.OutOfMemory;
 }
 
 fn writeU32BEAt(buf: []u8, offset: usize, v: u32) {
@@ -253,11 +262,11 @@ fn readU64BE(data: []const u8, offset: usize): u64! {
         (data[offset + 7] as u64);
 }
 
-fn writeShortStr(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn writeShortStr(list: *OwnedBytes, s: []const u8): void! {
     if (s.len > 255) return err.StringTooLong;
-    list.append(alloc, s.len as u8) catch return err.OutOfMemory;
+    list.appendByte(s.len as u8) catch return err.OutOfMemory;
     if (s.len > 0) {
-        list.appendSlice(alloc, s) catch return err.OutOfMemory;
+        list.appendSlice(s) catch return err.OutOfMemory;
     }
 }
 
@@ -271,86 +280,85 @@ fn readShortStr(alloc: std.mem.Allocator, data: []const u8, offset: *usize): ([]
     if (len == 0) {
         return "";
     }
-    return alloc.dupe(u8, slice) catch return err.OutOfMemory;
+    return unsafe { alloc.dupe(u8, slice) } catch return err.OutOfMemory;
 }
 
 // ============================================================================
 // FieldTable & AmqpValue Codec
 // ============================================================================
 
-fn encodeValueInto(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), val: AmqpValue, depth: usize): void! {
+fn encodeValueInto(list: *OwnedBytes, val: AmqpValue, depth: usize): void! {
     if (depth > AMQP_MAX_DEPTH) return err.MaxDepthExceeded;
     switch (val) {
         .boolean b => {
-            list.append(alloc, 't') catch return err.OutOfMemory;
-            list.append(alloc, if (b) 1 else 0) catch return err.OutOfMemory;
+            list.appendByte('t') catch return err.OutOfMemory;
+            list.appendByte(if (b) 1 else 0) catch return err.OutOfMemory;
         },
         .i32_val v => {
-            list.append(alloc, 'I') catch return err.OutOfMemory;
+            list.appendByte('I') catch return err.OutOfMemory;
             const u: u32 = @bitCast(v);
-            writeU32BE(alloc, list, u)?;
+            writeU32BE(list, u)?;
         },
         .i64_val v => {
-            list.append(alloc, 'l') catch return err.OutOfMemory;
+            list.appendByte('l') catch return err.OutOfMemory;
             const u: u64 = @bitCast(v);
-            writeU64BE(alloc, list, u)?;
+            writeU64BE(list, u)?;
         },
         .f64_val v => {
-            list.append(alloc, 'd') catch return err.OutOfMemory;
+            list.appendByte('d') catch return err.OutOfMemory;
             const u: u64 = @bitCast(v);
-            writeU64BE(alloc, list, u)?;
+            writeU64BE(list, u)?;
         },
         .long_str s => {
             if (s.len > 0xFFFFFFFF) return err.StringTooLong;
-            list.append(alloc, 'S') catch return err.OutOfMemory;
-            writeU32BE(alloc, list, s.len as u32)?;
+            list.appendByte('S') catch return err.OutOfMemory;
+            writeU32BE(list, s.len as u32)?;
             if (s.len > 0) {
-                list.appendSlice(alloc, s) catch return err.OutOfMemory;
+                list.appendSlice(s) catch return err.OutOfMemory;
             }
         },
         .field_array items => {
-            list.append(alloc, 'A') catch return err.OutOfMemory;
-            const size_pos = list.items.len;
-            writeU32BE(alloc, list, 0)?;
-            const body_start = list.items.len;
+            list.appendByte('A') catch return err.OutOfMemory;
+            const size_pos = list.length();
+            writeU32BE(list, 0)?;
+            const body_start = list.length();
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
-                encodeValueInto(alloc, list, items[i], depth + 1)?;
+                encodeValueInto(list, items[i], depth + 1)?;
             }
-            const array_bytes = list.items.len - body_start;
+            const array_bytes = list.length() - body_start;
             if (array_bytes > 0xFFFFFFFF) return err.FrameTooLarge;
-            writeU32BEAt(list.items, size_pos, array_bytes as u32);
+            writeU32BEAt(list.asMutSlice(), size_pos, array_bytes as u32);
         },
         .field_table fields => {
-            list.append(alloc, 'F') catch return err.OutOfMemory;
-            encodeFieldTableInto(alloc, list, fields, depth + 1)?;
+            list.appendByte('F') catch return err.OutOfMemory;
+            encodeFieldTableInto(list, fields, depth + 1)?;
         },
         .void_val => {
-            list.append(alloc, 'V') catch return err.OutOfMemory;
+            list.appendByte('V') catch return err.OutOfMemory;
         },
     }
 }
 
-fn encodeFieldTableInto(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), fields: []const AmqpField, depth: usize): void! {
+fn encodeFieldTableInto(list: *OwnedBytes, fields: []const AmqpField, depth: usize): void! {
     if (depth > AMQP_MAX_DEPTH) return err.MaxDepthExceeded;
-    const size_pos = list.items.len;
-    writeU32BE(alloc, list, 0)?;
-    const body_start = list.items.len;
+    const size_pos = list.length();
+    writeU32BE(list, 0)?;
+    const body_start = list.length();
     let i: usize = 0;
     while (i < fields.len) : (i += 1) {
-        writeShortStr(alloc, list, fields[i].name)?;
-        encodeValueInto(alloc, list, fields[i].value, depth)?;
+        writeShortStr(list, fields[i].name)?;
+        encodeValueInto(list, fields[i].value, depth)?;
     }
-    const table_bytes = list.items.len - body_start;
+    const table_bytes = list.length() - body_start;
     if (table_bytes > 0xFFFFFFFF) return err.FrameTooLarge;
-    writeU32BEAt(list.items, size_pos, table_bytes as u32);
+    writeU32BEAt(list.asMutSlice(), size_pos, table_bytes as u32);
 }
 
 pub fn encodeFieldTable(alloc: std.mem.Allocator, fields: []const AmqpField): ([]u8)! {
-    let list: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer list.deinit(alloc);
-    encodeFieldTableInto(alloc, &list, fields, 0)?;
-    return list.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    let list = OwnedBytes.init(alloc);
+    encodeFieldTableInto(&list, fields, 0)?;
+    return list.toOwnedSlice() catch return err.OutOfMemory;
 }
 
 fn decodeValueAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize, depth: usize, max_depth: usize): AmqpValue! {
@@ -393,7 +401,7 @@ fn decodeValueAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize, dep
             if (slen == 0) {
                 return AmqpValue{ long_str: "" };
             }
-            const dup = alloc.dupe(u8, slice) catch return err.OutOfMemory;
+            const dup = unsafe { alloc.dupe(u8, slice) } catch return err.OutOfMemory;
             return AmqpValue{ long_str: dup };
         },
         'A' => {
@@ -401,22 +409,24 @@ fn decodeValueAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize, dep
             offset.* += 4;
             if (offset.* + arr_len > data.len) return err.UnexpectedEof;
             const end_pos = offset.* + arr_len;
-            let items: std.ArrayListUnmanaged(AmqpValue) = .empty;
+            let items = ManagedVec<AmqpValue>.init(alloc);
             errdefer {
                 let k: usize = 0;
-                while (k < items.items.len) : (k += 1) {
+                while (k < items.length()) : (k += 1) {
                     items.items[k].deinit(alloc);
                 }
-                items.deinit(alloc);
             }
             while (offset.* < end_pos) {
                 let v = decodeValueAt(alloc, data, offset, depth + 1, max_depth)?;
-                items.append(alloc, v) catch {
+                items.push(v) catch {
                     v.deinit(alloc);
                     return err.OutOfMemory;
                 };
             }
-            const owned = items.toOwnedSlice(alloc) catch return err.OutOfMemory;
+            const owned = unsafe { alloc.alloc(AmqpValue, items.length()) } catch return err.OutOfMemory;
+            if (items.length() > 0) {
+                @memcpy(owned, items.asSlice());
+            }
             return AmqpValue{ field_array: owned };
         },
         'F' => {
@@ -437,32 +447,45 @@ fn decodeFieldTableAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize
     if (offset.* + table_len > data.len) return err.UnexpectedEof;
     const end_pos = offset.* + table_len;
 
-    let fields: std.ArrayListUnmanaged(AmqpField) = .empty;
+    let fields = ManagedVec<AmqpField>.init(alloc);
     errdefer {
         let k: usize = 0;
-        while (k < fields.items.len) : (k += 1) {
+        while (k < fields.length()) : (k += 1) {
             if (fields.items[k].name.len > 0) {
-                alloc.free(fields.items[k].name);
+                unsafe {
+                    alloc.free(fields.items[k].name);
+                }
             }
             fields.items[k].value.deinit(alloc);
         }
-        fields.deinit(alloc);
     }
 
     while (offset.* < end_pos) {
         let name = readShortStr(alloc, data, offset)?;
         let val = decodeValueAt(alloc, data, offset, depth, max_depth) catch |e| {
-            if (name.len > 0) alloc.free(name);
+            if (name.len > 0) {
+                unsafe {
+                    alloc.free(name);
+                }
+            }
             return e;
         };
-        fields.append(alloc, AmqpField{ name: name, value: val }) catch {
-            if (name.len > 0) alloc.free(name);
+        fields.push(AmqpField{ name: name, value: val }) catch {
+            if (name.len > 0) {
+                unsafe {
+                    alloc.free(name);
+                }
+            }
             val.deinit(alloc);
             return err.OutOfMemory;
         };
     }
 
-    return fields.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    const owned = unsafe { alloc.alloc(AmqpField, fields.length()) } catch return err.OutOfMemory;
+    if (fields.length() > 0) {
+        @memcpy(owned, fields.asSlice());
+    }
+    return owned;
 }
 
 pub fn decodeFieldTableWithMaxDepth(alloc: std.mem.Allocator, bytes: []const u8, max_depth: usize): ([]AmqpField)! {
@@ -490,7 +513,9 @@ pub struct AmqpFrame {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            alloc.free(_.payload);
+            unsafe {
+                alloc.free(_.payload);
+            }
         }
     }
 }
@@ -503,7 +528,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame_type: AmqpFrameType, channel:
         return err.FrameTooLarge;
     }
     const total_len = 8 + payload.len;
-    let out = alloc.alloc(u8, total_len) catch return err.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return err.OutOfMemory;
     out[0] = frameTypeToU8(frame_type);
     out[1] = ((channel >> 8) & 0xFF) as u8;
     out[2] = (channel & 0xFF) as u8;
@@ -527,18 +552,13 @@ pub struct AmqpMethodPayload {
 }
 
 pub fn encodeMethodFrame(alloc: std.mem.Allocator, channel: u16, class_id: u16, method_id: u16, args: []const u8): ([]u8)! {
-    const payload_len = 4 + args.len;
-    let payload = alloc.alloc(u8, payload_len) catch return err.OutOfMemory;
-    defer alloc.free(payload);
-
-    payload[0] = ((class_id >> 8) & 0xFF) as u8;
-    payload[1] = (class_id & 0xFF) as u8;
-    payload[2] = ((method_id >> 8) & 0xFF) as u8;
-    payload[3] = (method_id & 0xFF) as u8;
+    let payload = OwnedBytes.init(alloc);
+    writeU16BE(&payload, class_id)?;
+    writeU16BE(&payload, method_id)?;
     if (args.len > 0) {
-        @memcpy(payload[4 .. 4 + args.len], args);
+        payload.appendSlice(args) catch return err.OutOfMemory;
     }
-    return encodeFrame(alloc, .Method, channel, payload);
+    return encodeFrame(alloc, .Method, channel, payload.asSlice());
 }
 
 pub fn decodeMethodPayload(payload: []const u8): AmqpMethodPayload! {
@@ -562,7 +582,9 @@ pub struct AmqpContentHeader {
     pub fn deinit(alloc: std.mem.Allocator) {
         if (ct := _.content_type) {
             if (ct.len > 0) {
-                alloc.free(ct);
+                unsafe {
+                    alloc.free(ct);
+                }
             }
         }
         deinitFieldTable(alloc, _.headers);
@@ -577,12 +599,11 @@ pub fn encodeContentHeader(
     content_type: ([]const u8)?,
     headers: []const AmqpField,
 ): ([]u8)! {
-    let list: std.ArrayListUnmanaged(u8) = .empty;
-    defer list.deinit(alloc);
+    let list = OwnedBytes.init(alloc);
 
-    writeU16BE(alloc, &list, class_id)?;
-    writeU16BE(alloc, &list, 0)?;
-    writeU64BE(alloc, &list, body_size)?;
+    writeU16BE(&list, class_id)?;
+    writeU16BE(&list, 0)?;
+    writeU64BE(&list, body_size)?;
 
     let flags: u16 = 0;
     if (content_type != null) {
@@ -591,16 +612,16 @@ pub fn encodeContentHeader(
     if (headers.len > 0) {
         flags |= PROP_FLAG_HEADERS;
     }
-    writeU16BE(alloc, &list, flags)?;
+    writeU16BE(&list, flags)?;
 
     if (ct := content_type) {
-        writeShortStr(alloc, &list, ct)?;
+        writeShortStr(&list, ct)?;
     }
     if (headers.len > 0) {
-        encodeFieldTableInto(alloc, &list, headers, 0)?;
+        encodeFieldTableInto(&list, headers, 0)?;
     }
 
-    return encodeFrame(alloc, .Header, channel, list.items);
+    return encodeFrame(alloc, .Header, channel, list.asSlice());
 }
 
 pub fn decodeContentHeader(alloc: std.mem.Allocator, payload: []const u8): AmqpContentHeader! {
@@ -614,7 +635,11 @@ pub fn decodeContentHeader(alloc: std.mem.Allocator, payload: []const u8): AmqpC
     let content_type: ([]const u8)? = null;
     errdefer {
         if (ct := content_type) {
-            if (ct.len > 0) alloc.free(ct);
+            if (ct.len > 0) {
+                unsafe {
+                    alloc.free(ct);
+                }
+            }
         }
     }
 
@@ -647,56 +672,60 @@ pub fn encodeHeartbeat(alloc: std.mem.Allocator): ([]u8)! {
 pub struct AmqpStreamDecoder {
     alloc: std.mem.Allocator,
     max_frame_size: usize = DEFAULT_MAX_FRAME_SIZE,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator, max_frame_size: usize): AmqpStreamDecoder {
         return AmqpStreamDecoder{
             alloc: alloc,
             max_frame_size: max_frame_size,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn feed(*_, chunk: []const u8): void! {
         if (chunk.len == 0) return;
-        _.buf.appendSlice(_.alloc, chunk) catch return err.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return err.OutOfMemory;
     }
 
     pub fn nextFrame(*_): (AmqpFrame?)! {
-        if (_.buf.items.len < 7) {
+        const cur_len = _.buf.length();
+        if (cur_len < 7) {
             return null;
         }
-        const ft = frameTypeFromU8(_.buf.items[0])?;
-        const channel = readU16BE(_.buf.items, 1)?;
+        const slice = _.buf.asSlice();
+        const ft = frameTypeFromU8(slice[0])?;
+        const channel = readU16BE(slice, 1)?;
         if (ft == .Heartbeat && channel != 0) {
             return err.InvalidChannel;
         }
-        const payload_size = (readU32BE(_.buf.items, 3)?) as usize;
+        const payload_size = (readU32BE(slice, 3)?) as usize;
         if (payload_size > _.max_frame_size) {
             return err.FrameTooLarge;
         }
         const total_len = 8 + payload_size;
-        if (_.buf.items.len < total_len) {
+        if (cur_len < total_len) {
             return null;
         }
-        if (_.buf.items[7 + payload_size] != FRAME_END) {
+        if (slice[7 + payload_size] != FRAME_END) {
             return err.InvalidFrameEnd;
         }
 
         let payload_copy: []const u8 = "";
         if (payload_size > 0) {
-            payload_copy = _.alloc.dupe(u8, _.buf.items[7 .. 7 + payload_size]) catch return err.OutOfMemory;
+            payload_copy = unsafe { _.alloc.dupe(u8, slice[7 .. 7 + payload_size]) } catch return err.OutOfMemory;
         }
 
-        const remaining = _.buf.items.len - total_len;
+        const remaining = cur_len - total_len;
         if (remaining > 0) {
-            std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[total_len.._.buf.items.len]);
+            const mut_slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, mut_slice[0..remaining], mut_slice[total_len..cur_len]);
         }
-        _.buf.items.len = remaining;
+        _.buf.len = remaining;
+        _.buf.items = if (remaining == 0) _.buf.buf[0..0] else _.buf.buf[0..remaining];
 
         return AmqpFrame{
             frame_type: ft,

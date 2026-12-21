@@ -56,12 +56,12 @@ pub struct GrammarParser {
     syms_cap: usize;
 
     pub static fn init(alloc: std.mem.Allocator, source: []const u8, tokens: []const Tok): LalrpopError!GrammarParser {
-        let uses = alloc.alloc([]const u8, 8) catch return LalrpopError.OutOfMemory;
-        let params = alloc.alloc([]const u8, 8) catch return LalrpopError.OutOfMemory;
-        let mrules = alloc.alloc(MatchRule, 16) catch return LalrpopError.OutOfMemory;
-        let erules = alloc.alloc(ExternTokenRule, 16) catch return LalrpopError.OutOfMemory;
-        let nts = alloc.alloc(AstNonterminal, 16) catch return LalrpopError.OutOfMemory;
-        let syms = alloc.alloc(AstSymbol, 64) catch return LalrpopError.OutOfMemory;
+        let uses = unsafe { alloc.alloc([]const u8, 8) } catch return LalrpopError.OutOfMemory;
+        let params = unsafe { alloc.alloc([]const u8, 8) } catch return LalrpopError.OutOfMemory;
+        let mrules = unsafe { alloc.alloc(MatchRule, 16) } catch return LalrpopError.OutOfMemory;
+        let erules = unsafe { alloc.alloc(ExternTokenRule, 16) } catch return LalrpopError.OutOfMemory;
+        let nts = unsafe { alloc.alloc(AstNonterminal, 16) } catch return LalrpopError.OutOfMemory;
+        let syms = unsafe { alloc.alloc(AstSymbol, 64) } catch return LalrpopError.OutOfMemory;
         return GrammarParser {
             tokens: tokens,
             pos: 0,
@@ -125,13 +125,13 @@ pub struct GrammarParser {
     fn pushSymbol(*_, alloc: std.mem.Allocator, sym: AstSymbol): LalrpopError!usize {
         if (_.syms_len >= _.syms_cap) {
             let new_cap = _.syms_cap * 2;
-            let next = alloc.alloc(AstSymbol, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(AstSymbol, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.syms_len) {
                 next[i] = _.syms[i];
                 i += 1;
             }
-            alloc.free(_.syms);
+            unsafe { alloc.free(_.syms); }
             _.syms = next;
             _.syms_cap = new_cap;
         }
@@ -144,13 +144,13 @@ pub struct GrammarParser {
     fn pushUse(*_, alloc: std.mem.Allocator, s: []const u8): LalrpopError!void {
         if (_.uses_len >= _.uses_cap) {
             let new_cap = _.uses_cap * 2;
-            let next = alloc.alloc([]const u8, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc([]const u8, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.uses_len) {
                 next[i] = _.uses[i];
                 i += 1;
             }
-            alloc.free(_.uses);
+            unsafe { alloc.free(_.uses); }
             _.uses = next;
             _.uses_cap = new_cap;
         }
@@ -161,13 +161,13 @@ pub struct GrammarParser {
     fn pushParam(*_, alloc: std.mem.Allocator, s: []const u8): LalrpopError!void {
         if (_.params_len >= _.params_cap) {
             let new_cap = _.params_cap * 2;
-            let next = alloc.alloc([]const u8, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc([]const u8, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.params_len) {
                 next[i] = _.params[i];
                 i += 1;
             }
-            alloc.free(_.params);
+            unsafe { alloc.free(_.params); }
             _.params = next;
             _.params_cap = new_cap;
         }
@@ -178,13 +178,13 @@ pub struct GrammarParser {
     fn pushMatchRule(*_, alloc: std.mem.Allocator, r: MatchRule): LalrpopError!void {
         if (_.match_len >= _.match_cap) {
             let new_cap = _.match_cap * 2;
-            let next = alloc.alloc(MatchRule, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(MatchRule, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.match_len) {
                 next[i] = _.match_rules[i];
                 i += 1;
             }
-            alloc.free(_.match_rules);
+            unsafe { alloc.free(_.match_rules); }
             _.match_rules = next;
             _.match_cap = new_cap;
         }
@@ -195,13 +195,13 @@ pub struct GrammarParser {
     fn pushExternRule(*_, alloc: std.mem.Allocator, r: ExternTokenRule): LalrpopError!void {
         if (_.extern_len >= _.extern_cap) {
             let new_cap = _.extern_cap * 2;
-            let next = alloc.alloc(ExternTokenRule, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(ExternTokenRule, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.extern_len) {
                 next[i] = _.extern_rules[i];
                 i += 1;
             }
-            alloc.free(_.extern_rules);
+            unsafe { alloc.free(_.extern_rules); }
             _.extern_rules = next;
             _.extern_cap = new_cap;
         }
@@ -212,13 +212,13 @@ pub struct GrammarParser {
     fn pushNonterminal(*_, alloc: std.mem.Allocator, nt: AstNonterminal): LalrpopError!void {
         if (_.nts_len >= _.nts_cap) {
             let new_cap = _.nts_cap * 2;
-            let next = alloc.alloc(AstNonterminal, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(AstNonterminal, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.nts_len) {
                 next[i] = _.nts[i];
                 i += 1;
             }
-            alloc.free(_.nts);
+            unsafe { alloc.free(_.nts); }
             _.nts = next;
             _.nts_cap = new_cap;
         }
@@ -371,7 +371,7 @@ pub struct GrammarParser {
     /// Parse zero or more `#[name]` or `#[name(key = "val")]` attributes.
     fn parseAttributes(*_, alloc: std.mem.Allocator): LalrpopError![]Attribute {
         let cap: usize = 4;
-        let buf = alloc.alloc(Attribute, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Attribute, cap) } catch return LalrpopError.OutOfMemory;
         let len: usize = 0;
 
         while (_.check(TokKind.Hash) && @intFromEnum(_.peek(1).kind) == @intFromEnum(TokKind.LBracket)) {
@@ -394,8 +394,8 @@ pub struct GrammarParser {
             }
             let end_tok = try _.expectKind(TokKind.RBracket);
             if (len >= cap) {
-                let next = alloc.alloc(Attribute, cap * 2) catch {
-                    alloc.free(buf);
+                let next = unsafe { alloc.alloc(Attribute, cap * 2) } catch {
+                    unsafe { alloc.free(buf); }
                     return LalrpopError.OutOfMemory;
                 };
                 let i: usize = 0;
@@ -403,7 +403,7 @@ pub struct GrammarParser {
                     next[i] = buf[i];
                     i += 1;
                 }
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 buf = next;
                 cap *= 2;
             }
@@ -416,8 +416,8 @@ pub struct GrammarParser {
             len += 1;
         }
 
-        let out = alloc.alloc(Attribute, len) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(Attribute, len) } catch {
+            unsafe { alloc.free(buf); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -425,7 +425,7 @@ pub struct GrammarParser {
             out[i] = buf[i];
             i += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return out;
     }
 
@@ -439,7 +439,7 @@ pub struct GrammarParser {
             if (@intFromEnum(op_tok.kind) == @intFromEnum(TokKind.Plus)) op = RepeatOp.Plus;
             else if (@intFromEnum(op_tok.kind) == @intFromEnum(TokKind.Question)) op = RepeatOp.Question;
 
-            let kids = alloc.alloc(usize, 1) catch return LalrpopError.OutOfMemory;
+            let kids = unsafe { alloc.alloc(usize, 1) } catch return LalrpopError.OutOfMemory;
             kids[0] = base_id;
             base_id = try _.pushSymbol(alloc, AstSymbol {
                 span: Span.new(_.syms[base_id].span.start, op_tok.span.end),
@@ -468,7 +468,7 @@ pub struct GrammarParser {
             }
             let inner_id = try _.parseSymbol(alloc);
             let end_tok = try _.expectKind(TokKind.RAngle);
-            let kids = alloc.alloc(usize, 1) catch return LalrpopError.OutOfMemory;
+            let kids = unsafe { alloc.alloc(usize, 1) } catch return LalrpopError.OutOfMemory;
             kids[0] = inner_id;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: Span.new(start, end_tok.span.end),
@@ -484,16 +484,16 @@ pub struct GrammarParser {
         if (_.matchKind(TokKind.LParen)) {
             let start = tok.span.start;
             let cap: usize = 4;
-            let buf = alloc.alloc(usize, cap) catch return LalrpopError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(usize, cap) } catch return LalrpopError.OutOfMemory;
             let len: usize = 0;
             while (!_.check(TokKind.Eof) && !_.check(TokKind.RParen)) {
                 let s_id = _.parseSymbol(alloc) catch {
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     return LalrpopError.ParseError;
                 };
                 if (len >= cap) {
-                    let next = alloc.alloc(usize, cap * 2) catch {
-                        alloc.free(buf);
+                    let next = unsafe { alloc.alloc(usize, cap * 2) } catch {
+                        unsafe { alloc.free(buf); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -501,7 +501,7 @@ pub struct GrammarParser {
                         next[i] = buf[i];
                         i += 1;
                     }
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     buf = next;
                     cap *= 2;
                 }
@@ -509,11 +509,11 @@ pub struct GrammarParser {
                 len += 1;
             }
             let end_tok = _.expectKind(TokKind.RParen) catch {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return LalrpopError.ParseError;
             };
-            let kids = alloc.alloc(usize, len) catch {
-                alloc.free(buf);
+            let kids = unsafe { alloc.alloc(usize, len) } catch {
+                unsafe { alloc.free(buf); }
                 return LalrpopError.OutOfMemory;
             };
             let i: usize = 0;
@@ -521,7 +521,7 @@ pub struct GrammarParser {
                 kids[i] = buf[i];
                 i += 1;
             }
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return try _.pushSymbol(alloc, AstSymbol {
                 span: Span.new(start, end_tok.span.end),
                 kind: SymbolKind.Choose,
@@ -534,7 +534,7 @@ pub struct GrammarParser {
 
         // @L / @R
         if (_.matchKind(TokKind.Lookahead)) {
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.Lookahead,
@@ -545,7 +545,7 @@ pub struct GrammarParser {
             });
         }
         if (_.matchKind(TokKind.Lookbehind)) {
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.Lookbehind,
@@ -557,7 +557,7 @@ pub struct GrammarParser {
         }
         // Error recovery `!`
         if (_.matchKind(TokKind.Bang)) {
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.ErrorRecovery,
@@ -569,7 +569,7 @@ pub struct GrammarParser {
         }
         // Quoted terminal "..."
         if (_.matchKind(TokKind.StringLiteral)) {
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.TerminalQuoted,
@@ -581,7 +581,7 @@ pub struct GrammarParser {
         }
         // Regex terminal r"..."
         if (_.matchKind(TokKind.RegexLiteral)) {
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.TerminalRegex,
@@ -595,16 +595,16 @@ pub struct GrammarParser {
         if (_.matchKind(TokKind.Id)) {
             if (_.matchKind(TokKind.LAngle)) {
                 let cap: usize = 4;
-                let buf = alloc.alloc(usize, cap) catch return LalrpopError.OutOfMemory;
+                let buf = unsafe { alloc.alloc(usize, cap) } catch return LalrpopError.OutOfMemory;
                 let len: usize = 0;
                 while (!_.check(TokKind.Eof) && !_.check(TokKind.RAngle)) {
                     let arg_id = _.parseSymbol(alloc) catch {
-                        alloc.free(buf);
+                        unsafe { alloc.free(buf); }
                         return LalrpopError.ParseError;
                     };
                     if (len >= cap) {
-                        let next = alloc.alloc(usize, cap * 2) catch {
-                            alloc.free(buf);
+                        let next = unsafe { alloc.alloc(usize, cap * 2) } catch {
+                            unsafe { alloc.free(buf); }
                             return LalrpopError.OutOfMemory;
                         };
                         let i: usize = 0;
@@ -612,7 +612,7 @@ pub struct GrammarParser {
                             next[i] = buf[i];
                             i += 1;
                         }
-                        alloc.free(buf);
+                        unsafe { alloc.free(buf); }
                         buf = next;
                         cap *= 2;
                     }
@@ -621,11 +621,11 @@ pub struct GrammarParser {
                     let _c = _.matchKind(TokKind.Comma);
                 }
                 let end_tok = _.expectKind(TokKind.RAngle) catch {
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     return LalrpopError.ParseError;
                 };
-                let kids = alloc.alloc(usize, len) catch {
-                    alloc.free(buf);
+                let kids = unsafe { alloc.alloc(usize, len) } catch {
+                    unsafe { alloc.free(buf); }
                     return LalrpopError.OutOfMemory;
                 };
                 let i: usize = 0;
@@ -633,7 +633,7 @@ pub struct GrammarParser {
                     kids[i] = buf[i];
                     i += 1;
                 }
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return try _.pushSymbol(alloc, AstSymbol {
                     span: Span.new(tok.span.start, end_tok.span.end),
                     kind: SymbolKind.MacroCall,
@@ -643,7 +643,7 @@ pub struct GrammarParser {
                     children: kids,
                 });
             }
-            let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             return try _.pushSymbol(alloc, AstSymbol {
                 span: tok.span,
                 kind: SymbolKind.Nonterminal,
@@ -677,8 +677,8 @@ pub struct GrammarParser {
         }
 
         let cap: usize = 8;
-        let syms = alloc.alloc(usize, cap) catch {
-            alloc.free(attrs);
+        let syms = unsafe { alloc.alloc(usize, cap) } catch {
+            unsafe { alloc.free(attrs); }
             return LalrpopError.OutOfMemory;
         };
         let len: usize = 0;
@@ -693,14 +693,14 @@ pub struct GrammarParser {
             !_.check(TokKind.EqualsGreaterLookbehind))
         {
             let s_id = _.parseSymbol(alloc) catch {
-                alloc.free(syms);
-                alloc.free(attrs);
+                unsafe { alloc.free(syms); }
+                unsafe { alloc.free(attrs); }
                 return LalrpopError.ParseError;
             };
             if (len >= cap) {
-                let next = alloc.alloc(usize, cap * 2) catch {
-                    alloc.free(syms);
-                    alloc.free(attrs);
+                let next = unsafe { alloc.alloc(usize, cap * 2) } catch {
+                    unsafe { alloc.free(syms); }
+                    unsafe { alloc.free(attrs); }
                     return LalrpopError.OutOfMemory;
                 };
                 let i: usize = 0;
@@ -708,7 +708,7 @@ pub struct GrammarParser {
                     next[i] = syms[i];
                     i += 1;
                 }
-                alloc.free(syms);
+                unsafe { alloc.free(syms); }
                 syms = next;
                 cap *= 2;
             }
@@ -739,9 +739,9 @@ pub struct GrammarParser {
             end_pos = t.span.end;
         }
 
-        let out_syms = alloc.alloc(usize, len) catch {
-            alloc.free(syms);
-            alloc.free(attrs);
+        let out_syms = unsafe { alloc.alloc(usize, len) } catch {
+            unsafe { alloc.free(syms); }
+            unsafe { alloc.free(attrs); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -749,7 +749,7 @@ pub struct GrammarParser {
             out_syms[i] = syms[i];
             i += 1;
         }
-        alloc.free(syms);
+        unsafe { alloc.free(syms); }
         return AstAlternative {
             span: Span.new(start, end_pos),
             attrs: attrs,
@@ -770,7 +770,7 @@ pub struct GrammarParser {
             if (strEq(attrs[i].name, "inline")) is_inline = true;
             i += 1;
         }
-        alloc.free(attrs);
+        unsafe { alloc.free(attrs); }
 
         let start = _.peek(0).span.start;
         let vis = Visibility.Private;
@@ -790,14 +790,14 @@ pub struct GrammarParser {
 
         // Optional macro parameters <T, U>
         let arg_cap: usize = 4;
-        let arg_buf = alloc.alloc([]const u8, arg_cap) catch return LalrpopError.OutOfMemory;
+        let arg_buf = unsafe { alloc.alloc([]const u8, arg_cap) } catch return LalrpopError.OutOfMemory;
         let arg_len: usize = 0;
         if (_.matchKind(TokKind.LAngle)) {
             while (!_.check(TokKind.Eof) && !_.check(TokKind.RAngle)) {
                 let atok = _.advance();
                 if (arg_len >= arg_cap) {
-                    let next = alloc.alloc([]const u8, arg_cap * 2) catch {
-                        alloc.free(arg_buf);
+                    let next = unsafe { alloc.alloc([]const u8, arg_cap * 2) } catch {
+                        unsafe { alloc.free(arg_buf); }
                         return LalrpopError.OutOfMemory;
                     };
                     let k: usize = 0;
@@ -805,7 +805,7 @@ pub struct GrammarParser {
                         next[k] = arg_buf[k];
                         k += 1;
                     }
-                    alloc.free(arg_buf);
+                    unsafe { alloc.free(arg_buf); }
                     arg_buf = next;
                     arg_cap *= 2;
                 }
@@ -814,12 +814,12 @@ pub struct GrammarParser {
                 let _c = _.matchKind(TokKind.Comma);
             }
             let _ra = _.expectKind(TokKind.RAngle) catch {
-                alloc.free(arg_buf);
+                unsafe { alloc.free(arg_buf); }
                 return LalrpopError.ParseError;
             };
         }
-        let args = alloc.alloc([]const u8, arg_len) catch {
-            alloc.free(arg_buf);
+        let args = unsafe { alloc.alloc([]const u8, arg_len) } catch {
+            unsafe { alloc.free(arg_buf); }
             return LalrpopError.OutOfMemory;
         };
         i = 0;
@@ -827,7 +827,7 @@ pub struct GrammarParser {
             args[i] = arg_buf[i];
             i += 1;
         }
-        alloc.free(arg_buf);
+        unsafe { alloc.free(arg_buf); }
 
         // Optional `: ReturnType`
         let type_decl: []const u8 = "()";
@@ -841,14 +841,14 @@ pub struct GrammarParser {
         }
 
         let _eq = _.expectKind(TokKind.Equals) catch {
-            alloc.free(args);
+            unsafe { alloc.free(args); }
             return LalrpopError.ParseError;
         };
 
         // Either `{ alt1, alt2, ... }` or single `alt;`
         let alt_cap: usize = 8;
-        let alt_buf = alloc.alloc(AstAlternative, alt_cap) catch {
-            alloc.free(args);
+        let alt_buf = unsafe { alloc.alloc(AstAlternative, alt_cap) } catch {
+            unsafe { alloc.free(args); }
             return LalrpopError.OutOfMemory;
         };
         let alt_len: usize = 0;
@@ -856,14 +856,14 @@ pub struct GrammarParser {
         if (_.matchKind(TokKind.LBrace)) {
             while (!_.check(TokKind.Eof) && !_.check(TokKind.RBrace)) {
                 let alt = _.parseAlternative(alloc) catch {
-                    alloc.free(alt_buf);
-                    alloc.free(args);
+                    unsafe { alloc.free(alt_buf); }
+                    unsafe { alloc.free(args); }
                     return LalrpopError.ParseError;
                 };
                 if (alt_len >= alt_cap) {
-                    let next = alloc.alloc(AstAlternative, alt_cap * 2) catch {
-                        alloc.free(alt_buf);
-                        alloc.free(args);
+                    let next = unsafe { alloc.alloc(AstAlternative, alt_cap * 2) } catch {
+                        unsafe { alloc.free(alt_buf); }
+                        unsafe { alloc.free(args); }
                         return LalrpopError.OutOfMemory;
                     };
                     let k: usize = 0;
@@ -871,7 +871,7 @@ pub struct GrammarParser {
                         next[k] = alt_buf[k];
                         k += 1;
                     }
-                    alloc.free(alt_buf);
+                    unsafe { alloc.free(alt_buf); }
                     alt_buf = next;
                     alt_cap *= 2;
                 }
@@ -880,15 +880,15 @@ pub struct GrammarParser {
                 let _c = _.matchKind(TokKind.Comma);
             }
             let _rb = _.expectKind(TokKind.RBrace) catch {
-                alloc.free(alt_buf);
-                alloc.free(args);
+                unsafe { alloc.free(alt_buf); }
+                unsafe { alloc.free(args); }
                 return LalrpopError.ParseError;
             };
             let _semi = _.matchKind(TokKind.Semi);
         } else {
             let alt = _.parseAlternative(alloc) catch {
-                alloc.free(alt_buf);
-                alloc.free(args);
+                unsafe { alloc.free(alt_buf); }
+                unsafe { alloc.free(args); }
                 return LalrpopError.ParseError;
             };
             alt_buf[0] = alt;
@@ -896,9 +896,9 @@ pub struct GrammarParser {
             let _semi = _.matchKind(TokKind.Semi);
         }
 
-        let alts = alloc.alloc(AstAlternative, alt_len) catch {
-            alloc.free(alt_buf);
-            alloc.free(args);
+        let alts = unsafe { alloc.alloc(AstAlternative, alt_len) } catch {
+            unsafe { alloc.free(alt_buf); }
+            unsafe { alloc.free(args); }
             return LalrpopError.OutOfMemory;
         };
         i = 0;
@@ -906,7 +906,7 @@ pub struct GrammarParser {
             alts[i] = alt_buf[i];
             i += 1;
         }
-        alloc.free(alt_buf);
+        unsafe { alloc.free(alt_buf); }
 
         let end_pos = _.peek(0).span.start;
         try _.pushNonterminal(alloc, AstNonterminal {
@@ -937,53 +937,53 @@ pub struct GrammarParser {
         }
 
         // Shrink-wrap arenas into exact slices
-        let uses_out = alloc.alloc([]const u8, _.uses_len) catch return LalrpopError.OutOfMemory;
+        let uses_out = unsafe { alloc.alloc([]const u8, _.uses_len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.uses_len) {
             uses_out[i] = _.uses[i];
             i += 1;
         }
-        alloc.free(_.uses);
+        unsafe { alloc.free(_.uses); }
 
-        let params_out = alloc.alloc([]const u8, _.params_len) catch return LalrpopError.OutOfMemory;
+        let params_out = unsafe { alloc.alloc([]const u8, _.params_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.params_len) {
             params_out[i] = _.params[i];
             i += 1;
         }
-        alloc.free(_.params);
+        unsafe { alloc.free(_.params); }
 
-        let match_out = alloc.alloc(MatchRule, _.match_len) catch return LalrpopError.OutOfMemory;
+        let match_out = unsafe { alloc.alloc(MatchRule, _.match_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.match_len) {
             match_out[i] = _.match_rules[i];
             i += 1;
         }
-        alloc.free(_.match_rules);
+        unsafe { alloc.free(_.match_rules); }
 
-        let extern_out = alloc.alloc(ExternTokenRule, _.extern_len) catch return LalrpopError.OutOfMemory;
+        let extern_out = unsafe { alloc.alloc(ExternTokenRule, _.extern_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.extern_len) {
             extern_out[i] = _.extern_rules[i];
             i += 1;
         }
-        alloc.free(_.extern_rules);
+        unsafe { alloc.free(_.extern_rules); }
 
-        let nts_out = alloc.alloc(AstNonterminal, _.nts_len) catch return LalrpopError.OutOfMemory;
+        let nts_out = unsafe { alloc.alloc(AstNonterminal, _.nts_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.nts_len) {
             nts_out[i] = _.nts[i];
             i += 1;
         }
-        alloc.free(_.nts);
+        unsafe { alloc.free(_.nts); }
 
-        let syms_out = alloc.alloc(AstSymbol, _.syms_len) catch return LalrpopError.OutOfMemory;
+        let syms_out = unsafe { alloc.alloc(AstSymbol, _.syms_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.syms_len) {
             syms_out[i] = _.syms[i];
             i += 1;
         }
-        alloc.free(_.syms);
+        unsafe { alloc.free(_.syms); }
 
         return AstGrammar {
             prefix: "__",
@@ -1014,7 +1014,7 @@ fn parseSmallI32(s: []const u8): i32 {
 /// Top-level convenience function: tokenize and parse a `.lalrpop` grammar source string.
 pub fn parseLalrpopGrammar(alloc: std.mem.Allocator, source: []const u8): LalrpopError!AstGrammar {
     let tokens = try Tokenizer.tokenizeAll(alloc, source);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
     let parser = try GrammarParser.init(alloc, source, tokens);
     return try parser.parseGrammar(alloc);
 }

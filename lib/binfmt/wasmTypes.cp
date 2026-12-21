@@ -169,51 +169,51 @@ pub struct WasmModule {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.types.len) {
-            alloc.free(_.types[i].params);
-            alloc.free(_.types[i].results);
+            unsafe { alloc.free(_.types[i].params); }
+            unsafe { alloc.free(_.types[i].results); }
             i += 1;
         }
-        alloc.free(_.types);
+        unsafe { alloc.free(_.types); }
 
         i = 0;
         while (i < _.imports.len) {
-            alloc.free(_.imports[i].module);
-            alloc.free(_.imports[i].name);
+            unsafe { alloc.free(_.imports[i].module); }
+            unsafe { alloc.free(_.imports[i].name); }
             i += 1;
         }
-        alloc.free(_.imports);
+        unsafe { alloc.free(_.imports); }
 
-        alloc.free(_.functions);
-        alloc.free(_.memories);
+        unsafe { alloc.free(_.functions); }
+        unsafe { alloc.free(_.memories); }
 
         i = 0;
         while (i < _.globals.len) {
-            alloc.free(_.globals[i].init_expr);
+            unsafe { alloc.free(_.globals[i].init_expr); }
             i += 1;
         }
-        alloc.free(_.globals);
+        unsafe { alloc.free(_.globals); }
 
         i = 0;
         while (i < _.exports.len) {
-            alloc.free(_.exports[i].name);
+            unsafe { alloc.free(_.exports[i].name); }
             i += 1;
         }
-        alloc.free(_.exports);
+        unsafe { alloc.free(_.exports); }
 
         i = 0;
         while (i < _.codes.len) {
-            alloc.free(_.codes[i]);
+            unsafe { alloc.free(_.codes[i]); }
             i += 1;
         }
-        alloc.free(_.codes);
+        unsafe { alloc.free(_.codes); }
 
         i = 0;
         while (i < _.custom_sections.len) {
-            alloc.free(_.custom_sections[i].name);
-            alloc.free(_.custom_sections[i].data);
+            unsafe { alloc.free(_.custom_sections[i].name); }
+            unsafe { alloc.free(_.custom_sections[i].data); }
             i += 1;
         }
-        alloc.free(_.custom_sections);
+        unsafe { alloc.free(_.custom_sections); }
 
         _.* = .{};
     }

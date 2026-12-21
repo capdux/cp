@@ -53,9 +53,9 @@ pub struct LogMessage {
     }
 
     pub fn cloneOwned(allocator: std.mem.Allocator): !LogMessage {
-        const orig_copy = try allocator.dupe(u8, _.origin);
-        errdefer allocator.free(orig_copy);
-        const text_copy = try allocator.dupe(u8, _.text);
+        const orig_copy = try unsafe { allocator.dupe(u8, _.origin) };
+        errdefer { unsafe { allocator.free(orig_copy); } }
+        const text_copy = try unsafe { allocator.dupe(u8, _.text) };
         return LogMessage{
             time_ms: _.time_ms,
             level: _.level,
@@ -65,8 +65,8 @@ pub struct LogMessage {
     }
 
     pub fn freeOwned(*_, allocator: std.mem.Allocator) {
-        if (_.origin.len > 0) allocator.free(_.origin);
-        if (_.text.len > 0) allocator.free(_.text);
+        if (_.origin.len > 0) unsafe { allocator.free(_.origin); }
+        if (_.text.len > 0) unsafe { allocator.free(_.text); }
         _.origin = "";
         _.text = "";
     }
@@ -142,9 +142,9 @@ pub struct MessageRingBuffer {
 
     /// Push a message into the ring buffer, overwriting the oldest entry when full.
     pub fn pushOverwrite(*_, time_ms: i64, level: MessageLevel, origin: []const u8, text: []const u8): !void {
-        const orig_copy = try _.allocator.dupe(u8, origin);
-        errdefer _.allocator.free(orig_copy);
-        const text_copy = try _.allocator.dupe(u8, text);
+        const orig_copy = try unsafe { _.allocator.dupe(u8, origin) };
+        errdefer { unsafe { _.allocator.free(orig_copy); } }
+        const text_copy = try unsafe { _.allocator.dupe(u8, text) };
         const msg = LogMessage{
             time_ms: time_ms,
             level: level,

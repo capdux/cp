@@ -87,7 +87,7 @@ pub struct OwnedObject {
                 i += 1;
             }
             if (enc := ref_obj.commit.encoding) {
-                owned_commit.encoding = try allocator.dupe(u8, enc);
+                owned_commit.encoding = try unsafe { allocator.dupe(u8, enc) };
             }
             let h: usize = 0;
             while (h < ref_obj.commit.extra_headers.len) {

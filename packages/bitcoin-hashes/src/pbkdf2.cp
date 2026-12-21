@@ -119,10 +119,10 @@ pub fn bip39MnemonicToSeed(
     passphrase: []const u8,
 ): Pbkdf2Error![BIP39_SEED_LEN]u8 {
     const prefix = "mnemonic";
-    let salt = alloc.alloc(u8, prefix.len + passphrase.len) catch return Pbkdf2Error.OutOfMemory;
+    let salt = unsafe { alloc.alloc(u8, prefix.len + passphrase.len) } catch return Pbkdf2Error.OutOfMemory;
     defer {
         secureZero(salt);
-        alloc.free(salt);
+        unsafe { alloc.free(salt); }
     }
     @memcpy(salt[0..prefix.len], prefix);
     if (passphrase.len > 0) {

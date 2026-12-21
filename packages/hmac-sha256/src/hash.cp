@@ -163,7 +163,7 @@ pub struct Hash {
 
     /// Computes the lowercase hexadecimal SHA-256 digest of `input` as an allocated slice.
     pub static fn hashHexAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-        let buf = try alloc.alloc(u8, SHA256_HEX_SIZE);
+        let buf = try unsafe { alloc.alloc(u8, SHA256_HEX_SIZE) };
         let hex_arr: [64]u8 = undefined;
         Hash.hashHex(input, &hex_arr);
         @memcpy(buf, &hex_arr);

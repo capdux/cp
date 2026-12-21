@@ -38,7 +38,7 @@ pub struct QuickMainOutcome {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.stderr_output.len > 0) {
-            alloc.free(_.stderr_output);
+            unsafe { alloc.free(_.stderr_output); }
             _.stderr_output = "";
         }
     }

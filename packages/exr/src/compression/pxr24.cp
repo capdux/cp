@@ -74,12 +74,12 @@ pub fn compress(
     area: IntegerBounds,
 ): ([]u8) ! ExrError {
     if (bytes_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     const encoded_len = pxr24EncodedSize(channels, area) catch |e| return e;
-    let encoded = allocator.alloc(u8, encoded_len) catch return ExrError.OutOfMemory;
-    defer allocator.free(encoded);
+    let encoded = unsafe { allocator.alloc(u8, encoded_len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(encoded); } }
 
     const end_pt = area.end() catch |e| return e;
     let read_pos: usize = 0;
@@ -170,14 +170,14 @@ pub fn decompress(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
 
     const encoded = decompressZlib(allocator, bytes_le) catch return ExrError.CompressionFailed;
-    defer allocator.free(encoded);
+    defer { unsafe { allocator.free(encoded); } }
 
-    let out = allocator.alloc(u8, expected_byte_size) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, expected_byte_size) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     const end_pt = area.end() catch |e| return e;
     let read_pos: usize = 0;

@@ -338,13 +338,13 @@ pub struct Tag {
         message_text: []const u8,
         pgp_signature: ([]const u8)?,
     ): !Tag {
-        const name_copy = try allocator.dupe(u8, name);
-        errdefer allocator.free(name_copy);
-        const msg_copy = try allocator.dupe(u8, message_text);
-        errdefer allocator.free(msg_copy);
+        const name_copy = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(name_copy); } }
+        const msg_copy = try unsafe { allocator.dupe(u8, message_text) };
+        errdefer { unsafe { allocator.free(msg_copy); } }
         let sig_copy: ([]const u8)? = null;
         if (s := pgp_signature) {
-            sig_copy = try allocator.dupe(u8, s);
+            sig_copy = try unsafe { allocator.dupe(u8, s) };
         }
         return Tag{
             allocator: allocator,
@@ -358,10 +358,10 @@ pub struct Tag {
     }
 
     pub fn deinit(*_) {
-        if (_.name.len > 0) _.allocator.free(_.name);
-        if (_.message_text.len > 0) _.allocator.free(_.message_text);
+        if (_.name.len > 0) unsafe { _.allocator.free(_.name); }
+        if (_.message_text.len > 0) unsafe { _.allocator.free(_.message_text); }
         if (s := _.pgp_signature) {
-            if (s.len > 0) _.allocator.free(s);
+            if (s.len > 0) unsafe { _.allocator.free(s); }
         }
     }
 

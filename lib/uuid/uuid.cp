@@ -556,7 +556,7 @@ pub struct Uuid {
 
     /// Allocates and returns a canonical lowercase 36-character UUID string.
     fn toStringAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out = alloc.alloc(u8, 36)?;
+        let out = unsafe { alloc.alloc(u8, 36) }?;
         * = _.format(out);
         return out;
     }

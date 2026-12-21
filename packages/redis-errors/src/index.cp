@@ -11,7 +11,7 @@ pub const PARSER_STACK_TRACE_LIMIT: usize = 2;
 pub const DEFAULT_STACK_TRACE_LIMIT: usize = 10;
 
 fn formatError(allocator: std.mem.Allocator, name: []const u8, msg: []const u8): ![]u8 {
-    return if (msg.len == 0) allocator.dupe(u8, name) else std.fmt.allocPrint(allocator, "{s}: {s}", .{ name, msg });
+    return if (msg.len == 0) unsafe { allocator.dupe(u8, name) } else std.fmt.allocPrint(allocator, "{s}: {s}", .{ name, msg });
 }
 
 pub struct RedisError {

@@ -74,7 +74,7 @@ pub struct CowBytes {
     /// Creates a new owned `CowBytes` by cloning `bytes` into `alloc`.
     @cfg(FEATURE_ALLOC)
     pub static fn from_slice_owned(alloc: std.mem.Allocator, bytes: []const u8): CowBytes! {
-        const dup = alloc.dupe(u8, bytes)?;
+        const dup = unsafe { alloc.dupe(u8, bytes) }?;
         return CowBytes.new_owned(dup);
     }
 
@@ -140,7 +140,7 @@ pub struct CowBytes {
             return CowBytes.new_owned(buf);
         }
         const src = _.imp.borrowed;
-        const dup = alloc.dupe(u8, src)?;
+        const dup = unsafe { alloc.dupe(u8, src) }?;
         return CowBytes.new_owned(dup);
     }
 
@@ -151,7 +151,7 @@ pub struct CowBytes {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.imp.owned) {
             if (buf.len > 0) {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
             }
             _.imp.owned = null;
             _.imp.borrowed = "";

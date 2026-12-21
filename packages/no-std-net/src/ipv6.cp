@@ -402,7 +402,7 @@ pub struct Ipv6Addr {
     fn toString(alloc: std.mem.Allocator): ![]u8 {
         let tmp: [48]u8 = undefined;
         const s = _.format(&tmp);
-        return alloc.dupe(u8, s);
+        return unsafe { alloc.dupe(u8, s) };
     }
 
     /// Reads an IPv6 address from a 16-byte slice at `offset`.

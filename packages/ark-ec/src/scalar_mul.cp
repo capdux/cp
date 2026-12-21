@@ -49,7 +49,7 @@ pub fn optimalWindowSize(num_scalars: usize): usize {
 /// Each non-zero digit is an odd integer in [-(2^{w-1}-1), 2^{w-1}-1] with at least w-1 zeros between non-zeros.
 pub fn findWnaf(alloc: std.mem.Allocator, scalar: U256, window_size: usize): ScalarMulError![]i64 {
     if (window_size < 2 || window_size > 16) return ScalarMulError.InvalidWindowSize;
-    let digits = alloc.alloc(i64, 258) catch return ScalarMulError.OutOfMemory;
+    let digits = unsafe { alloc.alloc(i64, 258) } catch return ScalarMulError.OutOfMemory;
     let count: usize = 0;
 
     let mod_mask: u64 = (@as(u64, 1) << @intCast(window_size)) - 1;
@@ -77,8 +77,8 @@ pub fn findWnaf(alloc: std.mem.Allocator, scalar: U256, window_size: usize): Sca
         k = k.shr1();
     }
 
-    let out = alloc.alloc(i64, count) catch {
-        alloc.free(digits);
+    let out = unsafe { alloc.alloc(i64, count) } catch {
+        unsafe { alloc.free(digits); }
         return ScalarMulError.OutOfMemory;
     };
     let i: usize = 0;
@@ -86,7 +86,7 @@ pub fn findWnaf(alloc: std.mem.Allocator, scalar: U256, window_size: usize): Sca
         out[i] = digits[i];
         i += 1;
     }
-    alloc.free(digits);
+    unsafe { alloc.free(digits); }
     return out;
 }
 
@@ -101,7 +101,7 @@ pub struct WnafContext {
     /// Precompute odd multiples [1*P, 3*P, 5*P, ..., (2^{w-1} - 1)*P].
     pub fn table(_: WnafContext, alloc: std.mem.Allocator, base: SWProjective): ScalarMulError!WnafTable {
         let table_len: usize = @as(usize, 1) << @intCast(_.window_size - 1);
-        let entries = alloc.alloc(SWProjective, table_len) catch return ScalarMulError.OutOfMemory;
+        let entries = unsafe { alloc.alloc(SWProjective, table_len) } catch return ScalarMulError.OutOfMemory;
         let dbl = base.double();
         let cur = base;
         let i: usize = 0;
@@ -123,7 +123,7 @@ pub struct WnafContext {
         scalar: U256,
     ): ScalarMulError!SWProjective {
         let naf = try findWnaf(alloc, scalar, _.window_size);
-        defer alloc.free(naf);
+        defer { unsafe { alloc.free(naf); } }
         if (tbl.entries.len == 0) return ScalarMulError.InvalidWindowSize;
         let cfg = tbl.entries[0].cfg;
         let res = SWProjective.zero(cfg);
@@ -161,7 +161,7 @@ pub struct WnafTable {
     entries: []SWProjective;
 
     pub fn deinit(_: WnafTable, alloc: std.mem.Allocator) {
-        alloc.free(_.entries);
+        unsafe { alloc.free(_.entries); }
     }
 }
 
@@ -196,8 +196,8 @@ pub struct BatchMulPreprocessing {
         let outerc: usize = (scalar_bits + window - 1) / window;
         let total = outerc * innc;
 
-        let proj_table = alloc.alloc(SWProjective, total) catch return ScalarMulError.OutOfMemory;
-        defer alloc.free(proj_table);
+        let proj_table = unsafe { alloc.alloc(SWProjective, total) } catch return ScalarMulError.OutOfMemory;
+        defer { unsafe { alloc.free(proj_table); } }
 
         let cur_base = base;
         let outer: usize = 0;
@@ -229,7 +229,7 @@ pub struct BatchMulPreprocessing {
     }
 
     pub fn deinit(_: BatchMulPreprocessing, alloc: std.mem.Allocator) {
-        alloc.free(_.table);
+        unsafe { alloc.free(_.table); }
     }
 
     pub fn mul(_: BatchMulPreprocessing, scalar: U256): SWProjective {
@@ -246,8 +246,8 @@ pub struct BatchMulPreprocessing {
     }
 
     pub fn batchMul(_: BatchMulPreprocessing, alloc: std.mem.Allocator, scalars: []const U256): ScalarMulError![]SWAffine {
-        let projs = alloc.alloc(SWProjective, scalars.len) catch return ScalarMulError.OutOfMemory;
-        defer alloc.free(projs);
+        let projs = unsafe { alloc.alloc(SWProjective, scalars.len) } catch return ScalarMulError.OutOfMemory;
+        defer { unsafe { alloc.free(projs); } }
         let i: usize = 0;
         while (i < scalars.len) {
             projs[i] = _.mul(scalars[i]);
@@ -389,11 +389,11 @@ pub fn msmBigInt(
     let num_buckets: usize = (@as(usize, 1) << @intCast(c)) - 1;
     let num_windows: usize = (max_bits + c - 1) / c;
 
-    let buckets = alloc.alloc(SWBucket, num_buckets) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(buckets);
+    let buckets = unsafe { alloc.alloc(SWBucket, num_buckets) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(buckets); } }
 
-    let window_sums = alloc.alloc(SWProjective, num_windows) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(window_sums);
+    let window_sums = unsafe { alloc.alloc(SWProjective, num_windows) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(window_sums); } }
 
     let w: usize = 0;
     while (w < num_windows) {
@@ -457,8 +457,8 @@ pub fn msm(
     scalars: []const Fp,
 ): ScalarMulError!SWProjective {
     if (bases.len != scalars.len) return ScalarMulError.LengthMismatch;
-    let raw = alloc.alloc(U256, scalars.len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(raw);
+    let raw = unsafe { alloc.alloc(U256, scalars.len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(raw); } }
     let i: usize = 0;
     while (i < scalars.len) {
         raw[i] = scalars[i].intoU256();
@@ -480,9 +480,9 @@ pub struct ChunkedPippenger {
     pub static fn withSize(alloc: std.mem.Allocator, cfg: *const SWCurveConfig, max_size: usize): ScalarMulError!ChunkedPippenger {
         let cap = max_size;
         if (cap == 0) cap = 64;
-        let bases = alloc.alloc(SWAffine, cap) catch return ScalarMulError.OutOfMemory;
-        let scalars = alloc.alloc(U256, cap) catch {
-            alloc.free(bases);
+        let bases = unsafe { alloc.alloc(SWAffine, cap) } catch return ScalarMulError.OutOfMemory;
+        let scalars = unsafe { alloc.alloc(U256, cap) } catch {
+            unsafe { alloc.free(bases); }
             return ScalarMulError.OutOfMemory;
         };
         return ChunkedPippenger {
@@ -496,8 +496,8 @@ pub struct ChunkedPippenger {
     }
 
     pub fn deinit(_: ChunkedPippenger, alloc: std.mem.Allocator) {
-        alloc.free(_.bases_buf);
-        alloc.free(_.scalars_buf);
+        unsafe { alloc.free(_.bases_buf); }
+        unsafe { alloc.free(_.scalars_buf); }
     }
 
     pub fn flush(*_, alloc: std.mem.Allocator): ScalarMulError!void {
@@ -534,9 +534,9 @@ pub struct HashMapPippenger {
     pub static fn init(alloc: std.mem.Allocator, cfg: *const SWCurveConfig, capacity: usize): ScalarMulError!HashMapPippenger {
         let cap = capacity;
         if (cap == 0) cap = 64;
-        let keys = alloc.alloc(U256, cap) catch return ScalarMulError.OutOfMemory;
-        let sums = alloc.alloc(SWProjective, cap) catch {
-            alloc.free(keys);
+        let keys = unsafe { alloc.alloc(U256, cap) } catch return ScalarMulError.OutOfMemory;
+        let sums = unsafe { alloc.alloc(SWProjective, cap) } catch {
+            unsafe { alloc.free(keys); }
             return ScalarMulError.OutOfMemory;
         };
         return HashMapPippenger {
@@ -549,8 +549,8 @@ pub struct HashMapPippenger {
     }
 
     pub fn deinit(_: HashMapPippenger, alloc: std.mem.Allocator) {
-        alloc.free(_.keys);
-        alloc.free(_.sums);
+        unsafe { alloc.free(_.keys); }
+        unsafe { alloc.free(_.sums); }
     }
 
     pub fn add(*_, base: SWAffine, scalar: U256): ScalarMulError!void {
@@ -572,7 +572,7 @@ pub struct HashMapPippenger {
     pub fn finalize(_: HashMapPippenger, alloc: std.mem.Allocator): ScalarMulError!SWProjective {
         if (_.len == 0) return SWProjective.zero(_.cfg);
         let aff = SWProjective.normalizeBatch(alloc, _.sums[0.._.len]) catch return ScalarMulError.OutOfMemory;
-        defer alloc.free(aff);
+        defer { unsafe { alloc.free(aff); } }
         return try msmBigInt(alloc, _.cfg, aff, _.keys[0.._.len]);
     }
 }

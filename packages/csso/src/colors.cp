@@ -184,35 +184,35 @@ pub fn shortestRepresentationForName(alloc: std.mem.Allocator, name: []const u8)
     let best = entry.name;
     if (entry.hex3.len > 0 and entry.hex3.len < best.len) best = entry.hex3;
     if (entry.hex6.len < best.len) best = entry.hex6;
-    return try alloc.dupe(u8, best);
+    return try unsafe { alloc.dupe(u8, best) };
 }
 
 pub fn shortestRepresentationForHex(alloc: std.mem.Allocator, raw_hex: []const u8): ![]u8 {
-    if (raw_hex.len == 0 or raw_hex[0] != '#') return alloc.dupe(u8, raw_hex);
+    if (raw_hex.len == 0 or raw_hex[0] != '#') return unsafe { alloc.dupe(u8, raw_hex) };
     const lc = try toLowerAlloc(alloc, raw_hex);
     if (lc.len == 9) {
         if (lc[7] == 'f' and lc[8] == 'f') {
-            const sub = try alloc.dupe(u8, lc[0..7]);
-            alloc.free(lc);
-            defer alloc.free(sub);
+            const sub = try unsafe { alloc.dupe(u8, lc[0..7]) };
+            unsafe { alloc.free(lc); }
+            defer { unsafe { alloc.free(sub); } }
             return shortestRepresentationForHex(alloc, sub);
         }
         if (lc[1] == lc[2] and lc[3] == lc[4] and lc[5] == lc[6] and lc[7] == lc[8]) {
-            let s4 = try alloc.alloc(u8, 5);
+            let s4 = try unsafe { alloc.alloc(u8, 5) };
             s4[0] = '#';
             s4[1] = lc[1];
             s4[2] = lc[3];
             s4[3] = lc[5];
             s4[4] = lc[7];
-            alloc.free(lc);
+            unsafe { alloc.free(lc); }
             return s4;
         }
         return lc;
     }
     if (lc.len == 5 and lc[4] == 'f') {
-        const sub = try alloc.dupe(u8, lc[0..4]);
-        alloc.free(lc);
-        defer alloc.free(sub);
+        const sub = try unsafe { alloc.dupe(u8, lc[0..4]) };
+        unsafe { alloc.free(lc); }
+        defer { unsafe { alloc.free(sub); } }
         return shortestRepresentationForHex(alloc, sub);
     }
     if (lc.len == 7) {
@@ -228,21 +228,21 @@ pub fn shortestRepresentationForHex(alloc: std.mem.Allocator, raw_hex: []const u
         }
         const named = lookupW3cHex6(lc);
         if (named != null and named.?.name.len < best.len) {
-            const res = try alloc.dupe(u8, named.?.name);
-            alloc.free(lc);
+            const res = try unsafe { alloc.dupe(u8, named.?.name) };
+            unsafe { alloc.free(lc); }
             return res;
         }
         if (has_short) {
-            const res = try alloc.dupe(u8, &short_buf);
-            alloc.free(lc);
+            const res = try unsafe { alloc.dupe(u8, &short_buf) };
+            unsafe { alloc.free(lc); }
             return res;
         }
         return lc;
     }
     if (lc.len == 4) {
         if (strEq(lc, "#f00")) {
-            alloc.free(lc);
-            return alloc.dupe(u8, "red");
+            unsafe { alloc.free(lc); }
+            return unsafe { alloc.dupe(u8, "red") };
         }
         return lc;
     }
@@ -320,18 +320,18 @@ pub fn compressHslFunction(alloc: std.mem.Allocator, fn_name: []const u8, args_s
     const rgb = hslToRgb(h, s, l);
     if (eqIgnoreCase(fn_name, "hsl") and count == 3) {
         const hex = try std.fmt.allocPrint(alloc, "#{x:0>2}{x:0>2}{x:0>2}", .{ rgb.r, rgb.g, rgb.b });
-        defer alloc.free(hex);
+        defer { unsafe { alloc.free(hex); } }
         return try shortestRepresentationForHex(alloc, hex);
     }
     if (eqIgnoreCase(fn_name, "hsla") and count == 4) {
         const a = std.fmt.parseFloat(f64, parts[3]) catch return null;
         if (a >= 1.0) {
             const hex = try std.fmt.allocPrint(alloc, "#{x:0>2}{x:0>2}{x:0>2}", .{ rgb.r, rgb.g, rgb.b });
-            defer alloc.free(hex);
+            defer { unsafe { alloc.free(hex); } }
             return try shortestRepresentationForHex(alloc, hex);
         }
         if (a <= 0.0 and rgb.r == 0 and rgb.g == 0 and rgb.b == 0) {
-            return try alloc.dupe(u8, "transparent");
+            return try unsafe { alloc.dupe(u8, "transparent") };
         }
         return try std.fmt.allocPrint(alloc, "rgba({d},{d},{d},{s})", .{ rgb.r, rgb.g, rgb.b, parts[3] });
     }

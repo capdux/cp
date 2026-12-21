@@ -126,12 +126,12 @@ pub fn runBackendDiagnostic(allocator: std.mem.Allocator, platform: ClipboardPla
 
     try clip.setText(allocator, "arboard-diag-text");
     const got_text = try clip.getText(allocator);
-    defer allocator.free(got_text);
+    defer { unsafe { allocator.free(got_text); } }
     const text_ok = std.mem.eql(u8, got_text, "arboard-diag-text");
 
     try clip.setHtml(allocator, "<p>diag</p>", "diag");
     const got_html = try clip.getHtml(allocator);
-    defer allocator.free(got_html);
+    defer { unsafe { allocator.free(got_html); } }
     const html_ok = std.mem.eql(u8, got_html, "<p>diag</p>");
 
     let img = try ImageData.solid(allocator, 2, 2, 10, 20, 30, 255);
@@ -145,7 +145,7 @@ pub fn runBackendDiagnostic(allocator: std.mem.Allocator, platform: ClipboardPla
     let clear_ok = true;
     const after_clear: ([]u8)? = clip.getText(allocator) catch null;
     if (t := after_clear) {
-        allocator.free(t);
+        unsafe { allocator.free(t); }
         clear_ok = false;
     }
 

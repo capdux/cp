@@ -180,7 +180,7 @@ pub fn longReverseBits(a: Long): Long {
 pub fn longToHex(alloc: std.mem.Allocator, a: Long, with_prefix: bool): ![]u8 {
     const raw = try a.toString(alloc, 16);
     if (!with_prefix) return raw;
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     if (raw.len > 0 and raw[0] == '-') {
         return try std.fmt.allocPrint(alloc, "-0x{s}", .{ raw[1..] });
     }

@@ -36,7 +36,7 @@ pub struct JsonUpgradeOutput {
     pub notes: []const u8 = "",
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.upgraded_json.len > 0) allocator.free(_.upgraded_json);
+        if (_.upgraded_json.len > 0) unsafe { allocator.free(_.upgraded_json); }
     }
 }
 
@@ -76,7 +76,7 @@ pub fn upgradeSnapshotJsonAuto(
             .dialect = dial,
             .from_version = hdr.version,
             .to_version = hdr.version,
-            .upgraded_json = try allocator.dupe(u8, raw_json),
+            .upgraded_json = try unsafe { allocator.dupe(u8, raw_json) },
             .notes = "Snapshot is already at latest version",
         };
     }
@@ -130,7 +130,7 @@ pub fn upgradeSnapshotJsonAuto(
                 .dialect = dial,
                 .from_version = hdr.version,
                 .to_version = hdr.version,
-                .upgraded_json = try allocator.dupe(u8, raw_json),
+                .upgraded_json = try unsafe { allocator.dupe(u8, raw_json) },
                 .notes = "No upgrade required for this dialect",
             };
         },

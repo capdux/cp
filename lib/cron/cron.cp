@@ -286,8 +286,8 @@ pub struct CronSchedule {
 
     /// Computes the next `count` trigger timestamps strictly after `epoch_sec`.
     pub fn nextN(alloc: std.mem.Allocator, epoch_sec: i64, count: usize): ([]i64) ! CronError {
-        let out = alloc.alloc(i64, count) catch return CronError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(i64, count) } catch return CronError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
         let cursor = epoch_sec;
         let i: usize = 0;
         while (i < count) {

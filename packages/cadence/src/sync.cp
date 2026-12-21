@@ -34,7 +34,7 @@ pub struct SyncQueue {
         if (mc := max_capacity) {
             if (mc < 16) initial_cap = mc;
         }
-        const buf = if (initial_cap > 0) try alloc.alloc([]u8, initial_cap) else try alloc.alloc([]u8, 0);
+        const buf = if (initial_cap > 0) try unsafe { alloc.alloc([]u8, initial_cap) } else try unsafe { alloc.alloc([]u8, 0) };
         return SyncQueue{
             .allocator = alloc,
             .mutex = SpinMutex{},
@@ -54,12 +54,12 @@ pub struct SyncQueue {
         if (mc := _.max_capacity) {
             if (new_cap > mc) new_cap = mc;
         }
-        let new_buf = try _.allocator.alloc([]u8, new_cap);
+        let new_buf = try unsafe { _.allocator.alloc([]u8, new_cap) };
         for (i of 0.._.len) {
             new_buf[i] = _.buf[(_.head + i) % _.buf.len];
         }
         if (_.buf.len > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
         }
         _.buf = new_buf;
         _.head = 0;
@@ -83,7 +83,7 @@ pub struct SyncQueue {
         if (_.len == _.buf.len) {
             _.growLocked() catch return CadenceError.OutOfMemory;
         }
-        const copy = _.allocator.dupe(u8, payload) catch return CadenceError.OutOfMemory;
+        const copy = unsafe { _.allocator.dupe(u8, payload) } catch return CadenceError.OutOfMemory;
         const tail = (_.head + _.len) % _.buf.len;
         _.buf[tail] = copy;
         _.len += 1;
@@ -165,12 +165,12 @@ pub struct SyncQueue {
         defer _.mutex.unlock();
         for (i of 0.._.len) {
             const idx = (_.head + i) % _.buf.len;
-            _.allocator.free(_.buf[idx]);
+            unsafe { _.allocator.free(_.buf[idx]); }
         }
         _.len = 0;
         _.head = 0;
         if (_.buf.len > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
         }
     }
 }

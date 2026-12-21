@@ -195,13 +195,13 @@ pub struct SliceChunkShrinker<T> {
         if (_.chunk_size == _.seed.len) {
             _.chunk_size /= 2;
             _.offset = _.chunk_size;
-            return try alloc.alloc(T, 0);
+            return try unsafe { alloc.alloc(T, 0) };
         }
         if (_.chunk_size != 0) {
             const cut_start = _.offset - _.chunk_size;
             const cut_end = _.offset;
             const new_len = _.seed.len - _.chunk_size;
-            const out = try alloc.alloc(T, new_len);
+            const out = try unsafe { alloc.alloc(T, new_len) };
             @memcpy(out[0..cut_start], _.seed[0..cut_start]);
             @memcpy(out[cut_start..], _.seed[cut_end..]);
             _.offset += _.chunk_size;
@@ -236,7 +236,7 @@ pub struct BoolSliceShrinker {
             const idx = _.elem_idx;
             _.elem_idx += 1;
             if (_.chunks.seed[idx]) {
-                let out = try alloc.dupe(bool, _.chunks.seed);
+                let out = try unsafe { alloc.dupe(bool, _.chunks.seed) };
                 out[idx] = false;
                 return out;
             }
@@ -271,7 +271,7 @@ pub struct I64SliceShrinker {
                 _.elem_started = true;
             }
             if (sv := _.elem_shrinker.next()) {
-                let out = try alloc.dupe(i64, _.chunks.seed);
+                let out = try unsafe { alloc.dupe(i64, _.chunks.seed) };
                 out[_.elem_idx] = sv;
                 return out;
             }
@@ -303,7 +303,7 @@ pub struct StringShrinker {
             if (std.unicode.utf8ValidateSlice(cand)) {
                 return cand;
             }
-            alloc.free(cand);
+            unsafe { alloc.free(cand); }
         }
         while (_.elem_idx < _.chunks.seed.len) {
             if (!_.elem_started) {
@@ -311,12 +311,12 @@ pub struct StringShrinker {
                 _.elem_started = true;
             }
             while (sb := _.elem_shrinker.next()) {
-                let out = try alloc.dupe(u8, _.chunks.seed);
+                let out = try unsafe { alloc.dupe(u8, _.chunks.seed) };
                 out[_.elem_idx] = sb;
                 if (std.unicode.utf8ValidateSlice(out)) {
                     return out;
                 }
-                alloc.free(out);
+                unsafe { alloc.free(out); }
             }
             _.elem_idx += 1;
             _.elem_started = false;

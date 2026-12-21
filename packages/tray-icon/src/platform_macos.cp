@@ -58,11 +58,11 @@ pub struct MacOsStatusItem {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.id.deinit(allocator);
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
         if (tip := _.tooltip) {
-            allocator.free(tip);
+            unsafe { allocator.free(tip); }
             _.tooltip = null;
         }
         if (_.icon != null) {
@@ -92,21 +92,21 @@ pub struct MacOsStatusItem {
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, title: ([]const u8)?): !void {
         if (old := _.title) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.title = null;
         }
         if (t := title) {
-            _.title = try allocator.dupe(u8, t);
+            _.title = try unsafe { allocator.dupe(u8, t) };
         }
     }
 
     pub fn setTooltip(*_, allocator: std.mem.Allocator, tooltip: ([]const u8)?): !void {
         if (old := _.tooltip) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.tooltip = null;
         }
         if (tip := tooltip) {
-            _.tooltip = try allocator.dupe(u8, tip);
+            _.tooltip = try unsafe { allocator.dupe(u8, tip) };
         }
     }
 

@@ -429,9 +429,9 @@ pub struct FixedSlotArena {
         if (cap == 0 || cap >= (SLOT_NONE as usize)) {
             return UringError.OutOfMemory;
         }
-        let next_free = alloc.alloc(u32, cap) catch return UringError.OutOfMemory;
-        errdefer alloc.free(next_free);
-        let in_use = alloc.alloc(bool, cap) catch return UringError.OutOfMemory;
+        let next_free = unsafe { alloc.alloc(u32, cap) catch return UringError.OutOfMemory };
+        errdefer unsafe { alloc.free(next_free); }
+        let in_use = unsafe { alloc.alloc(bool, cap) catch return UringError.OutOfMemory };
 
         let i: usize = 0;
         while (i < cap) : (i += 1) {
@@ -448,8 +448,10 @@ pub struct FixedSlotArena {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.next_free);
-        _.alloc.free(_.in_use);
+        unsafe {
+            _.alloc.free(_.next_free);
+            _.alloc.free(_.in_use);
+        }
         _.free_head = SLOT_NONE;
         _.active_count = 0;
     }

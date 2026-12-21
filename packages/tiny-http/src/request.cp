@@ -41,13 +41,13 @@ pub struct Request {
         remote_addr: SocketAddr?,
         secure: bool,
     ): !Request {
-        const dup_url = alloc.dupe(u8, url) catch return TinyHttpError.OutOfMemory;
-        errdefer alloc.free(dup_url);
+        const dup_url = unsafe { alloc.dupe(u8, url) } catch return TinyHttpError.OutOfMemory;
+        errdefer { unsafe { alloc.free(dup_url); } }
 
         let actual_method = method;
         let custom_buf: ([]u8)? = null;
         if (method.kind == MethodKind.NonStandard) {
-            const dup_m = alloc.dupe(u8, method.custom) catch return TinyHttpError.OutOfMemory;
+            const dup_m = unsafe { alloc.dupe(u8, method.custom) } catch return TinyHttpError.OutOfMemory;
             custom_buf = dup_m;
             actual_method = Method.nonStandard(dup_m);
         }
@@ -218,12 +218,12 @@ pub struct Request {
 
     pub fn deinit(*_) {
         if (_.url.len > 0) {
-            _.alloc.free(_.url);
+            unsafe { _.alloc.free(_.url); }
             let empty: [0]u8 = [];
             _.url = empty[0..0];
         }
         if (cm := _.custom_method_buf) {
-            _.alloc.free(cm);
+            unsafe { _.alloc.free(cm); }
             _.custom_method_buf = null;
         }
         for (i of 0.._.headers_len) {

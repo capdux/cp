@@ -10,11 +10,11 @@ pub fn ArrayInput(comptime T: type): type {
 }
 
 pub fn empty(comptime T: type, alloc: std.mem.Allocator): ![]T {
-    return alloc.alloc(T, 0);
+    return unsafe { alloc.alloc(T, 0) };
 }
 
 pub fn fromScalar(comptime T: type, alloc: std.mem.Allocator, value: T): ![]T {
-    let out = try alloc.alloc(T, 1);
+    let out = try unsafe { alloc.alloc(T, 1) };
     out[0] = value;
     return out;
 }
@@ -28,7 +28,7 @@ pub fn fromOptional(comptime T: type, alloc: std.mem.Allocator, input: T?): ![]T
 
 pub fn fromSlice(comptime T: type, alloc: std.mem.Allocator, items: []const T): ![]T {
     if (items.len == 0) return empty(T, alloc);
-    let out = try alloc.alloc(T, items.len);
+    let out = try unsafe { alloc.alloc(T, items.len) };
     for (i of 0..items.len) {
         out[i] = items[i];
     }

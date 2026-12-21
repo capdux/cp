@@ -335,7 +335,7 @@ pub struct TlvNode {
             _.children[i].deinit(alloc);
         }
         if (_.children.len > 0) {
-            alloc.free(_.children);
+            unsafe { alloc.free(_.children); }
         }
         _.children = [];
     }
@@ -443,7 +443,7 @@ pub struct ByteBuf {
 
     pub fn deinit(*_) {
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
         }
         _.data = [];
         _.len = 0;
@@ -458,7 +458,7 @@ pub struct ByteBuf {
         while (new_cap < needed) {
             new_cap = new_cap * 2;
         }
-        const next_buf = _.alloc.realloc(_.data, new_cap) catch return TlvError.OutOfMemory;
+        const next_buf = unsafe { _.alloc.realloc(_.data, new_cap) } catch return TlvError.OutOfMemory;
         _.data = next_buf;
     }
 
@@ -482,7 +482,7 @@ pub struct ByteBuf {
             _.deinit();
             return [];
         }
-        const out = _.alloc.alloc(u8, _.len) catch return TlvError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(u8, _.len) } catch return TlvError.OutOfMemory;
         @memcpy(out, _.data[0 .. _.len]);
         _.deinit();
         return out;

@@ -23,5 +23,5 @@ pub fn hexBuf(str: []const u8): [7]u8 {
     const h = "0123456789abcdef";
     return ['#', h[@as(usize, @intCast((val >> 20) & 0xf))], h[@as(usize, @intCast((val >> 16) & 0xf))], h[@as(usize, @intCast((val >> 12) & 0xf))], h[@as(usize, @intCast((val >> 8) & 0xf))], h[@as(usize, @intCast((val >> 4) & 0xf))], h[@as(usize, @intCast(val & 0xf))]];
 }
-pub fn hex(allocator: std.mem.Allocator, str: []const u8): ![]u8 { const b = hexBuf(str); return allocator.dupe(u8, b[0..7]); }
+pub fn hex(allocator: std.mem.Allocator, str: []const u8): ![]u8 { const b = hexBuf(str); return unsafe { allocator.dupe(u8, b[0..7]) }; }
 pub fn textHex(allocator: std.mem.Allocator, str: []const u8): ![]u8 { return hex(allocator, str); }

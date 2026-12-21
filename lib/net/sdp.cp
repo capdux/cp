@@ -1,6 +1,7 @@
 // Source: cp/lib/sdp/sdp.cp (RFC 8866 / RFC 4566 WebRTC SDP Session Description Parser & Builder)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Errors returned by `cap:sdp` parsing and formatting operations.
 pub err SdpError {
@@ -51,11 +52,13 @@ pub class MediaSection {
 
     /// Releases the owned `formats` and `attributes` slices.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.formats.len > 0) {
-            allocator.free(_.formats);
-        }
-        if (_.attributes.len > 0) {
-            allocator.free(_.attributes);
+        unsafe {
+            if (_.formats.len > 0) {
+                allocator.free(_.formats);
+            }
+            if (_.attributes.len > 0) {
+                allocator.free(_.attributes);
+            }
         }
         _.formats = _.formats[0..0];
         _.attributes = _.attributes[0..0];
@@ -86,8 +89,7 @@ pub class MediaSection {
 
     /// Extracts all valid `a=rtpmap:` codec entries in this media section.
     pub fn rtpmaps(allocator: std.mem.Allocator): ([]RtpCodec) ! SdpError {
-        let list: std.ArrayList(RtpCodec) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<RtpCodec>.init(allocator);
 
         let i: usize = 0;
         while (i < _.attributes.len) : (i += 1) {
@@ -118,7 +120,7 @@ pub class MediaSection {
             }
 
             const clock_rate = std.fmt.parseInt(u32, clock_str, 10) catch continue;
-            list.append(allocator, RtpCodec{
+            list.push(RtpCodec{
                 payload_type: pt,
                 name: codec_name,
                 clock_rate: clock_rate,
@@ -126,13 +128,16 @@ pub class MediaSection {
             }) catch return SdpError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
+        const out = unsafe { allocator.alloc(RtpCodec, list.length()) } catch return SdpError.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(out, list.asSlice());
+        }
+        return out;
     }
 
     /// Extracts all valid `a=candidate:` ICE candidate entries in this media section.
     pub fn candidates(allocator: std.mem.Allocator): ([]IceCandidate) ! SdpError {
-        let list: std.ArrayList(IceCandidate) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<IceCandidate>.init(allocator);
 
         let i: usize = 0;
         while (i < _.attributes.len) : (i += 1) {
@@ -160,7 +165,7 @@ pub class MediaSection {
             const priority = std.fmt.parseInt(u64, prio_str, 10) catch continue;
             const cand_port = std.fmt.parseInt(u16, port_str, 10) catch continue;
 
-            list.append(allocator, IceCandidate{
+            list.push(IceCandidate{
                 foundation: foundation,
                 component: component,
                 transport: transport,
@@ -171,7 +176,11 @@ pub class MediaSection {
             }) catch return SdpError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
+        const out = unsafe { allocator.alloc(IceCandidate, list.length()) } catch return SdpError.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(out, list.asSlice());
+        }
+        return out;
     }
 
     /// Returns the media direction attribute (`sendrecv`, `sendonly`, `recvonly`, `inactive`) if present.
@@ -198,13 +207,13 @@ class MediaBuilder {
     media_type: []const u8,
     port: u16,
     proto: []const u8,
-    formats: std.ArrayList(StrSlice),
+    formats: ManagedVec<StrSlice>,
     connection: ([]const u8)?,
-    attributes: std.ArrayList(SdpAttribute),
+    attributes: ManagedVec<SdpAttribute>,
 
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        _.formats.deinit(allocator);
-        _.attributes.deinit(allocator);
+    fn deinit(*_) {
+        _.formats.deinit();
+        _.attributes.deinit();
     }
 }
 
@@ -221,14 +230,18 @@ pub class SdpSession {
     /// Releases all owned slices of this `SdpSession` and its `MediaSection` entries.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.attributes.len > 0) {
-            allocator.free(_.attributes);
+            unsafe {
+                allocator.free(_.attributes);
+            }
         }
         let i: usize = 0;
         while (i < _.media.len) : (i += 1) {
             _.media[i].deinit(allocator);
         }
         if (_.media.len > 0) {
-            allocator.free(_.media);
+            unsafe {
+                allocator.free(_.media);
+            }
         }
         _.attributes = _.attributes[0..0];
         _.media = _.media[0..0];
@@ -269,16 +282,14 @@ pub class SdpSession {
         let connection: ([]const u8)? = null;
         let timing: []const u8 = "";
 
-        let sess_attrs: std.ArrayList(SdpAttribute) = .empty;
-        errdefer sess_attrs.deinit(allocator);
+        let sess_attrs = ManagedVec<SdpAttribute>.init(allocator);
 
-        let media_builders: std.ArrayList(MediaBuilder) = .empty;
-        errdefer {
+        let media_builders = ManagedVec<MediaBuilder>.init(allocator);
+        defer {
             let mi: usize = 0;
-            while (mi < media_builders.items.len) : (mi += 1) {
-                media_builders.items[mi].deinit(allocator);
+            while (mi < media_builders.length()) : (mi += 1) {
+                media_builders.items[mi].deinit();
             }
-            media_builders.deinit(allocator);
         }
 
         let line_it = std.mem.splitScalar(u8, raw_sdp, '\n');
@@ -318,8 +329,8 @@ pub class SdpSession {
                     has_session_name = true;
                 },
                 'c' => {
-                    if (media_builders.items.len > 0) {
-                        media_builders.items[media_builders.items.len - 1].connection = val;
+                    if (media_builders.length() > 0) {
+                        media_builders.items[media_builders.length() - 1].connection = val;
                     } else {
                         connection = val;
                     }
@@ -338,10 +349,10 @@ pub class SdpSession {
                         key: attr_key,
                         value: attr_val,
                     };
-                    if (media_builders.items.len > 0) {
-                        media_builders.items[media_builders.items.len - 1].attributes.append(allocator, attr) catch return SdpError.OutOfMemory;
+                    if (media_builders.length() > 0) {
+                        media_builders.items[media_builders.length() - 1].attributes.push(attr) catch return SdpError.OutOfMemory;
                     } else {
-                        sess_attrs.append(allocator, attr) catch return SdpError.OutOfMemory;
+                        sess_attrs.push(attr) catch return SdpError.OutOfMemory;
                     }
                 },
                 'm' => {
@@ -356,22 +367,21 @@ pub class SdpSession {
                     }
                     const port = std.fmt.parseInt(u16, port_str, 10) catch return SdpError.InvalidPort;
 
-                    let fmts: std.ArrayList(StrSlice) = .empty;
-                    errdefer fmts.deinit(allocator);
+                    let fmts = ManagedVec<StrSlice>.init(allocator);
                     while (fmt_tok := tok.next()) {
-                        fmts.append(allocator, fmt_tok) catch return SdpError.OutOfMemory;
+                        fmts.push(fmt_tok) catch return SdpError.OutOfMemory;
                     }
-                    if (fmts.items.len == 0) {
+                    if (fmts.length() == 0) {
                         return SdpError.InvalidMediaLine;
                     }
 
-                    media_builders.append(allocator, MediaBuilder{
+                    media_builders.push(MediaBuilder{
                         media_type: media_type,
                         port: port,
                         proto: proto,
                         formats: fmts,
                         connection: null,
-                        attributes: .empty,
+                        attributes: ManagedVec<SdpAttribute>.init(allocator),
                     }) catch return SdpError.OutOfMemory;
                 },
                 else => {
@@ -390,21 +400,31 @@ pub class SdpSession {
             return SdpError.MissingSessionName;
         }
 
-        let media_sections = allocator.alloc(MediaSection, media_builders.items.len) catch return SdpError.OutOfMemory;
+        let media_sections = unsafe { allocator.alloc(MediaSection, media_builders.length()) } catch return SdpError.OutOfMemory;
         let built_count: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built_count) : (k += 1) {
                 media_sections[k].deinit(allocator);
             }
-            allocator.free(media_sections);
+            unsafe {
+                allocator.free(media_sections);
+            }
         }
 
-        while (built_count < media_builders.items.len) : (built_count += 1) {
+        while (built_count < media_builders.length()) : (built_count += 1) {
             let mb = &media_builders.items[built_count];
-            const fmts_slice = mb.formats.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
-            errdefer allocator.free(fmts_slice);
-            const attrs_slice = mb.attributes.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
+            const fmts_slice = unsafe { allocator.alloc(StrSlice, mb.formats.length()) } catch return SdpError.OutOfMemory;
+            if (mb.formats.length() > 0) {
+                @memcpy(fmts_slice, mb.formats.asSlice());
+            }
+            errdefer unsafe {
+                allocator.free(fmts_slice);
+            }
+            const attrs_slice = unsafe { allocator.alloc(SdpAttribute, mb.attributes.length()) } catch return SdpError.OutOfMemory;
+            if (mb.attributes.length() > 0) {
+                @memcpy(attrs_slice, mb.attributes.asSlice());
+            }
 
             media_sections[built_count] = MediaSection{
                 media_type: mb.media_type,
@@ -415,9 +435,11 @@ pub class SdpSession {
                 attributes: attrs_slice,
             };
         }
-        media_builders.deinit(allocator);
 
-        const sess_attrs_slice = sess_attrs.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
+        const sess_attrs_slice = unsafe { allocator.alloc(SdpAttribute, sess_attrs.length()) } catch return SdpError.OutOfMemory;
+        if (sess_attrs.length() > 0) {
+            @memcpy(sess_attrs_slice, sess_attrs.asSlice());
+        }
 
         return SdpSession{
             version: version,
@@ -432,54 +454,53 @@ pub class SdpSession {
 
     /// Formats this `SdpSession` back into an RFC 8866 compliant SDP string with `\r\n` line endings.
     pub fn format(allocator: std.mem.Allocator): ([]u8) ! SdpError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        out.print(allocator, "v={d}\r\n", .{_.version}) catch return SdpError.OutOfMemory;
-        out.print(allocator, "o={s}\r\n", .{_.origin}) catch return SdpError.OutOfMemory;
-        out.print(allocator, "s={s}\r\n", .{_.session_name}) catch return SdpError.OutOfMemory;
+        out.appendFmt("v={d}\r\n", .{_.version}) catch return SdpError.OutOfMemory;
+        out.appendFmt("o={s}\r\n", .{_.origin}) catch return SdpError.OutOfMemory;
+        out.appendFmt("s={s}\r\n", .{_.session_name}) catch return SdpError.OutOfMemory;
         if (conn := _.connection) {
-            out.print(allocator, "c={s}\r\n", .{conn}) catch return SdpError.OutOfMemory;
+            out.appendFmt("c={s}\r\n", .{conn}) catch return SdpError.OutOfMemory;
         }
         if (_.timing.len > 0) {
-            out.print(allocator, "t={s}\r\n", .{_.timing}) catch return SdpError.OutOfMemory;
+            out.appendFmt("t={s}\r\n", .{_.timing}) catch return SdpError.OutOfMemory;
         }
 
         let i: usize = 0;
         while (i < _.attributes.len) : (i += 1) {
             const attr = _.attributes[i];
             if (v := attr.value) {
-                out.print(allocator, "a={s}:{s}\r\n", .{ attr.key, v }) catch return SdpError.OutOfMemory;
+                out.appendFmt("a={s}:{s}\r\n", .{ attr.key, v }) catch return SdpError.OutOfMemory;
             } else {
-                out.print(allocator, "a={s}\r\n", .{attr.key}) catch return SdpError.OutOfMemory;
+                out.appendFmt("a={s}\r\n", .{attr.key}) catch return SdpError.OutOfMemory;
             }
         }
 
         let mi: usize = 0;
         while (mi < _.media.len) : (mi += 1) {
             const m = _.media[mi];
-            out.print(allocator, "m={s} {d} {s}", .{ m.media_type, m.port, m.proto }) catch return SdpError.OutOfMemory;
+            out.appendFmt("m={s} {d} {s}", .{ m.media_type, m.port, m.proto }) catch return SdpError.OutOfMemory;
             let fi: usize = 0;
             while (fi < m.formats.len) : (fi += 1) {
-                out.print(allocator, " {s}", .{m.formats[fi]}) catch return SdpError.OutOfMemory;
+                out.appendFmt(" {s}", .{m.formats[fi]}) catch return SdpError.OutOfMemory;
             }
-            out.appendSlice(allocator, "\r\n") catch return SdpError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SdpError.OutOfMemory;
 
             if (mconn := m.connection) {
-                out.print(allocator, "c={s}\r\n", .{mconn}) catch return SdpError.OutOfMemory;
+                out.appendFmt("c={s}\r\n", .{mconn}) catch return SdpError.OutOfMemory;
             }
 
             let ai: usize = 0;
             while (ai < m.attributes.len) : (ai += 1) {
                 const mattr = m.attributes[ai];
                 if (mv := mattr.value) {
-                    out.print(allocator, "a={s}:{s}\r\n", .{ mattr.key, mv }) catch return SdpError.OutOfMemory;
+                    out.appendFmt("a={s}:{s}\r\n", .{ mattr.key, mv }) catch return SdpError.OutOfMemory;
                 } else {
-                    out.print(allocator, "a={s}\r\n", .{mattr.key}) catch return SdpError.OutOfMemory;
+                    out.appendFmt("a={s}\r\n", .{mattr.key}) catch return SdpError.OutOfMemory;
                 }
             }
         }
 
-        return out.toOwnedSlice(allocator) catch return SdpError.OutOfMemory;
+        return out.toOwnedSlice() catch return SdpError.OutOfMemory;
     }
 }

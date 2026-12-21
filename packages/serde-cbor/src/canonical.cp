@@ -32,8 +32,8 @@ struct EncodedPair {
     val_bytes: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.key_bytes);
-        alloc.free(_.val_bytes);
+        unsafe { alloc.free(_.key_bytes); }
+        unsafe { alloc.free(_.val_bytes); }
     }
 }
 
@@ -80,16 +80,16 @@ fn writeCanonicalValue(
             }
         },
         .Map => |entries| {
-            let pairs = alloc.alloc(EncodedPair, entries.len) catch return CborError.OutOfMemory;
+            let pairs = unsafe { alloc.alloc(EncodedPair, entries.len) } catch return CborError.OutOfMemory;
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) pairs[i].deinit(alloc);
-                alloc.free(pairs);
+                unsafe { alloc.free(pairs); }
             }
 
             for (i of 0..entries.len) {
                 const kb = try toVecCanonical(alloc, &entries[i].key, order_mode);
-                errdefer alloc.free(kb);
+                errdefer { unsafe { alloc.free(kb); } }
                 const vb = try toVecCanonical(alloc, &entries[i].value, order_mode);
                 pairs[i] = EncodedPair { key_bytes: kb, val_bytes: vb };
                 done += 1;
@@ -101,7 +101,7 @@ fn writeCanonicalValue(
             for (i of 1..pairs.len) {
                 if (std.mem.eql(u8, pairs[i - 1].key_bytes, pairs[i].key_bytes)) {
                     for (j of 0..pairs.len) pairs[j].deinit(alloc);
-                    alloc.free(pairs);
+                    unsafe { alloc.free(pairs); }
                     return CborError.DuplicateKey;
                 }
             }
@@ -113,7 +113,7 @@ fn writeCanonicalValue(
             }
 
             for (i of 0..pairs.len) pairs[i].deinit(alloc);
-            alloc.free(pairs);
+            unsafe { alloc.free(pairs); }
         },
         .Tag => |entry| {
             try ser.writeTag(entry.tag);

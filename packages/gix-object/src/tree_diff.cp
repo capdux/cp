@@ -97,7 +97,7 @@ pub struct WalkedEntry {
     pub oid: ObjectId,
 
     pub fn freeOwned(*_, allocator: std.mem.Allocator) {
-        if (_.path.len > 0) allocator.free(_.path);
+        if (_.path.len > 0) unsafe { allocator.free(_.path); }
         _.path = "";
     }
 }
@@ -139,12 +139,12 @@ fn walkSubtree(
 
         if (e.mode.isTree()) {
             if (include_trees) {
-                const owned_path = try allocator.dupe(u8, path_buf.asSlice());
+                const owned_path = try unsafe { allocator.dupe(u8, path_buf.asSlice()) };
                 out.push(WalkedEntry{ path: owned_path, mode: e.mode, oid: e.oid });
             }
             try walkSubtree(allocator, store, e.oid, path_buf.asSlice(), include_trees, out);
         } else {
-            const owned_path = try allocator.dupe(u8, path_buf.asSlice());
+            const owned_path = try unsafe { allocator.dupe(u8, path_buf.asSlice()) };
             out.push(WalkedEntry{ path: owned_path, mode: e.mode, oid: e.oid });
         }
     }

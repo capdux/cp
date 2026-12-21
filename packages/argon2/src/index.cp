@@ -205,7 +205,7 @@ pub struct Argon2 {
     pub fn hashPasswordInto(pwd: []const u8, salt: []const u8, out: []u8): Argon2Error? {
         const blocks_len = _.params.blockCount();
         const alloc = std.heap.page_allocator;
-        let blocks = alloc.alloc(Block, blocks_len) catch {
+        let blocks = unsafe { alloc.alloc(Block, blocks_len) } catch {
             return Argon2Error.OutOfMemory;
         };
         defer {
@@ -214,7 +214,7 @@ pub struct Argon2 {
                 blocks[i].zeroize();
                 i += 1;
             }
-            alloc.free(blocks);
+            unsafe { alloc.free(blocks); }
         }
 
         let i: usize = 0;

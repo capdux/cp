@@ -59,7 +59,7 @@ pub fn buildAuthorizationCodeBody(
         total_len += 1 + "code_verifier".len + 1 + percentEncodedLen(cv);
     }
 
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     let need_sep: bool = false;
 
@@ -95,7 +95,7 @@ pub fn buildClientCredentialsBody(
     const active_scopes = if (scopes.len > 0) scopes else config.scopes;
     let joined_scopes: ([]u8)? = null;
     defer {
-        if (s := joined_scopes) alloc.free(s);
+        if (s := joined_scopes) unsafe { alloc.free(s); }
     }
     if (active_scopes.len > 0) {
         joined_scopes = joinScopes(alloc, active_scopes)?;
@@ -116,7 +116,7 @@ pub fn buildClientCredentialsBody(
         }
     }
 
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     let need_sep: bool = false;
 
@@ -151,7 +151,7 @@ pub fn buildRefreshTokenBody(
 
     let joined_scopes: ([]u8)? = null;
     defer {
-        if (s := joined_scopes) alloc.free(s);
+        if (s := joined_scopes) unsafe { alloc.free(s); }
     }
     if (scopes.len > 0) {
         joined_scopes = joinScopes(alloc, scopes)?;
@@ -174,7 +174,7 @@ pub fn buildRefreshTokenBody(
         }
     }
 
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     let need_sep: bool = false;
 
@@ -226,7 +226,7 @@ pub fn buildRevocationBody(
         }
     }
 
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     let need_sep: bool = false;
 
@@ -265,8 +265,8 @@ pub fn buildBasicAuthHeader(
     const enc_sec_len = percentEncodedLen(client_secret);
     const raw_len = enc_id_len + 1 + enc_sec_len;
 
-    let raw = alloc.alloc(u8, raw_len) catch return OAuth2Error.OutOfMemory;
-    defer alloc.free(raw);
+    let raw = unsafe { alloc.alloc(u8, raw_len) } catch return OAuth2Error.OutOfMemory;
+    defer { unsafe { alloc.free(raw); } }
 
     let pos: usize = 0;
     pos += writePercentEncoded(raw[pos..], client_id);
@@ -277,7 +277,7 @@ pub fn buildBasicAuthHeader(
     const encoder = std.base64.standard.Encoder;
     const b64_len = encoder.calcSize(raw_len);
     const prefix = "Basic ";
-    let out = alloc.alloc(u8, prefix.len + b64_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, prefix.len + b64_len) } catch return OAuth2Error.OutOfMemory;
     @memcpy(out[0..prefix.len], prefix);
     * = encoder.encode(out[prefix.len..], raw);
     return out;
@@ -286,7 +286,7 @@ pub fn buildBasicAuthHeader(
 fn getOptionalJsonString(alloc: std.mem.Allocator, obj: std.json.ObjectMap, key: []const u8): (([]u8)?) ! OAuth2Error {
     const val = obj.get(key) orelse return null;
     return switch (val) {
-        .string => |s| alloc.dupe(u8, s) catch return OAuth2Error.OutOfMemory,
+        .string => |s| unsafe { alloc.dupe(u8, s) } catch return OAuth2Error.OutOfMemory,
         .null => null,
         else => OAuth2Error.InvalidTokenResponse,
     };
@@ -315,7 +315,7 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
     const err_opt = getOptionalJsonString(alloc, obj, "error") catch |e| return e;
     if (err_str := err_opt) {
         if (err_str.len == 0) {
-            alloc.free(err_str);
+            unsafe { alloc.free(err_str); }
             return OAuth2Error.InvalidTokenResponse;
         }
         res.oauth_error = err_str;
@@ -327,7 +327,7 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
     const at_opt = getOptionalJsonString(alloc, obj, "access_token") catch |e| return e;
     if (at := at_opt) {
         if (at.len == 0) {
-            alloc.free(at);
+            unsafe { alloc.free(at); }
             return OAuth2Error.InvalidTokenResponse;
         }
         res.access_token = at;
@@ -338,7 +338,7 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
     const tt_opt = getOptionalJsonString(alloc, obj, "token_type") catch |e| return e;
     if (tt := tt_opt) {
         if (tt.len == 0) {
-            alloc.free(tt);
+            unsafe { alloc.free(tt); }
             return OAuth2Error.InvalidTokenResponse;
         }
         res.token_type = tt;

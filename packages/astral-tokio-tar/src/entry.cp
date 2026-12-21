@@ -66,34 +66,34 @@ pub const Entry = struct {
     ): !Entry {
         // Path precedence: PAX GNU.sparse.name > PAX path > GNU LongName > Header (UStar prefix + name)
         const resolved_path = if (sn := overrides.gnu_sparse_name)
-            allocator.dupe(u8, sn)?
+            unsafe { allocator.dupe(u8, sn) }?
         else if (pp := overrides.path)
-            allocator.dupe(u8, pp)?
+            unsafe { allocator.dupe(u8, pp) }?
         else if (gn := gnu_long_name)
-            allocator.dupe(u8, gn)?
+            unsafe { allocator.dupe(u8, gn) }?
         else
             header_val.pathAlloc(allocator)?;
-        errdefer allocator.free(resolved_path);
+        errdefer { unsafe { allocator.free(resolved_path); } }
 
         // Linkname precedence: PAX linkpath > GNU LongLink > Header linkname
         let resolved_link: ([]u8)? = null;
         if (pl := overrides.linkpath) {
-            resolved_link = allocator.dupe(u8, pl)?;
+            resolved_link = unsafe { allocator.dupe(u8, pl) }?;
         } else if (gl := gnu_long_link) {
-            resolved_link = allocator.dupe(u8, gl)?;
+            resolved_link = unsafe { allocator.dupe(u8, gl) }?;
         } else if (hl := header_val.linkNameBytes()) {
-            resolved_link = allocator.dupe(u8, hl)?;
+            resolved_link = unsafe { allocator.dupe(u8, hl) }?;
         }
         errdefer {
-            if (rl := resolved_link) allocator.free(rl);
+            if (rl := resolved_link) unsafe { allocator.free(rl); }
         }
 
         let pax_copy: ([]u8)? = null;
         if (pr := pax_raw_slice) {
-            pax_copy = allocator.dupe(u8, pr)?;
+            pax_copy = unsafe { allocator.dupe(u8, pr) }?;
         }
         errdefer {
-            if (pc := pax_copy) allocator.free(pc);
+            if (pc := pax_copy) unsafe { allocator.free(pc); }
         }
 
         const logical_size = overrides.gnu_sparse_size orelse
@@ -122,9 +122,9 @@ pub const Entry = struct {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.resolved_path);
-        if (rl := _.resolved_link) _.allocator.free(rl);
-        if (pc := _.pax_raw) _.allocator.free(pc);
+        unsafe { _.allocator.free(_.resolved_path); }
+        if (rl := _.resolved_link) unsafe { _.allocator.free(rl); }
+        if (pc := _.pax_raw) unsafe { _.allocator.free(pc); }
     }
 
     /// Returns the resolved path of this entry.
@@ -204,7 +204,7 @@ pub const Entry = struct {
     pub fn readToEnd(*_, allocator: std.mem.Allocator): ![]u8 {
         const rem = _.payload[_.read_cursor..];
         _.read_cursor = _.payload.len;
-        return allocator.dupe(u8, rem);
+        return unsafe { allocator.dupe(u8, rem) };
     }
 
     // Policy setters matching upstream `Entry::set_*`.
@@ -217,7 +217,7 @@ pub const Entry = struct {
     /// Safely unpacks this entry into `vfs`, enforcing path traversal and symlink-escape checks.
     pub fn unpackIntoVirtualFs(*_, vfs: *VirtualFs): !Unpacked {
         const clean = sanitizeArchivePath(_.allocator, _.resolved_path)?;
-        defer _.allocator.free(clean);
+        defer { unsafe { _.allocator.free(clean); } }
         if (clean.len == 0) return .Skipped;
 
         const mode_val: u32 = if (_.options.preserve_permissions)

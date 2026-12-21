@@ -58,7 +58,7 @@ pub struct Lens {
             .Prop => assoc(alloc, _.prop_key, val, target),
             .Index => {
                 if (target.tag != .List) return target;
-                let out = try alloc.dupe(RValue, target.list_v);
+                let out = try unsafe { alloc.dupe(RValue, target.list_v) };
                 if (i := normalizeIndex(_.index_pos, out.len)) {
                     out[i] = val;
                 }
@@ -118,7 +118,7 @@ pub fn lensPath(segments: []const PathSegment): Lens {
 
 /// Convenience `R.lensPath` from string keys (allocates the `PathSegment` slice).
 pub fn lensPathKeys(alloc: std.mem.Allocator, keys_list: []const []const u8): Lens! {
-    let segs = try alloc.alloc(PathSegment, keys_list.len);
+    let segs = try unsafe { alloc.alloc(PathSegment, keys_list.len) };
     let i: usize = 0;
     while (i < keys_list.len) : (i += 1) {
         segs[i] = PathSegment.fromKey(keys_list[i]);

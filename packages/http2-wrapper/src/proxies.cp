@@ -41,17 +41,17 @@ pub struct ProxyTunnelResult {
     pub socket: ProxySocketHandle = ProxySocketHandle{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.target_authority.len > 0) allocator.free(_.target_authority);
-        if (auth := _.proxy_authorization) allocator.free(auth);
+        if (_.target_authority.len > 0) unsafe { allocator.free(_.target_authority); }
+        if (auth := _.proxy_authorization) unsafe { allocator.free(auth); }
     }
 }
 
 pub fn getAuthorizationHeaderValue(allocator: std.mem.Allocator, parsed_proxy: ParsedUrl): !([]const u8)? {
     if (parsed_proxy.username.len == 0 && parsed_proxy.password.len == 0) return null;
     const raw = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ parsed_proxy.username, parsed_proxy.password });
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     const b64 = try encodeAlloc(allocator, raw, Base64Variant.Standard);
-    defer allocator.free(b64);
+    defer { unsafe { allocator.free(b64); } }
     const header_val = try std.fmt.allocPrint(allocator, "Basic {s}", .{b64});
     return header_val;
 }
@@ -71,7 +71,7 @@ fn buildConnectHeaders(
     let hdrs = HeaderMap{};
     errdefer hdrs.deinit(allocator);
     if (auth := try getAuthorizationHeaderValue(allocator, parsed_proxy)) {
-        defer allocator.free(auth);
+        defer { unsafe { allocator.free(auth); } }
         try hdrs.setRaw(allocator, "proxy-authorization", auth);
     }
     for (h of extra_headers) {
@@ -107,7 +107,7 @@ pub struct HttpOverHttp2 {
     ): !ProxyTunnelResult {
         const parsed_proxy = try validateProxyOptions(_.proxy_options);
         const authority = try std.fmt.allocPrint(allocator, "{s}:{d}", .{ target_host, target_port });
-        errdefer allocator.free(authority);
+        errdefer { unsafe { allocator.free(authority); } }
 
         let hdrs = try buildConnectHeaders(allocator, parsed_proxy, _.proxy_options.headers, authority, true);
         defer hdrs.deinit(allocator);
@@ -126,7 +126,7 @@ pub struct HttpOverHttp2 {
         }
         if (resp.status_code != 200) return Http2WrapperError.UnexpectedStatusCode;
 
-        const auth_copy = if (a := hdrs.get("proxy-authorization")) try allocator.dupe(u8, a) else null;
+        const auth_copy = if (a := hdrs.get("proxy-authorization")) try unsafe { allocator.dupe(u8, a) } else null;
         return ProxyTunnelResult{
             target_authority: authority,
             proxy_protocol: parsed_proxy.protocol,
@@ -170,7 +170,7 @@ pub struct Http2OverHttp {
         const parsed_proxy = try validateProxyOptions(_.proxy_options);
         const parsed_target = try parseHttpUrl(origin_url);
         const authority = try std.fmt.allocPrint(allocator, "{s}:{d}", .{ parsed_target.hostname, parsed_target.port });
-        errdefer allocator.free(authority);
+        errdefer { unsafe { allocator.free(authority); } }
 
         let hdrs = try buildConnectHeaders(allocator, parsed_proxy, _.proxy_options.headers, authority, false);
         defer hdrs.deinit(allocator);
@@ -181,7 +181,7 @@ pub struct Http2OverHttp {
         }
         if (resp.status_code != 200) return Http2WrapperError.UnexpectedStatusCode;
 
-        const auth_copy = if (a := hdrs.get("proxy-authorization")) try allocator.dupe(u8, a) else null;
+        const auth_copy = if (a := hdrs.get("proxy-authorization")) try unsafe { allocator.dupe(u8, a) } else null;
         return ProxyTunnelResult{
             target_authority: authority,
             proxy_protocol: parsed_proxy.protocol,
@@ -222,7 +222,7 @@ pub struct Http2OverHttp2 {
         const parsed_proxy = try validateProxyOptions(_.proxy_options);
         const parsed_target = try parseHttpUrl(origin_url);
         const authority = try std.fmt.allocPrint(allocator, "{s}:{d}", .{ parsed_target.hostname, parsed_target.port });
-        errdefer allocator.free(authority);
+        errdefer { unsafe { allocator.free(authority); } }
 
         let hdrs = try buildConnectHeaders(allocator, parsed_proxy, _.proxy_options.headers, authority, true);
         defer hdrs.deinit(allocator);
@@ -241,7 +241,7 @@ pub struct Http2OverHttp2 {
         }
         if (resp.status_code != 200) return Http2WrapperError.UnexpectedStatusCode;
 
-        const auth_copy = if (a := hdrs.get("proxy-authorization")) try allocator.dupe(u8, a) else null;
+        const auth_copy = if (a := hdrs.get("proxy-authorization")) try unsafe { allocator.dupe(u8, a) } else null;
         return ProxyTunnelResult{
             target_authority: authority,
             proxy_protocol: parsed_proxy.protocol,

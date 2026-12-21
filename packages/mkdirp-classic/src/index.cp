@@ -35,20 +35,20 @@ fn resolvePath(alloc: std.mem.Allocator, p: []const u8): MkdirpError![]u8 {
     if (isAbsolutePosix(p)) {
         const parts: [1][]const u8 = .{p};
         const res = resolvePosix(&parts, &out_buf);
-        return alloc.dupe(u8, res) catch return MkdirpError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, res) } catch return MkdirpError.OutOfMemory;
     }
     let cwd_buf: [std.fs.max_path_bytes]u8 = undefined;
     * = std.c.getcwd(&cwd_buf, cwd_buf.len) orelse return MkdirpError.Unexpected;
     const cwd = std.mem.sliceTo(&cwd_buf, 0);
     const parts: [2][]const u8 = .{ cwd, p };
     const res = resolvePosix(&parts, &out_buf);
-    return alloc.dupe(u8, res) catch return MkdirpError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, res) } catch return MkdirpError.OutOfMemory;
 }
 
 fn syncInternal(alloc: std.mem.Allocator, p: []const u8, mode: u32, made_in: ([]u8)?): MkdirpError!([]u8)? {
     let made = made_in;
     const resolved = try resolvePath(alloc, p);
-    defer alloc.free(resolved);
+    defer { unsafe { alloc.free(resolved); } }
 
     if (resolved.len >= std.fs.max_path_bytes) return MkdirpError.NameTooLong;
     let zbuf: [std.fs.max_path_bytes + 1]u8 = undefined;
@@ -58,7 +58,7 @@ fn syncInternal(alloc: std.mem.Allocator, p: []const u8, mode: u32, made_in: ([]
 
     if (std.c.mkdir(zptr, @intCast(mode)) == 0) {
         if (made == null) {
-            made = alloc.dupe(u8, resolved) catch return MkdirpError.OutOfMemory;
+            made = unsafe { alloc.dupe(u8, resolved) } catch return MkdirpError.OutOfMemory;
         }
         return made;
     }
@@ -91,7 +91,7 @@ pub fn mkdirP(alloc: std.mem.Allocator, p: []const u8, opts: Options, cb: Callba
     if (f := cb) {
         f(null, made);
     } else if (m := made) {
-        alloc.free(m);
+        unsafe { alloc.free(m); }
     }
 }
 

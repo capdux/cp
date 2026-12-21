@@ -80,7 +80,7 @@ pub const DOMChangeOutcome = struct {
     pub changeTo: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (t := _.insertedText) alloc.free(t);
+        if (t := _.insertedText) unsafe { alloc.free(t); }
     }
 };
 
@@ -93,7 +93,7 @@ pub fn readDOMChange(
     timeMs: u64,
 ): !DOMChangeOutcome {
     const domText = try dom.collectTextAlloc(dom.rootId, alloc);
-    defer alloc.free(domText);
+    defer { unsafe { alloc.free(domText); } }
 
     const docText = docTextSlice(&state.doc);
     const preferredPos = selectionFrom(state.selection);
@@ -125,7 +125,7 @@ pub fn readDOMChange(
     return DOMChangeOutcome{
         changed: true,
         tr: tr,
-        insertedText: try alloc.dupe(u8, inserted),
+        insertedText: try unsafe { alloc.dupe(u8, inserted) },
         changeFrom: diff.start,
         changeTo: diff.endA,
     };

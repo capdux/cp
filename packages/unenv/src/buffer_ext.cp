@@ -137,28 +137,28 @@ pub fn base64ByteLength(b64: []const u8): usize {
 }
 
 pub fn base64ToByteArray(alloc: std.mem.Allocator, b64: []const u8): ![]u8 {
-    let tmp = try alloc.alloc(u8, (b64.len * 3) / 4 + 4);
-    errdefer alloc.free(tmp);
+    let tmp = try unsafe { alloc.alloc(u8, (b64.len * 3) / 4 + 4) };
+    errdefer { unsafe { alloc.free(tmp); } }
     const n = try Base64.decode(tmp, b64);
-    const exact = try alloc.dupe(u8, tmp[0..n]);
-    alloc.free(tmp);
+    const exact = try unsafe { alloc.dupe(u8, tmp[0..n]) };
+    unsafe { alloc.free(tmp); }
     return exact;
 }
 
 pub fn base64FromByteArray(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     const cap_len = ((bytes.len + 2) / 3) * 4;
-    let out = try alloc.alloc(u8, cap_len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, cap_len) };
+    errdefer { unsafe { alloc.free(out); } }
     const n = Base64.encode(out, bytes);
     if (n == cap_len) return out;
-    const exact = try alloc.dupe(u8, out[0..n]);
-    alloc.free(out);
+    const exact = try unsafe { alloc.dupe(u8, out[0..n]) };
+    unsafe { alloc.free(out); }
     return exact;
 }
 
 pub fn transcodeBuffer(alloc: std.mem.Allocator, src: *const Buffer, from_enc: BufferEncoding, to_enc: BufferEncoding): !Buffer {
     const text = try src.toString(alloc, from_enc, 0, null);
-    defer alloc.free(text);
+    defer { unsafe { alloc.free(text); } }
     return try Buffer.fromString(alloc, text, to_enc);
 }
 

@@ -76,9 +76,9 @@ pub struct GrammarLowerer {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!GrammarLowerer {
         let interner = try Interner.init(alloc);
-        let terms = alloc.alloc(TerminalInfo, 32) catch return LalrpopError.OutOfMemory;
-        let nts = alloc.alloc(NonterminalInfo, 32) catch return LalrpopError.OutOfMemory;
-        let prods = alloc.alloc(Production, 64) catch return LalrpopError.OutOfMemory;
+        let terms = unsafe { alloc.alloc(TerminalInfo, 32) } catch return LalrpopError.OutOfMemory;
+        let nts = unsafe { alloc.alloc(NonterminalInfo, 32) } catch return LalrpopError.OutOfMemory;
+        let prods = unsafe { alloc.alloc(Production, 64) } catch return LalrpopError.OutOfMemory;
         return GrammarLowerer {
             interner: interner,
             terms: terms,
@@ -113,13 +113,13 @@ pub struct GrammarLowerer {
         }
         if (_.term_len >= _.term_cap) {
             let new_cap = _.term_cap * 2;
-            let next = alloc.alloc(TerminalInfo, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(TerminalInfo, new_cap) } catch return LalrpopError.OutOfMemory;
             i = 0;
             while (i < _.term_len) {
                 next[i] = _.terms[i];
                 i += 1;
             }
-            alloc.free(_.terms);
+            unsafe { alloc.free(_.terms); }
             _.terms = next;
             _.term_cap = new_cap;
         }
@@ -154,13 +154,13 @@ pub struct GrammarLowerer {
         }
         if (_.nt_len >= _.nt_cap) {
             let new_cap = _.nt_cap * 2;
-            let next = alloc.alloc(NonterminalInfo, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(NonterminalInfo, new_cap) } catch return LalrpopError.OutOfMemory;
             i = 0;
             while (i < _.nt_len) {
                 next[i] = _.nts[i];
                 i += 1;
             }
-            alloc.free(_.nts);
+            unsafe { alloc.free(_.nts); }
             _.nts = next;
             _.nt_cap = new_cap;
         }
@@ -190,17 +190,17 @@ pub struct GrammarLowerer {
     ): LalrpopError!usize {
         if (_.prod_len >= _.prod_cap) {
             let new_cap = _.prod_cap * 2;
-            let next = alloc.alloc(Production, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(Production, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.prod_len) {
                 next[i] = _.prods[i];
                 i += 1;
             }
-            alloc.free(_.prods);
+            unsafe { alloc.free(_.prods); }
             _.prods = next;
             _.prod_cap = new_cap;
         }
-        let rhs_copy = alloc.alloc(NormSymbol, rhs.len) catch return LalrpopError.OutOfMemory;
+        let rhs_copy = unsafe { alloc.alloc(NormSymbol, rhs.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < rhs.len) {
             rhs_copy[i] = rhs[i];
@@ -266,8 +266,8 @@ pub struct GrammarLowerer {
                 // Synthesize group nonterminal __GroupN -> c0 c1 ...
                 let gname = try _.freshSynthName(alloc, "__Group");
                 let g_nt = try _.ensureNonterminal(alloc, gname, "()", false, true);
-                let rhs = alloc.alloc(NormSymbol, sym.children.len) catch return LalrpopError.OutOfMemory;
-                defer alloc.free(rhs);
+                let rhs = unsafe { alloc.alloc(NormSymbol, sym.children.len) } catch return LalrpopError.OutOfMemory;
+                defer { unsafe { alloc.free(rhs); } }
                 let len: usize = 0;
                 let i: usize = 0;
                 while (i < sym.children.len) {
@@ -330,8 +330,8 @@ pub struct GrammarLowerer {
                 let inst_nt = try _.ensureNonterminal(alloc, inst_name, m_nt.type_decl, false, true);
 
                 // Lower argument symbols
-                let arg_syms = alloc.alloc(?NormSymbol, sym.children.len) catch return LalrpopError.OutOfMemory;
-                defer alloc.free(arg_syms);
+                let arg_syms = unsafe { alloc.alloc(?NormSymbol, sym.children.len) } catch return LalrpopError.OutOfMemory;
+                defer { unsafe { alloc.free(arg_syms); } }
                 let k: usize = 0;
                 while (k < sym.children.len) {
                     arg_syms[k] = try _.lowerSymbol(alloc, ast, sym.children[k]);
@@ -342,8 +342,8 @@ pub struct GrammarLowerer {
                 let ai: usize = 0;
                 while (ai < m_nt.alternatives.len) {
                     let alt = m_nt.alternatives[ai];
-                    let rhs = alloc.alloc(NormSymbol, alt.symbols.len) catch return LalrpopError.OutOfMemory;
-                    defer alloc.free(rhs);
+                    let rhs = unsafe { alloc.alloc(NormSymbol, alt.symbols.len) } catch return LalrpopError.OutOfMemory;
+                    defer { unsafe { alloc.free(rhs); } }
                     let rlen: usize = 0;
                     let si: usize = 0;
                     while (si < alt.symbols.len) {
@@ -435,8 +435,8 @@ pub struct GrammarLowerer {
             let ai: usize = 0;
             while (ai < nt.alternatives.len) {
                 let alt = nt.alternatives[ai];
-                let rhs = alloc.alloc(NormSymbol, alt.symbols.len) catch return LalrpopError.OutOfMemory;
-                defer alloc.free(rhs);
+                let rhs = unsafe { alloc.alloc(NormSymbol, alt.symbols.len) } catch return LalrpopError.OutOfMemory;
+                defer { unsafe { alloc.free(rhs); } }
                 let rlen: usize = 0;
                 let si: usize = 0;
                 while (si < alt.symbols.len) {
@@ -455,31 +455,31 @@ pub struct GrammarLowerer {
         }
 
         // Copy slices into exact-sized owned arrays
-        let terms_out = alloc.alloc(TerminalInfo, _.term_len) catch return LalrpopError.OutOfMemory;
+        let terms_out = unsafe { alloc.alloc(TerminalInfo, _.term_len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.term_len) {
             terms_out[i] = _.terms[i];
             i += 1;
         }
-        alloc.free(_.terms);
+        unsafe { alloc.free(_.terms); }
 
-        let nts_out = alloc.alloc(NonterminalInfo, _.nt_len) catch return LalrpopError.OutOfMemory;
+        let nts_out = unsafe { alloc.alloc(NonterminalInfo, _.nt_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.nt_len) {
             nts_out[i] = _.nts[i];
             i += 1;
         }
-        alloc.free(_.nts);
+        unsafe { alloc.free(_.nts); }
 
-        let prods_out = alloc.alloc(Production, _.prod_len) catch return LalrpopError.OutOfMemory;
+        let prods_out = unsafe { alloc.alloc(Production, _.prod_len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < _.prod_len) {
             prods_out[i] = _.prods[i];
             i += 1;
         }
-        alloc.free(_.prods);
+        unsafe { alloc.free(_.prods); }
 
-        let uses_out = alloc.alloc([]const u8, ast.uses.len) catch return LalrpopError.OutOfMemory;
+        let uses_out = unsafe { alloc.alloc([]const u8, ast.uses.len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < ast.uses.len) {
             let uid = try _.interner.intern(alloc, ast.uses[i]);
@@ -487,7 +487,7 @@ pub struct GrammarLowerer {
             i += 1;
         }
 
-        let params_out = alloc.alloc([]const u8, ast.grammar_params.len) catch return LalrpopError.OutOfMemory;
+        let params_out = unsafe { alloc.alloc([]const u8, ast.grammar_params.len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < ast.grammar_params.len) {
             let pid = try _.interner.intern(alloc, ast.grammar_params[i]);
@@ -495,7 +495,7 @@ pub struct GrammarLowerer {
             i += 1;
         }
 
-        let match_out = alloc.alloc(MatchRule, ast.match_rules.len) catch return LalrpopError.OutOfMemory;
+        let match_out = unsafe { alloc.alloc(MatchRule, ast.match_rules.len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < ast.match_rules.len) {
             match_out[i] = ast.match_rules[i];

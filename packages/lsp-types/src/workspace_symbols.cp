@@ -79,7 +79,7 @@ pub struct WorkspaceSymbol {
         try b.putStr("name", _.name);
         try b.put("kind", _.kind.toJson());
         if (tgs := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tgs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tgs.len) };
             let i: usize = 0;
             while (i < tgs.len) {
                 arr[i] = tgs[i].toJson();

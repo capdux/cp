@@ -111,7 +111,7 @@ pub struct Atom {
     /// Allocates an owned copy of the UTF-8 string.
     pub fn toOwnedStr(alloc: std.mem.Allocator): ![]u8 {
         let buf: [7]u8 = undefined;
-        return alloc.dupe(u8, _.asStr(&buf));
+        return unsafe { alloc.dupe(u8, _.asStr(&buf)) };
     }
 
     /// O(1) equality check when both atoms are inline or interned in the same `AtomStore`.
@@ -182,8 +182,8 @@ pub struct Atom {
             }
             return Atom.newIn(store, stack_buf[0..src.len]);
         }
-        let heap_buf = try store.alloc.alloc(u8, src.len);
-        defer store.alloc.free(heap_buf);
+        let heap_buf = try unsafe { store.alloc.alloc(u8, src.len) };
+        defer { unsafe { store.alloc.free(heap_buf); } }
         for (i of 0..src.len) {
             const c = src[i];
             heap_buf[i] = if (c >= 'A' && c <= 'Z') c + 32 else c;
@@ -211,8 +211,8 @@ pub struct Atom {
             }
             return Atom.newIn(store, stack_buf[0..src.len]);
         }
-        let heap_buf = try store.alloc.alloc(u8, src.len);
-        defer store.alloc.free(heap_buf);
+        let heap_buf = try unsafe { store.alloc.alloc(u8, src.len) };
+        defer { unsafe { store.alloc.free(heap_buf); } }
         for (i of 0..src.len) {
             const c = src[i];
             heap_buf[i] = if (c >= 'a' && c <= 'z') c - 32 else c;
@@ -231,8 +231,8 @@ pub struct Atom {
             @memcpy(stack_buf[src.len..total], suffix);
             return Atom.newIn(store, stack_buf[0..total]);
         }
-        const heap_buf = try store.alloc.alloc(u8, total);
-        defer store.alloc.free(heap_buf);
+        const heap_buf = try unsafe { store.alloc.alloc(u8, total) };
+        defer { unsafe { store.alloc.free(heap_buf); } }
         @memcpy(heap_buf[0..src.len], src);
         @memcpy(heap_buf[src.len..total], suffix);
         return Atom.newIn(store, heap_buf);

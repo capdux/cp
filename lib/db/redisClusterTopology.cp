@@ -1,6 +1,7 @@
 // Source: cp/lib/redis_cluster/topology.cp (Redis Cluster Topology, O(1) Slot Router & Redirect Parser)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { REDIS_CLUSTER_SLOTS, keySlot } from "./redisClusterCrc16.cp";
 
 pub const ClusterError = error{
@@ -53,7 +54,7 @@ pub struct ClusterRedirect {
 
 pub struct ClusterTopology {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayList(NodeEndpoint),
+    nodes: ManagedVec<NodeEndpoint>,
     slot_table: [16384]i32,
     covered_count: u32,
 
@@ -66,7 +67,7 @@ pub struct ClusterTopology {
         }
         return ClusterTopology{
             .alloc = alloc,
-            .nodes = std.ArrayList(NodeEndpoint).empty,
+            .nodes = ManagedVec<NodeEndpoint>.init(alloc),
             .slot_table = table,
             .covered_count = 0,
         };
@@ -74,9 +75,9 @@ pub struct ClusterTopology {
 
     pub fn deinit(*_) {
         for (node of _.nodes.items) {
-            _.alloc.free(node.host);
+            unsafe { _.alloc.free(node.host); }
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     fn getOrAddNode(*_, host: []const u8, port: u16): ClusterError!i32 {
@@ -88,13 +89,13 @@ pub struct ClusterTopology {
             }
             idx += 1;
         }
-        const owned_host = _.alloc.dupe(u8, host) catch return ClusterError.OutOfMemory;
+        const owned_host = unsafe { _.alloc.dupe(u8, host) } catch return ClusterError.OutOfMemory;
         const new_idx = _.nodes.items.len;
-        _.nodes.append(_.alloc, NodeEndpoint{
+        _.nodes.push(NodeEndpoint{
             .host = owned_host,
             .port = port,
         }) catch {
-            _.alloc.free(owned_host);
+            unsafe { _.alloc.free(owned_host); }
             return ClusterError.OutOfMemory;
         };
         return @as(i32, @intCast(new_idx));

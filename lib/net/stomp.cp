@@ -2,6 +2,7 @@
 // Zero-C-dependency STOMP 1.2 frame encoder, header escaper, builder, and streaming parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Unified error set for `cap:stomp` framing, escaping, and incremental parsing.
 pub err StompError {
@@ -99,12 +100,14 @@ pub struct StompFrame {
 
     /// Releases all heap-allocated header names, header values, the headers slice, and body.
     pub fn deinit(allocator: std.mem.Allocator) {
-        for (h of _.headers) {
-            allocator.free(h.name);
-            allocator.free(h.value);
+        unsafe {
+            for (h of _.headers) {
+                allocator.free(h.name);
+                allocator.free(h.value);
+            }
+            allocator.free(_.headers);
+            allocator.free(_.body);
         }
-        allocator.free(_.headers);
-        allocator.free(_.body);
     }
 
     /// Returns the first header value matching `name` per STOMP 1.2 repeated-header rules.
@@ -165,32 +168,32 @@ fn parseContentLength(raw: []const u8): usize ! StompError {
 /// Escapes a STOMP 1.2 header value:
 /// `\r` -> `\r`, `\n` -> `\n`, `:` -> `\c`, `\` -> `\\`.
 pub fn escapeHeaderValue(allocator: std.mem.Allocator, raw: []const u8): []u8 ! StompError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     for (b of raw) {
         if (b == '\r') {
-            out.appendSlice(allocator, "\\r") catch return StompError.OutOfMemory;
+            out.appendSlice("\\r") catch return StompError.OutOfMemory;
         } else if (b == '\n') {
-            out.appendSlice(allocator, "\\n") catch return StompError.OutOfMemory;
+            out.appendSlice("\\n") catch return StompError.OutOfMemory;
         } else if (b == ':') {
-            out.appendSlice(allocator, "\\c") catch return StompError.OutOfMemory;
+            out.appendSlice("\\c") catch return StompError.OutOfMemory;
         } else if (b == '\\') {
-            out.appendSlice(allocator, "\\\\") catch return StompError.OutOfMemory;
+            out.appendSlice("\\\\") catch return StompError.OutOfMemory;
         } else {
-            out.append(allocator, b) catch return StompError.OutOfMemory;
+            out.appendByte(b) catch return StompError.OutOfMemory;
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return StompError.OutOfMemory;
+    return out.toOwnedSlice() catch return StompError.OutOfMemory;
 }
 
 /// Unescapes a STOMP 1.2 header value:
 /// `\r` -> `\r`, `\n` -> `\n`, `\c` -> `:`, `\\` -> `\`.
 /// Returns `StompError.InvalidEscape` on any unrecognized escape sequence or trailing `\`.
 pub fn unescapeHeaderValue(allocator: std.mem.Allocator, escaped: []const u8): []u8 ! StompError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < escaped.len) {
@@ -201,24 +204,24 @@ pub fn unescapeHeaderValue(allocator: std.mem.Allocator, escaped: []const u8): [
             }
             const next = escaped[i + 1];
             if (next == 'r') {
-                out.append(allocator, '\r') catch return StompError.OutOfMemory;
+                out.appendByte('\r') catch return StompError.OutOfMemory;
             } else if (next == 'n') {
-                out.append(allocator, '\n') catch return StompError.OutOfMemory;
+                out.appendByte('\n') catch return StompError.OutOfMemory;
             } else if (next == 'c') {
-                out.append(allocator, ':') catch return StompError.OutOfMemory;
+                out.appendByte(':') catch return StompError.OutOfMemory;
             } else if (next == '\\') {
-                out.append(allocator, '\\') catch return StompError.OutOfMemory;
+                out.appendByte('\\') catch return StompError.OutOfMemory;
             } else {
                 return StompError.InvalidEscape;
             }
             i += 2;
         } else {
-            out.append(allocator, b) catch return StompError.OutOfMemory;
+            out.appendByte(b) catch return StompError.OutOfMemory;
             i += 1;
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return StompError.OutOfMemory;
+    return out.toOwnedSlice() catch return StompError.OutOfMemory;
 }
 
 /// Encodes a `StompFrame` into STOMP 1.2 wire format terminated by `\x00`.
@@ -226,11 +229,11 @@ pub fn unescapeHeaderValue(allocator: std.mem.Allocator, escaped: []const u8): [
 /// `content-length` header is present. Validates header names and escapes header values
 /// (except on `CONNECT` and `CONNECTED` frames per STOMP 1.2).
 pub fn encodeFrame(allocator: std.mem.Allocator, frame: StompFrame): []u8 ! StompError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    errdefer out.deinit();
 
-    out.appendSlice(allocator, frame.command.toString()) catch return StompError.OutOfMemory;
-    out.append(allocator, '\n') catch return StompError.OutOfMemory;
+    out.appendSlice(frame.command.toString()) catch return StompError.OutOfMemory;
+    out.appendByte('\n') catch return StompError.OutOfMemory;
 
     const skip_escape = frame.command.skipsHeaderEscaping();
     let has_content_length = false;
@@ -243,65 +246,67 @@ pub fn encodeFrame(allocator: std.mem.Allocator, frame: StompFrame): []u8 ! Stom
             has_content_length = true;
         }
 
-        out.appendSlice(allocator, h.name) catch return StompError.OutOfMemory;
-        out.append(allocator, ':') catch return StompError.OutOfMemory;
+        out.appendSlice(h.name) catch return StompError.OutOfMemory;
+        out.appendByte(':') catch return StompError.OutOfMemory;
 
         if (skip_escape) {
             if (containsCrOrLf(h.value)) {
                 return StompError.InvalidHeader;
             }
-            out.appendSlice(allocator, h.value) catch return StompError.OutOfMemory;
+            out.appendSlice(h.value) catch return StompError.OutOfMemory;
         } else {
             const escaped = escapeHeaderValue(allocator, h.value)?;
-            defer allocator.free(escaped);
-            out.appendSlice(allocator, escaped) catch return StompError.OutOfMemory;
+            defer unsafe { allocator.free(escaped); }
+            out.appendSlice(escaped) catch return StompError.OutOfMemory;
         }
 
-        out.append(allocator, '\n') catch return StompError.OutOfMemory;
+        out.appendByte('\n') catch return StompError.OutOfMemory;
     }
 
     if (frame.body.len > 0 && !has_content_length) {
         let len_buf: [24]u8 = [0; 24];
         const len_str = std.fmt.bufPrint(&len_buf, "{d}", .{frame.body.len}) catch return StompError.OutOfMemory;
-        out.appendSlice(allocator, "content-length:") catch return StompError.OutOfMemory;
-        out.appendSlice(allocator, len_str) catch return StompError.OutOfMemory;
-        out.append(allocator, '\n') catch return StompError.OutOfMemory;
+        out.appendSlice("content-length:") catch return StompError.OutOfMemory;
+        out.appendSlice(len_str) catch return StompError.OutOfMemory;
+        out.appendByte('\n') catch return StompError.OutOfMemory;
     }
 
-    out.append(allocator, '\n') catch return StompError.OutOfMemory;
+    out.appendByte('\n') catch return StompError.OutOfMemory;
     if (frame.body.len > 0) {
-        out.appendSlice(allocator, frame.body) catch return StompError.OutOfMemory;
+        out.appendSlice(frame.body) catch return StompError.OutOfMemory;
     }
-    out.append(allocator, 0) catch return StompError.OutOfMemory;
+    out.appendByte(0) catch return StompError.OutOfMemory;
 
-    return out.toOwnedSlice(allocator) catch return StompError.OutOfMemory;
+    return out.toOwnedSlice() catch return StompError.OutOfMemory;
 }
 
 /// Ergonomic builder for constructing and encoding STOMP 1.2 frames.
 pub struct StompBuilder {
     alloc: std.mem.Allocator,
     command: StompCommand,
-    headers: std.ArrayList(StompHeader) = .empty,
-    body_buf: std.ArrayList(u8) = .empty,
+    headers: ManagedVec<StompHeader>,
+    body_buf: OwnedBytes,
 
     /// Initializes a new `StompBuilder` for `command`.
     pub static fn init(allocator: std.mem.Allocator, command: StompCommand): StompBuilder {
         return StompBuilder{
             alloc: allocator,
             command: command,
-            headers: .empty,
-            body_buf: .empty,
+            headers: ManagedVec<StompHeader>.init(allocator),
+            body_buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Frees all buffered headers and body data.
     pub fn deinit(*_) {
-        for (h of _.headers.items) {
-            _.alloc.free(h.name);
-            _.alloc.free(h.value);
+        for (h of _.headers.asSlice()) {
+            unsafe {
+                _.alloc.free(h.name);
+                _.alloc.free(h.value);
+            }
         }
-        _.headers.deinit(_.alloc);
-        _.body_buf.deinit(_.alloc);
+        _.headers.deinit();
+        _.body_buf.deinit();
     }
 
     /// Appends a header to the frame after validating the header name.
@@ -309,12 +314,12 @@ pub struct StompBuilder {
         if (!isValidHeaderName(name)) {
             return StompError.InvalidHeader;
         }
-        const dup_name = _.alloc.dupe(u8, name) catch return StompError.OutOfMemory;
-        errdefer _.alloc.free(dup_name);
-        const dup_val = _.alloc.dupe(u8, value) catch return StompError.OutOfMemory;
-        errdefer _.alloc.free(dup_val);
+        const dup_name = unsafe { _.alloc.dupe(u8, name) catch return StompError.OutOfMemory };
+        errdefer unsafe { _.alloc.free(dup_name); }
+        const dup_val = unsafe { _.alloc.dupe(u8, value) catch return StompError.OutOfMemory };
+        errdefer unsafe { _.alloc.free(dup_val); }
 
-        _.headers.append(_.alloc, StompHeader{
+        _.headers.push(StompHeader{
             name: dup_name,
             value: dup_val,
         }) catch return StompError.OutOfMemory;
@@ -323,7 +328,7 @@ pub struct StompBuilder {
     /// Replaces the frame body with a copy of `body`.
     pub fn setBody(*_, body: []const u8): void ! StompError {
         _.body_buf.clearRetainingCapacity();
-        _.body_buf.appendSlice(_.alloc, body) catch return StompError.OutOfMemory;
+        _.body_buf.appendSlice(body) catch return StompError.OutOfMemory;
     }
 
     /// Encodes the current builder state into STOMP 1.2 wire bytes.
@@ -332,7 +337,7 @@ pub struct StompBuilder {
         const frame = StompFrame{
             command: _.command,
             headers: _.headers.items,
-            body: _.body_buf.items,
+            body: _.body_buf.asSlice(),
         };
         return encodeFrame(_.alloc, frame);
     }
@@ -353,13 +358,13 @@ pub struct StompStreamParser {
     alloc: std.mem.Allocator,
     max_body_bytes: usize,
     state: ParserState = ParserState.ReadCommand,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
     pos: usize = 0,
     current_cmd: StompCommand = StompCommand.Connect,
-    current_headers: std.ArrayList(StompHeader) = .empty,
+    current_headers: ManagedVec<StompHeader>,
     content_length: usize? = null,
     saw_content_length: bool = false,
-    frames: std.ArrayList(StompFrame) = .empty,
+    frames: ManagedVec<StompFrame>,
     frame_cursor: usize = 0,
 
     /// Initializes a new `StompStreamParser` with a maximum allowed body size in bytes.
@@ -368,35 +373,37 @@ pub struct StompStreamParser {
             alloc: allocator,
             max_body_bytes: max_body_bytes,
             state: ParserState.ReadCommand,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             pos: 0,
             current_cmd: StompCommand.Connect,
-            current_headers: .empty,
+            current_headers: ManagedVec<StompHeader>.init(allocator),
             content_length: null,
             saw_content_length: false,
-            frames: .empty,
+            frames: ManagedVec<StompFrame>.init(allocator),
             frame_cursor: 0,
         };
     }
 
     fn clearCurrentHeaders(*_) {
-        for (h of _.current_headers.items) {
-            _.alloc.free(h.name);
-            _.alloc.free(h.value);
+        for (h of _.current_headers.asSlice()) {
+            unsafe {
+                _.alloc.free(h.name);
+                _.alloc.free(h.value);
+            }
         }
         _.current_headers.clearRetainingCapacity();
     }
 
     /// Releases all internal buffers, partial headers, and unconsumed frames.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
         _.clearCurrentHeaders();
-        _.current_headers.deinit(_.alloc);
+        _.current_headers.deinit();
         let i = _.frame_cursor;
-        while (i < _.frames.items.len) : (i += 1) {
+        while (i < _.frames.length()) : (i += 1) {
             _.frames.items[i].deinit(_.alloc);
         }
-        _.frames.deinit(_.alloc);
+        _.frames.deinit();
     }
 
     static fn findByte(haystack: []const u8, needle: u8): usize? {
@@ -410,24 +417,20 @@ pub struct StompStreamParser {
     }
 
     fn emitFrame(*_, body_slice: []const u8): void ! StompError {
-        const dup_body = _.alloc.dupe(u8, body_slice) catch return StompError.OutOfMemory;
-        errdefer _.alloc.free(dup_body);
+        const dup_body = unsafe { _.alloc.dupe(u8, body_slice) catch return StompError.OutOfMemory };
+        errdefer unsafe { _.alloc.free(dup_body); }
 
-        const owned_headers = _.current_headers.toOwnedSlice(_.alloc) catch return StompError.OutOfMemory;
-        errdefer {
-            for (h of owned_headers) {
-                _.alloc.free(h.name);
-                _.alloc.free(h.value);
-            }
-            _.alloc.free(owned_headers);
-        }
+        const owned_headers = unsafe { _.alloc.alloc(StompHeader, _.current_headers.length()) catch return StompError.OutOfMemory };
+        @memcpy(owned_headers, _.current_headers.asSlice());
+        errdefer unsafe { _.alloc.free(owned_headers); }
 
-        _.frames.append(_.alloc, StompFrame{
+        _.frames.push(StompFrame{
             command: _.current_cmd,
             headers: owned_headers,
             body: dup_body,
         }) catch return StompError.OutOfMemory;
 
+        _.current_headers.clearRetainingCapacity();
         _.content_length = null;
         _.saw_content_length = false;
         _.state = ParserState.ReadCommand;
@@ -437,22 +440,22 @@ pub struct StompStreamParser {
     /// Complete frames become available via `nextFrame()`.
     pub fn feed(*_, chunk: []const u8): void ! StompError {
         if (chunk.len > 0) {
-            _.buf.appendSlice(_.alloc, chunk) catch return StompError.OutOfMemory;
+            _.buf.appendSlice(chunk) catch return StompError.OutOfMemory;
         }
 
         while (true) {
             if (_.state == ParserState.ReadCommand) {
                 // Skip inter-frame heartbeat EOLs (\n or \r\n)
-                while (_.pos < _.buf.items.len) {
-                    const b = _.buf.items[_.pos];
+                while (_.pos < _.buf.length()) {
+                    const b = _.buf.asSlice()[_.pos];
                     if (b == '\n') {
                         _.pos += 1;
                     } else if (b == '\r') {
-                        if (_.pos + 1 >= _.buf.items.len) {
+                        if (_.pos + 1 >= _.buf.length()) {
                             // Need next byte to see if this is \r\n
                             break;
                         }
-                        if (_.buf.items[_.pos + 1] == '\n') {
+                        if (_.buf.asSlice()[_.pos + 1] == '\n') {
                             _.pos += 2;
                         } else {
                             return StompError.InvalidCommand;
@@ -462,15 +465,15 @@ pub struct StompStreamParser {
                     }
                 }
 
-                if (_.pos >= _.buf.items.len) {
+                if (_.pos >= _.buf.length()) {
                     break;
                 }
-                if (_.buf.items[_.pos] == '\r') {
+                if (_.buf.asSlice()[_.pos] == '\r') {
                     // Lone trailing \r waiting for \n
                     break;
                 }
 
-                const rem = _.buf.items[_.pos..];
+                const rem = _.buf.asSlice()[_.pos..];
                 const nl_opt = StompStreamParser.findByte(rem, '\n');
                 if (nl_idx := nl_opt) {
                     let line = rem[0..nl_idx];
@@ -489,7 +492,7 @@ pub struct StompStreamParser {
                     break;
                 }
             } else if (_.state == ParserState.ReadHeaders) {
-                const rem = _.buf.items[_.pos..];
+                const rem = _.buf.asSlice()[_.pos..];
                 const nl_opt = StompStreamParser.findByte(rem, '\n');
                 if (nl_idx := nl_opt) {
                     let line = rem[0..nl_idx];
@@ -519,11 +522,11 @@ pub struct StompStreamParser {
 
                             let decoded_val: []u8 = undefined;
                             if (_.current_cmd.skipsHeaderEscaping()) {
-                                decoded_val = _.alloc.dupe(u8, raw_val) catch return StompError.OutOfMemory;
+                                decoded_val = unsafe { _.alloc.dupe(u8, raw_val) catch return StompError.OutOfMemory };
                             } else {
                                 decoded_val = unescapeHeaderValue(_.alloc, raw_val)?;
                             }
-                            errdefer _.alloc.free(decoded_val);
+                            errdefer unsafe { _.alloc.free(decoded_val); }
 
                             if (std.mem.eql(u8, raw_name, "content-length") && !_.saw_content_length) {
                                 const parsed_cl = parseContentLength(decoded_val)?;
@@ -531,10 +534,10 @@ pub struct StompStreamParser {
                                 _.saw_content_length = true;
                             }
 
-                            const dup_name = _.alloc.dupe(u8, raw_name) catch return StompError.OutOfMemory;
-                            errdefer _.alloc.free(dup_name);
+                            const dup_name = unsafe { _.alloc.dupe(u8, raw_name) catch return StompError.OutOfMemory };
+                            errdefer unsafe { _.alloc.free(dup_name); }
 
-                            _.current_headers.append(_.alloc, StompHeader{
+                            _.current_headers.push(StompHeader{
                                 name: dup_name,
                                 value: decoded_val,
                             }) catch return StompError.OutOfMemory;
@@ -547,7 +550,7 @@ pub struct StompStreamParser {
                 }
             } else if (_.state == ParserState.ReadBodyLen) {
                 if (expected_len := _.content_length) {
-                    const rem = _.buf.items[_.pos..];
+                    const rem = _.buf.asSlice()[_.pos..];
                     if (rem.len < expected_len + 1) {
                         break;
                     }
@@ -561,7 +564,7 @@ pub struct StompStreamParser {
                 }
             } else {
                 // ParserState.ReadBodyNul
-                const rem = _.buf.items[_.pos..];
+                const rem = _.buf.asSlice()[_.pos..];
                 const nul_opt = StompStreamParser.findByte(rem, 0);
                 if (nul_idx := nul_opt) {
                     if (nul_idx > _.max_body_bytes) {
@@ -579,13 +582,15 @@ pub struct StompStreamParser {
         }
 
         // Compact consumed prefix
-        if (_.pos >= _.buf.items.len) {
+        if (_.pos >= _.buf.length()) {
             _.buf.clearRetainingCapacity();
             _.pos = 0;
         } else if (_.pos > 0) {
-            const remaining = _.buf.items.len - _.pos;
-            std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[_.pos..]);
-            _.buf.items.len = remaining;
+            const remaining = _.buf.length() - _.pos;
+            const slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, slice[0..remaining], slice[_.pos..]);
+            _.buf.len = remaining;
+            _.buf.items = _.buf.buf[0..remaining];
             _.pos = 0;
         }
     }
@@ -593,12 +598,12 @@ pub struct StompStreamParser {
     /// Pops and returns the next decoded `StompFrame`, or `null` if none is ready.
     /// Caller owns the returned frame and must call `frame.deinit(allocator)`.
     pub fn nextFrame(*_): StompFrame? {
-        if (_.frame_cursor >= _.frames.items.len) {
+        if (_.frame_cursor >= _.frames.length()) {
             return null;
         }
         const f = _.frames.items[_.frame_cursor];
         _.frame_cursor += 1;
-        if (_.frame_cursor == _.frames.items.len) {
+        if (_.frame_cursor == _.frames.length()) {
             _.frames.clearRetainingCapacity();
             _.frame_cursor = 0;
         }

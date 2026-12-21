@@ -3,6 +3,7 @@
 // IDBObjectStore and IDBCursor (update/delete/multiEntry/compound index sync).
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { Database, SQLITE_CONSTRAINT } from "cap:sqlite";
 import { IDBError } from "./types.cp";
 import {
@@ -27,40 +28,52 @@ pub fn loadStoreIndexes(db: *Database, alloc: std.mem.Allocator, store_id: i64):
     defer stmt.close();
     stmt.bindInt(1, store_id) catch return IDBError.StorageError;
 
-    let list: std.ArrayListUnmanaged(IndexMeta) = .empty;
+    let list = ManagedVec<IndexMeta>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < list.items.len) : (i += 1) {
-            alloc.free(list.items[i].key_path);
+            unsafe {
+                alloc.free(list.items[i].key_path);
+            }
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     while (true) {
         const has_row = stmt.step() catch return IDBError.StorageError;
         if (!has_row) break;
         const id = stmt.columnInt(0);
-        const kp = alloc.dupe(u8, stmt.columnText(1)) catch return IDBError.OutOfMemory;
-        errdefer alloc.free(kp);
+        const kp = unsafe { alloc.dupe(u8, stmt.columnText(1)) } catch return IDBError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(kp);
+            }
+        }
         const uniq = stmt.columnInt(2) != 0;
         const multi = stmt.columnInt(3) != 0;
-        list.append(alloc, IndexMeta {
+        list.push(IndexMeta {
             index_id: id,
             key_path: kp,
             is_unique: uniq,
             multi_entry: multi,
         }) catch return IDBError.OutOfMemory;
     }
-    return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+    const owned = unsafe { alloc.dupe(IndexMeta, list.asSlice()) } catch return IDBError.OutOfMemory;
+    list.deinit();
+    return owned;
 }
 
 pub fn freeStoreIndexes(alloc: std.mem.Allocator, list: []IndexMeta) {
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
-        alloc.free(list[i].key_path);
+        unsafe {
+            alloc.free(list[i].key_path);
+        }
     }
     if (list.len > 0) {
-        alloc.free(list);
+        unsafe {
+            alloc.free(list);
+        }
     }
 }
 
@@ -107,7 +120,11 @@ pub fn indexRecordForSingleIndex(
         let k_idx: usize = 0;
         while (k_idx < keys.len) : (k_idx += 1) {
             const idx_sort = keys[k_idx].encodeOrdered(alloc)?;
-            defer alloc.free(idx_sort);
+            defer {
+                unsafe {
+                    alloc.free(idx_sort);
+                }
+            }
             insertSingleIndexEntry(db, index_id, idx_sort, pk_sort, record_id, is_unique)?;
         }
         return;
@@ -118,7 +135,11 @@ pub fn indexRecordForSingleIndex(
         let idx_key = idx_key_val;
         defer idx_key.deinit(alloc);
         const idx_sort = idx_key.encodeOrdered(alloc)?;
-        defer alloc.free(idx_sort);
+        defer {
+            unsafe {
+                alloc.free(idx_sort);
+            }
+        }
         insertSingleIndexEntry(db, index_id, idx_sort, pk_sort, record_id, is_unique)?;
     }
 }
@@ -162,7 +183,11 @@ pub fn updateRecordByPrimaryKey(
         return IDBError.DataCloneError;
     }
     const pk_sort = primary_key.encodeOrdered(alloc)?;
-    defer alloc.free(pk_sort);
+    defer {
+        unsafe {
+            alloc.free(pk_sort);
+        }
+    }
 
     db.savepoint("_idb_cursor_upd") catch return IDBError.StorageError;
     let sp_active = true;
@@ -213,7 +238,11 @@ pub fn deleteRecordByPrimaryKey(
     primary_key: IDBKey,
 ): void! {
     const pk_sort = primary_key.encodeOrdered(alloc)?;
-    defer alloc.free(pk_sort);
+    defer {
+        unsafe {
+            alloc.free(pk_sort);
+        }
+    }
 
     let rec_id: i64 = 0;
     {

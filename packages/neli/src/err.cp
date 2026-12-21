@@ -27,11 +27,11 @@ pub struct ExtAckInfo {
 
     pub fn deinit(*_) {
         if (m := _.msg) {
-            _.allocator.free(m);
+            unsafe { _.allocator.free(m); }
             _.msg = null;
         }
         if (c := _.cookie) {
-            _.allocator.free(c);
+            unsafe { _.allocator.free(c); }
             _.cookie = null;
         }
     }
@@ -48,13 +48,13 @@ pub struct ExtAckInfo {
         defer attrs.deinit();
 
         if (s := attrs.getString(NlmsgerrAttr.MSG)) {
-            info.msg = try allocator.dupe(u8, s);
+            info.msg = try unsafe { allocator.dupe(u8, s) };
         }
         if (off := try attrs.getU32(NlmsgerrAttr.OFFS)) {
             info.offset = off;
         }
         if (c_attr := attrs.find(NlmsgerrAttr.COOKIE)) {
-            info.cookie = try allocator.dupe(u8, c_attr.payloadBytes());
+            info.cookie = try unsafe { allocator.dupe(u8, c_attr.payloadBytes()) };
         }
         if (mt := try attrs.getU32(NlmsgerrAttr.MISS_TYPE)) {
             info.miss_type = mt;

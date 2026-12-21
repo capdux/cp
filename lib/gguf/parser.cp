@@ -98,7 +98,7 @@ const Cursor = struct {
         }
         const len: usize = @intCast(len_u64);
         const raw = try _.readBytes(len);
-        return alloc.dupe(u8, raw) catch GgufError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, raw) } catch GgufError.OutOfMemory;
     }
 };
 
@@ -130,14 +130,14 @@ fn readValue(alloc: Allocator, cur: *Cursor, vtype: GgufValueType, depth: u32): 
             if (count > cur.remaining()) {
                 return GgufError.UnexpectedEof;
             }
-            let items = alloc.alloc(GgufValue, count) catch return GgufError.OutOfMemory;
+            let items = unsafe { alloc.alloc(GgufValue, count) } catch return GgufError.OutOfMemory;
             let initialized: usize = 0;
             errdefer {
                 let i: usize = 0;
                 while (i < initialized) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                alloc.free(items);
+                unsafe { alloc.free(items); }
             }
             while (initialized < count) : (initialized += 1) {
                 items[initialized] = try readValue(alloc, cur, elem_type, depth + 1);
@@ -177,22 +177,22 @@ pub fn parseGguf(alloc: Allocator, bytes: []const u8): GgufError!GgufFile {
     const kv_count: usize = @intCast(kv_count_u64);
     const tensor_count: usize = @intCast(tensor_count_u64);
 
-    let kvs = alloc.alloc(GgufKv, kv_count) catch return GgufError.OutOfMemory;
+    let kvs = unsafe { alloc.alloc(GgufKv, kv_count) } catch return GgufError.OutOfMemory;
     let kv_init: usize = 0;
     errdefer {
         let i: usize = 0;
         while (i < kv_init) : (i += 1) {
-            alloc.free(kvs[i].key);
+            unsafe { alloc.free(kvs[i].key); }
             kvs[i].value.deinit(alloc);
         }
-        alloc.free(kvs);
+        unsafe { alloc.free(kvs); }
     }
 
     let alignment: u64 = GGUF_DEFAULT_ALIGNMENT;
 
     while (kv_init < kv_count) : (kv_init += 1) {
         const key = try cur.readString(alloc);
-        errdefer alloc.free(key);
+        errdefer { unsafe { alloc.free(key); } }
 
         const vtype_raw = try cur.readU32();
         const vtype = try GgufValueType.fromU32(vtype_raw);
@@ -216,19 +216,19 @@ pub fn parseGguf(alloc: Allocator, bytes: []const u8): GgufError!GgufFile {
         };
     }
 
-    let tensors = alloc.alloc(GgufTensorInfo, tensor_count) catch return GgufError.OutOfMemory;
+    let tensors = unsafe { alloc.alloc(GgufTensorInfo, tensor_count) } catch return GgufError.OutOfMemory;
     let t_init: usize = 0;
     errdefer {
         let i: usize = 0;
         while (i < t_init) : (i += 1) {
-            alloc.free(tensors[i].name);
+            unsafe { alloc.free(tensors[i].name); }
         }
-        alloc.free(tensors);
+        unsafe { alloc.free(tensors); }
     }
 
     while (t_init < tensor_count) : (t_init += 1) {
         const name = try cur.readString(alloc);
-        errdefer alloc.free(name);
+        errdefer { unsafe { alloc.free(name); } }
 
         const n_dims = try cur.readU32();
         if (n_dims > GGUF_MAX_DIMS) {

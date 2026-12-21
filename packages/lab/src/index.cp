@@ -408,7 +408,7 @@ pub fn labsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![]u8 {
 
 /// Scalar reference implementation of `rgbsToLabs` (mirrors `lab::__scalar::rgbs_to_labs`).
 pub fn scalarRgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]Lab {
-    let out = try allocator.alloc(Lab, rgbs.len);
+    let out = try unsafe { allocator.alloc(Lab, rgbs.len) };
     for (i of 0..rgbs.len) {
         out[i] = Lab.fromRgb(rgbs[i]);
     }
@@ -418,7 +418,7 @@ pub fn scalarRgbsToLabs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]L
 /// Scalar reference implementation of `rgbBytesToLabs` (mirrors `lab::__scalar::rgb_bytes_to_labs`).
 pub fn scalarRgbBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![]Lab {
     const count = bytes.len / 3;
-    let out = try allocator.alloc(Lab, count);
+    let out = try unsafe { allocator.alloc(Lab, count) };
     for (i of 0..count) {
         out[i] = rgbToLab(bytes[3 * i], bytes[3 * i + 1], bytes[3 * i + 2]);
     }
@@ -427,7 +427,7 @@ pub fn scalarRgbBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![
 
 /// Scalar reference implementation of `labsToRgbs` (mirrors `lab::__scalar::labs_to_rgbs`).
 pub fn scalarLabsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]u8 {
-    let out = try allocator.alloc([3]u8, labs.len);
+    let out = try unsafe { allocator.alloc([3]u8, labs.len) };
     for (i of 0..labs.len) {
         out[i] = labs[i].toRgb();
     }
@@ -436,7 +436,7 @@ pub fn scalarLabsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]
 
 /// Scalar reference implementation of `labsToRgbBytes` (mirrors `lab::__scalar::labs_to_rgb_bytes`).
 pub fn scalarLabsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![]u8 {
-    let out = try allocator.alloc(u8, labs.len * 3);
+    let out = try unsafe { allocator.alloc(u8, labs.len * 3) };
     for (i of 0..labs.len) {
         const rgb = labs[i].toRgb();
         out[3 * i] = rgb[0];
@@ -450,7 +450,7 @@ pub fn scalarLabsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![
 /// discarding the alpha channel. Trailing bytes beyond a multiple of 4 are ignored.
 pub fn rgbaBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![]Lab {
     const count = bytes.len / 4;
-    let out = try allocator.alloc(Lab, count);
+    let out = try unsafe { allocator.alloc(Lab, count) };
     for (i of 0..count) {
         out[i] = rgbToLab(bytes[4 * i], bytes[4 * i + 1], bytes[4 * i + 2]);
     }
@@ -459,7 +459,7 @@ pub fn rgbaBytesToLabs(allocator: std.mem.Allocator, bytes: []const u8): ![]Lab 
 
 /// Converts a slice of `Lab` values into an owned flat `[]u8` slice of RGBA bytes with fixed `alpha`.
 pub fn labsToRgbaBytes(allocator: std.mem.Allocator, labs: []const Lab, alpha: u8): ![]u8 {
-    let out = try allocator.alloc(u8, labs.len * 4);
+    let out = try unsafe { allocator.alloc(u8, labs.len * 4) };
     for (i of 0..labs.len) {
         const rgb = labs[i].toRgb();
         out[4 * i] = rgb[0];
@@ -473,8 +473,8 @@ pub fn labsToRgbaBytes(allocator: std.mem.Allocator, labs: []const Lab, alpha: u
 /// Converts a slice of `[3]u8` RGB colors into an owned slice of cylindrical `LCh` colors.
 pub fn rgbsToLchs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]LCh {
     const labs = try rgbsToLabs(allocator, rgbs);
-    defer allocator.free(labs);
-    let out = try allocator.alloc(LCh, labs.len);
+    defer { unsafe { allocator.free(labs); } }
+    let out = try unsafe { allocator.alloc(LCh, labs.len) };
     for (i of 0..labs.len) {
         out[i] = LCh.fromLab(labs[i]);
     }
@@ -483,8 +483,8 @@ pub fn rgbsToLchs(allocator: std.mem.Allocator, rgbs: []const [3]u8): ![]LCh {
 
 /// Converts a slice of cylindrical `LCh` colors into an owned slice of `[3]u8` RGB triples.
 pub fn lchsToRgbs(allocator: std.mem.Allocator, lchs: []const LCh): ![][3]u8 {
-    let labs = try allocator.alloc(Lab, lchs.len);
-    defer allocator.free(labs);
+    let labs = try unsafe { allocator.alloc(Lab, lchs.len) };
+    defer { unsafe { allocator.free(labs); } }
     for (i of 0..lchs.len) {
         labs[i] = lchs[i].toLab();
     }
@@ -493,7 +493,7 @@ pub fn lchsToRgbs(allocator: std.mem.Allocator, lchs: []const LCh): ![][3]u8 {
 
 /// Converts a slice of `Lab` values into `[]LCh` in place-allocated output slice.
 pub fn labsToLchs(allocator: std.mem.Allocator, labs: []const Lab): ![]LCh {
-    let out = try allocator.alloc(LCh, labs.len);
+    let out = try unsafe { allocator.alloc(LCh, labs.len) };
     for (i of 0..labs.len) {
         out[i] = LCh.fromLab(labs[i]);
     }
@@ -502,7 +502,7 @@ pub fn labsToLchs(allocator: std.mem.Allocator, labs: []const Lab): ![]LCh {
 
 /// Converts a slice of `LCh` values into `[]Lab`.
 pub fn lchsToLabs(allocator: std.mem.Allocator, lchs: []const LCh): ![]Lab {
-    let out = try allocator.alloc(Lab, lchs.len);
+    let out = try unsafe { allocator.alloc(Lab, lchs.len) };
     for (i of 0..lchs.len) {
         out[i] = lchs[i].toLab();
     }

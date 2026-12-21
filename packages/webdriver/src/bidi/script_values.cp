@@ -191,7 +191,7 @@ pub fn encodeRemoteValueFromJson(allocator: std.mem.Allocator, val: JsonValue, h
         },
         .Array => {
             try b.putStr("type", "array");
-            let items = try allocator.alloc(JsonValue, val.arr_val.len);
+            let items = try unsafe { allocator.alloc(JsonValue, val.arr_val.len) };
             let i: usize = 0;
             while (i < val.arr_val.len) : (i += 1) {
                 items[i] = try encodeRemoteValueFromJson(allocator, val.arr_val[i], null);
@@ -200,10 +200,10 @@ pub fn encodeRemoteValueFromJson(allocator: std.mem.Allocator, val: JsonValue, h
         },
         .Object => {
             try b.putStr("type", "object");
-            let pairs = try allocator.alloc(JsonValue, val.obj_val.len);
+            let pairs = try unsafe { allocator.alloc(JsonValue, val.obj_val.len) };
             let i: usize = 0;
             while (i < val.obj_val.len) : (i += 1) {
-                let pair = try allocator.alloc(JsonValue, 2);
+                let pair = try unsafe { allocator.alloc(JsonValue, 2) };
                 pair[0] = jsonStr(val.obj_val[i].key);
                 pair[1] = try encodeRemoteValueFromJson(allocator, val.obj_val[i].value, null);
                 pairs[i] = jsonArray(pair);
@@ -546,7 +546,7 @@ pub fn normalizeDeepSerializedValue(allocator: std.mem.Allocator, val: JsonValue
                 || std.mem.eql(u8, value_type, "htmlcollection"))
             {
                 if (items := f.value.asArray()) {
-                    let norm = try allocator.alloc(JsonValue, items.len);
+                    let norm = try unsafe { allocator.alloc(JsonValue, items.len) };
                     let i: usize = 0;
                     while (i < items.len) : (i += 1) {
                         norm[i] = try normalizeDeepSerializedValue(allocator, items[i]);
@@ -557,11 +557,11 @@ pub fn normalizeDeepSerializedValue(allocator: std.mem.Allocator, val: JsonValue
                 }
             } else if (std.mem.eql(u8, value_type, "object") || std.mem.eql(u8, value_type, "map")) {
                 if (entries := f.value.asArray()) {
-                    let norm = try allocator.alloc(JsonValue, entries.len);
+                    let norm = try unsafe { allocator.alloc(JsonValue, entries.len) };
                     let i: usize = 0;
                     while (i < entries.len) : (i += 1) {
                         if (pair := entries[i].asArray()) {
-                            let np = try allocator.alloc(JsonValue, pair.len);
+                            let np = try unsafe { allocator.alloc(JsonValue, pair.len) };
                             let j: usize = 0;
                             while (j < pair.len) : (j += 1) {
                                 np[j] = try normalizeDeepSerializedValue(allocator, pair[j]);
@@ -601,7 +601,7 @@ pub struct BidiStackTrace {
 }
 
 pub fn encodeStackTrace(allocator: std.mem.Allocator, trace: BidiStackTrace): JsonValue! {
-    let frames = try allocator.alloc(JsonValue, trace.call_frames.len);
+    let frames = try unsafe { allocator.alloc(JsonValue, trace.call_frames.len) };
     let i: usize = 0;
     while (i < trace.call_frames.len) : (i += 1) {
         const f = trace.call_frames[i];

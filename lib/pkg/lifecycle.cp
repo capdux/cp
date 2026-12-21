@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue, JsonTag } from "cap:json";
 import { Pipe, IoStatus } from "cap:io";
 import {
@@ -108,58 +109,68 @@ pub enum PostinstallOptimizeKind: u8 {
 /// (and not in `ignored_packages`) are permitted to execute lifecycle scripts.
 pub struct TrustedPolicy {
     allow_all: bool = false,
-    trusted_names: std.ArrayListUnmanaged(string) = .empty,
-    trusted_hashes: std.ArrayListUnmanaged(TruncatedPackageNameHash) = .empty,
-    ignored_names: std.ArrayListUnmanaged(string) = .empty,
-    native_binlink_names: std.ArrayListUnmanaged(string) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    trusted_names: ManagedVec<string>? = null,
+    trusted_hashes: ManagedVec<TruncatedPackageNameHash>? = null,
+    ignored_names: ManagedVec<string>? = null,
+    native_binlink_names: ManagedVec<string>? = null,
+    owned_strings: ManagedVec<[]u8>? = null,
 
     pub static fn init(): TrustedPolicy {
         return TrustedPolicy{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.trusted_names.deinit(allocator);
-        _.trusted_hashes.deinit(allocator);
-        _.ignored_names.deinit(allocator);
-        _.native_binlink_names.deinit(allocator);
-        for (s of _.owned_strings.items) allocator.free(s);
-        _.owned_strings.deinit(allocator);
+        if (_.trusted_names != null) { _.trusted_names.?.deinit(); _.trusted_names = null; }
+        if (_.trusted_hashes != null) { _.trusted_hashes.?.deinit(); _.trusted_hashes = null; }
+        if (_.ignored_names != null) { _.ignored_names.?.deinit(); _.ignored_names = null; }
+        if (_.native_binlink_names != null) { _.native_binlink_names.?.deinit(); _.native_binlink_names = null; }
+        if (_.owned_strings != null) {
+            for (s of _.owned_strings.?.items) { unsafe { allocator.free(s); } }
+            _.owned_strings.?.deinit();
+            _.owned_strings = null;
+        }
     }
 
     fn internStr(*_, allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
-        try _.owned_strings.append(allocator, copy);
+        if (_.owned_strings == null) {
+            _.owned_strings = ManagedVec<[]u8>.init(allocator);
+        }
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
+        try _.owned_strings.?.push(copy);
         return copy;
     }
 
     pub fn addTrusted(*_, allocator: std.mem.Allocator, pkg_name: []const u8): ! {
         if (pkg_name.len == 0) return;
-        for (t of _.trusted_names.items) {
+        if (_.trusted_names == null) _.trusted_names = ManagedVec<string>.init(allocator);
+        if (_.trusted_hashes == null) _.trusted_hashes = ManagedVec<TruncatedPackageNameHash>.init(allocator);
+        for (t of _.trusted_names.?.items) {
             if (std.mem.eql(u8, t, pkg_name)) return;
         }
         const owned = try _.internStr(allocator, pkg_name);
-        try _.trusted_names.append(allocator, owned);
+        try _.trusted_names.?.push(owned);
         const h = truncatePackageNameHash(hashPackageName(owned));
-        try _.trusted_hashes.append(allocator, h);
+        try _.trusted_hashes.?.push(h);
     }
 
     pub fn addIgnored(*_, allocator: std.mem.Allocator, pkg_name: []const u8): ! {
         if (pkg_name.len == 0) return;
-        for (ig of _.ignored_names.items) {
+        if (_.ignored_names == null) _.ignored_names = ManagedVec<string>.init(allocator);
+        for (ig of _.ignored_names.?.items) {
             if (std.mem.eql(u8, ig, pkg_name)) return;
         }
-        try _.ignored_names.append(allocator, try _.internStr(allocator, pkg_name));
+        try _.ignored_names.?.push(try _.internStr(allocator, pkg_name));
     }
 
     pub fn addNativeBinlink(*_, allocator: std.mem.Allocator, pkg_name: []const u8): ! {
         if (pkg_name.len == 0) return;
-        for (nb of _.native_binlink_names.items) {
+        if (_.native_binlink_names == null) _.native_binlink_names = ManagedVec<string>.init(allocator);
+        for (nb of _.native_binlink_names.?.items) {
             if (std.mem.eql(u8, nb, pkg_name)) return;
         }
-        try _.native_binlink_names.append(allocator, try _.internStr(allocator, pkg_name));
+        try _.native_binlink_names.?.push(try _.internStr(allocator, pkg_name));
     }
 
     pub fn loadFromPackageJson(*_, allocator: std.mem.Allocator, root: JsonValue): ! {
@@ -188,16 +199,20 @@ pub struct TrustedPolicy {
     }
 
     pub fn isIgnored(pkg_name: []const u8): bool {
-        for (ig of _.ignored_names.items) {
-            if (std.mem.eql(u8, ig, pkg_name)) return true;
+        if (ig_list := _.ignored_names) {
+            for (ig of ig_list.items) {
+                if (std.mem.eql(u8, ig, pkg_name)) return true;
+            }
         }
         return false;
     }
 
     pub fn optimizeKind(pkg_name: []const u8): PostinstallOptimizeKind {
         if (_.isIgnored(pkg_name)) return .Ignore;
-        for (nb of _.native_binlink_names.items) {
-            if (std.mem.eql(u8, nb, pkg_name)) return .NativeBinlink;
+        if (nb_list := _.native_binlink_names) {
+            for (nb of nb_list.items) {
+                if (std.mem.eql(u8, nb, pkg_name)) return .NativeBinlink;
+            }
         }
         return .None;
     }
@@ -207,10 +222,14 @@ pub struct TrustedPolicy {
         if (_.isIgnored(pkg_name)) return false;
         if (_.allow_all) return true;
         const h = truncatePackageNameHash(hashPackageName(pkg_name));
-        let i: usize = 0;
-        while (i < _.trusted_hashes.items.len) : (i += 1) {
-            if (_.trusted_hashes.items[i] == h && std.mem.eql(u8, _.trusted_names.items[i], pkg_name)) {
-                return true;
+        if (th := _.trusted_hashes) {
+            if (tn := _.trusted_names) {
+                let i: usize = 0;
+                while (i < th.items.len) : (i += 1) {
+                    if (th.items[i] == h && std.mem.eql(u8, tn.items[i], pkg_name)) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
@@ -235,8 +254,10 @@ pub struct LifecycleExecutionResult {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.stdout.len > 0) allocator.free(_.stdout);
-        if (_.stderr.len > 0) allocator.free(_.stderr);
+        unsafe {
+            if (_.stdout.len > 0) allocator.free(_.stdout);
+            if (_.stderr.len > 0) allocator.free(_.stderr);
+        }
         _.stdout = [];
         _.stderr = [];
     }
@@ -249,10 +270,14 @@ pub struct LifecycleStats {
     failed_scripts: usize = 0,
     blocked_scripts: usize = 0,
     total_duration_ns: u64 = 0,
-    blocked_packages: std.ArrayListUnmanaged(string) = .empty,
+    blocked_packages: ManagedVec<string>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.blocked_packages.deinit(allocator);
+        * = allocator;
+        if (_.blocked_packages != null) {
+            _.blocked_packages.?.deinit();
+            _.blocked_packages = null;
+        }
     }
 }
 
@@ -264,28 +289,29 @@ pub struct LifecycleRunner {
     node_modules_bin_dir: []const u8 = "",
     shell_bin: []const u8 = "/bin/sh",
     stats: LifecycleStats = LifecycleStats{},
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    owned_strings: ManagedVec<[]u8>,
 
     pub static fn init(allocator: std.mem.Allocator, init_cwd: []const u8, node_modules_bin_dir: []const u8): LifecycleRunner {
         return LifecycleRunner{
             allocator: allocator,
             init_cwd: init_cwd,
             node_modules_bin_dir: node_modules_bin_dir,
+            owned_strings: ManagedVec<[]u8>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
         _.policy.deinit(_.allocator);
         _.stats.deinit(_.allocator);
-        for (s of _.owned_strings.items) _.allocator.free(s);
-        _.owned_strings.deinit(_.allocator);
+        for (s of _.owned_strings.items) { unsafe { _.allocator.free(s); } }
+        _.owned_strings.deinit();
     }
 
     fn internStr(*_, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        const copy = try _.allocator.dupe(u8, s);
-        errdefer _.allocator.free(copy);
-        try _.owned_strings.append(_.allocator, copy);
+        const copy = try unsafe { _.allocator.dupe(u8, s) };
+        errdefer { unsafe { _.allocator.free(copy); } }
+        try _.owned_strings.push(copy);
         return copy;
     }
 
@@ -306,56 +332,63 @@ pub struct LifecycleRunner {
         phase: LifecyclePhase,
         script_cmd: []const u8,
     ): ([][]u8)! {
-        let env_list: std.ArrayListUnmanaged([]u8) = .empty;
+        let env_list = ManagedVec<[]u8>.init(_.allocator);
+        defer env_list.deinit();
         errdefer {
-            for (item of env_list.items) _.allocator.free(item);
-            env_list.deinit(_.allocator);
+            for (item of env_list.items) { unsafe { _.allocator.free(item); } }
         }
 
         let existing_path: []const u8 = "/usr/local/bin:/usr/bin:/bin";
-        zig {
-            var idx: usize = 0;
-            while (std.c.environ[idx]) |c_entry| : (idx += 1) {
-                const entry = std.mem.span(c_entry);
-                if (std.mem.startsWith(u8, entry, "PATH=")) {
-                    existing_path = entry[5..];
-                    continue;
-                }
-                if (std.mem.startsWith(u8, entry, "npm_package_name=") or
-                    std.mem.startsWith(u8, entry, "npm_package_version=") or
-                    std.mem.startsWith(u8, entry, "npm_lifecycle_event=") or
-                    std.mem.startsWith(u8, entry, "npm_lifecycle_script=") or
-                    std.mem.startsWith(u8, entry, "npm_package_json=") or
-                    std.mem.startsWith(u8, entry, "INIT_CWD="))
-                {
-                    continue;
-                }
-                const dup_e = try self.allocator.dupe(u8, entry);
-                try env_list.append(self.allocator, dup_e);
+        let idx: usize = 0;
+        while (c_entry := std.c.environ[idx]) : (idx += 1) {
+            const entry = std.mem.span(c_entry);
+            if (std.mem.startsWith(u8, entry, "PATH=")) {
+                existing_path = entry[5..];
+                continue;
             }
+            if (std.mem.startsWith(u8, entry, "npm_package_name=") ||
+                std.mem.startsWith(u8, entry, "npm_package_version=") ||
+                std.mem.startsWith(u8, entry, "npm_lifecycle_event=") ||
+                std.mem.startsWith(u8, entry, "npm_lifecycle_script=") ||
+                std.mem.startsWith(u8, entry, "npm_package_json=") ||
+                std.mem.startsWith(u8, entry, "INIT_CWD="))
+            {
+                continue;
+            }
+            const dup_e = try unsafe { _.allocator.dupe(u8, entry) };
+            env_list.push(dup_e) catch |e| {
+                unsafe { _.allocator.free(dup_e); }
+                return e;
+            };
         }
 
         const path_entry = if (_.node_modules_bin_dir.len > 0)
             try std.fmt.allocPrint(_.allocator, "PATH={s}:{s}", .{ _.node_modules_bin_dir, existing_path })
         else
             try std.fmt.allocPrint(_.allocator, "PATH={s}", .{existing_path});
-        try env_list.append(_.allocator, path_entry);
+        try env_list.push(path_entry);
 
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "npm_package_name={s}", .{pkg_name}));
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "npm_package_version={s}", .{pkg_version}));
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "npm_lifecycle_event={s}", .{phase.asStr()}));
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "npm_lifecycle_script={s}", .{script_cmd}));
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "INIT_CWD={s}", .{_.init_cwd}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "npm_package_name={s}", .{pkg_name}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "npm_package_version={s}", .{pkg_version}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "npm_lifecycle_event={s}", .{phase.asStr()}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "npm_lifecycle_script={s}", .{script_cmd}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "INIT_CWD={s}", .{_.init_cwd}));
 
         const clean_pkg_dir = std.mem.trimEnd(u8, pkg_dir, "/");
-        try env_list.append(_.allocator, try std.fmt.allocPrint(_.allocator, "npm_package_json={s}/package.json", .{clean_pkg_dir}));
+        try env_list.push(try std.fmt.allocPrint(_.allocator, "npm_package_json={s}/package.json", .{clean_pkg_dir}));
 
-        return env_list.toOwnedSlice(_.allocator);
+        const out = try unsafe { _.allocator.alloc([]u8, env_list.length()) };
+        if (env_list.length() > 0) {
+            @memcpy(out, env_list.asSlice());
+        }
+        return out;
     }
 
     fn freeEnvp(envp: [][]u8) {
-        for (item of envp) _.allocator.free(item);
-        _.allocator.free(envp);
+        unsafe {
+            for (item of envp) _.allocator.free(item);
+            _.allocator.free(envp);
+        }
     }
 
     /// Executes a single lifecycle script inside `pkg_dir` if allowed by `TrustedPolicy`.
@@ -373,15 +406,18 @@ pub struct LifecycleRunner {
         if (!_.policy.isTrusted(pkg_name)) {
             _.stats.blocked_scripts += 1;
             const owned_name = try _.internStr(pkg_name);
+            if (_.stats.blocked_packages == null) {
+                _.stats.blocked_packages = ManagedVec<string>.init(_.allocator);
+            }
             let already_recorded = false;
-            for (b of _.stats.blocked_packages.items) {
+            for (b of _.stats.blocked_packages.?.items) {
                 if (std.mem.eql(u8, b, owned_name)) {
                     already_recorded = true;
                     break;
                 }
             }
             if (!already_recorded) {
-                try _.stats.blocked_packages.append(_.allocator, owned_name);
+                try _.stats.blocked_packages.?.push(owned_name);
             }
             return LifecycleExecutionResult{
                 pkg_name: pkg_name,
@@ -407,8 +443,8 @@ pub struct LifecycleRunner {
         };
         defer _.freeEnvp(envp_owned);
 
-        let envp_const = try _.allocator.alloc(string, envp_owned.len);
-        defer _.allocator.free(envp_const);
+        let envp_const = try unsafe { _.allocator.alloc(string, envp_owned.len) };
+        defer { unsafe { _.allocator.free(envp_const); } }
         let ei: usize = 0;
         while (ei < envp_owned.len) : (ei += 1) {
             envp_const[ei] = envp_owned[ei];
@@ -436,10 +472,10 @@ pub struct LifecycleRunner {
         * = out_pipe.reader.setNonblocking(true) catch {};
         * = err_pipe.reader.setNonblocking(true) catch {};
 
-        let stdout_buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer stdout_buf.deinit(_.allocator);
-        let stderr_buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer stderr_buf.deinit(_.allocator);
+        let stdout_buf = OwnedBytes.init(_.allocator);
+        defer stdout_buf.deinit();
+        let stderr_buf = OwnedBytes.init(_.allocator);
+        defer stderr_buf.deinit();
 
         let out_open = true;
         let err_open = true;
@@ -470,7 +506,7 @@ pub struct LifecycleRunner {
                 if ((rev & (POLLIN | POLLERR | POLLHUP)) != 0) {
                     const rr = out_pipe.reader.attemptRead(rbuf[0..rbuf.len]);
                     if (rr.bytes > 0) {
-                        try stdout_buf.appendSlice(_.allocator, rbuf[0..rr.bytes]);
+                        try stdout_buf.appendSlice(rbuf[0..rr.bytes]);
                     }
                     switch (rr.status) {
                         .EndOfFile, .Error, .Closed => {
@@ -486,7 +522,7 @@ pub struct LifecycleRunner {
                 if ((rev & (POLLIN | POLLERR | POLLHUP)) != 0) {
                     const rr = err_pipe.reader.attemptRead(rbuf[0..rbuf.len]);
                     if (rr.bytes > 0) {
-                        try stderr_buf.appendSlice(_.allocator, rbuf[0..rr.bytes]);
+                        try stderr_buf.appendSlice(rbuf[0..rr.bytes]);
                     }
                     switch (rr.status) {
                         .EndOfFile, .Error, .Closed => {
@@ -527,8 +563,8 @@ pub struct LifecycleRunner {
             allowed: true,
             executed: true,
             exit_code: exit_code,
-            stdout: try stdout_buf.toOwnedSlice(_.allocator),
-            stderr: try stderr_buf.toOwnedSlice(_.allocator),
+            stdout: try stdout_buf.toOwnedSlice(),
+            stderr: try stderr_buf.toOwnedSlice(),
             duration_ns: elapsed_ns,
             duration_ms: elapsed_ns / 1000000,
         };
@@ -542,11 +578,11 @@ pub struct LifecycleRunner {
         pkg_dir: []const u8,
         scripts: PackageScripts,
         run_prepare: bool = false,
-    ): (std.ArrayListUnmanaged(LifecycleExecutionResult))! {
-        let results: std.ArrayListUnmanaged(LifecycleExecutionResult) = .empty;
+    ): (ManagedVec<LifecycleExecutionResult>)! {
+        let results = ManagedVec<LifecycleExecutionResult>.init(_.allocator);
         errdefer {
             for (*r of results.items) r.deinit(_.allocator);
-            results.deinit(_.allocator);
+            results.deinit();
         }
 
         const phases: [4]LifecyclePhase = [.Preinstall, .Install, .Postinstall, .Prepare];
@@ -557,7 +593,7 @@ pub struct LifecycleRunner {
             const cmd = scripts.get(ph);
             if (cmd.len == 0) continue;
             const res = try _.runScript(pkg_name, pkg_version, pkg_dir, ph, cmd);
-            try results.append(_.allocator, res);
+            try results.push(res);
             if (res.allowed && res.exit_code != 0) {
                 break;
             }

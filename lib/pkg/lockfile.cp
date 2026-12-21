@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Hash } from "cap:hash";
 import { JSON, JsonValue } from "cap:json";
 import { Integrity } from "../resolver/integrity.cp";
@@ -40,11 +41,19 @@ pub struct LockfilePackage {
     resolution: Resolution = Resolution{},
     meta: PackageMeta = PackageMeta{},
     bin: BinLink = BinLink{},
-    dependencies: std.ArrayListUnmanaged(LockfileDepEdge) = .empty,
+    dependencies: ManagedVec<LockfileDepEdge>? = null,
+
+    pub fn depSlice(): []const LockfileDepEdge {
+        if (d := _.dependencies) return d.items;
+        return &.{};
+    }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.bin.deinit(allocator);
-        _.dependencies.deinit(allocator);
+        if (_.dependencies != null) {
+            _.dependencies.?.deinit();
+            _.dependencies = null;
+        }
     }
 }
 
@@ -52,10 +61,14 @@ pub struct WorkspaceEntry {
     name: []const u8 = "",
     path: []const u8 = "",
     version: []const u8 = "",
-    dependencies: std.ArrayListUnmanaged(LockfileDepEdge) = .empty,
+    dependencies: ManagedVec<LockfileDepEdge>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.dependencies.deinit(allocator);
+        * = allocator;
+        if (_.dependencies != null) {
+            _.dependencies.?.deinit();
+            _.dependencies = null;
+        }
     }
 }
 
@@ -75,52 +88,72 @@ pub struct PatchedDepEntry {
 pub struct Lockfile {
     lockfile_version: u32 = 1,
     config_version: u32 = 1,
-    packages: std.ArrayListUnmanaged(LockfilePackage) = .empty,
-    workspaces: std.ArrayListUnmanaged(WorkspaceEntry) = .empty,
-    overrides: std.ArrayListUnmanaged(OverrideEntry) = .empty,
-    trusted_dependencies: std.ArrayListUnmanaged(string) = .empty,
-    patched_dependencies: std.ArrayListUnmanaged(PatchedDepEntry) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    packages: ManagedVec<LockfilePackage>? = null,
+    workspaces: ManagedVec<WorkspaceEntry>? = null,
+    overrides: ManagedVec<OverrideEntry>? = null,
+    trusted_dependencies: ManagedVec<string>? = null,
+    patched_dependencies: ManagedVec<PatchedDepEntry>? = null,
+    owned_strings: ManagedVec<[]u8>? = null,
     meta_hash: [32]u8 = [0; 32],
 
     pub static fn init(): Lockfile {
         return Lockfile{};
     }
 
+    pub fn packageSlice(): []const LockfilePackage {
+        if (p := _.packages) return p.items;
+        return &.{};
+    }
+
+    pub fn packageSliceMut(*_): []LockfilePackage {
+        if (_.packages != null) return _.packages.?.items;
+        return &.{};
+    }
+
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (*pkg of _.packages.items) {
-            pkg.deinit(allocator);
+        if (_.packages != null) {
+            for (*pkg of _.packages.?.items) {
+                pkg.deinit(allocator);
+            }
+            _.packages.?.deinit();
+            _.packages = null;
         }
-        _.packages.deinit(allocator);
-        for (*ws of _.workspaces.items) {
-            ws.deinit(allocator);
+        if (_.workspaces != null) {
+            for (*ws of _.workspaces.?.items) {
+                ws.deinit(allocator);
+            }
+            _.workspaces.?.deinit();
+            _.workspaces = null;
         }
-        _.workspaces.deinit(allocator);
-        _.overrides.deinit(allocator);
-        _.trusted_dependencies.deinit(allocator);
-        _.patched_dependencies.deinit(allocator);
-        for (s of _.owned_strings.items) {
-            allocator.free(s);
+        if (_.overrides != null) { _.overrides.?.deinit(); _.overrides = null; }
+        if (_.trusted_dependencies != null) { _.trusted_dependencies.?.deinit(); _.trusted_dependencies = null; }
+        if (_.patched_dependencies != null) { _.patched_dependencies.?.deinit(); _.patched_dependencies = null; }
+        if (_.owned_strings != null) {
+            for (s of _.owned_strings.?.items) {
+                unsafe { allocator.free(s); }
+            }
+            _.owned_strings.?.deinit();
+            _.owned_strings = null;
         }
-        _.owned_strings.deinit(allocator);
     }
 
     fn internStr(*_, allocator: std.mem.Allocator, s: []const u8): []const u8! {
         if (s.len == 0) return "";
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
-        try _.owned_strings.append(allocator, copy);
+        if (_.owned_strings == null) _.owned_strings = ManagedVec<[]u8>.init(allocator);
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
+        try _.owned_strings.?.push(copy);
         return copy;
     }
 
     pub fn packageCount(): usize {
-        return _.packages.items.len;
+        return _.packageSlice().len;
     }
 
     pub fn edgeCount(): usize {
         let total: usize = 0;
-        for (pkg of _.packages.items) {
-            total += pkg.dependencies.items.len;
+        for (pkg of _.packageSlice()) {
+            total += pkg.depSlice().len;
         }
         return total;
     }
@@ -133,7 +166,8 @@ pub struct Lockfile {
         resolution: Resolution,
         meta: PackageMeta,
     ): PackageID! {
-        const id: PackageID = @intCast(_.packages.items.len);
+        if (_.packages == null) _.packages = ManagedVec<LockfilePackage>.init(allocator);
+        const id: PackageID = @intCast(_.packages.?.items.len);
         const owned_name = try _.internStr(allocator, name);
         const owned_ver = try _.internStr(allocator, version);
 
@@ -164,7 +198,7 @@ pub struct Lockfile {
             man_dir: try _.internStr(allocator, meta.man_dir),
         };
 
-        try _.packages.append(allocator, LockfilePackage{
+        try _.packages.?.push(LockfilePackage{
             id: id,
             name: owned_name,
             version: owned_ver,
@@ -175,19 +209,16 @@ pub struct Lockfile {
     }
 
     pub fn setPackageBin(*_, allocator: std.mem.Allocator, pkg_id: PackageID, bin: BinLink): ! {
-        if ((pkg_id as usize) >= _.packages.items.len) return error.InvalidPackageName;
-        let pkg = &_.packages.items[pkg_id as usize];
+        if (_.packages == null || (pkg_id as usize) >= _.packages.?.items.len) return error.InvalidPackageName;
+        let pkg = &_.packages.?.items[pkg_id as usize];
         pkg.bin.deinit(allocator);
         pkg.bin = BinLink{
             kind: bin.kind,
             file_path: try _.internStr(allocator, bin.file_path),
             dir_path: try _.internStr(allocator, bin.dir_path),
         };
-        for (e of bin.entries.items) {
-            try pkg.bin.entries.append(allocator, BinEntry{
-                name: try _.internStr(allocator, e.name),
-                target: try _.internStr(allocator, e.target),
-            });
+        for (e of bin.entrySlice()) {
+            try pkg.bin.addEntry(allocator, try _.internStr(allocator, e.name), try _.internStr(allocator, e.target));
         }
     }
 
@@ -200,10 +231,13 @@ pub struct Lockfile {
         behavior: Behavior,
         resolved_pkg_id: PackageID,
     ): ! {
-        if ((from_pkg_id as usize) >= _.packages.items.len) return error.InvalidPackageName;
+        if (_.packages == null || (from_pkg_id as usize) >= _.packages.?.items.len) return error.InvalidPackageName;
         const owned_name = try _.internStr(allocator, dep_name);
         const owned_spec = try _.internStr(allocator, spec);
-        try _.packages.items[from_pkg_id as usize].dependencies.append(allocator, LockfileDepEdge{
+        if (_.packages.?.items[from_pkg_id as usize].dependencies == null) {
+            _.packages.?.items[from_pkg_id as usize].dependencies = ManagedVec<LockfileDepEdge>.init(allocator);
+        }
+        try _.packages.?.items[from_pkg_id as usize].dependencies.?.push(LockfileDepEdge{
             name: owned_name,
             spec: owned_spec,
             behavior: behavior,
@@ -212,7 +246,8 @@ pub struct Lockfile {
     }
 
     pub fn addWorkspace(*_, allocator: std.mem.Allocator, name: []const u8, path: []const u8, version: []const u8): ! {
-        try _.workspaces.append(allocator, WorkspaceEntry{
+        if (_.workspaces == null) _.workspaces = ManagedVec<WorkspaceEntry>.init(allocator);
+        try _.workspaces.?.push(WorkspaceEntry{
             name: try _.internStr(allocator, name),
             path: try _.internStr(allocator, path),
             version: try _.internStr(allocator, version),
@@ -220,21 +255,24 @@ pub struct Lockfile {
     }
 
     pub fn addOverride(*_, allocator: std.mem.Allocator, name: []const u8, spec: []const u8): ! {
-        try _.overrides.append(allocator, OverrideEntry{
+        if (_.overrides == null) _.overrides = ManagedVec<OverrideEntry>.init(allocator);
+        try _.overrides.?.push(OverrideEntry{
             name: try _.internStr(allocator, name),
             spec: try _.internStr(allocator, spec),
         });
     }
 
     pub fn addTrustedDependency(*_, allocator: std.mem.Allocator, name: []const u8): ! {
-        for (t of _.trusted_dependencies.items) {
+        if (_.trusted_dependencies == null) _.trusted_dependencies = ManagedVec<string>.init(allocator);
+        for (t of _.trusted_dependencies.?.items) {
             if (std.mem.eql(u8, t, name)) return;
         }
-        try _.trusted_dependencies.append(allocator, try _.internStr(allocator, name));
+        try _.trusted_dependencies.?.push(try _.internStr(allocator, name));
     }
 
     pub fn addPatchedDependency(*_, allocator: std.mem.Allocator, name_and_version: []const u8, patch_path: []const u8, patchfile_hash: u64): ! {
-        try _.patched_dependencies.append(allocator, PatchedDepEntry{
+        if (_.patched_dependencies == null) _.patched_dependencies = ManagedVec<PatchedDepEntry>.init(allocator);
+        try _.patched_dependencies.?.push(PatchedDepEntry{
             name_and_version: try _.internStr(allocator, name_and_version),
             patch_path: try _.internStr(allocator, patch_path),
             patchfile_hash: patchfile_hash,
@@ -242,7 +280,7 @@ pub struct Lockfile {
     }
 
     pub fn findPackageByName(name: []const u8): PackageID? {
-        for (pkg of _.packages.items) {
+        for (pkg of _.packageSlice()) {
             if (std.mem.eql(u8, pkg.name, name)) {
                 return pkg.id;
             }
@@ -251,7 +289,7 @@ pub struct Lockfile {
     }
 
     pub fn findPackageByNameAndVersion(name: []const u8, version: []const u8): PackageID? {
-        for (pkg of _.packages.items) {
+        for (pkg of _.packageSlice()) {
             if (std.mem.eql(u8, pkg.name, name) && std.mem.eql(u8, pkg.version, version)) {
                 return pkg.id;
             }
@@ -260,8 +298,9 @@ pub struct Lockfile {
     }
 
     pub fn getPackage(id: PackageID): LockfilePackage? {
-        if ((id as usize) >= _.packages.items.len) return null;
-        return _.packages.items[id as usize];
+        const pkgs = _.packageSlice();
+        if ((id as usize) >= pkgs.len) return null;
+        return pkgs[id as usize];
     }
 
     /// Computes a deterministic 256-bit hash fingerprint over the lockfile graph.
@@ -272,11 +311,11 @@ pub struct Lockfile {
         let h3: u64 = (@as(u64, 0xbf58476d) << 32) | 0x1ce4e5b9;
         let h4: u64 = (@as(u64, 0x94d049bb) << 32) | 0x133111eb;
 
-        for (pkg of _.packages.items) {
+        for (pkg of _.packageSlice()) {
             h1 = Hash.wyhash(pkg.name, h1);
             h2 = Hash.wyhash(pkg.version, h2);
             h3 ^= @as(u64, pkg.id) *% k_mul;
-            for (edge of pkg.dependencies.items) {
+            for (edge of pkg.depSlice()) {
                 h4 = Hash.wyhash(edge.name, h4 ^ @as(u64, edge.resolved_pkg_id));
             }
         }
@@ -292,7 +331,7 @@ pub struct Lockfile {
         state: []u8,
     ): bool {
         state[node] = 1; // visiting
-        for (edge of pkgs[node].dependencies.items) {
+        for (edge of pkgs[node].depSlice()) {
             if (edge.resolved_pkg_id == INVALID_PACKAGE_ID) continue;
             const target = edge.resolved_pkg_id as usize;
             if (target >= pkgs.len) continue;
@@ -307,16 +346,17 @@ pub struct Lockfile {
 
     /// Detects whether the dependency graph contains any directed cycle.
     pub fn hasCycle(allocator: std.mem.Allocator): bool! {
-        const n = _.packages.items.len;
+        const pkgs = _.packageSlice();
+        const n = pkgs.len;
         if (n == 0) return false;
-        const state = try allocator.alloc(u8, n);
-        defer allocator.free(state);
+        const state = try unsafe { allocator.alloc(u8, n) };
+        defer { unsafe { allocator.free(state); } }
         @memset(state, 0);
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
             if (state[i] == 0) {
-                if (Lockfile.dfsCycleCheck(_.packages.items, i, state)) return true;
+                if (Lockfile.dfsCycleCheck(pkgs, i, state)) return true;
             }
         }
         return false;
@@ -326,71 +366,74 @@ pub struct Lockfile {
         pkgs: []const LockfilePackage,
         node: usize,
         state: []u8,
-        out: *std.ArrayListUnmanaged(PackageID),
-        allocator: std.mem.Allocator,
+        out: *ManagedVec<PackageID>,
     ): ! {
         state[node] = 1;
-        for (edge of pkgs[node].dependencies.items) {
+        for (edge of pkgs[node].depSlice()) {
             if (edge.resolved_pkg_id == INVALID_PACKAGE_ID) continue;
             const target = edge.resolved_pkg_id as usize;
             if (target >= pkgs.len) continue;
             if (state[target] == 1) return error.CyclicDependency;
             if (state[target] == 0) {
-                try Lockfile.dfsTopo(pkgs, target, state, out, allocator);
+                try Lockfile.dfsTopo(pkgs, target, state, out);
             }
         }
         state[node] = 2;
-        try out.append(allocator, pkgs[node].id);
+        try out.push(pkgs[node].id);
     }
 
     /// Computes post-order topological ordering (dependencies appear before dependents).
     pub fn topoOrder(allocator: std.mem.Allocator): ([]PackageID)! {
-        const n = _.packages.items.len;
-        let out: std.ArrayListUnmanaged(PackageID) = .empty;
-        errdefer out.deinit(allocator);
-        if (n == 0) return out.toOwnedSlice(allocator);
+        const pkgs = _.packageSlice();
+        const n = pkgs.len;
+        if (n == 0) return try unsafe { allocator.alloc(PackageID, 0) };
 
-        const state = try allocator.alloc(u8, n);
-        defer allocator.free(state);
+        let out = ManagedVec<PackageID>.init(allocator);
+        defer out.deinit();
+
+        const state = try unsafe { allocator.alloc(u8, n) };
+        defer { unsafe { allocator.free(state); } }
         @memset(state, 0);
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
             if (state[i] == 0) {
-                try Lockfile.dfsTopo(_.packages.items, i, state, &out, allocator);
+                try Lockfile.dfsTopo(pkgs, i, state, &out);
             }
         }
-        return out.toOwnedSlice(allocator);
+        const res = try unsafe { allocator.alloc(PackageID, out.length()) };
+        if (out.length() > 0) @memcpy(res, out.asSlice());
+        return res;
     }
 
     // ------------------------------------------------------------------------
     // JSON Escaping & Text Lockfile (`cap.lock`) Serialization / Parsing
     // ------------------------------------------------------------------------
 
-    static fn writeJsonStr(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): ! {
-        try out.append(allocator, '"');
+    static fn writeJsonStr(out: *OwnedBytes, s: []const u8): ! {
+        try out.appendByte('"');
         for (c of s) {
             if (c == '"') {
-                try out.appendSlice(allocator, "\\\"");
+                try out.appendSlice("\\\"");
             } else if (c == '\\') {
-                try out.appendSlice(allocator, "\\\\");
+                try out.appendSlice("\\\\");
             } else if (c == '\n') {
-                try out.appendSlice(allocator, "\\n");
+                try out.appendSlice("\\n");
             } else if (c == '\r') {
-                try out.appendSlice(allocator, "\\r");
+                try out.appendSlice("\\r");
             } else if (c == '\t') {
-                try out.appendSlice(allocator, "\\t");
+                try out.appendSlice("\\t");
             } else {
-                try out.append(allocator, c);
+                try out.appendByte(c);
             }
         }
-        try out.append(allocator, '"');
+        try out.appendByte('"');
     }
 
     /// Serializes the lockfile to deterministic human-readable `cap.lock` JSON text.
     pub fn toTextJsonAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        defer out.deinit();
 
         let hdr_buf: [128]u8 = undefined;
         const hdr = std.fmt.bufPrint(
@@ -398,102 +441,107 @@ pub struct Lockfile {
             "{{\n  \"lockfileVersion\": {d},\n  \"configVersion\": {d},\n",
             .{ _.lockfile_version, _.config_version },
         ) catch unreachable;
-        try out.appendSlice(allocator, hdr);
+        try out.appendSlice(hdr);
 
         // Workspaces
-        try out.appendSlice(allocator, "  \"workspaces\": [");
+        try out.appendSlice("  \"workspaces\": [");
+        const ws_slice: []const WorkspaceEntry = if (w := _.workspaces) w.items else &.{};
         let wi: usize = 0;
-        while (wi < _.workspaces.items.len) : (wi += 1) {
-            const ws = _.workspaces.items[wi];
-            if (wi > 0) try out.appendSlice(allocator, ",");
-            try out.appendSlice(allocator, "\n    { \"name\": ");
-            try Lockfile.writeJsonStr(&out, allocator, ws.name);
-            try out.appendSlice(allocator, ", \"path\": ");
-            try Lockfile.writeJsonStr(&out, allocator, ws.path);
-            try out.appendSlice(allocator, ", \"version\": ");
-            try Lockfile.writeJsonStr(&out, allocator, ws.version);
-            try out.appendSlice(allocator, " }");
+        while (wi < ws_slice.len) : (wi += 1) {
+            const ws = ws_slice[wi];
+            if (wi > 0) try out.appendSlice(",");
+            try out.appendSlice("\n    { \"name\": ");
+            try Lockfile.writeJsonStr(&out, ws.name);
+            try out.appendSlice(", \"path\": ");
+            try Lockfile.writeJsonStr(&out, ws.path);
+            try out.appendSlice(", \"version\": ");
+            try Lockfile.writeJsonStr(&out, ws.version);
+            try out.appendSlice(" }");
         }
-        if (_.workspaces.items.len > 0) try out.appendSlice(allocator, "\n  ");
-        try out.appendSlice(allocator, "],\n");
+        if (ws_slice.len > 0) try out.appendSlice("\n  ");
+        try out.appendSlice("],\n");
 
         // Overrides
-        try out.appendSlice(allocator, "  \"overrides\": {");
+        try out.appendSlice("  \"overrides\": {");
+        const ov_slice: []const OverrideEntry = if (o := _.overrides) o.items else &.{};
         let oi: usize = 0;
-        while (oi < _.overrides.items.len) : (oi += 1) {
-            const ov = _.overrides.items[oi];
-            if (oi > 0) try out.appendSlice(allocator, ",");
-            try out.appendSlice(allocator, "\n    ");
-            try Lockfile.writeJsonStr(&out, allocator, ov.name);
-            try out.appendSlice(allocator, ": ");
-            try Lockfile.writeJsonStr(&out, allocator, ov.spec);
+        while (oi < ov_slice.len) : (oi += 1) {
+            const ov = ov_slice[oi];
+            if (oi > 0) try out.appendSlice(",");
+            try out.appendSlice("\n    ");
+            try Lockfile.writeJsonStr(&out, ov.name);
+            try out.appendSlice(": ");
+            try Lockfile.writeJsonStr(&out, ov.spec);
         }
-        if (_.overrides.items.len > 0) try out.appendSlice(allocator, "\n  ");
-        try out.appendSlice(allocator, "},\n");
+        if (ov_slice.len > 0) try out.appendSlice("\n  ");
+        try out.appendSlice("},\n");
 
         // Trusted Dependencies
-        try out.appendSlice(allocator, "  \"trustedDependencies\": [");
+        try out.appendSlice("  \"trustedDependencies\": [");
+        const td_slice: []const string = if (t := _.trusted_dependencies) t.items else &.{};
         let ti: usize = 0;
-        while (ti < _.trusted_dependencies.items.len) : (ti += 1) {
-            if (ti > 0) try out.appendSlice(allocator, ", ");
-            try Lockfile.writeJsonStr(&out, allocator, _.trusted_dependencies.items[ti]);
+        while (ti < td_slice.len) : (ti += 1) {
+            if (ti > 0) try out.appendSlice(", ");
+            try Lockfile.writeJsonStr(&out, td_slice[ti]);
         }
-        try out.appendSlice(allocator, "],\n");
+        try out.appendSlice("],\n");
 
         // Patched Dependencies
-        try out.appendSlice(allocator, "  \"patchedDependencies\": {");
+        try out.appendSlice("  \"patchedDependencies\": {");
+        const pd_slice: []const PatchedDepEntry = if (p := _.patched_dependencies) p.items else &.{};
         let pi: usize = 0;
-        while (pi < _.patched_dependencies.items.len) : (pi += 1) {
-            const pd = _.patched_dependencies.items[pi];
-            if (pi > 0) try out.appendSlice(allocator, ",");
-            try out.appendSlice(allocator, "\n    ");
-            try Lockfile.writeJsonStr(&out, allocator, pd.name_and_version);
-            try out.appendSlice(allocator, ": { \"path\": ");
-            try Lockfile.writeJsonStr(&out, allocator, pd.patch_path);
+        while (pi < pd_slice.len) : (pi += 1) {
+            const pd = pd_slice[pi];
+            if (pi > 0) try out.appendSlice(",");
+            try out.appendSlice("\n    ");
+            try Lockfile.writeJsonStr(&out, pd.name_and_version);
+            try out.appendSlice(": { \"path\": ");
+            try Lockfile.writeJsonStr(&out, pd.patch_path);
             let h_buf: [48]u8 = undefined;
             const h_str = std.fmt.bufPrint(&h_buf, ", \"hash\": {d} }}", .{pd.patchfile_hash}) catch unreachable;
-            try out.appendSlice(allocator, h_str);
+            try out.appendSlice(h_str);
         }
-        if (_.patched_dependencies.items.len > 0) try out.appendSlice(allocator, "\n  ");
-        try out.appendSlice(allocator, "},\n");
+        if (pd_slice.len > 0) try out.appendSlice("\n  ");
+        try out.appendSlice("},\n");
 
         // Packages
-        try out.appendSlice(allocator, "  \"packages\": [");
+        try out.appendSlice("  \"packages\": [");
+        const pkgs = _.packageSlice();
         let k: usize = 0;
-        while (k < _.packages.items.len) : (k += 1) {
-            const pkg = _.packages.items[k];
-            if (k > 0) try out.appendSlice(allocator, ",");
-            try out.appendSlice(allocator, "\n    {\n");
+        while (k < pkgs.len) : (k += 1) {
+            const pkg = pkgs[k];
+            if (k > 0) try out.appendSlice(",");
+            try out.appendSlice("\n    {\n");
 
             let id_buf: [64]u8 = undefined;
             const id_s = std.fmt.bufPrint(&id_buf, "      \"id\": {d},\n", .{pkg.id}) catch unreachable;
-            try out.appendSlice(allocator, id_s);
+            try out.appendSlice(id_s);
 
-            try out.appendSlice(allocator, "      \"name\": ");
-            try Lockfile.writeJsonStr(&out, allocator, pkg.name);
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice("      \"name\": ");
+            try Lockfile.writeJsonStr(&out, pkg.name);
+            try out.appendSlice(",\n");
 
-            try out.appendSlice(allocator, "      \"version\": ");
-            try Lockfile.writeJsonStr(&out, allocator, pkg.version);
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice("      \"version\": ");
+            try Lockfile.writeJsonStr(&out, pkg.version);
+            try out.appendSlice(",\n");
 
             let res_buf: [512]u8 = undefined;
             const res_str = pkg.resolution.format(&res_buf);
-            try out.appendSlice(allocator, "      \"resolutionTag\": ");
-            try Lockfile.writeJsonStr(&out, allocator, pkg.resolution.tag.asStr());
-            try out.appendSlice(allocator, ",\n      \"resolution\": ");
-            try Lockfile.writeJsonStr(&out, allocator, res_str);
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice("      \"resolutionTag\": ");
+            try Lockfile.writeJsonStr(&out, pkg.resolution.tag.asStr());
+            try out.appendSlice(",\n      \"resolution\": ");
+            try Lockfile.writeJsonStr(&out, res_str);
+            try out.appendSlice(",\n");
 
-            try out.appendSlice(allocator, "      \"tarballUrl\": ");
-            try Lockfile.writeJsonStr(&out, allocator, pkg.meta.tarball_url);
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice("      \"tarballUrl\": ");
+            try Lockfile.writeJsonStr(&out, pkg.meta.tarball_url);
+            try out.appendSlice(",\n");
 
             let sri_buf: [256]u8 = undefined;
             const sri_str = pkg.meta.integrity.format(&sri_buf) catch "";
-            try out.appendSlice(allocator, "      \"integrity\": ");
-            try Lockfile.writeJsonStr(&out, allocator, sri_str);
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice("      \"integrity\": ");
+            try Lockfile.writeJsonStr(&out, sri_str);
+            try out.appendSlice(",\n");
 
             let meta_buf: [160]u8 = undefined;
             const meta_s = std.fmt.bufPrint(
@@ -501,11 +549,11 @@ pub struct Lockfile {
                 "      \"os\": {d}, \"cpu\": {d}, \"hasInstallScript\": {s},\n",
                 .{ pkg.meta.os, pkg.meta.cpu, if (pkg.meta.has_install_script) "true" else "false" },
             ) catch unreachable;
-            try out.appendSlice(allocator, meta_s);
+            try out.appendSlice(meta_s);
 
             // Bin link
-            try out.appendSlice(allocator, "      \"binKind\": ");
-            try out.appendSlice(allocator, switch (pkg.bin.kind) {
+            try out.appendSlice("      \"binKind\": ");
+            try out.appendSlice(switch (pkg.bin.kind) {
                 .None => "\"none\"",
                 .File => "\"file\"",
                 .NamedFile => "\"named_file\"",
@@ -513,49 +561,51 @@ pub struct Lockfile {
                 .Map => "\"map\"",
             });
             if (pkg.bin.kind == .File) {
-                try out.appendSlice(allocator, ", \"binPath\": ");
-                try Lockfile.writeJsonStr(&out, allocator, pkg.bin.file_path);
+                try out.appendSlice(", \"binPath\": ");
+                try Lockfile.writeJsonStr(&out, pkg.bin.file_path);
             } else if (pkg.bin.kind == .Dir) {
-                try out.appendSlice(allocator, ", \"binPath\": ");
-                try Lockfile.writeJsonStr(&out, allocator, pkg.bin.dir_path);
+                try out.appendSlice(", \"binPath\": ");
+                try Lockfile.writeJsonStr(&out, pkg.bin.dir_path);
             } else if (pkg.bin.kind == .NamedFile || pkg.bin.kind == .Map) {
-                try out.appendSlice(allocator, ", \"binEntries\": {");
+                try out.appendSlice(", \"binEntries\": {");
+                const bin_es = pkg.bin.entrySlice();
                 let bi: usize = 0;
-                while (bi < pkg.bin.entries.items.len) : (bi += 1) {
-                    const be = pkg.bin.entries.items[bi];
-                    if (bi > 0) try out.appendSlice(allocator, ", ");
-                    try Lockfile.writeJsonStr(&out, allocator, be.name);
-                    try out.appendSlice(allocator, ": ");
-                    try Lockfile.writeJsonStr(&out, allocator, be.target);
+                while (bi < bin_es.len) : (bi += 1) {
+                    const be = bin_es[bi];
+                    if (bi > 0) try out.appendSlice(", ");
+                    try Lockfile.writeJsonStr(&out, be.name);
+                    try out.appendSlice(": ");
+                    try Lockfile.writeJsonStr(&out, be.target);
                 }
-                try out.appendSlice(allocator, "}");
+                try out.appendSlice("}");
             }
-            try out.appendSlice(allocator, ",\n");
+            try out.appendSlice(",\n");
 
             // Dependencies
-            try out.appendSlice(allocator, "      \"dependencies\": [");
+            try out.appendSlice("      \"dependencies\": [");
+            const deps = pkg.depSlice();
             let di: usize = 0;
-            while (di < pkg.dependencies.items.len) : (di += 1) {
-                const edge = pkg.dependencies.items[di];
-                if (di > 0) try out.appendSlice(allocator, ",");
-                try out.appendSlice(allocator, "\n        { \"name\": ");
-                try Lockfile.writeJsonStr(&out, allocator, edge.name);
-                try out.appendSlice(allocator, ", \"spec\": ");
-                try Lockfile.writeJsonStr(&out, allocator, edge.spec);
+            while (di < deps.len) : (di += 1) {
+                const edge = deps[di];
+                if (di > 0) try out.appendSlice(",");
+                try out.appendSlice("\n        { \"name\": ");
+                try Lockfile.writeJsonStr(&out, edge.name);
+                try out.appendSlice(", \"spec\": ");
+                try Lockfile.writeJsonStr(&out, edge.spec);
                 let edge_buf: [96]u8 = undefined;
                 const edge_s = std.fmt.bufPrint(
                     &edge_buf,
                     ", \"behavior\": {d}, \"resolved\": {d} }}",
                     .{ edge.behavior.toByte(), edge.resolved_pkg_id },
                 ) catch unreachable;
-                try out.appendSlice(allocator, edge_s);
+                try out.appendSlice(edge_s);
             }
-            if (pkg.dependencies.items.len > 0) try out.appendSlice(allocator, "\n      ");
-            try out.appendSlice(allocator, "]\n    }");
+            if (deps.len > 0) try out.appendSlice("\n      ");
+            try out.appendSlice("]\n    }");
         }
-        if (_.packages.items.len > 0) try out.appendSlice(allocator, "\n  ");
-        try out.appendSlice(allocator, "]\n}\n");
-        return out.toOwnedSlice(allocator);
+        if (pkgs.len > 0) try out.appendSlice("\n  ");
+        try out.appendSlice("]\n}\n");
+        return out.toOwnedSlice();
     }
 
     /// Parses a `cap.lock` JSON string back into a `Lockfile` graph.
@@ -678,7 +728,7 @@ pub struct Lockfile {
                             if (be_obj.tag == .Object) {
                                 for (bf of be_obj.obj_val) {
                                     if (bs := bf.value.asString()) {
-                                        try blink.entries.append(allocator, BinEntry{ name: bf.key, target: bs });
+                                        try blink.addEntry(allocator, bf.key, bs);
                                     }
                                 }
                             }
@@ -691,7 +741,7 @@ pub struct Lockfile {
                 let idx: usize = 0;
                 for (elem of pkgs_arr.arr_val) {
                     if (elem.tag != .Object) continue;
-                    if (idx >= lf.packages.items.len) break;
+                    if (idx >= lf.packageCount()) break;
                     if (deps_arr := elem.get("dependencies")) {
                         if (deps_arr.tag == .Array) {
                             for (de of deps_arr.arr_val) {
@@ -728,27 +778,27 @@ pub struct Lockfile {
     // Binary Lockfile (`CPLK0001`) Serialization / Parsing
     // ------------------------------------------------------------------------
 
-    static fn writeU16(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, val: u16): ! {
+    static fn writeU16(out: *OwnedBytes, val: u16): ! {
         let buf: [2]u8 = undefined;
         zig { std.mem.writeInt(u16, &buf, val, .little); }
-        try out.appendSlice(allocator, buf[0..2]);
+        try out.appendSlice(buf[0..2]);
     }
 
-    static fn writeU32(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, val: u32): ! {
+    static fn writeU32(out: *OwnedBytes, val: u32): ! {
         let buf: [4]u8 = undefined;
         zig { std.mem.writeInt(u32, &buf, val, .little); }
-        try out.appendSlice(allocator, buf[0..4]);
+        try out.appendSlice(buf[0..4]);
     }
 
-    static fn writeU64(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, val: u64): ! {
+    static fn writeU64(out: *OwnedBytes, val: u64): ! {
         let buf: [8]u8 = undefined;
         zig { std.mem.writeInt(u64, &buf, val, .little); }
-        try out.appendSlice(allocator, buf[0..8]);
+        try out.appendSlice(buf[0..8]);
     }
 
-    static fn writeLenStr(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): ! {
-        try Lockfile.writeU32(out, allocator, s.len as u32);
-        if (s.len > 0) try out.appendSlice(allocator, s);
+    static fn writeLenStr(out: *OwnedBytes, s: []const u8): ! {
+        try Lockfile.writeU32(out, s.len as u32);
+        if (s.len > 0) try out.appendSlice(s);
     }
 
     static fn readU8(data: []const u8, pos: *usize): u8! {
@@ -797,90 +847,89 @@ pub struct Lockfile {
     /// Serializes the lockfile to compact binary `CPLK0001` format with CRC32 integrity checksum.
     pub fn toBinaryAlloc(*_, allocator: std.mem.Allocator): ([]u8)! {
         _.computeMetaHash();
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        defer out.deinit();
+
+        const pkgs = _.packageSlice();
+        const ws_slice: []const WorkspaceEntry = if (w := _.workspaces) w.items else &.{};
+        const ov_slice: []const OverrideEntry = if (o := _.overrides) o.items else &.{};
+        const td_slice: []const string = if (t := _.trusted_dependencies) t.items else &.{};
+        const pd_slice: []const PatchedDepEntry = if (p := _.patched_dependencies) p.items else &.{};
 
         // 68-byte header:
-        // [0..8]   magic "CPLK0001"
-        // [8..12]  format_version (u32)
-        // [12..16] pkg_count (u32)
-        // [16..20] workspace_count (u32)
-        // [20..24] override_count (u32)
-        // [24..28] trusted_count (u32)
-        // [28..32] patched_count (u32)
-        // [32..64] meta_hash ([32]u8)
-        // [64..68] payload_crc32 (u32, backfilled)
-        try out.appendSlice(allocator, BINARY_LOCKFILE_MAGIC);
-        try Lockfile.writeU32(&out, allocator, BINARY_LOCKFILE_VERSION);
-        try Lockfile.writeU32(&out, allocator, _.packages.items.len as u32);
-        try Lockfile.writeU32(&out, allocator, _.workspaces.items.len as u32);
-        try Lockfile.writeU32(&out, allocator, _.overrides.items.len as u32);
-        try Lockfile.writeU32(&out, allocator, _.trusted_dependencies.items.len as u32);
-        try Lockfile.writeU32(&out, allocator, _.patched_dependencies.items.len as u32);
-        try out.appendSlice(allocator, _.meta_hash[0..32]);
-        try Lockfile.writeU32(&out, allocator, 0);
+        try out.appendSlice(BINARY_LOCKFILE_MAGIC);
+        try Lockfile.writeU32(&out, BINARY_LOCKFILE_VERSION);
+        try Lockfile.writeU32(&out, pkgs.len as u32);
+        try Lockfile.writeU32(&out, ws_slice.len as u32);
+        try Lockfile.writeU32(&out, ov_slice.len as u32);
+        try Lockfile.writeU32(&out, td_slice.len as u32);
+        try Lockfile.writeU32(&out, pd_slice.len as u32);
+        try out.appendSlice(_.meta_hash[0..32]);
+        try Lockfile.writeU32(&out, 0);
 
         // Workspaces
-        for (ws of _.workspaces.items) {
-            try Lockfile.writeLenStr(&out, allocator, ws.name);
-            try Lockfile.writeLenStr(&out, allocator, ws.path);
-            try Lockfile.writeLenStr(&out, allocator, ws.version);
+        for (ws of ws_slice) {
+            try Lockfile.writeLenStr(&out, ws.name);
+            try Lockfile.writeLenStr(&out, ws.path);
+            try Lockfile.writeLenStr(&out, ws.version);
         }
         // Overrides
-        for (ov of _.overrides.items) {
-            try Lockfile.writeLenStr(&out, allocator, ov.name);
-            try Lockfile.writeLenStr(&out, allocator, ov.spec);
+        for (ov of ov_slice) {
+            try Lockfile.writeLenStr(&out, ov.name);
+            try Lockfile.writeLenStr(&out, ov.spec);
         }
         // Trusted deps
-        for (td of _.trusted_dependencies.items) {
-            try Lockfile.writeLenStr(&out, allocator, td);
+        for (td of td_slice) {
+            try Lockfile.writeLenStr(&out, td);
         }
         // Patched deps
-        for (pd of _.patched_dependencies.items) {
-            try Lockfile.writeLenStr(&out, allocator, pd.name_and_version);
-            try Lockfile.writeLenStr(&out, allocator, pd.patch_path);
-            try Lockfile.writeU64(&out, allocator, pd.patchfile_hash);
+        for (pd of pd_slice) {
+            try Lockfile.writeLenStr(&out, pd.name_and_version);
+            try Lockfile.writeLenStr(&out, pd.patch_path);
+            try Lockfile.writeU64(&out, pd.patchfile_hash);
         }
 
         // Packages
-        for (pkg of _.packages.items) {
-            try Lockfile.writeU32(&out, allocator, pkg.id);
-            try Lockfile.writeLenStr(&out, allocator, pkg.name);
-            try Lockfile.writeLenStr(&out, allocator, pkg.version);
-            try out.append(allocator, pkg.resolution.tag as u8);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.version);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.tarball_url);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.path);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.repo.owner);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.repo.repo);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.repo.committish);
-            try Lockfile.writeLenStr(&out, allocator, pkg.resolution.repo.resolved);
+        for (pkg of pkgs) {
+            try Lockfile.writeU32(&out, pkg.id);
+            try Lockfile.writeLenStr(&out, pkg.name);
+            try Lockfile.writeLenStr(&out, pkg.version);
+            try out.appendByte(pkg.resolution.tag as u8);
+            try Lockfile.writeLenStr(&out, pkg.resolution.version);
+            try Lockfile.writeLenStr(&out, pkg.resolution.tarball_url);
+            try Lockfile.writeLenStr(&out, pkg.resolution.path);
+            try Lockfile.writeLenStr(&out, pkg.resolution.repo.owner);
+            try Lockfile.writeLenStr(&out, pkg.resolution.repo.repo);
+            try Lockfile.writeLenStr(&out, pkg.resolution.repo.committish);
+            try Lockfile.writeLenStr(&out, pkg.resolution.repo.resolved);
 
-            try out.append(allocator, pkg.meta.origin as u8);
-            try Lockfile.writeU16(&out, allocator, pkg.meta.os);
-            try Lockfile.writeU16(&out, allocator, pkg.meta.cpu);
-            try out.append(allocator, pkg.meta.libc);
-            try out.append(allocator, if (pkg.meta.has_install_script) 1 else 0);
-            try out.append(allocator, pkg.meta.integrity.tag as u8);
+            try out.appendByte(pkg.meta.origin as u8);
+            try Lockfile.writeU16(&out, pkg.meta.os);
+            try Lockfile.writeU16(&out, pkg.meta.cpu);
+            try out.appendByte(pkg.meta.libc);
+            try out.appendByte(if (pkg.meta.has_install_script) 1 else 0);
+            try out.appendByte(pkg.meta.integrity.tag as u8);
             const d_len = pkg.meta.integrity.tag.digestLen();
-            try out.appendSlice(allocator, pkg.meta.integrity.digest[0..d_len]);
-            try Lockfile.writeLenStr(&out, allocator, pkg.meta.tarball_url);
+            try out.appendSlice(pkg.meta.integrity.digest[0..d_len]);
+            try Lockfile.writeLenStr(&out, pkg.meta.tarball_url);
 
-            try out.append(allocator, pkg.bin.kind as u8);
-            try Lockfile.writeLenStr(&out, allocator, pkg.bin.file_path);
-            try Lockfile.writeLenStr(&out, allocator, pkg.bin.dir_path);
-            try Lockfile.writeU32(&out, allocator, pkg.bin.entries.items.len as u32);
-            for (be of pkg.bin.entries.items) {
-                try Lockfile.writeLenStr(&out, allocator, be.name);
-                try Lockfile.writeLenStr(&out, allocator, be.target);
+            try out.appendByte(pkg.bin.kind as u8);
+            try Lockfile.writeLenStr(&out, pkg.bin.file_path);
+            try Lockfile.writeLenStr(&out, pkg.bin.dir_path);
+            const bin_es = pkg.bin.entrySlice();
+            try Lockfile.writeU32(&out, bin_es.len as u32);
+            for (be of bin_es) {
+                try Lockfile.writeLenStr(&out, be.name);
+                try Lockfile.writeLenStr(&out, be.target);
             }
 
-            try Lockfile.writeU32(&out, allocator, pkg.dependencies.items.len as u32);
-            for (edge of pkg.dependencies.items) {
-                try Lockfile.writeLenStr(&out, allocator, edge.name);
-                try Lockfile.writeLenStr(&out, allocator, edge.spec);
-                try out.append(allocator, edge.behavior.toByte());
-                try Lockfile.writeU32(&out, allocator, edge.resolved_pkg_id);
+            const deps = pkg.depSlice();
+            try Lockfile.writeU32(&out, deps.len as u32);
+            for (edge of deps) {
+                try Lockfile.writeLenStr(&out, edge.name);
+                try Lockfile.writeLenStr(&out, edge.spec);
+                try out.appendByte(edge.behavior.toByte());
+                try Lockfile.writeU32(&out, edge.resolved_pkg_id);
             }
         }
 
@@ -888,7 +937,7 @@ pub struct Lockfile {
         zig {
             std.mem.writeInt(u32, out.items[64..68], payload_crc, .little);
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 
     /// Loads and verifies a `CPLK0001` binary lockfile payload.
@@ -1012,7 +1061,7 @@ pub struct Lockfile {
             while (bi < bin_cnt) : (bi += 1) {
                 const bn = try Lockfile.readLenStr(data, &pos);
                 const bt = try Lockfile.readLenStr(data, &pos);
-                try blink.entries.append(allocator, BinEntry{ name: bn, target: bt });
+                try blink.addEntry(allocator, bn, bt);
             }
             try lf.setPackageBin(allocator, pkg_id, blink);
 
@@ -1032,25 +1081,25 @@ pub struct Lockfile {
 
     pub fn saveTextFile(*_, allocator: std.mem.Allocator, path: []const u8): ! {
         const bytes = try _.toTextJsonAlloc(allocator);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         try writeFile(path, bytes, 0o644);
     }
 
     pub static fn loadTextFile(allocator: std.mem.Allocator, path: []const u8): Lockfile! {
         const bytes = try readFile(allocator, path);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return Lockfile.fromTextJson(allocator, bytes);
     }
 
     pub fn saveBinaryFile(*_, allocator: std.mem.Allocator, path: []const u8): ! {
         const bytes = try _.toBinaryAlloc(allocator);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         try writeFile(path, bytes, 0o644);
     }
 
     pub static fn loadBinaryFile(allocator: std.mem.Allocator, path: []const u8): Lockfile! {
         const bytes = try readFile(allocator, path);
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return Lockfile.fromBinary(allocator, bytes);
     }
 }

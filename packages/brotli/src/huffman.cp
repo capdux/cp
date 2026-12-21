@@ -20,9 +20,9 @@ pub struct HuffmanTreeGroup {
     htrees: []usize = &.{},
 
     pub static fn init(alloc: std.mem.Allocator, alphabet_size: usize, num_htrees: usize): HuffmanTreeGroup ! BrotliJsError {
-        let codes = alloc.alloc(HuffmanCode, num_htrees * HUFFMAN_MAX_TABLE_SIZE) catch return BrotliJsError.OutOfMemory;
-        errdefer alloc.free(codes);
-        let htrees = alloc.alloc(usize, num_htrees) catch return BrotliJsError.OutOfMemory;
+        let codes = unsafe { alloc.alloc(HuffmanCode, num_htrees * HUFFMAN_MAX_TABLE_SIZE) } catch return BrotliJsError.OutOfMemory;
+        errdefer { unsafe { alloc.free(codes); } }
+        let htrees = unsafe { alloc.alloc(usize, num_htrees) } catch return BrotliJsError.OutOfMemory;
         @memset(htrees, 0);
         return HuffmanTreeGroup{
             .alloc = alloc,
@@ -34,8 +34,8 @@ pub struct HuffmanTreeGroup {
     }
 
     pub fn deinit(*_) {
-        if (_.codes.len > 0) _.alloc.free(_.codes);
-        if (_.htrees.len > 0) _.alloc.free(_.htrees);
+        if (_.codes.len > 0) unsafe { _.alloc.free(_.codes); }
+        if (_.htrees.len > 0) unsafe { _.alloc.free(_.htrees); }
         _.codes = &.{};
         _.htrees = &.{};
     }

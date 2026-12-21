@@ -40,7 +40,7 @@ pub struct Sha1 {
 
     pub fn updateEncoded(*_, alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (*Sha1)! {
         const decoded = try decodeInput(alloc, data, enc);
-        defer alloc.free(decoded);
+        defer { unsafe { alloc.free(decoded); } }
         return _.update(decoded);
     }
 
@@ -78,7 +78,7 @@ pub fn sha1Raw(data: []const u8): [20]u8 {
 
 pub fn sha1Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const raw = sha1Raw(data);
-    const out = try alloc.alloc(u8, 40);
+    const out = try unsafe { alloc.alloc(u8, 40) };
     * = writeHex(raw[0..], out);
     return out;
 }

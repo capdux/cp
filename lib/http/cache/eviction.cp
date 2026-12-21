@@ -2,6 +2,7 @@
 // packages/http-cache/src/eviction.cp — LRU capacity eviction engine with active-writer protection & hysteresis watermarks.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { CacheError, satAddU64, satSubU64 } from "./types.cp";
 
 /// One evictable cache entry descriptor for LRU ordering.
@@ -37,7 +38,7 @@ pub fn planLruEviction(
     }
 
     if (total_size <= max_bytes) {
-        const empty = alloc.alloc(usize, 0) catch return CacheError.OutOfMemory;
+        const empty = unsafe { alloc.alloc(usize, 0) } catch return CacheError.OutOfMemory;
         return EvictionPlan{
             evict_indices: empty,
             remaining_bytes: total_size,
@@ -46,13 +47,14 @@ pub fn planLruEviction(
     }
 
     // Copy candidates and sort by (protected ASC, last_used_at_unix_ms ASC)
-    let sorted = alloc.alloc(EvictionCandidate, candidates.len) catch return CacheError.OutOfMemory;
-    defer alloc.free(sorted);
+    let sorted_vec = ManagedVec<EvictionCandidate>.init(alloc);
+    sorted_vec.reserve(candidates.len) catch return CacheError.OutOfMemory;
     let k: usize = 0;
     while (k < candidates.len) {
-        sorted[k] = candidates[k];
+        sorted_vec.appendAssumeCapacity(candidates[k]);
         k += 1;
     }
+    let sorted = sorted_vec.asMutSlice();
 
     // Insertion sort (deterministic, stable, zero recursion)
     let a: usize = 1;
@@ -67,8 +69,7 @@ pub fn planLruEviction(
         a += 1;
     }
 
-    let evict: std.ArrayListUnmanaged(usize) = .empty;
-    errdefer evict.deinit(alloc);
+    let evict = ManagedVec<usize>.init(alloc);
 
     let remaining = total_size;
     let evicted: u64 = 0;
@@ -79,13 +80,13 @@ pub fn planLruEviction(
             idx += 1;
             continue;
         }
-        evict.append(alloc, sorted[idx].index) catch return CacheError.OutOfMemory;
+        evict.push(sorted[idx].index) catch return CacheError.OutOfMemory;
         remaining = satSubU64(remaining, sorted[idx].size_bytes);
         evicted = satAddU64(evicted, sorted[idx].size_bytes);
         idx += 1;
     }
 
-    const owned = evict.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    const owned = unsafe { alloc.dupe(usize, evict.asSlice()) } catch return CacheError.OutOfMemory;
     return EvictionPlan{
         evict_indices: owned,
         remaining_bytes: remaining,

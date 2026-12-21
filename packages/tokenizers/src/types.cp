@@ -54,13 +54,13 @@ pub struct Token {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
         }
         _.value = &.{};
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Token {
-        const dup = alloc.dupe(u8, _.value)?;
+        const dup = unsafe { alloc.dupe(u8, _.value) }?;
         return Token{ id: _.id, value: dup, offsets: _.offsets };
     }
 }
@@ -74,7 +74,7 @@ pub struct AddedToken {
     pub special: bool = false;
 
     pub static fn init(alloc: std.mem.Allocator, content: string, special: bool): !AddedToken {
-        const dup = alloc.dupe(u8, content)?;
+        const dup = unsafe { alloc.dupe(u8, content) }?;
         return AddedToken{
             content: dup,
             single_word: false,
@@ -87,13 +87,13 @@ pub struct AddedToken {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
         }
         _.content = &.{};
     }
 
     pub fn clone(alloc: std.mem.Allocator): !AddedToken {
-        const dup = alloc.dupe(u8, _.content)?;
+        const dup = unsafe { alloc.dupe(u8, _.content) }?;
         return AddedToken{
             content: dup,
             single_word: _.single_word,

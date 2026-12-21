@@ -21,10 +21,10 @@ pub fn compressBytes(
     rectangle: IntegerBounds,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
-    let work = allocator.alloc(u8, uncompressed_ne.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(work);
+    let work = unsafe { allocator.alloc(u8, uncompressed_ne.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(work); } }
     @memcpy(work, uncompressed_ne);
 
     convertEndiannessByChannels(work, channels, rectangle) catch |e| return e;
@@ -45,10 +45,10 @@ pub fn decompressBytes(
 ): ([]u8) ! ExrError {
     * = pedantic;
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     const decompressed = decompressZlib(allocator, compressed_le) catch return ExrError.CompressionFailed;
-    errdefer allocator.free(decompressed);
+    errdefer { unsafe { allocator.free(decompressed); } }
 
     if (decompressed.len != expected_byte_size) {
         return ExrError.DecompressedSizeMismatch;

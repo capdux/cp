@@ -109,7 +109,7 @@ pub struct OpenCommand {
     pub exit_status_policy: ExitStatusPolicy = ExitStatusPolicy.StopOnFailure;
 
     pub static fn init(alloc: std.mem.Allocator, prog: []const u8): !OpenCommand {
-        const duped = alloc.dupe(u8, prog) catch return OpenError.OutOfMemory;
+        const duped = unsafe { alloc.dupe(u8, prog) } catch return OpenError.OutOfMemory;
         return OpenCommand {
             alloc: alloc,
             program: duped,
@@ -123,7 +123,7 @@ pub struct OpenCommand {
     /// Append a single command-line argument.
     pub fn addArg(*_, arg_val: []const u8): !void {
         if (_.args_len >= MAX_CMD_ARGS) return OpenError.TooManyArguments;
-        const duped = _.alloc.dupe(u8, arg_val) catch return OpenError.OutOfMemory;
+        const duped = unsafe { _.alloc.dupe(u8, arg_val) } catch return OpenError.OutOfMemory;
         _.args[_.args_len] = duped;
         _.args_len += 1;
     }
@@ -131,9 +131,9 @@ pub struct OpenCommand {
     /// Set an environment variable override for the spawned child process.
     pub fn addEnv(*_, key: []const u8, val: []const u8): !void {
         if (_.envs_len >= MAX_CMD_ENVS) return OpenError.TooManyArguments;
-        const dk = _.alloc.dupe(u8, key) catch return OpenError.OutOfMemory;
-        const dv = _.alloc.dupe(u8, val) catch {
-            _.alloc.free(dk);
+        const dk = unsafe { _.alloc.dupe(u8, key) } catch return OpenError.OutOfMemory;
+        const dv = unsafe { _.alloc.dupe(u8, val) } catch {
+            unsafe { _.alloc.free(dk); }
             return OpenError.OutOfMemory;
         };
         _.envs[_.envs_len] = EnvPair { key: dk, val: dv };
@@ -179,17 +179,17 @@ pub struct OpenCommand {
     /// Free all owned strings in this command.
     pub fn deinit(*_) {
         if (_.program.len > 0) {
-            _.alloc.free(_.program);
+            unsafe { _.alloc.free(_.program); }
             let empty: [0]u8 = [];
             _.program = empty[0..0];
         }
         for (i of 0.._.args_len) {
-            _.alloc.free(_.args[i]);
+            unsafe { _.alloc.free(_.args[i]); }
         }
         _.args_len = 0;
         for (i of 0.._.envs_len) {
-            _.alloc.free(_.envs[i].key);
-            _.alloc.free(_.envs[i].val);
+            unsafe { _.alloc.free(_.envs[i].key); }
+            unsafe { _.alloc.free(_.envs[i].val); }
         }
         _.envs_len = 0;
     }

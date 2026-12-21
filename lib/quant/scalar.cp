@@ -21,7 +21,7 @@ pub fn quantizeInt8Symmetric(alloc: std.mem.Allocator, vec: []const f32): QuantE
     const scale: f32 = if (max_abs == 0.0) 1.0 else max_abs / 127.0;
     const inv_scale: f32 = 1.0 / scale;
 
-    let out = alloc.alloc(i8, vec.len) catch return QuantError.OutOfMemory;
+    let out = unsafe { alloc.alloc(i8, vec.len) } catch return QuantError.OutOfMemory;
     i = 0;
     while (i < vec.len) {
         if (max_abs == 0.0) {
@@ -79,7 +79,7 @@ pub fn quantizeInt8Affine(alloc: std.mem.Allocator, vec: []const f32): QuantErro
     const zero_point: i32 = @as(i32, @intFromFloat(zp_clamped));
     const inv_scale: f32 = 1.0 / scale;
 
-    let out = alloc.alloc(u8, vec.len) catch return QuantError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, vec.len) } catch return QuantError.OutOfMemory;
     i = 0;
     while (i < vec.len) {
         if (range == 0.0) {
@@ -111,7 +111,7 @@ pub fn dequantizeInt8(alloc: std.mem.Allocator, data: []const i8, params: Scalar
         return QuantError.EmptyInput;
     }
 
-    let out = alloc.alloc(f32, data.len) catch return QuantError.OutOfMemory;
+    let out = unsafe { alloc.alloc(f32, data.len) } catch return QuantError.OutOfMemory;
     let i: usize = 0;
     while (i < data.len) {
         const shifted = @as(i32, data[i]) - params.zero_point;
@@ -126,7 +126,7 @@ pub fn dequantizeAffine(alloc: std.mem.Allocator, data: []const u8, params: Scal
         return QuantError.EmptyInput;
     }
 
-    let out = alloc.alloc(f32, data.len) catch return QuantError.OutOfMemory;
+    let out = unsafe { alloc.alloc(f32, data.len) } catch return QuantError.OutOfMemory;
     let i: usize = 0;
     while (i < data.len) {
         const shifted = @as(i32, data[i]) - params.zero_point;

@@ -347,7 +347,7 @@ pub struct Sysinfo {
                 addDefaultMapEntry(alloc, VergenKey.SysinfoTotalMemory, env_map, warnings)?;
             } else if (bytes := snap.total_memory_bytes) {
                 const s = formatTotalMemory(alloc, bytes)?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.SysinfoTotalMemory, s, env_map)?;
             } else {
                 addUnavailableMapEntry(alloc, VergenKey.SysinfoTotalMemory, env_map, warnings)?;
@@ -363,7 +363,7 @@ pub struct Sysinfo {
                 addDefaultMapEntry(alloc, VergenKey.SysinfoCpuCoreCount, env_map, warnings)?;
             } else if (cores := snap.cpu_core_count) {
                 const s = std.fmt.allocPrint(alloc, "{d}", .{cores})?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.SysinfoCpuCoreCount, s, env_map)?;
             } else {
                 addUnavailableMapEntry(alloc, VergenKey.SysinfoCpuCoreCount, env_map, warnings)?;
@@ -382,7 +382,7 @@ pub struct Sysinfo {
                 addDefaultMapEntry(alloc, VergenKey.SysinfoCpuFrequency, env_map, warnings)?;
             } else if (freq := snap.cpu_frequency_mhz) {
                 const s = std.fmt.allocPrint(alloc, "{d}", .{freq})?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.SysinfoCpuFrequency, s, env_map)?;
             } else {
                 addUnavailableMapEntry(alloc, VergenKey.SysinfoCpuFrequency, env_map, warnings)?;

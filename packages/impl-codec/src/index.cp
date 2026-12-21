@@ -65,7 +65,7 @@ pub fn FixedHashCodec(comptime len: usize): type {
         }
 
         pub static fn encodeAlloc(allocator: std.mem.Allocator, hash: Bytes): ![]u8 {
-            return allocator.dupe(u8, &hash);
+            return unsafe { allocator.dupe(u8, &hash) };
         }
     };
 }

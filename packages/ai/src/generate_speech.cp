@@ -140,7 +140,7 @@ pub fn generateSpeech(allocator: std.mem.Allocator, opts: GenerateSpeechOptions)
     else
         audioFormatMediaType(opts.output_format);
 
-    let responses = try allocator.alloc(ResponseMetadata, 1);
+    let responses = try unsafe { allocator.alloc(ResponseMetadata, 1) };
     responses[0] = res.response;
 
     return GenerateSpeechResult{

@@ -56,7 +56,7 @@ pub fn uncasedHash(s: []const u8): u64 {
 
 /// Allocates a new ASCII-lowercased copy of `s`.
 pub fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf = alloc.alloc(u8, s.len)?;
+    let buf = unsafe { alloc.alloc(u8, s.len) }?;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         buf[i] = toLowerByte(s[i]);
@@ -66,7 +66,7 @@ pub fn toLowerAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
 
 /// Allocates a new ASCII-uppercased copy of `s`.
 pub fn toUpperAlloc(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let buf = alloc.alloc(u8, s.len)?;
+    let buf = unsafe { alloc.alloc(u8, s.len) }?;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         buf[i] = toUpperByte(s[i]);
@@ -170,7 +170,7 @@ pub struct Uncased {
 
     /// Creates an owned `Uncased` string by duplicating `s` on `alloc`.
     static fn fromOwned(alloc: std.mem.Allocator, s: []const u8): Uncased! {
-        const dup = alloc.dupe(u8, s)?;
+        const dup = unsafe { alloc.dupe(u8, s) }?;
         return Uncased{ inner: dup, owned: true };
     }
 
@@ -250,7 +250,7 @@ pub struct Uncased {
     /// Releases the owned buffer if `owned` is true.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.inner.len > 0) {
-            alloc.free(_.inner);
+            unsafe { alloc.free(_.inner); }
         }
         _.inner = "";
         _.owned = false;

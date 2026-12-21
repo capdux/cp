@@ -46,23 +46,23 @@ pub struct Decompressor {
     /// Strict decompression via `cap:pack` for gzip/deflate/identity (returns error if payload is corrupt or unsupported).
     pub fn decompressStrict(*_, input: []const u8, allocator: std.mem.Allocator): ([]const u8)! {
         if (_.decompressor_type == .None || input.len == 0) {
-            return allocator.dupe(u8, input)?;
+            return (unsafe { allocator.dupe(u8, input) })?;
         }
         switch (_.decompressor_type) {
             .Gzip => {
                 const out = gunzip(input) ?? return error.DecompressionFailed;
-                const copy = allocator.dupe(u8, out)?;
+                const copy = (unsafe { allocator.dupe(u8, out) })?;
                 _.is_done = true;
                 return copy;
             },
             .Deflate => {
                 if (out := inflate(input)) {
-                    const copy = allocator.dupe(u8, out)?;
+                    const copy = (unsafe { allocator.dupe(u8, out) })?;
                     _.is_done = true;
                     return copy;
                 }
                 if (raw_out := inflateRaw(input)) {
-                    const copy = allocator.dupe(u8, raw_out)?;
+                    const copy = (unsafe { allocator.dupe(u8, raw_out) })?;
                     _.is_done = true;
                     return copy;
                 }
@@ -71,37 +71,37 @@ pub struct Decompressor {
             .Brotli, .Zstd => {
                 return error.UnsupportedEncoding;
             },
-            .None => return allocator.dupe(u8, input)?,
+            .None => return (unsafe { allocator.dupe(u8, input) })?,
         }
     }
 
     /// Decompresses gzip/deflate slices when valid headers are present, falling back to passthrough duping for unencoded inputs.
     pub fn decompressSlice(*_, input: []const u8, allocator: std.mem.Allocator): ([]const u8)! {
         if (_.decompressor_type == .None || input.len == 0) {
-            return allocator.dupe(u8, input)?;
+            return (unsafe { allocator.dupe(u8, input) })?;
         }
         switch (_.decompressor_type) {
             .Gzip => {
                 if (input.len >= 2 && input[0] == 0x1F && input[1] == 0x8B) {
                     if (out := gunzip(input)) {
                         _.is_done = true;
-                        return allocator.dupe(u8, out)?;
+                        return (unsafe { allocator.dupe(u8, out) })?;
                     }
                 }
-                return allocator.dupe(u8, input)?;
+                return (unsafe { allocator.dupe(u8, input) })?;
             },
             .Deflate => {
                 if (out := inflate(input)) {
                     _.is_done = true;
-                    return allocator.dupe(u8, out)?;
+                    return (unsafe { allocator.dupe(u8, out) })?;
                 }
                 if (raw_out := inflateRaw(input)) {
                     _.is_done = true;
-                    return allocator.dupe(u8, raw_out)?;
+                    return (unsafe { allocator.dupe(u8, raw_out) })?;
                 }
-                return allocator.dupe(u8, input)?;
+                return (unsafe { allocator.dupe(u8, input) })?;
             },
-            else => return allocator.dupe(u8, input)?,
+            else => return (unsafe { allocator.dupe(u8, input) })?,
         }
     }
 
@@ -141,21 +141,21 @@ pub struct StreamingDecompressor {
 
     pub fn feed(*_, chunk: []const u8, allocator: std.mem.Allocator): ([]const u8)! {
         if (_.encoding == Encoding.Identity || _.stream == null) {
-            return allocator.dupe(u8, chunk)?;
+            return (unsafe { allocator.dupe(u8, chunk) })?;
         }
         let s = _.stream.?;
         const out = s.write(chunk);
-        return allocator.dupe(u8, out)?;
+        return (unsafe { allocator.dupe(u8, out) })?;
     }
 
     pub fn finish(*_, allocator: std.mem.Allocator): ([]const u8)! {
         _.is_finished = true;
         if (_.stream == null) {
-            return allocator.dupe(u8, "")?;
+            return (unsafe { allocator.dupe(u8, "") })?;
         }
         let s = _.stream.?;
         const out = s.finish();
-        return allocator.dupe(u8, out)?;
+        return (unsafe { allocator.dupe(u8, out) })?;
     }
 
     ~init() {

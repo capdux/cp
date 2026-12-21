@@ -3,7 +3,7 @@ const std = @import("std");
 import { IniDoc } from "cap:ini";
 pub const DEFAULT_URL: []const u8 = "https://registry.npmjs.org/";
 fn normalize(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
-    if (url.len > 0 && url[url.len - 1] == '/') return try alloc.dupe(u8, url);
+    if (url.len > 0 && url[url.len - 1] == '/') return try unsafe { alloc.dupe(u8, url) };
     return try std.mem.concat(alloc, u8, &.{ url, "/" });
 }
 pub fn registryUrl(
@@ -19,7 +19,7 @@ pub fn registryUrl(
     let scoped_url: ([]const u8)? = null;
     let base_url: ([]const u8)? = null;
     const scope_key = if (scope != null && scope.?.len > 0) try std.mem.concat(alloc, u8, &.{ scope.?, ":registry" }) else null;
-    defer if (k := scope_key) alloc.free(k);
+    defer if (k := scope_key) unsafe { alloc.free(k); }
     let it = std.mem.splitScalar(u8, content, '\n');
     while (raw_line := it.next()) {
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");

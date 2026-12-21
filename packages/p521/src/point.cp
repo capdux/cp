@@ -410,20 +410,20 @@ pub struct ProjectivePoint {
 
     /// Batch normalize projective points to affine using a single field inversion.
     pub static fn batchToAffine(alloc: std.mem.Allocator, points: []const ProjectivePoint): P521Error![]AffinePoint {
-        let out = alloc.alloc(AffinePoint, points.len) catch return P521Error.OutOfMemory;
+        let out = unsafe { alloc.alloc(AffinePoint, points.len) } catch return P521Error.OutOfMemory;
         if (points.len == 0) return out;
-        let zs = alloc.alloc(FieldElement, points.len) catch {
-            alloc.free(out);
+        let zs = unsafe { alloc.alloc(FieldElement, points.len) } catch {
+            unsafe { alloc.free(out); }
             return P521Error.OutOfMemory;
         };
-        defer alloc.free(zs);
+        defer { unsafe { alloc.free(zs); } }
         let i: usize = 0;
         while (i < points.len) {
             zs[i] = points[i].z;
             i += 1;
         }
         fieldBatchInvert(alloc, zs) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return P521Error.NotInvertible;
         };
         i = 0;
@@ -446,8 +446,8 @@ pub struct BasepointTable {
 
     pub static fn init(alloc: std.mem.Allocator): P521Error!BasepointTable {
         let total: usize = 131 * 16;
-        let projs = alloc.alloc(ProjectivePoint, total) catch return P521Error.OutOfMemory;
-        defer alloc.free(projs);
+        let projs = unsafe { alloc.alloc(ProjectivePoint, total) } catch return P521Error.OutOfMemory;
+        defer { unsafe { alloc.free(projs); } }
 
         let cur = ProjectivePoint.generator();
         let w: usize = 0;
@@ -467,7 +467,7 @@ pub struct BasepointTable {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.entries);
+        unsafe { alloc.free(_.entries); }
     }
 
     pub fn mul(scalar: Scalar): ProjectivePoint {

@@ -123,7 +123,7 @@ pub struct OsString {
         if (std.mem.indexOfScalar(u8, raw[0..eff_len], 0) != null) {
             return error.InteriorNul;
         }
-        let buf = try alloc.alloc(u8, eff_len + 1);
+        let buf = try unsafe { alloc.alloc(u8, eff_len + 1) };
         if (eff_len > 0) {
             @memcpy(buf[0..eff_len], raw[0..eff_len]);
         }
@@ -144,7 +144,7 @@ pub struct OsString {
     /// Release the owned buffer.
     pub fn deinit(*_) {
         if (_.owns_memory && _.buf.len > 0) {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
             _.buf = _.buf[0..0];
             _.len_bytes = 0;
             _.owns_memory = false;

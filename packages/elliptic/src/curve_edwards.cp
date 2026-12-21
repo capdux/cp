@@ -409,7 +409,7 @@ pub struct EdwardsCurve {
     }
 
     pub fn encodePointEdAlloc(alloc: std.mem.Allocator, pt: EdwardsPoint): ([]u8)! {
-        let out = try alloc.alloc(u8, _.base.p_byte_len);
+        let out = try unsafe { alloc.alloc(u8, _.base.p_byte_len) };
         try _.encodePointEd(pt, out);
         return out;
     }
@@ -429,7 +429,7 @@ pub struct EdwardsCurve {
 
     pub fn decodePointEdHex(alloc: std.mem.Allocator, hex_str: string): EdwardsPoint! {
         const bytes = try toArray(alloc, hex_str, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return _.decodePointEd(bytes);
     }
 }
@@ -501,20 +501,20 @@ pub struct EdwardsPoint {
 
     pub fn encodeHex(alloc: std.mem.Allocator, curve: *const EdwardsCurve): ([]u8)! {
         const raw = try curve.encodePointEdAlloc(alloc, _);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return toHex(alloc, raw);
     }
 
     pub fn inspect(alloc: std.mem.Allocator): ([]u8)! {
         if (_.isInfinity()) {
-            return alloc.dupe(u8, "<EC Point Infinity>");
+            return unsafe { alloc.dupe(u8, "<EC Point Infinity>") };
         }
         const xh = try _.x.toHexAlloc(alloc, 1);
-        defer alloc.free(xh);
+        defer { unsafe { alloc.free(xh); } }
         const yh = try _.y.toHexAlloc(alloc, 1);
-        defer alloc.free(yh);
+        defer { unsafe { alloc.free(yh); } }
         const zh = try _.z.toHexAlloc(alloc, 1);
-        defer alloc.free(zh);
+        defer { unsafe { alloc.free(zh); } }
         return std.fmt.allocPrint(alloc, "<EC Point x: {s} y: {s} z: {s}>", .{ xh, yh, zh });
     }
 }

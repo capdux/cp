@@ -13,14 +13,14 @@ pub const NtlmChallenge = struct {
     target_name: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.target_name);
+        unsafe { alloc.free(_.target_name); }
     }
 };
 
 /// Parse a Base64-encoded NTLM Type 2 (Challenge) message from an SMTP 334 reply.
 pub fn parseNtlmType2Base64(alloc: std.mem.Allocator, b64: []const u8): !NtlmChallenge {
     const raw = try base64Decode(alloc, b64);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     if (raw.len < 32) return error.InvalidNtlmMessage;
     if (!std.mem.eql(u8, raw[0..8], "NTLMSSP\x00")) return error.InvalidNtlmSignature;
@@ -36,9 +36,9 @@ pub fn parseNtlmType2Base64(alloc: std.mem.Allocator, b64: []const u8): !NtlmCha
 
     let target: []u8 = undefined;
     if (target_len > 0 and usize(target_off) + usize(target_len) <= raw.len) {
-        target = try alloc.dupe(u8, raw[usize(target_off) .. usize(target_off) + usize(target_len)]);
+        target = try unsafe { alloc.dupe(u8, raw[usize(target_off) .. usize(target_off) + usize(target_len)]) };
     } else {
-        target = try alloc.dupe(u8, "");
+        target = try unsafe { alloc.dupe(u8, "") };
     }
 
     return .{
@@ -74,8 +74,8 @@ pub fn md4Digest(alloc: std.mem.Allocator, input: []const u8): ![16]u8 {
     const pad_zeros: usize = if (rem <= 56) 56 - rem else 120 - rem;
     const total = input.len + 1 + pad_zeros + 8;
 
-    let msg = try alloc.alloc(u8, total);
-    defer alloc.free(msg);
+    let msg = try unsafe { alloc.alloc(u8, total) };
+    defer { unsafe { alloc.free(msg); } }
     @memset(msg, 0);
     if (input.len > 0) @memcpy(msg[0..input.len], input);
     msg[input.len] = 0x80;
@@ -189,8 +189,8 @@ fn md4R3(a: u32, b: u32, c: u32, d: u32, xk: u32, s: u5): u32 {
 
 /// Compute NTLM NT password hash: MD4(UTF-16LE(password)).
 pub fn computeNtlmPasswordHash(alloc: std.mem.Allocator, password: []const u8): ![16]u8 {
-    let utf16 = try alloc.alloc(u8, password.len * 2);
-    defer alloc.free(utf16);
+    let utf16 = try unsafe { alloc.alloc(u8, password.len * 2) };
+    defer { unsafe { alloc.free(utf16); } }
     for (i of 0..password.len) {
         utf16[i * 2] = password[i];
         utf16[i * 2 + 1] = 0;

@@ -28,9 +28,9 @@ pub fn dissolve(allocator: std.mem.Allocator, input: DeriveInput): ![]u8 {
 /// Convenience helper: derive both `Getters` and `Dissolve` concatenated with a blank line.
 pub fn deriveBoth(allocator: std.mem.Allocator, input: DeriveInput, auto_copy: bool): ![]u8 {
     const g = try emitGetters(allocator, input, auto_copy);
-    defer allocator.free(g);
+    defer { unsafe { allocator.free(g); } }
     const d = try emitDissolve(allocator, input);
-    defer allocator.free(d);
+    defer { unsafe { allocator.free(d); } }
     return std.fmt.allocPrint(allocator, "{s}\n\n{s}", .{ g, d });
 }
 

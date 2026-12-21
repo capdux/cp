@@ -43,12 +43,12 @@ export struct OwnedString {
     buf: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, s: []const u8) -> !OwnedString {
-        const copy = try alloc.dupe(u8, s);
+        const copy = try unsafe { alloc.dupe(u8, s) };
         return OwnedString { alloc: alloc, buf: copy };
     }
 
     pub fn deinit() {
-        _.alloc.free(_.buf);
+        unsafe { _.alloc.free(_.buf); }
     }
 
     pub fn asStr() -> []const u8 {
@@ -71,7 +71,7 @@ export struct CStringBuf {
     }
 
     pub fn deinit() {
-        _.alloc.free(_.buf);
+        unsafe { _.alloc.free(_.buf); }
     }
 
     pub fn asCStr() -> [:0]const u8 {
@@ -89,12 +89,12 @@ export struct PathBuf {
     buf: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, path: []const u8) -> !PathBuf {
-        const copy = try alloc.dupe(u8, path);
+        const copy = try unsafe { alloc.dupe(u8, path) };
         return PathBuf { alloc: alloc, buf: copy };
     }
 
     pub fn deinit() {
-        _.alloc.free(_.buf);
+        unsafe { _.alloc.free(_.buf); }
     }
 
     pub fn asPath() -> []const u8 {
@@ -120,14 +120,14 @@ export fn CowSlice(comptime T: type) -> type {
         }
 
         pub static fn fromOwned(alloc: std.mem.Allocator, s: []const T) -> !@This() {
-            const copy = try alloc.dupe(T, s);
+            const copy = try unsafe { alloc.dupe(T, s) };
             return @This() { owned: .{ .alloc = alloc, .buf = copy } };
         }
 
         pub fn deinit() {
             switch (_) {
                 .borrowed => {},
-                .owned => |o| o.alloc.free(o.buf),
+                .owned => |o| unsafe { o.alloc.free(o.buf) },
             }
         }
 
@@ -154,12 +154,12 @@ export fn BoxedSlice(comptime T: type) -> type {
         buf: []T,
 
         pub static fn init(alloc: std.mem.Allocator, s: []const T) -> !@This() {
-            const copy = try alloc.dupe(T, s);
+            const copy = try unsafe { alloc.dupe(T, s) };
             return @This() { alloc: alloc, buf: copy };
         }
 
         pub fn deinit() {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
         }
 
         pub fn borrowOrShare() -> Ref(T) {
@@ -179,9 +179,9 @@ export fn RcSlice(comptime T: type) -> type {
         ptr: *Inner,
 
         pub static fn init(alloc: std.mem.Allocator, s: []const T) -> !@This() {
-            const copy = try alloc.dupe(T, s);
-            errdefer alloc.free(copy);
-            let inner = try alloc.create(Inner);
+            const copy = try unsafe { alloc.dupe(T, s) };
+            errdefer { unsafe { alloc.free(copy); } }
+            let inner = try unsafe { alloc.create(Inner) };
             inner.* = Inner { alloc: alloc, count: 1, buf: copy };
             return @This() { ptr: inner };
         }
@@ -223,9 +223,9 @@ export fn ArcSlice(comptime T: type) -> type {
         ptr: *Inner,
 
         pub static fn init(alloc: std.mem.Allocator, s: []const T) -> !@This() {
-            const copy = try alloc.dupe(T, s);
-            errdefer alloc.free(copy);
-            let inner = try alloc.create(Inner);
+            const copy = try unsafe { alloc.dupe(T, s) };
+            errdefer { unsafe { alloc.free(copy); } }
+            let inner = try unsafe { alloc.create(Inner) };
             inner.* = Inner {
                 alloc: alloc,
                 count: std.atomic.Value(usize).init(1),

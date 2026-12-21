@@ -13,7 +13,7 @@ pub struct ColWidths {
     pub fixed_width: bool = true,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.widths.len > 0) allocator.free(_.widths);
+        if (_.widths.len > 0) unsafe { allocator.free(_.widths); }
         _.widths = [];
         _.total_width = 0;
     }
@@ -50,7 +50,7 @@ pub struct TableView {
             let col = try DomNode.createElement(allocator, "col");
             errdefer col.deinit(allocator);
             const style = try std.fmt.allocPrint(allocator, "width: {d}px", .{w});
-            defer allocator.free(style);
+            defer { unsafe { allocator.free(style); } }
             try col.setAttr(allocator, "style", style);
             try cg.appendChild(allocator, col);
         }
@@ -63,7 +63,7 @@ pub struct TableView {
         let dom = try ser.serializeNode(allocator, table.*);
         defer dom.deinit(allocator);
         const style = try std.fmt.allocPrint(allocator, "width: {d}px", .{_.col_widths.total_width});
-        defer allocator.free(style);
+        defer { unsafe { allocator.free(style); } }
         try dom.setAttr(allocator, "style", style);
         return try dom.toHtml(allocator);
     }
@@ -78,7 +78,7 @@ pub fn updateColumnsOnResize(
     override_value: usize,
 ): !ColWidths {
     let widths = try computeColumnWidths(allocator, table, cell_min_width);
-    errdefer allocator.free(widths);
+    errdefer { unsafe { allocator.free(widths); } }
 
     let fixed = true;
     let total: usize = 0;

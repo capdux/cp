@@ -41,8 +41,10 @@ pub struct SshPublicKey {
     raw_blob: []u8;
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.comment);
-        alloc.free(_.raw_blob);
+        unsafe {
+            alloc.free(_.comment);
+            alloc.free(_.raw_blob);
+        }
     }
 }
 
@@ -100,8 +102,8 @@ pub fn parsePublicKeyLine(alloc: std.mem.Allocator, line: []const u8) -> SshErro
     if (decoded_len > SSH_MAX_WIRE_STRING_LEN) {
         return SshError.PayloadTooLarge;
     }
-    const blob = alloc.alloc(u8, decoded_len) catch return SshError.OutOfMemory;
-    errdefer alloc.free(blob);
+    const blob = unsafe { alloc.alloc(u8, decoded_len) catch return SshError.OutOfMemory };
+    errdefer unsafe { alloc.free(blob); }
     std.base64.standard.Decoder.decode(blob, b64_str) catch return SshError.InvalidBase64;
 
     let reader = SshReader.init(blob);
@@ -138,8 +140,8 @@ pub fn parsePublicKeyLine(alloc: std.mem.Allocator, line: []const u8) -> SshErro
         return SshError.InvalidFormat;
     }
 
-    const comment_owned = alloc.dupe(u8, comment_slice) catch return SshError.OutOfMemory;
-    errdefer alloc.free(comment_owned);
+    const comment_owned = unsafe { alloc.dupe(u8, comment_slice) catch return SshError.OutOfMemory };
+    errdefer unsafe { alloc.free(comment_owned); }
 
     return SshPublicKey{
         key_type: key_type,
@@ -153,8 +155,8 @@ pub fn parsePublicKeyLine(alloc: std.mem.Allocator, line: []const u8) -> SshErro
 pub fn formatPublicKeyLine(alloc: std.mem.Allocator, key: *const SshPublicKey) -> SshError![]u8 {
     const alg = key.key_type.toAlgorithmName();
     const b64_len = std.base64.standard.Encoder.calcSize(key.raw_blob.len);
-    const b64_buf = alloc.alloc(u8, b64_len) catch return SshError.OutOfMemory;
-    defer alloc.free(b64_buf);
+    const b64_buf = unsafe { alloc.alloc(u8, b64_len) catch return SshError.OutOfMemory };
+    defer unsafe { alloc.free(b64_buf); }
     const b64 = std.base64.standard.Encoder.encode(b64_buf, key.raw_blob);
 
     if (key.comment.len > 0) {
@@ -168,9 +170,8 @@ pub fn computeSha256Fingerprint(alloc: std.mem.Allocator, raw_blob: []const u8) 
     std.crypto.hash.sha2.Sha256.hash(raw_blob, &digest, .{});
 
     const b64_len = std.base64.standard_no_pad.Encoder.calcSize(digest.len);
-    const b64_buf = alloc.alloc(u8, b64_len) catch return SshError.OutOfMemory;
-    defer alloc.free(b64_buf);
-    const b64 = std.base64.standard_no_pad.Encoder.encode(b64_buf, &digest);
+    let b64_buf: [44]u8 = undefined;
+    const b64 = std.base64.standard_no_pad.Encoder.encode(b64_buf[0..b64_len], &digest);
 
     return std.fmt.allocPrint(alloc, "SHA256:{s}", .{b64}) catch return SshError.OutOfMemory;
 }
@@ -197,6 +198,6 @@ pub fn verifySha256Fingerprint(
     expected_fp: []const u8,
 ) -> SshError!bool {
     const actual = try computeSha256Fingerprint(alloc, raw_blob);
-    defer alloc.free(actual);
+    defer unsafe { alloc.free(actual); }
     return simdSshCtEqual(actual, expected_fp);
 }

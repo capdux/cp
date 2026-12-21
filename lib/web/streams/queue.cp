@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StreamError } from "./errors.cp";
 import { QueueTotalSize } from "./strategy.cp";
 
@@ -25,14 +26,14 @@ pub struct QueueEntry {
 
 pub struct ChunkQueue {
     allocator: std.mem.Allocator = undefined,
-    items: std.ArrayListUnmanaged(QueueEntry) = .empty,
+    items: ManagedVec<QueueEntry> = undefined,
     head: usize = 0,
     total_size: f64 = 0.0,
 
     static fn init(allocator: std.mem.Allocator): ChunkQueue {
         return ChunkQueue{
             allocator: allocator,
-            items: .empty,
+            items: ManagedVec<QueueEntry>.init(allocator),
             head: 0,
             total_size: 0.0,
         };
@@ -40,7 +41,7 @@ pub struct ChunkQueue {
 
     fn deinit(*_) {
         _.clear();
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     fn len(): usize {
@@ -67,14 +68,16 @@ pub struct ChunkQueue {
     }
 
     fn enqueue(*_, chunk: []const u8, entry_size: f64): void ! StreamError {
-        const copied = _.allocator.dupe(u8, chunk) catch return StreamError.OutOfMemory;
+        const copied = unsafe { _.allocator.dupe(u8, chunk) } catch return StreamError.OutOfMemory;
         const entry = QueueEntry{
             data: copied,
             offset: 0,
             size: entry_size,
         };
-        _.items.append(_.allocator, entry) catch {
-            _.allocator.free(copied);
+        _.items.push(entry) catch {
+            unsafe {
+                _.allocator.free(copied);
+            }
             return StreamError.OutOfMemory;
         };
         _.total_size = QueueTotalSize.fromStored(_.total_size).accumulate(entry_size).value;
@@ -96,11 +99,15 @@ pub struct ChunkQueue {
             return entry.data;
         }
         const rem = entry.remaining();
-        const compacted = _.allocator.dupe(u8, rem) catch {
-            _.allocator.free(entry.data);
+        const compacted = unsafe { _.allocator.dupe(u8, rem) } catch {
+            unsafe {
+                _.allocator.free(entry.data);
+            }
             return StreamError.OutOfMemory;
         };
-        _.allocator.free(entry.data);
+        unsafe {
+            _.allocator.free(entry.data);
+        }
         return compacted;
     }
 
@@ -114,7 +121,9 @@ pub struct ChunkQueue {
             const avail = _.items.items[idx].remainingLen();
             if (avail == 0) {
                 const entry = _.items.items[idx];
-                _.allocator.free(entry.data);
+                unsafe {
+                    _.allocator.free(entry.data);
+                }
                 _.head += 1;
                 _.total_size = QueueTotalSize.fromStored(_.total_size).subtract(entry.size).value;
                 if (_.head == _.items.items.len) {
@@ -133,7 +142,9 @@ pub struct ChunkQueue {
 
             if (_.items.items[idx].offset >= _.items.items[idx].data.len) {
                 const entry = _.items.items[idx];
-                _.allocator.free(entry.data);
+                unsafe {
+                    _.allocator.free(entry.data);
+                }
                 _.head += 1;
                 _.total_size = QueueTotalSize.fromStored(_.total_size).subtract(entry.size).value;
                 if (_.head == _.items.items.len) {
@@ -156,7 +167,9 @@ pub struct ChunkQueue {
     fn clear(*_) {
         let i: usize = _.head;
         while (i < _.items.items.len) {
-            _.allocator.free(_.items.items[i].data);
+            unsafe {
+                _.allocator.free(_.items.items[i].data);
+            }
             i += 1;
         }
         _.head = 0;

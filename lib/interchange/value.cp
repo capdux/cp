@@ -78,7 +78,7 @@ pub struct InterchangeValue {
         if (s.len == 0) {
             return InterchangeValue{ kind: .String, str_val: "" };
         }
-        const dup = alloc.dupe(u8, s) catch return InterchangeError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, s) } catch return InterchangeError.OutOfMemory;
         return InterchangeValue{ kind: .String, str_val: dup };
     }
 
@@ -231,14 +231,14 @@ pub struct InterchangeValue {
             .String => return InterchangeValue.fromString(alloc, _.str_val),
             .Array => {
                 if (_.arr_val.len == 0) return InterchangeValue.fromArray([]);
-                let out = alloc.alloc(InterchangeValue, _.arr_val.len) catch return InterchangeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(InterchangeValue, _.arr_val.len) } catch return InterchangeError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < filled) : (j += 1) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (filled < _.arr_val.len) : (filled += 1) {
                     out[filled] = _.arr_val[filled].cloneDepth(alloc, depth + 1)?;
@@ -247,24 +247,24 @@ pub struct InterchangeValue {
             },
             .Object => {
                 if (_.obj_val.len == 0) return InterchangeValue.fromObject([]);
-                let out = alloc.alloc(InterchangeEntry, _.obj_val.len) catch return InterchangeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(InterchangeEntry, _.obj_val.len) } catch return InterchangeError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < filled) : (j += 1) {
-                        if (out[j].key.len > 0) alloc.free(out[j].key);
+                        if (out[j].key.len > 0) unsafe { alloc.free(out[j].key); }
                         out[j].value.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (filled < _.obj_val.len) : (filled += 1) {
                     const src_entry = _.obj_val[filled];
                     const dup_key: []const u8 = if (src_entry.key.len > 0)
-                        (alloc.dupe(u8, src_entry.key) catch return InterchangeError.OutOfMemory)
+                        (unsafe { alloc.dupe(u8, src_entry.key) } catch return InterchangeError.OutOfMemory)
                     else
                         "";
                     errdefer {
-                        if (dup_key.len > 0) alloc.free(dup_key);
+                        if (dup_key.len > 0) unsafe { alloc.free(dup_key); }
                     }
                     const dup_val = src_entry.value.cloneDepth(alloc, depth + 1)?;
                     out[filled] = InterchangeEntry{ key: dup_key, value: dup_val };
@@ -319,7 +319,7 @@ pub struct InterchangeValue {
         switch (_.kind) {
             .String => {
                 if (_.str_val.len > 0) {
-                    alloc.free(_.str_val);
+                    unsafe { alloc.free(_.str_val); }
                     _.str_val = "";
                 }
             },
@@ -328,19 +328,19 @@ pub struct InterchangeValue {
                     item.deinit(alloc);
                 }
                 if (_.arr_val.len > 0) {
-                    alloc.free(_.arr_val);
+                    unsafe { alloc.free(_.arr_val); }
                     _.arr_val = [];
                 }
             },
             .Object => {
                 for (*entry of _.obj_val) {
                     if (entry.key.len > 0) {
-                        alloc.free(entry.key);
+                        unsafe { alloc.free(entry.key); }
                     }
                     entry.value.deinit(alloc);
                 }
                 if (_.obj_val.len > 0) {
-                    alloc.free(_.obj_val);
+                    unsafe { alloc.free(_.obj_val); }
                     _.obj_val = [];
                 }
             },

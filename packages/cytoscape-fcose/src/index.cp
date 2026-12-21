@@ -77,8 +77,8 @@ pub struct FcoseLayout {
             return FcoseLayoutResult{};
         }
 
-        let is_compound = try allocator.alloc(bool, n);
-        defer allocator.free(is_compound);
+        let is_compound = try unsafe { allocator.alloc(bool, n) };
+        defer { unsafe { allocator.free(is_compound); } }
         @memset(is_compound, false);
         for (nd of nodes) {
             if (pid := nd.parent_id) {
@@ -88,10 +88,10 @@ pub struct FcoseLayout {
             }
         }
 
-        let ws = try allocator.alloc(f64, n);
-        defer allocator.free(ws);
-        let hs = try allocator.alloc(f64, n);
-        defer allocator.free(hs);
+        let ws = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(ws); } }
+        let hs = try unsafe { allocator.alloc(f64, n) };
+        defer { unsafe { allocator.free(hs); } }
         let i: usize = 0;
         while (i < n) : (i += 1) {
             ws[i] = if (_.options.uniform_node_dimensions && !is_compound[i]) 30.0 else nodes[i].width;
@@ -100,8 +100,8 @@ pub struct FcoseLayout {
 
         const components = try findConnectedComponents(allocator, nodes, edges);
         defer {
-            for (c of components) allocator.free(c);
-            allocator.free(components);
+            for (c of components) unsafe { allocator.free(c); }
+            unsafe { allocator.free(components); }
         }
 
         let xs: []f64 = undefined;
@@ -114,16 +114,16 @@ pub struct FcoseLayout {
             ys = spec.ys;
             spectral_iters = spec.iterations;
         } else {
-            xs = try allocator.alloc(f64, n);
-            ys = try allocator.alloc(f64, n);
+            xs = try unsafe { allocator.alloc(f64, n) };
+            ys = try unsafe { allocator.alloc(f64, n) };
             i = 0;
             while (i < n) : (i += 1) {
                 xs[i] = nodes[i].x;
                 ys[i] = nodes[i].y;
             }
         }
-        defer allocator.free(xs);
-        defer allocator.free(ys);
+        defer { unsafe { allocator.free(xs); } }
+        defer { unsafe { allocator.free(ys); } }
 
         // Step 2: Transform spectral coordinates to best align with fixed constraints
         if (_.options.fixed_node_constraints.len > 0) {
@@ -151,13 +151,13 @@ pub struct FcoseLayout {
         }
 
         // Compute final bounding box & output positions
-        let all_idx = try allocator.alloc(usize, n);
-        defer allocator.free(all_idx);
+        let all_idx = try unsafe { allocator.alloc(usize, n) };
+        defer { unsafe { allocator.free(all_idx); } }
         i = 0;
         while (i < n) : (i += 1) all_idx[i] = i;
         const bb = calcBoundingBox(xs, ys, ws, hs, all_idx);
 
-        let positions = try allocator.alloc(FcoseNodePosition, n);
+        let positions = try unsafe { allocator.alloc(FcoseNodePosition, n) };
         i = 0;
         while (i < n) : (i += 1) {
             positions[i] = FcoseNodePosition{

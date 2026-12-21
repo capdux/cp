@@ -4,6 +4,7 @@
 // with 16-lane @Vector(16, u8) SIMD (`MpUriVec16u8`) boundary/CRLF scanning and header/part DoS bounds.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Module-local 16-lane byte vector alias for multipart boundary & CRLF scanning hot paths.
 type MpUriVec16u8 = @Vector(16, u8);
@@ -93,7 +94,7 @@ pub struct MultipartDocument {
                 count += 1;
             }
         }
-        let out = allocator.alloc(MultipartPart, count) catch return MultipartError.OutOfMemory;
+        let out = unsafe { allocator.alloc(MultipartPart, count) } catch return MultipartError.OutOfMemory;
         let idx: usize = 0;
         i = 0;
         while (i < _.parts.len) : (i += 1) {
@@ -109,15 +110,17 @@ pub struct MultipartDocument {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.parts.len) : (i += 1) {
-            allocator.free(_.parts[i].name);
-            if (fname := _.parts[i].filename) {
-                allocator.free(fname);
+            unsafe {
+                allocator.free(_.parts[i].name);
+                if (fname := _.parts[i].filename) {
+                    allocator.free(fname);
+                }
+                allocator.free(_.parts[i].content_type);
+                allocator.free(_.parts[i].data);
             }
-            allocator.free(_.parts[i].content_type);
-            allocator.free(_.parts[i].data);
         }
         if (_.parts.len > 0) {
-            allocator.free(_.parts);
+            unsafe { allocator.free(_.parts); }
         }
         _.parts = [];
     }
@@ -310,7 +313,7 @@ fn mpUnescapeQuotedAlloc(allocator: std.mem.Allocator, raw: []const u8): ([]u8) 
         }
         out_len += 1;
     }
-    let out = allocator.alloc(u8, out_len) catch return MultipartError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return MultipartError.OutOfMemory;
     let w: usize = 0;
     i = 0;
     while (i < raw.len) : (i += 1) {
@@ -328,8 +331,10 @@ priv struct MpDispositionParsed {
     filename: ([]u8)? = null,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        if (n := _.name) allocator.free(n);
-        if (f := _.filename) allocator.free(f);
+        unsafe {
+            if (n := _.name) allocator.free(n);
+            if (f := _.filename) allocator.free(f);
+        }
         _.name = null;
         _.filename = null;
     }
@@ -402,16 +407,18 @@ fn mpParseContentDisposition(allocator: std.mem.Allocator, header_val: []const u
                     return MultipartError.OutOfMemory;
                 })
             else
-                (allocator.dupe(u8, raw_val) catch {
+                (unsafe { allocator.dupe(u8, raw_val) } catch {
                     res.deinit(allocator);
                     return MultipartError.OutOfMemory;
                 });
             if (mpHasCtl(duped)) {
-                allocator.free(duped);
+                unsafe { allocator.free(duped); }
                 res.deinit(allocator);
                 return MultipartError.InvalidHeaderValue;
             }
-            if (old := res.name) allocator.free(old);
+            if (old := res.name) {
+                unsafe { allocator.free(old); }
+            }
             res.name = duped;
         } else if (std.ascii.eqlIgnoreCase(key, "filename")) {
             const duped = if (is_quoted)
@@ -420,16 +427,18 @@ fn mpParseContentDisposition(allocator: std.mem.Allocator, header_val: []const u
                     return MultipartError.OutOfMemory;
                 })
             else
-                (allocator.dupe(u8, raw_val) catch {
+                (unsafe { allocator.dupe(u8, raw_val) } catch {
                     res.deinit(allocator);
                     return MultipartError.OutOfMemory;
                 });
             if (mpHasCtl(duped)) {
-                allocator.free(duped);
+                unsafe { allocator.free(duped); }
                 res.deinit(allocator);
                 return MultipartError.InvalidHeaderValue;
             }
-            if (old := res.filename) allocator.free(old);
+            if (old := res.filename) {
+                unsafe { allocator.free(old); }
+            }
             res.filename = duped;
         }
     }
@@ -437,16 +446,15 @@ fn mpParseContentDisposition(allocator: std.mem.Allocator, header_val: []const u
     return res;
 }
 
-fn mpFreePartsSlice(allocator: std.mem.Allocator, parts: []MultipartPart, count: usize) {
+fn mpFreePartsContents(allocator: std.mem.Allocator, parts: []const MultipartPart) {
     let i: usize = 0;
-    while (i < count) : (i += 1) {
-        allocator.free(parts[i].name);
-        if (fname := parts[i].filename) allocator.free(fname);
-        allocator.free(parts[i].content_type);
-        allocator.free(parts[i].data);
-    }
-    if (parts.len > 0) {
-        allocator.free(parts);
+    while (i < parts.len) : (i += 1) {
+        unsafe {
+            allocator.free(parts[i].name);
+            if (fname := parts[i].filename) allocator.free(fname);
+            allocator.free(parts[i].content_type);
+            allocator.free(parts[i].data);
+        }
     }
 }
 
@@ -477,14 +485,15 @@ pub fn parseWithLimits(
         return MultipartDocument{ parts: [] };
     }
 
-    let parts_cap: usize = 0;
-    let parts_len: usize = 0;
-    let parts_buf: []MultipartPart = [];
+    let parts_vec = ManagedVec<MultipartPart>.init(allocator);
+    errdefer {
+        mpFreePartsContents(allocator, parts_vec.asSlice());
+        parts_vec.deinit();
+    }
 
     let cursor: usize = first.next_pos;
     while (true) {
         if (cursor >= body.len) {
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.MissingEndBoundary;
         }
         let disp: MpDispositionParsed = MpDispositionParsed{};
@@ -498,7 +507,6 @@ pub fn parseWithLimits(
             const nl_idx_opt = std.mem.indexOfScalarPos(u8, body, cursor, '\n');
             if (nl_idx_opt == null) {
                 disp.deinit(allocator);
-                mpFreePartsSlice(allocator, parts_buf, parts_len);
                 return MultipartError.MalformedPartHeader;
             }
             const nl_idx = nl_idx_opt.?;
@@ -516,14 +524,12 @@ pub fn parseWithLimits(
             header_count += 1;
             if (header_count > DEFAULT_MAX_HEADERS_PER_PART) {
                 disp.deinit(allocator);
-                mpFreePartsSlice(allocator, parts_buf, parts_len);
                 return MultipartError.MalformedPartHeader;
             }
 
             const colon_opt = std.mem.indexOfScalar(u8, line, ':');
             if (colon_opt == null) {
                 disp.deinit(allocator);
-                mpFreePartsSlice(allocator, parts_buf, parts_len);
                 return MultipartError.MalformedPartHeader;
             }
             const colon = colon_opt.?;
@@ -531,21 +537,16 @@ pub fn parseWithLimits(
             const hval = mpTrimWs(line[colon + 1 ..]);
             if (hname.len == 0 || mpHasCtl(hname)) {
                 disp.deinit(allocator);
-                mpFreePartsSlice(allocator, parts_buf, parts_len);
                 return MultipartError.MalformedPartHeader;
             }
 
             if (std.ascii.eqlIgnoreCase(hname, "Content-Disposition")) {
                 disp.deinit(allocator);
-                disp = mpParseContentDisposition(allocator, hval) catch |e| {
-                    mpFreePartsSlice(allocator, parts_buf, parts_len);
-                    return e;
-                };
+                disp = mpParseContentDisposition(allocator, hval)?;
                 has_disp = true;
             } else if (std.ascii.eqlIgnoreCase(hname, "Content-Type")) {
                 if (mpHasCtl(hval)) {
                     disp.deinit(allocator);
-                    mpFreePartsSlice(allocator, parts_buf, parts_len);
                     return MultipartError.InvalidHeaderValue;
                 }
                 if (hval.len > 0) {
@@ -556,82 +557,58 @@ pub fn parseWithLimits(
 
         if (!has_disp) {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.MalformedPartHeader;
         }
         const part_name = disp.name orelse {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.MalformedPartHeader;
         };
         if (part_name.len == 0) {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.MalformedPartHeader;
         }
 
         const next_res_opt = mpFindNextBoundary(body, data_start, dash_bnd);
         if (next_res_opt == null) {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.MissingEndBoundary;
         }
         const next_res = next_res_opt.?;
 
-        if (parts_len >= max_parts) {
+        if (parts_vec.length() >= max_parts) {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.TooManyParts;
         }
 
         const raw_data = body[data_start..next_res.data_end];
         if (raw_data.len > max_part_bytes) {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.PartTooLarge;
         }
 
-        const ct_duped = allocator.dupe(u8, raw_ct) catch {
+        const ct_duped = unsafe { allocator.dupe(u8, raw_ct) } catch {
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.OutOfMemory;
         };
-        const data_duped = allocator.dupe(u8, raw_data) catch {
-            allocator.free(ct_duped);
+        const data_duped = unsafe { allocator.dupe(u8, raw_data) } catch {
+            unsafe { allocator.free(ct_duped); }
             disp.deinit(allocator);
-            mpFreePartsSlice(allocator, parts_buf, parts_len);
             return MultipartError.OutOfMemory;
         };
 
-        if (parts_len == parts_cap) {
-            const new_cap = if (parts_cap == 0) 8 else parts_cap * 2;
-            const new_buf = if (parts_cap == 0)
-                (allocator.alloc(MultipartPart, new_cap) catch {
-                    allocator.free(data_duped);
-                    allocator.free(ct_duped);
-                    disp.deinit(allocator);
-                    mpFreePartsSlice(allocator, parts_buf, parts_len);
-                    return MultipartError.OutOfMemory;
-                })
-            else
-                (allocator.realloc(parts_buf, new_cap) catch {
-                    allocator.free(data_duped);
-                    allocator.free(ct_duped);
-                    disp.deinit(allocator);
-                    mpFreePartsSlice(allocator, parts_buf, parts_len);
-                    return MultipartError.OutOfMemory;
-                });
-            parts_buf = new_buf;
-            parts_cap = new_cap;
-        }
-
-        parts_buf[parts_len] = MultipartPart{
+        parts_vec.push(MultipartPart{
             name: part_name,
             filename: disp.filename,
             content_type: ct_duped,
             data: data_duped,
+        }) catch {
+            unsafe {
+                allocator.free(data_duped);
+                allocator.free(ct_duped);
+            }
+            disp.deinit(allocator);
+            return MultipartError.OutOfMemory;
         };
-        parts_len += 1;
 
         if (next_res.match_info.is_closing) {
             break;
@@ -639,11 +616,13 @@ pub fn parseWithLimits(
         cursor = next_res.match_info.next_pos;
     }
 
-    if (parts_len == 0) {
-        if (parts_cap > 0) allocator.free(parts_buf);
+    if (parts_vec.length() == 0) {
+        parts_vec.deinit();
         return MultipartDocument{ parts: [] };
     }
-    const final_parts = allocator.realloc(parts_buf, parts_len) catch parts_buf[0..parts_len];
+    const final_parts = unsafe { allocator.alloc(MultipartPart, parts_vec.length()) } catch return MultipartError.OutOfMemory;
+    @memcpy(final_parts, parts_vec.asSlice());
+    parts_vec.deinit();
     return MultipartDocument{ parts: final_parts };
 }
 
@@ -652,8 +631,7 @@ pub struct MultipartBuilder {
     allocator: std.mem.Allocator = undefined,
     boundary_buf: [72]u8 = undefined,
     boundary_len: usize = 0,
-    buf: []u8 = [],
-    len: usize = 0,
+    buf: OwnedBytes,
 
     /// Initializes a `MultipartBuilder` with an explicit validated `boundary`.
     pub static fn init(allocator: std.mem.Allocator, boundary: []const u8): MultipartBuilder ! MultipartError {
@@ -662,8 +640,7 @@ pub struct MultipartBuilder {
             allocator: allocator,
             boundary_buf: undefined,
             boundary_len: boundary.len,
-            buf: [],
-            len: 0,
+            buf: OwnedBytes.init(allocator),
         };
         @memcpy(b.boundary_buf[0..boundary.len], boundary);
         return b;
@@ -671,29 +648,12 @@ pub struct MultipartBuilder {
 
     /// Releases internal builder buffers.
     pub fn deinit(*_) {
-        if (_.buf.len > 0) {
-            _.allocator.free(_.buf);
-        }
-        _.buf = [];
-        _.len = 0;
+        _.buf.deinit();
     }
 
     fn appendBytes(*_, src: []const u8): void ! MultipartError {
         if (src.len == 0) return;
-        const needed = _.len + src.len;
-        if (needed > _.buf.len) {
-            let new_cap = if (_.buf.len == 0) 512 else _.buf.len * 2;
-            while (new_cap < needed) {
-                new_cap *= 2;
-            }
-            if (_.buf.len == 0) {
-                _.buf = _.allocator.alloc(u8, new_cap) catch return MultipartError.OutOfMemory;
-            } else {
-                _.buf = _.allocator.realloc(_.buf, new_cap) catch return MultipartError.OutOfMemory;
-            }
-        }
-        @memcpy(_.buf[_.len .. _.len + src.len], src);
-        _.len += src.len;
+        _.buf.appendSlice(src) catch return MultipartError.OutOfMemory;
     }
 
     fn appendEscapedParam(*_, src: []const u8): void ! MultipartError {
@@ -755,7 +715,7 @@ pub struct MultipartBuilder {
     pub fn contentTypeHeader(*_, allocator: std.mem.Allocator): ([]u8) ! MultipartError {
         const prefix = "multipart/form-data; boundary=";
         const bnd = _.boundary_buf[0.._.boundary_len];
-        let out = allocator.alloc(u8, prefix.len + bnd.len) catch return MultipartError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, prefix.len + bnd.len) } catch return MultipartError.OutOfMemory;
         @memcpy(out[0..prefix.len], prefix);
         @memcpy(out[prefix.len .. prefix.len + bnd.len], bnd);
         return out;
@@ -765,12 +725,13 @@ pub struct MultipartBuilder {
     /// Caller owns the returned slice and must free it with `allocator.free(...)`.
     pub fn finish(*_, allocator: std.mem.Allocator): ([]u8) ! MultipartError {
         const bnd = _.boundary_buf[0.._.boundary_len];
-        const total = _.len + 2 + bnd.len + 4;
-        let out = allocator.alloc(u8, total) catch return MultipartError.OutOfMemory;
-        if (_.len > 0) {
-            @memcpy(out[0.._.len], _.buf[0.._.len]);
+        const cur_len = _.buf.length();
+        const total = cur_len + 2 + bnd.len + 4;
+        let out = unsafe { allocator.alloc(u8, total) } catch return MultipartError.OutOfMemory;
+        if (cur_len > 0) {
+            @memcpy(out[0..cur_len], _.buf.asSlice());
         }
-        let pos = _.len;
+        let pos = cur_len;
         out[pos] = '-';
         out[pos + 1] = '-';
         pos += 2;

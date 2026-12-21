@@ -3,6 +3,7 @@
 // RFC 7578 Binary-Safe Multipart FormData Parser, Boundary Extractor & Builder (cap:http)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_MULTIPART_PARTS: usize = 4096;
 
@@ -25,46 +26,14 @@ fn multipartHasCtl(s: []const u8): bool {
     return false;
 }
 
-priv struct MultipartByteBuf {
-    data: []u8 = [],
-    len: usize = 0,
-
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.data.len > 0) {
-            allocator.free(_.data);
-        }
-        _.data = [];
-        _.len = 0;
-    }
-
-    fn appendBytes(*_, allocator: std.mem.Allocator, src: []const u8): ! {
-        if (src.len == 0) return;
-        const needed = _.len + src.len;
-        if (needed > _.data.len) {
-            let new_cap = if (_.data.len == 0) 512 else _.data.len * 2;
-            while (new_cap < needed) {
-                new_cap *= 2;
-            }
-            if (_.data.len == 0) {
-                _.data = try allocator.alloc(u8, new_cap);
-            } else {
-                _.data = try allocator.realloc(_.data, new_cap);
-            }
-        }
-        @memcpy(_.data[_.len .. _.len + src.len], src);
-        _.len += src.len;
-    }
-
-    fn appendQuotedParam(*_, allocator: std.mem.Allocator, s: []const u8): ! {
-        let i: usize = 0;
-        while (i < s.len) : (i += 1) {
-            const ch = s[i];
-            if (ch == '"') {
-                try _.appendBytes(allocator, "%22");
-            } else {
-                const arr: [1]u8 = [ch];
-                try _.appendBytes(allocator, &arr);
-            }
+fn multipartAppendQuotedParam(buf: *OwnedBytes, s: []const u8): ! {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        if (ch == '"') {
+            buf.appendSlice("%22") catch return error.OutOfMemory;
+        } else {
+            buf.appendByte(ch) catch return error.OutOfMemory;
         }
     }
 }
@@ -114,7 +83,7 @@ pub struct MultipartBuilder {
     priv boundary_len: usize = 0,
     priv ct_buf: [128]u8 = undefined,
     priv ct_len: usize = 0,
-    priv body_buf: MultipartByteBuf = MultipartByteBuf{},
+    priv body_buf: OwnedBytes = undefined,
 
     pub static fn init(allocator: std.mem.Allocator): MultipartBuilder {
         const default_boundary = "----CPMultipartBoundary7MA4YWxkTrZu0gW";
@@ -129,7 +98,7 @@ pub struct MultipartBuilder {
             boundary_len: bnd_in.len,
             ct_buf: undefined,
             ct_len: 0,
-            body_buf: MultipartByteBuf{},
+            body_buf: OwnedBytes.init(allocator),
         };
         @memcpy(b.boundary_buf[0..bnd_in.len], bnd_in);
         const prefix = "multipart/form-data; boundary=";
@@ -140,7 +109,7 @@ pub struct MultipartBuilder {
     }
 
     pub fn deinit(*_) {
-        _.body_buf.deinit(_.allocator);
+        _.body_buf.deinit();
     }
 
     pub fn boundary(*_): []const u8 {
@@ -154,13 +123,13 @@ pub struct MultipartBuilder {
     pub fn addField(*_, name: []const u8, value: []const u8): ! {
         if (name.len == 0 || multipartHasCtl(name)) return error.InvalidFieldName;
         const bnd = _.boundary_buf[0.._.boundary_len];
-        try _.body_buf.appendBytes(_.allocator, "--");
-        try _.body_buf.appendBytes(_.allocator, bnd);
-        try _.body_buf.appendBytes(_.allocator, "\r\nContent-Disposition: form-data; name=\"");
-        try _.body_buf.appendQuotedParam(_.allocator, name);
-        try _.body_buf.appendBytes(_.allocator, "\"\r\n\r\n");
-        try _.body_buf.appendBytes(_.allocator, value);
-        try _.body_buf.appendBytes(_.allocator, "\r\n");
+        _.body_buf.appendSlice("--") catch return error.OutOfMemory;
+        _.body_buf.appendSlice(bnd) catch return error.OutOfMemory;
+        _.body_buf.appendSlice("\r\nContent-Disposition: form-data; name=\"") catch return error.OutOfMemory;
+        try multipartAppendQuotedParam(&_.body_buf, name);
+        _.body_buf.appendSlice("\"\r\n\r\n") catch return error.OutOfMemory;
+        _.body_buf.appendSlice(value) catch return error.OutOfMemory;
+        _.body_buf.appendSlice("\r\n") catch return error.OutOfMemory;
     }
 
     pub fn addFile(*_, name: []const u8, filename: []const u8, content_type: []const u8, data: []const u8): ! {
@@ -168,21 +137,21 @@ pub struct MultipartBuilder {
             return error.InvalidFieldName;
         }
         const bnd = _.boundary_buf[0.._.boundary_len];
-        try _.body_buf.appendBytes(_.allocator, "--");
-        try _.body_buf.appendBytes(_.allocator, bnd);
-        try _.body_buf.appendBytes(_.allocator, "\r\nContent-Disposition: form-data; name=\"");
-        try _.body_buf.appendQuotedParam(_.allocator, name);
-        try _.body_buf.appendBytes(_.allocator, "\"; filename=\"");
-        try _.body_buf.appendQuotedParam(_.allocator, filename);
-        try _.body_buf.appendBytes(_.allocator, "\"\r\n");
+        _.body_buf.appendSlice("--") catch return error.OutOfMemory;
+        _.body_buf.appendSlice(bnd) catch return error.OutOfMemory;
+        _.body_buf.appendSlice("\r\nContent-Disposition: form-data; name=\"") catch return error.OutOfMemory;
+        try multipartAppendQuotedParam(&_.body_buf, name);
+        _.body_buf.appendSlice("\"; filename=\"") catch return error.OutOfMemory;
+        try multipartAppendQuotedParam(&_.body_buf, filename);
+        _.body_buf.appendSlice("\"\r\n") catch return error.OutOfMemory;
         if (content_type.len > 0) {
-            try _.body_buf.appendBytes(_.allocator, "Content-Type: ");
-            try _.body_buf.appendBytes(_.allocator, content_type);
-            try _.body_buf.appendBytes(_.allocator, "\r\n");
+            _.body_buf.appendSlice("Content-Type: ") catch return error.OutOfMemory;
+            _.body_buf.appendSlice(content_type) catch return error.OutOfMemory;
+            _.body_buf.appendSlice("\r\n") catch return error.OutOfMemory;
         }
-        try _.body_buf.appendBytes(_.allocator, "\r\n");
-        try _.body_buf.appendBytes(_.allocator, data);
-        try _.body_buf.appendBytes(_.allocator, "\r\n");
+        _.body_buf.appendSlice("\r\n") catch return error.OutOfMemory;
+        _.body_buf.appendSlice(data) catch return error.OutOfMemory;
+        _.body_buf.appendSlice("\r\n") catch return error.OutOfMemory;
     }
 
     /// Builds the complete `multipart/form-data` payload including closing `--boundary--\r\n`.
@@ -190,9 +159,9 @@ pub struct MultipartBuilder {
     pub fn build(*_): ([]const u8)! {
         const bnd = _.boundary_buf[0.._.boundary_len];
         const total = _.body_buf.len + 2 + bnd.len + 4;
-        let out = try _.allocator.alloc(u8, total);
+        let out = try (unsafe { _.allocator.alloc(u8, total) });
         if (_.body_buf.len > 0) {
-            @memcpy(out[0.._.body_buf.len], _.body_buf.data[0.._.body_buf.len]);
+            @memcpy(out[0.._.body_buf.len], _.body_buf.asSlice());
         }
         let pos = _.body_buf.len;
         out[pos] = '-';
@@ -256,7 +225,9 @@ fn multipartCheckLineEndAfterBoundary(body: []const u8, after_dash_bnd: usize): 
 pub struct MultipartParser {
     pub static fn freeParts(alloc: std.mem.Allocator, parts: []MultipartPart) {
         if (parts.len > 0) {
-            alloc.free(parts);
+            unsafe {
+                alloc.free(parts);
+            }
         }
     }
 
@@ -305,13 +276,11 @@ pub struct MultipartParser {
             return [];
         }
 
-        let parts: []MultipartPart = [];
-        let parts_len: usize = 0;
-        let parts_cap: usize = 0;
-        errdefer if (parts_cap > 0) alloc.free(parts);
+        let parts = ManagedVec<MultipartPart>.init(alloc);
+        defer parts.deinit();
 
         while (true) {
-            if (parts_len >= MAX_MULTIPART_PARTS) return error.TooManyMultipartParts;
+            if (parts.len >= MAX_MULTIPART_PARTS) return error.TooManyMultipartParts;
 
             let hdr_end: usize = pos;
             let body_start: usize = pos;
@@ -387,17 +356,7 @@ pub struct MultipartParser {
             const delim_at = next_delim_idx ?? return error.UnexpectedEndOfMultipart;
             part.body = body[body_start..delim_at];
 
-            if (parts_len >= parts_cap) {
-                const new_cap: usize = if (parts_cap == 0) 8 else parts_cap * 2;
-                if (parts_cap == 0) {
-                    parts = try alloc.alloc(MultipartPart, new_cap);
-                } else {
-                    parts = try alloc.realloc(parts, new_cap);
-                }
-                parts_cap = new_cap;
-            }
-            parts[parts_len] = part;
-            parts_len += 1;
+            parts.push(part) catch return error.OutOfMemory;
 
             if (next_is_closing) {
                 break;
@@ -405,14 +364,12 @@ pub struct MultipartParser {
             pos = next_after_pos;
         }
 
-        if (parts_len == 0) {
-            if (parts_cap > 0) alloc.free(parts);
+        if (parts.len == 0) {
             return [];
         }
-        if (parts_len < parts_cap) {
-            return try alloc.realloc(parts, parts_len);
-        }
-        return parts[0..parts_len];
+        const out = try (unsafe { alloc.alloc(MultipartPart, parts.len) });
+        @memcpy(out, parts.asSlice());
+        return out;
     }
 }
 
@@ -438,16 +395,16 @@ pub struct MultipartFormData {
     allocator: std.mem.Allocator = undefined,
     deinitialized: bool = false,
     pub boundary: []const u8 = "----PlaywrightCPFormBoundary7MA4YWxkTrZu0gW",
-    pub fields: std.ArrayList(MultipartField) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    pub fields: ManagedVec<MultipartField> = undefined,
+    owned_strings: ManagedVec<OwnedBytes> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator): MultipartFormData {
         return MultipartFormData{
             allocator: alloc,
             deinitialized: false,
             boundary: "----PlaywrightCPFormBoundary7MA4YWxkTrZu0gW",
-            fields: .empty,
-            owned_strings: .empty,
+            fields: ManagedVec<MultipartField>.init(alloc),
+            owned_strings: ManagedVec<OwnedBytes>.init(alloc),
         };
     }
 
@@ -463,13 +420,12 @@ pub struct MultipartFormData {
     pub fn deinit(*_) {
         if (_.deinitialized) return;
         _.deinitialized = true;
-        _.fields.deinit(_.allocator);
-        _.fields = .empty;
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        _.fields.deinit();
+        let i: usize = 0;
+        while (i < _.owned_strings.len) : (i += 1) {
+            _.owned_strings.items[i].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -478,18 +434,19 @@ pub struct MultipartFormData {
 
     fn intern(*_, s: []const u8): ([]const u8)!MultipartFormError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return MultipartFormError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        let owned = OwnedBytes.fromSlice(_.allocator, s) catch return MultipartFormError.OutOfMemory;
+        const slice = owned.asSlice();
+        _.owned_strings.push(owned) catch {
+            owned.deinit();
             return MultipartFormError.OutOfMemory;
         };
-        return duped;
+        return slice;
     }
 
     pub fn addField(*_, name: []const u8, value: []const u8): void!MultipartFormError {
         const n = _.intern(name)?;
         const v = _.intern(value)?;
-        _.fields.append(_.allocator, MultipartField{
+        _.fields.push(MultipartField{
             name: n,
             value: v,
             filename: "",
@@ -508,7 +465,7 @@ pub struct MultipartFormData {
         const fn_s = _.intern(filename)?;
         const ct = _.intern(if (content_type.len > 0) content_type else "application/octet-stream")?;
         const d = _.intern(data)?;
-        _.fields.append(_.allocator, MultipartField{
+        _.fields.push(MultipartField{
             name: n,
             value: d,
             filename: fn_s,
@@ -522,34 +479,34 @@ pub struct MultipartFormData {
 
     /// Encode all text and file fields into RFC 7578 multipart/form-data bytes.
     pub fn encode(alloc: std.mem.Allocator): ([]u8)!MultipartFormError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         for (f of _.fields.items) {
-            out.appendSlice(alloc, "--") catch return MultipartFormError.OutOfMemory;
-            out.appendSlice(alloc, _.boundary) catch return MultipartFormError.OutOfMemory;
-            out.appendSlice(alloc, "\r\nContent-Disposition: form-data; name=\"") catch return MultipartFormError.OutOfMemory;
-            out.appendSlice(alloc, f.name) catch return MultipartFormError.OutOfMemory;
-            out.append(alloc, '"') catch return MultipartFormError.OutOfMemory;
+            out.appendSlice("--") catch return MultipartFormError.OutOfMemory;
+            out.appendSlice(_.boundary) catch return MultipartFormError.OutOfMemory;
+            out.appendSlice("\r\nContent-Disposition: form-data; name=\"") catch return MultipartFormError.OutOfMemory;
+            out.appendSlice(f.name) catch return MultipartFormError.OutOfMemory;
+            out.appendByte('"') catch return MultipartFormError.OutOfMemory;
             if (f.filename.len > 0) {
-                out.appendSlice(alloc, "; filename=\"") catch return MultipartFormError.OutOfMemory;
-                out.appendSlice(alloc, f.filename) catch return MultipartFormError.OutOfMemory;
-                out.append(alloc, '"') catch return MultipartFormError.OutOfMemory;
+                out.appendSlice("; filename=\"") catch return MultipartFormError.OutOfMemory;
+                out.appendSlice(f.filename) catch return MultipartFormError.OutOfMemory;
+                out.appendByte('"') catch return MultipartFormError.OutOfMemory;
             }
-            out.appendSlice(alloc, "\r\n") catch return MultipartFormError.OutOfMemory;
+            out.appendSlice("\r\n") catch return MultipartFormError.OutOfMemory;
             if (f.content_type.len > 0) {
-                out.appendSlice(alloc, "Content-Type: ") catch return MultipartFormError.OutOfMemory;
-                out.appendSlice(alloc, f.content_type) catch return MultipartFormError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return MultipartFormError.OutOfMemory;
+                out.appendSlice("Content-Type: ") catch return MultipartFormError.OutOfMemory;
+                out.appendSlice(f.content_type) catch return MultipartFormError.OutOfMemory;
+                out.appendSlice("\r\n") catch return MultipartFormError.OutOfMemory;
             }
-            out.appendSlice(alloc, "\r\n") catch return MultipartFormError.OutOfMemory;
-            out.appendSlice(alloc, f.value) catch return MultipartFormError.OutOfMemory;
-            out.appendSlice(alloc, "\r\n") catch return MultipartFormError.OutOfMemory;
+            out.appendSlice("\r\n") catch return MultipartFormError.OutOfMemory;
+            out.appendSlice(f.value) catch return MultipartFormError.OutOfMemory;
+            out.appendSlice("\r\n") catch return MultipartFormError.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "--") catch return MultipartFormError.OutOfMemory;
-        out.appendSlice(alloc, _.boundary) catch return MultipartFormError.OutOfMemory;
-        out.appendSlice(alloc, "--\r\n") catch return MultipartFormError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return MultipartFormError.OutOfMemory;
+        out.appendSlice("--") catch return MultipartFormError.OutOfMemory;
+        out.appendSlice(_.boundary) catch return MultipartFormError.OutOfMemory;
+        out.appendSlice("--\r\n") catch return MultipartFormError.OutOfMemory;
+        return out.toOwnedSlice() catch return MultipartFormError.OutOfMemory;
     }
 }

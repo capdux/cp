@@ -178,15 +178,15 @@ pub struct DPoPHandle {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (n := _.cached_nonce) {
-            allocator.free(n);
+            unsafe { allocator.free(n); }
             _.cached_nonce = null;
         }
     }
 
     pub fn updateNonceFromResponse(*_, allocator: std.mem.Allocator, resp: *const HttpResponse): !bool {
         if (new_nonce := resp.dpop_nonce) {
-            if (old := _.cached_nonce) allocator.free(old);
-            _.cached_nonce = try allocator.dupe(u8, new_nonce);
+            if (old := _.cached_nonce) unsafe { allocator.free(old); }
+            _.cached_nonce = try unsafe { allocator.dupe(u8, new_nonce) };
             _.nonce_updates += 1;
             return true;
         }
@@ -204,7 +204,7 @@ pub struct DPoPHandle {
                     challenges[ci].deinit(allocator);
                     ci += 1;
                 }
-                allocator.free(challenges);
+                unsafe { allocator.free(challenges); }
             }
             return isDPoPNonceError(
                 OAuthErrorDetail{ code: WWW_AUTHENTICATE_CHALLENGE, message: "challenge" },
@@ -237,7 +237,7 @@ pub struct DPoPHandle {
         now_sec: i64,
     ): !void {
         const proof = try _.buildProof(allocator, req.method, req.url, access_token, now_sec);
-        defer allocator.free(proof);
+        defer { unsafe { allocator.free(proof); } }
         try req.setHeader(allocator, "dpop", proof);
     }
 }

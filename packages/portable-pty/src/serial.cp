@@ -87,7 +87,7 @@ pub struct SerialTty {
 
     pub static fn new(allocator: std.mem.Allocator, port_name: []const u8): !SerialTty {
         return .{
-            .port_name = try allocator.dupe(u8, port_name),
+            .port_name = try unsafe { allocator.dupe(u8, port_name) },
             .config = SerialConfig.defaults(),
             .size = PtySize.defaultSize(),
             .is_open = false,
@@ -155,7 +155,7 @@ pub struct SerialTty {
 
     pub fn close(*_, allocator: std.mem.Allocator) {
         _.is_open = false;
-        allocator.free(_.port_name);
+        unsafe { allocator.free(_.port_name); }
         _.rx.deinit(allocator);
         _.tx.deinit(allocator);
     }

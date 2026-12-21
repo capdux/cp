@@ -414,9 +414,9 @@ pub enum RData {
         if (a_rt < b_rt) { return -1; }
         if (a_rt > b_rt) { return 1; }
         const a_wire = _.toCanonicalWireAlloc(alloc)?;
-        defer alloc.free(a_wire);
+        defer { unsafe { alloc.free(a_wire); } }
         const b_wire = other.toCanonicalWireAlloc(alloc)?;
-        defer alloc.free(b_wire);
+        defer { unsafe { alloc.free(b_wire); } }
         return compareWireBytes(a_wire, b_wire);
     }
 
@@ -620,7 +620,7 @@ pub fn isSingletonRData(rd: *const RData): bool {
 /// Compute a fast FNV-1a 64-bit content hash over an `RData`'s canonical wire encoding.
 pub fn rdataCanonicalHash(alloc: std.mem.Allocator, rd: *const RData): ProtoErr!u64 {
     const wire = rd.toCanonicalWireAlloc(alloc)?;
-    defer alloc.free(wire);
+    defer { unsafe { alloc.free(wire); } }
     let h: u64 = 0xcbf29ce484222325;
     h = h ^ (rd.recordType().toU16() as u64);
     h = h *% 0x100000001b3;

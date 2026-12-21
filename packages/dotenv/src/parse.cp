@@ -21,9 +21,9 @@ pub struct SubstitutionMap {
 
     pub fn deinit(*_) {
         for (i of 0.._.keys.len) {
-            if (k := _.keys.get(i)) _.alloc.free(k);
+            if (k := _.keys.get(i)) unsafe { _.alloc.free(k); }
             if (opt := _.values.get(i)) {
-                if (v := opt) _.alloc.free(v);
+                if (v := opt) unsafe { _.alloc.free(v); }
             }
         }
         _.keys.deinit();
@@ -35,16 +35,16 @@ pub struct SubstitutionMap {
             if (existing := _.keys.get(i)) {
                 if (std.mem.eql(u8, existing, key)) {
                     if (old_opt := _.values.get(i)) {
-                        if (old_v := old_opt) _.alloc.free(old_v);
+                        if (old_v := old_opt) unsafe { _.alloc.free(old_v); }
                     }
-                    const next_v: ([]const u8)? = if (v := val) (_.alloc.dupe(u8, v) catch null) else null;
+                    const next_v: ([]const u8)? = if (v := val) (unsafe { _.alloc.dupe(u8, v) } catch null) else null;
                     _.values.set(i, next_v);
                     return;
                 }
             }
         }
-        const k_dup = _.alloc.dupe(u8, key) catch return;
-        const v_dup: ([]const u8)? = if (v := val) (_.alloc.dupe(u8, v) catch null) else null;
+        const k_dup = unsafe { _.alloc.dupe(u8, key) } catch return;
+        const v_dup: ([]const u8)? = if (v := val) (unsafe { _.alloc.dupe(u8, v) } catch null) else null;
         _.keys.push(k_dup);
         _.values.push(v_dup);
     }
@@ -71,8 +71,8 @@ pub struct ParsedLine {
 
     pub fn isOk(): bool { return _.err.isOk(); }
     pub fn deinit(*_) {
-        if (_.key.len > 0) { _.alloc.free(_.key); _.key = ""; }
-        if (_.value.len > 0) { _.alloc.free(_.value); _.value = ""; }
+        if (_.key.len > 0) { unsafe { _.alloc.free(_.key); } _.key = ""; }
+        if (_.value.len > 0) { unsafe { _.alloc.free(_.value); } _.value = ""; }
         _.err.deinit();
     }
 }
@@ -92,7 +92,7 @@ fn trimEndWhitespace(s: string): string {
 fn readProcessEnv(alloc: std.mem.Allocator, name: string): ([]const u8)? {
     if (name.len == 0) return null;
     const zname = alloc.dupeSentinel(u8, name, 0) catch return null;
-    defer alloc.free(zname);
+    defer { unsafe { alloc.free(zname); } }
     const raw = std.c.getenv(zname) orelse return null;
     return std.mem.span(raw);
 }
@@ -226,7 +226,7 @@ fn parseValue(alloc: std.mem.Allocator, input: string, sub_data: *SubstitutionMa
         return null;
     }
     applySubstitution(alloc, sub_data, &sub_name, &output);
-    return alloc.dupe(u8, output.asSlice()) catch null;
+    return unsafe { alloc.dupe(u8, output.asSlice()) } catch null;
 }
 
 /// Parse a single `.env` line with escape handling and `$VAR` / `${VAR}` substitution.
@@ -248,14 +248,14 @@ pub fn parseLine(alloc: std.mem.Allocator, raw_line: string, sub_data: *Substitu
     }
     parser.skipWhitespace();
 
-    const key_owned = alloc.dupe(u8, key) catch return ParsedLine { err: DotenvError.ioOther("out of memory"), alloc: alloc };
+    const key_owned = unsafe { alloc.dupe(u8, key) } catch return ParsedLine { err: DotenvError.ioOther("out of memory"), alloc: alloc };
     if (parser.line.len == 0 or parser.line[0] == '#') {
         sub_data.insert(key_owned, null);
         return ParsedLine { has_item: true, key: key_owned, value: "", alloc: alloc };
     }
     let val_err = DotenvError.ok();
     const parsed_val = parseValue(alloc, parser.line, sub_data, &val_err) orelse {
-        alloc.free(key_owned);
+        unsafe { alloc.free(key_owned); }
         return ParsedLine { err: val_err, alloc: alloc };
     };
     sub_data.insert(key_owned, parsed_val);

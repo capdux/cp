@@ -3,9 +3,9 @@ const std = @import("std");
 
 pub fn repeat(alloc: std.mem.Allocator, ch: []const u8, count: usize): ![]u8 {
     if (count == 0 || ch.len == 0) {
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
-    let out = try alloc.alloc(u8, ch.len * count);
+    let out = try unsafe { alloc.alloc(u8, ch.len * count) };
     for (i of 0..count) {
         std.mem.copyForwards(u8, out[i * ch.len .. (i + 1) * ch.len], ch);
     }
@@ -15,10 +15,10 @@ pub fn repeat(alloc: std.mem.Allocator, ch: []const u8, count: usize): ![]u8 {
 pub fn pad(alloc: std.mem.Allocator, text: []const u8, width: usize, pad_str: []const u8): ![]u8 {
     const z = if (pad_str.len == 0) "0" else pad_str;
     if (text.len >= width) {
-        return alloc.dupe(u8, text);
+        return unsafe { alloc.dupe(u8, text) };
     }
     const diff = width - text.len;
-    let out = try alloc.alloc(u8, diff * z.len + text.len);
+    let out = try unsafe { alloc.alloc(u8, diff * z.len + text.len) };
     for (i of 0..diff) {
         std.mem.copyForwards(u8, out[i * z.len .. (i + 1) * z.len], z);
     }

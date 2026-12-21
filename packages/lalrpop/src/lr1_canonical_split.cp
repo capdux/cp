@@ -13,7 +13,7 @@ pub struct StateKernel {
     kernel_items: []LR0Item;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.kernel_items);
+        unsafe { alloc.free(_.kernel_items); }
     }
 
     pub fn len(): usize {
@@ -43,7 +43,7 @@ pub fn extractStateKernel(
         if (state.items[i].dot > 0 || state.items[i].prod == start_prod) count += 1;
         i += 1;
     }
-    let out = alloc.alloc(LR0Item, count) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(LR0Item, count) } catch return LalrpopError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < state.items.len) {

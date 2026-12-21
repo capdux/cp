@@ -5,6 +5,7 @@
 // ============================================================================
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { ZSTD_compress, ZSTD_decompress, ZSTD_compressBound, ZSTD_findDecompressedSize, CompressBoundEstimator } from "./_codecs.cp";
 import {
     ZSTD_DEC_MAGIC,
@@ -280,38 +281,43 @@ fn encReadU32Le(src: []const u8, off: usize): u32 {
         (@as(u32, src[off + 3]) << 24);
 }
 
-fn encAppendU8(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u8): void ! ZstdEncodeError {
-    out.append(alloc, v) catch return ZstdEncodeError.OutOfMemory;
+fn encAppendU8(out: *OwnedBytes, alloc: std.mem.Allocator, v: u8): void ! ZstdEncodeError {
+    if (alloc.ptr == out.alloc.ptr) {}
+    out.appendByte(v) catch return ZstdEncodeError.OutOfMemory;
 }
 
-fn encAppendU16LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): void ! ZstdEncodeError {
+fn encAppendU16LE(out: *OwnedBytes, alloc: std.mem.Allocator, v: u16): void ! ZstdEncodeError {
+    if (alloc.ptr == out.alloc.ptr) {}
     const buf: [2]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return ZstdEncodeError.OutOfMemory;
 }
 
-fn encAppendU24LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! ZstdEncodeError {
+fn encAppendU24LE(out: *OwnedBytes, alloc: std.mem.Allocator, v: u32): void ! ZstdEncodeError {
+    if (alloc.ptr == out.alloc.ptr) {}
     const buf: [3]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
         @as(u8, @truncate((v >> 16) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return ZstdEncodeError.OutOfMemory;
 }
 
-fn encAppendU32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! ZstdEncodeError {
+fn encAppendU32LE(out: *OwnedBytes, alloc: std.mem.Allocator, v: u32): void ! ZstdEncodeError {
+    if (alloc.ptr == out.alloc.ptr) {}
     const buf: [4]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
         @as(u8, @truncate((v >> 16) & 0xFF)),
         @as(u8, @truncate((v >> 24) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return ZstdEncodeError.OutOfMemory;
 }
 
-fn encAppendU64LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void ! ZstdEncodeError {
+fn encAppendU64LE(out: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void ! ZstdEncodeError {
+    if (alloc.ptr == out.alloc.ptr) {}
     const buf: [8]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
@@ -322,11 +328,11 @@ fn encAppendU64LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): vo
         @as(u8, @truncate((v >> 48) & 0xFF)),
         @as(u8, @truncate((v >> 56) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return ZstdEncodeError.OutOfMemory;
 }
 
 fn encEmitBlockHeader(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     last: bool,
     block_type: u32,
@@ -339,12 +345,21 @@ fn encEmitBlockHeader(
 
 /// Forward LSB-first bit writer producing RFC 8878 reverse bitstreams (ending with sentinel `1` bit).
 struct RevBitWriter {
-    buf: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    buf: OwnedBytes,
     bit_buf: u64 = 0,
     bit_cnt: usize = 0,
 
+    static fn init(alloc: std.mem.Allocator): RevBitWriter {
+        return RevBitWriter{
+            buf: OwnedBytes.init(alloc),
+            bit_buf: 0,
+            bit_cnt: 0,
+        };
+    }
+
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        if (alloc.ptr == _.buf.alloc.ptr) {}
+        _.buf.deinit();
     }
 
     fn writeBits(*_, alloc: std.mem.Allocator, val: u32, nbits: usize): void ! ZstdEncodeError {
@@ -488,8 +503,7 @@ fn encodeHuffmanSingleStream(
     codes: []const u16,
     nbits: []const u8,
 ): []u8 ! ZstdEncodeError {
-    let bw = RevBitWriter{};
-    errdefer bw.deinit(alloc);
+    let bw = RevBitWriter.init(alloc);
 
     let i: usize = data.len;
     while (i > 0) {
@@ -498,14 +512,14 @@ fn encodeHuffmanSingleStream(
         bw.writeBits(alloc, @as(u32, codes[sym]), @as(usize, nbits[sym]))?;
     }
     bw.finishWithSentinel(alloc)?;
-    return bw.buf.toOwnedSlice(alloc) catch return ZstdEncodeError.OutOfMemory;
+    return bw.buf.toOwnedSlice() catch return ZstdEncodeError.OutOfMemory;
 }
 
 fn tryEncodeHuffmanLiterals(
     alloc: std.mem.Allocator,
     lits: []const u8,
     raw_section_len: usize,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): bool ! ZstdEncodeError {
     if (lits.len < 32) return false;
 
@@ -699,7 +713,7 @@ fn tryEncodeHuffmanLiterals(
     if (lits.len < 1024) {
         // 1-stream Compressed Literals (size_fmt = 0, 3-byte header)
         const s1 = encodeHuffmanSingleStream(alloc, lits, codes[0..], nbits[0..])?;
-        defer alloc.free(s1);
+        defer { unsafe { alloc.free(s1); } }
         const comp_size: usize = tree_bytes + s1.len;
         if (comp_size >= 1024 || 3 + comp_size >= raw_section_len) return false;
 
@@ -712,7 +726,7 @@ fn tryEncodeHuffmanLiterals(
             const lo: u8 = if (k + 1 < num_w) (weights[k + 1] & 0x0F) else 0;
             encAppendU8(out, alloc, (hi << 4) | lo)?;
         }
-        out.appendSlice(alloc, s1) catch return ZstdEncodeError.OutOfMemory;
+        out.appendSlice(s1) catch return ZstdEncodeError.OutOfMemory;
         return true;
     }
 
@@ -720,13 +734,13 @@ fn tryEncodeHuffmanLiterals(
     const seg: usize = (lits.len + 3) / 4;
     if (seg == 0 || seg * 3 >= lits.len) return false;
     const s1 = encodeHuffmanSingleStream(alloc, lits[0..seg], codes[0..], nbits[0..])?;
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     const s2 = encodeHuffmanSingleStream(alloc, lits[seg..seg * 2], codes[0..], nbits[0..])?;
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     const s3 = encodeHuffmanSingleStream(alloc, lits[seg * 2..seg * 3], codes[0..], nbits[0..])?;
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     const s4 = encodeHuffmanSingleStream(alloc, lits[seg * 3..lits.len], codes[0..], nbits[0..])?;
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
 
     if (s1.len == 0 || s2.len == 0 || s3.len == 0 || s4.len == 0) return false;
     if (s1.len > 65535 || s2.len > 65535 || s3.len > 65535) return false;
@@ -759,10 +773,10 @@ fn tryEncodeHuffmanLiterals(
     encAppendU16LE(out, alloc, @as(u16, @intCast(s1.len)))?;
     encAppendU16LE(out, alloc, @as(u16, @intCast(s2.len)))?;
     encAppendU16LE(out, alloc, @as(u16, @intCast(s3.len)))?;
-    out.appendSlice(alloc, s1) catch return ZstdEncodeError.OutOfMemory;
-    out.appendSlice(alloc, s2) catch return ZstdEncodeError.OutOfMemory;
-    out.appendSlice(alloc, s3) catch return ZstdEncodeError.OutOfMemory;
-    out.appendSlice(alloc, s4) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(s1) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(s2) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(s3) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(s4) catch return ZstdEncodeError.OutOfMemory;
     return true;
 }
 
@@ -980,7 +994,7 @@ fn encEncodeOffsetAndUpdateRep(
 }
 
 fn encEmitRawLiterals(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     lits: []const u8,
 ): void ! ZstdEncodeError {
@@ -994,12 +1008,12 @@ fn encEmitRawLiterals(
         encAppendU24LE(out, alloc, hdr)?;
     }
     if (lits.len > 0) {
-        out.appendSlice(alloc, lits) catch return ZstdEncodeError.OutOfMemory;
+        out.appendSlice(lits) catch return ZstdEncodeError.OutOfMemory;
     }
 }
 
 fn encEmitLiteralsSection(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     lits: []const u8,
     use_huffman: bool,
@@ -1040,7 +1054,7 @@ fn encEmitLiteralsSection(
 }
 
 fn encEmitSequencesSection(
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     alloc: std.mem.Allocator,
     seqs: []const EncSeq,
     ll_tbl: EncFseTable,
@@ -1066,8 +1080,7 @@ fn encEmitSequencesSection(
     // Symbol Compression Modes: LL=Predefined(0), OF=Predefined(0), ML=Predefined(0)
     encAppendU8(out, alloc, 0x00)?;
 
-    let bw = RevBitWriter{};
-    defer bw.deinit(alloc);
+    let bw = RevBitWriter.init(alloc);
 
     // Encode last sequence (index n - 1)
     const last_seq: EncSeq = seqs[n - 1];
@@ -1121,7 +1134,7 @@ fn encEmitSequencesSection(
     bw.writeBits(alloc, @as(u32, @intCast(ll_st)), ll_tbl.accuracy_log)?;
     bw.finishWithSentinel(alloc)?;
 
-    out.appendSlice(alloc, bw.buf.items) catch return ZstdEncodeError.OutOfMemory;
+    out.appendSlice(bw.buf.items) catch return ZstdEncodeError.OutOfMemory;
 }
 
 /// Pure-CP RFC 8878 Zstandard frame compressor with configurable compression level (`1..=6`)
@@ -1157,8 +1170,7 @@ pub fn zstdCompressWithDict(
     else
         dict_content;
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     // 2. Frame Magic Number (0xFD2FB528)
     encAppendU32LE(*out, alloc, ZSTD_DEC_MAGIC)?;
@@ -1200,7 +1212,7 @@ pub fn zstdCompressWithDict(
             const hash = xxhash64Zstd(src);
             encAppendU32LE(*out, alloc, @as(u32, @truncate(hash & 0xFFFFFFFF)))?;
         }
-        return out.toOwnedSlice(alloc) catch return ZstdEncodeError.OutOfMemory;
+        return out.toOwnedSlice() catch return ZstdEncodeError.OutOfMemory;
     }
 
     // 5. Build predefined FSE encoder tables
@@ -1220,8 +1232,8 @@ pub fn zstdCompressWithDict(
         hash_log = 13;
     }
     const hash_size: usize = @as(usize, 1) << hash_log;
-    let head: []u32 = alloc.alloc(u32, hash_size) catch return ZstdEncodeError.OutOfMemory;
-    defer alloc.free(head);
+    let head: []u32 = unsafe { alloc.alloc(u32, hash_size) } catch return ZstdEncodeError.OutOfMemory;
+    defer { unsafe { alloc.free(head); } }
     let hi: usize = 0;
     while (hi < hash_size) : (hi += 1) {
         head[hi] = 0;
@@ -1238,11 +1250,11 @@ pub fn zstdCompressWithDict(
         chain_mask = cs - 1;
     }
     let chain: []u32 = if (chain_size > 0)
-        (alloc.alloc(u32, chain_size) catch return ZstdEncodeError.OutOfMemory)
+        (unsafe { alloc.alloc(u32, chain_size) } catch return ZstdEncodeError.OutOfMemory)
     else
         [];
     defer {
-        if (chain.len > 0) alloc.free(chain);
+        if (chain.len > 0) { unsafe { alloc.free(chain); } }
     }
     if (chain.len > 0) {
         let ci: usize = 0;
@@ -1261,12 +1273,9 @@ pub fn zstdCompressWithDict(
     }
 
     // Reusable per-block buffers
-    let lits = std.ArrayList(u8).empty;
-    defer lits.deinit(alloc);
-    let seqs = std.ArrayList(EncSeq).empty;
-    defer seqs.deinit(alloc);
-    let comp_blk = std.ArrayList(u8).empty;
-    defer comp_blk.deinit(alloc);
+    let lits = OwnedBytes.init(alloc);
+    let seqs = ManagedVec<EncSeq>.init(alloc);
+    let comp_blk = OwnedBytes.init(alloc);
 
     // 7. Process input in blocks up to ZSTD_MAX_BLOCK_BYTES (128 KiB)
     let src_pos: usize = 0;
@@ -1311,7 +1320,7 @@ pub fn zstdCompressWithDict(
         // 7b. Tiny block without dict -> Raw_Block
         if (blk_len < params.min_match && dict_tail.len == 0) {
             encEmitBlockHeader(*out, alloc, is_last, 0, blk_len)?;
-            out.appendSlice(alloc, blk_slice) catch return ZstdEncodeError.OutOfMemory;
+            out.appendSlice(blk_slice) catch return ZstdEncodeError.OutOfMemory;
             src_pos = blk_end;
             continue;
         }
@@ -1378,12 +1387,12 @@ pub fn zstdCompressWithDict(
 
                 const lit_len_usize: usize = cur - anchor;
                 if (lit_len_usize > 0) {
-                    lits.appendSlice(alloc, src[anchor..cur]) catch return ZstdEncodeError.OutOfMemory;
+                    lits.appendSlice(src[anchor..cur]) catch return ZstdEncodeError.OutOfMemory;
                 }
                 const lit_len_u32: u32 = @as(u32, @intCast(lit_len_usize));
                 const raw_off: u32 = encEncodeOffsetAndUpdateRep(best.offset, lit_len_u32, *rep_offsets);
 
-                seqs.append(alloc, EncSeq{
+                seqs.push(EncSeq{
                     lit_len: lit_len_u32,
                     match_len: @as(u32, @intCast(best.len)),
                     raw_offset: raw_off,
@@ -1411,7 +1420,7 @@ pub fn zstdCompressWithDict(
 
         // Append trailing literals
         if (anchor < blk_end) {
-            lits.appendSlice(alloc, src[anchor..blk_end]) catch return ZstdEncodeError.OutOfMemory;
+            lits.appendSlice(src[anchor..blk_end]) catch return ZstdEncodeError.OutOfMemory;
         }
 
         // 7d. Emit Compressed_Block if smaller than Raw_Block, else fall back to Raw_Block
@@ -1422,12 +1431,12 @@ pub fn zstdCompressWithDict(
 
         if (comp_blk.items.len > 0 && comp_blk.items.len < blk_len) {
             encEmitBlockHeader(*out, alloc, is_last, 2, comp_blk.items.len)?;
-            out.appendSlice(alloc, comp_blk.items) catch return ZstdEncodeError.OutOfMemory;
+            out.appendSlice(comp_blk.items) catch return ZstdEncodeError.OutOfMemory;
         } else {
             // Raw_Block does not modify repeat offsets in RFC 8878 decoder
             rep_offsets = saved_rep;
             encEmitBlockHeader(*out, alloc, is_last, 0, blk_len)?;
-            out.appendSlice(alloc, blk_slice) catch return ZstdEncodeError.OutOfMemory;
+            out.appendSlice(blk_slice) catch return ZstdEncodeError.OutOfMemory;
         }
 
         src_pos = blk_end;
@@ -1439,7 +1448,7 @@ pub fn zstdCompressWithDict(
         encAppendU32LE(*out, alloc, @as(u32, @truncate(hash & 0xFFFFFFFF)))?;
     }
 
-    return out.toOwnedSlice(alloc) catch return ZstdEncodeError.OutOfMemory;
+    return out.toOwnedSlice() catch return ZstdEncodeError.OutOfMemory;
 }
 
 /// Pure-CP RFC 8878 Zstandard frame compressor with configurable compression level (`1..=6`, clamped).

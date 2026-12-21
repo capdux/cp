@@ -135,9 +135,9 @@ pub fn ComptimeClap(
         pub fn deinit(*_) {
             let i: usize = 0;
             while (i < _.multi_options.len) : (i += 1) {
-                _.allocator.free(_.multi_options[i]);
+                unsafe { _.allocator.free(_.multi_options[i]); }
             }
-            _.allocator.free(_.pos);
+            unsafe { _.allocator.free(_.pos); }
         }
 
         pub fn flag(*_, comptime name: []const u8): bool {

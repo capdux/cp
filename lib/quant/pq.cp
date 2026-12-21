@@ -45,15 +45,15 @@ pub fn trainPqKMeans(
 
     const sub_dim = dim / m;
     const total_centroids = m * k * sub_dim;
-    let centroids = alloc.alloc(f32, total_centroids) catch return QuantError.OutOfMemory;
-    errdefer alloc.free(centroids);
+    let centroids = unsafe { alloc.alloc(f32, total_centroids) } catch return QuantError.OutOfMemory;
+    errdefer { unsafe { alloc.free(centroids); } }
 
-    let sums = alloc.alloc(f32, k * sub_dim) catch return QuantError.OutOfMemory;
-    defer alloc.free(sums);
-    let counts = alloc.alloc(usize, k) catch return QuantError.OutOfMemory;
-    defer alloc.free(counts);
-    let assignments = alloc.alloc(usize, vectors.len) catch return QuantError.OutOfMemory;
-    defer alloc.free(assignments);
+    let sums = unsafe { alloc.alloc(f32, k * sub_dim) } catch return QuantError.OutOfMemory;
+    defer { unsafe { alloc.free(sums); } }
+    let counts = unsafe { alloc.alloc(usize, k) } catch return QuantError.OutOfMemory;
+    defer { unsafe { alloc.free(counts); } }
+    let assignments = unsafe { alloc.alloc(usize, vectors.len) } catch return QuantError.OutOfMemory;
+    defer { unsafe { alloc.free(assignments); } }
 
     let sub: usize = 0;
     while (sub < m) {
@@ -165,7 +165,7 @@ pub fn encodePq(alloc: std.mem.Allocator, codebook: PqCodebook, vec: []const f32
         return QuantError.InvalidCodebook;
     }
 
-    let codes = alloc.alloc(u8, codebook.m) catch return QuantError.OutOfMemory;
+    let codes = unsafe { alloc.alloc(u8, codebook.m) } catch return QuantError.OutOfMemory;
     let sub: usize = 0;
     while (sub < codebook.m) {
         const sub_offset = sub * codebook.sub_dim;
@@ -199,7 +199,7 @@ pub fn buildAdcDistanceTable(alloc: std.mem.Allocator, codebook: PqCodebook, que
         return QuantError.InvalidCodebook;
     }
 
-    let table = alloc.alloc(f32, codebook.m * codebook.k) catch return QuantError.OutOfMemory;
+    let table = unsafe { alloc.alloc(f32, codebook.m * codebook.k) } catch return QuantError.OutOfMemory;
     let sub: usize = 0;
     while (sub < codebook.m) {
         const sub_offset = sub * codebook.sub_dim;

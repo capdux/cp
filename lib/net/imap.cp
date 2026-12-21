@@ -1,6 +1,7 @@
 // Source: cp/lib/imap/imap.cp (RFC 3501 / RFC 9051 IMAP4rev1/2 Wire Codec, Literal Framing & Response Parser)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Errors returned by `cap:imap` stream parser, semantic helpers, and command codec.
 pub err ImapError {
@@ -66,32 +67,34 @@ pub enum ImapResponseKind {
 
     /// Releases all heap-allocated slices owned by this response.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        switch (_.*) {
-            .tagged t => {
-                allocator.free(t.tag);
-                if (c := t.code) {
+        unsafe {
+            switch (_.*) {
+                .tagged t => {
+                    allocator.free(t.tag);
+                    if (c := t.code) {
+                        allocator.free(c);
+                    }
+                    allocator.free(t.text);
+                },
+                .untagged_status u => {
+                    if (c := u.code) {
+                        allocator.free(c);
+                    }
+                    allocator.free(u.text);
+                },
+                .untagged_data d => {
+                    allocator.free(d.keyword);
+                    allocator.free(d.rest);
+                    let i: usize = 0;
+                    while (i < d.literals.len) : (i += 1) {
+                        allocator.free(d.literals[i]);
+                    }
+                    allocator.free(d.literals);
+                },
+                .continuation c => {
                     allocator.free(c);
-                }
-                allocator.free(t.text);
-            },
-            .untagged_status u => {
-                if (c := u.code) {
-                    allocator.free(c);
-                }
-                allocator.free(u.text);
-            },
-            .untagged_data d => {
-                allocator.free(d.keyword);
-                allocator.free(d.rest);
-                let i: usize = 0;
-                while (i < d.literals.len) : (i += 1) {
-                    allocator.free(d.literals[i]);
-                }
-                allocator.free(d.literals);
-            },
-            .continuation c => {
-                allocator.free(c);
-            },
+                },
+            }
         }
     }
 }
@@ -198,12 +201,14 @@ fn detectLiteralMarker(line: []const u8): (usize?) ! ImapError {
     return n;
 }
 
-fn freeStringList(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged(string)) {
-    let i: usize = 0;
-    while (i < list.items.len) : (i += 1) {
-        allocator.free(list.items[i]);
+fn freeStringList(allocator: std.mem.Allocator, list: *ManagedVec<string>) {
+    unsafe {
+        let i: usize = 0;
+        while (i < list.length()) : (i += 1) {
+            allocator.free(list.items[i]);
+        }
     }
-    list.deinit(allocator);
+    list.clearRetainingCapacity();
 }
 
 fn parseStatusAndCode(allocator: std.mem.Allocator, after_status: []const u8): ParsedStatusCode ! ImapError {
@@ -215,16 +220,18 @@ fn parseStatusAndCode(allocator: std.mem.Allocator, after_status: []const u8): P
     let code_slice: ([]const u8)? = null;
     if (rest.len > 0 && rest[0] == '[') {
         const close_idx = std.mem.indexOfScalar(u8, rest, ']') ?? return ImapError.InvalidResponse;
-        code_slice = allocator.dupe(u8, rest[1..close_idx]) catch return ImapError.OutOfMemory;
+        code_slice = unsafe { allocator.dupe(u8, rest[1..close_idx]) } catch return ImapError.OutOfMemory;
         rest = rest[close_idx + 1 ..];
         if (rest.len > 0 && rest[0] == ' ') {
             rest = rest[1..];
         }
     }
 
-    const text_slice = allocator.dupe(u8, rest) catch {
+    const text_slice = unsafe { allocator.dupe(u8, rest) } catch {
         if (c := code_slice) {
-            allocator.free(c);
+            unsafe {
+                allocator.free(c);
+            }
         }
         return ImapError.OutOfMemory;
     };
@@ -246,37 +253,44 @@ fn splitFirstToken(s: []const u8): TokenSplit {
 /// Incremental chunked IMAP4rev1/2 response parser supporting `\r\n` framing and `{N}\r\n` / `{N+}\r\n` literals.
 pub struct ImapStreamParser {
     allocator: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
     cursor: usize = 0,
-    text_acc: std.ArrayListUnmanaged(u8) = .empty,
-    literals: std.ArrayListUnmanaged(string) = .empty,
+    text_acc: OwnedBytes,
+    literals: ManagedVec<string>,
     pending_literal: usize? = null,
     eof_reached: bool = false,
 
     pub static fn init(allocator: std.mem.Allocator): ImapStreamParser {
         return ImapStreamParser{
             allocator: allocator,
+            buf: OwnedBytes.init(allocator),
+            text_acc: OwnedBytes.init(allocator),
+            literals: ManagedVec<string>.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
-        _.text_acc.deinit(_.allocator);
+        _.buf.deinit();
+        _.text_acc.deinit();
         freeStringList(_.allocator, &_.literals);
+        _.literals.deinit();
     }
 
     /// Appends a raw wire chunk into the parser's internal buffer.
     pub fn feed(*_, chunk: []const u8): void ! ImapError {
         if (chunk.len == 0) return;
         if (_.cursor > 0) {
-            const remaining = _.buf.items.len - _.cursor;
+            const cur_len = _.buf.length();
+            const remaining = cur_len - _.cursor;
             if (remaining > 0) {
-                std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[_.cursor..]);
+                const mut_slice = _.buf.asMutSlice();
+                std.mem.copyForwards(u8, mut_slice[0..remaining], mut_slice[_.cursor..cur_len]);
             }
-            _.buf.items.len = remaining;
+            _.buf.len = remaining;
+            _.buf.items = if (remaining == 0) _.buf.buf[0..0] else _.buf.buf[0..remaining];
             _.cursor = 0;
         }
-        _.buf.appendSlice(_.allocator, chunk) catch return ImapError.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return ImapError.OutOfMemory;
     }
 
     /// Marks end-of-stream so subsequent `nextResponse()` calls report `TruncatedLiteral` or `UnexpectedEof`.
@@ -290,33 +304,35 @@ pub struct ImapStreamParser {
         if (_.pending_literal != null) {
             return ImapError.TruncatedLiteral;
         }
-        if (_.cursor < _.buf.items.len || _.text_acc.items.len > 0) {
+        if (_.cursor < _.buf.length() || _.text_acc.length() > 0) {
             return ImapError.UnexpectedEof;
         }
     }
 
     fn resetCurrentFrame(*_) {
-        _.text_acc.items.len = 0;
+        _.text_acc.clearRetainingCapacity();
         freeStringList(_.allocator, &_.literals);
-        _.literals = .empty;
         _.pending_literal = null;
     }
 
     /// Parses and returns the next complete `ImapResponseKind`, or `null` if more bytes are needed.
     pub fn nextResponse(*_): (ImapResponseKind?) ! ImapError {
         while (true) {
+            const buf_slice = _.buf.asSlice();
             if (lit_len := _.pending_literal) {
-                const avail = _.buf.items.len - _.cursor;
+                const avail = buf_slice.len - _.cursor;
                 if (avail < lit_len) {
                     if (_.eof_reached) {
                         return ImapError.TruncatedLiteral;
                     }
                     return null;
                 }
-                const lit_slice = _.buf.items[_.cursor .. _.cursor + lit_len];
-                const duped = _.allocator.dupe(u8, lit_slice) catch return ImapError.OutOfMemory;
-                _.literals.append(_.allocator, duped) catch {
-                    _.allocator.free(duped);
+                const lit_slice = buf_slice[_.cursor .. _.cursor + lit_len];
+                const duped = unsafe { _.allocator.dupe(u8, lit_slice) } catch return ImapError.OutOfMemory;
+                _.literals.push(duped) catch {
+                    unsafe {
+                        _.allocator.free(duped);
+                    }
                     return ImapError.OutOfMemory;
                 };
                 _.cursor += lit_len;
@@ -324,10 +340,10 @@ pub struct ImapStreamParser {
                 continue;
             }
 
-            const unread = _.buf.items[_.cursor..];
+            const unread = buf_slice[_.cursor..];
             const crlf_pos = std.mem.indexOf(u8, unread, "\r\n");
             if (crlf_pos == null) {
-                if (_.eof_reached && (unread.len > 0 || _.text_acc.items.len > 0)) {
+                if (_.eof_reached && (unread.len > 0 || _.text_acc.length() > 0)) {
                     return ImapError.UnexpectedEof;
                 }
                 return null;
@@ -342,19 +358,18 @@ pub struct ImapStreamParser {
                 return e;
             };
             if (lit_n := lit_marker) {
-                _.text_acc.appendSlice(_.allocator, line) catch return ImapError.OutOfMemory;
+                _.text_acc.appendSlice(line) catch return ImapError.OutOfMemory;
                 _.pending_literal = lit_n;
                 continue;
             }
 
-            _.text_acc.appendSlice(_.allocator, line) catch return ImapError.OutOfMemory;
-            const full_line = _.text_acc.items;
+            _.text_acc.appendSlice(line) catch return ImapError.OutOfMemory;
+            const full_line = _.text_acc.asSlice();
             const resp = _.parseCompleteResponse(full_line) catch |e| {
                 _.resetCurrentFrame();
                 return e;
             };
-            _.text_acc.items.len = 0;
-            _.literals = .empty;
+            _.text_acc.clearRetainingCapacity();
             return resp;
         }
     }
@@ -366,7 +381,7 @@ pub struct ImapStreamParser {
 
         // 1. Continuation response: `+` or `+ <text>`
         if (full_line[0] == '+') {
-            if (_.literals.items.len > 0) {
+            if (_.literals.length() > 0) {
                 return ImapError.InvalidResponse;
             }
             let text: []const u8 = "";
@@ -376,7 +391,7 @@ pub struct ImapStreamParser {
                 }
                 text = full_line[2..];
             }
-            const duped = _.allocator.dupe(u8, text) catch return ImapError.OutOfMemory;
+            const duped = unsafe { _.allocator.dupe(u8, text) } catch return ImapError.OutOfMemory;
             return ImapResponseKind{ continuation: duped };
         }
 
@@ -392,7 +407,7 @@ pub struct ImapStreamParser {
 
             const first = splitFirstToken(payload);
             if (status := ImapStatus.fromBytes(first.tok)) {
-                if (_.literals.items.len > 0) {
+                if (_.literals.length() > 0) {
                     return ImapError.InvalidResponse;
                 }
                 const parsed = parseStatusAndCode(_.allocator, first.rem)?;
@@ -415,21 +430,29 @@ pub struct ImapStreamParser {
                 if (second.rem.len > 0) {
                     owned_rest = std.fmt.allocPrint(_.allocator, "{s} {s}", .{ first.tok, second.rem }) catch return ImapError.OutOfMemory;
                 } else {
-                    owned_rest = _.allocator.dupe(u8, first.tok) catch return ImapError.OutOfMemory;
+                    owned_rest = unsafe { _.allocator.dupe(u8, first.tok) } catch return ImapError.OutOfMemory;
                 }
             } else {
-                owned_rest = _.allocator.dupe(u8, rest_str) catch return ImapError.OutOfMemory;
+                owned_rest = unsafe { _.allocator.dupe(u8, rest_str) } catch return ImapError.OutOfMemory;
             }
 
-            const owned_kw = _.allocator.dupe(u8, kw) catch {
-                _.allocator.free(owned_rest);
+            const owned_kw = unsafe { _.allocator.dupe(u8, kw) } catch {
+                unsafe {
+                    _.allocator.free(owned_rest);
+                }
                 return ImapError.OutOfMemory;
             };
-            const owned_lits = _.literals.toOwnedSlice(_.allocator) catch {
-                _.allocator.free(owned_kw);
-                _.allocator.free(owned_rest);
+            const owned_lits = unsafe { _.allocator.alloc(string, _.literals.length()) } catch {
+                unsafe {
+                    _.allocator.free(owned_kw);
+                    _.allocator.free(owned_rest);
+                }
                 return ImapError.OutOfMemory;
             };
+            if (_.literals.length() > 0) {
+                @memcpy(owned_lits, _.literals.asSlice());
+            }
+            _.literals.clearRetainingCapacity();
 
             return ImapResponseKind{
                 untagged_data: .{
@@ -441,7 +464,7 @@ pub struct ImapStreamParser {
         }
 
         // 3. Tagged response: `<tag> <status> [<code...>] <text>`
-        if (_.literals.items.len > 0) {
+        if (_.literals.length() > 0) {
             return ImapError.InvalidResponse;
         }
         const tag_split = splitFirstToken(full_line);
@@ -460,11 +483,13 @@ pub struct ImapStreamParser {
         const status = status_opt.?;
 
         const parsed = parseStatusAndCode(_.allocator, status_split.rem)?;
-        const owned_tag = _.allocator.dupe(u8, tag_split.tok) catch {
-            if (c := parsed.code) {
-                _.allocator.free(c);
+        const owned_tag = unsafe { _.allocator.dupe(u8, tag_split.tok) } catch {
+            unsafe {
+                if (c := parsed.code) {
+                    _.allocator.free(c);
+                }
+                _.allocator.free(parsed.text);
             }
-            _.allocator.free(parsed.text);
             return ImapError.OutOfMemory;
         };
 
@@ -481,7 +506,7 @@ pub struct ImapStreamParser {
 
 /// Parses `* CAPABILITY ...` or `CAPABILITY ...` into an owned slice of capability tokens.
 pub fn parseCapability(allocator: std.mem.Allocator, line: []const u8): ([][]const u8) ! ImapError {
-    let caps: std.ArrayListUnmanaged(string) = .empty;
+    let caps = ManagedVec<string>.init(allocator);
     errdefer freeStringList(allocator, &caps);
 
     let it = std.mem.tokenizeScalar(u8, line, ' ');
@@ -496,20 +521,25 @@ pub fn parseCapability(allocator: std.mem.Allocator, line: []const u8): ([][]con
             continue;
         }
         idx += 1;
-        const duped = allocator.dupe(u8, tok) catch return ImapError.OutOfMemory;
-        caps.append(allocator, duped) catch {
-            allocator.free(duped);
+        const duped = unsafe { allocator.dupe(u8, tok) } catch return ImapError.OutOfMemory;
+        caps.push(duped) catch {
+            unsafe {
+                allocator.free(duped);
+            }
             return ImapError.OutOfMemory;
         };
     }
 
-    return caps.toOwnedSlice(allocator) catch return ImapError.OutOfMemory;
+    const owned = unsafe { allocator.alloc(string, caps.length()) } catch return ImapError.OutOfMemory;
+    if (caps.length() > 0) {
+        @memcpy(owned, caps.asSlice());
+    }
+    return owned;
 }
 
 /// Parses `* SEARCH 1 5 42 108` (or `SEARCH ...` / space-separated UIDs) into an owned `[]u32`.
 pub fn parseSearchUids(allocator: std.mem.Allocator, line: []const u8): ([]u32) ! ImapError {
-    let uids: std.ArrayListUnmanaged(u32) = .empty;
-    errdefer uids.deinit(allocator);
+    let uids = ManagedVec<u32>.init(allocator);
 
     let it = std.mem.tokenizeScalar(u8, line, ' ');
     let idx: usize = 0;
@@ -524,10 +554,14 @@ pub fn parseSearchUids(allocator: std.mem.Allocator, line: []const u8): ([]u32) 
         }
         idx += 1;
         const uid = parseUint32(tok) ?? return ImapError.InvalidNumber;
-        uids.append(allocator, uid) catch return ImapError.OutOfMemory;
+        uids.push(uid) catch return ImapError.OutOfMemory;
     }
 
-    return uids.toOwnedSlice(allocator) catch return ImapError.OutOfMemory;
+    const owned = unsafe { allocator.alloc(u32, uids.length()) } catch return ImapError.OutOfMemory;
+    if (uids.length() > 0) {
+        @memcpy(owned, uids.asSlice());
+    }
+    return owned;
 }
 
 /// Parses `* 23 EXISTS` or `* 2 RECENT` (with or without leading `* `) and returns the count.
@@ -565,41 +599,47 @@ pub fn parseFetchFlags(allocator: std.mem.Allocator, line: []const u8): ([][]con
     }
 
     if (flags_start == null) {
-        return allocator.alloc(string, 0) catch return ImapError.OutOfMemory;
+        return unsafe { allocator.alloc(string, 0) } catch return ImapError.OutOfMemory;
     }
     const start = flags_start.?;
     const rel_end = std.mem.indexOfScalar(u8, line[start..], ')') ?? return ImapError.InvalidResponse;
     const inner = line[start .. start + rel_end];
 
-    let flags: std.ArrayListUnmanaged(string) = .empty;
+    let flags = ManagedVec<string>.init(allocator);
     errdefer freeStringList(allocator, &flags);
 
     let it = std.mem.tokenizeScalar(u8, inner, ' ');
     while (tok := it.next()) {
-        const duped = allocator.dupe(u8, tok) catch return ImapError.OutOfMemory;
-        flags.append(allocator, duped) catch {
-            allocator.free(duped);
+        const duped = unsafe { allocator.dupe(u8, tok) } catch return ImapError.OutOfMemory;
+        flags.push(duped) catch {
+            unsafe {
+                allocator.free(duped);
+            }
             return ImapError.OutOfMemory;
         };
     }
 
-    return flags.toOwnedSlice(allocator) catch return ImapError.OutOfMemory;
+    const owned = unsafe { allocator.alloc(string, flags.length()) } catch return ImapError.OutOfMemory;
+    if (flags.length() > 0) {
+        @memcpy(owned, flags.asSlice());
+    }
+    return owned;
 }
 
-fn appendQuotedString(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): void ! ImapError {
+fn appendQuotedString(buf: *OwnedBytes, s: []const u8): void ! ImapError {
     if (hasCrLfOrNul(s)) {
         return ImapError.CommandInjection;
     }
-    buf.append(allocator, '"') catch return ImapError.OutOfMemory;
+    buf.appendByte('"') catch return ImapError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const ch = s[i];
         if (ch == '"' || ch == '\\') {
-            buf.append(allocator, '\\') catch return ImapError.OutOfMemory;
+            buf.appendByte('\\') catch return ImapError.OutOfMemory;
         }
-        buf.append(allocator, ch) catch return ImapError.OutOfMemory;
+        buf.appendByte(ch) catch return ImapError.OutOfMemory;
     }
-    buf.append(allocator, '"') catch return ImapError.OutOfMemory;
+    buf.appendByte('"') catch return ImapError.OutOfMemory;
 }
 
 /// RFC 3501 IMAP command encoder with monotonic `A0001`..`A9999` tags, strict string quoting, and CRLF/NUL injection guards.
@@ -626,18 +666,19 @@ pub struct ImapCommandCodec {
             return ImapError.CommandInjection;
         }
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        out.appendSlice(allocator, tag) catch return ImapError.OutOfMemory;
-        out.appendSlice(allocator, " LOGIN ") catch return ImapError.OutOfMemory;
-        appendQuotedString(&out, allocator, user)?;
-        out.append(allocator, ' ') catch return ImapError.OutOfMemory;
-        appendQuotedString(&out, allocator, pass)?;
-        out.appendSlice(allocator, "\r\n") catch return ImapError.OutOfMemory;
-        return out.toOwnedSlice(allocator) catch return ImapError.OutOfMemory;
+        out.appendSlice(tag) catch return ImapError.OutOfMemory;
+        out.appendSlice(" LOGIN ") catch return ImapError.OutOfMemory;
+        appendQuotedString(&out, user)?;
+        out.appendByte(' ') catch return ImapError.OutOfMemory;
+        appendQuotedString(&out, pass)?;
+        out.appendSlice("\r\n") catch return ImapError.OutOfMemory;
+        return out.toOwnedSlice() catch return ImapError.OutOfMemory;
     }
 
     fn encodeMailboxCmd(*_, allocator: std.mem.Allocator, cmd: []const u8, mailbox: []const u8): ([]u8) ! ImapError {
@@ -645,18 +686,19 @@ pub struct ImapCommandCodec {
             return ImapError.CommandInjection;
         }
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
-        out.appendSlice(allocator, tag) catch return ImapError.OutOfMemory;
-        out.append(allocator, ' ') catch return ImapError.OutOfMemory;
-        out.appendSlice(allocator, cmd) catch return ImapError.OutOfMemory;
-        out.append(allocator, ' ') catch return ImapError.OutOfMemory;
-        appendQuotedString(&out, allocator, mailbox)?;
-        out.appendSlice(allocator, "\r\n") catch return ImapError.OutOfMemory;
-        return out.toOwnedSlice(allocator) catch return ImapError.OutOfMemory;
+        out.appendSlice(tag) catch return ImapError.OutOfMemory;
+        out.appendByte(' ') catch return ImapError.OutOfMemory;
+        out.appendSlice(cmd) catch return ImapError.OutOfMemory;
+        out.appendByte(' ') catch return ImapError.OutOfMemory;
+        appendQuotedString(&out, mailbox)?;
+        out.appendSlice("\r\n") catch return ImapError.OutOfMemory;
+        return out.toOwnedSlice() catch return ImapError.OutOfMemory;
     }
 
     /// Encodes `Axxxx SELECT "<mailbox>"\r\n`.
@@ -678,7 +720,9 @@ pub struct ImapCommandCodec {
             return ImapError.InvalidResponse;
         }
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         return std.fmt.allocPrint(allocator, "{s} SEARCH {s}\r\n", .{ tag, criteria }) catch return ImapError.OutOfMemory;
     }
 
@@ -691,7 +735,9 @@ pub struct ImapCommandCodec {
             return ImapError.InvalidResponse;
         }
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         return std.fmt.allocPrint(allocator, "{s} FETCH {s} {s}\r\n", .{ tag, sequence, items }) catch return ImapError.OutOfMemory;
     }
 
@@ -704,7 +750,9 @@ pub struct ImapCommandCodec {
             return ImapError.InvalidResponse;
         }
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         if (flags.len >= 2 && flags[0] == '(' && flags[flags.len - 1] == ')') {
             return std.fmt.allocPrint(allocator, "{s} STORE {s} {s} {s}\r\n", .{ tag, sequence, action, flags }) catch return ImapError.OutOfMemory;
         }
@@ -714,21 +762,27 @@ pub struct ImapCommandCodec {
     /// Encodes `Axxxx EXPUNGE\r\n`.
     pub fn expunge(*_, allocator: std.mem.Allocator): ([]u8) ! ImapError {
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         return std.fmt.allocPrint(allocator, "{s} EXPUNGE\r\n", .{tag}) catch return ImapError.OutOfMemory;
     }
 
     /// Encodes `Axxxx LOGOUT\r\n`.
     pub fn logout(*_, allocator: std.mem.Allocator): ([]u8) ! ImapError {
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         return std.fmt.allocPrint(allocator, "{s} LOGOUT\r\n", .{tag}) catch return ImapError.OutOfMemory;
     }
 
     /// Encodes `Axxxx NOOP\r\n`.
     pub fn noop(*_, allocator: std.mem.Allocator): ([]u8) ! ImapError {
         const tag = _.allocTag(allocator)?;
-        defer allocator.free(tag);
+        defer unsafe {
+            allocator.free(tag);
+        }
         return std.fmt.allocPrint(allocator, "{s} NOOP\r\n", .{tag}) catch return ImapError.OutOfMemory;
     }
 }

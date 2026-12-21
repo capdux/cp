@@ -126,7 +126,7 @@ pub fn encodeLooseObjectBytes(
 ) -> ([]u8)? {
     let hdr_buf: [64]u8 = undefined;
     const hdr = std.fmt.bufPrint(&hdr_buf, "{s} {d}\x00", .{ kind.asStr(), payload.len }) catch return null;
-    const out = allocator.alloc(u8, hdr.len + payload.len) catch return null;
+    const out = unsafe { allocator.alloc(u8, hdr.len + payload.len) } catch return null;
     @memcpy(out[0..hdr.len], hdr);
     if (payload.len > 0) {
         @memcpy(out[hdr.len..], payload);
@@ -238,7 +238,7 @@ pub fn findObjectDetached(repo: *const Repository, id: ObjectId) -> RawObjectRes
     const obj_path = looseObjectPath(alloc, common, id) orelse {
         return RawObjectResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom building loose object path"));
     };
-    defer alloc.free(obj_path);
+    defer { unsafe { alloc.free(obj_path); } }
 
     if (!fsExists(obj_path)) {
         return RawObjectResult.notFound();
@@ -247,12 +247,12 @@ pub fn findObjectDetached(repo: *const Repository, id: ObjectId) -> RawObjectRes
     const compressed = fsReadFileSync(alloc, obj_path) catch {
         return RawObjectResult.fail(GixError.withDetail(GixErrorKind.IoError, "failed to read loose object", obj_path));
     };
-    defer alloc.free(compressed);
+    defer { unsafe { alloc.free(compressed); } }
 
     const raw = decompressZlib(alloc, compressed) catch {
         return RawObjectResult.fail(GixError.withDetail(GixErrorKind.InvalidObject, "failed to inflate loose object", obj_path));
     };
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     const decoded = decodeLooseObjectHeader(raw) orelse {
         return RawObjectResult.fail(GixError.make(GixErrorKind.InvalidObject, "malformed loose object header"));
@@ -286,7 +286,7 @@ pub fn hasObjectInRepo(repo: *const Repository, id: ObjectId) -> bool {
     }
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     const obj_path = looseObjectPath(repo.allocator, common, id) orelse return false;
-    defer repo.allocator.free(obj_path);
+    defer { unsafe { repo.allocator.free(obj_path); } }
     return fsExists(obj_path);
 }
 
@@ -320,22 +320,22 @@ pub fn writeObjectToRepo(
     // Also persist to loose object store on disk if `<common_dir>/objects` exists
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     if (objs_dir := gixJoinPath(alloc, common, "objects")) {
-        defer alloc.free(objs_dir);
+        defer { unsafe { alloc.free(objs_dir); } }
         if (fsIsDirectory(objs_dir)) {
             let hex_buf: [64]u8 = undefined;
             const hex = oid.toHexInto(&hex_buf);
             if (fanout_dir := gixJoinPath(alloc, objs_dir, hex[0..2])) {
-                defer alloc.free(fanout_dir);
+                defer { unsafe { alloc.free(fanout_dir); } }
                 if (!fsIsDirectory(fanout_dir)) {
                     fsMkdir(fanout_dir) catch {};
                 }
                 if (obj_file := gixJoinPath(alloc, fanout_dir, hex[2..])) {
-                    defer alloc.free(obj_file);
+                    defer { unsafe { alloc.free(obj_file); } }
                     if (!fsExists(obj_file)) {
                         if (raw_loose := encodeLooseObjectBytes(alloc, kind, payload)) {
-                            defer alloc.free(raw_loose);
+                            defer { unsafe { alloc.free(raw_loose); } }
                             if (compressed := compressZlib(alloc, raw_loose) catch null) {
-                                defer alloc.free(compressed);
+                                defer { unsafe { alloc.free(compressed); } }
                                 fsWriteFileSync(obj_file, compressed) catch {};
                             }
                         }
@@ -441,7 +441,7 @@ pub fn encodeTagBytes(
 
     if (tg := tagger) {
         if (formatted := tg.format(allocator)) {
-            defer allocator.free(formatted);
+            defer { unsafe { allocator.free(formatted); } }
             if (!buf.appendSlice(allocator, "tagger ")) { buf.deinit(allocator); return null; }
             if (!buf.appendSlice(allocator, formatted)) { buf.deinit(allocator); return null; }
             if (!buf.append(allocator, '\n')) { buf.deinit(allocator); return null; }

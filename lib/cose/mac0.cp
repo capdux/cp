@@ -13,10 +13,10 @@ pub const CoseMac0 = struct {
     tag: []const u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.protected_bytes);
+        unsafe { alloc.free(_.protected_bytes); }
         _.unprotected.deinit(alloc);
-        alloc.free(_.payload);
-        alloc.free(_.tag);
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.tag); }
     }
 };
 
@@ -49,7 +49,7 @@ pub fn encodeCoseMac0(alloc: std.mem.Allocator, mac0: CoseMac0, with_tag: bool):
     try w.writeBstr(alloc, mac0.protected_bytes);
 
     const unprot_bytes = try encodeHeaderMap(alloc, mac0.unprotected);
-    defer alloc.free(unprot_bytes);
+    defer { unsafe { alloc.free(unprot_bytes); } }
     w.buf.appendSlice(alloc, unprot_bytes) catch return CoseError.OutOfMemory;
 
     try w.writeBstr(alloc, mac0.payload);
@@ -68,8 +68,8 @@ pub fn decodeCoseMac0(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErr
     if (arr_len != 4) return CoseError.InvalidCbor;
 
     const prot_slice = try r.readBstr();
-    const protected_bytes = alloc.dupe(u8, prot_slice) catch return CoseError.OutOfMemory;
-    errdefer alloc.free(protected_bytes);
+    const protected_bytes = unsafe { alloc.dupe(u8, prot_slice) } catch return CoseError.OutOfMemory;
+    errdefer { unsafe { alloc.free(protected_bytes); } }
 
     let unprotected = try decodeHeaderMap(alloc, &r);
     errdefer unprotected.deinit(alloc);
@@ -78,11 +78,11 @@ pub fn decodeCoseMac0(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseErr
     if (!(try r.isNull())) {
         payload_slice = try r.readBstr();
     }
-    const payload = alloc.dupe(u8, payload_slice) catch return CoseError.OutOfMemory;
-    errdefer alloc.free(payload);
+    const payload = unsafe { alloc.dupe(u8, payload_slice) } catch return CoseError.OutOfMemory;
+    errdefer { unsafe { alloc.free(payload); } }
 
     const tag_slice = try r.readBstr();
-    const tag = alloc.dupe(u8, tag_slice) catch return CoseError.OutOfMemory;
+    const tag = unsafe { alloc.dupe(u8, tag_slice) } catch return CoseError.OutOfMemory;
 
     return CoseMac0{
         .protected_bytes = protected_bytes,
@@ -104,10 +104,10 @@ pub fn mac0Hs256(
 
     const prot_header = CoseHeader{ .alg = CoseAlgorithm.HS256.toInt(), .kid = kid };
     const protected_bytes = try encodeProtectedHeader(alloc, prot_header);
-    defer alloc.free(protected_bytes);
+    defer { unsafe { alloc.free(protected_bytes); } }
 
     const to_be_maced = try encodeMacStructure(alloc, protected_bytes, external_aad, payload);
-    defer alloc.free(to_be_maced);
+    defer { unsafe { alloc.free(to_be_maced); } }
 
     let mac: [HmacSha256.mac_length]u8 = undefined;
     HmacSha256.create(&mac, to_be_maced, key);
@@ -140,7 +140,7 @@ pub fn verifyMac0Hs256(
     if (mac0.tag.len != HmacSha256.mac_length) return CoseError.InvalidMac;
 
     const to_be_maced = try encodeMacStructure(alloc, mac0.protected_bytes, external_aad, mac0.payload);
-    defer alloc.free(to_be_maced);
+    defer { unsafe { alloc.free(to_be_maced); } }
 
     let expected: [HmacSha256.mac_length]u8 = undefined;
     HmacSha256.create(&expected, to_be_maced, key);
@@ -152,5 +152,5 @@ pub fn verifyMac0Hs256(
         return CoseError.InvalidMac;
     }
 
-    return alloc.dupe(u8, mac0.payload) catch return CoseError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, mac0.payload) } catch return CoseError.OutOfMemory;
 }

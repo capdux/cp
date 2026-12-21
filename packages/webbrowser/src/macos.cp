@@ -71,7 +71,7 @@ pub fn openBrowserMacos(
 
     if (options.dry_run) {
         if (p := findExecutableInPath(alloc, "/usr/bin/open")) {
-            alloc.free(p);
+            unsafe { alloc.free(p); }
             return WebbrowserError.ok();
         }
         return WebbrowserError.notFound("open utility not found");

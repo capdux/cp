@@ -109,12 +109,12 @@ pub fn pollManySockets(
     events: i16,
     timeout_ms: i32,
 ): ![]PollReadiness {
-    let out = try alloc.alloc(PollReadiness, fds.len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(PollReadiness, fds.len) };
+    errdefer { unsafe { alloc.free(out); } }
     if (fds.len == 0) return out;
 
-    let pfds = try alloc.alloc(std.posix.pollfd, fds.len);
-    defer alloc.free(pfds);
+    let pfds = try unsafe { alloc.alloc(std.posix.pollfd, fds.len) };
+    defer { unsafe { alloc.free(pfds); } }
     let i: usize = 0;
     while (i < fds.len) {
         pfds[i].fd = fds[i];

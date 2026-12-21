@@ -610,9 +610,9 @@ pub fn matches(value: Value, pattern: string, modifiers: string): bool {
 // ===========================================================================
 
 fn containsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isString() && contains(v, args.constraints[0].str_val); }
-pub fn Contains(allocator: std.mem.Allocator, target: string, property: string, seed: string, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromString(seed); try registerRule(allocator, target, property, CONTAINS, containsVal, "$property must contain a $constraint1 string", cs, opts); }
+pub fn Contains(allocator: std.mem.Allocator, target: string, property: string, seed: string, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromString(seed); try registerRule(allocator, target, property, CONTAINS, containsVal, "$property must contain a $constraint1 string", cs, opts); }
 fn notContainsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isString() && notContains(v, args.constraints[0].str_val); }
-pub fn NotContains(allocator: std.mem.Allocator, target: string, property: string, seed: string, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromString(seed); try registerRule(allocator, target, property, NOT_CONTAINS, notContainsVal, "$property should not contain a $constraint1 string", cs, opts); }
+pub fn NotContains(allocator: std.mem.Allocator, target: string, property: string, seed: string, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromString(seed); try registerRule(allocator, target, property, NOT_CONTAINS, notContainsVal, "$property should not contain a $constraint1 string", cs, opts); }
 fn isAlphaVal(v: Value, args: ValidationArguments): bool { * = args; return isAlpha(v); }
 pub fn IsAlpha(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_ALPHA, isAlphaVal, "$property must contain only letters (a-zA-Z)", [], opts); }
 fn isAlnumVal(v: Value, args: ValidationArguments): bool { * = args; return isAlphanumeric(v); }
@@ -620,17 +620,17 @@ pub fn IsAlphanumeric(allocator: std.mem.Allocator, target: string, property: st
 fn isAsciiVal(v: Value, args: ValidationArguments): bool { * = args; return isAscii(v); }
 pub fn IsAscii(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_ASCII, isAsciiVal, "$property must contain only ASCII characters", [], opts); }
 fn isBase32Val(v: Value, args: ValidationArguments): bool { return isBase32(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsBase32(allocator: std.mem.Allocator, target: string, property: string, crockford: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(crockford); try registerRule(allocator, target, property, IS_BASE32, isBase32Val, "$property must be base32 encoded", cs, opts); }
+pub fn IsBase32(allocator: std.mem.Allocator, target: string, property: string, crockford: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(crockford); try registerRule(allocator, target, property, IS_BASE32, isBase32Val, "$property must be base32 encoded", cs, opts); }
 fn isBase58Val(v: Value, args: ValidationArguments): bool { * = args; return isBase58(v); }
 pub fn IsBase58(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_BASE58, isBase58Val, "$property must be base58 encoded", [], opts); }
 fn isBase64Val(v: Value, args: ValidationArguments): bool { return isBase64(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsBase64(allocator: std.mem.Allocator, target: string, property: string, urlSafe: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(urlSafe); try registerRule(allocator, target, property, IS_BASE64, isBase64Val, "$property must be base64 encoded", cs, opts); }
+pub fn IsBase64(allocator: std.mem.Allocator, target: string, property: string, urlSafe: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(urlSafe); try registerRule(allocator, target, property, IS_BASE64, isBase64Val, "$property must be base64 encoded", cs, opts); }
 fn isBoolStrVal(v: Value, args: ValidationArguments): bool { * = args; return isBooleanString(v); }
 pub fn IsBooleanString(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_BOOLEAN_STRING, isBoolStrVal, "$property must be a boolean string", [], opts); }
 fn isNumStrVal(v: Value, args: ValidationArguments): bool { return isNumberString(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsNumberString(allocator: std.mem.Allocator, target: string, property: string, noSymbols: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(noSymbols); try registerRule(allocator, target, property, IS_NUMBER_STRING, isNumStrVal, "$property must be a number string", cs, opts); }
+pub fn IsNumberString(allocator: std.mem.Allocator, target: string, property: string, noSymbols: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(noSymbols); try registerRule(allocator, target, property, IS_NUMBER_STRING, isNumStrVal, "$property must be a number string", cs, opts); }
 fn isDecimalVal(v: Value, args: ValidationArguments): bool { return isDecimal(v, IsDecimalOptions{ force_decimal: args.constraints.len > 0 && args.constraints[0].bool_val }); }
-pub fn IsDecimal(allocator: std.mem.Allocator, target: string, property: string, decOpts: IsDecimalOptions, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(decOpts.force_decimal); try registerRule(allocator, target, property, IS_DECIMAL, isDecimalVal, "$property is not a valid decimal number.", cs, opts); }
+pub fn IsDecimal(allocator: std.mem.Allocator, target: string, property: string, decOpts: IsDecimalOptions, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(decOpts.force_decimal); try registerRule(allocator, target, property, IS_DECIMAL, isDecimalVal, "$property is not a valid decimal number.", cs, opts); }
 fn isOctalVal(v: Value, args: ValidationArguments): bool { * = args; return isOctal(v); }
 pub fn IsOctal(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_OCTAL, isOctalVal, "$property must be valid octal number", [], opts); }
 fn isHexVal(v: Value, args: ValidationArguments): bool { * = args; return isHexadecimal(v); }
@@ -642,7 +642,7 @@ fn isByteLenVal(v: Value, args: ValidationArguments): bool {
     return isByteLength(v, mn, mx);
 }
 pub fn IsByteLength(allocator: std.mem.Allocator, target: string, property: string, minB: usize, maxB: usize?, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 2);
+    let cs = try unsafe { allocator.alloc(Value, 2) };
     cs[0] = Value.fromInt(@intCast(minB));
     cs[1] = if (mx := maxB) Value.fromInt(@intCast(mx)) else Value.undef();
     try registerRule(allocator, target, property, IS_BYTE_LENGTH, isByteLenVal, "$property's byte length must fall into ($constraint1, $constraint2) range", cs, opts);
@@ -654,7 +654,7 @@ fn lengthVal(v: Value, args: ValidationArguments): bool {
     return length(v, mn, mx);
 }
 pub fn Length(allocator: std.mem.Allocator, target: string, property: string, minL: usize, maxL: usize?, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 2);
+    let cs = try unsafe { allocator.alloc(Value, 2) };
     cs[0] = Value.fromInt(@intCast(minL));
     cs[1] = if (mx := maxL) Value.fromInt(@intCast(mx)) else Value.undef();
     try registerRule(allocator, target, property, LENGTH, lengthVal, "$property must be longer than or equal to $constraint1 and shorter than or equal to $constraint2 characters", cs, opts);
@@ -662,13 +662,13 @@ pub fn Length(allocator: std.mem.Allocator, target: string, property: string, mi
 
 fn minLenVal(v: Value, args: ValidationArguments): bool { return minLength(v, if (args.constraints.len > 0 && args.constraints[0].isNumber()) @intFromFloat(args.constraints[0].num_val) else 0); }
 pub fn MinLength(allocator: std.mem.Allocator, target: string, property: string, minL: usize, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(minL));
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(minL));
     try registerRule(allocator, target, property, MIN_LENGTH, minLenVal, "$property must be longer than or equal to $constraint1 characters", cs, opts);
 }
 
 fn maxLenVal(v: Value, args: ValidationArguments): bool { return maxLength(v, if (args.constraints.len > 0 && args.constraints[0].isNumber()) @intFromFloat(args.constraints[0].num_val) else 0); }
 pub fn MaxLength(allocator: std.mem.Allocator, target: string, property: string, maxL: usize, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(maxL));
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(maxL));
     try registerRule(allocator, target, property, MAX_LENGTH, maxLenVal, "$property must be shorter than or equal to $constraint1 characters", cs, opts);
 }
 
@@ -714,7 +714,7 @@ pub fn IsHexColor(allocator: std.mem.Allocator, target: string, property: string
 
 fn isRgbVal(v: Value, args: ValidationArguments): bool { return isRgbColor(v, if (args.constraints.len > 0) args.constraints[0].bool_val else true); }
 pub fn IsRgbColor(allocator: std.mem.Allocator, target: string, property: string, includePercent: bool, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(includePercent);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(includePercent);
     try registerRule(allocator, target, property, IS_RGB_COLOR, isRgbVal, "$property must be RGB color", cs, opts);
 }
 
@@ -729,7 +729,7 @@ fn matchesVal(v: Value, args: ValidationArguments): bool {
     return matches(v, args.constraints[0].str_val, mods);
 }
 pub fn Matches(allocator: std.mem.Allocator, target: string, property: string, pattern: string, modifiers: string, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 2);
+    let cs = try unsafe { allocator.alloc(Value, 2) };
     cs[0] = Value.fromString(pattern);
     cs[1] = Value.fromString(modifiers);
     try registerRule(allocator, target, property, MATCHES, matchesVal, "$property must match $constraint1 regular expression", cs, opts);

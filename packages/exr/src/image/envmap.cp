@@ -244,7 +244,7 @@ pub fn cubeMapToLatLong(
     out_size: Vec2Usize,
 ): ([]RgbaF32) ! ExrError {
     if (out_size.x == 0 || out_size.y == 0) return ExrError.InvalidBounds;
-    let out = allocator.alloc(RgbaF32, out_size.area()) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(RgbaF32, out_size.area()) } catch return ExrError.OutOfMemory;
 
     let y: usize = 0;
     while (y < out_size.y) : (y += 1) {

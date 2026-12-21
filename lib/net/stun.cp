@@ -1,6 +1,7 @@
 // Source: cp/lib/stun/stun.cp (RFC 5389 & RFC 8489 STUN Wire Message, XOR-MAPPED-ADDRESS & Integrity Codec)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import * as deflate from "cap:deflate";
 
 /// RFC 5389 Section 6 fixed Magic Cookie (0x2112A442).
@@ -106,7 +107,7 @@ pub struct StunMessage {
     /// Releases the owned `attributes` slice.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.attributes.len > 0) {
-            allocator.free(_.attributes);
+            unsafe { allocator.free(_.attributes); }
         }
         _.attributes = _.attributes[0..0];
     }
@@ -205,7 +206,7 @@ pub struct StunBuilder {
     msg_class: StunClass,
     method: u16,
     transaction_id: [12]u8,
-    attrs_buf: std.ArrayList(u8),
+    attrs_buf: OwnedBytes,
 
     /// Initializes a STUN message builder with the given class, 12-bit method, and 96-bit transaction ID.
     pub static fn init(
@@ -219,13 +220,13 @@ pub struct StunBuilder {
             msg_class: msg_class,
             method: method,
             transaction_id: transaction_id,
-            attrs_buf: .empty,
+            attrs_buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Releases internal attribute buffer memory.
     pub fn deinit(*_) {
-        _.attrs_buf.deinit(_.allocator);
+        _.attrs_buf.deinit();
     }
 
     /// Appends an arbitrary STUN attribute with automatic 4-byte zero-padding.
@@ -234,20 +235,20 @@ pub struct StunBuilder {
             return StunError.InvalidAttributeValue;
         }
         const pad_len = (4 - (value.len % 4)) % 4;
-        if (_.attrs_buf.items.len + 4 + value.len + pad_len > 0xFFFF) {
+        if (_.attrs_buf.length() + 4 + value.len + pad_len > 0xFFFF) {
             return StunError.InvalidMessageLength;
         }
 
         let hdr: [4]u8 = [0; 4];
         writeU16BE(&hdr, 0, attr_type);
         writeU16BE(&hdr, 2, value.len as u16);
-        _.attrs_buf.appendSlice(_.allocator, &hdr) catch return StunError.OutOfMemory;
+        _.attrs_buf.appendSlice(&hdr) catch return StunError.OutOfMemory;
         if (value.len > 0) {
-            _.attrs_buf.appendSlice(_.allocator, value) catch return StunError.OutOfMemory;
+            _.attrs_buf.appendSlice(value) catch return StunError.OutOfMemory;
         }
         let p: usize = 0;
         while (p < pad_len) : (p += 1) {
-            _.attrs_buf.append(_.allocator, 0) catch return StunError.OutOfMemory;
+            _.attrs_buf.appendByte(0) catch return StunError.OutOfMemory;
         }
     }
 
@@ -299,33 +300,33 @@ pub struct StunBuilder {
             return StunError.InvalidAttributeValue;
         }
 
-        let buf = _.allocator.alloc(u8, 4 + reason.len) catch return StunError.OutOfMemory;
-        defer _.allocator.free(buf);
+        let buf = OwnedBytes.init(_.allocator);
+        defer buf.deinit();
 
-        buf[0] = 0x00;
-        buf[1] = 0x00;
-        buf[2] = (err_class & 0x07) as u8;
-        buf[3] = err_num as u8;
+        buf.appendByte(0x00) catch return StunError.OutOfMemory;
+        buf.appendByte(0x00) catch return StunError.OutOfMemory;
+        buf.appendByte((err_class & 0x07) as u8) catch return StunError.OutOfMemory;
+        buf.appendByte(err_num as u8) catch return StunError.OutOfMemory;
         if (reason.len > 0) {
-            @memcpy(buf[4..(4 + reason.len)], reason);
+            buf.appendSlice(reason) catch return StunError.OutOfMemory;
         }
-        _.addAttribute(AttrType.ErrorCode as u16, buf)?;
+        _.addAttribute(AttrType.ErrorCode as u16, buf.asSlice())?;
     }
 
     /// Serializes the STUN message without integrity or fingerprint attributes.
     pub fn finish(*_, allocator: std.mem.Allocator): []u8 ! StunError {
-        const attrs_len = _.attrs_buf.items.len;
+        const attrs_len = _.attrs_buf.length();
         if (attrs_len > 0xFFFF || (attrs_len % 4) != 0) {
             return StunError.InvalidMessageLength;
         }
         const msg_type = encodeMessageType(_.msg_class, _.method)?;
-        const out = allocator.alloc(u8, HEADER_SIZE + attrs_len) catch return StunError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, HEADER_SIZE + attrs_len) catch return StunError.OutOfMemory };
         writeU16BE(out, 0, msg_type);
         writeU16BE(out, 2, attrs_len as u16);
         writeU32BE(out, 4, MAGIC_COOKIE);
         @memcpy(out[8..20], &_.transaction_id);
         if (attrs_len > 0) {
-            @memcpy(out[20..(20 + attrs_len)], _.attrs_buf.items);
+            @memcpy(out[20..(20 + attrs_len)], _.attrs_buf.asSlice());
         }
         return out;
     }
@@ -337,7 +338,7 @@ pub struct StunBuilder {
         key: []const u8,
         add_fingerprint: bool,
     ): []u8 ! StunError {
-        const base_len = _.attrs_buf.items.len;
+        const base_len = _.attrs_buf.length();
         const mi_attr_len: usize = 24;
         const fp_attr_len: usize = if (add_fingerprint) 8 else 0;
         const total_attrs_len = base_len + mi_attr_len + fp_attr_len;
@@ -347,8 +348,8 @@ pub struct StunBuilder {
         }
 
         const msg_type = encodeMessageType(_.msg_class, _.method)?;
-        const out = allocator.alloc(u8, HEADER_SIZE + total_attrs_len) catch return StunError.OutOfMemory;
-        errdefer allocator.free(out);
+        const out = unsafe { allocator.alloc(u8, HEADER_SIZE + total_attrs_len) catch return StunError.OutOfMemory };
+        errdefer unsafe { allocator.free(out); }
 
         // Step 1: Write header with length covering up to end of MESSAGE-INTEGRITY (excluding FINGERPRINT).
         const mi_msg_len = (base_len + mi_attr_len) as u16;
@@ -357,7 +358,7 @@ pub struct StunBuilder {
         writeU32BE(out, 4, MAGIC_COOKIE);
         @memcpy(out[8..20], &_.transaction_id);
         if (base_len > 0) {
-            @memcpy(out[20..(20 + base_len)], _.attrs_buf.items);
+            @memcpy(out[20..(20 + base_len)], _.attrs_buf.asSlice());
         }
 
         // Step 2: Compute HMAC-SHA1 over [0 .. HEADER_SIZE + base_len] and append MESSAGE-INTEGRITY.
@@ -411,9 +412,9 @@ pub fn parseMessage(allocator: std.mem.Allocator, bytes: []const u8): StunMessag
 
     let attrs: []StunAttribute = undefined;
     if (count == 0) {
-        attrs = allocator.alloc(StunAttribute, 0) catch return StunError.OutOfMemory;
+        attrs = unsafe { allocator.alloc(StunAttribute, 0) catch return StunError.OutOfMemory };
     } else {
-        attrs = allocator.alloc(StunAttribute, count) catch return StunError.OutOfMemory;
+        attrs = unsafe { allocator.alloc(StunAttribute, count) catch return StunError.OutOfMemory };
         let idx: usize = 0;
         offset = HEADER_SIZE;
         while (offset < body_end) {

@@ -39,7 +39,7 @@ pub fn uniqueString(allocator: std.mem.Allocator): ![]u8 {
     let raw: [16]u8 = undefined;
     fillRandom(&raw);
     const hex = std.fmt.bytesToHex(raw, .lower);
-    const out = try allocator.alloc(u8, 32);
+    const out = try unsafe { allocator.alloc(u8, 32) };
     @memcpy(out, hex[0..32]);
     return out;
 }
@@ -62,10 +62,10 @@ fn ensureDirRecursive(dir_path: []const u8) {
 }
 
 fn joinTwo(allocator: std.mem.Allocator, a: []const u8, b: []const u8): ![]u8 {
-    let buf = try allocator.alloc(u8, a.len + b.len + 4);
-    defer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, a.len + b.len + 4) };
+    defer { unsafe { allocator.free(buf); } }
     const parts: [2][]const u8 = [a, b];
-    return allocator.dupe(u8, joinPosix(&parts, buf));
+    return unsafe { allocator.dupe(u8, joinPosix(&parts, buf)) };
 }
 
 fn resolveParentDirectory(allocator: std.mem.Allocator, parent_dir: []const u8, root_dir: ([]const u8)?): ![]u8 {
@@ -76,7 +76,7 @@ fn resolveParentDirectory(allocator: std.mem.Allocator, parent_dir: []const u8, 
         return resolved;
     }
     const tmp = try rootTemporaryDirectory(allocator);
-    defer allocator.free(tmp);
+    defer { unsafe { allocator.free(tmp); } }
     const resolved = try joinTwo(allocator, tmp, parent_dir);
     ensureDirRecursive(resolved);
     return resolved;
@@ -91,15 +91,15 @@ fn getPath(allocator: std.mem.Allocator, prefix: []const u8, parent_dir: ([]cons
     const parent = if (pd := parent_dir)
         try resolveParentDirectory(allocator, pd, root_dir)
     else if (rd := root_dir)
-        try allocator.dupe(u8, rd)
+        try unsafe { allocator.dupe(u8, rd) }
     else
         try rootTemporaryDirectory(allocator);
-    defer allocator.free(parent);
+    defer { unsafe { allocator.free(parent); } }
 
     const uid = try uniqueString(allocator);
-    defer allocator.free(uid);
+    defer { unsafe { allocator.free(uid); } }
     const leaf = try std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix, uid });
-    defer allocator.free(leaf);
+    defer { unsafe { allocator.free(leaf); } }
     return joinTwo(allocator, parent, leaf);
 }
 
@@ -114,13 +114,13 @@ pub fn temporaryFile(allocator: std.mem.Allocator, opts: TempFileOptions): ![]u8
         if (opts.extension != null) return TempyError.MutuallyExclusiveOptions;
         try assertSafePathComponent(nm);
         const dir_path = try temporaryDirectory(allocator, TempDirOptions { parent_directory: opts.parent_directory, root_directory: opts.root_directory });
-        defer allocator.free(dir_path);
+        defer { unsafe { allocator.free(dir_path); } }
         return joinTwo(allocator, dir_path, nm);
     }
     if (ext := opts.extension) {
         try assertSafePathComponent(ext);
         const base = try getPath(allocator, "", opts.parent_directory, opts.root_directory);
-        defer allocator.free(base);
+        defer { unsafe { allocator.free(base); } }
         const stripped = if (ext.len > 0 and ext[0] == '.') ext[1..] else ext;
         return std.fmt.allocPrint(allocator, "{s}.{s}", .{ base, stripped });
     }

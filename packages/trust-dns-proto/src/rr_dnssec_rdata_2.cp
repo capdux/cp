@@ -93,11 +93,11 @@ pub fn decodeBase32HexInto(dst: []u8, src: []const u8): ProtoErr![]u8 {
 /// Decode an RFC 4648 §7 Base32hex string into an allocated byte buffer.
 pub fn decodeBase32HexAlloc(alloc: std.mem.Allocator, src: []const u8): ProtoErr![]u8 {
     const max_len = (src.len * 5) / 8 + 1;
-    let tmp = alloc.alloc(u8, max_len) catch return error.OutOfMemory;
-    errdefer alloc.free(tmp);
+    let tmp = unsafe { alloc.alloc(u8, max_len) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(tmp); } }
     const decoded = decodeBase32HexInto(tmp, src)?;
     const exact = dupeBytes(alloc, decoded)?;
-    alloc.free(tmp);
+    unsafe { alloc.free(tmp); }
     return exact;
 }
 
@@ -259,7 +259,7 @@ pub struct NSEC3 {
         }
         const s = dupeBytes(alloc, salt)?;
         const nh = dupeBytes(alloc, next_hashed_owner_name) catch {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             return error.OutOfMemory;
         };
         return NSEC3 {
@@ -275,8 +275,8 @@ pub struct NSEC3 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.salt.len > 0) { alloc.free(_.salt); }
-            if (_.next_hashed_owner_name.len > 0) { alloc.free(_.next_hashed_owner_name); }
+            if (_.salt.len > 0) { unsafe { alloc.free(_.salt); } }
+            if (_.next_hashed_owner_name.len > 0) { unsafe { alloc.free(_.next_hashed_owner_name); } }
         }
         _.salt = "";
         _.next_hashed_owner_name = "";
@@ -420,7 +420,7 @@ pub struct NSEC3PARAM {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.salt.len > 0) {
-            alloc.free(_.salt);
+            unsafe { alloc.free(_.salt); }
         }
         _.salt = "";
         _.owned = false;
@@ -605,7 +605,7 @@ pub struct TSIG {
     ): ProtoErr!TSIG {
         const m = dupeBytes(alloc, mac)?;
         const o = dupeBytes(alloc, other) catch {
-            alloc.free(m);
+            unsafe { alloc.free(m); }
             return error.OutOfMemory;
         };
         return TSIG {
@@ -622,8 +622,8 @@ pub struct TSIG {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned) {
-            if (_.mac.len > 0) { alloc.free(_.mac); }
-            if (_.other.len > 0) { alloc.free(_.other); }
+            if (_.mac.len > 0) { unsafe { alloc.free(_.mac); } }
+            if (_.other.len > 0) { unsafe { alloc.free(_.other); } }
         }
         _.mac = "";
         _.other = "";

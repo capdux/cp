@@ -188,8 +188,8 @@ pub struct SdParam {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.value.len > 0) alloc.free(_.value);
+        if (_.name.len > 0) unsafe { alloc.free(_.name); }
+        if (_.value.len > 0) unsafe { alloc.free(_.value); }
     }
 }
 
@@ -212,12 +212,12 @@ pub struct SdElement {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
+        if (_.id.len > 0) unsafe { alloc.free(_.id); }
         let i: usize = 0;
         while (i < _.params.len) : (i += 1) {
             _.params[i].deinit(alloc);
         }
-        if (_.params.len > 0) alloc.free(_.params);
+        if (_.params.len > 0) unsafe { alloc.free(_.params); }
     }
 }
 
@@ -248,17 +248,17 @@ pub struct SyslogMessage {
 
     pub fn deinit(*_) {
         if (alloc := _.allocator) {
-            if (ts := _.timestamp) alloc.free(ts);
-            if (h := _.hostname) alloc.free(h);
-            if (a := _.app_name) alloc.free(a);
-            if (p := _.proc_id) alloc.free(p);
-            if (m := _.msg_id) alloc.free(m);
+            if (ts := _.timestamp) unsafe { alloc.free(ts); }
+            if (h := _.hostname) unsafe { alloc.free(h); }
+            if (a := _.app_name) unsafe { alloc.free(a); }
+            if (p := _.proc_id) unsafe { alloc.free(p); }
+            if (m := _.msg_id) unsafe { alloc.free(m); }
             let i: usize = 0;
             while (i < _.structured_data.len) : (i += 1) {
                 _.structured_data[i].deinit(alloc);
             }
-            if (_.structured_data.len > 0) alloc.free(_.structured_data);
-            if (_.message.len > 0) alloc.free(_.message);
+            if (_.structured_data.len > 0) unsafe { alloc.free(_.structured_data); }
+            if (_.message.len > 0) unsafe { alloc.free(_.message); }
             _.allocator = null;
         }
     }

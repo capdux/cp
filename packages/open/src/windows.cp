@@ -38,18 +38,18 @@ pub fn windowsOptionSafePath(
     const starts_dash = path.len > 0 and path[0] == '-';
     const explorer_opt = protect_explorer_options and isExplorerOption(path);
     if (starts_dash or explorer_opt) {
-        let out = alloc.alloc(u8, path.len + 2) catch return OpenError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, path.len + 2) } catch return OpenError.OutOfMemory;
         out[0] = '.';
         out[1] = '\\';
         @memcpy(out[2..], path);
         return out;
     }
-    return alloc.dupe(u8, path) catch return OpenError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, path) } catch return OpenError.OutOfMemory;
 }
 
 /// Wrap `value` in double quotes for legacy `cmd /c start` compatibility.
 pub fn wrapInQuotes(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
-    let out = alloc.alloc(u8, value.len + 2) catch return OpenError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, value.len + 2) } catch return OpenError.OutOfMemory;
     out[0] = '"';
     @memcpy(out[1..(1 + value.len)], value);
     out[1 + value.len] = '"';
@@ -59,7 +59,7 @@ pub fn wrapInQuotes(alloc: std.mem.Allocator, value: []const u8): ![]u8 {
 /// Build Wine's `winebrowser` command.
 pub fn winebrowserCommand(alloc: std.mem.Allocator, path: []const u8): !OpenCommand {
     const safe = try windowsOptionSafePath(alloc, path, false);
-    defer alloc.free(safe);
+    defer { unsafe { alloc.free(safe); } }
     let cmd = try OpenCommand.init(alloc, "winebrowser");
     errdefer cmd.deinit();
     try cmd.addArg(safe);
@@ -92,7 +92,7 @@ pub fn windowsCommandsEx(alloc: std.mem.Allocator, path: []const u8, under_wine:
 
     // Explorer fallback with Explorer-option protection
     const safe_exp = try windowsOptionSafePath(alloc, path, true);
-    defer alloc.free(safe_exp);
+    defer { unsafe { alloc.free(safe_exp); } }
     let exp = try OpenCommand.init(alloc, "explorer.exe");
     errdefer exp.deinit();
     try exp.addArg(safe_exp);
@@ -127,11 +127,11 @@ pub fn legacyCmdCommand(alloc: std.mem.Allocator, path: []const u8, app: ([]cons
     try cmd.addArg("\"\"");
     if (a := app) {
         const qa = try wrapInQuotes(alloc, a);
-        defer alloc.free(qa);
+        defer { unsafe { alloc.free(qa); } }
         try cmd.addArg(qa);
     }
     const qp = try wrapInQuotes(alloc, path);
-    defer alloc.free(qp);
+    defer { unsafe { alloc.free(qp); } }
     try cmd.addArg(qp);
     cmd.setCreationFlags(CREATE_NO_WINDOW);
     cmd.setExitPolicy(ExitStatusPolicy.StopOnFailure);

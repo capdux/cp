@@ -69,13 +69,13 @@ pub const DESKTOP_LAUNCHERS: [6]LauncherSpec = [
 /// by prefixing `-...` with `./`.
 pub fn unixOptionSafePath(alloc: std.mem.Allocator, path: []const u8): ![]u8 {
     if (path.len > 0 and path[0] == '-') {
-        let out = alloc.alloc(u8, path.len + 2) catch return OpenError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, path.len + 2) } catch return OpenError.OutOfMemory;
         out[0] = '.';
         out[1] = '/';
         @memcpy(out[2..], path);
         return out;
     }
-    return alloc.dupe(u8, path) catch return OpenError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, path) } catch return OpenError.OutOfMemory;
 }
 
 /// Build the full ordered list of Unix/WSL candidate commands for `path`.
@@ -95,7 +95,7 @@ pub fn unixCommandsEx(
     }
 
     const safe_path = try unixOptionSafePath(alloc, path);
-    defer alloc.free(safe_path);
+    defer { unsafe { alloc.free(safe_path); } }
 
     for (i of 0..DESKTOP_LAUNCHERS.len) {
         const spec = DESKTOP_LAUNCHERS[i];

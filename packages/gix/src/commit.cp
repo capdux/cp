@@ -169,13 +169,13 @@ pub fn encodeCommitBytes(
     }
 
     const auth_str = author.format(allocator) orelse { buf.deinit(allocator); return null; };
-    defer allocator.free(auth_str);
+    defer { unsafe { allocator.free(auth_str); } }
     if (!buf.appendSlice(allocator, "author ")) { buf.deinit(allocator); return null; }
     if (!buf.appendSlice(allocator, auth_str)) { buf.deinit(allocator); return null; }
     if (!buf.append(allocator, '\n')) { buf.deinit(allocator); return null; }
 
     const comm_str = committer.format(allocator) orelse { buf.deinit(allocator); return null; };
-    defer allocator.free(comm_str);
+    defer { unsafe { allocator.free(comm_str); } }
     if (!buf.appendSlice(allocator, "committer ")) { buf.deinit(allocator); return null; }
     if (!buf.appendSlice(allocator, comm_str)) { buf.deinit(allocator); return null; }
     if (!buf.append(allocator, '\n')) { buf.deinit(allocator); return null; }

@@ -73,8 +73,8 @@ pub struct Response {
 
     /// Create a `200 OK` response by reading an entire file from `file_path`.
     pub static fn fromFile(alloc: std.mem.Allocator, file_path: []const u8): !Response {
-        let zbuf = alloc.alloc(u8, file_path.len + 1) catch return TinyHttpError.OutOfMemory;
-        defer alloc.free(zbuf);
+        let zbuf = unsafe { alloc.alloc(u8, file_path.len + 1) } catch return TinyHttpError.OutOfMemory;
+        defer { unsafe { alloc.free(zbuf); } }
         @memcpy(zbuf[0..file_path.len], file_path);
         zbuf[file_path.len] = 0;
         const z: [*:0]const u8 = unsafe { @ptrCast(zbuf.ptr) };
@@ -214,7 +214,7 @@ pub struct Response {
                 _.status_code.defaultReasonPhrase(),
             },
         ) catch return TinyHttpError.OutOfMemory;
-        defer _.alloc.free(status_line);
+        defer { unsafe { _.alloc.free(status_line); } }
         try dst.appendSlice(status_line);
 
         // 2. Default Server header (if not supplied by user)
@@ -227,7 +227,7 @@ pub struct Response {
         // 3. Default Date header (if not supplied by user)
         if (!_.hasHeader("Date")) {
             const date_str = try formatCurrentHttpDate(_.alloc);
-            defer _.alloc.free(date_str);
+            defer { unsafe { _.alloc.free(date_str); } }
             try dst.appendSlice("Date: ");
             try dst.appendSlice(date_str);
             try dst.appendSlice("\r\n");
@@ -266,7 +266,7 @@ pub struct Response {
             } else {
                 const body_len = _.data_length orelse _.body.len;
                 const cl_line = std.fmt.allocPrint(_.alloc, "Content-Length: {d}\r\n", .{body_len}) catch return TinyHttpError.OutOfMemory;
-                defer _.alloc.free(cl_line);
+                defer { unsafe { _.alloc.free(cl_line); } }
                 try dst.appendSlice(cl_line);
             }
         }

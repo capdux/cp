@@ -14,7 +14,7 @@ pub struct ErrorMessage {
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8): !ErrorMessage {
         return ErrorMessage {
-            msg: try alloc.dupe(u8, text),
+            msg: try unsafe { alloc.dupe(u8, text) },
         };
     }
 
@@ -27,7 +27,7 @@ pub struct ErrorMessage {
     }
 
     pub fn formatDisplay(alloc: std.mem.Allocator): ![]u8 {
-        return try alloc.dupe(u8, _.msg);
+        return try unsafe { alloc.dupe(u8, _.msg) };
     }
 
     pub fn formatDebug(alloc: std.mem.Allocator): ![]u8 {
@@ -40,7 +40,7 @@ pub struct ErrorMessage {
 
     pub fn toFailNode(alloc: std.mem.Allocator): !*FailNode {
         const dbg = try _.formatDebug(alloc);
-        defer alloc.free(dbg);
+        defer { unsafe { alloc.free(dbg); } }
         return try FailNode.init(
             alloc,
             typeIdOfName(ERROR_MESSAGE_TYPE_NAME),
@@ -61,7 +61,7 @@ pub struct ErrorMessage {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.msg.len > 0) alloc.free(_.msg);
+        if (_.msg.len > 0) unsafe { alloc.free(_.msg); }
         _.msg = _.msg[0..0];
     }
 }
@@ -76,7 +76,7 @@ pub fn errMsg(alloc: std.mem.Allocator, msg: []const u8): !FailureError {
 /// Constructs an `Error` using `std.fmt.allocPrint` formatting (mirrors `format_err!`).
 pub fn formatErr(alloc: std.mem.Allocator, comptime fmt: []const u8, args: anytype): !FailureError {
     const formatted = try std.fmt.allocPrint(alloc, fmt, args);
-    defer alloc.free(formatted);
+    defer { unsafe { alloc.free(formatted); } }
     return try errMsg(alloc, formatted);
 }
 

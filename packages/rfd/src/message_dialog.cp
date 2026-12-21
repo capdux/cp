@@ -16,9 +16,9 @@ pub struct MessageDialogConfig {
     pub parent: RawWindowHandle,
 
     pub static fn init(allocator: std.mem.Allocator): !MessageDialogConfig {
-        const t = try allocator.dupe(u8, "");
-        errdefer allocator.free(t);
-        const d = try allocator.dupe(u8, "");
+        const t = try unsafe { allocator.dupe(u8, "") };
+        errdefer { unsafe { allocator.free(t); } }
+        const d = try unsafe { allocator.dupe(u8, "") };
         return MessageDialogConfig {
             title: t,
             description: d,
@@ -29,16 +29,16 @@ pub struct MessageDialogConfig {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.title);
-        allocator.free(_.description);
+        unsafe { allocator.free(_.title); }
+        unsafe { allocator.free(_.description); }
         _.buttons.deinit(allocator);
     }
 
     pub fn clone(allocator: std.mem.Allocator): !MessageDialogConfig {
-        const t = try allocator.dupe(u8, _.title);
-        errdefer allocator.free(t);
-        const d = try allocator.dupe(u8, _.description);
-        errdefer allocator.free(d);
+        const t = try unsafe { allocator.dupe(u8, _.title) };
+        errdefer { unsafe { allocator.free(t); } }
+        const d = try unsafe { allocator.dupe(u8, _.description) };
+        errdefer { unsafe { allocator.free(d); } }
         const b = try _.buttons.clone(allocator);
         return MessageDialogConfig {
             title: t,
@@ -50,14 +50,14 @@ pub struct MessageDialogConfig {
     }
 
     pub fn setTitle(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        const dup = try allocator.dupe(u8, text);
-        allocator.free(_.title);
+        const dup = try unsafe { allocator.dupe(u8, text) };
+        unsafe { allocator.free(_.title); }
         _.title = dup;
     }
 
     pub fn setDescription(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        const dup = try allocator.dupe(u8, text);
-        allocator.free(_.description);
+        const dup = try unsafe { allocator.dupe(u8, text) };
+        unsafe { allocator.free(_.description); }
         _.description = dup;
     }
 

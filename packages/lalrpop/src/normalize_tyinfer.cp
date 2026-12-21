@@ -78,14 +78,14 @@ pub struct TypeTable {
 
     pub static fn infer(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError!TypeTable {
         let cap: usize = 64;
-        let arena = alloc.alloc(TypeRepr, cap) catch return LalrpopError.OutOfMemory;
-        let t_types = alloc.alloc(usize, grammar.numTerminals()) catch {
-            alloc.free(arena);
+        let arena = unsafe { alloc.alloc(TypeRepr, cap) } catch return LalrpopError.OutOfMemory;
+        let t_types = unsafe { alloc.alloc(usize, grammar.numTerminals()) } catch {
+            unsafe { alloc.free(arena); }
             return LalrpopError.OutOfMemory;
         };
-        let nt_types = alloc.alloc(usize, grammar.numNonterminals()) catch {
-            alloc.free(arena);
-            alloc.free(t_types);
+        let nt_types = unsafe { alloc.alloc(usize, grammar.numNonterminals()) } catch {
+            unsafe { alloc.free(arena); }
+            unsafe { alloc.free(t_types); }
             return LalrpopError.OutOfMemory;
         };
 
@@ -148,28 +148,28 @@ pub struct TypeTable {
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.arena_len) {
-            alloc.free(_.arena[i].elem_indices);
+            unsafe { alloc.free(_.arena[i].elem_indices); }
             i += 1;
         }
-        alloc.free(_.arena);
-        alloc.free(_.terminal_types);
-        alloc.free(_.nonterminal_types);
+        unsafe { alloc.free(_.arena); }
+        unsafe { alloc.free(_.terminal_types); }
+        unsafe { alloc.free(_.nonterminal_types); }
     }
 
     fn pushType(*_, alloc: std.mem.Allocator, kind: TypeReprKind, name: []const u8, elems: []const usize): LalrpopError!usize {
         if (_.arena_len >= _.arena_cap) {
             let new_cap = _.arena_cap * 2;
-            let next = alloc.alloc(TypeRepr, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(TypeRepr, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.arena_len) {
                 next[i] = _.arena[i];
                 i += 1;
             }
-            alloc.free(_.arena);
+            unsafe { alloc.free(_.arena); }
             _.arena = next;
             _.arena_cap = new_cap;
         }
-        let copy = alloc.alloc(usize, elems.len) catch return LalrpopError.OutOfMemory;
+        let copy = unsafe { alloc.alloc(usize, elems.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < elems.len) {
             copy[i] = elems[i];
@@ -215,8 +215,8 @@ pub struct GrammarHealthReport {
     duplicate_tokens: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.unreachable_nts);
-        alloc.free(_.unproductive_nts);
+        unsafe { alloc.free(_.unreachable_nts); }
+        unsafe { alloc.free(_.unproductive_nts); }
     }
 
     pub fn isHealthy(): bool {
@@ -230,10 +230,10 @@ pub struct GrammarHealthReport {
 /// 3. Duplicate token patterns at the same priority level
 pub fn analyzeGrammarHealth(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError!GrammarHealthReport {
     let n = grammar.numNonterminals();
-    let reachable = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(reachable);
-    let productive = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(productive);
+    let reachable = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(reachable); } }
+    let productive = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(productive); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -302,9 +302,9 @@ pub fn analyzeGrammarHealth(alloc: std.mem.Allocator, grammar: *const NormGramma
         i += 1;
     }
 
-    let unreach = alloc.alloc(usize, unreach_count) catch return LalrpopError.OutOfMemory;
-    let unprod = alloc.alloc(usize, unprod_count) catch {
-        alloc.free(unreach);
+    let unreach = unsafe { alloc.alloc(usize, unreach_count) } catch return LalrpopError.OutOfMemory;
+    let unprod = unsafe { alloc.alloc(usize, unprod_count) } catch {
+        unsafe { alloc.free(unreach); }
         return LalrpopError.OutOfMemory;
     };
     let u_pos: usize = 0;

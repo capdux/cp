@@ -19,7 +19,7 @@ pub fn writeAtomic(alloc: std.mem.Allocator, dst_path: []const u8, contents: []c
     const pid = std.os.linux.getpid();
     const seq = nextTempSeq();
     const tmp_path = try std.fmt.allocPrint(alloc, "{s}.tmp.{d}.{d}", .{ dst_path, pid, seq });
-    defer alloc.free(tmp_path);
+    defer { unsafe { alloc.free(tmp_path); } }
 
     let opts = OpenOptions.new();
     * = opts.write(true).createNew(true).mode(0o644);
@@ -47,7 +47,7 @@ pub struct TempDir {
         const pid = std.os.linux.getpid();
         const seq = nextTempSeq();
         const full = try std.fmt.allocPrint(alloc, "{s}/{s}_{d}_{d}", .{ base_dir, prefix, pid, seq });
-        errdefer alloc.free(full);
+        errdefer { unsafe { alloc.free(full); } }
         try createDirAll(full);
         return TempDir {
             dir_path: full,
@@ -68,7 +68,7 @@ pub struct TempDir {
     pub fn cleanup(*_, alloc: std.mem.Allocator) {
         if (!_.cleaned && _.dir_path.len > 0) {
             removeDirAll(_.dir_path) catch {};
-            alloc.free(_.dir_path);
+            unsafe { alloc.free(_.dir_path); }
             _.dir_path = "";
             _.cleaned = true;
         }
@@ -89,7 +89,7 @@ pub struct TempFile {
         const pid = std.os.linux.getpid();
         const seq = nextTempSeq();
         const full = try std.fmt.allocPrint(alloc, "{s}/{s}_{d}_{d}.tmp", .{ base_dir, prefix, pid, seq });
-        errdefer alloc.free(full);
+        errdefer { unsafe { alloc.free(full); } }
 
         let opts = OpenOptions.new();
         * = opts.read(true).write(true).createNew(true).mode(0o600);
@@ -119,7 +119,7 @@ pub struct TempFile {
             removeFile(_.file_path) catch {};
         }
         if (_.file_path.len > 0) {
-            alloc.free(_.file_path);
+            unsafe { alloc.free(_.file_path); }
             _.file_path = "";
         }
         _.persisted = true;

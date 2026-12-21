@@ -226,7 +226,7 @@ pub struct BitOpsWords {
         let i: usize = 0;
         while (i < words.len) {
             const next_out = try std.fmt.allocPrint(allocator, "{s}{x}", .{ out, words[i] });
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             out = next_out;
             i += 1;
         }

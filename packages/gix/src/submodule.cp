@@ -514,7 +514,7 @@ pub fn loadModulesFile(repo: *const Repository) -> ModulesFile? {
     let f = std.fs.openFileAbsolute(mod_path, .{}) catch return null;
     defer f.close();
     const bytes = f.readToEndAlloc(repo.allocator, 8 * 1024 * 1024) catch return null;
-    defer repo.allocator.free(bytes);
+    defer { unsafe { repo.allocator.free(bytes); } }
     return ModulesFile.parse(repo.allocator, bytes);
 }
 

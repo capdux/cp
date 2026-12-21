@@ -39,9 +39,9 @@ fn isPathAbsolute(p: []const u8): bool {
 
 /// Joins two path components with `/` if needed.
 fn joinTwoPaths(alloc: std.mem.Allocator, base: []const u8, child: []const u8): ([]u8)! {
-    if (base.len == 0) return alloc.dupe(u8, child);
-    if (child.len == 0) return alloc.dupe(u8, base);
-    if (isPathAbsolute(child)) return alloc.dupe(u8, child);
+    if (base.len == 0) return unsafe { alloc.dupe(u8, child) };
+    if (child.len == 0) return unsafe { alloc.dupe(u8, base) };
+    if (isPathAbsolute(child)) return unsafe { alloc.dupe(u8, child) };
 
     const has_sep = base[base.len - 1] == '/' || base[base.len - 1] == '\\';
     if (has_sep) {
@@ -77,7 +77,7 @@ pub struct RelativePathBuf {
 
     /// Constructs an owned `RelativePathBuf` duplicating `path`.
     static fn fromPathOwned(alloc: std.mem.Allocator, path: []const u8): RelativePathBuf! {
-        const dup = alloc.dupe(u8, path)?;
+        const dup = unsafe { alloc.dupe(u8, path) }?;
         return RelativePathBuf{
             orig: dup,
             orig_owned: true,
@@ -94,15 +94,15 @@ pub struct RelativePathBuf {
         t: Tag,
         metadata: Metadata?,
     ): RelativePathBuf! {
-        const dup_orig = alloc.dupe(u8, path)?;
-        errdefer alloc.free(dup_orig);
+        const dup_orig = unsafe { alloc.dupe(u8, path) }?;
+        errdefer { unsafe { alloc.free(dup_orig); } }
 
         let mpath: ([]const u8)? = null;
         let m_owned: bool = false;
         if (md := metadata) {
             if (src := md.source) {
                 if (fp := src.filePath()) {
-                    mpath = alloc.dupe(u8, fp)?;
+                    mpath = unsafe { alloc.dupe(u8, fp) }?;
                     m_owned = true;
                 }
             }
@@ -139,14 +139,14 @@ pub struct RelativePathBuf {
     /// - Otherwise returns a copy of `self.original()`.
     fn relative(alloc: std.mem.Allocator): ([]u8)! {
         if (isPathAbsolute(_.orig)) {
-            return alloc.dupe(u8, _.orig);
+            return unsafe { alloc.dupe(u8, _.orig) };
         }
         if (mp := _.meta_path) {
             if (parent := pathParent(mp)) {
                 return joinTwoPaths(alloc, parent, _.orig);
             }
         }
-        return alloc.dupe(u8, _.orig);
+        return unsafe { alloc.dupe(u8, _.orig) };
     }
 
     /// Equality compares the original path and metadata path.
@@ -162,11 +162,11 @@ pub struct RelativePathBuf {
     }
 
     fn clone(alloc: std.mem.Allocator): RelativePathBuf! {
-        const orig_c = alloc.dupe(u8, _.orig)?;
-        errdefer alloc.free(orig_c);
+        const orig_c = unsafe { alloc.dupe(u8, _.orig) }?;
+        errdefer { unsafe { alloc.free(orig_c); } }
         let mp_c: ([]const u8)? = null;
         if (mp := _.meta_path) {
-            mp_c = alloc.dupe(u8, mp)?;
+            mp_c = unsafe { alloc.dupe(u8, mp) }?;
         }
         return RelativePathBuf{
             orig: orig_c,
@@ -179,11 +179,11 @@ pub struct RelativePathBuf {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.orig_owned && _.orig.len > 0) {
-            alloc.free(_.orig);
+            unsafe { alloc.free(_.orig); }
         }
         if (_.meta_owned) {
             if (mp := _.meta_path) {
-                if (mp.len > 0) alloc.free(mp);
+                if (mp.len > 0) unsafe { alloc.free(mp); }
             }
         }
         _.orig = "";

@@ -223,9 +223,11 @@ pub struct IDBCursor {
 
         updateRecordByPrimaryKey(db_ptr, _.alloc, _.store_id, cur_pk, new_value)?;
 
-        const dup_val = _.alloc.dupe(u8, new_value) catch return IDBError.OutOfMemory;
+        const dup_val = unsafe { _.alloc.dupe(u8, new_value) } catch return IDBError.OutOfMemory;
         if (_.records[_.pos].value.len > 0) {
-            _.alloc.free(_.records[_.pos].value);
+            unsafe {
+                _.alloc.free(_.records[_.pos].value);
+            }
         }
         _.records[_.pos].value = dup_val;
         return cur_pk.clone(_.alloc);

@@ -21,7 +21,7 @@ pub fn resolveModulesFromPrefix(alloc: std.mem.Allocator, prefix: []const u8, en
 
 pub fn getGlobalModules(alloc: std.mem.Allocator, env: PrefixEnv): ![]u8 {
     const prefix = try getPrefix(alloc, env);
-    defer alloc.free(prefix);
+    defer { unsafe { alloc.free(prefix); } }
     return try resolveModulesFromPrefix(alloc, prefix, env);
 }
 

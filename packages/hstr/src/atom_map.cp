@@ -27,7 +27,7 @@ pub struct AtomSet {
         while (cap < initial_cap * 2) {
             cap *= 2;
         }
-        let slots = try alloc.alloc(AtomSetSlot, cap);
+        let slots = try unsafe { alloc.alloc(AtomSetSlot, cap) };
         for (i of 0..cap) {
             slots[i] = AtomSetSlot { atom: null, hash: 0 };
         }
@@ -42,7 +42,7 @@ pub struct AtomSet {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
         _.slots = &.{};
         _.count = 0;
@@ -58,7 +58,7 @@ pub struct AtomSet {
 
     fn grow(*_): !void {
         const new_cap: usize = if (_.slots.len == 0) 32 else _.slots.len * 2;
-        let new_slots = try _.alloc.alloc(AtomSetSlot, new_cap);
+        let new_slots = try unsafe { _.alloc.alloc(AtomSetSlot, new_cap) };
         for (i of 0..new_cap) {
             new_slots[i] = AtomSetSlot { atom: null, hash: 0 };
         }
@@ -74,7 +74,7 @@ pub struct AtomSet {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
         _.slots = new_slots;
     }
@@ -141,7 +141,7 @@ pub struct AtomSet {
     pub fn remove(*_, atom: Atom): !bool {
         if (!_.contains(atom)) return false;
         const cap = _.slots.len;
-        let new_slots = try _.alloc.alloc(AtomSetSlot, cap);
+        let new_slots = try unsafe { _.alloc.alloc(AtomSetSlot, cap) };
         for (i of 0..cap) {
             new_slots[i] = AtomSetSlot { atom: null, hash: 0 };
         }
@@ -162,7 +162,7 @@ pub struct AtomSet {
                 }
             }
         }
-        _.alloc.free(_.slots);
+        unsafe { _.alloc.free(_.slots); }
         _.slots = new_slots;
         _.count = kept;
         return true;
@@ -208,7 +208,7 @@ pub struct AtomIntMap {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
         _.slots = &.{};
         _.count = 0;
@@ -224,7 +224,7 @@ pub struct AtomIntMap {
 
     fn grow(*_): !void {
         const new_cap: usize = if (_.slots.len == 0) 32 else _.slots.len * 2;
-        let new_slots = try _.alloc.alloc(AtomIntSlot, new_cap);
+        let new_slots = try unsafe { _.alloc.alloc(AtomIntSlot, new_cap) };
         for (i of 0..new_cap) {
             new_slots[i] = AtomIntSlot { key: null, hash: 0, value: 0 };
         }
@@ -240,7 +240,7 @@ pub struct AtomIntMap {
             }
         }
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
         }
         _.slots = new_slots;
     }
@@ -297,13 +297,13 @@ pub struct AtomIntMap {
 
 /// Interns a slice of strings into `store`, returning an owned slice of `Atom`s.
 pub fn internMany(store: *AtomStore, alloc: std.mem.Allocator, texts: []const []const u8): ![]Atom {
-    let out = try alloc.alloc(Atom, texts.len);
+    let out = try unsafe { alloc.alloc(Atom, texts.len) };
     let created: usize = 0;
     errdefer {
         for (i of 0..created) {
             out[i].deinit();
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     for (i of 0..texts.len) {
         out[i] = try Atom.newIn(store, texts[i]);
@@ -317,5 +317,5 @@ pub fn freeAtoms(alloc: std.mem.Allocator, atoms: []Atom) {
     for (i of 0..atoms.len) {
         atoms[i].deinit();
     }
-    alloc.free(atoms);
+    unsafe { alloc.free(atoms); }
 }

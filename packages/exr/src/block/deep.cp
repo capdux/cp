@@ -34,13 +34,13 @@ pub struct DeepSampleCountTable {
         const expected = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
         if (counts.len != expected) return ExrError.InvalidDeepData;
 
-        let cum = allocator.alloc(u32, expected) catch return ExrError.OutOfMemory;
+        let cum = unsafe { allocator.alloc(u32, expected) } catch return ExrError.OutOfMemory;
         let running: u32 = 0;
         let i: usize = 0;
         while (i < expected) : (i += 1) {
             const res = @addWithOverflow(running, counts[i]);
             if (res[1] != 0) {
-                allocator.free(cum);
+                unsafe { allocator.free(cum); }
                 return ExrError.IntegerOverflow;
             }
             running = res[0];
@@ -61,13 +61,13 @@ pub struct DeepSampleCountTable {
         const expected = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
         if (bytes.len != expected * 4) return ExrError.InvalidDeepData;
 
-        let cum = allocator.alloc(u32, expected) catch return ExrError.OutOfMemory;
+        let cum = unsafe { allocator.alloc(u32, expected) } catch return ExrError.OutOfMemory;
         let prev: u32 = 0;
         let i: usize = 0;
         while (i < expected) : (i += 1) {
             const v = std.mem.readInt(u32, bytes[i * 4 .. i * 4 + 4][0..4], .little);
             if (v < prev) {
-                allocator.free(cum);
+                unsafe { allocator.free(cum); }
                 return ExrError.InvalidDeepData;
             }
             cum[i] = v;
@@ -81,7 +81,7 @@ pub struct DeepSampleCountTable {
 
     /// Encode this cumulative count table to little-endian `u32` bytes.
     pub fn toLittleEndianBytes(allocator: std.mem.Allocator): ([]u8) ! ExrError {
-        let out = allocator.alloc(u8, _.cumulative_counts.len * 4) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, _.cumulative_counts.len * 4) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < _.cumulative_counts.len) : (i += 1) {
             std.mem.writeInt(u32, out[i * 4 .. i * 4 + 4][0..4], _.cumulative_counts[i], .little);
@@ -121,7 +121,7 @@ pub struct DeepSampleCountTable {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.cumulative_counts.len > 0) allocator.free(_.cumulative_counts);
+        if (_.cumulative_counts.len > 0) unsafe { allocator.free(_.cumulative_counts); }
         _.cumulative_counts = &[];
         _.resolution = Vec2Usize.zero();
     }
@@ -134,39 +134,39 @@ pub fn compressDeepBuffer(
     raw_le: []const u8,
 ): ([]u8) ! ExrError {
     if (raw_le.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     switch (compression) {
         .uncompressed => {
-            const copy = allocator.alloc(u8, raw_le.len) catch return ExrError.OutOfMemory;
+            const copy = unsafe { allocator.alloc(u8, raw_le.len) } catch return ExrError.OutOfMemory;
             @memcpy(copy, raw_le);
             return copy;
         },
         .rle => {
-            let work = allocator.alloc(u8, raw_le.len) catch return ExrError.OutOfMemory;
-            defer allocator.free(work);
+            let work = unsafe { allocator.alloc(u8, raw_le.len) } catch return ExrError.OutOfMemory;
+            defer { unsafe { allocator.free(work); } }
             @memcpy(work, raw_le);
             separateBytesFragments(allocator, work) catch |e| return e;
             samplesToDifferences(work);
             const packed_bytes = packRleTokens(allocator, work) catch |e| return e;
             if (packed_bytes.len >= raw_le.len) {
-                allocator.free(packed_bytes);
-                const copy = allocator.alloc(u8, raw_le.len) catch return ExrError.OutOfMemory;
+                unsafe { allocator.free(packed_bytes); }
+                const copy = unsafe { allocator.alloc(u8, raw_le.len) } catch return ExrError.OutOfMemory;
                 @memcpy(copy, raw_le);
                 return copy;
             }
             return packed_bytes;
         },
         .zip1 => {
-            let work = allocator.alloc(u8, raw_le.len) catch return ExrError.OutOfMemory;
-            defer allocator.free(work);
+            let work = unsafe { allocator.alloc(u8, raw_le.len) } catch return ExrError.OutOfMemory;
+            defer { unsafe { allocator.free(work); } }
             @memcpy(work, raw_le);
             separateBytesFragments(allocator, work) catch |e| return e;
             samplesToDifferences(work);
             const z = compressZlibRaw(allocator, work) catch |e| return e;
             if (z.len >= raw_le.len) {
-                allocator.free(z);
-                const copy = allocator.alloc(u8, raw_le.len) catch return ExrError.OutOfMemory;
+                unsafe { allocator.free(z); }
+                const copy = unsafe { allocator.alloc(u8, raw_le.len) } catch return ExrError.OutOfMemory;
                 @memcpy(copy, raw_le);
                 return copy;
             }
@@ -185,11 +185,11 @@ pub fn decompressDeepBuffer(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     if (compression == .uncompressed || compressed_le.len == expected_len) {
         if (compressed_le.len != expected_len) return ExrError.DecompressedSizeMismatch;
-        const copy = allocator.alloc(u8, expected_len) catch return ExrError.OutOfMemory;
+        const copy = unsafe { allocator.alloc(u8, expected_len) } catch return ExrError.OutOfMemory;
         @memcpy(copy, compressed_le);
         return copy;
     }
@@ -199,7 +199,7 @@ pub fn decompressDeepBuffer(
         .zip1 => decompressZlibRaw(allocator, compressed_le) catch |e| return e,
         else => return ExrError.InvalidDeepData,
     };
-    errdefer allocator.free(raw);
+    errdefer { unsafe { allocator.free(raw); } }
 
     if (raw.len != expected_len) return ExrError.DecompressedSizeMismatch;
     differencesToSamples(raw);
@@ -228,7 +228,7 @@ pub struct DeepScanLineBlock {
             expected_tbl_bytes,
             pedantic,
         ) catch |e| return e;
-        defer allocator.free(tbl_raw);
+        defer { unsafe { allocator.free(tbl_raw); } }
 
         let counts = DeepSampleCountTable.fromLittleEndianBytes(
             allocator,
@@ -263,10 +263,10 @@ pub struct DeepScanLineBlock {
         compression: Compression,
     ): CompressedDeepScanLineBlock ! ExrError {
         const tbl_raw = _.sample_counts.toLittleEndianBytes(allocator) catch |e| return e;
-        defer allocator.free(tbl_raw);
+        defer { unsafe { allocator.free(tbl_raw); } }
 
         const cmp_tbl = compressDeepBuffer(allocator, compression, tbl_raw) catch |e| return e;
-        errdefer allocator.free(cmp_tbl);
+        errdefer { unsafe { allocator.free(cmp_tbl); } }
 
         const cmp_data = compressDeepBuffer(allocator, compression, _.sample_data_le) catch |e| return e;
 
@@ -280,7 +280,7 @@ pub struct DeepScanLineBlock {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.sample_counts.deinit(allocator);
-        if (_.sample_data_le.len > 0) allocator.free(_.sample_data_le);
+        if (_.sample_data_le.len > 0) unsafe { allocator.free(_.sample_data_le); }
         _.sample_data_le = &[];
     }
 }

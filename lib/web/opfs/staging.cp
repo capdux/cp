@@ -5,6 +5,7 @@
 //   - Removes orphan backing blobs, repairs missing entries, syncs file sizes, and recalculates quota
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists, isDirectory, remove, rmdir, rename } from "cap:fs";
 import { OpfsError, EntryKind, RecoveryReport } from "./types.cp";
 import { Catalog, ROOT_ENTRY_ID, formatBackingPath, parseBackingFileName } from "./catalog.cp";
@@ -13,11 +14,12 @@ const SEEK_SET: i32 = 0;
 const SEEK_END: i32 = 2;
 
 fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
-    let out = alloc.alloc(u8, a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
-    std.mem.copyForwards(u8, out[0..a.len], a);
-    out[a.len] = '/';
-    std.mem.copyForwards(u8, out[a.len + 1 ..], b);
-    return out;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
+    out.appendSlice(a) catch return OpfsError.OutOfMemory;
+    out.appendByte('/') catch return OpfsError.OutOfMemory;
+    out.appendSlice(b) catch return OpfsError.OutOfMemory;
+    return out.toOwnedSlice() catch return OpfsError.OutOfMemory;
 }
 
 fn copyPathZ(path: []const u8, buf: []u8): ([*:0]const u8)! {
@@ -83,7 +85,11 @@ fn removeTree(alloc: std.mem.Allocator, dir_path: []const u8): void! {
             if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
 
             const child_path = joinPath2(alloc, dir_path, name)?;
-            defer alloc.free(child_path);
+            defer {
+                unsafe {
+                    alloc.free(child_path);
+                }
+            }
 
             let is_dir = entry.type == 4;
             if (entry.type == 0) {
@@ -108,7 +114,7 @@ fn formatUuidTmpName(alloc: std.mem.Allocator, seq: u64, salt: u64): []u8! {
     lo ^= (lo >> 27);
 
     // Format: 8-4-4-4-12.tmp = 40 bytes
-    let out = alloc.alloc(u8, 40) catch return OpfsError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 40) } catch return OpfsError.OutOfMemory;
     let hex32: [32]u8 = undefined;
     let i: usize = 0;
     while (i < 16) : (i += 1) {
@@ -183,9 +189,17 @@ pub struct StagingFile {
         source_backing_path: ([]const u8)?,
     ): StagingFile! {
         const fname = formatUuidTmpName(alloc, seq, salt)?;
-        defer alloc.free(fname);
+        defer {
+            unsafe {
+                alloc.free(fname);
+            }
+        }
         const path = joinPath2(alloc, staging_root, fname)?;
-        errdefer alloc.free(path);
+        errdefer {
+            unsafe {
+                alloc.free(path);
+            }
+        }
 
         let path_buf: [4096]u8 = undefined;
         const path_z = copyPathZ(path, &path_buf)?;
@@ -251,7 +265,11 @@ pub struct StagingFile {
     pub fn promote(*_, alloc: std.mem.Allocator, dest_backing_path: []const u8): void! {
         if (!_.active) return OpfsError.InvalidStateError;
         _.active = false;
-        defer alloc.free(_.path);
+        defer {
+            unsafe {
+                alloc.free(_.path);
+            }
+        }
 
         let sync_ok = true;
         while (true) {
@@ -280,7 +298,9 @@ pub struct StagingFile {
             _.fd = -1;
         }
         if (exists(_.path)) remove(_.path);
-        alloc.free(_.path);
+        unsafe {
+            alloc.free(_.path);
+        }
     }
 }
 
@@ -316,7 +336,11 @@ pub fn recoverOrigin(
                 if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
 
                 const child_path = joinPath2(alloc, staging_root, name)?;
-                defer alloc.free(child_path);
+                defer {
+                    unsafe {
+                        alloc.free(child_path);
+                    }
+                }
 
                 let is_dir = entry.type == 4;
                 if (entry.type == 0) {
@@ -350,7 +374,11 @@ pub fn recoverOrigin(
 
                 if (std.mem.endsWith(u8, name, ".tmp")) {
                     const child_path = joinPath2(alloc, origin_root, name)?;
-                    defer alloc.free(child_path);
+                    defer {
+                        unsafe {
+                            alloc.free(child_path);
+                        }
+                    }
 
                     let is_file = entry.type == 8;
                     if (entry.type == 0) {
@@ -367,23 +395,27 @@ pub fn recoverOrigin(
 
     // 3. Reconcile catalog file entries with on-disk backing blobs.
     {
-        let missing_ids: std.ArrayList(u64) = .empty;
-        defer missing_ids.deinit(alloc);
+        let missing_ids = ManagedVec<u64>.init(alloc);
+        defer missing_ids.deinit();
 
         let i: usize = 0;
         while (i < catalog.entries.items.len) : (i += 1) {
             let e = &catalog.entries.items[i];
             if (e.id == ROOT_ENTRY_ID || e.kind != EntryKind.File) continue;
             if (!e.has_backing) {
-                missing_ids.append(alloc, e.id) catch return OpfsError.OutOfMemory;
+                missing_ids.push(e.id) catch return OpfsError.OutOfMemory;
                 continue;
             }
             const blob_path = formatBackingPath(alloc, blobs_root, e.backing_id)?;
-            defer alloc.free(blob_path);
+            defer {
+                unsafe {
+                    alloc.free(blob_path);
+                }
+            }
 
             const maybe_size = fileSizeU64(blob_path)?;
             if (maybe_size == null) {
-                missing_ids.append(alloc, e.id) catch return OpfsError.OutOfMemory;
+                missing_ids.push(e.id) catch return OpfsError.OutOfMemory;
                 continue;
             }
             const disk_size = maybe_size.?;
@@ -419,7 +451,11 @@ pub fn recoverOrigin(
                 if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
 
                 const child_path = joinPath2(alloc, blobs_root, name)?;
-                defer alloc.free(child_path);
+                defer {
+                    unsafe {
+                        alloc.free(child_path);
+                    }
+                }
 
                 let is_dir = entry.type == 4;
                 if (entry.type == 0) {

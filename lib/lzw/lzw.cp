@@ -414,17 +414,17 @@ pub fn compress(allocator: std.mem.Allocator, src: []const u8, cfg: LzwConfig): 
         cap = 256;
     }
     while (true) {
-        let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, cap) } catch return LzwError.OutOfMemory;
         let written_opt = lzwCompress(src, buf, cfg.min_code_size, cfg.bit_order);
         if (written := written_opt) {
-            const out = allocator.dupe(u8, buf[0..written]) catch {
-                allocator.free(buf);
+            const out = unsafe { allocator.dupe(u8, buf[0..written]) } catch {
+                unsafe { allocator.free(buf); }
                 return LzwError.OutOfMemory;
             };
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return out;
         }
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         if (cap > (1 << 29)) {
             return LzwError.OutputTooLarge;
         }
@@ -449,26 +449,26 @@ pub fn decompressWithMaxSize(allocator: std.mem.Allocator, src: []const u8, cfg:
         }
     }
     while (true) {
-        let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, cap) } catch return LzwError.OutOfMemory;
         let written_opt = lzwDecompress(src, buf, cfg.min_code_size, cfg.bit_order);
         if (written := written_opt) {
             if (written > max_size) {
-                allocator.free(buf);
+                unsafe { allocator.free(buf); }
                 return LzwError.OutputTooLarge;
             }
-            const out = allocator.dupe(u8, buf[0..written]) catch {
-                allocator.free(buf);
+            const out = unsafe { allocator.dupe(u8, buf[0..written]) } catch {
+                unsafe { allocator.free(buf); }
                 return LzwError.OutOfMemory;
             };
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return out;
         }
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         if (cap >= max_size) {
             // Distinguish OutputTooLarge from InvalidData by probing with +1 byte if safe
             if (max_size < (1 << 28)) {
-                let probe_buf = allocator.alloc(u8, max_size + 1) catch return LzwError.OutOfMemory;
-                defer allocator.free(probe_buf);
+                let probe_buf = unsafe { allocator.alloc(u8, max_size + 1) } catch return LzwError.OutOfMemory;
+                defer { unsafe { allocator.free(probe_buf); } }
                 if (lzwDecompress(src, probe_buf, cfg.min_code_size, cfg.bit_order) != null) {
                     return LzwError.OutputTooLarge;
                 }

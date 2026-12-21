@@ -40,7 +40,7 @@ pub fn randomBytes(allocator: std.mem.Allocator, size: u64): ![]u8 {
         return error.TooManyBytes;
     }
     const len: usize = @intCast(size);
-    const bytes = try allocator.alloc(u8, len);
+    const bytes = try unsafe { allocator.alloc(u8, len) };
     if (len > 0) {
         try randomBytesInto(bytes);
     }
@@ -49,5 +49,5 @@ pub fn randomBytes(allocator: std.mem.Allocator, size: u64): ![]u8 {
 
 /// Free a buffer previously returned by `randomBytes`.
 pub fn freeBytes(allocator: std.mem.Allocator, bytes: []u8) {
-    allocator.free(bytes);
+    unsafe { allocator.free(bytes); }
 }

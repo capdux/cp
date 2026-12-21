@@ -250,7 +250,7 @@ pub struct PlaneU8 {
     pub ydec: usize,
 
     pub static fn init(alloc: std.mem.Allocator, width: usize, height: usize, xdec: usize, ydec: usize): !PlaneU8 {
-        const buf = try alloc.alloc(u8, width * height);
+        const buf = try unsafe { alloc.alloc(u8, width * height) };
         @memset(buf, 0);
         return PlaneU8 {
             data: buf,
@@ -273,7 +273,7 @@ pub struct PlaneU8 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = _.data[0..0];
         }
     }
@@ -290,7 +290,7 @@ pub struct PlaneU16 {
     pub ydec: usize,
 
     pub static fn init(alloc: std.mem.Allocator, width: usize, height: usize, xdec: usize, ydec: usize): !PlaneU16 {
-        const buf = try alloc.alloc(u16, width * height);
+        const buf = try unsafe { alloc.alloc(u16, width * height) };
         @memset(buf, 0);
         return PlaneU16 {
             data: buf,
@@ -313,7 +313,7 @@ pub struct PlaneU16 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = _.data[0..0];
         }
     }

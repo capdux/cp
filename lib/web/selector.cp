@@ -6,6 +6,7 @@
 // :nth-child(odd/even/an+b), :not(...), and comma-separated selector lists in document order.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { XmlNode, XmlNodeKind, XmlDocument, XmlParser } from "cap:xml";
 
 pub err SelectorError {
@@ -100,7 +101,7 @@ pub struct CssSelector {
 
     /// Compiles a CSS3 selector expression (supporting comma-separated lists) into an AST.
     pub static fn compile(alloc: std.mem.Allocator, expr: []const u8): CssSelector ! SelectorError {
-        let sel_arena = alloc.create(std.heap.ArenaAllocator) catch {
+        let sel_arena = unsafe { alloc.create(std.heap.ArenaAllocator) } catch {
             return SelectorError.OutOfMemory;
         };
         unsafe {
@@ -108,7 +109,7 @@ pub struct CssSelector {
         }
         errdefer {
             sel_arena.deinit();
-            alloc.destroy(sel_arena);
+            unsafe { alloc.destroy(sel_arena); }
         }
 
         const arena_alloc = sel_arena.allocator();
@@ -131,7 +132,7 @@ pub struct CssSelector {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -168,11 +169,11 @@ pub struct CssSelector {
     /// Queries all matching element nodes in `root` in document order, deduplicated across `,` lists.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn queryAll(alloc: std.mem.Allocator, root: NodePtr): ([]NodePtr) ! SelectorError {
-        let out: std.ArrayList(NodePtr) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<NodePtr>.init(alloc);
+        defer out.deinit();
 
         if (root.kind != .Element) {
-            return out.toOwnedSlice(alloc) catch {
+            return unsafe { alloc.alloc(NodePtr, 0) } catch {
                 return SelectorError.OutOfMemory;
             };
         }
@@ -183,11 +184,15 @@ pub struct CssSelector {
             parent_children: [],
             child_idx: 0,
         };
-        * = _.collectMatches(alloc, root_frame, &stack, 0, &out)?;
+        * = _.collectMatches(root_frame, &stack, 0, &out)?;
 
-        return out.toOwnedSlice(alloc) catch {
+        const res = unsafe { alloc.alloc(NodePtr, out.length()) } catch {
             return SelectorError.OutOfMemory;
         };
+        if (out.length() > 0) {
+            @memcpy(res, out.asSlice());
+        }
+        return res;
     }
 
     /// Queries the first matching element node in `root` in document order, or `null` if none match.
@@ -214,21 +219,31 @@ pub struct CssSelector {
         defer sel.deinit();
 
         const nodes = sel.queryAll(alloc, &doc.root)?;
-        defer alloc.free(nodes);
+        defer unsafe { alloc.free(nodes); }
 
-        let texts: std.ArrayList([]u8) = .empty;
+        let texts = ManagedVec<[]u8>.init(alloc);
         errdefer {
-            for (t of texts.items) {
-                alloc.free(t);
+            unsafe {
+                for (t of texts.asSlice()) {
+                    alloc.free(t);
+                }
             }
-            texts.deinit(alloc);
+            texts.deinit();
         }
 
         for (n of nodes) {
             const txt = n.innerText(alloc)?;
-            texts.append(alloc, txt)?;
+            texts.push(txt) catch {
+                unsafe { alloc.free(txt); }
+                return error.OutOfMemory;
+            };
         }
-        return texts.toOwnedSlice(alloc);
+        const res = unsafe { alloc.alloc([]u8, texts.length()) } catch return error.OutOfMemory;
+        if (texts.length() > 0) {
+            @memcpy(res, texts.asSlice());
+        }
+        texts.deinit();
+        return res;
     }
 
     /// Parses `xml_text` via `cap:xml` and returns `innerText` of the first element matching `css_expr`, or `null`.
@@ -248,24 +263,25 @@ pub struct CssSelector {
 
     /// Frees a slice of strings returned by `selectXml`.
     pub static fn freeTexts(alloc: std.mem.Allocator, texts: [][]u8) {
-        for (t of texts) {
-            alloc.free(t);
+        unsafe {
+            for (t of texts) {
+                alloc.free(t);
+            }
+            alloc.free(texts);
         }
-        alloc.free(texts);
     }
 
     fn collectMatches(
-        alloc: std.mem.Allocator,
         cur: ElemFrame,
         stack: *[128]ElemFrame,
         depth: usize,
-        out: *std.ArrayList(NodePtr),
+        out: *ManagedVec<NodePtr>,
     ): bool ! SelectorError {
         const anc = stack[0..depth];
         for (complex of _.selectors) {
             if (complex.parts.len > 0) {
                 if (CssSelector.matchComplexAt(complex.parts, complex.parts.len - 1, anc, depth, cur)) {
-                    out.append(alloc, cur.node) catch {
+                    out.push(cur.node) catch {
                         return SelectorError.OutOfMemory;
                     };
                     break;
@@ -286,7 +302,7 @@ pub struct CssSelector {
                     parent_children: cur.node.children,
                     child_idx: i,
                 };
-                * = _.collectMatches(alloc, next_frame, stack, depth + 1, out)?;
+                * = _.collectMatches(next_frame, stack, depth + 1, out)?;
             }
         }
         return true;
@@ -684,7 +700,8 @@ struct SelectorParser {
             return SelectorError.EmptySelector;
         }
 
-        let list: std.ArrayList(ComplexSelector) = .empty;
+        let list = ManagedVec<ComplexSelector>.init(_.alloc);
+        defer list.deinit();
         while (true) {
             _.skipWs();
             if (_.pos >= _.src.len) {
@@ -695,7 +712,7 @@ struct SelectorParser {
             }
 
             const complex = _.parseComplexSelector()?;
-            list.append(_.alloc, complex) catch {
+            list.push(complex) catch {
                 return SelectorError.OutOfMemory;
             };
 
@@ -714,16 +731,21 @@ struct SelectorParser {
             return SelectorError.UnexpectedToken;
         }
 
-        return list.toOwnedSlice(_.alloc) catch {
+        const out = unsafe { _.alloc.alloc(ComplexSelector, list.length()) } catch {
             return SelectorError.OutOfMemory;
         };
+        if (list.length() > 0) {
+            @memcpy(out, list.asSlice());
+        }
+        return out;
     }
 
     fn parseComplexSelector(*_): ComplexSelector ! SelectorError {
-        let parts: std.ArrayList(ComplexPart) = .empty;
+        let parts = ManagedVec<ComplexPart>.init(_.alloc);
+        defer parts.deinit();
 
         const first = _.parseCompoundSelector()?;
-        parts.append(_.alloc, ComplexPart{
+        parts.push(ComplexPart{
             combinator: .Descendant,
             compound: first,
         }) catch {
@@ -772,7 +794,7 @@ struct SelectorParser {
             }
 
             const comp = _.parseCompoundSelector()?;
-            parts.append(_.alloc, ComplexPart{
+            parts.push(ComplexPart{
                 combinator: comb,
                 compound: comp,
             }) catch {
@@ -780,18 +802,25 @@ struct SelectorParser {
             };
         }
 
-        const owned = parts.toOwnedSlice(_.alloc) catch {
+        const owned = unsafe { _.alloc.alloc(ComplexPart, parts.length()) } catch {
             return SelectorError.OutOfMemory;
         };
+        if (parts.length() > 0) {
+            @memcpy(owned, parts.asSlice());
+        }
         return ComplexSelector{ parts: owned };
     }
 
     fn parseCompoundSelector(*_): CompoundSelector ! SelectorError {
         let comp = CompoundSelector{};
-        let ids: std.ArrayList(string) = .empty;
-        let classes: std.ArrayList(string) = .empty;
-        let attrs: std.ArrayList(AttrSelector) = .empty;
-        let pseudos: std.ArrayList(PseudoSelector) = .empty;
+        let ids = ManagedVec<string>.init(_.alloc);
+        defer ids.deinit();
+        let classes = ManagedVec<string>.init(_.alloc);
+        defer classes.deinit();
+        let attrs = ManagedVec<AttrSelector>.init(_.alloc);
+        defer attrs.deinit();
+        let pseudos = ManagedVec<PseudoSelector>.init(_.alloc);
+        defer pseudos.deinit();
 
         let parsed_any = false;
 
@@ -818,7 +847,7 @@ struct SelectorParser {
                     return SelectorError.UnexpectedToken;
                 }
                 const id_name = _.readIdent();
-                ids.append(_.alloc, id_name) catch {
+                ids.push(id_name) catch {
                     return SelectorError.OutOfMemory;
                 };
                 parsed_any = true;
@@ -828,19 +857,19 @@ struct SelectorParser {
                     return SelectorError.UnexpectedToken;
                 }
                 const cls_name = _.readIdent();
-                classes.append(_.alloc, cls_name) catch {
+                classes.push(cls_name) catch {
                     return SelectorError.OutOfMemory;
                 };
                 parsed_any = true;
             } else if (c == '[') {
                 const attr = _.parseAttrSelector()?;
-                attrs.append(_.alloc, attr) catch {
+                attrs.push(attr) catch {
                     return SelectorError.OutOfMemory;
                 };
                 parsed_any = true;
             } else if (c == ':') {
                 const pseudo = _.parsePseudoSelector()?;
-                pseudos.append(_.alloc, pseudo) catch {
+                pseudos.push(pseudo) catch {
                     return SelectorError.OutOfMemory;
                 };
                 parsed_any = true;
@@ -853,18 +882,29 @@ struct SelectorParser {
             return SelectorError.UnexpectedToken;
         }
 
-        comp.ids = ids.toOwnedSlice(_.alloc) catch {
+        const owned_ids = unsafe { _.alloc.alloc(string, ids.length()) } catch {
             return SelectorError.OutOfMemory;
         };
-        comp.classes = classes.toOwnedSlice(_.alloc) catch {
+        if (ids.length() > 0) @memcpy(owned_ids, ids.asSlice());
+        comp.ids = owned_ids;
+
+        const owned_classes = unsafe { _.alloc.alloc(string, classes.length()) } catch {
             return SelectorError.OutOfMemory;
         };
-        comp.attrs = attrs.toOwnedSlice(_.alloc) catch {
+        if (classes.length() > 0) @memcpy(owned_classes, classes.asSlice());
+        comp.classes = owned_classes;
+
+        const owned_attrs = unsafe { _.alloc.alloc(AttrSelector, attrs.length()) } catch {
             return SelectorError.OutOfMemory;
         };
-        comp.pseudos = pseudos.toOwnedSlice(_.alloc) catch {
+        if (attrs.length() > 0) @memcpy(owned_attrs, attrs.asSlice());
+        comp.attrs = owned_attrs;
+
+        const owned_pseudos = unsafe { _.alloc.alloc(PseudoSelector, pseudos.length()) } catch {
             return SelectorError.OutOfMemory;
         };
+        if (pseudos.length() > 0) @memcpy(owned_pseudos, pseudos.asSlice());
+        comp.pseudos = owned_pseudos;
         return comp;
     }
 
@@ -1018,7 +1058,7 @@ struct SelectorParser {
                     return SelectorError.UnexpectedToken;
                 }
                 _.pos += 1; // skip ')'
-                let ptr = _.alloc.create(CompoundSelector) catch {
+                let ptr = unsafe { _.alloc.create(CompoundSelector) } catch {
                     return SelectorError.OutOfMemory;
                 };
                 unsafe {

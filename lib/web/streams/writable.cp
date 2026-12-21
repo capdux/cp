@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { StreamError, WritableState, AbortSignal } from "./errors.cp";
 import { QueuingStrategy, StrategySnapshot } from "./strategy.cp";
 import { ChunkQueue } from "./queue.cp";
@@ -76,7 +77,7 @@ pub struct WritableStream {
     auto_drain: bool = true,
     strategy: QueuingStrategy = QueuingStrategy{},
     queue: ChunkQueue = undefined,
-    written_bytes: std.ArrayListUnmanaged(u8) = .empty,
+    written_bytes: OwnedBytes = undefined,
     stored_error: ([]u8)? = null,
     controller_signal: AbortSignal = AbortSignal{},
     sink: UnderlyingSink = UnderlyingSink{},
@@ -97,7 +98,7 @@ pub struct WritableStream {
             auto_drain: true,
             strategy: strategy,
             queue: ChunkQueue.init(allocator),
-            written_bytes: .empty,
+            written_bytes: OwnedBytes.init(allocator),
             stored_error: null,
             controller_signal: AbortSignal.init(allocator),
             sink: UnderlyingSink{},
@@ -128,14 +129,18 @@ pub struct WritableStream {
 
     fn deinit(*_) {
         _.queue.deinit();
-        _.written_bytes.deinit(_.allocator);
+        _.written_bytes.deinit();
         _.controller_signal.deinit();
         if (err_buf := _.stored_error) {
-            _.allocator.free(err_buf);
+            unsafe {
+                _.allocator.free(err_buf);
+            }
             _.stored_error = null;
         }
         if (abort_buf := _.pending_abort_reason) {
-            _.allocator.free(abort_buf);
+            unsafe {
+                _.allocator.free(abort_buf);
+            }
             _.pending_abort_reason = null;
         }
     }
@@ -229,11 +234,13 @@ pub struct WritableStream {
 
     fn setStoredError(*_, reason: []const u8) {
         if (old_err := _.stored_error) {
-            _.allocator.free(old_err);
+            unsafe {
+                _.allocator.free(old_err);
+            }
             _.stored_error = null;
         }
         if (reason.len > 0) {
-            const copied = _.allocator.dupe(u8, reason) catch null;
+            const copied = unsafe { _.allocator.dupe(u8, reason) } catch null;
             _.stored_error = copied;
         }
     }
@@ -241,7 +248,9 @@ pub struct WritableStream {
     fn clearPendingAbort(*_) {
         _.pending_abort = PendingAbortState.None;
         if (buf := _.pending_abort_reason) {
-            _.allocator.free(buf);
+            unsafe {
+                _.allocator.free(buf);
+            }
             _.pending_abort_reason = null;
         }
     }
@@ -340,7 +349,9 @@ pub struct WritableStream {
         if (ok) {
             if (_.state == WritableState.Erroring) {
                 if (old_err := _.stored_error) {
-                    _.allocator.free(old_err);
+                    unsafe {
+                        _.allocator.free(old_err);
+                    }
                     _.stored_error = null;
                 }
             }
@@ -382,13 +393,17 @@ pub struct WritableStream {
         }
         let drained_bytes: usize = 0;
         while (chunk := _.queue.dequeueOwned()?) {
-            defer _.allocator.free(chunk);
+            defer {
+                unsafe {
+                    _.allocator.free(chunk);
+                }
+            }
             if (write_cb := _.sink.write) {
                 _.in_flight_write = true;
                 const ok = write_cb(chunk, _.sink.ctx);
                 _.finishInFlightWrite(ok)?;
             } else {
-                _.written_bytes.appendSlice(_.allocator, chunk) catch {
+                _.written_bytes.appendSlice(chunk) catch {
                     _.startErroring("out of memory");
                     return StreamError.OutOfMemory;
                 };
@@ -454,10 +469,12 @@ pub struct WritableStream {
         if (_.state == WritableState.Writable) {
             _.pending_abort = PendingAbortState.InitiatedErroring;
             if (old_buf := _.pending_abort_reason) {
-                _.allocator.free(old_buf);
+                unsafe {
+                    _.allocator.free(old_buf);
+                }
                 _.pending_abort_reason = null;
             }
-            _.pending_abort_reason = _.allocator.dupe(u8, effective) catch null;
+            _.pending_abort_reason = unsafe { _.allocator.dupe(u8, effective) } catch null;
             _.startErroring(effective);
         } else if (_.state == WritableState.Erroring) {
             _.pending_abort = PendingAbortState.AlreadyErroring;

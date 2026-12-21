@@ -1,6 +1,7 @@
 // Source: cp/lib/rtp/rtp.cp (RFC 3550 RTP/RTCP Packet Codec & Sequence Jitter Buffer)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Fixed RTP v2 header size in bytes (without CSRC or extension).
 pub const RTP_HEADER_SIZE: usize = 12;
@@ -42,7 +43,9 @@ pub struct RtpPacket {
     /// Releases the owned `csrcs` slice allocated by `decode()`.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.csrcs.len > 0) {
-            allocator.free(_.csrcs);
+            unsafe {
+                allocator.free(_.csrcs);
+            }
         }
         _.csrcs = _.csrcs[0..0];
     }
@@ -81,8 +84,10 @@ pub struct RtpPacket {
         }
 
         const total_len = base_len + pad_len;
-        let out = allocator.alloc(u8, total_len) catch return RtpError.OutOfMemory;
-        errdefer allocator.free(out);
+        let out = unsafe { allocator.alloc(u8, total_len) } catch return RtpError.OutOfMemory;
+        errdefer unsafe {
+            allocator.free(out);
+        }
 
         const p_bit: u8 = if (_.padding) 1 else 0;
         const x_bit: u8 = if (has_ext) 1 else 0;
@@ -161,7 +166,7 @@ pub struct RtpPacket {
 
         let csrcs_buf: []u32 = [];
         if (cc > 0) {
-            csrcs_buf = allocator.alloc(u32, cc) catch return RtpError.OutOfMemory;
+            csrcs_buf = unsafe { allocator.alloc(u32, cc) } catch return RtpError.OutOfMemory;
             let i: usize = 0;
             while (i < cc) : (i += 1) {
                 csrcs_buf[i] = std.mem.readInt(u32, bytes[offset .. offset + 4][0..4], .big);
@@ -170,7 +175,9 @@ pub struct RtpPacket {
         }
         errdefer {
             if (csrcs_buf.len > 0) {
-                allocator.free(csrcs_buf);
+                unsafe {
+                    allocator.free(csrcs_buf);
+                }
             }
         }
 
@@ -241,7 +248,7 @@ pub struct RtcpSenderReport {
 
     /// Encodes a 28-byte RTCP Sender Report (`RC=0`, `length=6` 32-bit words minus 1).
     pub fn encode(allocator: std.mem.Allocator): ([]u8) ! RtpError {
-        let out = allocator.alloc(u8, 28) catch return RtpError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, 28) } catch return RtpError.OutOfMemory;
         out[0] = (RTP_VERSION & 0x03) << 6;
         out[1] = RtcpType.SenderReport as u8;
         // (6 + 1) * 4 = 28 bytes
@@ -292,7 +299,9 @@ pub struct RtcpBye {
     /// Releases the owned `ssrc_list` slice allocated by `decode()`.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.ssrc_list.len > 0) {
-            allocator.free(_.ssrc_list);
+            unsafe {
+                allocator.free(_.ssrc_list);
+            }
         }
         _.ssrc_list = _.ssrc_list[0..0];
     }
@@ -315,7 +324,7 @@ pub struct RtcpBye {
         const padded_len: usize = ((raw_len + (3 as usize)) / (4 as usize)) * (4 as usize);
         const len_words: u16 = ((padded_len / (4 as usize)) - (1 as usize)) as u16;
 
-        let out = allocator.alloc(u8, padded_len) catch return RtpError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, padded_len) } catch return RtpError.OutOfMemory;
         @memset(out, 0);
 
         out[0] = ((RTP_VERSION & 0x03) << 6) | ((sc as u8) & 0x1F);
@@ -362,11 +371,13 @@ pub struct RtcpBye {
 
         let ssrcs: []u32 = [];
         if (sc > 0) {
-            ssrcs = allocator.alloc(u32, sc) catch return RtpError.OutOfMemory;
+            ssrcs = unsafe { allocator.alloc(u32, sc) } catch return RtpError.OutOfMemory;
         }
         errdefer {
             if (ssrcs.len > 0) {
-                allocator.free(ssrcs);
+                unsafe {
+                    allocator.free(ssrcs);
+                }
             }
         }
 
@@ -411,7 +422,9 @@ pub struct JitterItem {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            allocator.free(_.payload);
+            unsafe {
+                allocator.free(_.payload);
+            }
         }
         _.payload = _.payload[0..0];
     }
@@ -433,7 +446,7 @@ pub struct JitterBuffer {
     max_capacity: usize,
     initialized: bool = false,
     expected_seq: u16 = 0,
-    items: std.ArrayList(JitterItem) = .empty,
+    items: ManagedVec<JitterItem>,
     stat_emitted: u64 = 0,
     stat_duplicates: u64 = 0,
     stat_late_drops: u64 = 0,
@@ -446,7 +459,7 @@ pub struct JitterBuffer {
             max_capacity: max_capacity,
             initialized: false,
             expected_seq: 0,
-            items: .empty,
+            items: ManagedVec<JitterItem>.init(allocator),
             stat_emitted: 0,
             stat_duplicates: 0,
             stat_late_drops: 0,
@@ -457,12 +470,14 @@ pub struct JitterBuffer {
     /// Releases all buffered item payloads and internal storage.
     pub fn deinit(*_) {
         let i: usize = 0;
-        while (i < _.items.items.len) : (i += 1) {
+        while (i < _.items.length()) : (i += 1) {
             if (_.items.items[i].payload.len > 0) {
-                _.allocator.free(_.items.items[i].payload);
+                unsafe {
+                    _.allocator.free(_.items.items[i].payload);
+                }
             }
         }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Pushes an incoming RTP payload into the jitter buffer.
@@ -481,21 +496,23 @@ pub struct JitterBuffer {
         }
 
         let i: usize = 0;
-        while (i < _.items.items.len) : (i += 1) {
+        while (i < _.items.length()) : (i += 1) {
             if (_.items.items[i].seq == seq) {
                 _.stat_duplicates += 1;
                 return;
             }
         }
 
-        if (_.items.items.len >= _.max_capacity) {
+        if (_.items.length() >= _.max_capacity) {
             return RtpError.BufferFull;
         }
 
-        const copy = _.allocator.dupe(u8, payload) catch return RtpError.OutOfMemory;
-        errdefer _.allocator.free(copy);
+        const copy = unsafe { _.allocator.dupe(u8, payload) } catch return RtpError.OutOfMemory;
+        errdefer unsafe {
+            _.allocator.free(copy);
+        }
 
-        _.items.append(_.allocator, JitterItem {
+        _.items.push(JitterItem {
             seq: seq,
             timestamp: timestamp,
             payload: copy,
@@ -505,12 +522,12 @@ pub struct JitterBuffer {
     /// Pops the next in-order packet matching `expected_seq`, or returns `null` if missing.
     /// Caller owns the returned `JitterItem` and should call `item.deinit(allocator)`.
     pub fn popNext(*_): JitterItem? {
-        if (!_.initialized or _.items.items.len == 0) {
+        if (!_.initialized or _.items.length() == 0) {
             return null;
         }
 
         let i: usize = 0;
-        while (i < _.items.items.len) : (i += 1) {
+        while (i < _.items.length()) : (i += 1) {
             if (_.items.items[i].seq == _.expected_seq) {
                 const item = _.items.swapRemove(i);
                 _.expected_seq = _.expected_seq +% 1;
@@ -524,14 +541,14 @@ pub struct JitterBuffer {
     /// Advances `expected_seq` to the earliest buffered packet ahead of it,
     /// incrementing `lost_packets` by the skipped gap size. Returns `true` if skipped.
     pub fn skipMissing(*_): bool {
-        if (!_.initialized or _.items.items.len == 0) {
+        if (!_.initialized or _.items.length() == 0) {
             return false;
         }
 
         let min_diff: i32 = seqDiff(_.items.items[0].seq, _.expected_seq);
         let min_seq: u16 = _.items.items[0].seq;
         let i: usize = 1;
-        while (i < _.items.items.len) : (i += 1) {
+        while (i < _.items.length()) : (i += 1) {
             const d = seqDiff(_.items.items[i].seq, _.expected_seq);
             if (d < min_diff) {
                 min_diff = d;
@@ -550,7 +567,7 @@ pub struct JitterBuffer {
     /// Returns a snapshot of current jitter buffer statistics.
     pub fn stats(): JitterStats {
         return JitterStats {
-            buffered: _.items.items.len,
+            buffered: _.items.length(),
             emitted: _.stat_emitted,
             duplicates: _.stat_duplicates,
             late_drops: _.stat_late_drops,

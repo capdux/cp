@@ -28,7 +28,7 @@ pub struct CFFIndex {
             return CFFIndex {
                 count: 0,
                 offSize: 0,
-                offsets: try allocator.alloc(u32, 0),
+                offsets: try unsafe { allocator.alloc(u32, 0) },
                 dataStart: s.pos,
                 endOffset: s.pos,
                 allocator: allocator,
@@ -37,8 +37,8 @@ pub struct CFFIndex {
         const offSize = try s.readU8();
         if (offSize < 1 or offSize > 4) return error.InvalidFormat;
 
-        let offsets = try allocator.alloc(u32, count + 1);
-        errdefer allocator.free(offsets);
+        let offsets = try unsafe { allocator.alloc(u32, count + 1) };
+        errdefer { unsafe { allocator.free(offsets); } }
         let i: usize = 0;
         while (i <= count) {
             let val: u32 = 0;
@@ -68,7 +68,7 @@ pub struct CFFIndex {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.offsets);
+        unsafe { _.allocator.free(_.offsets); }
     }
 
     pub fn getItem(data: []const u8, index: usize): ([]const u8)? {
@@ -312,12 +312,12 @@ pub struct CFFFont {
         const hdrSize = try s.readU8();
         const isCFF2 = major >= 2;
 
-        let nameIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
-        let topDictIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
-        let stringIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
-        let globalSubrIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
-        let charStringsIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
-        let localSubrIndex = CFFIndex { count: 0, offSize: 0, offsets: try allocator.alloc(u32, 0), dataStart: 0, endOffset: 0, allocator: allocator };
+        let nameIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
+        let topDictIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
+        let stringIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
+        let globalSubrIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
+        let charStringsIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
+        let localSubrIndex = CFFIndex { count: 0, offSize: 0, offsets: try unsafe { allocator.alloc(u32, 0) }, dataStart: 0, endOffset: 0, allocator: allocator };
         let topDict = CFFTopDict.defaults();
         let privateDict = CFFPrivateDict.defaults();
 

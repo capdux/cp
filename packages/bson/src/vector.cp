@@ -115,7 +115,7 @@ pub fn float32Normalize(alloc: std.mem.Allocator, v: []const f32): ![]f32 {
     let norm_sq: f64 = 0.0;
     for (x of v) norm_sq += @as(f64, x) * @as(f64, x);
     const norm = @sqrt(norm_sq);
-    let out = try alloc.alloc(f32, v.len);
+    let out = try unsafe { alloc.alloc(f32, v.len) };
     if (norm == 0.0) {
         @memset(out, 0.0);
         return out;
@@ -152,7 +152,7 @@ pub fn decodePackedBitVector(alloc: std.mem.Allocator, bin: Binary): ![]bool {
     const hdr = try inspectVectorBinary(bin);
     if (hdr.dtype != .packed_bit) return BSONError.InvalidVector;
     const data = bin.value()[2..];
-    let bits = try alloc.alloc(bool, hdr.element_count);
+    let bits = try unsafe { alloc.alloc(bool, hdr.element_count) };
     for (i of 0..hdr.element_count) {
         const byte_idx = i / 8;
         const bit_shift: u3 = @intCast(7 - (i % 8));
@@ -168,8 +168,8 @@ pub fn encodePackedBitVector(alloc: std.mem.Allocator, bits: []const bool): !Bin
     }
     const byte_len = (bits.len + 7) / 8;
     const padding: u8 = @intCast((byte_len * 8) - bits.len);
-    let packed_buf = try alloc.alloc(u8, byte_len);
-    defer alloc.free(packed_buf);
+    let packed_buf = try unsafe { alloc.alloc(u8, byte_len) };
+    defer { unsafe { alloc.free(packed_buf); } }
     @memset(packed_buf, 0);
     for (i of 0..bits.len) {
         if (bits[i]) {

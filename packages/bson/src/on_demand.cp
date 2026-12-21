@@ -59,7 +59,7 @@ pub struct OnDemandDocument {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.spans);
+        unsafe { _.alloc.free(_.spans); }
     }
 
     pub fn count(): usize {
@@ -91,7 +91,7 @@ pub struct OnDemandDocument {
 
     /// List all top-level field names as zero-copy slices into `bytes`.
     pub fn keys(alloc: std.mem.Allocator): ![][]const u8 {
-        let out = try alloc.alloc([]const u8, _.spans.len);
+        let out = try unsafe { alloc.alloc([]const u8, _.spans.len) };
         for (i of 0.._.spans.len) out[i] = _.spans[i].nameSlice(_.bytes);
         return out;
     }
@@ -224,7 +224,7 @@ fn validateRawBSONAt(
 ): !void {
     if (depth > 128) return BSONError.SizeExceeded;
     const spans = try parseToElements(alloc, bytes, offset);
-    defer alloc.free(spans);
+    defer { unsafe { alloc.free(spans); } }
     for (sp of spans) {
         if (validate_utf8 and !std.unicode.utf8ValidateSlice(sp.nameSlice(bytes))) {
             return BSONError.InvalidUtf8;

@@ -106,7 +106,7 @@ pub static struct WalCodec {
         }
 
         const total_len: usize = WAL_HEADER_SIZE + rec.key.len + rec.value.len;
-        let buf = alloc.alloc(u8, total_len) catch return KvError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, total_len) } catch return KvError.OutOfMemory;
 
         buf[0] = WAL_MAGIC[0];
         buf[1] = WAL_MAGIC[1];

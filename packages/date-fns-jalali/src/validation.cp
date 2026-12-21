@@ -229,7 +229,7 @@ pub fn clampJalaliComponents(jy: i32, jm_1based: i32, jd: i32): JalaaliParts {
 /// - RFC 2822 / RFC 7231: `"Wed, 20 Mar 2024 00:00:00 GMT"`
 pub fn parseFlexibleJalaliDate(allocator: std.mem.Allocator, input: []const u8): DateTime! {
     const norm = try fromPersianDigits(allocator, trimAsciiSpace(input));
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
 
     if (norm.len == 0) return invalidDate();
 
@@ -262,8 +262,8 @@ pub fn parseFlexibleJalaliDate(allocator: std.mem.Allocator, input: []const u8):
         if (norm[d_i] == '.') dot_count += 1;
     }
     if (dot_count == 2) {
-        let slash_buf = try allocator.dupe(u8, norm);
-        defer allocator.free(slash_buf);
+        let slash_buf = try unsafe { allocator.dupe(u8, norm) };
+        defer { unsafe { allocator.free(slash_buf); } }
         let j: usize = 0;
         while (j < slash_buf.len && j < 10) : (j += 1) {
             if (slash_buf[j] == '.') slash_buf[j] = '/';

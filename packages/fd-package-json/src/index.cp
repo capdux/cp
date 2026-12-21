@@ -25,7 +25,7 @@ pub fn findPackagePathSync(allocator: std.mem.Allocator, cwd: []const u8): !([]u
         const parts: [2][]const u8 = [cur, "package.json"];
         const candidate = joinPosix(&parts, &buf);
         if (fileExistsSync(candidate)) {
-            return try allocator.dupe(u8, candidate);
+            return try unsafe { allocator.dupe(u8, candidate) };
         }
         const parent = std.fs.path.dirname(cur) orelse break;
         if (std.mem.eql(u8, parent, cur) || parent.len == 0) break;
@@ -47,8 +47,8 @@ pub struct PackageJson {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.parsed.deinit();
-        allocator.free(_.raw);
-        allocator.free(_.path);
+        unsafe { allocator.free(_.raw); }
+        unsafe { allocator.free(_.path); }
     }
 
     /// Look up a top-level string field (e.g., "name", "version", "license").
@@ -66,15 +66,15 @@ pub struct PackageJson {
 /// Returns `null` if not found or if JSON parsing fails (matching upstream behavior).
 pub fn findPackageSync(allocator: std.mem.Allocator, cwd: []const u8): !PackageJson? {
     const pkg_path = (try findPackagePathSync(allocator, cwd)) orelse return null;
-    errdefer allocator.free(pkg_path);
+    errdefer { unsafe { allocator.free(pkg_path); } }
 
     const content = readFileSync(pkg_path);
-    const raw = try allocator.dupe(u8, content);
-    errdefer allocator.free(raw);
+    const raw = try unsafe { allocator.dupe(u8, content) };
+    errdefer { unsafe { allocator.free(raw); } }
 
     const parsed = std.json.parseFromSlice(std.json.Value, allocator, raw, .{}) catch {
-        allocator.free(raw);
-        allocator.free(pkg_path);
+        unsafe { allocator.free(raw); }
+        unsafe { allocator.free(pkg_path); }
         return null;
     };
 

@@ -23,7 +23,7 @@ pub fn validateDnsWirePacket(alloc: std.mem.Allocator, wire: []const u8): WireVa
     for (qi of 0..hdr.query_count) {
         * = qi;
         const name = decodeDnsName(alloc, wire, &pos)?;
-        alloc.free(name);
+        unsafe { alloc.free(name); }
         if (pos + 4 > wire.len) return DnsNetErr.MessageTooShort;
         pos += 4;
     }
@@ -32,7 +32,7 @@ pub fn validateDnsWirePacket(alloc: std.mem.Allocator, wire: []const u8): WireVa
     for (ri of 0..total_rrs) {
         * = ri;
         const name = decodeDnsName(alloc, wire, &pos)?;
-        alloc.free(name);
+        unsafe { alloc.free(name); }
         if (pos + 10 > wire.len) return DnsNetErr.MessageTooShort;
         const rdlen: usize = readU16Be(wire, pos + 8);
         pos += 10;

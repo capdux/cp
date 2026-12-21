@@ -21,7 +21,7 @@ pub struct Int8Quantized {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
     }
 }
@@ -32,7 +32,7 @@ pub struct AffineQuantized {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
     }
 }
@@ -43,7 +43,7 @@ pub struct BinaryVector {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bits.len > 0) {
-            alloc.free(_.bits);
+            unsafe { alloc.free(_.bits); }
         }
         _.dim = 0;
     }
@@ -62,7 +62,7 @@ pub struct PqCodebook {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.centroids.len > 0) {
-            alloc.free(_.centroids);
+            unsafe { alloc.free(_.centroids); }
         }
         _.dim = 0;
         _.m = 0;

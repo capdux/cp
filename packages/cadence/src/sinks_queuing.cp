@@ -116,7 +116,7 @@ pub struct QueuingMetricSink {
     /// Returns `true` if an item was popped and processed, `false` if the queue was empty.
     pub fn drainOne(*_): bool {
         const item = _.queue.tryPop() ?? return false;
-        defer _.allocator.free(item);
+        defer { unsafe { _.allocator.free(item); } }
 
         * = _.wrapped.emit(item) catch |e| {
             _.error_count += 1;

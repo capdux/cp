@@ -13,10 +13,10 @@ pub const CoseSign1 = struct {
     signature: []const u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.protected_bytes);
+        unsafe { alloc.free(_.protected_bytes); }
         _.unprotected.deinit(alloc);
-        alloc.free(_.payload);
-        alloc.free(_.signature);
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.signature); }
     }
 };
 
@@ -47,7 +47,7 @@ pub fn encodeHeaderMap(alloc: std.mem.Allocator, header: CoseHeader): CoseError!
 
 pub fn encodeProtectedHeader(alloc: std.mem.Allocator, header: CoseHeader): CoseError![]u8 {
     if (header.alg == null and header.kid == null and header.content_type == null) {
-        return alloc.dupe(u8, "") catch return CoseError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return CoseError.OutOfMemory;
     }
     return try encodeHeaderMap(alloc, header);
 }
@@ -68,11 +68,11 @@ pub fn decodeHeaderMap(alloc: std.mem.Allocator, r: *CborReader): CoseError!Cose
             },
             3 => {
                 const s = try r.readTstr();
-                header.content_type = alloc.dupe(u8, s) catch return CoseError.OutOfMemory;
+                header.content_type = unsafe { alloc.dupe(u8, s) } catch return CoseError.OutOfMemory;
             },
             4 => {
                 const b = try r.readBstr();
-                header.kid = alloc.dupe(u8, b) catch return CoseError.OutOfMemory;
+                header.kid = unsafe { alloc.dupe(u8, b) } catch return CoseError.OutOfMemory;
             },
             else => {
                 try r.skipValue();
@@ -119,7 +119,7 @@ pub fn encodeCoseSign1(alloc: std.mem.Allocator, sign1: CoseSign1, with_tag: boo
     try w.writeBstr(alloc, sign1.protected_bytes);
 
     const unprot_bytes = try encodeHeaderMap(alloc, sign1.unprotected);
-    defer alloc.free(unprot_bytes);
+    defer { unsafe { alloc.free(unprot_bytes); } }
     w.buf.appendSlice(alloc, unprot_bytes) catch return CoseError.OutOfMemory;
 
     try w.writeBstr(alloc, sign1.payload);
@@ -138,8 +138,8 @@ pub fn decodeCoseSign1(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseEr
     if (arr_len != 4) return CoseError.InvalidCbor;
 
     const prot_slice = try r.readBstr();
-    const protected_bytes = alloc.dupe(u8, prot_slice) catch return CoseError.OutOfMemory;
-    errdefer alloc.free(protected_bytes);
+    const protected_bytes = unsafe { alloc.dupe(u8, prot_slice) } catch return CoseError.OutOfMemory;
+    errdefer { unsafe { alloc.free(protected_bytes); } }
 
     let unprotected = try decodeHeaderMap(alloc, &r);
     errdefer unprotected.deinit(alloc);
@@ -148,11 +148,11 @@ pub fn decodeCoseSign1(alloc: std.mem.Allocator, cbor_bytes: []const u8): CoseEr
     if (!(try r.isNull())) {
         payload_slice = try r.readBstr();
     }
-    const payload = alloc.dupe(u8, payload_slice) catch return CoseError.OutOfMemory;
-    errdefer alloc.free(payload);
+    const payload = unsafe { alloc.dupe(u8, payload_slice) } catch return CoseError.OutOfMemory;
+    errdefer { unsafe { alloc.free(payload); } }
 
     const sig_slice = try r.readBstr();
-    const signature = alloc.dupe(u8, sig_slice) catch return CoseError.OutOfMemory;
+    const signature = unsafe { alloc.dupe(u8, sig_slice) } catch return CoseError.OutOfMemory;
 
     return CoseSign1{
         .protected_bytes = protected_bytes,
@@ -172,10 +172,10 @@ pub fn sign1Ed25519(
 ): CoseError![]u8 {
     const prot_header = CoseHeader{ .alg = CoseAlgorithm.EdDSA.toInt(), .kid = kid };
     const protected_bytes = try encodeProtectedHeader(alloc, prot_header);
-    defer alloc.free(protected_bytes);
+    defer { unsafe { alloc.free(protected_bytes); } }
 
     const to_be_signed = try encodeSigStructure(alloc, protected_bytes, external_aad, payload);
-    defer alloc.free(to_be_signed);
+    defer { unsafe { alloc.free(to_be_signed); } }
 
     const kp = Ed25519.KeyPair.generateDeterministic(secret_seed) catch return CoseError.InvalidKeyLength;
     const sig = kp.sign(to_be_signed, null) catch return CoseError.InvalidSignature;
@@ -207,7 +207,7 @@ pub fn verify1Ed25519(
     if (sign1.signature.len != 64) return CoseError.InvalidSignature;
 
     const to_be_signed = try encodeSigStructure(alloc, sign1.protected_bytes, external_aad, sign1.payload);
-    defer alloc.free(to_be_signed);
+    defer { unsafe { alloc.free(to_be_signed); } }
 
     const pk = Ed25519.PublicKey.fromBytes(public_key) catch return CoseError.InvalidKeyLength;
     let sig_arr: [64]u8 = undefined;
@@ -216,7 +216,7 @@ pub fn verify1Ed25519(
 
     sig.verify(to_be_signed, pk) catch return CoseError.InvalidSignature;
 
-    return alloc.dupe(u8, sign1.payload) catch return CoseError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, sign1.payload) } catch return CoseError.OutOfMemory;
 }
 
 pub fn sign1Es256(
@@ -229,10 +229,10 @@ pub fn sign1Es256(
 ): CoseError![]u8 {
     const prot_header = CoseHeader{ .alg = CoseAlgorithm.ES256.toInt(), .kid = kid };
     const protected_bytes = try encodeProtectedHeader(alloc, prot_header);
-    defer alloc.free(protected_bytes);
+    defer { unsafe { alloc.free(protected_bytes); } }
 
     const to_be_signed = try encodeSigStructure(alloc, protected_bytes, external_aad, payload);
-    defer alloc.free(to_be_signed);
+    defer { unsafe { alloc.free(to_be_signed); } }
 
     const sk = EcdsaP256.SecretKey.fromBytes(secret_key) catch return CoseError.InvalidKeyLength;
     const kp = EcdsaP256.KeyPair.fromSecretKey(sk) catch return CoseError.InvalidKeyLength;
@@ -266,7 +266,7 @@ pub fn verify1Es256(
     if (sign1.signature.len != 64) return CoseError.InvalidSignature;
 
     const to_be_signed = try encodeSigStructure(alloc, sign1.protected_bytes, external_aad, sign1.payload);
-    defer alloc.free(to_be_signed);
+    defer { unsafe { alloc.free(to_be_signed); } }
 
     let sec1: [65]u8 = undefined;
     sec1[0] = 0x04;
@@ -280,5 +280,5 @@ pub fn verify1Es256(
 
     sig.verify(to_be_signed, pk) catch return CoseError.InvalidSignature;
 
-    return alloc.dupe(u8, sign1.payload) catch return CoseError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, sign1.payload) } catch return CoseError.OutOfMemory;
 }

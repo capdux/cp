@@ -8,7 +8,7 @@ pub struct BitSet {
 
     pub static fn init(alloc: std.mem.Allocator, bit_len: usize): !BitSet {
         const num_words = (bit_len + 63) / 64;
-        const words = try alloc.alloc(u64, num_words);
+        const words = try unsafe { alloc.alloc(u64, num_words) };
         @memset(words, 0);
         return BitSet{
             alloc: alloc,
@@ -19,7 +19,7 @@ pub struct BitSet {
 
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.alloc.free(_.words);
+            unsafe { _.alloc.free(_.words); }
         }
         _.words = [];
         _.bit_len = 0;

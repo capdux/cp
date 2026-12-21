@@ -40,9 +40,9 @@ pub struct Tables<Elem> {
     stage3: []const Elem,
 
     ~init() {
-        _.allocator.free(_.stage1);
-        _.allocator.free(_.stage2);
-        _.allocator.free(_.stage3);
+        unsafe { _.allocator.free(_.stage1); }
+        unsafe { _.allocator.free(_.stage2); }
+        unsafe { _.allocator.free(_.stage3); }
     }
 
     /// 安全 O(1) 查找：越界返回 null
@@ -177,11 +177,11 @@ pub struct Generator<Elem, Context> {
         }
 
         const stage1_owned = stage1.toOwnedSlice()?;
-        errdefer alloc.free(stage1_owned);
+        errdefer { unsafe { alloc.free(stage1_owned); } }
         const stage2_owned = stage2.toOwnedSlice()?;
-        errdefer alloc.free(stage2_owned);
+        errdefer { unsafe { alloc.free(stage2_owned); } }
         const stage3_owned = stage3.toOwnedSlice()?;
-        errdefer alloc.free(stage3_owned);
+        errdefer { unsafe { alloc.free(stage3_owned); } }
 
         return Tables<Elem>{
             allocator: alloc,

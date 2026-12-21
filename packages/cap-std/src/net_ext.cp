@@ -174,8 +174,8 @@ pub struct FramedTcpChannel {
         if (frame_len > _.max_frame_size) {
             return CapIoError.InvalidData;
         }
-        let body = try allocator.alloc(u8, frame_len);
-        errdefer allocator.free(body);
+        let body = try unsafe { allocator.alloc(u8, frame_len) };
+        errdefer { unsafe { allocator.free(body); } }
         if (frame_len > 0) {
             try _.stream.readExact(body);
         }

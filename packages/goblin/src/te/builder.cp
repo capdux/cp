@@ -46,7 +46,7 @@ pub fn buildTeBinary(
     sections: []const SectionTable,
 ): ![]u8 {
     const total = SIZEOF_TE_HEADER + sections.len * SIZEOF_SECTION_TABLE;
-    const out = allocator.alloc(u8, total) catch return GoblinError.OutOfMemory;
+    const out = unsafe { allocator.alloc(u8, total) } catch return GoblinError.OutOfMemory;
     @memset(out, 0);
 
     const hdr = TeHeader{

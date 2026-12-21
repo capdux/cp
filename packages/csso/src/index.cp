@@ -126,7 +126,7 @@ pub fn minifyBlock(alloc: std.mem.Allocator, source: []const u8, opts: MinifyOpt
         decls[i].value = try compressDeclarationValue(alloc, decls[i].property, decls[i].value);
     }
     if (opts.restructure) {
-        let single_slice = try alloc.alloc(CssNode, 1);
+        let single_slice = try unsafe { alloc.alloc(CssNode, 1) };
         single_slice[0] = CssNode{
             .kind = NodeKind.rule,
             .declarations = decls,

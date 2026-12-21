@@ -75,8 +75,8 @@ pub struct StreamingHmac {
 
 pub fn hmacOneshot(alloc: std.mem.Allocator, alg: HashAlg, key: []const u8, msg: []const u8): ![]u8 {
     const dlen = digestLen(alg);
-    let out = try alloc.alloc(u8, dlen);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, dlen) };
+    errdefer { unsafe { alloc.free(out); } }
     let mac = StreamingHmac.init(alg, key);
     mac.update(msg);
     * = try mac.final(out);

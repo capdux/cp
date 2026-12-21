@@ -33,7 +33,7 @@ pub struct LrDebugTrace {
     total_reduces: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.events);
+        unsafe { alloc.free(_.events); }
     }
 
     pub fn numEvents(): usize {
@@ -105,14 +105,14 @@ pub fn runLrWithDebugTrace(
     sm: *const LRStateMachine,
     tokens: []const LexedToken,
 ): LalrpopError!LrDebugTrace {
-    let stack = alloc.alloc(usize, 2048) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(stack);
+    let stack = unsafe { alloc.alloc(usize, 2048) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(stack); } }
     stack[0] = 0;
     let sp: usize = 1;
     let max_sp: usize = 1;
 
     let ev_cap: usize = 64;
-    let evs = alloc.alloc(LrTraceEvent, ev_cap) catch return LalrpopError.OutOfMemory;
+    let evs = unsafe { alloc.alloc(LrTraceEvent, ev_cap) } catch return LalrpopError.OutOfMemory;
     let ev_len: usize = 0;
 
     let tok_pos: usize = 0;
@@ -199,8 +199,8 @@ pub fn runLrWithDebugTrace(
         }
     }
 
-    let out = alloc.alloc(LrTraceEvent, ev_len) catch {
-        alloc.free(evs);
+    let out = unsafe { alloc.alloc(LrTraceEvent, ev_len) } catch {
+        unsafe { alloc.free(evs); }
         return LalrpopError.OutOfMemory;
     };
     let i: usize = 0;
@@ -208,7 +208,7 @@ pub fn runLrWithDebugTrace(
         out[i] = evs[i];
         i += 1;
     }
-    alloc.free(evs);
+    unsafe { alloc.free(evs); }
     return LrDebugTrace {
         events: out,
         accepted: accepted,
@@ -230,13 +230,13 @@ fn pushTraceEvent(
     ev: LrTraceEvent,
 ): LalrpopError!void {
     if (tb.len >= tb.cap) {
-        let next = alloc.alloc(LrTraceEvent, tb.cap * 2) catch return LalrpopError.OutOfMemory;
+        let next = unsafe { alloc.alloc(LrTraceEvent, tb.cap * 2) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < tb.len) {
             next[i] = tb.buf[i];
             i += 1;
         }
-        alloc.free(tb.buf);
+        unsafe { alloc.free(tb.buf); }
         tb.buf = next;
         tb.cap *= 2;
     }

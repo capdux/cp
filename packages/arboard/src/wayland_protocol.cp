@@ -33,7 +33,7 @@ pub struct WaylandSeatInfo {
     pub static fn init(allocator: std.mem.Allocator, seat_id: u32, name: []const u8, proto: WaylandProtocolVariant, ver: u32): !WaylandSeatInfo {
         return .{
             .seat_id = seat_id,
-            .name = try allocator.dupe(u8, name),
+            .name = try unsafe { allocator.dupe(u8, name) },
             .protocol = proto,
             .protocol_version = ver,
             .has_primary_selection = proto.supportsPrimarySelection() and ver >= 2,
@@ -41,7 +41,7 @@ pub struct WaylandSeatInfo {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.name);
+        unsafe { allocator.free(_.name); }
     }
 }
 

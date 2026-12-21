@@ -172,18 +172,18 @@ pub fn coseLayout(
     const n = nodes.len;
     if (n <= 1) return CoseStats{};
 
-    let fx = try allocator.alloc(f64, n);
-    defer allocator.free(fx);
-    let fy = try allocator.alloc(f64, n);
-    defer allocator.free(fy);
+    let fx = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(fx); } }
+    let fy = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(fy); } }
 
     // Pre-resolve edge endpoints
-    let src_idx = try allocator.alloc(usize, edges.len);
-    defer allocator.free(src_idx);
-    let tgt_idx = try allocator.alloc(usize, edges.len);
-    defer allocator.free(tgt_idx);
-    let edge_valid = try allocator.alloc(bool, edges.len);
-    defer allocator.free(edge_valid);
+    let src_idx = try unsafe { allocator.alloc(usize, edges.len) };
+    defer { unsafe { allocator.free(src_idx); } }
+    let tgt_idx = try unsafe { allocator.alloc(usize, edges.len) };
+    defer { unsafe { allocator.free(tgt_idx); } }
+    let edge_valid = try unsafe { allocator.alloc(bool, edges.len) };
+    defer { unsafe { allocator.free(edge_valid); } }
 
     let ei: usize = 0;
     while (ei < edges.len) : (ei += 1) {

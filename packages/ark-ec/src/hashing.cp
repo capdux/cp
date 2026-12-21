@@ -50,8 +50,8 @@ pub fn expandMessageXmdSha256(
     let dst_len: usize = 0;
     if (dst.len > 255) {
         let prefix = "H2C-OVERSIZE-DST-";
-        let tmp = alloc.alloc(u8, prefix.len + dst.len) catch return HashToCurveError.OutOfMemory;
-        defer alloc.free(tmp);
+        let tmp = unsafe { alloc.alloc(u8, prefix.len + dst.len) } catch return HashToCurveError.OutOfMemory;
+        defer { unsafe { alloc.free(tmp); } }
         let i: usize = 0;
         while (i < prefix.len) {
             tmp[i] = prefix[i];
@@ -83,8 +83,8 @@ pub fn expandMessageXmdSha256(
 
     // msg_prime = Z_pad (64 zero bytes) || msg || I2OSP(len_in_bytes, 2) || I2OSP(0, 1) || DST_prime
     let msg_prime_len = r_in_bytes + msg.len + 3 + dst_len;
-    let msg_prime = alloc.alloc(u8, msg_prime_len) catch return HashToCurveError.OutOfMemory;
-    defer alloc.free(msg_prime);
+    let msg_prime = unsafe { alloc.alloc(u8, msg_prime_len) } catch return HashToCurveError.OutOfMemory;
+    defer { unsafe { alloc.free(msg_prime); } }
     let pos: usize = 0;
     while (pos < r_in_bytes) {
         msg_prime[pos] = 0;
@@ -110,12 +110,12 @@ pub fn expandMessageXmdSha256(
     let b0: [32]u8 = undefined;
     sha256Raw(&b0, msg_prime);
 
-    let out = alloc.alloc(u8, len_in_bytes) catch return HashToCurveError.OutOfMemory;
-    let block_in = alloc.alloc(u8, b_in_bytes + 1 + dst_len) catch {
-        alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, len_in_bytes) } catch return HashToCurveError.OutOfMemory;
+    let block_in = unsafe { alloc.alloc(u8, b_in_bytes + 1 + dst_len) } catch {
+        unsafe { alloc.free(out); }
         return HashToCurveError.OutOfMemory;
     };
-    defer alloc.free(block_in);
+    defer { unsafe { alloc.free(block_in); } }
 
     // b_1 = H(b_0 || I2OSP(1, 1) || DST_prime)
     let prev: [32]u8 = undefined;
@@ -165,9 +165,9 @@ pub fn hashToField(
 ): HashToCurveError![]Fp {
     let total_bytes = count * l_bytes;
     let uniform = try expandMessageXmdSha256(alloc, msg, dst, total_bytes);
-    defer alloc.free(uniform);
+    defer { unsafe { alloc.free(uniform); } }
 
-    let elems = alloc.alloc(Fp, count) catch return HashToCurveError.OutOfMemory;
+    let elems = unsafe { alloc.alloc(Fp, count) } catch return HashToCurveError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let start = i * l_bytes;
@@ -388,7 +388,7 @@ pub struct MapToCurveBasedHasher {
     /// RFC 9380 `hash_to_curve(msg)`: hashes to 2 field elements, maps both, adds, and clears cofactor.
     pub fn hash(_: MapToCurveBasedHasher, alloc: std.mem.Allocator, msg: []const u8): HashToCurveError!SWAffine {
         let elems = try hashToField(alloc, _.swu.curve.base_field, msg, _.dst, 2, _.l_bytes);
-        defer alloc.free(elems);
+        defer { unsafe { alloc.free(elems); } }
 
         let p0 = try _.swu.mapToCurveSimpleSwu(elems[0]);
         let p1 = try _.swu.mapToCurveSimpleSwu(elems[1]);
@@ -399,7 +399,7 @@ pub struct MapToCurveBasedHasher {
     /// RFC 9380 `encode_to_curve(msg)`: hashes to 1 field element, maps, and clears cofactor.
     pub fn encodeToCurve(_: MapToCurveBasedHasher, alloc: std.mem.Allocator, msg: []const u8): HashToCurveError!SWAffine {
         let elems = try hashToField(alloc, _.swu.curve.base_field, msg, _.dst, 1, _.l_bytes);
-        defer alloc.free(elems);
+        defer { unsafe { alloc.free(elems); } }
 
         let p0 = try _.swu.mapToCurveSimpleSwu(elems[0]);
         return p0.clearCofactor();

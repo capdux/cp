@@ -37,9 +37,9 @@ pub struct SqlExpr {
             i += 1;
         }
         if (_.args.len > 0) {
-            alloc.free(_.args);
+            unsafe { alloc.free(_.args); }
         }
-        alloc.destroy(_);
+        unsafe { alloc.destroy(_); }
     }
 }
 
@@ -80,7 +80,7 @@ pub struct SelectStmt {
             i += 1;
         }
         if (_.columns.len > 0) {
-            alloc.free(_.columns);
+            unsafe { alloc.free(_.columns); }
         }
         i = 0;
         while (i < _.joins.len) {
@@ -90,7 +90,7 @@ pub struct SelectStmt {
             i += 1;
         }
         if (_.joins.len > 0) {
-            alloc.free(_.joins);
+            unsafe { alloc.free(_.joins); }
         }
         if (w := _.where_expr) {
             w.deinit(alloc);
@@ -101,7 +101,7 @@ pub struct SelectStmt {
             i += 1;
         }
         if (_.group_by.len > 0) {
-            alloc.free(_.group_by);
+            unsafe { alloc.free(_.group_by); }
         }
         i = 0;
         while (i < _.order_by.len) {
@@ -109,7 +109,7 @@ pub struct SelectStmt {
             i += 1;
         }
         if (_.order_by.len > 0) {
-            alloc.free(_.order_by);
+            unsafe { alloc.free(_.order_by); }
         }
         if (lim := _.limit) {
             lim.deinit(alloc);
@@ -131,7 +131,7 @@ pub struct InsertStmt {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (_.columns.len > 0) {
-            alloc.free(_.columns);
+            unsafe { alloc.free(_.columns); }
         }
         let i: usize = 0;
         while (i < _.rows.len) {
@@ -141,12 +141,12 @@ pub struct InsertStmt {
                 j += 1;
             }
             if (_.rows[i].items.len > 0) {
-                alloc.free(_.rows[i].items);
+                unsafe { alloc.free(_.rows[i].items); }
             }
             i += 1;
         }
         if (_.rows.len > 0) {
-            alloc.free(_.rows);
+            unsafe { alloc.free(_.rows); }
         }
     }
 }
@@ -168,7 +168,7 @@ pub struct UpdateStmt {
             i += 1;
         }
         if (_.assignments.len > 0) {
-            alloc.free(_.assignments);
+            unsafe { alloc.free(_.assignments); }
         }
         if (w := _.where_expr) {
             w.deinit(alloc);
@@ -201,7 +201,7 @@ pub struct CreateTableStmt {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (_.columns.len > 0) {
-            alloc.free(_.columns);
+            unsafe { alloc.free(_.columns); }
         }
     }
 }

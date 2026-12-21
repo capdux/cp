@@ -71,7 +71,7 @@ pub fn WeakPtr(comptime T: type, comptime data_field: []const u8): type {
             const count = weak_data.reference_count - 1;
             weak_data.reference_count = count;
             if (weak_data.finalized && count == 0) {
-                std.heap.page_allocator.destroy(value);
+                unsafe { std.heap.page_allocator.destroy(value); }
             }
         }
 

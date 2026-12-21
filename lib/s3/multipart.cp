@@ -196,7 +196,7 @@ pub fn formatCompleteMultipartUploadXML(parts: []const UploadPartResult, out: []
 pub fn formatCompleteMultipartUploadString(parts: []const UploadPartResult, allocator: std.mem.Allocator): !string {
     let buf: [16384]u8 = undefined;
     let len = formatCompleteMultipartUploadXML(parts, buf[0..16384]);
-    let result = allocator.alloc(u8, len)?;
+    let result = unsafe { allocator.alloc(u8, len) }?;
     std.mem.copyForwards(u8, result, buf[0..len]);
     return result;
 }

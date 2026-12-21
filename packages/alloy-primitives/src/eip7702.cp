@@ -70,7 +70,7 @@ pub struct Authorization {
         defer wrapped.deinit();
         wrapped.encodeRawListPayload(body.asSlice())?;
 
-        let out = alloc.alloc(u8, 1 + wrapped.len())?;
+        let out = unsafe { alloc.alloc(u8, 1 + wrapped.len()) }?;
         out[0] = EIP7702_MAGIC;
         @memcpy(out[1..], wrapped.asSlice());
         return out;
@@ -78,7 +78,7 @@ pub struct Authorization {
 
     pub fn signatureHash(alloc: std.mem.Allocator): !B256 {
         const raw = _.encodeForSigning(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 
@@ -193,14 +193,14 @@ pub struct TxEip2930 {
         body.encodeU256(_.value)?;
         body.encodeAlloyBytes(_.input)?;
         const al_raw = TxEip2930.encodeAccessList(alloc, _.access_list)?;
-        defer alloc.free(al_raw);
+        defer { unsafe { alloc.free(al_raw); } }
         body.buf.appendSlice(alloc, al_raw)?;
 
         let wrapped = RlpEncoder.init(alloc);
         defer wrapped.deinit();
         wrapped.encodeRawListPayload(body.asSlice())?;
 
-        let out = alloc.alloc(u8, 1 + wrapped.len())?;
+        let out = unsafe { alloc.alloc(u8, 1 + wrapped.len()) }?;
         out[0] = TxType.Eip2930.asByte();
         @memcpy(out[1..], wrapped.asSlice());
         return out;
@@ -208,7 +208,7 @@ pub struct TxEip2930 {
 
     pub fn signatureHash(alloc: std.mem.Allocator): !B256 {
         const raw = _.encodeForSigning(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 }
@@ -266,7 +266,7 @@ pub struct TxEip4844 {
         defer wrapped.deinit();
         wrapped.encodeRawListPayload(body.asSlice())?;
 
-        let out = alloc.alloc(u8, 1 + wrapped.len())?;
+        let out = unsafe { alloc.alloc(u8, 1 + wrapped.len()) }?;
         out[0] = TxType.Eip4844.asByte();
         @memcpy(out[1..], wrapped.asSlice());
         return out;
@@ -274,7 +274,7 @@ pub struct TxEip4844 {
 
     pub fn signatureHash(alloc: std.mem.Allocator): !B256 {
         const raw = _.encodeForSigning(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 }

@@ -105,7 +105,7 @@ pub struct RelateUrl {
 
         let to_obj = parseToUrl(wa, to_url, opts) catch return RelateError.OutOfMemory;
         if (!to_obj.valid) {
-            return alloc.dupe(u8, to_obj.href) catch return RelateError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, to_obj.href) } catch return RelateError.OutOfMemory;
         }
 
         relateUrlObj(wa, from_obj, &to_obj, opts) catch return RelateError.OutOfMemory;

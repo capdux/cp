@@ -11,7 +11,7 @@ pub struct Serializer {
     }
 
     pub fn serializeBool(alloc: std.mem.Allocator, v: bool): SerdePlainError![]u8 {
-        return alloc.dupe(u8, if (v) "true" else "false");
+        return unsafe { alloc.dupe(u8, if (v) "true" else "false") };
     }
 
     pub fn serializeU8(alloc: std.mem.Allocator, v: u8): SerdePlainError![]u8 {
@@ -66,11 +66,11 @@ pub struct Serializer {
         let buf: [4]u8 = undefined;
         const n = encodeCodepoint(u32(cp), &buf);
         if (n == 0) return SerdePlainError.InvalidChar;
-        return alloc.dupe(u8, buf[0..n]);
+        return unsafe { alloc.dupe(u8, buf[0..n]) };
     }
 
     pub fn serializeStr(alloc: std.mem.Allocator, v: []const u8): SerdePlainError![]u8 {
-        return alloc.dupe(u8, v);
+        return unsafe { alloc.dupe(u8, v) };
     }
 
     pub fn serializeBytes(alloc: std.mem.Allocator, bytes: []const u8): SerdePlainError![]u8 {
@@ -80,7 +80,7 @@ pub struct Serializer {
     }
 
     pub fn serializeUnit(alloc: std.mem.Allocator): SerdePlainError![]u8 {
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     pub fn serializeUnitStruct(alloc: std.mem.Allocator, name: []const u8): SerdePlainError![]u8 {
@@ -97,7 +97,7 @@ pub struct Serializer {
     ): SerdePlainError![]u8 {
         * = name;
         * = variant_index;
-        return alloc.dupe(u8, variant);
+        return unsafe { alloc.dupe(u8, variant) };
     }
 
     pub fn serializeNewtypeVariant(
@@ -114,7 +114,7 @@ pub struct Serializer {
     }
 
     pub fn serializeNone(alloc: std.mem.Allocator): SerdePlainError![]u8 {
-        return alloc.dupe(u8, "");
+        return unsafe { alloc.dupe(u8, "") };
     }
 
     pub fn serializeSeq(len: usize?): SerdePlainError!u0 {
@@ -249,7 +249,7 @@ pub struct SerializeResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.value) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.value = null;
         }
         if (_.err != null) {

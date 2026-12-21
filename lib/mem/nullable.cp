@@ -181,7 +181,7 @@ pub struct OwnedOrBorrowed {
 
     /// 通过 `NullableBump` 复制并持有自有副本
     static fn fromAlloc(alloc: *NullableBump, src: []const u8): OwnedOrBorrowed! {
-        const copied = alloc.dupe(src)?;
+        const copied = unsafe { alloc.dupe(src) }?;
         const kind = if (alloc.customTag() != 0) AllocOrigin.CustomTag else AllocOrigin.BumpOwned;
         return OwnedOrBorrowed{
             data: copied,

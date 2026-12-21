@@ -37,12 +37,12 @@ pub fn applySimpleGlyphDeltas(
     const gvd = gvdOpt orelse return;
     if (gvd.isEmpty()) return;
 
-    let deltas = allocator.alloc(PointI32, n) catch return DrawError.OutOfMemory;
-    defer allocator.free(deltas);
-    let iupScratch = allocator.alloc(PointI32, n) catch return DrawError.OutOfMemory;
-    defer allocator.free(iupScratch);
-    let touched = allocator.alloc(bool, n) catch return DrawError.OutOfMemory;
-    defer allocator.free(touched);
+    let deltas = unsafe { allocator.alloc(PointI32, n) } catch return DrawError.OutOfMemory;
+    defer { unsafe { allocator.free(deltas); } }
+    let iupScratch = unsafe { allocator.alloc(PointI32, n) } catch return DrawError.OutOfMemory;
+    defer { unsafe { allocator.free(iupScratch); } }
+    let touched = unsafe { allocator.alloc(bool, n) } catch return DrawError.OutOfMemory;
+    defer { unsafe { allocator.free(touched); } }
 
     let i: usize = 0;
     while (i < n) : (i += 1) {

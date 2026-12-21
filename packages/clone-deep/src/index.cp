@@ -20,10 +20,10 @@ pub fn cloneDeepWith(alloc: std.mem.Allocator, val: JsonValue, instance_clone: I
 
 pub fn cloneObjectDeep(alloc: std.mem.Allocator, val: JsonValue, instance_clone: InstanceCloneFn?): !JsonValue {
     if (cb := instance_clone) return try cb(alloc, val);
-    let out = try alloc.alloc(JsonField, val.obj_val.len);
+    let out = try unsafe { alloc.alloc(JsonField, val.obj_val.len) };
     for (i of 0..val.obj_val.len) {
         out[i] = JsonField {
-            key: try alloc.dupe(u8, val.obj_val[i].key),
+            key: try unsafe { alloc.dupe(u8, val.obj_val[i].key) },
             value: try cloneDeepWith(alloc, val.obj_val[i].value, instance_clone),
         };
     }
@@ -31,7 +31,7 @@ pub fn cloneObjectDeep(alloc: std.mem.Allocator, val: JsonValue, instance_clone:
 }
 
 pub fn cloneArrayDeep(alloc: std.mem.Allocator, val: JsonValue, instance_clone: InstanceCloneFn?): !JsonValue {
-    let out = try alloc.alloc(JsonValue, val.arr_val.len);
+    let out = try unsafe { alloc.alloc(JsonValue, val.arr_val.len) };
     for (i of 0..val.arr_val.len) {
         out[i] = try cloneDeepWith(alloc, val.arr_val[i], instance_clone);
     }
@@ -40,14 +40,14 @@ pub fn cloneArrayDeep(alloc: std.mem.Allocator, val: JsonValue, instance_clone: 
 
 pub fn freeDeepClone(alloc: std.mem.Allocator, val: JsonValue) {
     switch (val.tag) {
-        .String => alloc.free(val.str_val),
+        .String => unsafe { alloc.free(val.str_val) },
         .Array => {
             for (item of val.arr_val) freeDeepClone(alloc, item);
-            alloc.free(val.arr_val);
+            unsafe { alloc.free(val.arr_val); }
         },
         .Object => {
-            for (f of val.obj_val) { alloc.free(f.key); freeDeepClone(alloc, f.value); }
-            alloc.free(val.obj_val);
+            for (f of val.obj_val) { unsafe { alloc.free(f.key); } freeDeepClone(alloc, f.value); }
+            unsafe { alloc.free(val.obj_val); }
         },
         else => {},
     }

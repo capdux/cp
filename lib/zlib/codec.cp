@@ -1,6 +1,7 @@
 // Source: bun/src/zlib/zlib.cp -> cp/lib/zlib/codec.cp (Unified Zlib, Gzip & Raw Deflate Codec)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import * as deflate from "cap:deflate";
 import { ZlibFormat, ZlibLevel, ZlibOptions, ZlibError, mapDeflateError } from "./types.cp";
 import { decompressDeflatePrefix, compressStoredDeflate } from "./deflateStream.cp";
@@ -33,23 +34,23 @@ fn readU32BE(buf: []const u8, pos: usize): u32 {
         (buf[pos + 3] as u32);
 }
 
-fn appendU16LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u16): void ! ZlibError {
-    out.append(alloc, (v & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+fn appendU16LE(out: *OwnedBytes, v: u16): void ! ZlibError {
+    out.appendByte((v & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! ZlibError {
-    out.append(alloc, (v & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 16) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 24) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+fn appendU32LE(out: *OwnedBytes, v: u32): void ! ZlibError {
+    out.appendByte((v & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 16) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 24) & 0xff) as u8) catch return ZlibError.OutOfMemory;
 }
 
-fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! ZlibError {
-    out.append(alloc, ((v >> 24) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 16) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
-    out.append(alloc, (v & 0xff) as u8) catch return ZlibError.OutOfMemory;
+fn appendU32BE(out: *OwnedBytes, v: u32): void ! ZlibError {
+    out.appendByte(((v >> 24) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 16) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return ZlibError.OutOfMemory;
+    out.appendByte((v & 0xff) as u8) catch return ZlibError.OutOfMemory;
 }
 
 const ZLIB_ULTRA_WINDOW_SIZE: usize = 32768;
@@ -80,21 +81,21 @@ const ZLIB_DIST_EXTRA: [30]u5 = [
 
 struct ZlibBitWriter {
     alloc: std.mem.Allocator,
-    out: std.ArrayList(u8),
+    out: OwnedBytes,
     bit_buf: u64,
     bit_count: u6,
 
     static fn init(alloc: std.mem.Allocator): ZlibBitWriter {
         return ZlibBitWriter{
             alloc: alloc,
-            out: std.ArrayList(u8).empty,
+            out: OwnedBytes.init(alloc),
             bit_buf: 0,
             bit_count: 0,
         };
     }
 
     fn deinit(*_) {
-        _.out.deinit(_.alloc);
+        _.out.deinit();
     }
 
     fn writeBits(*_, value: u32, count: u5): void ! ZlibError {
@@ -105,7 +106,7 @@ struct ZlibBitWriter {
         _.bit_buf |= ((value as u64) & mask) << _.bit_count;
         _.bit_count += (count as u6);
         while (_.bit_count >= 8) {
-            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
+            _.out.appendByte((_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
             _.bit_buf >>= 8;
             _.bit_count -= 8;
         }
@@ -124,7 +125,7 @@ struct ZlibBitWriter {
 
     fn flushBits(*_): void ! ZlibError {
         if (_.bit_count > 0) {
-            _.out.append(_.alloc, (_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
+            _.out.appendByte((_.bit_buf & 0xff) as u8) catch return ZlibError.OutOfMemory;
             _.bit_buf = 0;
             _.bit_count = 0;
         }
@@ -304,7 +305,7 @@ fn compressFixedChunkDeep(
 
     zlibWriteFixedLit(&bw, 256)?; // EOB
     bw.flushBits()?;
-    return bw.out.toOwnedSlice(alloc) catch return ZlibError.OutOfMemory;
+    return bw.out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }
 
 fn compressDeflateDeep(
@@ -314,20 +315,19 @@ fn compressDeflateDeep(
     lazy_steps: usize,
 ): ([]u8) ! ZlibError {
     if (input.len == 0) {
-        let out = allocator.alloc(u8, 2) catch return ZlibError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, 2) } catch return ZlibError.OutOfMemory;
         out[0] = 0x03;
         out[1] = 0x00;
         return out;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    const head = allocator.alloc(i32, ZLIB_ULTRA_HASH_SIZE) catch return ZlibError.OutOfMemory;
-    defer allocator.free(head);
+    const head = unsafe { allocator.alloc(i32, ZLIB_ULTRA_HASH_SIZE) } catch return ZlibError.OutOfMemory;
+    defer { unsafe { allocator.free(head); } }
     const prev_len = if (input.len < ZLIB_ULTRA_CHUNK_SIZE) input.len else ZLIB_ULTRA_CHUNK_SIZE;
-    const prev = allocator.alloc(i32, prev_len) catch return ZlibError.OutOfMemory;
-    defer allocator.free(prev);
+    const prev = unsafe { allocator.alloc(i32, prev_len) } catch return ZlibError.OutOfMemory;
+    defer { unsafe { allocator.free(prev); } }
 
     let offset: usize = 0;
     while (offset < input.len) {
@@ -347,23 +347,23 @@ fn compressDeflateDeep(
             max_chain,
             lazy_steps,
         )?;
-        defer allocator.free(fixed_buf);
+        defer { unsafe { allocator.free(fixed_buf); } }
 
         if (fixed_buf.len <= 5 + chunk.len) {
-            out.appendSlice(allocator, fixed_buf) catch return ZlibError.OutOfMemory;
+            out.appendSlice(fixed_buf) catch return ZlibError.OutOfMemory;
         } else {
             const hdr_byte: u8 = if (is_final) 0x01 else 0x00;
-            out.append(allocator, hdr_byte) catch return ZlibError.OutOfMemory;
+            out.appendByte(hdr_byte) catch return ZlibError.OutOfMemory;
             const len16 = chunk.len as u16;
             const nlen16 = len16 ^ 0xffff;
-            appendU16LE(allocator, &out, len16)?;
-            appendU16LE(allocator, &out, nlen16)?;
-            out.appendSlice(allocator, chunk) catch return ZlibError.OutOfMemory;
+            appendU16LE(&out, len16)?;
+            appendU16LE(&out, nlen16)?;
+            out.appendSlice(chunk) catch return ZlibError.OutOfMemory;
         }
         offset = end;
     }
 
-    return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    return out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }
 
 fn compressRawPayload(allocator: std.mem.Allocator, input: []const u8, level: ZlibLevel): ([]u8) ! ZlibError {
@@ -409,10 +409,9 @@ pub fn decompressRawDeflate(allocator: std.mem.Allocator, compressed: []const u8
 /// Compresses `input` into an RFC 1950 ZLIB container.
 pub fn compressZlib(allocator: std.mem.Allocator, input: []const u8, options: ZlibOptions): ([]u8) ! ZlibError {
     const raw = compressRawPayload(allocator, input, options.level) ?;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     const cmf: u8 = 0x78;
     const flevel: u8 = switch (options.level) {
@@ -426,12 +425,12 @@ pub fn compressZlib(allocator: std.mem.Allocator, input: []const u8, options: Zl
     const fcheck: u8 = ((31 - (base_hdr % 31)) % 31) as u8;
     const flg: u8 = (flevel << 6) | fcheck;
 
-    out.append(allocator, cmf) catch return ZlibError.OutOfMemory;
-    out.append(allocator, flg) catch return ZlibError.OutOfMemory;
-    out.appendSlice(allocator, raw) catch return ZlibError.OutOfMemory;
-    appendU32BE(allocator, &out, adler32(input)) ?;
+    out.appendByte(cmf) catch return ZlibError.OutOfMemory;
+    out.appendByte(flg) catch return ZlibError.OutOfMemory;
+    out.appendSlice(raw) catch return ZlibError.OutOfMemory;
+    appendU32BE(&out, adler32(input)) ?;
 
-    return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    return out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }
 
 /// Decompresses an RFC 1950 ZLIB container with header, Adler-32, and `max_output_bytes` validation.
@@ -459,7 +458,7 @@ pub fn decompressZlib(allocator: std.mem.Allocator, zlib_bytes: []const u8, opti
     const expected_adler = readU32BE(zlib_bytes, zlib_bytes.len - 4);
     const actual_adler = adler32(out);
     if (actual_adler != expected_adler) {
-        allocator.free(out);
+        unsafe { allocator.free(out); }
         return ZlibError.ChecksumMismatch;
     }
 
@@ -469,10 +468,9 @@ pub fn decompressZlib(allocator: std.mem.Allocator, zlib_bytes: []const u8, opti
 /// Compresses `input` into an RFC 1952 GZIP container with optional `FNAME`, `FCOMMENT`, and `FHCRC`.
 pub fn compressGzip(allocator: std.mem.Allocator, input: []const u8, options: ZlibOptions): ([]u8) ! ZlibError {
     const raw = compressRawPayload(allocator, input, options.level) ?;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let flg: u8 = 0;
     if (options.gzip_filename != null) {
@@ -492,32 +490,32 @@ pub fn compressGzip(allocator: std.mem.Allocator, input: []const u8, options: Zl
         else => 0,
     };
 
-    out.append(allocator, 0x1f) catch return ZlibError.OutOfMemory;
-    out.append(allocator, 0x8b) catch return ZlibError.OutOfMemory;
-    out.append(allocator, 0x08) catch return ZlibError.OutOfMemory;
-    out.append(allocator, flg) catch return ZlibError.OutOfMemory;
-    appendU32LE(allocator, &out, options.gzip_mtime) ?;
-    out.append(allocator, xfl) catch return ZlibError.OutOfMemory;
-    out.append(allocator, options.gzip_os) catch return ZlibError.OutOfMemory;
+    out.appendByte(0x1f) catch return ZlibError.OutOfMemory;
+    out.appendByte(0x8b) catch return ZlibError.OutOfMemory;
+    out.appendByte(0x08) catch return ZlibError.OutOfMemory;
+    out.appendByte(flg) catch return ZlibError.OutOfMemory;
+    appendU32LE(&out, options.gzip_mtime) ?;
+    out.appendByte(xfl) catch return ZlibError.OutOfMemory;
+    out.appendByte(options.gzip_os) catch return ZlibError.OutOfMemory;
 
     if (fname := options.gzip_filename) {
-        out.appendSlice(allocator, fname) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0) catch return ZlibError.OutOfMemory;
+        out.appendSlice(fname) catch return ZlibError.OutOfMemory;
+        out.appendByte(0) catch return ZlibError.OutOfMemory;
     }
     if (comment := options.gzip_comment) {
-        out.appendSlice(allocator, comment) catch return ZlibError.OutOfMemory;
-        out.append(allocator, 0) catch return ZlibError.OutOfMemory;
+        out.appendSlice(comment) catch return ZlibError.OutOfMemory;
+        out.appendByte(0) catch return ZlibError.OutOfMemory;
     }
     if (options.gzip_fhcrc) {
         const hcrc = (crc32(out.items) & 0xffff) as u16;
-        appendU16LE(allocator, &out, hcrc) ?;
+        appendU16LE(&out, hcrc) ?;
     }
 
-    out.appendSlice(allocator, raw) catch return ZlibError.OutOfMemory;
-    appendU32LE(allocator, &out, crc32(input)) ?;
-    appendU32LE(allocator, &out, (input.len & 0xffffffff) as u32) ?;
+    out.appendSlice(raw) catch return ZlibError.OutOfMemory;
+    appendU32LE(&out, crc32(input)) ?;
+    appendU32LE(&out, (input.len & 0xffffffff) as u32) ?;
 
-    return out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    return out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }
 
 /// Decompresses an RFC 1952 GZIP stream (including multi-member concatenated streams),
@@ -527,8 +525,7 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8, option
         return ZlibError.UnexpectedEof;
     }
 
-    let total_out = std.ArrayList(u8).empty;
-    errdefer total_out.deinit(allocator);
+    let total_out = OwnedBytes.init(allocator);
 
     let offset: usize = 0;
     while (offset < gz_bytes.len) {
@@ -603,7 +600,7 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8, option
             0;
 
         const member_res = decompressDeflatePrefix(allocator, gz_bytes[pos..], remaining_budget) ?;
-        defer allocator.free(member_res.data);
+        defer { unsafe { allocator.free(member_res.data); } }
 
         const trailer_pos = pos + member_res.bytes_consumed;
         if (trailer_pos + 8 > gz_bytes.len) {
@@ -619,11 +616,11 @@ pub fn decompressGzip(allocator: std.mem.Allocator, gz_bytes: []const u8, option
             return ZlibError.ChecksumMismatch;
         }
 
-        total_out.appendSlice(allocator, member_res.data) catch return ZlibError.OutOfMemory;
+        total_out.appendSlice(member_res.data) catch return ZlibError.OutOfMemory;
         offset = trailer_pos + 8;
     }
 
-    return total_out.toOwnedSlice(allocator) catch return ZlibError.OutOfMemory;
+    return total_out.toOwnedSlice() catch return ZlibError.OutOfMemory;
 }
 
 /// Unified compression entry point supporting `RawDeflate`, `Zlib`, and `Gzip`.

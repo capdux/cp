@@ -63,23 +63,23 @@ pub const OnnxValueInfo = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         for (d of _.dims) {
             switch (d) {
                 .dim_param => |s| {
                     if (s.len > 0) {
-                        alloc.free(s);
+                        unsafe { alloc.free(s); }
                     }
                 },
                 .dim_value => {},
             }
         }
         if (_.dims.len > 0) {
-            alloc.free(_.dims);
+            unsafe { alloc.free(_.dims); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
     }
 };
@@ -123,36 +123,36 @@ pub const OnnxAttribute = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
         switch (_.value) {
             .none, .float_val, .int_val => {},
             .string_val => |s| {
                 if (s.len > 0) {
-                    alloc.free(s);
+                    unsafe { alloc.free(s); }
                 }
             },
             .floats => |fs| {
                 if (fs.len > 0) {
-                    alloc.free(fs);
+                    unsafe { alloc.free(fs); }
                 }
             },
             .ints => |is| {
                 if (is.len > 0) {
-                    alloc.free(is);
+                    unsafe { alloc.free(is); }
                 }
             },
             .strings => |ss| {
                 for (s of ss) {
                     if (s.len > 0) {
-                        alloc.free(s);
+                        unsafe { alloc.free(s); }
                     }
                 }
                 if (ss.len > 0) {
-                    alloc.free(ss);
+                    unsafe { alloc.free(ss); }
                 }
             },
         }
@@ -170,39 +170,39 @@ pub const OnnxNode = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         if (_.op_type.len > 0) {
-            alloc.free(_.op_type);
+            unsafe { alloc.free(_.op_type); }
         }
         if (_.domain.len > 0) {
-            alloc.free(_.domain);
+            unsafe { alloc.free(_.domain); }
         }
         for (inp of _.inputs) {
             if (inp.len > 0) {
-                alloc.free(inp);
+                unsafe { alloc.free(inp); }
             }
         }
         if (_.inputs.len > 0) {
-            alloc.free(_.inputs);
+            unsafe { alloc.free(_.inputs); }
         }
         for (out of _.outputs) {
             if (out.len > 0) {
-                alloc.free(out);
+                unsafe { alloc.free(out); }
             }
         }
         if (_.outputs.len > 0) {
-            alloc.free(_.outputs);
+            unsafe { alloc.free(_.outputs); }
         }
         for (attr of _.attributes) {
             let a = attr;
             a.deinit(alloc);
         }
         if (_.attributes.len > 0) {
-            alloc.free(_.attributes);
+            unsafe { alloc.free(_.attributes); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
     }
 };
@@ -249,7 +249,7 @@ pub const OnnxTensor = struct {
             return OnnxError.InvalidDataType;
         }
         if (_.float_data.len > 0) {
-            const out = try alloc.alloc(f32, _.float_data.len);
+            const out = try unsafe { alloc.alloc(f32, _.float_data.len) };
             @memcpy(out, _.float_data);
             return out;
         }
@@ -257,7 +257,7 @@ pub const OnnxTensor = struct {
             return OnnxError.LengthOutOfBounds;
         }
         const count = _.raw_data.len / 4;
-        let out = try alloc.alloc(f32, count);
+        let out = try unsafe { alloc.alloc(f32, count) };
         let i: usize = 0;
         while (i < count) {
             const off = i * 4;
@@ -273,7 +273,7 @@ pub const OnnxTensor = struct {
             return OnnxError.InvalidDataType;
         }
         if (_.int64_data.len > 0) {
-            const out = try alloc.alloc(i64, _.int64_data.len);
+            const out = try unsafe { alloc.alloc(i64, _.int64_data.len) };
             @memcpy(out, _.int64_data);
             return out;
         }
@@ -281,7 +281,7 @@ pub const OnnxTensor = struct {
             return OnnxError.LengthOutOfBounds;
         }
         const count = _.raw_data.len / 8;
-        let out = try alloc.alloc(i64, count);
+        let out = try unsafe { alloc.alloc(i64, count) };
         let i: usize = 0;
         while (i < count) {
             const off = i * 8;
@@ -297,7 +297,7 @@ pub const OnnxTensor = struct {
             return OnnxError.InvalidDataType;
         }
         if (_.int32_data.len > 0) {
-            const out = try alloc.alloc(i32, _.int32_data.len);
+            const out = try unsafe { alloc.alloc(i32, _.int32_data.len) };
             @memcpy(out, _.int32_data);
             return out;
         }
@@ -305,7 +305,7 @@ pub const OnnxTensor = struct {
             return OnnxError.LengthOutOfBounds;
         }
         const count = _.raw_data.len / 4;
-        let out = try alloc.alloc(i32, count);
+        let out = try unsafe { alloc.alloc(i32, count) };
         let i: usize = 0;
         while (i < count) {
             const off = i * 4;
@@ -318,25 +318,25 @@ pub const OnnxTensor = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         if (_.dims.len > 0) {
-            alloc.free(_.dims);
+            unsafe { alloc.free(_.dims); }
         }
         if (_.raw_data.len > 0) {
-            alloc.free(_.raw_data);
+            unsafe { alloc.free(_.raw_data); }
         }
         if (_.float_data.len > 0) {
-            alloc.free(_.float_data);
+            unsafe { alloc.free(_.float_data); }
         }
         if (_.int32_data.len > 0) {
-            alloc.free(_.int32_data);
+            unsafe { alloc.free(_.int32_data); }
         }
         if (_.int64_data.len > 0) {
-            alloc.free(_.int64_data);
+            unsafe { alloc.free(_.int64_data); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
     }
 };
@@ -347,7 +347,7 @@ pub const OnnxOpsetImport = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.domain.len > 0) {
-            alloc.free(_.domain);
+            unsafe { alloc.free(_.domain); }
         }
     }
 };
@@ -373,38 +373,38 @@ pub const OnnxGraph = struct {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
         }
         for (n of _.nodes) {
             let item = n;
             item.deinit(alloc);
         }
         if (_.nodes.len > 0) {
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
         }
         for (vi of _.inputs) {
             let item = vi;
             item.deinit(alloc);
         }
         if (_.inputs.len > 0) {
-            alloc.free(_.inputs);
+            unsafe { alloc.free(_.inputs); }
         }
         for (vo of _.outputs) {
             let item = vo;
             item.deinit(alloc);
         }
         if (_.outputs.len > 0) {
-            alloc.free(_.outputs);
+            unsafe { alloc.free(_.outputs); }
         }
         for (t of _.initializers) {
             let item = t;
             item.deinit(alloc);
         }
         if (_.initializers.len > 0) {
-            alloc.free(_.initializers);
+            unsafe { alloc.free(_.initializers); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
     }
 };
@@ -432,19 +432,19 @@ pub const OnnxModel = struct {
             item.deinit(alloc);
         }
         if (_.opset_import.len > 0) {
-            alloc.free(_.opset_import);
+            unsafe { alloc.free(_.opset_import); }
         }
         if (_.producer_name.len > 0) {
-            alloc.free(_.producer_name);
+            unsafe { alloc.free(_.producer_name); }
         }
         if (_.producer_version.len > 0) {
-            alloc.free(_.producer_version);
+            unsafe { alloc.free(_.producer_version); }
         }
         if (_.domain.len > 0) {
-            alloc.free(_.domain);
+            unsafe { alloc.free(_.domain); }
         }
         if (_.doc_string.len > 0) {
-            alloc.free(_.doc_string);
+            unsafe { alloc.free(_.doc_string); }
         }
         if (*g := _.graph) {
             g.deinit(alloc);

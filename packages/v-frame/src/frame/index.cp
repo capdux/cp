@@ -99,8 +99,8 @@ pub fn Frame(comptime T: type): type {
             const bw = pixelByteWidth(T);
             const y_bytes = _.y_plane.geometry().visiblePixelCount() * bw;
             const total = _.totalVisibleBytes();
-            const out = alloc.alloc(u8, total)?;
-            errdefer alloc.free(out);
+            const out = unsafe { alloc.alloc(u8, total) }?;
+            errdefer { unsafe { alloc.free(out); } }
             _.y_plane.copyToU8Slice(out[0..y_bytes])?;
             let off = y_bytes;
             if (u := _.u_plane) {

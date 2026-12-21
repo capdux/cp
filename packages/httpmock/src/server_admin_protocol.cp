@@ -70,7 +70,7 @@ pub fn dispatchAdminJsonRequest(
                 return try jsonErrorResp(alloc, 422, "Invalid mock request requirements or up_to_n_times");
             };
             const body = try std.fmt.allocPrint(alloc, "{{\"id\":{d}}}", .{id});
-            defer alloc.free(body);
+            defer { unsafe { alloc.free(body); } }
             return try jsonResp(alloc, 201, body);
         }
         if (std.ascii.eqlIgnoreCase(method, "DELETE")) {
@@ -108,7 +108,7 @@ pub fn dispatchAdminJsonRequest(
         if (std.ascii.eqlIgnoreCase(method, "GET")) {
             if (active := state.readMock(id)) {
                 const body = try activeMockToJson(alloc, &active);
-                defer alloc.free(body);
+                defer { unsafe { alloc.free(body); } }
                 return try jsonResp(alloc, 200, body);
             }
             return try jsonErrorResp(alloc, 404, "Mock not found");
@@ -133,7 +133,7 @@ pub fn dispatchAdminJsonRequest(
         defer if (cm != null) cm.?.deinit(alloc);
         if (found := cm) {
             const body = try closestMatchToJson(alloc, &found);
-            defer alloc.free(body);
+            defer { unsafe { alloc.free(body); } }
             return try jsonResp(alloc, 200, body);
         }
         return try jsonResp(alloc, 200, "null");
@@ -162,7 +162,7 @@ pub fn dispatchAdminJsonRequest(
         }
         const id = try state.addForwardingRule(cfg);
         const body = try std.fmt.allocPrint(alloc, "{{\"id\":{d}}}", .{id});
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return try jsonResp(alloc, 201, body);
     }
 
@@ -178,7 +178,7 @@ pub fn dispatchAdminJsonRequest(
         }
         const id = try state.addProxyRule(cfg);
         const body = try std.fmt.allocPrint(alloc, "{{\"id\":{d}}}", .{id});
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return try jsonResp(alloc, 201, body);
     }
 
@@ -197,7 +197,7 @@ pub fn dispatchAdminJsonRequest(
         }
         const id = try state.addRecordingRule(cfg);
         const body = try std.fmt.allocPrint(alloc, "{{\"id\":{d}}}", .{id});
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return try jsonResp(alloc, 201, body);
     }
 
@@ -210,7 +210,7 @@ pub fn dispatchAdminJsonRequest(
             const yaml = state.exportRecordingYaml(alloc, id) catch {
                 return try jsonErrorResp(alloc, 404, "Recording not found");
             };
-            defer alloc.free(yaml);
+            defer { unsafe { alloc.free(yaml); } }
             let resp = HttpMockResponse { status: 200, headers: .empty, body: HttpMockBytes.empty() };
             errdefer resp.deinit(alloc);
             try resp.headers.append(alloc, try KeyValuePair.init(alloc, "content-type", "application/yaml"));
@@ -243,78 +243,78 @@ pub struct RemoteAdminRequestBuilder {
     }
 
     pub fn deinit(*_) {
-        if (_.base_url.len > 0) _.alloc.free(_.base_url);
+        if (_.base_url.len > 0) unsafe { _.alloc.free(_.base_url); }
         _.base_url = "";
     }
 
     pub fn createMockRequest(def: *const MockDefinition): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/mocks", .{_.base_url});
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         let req = try HttpMockRequest.init(_.alloc, "POST", u);
         errdefer req.deinit(_.alloc);
         try req.withHeader(_.alloc, "content-type", "application/json");
         const body = try mockDefinitionToJson(_.alloc, def);
-        defer _.alloc.free(body);
+        defer { unsafe { _.alloc.free(body); } }
         try req.setBody(_.alloc, body);
         return req;
     }
 
     pub fn readMockRequest(id: usize): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/mocks/{d}", .{ _.base_url, id });
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         return try HttpMockRequest.init(_.alloc, "GET", u);
     }
 
     pub fn updateUpToNTimesRequest(id: usize, count: usize): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/mocks/{d}/up_to_n_times", .{ _.base_url, id });
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         let req = try HttpMockRequest.init(_.alloc, "PUT", u);
         errdefer req.deinit(_.alloc);
         try req.withHeader(_.alloc, "content-type", "application/json");
         const body = try std.fmt.allocPrint(_.alloc, "{{\"up_to_n_times\":{d}}}", .{count});
-        defer _.alloc.free(body);
+        defer { unsafe { _.alloc.free(body); } }
         try req.setBody(_.alloc, body);
         return req;
     }
 
     pub fn deleteMockRequest(id: usize): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/mocks/{d}", .{ _.base_url, id });
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         return try HttpMockRequest.init(_.alloc, "DELETE", u);
     }
 
     pub fn createForwardingRuleRequest(cfg: *const ForwardingRuleConfig): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/forwarding_rules", .{_.base_url});
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         let req = try HttpMockRequest.init(_.alloc, "POST", u);
         errdefer req.deinit(_.alloc);
         try req.withHeader(_.alloc, "content-type", "application/json");
         const body = try forwardingRuleConfigToJson(_.alloc, cfg);
-        defer _.alloc.free(body);
+        defer { unsafe { _.alloc.free(body); } }
         try req.setBody(_.alloc, body);
         return req;
     }
 
     pub fn createProxyRuleRequest(cfg: *const ProxyRuleConfig): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/proxy_rules", .{_.base_url});
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         let req = try HttpMockRequest.init(_.alloc, "POST", u);
         errdefer req.deinit(_.alloc);
         try req.withHeader(_.alloc, "content-type", "application/json");
         const body = try proxyRuleConfigToJson(_.alloc, cfg);
-        defer _.alloc.free(body);
+        defer { unsafe { _.alloc.free(body); } }
         try req.setBody(_.alloc, body);
         return req;
     }
 
     pub fn createRecordingRuleRequest(cfg: *const RecordingRuleConfig): HttpMockRequest! {
         const u = try std.fmt.allocPrint(_.alloc, "{s}/recordings", .{_.base_url});
-        defer _.alloc.free(u);
+        defer { unsafe { _.alloc.free(u); } }
         let req = try HttpMockRequest.init(_.alloc, "POST", u);
         errdefer req.deinit(_.alloc);
         try req.withHeader(_.alloc, "content-type", "application/json");
         const body = try recordingRuleConfigToJson(_.alloc, cfg);
-        defer _.alloc.free(body);
+        defer { unsafe { _.alloc.free(body); } }
         try req.setBody(_.alloc, body);
         return req;
     }
@@ -349,6 +349,6 @@ fn jsonErrorResp(alloc: std.mem.Allocator, status: u16, msg: []const u8): HttpMo
     let er = try ErrorResponse.init(alloc, msg);
     defer er.deinit(alloc);
     const body = try er.toJson(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return try jsonResp(alloc, status, body);
 }

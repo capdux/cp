@@ -3,6 +3,7 @@
 // format validation (email/uri/uuid/ipv4/date-time), and max recursion depth (64) guard.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JsonValue, JsonTag, JsonField, JsonParser } from "cap:json";
 import { Schema, SchemaType, StringFormat, PropertySchema } from "./schema.cp";
 
@@ -29,14 +30,14 @@ pub struct ValidationResult {
     pub fn deinit(*_) {
         for (iss of _.issues) {
             if (iss.path.len > 0) {
-                _.allocator.free(iss.path);
+                unsafe { _.allocator.free(iss.path); }
             }
             if (iss.message.len > 0) {
-                _.allocator.free(iss.message);
+                unsafe { _.allocator.free(iss.message); }
             }
         }
         if (_.issues.len > 0) {
-            _.allocator.free(_.issues);
+            unsafe { _.allocator.free(_.issues); }
         }
         _.issues = [];
     }
@@ -49,39 +50,38 @@ pub struct SchemaValidator {
         if (segments.len == 0) {
             return "";
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         for (seg of segments) {
-            out.append(alloc, '/')?;
+            out.appendByte('/') catch return error.OutOfMemory;
             for (c of seg) {
                 if (c == '~') {
-                    out.appendSlice(alloc, "~0")?;
+                    out.appendSlice("~0") catch return error.OutOfMemory;
                 } else if (c == '/') {
-                    out.appendSlice(alloc, "~1")?;
+                    out.appendSlice("~1") catch return error.OutOfMemory;
                 } else {
-                    out.append(alloc, c)?;
+                    out.appendByte(c) catch return error.OutOfMemory;
                 }
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     static fn pushIssue(
         alloc: std.mem.Allocator,
-        issues: *std.ArrayList(ValidationIssue),
+        issues: *ManagedVec<ValidationIssue>,
         segments: []const []const u8,
         code: []const u8,
         msg: []const u8,
     ): ! {
         const ptr_str = SchemaValidator.buildPointer(alloc, segments)?;
-        errdefer if (ptr_str.len > 0) alloc.free(ptr_str);
-        const msg_copy = alloc.dupe(u8, msg)?;
-        errdefer alloc.free(msg_copy);
-        issues.append(alloc, ValidationIssue{
+        errdefer if (ptr_str.len > 0) { unsafe { alloc.free(ptr_str); } }
+        const msg_copy = unsafe { alloc.dupe(u8, msg) }?;
+        errdefer { unsafe { alloc.free(msg_copy); } }
+        issues.push(ValidationIssue{
             path: ptr_str,
             code: code,
             message: msg_copy,
-        })?;
+        }) catch return error.OutOfMemory;
     }
 
     static fn countCodepoints(s: []const u8): usize {
@@ -340,8 +340,8 @@ pub struct SchemaValidator {
         alloc: std.mem.Allocator,
         schema: *const Schema,
         value: JsonValue,
-        path_stack: *std.ArrayList(string),
-        issues: *std.ArrayList(ValidationIssue),
+        path_stack: *ManagedVec<string>,
+        issues: *ManagedVec<ValidationIssue>,
         depth: usize,
     ): ! {
         if (depth > SchemaValidator.MAX_DEPTH) {
@@ -422,29 +422,29 @@ pub struct SchemaValidator {
             }
             if (mv := schema.min_val) {
                 if (n < mv) {
-                    const msg = std.fmt.allocPrint(alloc, "Value {d} is less than minimum {d}", .{ n, mv })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Value {d} is less than minimum {d}", .{ n, mv }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "minimum", msg)?;
                 }
             }
             if (mx := schema.max_val) {
                 if (n > mx) {
-                    const msg = std.fmt.allocPrint(alloc, "Value {d} exceeds maximum {d}", .{ n, mx })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Value {d} exceeds maximum {d}", .{ n, mx }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "maximum", msg)?;
                 }
             }
             if (em := schema.exclusive_min) {
                 if (n <= em) {
-                    const msg = std.fmt.allocPrint(alloc, "Value {d} must be strictly greater than {d}", .{ n, em })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Value {d} must be strictly greater than {d}", .{ n, em }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "exclusive_minimum", msg)?;
                 }
             }
             if (ex := schema.exclusive_max) {
                 if (n >= ex) {
-                    const msg = std.fmt.allocPrint(alloc, "Value {d} must be strictly less than {d}", .{ n, ex })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Value {d} must be strictly less than {d}", .{ n, ex }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "exclusive_maximum", msg)?;
                 }
             }
@@ -453,8 +453,8 @@ pub struct SchemaValidator {
                     const ratio = n / mo;
                     const diff = @abs(ratio - @round(ratio));
                     if (diff > 0.000000001) {
-                        const msg = std.fmt.allocPrint(alloc, "Value {d} is not a multiple of {d}", .{ n, mo })?;
-                        defer alloc.free(msg);
+                        const msg = unsafe { std.fmt.allocPrint(alloc, "Value {d} is not a multiple of {d}", .{ n, mo }) }?;
+                        defer { unsafe { alloc.free(msg); } }
                         SchemaValidator.pushIssue(alloc, issues, path_stack.items, "multiple_of", msg)?;
                     }
                 }
@@ -474,22 +474,22 @@ pub struct SchemaValidator {
             const cp_len = SchemaValidator.countCodepoints(s);
             if (ml := schema.min_len) {
                 if (cp_len < ml) {
-                    const msg = std.fmt.allocPrint(alloc, "String length {d} is less than minLength {d}", .{ cp_len, ml })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "String length {d} is less than minLength {d}", .{ cp_len, ml }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "min_length", msg)?;
                 }
             }
             if (xl := schema.max_len) {
                 if (cp_len > xl) {
-                    const msg = std.fmt.allocPrint(alloc, "String length {d} exceeds maxLength {d}", .{ cp_len, xl })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "String length {d} exceeds maxLength {d}", .{ cp_len, xl }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "max_length", msg)?;
                 }
             }
             if (schema.format != .None) {
                 if (!SchemaValidator.checkFormat(schema.format, s)) {
-                    const msg = std.fmt.allocPrint(alloc, "String does not match format '{s}'", .{schema.format.toString()})?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "String does not match format '{s}'", .{schema.format.toString()}) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "format", msg)?;
                 }
             }
@@ -519,15 +519,15 @@ pub struct SchemaValidator {
 
             if (mi := schema.min_items) {
                 if (arr.len < mi) {
-                    const msg = std.fmt.allocPrint(alloc, "Array length {d} is less than minItems {d}", .{ arr.len, mi })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Array length {d} is less than minItems {d}", .{ arr.len, mi }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "min_items", msg)?;
                 }
             }
             if (xi := schema.max_items) {
                 if (arr.len > xi) {
-                    const msg = std.fmt.allocPrint(alloc, "Array length {d} exceeds maxItems {d}", .{ arr.len, xi })?;
-                    defer alloc.free(msg);
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Array length {d} exceeds maxItems {d}", .{ arr.len, xi }) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "max_items", msg)?;
                 }
             }
@@ -546,7 +546,7 @@ pub struct SchemaValidator {
                     if (dup) {
                         let idx_buf: [32]u8 = undefined;
                         const idx_str = std.fmt.bufPrint(&idx_buf, "{d}", .{j}) catch "0";
-                        path_stack.append(alloc, idx_str)?;
+                        path_stack.push(idx_str) catch return error.OutOfMemory;
                         SchemaValidator.pushIssue(alloc, issues, path_stack.items, "unique_items", "Duplicate item violates uniqueItems constraint")?;
                         * = path_stack.pop();
                     }
@@ -558,7 +558,7 @@ pub struct SchemaValidator {
                 while (i < arr.len) : (i += 1) {
                     let idx_buf: [32]u8 = undefined;
                     const idx_str = std.fmt.bufPrint(&idx_buf, "{d}", .{i}) catch "0";
-                    path_stack.append(alloc, idx_str)?;
+                    path_stack.push(idx_str) catch return error.OutOfMemory;
                     SchemaValidator.validateNode(alloc, item_s, arr[i], path_stack, issues, depth + 1)?;
                     * = path_stack.pop();
                 }
@@ -578,9 +578,9 @@ pub struct SchemaValidator {
             // 1. Check required properties declared in `properties`
             for (prop of schema.properties) {
                 if (prop.required && value.get(prop.name) == null) {
-                    path_stack.append(alloc, prop.name)?;
-                    const msg = std.fmt.allocPrint(alloc, "Missing required property '{s}'", .{prop.name})?;
-                    defer alloc.free(msg);
+                    path_stack.push(prop.name) catch return error.OutOfMemory;
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Missing required property '{s}'", .{prop.name}) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "required", msg)?;
                     * = path_stack.pop();
                 }
@@ -589,9 +589,9 @@ pub struct SchemaValidator {
             // 2. Check extra_required properties (from JSON Schema `required` array not in `properties`)
             for (req_name of schema.extra_required) {
                 if (value.get(req_name) == null) {
-                    path_stack.append(alloc, req_name)?;
-                    const msg = std.fmt.allocPrint(alloc, "Missing required property '{s}'", .{req_name})?;
-                    defer alloc.free(msg);
+                    path_stack.push(req_name) catch return error.OutOfMemory;
+                    const msg = unsafe { std.fmt.allocPrint(alloc, "Missing required property '{s}'", .{req_name}) }?;
+                    defer { unsafe { alloc.free(msg); } }
                     SchemaValidator.pushIssue(alloc, issues, path_stack.items, "required", msg)?;
                     * = path_stack.pop();
                 }
@@ -608,7 +608,7 @@ pub struct SchemaValidator {
                     }
                 }
                 if (mi := matched_idx) {
-                    path_stack.append(alloc, field.key)?;
+                    path_stack.push(field.key) catch return error.OutOfMemory;
                     SchemaValidator.validateNode(alloc, &schema.properties[mi].schema, field.value, path_stack, issues, depth + 1)?;
                     * = path_stack.pop();
                 } else {
@@ -620,9 +620,9 @@ pub struct SchemaValidator {
                         }
                     }
                     if (!is_extra_req && !schema.additional_properties) {
-                        path_stack.append(alloc, field.key)?;
-                        const msg = std.fmt.allocPrint(alloc, "Additional property '{s}' is not allowed", .{field.key})?;
-                        defer alloc.free(msg);
+                        path_stack.push(field.key) catch return error.OutOfMemory;
+                        const msg = unsafe { std.fmt.allocPrint(alloc, "Additional property '{s}' is not allowed", .{field.key}) }?;
+                        defer { unsafe { alloc.free(msg); } }
                         SchemaValidator.pushIssue(alloc, issues, path_stack.items, "additional_property", msg)?;
                         * = path_stack.pop();
                     }
@@ -633,22 +633,19 @@ pub struct SchemaValidator {
     }
 
     pub static fn validate(alloc: std.mem.Allocator, schema: Schema, value: JsonValue): ValidationResult! {
-        let path_stack: std.ArrayList(string) = .empty;
-        defer path_stack.deinit(alloc);
+        let path_stack = ManagedVec<string>.init(alloc);
 
-        let issues: std.ArrayList(ValidationIssue) = .empty;
+        let issues = ManagedVec<ValidationIssue>.init(alloc);
         errdefer {
             for (iss of issues.items) {
-                if (iss.path.len > 0) alloc.free(iss.path);
-                if (iss.message.len > 0) alloc.free(iss.message);
+                if (iss.path.len > 0) { unsafe { alloc.free(iss.path); } }
+                if (iss.message.len > 0) { unsafe { alloc.free(iss.message); } }
             }
-            issues.deinit(alloc);
         }
 
         SchemaValidator.validateNode(alloc, &schema, value, &path_stack, &issues, 0)?;
 
         if (issues.items.len == 0) {
-            issues.deinit(alloc);
             return ValidationResult{
                 allocator: alloc,
                 ok: true,
@@ -656,7 +653,7 @@ pub struct SchemaValidator {
             };
         }
 
-        const owned = issues.toOwnedSlice(alloc)?;
+        const owned = unsafe { alloc.dupe(ValidationIssue, issues.asSlice()) }?;
         return ValidationResult{
             allocator: alloc,
             ok: false,

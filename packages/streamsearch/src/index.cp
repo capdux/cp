@@ -62,11 +62,11 @@ pub struct StreamSearch {
         if (pattern.len == 0) {
             return error.EmptyNeedle;
         }
-        const needle_copy = try allocator.dupe(u8, pattern);
-        errdefer allocator.free(needle_copy);
+        const needle_copy = try unsafe { allocator.dupe(u8, pattern) };
+        errdefer { unsafe { allocator.free(needle_copy); } }
 
-        const lb = try allocator.alloc(u8, pattern.len);
-        errdefer allocator.free(lb);
+        const lb = try unsafe { allocator.alloc(u8, pattern.len) };
+        errdefer { unsafe { allocator.free(lb); } }
 
         // Initialize 256-entry occurrence table with `pattern.len`.
         let occ: [256]usize = [pattern.len; 256];
@@ -96,8 +96,8 @@ pub struct StreamSearch {
 
     /// Free internal buffers owned by this `StreamSearch`.
     pub fn deinit(*_) {
-        _.allocator.free(_._needle);
-        _.allocator.free(_._lookbehind);
+        unsafe { _.allocator.free(_._needle); }
+        unsafe { _.allocator.free(_._lookbehind); }
     }
 
     /// Reset internal search state (match counter, lookbehind buffer, and buffer position).

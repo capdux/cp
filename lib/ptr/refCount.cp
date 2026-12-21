@@ -229,7 +229,7 @@ pub fn RefPtr(comptime T: type): type {
         }
 
         pub static fn new(init_data: T): Self {
-            let ptr = std.heap.page_allocator.create(T) catch unreachable;
+            let ptr = unsafe { std.heap.page_allocator.create(T) } catch unreachable;
             ptr.* = init_data;
             return Self.adoptRef(ptr);
         }

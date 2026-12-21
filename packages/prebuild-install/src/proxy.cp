@@ -72,7 +72,7 @@ pub fn findAssetIdFromReleases(
     download_url: []const u8,
 ): !u64? {
     const expected_tag = try std.fmt.allocPrint(allocator, "{s}{s}", .{ opts.tag_prefix, pkg.version });
-    defer allocator.free(expected_tag);
+    defer { unsafe { allocator.free(expected_tag); } }
 
     for (rel of releases) {
         if (std.mem.eql(u8, rel.tag_name, expected_tag)) {

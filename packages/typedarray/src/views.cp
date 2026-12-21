@@ -88,9 +88,9 @@ pub fn TypedArray(comptime ElemT: type, comptime clamped_u8: bool): type {
                 return TypedArrayError.TooLarge;
             }
             const byte_len = len * BYTES_PER_ELEMENT;
-            let buf_ptr = allocator.create(ArrayBuffer) catch return TypedArrayError.OutOfMemory;
+            let buf_ptr = unsafe { allocator.create(ArrayBuffer) } catch return TypedArrayError.OutOfMemory;
             buf_ptr.* = ArrayBuffer.init(allocator, byte_len) catch |err| {
-                allocator.destroy(buf_ptr);
+                unsafe { allocator.destroy(buf_ptr); }
                 return err;
             };
             return Self{
@@ -241,7 +241,7 @@ pub fn TypedArray(comptime ElemT: type, comptime clamped_u8: bool): type {
             if (_.owns_buffer) {
                 if (alloc := _.allocator) {
                     _.buffer.deinit();
-                    alloc.destroy(_.buffer);
+                    unsafe { alloc.destroy(_.buffer); }
                 }
             }
             _.owns_buffer = false;

@@ -39,5 +39,5 @@ pub fn fixLineIssuesSlice(line: []const u8): FixLineError![]const u8 {
 /// returning an owned copy allocated with `allocator`.
 pub fn fixLineIssues(allocator: std.mem.Allocator, line: []const u8): FixLineError![]u8 {
     const slice = try fixLineIssuesSlice(line);
-    return allocator.dupe(u8, slice) catch return FixLineError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, slice) } catch return FixLineError.OutOfMemory;
 }

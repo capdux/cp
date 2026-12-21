@@ -196,7 +196,7 @@ pub fn formatFloatCompact(alloc: std.mem.Allocator, val: f64): ([]u8)! {
     while (end > 0 && raw[end - 1] == '0') end -= 1;
     if (end > 0 && raw[end - 1] == '.') end -= 1;
     if (end == raw.len) return raw;
-    const trimmed = try alloc.dupe(u8, raw[0..end]);
-    alloc.free(raw);
+    const trimmed = try unsafe { alloc.dupe(u8, raw[0..end]) };
+    unsafe { alloc.free(raw); }
     return trimmed;
 }

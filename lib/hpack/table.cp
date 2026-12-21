@@ -193,7 +193,7 @@ pub struct DynamicTable {
     pub fn deinit(*_) {
         _.clear();
         if (_.entries.len > 0) {
-            _.alloc.free(_.entries);
+            unsafe { _.alloc.free(_.entries); }
             _.entries = [];
         }
         _.head = 0;
@@ -215,8 +215,8 @@ pub struct DynamicTable {
         let i: usize = 0;
         while (i < _.count) : (i += 1) {
             const slot = (_.head + i) % _.entries.len;
-            _.alloc.free(_.entries[slot].name);
-            _.alloc.free(_.entries[slot].value);
+            unsafe { _.alloc.free(_.entries[slot].name); }
+            unsafe { _.alloc.free(_.entries[slot].value); }
         }
         _.count = 0;
         _.head = 0;
@@ -228,8 +228,8 @@ pub struct DynamicTable {
         const tail_slot = (_.head + _.count - 1) % _.entries.len;
         const entry = _.entries[tail_slot];
         const entry_size = entry.name.len + entry.value.len + ENTRY_OVERHEAD;
-        _.alloc.free(entry.name);
-        _.alloc.free(entry.value);
+        unsafe { _.alloc.free(entry.name); }
+        unsafe { _.alloc.free(entry.value); }
         _.count -= 1;
         if (_.size >= entry_size) {
             _.size -= entry_size;
@@ -253,14 +253,14 @@ pub struct DynamicTable {
         while (new_cap < needed) {
             new_cap *= 2;
         }
-        let new_buf = _.alloc.alloc(OwnedEntry, new_cap) catch return HpackError.OutOfMemory;
+        let new_buf = unsafe { _.alloc.alloc(OwnedEntry, new_cap) } catch return HpackError.OutOfMemory;
         let i: usize = 0;
         while (i < _.count) : (i += 1) {
             const old_slot = (_.head + i) % _.entries.len;
             new_buf[i] = _.entries[old_slot];
         }
         if (_.entries.len > 0) {
-            _.alloc.free(_.entries);
+            unsafe { _.alloc.free(_.entries); }
         }
         _.entries = new_buf;
         _.head = 0;
@@ -287,9 +287,9 @@ pub struct DynamicTable {
 
         _.ensureCapacity(_.count + 1)?;
 
-        const owned_name = _.alloc.dupe(u8, name) catch return HpackError.OutOfMemory;
-        const owned_value = _.alloc.dupe(u8, value) catch {
-            _.alloc.free(owned_name);
+        const owned_name = unsafe { _.alloc.dupe(u8, name) } catch return HpackError.OutOfMemory;
+        const owned_value = unsafe { _.alloc.dupe(u8, value) } catch {
+            unsafe { _.alloc.free(owned_name); }
             return HpackError.OutOfMemory;
         };
 

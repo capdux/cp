@@ -141,10 +141,10 @@ pub struct ParseError {
     /// Formats the error matching upstream `core::fmt::Display`.
     pub fn toDisplayString(alloc: std.mem.Allocator): []u8! {
         switch (_.kind) {
-            .UnexpectedEndOfStream => return try alloc.dupe(u8, "unexpected end of stream"),
+            .UnexpectedEndOfStream => return try unsafe { alloc.dupe(u8, "unexpected end of stream") },
             .UnexpectedData => return try std.fmt.allocPrint(alloc, "unexpected data at position {d}", .{_.pos}),
-            .InvalidValue => return try alloc.dupe(u8, "invalid value"),
-            .InvalidIdent => return try alloc.dupe(u8, "invalid ident"),
+            .InvalidValue => return try unsafe { alloc.dupe(u8, "invalid value") },
+            .InvalidIdent => return try unsafe { alloc.dupe(u8, "invalid ident") },
             .InvalidChar => return try std.fmt.allocPrint(
                 alloc,
                 "expected '{c}' not '{c}' at position {d}",

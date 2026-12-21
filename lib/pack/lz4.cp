@@ -10,6 +10,7 @@
 //     RLE single-byte fill (`offset == 1`), literal copy, and encoder match-length extension (0-byte diff vs scalar)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for LZ4 compression, decompression, and framing operations.
 pub err Lz4Error {
@@ -81,20 +82,20 @@ fn readLE64(data: []const u8, pos: usize): u64 {
 }
 
 @inline
-fn writeLE32(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): void ! Lz4Error {
+fn writeLE32(out: *OwnedBytes, val: u32): void ! Lz4Error {
     const buf: [4]u8 = [
         (val & 0xFF) as u8,
         ((val >> 8) & 0xFF) as u8,
         ((val >> 16) & 0xFF) as u8,
         ((val >> 24) & 0xFF) as u8,
     ];
-    out.appendSlice(alloc, buf[0..]) catch return Lz4Error.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return Lz4Error.OutOfMemory;
 }
 
 @inline
-fn writeLE64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void ! Lz4Error {
-    writeLE32(out, alloc, (val & 0xFFFF_FFFF) as u32)?;
-    writeLE32(out, alloc, ((val >> 32) & 0xFFFF_FFFF) as u32)?;
+fn writeLE64(out: *OwnedBytes, val: u64): void ! Lz4Error {
+    writeLE32(out, (val & 0xFFFF_FFFF) as u32)?;
+    writeLE32(out, ((val >> 32) & 0xFFFF_FFFF) as u32)?;
 }
 
 @inline
@@ -267,13 +268,13 @@ fn writeExtLenSlice(dst: *[]u8, pos_in: usize, len_val: usize): usize ! Lz4Error
     return pos + 1;
 }
 
-fn writeExtLen(out: *std.ArrayList(u8), alloc: std.mem.Allocator, len_val: usize): void ! Lz4Error {
+fn writeExtLen(out: *OwnedBytes, len_val: usize): void ! Lz4Error {
     let rem = len_val;
     while (rem >= 255) {
-        out.append(alloc, 255) catch return Lz4Error.OutOfMemory;
+        out.appendByte(255) catch return Lz4Error.OutOfMemory;
         rem -= 255;
     }
-    out.append(alloc, rem as u8) catch return Lz4Error.OutOfMemory;
+    out.appendByte(rem as u8) catch return Lz4Error.OutOfMemory;
 }
 
 // ============================================================================
@@ -377,45 +378,44 @@ pub static class Lz4Block {
     /// Compresses `src` into standard LZ4 raw block format.
     pub fn compress(alloc: std.mem.Allocator, src: []const u8): []u8 ! Lz4Error {
         if (src.len == 0) {
-            return alloc.alloc(u8, 0) catch return Lz4Error.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch return Lz4Error.OutOfMemory;
         }
         const bound: usize = Lz4Block.maxCompressedSize(src.len);
-        let buf = alloc.alloc(u8, bound) catch return Lz4Error.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, bound) } catch return Lz4Error.OutOfMemory;
         const written: usize = Lz4Block.compressInto(src, buf) catch |e| {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return e;
         };
-        let exact = alloc.alloc(u8, written) catch {
-            alloc.free(buf);
+        let exact = unsafe { alloc.alloc(u8, written) } catch {
+            unsafe { alloc.free(buf); }
             return Lz4Error.OutOfMemory;
         };
         copyNonOverlappingSimd(exact, 0, buf[0..written]);
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return exact;
     }
 
     /// Compresses `src` using up to the last 64KB of `dict` as a prefix history dictionary.
     pub fn compressWithDict(alloc: std.mem.Allocator, src: []const u8, dict: []const u8): []u8 ! Lz4Error {
-        if (src.len == 0) return alloc.alloc(u8, 0) catch return Lz4Error.OutOfMemory;
+        if (src.len == 0) return unsafe { alloc.alloc(u8, 0) } catch return Lz4Error.OutOfMemory;
         if (dict.len == 0) return Lz4Block.compress(alloc, src);
 
         const dict_tail: []const u8 = if (dict.len > MAX_DISTANCE) dict[dict.len - MAX_DISTANCE..dict.len] else dict;
         const combined_len: usize = dict_tail.len + src.len;
-        let combined = alloc.alloc(u8, combined_len) catch return Lz4Error.OutOfMemory;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(u8, combined_len) } catch return Lz4Error.OutOfMemory;
+        defer { unsafe { alloc.free(combined); } }
         copyNonOverlappingSimd(combined, 0, dict_tail);
         copyNonOverlappingSimd(combined, dict_tail.len, src);
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         if (src.len < MFLIMIT + 1) {
             const lit_len = src.len;
             const nibble: u8 = if (lit_len >= 15) 15 else (lit_len as u8);
-            out.append(alloc, nibble << 4) catch return Lz4Error.OutOfMemory;
-            if (lit_len >= 15) writeExtLen(*out, alloc, lit_len - 15)?;
-            out.appendSlice(alloc, src) catch return Lz4Error.OutOfMemory;
-            return out.toOwnedSlice(alloc) catch return Lz4Error.OutOfMemory;
+            out.appendByte(nibble << 4) catch return Lz4Error.OutOfMemory;
+            if (lit_len >= 15) writeExtLen(*out, lit_len - 15)?;
+            out.appendSlice(src) catch return Lz4Error.OutOfMemory;
+            return out.toOwnedSlice() catch return Lz4Error.OutOfMemory;
         }
 
         let table: [HASH_SIZE]u32 = [0; HASH_SIZE];
@@ -444,19 +444,19 @@ pub static class Lz4Block {
                 if (dist > 0 && dist <= MAX_DISTANCE && readLE32(combined, ref_pos) == readLE32(combined, ip)) {
                     const lit_len: usize = ip - anchor;
                     const token_idx: usize = out.items.len;
-                    out.append(alloc, 0) catch return Lz4Error.OutOfMemory;
+                    out.appendByte(0) catch return Lz4Error.OutOfMemory;
                     const lit_nibble: u8 = if (lit_len >= 15) 15 else (lit_len as u8);
-                    if (lit_len >= 15) writeExtLen(*out, alloc, lit_len - 15)?;
-                    out.appendSlice(alloc, combined[anchor..ip]) catch return Lz4Error.OutOfMemory;
-                    out.append(alloc, (dist & 0xFF) as u8) catch return Lz4Error.OutOfMemory;
-                    out.append(alloc, ((dist >> 8) & 0xFF) as u8) catch return Lz4Error.OutOfMemory;
+                    if (lit_len >= 15) writeExtLen(*out, lit_len - 15)?;
+                    out.appendSlice(combined[anchor..ip]) catch return Lz4Error.OutOfMemory;
+                    out.appendByte((dist & 0xFF) as u8) catch return Lz4Error.OutOfMemory;
+                    out.appendByte(((dist >> 8) & 0xFF) as u8) catch return Lz4Error.OutOfMemory;
 
                     const extra: usize = extendMatchLenSimd(combined, ref_pos + MINMATCH, ip + MINMATCH, match_limit);
                     const match_len: usize = MINMATCH + extra;
                     const ml_base: usize = match_len - MINMATCH;
                     const ml_nibble: u8 = if (ml_base >= 15) 15 else (ml_base as u8);
                     out.items[token_idx] = (lit_nibble << 4) | ml_nibble;
-                    if (ml_base >= 15) writeExtLen(*out, alloc, ml_base - 15)?;
+                    if (ml_base >= 15) writeExtLen(*out, ml_base - 15)?;
 
                     ip = ip + match_len;
                     anchor = ip;
@@ -468,10 +468,10 @@ pub static class Lz4Block {
 
         const last_lit_len: usize = combined_len - anchor;
         const last_nibble: u8 = if (last_lit_len >= 15) 15 else (last_lit_len as u8);
-        out.append(alloc, last_nibble << 4) catch return Lz4Error.OutOfMemory;
-        if (last_lit_len >= 15) writeExtLen(*out, alloc, last_lit_len - 15)?;
-        out.appendSlice(alloc, combined[anchor..combined_len]) catch return Lz4Error.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return Lz4Error.OutOfMemory;
+        out.appendByte(last_nibble << 4) catch return Lz4Error.OutOfMemory;
+        if (last_lit_len >= 15) writeExtLen(*out, last_lit_len - 15)?;
+        out.appendSlice(combined[anchor..combined_len]) catch return Lz4Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Lz4Error.OutOfMemory;
     }
 
     /// Zero-heap LZ4 raw block decompressor with optional prefix dictionary (`dict`) and 16-lane SIMD copy.
@@ -576,19 +576,19 @@ pub static class Lz4Block {
         max_output_size: usize,
     ): []u8 ! Lz4Error {
         if (compressed.len == 0) {
-            return alloc.alloc(u8, 0) catch return Lz4Error.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch return Lz4Error.OutOfMemory;
         }
-        let scratch = alloc.alloc(u8, max_output_size) catch return Lz4Error.OutOfMemory;
+        let scratch = unsafe { alloc.alloc(u8, max_output_size) } catch return Lz4Error.OutOfMemory;
         const written: usize = Lz4Block.decompressWithDictInto(compressed, dict, scratch) catch |e| {
-            alloc.free(scratch);
+            unsafe { alloc.free(scratch); }
             return e;
         };
-        let exact = alloc.alloc(u8, written) catch {
-            alloc.free(scratch);
+        let exact = unsafe { alloc.alloc(u8, written) } catch {
+            unsafe { alloc.free(scratch); }
             return Lz4Error.OutOfMemory;
         };
         copyNonOverlappingSimd(exact, 0, scratch[0..written]);
-        alloc.free(scratch);
+        unsafe { alloc.free(scratch); }
         return exact;
     }
 }
@@ -623,13 +623,12 @@ pub static class Lz4Frame {
         nibble: u8,
         payload: []const u8,
     ): []u8 ! Lz4Error {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         const magic: u32 = LZ4_SKIPPABLE_MAGIC_MIN | ((nibble & 0x0F) as u32);
-        writeLE32(*out, alloc, magic)?;
-        writeLE32(*out, alloc, payload.len as u32)?;
-        out.appendSlice(alloc, payload) catch return Lz4Error.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return Lz4Error.OutOfMemory;
+        writeLE32(*out, magic)?;
+        writeLE32(*out, payload.len as u32)?;
+        out.appendSlice(payload) catch return Lz4Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Lz4Error.OutOfMemory;
     }
 
     /// Compresses `src` into a standard LZ4 Frame with full Frame v1.6.1 `Lz4FrameOptions`.
@@ -639,10 +638,9 @@ pub static class Lz4Frame {
         opts: Lz4FrameOptions,
     ): []u8 ! Lz4Error {
         const bd: u8 = blockMaxSizeToBd(opts.block_max_size)?;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        writeLE32(*out, alloc, LZ4_FRAME_MAGIC)?;
+        writeLE32(*out, LZ4_FRAME_MAGIC)?;
 
         let flg: u8 = 0x40; // Version = 01
         if (opts.block_independent) flg |= 0x20;
@@ -652,16 +650,16 @@ pub static class Lz4Frame {
         if (opts.has_dict_id) flg |= 0x01;
 
         const desc_start: usize = out.items.len;
-        out.append(alloc, flg) catch return Lz4Error.OutOfMemory;
-        out.append(alloc, bd) catch return Lz4Error.OutOfMemory;
+        out.appendByte(flg) catch return Lz4Error.OutOfMemory;
+        out.appendByte(bd) catch return Lz4Error.OutOfMemory;
         if (opts.content_size) {
-            writeLE64(*out, alloc, src.len as u64)?;
+            writeLE64(*out, src.len as u64)?;
         }
         if (opts.has_dict_id) {
-            writeLE32(*out, alloc, opts.dict_id)?;
+            writeLE32(*out, opts.dict_id)?;
         }
         const hc: u8 = ((xxhash32(out.items[desc_start..out.items.len], 0) >> 8) & 0xFF) as u8;
-        out.append(alloc, hc) catch return Lz4Error.OutOfMemory;
+        out.appendByte(hc) catch return Lz4Error.OutOfMemory;
 
         let pos: usize = 0;
         while (pos < src.len) {
@@ -673,31 +671,31 @@ pub static class Lz4Frame {
                 Lz4Block.compress(alloc, chunk)?
             else
                 Lz4Block.compressWithDict(alloc, chunk, src[0..pos])?;
-            defer alloc.free(comp);
+            defer { unsafe { alloc.free(comp); } }
 
             if (comp.len < chunk.len) {
-                writeLE32(*out, alloc, comp.len as u32)?;
-                out.appendSlice(alloc, comp) catch return Lz4Error.OutOfMemory;
+                writeLE32(*out, comp.len as u32)?;
+                out.appendSlice(comp) catch return Lz4Error.OutOfMemory;
                 if (opts.block_checksum) {
-                    writeLE32(*out, alloc, xxhash32(comp, 0))?;
+                    writeLE32(*out, xxhash32(comp, 0))?;
                 }
             } else {
-                writeLE32(*out, alloc, (chunk.len as u32) | 0x80000000)?;
-                out.appendSlice(alloc, chunk) catch return Lz4Error.OutOfMemory;
+                writeLE32(*out, (chunk.len as u32) | 0x80000000)?;
+                out.appendSlice(chunk) catch return Lz4Error.OutOfMemory;
                 if (opts.block_checksum) {
-                    writeLE32(*out, alloc, xxhash32(chunk, 0))?;
+                    writeLE32(*out, xxhash32(chunk, 0))?;
                 }
             }
             pos += chunk_len;
         }
 
         // EndMark (0x00000000)
-        writeLE32(*out, alloc, 0)?;
+        writeLE32(*out, 0)?;
 
         if (opts.content_checksum) {
-            writeLE32(*out, alloc, xxhash32(src, 0))?;
+            writeLE32(*out, xxhash32(src, 0))?;
         }
-        return out.toOwnedSlice(alloc) catch return Lz4Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Lz4Error.OutOfMemory;
     }
 
     /// Compresses `src` into a standard LZ4 Frame, splitting into 64KB blocks with optional XXH32 content checksum.
@@ -772,8 +770,7 @@ pub static class Lz4Frame {
         if (frame[desc_end] != expected_hc) return Lz4Error.InvalidHeaderChecksum;
 
         let pos: usize = desc_end + 1;
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         while (true) {
             if (frame.len - pos < 4) return Lz4Error.TruncatedInput;
@@ -801,7 +798,7 @@ pub static class Lz4Frame {
 
             if (is_uncompressed) {
                 if (max_output_size - out.items.len < block_len) return Lz4Error.OutputTooLarge;
-                out.appendSlice(alloc, block_data) catch return Lz4Error.OutOfMemory;
+                out.appendSlice(block_data) catch return Lz4Error.OutOfMemory;
             } else {
                 const rem_max: usize = max_output_size - out.items.len;
                 const blk_limit: usize = if (rem_max < block_max_size) rem_max else block_max_size;
@@ -812,8 +809,8 @@ pub static class Lz4Frame {
                 else
                     out.items;
                 const decoded = Lz4Block.decompressWithDict(alloc, block_data, dict_slice, blk_limit)?;
-                defer alloc.free(decoded);
-                out.appendSlice(alloc, decoded) catch return Lz4Error.OutOfMemory;
+                defer { unsafe { alloc.free(decoded); } }
+                out.appendSlice(decoded) catch return Lz4Error.OutOfMemory;
             }
         }
 
@@ -828,6 +825,6 @@ pub static class Lz4Frame {
             return Lz4Error.ContentSizeMismatch;
         }
 
-        return out.toOwnedSlice(alloc) catch return Lz4Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Lz4Error.OutOfMemory;
     }
 }

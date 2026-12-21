@@ -353,15 +353,15 @@ pub struct BollardError {
         if (_.path.len > 0) {
             return std.fmt.allocPrint(alloc, "{s}: {s}", .{ _.message, _.path });
         }
-        return alloc.dupe(u8, _.message);
+        return unsafe { alloc.dupe(u8, _.message) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_message && _.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
         }
         if (_.owned_path && _.path.len > 0) {
-            alloc.free(_.path);
+            unsafe { alloc.free(_.path); }
         }
         _.message = "";
         _.path = "";

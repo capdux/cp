@@ -220,7 +220,7 @@ pub fn formatHijriDate(
     const mname = hijriMonthName(h.hm, locale);
     const raw = try std.fmt.allocPrint(allocator, "{d} {s} {d}", .{ h.hd, mname, h.hy });
     if (persian_digits) {
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try toPersianDigits(allocator, raw);
     }
     return raw;

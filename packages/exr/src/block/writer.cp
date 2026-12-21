@@ -35,11 +35,11 @@ pub struct BlockWriter {
 
         meta_data.writeToWriter(&writer) catch |e| return e;
 
-        let starts = allocator.alloc(usize, meta_data.headers.len) catch return ExrError.OutOfMemory;
-        errdefer allocator.free(starts);
+        let starts = unsafe { allocator.alloc(usize, meta_data.headers.len) } catch return ExrError.OutOfMemory;
+        errdefer { unsafe { allocator.free(starts); } }
 
-        let counts = allocator.alloc(usize, meta_data.headers.len) catch return ExrError.OutOfMemory;
-        errdefer allocator.free(counts);
+        let counts = unsafe { allocator.alloc(usize, meta_data.headers.len) } catch return ExrError.OutOfMemory;
+        errdefer { unsafe { allocator.free(counts); } }
         @memset(counts, 0);
 
         let total_chunks: usize = 0;
@@ -104,8 +104,8 @@ pub struct BlockWriter {
     }
 
     fn freeTables(*_) {
-        if (_.offset_table_starts.len > 0) _.allocator.free(_.offset_table_starts);
-        if (_.written_per_layer.len > 0) _.allocator.free(_.written_per_layer);
+        if (_.offset_table_starts.len > 0) unsafe { _.allocator.free(_.offset_table_starts); }
+        if (_.written_per_layer.len > 0) unsafe { _.allocator.free(_.written_per_layer); }
         _.offset_table_starts = &[];
         _.written_per_layer = &[];
     }

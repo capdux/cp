@@ -47,17 +47,17 @@ pub fn subtleDigest(allocator: std.mem.Allocator, algo_name: []const u8, data: [
         .Sha1 => {
             let d: [20]u8 = undefined;
             sha1Raw(&d, data);
-            return allocator.dupe(u8, &d);
+            return unsafe { allocator.dupe(u8, &d) };
         },
         .Sha256 => {
             let d: [32]u8 = undefined;
             sha256Raw(&d, data);
-            return allocator.dupe(u8, &d);
+            return unsafe { allocator.dupe(u8, &d) };
         },
         .Sha512 => {
             let d: [64]u8 = undefined;
             sha512Raw(&d, data);
-            return allocator.dupe(u8, &d);
+            return unsafe { allocator.dupe(u8, &d) };
         },
     }
 }
@@ -67,17 +67,17 @@ pub fn subtleSignHmac(allocator: std.mem.Allocator, hash_name: []const u8, key: 
     if (eqIgnoreCase(hash_name, "SHA-256")) {
         let mac: [32]u8 = undefined;
         hmacSha256Raw(&mac, key, data);
-        return allocator.dupe(u8, &mac);
+        return unsafe { allocator.dupe(u8, &mac) };
     }
     if (eqIgnoreCase(hash_name, "SHA-384")) {
         let mac: [48]u8 = undefined;
         hmacSha384Raw(&mac, key, data);
-        return allocator.dupe(u8, &mac);
+        return unsafe { allocator.dupe(u8, &mac) };
     }
     if (eqIgnoreCase(hash_name, "SHA-512")) {
         let mac: [64]u8 = undefined;
         hmacSha512Raw(&mac, key, data);
-        return allocator.dupe(u8, &mac);
+        return unsafe { allocator.dupe(u8, &mac) };
     }
     return error.UnsupportedAlgorithm;
 }
@@ -85,7 +85,7 @@ pub fn subtleSignHmac(allocator: std.mem.Allocator, hash_name: []const u8, key: 
 /// WebCrypto `subtle.verify("HMAC", key, signature, data)` in constant time.
 pub fn subtleVerifyHmac(allocator: std.mem.Allocator, hash_name: []const u8, key: []const u8, signature: []const u8, data: []const u8): !bool {
     const expected = try subtleSignHmac(allocator, hash_name, key, data);
-    defer allocator.free(expected);
+    defer { unsafe { allocator.free(expected); } }
     if (expected.len != signature.len) return false;
     let diff: u8 = 0;
     for (i of 0..expected.len) diff |= expected[i] ^ signature[i];

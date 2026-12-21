@@ -187,13 +187,13 @@ pub fn encodeSeedBuf(kp_type: KeyPairType, seed: [32]u8): [ENCODED_SEED_LENGTH]u
 /// Encode a 32-byte public key into an allocated Base32 string (caller owns memory).
 pub fn encode(alloc: std.mem.Allocator, kp_type: KeyPairType, key: [32]u8): NKeyError![]u8 {
     const buf = encodePublicKeyBuf(kp_type, key);
-    return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
 }
 
 /// Encode a 32-byte seed into an allocated Base32 string (caller owns memory).
 pub fn encodeSeed(alloc: std.mem.Allocator, kp_type: KeyPairType, seed: [32]u8): NKeyError![]u8 {
     const buf = encodeSeedBuf(kp_type, seed);
-    return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
 }
 
 /// Decode a 56-character Base32 NKey public key string into its prefix byte and 32-byte key.

@@ -164,7 +164,7 @@ pub fn parseWinSdkPackage(allocator: std.mem.Allocator, pkg: []const u8): !WinSd
         if (after_sdk.len > 0 && after_sdk[0] != '.') return null;
         return WinSdkParsed{
             version: "8.1",
-            full_version: try allocator.dupe(u8, "8.1"),
+            full_version: try unsafe { allocator.dupe(u8, "8.1") },
         };
     }
 
@@ -273,5 +273,5 @@ pub fn sortSdks(items: []VsSdkInfo) {
 }
 
 pub fn findVS(allocator: std.mem.Allocator): ![]VsInstallation {
-    return try allocator.alloc(VsInstallation, 0);
+    return try unsafe { allocator.alloc(VsInstallation, 0) };
 }

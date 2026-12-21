@@ -66,7 +66,7 @@ pub struct CapTempFile {
         while (attempts < 64) {
             const candidate = try gen.nextNameAlloc(allocator, prefix, suffix);
             const opened = openBeneath(allocator, parent, candidate, opts) catch |e| {
-                allocator.free(candidate);
+                unsafe { allocator.free(candidate); }
                 if (e == CapIoError.AlreadyExists) {
                     attempts += 1;
                     continue;
@@ -101,7 +101,7 @@ pub struct CapTempFile {
         if (!_.persist) {
             removeFileBeneath(_.allocator, _.parent, _.rel_name) catch {};
         }
-        _.allocator.free(_.rel_name);
+        unsafe { _.allocator.free(_.rel_name); }
     }
 }
 
@@ -127,7 +127,7 @@ pub struct CapTempDir {
         while (attempts < 64) {
             const candidate = try gen.nextNameAlloc(allocator, prefix, "");
             createDirBeneath(allocator, parent, candidate, opts) catch |e| {
-                allocator.free(candidate);
+                unsafe { allocator.free(candidate); }
                 if (e == CapIoError.AlreadyExists) {
                     attempts += 1;
                     continue;
@@ -136,7 +136,7 @@ pub struct CapTempDir {
             };
             const opened = openDirBeneath(allocator, parent, candidate) catch |e| {
                 removeDirAllBeneath(allocator, parent, candidate) catch {};
-                allocator.free(candidate);
+                unsafe { allocator.free(candidate); }
                 return e;
             };
             return .{
@@ -167,6 +167,6 @@ pub struct CapTempDir {
         if (!_.persist) {
             removeDirAllBeneath(_.allocator, _.parent, _.rel_name) catch {};
         }
-        _.allocator.free(_.rel_name);
+        unsafe { _.allocator.free(_.rel_name); }
     }
 }

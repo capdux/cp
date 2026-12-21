@@ -97,24 +97,24 @@ pub fn readPasswordLoop(
 
         if (c == '\n' or c == '\r') {
             const out = try state.finish();
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
             break;
         } else if (c == DEL or c == BACKSPACE) {
             const out = try state.popChar();
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
         } else if (c == CTRL_U) {
             const out = try state.clear();
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
         } else if (c == CTRL_W) {
             const out = try state.clearTilLastSpace();
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
         } else if (c == CTRL_C) {
             const out = try state.abort();
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
             try raw.sendSignalSigint();
             return RpasswordError.Interrupted;
@@ -139,7 +139,7 @@ pub fn readPasswordLoop(
             }
         } else if (!isControlChar(c)) {
             const out = try state.pushChar(c);
-            defer alloc.free(out);
+            defer { unsafe { alloc.free(out); } }
             if (out.len > 0) try raw.writeOutput(out);
         }
     }
@@ -186,7 +186,7 @@ pub fn readPasswordFromBufRead(
     cursor: *usize,
 ): ![]u8 {
     if (cursor.* >= input.len) {
-        return alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
     }
     const start = cursor.*;
     let end = start;
@@ -199,7 +199,7 @@ pub fn readPasswordFromBufRead(
     }
     cursor.* = line_end;
     const cleaned = fixLineIssues(input[start..line_end]);
-    return alloc.dupe(u8, cleaned) catch return RpasswordError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, cleaned) } catch return RpasswordError.OutOfMemory;
 }
 
 /// Compatibility helper mirroring `prompt_password_from_bufread`: append `prompt` to `writer`

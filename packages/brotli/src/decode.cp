@@ -308,8 +308,8 @@ pub fn decodeContextMap(
     br: *SliceBitReader,
 ): (struct { num_trees: usize, map: []u8 }) ! BrotliJsError {
     const num_trees: usize = @as(usize, try decodeVarLenUint8(br)) + 1;
-    let map = alloc.alloc(u8, context_map_size) catch return BrotliJsError.OutOfMemory;
-    errdefer alloc.free(map);
+    let map = unsafe { alloc.alloc(u8, context_map_size) } catch return BrotliJsError.OutOfMemory;
+    errdefer { unsafe { alloc.free(map); } }
 
     if (num_trees <= 1) {
         @memset(map, 0);
@@ -417,8 +417,8 @@ pub fn decompress(alloc: std.mem.Allocator, input: []const u8, out_size_hint: us
         if (hdr.is_metadata) {
             try br.alignToByte();
             if (hdr.meta_block_length > 0) {
-                let skip = alloc.alloc(u8, hdr.meta_block_length) catch return BrotliJsError.OutOfMemory;
-                defer alloc.free(skip);
+                let skip = unsafe { alloc.alloc(u8, hdr.meta_block_length) } catch return BrotliJsError.OutOfMemory;
+                defer { unsafe { alloc.free(skip); } }
                 try br.copyBytes(skip);
             }
             continue;
@@ -443,10 +443,10 @@ pub fn decompress(alloc: std.mem.Allocator, input: []const u8, out_size_hint: us
         let block_type_rb: [6]usize = [0, 1, 0, 1, 0, 1];
         let block_type_rb_idx: [3]usize = [0, 0, 0];
 
-        let block_type_trees = alloc.alloc(HuffmanCode, 3 * HUFFMAN_MAX_TABLE_SIZE) catch return BrotliJsError.OutOfMemory;
-        defer alloc.free(block_type_trees);
-        let block_len_trees = alloc.alloc(HuffmanCode, 3 * HUFFMAN_MAX_TABLE_SIZE) catch return BrotliJsError.OutOfMemory;
-        defer alloc.free(block_len_trees);
+        let block_type_trees = unsafe { alloc.alloc(HuffmanCode, 3 * HUFFMAN_MAX_TABLE_SIZE) } catch return BrotliJsError.OutOfMemory;
+        defer { unsafe { alloc.free(block_type_trees); } }
+        let block_len_trees = unsafe { alloc.alloc(HuffmanCode, 3 * HUFFMAN_MAX_TABLE_SIZE) } catch return BrotliJsError.OutOfMemory;
+        defer { unsafe { alloc.free(block_len_trees); } }
 
         let t: usize = 0;
         while (t < 3) {
@@ -465,8 +465,8 @@ pub fn decompress(alloc: std.mem.Allocator, input: []const u8, out_size_hint: us
         const distance_postfix_mask: usize = (@as(usize, 1) << distance_postfix_bits) - 1;
         const num_distance_codes: usize = num_direct_distance_codes + (@as(usize, 48) << distance_postfix_bits);
 
-        let context_modes = alloc.alloc(u8, num_block_types[0]) catch return BrotliJsError.OutOfMemory;
-        defer alloc.free(context_modes);
+        let context_modes = unsafe { alloc.alloc(u8, num_block_types[0]) } catch return BrotliJsError.OutOfMemory;
+        defer { unsafe { alloc.free(context_modes); } }
         let cm_i: usize = 0;
         while (cm_i < num_block_types[0]) {
             context_modes[cm_i] = @intCast(try br.readBits(2));
@@ -474,9 +474,9 @@ pub fn decompress(alloc: std.mem.Allocator, input: []const u8, out_size_hint: us
         }
 
         const lit_cmap = try decodeContextMap(alloc, num_block_types[0] << kLiteralContextBits, &br);
-        defer alloc.free(lit_cmap.map);
+        defer { unsafe { alloc.free(lit_cmap.map); } }
         const dist_cmap = try decodeContextMap(alloc, num_block_types[2] << kDistanceContextBits, &br);
-        defer alloc.free(dist_cmap.map);
+        defer { unsafe { alloc.free(dist_cmap.map); } }
 
         let lit_group = try HuffmanTreeGroup.init(alloc, kNumLiteralCodes, lit_cmap.num_trees);
         defer lit_group.deinit();
@@ -623,6 +623,6 @@ fn decodeHuffmanTreeGroup(group: *HuffmanTreeGroup, br: *SliceBitReader): void !
 /// Decompresses into a caller-supplied `BrotliOutput` buffer matching brotli.js `BrotliDecompressBuffer`.
 pub fn brotliDecompressBuffer(alloc: std.mem.Allocator, input: []const u8, output: *BrotliOutput): usize ! BrotliJsError {
     const decoded = try decompress(alloc, input, output.buffer.len);
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
     return output.write(decoded, decoded.len);
 }

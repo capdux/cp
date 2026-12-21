@@ -223,14 +223,14 @@ pub fn compareInt64AndDouble(a: i64, b: f64): i8 {
 
 /// Format an IEEE-754 `f64` for MongoDB Extended JSON `$numberDouble`.
 pub fn formatDoubleCanonical(alloc: std.mem.Allocator, v: f64): ![]u8 {
-    if (std.math.isNan(v)) return try alloc.dupe(u8, "NaN");
-    if (std.math.isInf(v)) return try alloc.dupe(u8, if (v > 0.0) "Infinity" else "-Infinity");
-    if (v == 0.0) return try alloc.dupe(u8, if (std.math.signbit(v)) "-0.0" else "0.0");
+    if (std.math.isNan(v)) return try unsafe { alloc.dupe(u8, "NaN") };
+    if (std.math.isInf(v)) return try unsafe { alloc.dupe(u8, if (v > 0.0) "Infinity" else "-Infinity") };
+    if (v == 0.0) return try unsafe { alloc.dupe(u8, if (std.math.signbit(v)) "-0.0" else "0.0") };
     const raw = try std.fmt.allocPrint(alloc, "{d}", .{ v });
     if (std.mem.indexOfScalar(u8, raw, '.') != null or std.mem.indexOfScalar(u8, raw, 'e') != null or std.mem.indexOfScalar(u8, raw, 'E') != null) {
         return raw;
     }
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return try std.fmt.allocPrint(alloc, "{s}.0", .{ raw });
 }
 

@@ -72,7 +72,7 @@ fn replaceAllStar(allocator: std.mem.Allocator, template: []const u8, replacemen
         if (ch == '*') count += 1;
     }
     const out_len = template.len - count + (count * replacement.len);
-    let out = allocator.alloc(u8, out_len)?;
+    let out = unsafe { allocator.alloc(u8, out_len) }?;
     let pos: usize = 0;
     for (ch of template) {
         if (ch == '*') {

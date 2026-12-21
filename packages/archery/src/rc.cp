@@ -13,7 +13,7 @@ pub struct RcInner<T> {
     value: T;
 
     pub static fn create(alloc: std.mem.Allocator, val: T): !*RcInner<T> {
-        let node = try alloc.create(@This());
+        let node = try unsafe { alloc.create(@This()) };
         node.strong = 1;
         node.weak = 1;
         node.value = val;
@@ -120,7 +120,7 @@ pub struct RcBox<T> {
             if (rem == 0) {
                 const wrem = _.inner.decWeak();
                 if (wrem == 0) {
-                    _.alloc.destroy(_.inner);
+                    unsafe { _.alloc.destroy(_.inner); }
                 }
             }
             _.inner = fresh;
@@ -136,7 +136,7 @@ pub struct RcBox<T> {
         _.inner.strong = 0;
         const wrem = _.inner.decWeak();
         if (wrem == 0) {
-            _.alloc.destroy(_.inner);
+            unsafe { _.alloc.destroy(_.inner); }
         }
         return val;
     }
@@ -147,7 +147,7 @@ pub struct RcBox<T> {
         if (rem == 0) {
             const wrem = _.inner.decWeak();
             if (wrem == 0) {
-                _.alloc.destroy(_.inner);
+                unsafe { _.alloc.destroy(_.inner); }
             }
         }
     }

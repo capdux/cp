@@ -1,5 +1,6 @@
 // Source: cp/lib/shell_parser/quote.cp (pure CP POSIX shell safe argument quoting)
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 const Allocator = std.mem.Allocator;
 
 fn isSafeChar(c: u8): bool {
@@ -23,42 +24,40 @@ pub fn needsQuoting(arg: []const u8): bool {
 
 pub fn quoteArg(alloc: Allocator, arg: []const u8): ![]u8 {
     if (arg.len == 0) {
-        return try alloc.dupe(u8, "''");
+        return try unsafe { alloc.dupe(u8, "''") };
     }
     if (!needsQuoting(arg)) {
-        return try alloc.dupe(u8, arg);
+        return try unsafe { alloc.dupe(u8, arg) };
     }
 
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
-    try buf.append(alloc, '\'');
+    try buf.appendByte('\'');
     for (c of arg) {
         if (c == '\'') {
-            try buf.appendSlice(alloc, "'\\''");
+            try buf.appendSlice("'\\''");
         } else {
-            try buf.append(alloc, c);
+            try buf.appendByte(c);
         }
     }
-    try buf.append(alloc, '\'');
+    try buf.appendByte('\'');
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }
 
 pub fn joinCommand(alloc: Allocator, argv: []const []const u8): ![]u8 {
-    let buf = std.ArrayList(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     let i: usize = 0;
     while (i < argv.len) {
         if (i > 0) {
-            try buf.append(alloc, ' ');
+            try buf.appendByte(' ');
         }
         const quoted = try quoteArg(alloc, argv[i]);
-        defer alloc.free(quoted);
-        try buf.appendSlice(alloc, quoted);
+        defer { unsafe { alloc.free(quoted); } }
+        try buf.appendSlice(quoted);
         i += 1;
     }
 
-    return try buf.toOwnedSlice(alloc);
+    return try buf.toOwnedSlice();
 }

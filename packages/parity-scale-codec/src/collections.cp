@@ -52,11 +52,11 @@ pub fn decodeBytes(allocator: std.mem.Allocator, input: *SliceInput): DecodeByte
         return DecodeBytesResult.fail(err);
     }
 
-    const buf = allocator.alloc(u8, len) catch {
+    const buf = unsafe { allocator.alloc(u8, len) } catch {
         return DecodeBytesResult.fail(ScaleError.fromStr("Out of memory allocating byte vector"));
     };
     if (err := input.read(buf)) {
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         return DecodeBytesResult.fail(err);
     }
     return DecodeBytesResult.ok(buf);
@@ -68,7 +68,7 @@ pub fn decodeFromBytes(allocator: std.mem.Allocator, bytes: []const u8): DecodeB
     const res = decodeBytes(allocator, &input);
     if (!res.isOk()) return res;
     if (err := ensureAllConsumed(&input)) {
-        if (v := res.value) allocator.free(v);
+        if (v := res.value) unsafe { allocator.free(v); }
         return DecodeBytesResult.fail(err);
     }
     return res;
@@ -84,7 +84,7 @@ pub fn decodeString(allocator: std.mem.Allocator, input: *SliceInput): DecodeByt
     const res = decodeBytes(allocator, input);
     const bytes = res.value ?? return res;
     if (!std.unicode.utf8ValidateSlice(bytes)) {
-        allocator.free(bytes);
+        unsafe { allocator.free(bytes); }
         return DecodeBytesResult.fail(ScaleError.fromStr(INVALID_UTF8_MSG));
     }
     return DecodeBytesResult.ok(bytes);
@@ -155,7 +155,7 @@ pub fn decodeU32VecWithLen(allocator: std.mem.Allocator, input: *SliceInput, len
         return DecodeU32VecResult.fail(err);
     }
 
-    let buf = allocator.alloc(u32, len) catch {
+    let buf = unsafe { allocator.alloc(u32, len) } catch {
         return DecodeU32VecResult.fail(ScaleError.fromStr("Out of memory allocating Vec<u32>"));
     };
     let i: usize = 0;
@@ -164,7 +164,7 @@ pub fn decodeU32VecWithLen(allocator: std.mem.Allocator, input: *SliceInput, len
         if (v := r.value) {
             buf[i] = v;
         } else {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return DecodeU32VecResult.fail(r.err ?? ScaleError.fromStr("Failed to decode u32 element"));
         }
         i += 1;
@@ -205,7 +205,7 @@ pub fn decodeU64VecWithLen(allocator: std.mem.Allocator, input: *SliceInput, len
         return DecodeU64VecResult.fail(err);
     }
 
-    let buf = allocator.alloc(u64, len) catch {
+    let buf = unsafe { allocator.alloc(u64, len) } catch {
         return DecodeU64VecResult.fail(ScaleError.fromStr("Out of memory allocating Vec<u64>"));
     };
     let i: usize = 0;
@@ -214,7 +214,7 @@ pub fn decodeU64VecWithLen(allocator: std.mem.Allocator, input: *SliceInput, len
         if (v := r.value) {
             buf[i] = v;
         } else {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return DecodeU64VecResult.fail(r.err ?? ScaleError.fromStr("Failed to decode u64 element"));
         }
         i += 1;
@@ -277,7 +277,7 @@ pub fn decodeNestedBytes(allocator: std.mem.Allocator, input: *SliceInput): Deco
         return DecodeNestedBytesResult.fail(err);
     }
 
-    let outer = allocator.alloc([]u8, len) catch {
+    let outer = unsafe { allocator.alloc([]u8, len) } catch {
         return DecodeNestedBytesResult.fail(ScaleError.fromStr("Out of memory allocating outer vec"));
     };
     let decoded_count: usize = 0;
@@ -307,10 +307,10 @@ pub fn freeNestedBytes(allocator: std.mem.Allocator, items: [][]u8) {
 fn freeNestedBytesPartial(allocator: std.mem.Allocator, items: [][]u8, count: usize) {
     let i: usize = 0;
     while (i < count) {
-        allocator.free(items[i]);
+        unsafe { allocator.free(items[i]); }
         i += 1;
     }
-    allocator.free(items);
+    unsafe { allocator.free(items); }
 }
 
 // ============================================================================
@@ -334,7 +334,7 @@ pub struct ScaleBitVec {
     /// Create an empty `ScaleBitVec` with `bit_len` bits initialized to 0.
     pub static fn initZeros(allocator: std.mem.Allocator, bit_len: usize, order: BitOrder): !ScaleBitVec {
         const byte_len = (bit_len + 7) / 8;
-        const buf = try allocator.alloc(u8, byte_len);
+        const buf = try unsafe { allocator.alloc(u8, byte_len) };
         @memset(buf, 0);
         return ScaleBitVec {
             bit_len: bit_len,
@@ -344,7 +344,7 @@ pub struct ScaleBitVec {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.data);
+        unsafe { allocator.free(_.data); }
     }
 
     /// Reads the bit at `index` (`0 <= index < bit_len`).
@@ -396,11 +396,11 @@ pub struct ScaleBitVec {
         if (err := input.onBeforeAllocMem(byte_len)) {
             return DecodeBitVecResult.fail(err);
         }
-        const buf = allocator.alloc(u8, byte_len) catch {
+        const buf = unsafe { allocator.alloc(u8, byte_len) } catch {
             return DecodeBitVecResult.fail(ScaleError.fromStr("Out of memory allocating BitVec"));
         };
         if (err := input.read(buf)) {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return DecodeBitVecResult.fail(err);
         }
         return DecodeBitVecResult.ok(ScaleBitVec {

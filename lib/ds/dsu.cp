@@ -31,9 +31,9 @@ pub struct DisjointSet {
                 count: 0,
             };
         }
-        let parent = allocator.alloc(usize, n) catch return DsuError.OutOfMemory;
-        let size = allocator.alloc(usize, n) catch {
-            allocator.free(parent);
+        let parent = unsafe { allocator.alloc(usize, n) } catch return DsuError.OutOfMemory;
+        let size = unsafe { allocator.alloc(usize, n) } catch {
+            unsafe { allocator.free(parent); }
             return DsuError.OutOfMemory;
         };
         let i: usize = 0;
@@ -53,11 +53,11 @@ pub struct DisjointSet {
     /// Free internal buffers.
     pub fn deinit(*_) {
         if (_.parent.len > 0) {
-            _.alloc.free(_.parent);
+            unsafe { _.alloc.free(_.parent); }
             _.parent = [];
         }
         if (_.size.len > 0) {
-            _.alloc.free(_.size);
+            unsafe { _.alloc.free(_.size); }
             _.size = [];
         }
         _.count = 0;
@@ -132,11 +132,11 @@ pub struct DisjointSet {
             return [];
         }
 
-        let roots = allocator.alloc(usize, n) catch return DsuError.OutOfMemory;
-        defer allocator.free(roots);
+        let roots = unsafe { allocator.alloc(usize, n) } catch return DsuError.OutOfMemory;
+        defer { unsafe { allocator.free(roots); } }
 
-        let root_to_gid = allocator.alloc(usize, n) catch return DsuError.OutOfMemory;
-        defer allocator.free(root_to_gid);
+        let root_to_gid = unsafe { allocator.alloc(usize, n) } catch return DsuError.OutOfMemory;
+        defer { unsafe { allocator.free(root_to_gid); } }
         @memset(root_to_gid, n);
 
         let num_groups: usize = 0;
@@ -151,8 +151,8 @@ pub struct DisjointSet {
             i += 1;
         }
 
-        let counts = allocator.alloc(usize, num_groups) catch return DsuError.OutOfMemory;
-        defer allocator.free(counts);
+        let counts = unsafe { allocator.alloc(usize, num_groups) } catch return DsuError.OutOfMemory;
+        defer { unsafe { allocator.free(counts); } }
         @memset(counts, 0);
 
         i = 0;
@@ -161,24 +161,24 @@ pub struct DisjointSet {
             i += 1;
         }
 
-        let res = allocator.alloc([]usize, num_groups) catch return DsuError.OutOfMemory;
+        let res = unsafe { allocator.alloc([]usize, num_groups) } catch return DsuError.OutOfMemory;
         let allocated: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < allocated) {
-                allocator.free(res[k]);
+                unsafe { allocator.free(res[k]); }
                 k += 1;
             }
-            allocator.free(res);
+            unsafe { allocator.free(res); }
         }
 
         while (allocated < num_groups) {
-            res[allocated] = allocator.alloc(usize, counts[allocated]) catch return DsuError.OutOfMemory;
+            res[allocated] = unsafe { allocator.alloc(usize, counts[allocated]) } catch return DsuError.OutOfMemory;
             allocated += 1;
         }
 
-        let cursors = allocator.alloc(usize, num_groups) catch return DsuError.OutOfMemory;
-        defer allocator.free(cursors);
+        let cursors = unsafe { allocator.alloc(usize, num_groups) } catch return DsuError.OutOfMemory;
+        defer { unsafe { allocator.free(cursors); } }
         @memset(cursors, 0);
 
         i = 0;
@@ -214,14 +214,14 @@ pub struct WeightedDsu {
                 count: 0,
             };
         }
-        let parent = allocator.alloc(usize, n) catch return DsuError.OutOfMemory;
-        let size = allocator.alloc(usize, n) catch {
-            allocator.free(parent);
+        let parent = unsafe { allocator.alloc(usize, n) } catch return DsuError.OutOfMemory;
+        let size = unsafe { allocator.alloc(usize, n) } catch {
+            unsafe { allocator.free(parent); }
             return DsuError.OutOfMemory;
         };
-        let weight = allocator.alloc(i64, n) catch {
-            allocator.free(size);
-            allocator.free(parent);
+        let weight = unsafe { allocator.alloc(i64, n) } catch {
+            unsafe { allocator.free(size); }
+            unsafe { allocator.free(parent); }
             return DsuError.OutOfMemory;
         };
 
@@ -244,15 +244,15 @@ pub struct WeightedDsu {
     /// Free internal buffers.
     pub fn deinit(*_) {
         if (_.parent.len > 0) {
-            _.alloc.free(_.parent);
+            unsafe { _.alloc.free(_.parent); }
             _.parent = [];
         }
         if (_.size.len > 0) {
-            _.alloc.free(_.size);
+            unsafe { _.alloc.free(_.size); }
             _.size = [];
         }
         if (_.weight.len > 0) {
-            _.alloc.free(_.weight);
+            unsafe { _.alloc.free(_.weight); }
             _.weight = [];
         }
         _.count = 0;
@@ -348,9 +348,9 @@ pub struct RollbackDsu {
                 history_len: 0,
             };
         }
-        let parent = allocator.alloc(usize, n) catch return DsuError.OutOfMemory;
-        let size = allocator.alloc(usize, n) catch {
-            allocator.free(parent);
+        let parent = unsafe { allocator.alloc(usize, n) } catch return DsuError.OutOfMemory;
+        let size = unsafe { allocator.alloc(usize, n) } catch {
+            unsafe { allocator.free(parent); }
             return DsuError.OutOfMemory;
         };
         let i: usize = 0;
@@ -372,15 +372,15 @@ pub struct RollbackDsu {
     /// Free internal buffers.
     pub fn deinit(*_) {
         if (_.parent.len > 0) {
-            _.alloc.free(_.parent);
+            unsafe { _.alloc.free(_.parent); }
             _.parent = [];
         }
         if (_.size.len > 0) {
-            _.alloc.free(_.size);
+            unsafe { _.alloc.free(_.size); }
             _.size = [];
         }
         if (_.history.len > 0) {
-            _.alloc.free(_.history);
+            unsafe { _.alloc.free(_.history); }
             _.history = [];
         }
         _.history_len = 0;
@@ -391,12 +391,12 @@ pub struct RollbackDsu {
         if (needed <= _.history.len) return;
         let new_cap = if (_.history.len == 0) 8 else _.history.len * 2;
         if (new_cap < needed) new_cap = needed;
-        const next_buf = _.alloc.alloc(RollbackOp, new_cap) catch return DsuError.OutOfMemory;
+        const next_buf = unsafe { _.alloc.alloc(RollbackOp, new_cap) } catch return DsuError.OutOfMemory;
         if (_.history_len > 0) {
             @memcpy(next_buf[0.._.history_len], _.history[0.._.history_len]);
         }
         if (_.history.len > 0) {
-            _.alloc.free(_.history);
+            unsafe { _.alloc.free(_.history); }
         }
         _.history = next_buf;
     }

@@ -235,7 +235,7 @@ pub struct Integrity {
         const raw = _.digest[0.._.tag.digestLen()];
         const b64_len = Base64.encodeLen(raw.len);
         const total = pfx.len + b64_len;
-        let buf = allocator.alloc(u8, total) catch return error.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, total) } catch return error.OutOfMemory;
         @memcpy(buf[0..pfx.len], pfx);
         const written = Base64.encode(buf[pfx.len..total], raw);
         return buf[0 .. pfx.len + written];

@@ -111,9 +111,9 @@ pub struct ResourcePool {
         if (cfg.max_size == 0 || cfg.min_idle > cfg.max_size) {
             return PoolError.InvalidConfig;
         }
-        let slots = alloc.alloc(PoolSlot, cfg.max_size) catch return PoolError.OutOfMemory;
-        let idle_buf = alloc.alloc(usize, cfg.max_size) catch {
-            alloc.free(slots);
+        let slots = unsafe { alloc.alloc(PoolSlot, cfg.max_size) } catch return PoolError.OutOfMemory;
+        let idle_buf = unsafe { alloc.alloc(usize, cfg.max_size) } catch {
+            unsafe { alloc.free(slots); }
             return PoolError.OutOfMemory;
         };
 
@@ -165,11 +165,11 @@ pub struct ResourcePool {
         }
 
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
             _.slots = [];
         }
         if (_.idle_buf.len > 0) {
-            _.alloc.free(_.idle_buf);
+            unsafe { _.alloc.free(_.idle_buf); }
             _.idle_buf = [];
         }
 

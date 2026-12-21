@@ -17,19 +17,19 @@ pub fn baseDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (BaseDirs?)! {
     const local = env.local_app_data orelse return null;
     if (roaming.len == 0 or local.len == 0) return null;
 
-    const home_dir = try allocator.dupe(u8, profile);
-    errdefer allocator.free(home_dir);
+    const home_dir = try unsafe { allocator.dupe(u8, profile) };
+    errdefer { unsafe { allocator.free(home_dir); } }
 
-    const data_dir = try allocator.dupe(u8, roaming);
-    errdefer allocator.free(data_dir);
+    const data_dir = try unsafe { allocator.dupe(u8, roaming) };
+    errdefer { unsafe { allocator.free(data_dir); } }
 
-    const data_local_dir = try allocator.dupe(u8, local);
-    errdefer allocator.free(data_local_dir);
+    const data_local_dir = try unsafe { allocator.dupe(u8, local) };
+    errdefer { unsafe { allocator.free(data_local_dir); } }
 
-    const cache_dir = try allocator.dupe(u8, local);
-    errdefer allocator.free(cache_dir);
+    const cache_dir = try unsafe { allocator.dupe(u8, local) };
+    errdefer { unsafe { allocator.free(cache_dir); } }
 
-    const config_dir = try allocator.dupe(u8, roaming);
+    const config_dir = try unsafe { allocator.dupe(u8, roaming) };
 
     return BaseDirs{
         .allocator = allocator,
@@ -49,7 +49,7 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
 
     let ud = UserDirs{
         .allocator = allocator,
-        ._home_dir = try allocator.dupe(u8, profile),
+        ._home_dir = try unsafe { allocator.dupe(u8, profile) },
     };
     errdefer ud.deinit();
 
@@ -60,7 +60,7 @@ pub fn userDirs(allocator: std.mem.Allocator, env: EnvSnapshot): (UserDirs?)! {
     ud._font_dir = null;
     ud._picture_dir = try joinWithSep(allocator, profile, "Pictures", '\\');
     ud._public_dir = if (pub_dir := env.public_dir)
-        try allocator.dupe(u8, pub_dir)
+        try unsafe { allocator.dupe(u8, pub_dir) }
     else
         try joinWithSep(allocator, profile, "Public", '\\');
     ud._template_dir = if (roaming := env.app_data)
@@ -77,20 +77,20 @@ pub fn projectDirsFromPath(allocator: std.mem.Allocator, project_path: []const u
     const roaming_root = env.app_data orelse return null;
     if (local_root.len == 0 or roaming_root.len == 0) return null;
 
-    const ppath = try allocator.dupe(u8, project_path);
-    errdefer allocator.free(ppath);
+    const ppath = try unsafe { allocator.dupe(u8, project_path) };
+    errdefer { unsafe { allocator.free(ppath); } }
 
     const local_proj = try joinWithSep(allocator, local_root, project_path, '\\');
-    defer allocator.free(local_proj);
+    defer { unsafe { allocator.free(local_proj); } }
     const roaming_proj = try joinWithSep(allocator, roaming_root, project_path, '\\');
-    defer allocator.free(roaming_proj);
+    defer { unsafe { allocator.free(roaming_proj); } }
 
     const cache_dir = try joinWithSep(allocator, local_proj, "cache", '\\');
-    errdefer allocator.free(cache_dir);
+    errdefer { unsafe { allocator.free(cache_dir); } }
     const data_local_dir = try joinWithSep(allocator, local_proj, "data", '\\');
-    errdefer allocator.free(data_local_dir);
+    errdefer { unsafe { allocator.free(data_local_dir); } }
     const config_dir = try joinWithSep(allocator, roaming_proj, "config", '\\');
-    errdefer allocator.free(config_dir);
+    errdefer { unsafe { allocator.free(config_dir); } }
     const data_dir = try joinWithSep(allocator, roaming_proj, "data", '\\');
 
     return ProjectDirs{
@@ -109,10 +109,10 @@ pub fn projectDirsFrom(allocator: std.mem.Allocator, _qualifier: []const u8, org
     if (organization.len > 0 and application.len > 0) {
         ppath = try joinWithSep(allocator, organization, application, '\\');
     } else if (organization.len > 0) {
-        ppath = try allocator.dupe(u8, organization);
+        ppath = try unsafe { allocator.dupe(u8, organization) };
     } else {
-        ppath = try allocator.dupe(u8, application);
+        ppath = try unsafe { allocator.dupe(u8, application) };
     }
-    defer allocator.free(ppath);
+    defer { unsafe { allocator.free(ppath); } }
     return projectDirsFromPath(allocator, ppath, env);
 }

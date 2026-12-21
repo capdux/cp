@@ -33,10 +33,10 @@ pub struct CompiledGrammar {
         _.grammar.deinit(alloc);
         _.lexer.deinit(alloc);
         _.state_machine.deinit(alloc);
-        alloc.free(_.generated_code);
-        alloc.free(_.report);
-        alloc.free(_.conflict_report);
-        alloc.free(_.fingerprint);
+        unsafe { alloc.free(_.generated_code); }
+        unsafe { alloc.free(_.report); }
+        unsafe { alloc.free(_.conflict_report); }
+        unsafe { alloc.free(_.fingerprint); }
     }
 
     pub fn numStates(): usize {
@@ -82,7 +82,7 @@ pub fn processGrammarSource(
 
     // Compute SHA-256 hex fingerprint of source grammar
     let hash_str = sha256(source);
-    let fp_copy = alloc.alloc(u8, hash_str.len) catch {
+    let fp_copy = unsafe { alloc.alloc(u8, hash_str.len) } catch {
         sm.deinit(alloc);
         dfa.deinit(alloc);
         norm.deinit(alloc);
@@ -96,14 +96,14 @@ pub fn processGrammarSource(
 
     let code = switch (config.codegen_mode) {
         CodegenMode.TableDriven => generateTableDrivenCode(alloc, &norm, &sm, fp_copy) catch {
-            alloc.free(fp_copy);
+            unsafe { alloc.free(fp_copy); }
             sm.deinit(alloc);
             dfa.deinit(alloc);
             norm.deinit(alloc);
             return LalrpopError.CodegenError;
         },
         CodegenMode.RecursiveAscent => generateRecursiveAscentCode(alloc, &norm, &sm, fp_copy) catch {
-            alloc.free(fp_copy);
+            unsafe { alloc.free(fp_copy); }
             sm.deinit(alloc);
             dfa.deinit(alloc);
             norm.deinit(alloc);
@@ -113,17 +113,17 @@ pub fn processGrammarSource(
 
     let rep = if (config.report_file)
         generateStateReport(alloc, &norm, &sm) catch {
-            alloc.free(code);
-            alloc.free(fp_copy);
+            unsafe { alloc.free(code); }
+            unsafe { alloc.free(fp_copy); }
             sm.deinit(alloc);
             dfa.deinit(alloc);
             norm.deinit(alloc);
             return LalrpopError.OutOfMemory;
         }
     else
-        alloc.alloc(u8, 0) catch {
-            alloc.free(code);
-            alloc.free(fp_copy);
+        unsafe { alloc.alloc(u8, 0) } catch {
+            unsafe { alloc.free(code); }
+            unsafe { alloc.free(fp_copy); }
             sm.deinit(alloc);
             dfa.deinit(alloc);
             norm.deinit(alloc);
@@ -131,9 +131,9 @@ pub fn processGrammarSource(
         };
 
     let conf_rep = formatConflictReport(alloc, &norm, &sm) catch {
-        alloc.free(rep);
-        alloc.free(code);
-        alloc.free(fp_copy);
+        unsafe { alloc.free(rep); }
+        unsafe { alloc.free(code); }
+        unsafe { alloc.free(fp_copy); }
         sm.deinit(alloc);
         dfa.deinit(alloc);
         norm.deinit(alloc);

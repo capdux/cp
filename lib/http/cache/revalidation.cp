@@ -2,6 +2,7 @@
 // packages/http-cache/src/revalidation.cp — RFC 9111 §4.3 conditional request generation & 304 header merge.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CacheError,
     HeaderPair,
@@ -18,15 +19,16 @@ pub fn validationHeadersFromHeaders(
     alloc: std.mem.Allocator,
     record_headers: []const HeaderPair,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
+    let out = ManagedVec<HeaderPair>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            alloc.free(out.items[k].name);
-            alloc.free(out.items[k].value);
+            unsafe {
+                alloc.free(out.items[k].name);
+                alloc.free(out.items[k].value);
+            }
             k += 1;
         }
-        out.deinit(alloc);
     }
 
     let found_etag = false;
@@ -36,24 +38,28 @@ pub fn validationHeadersFromHeaders(
         if (!found_etag && eqIgnoreAsciiCase(record_headers[i].name, "etag")) {
             const n = try dupeStr(alloc, "If-None-Match");
             const v = dupeStr(alloc, record_headers[i].value) catch |e| {
-                alloc.free(n);
+                unsafe { alloc.free(n); }
                 return e;
             };
-            out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-                alloc.free(n);
-                alloc.free(v);
+            out.push(HeaderPair{ name: n, value: v }) catch {
+                unsafe {
+                    alloc.free(n);
+                    alloc.free(v);
+                }
                 return CacheError.OutOfMemory;
             };
             found_etag = true;
         } else if (!found_lm && eqIgnoreAsciiCase(record_headers[i].name, "last-modified")) {
             const n = try dupeStr(alloc, "If-Modified-Since");
             const v = dupeStr(alloc, record_headers[i].value) catch |e| {
-                alloc.free(n);
+                unsafe { alloc.free(n); }
                 return e;
             };
-            out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-                alloc.free(n);
-                alloc.free(v);
+            out.push(HeaderPair{ name: n, value: v }) catch {
+                unsafe {
+                    alloc.free(n);
+                    alloc.free(v);
+                }
                 return CacheError.OutOfMemory;
             };
             found_lm = true;
@@ -61,7 +67,7 @@ pub fn validationHeadersFromHeaders(
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(HeaderPair, out.asSlice()) } catch return CacheError.OutOfMemory;
 }
 
 fn isStandardHopByHopOrSkipped(lower_name: string): bool {
@@ -80,14 +86,13 @@ fn collectConnectionNominatedHeaders(
     alloc: std.mem.Allocator,
     headers: []const HeaderPair,
 ): ([]string) ! CacheError {
-    let out: std.ArrayListUnmanaged(string) = .empty;
+    let out = ManagedVec<string>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            alloc.free(out.items[k]);
+            unsafe { alloc.free(out.items[k]); }
             k += 1;
         }
-        out.deinit(alloc);
     }
 
     let i: usize = 0;
@@ -101,8 +106,8 @@ fn collectConnectionNominatedHeaders(
                     const tok = trimAscii(val[start..pos]);
                     if (tok.len > 0) {
                         const lower = try allocLowerAscii(alloc, tok);
-                        out.append(alloc, lower) catch {
-                            alloc.free(lower);
+                        out.push(lower) catch {
+                            unsafe { alloc.free(lower); }
                             return CacheError.OutOfMemory;
                         };
                     }
@@ -114,7 +119,7 @@ fn collectConnectionNominatedHeaders(
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(string, out.asSlice()) } catch return CacheError.OutOfMemory;
 }
 
 fn shouldSkipNotModifiedHeader(
@@ -123,7 +128,7 @@ fn shouldSkipNotModifiedHeader(
     nominated: []const string,
 ): bool ! CacheError {
     const lower = try allocLowerAscii(alloc, name);
-    defer alloc.free(lower);
+    defer unsafe { alloc.free(lower); }
 
     if (isStandardHopByHopOrSkipped(lower)) return true;
     let i: usize = 0;
@@ -141,15 +146,16 @@ pub fn mergeNotModifiedHeaders(
     cached_headers: []const HeaderPair,
     not_modified_headers: []const HeaderPair,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
+    let out = ManagedVec<HeaderPair>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
-            alloc.free(out.items[k].name);
-            alloc.free(out.items[k].value);
+            unsafe {
+                alloc.free(out.items[k].name);
+                alloc.free(out.items[k].value);
+            }
             k += 1;
         }
-        out.deinit(alloc);
     }
 
     // Clone cached headers
@@ -157,12 +163,14 @@ pub fn mergeNotModifiedHeaders(
     while (i < cached_headers.len) {
         const n = try dupeStr(alloc, cached_headers[i].name);
         const v = dupeStr(alloc, cached_headers[i].value) catch |e| {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             return e;
         };
-        out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-            alloc.free(n);
-            alloc.free(v);
+        out.push(HeaderPair{ name: n, value: v }) catch {
+            unsafe {
+                alloc.free(n);
+                alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
         i += 1;
@@ -172,10 +180,10 @@ pub fn mergeNotModifiedHeaders(
     defer {
         let k: usize = 0;
         while (k < nominated.len) {
-            alloc.free(nominated[k]);
+            unsafe { alloc.free(nominated[k]); }
             k += 1;
         }
-        alloc.free(nominated);
+        unsafe { alloc.free(nominated); }
     }
 
     let j: usize = 0;
@@ -191,7 +199,7 @@ pub fn mergeNotModifiedHeaders(
         while (idx < out.items.len) {
             if (eqIgnoreAsciiCase(out.items[idx].name, nm_name)) {
                 const new_val = try dupeStr(alloc, nm_val);
-                alloc.free(out.items[idx].value);
+                unsafe { alloc.free(out.items[idx].value); }
                 out.items[idx].value = new_val;
                 replaced = true;
                 break;
@@ -201,27 +209,31 @@ pub fn mergeNotModifiedHeaders(
         if (!replaced) {
             const n = try dupeStr(alloc, nm_name);
             const v = dupeStr(alloc, nm_val) catch |e| {
-                alloc.free(n);
+                unsafe { alloc.free(n); }
                 return e;
             };
-            out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-                alloc.free(n);
-                alloc.free(v);
+            out.push(HeaderPair{ name: n, value: v }) catch {
+                unsafe {
+                    alloc.free(n);
+                    alloc.free(v);
+                }
                 return CacheError.OutOfMemory;
             };
         }
         j += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(HeaderPair, out.asSlice()) } catch return CacheError.OutOfMemory;
 }
 
 pub fn freeHeaderPairs(alloc: std.mem.Allocator, headers: []const HeaderPair) {
-    let i: usize = 0;
-    while (i < headers.len) {
-        alloc.free(headers[i].name);
-        alloc.free(headers[i].value);
-        i += 1;
+    unsafe {
+        let i: usize = 0;
+        while (i < headers.len) {
+            alloc.free(headers[i].name);
+            alloc.free(headers[i].value);
+            i += 1;
+        }
+        alloc.free(headers);
     }
-    alloc.free(headers);
 }

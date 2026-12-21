@@ -719,13 +719,13 @@ pub fn consumeRefDefsFromCurrentBlock(p: *Md4cParserState) {
             }
         }
         if (!already_exists) {
-            const dest_dupe = p.allocator.dupe(u8, result.dest) catch {
-                p.allocator.free(norm_label);
+            const dest_dupe = unsafe { p.allocator.dupe(u8, result.dest) } catch {
+                unsafe { p.allocator.free(norm_label); }
                 return;
             };
-            const title_dupe = p.allocator.dupe(u8, result.title) catch {
-                p.allocator.free(norm_label);
-                p.allocator.free(dest_dupe);
+            const title_dupe = unsafe { p.allocator.dupe(u8, result.title) } catch {
+                unsafe { p.allocator.free(norm_label); }
+                unsafe { p.allocator.free(dest_dupe); }
                 return;
             };
             p.ref_defs.append(p.allocator, MdRefDef{
@@ -737,7 +737,7 @@ pub fn consumeRefDefsFromCurrentBlock(p: *Md4cParserState) {
                 owns_title: true,
             }) catch return;
         } else {
-            p.allocator.free(norm_label);
+            unsafe { p.allocator.free(norm_label); }
         }
 
         let newlines: u32 = 0;

@@ -2,6 +2,7 @@
 // Pure CP, zero-C-dependency kinematics easing, keyframe interpolation, and spring-damper physics engine.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const SPRING_MAX_SUBSTEP: f64 = 1.0 / 240.0;
 const SPRING_MIN_SUBSTEP: f64 = 0.00001;
@@ -334,19 +335,19 @@ pub struct Keyframe {
 /// Multi-segment keyframe track with monotonic time enforcement, out-of-range clamping, and O(log N) lookup.
 pub struct KeyframeTrack {
     alloc: std.mem.Allocator;
-    keyframes: std.ArrayList(Keyframe) = .empty;
+    keyframes: ManagedVec<Keyframe>;
 
     /// Initializes an empty `KeyframeTrack`.
     static fn init(alloc: std.mem.Allocator): KeyframeTrack {
         return KeyframeTrack{
             alloc: alloc,
-            keyframes: .empty,
+            keyframes: ManagedVec<Keyframe>.init(alloc),
         };
     }
 
     /// Releases internal keyframe storage.
     fn deinit(*_) {
-        _.keyframes.deinit(_.alloc);
+        _.keyframes.deinit();
     }
 
     /// Returns the number of keyframes in the track.
@@ -365,7 +366,7 @@ pub struct KeyframeTrack {
                 return TweenError.InvalidKeyframeOrder;
             }
         }
-        _.keyframes.append(_.alloc, Keyframe{
+        _.keyframes.push(Keyframe{
             time: time,
             value: value,
             ease: ease,

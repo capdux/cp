@@ -127,13 +127,13 @@ pub fn renderFullWithTraitHeader(
 ): ![]u8 {
     const mm = try MinMax.parse(args);
     const impls = try fullAutomaticImpl(allocator, def, mm.min, mm.max);
-    defer allocator.free(impls);
+    defer { unsafe { allocator.free(impls); } }
 
     const vis = if (def.visibility.len > 0)
         try std.fmt.allocPrint(allocator, "{s} ", .{def.visibility})
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(vis);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(vis); } }
 
     const unsafe_kw = if (def.is_unsafe) "unsafe " else "";
     return std.fmt.allocPrint(

@@ -481,14 +481,14 @@ pub struct TimSort {
         else
             40;
 
-        const tmp = try alloc.alloc(i64, tmp_len);
-        errdefer alloc.free(tmp);
-        const tmp_idx = try alloc.alloc(usize, tmp_len);
-        errdefer alloc.free(tmp_idx);
-        const run_start = try alloc.alloc(usize, stack_len);
-        errdefer alloc.free(run_start);
-        const run_len = try alloc.alloc(usize, stack_len);
-        errdefer alloc.free(run_len);
+        const tmp = try unsafe { alloc.alloc(i64, tmp_len) };
+        errdefer { unsafe { alloc.free(tmp); } }
+        const tmp_idx = try unsafe { alloc.alloc(usize, tmp_len) };
+        errdefer { unsafe { alloc.free(tmp_idx); } }
+        const run_start = try unsafe { alloc.alloc(usize, stack_len) };
+        errdefer { unsafe { alloc.free(run_start); } }
+        const run_len = try unsafe { alloc.alloc(usize, stack_len) };
+        errdefer { unsafe { alloc.free(run_len); } }
 
         return TimSort {
             alloc: alloc,
@@ -509,10 +509,10 @@ pub struct TimSort {
 
     /// Free all temporary buffers owned by this `TimSort` instance.
     pub fn deinit(*_) {
-        _.alloc.free(_.tmp);
-        _.alloc.free(_.tmpIndex);
-        _.alloc.free(_.runStart);
-        _.alloc.free(_.runLength);
+        unsafe { _.alloc.free(_.tmp); }
+        unsafe { _.alloc.free(_.tmpIndex); }
+        unsafe { _.alloc.free(_.runStart); }
+        unsafe { _.alloc.free(_.runLength); }
     }
 
     /// Ensure temporary merge storage has at least `min_cap` elements.
@@ -523,9 +523,9 @@ pub struct TimSort {
         while (new_len < min_cap) {
             new_len *= 2;
         }
-        const new_tmp = try _.alloc.realloc(_.tmp, new_len);
+        const new_tmp = try unsafe { _.alloc.realloc(_.tmp, new_len) };
         _.tmp = new_tmp;
-        const new_idx = try _.alloc.realloc(_.tmpIndex, new_len);
+        const new_idx = try unsafe { _.alloc.realloc(_.tmpIndex, new_len) };
         _.tmpIndex = new_idx;
         _.tmpStorageLength = new_len;
     }
@@ -1067,8 +1067,8 @@ pub fn sortRange(
     hi_opt: usize?,
 ): ![]usize {
     const length = array.len;
-    let results = try alloc.alloc(usize, length);
-    errdefer alloc.free(results);
+    let results = try unsafe { alloc.alloc(usize, length) };
+    errdefer { unsafe { alloc.free(results); } }
 
     let idx: usize = 0;
     while (idx < length) {
@@ -1133,8 +1133,8 @@ pub fn sort(alloc: std.mem.Allocator, array: []i64, compare_opt: CompareI64Fn?):
 /// original-index permutation slice (caller frees with `alloc.free`).
 pub fn sortStrings(alloc: std.mem.Allocator, array: [][]const u8, compare_opt: CompareStrFn?): ![]usize {
     const length = array.len;
-    let results = try alloc.alloc(usize, length);
-    errdefer alloc.free(results);
+    let results = try unsafe { alloc.alloc(usize, length) };
+    errdefer { unsafe { alloc.free(results); } }
 
     let idx: usize = 0;
     while (idx < length) {

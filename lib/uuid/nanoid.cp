@@ -72,7 +72,7 @@ pub static struct NanoId {
 
     /// Allocates and generates an unbiased NanoID of length `len` using the default URL-safe alphabet.
     fn generateAlloc(alloc: std.mem.Allocator, len: usize = NANOID_DEFAULT_SIZE): ([]u8)! {
-        let out = alloc.alloc(u8, len)?;
+        let out = unsafe { alloc.alloc(u8, len) }?;
         if (len > 0) {
             * = NanoId.generateInto(out, NANOID_URL_ALPHABET);
         }
@@ -84,7 +84,7 @@ pub static struct NanoId {
         if (alphabet.len == 0 || alphabet.len > 256) {
             return err.InvalidAlphabet;
         }
-        let out = alloc.alloc(u8, len)?;
+        let out = unsafe { alloc.alloc(u8, len) }?;
         if (len > 0) {
             * = NanoId.generateInto(out, alphabet);
         }

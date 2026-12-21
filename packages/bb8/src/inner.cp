@@ -66,7 +66,7 @@ pub fn PoolInner(comptime M: type): type {
             error_sink: SinkT,
             customizer: CustT,
         ): !Self {
-            let ptr = allocator.create(SharedT) catch return error.OutOfMemory;
+            let ptr = unsafe { allocator.create(SharedT) } catch return error.OutOfMemory;
             ptr.* = SharedT.init(allocator, cfg, manager, error_sink, customizer);
             return Self{
                 allocator: allocator,
@@ -76,7 +76,7 @@ pub fn PoolInner(comptime M: type): type {
 
         pub fn deinit(*_) {
             _.shared.deinit();
-            _.allocator.destroy(_.shared);
+            unsafe { _.allocator.destroy(_.shared); }
         }
 
         /// Establishes the initial `min_idle` connections synchronously.

@@ -37,14 +37,14 @@ pub struct HistogramState {
             }
         }
 
-        const owned_bounds = alloc.alloc(f64, bucket_bounds.len) catch return MetricsError.OutOfMemory;
-        errdefer alloc.free(owned_bounds);
+        const owned_bounds = unsafe { alloc.alloc(f64, bucket_bounds.len) } catch return MetricsError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned_bounds); } }
 
         if (bucket_bounds.len > 0) {
             @memcpy(owned_bounds, bucket_bounds);
         }
 
-        const counts = alloc.alloc(u64, bucket_bounds.len + 1) catch return MetricsError.OutOfMemory;
+        const counts = unsafe { alloc.alloc(u64, bucket_bounds.len + 1) } catch return MetricsError.OutOfMemory;
         @memset(counts, 0);
 
         return HistogramState{
@@ -59,10 +59,10 @@ pub struct HistogramState {
     /// Releases allocated bucket arrays.
     pub fn deinit(*_) {
         if (_.bound_values.len > 0) {
-            _.alloc.free(_.bound_values);
+            unsafe { _.alloc.free(_.bound_values); }
         }
         if (_.cumulative_counts.len > 0) {
-            _.alloc.free(_.cumulative_counts);
+            unsafe { _.alloc.free(_.cumulative_counts); }
         }
         _.bound_values = [];
         _.cumulative_counts = [];

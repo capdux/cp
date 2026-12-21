@@ -40,7 +40,7 @@ pub fn literalSubstrRange(s: []const u8, start: usize, end: usize): ArcStrError!
 /// Mirrors Rust's `arcstr::format!(...)` macro.
 pub fn format(alloc: std.mem.Allocator, comptime fmt_str: []const u8, args: anytype): ArcStrError!ArcStr {
     const rendered = std.fmt.allocPrint(alloc, fmt_str, args) catch return ArcStrError.OutOfMemory;
-    defer alloc.free(rendered);
+    defer { unsafe { alloc.free(rendered); } }
     return ArcStr.fromSlice(alloc, rendered);
 }
 
@@ -68,8 +68,8 @@ pub fn join(alloc: std.mem.Allocator, parts: []const []const u8, sep: []const u8
     if (total == 0) {
         return ArcStr.new();
     }
-    const buf = alloc.alloc(u8, total) catch return ArcStrError.OutOfMemory;
-    defer alloc.free(buf);
+    const buf = unsafe { alloc.alloc(u8, total) } catch return ArcStrError.OutOfMemory;
+    defer { unsafe { alloc.free(buf); } }
     let pos: usize = 0;
     for (i of 0..parts.len) {
         const part = parts[i];
@@ -101,8 +101,8 @@ pub fn joinArcStrs(alloc: std.mem.Allocator, parts: []const ArcStr, sep: []const
     if (total == 0) {
         return ArcStr.new();
     }
-    const buf = alloc.alloc(u8, total) catch return ArcStrError.OutOfMemory;
-    defer alloc.free(buf);
+    const buf = unsafe { alloc.alloc(u8, total) } catch return ArcStrError.OutOfMemory;
+    defer { unsafe { alloc.free(buf); } }
     let pos: usize = 0;
     for (i of 0..parts.len) {
         const s = parts[i].asStr();

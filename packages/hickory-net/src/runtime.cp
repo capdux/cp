@@ -129,11 +129,11 @@ pub struct SocketAddr {
     pub fn format(alloc: std.mem.Allocator): ([]u8)! {
         if (_.family == .V4) {
             const ip_s = _.v4.format(alloc)?;
-            defer alloc.free(ip_s);
+            defer { unsafe { alloc.free(ip_s); } }
             return std.fmt.allocPrint(alloc, "{s}:{d}", .{ ip_s, _.port });
         }
         const ip6_s = _.v6.format(alloc)?;
-        defer alloc.free(ip6_s);
+        defer { unsafe { alloc.free(ip6_s); } }
         return std.fmt.allocPrint(alloc, "[{s}]:{d}", .{ ip6_s, _.port });
     }
 }

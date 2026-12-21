@@ -19,9 +19,9 @@ pub struct RecursionReport {
     right_recursive: []bool;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.direct_left_recursive);
-        alloc.free(_.indirect_left_recursive);
-        alloc.free(_.right_recursive);
+        unsafe { alloc.free(_.direct_left_recursive); }
+        unsafe { alloc.free(_.indirect_left_recursive); }
+        unsafe { alloc.free(_.right_recursive); }
     }
 
     pub fn hasAnyLeftRecursion(): bool {
@@ -42,25 +42,25 @@ pub fn analyzeRecursion(
     firsts: *const FirstSets,
 ): LalrpopError!RecursionReport {
     let n = grammar.numNonterminals();
-    let direct_l = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    let indirect_l = alloc.alloc(bool, n) catch {
-        alloc.free(direct_l);
+    let direct_l = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    let indirect_l = unsafe { alloc.alloc(bool, n) } catch {
+        unsafe { alloc.free(direct_l); }
         return LalrpopError.OutOfMemory;
     };
-    let right_r = alloc.alloc(bool, n) catch {
-        alloc.free(direct_l);
-        alloc.free(indirect_l);
+    let right_r = unsafe { alloc.alloc(bool, n) } catch {
+        unsafe { alloc.free(direct_l); }
+        unsafe { alloc.free(indirect_l); }
         return LalrpopError.OutOfMemory;
     };
 
     // Left-corner reachability matrix: adj[A * n + B] == true iff A =>* B alpha
-    let adj = alloc.alloc(bool, n * n) catch {
-        alloc.free(direct_l);
-        alloc.free(indirect_l);
-        alloc.free(right_r);
+    let adj = unsafe { alloc.alloc(bool, n * n) } catch {
+        unsafe { alloc.free(direct_l); }
+        unsafe { alloc.free(indirect_l); }
+        unsafe { alloc.free(right_r); }
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(adj);
+    defer { unsafe { alloc.free(adj); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -153,7 +153,7 @@ pub fn checkLL1Compatibility(
     let num_t = grammar.numTerminals();
 
     // Compute director set for each production: FIRST(rhs) U (FOLLOW(lhs) if rhs is nullable)
-    let directors = alloc.alloc(BitSet, num_p) catch return LalrpopError.OutOfMemory;
+    let directors = unsafe { alloc.alloc(BitSet, num_p) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < num_p) {
         directors[i] = BitSet.init(alloc, num_t) catch {
@@ -162,7 +162,7 @@ pub fn checkLL1Compatibility(
                 directors[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(directors);
+            unsafe { alloc.free(directors); }
             return LalrpopError.OutOfMemory;
         };
         let p = grammar.productions[i];
@@ -190,7 +190,7 @@ pub fn checkLL1Compatibility(
         directors[i].deinit(alloc);
         i += 1;
     }
-    alloc.free(directors);
+    unsafe { alloc.free(directors); }
     return LL1CheckResult { is_ll1: conflicts == 0, conflict_count: conflicts };
 }
 

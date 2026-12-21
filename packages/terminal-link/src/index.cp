@@ -20,7 +20,7 @@ pub fn terminalLink(allocator: std.mem.Allocator, text: []const u8, url: []const
         Target.stderr => isStderrSupported(),
     };
     if (!supported) return switch (options.fallback) {
-        Fallback.disabled => allocator.dupe(u8, text),
+        Fallback.disabled => unsafe { allocator.dupe(u8, text) },
         Fallback.custom(cb) => cb(allocator, text, url),
         Fallback.default_space => std.fmt.allocPrint(allocator, "{s} {s}", .{ text, url }),
     };

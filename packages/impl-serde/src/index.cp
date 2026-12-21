@@ -55,19 +55,19 @@ pub fn toHex(allocator: std.mem.Allocator, bytes: []const u8, skip_leading_zero:
         }
         slice = slice[non_zero..];
         if (slice.len == 0) {
-            return allocator.dupe(u8, "0x0");
+            return unsafe { allocator.dupe(u8, "0x0") };
         }
     } else if (slice.len == 0) {
-        return allocator.dupe(u8, "0x");
+        return unsafe { allocator.dupe(u8, "0x") };
     }
 
     const cap = (slice.len + 1) * 2;
-    let buf = try allocator.alloc(u8, cap);
-    errdefer allocator.free(buf);
+    let buf = try unsafe { allocator.alloc(u8, cap) };
+    errdefer { unsafe { allocator.free(buf); } }
     const written_len = toHexRaw(buf, slice, skip_leading_zero).len;
     if (written_len == buf.len) return buf;
-    const exact = try allocator.dupe(u8, buf[0..written_len]);
-    allocator.free(buf);
+    const exact = try unsafe { allocator.dupe(u8, buf[0..written_len]) };
+    unsafe { allocator.free(buf); }
     return exact;
 }
 
@@ -124,12 +124,12 @@ pub fn fromHex(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
         stripped = true;
     }
     * = stripped;
-    let out = try allocator.alloc(u8, (body.len + 1) / 2);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, (body.len + 1) / 2) };
+    errdefer { unsafe { allocator.free(out); } }
     const written = try fromHexRaw(body, out);
     if (written == out.len) return out;
-    const resized = try allocator.dupe(u8, out[0..written]);
-    allocator.free(out);
+    const resized = try unsafe { allocator.dupe(u8, out[0..written]) };
+    unsafe { allocator.free(out); }
     return resized;
 }
 
@@ -190,7 +190,7 @@ pub fn deserializeCheckLen(
         return FromHexError.MissingPrefix;
     }
     const decoded = try fromHex(allocator, body);
-    errdefer allocator.free(decoded);
+    errdefer { unsafe { allocator.free(decoded); } }
     if (!spec.matches(decoded.len)) {
         return FromHexError.InvalidLength;
     }

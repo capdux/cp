@@ -208,7 +208,7 @@ pub fn u256ToRadixString(alloc: std.mem.Allocator, v: U256, radix: u8): ![]u8 {
         return AlloyErr.InvalidDigit;
     }
     if (v.isZero()) {
-        let z = alloc.alloc(u8, 1)?;
+        let z = unsafe { alloc.alloc(u8, 1) }?;
         z[0] = '0';
         return z;
     }
@@ -223,7 +223,7 @@ pub fn u256ToRadixString(alloc: std.mem.Allocator, v: U256, radix: u8): ![]u8 {
         buf[pos] = alphabet[dr.remainder.limbs[0] as usize];
         cur = dr.quotient;
     }
-    let out = alloc.alloc(u8, 260 - pos)?;
+    let out = unsafe { alloc.alloc(u8, 260 - pos) }?;
     @memcpy(out, buf[pos..260]);
     return out;
 }
@@ -244,8 +244,8 @@ pub fn u256BorshDecode(input: []const u8): !U256 {
 
 pub fn u256ToJsonHex(alloc: std.mem.Allocator, v: U256): ![]u8 {
     const h = v.toHexString(alloc)?;
-    defer alloc.free(h);
-    let out = alloc.alloc(u8, h.len + 2)?;
+    defer { unsafe { alloc.free(h); } }
+    let out = unsafe { alloc.alloc(u8, h.len + 2) }?;
     out[0] = '"';
     @memcpy(out[1..(1 + h.len)], h);
     out[1 + h.len] = '"';

@@ -65,7 +65,7 @@ pub struct Stack {
     pub static fn new(alloc: std.mem.Allocator, root_dir: string): Stack {
         let cur: CpVec<u8> = CpVec<u8>.new();
         for (i of 0..root_dir.len) cur.push(root_dir[i]);
-        const root_dup = alloc.dupe(u8, root_dir) catch "";
+        const root_dup = unsafe { alloc.dupe(u8, root_dir) } catch "";
         return Stack {
             alloc: alloc,
             root_path: root_dup,
@@ -79,13 +79,13 @@ pub struct Stack {
 
     pub fn deinit(*_) {
         for (i of 0.._.rel_parts.len) {
-            if (p := _.rel_parts.get(i)) _.alloc.free(p);
+            if (p := _.rel_parts.get(i)) unsafe { _.alloc.free(p); }
         }
         _.rel_parts.deinit();
         _.current_buf.deinit();
         _.relative_buf.deinit();
         if (_.root_path.len > 0) {
-            _.alloc.free(_.root_path);
+            unsafe { _.alloc.free(_.root_path); }
             _.root_path = "";
         }
     }
@@ -110,7 +110,7 @@ pub struct Stack {
     }
 
     fn pushPart(*_, part: string) {
-        const dup = _.alloc.dupe(u8, part) catch return;
+        const dup = unsafe { _.alloc.dupe(u8, part) } catch return;
         _.rel_parts.push(dup);
         _.valid_components += 1;
         _.rebuildPaths();
@@ -118,7 +118,7 @@ pub struct Stack {
 
     fn popPart(*_) {
         if (p := _.rel_parts.pop()) {
-            _.alloc.free(p);
+            unsafe { _.alloc.free(p); }
             if (_.valid_components > 0) _.valid_components -= 1;
             _.rebuildPaths();
         }

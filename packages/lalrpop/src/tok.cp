@@ -488,18 +488,18 @@ pub struct Tokenizer {
     pub static fn tokenizeAll(alloc: std.mem.Allocator, text: []const u8): LalrpopError![]Tok {
         let tz = Tokenizer.init(text);
         let cap: usize = 64;
-        let buf = alloc.alloc(Tok, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Tok, cap) } catch return LalrpopError.OutOfMemory;
         let len: usize = 0;
 
         while (true) {
             let tok = tz.nextToken() catch {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return LalrpopError.LexError;
             };
             if (len >= cap) {
                 let new_cap = cap * 2;
-                let next = alloc.alloc(Tok, new_cap) catch {
-                    alloc.free(buf);
+                let next = unsafe { alloc.alloc(Tok, new_cap) } catch {
+                    unsafe { alloc.free(buf); }
                     return LalrpopError.OutOfMemory;
                 };
                 let i: usize = 0;
@@ -507,7 +507,7 @@ pub struct Tokenizer {
                     next[i] = buf[i];
                     i += 1;
                 }
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 buf = next;
                 cap = new_cap;
             }
@@ -516,8 +516,8 @@ pub struct Tokenizer {
             if (tok.isEof()) break;
         }
 
-        let out = alloc.alloc(Tok, len) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(Tok, len) } catch {
+            unsafe { alloc.free(buf); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -525,7 +525,7 @@ pub struct Tokenizer {
             out[i] = buf[i];
             i += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return out;
     }
 }

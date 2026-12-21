@@ -56,9 +56,9 @@ pub struct WlanInterfaceInfo {
     ssid: ([]u8)?;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.ifname);
+        unsafe { _.allocator.free(_.ifname); }
         if (s := _.ssid) {
-            _.allocator.free(s);
+            unsafe { _.allocator.free(s); }
             _.ssid = null;
         }
     }
@@ -78,8 +78,8 @@ pub struct WlanInterfaceInfo {
         const freq = try genl.attrs.getU32(Nl80211Attr.WIPHY_FREQ);
         const name_str = genl.attrs.getString(Nl80211Attr.IFNAME) orelse "";
 
-        const name_dup = try allocator.dupe(u8, name_str);
-        errdefer allocator.free(name_dup);
+        const name_dup = try unsafe { allocator.dupe(u8, name_str) };
+        errdefer { unsafe { allocator.free(name_dup); } }
 
         let mac: [6]u8 = [0, 0, 0, 0, 0, 0];
         let has_mac = false;
@@ -93,7 +93,7 @@ pub struct WlanInterfaceInfo {
 
         let ssid_dup: ([]u8)? = null;
         if (s_attr := genl.attrs.find(Nl80211Attr.SSID)) {
-            ssid_dup = try allocator.dupe(u8, s_attr.payloadBytes());
+            ssid_dup = try unsafe { allocator.dupe(u8, s_attr.payloadBytes()) };
         }
 
         return .{
@@ -142,7 +142,7 @@ pub fn buildTriggerScanRequest(
     try genl.attrs.pushU32(Nl80211Attr.IFINDEX, ifindex);
 
     if (ssids.len > 0) {
-        let nested = try allocator.alloc(Nlattr, ssids.len);
+        let nested = try unsafe { allocator.alloc(Nlattr, ssids.len) };
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -150,7 +150,7 @@ pub fn buildTriggerScanRequest(
                 nested[k].deinit();
                 k += 1;
             }
-            allocator.free(nested);
+            unsafe { allocator.free(nested); }
         }
         let i: usize = 0;
         while (i < ssids.len) {
@@ -164,7 +164,7 @@ pub fn buildTriggerScanRequest(
                 nested[k].deinit();
                 k += 1;
             }
-            allocator.free(nested);
+            unsafe { allocator.free(nested); }
         }
         try genl.attrs.push(try Nlattr.initNested(allocator, Nl80211Attr.SCAN_SSIDS, nested));
     }

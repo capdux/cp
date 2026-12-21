@@ -82,12 +82,12 @@ struct LR0SetBuilder {
 
     static fn init(alloc: std.mem.Allocator): LalrpopError!LR0SetBuilder {
         let cap: usize = 16;
-        let items = alloc.alloc(LR0Item, cap) catch return LalrpopError.OutOfMemory;
+        let items = unsafe { alloc.alloc(LR0Item, cap) } catch return LalrpopError.OutOfMemory;
         return LR0SetBuilder { items: items, len: 0, cap: cap };
     }
 
     fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 
     fn insert(*_, alloc: std.mem.Allocator, prod: usize, dot: usize): LalrpopError!bool {
@@ -97,13 +97,13 @@ struct LR0SetBuilder {
             i += 1;
         }
         if (_.len >= _.cap) {
-            let next = alloc.alloc(LR0Item, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(LR0Item, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             i = 0;
             while (i < _.len) {
                 next[i] = _.items[i];
                 i += 1;
             }
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = next;
             _.cap *= 2;
         }
@@ -161,13 +161,13 @@ struct LR0SetBuilder {
     }
 
     fn intoOwned(*_, alloc: std.mem.Allocator): LalrpopError![]LR0Item {
-        let out = alloc.alloc(LR0Item, _.len) catch return LalrpopError.OutOfMemory;
+        let out = unsafe { alloc.alloc(LR0Item, _.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.len) {
             out[i] = _.items[i];
             i += 1;
         }
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
         _.len = 0;
         return out;
     }
@@ -189,9 +189,9 @@ pub fn buildSlr1OrLr0StateMachine(
     let num_nt = grammar.numNonterminals();
 
     let cap: usize = 64;
-    let cores = alloc.alloc([]LR0Item, cap) catch return LalrpopError.OutOfMemory;
-    let states = alloc.alloc(LRState, cap) catch {
-        alloc.free(cores);
+    let cores = unsafe { alloc.alloc([]LR0Item, cap) } catch return LalrpopError.OutOfMemory;
+    let states = unsafe { alloc.alloc(LRState, cap) } catch {
+        unsafe { alloc.free(cores); }
         return LalrpopError.OutOfMemory;
     };
     let state_len: usize = 0;
@@ -245,7 +245,7 @@ pub fn buildSlr1OrLr0StateMachine(
 
     // Populate REDUCE / ACCEPT actions using FOLLOW(lhs) for SLR(1) or all terminals for LR(0)
     let conf_cap: usize = 16;
-    let conflicts = alloc.alloc(LRConflict, conf_cap) catch return LalrpopError.OutOfMemory;
+    let conflicts = unsafe { alloc.alloc(LRConflict, conf_cap) } catch return LalrpopError.OutOfMemory;
     let conf_len: usize = 0;
 
     s_idx = 0;
@@ -279,13 +279,13 @@ pub fn buildSlr1OrLr0StateMachine(
                                 else => c_kind = ConflictKind.ReduceReduce,
                             }
                             if (conf_len >= conf_cap) {
-                                let nc = alloc.alloc(LRConflict, conf_cap * 2) catch return LalrpopError.OutOfMemory;
+                                let nc = unsafe { alloc.alloc(LRConflict, conf_cap * 2) } catch return LalrpopError.OutOfMemory;
                                 let k: usize = 0;
                                 while (k < conf_len) {
                                     nc[k] = conflicts[k];
                                     k += 1;
                                 }
-                                alloc.free(conflicts);
+                                unsafe { alloc.free(conflicts); }
                                 conflicts = nc;
                                 conf_cap *= 2;
                             }
@@ -310,26 +310,26 @@ pub fn buildSlr1OrLr0StateMachine(
     // Free temporary core arrays
     let i: usize = 0;
     while (i < state_len) {
-        alloc.free(cores[i]);
+        unsafe { alloc.free(cores[i]); }
         i += 1;
     }
-    alloc.free(cores);
+    unsafe { alloc.free(cores); }
 
-    let states_out = alloc.alloc(LRState, state_len) catch return LalrpopError.OutOfMemory;
+    let states_out = unsafe { alloc.alloc(LRState, state_len) } catch return LalrpopError.OutOfMemory;
     i = 0;
     while (i < state_len) {
         states_out[i] = states[i];
         i += 1;
     }
-    alloc.free(states);
+    unsafe { alloc.free(states); }
 
-    let conf_out = alloc.alloc(LRConflict, conf_len) catch return LalrpopError.OutOfMemory;
+    let conf_out = unsafe { alloc.alloc(LRConflict, conf_len) } catch return LalrpopError.OutOfMemory;
     i = 0;
     while (i < conf_len) {
         conf_out[i] = conflicts[i];
         i += 1;
     }
-    alloc.free(conflicts);
+    unsafe { alloc.free(conflicts); }
 
     return LRStateMachine {
         states: states_out,
@@ -369,7 +369,7 @@ fn makeSlrEmptyState(
     num_t: usize,
     num_nt: usize,
 ): LalrpopError!LRState {
-    let items = alloc.alloc(LR1Item, core.len) catch return LalrpopError.OutOfMemory;
+    let items = unsafe { alloc.alloc(LR1Item, core.len) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < core.len) {
         items[i] = LR1Item {
@@ -379,14 +379,14 @@ fn makeSlrEmptyState(
         };
         i += 1;
     }
-    let actions = alloc.alloc(LRAction, num_t) catch return LalrpopError.OutOfMemory;
+    let actions = unsafe { alloc.alloc(LRAction, num_t) } catch return LalrpopError.OutOfMemory;
     i = 0;
     while (i < num_t) {
         actions[i] = LRAction.err();
         i += 1;
     }
-    let gotos = alloc.alloc(i32, num_nt) catch {
-        alloc.free(actions);
+    let gotos = unsafe { alloc.alloc(i32, num_nt) } catch {
+        unsafe { alloc.free(actions); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -426,16 +426,16 @@ fn findOrAddLr0State(
     }
     if (pool.len >= pool.cap) {
         let new_cap = pool.cap * 2;
-        let nc = alloc.alloc([]LR0Item, new_cap) catch return LalrpopError.OutOfMemory;
-        let ns = alloc.alloc(LRState, new_cap) catch return LalrpopError.OutOfMemory;
+        let nc = unsafe { alloc.alloc([]LR0Item, new_cap) } catch return LalrpopError.OutOfMemory;
+        let ns = unsafe { alloc.alloc(LRState, new_cap) } catch return LalrpopError.OutOfMemory;
         let k: usize = 0;
         while (k < pool.len) {
             nc[k] = pool.cores[k];
             ns[k] = pool.states[k];
             k += 1;
         }
-        alloc.free(pool.cores);
-        alloc.free(pool.states);
+        unsafe { alloc.free(pool.cores); }
+        unsafe { alloc.free(pool.states); }
         pool.cores = nc;
         pool.states = ns;
         pool.cap = new_cap;

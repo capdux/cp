@@ -1048,7 +1048,7 @@ pub struct TransformList {
     ~init() {
         if (slice := _.items_slice) {
             if (alloc := _.allocator) {
-                alloc.free(slice);
+                unsafe { alloc.free(slice); }
             }
             _.items_slice = null;
         }

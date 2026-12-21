@@ -24,7 +24,7 @@ pub struct KeepAlive {
     /// Release any heap-allocated keep-alive payload.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_bytes != null) {
-            alloc.free(_.owned_bytes.?);
+            unsafe { alloc.free(_.owned_bytes.?); }
             _.owned_bytes = null;
         }
     }
@@ -48,7 +48,7 @@ pub struct KeepAlive {
     pub fn withEvent(*_, alloc: std.mem.Allocator, event: *const Sse) -> EncodeError!void {
         const encoded = try encodeSse(alloc, event);
         if (_.owned_bytes != null) {
-            alloc.free(_.owned_bytes.?);
+            unsafe { alloc.free(_.owned_bytes.?); }
         }
         _.owned_bytes = encoded;
     }
@@ -57,7 +57,7 @@ pub struct KeepAlive {
     pub fn withComment(*_, alloc: std.mem.Allocator, comment: []const u8) -> anyerror!void {
         const encoded = try encodeComment(alloc, comment);
         if (_.owned_bytes != null) {
-            alloc.free(_.owned_bytes.?);
+            unsafe { alloc.free(_.owned_bytes.?); }
         }
         _.owned_bytes = encoded;
     }
@@ -131,6 +131,6 @@ pub struct KeepAliveStream {
         if (!_.timer.pollReady(now_ms)) {
             return null;
         }
-        return try alloc.dupe(u8, _.keep_alive.payload());
+        return try unsafe { alloc.dupe(u8, _.keep_alive.payload()) };
     }
 }

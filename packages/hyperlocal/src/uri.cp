@@ -38,7 +38,7 @@ pub struct HyperUri {
         const colon_rel = std.mem.indexOfScalar(u8, authority, ':');
         const host_end = if (colon_rel != null) after_scheme + colon_rel.? else auth_end;
         return HyperUri {
-            raw: try alloc.dupe(u8, input),
+            raw: try unsafe { alloc.dupe(u8, input) },
             scheme_end: scheme_sep,
             host_start: after_scheme,
             host_end: host_end,
@@ -49,7 +49,7 @@ pub struct HyperUri {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.raw.len > 0) {
-            alloc.free(_.raw);
+            unsafe { alloc.free(_.raw); }
             _.raw = "";
             _.owned = false;
         }
@@ -81,10 +81,10 @@ pub struct Uri {
     pub static fn new(alloc: std.mem.Allocator, socket: []const u8, req_path: []const u8): !Uri {
         if (socket.len == 0) return HyperlocalError.InvalidPath;
         const hex_host = try Hex.encodeAlloc(alloc, socket);
-        defer alloc.free(hex_host);
+        defer { unsafe { alloc.free(hex_host); } }
         const norm_path = if (req_path.len == 0) "/" else req_path;
         const full = try std.fmt.allocPrint(alloc, "unix://{s}:0{s}", .{ hex_host, norm_path });
-        defer alloc.free(full);
+        defer { unsafe { alloc.free(full); } }
         return Uri { hyper_uri: try HyperUri.parse(alloc, full) };
     }
 

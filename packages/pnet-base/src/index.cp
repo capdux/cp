@@ -210,7 +210,7 @@ pub struct MacAddr {
 
     /// Allocate and return the formatted `"xx:xx:xx:xx:xx:xx"` string.
     pub fn toString(alloc: std.mem.Allocator): std.mem.Allocator.Error![]u8 {
-        let out = try alloc.alloc(u8, 17);
+        let out = try unsafe { alloc.alloc(u8, 17) };
         let tmp: [17]u8 = undefined;
         const formatted = _.formatBuf(&tmp);
         @memcpy(out, formatted);

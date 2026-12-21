@@ -265,14 +265,14 @@ pub fn formatU256Radix(v: U256, radix: u32, uppercase: bool, dst: []u8): FormatE
 pub fn formatU256DecAlloc(alloc: std.mem.Allocator, v: U256): FormatError![]u8 {
     let tmp: [MAX_DEC_LEN]u8 = undefined;
     const s = try formatU256Dec(v, &tmp);
-    return alloc.dupe(u8, s) catch return FormatError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return FormatError.OutOfMemory;
 }
 
 /// Format a `U256` in `0x`-prefixed lowercase hex into a newly allocated string (caller frees).
 pub fn formatU256HexPrefixedAlloc(alloc: std.mem.Allocator, v: U256): FormatError![]u8 {
     let tmp: [MAX_HEX_LEN]u8 = undefined;
     const s = try formatU256HexPrefixed(v, &tmp);
-    return alloc.dupe(u8, s) catch return FormatError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return FormatError.OutOfMemory;
 }
 
 // ============================================================================
@@ -341,5 +341,5 @@ pub fn formatI256Bin(v: I256, dst: []u8): FormatError![]const u8 {
 pub fn formatI256DecAlloc(alloc: std.mem.Allocator, v: I256): FormatError![]u8 {
     let tmp: [MAX_DEC_LEN]u8 = undefined;
     const s = try formatI256Dec(v, &tmp);
-    return alloc.dupe(u8, s) catch return FormatError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return FormatError.OutOfMemory;
 }

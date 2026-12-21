@@ -335,6 +335,6 @@ pub struct Decimal {
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [64]u8 = undefined;
         const s = _.formatBuf(&buf);
-        return try allocator.dupe(u8, s);
+        return try unsafe { allocator.dupe(u8, s) };
     }
 }

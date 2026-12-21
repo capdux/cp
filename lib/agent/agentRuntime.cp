@@ -11,6 +11,7 @@
 //   - `wake(alloc, session_id)` restores session from warm pool or cold store in <1ms
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompress, zstdDecompress } from "cap:pack";
 import {
     SessionStorageMode,
@@ -62,29 +63,29 @@ pub enum AgentRole: u8 {
 // 2. Internal Binary Little-Endian & Slice Helpers
 // ============================================================================
 
-fn appendU8(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u8): void ! AgentRuntimeError {
-    out.append(alloc, v) catch return AgentRuntimeError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void ! AgentRuntimeError {
+    out.appendByte(v) catch return AgentRuntimeError.OutOfMemory;
 }
 
-fn appendU16LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): void ! AgentRuntimeError {
+fn appendU16LE(out: *OwnedBytes, v: u16): void ! AgentRuntimeError {
     const buf: [2]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return AgentRuntimeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return AgentRuntimeError.OutOfMemory;
 }
 
-fn appendU32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! AgentRuntimeError {
+fn appendU32LE(out: *OwnedBytes, v: u32): void ! AgentRuntimeError {
     const buf: [4]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
         @as(u8, @truncate((v >> 16) & 0xFF)),
         @as(u8, @truncate((v >> 24) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return AgentRuntimeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return AgentRuntimeError.OutOfMemory;
 }
 
-fn appendU64LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void ! AgentRuntimeError {
+fn appendU64LE(out: *OwnedBytes, v: u64): void ! AgentRuntimeError {
     const buf: [8]u8 = [
         @as(u8, @truncate(v & 0xFF)),
         @as(u8, @truncate((v >> 8) & 0xFF)),
@@ -95,7 +96,7 @@ fn appendU64LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void 
         @as(u8, @truncate((v >> 48) & 0xFF)),
         @as(u8, @truncate((v >> 56) & 0xFF)),
     ];
-    out.appendSlice(alloc, buf[0..]) catch return AgentRuntimeError.OutOfMemory;
+    out.appendSlice(buf[0..]) catch return AgentRuntimeError.OutOfMemory;
 }
 
 fn readU16LE(data: []const u8, off: usize): u16 {
@@ -152,7 +153,7 @@ fn roleToByte(r: AgentRole): u8 {
 
 fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8 ! AgentRuntimeError {
     if (src.len == 0) return "";
-    const out: []u8 = alloc.alloc(u8, src.len) catch return AgentRuntimeError.OutOfMemory;
+    const out: []u8 = unsafe { alloc.alloc(u8, src.len) } catch return AgentRuntimeError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
@@ -201,11 +202,15 @@ pub struct AgentMessage {
     ): AgentMessage ! AgentRuntimeError {
         const c_buf = dupeBytes(alloc, content)?;
         errdefer {
-            if (c_buf.len > 0) alloc.free(c_buf);
+            if (c_buf.len > 0) {
+                unsafe { alloc.free(c_buf); }
+            }
         }
         const tn_buf = dupeBytes(alloc, tool_name)?;
         errdefer {
-            if (tn_buf.len > 0) alloc.free(tn_buf);
+            if (tn_buf.len > 0) {
+                unsafe { alloc.free(tn_buf); }
+            }
         }
         const tc_buf = dupeBytes(alloc, tool_call_id)?;
         return AgentMessage {
@@ -243,15 +248,15 @@ pub struct AgentMessage {
     /// Releases heap buffers owned by this message.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
             _.content = "";
         }
         if (_.tool_name.len > 0) {
-            alloc.free(_.tool_name);
+            unsafe { alloc.free(_.tool_name); }
             _.tool_name = "";
         }
         if (_.tool_call_id.len > 0) {
-            alloc.free(_.tool_call_id);
+            unsafe { alloc.free(_.tool_call_id); }
             _.tool_call_id = "";
         }
     }
@@ -268,7 +273,7 @@ pub struct AgentSession {
     session_id: []u8 = "",
     shared_system_prompt: string = "",
     shared_tool_schema: string = "",
-    messages: std.ArrayList(AgentMessage) = std.ArrayList(AgentMessage).empty,
+    messages: ManagedVec<AgentMessage>,
     max_messages: usize = 64,
     summary_text: []u8 = "",
     turn_count: u32 = 0,
@@ -293,7 +298,7 @@ pub struct AgentSession {
             session_id: sid_copy,
             shared_system_prompt: shared_system_prompt,
             shared_tool_schema: shared_tool_schema,
-            messages: std.ArrayList(AgentMessage).empty,
+            messages: ManagedVec<AgentMessage>.init(alloc),
             max_messages: cap,
             summary_text: "",
             turn_count: 0,
@@ -336,7 +341,7 @@ pub struct AgentSession {
         let msg = AgentMessage.cloneFrom(alloc, role, content, tool_name, tool_call_id)?;
         errdefer msg.deinit(alloc);
 
-        _.messages.append(alloc, msg) catch return AgentRuntimeError.OutOfMemory;
+        _.messages.push(msg) catch return AgentRuntimeError.OutOfMemory;
         if (role == AgentRole.User) {
             _.turn_count = satAddU32(_.turn_count, 1);
         } else if (role == AgentRole.Tool) {
@@ -423,25 +428,25 @@ pub struct AgentSession {
             _.compaction_count = satAddU32(_.compaction_count, 1);
 
             // Build bounded rolling summary note so context continuity is preserved without bloat.
-            let sb = std.ArrayList(u8).empty;
-            defer sb.deinit(alloc);
+            let sb = OwnedBytes.init(alloc);
+            defer sb.deinit();
 
             if (_.summary_text.len > 0) {
                 const keep_prev: usize = if (_.summary_text.len > 256) 256 else _.summary_text.len;
-                sb.appendSlice(alloc, _.summary_text[0..keep_prev]) catch return AgentRuntimeError.OutOfMemory;
-                sb.appendSlice(alloc, " | ") catch return AgentRuntimeError.OutOfMemory;
+                sb.appendSlice(_.summary_text[0..keep_prev]) catch return AgentRuntimeError.OutOfMemory;
+                sb.appendSlice(" | ") catch return AgentRuntimeError.OutOfMemory;
             }
-            sb.appendSlice(alloc, "[compacted]: ") catch return AgentRuntimeError.OutOfMemory;
+            sb.appendSlice("[compacted]: ") catch return AgentRuntimeError.OutOfMemory;
             if (last_snippet_len > 0) {
-                sb.appendSlice(alloc, last_snippet_buf[0..last_snippet_len]) catch return AgentRuntimeError.OutOfMemory;
+                sb.appendSlice(last_snippet_buf[0..last_snippet_len]) catch return AgentRuntimeError.OutOfMemory;
             } else {
-                sb.appendSlice(alloc, "older turns evicted") catch return AgentRuntimeError.OutOfMemory;
+                sb.appendSlice("older turns evicted") catch return AgentRuntimeError.OutOfMemory;
             }
 
-            const final_len: usize = if (sb.items.len > SUMMARY_MAX_BYTES) SUMMARY_MAX_BYTES else sb.items.len;
-            const new_summary = dupeBytes(alloc, sb.items[0..final_len])?;
+            const final_len: usize = if (sb.length() > SUMMARY_MAX_BYTES) SUMMARY_MAX_BYTES else sb.length();
+            const new_summary = dupeBytes(alloc, sb.asSlice()[0..final_len])?;
             if (_.summary_text.len > 0) {
-                alloc.free(_.summary_text);
+                unsafe { alloc.free(_.summary_text); }
             }
             _.summary_text = new_summary;
         }
@@ -453,55 +458,55 @@ pub struct AgentSession {
     /// Shared immutable prompt/schema slices are intentionally omitted (0B per session).
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportRaw(alloc: std.mem.Allocator): []u8 ! AgentRuntimeError {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        appendU32LE(*out, alloc, AGENT_SESSION_MAGIC)?;
-        appendU16LE(*out, alloc, AGENT_SESSION_VERSION)?;
-        appendU8(*out, alloc, 0)?; // flags
-        appendU8(*out, alloc, 0)?; // reserved
-        appendU32LE(*out, alloc, _.turn_count)?;
-        appendU32LE(*out, alloc, _.tool_call_count)?;
-        appendU32LE(*out, alloc, _.compaction_count)?;
-        appendU32LE(*out, alloc, @as(u32, @intCast(_.max_messages)))?;
-        appendU64LE(*out, alloc, encodeZigZag64(_.updated_at))?;
-        appendU32LE(*out, alloc, @as(u32, @intCast(_.session_id.len)))?;
-        appendU32LE(*out, alloc, @as(u32, @intCast(_.summary_text.len)))?;
-        appendU32LE(*out, alloc, @as(u32, @intCast(_.messages.items.len)))?;
+        appendU32LE(*out, AGENT_SESSION_MAGIC)?;
+        appendU16LE(*out, AGENT_SESSION_VERSION)?;
+        appendU8(*out, 0)?; // flags
+        appendU8(*out, 0)?; // reserved
+        appendU32LE(*out, _.turn_count)?;
+        appendU32LE(*out, _.tool_call_count)?;
+        appendU32LE(*out, _.compaction_count)?;
+        appendU32LE(*out, @as(u32, @intCast(_.max_messages)))?;
+        appendU64LE(*out, encodeZigZag64(_.updated_at))?;
+        appendU32LE(*out, @as(u32, @intCast(_.session_id.len)))?;
+        appendU32LE(*out, @as(u32, @intCast(_.summary_text.len)))?;
+        appendU32LE(*out, @as(u32, @intCast(_.messages.items.len)))?;
 
         if (_.session_id.len > 0) {
-            out.appendSlice(alloc, _.session_id) catch return AgentRuntimeError.OutOfMemory;
+            out.appendSlice(_.session_id) catch return AgentRuntimeError.OutOfMemory;
         }
         if (_.summary_text.len > 0) {
-            out.appendSlice(alloc, _.summary_text) catch return AgentRuntimeError.OutOfMemory;
+            out.appendSlice(_.summary_text) catch return AgentRuntimeError.OutOfMemory;
         }
 
         let i: usize = 0;
         while (i < _.messages.items.len) : (i += 1) {
             const m = _.messages.items[i];
-            appendU8(*out, alloc, roleToByte(m.role))?;
-            appendU32LE(*out, alloc, @as(u32, @intCast(m.content.len)))?;
-            appendU32LE(*out, alloc, @as(u32, @intCast(m.tool_name.len)))?;
-            appendU32LE(*out, alloc, @as(u32, @intCast(m.tool_call_id.len)))?;
+            appendU8(*out, roleToByte(m.role))?;
+            appendU32LE(*out, @as(u32, @intCast(m.content.len)))?;
+            appendU32LE(*out, @as(u32, @intCast(m.tool_name.len)))?;
+            appendU32LE(*out, @as(u32, @intCast(m.tool_call_id.len)))?;
             if (m.content.len > 0) {
-                out.appendSlice(alloc, m.content) catch return AgentRuntimeError.OutOfMemory;
+                out.appendSlice(m.content) catch return AgentRuntimeError.OutOfMemory;
             }
             if (m.tool_name.len > 0) {
-                out.appendSlice(alloc, m.tool_name) catch return AgentRuntimeError.OutOfMemory;
+                out.appendSlice(m.tool_name) catch return AgentRuntimeError.OutOfMemory;
             }
             if (m.tool_call_id.len > 0) {
-                out.appendSlice(alloc, m.tool_call_id) catch return AgentRuntimeError.OutOfMemory;
+                out.appendSlice(m.tool_call_id) catch return AgentRuntimeError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return AgentRuntimeError.OutOfMemory;
+        return out.toOwnedSlice() catch return AgentRuntimeError.OutOfMemory;
     }
 
     /// Binary-serializes and Zstd-compresses this session into a compact owned `[]u8` blob.
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportCompressed(alloc: std.mem.Allocator): []u8 ! AgentRuntimeError {
         const raw = _.exportRaw(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
 
         const compressed: []u8 = zstdCompress(alloc, raw, true) catch {
             return AgentRuntimeError.CompressionFailed;
@@ -595,7 +600,7 @@ pub struct AgentSession {
 
             let msg = AgentMessage.cloneFrom(alloc, role, c_slice, tn_slice, tc_slice)?;
             errdefer msg.deinit(alloc);
-            sess.messages.append(alloc, msg) catch return AgentRuntimeError.OutOfMemory;
+            sess.messages.push(msg) catch return AgentRuntimeError.OutOfMemory;
         }
 
         return sess;
@@ -614,7 +619,7 @@ pub struct AgentSession {
         const raw: []u8 = zstdDecompress(alloc, blob, WARM_POOL_DEFAULT_MAX_DECOMPRESSED) catch {
             return AgentRuntimeError.DecompressionFailed;
         };
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
 
         return AgentSession.importRaw(alloc, raw, shared_system_prompt, shared_tool_schema);
     }
@@ -626,13 +631,13 @@ pub struct AgentSession {
         while (i < _.messages.items.len) : (i += 1) {
             _.messages.items[i].deinit(alloc);
         }
-        _.messages.deinit(alloc);
+        _.messages.deinit();
         if (_.summary_text.len > 0) {
-            alloc.free(_.summary_text);
+            unsafe { alloc.free(_.summary_text); }
             _.summary_text = "";
         }
         if (_.session_id.len > 0) {
-            alloc.free(_.session_id);
+            unsafe { alloc.free(_.session_id); }
             _.session_id = "";
         }
     }
@@ -655,7 +660,7 @@ pub struct AgentRuntime {
     warm_pool: ZstdWarmPool = ZstdWarmPool.init(3),
     sqlite_store: LocalSqliteSessionStore? = null,
     external_hooks: ExternalStoreHooks = ExternalStoreHooks {},
-    active_sessions: std.ArrayList(AgentSession) = std.ArrayList(AgentSession).empty,
+    active_sessions: ManagedVec<AgentSession>? = null,
     hibernations_total: u64 = 0,
     wakes_total: u64 = 0,
 
@@ -677,7 +682,7 @@ pub struct AgentRuntime {
             warm_pool: ZstdWarmPool.init(3),
             sqlite_store: store,
             external_hooks: ExternalStoreHooks {},
-            active_sessions: std.ArrayList(AgentSession).empty,
+            active_sessions: null,
             hibernations_total: 0,
             wakes_total: 0,
         };
@@ -700,7 +705,7 @@ pub struct AgentRuntime {
             warm_pool: ZstdWarmPool.init(3),
             sqlite_store: store,
             external_hooks: ExternalStoreHooks {},
-            active_sessions: std.ArrayList(AgentSession).empty,
+            active_sessions: null,
             hibernations_total: 0,
             wakes_total: 0,
         };
@@ -725,7 +730,7 @@ pub struct AgentRuntime {
             warm_pool: ZstdWarmPool.init(3),
             sqlite_store: null,
             external_hooks: hooks,
-            active_sessions: std.ArrayList(AgentSession).empty,
+            active_sessions: null,
             hibernations_total: 0,
             wakes_total: 0,
         };
@@ -745,17 +750,19 @@ pub struct AgentRuntime {
             warm_pool: ZstdWarmPool.init(3),
             sqlite_store: null,
             external_hooks: ExternalStoreHooks {},
-            active_sessions: std.ArrayList(AgentSession).empty,
+            active_sessions: null,
             hibernations_total: 0,
             wakes_total: 0,
         };
     }
 
     fn findActiveIndex(session_id: string): usize? {
-        let i: usize = 0;
-        while (i < _.active_sessions.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.active_sessions.items[i].session_id, session_id)) {
-                return i;
+        if (sessions := _.active_sessions) {
+            let i: usize = 0;
+            while (i < sessions.items.len) : (i += 1) {
+                if (std.mem.eql(u8, sessions.items[i].session_id, session_id)) {
+                    return i;
+                }
             }
         }
         return null;
@@ -769,7 +776,10 @@ pub struct AgentRuntime {
         now_ms: i64 = 0,
     ): (*AgentSession) ! AgentRuntimeError {
         if (idx := _.findActiveIndex(session_id)) {
-            return &_.active_sessions.items[idx];
+            return &_.active_sessions.?.items[idx];
+        }
+        if (_.active_sessions == null) {
+            _.active_sessions = ManagedVec<AgentSession>.init(alloc);
         }
 
         let sess = AgentSession.init(
@@ -782,21 +792,24 @@ pub struct AgentRuntime {
         errdefer sess.deinit(alloc);
         sess.updated_at = now_ms;
 
-        _.active_sessions.append(alloc, sess) catch return AgentRuntimeError.OutOfMemory;
-        return &_.active_sessions.items[_.active_sessions.items.len - 1];
+        _.active_sessions.?.push(sess) catch return AgentRuntimeError.OutOfMemory;
+        return &_.active_sessions.?.items[_.active_sessions.?.items.len - 1];
     }
 
     /// Returns a mutable pointer to a live (non-hibernated) session, or `null`.
     pub fn getActiveSession(*_, session_id: string): (*AgentSession)? {
         if (idx := _.findActiveIndex(session_id)) {
-            return &_.active_sessions.items[idx];
+            return &_.active_sessions.?.items[idx];
         }
         return null;
     }
 
     /// Returns the number of live uncompressed sessions currently in active RAM.
     pub fn activeCount(): usize {
-        return _.active_sessions.items.len;
+        if (sessions := _.active_sessions) {
+            return sessions.items.len;
+        }
+        return 0;
     }
 
     /// Returns the number of Zstd-compressed sessions currently resident in the warm pool.
@@ -823,20 +836,20 @@ pub struct AgentRuntime {
         const idx = idx_opt.?;
 
         if (_.default_max_tokens > 0) {
-            * = _.active_sessions.items[idx].compactIfNeeded(alloc, _.default_max_tokens)?;
+            * = _.active_sessions.?.items[idx].compactIfNeeded(alloc, _.default_max_tokens)?;
         }
         if (now_ms != 0) {
-            _.active_sessions.items[idx].updated_at = now_ms;
+            _.active_sessions.?.items[idx].updated_at = now_ms;
         }
-        const upd: i64 = _.active_sessions.items[idx].updated_at;
+        const upd: i64 = _.active_sessions.?.items[idx].updated_at;
 
-        const raw = _.active_sessions.items[idx].exportRaw(alloc)?;
-        defer alloc.free(raw);
+        const raw = _.active_sessions.?.items[idx].exportRaw(alloc)?;
+        defer { unsafe { alloc.free(raw); } }
 
         const compressed = _.warm_pool.compressSession(alloc, raw) catch |e| {
             return mapStoreError(e);
         };
-        defer alloc.free(compressed);
+        defer { unsafe { alloc.free(compressed); } }
 
         if (_.mode == SessionStorageMode.LocalSqlite) {
             if (_.sqlite_store != null) {
@@ -861,8 +874,8 @@ pub struct AgentRuntime {
         }
 
         // Free uncompressed message buffers and evict live session from active RAM.
-        _.active_sessions.items[idx].deinit(alloc);
-        * = _.active_sessions.swapRemove(idx);
+        _.active_sessions.?.items[idx].deinit(alloc);
+        * = _.active_sessions.?.swapRemove(idx);
         _.hibernations_total += 1;
         return compressed.len;
     }
@@ -875,14 +888,17 @@ pub struct AgentRuntime {
         session_id: string,
     ): (*AgentSession) ! AgentRuntimeError {
         if (idx := _.findActiveIndex(session_id)) {
-            return &_.active_sessions.items[idx];
+            return &_.active_sessions.?.items[idx];
+        }
+        if (_.active_sessions == null) {
+            _.active_sessions = ManagedVec<AgentSession>.init(alloc);
         }
 
         let owned_blob: []u8 = "";
         let has_owned_blob: bool = false;
         defer {
             if (has_owned_blob && owned_blob.len > 0) {
-                alloc.free(owned_blob);
+                unsafe { alloc.free(owned_blob); }
             }
         }
 
@@ -927,7 +943,7 @@ pub struct AgentRuntime {
         const raw = _.warm_pool.decompressSession(alloc, blob_view) catch |e| {
             return mapStoreError(e);
         };
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
 
         let restored = AgentSession.importRaw(
             alloc,
@@ -937,9 +953,9 @@ pub struct AgentRuntime {
         )?;
         errdefer restored.deinit(alloc);
 
-        _.active_sessions.append(alloc, restored) catch return AgentRuntimeError.OutOfMemory;
+        _.active_sessions.?.push(restored) catch return AgentRuntimeError.OutOfMemory;
         _.wakes_total += 1;
-        return &_.active_sessions.items[_.active_sessions.items.len - 1];
+        return &_.active_sessions.?.items[_.active_sessions.?.items.len - 1];
     }
 
     /// Removes `session_id` from active RAM, the warm pool, and cold storage (SQLite / external hooks).
@@ -950,8 +966,8 @@ pub struct AgentRuntime {
     ): bool ! AgentRuntimeError {
         let deleted: bool = false;
         if (idx := _.findActiveIndex(session_id)) {
-            _.active_sessions.items[idx].deinit(alloc);
-            * = _.active_sessions.swapRemove(idx);
+            _.active_sessions.?.items[idx].deinit(alloc);
+            * = _.active_sessions.?.swapRemove(idx);
             deleted = true;
         }
         if (_.warm_pool.remove(alloc, session_id)) {
@@ -973,11 +989,14 @@ pub struct AgentRuntime {
 
     /// Releases all active sessions, warm pool buffers, and closes SQLite if open.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.active_sessions.items.len) : (i += 1) {
-            _.active_sessions.items[i].deinit(alloc);
+        if (_.active_sessions != null) {
+            let i: usize = 0;
+            while (i < _.active_sessions.?.items.len) : (i += 1) {
+                _.active_sessions.?.items[i].deinit(alloc);
+            }
+            _.active_sessions.?.deinit();
+            _.active_sessions = null;
         }
-        _.active_sessions.deinit(alloc);
         _.warm_pool.deinit(alloc);
         if (_.sqlite_store != null) {
             _.sqlite_store.?.close();

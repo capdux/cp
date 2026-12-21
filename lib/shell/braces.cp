@@ -10,6 +10,7 @@
 // and alphabetic ranges {a..e}, {Z..A}.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringJoiner } from "cap:string";
 
 pub const MAX_BRACE_RESULTS: usize = 512;
@@ -229,7 +230,7 @@ fn expandRangeSpec(
     prefix: []const u8,
     inner: []const u8,
     suffix: []const u8,
-    out: *std.ArrayListUnmanaged(string),
+    out: *ManagedVec<string>,
     depth: usize,
 ) {
     const first_dots = std.mem.indexOf(u8, inner, "..") orelse return;
@@ -326,24 +327,24 @@ fn expandRangeSpec(
 fn expandRecursive(
     allocator: std.mem.Allocator,
     raw: []const u8,
-    out: *std.ArrayListUnmanaged(string),
+    out: *ManagedVec<string>,
     depth: usize,
 ) {
     if (out.items.len >= MAX_BRACE_RESULTS || depth > 16) {
-        const dup = allocator.dupe(u8, raw) catch return;
-        out.append(allocator, dup) catch {};
+        const dup = unsafe { allocator.dupe(u8, raw) } catch return;
+        out.push(dup) catch {};
         return;
     }
     if (!hasUnquotedBrace(raw)) {
-        const dup = allocator.dupe(u8, raw) catch return;
-        out.append(allocator, dup) catch {};
+        const dup = unsafe { allocator.dupe(u8, raw) } catch return;
+        out.push(dup) catch {};
         return;
     }
 
     const found_opt = findFirstExpandableOpen(raw);
     if (found_opt == null) {
-        const dup = allocator.dupe(u8, raw) catch return;
-        out.append(allocator, dup) catch {};
+        const dup = unsafe { allocator.dupe(u8, raw) } catch return;
+        out.push(dup) catch {};
         return;
     }
     const found = found_opt.?;
@@ -395,25 +396,27 @@ fn expandRecursive(
         return;
     }
 
-    const dup = allocator.dupe(u8, raw) catch return;
-    out.append(allocator, dup) catch {};
+    const dup = unsafe { allocator.dupe(u8, raw) } catch return;
+    out.push(dup) catch {};
 }
 
 pub struct BraceExpander {
     pub static fn expand(allocator: std.mem.Allocator, raw: []const u8): [][]const u8 {
-        let out: std.ArrayListUnmanaged(string) = .empty;
+        let out = ManagedVec<string>.init(allocator);
         expandRecursive(allocator, raw, &out, 0);
         if (out.items.len == 0) {
-            const dup = allocator.dupe(u8, raw) catch return &.{};
-            out.append(allocator, dup) catch {};
+            const dup = unsafe { allocator.dupe(u8, raw) } catch return &.{};
+            out.push(dup) catch {};
         }
-        return out.toOwnedSlice(allocator) catch &.{};
+        const res = unsafe { allocator.alloc(string, out.len) } catch return &.{};
+        if (out.len > 0) @memcpy(res, out.items);
+        return res;
     }
 
     pub static fn freeResults(allocator: std.mem.Allocator, items: [][]const u8) {
         for (item of items) {
-            allocator.free(item);
+            unsafe { allocator.free(item); }
         }
-        allocator.free(items);
+        unsafe { allocator.free(items); }
     }
 }

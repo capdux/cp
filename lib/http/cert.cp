@@ -17,10 +17,12 @@ pub struct CertificateInfo {
     pub hostname: []const u8 = "";
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.cert.len > 0) allocator.free(_.cert);
-        if (_.cert_error.code.len > 0) allocator.free(_.cert_error.code);
-        if (_.cert_error.reason.len > 0) allocator.free(_.cert_error.reason);
-        if (_.hostname.len > 0) allocator.free(_.hostname);
+        unsafe {
+            if (_.cert.len > 0) allocator.free(_.cert);
+            if (_.cert_error.code.len > 0) allocator.free(_.cert_error.code);
+            if (_.cert_error.reason.len > 0) allocator.free(_.cert_error.reason);
+            if (_.hostname.len > 0) allocator.free(_.hostname);
+        }
     }
 }
 

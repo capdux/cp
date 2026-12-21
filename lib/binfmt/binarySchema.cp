@@ -165,7 +165,7 @@ pub struct SchemaWriter {
         if (initial_cap == 0) {
             return SchemaWriter.init(allocator);
         }
-        const mem = allocator.alloc(u8, initial_cap) catch return err.OutOfMemory;
+        const mem = unsafe { allocator.alloc(u8, initial_cap) } catch return err.OutOfMemory;
         return SchemaWriter{
             buf: mem,
             len: 0,
@@ -195,12 +195,12 @@ pub struct SchemaWriter {
         while (next_cap < need) {
             next_cap *= usize(2);
         }
-        const next_buf = _.allocator.alloc(u8, next_cap) catch return err.OutOfMemory;
+        const next_buf = unsafe { _.allocator.alloc(u8, next_cap) } catch return err.OutOfMemory;
         if (_.len > 0) {
             @memcpy(next_buf[0.._.len], _.buf[0.._.len]);
         }
         if (_.cap > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
         }
         _.buf = next_buf;
         _.cap = next_cap;
@@ -310,7 +310,7 @@ pub struct SchemaWriter {
 
     ~init() {
         if (_.cap > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
             _.buf = [];
             _.len = 0;
             _.cap = 0;

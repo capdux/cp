@@ -3,6 +3,7 @@
 // configurable byte-weight capacity limit, dynamic resize, and hit/miss/eviction/expiration telemetry.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 
 const NULL_IDX: usize = std.math.maxInt(usize);
 
@@ -51,7 +52,7 @@ struct LruNode<V> {
 pub struct LruCache<V> {
     allocator: std.mem.Allocator,
     nodes: []LruNode<V>,
-    map: std.StringHashMapUnmanaged(usize) = .empty,
+    map: ManagedStringMap<usize>,
     max_cap: usize = 0,
     max_weight_limit: usize = 0,
     count: usize = 0,
@@ -68,7 +69,7 @@ pub struct LruCache<V> {
     pub static fn init(allocator: std.mem.Allocator, max_entries: usize, max_weight: usize): LruCache<V>! {
         if (max_entries == 0) return LruError.InvalidCapacity;
 
-        let nodes = allocator.alloc(LruNode(V), max_entries) catch return LruError.OutOfMemory;
+        let nodes = unsafe { allocator.alloc(LruNode(V), max_entries) } catch return LruError.OutOfMemory;
         let i: usize = 0;
         while (i < max_entries) : (i += 1) {
             nodes[i] = LruNode<V>{
@@ -86,7 +87,7 @@ pub struct LruCache<V> {
         return LruCache<V>{
             allocator: allocator,
             nodes: nodes,
-            map: .empty,
+            map: ManagedStringMap<usize>.init(allocator),
             max_cap: max_entries,
             max_weight_limit: max_weight,
             count: 0,
@@ -106,13 +107,13 @@ pub struct LruCache<V> {
         let i: usize = 0;
         while (i < _.max_cap) : (i += 1) {
             if (_.nodes[i].occupied) {
-                _.allocator.free(_.nodes[i].key);
+                unsafe { _.allocator.free(_.nodes[i].key); }
                 _.nodes[i].occupied = false;
             }
         }
-        _.map.deinit(_.allocator);
+        _.map.deinit();
         if (_.max_cap > 0) {
-            _.allocator.free(_.nodes);
+            unsafe { _.allocator.free(_.nodes); }
         }
         _.nodes = [];
         _.max_cap = 0;
@@ -186,7 +187,7 @@ pub struct LruCache<V> {
     fn freeSlot(*_, idx: usize) {
         const owned_key = _.nodes[idx].key;
         * = _.map.remove(owned_key);
-        _.allocator.free(owned_key);
+        unsafe { _.allocator.free(owned_key); }
         _.total_weight -= _.nodes[idx].weight;
         _.nodes[idx].key = undefined;
         _.nodes[idx].value = undefined;
@@ -233,8 +234,8 @@ pub struct LruCache<V> {
             return;
         }
 
-        const owned_key = _.allocator.dupe(u8, key) catch return LruError.OutOfMemory;
-        errdefer _.allocator.free(owned_key);
+        const owned_key = unsafe { _.allocator.dupe(u8, key) } catch return LruError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(owned_key); } }
 
         while (_.free_head == NULL_IDX || (_.max_weight_limit > 0 && _.total_weight + weight > _.max_weight_limit && _.tail != NULL_IDX)) {
             if (_.tail == NULL_IDX) return LruError.InvalidCapacity;
@@ -245,7 +246,7 @@ pub struct LruCache<V> {
         const slot = _.free_head;
         _.free_head = _.nodes[slot].next;
 
-        _.map.put(_.allocator, owned_key, slot) catch {
+        _.map.put(owned_key, slot) catch {
             _.nodes[slot].next = _.free_head;
             _.free_head = slot;
             return LruError.OutOfMemory;
@@ -347,7 +348,7 @@ pub struct LruCache<V> {
             return;
         }
 
-        let new_nodes = _.allocator.alloc(LruNode(V), max_entries) catch return LruError.OutOfMemory;
+        let new_nodes = unsafe { _.allocator.alloc(LruNode(V), max_entries) } catch return LruError.OutOfMemory;
 
         while (_.count > max_entries || (max_weight > 0 && _.total_weight > max_weight && _.tail != NULL_IDX)) {
             _.freeSlot(_.tail);
@@ -390,7 +391,7 @@ pub struct LruCache<V> {
         }
 
         if (_.max_cap > 0) {
-            _.allocator.free(_.nodes);
+            unsafe { _.allocator.free(_.nodes); }
         }
         _.nodes = new_nodes;
         _.max_cap = max_entries;
@@ -405,7 +406,7 @@ pub struct LruCache<V> {
         let i: usize = 0;
         while (i < _.max_cap) : (i += 1) {
             if (_.nodes[i].occupied) {
-                _.allocator.free(_.nodes[i].key);
+                unsafe { _.allocator.free(_.nodes[i].key); }
             }
             _.nodes[i] = LruNode<V>{
                 key: undefined,

@@ -915,7 +915,7 @@ pub fn i64ToStringWithOptions(
 ): ![]u8 {
     let buf: [128]u8 = undefined;
     const n = lwrite.writeIntRadix(value, fmt.mantissa_radix, opts.uppercase, &buf);
-    return allocator.dupe(u8, buf[0..n]);
+    return unsafe { allocator.dupe(u8, buf[0..n]) };
 }
 
 /// Format a `u64` to a newly allocated decimal string (`lexical::to_string`).
@@ -932,7 +932,7 @@ pub fn u64ToStringWithOptions(
 ): ![]u8 {
     let buf: [128]u8 = undefined;
     const n = lwrite.writeUintRadix(value, fmt.mantissa_radix, opts.uppercase, &buf);
-    return allocator.dupe(u8, buf[0..n]);
+    return unsafe { allocator.dupe(u8, buf[0..n]) };
 }
 
 /// Format an `f64` to a newly allocated shortest decimal string (`lexical::to_string`).
@@ -943,24 +943,24 @@ pub fn f64ToString(allocator: std.mem.Allocator, value: f64): ![]u8 {
 /// Format an `f64` to a newly allocated string with custom `WriteFloatOptions` (trim floats, NaN/Inf, decimal point, exponent).
 pub fn f64ToStringWithOptions(allocator: std.mem.Allocator, value: f64, opts: WriteFloatOptions): ![]u8 {
     if (std.math.isNan(value)) {
-        return allocator.dupe(u8, opts.nan_string);
+        return unsafe { allocator.dupe(u8, opts.nan_string) };
     }
     if (std.math.isInf(value)) {
         if (value < 0.0 and !std.mem.eql(u8, opts.inf_string, "null")) {
             return std.fmt.allocPrint(allocator, "-{s}", .{opts.inf_string});
         }
-        return allocator.dupe(u8, opts.inf_string);
+        return unsafe { allocator.dupe(u8, opts.inf_string) };
     }
 
     let raw = try std.fmt.allocPrint(allocator, "{d}", .{value});
-    errdefer allocator.free(raw);
+    errdefer { unsafe { allocator.free(raw); } }
 
     // Ensure non-trimmed whole floats end with `.0` like Rust `lexical::to_string(0.0) == "0.0"`.
     let has_dot = std.mem.indexOfScalar(u8, raw, '.') != null;
     let has_exp = std.mem.indexOfScalar(u8, raw, 'e') != null or std.mem.indexOfScalar(u8, raw, 'E') != null;
     if (!opts.trim_floats and !has_dot and !has_exp) {
         const with_zero = try std.fmt.allocPrint(allocator, "{s}.0", .{raw});
-        allocator.free(raw);
+        unsafe { allocator.free(raw); }
         raw = with_zero;
         has_dot = true;
     } else if (opts.trim_floats and has_dot and !has_exp) {
@@ -972,8 +972,8 @@ pub fn f64ToStringWithOptions(allocator: std.mem.Allocator, value: f64, opts: Wr
             end -= 1;
         }
         if (end != raw.len) {
-            const trimmed = try allocator.dupe(u8, raw[0..end]);
-            allocator.free(raw);
+            const trimmed = try unsafe { allocator.dupe(u8, raw[0..end]) };
+            unsafe { allocator.free(raw); }
             raw = trimmed;
         }
     }

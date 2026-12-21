@@ -162,7 +162,7 @@ pub struct WorkResult {
     /// Frees the owned `data` buffer.
     pub fn deinit(*_) {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
             _.data = &.{};
         }
     }
@@ -207,10 +207,10 @@ pub struct WorkSlot {
     /// Frees any owned input/output buffers and resets the slot to `WorkState.Empty`.
     pub fn clear(*_, allocator: std.mem.Allocator) {
         if (_.input_owned and _.input_data.len > 0) {
-            allocator.free(_.input_data);
+            unsafe { allocator.free(_.input_data); }
         }
         if (_.output_owned and _.output_data.len > 0) {
-            allocator.free(_.output_data);
+            unsafe { allocator.free(_.output_data); }
         }
         _.seq = 0;
         _.state = WorkState.Empty;
@@ -229,7 +229,7 @@ pub struct WorkSlot {
     pub fn assignQueued(*_, allocator: std.mem.Allocator, seq: u64, src: []const u8): !void {
         _.clear(allocator);
         if (src.len > 0) {
-            const copy = try allocator.alloc(u8, src.len);
+            const copy = try unsafe { allocator.alloc(u8, src.len) };
             @memcpy(copy, src);
             _.input_data = copy;
             _.input_owned = true;
@@ -255,18 +255,18 @@ pub struct WorkSlot {
         checksum: u64,
     ): !void {
         if (_.output_owned and _.output_data.len > 0) {
-            allocator.free(_.output_data);
+            unsafe { allocator.free(_.output_data); }
             _.output_data = &.{};
             _.output_owned = false;
         }
         if (out_bytes.len > 0) {
-            const copy = try allocator.alloc(u8, out_bytes.len);
+            const copy = try unsafe { allocator.alloc(u8, out_bytes.len) };
             @memcpy(copy, out_bytes);
             _.output_data = copy;
             _.output_owned = true;
         }
         if (_.input_owned and _.input_data.len > 0) {
-            allocator.free(_.input_data);
+            unsafe { allocator.free(_.input_data); }
             _.input_data = &.{};
             _.input_owned = false;
         }
@@ -286,10 +286,10 @@ pub struct WorkSlot {
         checksum: u64,
     ) {
         if (_.output_owned and _.output_data.len > 0) {
-            allocator.free(_.output_data);
+            unsafe { allocator.free(_.output_data); }
         }
         if (_.input_owned and _.input_data.len > 0) {
-            allocator.free(_.input_data);
+            unsafe { allocator.free(_.input_data); }
             _.input_data = &.{};
             _.input_owned = false;
         }
@@ -371,7 +371,7 @@ pub struct WorkQueue {
         if (cap == 0) {
             return LzmaErrorSet.InvalidInput;
         }
-        const buf = try allocator.alloc(u64, cap);
+        const buf = try unsafe { allocator.alloc(u64, cap) };
         @memset(buf, 0);
         return WorkQueue {
             allocator: allocator,
@@ -390,7 +390,7 @@ pub struct WorkQueue {
     /// Frees the underlying ring buffer.
     pub fn deinit(*_) {
         if (_.ring.len > 0) {
-            _.allocator.free(_.ring);
+            unsafe { _.allocator.free(_.ring); }
             _.ring = &.{};
             _.cap = 0;
             _.count = 0;
@@ -557,8 +557,8 @@ pub struct WorkPool {
         let q = try WorkQueue.init(allocator, cap);
         errdefer q.deinit();
 
-        let slots = try allocator.alloc(WorkSlot, cap);
-        errdefer allocator.free(slots);
+        let slots = try unsafe { allocator.alloc(WorkSlot, cap) };
+        errdefer { unsafe { allocator.free(slots); } }
         let i: usize = 0;
         while (i < cap) {
             slots[i] = WorkSlot.initEmpty();
@@ -592,7 +592,7 @@ pub struct WorkPool {
             i += 1;
         }
         if (_.slots.len > 0) {
-            _.allocator.free(_.slots);
+            unsafe { _.allocator.free(_.slots); }
             _.slots = &.{};
             _.slot_cap = 0;
         }
@@ -758,12 +758,12 @@ pub struct WorkPool {
         checksum: u64,
     ): !void {
         if (seq < _.next_index_to_return or seq >= _.next_index_to_dispatch) {
-            _.allocator.free(owned_output);
+            unsafe { _.allocator.free(owned_output); }
             return LzmaErrorSet.InvalidInput;
         }
         const idx = _.slotIndex(seq);
         if (_.slots[idx].seq != seq) {
-            _.allocator.free(owned_output);
+            unsafe { _.allocator.free(owned_output); }
             return LzmaErrorSet.InvalidInput;
         }
         _.slots[idx].markCompletedOwned(_.allocator, owned_output, uncompressed_len, compressed_len, checksum);

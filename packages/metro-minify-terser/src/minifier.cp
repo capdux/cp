@@ -41,9 +41,9 @@ pub struct MinifierResult {
     pub comments_removed: usize = 0,
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        allocator.free(_.code);
+        unsafe { allocator.free(_.code); }
         if (m := _.map) {
-            allocator.free(m);
+            unsafe { allocator.free(m); }
         }
     }
 
@@ -59,8 +59,8 @@ fn patchMapSources(allocator: std.mem.Allocator, raw_map: []const u8, filename: 
 }
 
 pub fn minify(allocator: std.mem.Allocator, options: MinifierOptions): !MinifierResult {
-    let out_buf = try allocator.alloc(u8, options.code.len + 16);
-    errdefer allocator.free(out_buf);
+    let out_buf = try unsafe { allocator.alloc(u8, options.code.len + 16) };
+    errdefer { unsafe { allocator.free(out_buf); } }
     const terser_opts = MinifyOptions{
         strip_comments: !options.config.output.comments,
         preserve_legal_comments: options.config.output.preserve_legal_comments,
@@ -68,8 +68,8 @@ pub fn minify(allocator: std.mem.Allocator, options: MinifierOptions): !Minifier
         keep_newlines: options.config.output.keep_newlines,
     };
     const stats = minifyJs(options.code, terser_opts, out_buf);
-    const final_code = try allocator.dupe(u8, out_buf[0..stats.output_len]);
-    allocator.free(out_buf);
+    const final_code = try unsafe { allocator.dupe(u8, out_buf[0..stats.output_len]) };
+    unsafe { allocator.free(out_buf); }
     const wants_map = (options.map != null) && options.config.source_map.enabled;
     const result_map: ([]u8)? = if (wants_map) try patchMapSources(allocator, options.map.?, options.filename) else null;
     return MinifierResult{ code: final_code, map: result_map, decoded_map: null, comments_removed: stats.comments_removed };

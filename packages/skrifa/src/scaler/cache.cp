@@ -127,7 +127,7 @@ pub struct GlyphOutlineCache {
 
     pub static fn init(allocator: std.mem.Allocator, capacity: usize): GlyphOutlineCache! {
         const cap = @max(capacity, 8);
-        let slots = try allocator.alloc(CachedOutline, cap);
+        let slots = try unsafe { allocator.alloc(CachedOutline, cap) };
         let i: usize = 0;
         while (i < cap) : (i += 1) {
             slots[i] = CachedOutline {
@@ -151,7 +151,7 @@ pub struct GlyphOutlineCache {
         while (i < _.slots.len) : (i += 1) {
             _.slots[i].pen.deinit();
         }
-        _.allocator.free(_.slots);
+        unsafe { _.allocator.free(_.slots); }
     }
 
     /// Looks up `(gid, settings)` in the cache, or draws & caches it on miss.

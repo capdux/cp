@@ -155,7 +155,7 @@ pub struct CodeAction {
             try b.put("kind", k.toJson());
         }
         if (diags := _.diagnostics) {
-            let arr = try allocator.alloc(JsonValue, diags.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, diags.len) };
             let i: usize = 0;
             while (i < diags.len) {
                 arr[i] = try diags[i].toJson(allocator);

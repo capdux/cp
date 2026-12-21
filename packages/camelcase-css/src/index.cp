@@ -29,8 +29,8 @@ pub fn camelCaseCssBuf(property: []const u8, out: []u8) -> []const u8 {
     return out[0..pos];
 }
 pub fn camelCaseCss(allocator: std.mem.Allocator, property: []const u8) -> ![]u8 {
-    const buf = try allocator.alloc(u8, @max(property.len, 8));
+    const buf = try unsafe { allocator.alloc(u8, @max(property.len, 8)) };
     const n = camelCaseCssBuf(property, buf).len;
-    return if (n == buf.len) { buf } else { try allocator.realloc(buf, n) };
+    return if (n == buf.len) { buf } else { try unsafe { allocator.realloc(buf, n) } };
 }
 pub fn camelCaseCSS(allocator: std.mem.Allocator, property: []const u8) -> ![]u8 { return camelCaseCss(allocator, property); }

@@ -3,6 +3,7 @@
 // 404 RouteNotFound / 405 MethodNotAllowed discriminator, and request contract validator.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 type Str = []const u8;
 import {
     OpenApiError,
@@ -43,12 +44,14 @@ pub struct RouteMatch {
     }
 
     fn deinit(*_) {
-        for (kv of _.path_params) {
-            if (kv.key.len > 0) _.allocator.free(kv.key);
-            if (kv.value.len > 0) _.allocator.free(kv.value);
-        }
-        if (_.path_params.len > 0) {
-            _.allocator.free(_.path_params);
+        unsafe {
+            for (kv of _.path_params) {
+                if (kv.key.len > 0) _.allocator.free(kv.key);
+                if (kv.value.len > 0) _.allocator.free(kv.value);
+            }
+            if (_.path_params.len > 0) {
+                _.allocator.free(_.path_params);
+            }
         }
         _.path_params = [];
     }
@@ -65,7 +68,7 @@ pub struct RouteMatchResult {
             r.deinit();
         }
         if (_.allowed_methods.len > 0) {
-            _.allocator.free(_.allowed_methods);
+            unsafe { _.allocator.free(_.allowed_methods); }
         }
         _.allowed_methods = [];
     }
@@ -113,19 +116,21 @@ pub struct ValidationReport {
     }
 
     fn deinit(*_) {
-        if (_.operation_id.len > 0) _.allocator.free(_.operation_id);
-        if (_.path_template.len > 0) _.allocator.free(_.path_template);
-        for (kv of _.path_params) {
-            if (kv.key.len > 0) _.allocator.free(kv.key);
-            if (kv.value.len > 0) _.allocator.free(kv.value);
+        unsafe {
+            if (_.operation_id.len > 0) _.allocator.free(_.operation_id);
+            if (_.path_template.len > 0) _.allocator.free(_.path_template);
+            for (kv of _.path_params) {
+                if (kv.key.len > 0) _.allocator.free(kv.key);
+                if (kv.value.len > 0) _.allocator.free(kv.value);
+            }
+            if (_.path_params.len > 0) _.allocator.free(_.path_params);
+            if (_.allowed_methods.len > 0) _.allocator.free(_.allowed_methods);
+            for (e of _.errors) {
+                if (e.name.len > 0) _.allocator.free(e.name);
+                if (e.message.len > 0) _.allocator.free(e.message);
+            }
+            if (_.errors.len > 0) _.allocator.free(_.errors);
         }
-        if (_.path_params.len > 0) _.allocator.free(_.path_params);
-        if (_.allowed_methods.len > 0) _.allocator.free(_.allowed_methods);
-        for (e of _.errors) {
-            if (e.name.len > 0) _.allocator.free(e.name);
-            if (e.message.len > 0) _.allocator.free(e.message);
-        }
-        if (_.errors.len > 0) _.allocator.free(_.errors);
         _.path_params = [];
         _.allowed_methods = [];
         _.errors = [];
@@ -162,8 +167,8 @@ pub struct OpenApiValidator {
     }
 
     static fn splitPathSegments(alloc: std.mem.Allocator, path: []const u8): ([]Str)! {
-        let segs: std.ArrayList(Str) = .empty;
-        errdefer segs.deinit(alloc);
+        let segs = ManagedVec<Str>.init(alloc);
+        defer segs.deinit();
 
         let i: usize = 0;
         while (i < path.len) {
@@ -171,9 +176,13 @@ pub struct OpenApiValidator {
             if (i >= path.len) break;
             const start = i;
             while (i < path.len && path[i] != '/') : (i += 1) {}
-            segs.append(alloc, path[start..i]) catch return OpenApiError.OutOfMemory;
+            segs.push(path[start..i]) catch return OpenApiError.OutOfMemory;
         }
-        return segs.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
+        const out = unsafe { alloc.alloc(Str, segs.length()) } catch return OpenApiError.OutOfMemory;
+        if (segs.length() > 0) {
+            @memcpy(out, segs.asSlice());
+        }
+        return out;
     }
 
     static fn matchSegment(tmpl_seg: []const u8, raw_seg: []const u8): SegmentMatchInfo {
@@ -244,14 +253,14 @@ pub struct OpenApiValidator {
         alloc: std.mem.Allocator,
         tmpl_path: []const u8,
         raw_segs: []const Str,
-        out_tiers: *std.ArrayList(u8),
-        out_params: *std.ArrayList(KeyValuePair),
+        out_tiers: *OwnedBytes,
+        out_params: *ManagedVec<KeyValuePair>,
     ): bool! {
         out_tiers.clearRetainingCapacity();
         out_params.clearRetainingCapacity();
 
         const tmpl_segs = OpenApiValidator.splitPathSegments(alloc, tmpl_path)?;
-        defer alloc.free(tmpl_segs);
+        defer unsafe { alloc.free(tmpl_segs); }
 
         if (tmpl_segs.len != raw_segs.len) {
             return false;
@@ -263,9 +272,9 @@ pub struct OpenApiValidator {
             if (!seg_info.matched) {
                 return false;
             }
-            out_tiers.append(alloc, seg_info.tier) catch return OpenApiError.OutOfMemory;
+            out_tiers.appendByte(seg_info.tier) catch return OpenApiError.OutOfMemory;
             if (seg_info.has_param) {
-                out_params.append(alloc, KeyValuePair{
+                out_params.push(KeyValuePair{
                     key: seg_info.param_name,
                     value: seg_info.param_value,
                 }) catch return OpenApiError.OutOfMemory;
@@ -294,19 +303,21 @@ pub struct OpenApiValidator {
         let best_params: []KeyValuePair = [];
         let has_match = false;
 
-        let cur_tiers: std.ArrayList(u8) = .empty;
-        let cur_params: std.ArrayList(KeyValuePair) = .empty;
+        let cur_tiers = OwnedBytes.init(ta);
+        defer cur_tiers.deinit();
+        let cur_params = ManagedVec<KeyValuePair>.init(ta);
+        defer cur_params.deinit();
 
         const endpoints = _.doc.getEndpoints();
         for (ep of endpoints) {
             const ok = OpenApiValidator.tryMatchTemplate(ta, ep.path, raw_segs, &cur_tiers, &cur_params)?;
             if (!ok) continue;
 
-            if (!has_match || OpenApiValidator.compareSpecificity(cur_tiers.items, best_tiers) > 0) {
+            if (!has_match || OpenApiValidator.compareSpecificity(cur_tiers.asSlice(), best_tiers) > 0) {
                 has_match = true;
                 best_path = ep.path;
-                best_tiers = ta.dupe(u8, cur_tiers.items) catch return OpenApiError.OutOfMemory;
-                best_params = ta.dupe(KeyValuePair, cur_params.items) catch return OpenApiError.OutOfMemory;
+                best_tiers = unsafe { ta.dupe(u8, cur_tiers.asSlice()) } catch return OpenApiError.OutOfMemory;
+                best_params = unsafe { ta.dupe(KeyValuePair, cur_params.asSlice()) } catch return OpenApiError.OutOfMemory;
             }
         }
 
@@ -318,21 +329,21 @@ pub struct OpenApiValidator {
         }
 
         // Gather all methods registered on `best_path` and look for `method`
-        let allowed: std.ArrayList(OpenApiHttpMethod) = .empty;
-        errdefer allowed.deinit(alloc);
+        let allowed = ManagedVec<OpenApiHttpMethod>.init(alloc);
+        defer allowed.deinit();
 
         let matched_ep: OpenApiEndpoint? = null;
         for (ep of endpoints) {
             if (std.mem.eql(u8, ep.path, best_path)) {
                 let already = false;
-                for (m of allowed.items) {
+                for (m of allowed.asSlice()) {
                     if (m == ep.method) {
                         already = true;
                         break;
                     }
                 }
                 if (!already) {
-                    allowed.append(alloc, ep.method) catch return OpenApiError.OutOfMemory;
+                    allowed.push(ep.method) catch return OpenApiError.OutOfMemory;
                 }
                 if (ep.method == method) {
                     matched_ep = ep;
@@ -340,25 +351,32 @@ pub struct OpenApiValidator {
             }
         }
 
-        const owned_allowed = allowed.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
-        errdefer if (owned_allowed.len > 0) alloc.free(owned_allowed);
+        const owned_allowed = unsafe { alloc.alloc(OpenApiHttpMethod, allowed.length()) } catch return OpenApiError.OutOfMemory;
+        if (allowed.length() > 0) {
+            @memcpy(owned_allowed, allowed.asSlice());
+        }
+        errdefer if (owned_allowed.len > 0) {
+            unsafe { alloc.free(owned_allowed); }
+        }
 
         if (hit := matched_ep) {
-            let owned_params = alloc.alloc(KeyValuePair, best_params.len) catch return OpenApiError.OutOfMemory;
+            let owned_params = unsafe { alloc.alloc(KeyValuePair, best_params.len) } catch return OpenApiError.OutOfMemory;
             let copied: usize = 0;
             errdefer {
-                let k: usize = 0;
-                while (k < copied) : (k += 1) {
-                    if (owned_params[k].key.len > 0) alloc.free(owned_params[k].key);
-                    if (owned_params[k].value.len > 0) alloc.free(owned_params[k].value);
+                unsafe {
+                    let k: usize = 0;
+                    while (k < copied) : (k += 1) {
+                        if (owned_params[k].key.len > 0) alloc.free(owned_params[k].key);
+                        if (owned_params[k].value.len > 0) alloc.free(owned_params[k].value);
+                    }
+                    alloc.free(owned_params);
                 }
-                alloc.free(owned_params);
             }
             while (copied < best_params.len) : (copied += 1) {
                 const kv = best_params[copied];
-                const k_dup = alloc.dupe(u8, kv.key) catch return OpenApiError.OutOfMemory;
-                errdefer alloc.free(k_dup);
-                const v_dup = alloc.dupe(u8, kv.value) catch return OpenApiError.OutOfMemory;
+                const k_dup = unsafe { alloc.dupe(u8, kv.key) } catch return OpenApiError.OutOfMemory;
+                errdefer unsafe { alloc.free(k_dup); }
+                const v_dup = unsafe { alloc.dupe(u8, kv.value) } catch return OpenApiError.OutOfMemory;
                 owned_params[copied] = KeyValuePair{
                     key: k_dup,
                     value: v_dup,
@@ -393,7 +411,7 @@ pub struct OpenApiValidator {
         switch (res.status) {
             .Matched => {
                 if (res.allowed_methods.len > 0) {
-                    alloc.free(res.allowed_methods);
+                    unsafe { alloc.free(res.allowed_methods); }
                 }
                 return res.route.?;
             },
@@ -503,18 +521,20 @@ pub struct OpenApiValidator {
 
     static fn appendValidationError(
         alloc: std.mem.Allocator,
-        errs: *std.ArrayList(ValidationErrorItem),
+        errs: *ManagedVec<ValidationErrorItem>,
         code: []const u8,
         location: []const u8,
         name: []const u8,
         msg: []const u8,
     ): ! {
-        const name_dup = if (name.len > 0) alloc.dupe(u8, name) catch return OpenApiError.OutOfMemory else "";
-        errdefer if (name_dup.len > 0) alloc.free(name_dup);
-        const msg_dup = alloc.dupe(u8, msg) catch return OpenApiError.OutOfMemory;
-        errdefer alloc.free(msg_dup);
+        const name_dup = if (name.len > 0) unsafe { alloc.dupe(u8, name) } catch return OpenApiError.OutOfMemory else "";
+        errdefer if (name_dup.len > 0) {
+            unsafe { alloc.free(name_dup); }
+        }
+        const msg_dup = unsafe { alloc.dupe(u8, msg) } catch return OpenApiError.OutOfMemory;
+        errdefer unsafe { alloc.free(msg_dup); }
 
-        errs.append(alloc, ValidationErrorItem{
+        errs.push(ValidationErrorItem{
             code: code,
             location: location,
             name: name_dup,
@@ -522,12 +542,14 @@ pub struct OpenApiValidator {
         }) catch return OpenApiError.OutOfMemory;
     }
 
-    static fn freeErrorList(alloc: std.mem.Allocator, errs: *std.ArrayList(ValidationErrorItem)) {
-        for (e of errs.items) {
-            if (e.name.len > 0) alloc.free(e.name);
-            if (e.message.len > 0) alloc.free(e.message);
+    static fn freeErrorList(alloc: std.mem.Allocator, errs: *ManagedVec<ValidationErrorItem>) {
+        unsafe {
+            for (e of errs.asSlice()) {
+                if (e.name.len > 0) alloc.free(e.name);
+                if (e.message.len > 0) alloc.free(e.message);
+            }
         }
-        errs.deinit(alloc);
+        errs.deinit();
     }
 
     fn validateRequest(
@@ -542,12 +564,16 @@ pub struct OpenApiValidator {
 
         if (match_res.status == .NotFound) {
             match_res.deinit();
-            let errs: std.ArrayList(ValidationErrorItem) = .empty;
+            let errs = ManagedVec<ValidationErrorItem>.init(alloc);
             errdefer OpenApiValidator.freeErrorList(alloc, &errs);
             const msg = std.fmt.allocPrint(alloc, "No route matches path '{s}'", .{raw_path}) catch return OpenApiError.OutOfMemory;
-            defer alloc.free(msg);
+            defer unsafe { alloc.free(msg); }
             OpenApiValidator.appendValidationError(alloc, &errs, "route_not_found", "route", "", msg)?;
-            const owned_errs = errs.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
+            const owned_errs = unsafe { alloc.alloc(ValidationErrorItem, errs.length()) } catch return OpenApiError.OutOfMemory;
+            if (errs.length() > 0) {
+                @memcpy(owned_errs, errs.asSlice());
+            }
+            errs.deinit();
             return ValidationReport{
                 allocator: alloc,
                 valid: false,
@@ -560,14 +586,20 @@ pub struct OpenApiValidator {
             const allowed = match_res.allowed_methods;
             match_res.allowed_methods = [];
             match_res.deinit();
-            errdefer if (allowed.len > 0) alloc.free(allowed);
+            errdefer if (allowed.len > 0) {
+                unsafe { alloc.free(allowed); }
+            }
 
-            let errs: std.ArrayList(ValidationErrorItem) = .empty;
+            let errs = ManagedVec<ValidationErrorItem>.init(alloc);
             errdefer OpenApiValidator.freeErrorList(alloc, &errs);
             const msg = std.fmt.allocPrint(alloc, "Method '{s}' is not allowed for '{s}'", .{ method.toUpperString(), raw_path }) catch return OpenApiError.OutOfMemory;
-            defer alloc.free(msg);
+            defer unsafe { alloc.free(msg); }
             OpenApiValidator.appendValidationError(alloc, &errs, "method_not_allowed", "route", "", msg)?;
-            const owned_errs = errs.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
+            const owned_errs = unsafe { alloc.alloc(ValidationErrorItem, errs.length()) } catch return OpenApiError.OutOfMemory;
+            if (errs.length() > 0) {
+                @memcpy(owned_errs, errs.asSlice());
+            }
+            errs.deinit();
 
             return ValidationReport{
                 allocator: alloc,
@@ -580,7 +612,7 @@ pub struct OpenApiValidator {
 
         // Matched
         if (match_res.allowed_methods.len > 0) {
-            alloc.free(match_res.allowed_methods);
+            unsafe { alloc.free(match_res.allowed_methods); }
             match_res.allowed_methods = [];
         }
         let route = match_res.route.?;
@@ -589,19 +621,25 @@ pub struct OpenApiValidator {
         const op = route.operation;
         const tmpl = route.path_template;
         errdefer {
-            for (kv of path_params) {
-                if (kv.key.len > 0) alloc.free(kv.key);
-                if (kv.value.len > 0) alloc.free(kv.value);
+            unsafe {
+                for (kv of path_params) {
+                    if (kv.key.len > 0) alloc.free(kv.key);
+                    if (kv.value.len > 0) alloc.free(kv.value);
+                }
+                if (path_params.len > 0) alloc.free(path_params);
             }
-            if (path_params.len > 0) alloc.free(path_params);
         }
 
-        const op_id_dup = if (op.operation_id.len > 0) alloc.dupe(u8, op.operation_id) catch return OpenApiError.OutOfMemory else "";
-        errdefer if (op_id_dup.len > 0) alloc.free(op_id_dup);
-        const tmpl_dup = if (tmpl.len > 0) alloc.dupe(u8, tmpl) catch return OpenApiError.OutOfMemory else "";
-        errdefer if (tmpl_dup.len > 0) alloc.free(tmpl_dup);
+        const op_id_dup = if (op.operation_id.len > 0) unsafe { alloc.dupe(u8, op.operation_id) } catch return OpenApiError.OutOfMemory else "";
+        errdefer if (op_id_dup.len > 0) {
+            unsafe { alloc.free(op_id_dup); }
+        }
+        const tmpl_dup = if (tmpl.len > 0) unsafe { alloc.dupe(u8, tmpl) } catch return OpenApiError.OutOfMemory else "";
+        errdefer if (tmpl_dup.len > 0) {
+            unsafe { alloc.free(tmpl_dup); }
+        }
 
-        let errs: std.ArrayList(ValidationErrorItem) = .empty;
+        let errs = ManagedVec<ValidationErrorItem>.init(alloc);
         errdefer OpenApiValidator.freeErrorList(alloc, &errs);
 
         for (param of op.params) {
@@ -631,7 +669,7 @@ pub struct OpenApiValidator {
                         "Parameter '{s}' in {s} expected type '{s}', got '{s}'",
                         .{ param.name, loc_str, param.schema_type, val },
                     ) catch return OpenApiError.OutOfMemory;
-                    defer alloc.free(msg);
+                    defer unsafe { alloc.free(msg); }
                     OpenApiValidator.appendValidationError(alloc, &errs, "invalid_param_type", loc_str, param.name, msg)?;
                 }
             } else if (is_required) {
@@ -640,7 +678,7 @@ pub struct OpenApiValidator {
                     "Missing required {s} parameter '{s}'",
                     .{ loc_str, param.name },
                 ) catch return OpenApiError.OutOfMemory;
-                defer alloc.free(msg);
+                defer unsafe { alloc.free(msg); }
                 OpenApiValidator.appendValidationError(alloc, &errs, "missing_required_param", loc_str, param.name, msg)?;
             }
         }
@@ -656,8 +694,12 @@ pub struct OpenApiValidator {
             )?;
         }
 
-        const is_valid = errs.items.len == 0;
-        const owned_errs = errs.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
+        const is_valid = errs.length() == 0;
+        const owned_errs = unsafe { alloc.alloc(ValidationErrorItem, errs.length()) } catch return OpenApiError.OutOfMemory;
+        if (errs.length() > 0) {
+            @memcpy(owned_errs, errs.asSlice());
+        }
+        errs.deinit();
         return ValidationReport{
             allocator: alloc,
             valid: is_valid,

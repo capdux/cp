@@ -649,7 +649,7 @@ pub fn SmartString(comptime mode_val: SmartStringMode): type {
         pub fn intoOwnedSlice(*_): SmartStringError![]u8 {
             switch (_.storage) {
                 .Inline => |*inl| {
-                    const duped = _.alloc.dupe(u8, inl.asStr()) catch return SmartStringError.OutOfMemory;
+                    const duped = unsafe { _.alloc.dupe(u8, inl.asStr()) } catch return SmartStringError.OutOfMemory;
                     inl.clear();
                     return duped;
                 },

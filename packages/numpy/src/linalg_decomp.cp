@@ -17,7 +17,7 @@ pub struct LuResult {
         _.l.deinit();
         _.u.deinit();
         if (_.perm.len > 0) {
-            _.allocator.free(_.perm);
+            unsafe { _.allocator.free(_.perm); }
         }
         _.perm = &.{};
     }
@@ -41,7 +41,7 @@ pub fn luDecompose(allocator: std.mem.Allocator, a: NdArrayF64): !LuResult {
     const n = a.shape.dims[0];
     let u = try a.clone(allocator);
     let l = try NdArrayF64.identity(allocator, n);
-    let perm = try allocator.alloc(usize, n);
+    let perm = try unsafe { allocator.alloc(usize, n) };
     let i: usize = 0;
     while (i < n) { perm[i] = i; i = i + 1; }
     let sign: f64 = 1.0;

@@ -226,7 +226,7 @@ pub struct SelectQueryBuilder {
     }
 
     static fn createFrom(allocator: std.mem.Allocator, dialect: Dialect, table: string): SelectQueryBuilder! {
-        let froms = try allocator.alloc(CoreNodePtr, 1);
+        let froms = try unsafe { allocator.alloc(CoreNodePtr, 1) };
         froms[0] = try parseTableExpression(allocator, table);
         return SelectQueryBuilder{
             allocator: allocator,
@@ -236,7 +236,7 @@ pub struct SelectQueryBuilder {
     }
 
     static fn createFromTables(allocator: std.mem.Allocator, dialect: Dialect, tables: []const string): SelectQueryBuilder! {
-        let froms = try allocator.alloc(CoreNodePtr, tables.len);
+        let froms = try unsafe { allocator.alloc(CoreNodePtr, tables.len) };
         let i: usize = 0;
         while (i < tables.len) : (i += 1) {
             froms[i] = try parseTableExpression(allocator, tables[i]);
@@ -249,7 +249,7 @@ pub struct SelectQueryBuilder {
     }
 
     static fn createFromNode(allocator: std.mem.Allocator, dialect: Dialect, from_node: CoreNodePtr): SelectQueryBuilder! {
-        let froms = try allocator.alloc(CoreNodePtr, 1);
+        let froms = try unsafe { allocator.alloc(CoreNodePtr, 1) };
         froms[0] = from_node;
         return SelectQueryBuilder{
             allocator: allocator,
@@ -270,7 +270,7 @@ pub struct SelectQueryBuilder {
     }
 
     fn selectMany(cols: []const string): SelectQueryBuilder! {
-        let sels = try _.allocator.alloc(SelectionNode, cols.len);
+        let sels = try unsafe { _.allocator.alloc(SelectionNode, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             sels[i] = try parseSelectExpression(_.allocator, cols[i]);
@@ -320,7 +320,7 @@ pub struct SelectQueryBuilder {
     }
 
     fn distinctOn(cols: []const string): SelectQueryBuilder! {
-        let items = try _.allocator.alloc(CoreNodePtr, cols.len);
+        let items = try unsafe { _.allocator.alloc(CoreNodePtr, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             items[i] = try parseReferenceExpression(_.allocator, cols[i]);

@@ -721,7 +721,7 @@ fn writeTwoDigits(buf: []u8, pos: usize, val: i32) {
 
 fn formatLocalRfc3339(alloc: std.mem.Allocator, dt: LocalDateTime): ([]u8) ! TzError {
     let len: usize = if (dt.offset_sec == 0) 20 else 25;
-    let buf = alloc.alloc(u8, len) catch return TzError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, len) } catch return TzError.OutOfMemory;
 
     let y = if (dt.year < 0) 0 else dt.year;
     buf[0] = u8('0' + @mod(@divTrunc(y, 1000), 10));

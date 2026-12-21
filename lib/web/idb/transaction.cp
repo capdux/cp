@@ -108,7 +108,11 @@ pub struct IDBTransaction {
 
         let owned_kp: ([]u8)? = null;
         defer {
-            if (okp := owned_kp) _.alloc.free(okp);
+            if (okp := owned_kp) {
+                unsafe {
+                    _.alloc.free(okp);
+                }
+            }
         }
         let eff_kp: ([]const u8)? = opts.key_path;
         if (kps := opts.key_paths) {

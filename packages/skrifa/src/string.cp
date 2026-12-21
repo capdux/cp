@@ -271,7 +271,7 @@ pub struct LocalizedString {
         if (ns := _.nameString()) {
             return ns.toUtf8(allocator);
         }
-        return allocator.alloc(u8, 0);
+        return unsafe { allocator.alloc(u8, 0) };
     }
 
     /// Returns true if the decoded characters match the given ASCII string.

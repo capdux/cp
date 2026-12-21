@@ -127,7 +127,7 @@ pub struct FileText {
             if (text[i] == '\n') count += 1;
             i += 1;
         }
-        let nl = alloc.alloc(usize, count) catch return LalrpopError.OutOfMemory;
+        let nl = unsafe { alloc.alloc(usize, count) } catch return LalrpopError.OutOfMemory;
         let pos: usize = 0;
         i = 0;
         while (i < text.len) {
@@ -141,7 +141,7 @@ pub struct FileText {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.newlines);
+        unsafe { alloc.free(_.newlines); }
     }
 
     /// Map a byte offset into 1-based (line, col).
@@ -211,7 +211,7 @@ pub struct Session {
 
     pub static fn init(alloc: std.mem.Allocator, config: Configuration): LalrpopError!Session {
         let cap: usize = 32;
-        let buf = alloc.alloc(Diagnostic, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Diagnostic, cap) } catch return LalrpopError.OutOfMemory;
         return Session {
             config: config,
             diagnostics: buf,
@@ -223,19 +223,19 @@ pub struct Session {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.diagnostics);
+        unsafe { alloc.free(_.diagnostics); }
     }
 
     pub fn addDiagnostic(*_, alloc: std.mem.Allocator, severity: Severity, span: Span, heading: []const u8, detail: []const u8): LalrpopError!void {
         if (_.diag_len >= _.diag_cap) {
             let new_cap = _.diag_cap * 2;
-            let next = alloc.alloc(Diagnostic, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(Diagnostic, new_cap) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.diag_len) {
                 next[i] = _.diagnostics[i];
                 i += 1;
             }
-            alloc.free(_.diagnostics);
+            unsafe { alloc.free(_.diagnostics); }
             _.diagnostics = next;
             _.diag_cap = new_cap;
         }
@@ -273,7 +273,7 @@ pub struct BitSet {
     pub static fn init(alloc: std.mem.Allocator, num_bits: usize): LalrpopError!BitSet {
         let num_words = (num_bits + 63) / 64;
         if (num_words == 0) num_words = 1;
-        let words = alloc.alloc(u64, num_words) catch return LalrpopError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, num_words) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < num_words) {
             words[i] = 0;
@@ -283,11 +283,11 @@ pub struct BitSet {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.words);
+        unsafe { alloc.free(_.words); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): LalrpopError!BitSet {
-        let copy = alloc.alloc(u64, _.words.len) catch return LalrpopError.OutOfMemory;
+        let copy = unsafe { alloc.alloc(u64, _.words.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.words.len) {
             copy[i] = _.words[i];
@@ -442,12 +442,12 @@ pub struct StringBuf {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!StringBuf {
         let cap: usize = 256;
-        let buf = alloc.alloc(u8, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, cap) } catch return LalrpopError.OutOfMemory;
         return StringBuf { data: buf, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 
     pub fn ensureCapacity(*_, alloc: std.mem.Allocator, needed: usize): LalrpopError!void {
@@ -456,13 +456,13 @@ pub struct StringBuf {
         while (new_cap < _.len + needed) {
             new_cap *= 2;
         }
-        let next = alloc.alloc(u8, new_cap) catch return LalrpopError.OutOfMemory;
+        let next = unsafe { alloc.alloc(u8, new_cap) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.len) {
             next[i] = _.data[i];
             i += 1;
         }
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
         _.data = next;
         _.cap = new_cap;
     }
@@ -517,7 +517,7 @@ pub struct StringBuf {
     }
 
     pub fn toOwnedSlice(*_, alloc: std.mem.Allocator): LalrpopError![]u8 {
-        let out = alloc.alloc(u8, _.len) catch return LalrpopError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, _.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < _.len) {
             out[i] = _.data[i];
@@ -535,17 +535,17 @@ pub struct Interner {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!Interner {
         let cap: usize = 64;
-        let items = alloc.alloc([]u8, cap) catch return LalrpopError.OutOfMemory;
+        let items = unsafe { alloc.alloc([]u8, cap) } catch return LalrpopError.OutOfMemory;
         return Interner { items: items, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.len) {
-            alloc.free(_.items[i]);
+            unsafe { alloc.free(_.items[i]); }
             i += 1;
         }
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 
     pub fn intern(*_, alloc: std.mem.Allocator, s: []const u8): LalrpopError!usize {
@@ -556,17 +556,17 @@ pub struct Interner {
         }
         if (_.len >= _.cap) {
             let new_cap = _.cap * 2;
-            let next = alloc.alloc([]u8, new_cap) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc([]u8, new_cap) } catch return LalrpopError.OutOfMemory;
             i = 0;
             while (i < _.len) {
                 next[i] = _.items[i];
                 i += 1;
             }
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = next;
             _.cap = new_cap;
         }
-        let dup = alloc.alloc(u8, s.len) catch return LalrpopError.OutOfMemory;
+        let dup = unsafe { alloc.alloc(u8, s.len) } catch return LalrpopError.OutOfMemory;
         i = 0;
         while (i < s.len) {
             dup[i] = s[i];

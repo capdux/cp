@@ -13,7 +13,7 @@ pub struct ParsedOrigin {
     pub port: string = "";
 
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        if (_.isOpaque) return alloc.dupe(u8, "null");
+        if (_.isOpaque) return unsafe { alloc.dupe(u8, "null") };
         const defPort = defaultPortForProtocol(_.scheme);
         if (_.port.len > 0 && !std.mem.eql(u8, _.port, defPort)) {
             return std.fmt.allocPrint(alloc, "{s}://{s}:{s}", .{ _.scheme, _.host, _.port });

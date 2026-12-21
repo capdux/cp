@@ -3,6 +3,7 @@
 // Incremental Streaming WHATWG SSE Parser & Encoder for LLM / AI Agent Streaming (cap:http)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DEFAULT_MAX_SSE_EVENT_BYTES: usize = 1024 * 1024; // 1 MiB DoS protection limit
 
@@ -20,14 +21,16 @@ pub struct SseEvent {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_event_type && _.event_type.len > 0) {
-            allocator.free(_.event_type);
-        }
-        if (_.owns_data && _.data.len > 0) {
-            allocator.free(_.data);
-        }
-        if (_.owns_id && _.id.len > 0) {
-            allocator.free(_.id);
+        unsafe {
+            if (_.owns_event_type && _.event_type.len > 0) {
+                allocator.free(_.event_type);
+            }
+            if (_.owns_data && _.data.len > 0) {
+                allocator.free(_.data);
+            }
+            if (_.owns_id && _.id.len > 0) {
+                allocator.free(_.id);
+            }
         }
         _.event_type = "message";
         _.data = "";
@@ -36,112 +39,6 @@ pub struct SseEvent {
         _.owns_event_type = false;
         _.owns_data = false;
         _.owns_id = false;
-    }
-}
-
-priv struct SseByteBuf {
-    data: []u8 = [],
-    len: usize = 0,
-
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.data.len > 0) {
-            allocator.free(_.data);
-        }
-        _.data = [];
-        _.len = 0;
-    }
-
-    fn appendBytes(*_, allocator: std.mem.Allocator, src: []const u8): ! {
-        if (src.len == 0) return;
-        const needed = _.len + src.len;
-        if (needed > _.data.len) {
-            let new_cap = if (_.data.len == 0) 256 else _.data.len * 2;
-            while (new_cap < needed) {
-                new_cap *= 2;
-            }
-            if (_.data.len == 0) {
-                _.data = try allocator.alloc(u8, new_cap);
-            } else {
-                _.data = try allocator.realloc(_.data, new_cap);
-            }
-        }
-        @memcpy(_.data[_.len .. _.len + src.len], src);
-        _.len += src.len;
-    }
-
-    fn appendByte(*_, allocator: std.mem.Allocator, b: u8): ! {
-        const arr: [1]u8 = [b];
-        try _.appendBytes(allocator, &arr);
-    }
-
-    fn slice(): []const u8 {
-        return _.data[0.._.len];
-    }
-
-    fn toOwnedSlice(*_, allocator: std.mem.Allocator): ([]const u8)! {
-        if (_.len == 0) {
-            if (_.data.len > 0) allocator.free(_.data);
-            _.data = [];
-            return "";
-        }
-        const res = try allocator.realloc(_.data, _.len);
-        _.data = [];
-        _.len = 0;
-        return res;
-    }
-}
-
-priv struct SseEventList {
-    items: []SseEvent = [],
-    len: usize = 0,
-    cap: usize = 0,
-
-    fn deinitAll(*_, allocator: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.len) : (i += 1) {
-            _.items[i].deinit(allocator);
-        }
-        if (_.cap > 0) {
-            allocator.free(_.items);
-        }
-        _.items = [];
-        _.len = 0;
-        _.cap = 0;
-    }
-
-    fn push(*_, allocator: std.mem.Allocator, ev: SseEvent): ! {
-        if (_.len >= _.cap) {
-            const new_cap: usize = if (_.cap == 0) 8 else _.cap * 2;
-            if (_.cap == 0) {
-                _.items = try allocator.alloc(SseEvent, new_cap);
-            } else {
-                _.items = try allocator.realloc(_.items, new_cap);
-            }
-            _.cap = new_cap;
-        }
-        _.items[_.len] = ev;
-        _.len += 1;
-    }
-
-    fn toOwnedSlice(*_, allocator: std.mem.Allocator): ([]SseEvent)! {
-        if (_.len == 0) {
-            if (_.cap > 0) allocator.free(_.items);
-            _.items = [];
-            _.cap = 0;
-            return [];
-        }
-        if (_.len < _.cap) {
-            const shrunk = try allocator.realloc(_.items, _.len);
-            _.items = [];
-            _.cap = 0;
-            _.len = 0;
-            return shrunk;
-        }
-        const full_slice = _.items[0.._.len];
-        _.items = [];
-        _.cap = 0;
-        _.len = 0;
-        return full_slice;
     }
 }
 
@@ -165,11 +62,11 @@ fn sseHasCrLfOrNul(s: []const u8): bool {
 pub struct SseParser {
     pub allocator: std.mem.Allocator = undefined,
     pub max_event_bytes: usize = DEFAULT_MAX_SSE_EVENT_BYTES,
-    priv line_buf: SseByteBuf = SseByteBuf{},
-    priv data_buf: SseByteBuf = SseByteBuf{},
+    priv line_buf: OwnedBytes = undefined,
+    priv data_buf: OwnedBytes = undefined,
     priv has_data: bool = false,
-    priv event_type_buf: SseByteBuf = SseByteBuf{},
-    priv last_event_id_buf: SseByteBuf = SseByteBuf{},
+    priv event_type_buf: OwnedBytes = undefined,
+    priv last_event_id_buf: OwnedBytes = undefined,
     priv retry_ms: u64? = null,
     priv pending_cr: bool = false,
     priv bom_state: u8 = 0,
@@ -183,11 +80,11 @@ pub struct SseParser {
         return SseParser{
             allocator: allocator,
             max_event_bytes: if (max_event_bytes == 0) DEFAULT_MAX_SSE_EVENT_BYTES else max_event_bytes,
-            line_buf: SseByteBuf{},
-            data_buf: SseByteBuf{},
+            line_buf: OwnedBytes.init(allocator),
+            data_buf: OwnedBytes.init(allocator),
             has_data: false,
-            event_type_buf: SseByteBuf{},
-            last_event_id_buf: SseByteBuf{},
+            event_type_buf: OwnedBytes.init(allocator),
+            last_event_id_buf: OwnedBytes.init(allocator),
             retry_ms: null,
             pending_cr: false,
             bom_state: 0,
@@ -196,10 +93,10 @@ pub struct SseParser {
     }
 
     pub fn deinit(*_) {
-        _.line_buf.deinit(_.allocator);
-        _.data_buf.deinit(_.allocator);
-        _.event_type_buf.deinit(_.allocator);
-        _.last_event_id_buf.deinit(_.allocator);
+        _.line_buf.deinit();
+        _.data_buf.deinit();
+        _.event_type_buf.deinit();
+        _.last_event_id_buf.deinit();
         _.has_data = false;
         _.retry_ms = null;
         _.pending_cr = false;
@@ -208,11 +105,11 @@ pub struct SseParser {
     }
 
     pub fn reset(*_) {
-        _.line_buf.len = 0;
-        _.data_buf.len = 0;
+        _.line_buf.clearRetainingCapacity();
+        _.data_buf.clearRetainingCapacity();
         _.has_data = false;
-        _.event_type_buf.len = 0;
-        _.last_event_id_buf.len = 0;
+        _.event_type_buf.clearRetainingCapacity();
+        _.last_event_id_buf.clearRetainingCapacity();
         _.retry_ms = null;
         _.pending_cr = false;
         _.bom_state = 0;
@@ -220,7 +117,7 @@ pub struct SseParser {
     }
 
     pub fn lastEventId(): []const u8 {
-        return _.last_event_id_buf.slice();
+        return _.last_event_id_buf.asSlice();
     }
 
     pub fn freeEvents(*_, events: []SseEvent) {
@@ -229,14 +126,16 @@ pub struct SseParser {
             events[i].deinit(_.allocator);
         }
         if (events.len > 0) {
-            _.allocator.free(events);
+            unsafe {
+                _.allocator.free(events);
+            }
         }
     }
 
     fn resetEventDraft(*_) {
-        _.data_buf.len = 0;
+        _.data_buf.clearRetainingCapacity();
         _.has_data = false;
-        _.event_type_buf.len = 0;
+        _.event_type_buf.clearRetainingCapacity();
         _.retry_ms = null;
         _.current_event_bytes = 0;
     }
@@ -248,32 +147,48 @@ pub struct SseParser {
         _.current_event_bytes += extra;
     }
 
-    fn emitCurrentEvent(*_, out_events: *SseEventList): ! {
+    fn emitCurrentEvent(*_, out_events: *ManagedVec<SseEvent>): ! {
         if (!_.has_data || _.data_buf.len == 0) {
             _.resetEventDraft();
             return;
         }
 
-        const data_copy = try _.allocator.dupe(u8, _.data_buf.slice());
-        errdefer _.allocator.free(data_copy);
+        const data_copy = try (unsafe { _.allocator.dupe(u8, _.data_buf.asSlice()) });
+        errdefer {
+            unsafe {
+                _.allocator.free(data_copy);
+            }
+        }
 
         let ev_type_copy: []const u8 = "message";
         let owns_ev_type = false;
         if (_.event_type_buf.len > 0) {
-            ev_type_copy = try _.allocator.dupe(u8, _.event_type_buf.slice());
+            ev_type_copy = try (unsafe { _.allocator.dupe(u8, _.event_type_buf.asSlice()) });
             owns_ev_type = true;
         }
-        errdefer if (owns_ev_type) _.allocator.free(ev_type_copy);
+        errdefer {
+            if (owns_ev_type) {
+                unsafe {
+                    _.allocator.free(ev_type_copy);
+                }
+            }
+        }
 
         let id_copy: []const u8 = "";
         let owns_id = false;
         if (_.last_event_id_buf.len > 0) {
-            id_copy = try _.allocator.dupe(u8, _.last_event_id_buf.slice());
+            id_copy = try (unsafe { _.allocator.dupe(u8, _.last_event_id_buf.asSlice()) });
             owns_id = true;
         }
-        errdefer if (owns_id) _.allocator.free(id_copy);
+        errdefer {
+            if (owns_id) {
+                unsafe {
+                    _.allocator.free(id_copy);
+                }
+            }
+        }
 
-        try out_events.push(_.allocator, SseEvent{
+        out_events.push(SseEvent{
             event_type: ev_type_copy,
             data: data_copy,
             id: id_copy,
@@ -281,11 +196,11 @@ pub struct SseParser {
             owns_event_type: owns_ev_type,
             owns_data: true,
             owns_id: owns_id,
-        });
+        }) catch return error.OutOfMemory;
         _.resetEventDraft();
     }
 
-    fn processLine(*_, line: []const u8, out_events: *SseEventList): ! {
+    fn processLine(*_, line: []const u8, out_events: *ManagedVec<SseEvent>): ! {
         if (line.len == 0) {
             try _.emitCurrentEvent(out_events);
             return;
@@ -306,19 +221,19 @@ pub struct SseParser {
             const extra = value.len + (if (_.has_data) 1 as usize else 0 as usize);
             try _.chargeEventBytes(extra);
             if (_.has_data) {
-                try _.data_buf.appendByte(_.allocator, '\n');
+                _.data_buf.appendByte('\n') catch return error.OutOfMemory;
             }
-            try _.data_buf.appendBytes(_.allocator, value);
+            _.data_buf.appendSlice(value) catch return error.OutOfMemory;
             _.has_data = true;
         } else if (std.mem.eql(u8, field, "event")) {
             try _.chargeEventBytes(value.len);
-            _.event_type_buf.len = 0;
-            try _.event_type_buf.appendBytes(_.allocator, value);
+            _.event_type_buf.clearRetainingCapacity();
+            _.event_type_buf.appendSlice(value) catch return error.OutOfMemory;
         } else if (std.mem.eql(u8, field, "id")) {
             if (std.mem.indexOfScalar(u8, value, 0) == null) {
                 try _.chargeEventBytes(value.len);
-                _.last_event_id_buf.len = 0;
-                try _.last_event_id_buf.appendBytes(_.allocator, value);
+                _.last_event_id_buf.clearRetainingCapacity();
+                _.last_event_id_buf.appendSlice(value) catch return error.OutOfMemory;
             }
         } else if (std.mem.eql(u8, field, "retry")) {
             if (parsed := sseParseUint64(value)) {
@@ -327,7 +242,7 @@ pub struct SseParser {
         }
     }
 
-    fn feedByte(*_, b: u8, out_events: *SseEventList): ! {
+    fn feedByte(*_, b: u8, out_events: *ManagedVec<SseEvent>): ! {
         if (_.pending_cr) {
             _.pending_cr = false;
             if (b == '\n') return;
@@ -335,29 +250,35 @@ pub struct SseParser {
 
         if (b == '\r') {
             const line_len = _.line_buf.len;
-            _.line_buf.len = 0;
+            _.line_buf.clearRetainingCapacity();
             _.pending_cr = true;
-            try _.processLine(_.line_buf.data[0..line_len], out_events);
+            try _.processLine(_.line_buf.buf[0..line_len], out_events);
             return;
         }
         if (b == '\n') {
             const line_len = _.line_buf.len;
-            _.line_buf.len = 0;
-            try _.processLine(_.line_buf.data[0..line_len], out_events);
+            _.line_buf.clearRetainingCapacity();
+            try _.processLine(_.line_buf.buf[0..line_len], out_events);
             return;
         }
 
         if (_.line_buf.len + 1 + _.current_event_bytes > _.max_event_bytes) {
             return error.SseEventTooLarge;
         }
-        try _.line_buf.appendByte(_.allocator, b);
+        _.line_buf.appendByte(b) catch return error.OutOfMemory;
     }
 
     /// Incrementally feeds a raw byte chunk into the SSE state machine and returns any completed events.
     /// Caller owns the returned slice and must free it via `parser.freeEvents(events)`.
     pub fn feed(*_, chunk: []const u8): ([]SseEvent)! {
-        let out_events = SseEventList{};
-        errdefer out_events.deinitAll(_.allocator);
+        let out_events = ManagedVec<SseEvent>.init(_.allocator);
+        defer out_events.deinit();
+        errdefer {
+            let j: usize = 0;
+            while (j < out_events.len) : (j += 1) {
+                out_events.items[j].deinit(_.allocator);
+            }
+        }
 
         let i: usize = 0;
         while (i < chunk.len) : (i += 1) {
@@ -389,7 +310,12 @@ pub struct SseParser {
             try _.feedByte(b, &out_events);
         }
 
-        return try out_events.toOwnedSlice(_.allocator);
+        if (out_events.len == 0) {
+            return [];
+        }
+        const res = try (unsafe { _.allocator.alloc(SseEvent, out_events.len) });
+        @memcpy(res, out_events.asSlice());
+        return res;
     }
 }
 
@@ -400,39 +326,39 @@ pub struct SseEncoder {
             return error.InvalidSseField;
         }
 
-        let out = SseByteBuf{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         if (ev.id.len > 0) {
-            try out.appendBytes(alloc, "id: ");
-            try out.appendBytes(alloc, ev.id);
-            try out.appendByte(alloc, '\n');
+            out.appendSlice("id: ") catch return error.OutOfMemory;
+            out.appendSlice(ev.id) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
 
         if (ev.event_type.len > 0 && !std.mem.eql(u8, ev.event_type, "message")) {
-            try out.appendBytes(alloc, "event: ");
-            try out.appendBytes(alloc, ev.event_type);
-            try out.appendByte(alloc, '\n');
+            out.appendSlice("event: ") catch return error.OutOfMemory;
+            out.appendSlice(ev.event_type) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
 
         if (r := ev.retry_ms) {
             let num_buf: [32]u8 = undefined;
             const r_str = std.fmt.bufPrint(&num_buf, "{d}", .{r}) catch return error.FormatFailed;
-            try out.appendBytes(alloc, "retry: ");
-            try out.appendBytes(alloc, r_str);
-            try out.appendByte(alloc, '\n');
+            out.appendSlice("retry: ") catch return error.OutOfMemory;
+            out.appendSlice(r_str) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
         }
 
         let pos: usize = 0;
         if (ev.data.len == 0) {
-            try out.appendBytes(alloc, "data: \n");
+            out.appendSlice("data: \n") catch return error.OutOfMemory;
         } else {
             while (true) {
                 let end = pos;
                 while (end < ev.data.len && ev.data[end] != '\n' && ev.data[end] != '\r') : (end += 1) {}
-                try out.appendBytes(alloc, "data: ");
-                try out.appendBytes(alloc, ev.data[pos..end]);
-                try out.appendByte(alloc, '\n');
+                out.appendSlice("data: ") catch return error.OutOfMemory;
+                out.appendSlice(ev.data[pos..end]) catch return error.OutOfMemory;
+                out.appendByte('\n') catch return error.OutOfMemory;
 
                 if (end >= ev.data.len) break;
                 if (ev.data[end] == '\r' && end + 1 < ev.data.len && ev.data[end + 1] == '\n') {
@@ -441,33 +367,33 @@ pub struct SseEncoder {
                     pos = end + 1;
                 }
                 if (pos == ev.data.len) {
-                    try out.appendBytes(alloc, "data: \n");
+                    out.appendSlice("data: \n") catch return error.OutOfMemory;
                     break;
                 }
             }
         }
 
-        try out.appendByte(alloc, '\n');
-        return try out.toOwnedSlice(alloc);
+        out.appendByte('\n') catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Formats an SSE comment (`: <text>\n`), splitting multi-line text safely.
     pub static fn formatComment(alloc: std.mem.Allocator, text: []const u8): ([]const u8)! {
-        let out = SseByteBuf{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         if (text.len == 0) {
-            try out.appendBytes(alloc, ":\n");
-            return try out.toOwnedSlice(alloc);
+            out.appendSlice(":\n") catch return error.OutOfMemory;
+            return out.toOwnedSlice() catch return error.OutOfMemory;
         }
 
         let pos: usize = 0;
         while (true) {
             let end = pos;
             while (end < text.len && text[end] != '\n' && text[end] != '\r') : (end += 1) {}
-            try out.appendBytes(alloc, ": ");
-            try out.appendBytes(alloc, text[pos..end]);
-            try out.appendByte(alloc, '\n');
+            out.appendSlice(": ") catch return error.OutOfMemory;
+            out.appendSlice(text[pos..end]) catch return error.OutOfMemory;
+            out.appendByte('\n') catch return error.OutOfMemory;
 
             if (end >= text.len) break;
             if (text[end] == '\r' && end + 1 < text.len && text[end + 1] == '\n') {
@@ -476,11 +402,11 @@ pub struct SseEncoder {
                 pos = end + 1;
             }
             if (pos == text.len) {
-                try out.appendBytes(alloc, ": \n");
+                out.appendSlice(": \n") catch return error.OutOfMemory;
                 break;
             }
         }
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

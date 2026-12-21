@@ -97,7 +97,7 @@ pub struct TlsStream {
 /// Transfer all pending outgoing bytes from `src` into `dst`'s incoming buffer (duplex loopback helper).
 pub fn pumpWire(allocator: std.mem.Allocator, src: *MemoryTransport, dst: *MemoryTransport): !usize {
     const wire = try src.takeOutgoing(allocator);
-    defer allocator.free(wire);
+    defer { unsafe { allocator.free(wire); } }
     if (wire.len > 0) {
         try dst.pushIncoming(allocator, wire);
     }

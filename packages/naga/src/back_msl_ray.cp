@@ -305,9 +305,9 @@ pub fn writeRayQueryStmt(
 
     const local_name = writer.getName(context.origin.localKey(query_var));
     const tracker_expr_name = try formatTrackerName(allocator, local_name);
-    defer allocator.free(tracker_expr_name);
+    defer { unsafe { allocator.free(tracker_expr_name); } }
     const tmax_tracker_expr_name = try formatTmaxTrackerName(allocator, local_name);
-    defer allocator.free(tmax_tracker_expr_name);
+    defer { unsafe { allocator.free(tmax_tracker_expr_name); } }
 
     switch (fun) {
         .Initialize { acceleration_structure, descriptor } => {

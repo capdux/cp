@@ -320,7 +320,7 @@ pub fn fromZodError(
         truncated = true;
     }
     const n = createMessage(issues, opts, tmp[0..512]);
-    const owned = std.heap.page_allocator.dupe(u8, tmp[0..n]) catch "";
+    const owned = unsafe { std.heap.page_allocator.dupe(u8, tmp[0..n]) } catch "";
     return ValidationError{
         name: VALIDATION_ERROR_NAME,
         message_text: owned,
@@ -349,7 +349,7 @@ pub fn fromErrorMessage(msg: string, opts: MessageBuilderOptions): ValidationErr
         }
     }
     pos = zverWriteStr(tmp[0..512], pos, msg);
-    const owned = std.heap.page_allocator.dupe(u8, tmp[0..pos]) catch "";
+    const owned = unsafe { std.heap.page_allocator.dupe(u8, tmp[0..pos]) } catch "";
     return ValidationError{
         name: VALIDATION_ERROR_NAME,
         message_text: owned,

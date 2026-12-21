@@ -14,16 +14,16 @@ pub struct ApplicationDefaultCredentialsFlowOpts {
 
     static fn defaultOpts(): ApplicationDefaultCredentialsFlowOpts { return ApplicationDefaultCredentialsFlowOpts{}; }
     static fn withMetadataUrl(alloc: std.mem.Allocator, url: []const u8): ApplicationDefaultCredentialsFlowOpts! {
-        return ApplicationDefaultCredentialsFlowOpts{ metadata_url: alloc.dupe(u8, url)? };
+        return ApplicationDefaultCredentialsFlowOpts{ metadata_url: unsafe { alloc.dupe(u8, url) }? };
     }
 
     fn clone(alloc: std.mem.Allocator): ApplicationDefaultCredentialsFlowOpts! {
-        const u: ([]u8)? = if (m := _.metadata_url) alloc.dupe(u8, m)? else null;
+        const u: ([]u8)? = if (m := _.metadata_url) unsafe { alloc.dupe(u8, m) }? else null;
         return ApplicationDefaultCredentialsFlowOpts{ metadata_url: u };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (m := _.metadata_url) alloc.free(m);
+        if (m := _.metadata_url) unsafe { alloc.free(m); }
         _.metadata_url = null;
     }
 }
@@ -38,7 +38,7 @@ pub struct AdcDiscoveryResult {
     fn isInstanceMetadata(): bool { return _.kind == .InstanceMetadata; }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.credentials_path) alloc.free(p);
+        if (p := _.credentials_path) unsafe { alloc.free(p); }
         _.credentials_path = null;
     }
 }
@@ -46,7 +46,7 @@ pub struct AdcDiscoveryResult {
 pub fn discoverAdcFromEnvValue(alloc: std.mem.Allocator, env_value: ([]const u8)?): AdcDiscoveryResult! {
     if (val := env_value) {
         if (val.len > 0) {
-            return AdcDiscoveryResult{ kind: .ServiceAccountFile, credentials_path: alloc.dupe(u8, val)? };
+            return AdcDiscoveryResult{ kind: .ServiceAccountFile, credentials_path: unsafe { alloc.dupe(u8, val) }? };
         }
     }
     return AdcDiscoveryResult{ kind: .InstanceMetadata, credentials_path: null };
@@ -65,14 +65,14 @@ pub struct ApplicationDefaultCredentialsFlow {
     static fn init(alloc: std.mem.Allocator, opts: ApplicationDefaultCredentialsFlowOpts): ApplicationDefaultCredentialsFlow! {
         let base: []const u8 = DEFAULT_GCE_METADATA_URL;
         if (m := opts.metadata_url) base = m;
-        return ApplicationDefaultCredentialsFlow{ metadata_url: alloc.dupe(u8, base)? };
+        return ApplicationDefaultCredentialsFlow{ metadata_url: unsafe { alloc.dupe(u8, base) }? };
     }
 
     fn buildMetadataRequest(alloc: std.mem.Allocator, scopes: []const ([]const u8)): HttpRequest! {
         const scope_csv = joinStrings(alloc, scopes, ",")?;
-        defer alloc.free(scope_csv);
+        defer { unsafe { alloc.free(scope_csv); } }
         const uri = std.fmt.allocPrint(alloc, "{s}?scopes={s}", .{ _.metadata_url, scope_csv })?;
-        defer alloc.free(uri);
+        defer { unsafe { alloc.free(uri); } }
         let req = HttpRequest.get(alloc, uri)?;
         errdefer req.deinit(alloc);
         req.addHeader(alloc, "Metadata-Flavor", "Google")?;
@@ -92,7 +92,7 @@ pub struct ApplicationDefaultCredentialsFlow {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.metadata_url.len > 0) alloc.free(_.metadata_url);
+        if (_.metadata_url.len > 0) unsafe { alloc.free(_.metadata_url); }
         _.metadata_url = [];
     }
 }

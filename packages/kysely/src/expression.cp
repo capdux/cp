@@ -141,21 +141,21 @@ pub fn sqlTemplate(
     fragments: []const string,
     params: []const CoreNodePtr,
 ): RawBuilder! {
-    let fcopy = try allocator.alloc(string, fragments.len);
+    let fcopy = try unsafe { allocator.alloc(string, fragments.len) };
     let i: usize = 0;
     while (i < fragments.len) : (i += 1) {
-        fcopy[i] = try allocator.dupe(u8, fragments[i]);
+        fcopy[i] = try unsafe { allocator.dupe(u8, fragments[i]) };
     }
-    let pcopy = try allocator.dupe(CoreNodePtr, params);
+    let pcopy = try unsafe { allocator.dupe(CoreNodePtr, params) };
     return RawBuilder.create(allocator, RawNode.create(fcopy, pcopy));
 }
 
 /// Creates a RawBuilder wrapping a single quoted identifier (e.g. `sql.id("col")`).
 pub fn sqlId(allocator: std.mem.Allocator, name: string): RawBuilder! {
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "";
     frags[1] = "";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = try CoreNode.allocIdentifier(allocator, name);
     return RawBuilder.create(allocator, RawNode.create(frags, params));
 }
@@ -163,8 +163,8 @@ pub fn sqlId(allocator: std.mem.Allocator, name: string): RawBuilder! {
 /// Creates a RawBuilder wrapping a multi-part identifier (e.g. `sql.id("schema", "table")`).
 pub fn sqlIds(allocator: std.mem.Allocator, parts: []const string): RawBuilder! {
     if (parts.len == 0) return try RawBuilder.fromSql(allocator, "");
-    let frags = try allocator.alloc(string, parts.len + 1);
-    let params = try allocator.alloc(CoreNodePtr, parts.len);
+    let frags = try unsafe { allocator.alloc(string, parts.len + 1) };
+    let params = try unsafe { allocator.alloc(CoreNodePtr, parts.len) };
     frags[0] = "";
     let i: usize = 0;
     while (i < parts.len) : (i += 1) {
@@ -176,40 +176,40 @@ pub fn sqlIds(allocator: std.mem.Allocator, parts: []const string): RawBuilder! 
 
 /// Creates a RawBuilder wrapping a column reference (`"person.id"`).
 pub fn sqlRef(allocator: std.mem.Allocator, ref_str: string): RawBuilder! {
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "";
     frags[1] = "";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = try CoreNode.allocReferenceStr(allocator, ref_str);
     return RawBuilder.create(allocator, RawNode.create(frags, params));
 }
 
 /// Creates a RawBuilder wrapping a table reference (`"public.person"`).
 pub fn sqlTable(allocator: std.mem.Allocator, table_str: string): RawBuilder! {
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "";
     frags[1] = "";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = try CoreNode.allocTable(allocator, TableNode.create(table_str));
     return RawBuilder.create(allocator, RawNode.create(frags, params));
 }
 
 /// Creates a RawBuilder wrapping an immediate SQL literal (inlined, not parameterized).
 pub fn sqlLit(allocator: std.mem.Allocator, val: SqlValue): RawBuilder! {
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "";
     frags[1] = "";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = try CoreNode.allocImmediateValue(allocator, val);
     return RawBuilder.create(allocator, RawNode.create(frags, params));
 }
 
 /// Creates a RawBuilder wrapping a bound SQL parameter (`$1` / `?` / `@1`).
 pub fn sqlVal(allocator: std.mem.Allocator, val: SqlValue): RawBuilder! {
-    let frags = try allocator.alloc(string, 2);
+    let frags = try unsafe { allocator.alloc(string, 2) };
     frags[0] = "";
     frags[1] = "";
-    let params = try allocator.alloc(CoreNodePtr, 1);
+    let params = try unsafe { allocator.alloc(CoreNodePtr, 1) };
     params[0] = try CoreNode.allocValue(allocator, val);
     return RawBuilder.create(allocator, RawNode.create(frags, params));
 }
@@ -217,8 +217,8 @@ pub fn sqlVal(allocator: std.mem.Allocator, val: SqlValue): RawBuilder! {
 /// Joins multiple CoreNodePtr expressions with a separator (default `", "`).
 pub fn sqlJoin(allocator: std.mem.Allocator, items: []const CoreNodePtr, separator: string): RawBuilder! {
     if (items.len == 0) return try RawBuilder.fromSql(allocator, "");
-    let frags = try allocator.alloc(string, items.len + 1);
-    let params = try allocator.alloc(CoreNodePtr, items.len);
+    let frags = try unsafe { allocator.alloc(string, items.len + 1) };
+    let params = try unsafe { allocator.alloc(CoreNodePtr, items.len) };
     frags[0] = "";
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
@@ -361,7 +361,7 @@ pub struct AggregateFunctionBuilder {
         if (existing := _.node.over) {
             ov = existing;
         }
-        let parts = try _.allocator.alloc(CoreNodePtr, cols.len);
+        let parts = try unsafe { _.allocator.alloc(CoreNodePtr, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             parts[i] = try parseReferenceExpression(_.allocator, cols[i]);
@@ -420,7 +420,7 @@ pub struct FunctionModule {
     }
 
     fn agg(func_name: string, col: string): AggregateFunctionBuilder! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = try parseReferenceExpression(_.allocator, col);
         return AggregateFunctionBuilder.create(_.allocator, func_name, args);
     }
@@ -430,7 +430,7 @@ pub struct FunctionModule {
     }
 
     fn countAll(): AggregateFunctionBuilder! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = try CoreNode.allocSelectAll(_.allocator);
         return AggregateFunctionBuilder.create(_.allocator, "count", args);
     }
@@ -452,7 +452,7 @@ pub struct FunctionModule {
     }
 
     fn call(func_name: string, args: []const CoreNodePtr): ExpressionWrapper! {
-        let frags = try _.allocator.alloc(string, args.len + 1);
+        let frags = try unsafe { _.allocator.alloc(string, args.len + 1) };
         if (args.len == 0) {
             frags[0] = try std.fmt.allocPrint(_.allocator, "{s}()", .{func_name});
             const raw_ptr = try CoreNode.allocRaw(_.allocator, frags, []);
@@ -476,19 +476,19 @@ pub struct FunctionModule {
     }
 
     fn lower(col: string): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = try parseReferenceExpression(_.allocator, col);
         return try _.call("lower", args);
     }
 
     fn upper(col: string): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = try parseReferenceExpression(_.allocator, col);
         return try _.call("upper", args);
     }
 
     fn length(col: string): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = try parseReferenceExpression(_.allocator, col);
         return try _.call("length", args);
     }
@@ -498,20 +498,20 @@ pub struct FunctionModule {
     }
 
     fn nullIf(a: CoreNodePtr, b: CoreNodePtr): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 2);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 2) };
         args[0] = a;
         args[1] = b;
         return try _.call("nullif", args);
     }
 
     fn jsonAgg(arg: CoreNodePtr): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = arg;
         return try _.call("json_agg", args);
     }
 
     fn toJson(arg: CoreNodePtr): ExpressionWrapper! {
-        let args = try _.allocator.alloc(CoreNodePtr, 1);
+        let args = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         args[0] = arg;
         return try _.call("to_json", args);
     }

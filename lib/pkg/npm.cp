@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Base64, Hex } from "cap:encoding";
 import { JSON, JsonValue } from "cap:json";
 import { Version, SemverRange } from "cap:semver";
@@ -64,9 +65,9 @@ pub struct RegistryScope {
             }
             if (_.username.len > 0 || _.password.len > 0) {
                 const raw = try std.fmt.allocPrint(allocator, "{s}:{s}", .{ _.username, _.password });
-                defer allocator.free(raw);
+                defer { unsafe { allocator.free(raw); } }
                 const b64_len = Base64.encodeLen(raw.len);
-                let out = try allocator.alloc(u8, 6 + b64_len);
+                let out = try unsafe { allocator.alloc(u8, 6 + b64_len) };
                 @memcpy(out[0..6], "Basic ");
                 const written = Base64.encode(out[6..out.len], raw);
                 return out[0 .. 6 + written];
@@ -114,16 +115,23 @@ struct HostAuthEntry {
 /// `.npmrc` registry routing & credential manager.
 pub struct RegistryConfig {
     default_registry: RegistryScope = RegistryScope{},
-    scopes: std.ArrayListUnmanaged(RegistryScope) = .empty,
-    host_auths: std.ArrayListUnmanaged(HostAuthEntry) = .empty,
+    scopes: ManagedVec<RegistryScope>? = null,
+    host_auths: ManagedVec<HostAuthEntry>? = null,
 
     pub static fn init(): RegistryConfig {
         return RegistryConfig{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.scopes.deinit(allocator);
-        _.host_auths.deinit(allocator);
+        * = allocator;
+        if (_.scopes != null) {
+            _.scopes.?.deinit();
+            _.scopes = null;
+        }
+        if (_.host_auths != null) {
+            _.host_auths.?.deinit();
+            _.host_auths = null;
+        }
     }
 
     static fn stripSurroundingQuotes(s: []const u8): []const u8 {
@@ -144,24 +152,30 @@ pub struct RegistryConfig {
     }
 
     fn getOrAddHostAuthIndex(*_, allocator: std.mem.Allocator, host_key: []const u8): usize! {
+        if (_.host_auths == null) {
+            _.host_auths = ManagedVec<HostAuthEntry>.init(allocator);
+        }
         let i: usize = 0;
-        while (i < _.host_auths.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.host_auths.items[i].host_key, host_key)) {
+        while (i < _.host_auths.?.items.len) : (i += 1) {
+            if (std.mem.eql(u8, _.host_auths.?.items[i].host_key, host_key)) {
                 return i;
             }
         }
-        try _.host_auths.append(allocator, HostAuthEntry{ host_key: host_key });
-        return _.host_auths.items.len - 1;
+        try _.host_auths.?.push(HostAuthEntry{ host_key: host_key });
+        return _.host_auths.?.items.len - 1;
     }
 
     fn setScopeRegistry(*_, allocator: std.mem.Allocator, scope_name: []const u8, url: []const u8): ! {
-        for (*sc of _.scopes.items) {
+        if (_.scopes == null) {
+            _.scopes = ManagedVec<RegistryScope>.init(allocator);
+        }
+        for (*sc of _.scopes.?.items) {
             if (std.mem.eql(u8, sc.scope_name, scope_name)) {
                 sc.registry_url = url;
                 return;
             }
         }
-        try _.scopes.append(allocator, RegistryScope{
+        try _.scopes.?.push(RegistryScope{
             scope_name: scope_name,
             registry_url: url,
         });
@@ -208,19 +222,19 @@ pub struct RegistryConfig {
                     const idx = try _.getOrAddHostAuthIndex(allocator, host_key);
 
                     if (std.mem.eql(u8, auth_prop, "_authToken")) {
-                        _.host_auths.items[idx].auth_kind = .Bearer;
-                        _.host_auths.items[idx].token = val;
+                        _.host_auths.?.items[idx].auth_kind = .Bearer;
+                        _.host_auths.?.items[idx].token = val;
                     } else if (std.mem.eql(u8, auth_prop, "_auth")) {
-                        _.host_auths.items[idx].auth_kind = .Basic;
-                        _.host_auths.items[idx].basic_auth_b64 = val;
+                        _.host_auths.?.items[idx].auth_kind = .Basic;
+                        _.host_auths.?.items[idx].basic_auth_b64 = val;
                     } else if (std.mem.eql(u8, auth_prop, "username")) {
-                        _.host_auths.items[idx].username = val;
-                        if (_.host_auths.items[idx].auth_kind == .None) _.host_auths.items[idx].auth_kind = .Basic;
+                        _.host_auths.?.items[idx].username = val;
+                        if (_.host_auths.?.items[idx].auth_kind == .None) _.host_auths.?.items[idx].auth_kind = .Basic;
                     } else if (std.mem.eql(u8, auth_prop, "_password")) {
-                        _.host_auths.items[idx].password = val;
-                        if (_.host_auths.items[idx].auth_kind == .None) _.host_auths.items[idx].auth_kind = .Basic;
+                        _.host_auths.?.items[idx].password = val;
+                        if (_.host_auths.?.items[idx].auth_kind == .None) _.host_auths.?.items[idx].auth_kind = .Basic;
                     } else if (std.mem.eql(u8, auth_prop, "always-auth")) {
-                        _.host_auths.items[idx].always_auth = std.mem.eql(u8, val, "true");
+                        _.host_auths.?.items[idx].always_auth = std.mem.eql(u8, val, "true");
                     }
                 }
                 continue;
@@ -236,10 +250,13 @@ pub struct RegistryConfig {
             }
         }
 
-        RegistryConfig.applyHostAuthToScope(&_.default_registry, _.host_auths.items);
-        let si: usize = 0;
-        while (si < _.scopes.items.len) : (si += 1) {
-            RegistryConfig.applyHostAuthToScope(&_.scopes.items[si], _.host_auths.items);
+        const ha_slice: []const HostAuthEntry = if (ha := _.host_auths) ha.items else &.{};
+        RegistryConfig.applyHostAuthToScope(&_.default_registry, ha_slice);
+        if (_.scopes != null) {
+            let si: usize = 0;
+            while (si < _.scopes.?.items.len) : (si += 1) {
+                RegistryConfig.applyHostAuthToScope(&_.scopes.?.items[si], ha_slice);
+            }
         }
     }
 
@@ -247,9 +264,11 @@ pub struct RegistryConfig {
     pub fn resolveForPackage(pkg_name: []const u8): RegistryScope {
         const scope_name = RegistryScope.extractScopeName(pkg_name);
         if (scope_name.len > 0) {
-            for (sc of _.scopes.items) {
-                if (std.mem.eql(u8, sc.scope_name, scope_name)) {
-                    return sc;
+            if (sc_list := _.scopes) {
+                for (sc of sc_list.items) {
+                    if (std.mem.eql(u8, sc.scope_name, scope_name)) {
+                        return sc;
+                    }
                 }
             }
         }
@@ -274,9 +293,9 @@ pub struct NpmVersionEntry {
     tarball_url: []const u8 = "",
     integrity: Integrity = Integrity{},
     shasum: []const u8 = "",
-    dependencies: std.ArrayListUnmanaged(NpmDepPair) = .empty,
-    optional_dependencies: std.ArrayListUnmanaged(NpmDepPair) = .empty,
-    peer_dependencies: std.ArrayListUnmanaged(NpmDepPair) = .empty,
+    dependencies: ManagedVec<NpmDepPair>? = null,
+    optional_dependencies: ManagedVec<NpmDepPair>? = null,
+    peer_dependencies: ManagedVec<NpmDepPair>? = null,
     os_mask: u16 = OperatingSystem.ALL,
     cpu_mask: u16 = Architecture.ALL,
     libc_mask: u8 = Libc.NONE,
@@ -286,10 +305,34 @@ pub struct NpmVersionEntry {
     file_count: u32 = 0,
     deprecated: bool = false,
 
+    pub fn depSlice(): []const NpmDepPair {
+        if (d := _.dependencies) return d.items;
+        return &.{};
+    }
+
+    pub fn optionalDepSlice(): []const NpmDepPair {
+        if (d := _.optional_dependencies) return d.items;
+        return &.{};
+    }
+
+    pub fn peerDepSlice(): []const NpmDepPair {
+        if (d := _.peer_dependencies) return d.items;
+        return &.{};
+    }
+
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.dependencies.deinit(allocator);
-        _.optional_dependencies.deinit(allocator);
-        _.peer_dependencies.deinit(allocator);
+        if (_.dependencies != null) {
+            _.dependencies.?.deinit();
+            _.dependencies = null;
+        }
+        if (_.optional_dependencies != null) {
+            _.optional_dependencies.?.deinit();
+            _.optional_dependencies = null;
+        }
+        if (_.peer_dependencies != null) {
+            _.peer_dependencies.?.deinit();
+            _.peer_dependencies = null;
+        }
         _.bin.deinit(allocator);
     }
 
@@ -315,27 +358,36 @@ pub struct NpmPackageManifest {
     name: []const u8 = "",
     etag: []const u8 = "",
     modified: []const u8 = "",
-    dist_tags: std.ArrayListUnmanaged(NpmDistTag) = .empty,
-    versions: std.ArrayListUnmanaged(NpmVersionEntry) = .empty,
+    dist_tags: ManagedVec<NpmDistTag>? = null,
+    versions: ManagedVec<NpmVersionEntry>? = null,
 
     pub static fn init(): NpmPackageManifest {
         return NpmPackageManifest{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.dist_tags.deinit(allocator);
-        for (*v of _.versions.items) {
-            v.deinit(allocator);
+        if (_.dist_tags != null) {
+            _.dist_tags.?.deinit();
+            _.dist_tags = null;
         }
-        _.versions.deinit(allocator);
+        if (_.versions != null) {
+            for (*v of _.versions.?.items) {
+                v.deinit(allocator);
+            }
+            _.versions.?.deinit();
+            _.versions = null;
+        }
     }
 
-    static fn appendDepMap(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged(NpmDepPair), obj: JsonValue?, default_optional: bool): ! {
+    static fn appendDepMap(allocator: std.mem.Allocator, list: *ManagedVec<NpmDepPair>?, obj: JsonValue?, default_optional: bool): ! {
         const map_val = obj ?? return;
         if (map_val.tag != .Object) return;
         for (f of map_val.obj_val) {
             if (spec := f.value.asString()) {
-                try list.append(allocator, NpmDepPair{
+                if (list.* == null) {
+                    list.* = ManagedVec<NpmDepPair>.init(allocator);
+                }
+                try list.*.?.push(NpmDepPair{
                     name: f.key,
                     spec: spec,
                     optional: default_optional,
@@ -363,7 +415,10 @@ pub struct NpmPackageManifest {
             if (dt.tag == .Object) {
                 for (f of dt.obj_val) {
                     if (ver_s := f.value.asString()) {
-                        try manifest.dist_tags.append(allocator, NpmDistTag{
+                        if (manifest.dist_tags == null) {
+                            manifest.dist_tags = ManagedVec<NpmDistTag>.init(allocator);
+                        }
+                        try manifest.dist_tags.?.push(NpmDistTag{
                             tag: f.key,
                             version: ver_s,
                         });
@@ -456,8 +511,8 @@ pub struct NpmPackageManifest {
                     try NpmPackageManifest.appendDepMap(allocator, &entry.peer_dependencies, vf.value.get("peerDependencies"), false);
 
                     if (pmeta := vf.value.get("peerDependenciesMeta")) {
-                        if (pmeta.tag == .Object) {
-                            for (*pd of entry.peer_dependencies.items) {
+                        if (pmeta.tag == .Object && entry.peer_dependencies != null) {
+                            for (*pd of entry.peer_dependencies.?.items) {
                                 if (m_entry := pmeta.get(pd.name)) {
                                     if (opt_v := m_entry.get("optional")) {
                                         if (opt_v.asBool() ?? false) {
@@ -469,23 +524,28 @@ pub struct NpmPackageManifest {
                         }
                     }
 
-                    try manifest.versions.append(allocator, entry);
+                    if (manifest.versions == null) {
+                        manifest.versions = ManagedVec<NpmVersionEntry>.init(allocator);
+                    }
+                    try manifest.versions.?.push(entry);
                 }
             }
         }
 
         // Sort ascending by Semver order so highest matching version is at the end
-        let items = manifest.versions.items;
-        if (items.len > 1) {
-            let i: usize = 1;
-            while (i < items.len) : (i += 1) {
-                const key = items[i];
-                let j: usize = i;
-                while (j > 0 && Version.order(items[j - 1].version, key.version) == .gt) {
-                    items[j] = items[j - 1];
-                    j -= 1;
+        if (manifest.versions != null) {
+            let items = manifest.versions.?.items;
+            if (items.len > 1) {
+                let i: usize = 1;
+                while (i < items.len) : (i += 1) {
+                    const key = items[i];
+                    let j: usize = i;
+                    while (j > 0 && Version.order(items[j - 1].version, key.version) == .gt) {
+                        items[j] = items[j - 1];
+                        j -= 1;
+                    }
+                    items[j] = key;
                 }
-                items[j] = key;
             }
         }
 
@@ -494,18 +554,22 @@ pub struct NpmPackageManifest {
 
     pub fn findByVersion(ver_str: []const u8): NpmVersionEntry? {
         const target = Version.parse(ver_str) catch return null;
-        for (v of _.versions.items) {
-            if (Version.order(v.version, target) == .eq) {
-                return v;
+        if (vers := _.versions) {
+            for (v of vers.items) {
+                if (Version.order(v.version, target) == .eq) {
+                    return v;
+                }
             }
         }
         return null;
     }
 
     pub fn findByDistTag(tag: []const u8): NpmVersionEntry? {
-        for (dt of _.dist_tags.items) {
-            if (std.mem.eql(u8, dt.tag, tag)) {
-                return _.findByVersion(dt.version);
+        if (dts := _.dist_tags) {
+            for (dt of dts.items) {
+                if (std.mem.eql(u8, dt.tag, tag)) {
+                    return _.findByVersion(dt.version);
+                }
             }
         }
         return null;
@@ -524,12 +588,14 @@ pub struct NpmPackageManifest {
                     return latest;
                 }
             }
-            let i = _.versions.items.len;
-            while (i > 0) {
-                i -= 1;
-                const cand = _.versions.items[i];
-                if (SemverRange.satisfiesWithOptions(cand.version, trimmed, include_prerelease)) {
-                    return cand;
+            if (vers := _.versions) {
+                let i = vers.items.len;
+                while (i > 0) {
+                    i -= 1;
+                    const cand = vers.items[i];
+                    if (SemverRange.satisfiesWithOptions(cand.version, trimmed, include_prerelease)) {
+                        return cand;
+                    }
                 }
             }
             return null;

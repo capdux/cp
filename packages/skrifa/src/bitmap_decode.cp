@@ -20,7 +20,7 @@ pub struct DecodedRgbaImage {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.pixels);
+        unsafe { _.allocator.free(_.pixels); }
     }
 
     /// Returns the `[r, g, b, a]` pixel at `(x, y)`, or `null` if out of bounds.
@@ -79,8 +79,8 @@ pub fn decodeRawBitmapToRgba(
     if (data.width == 0 or data.height == 0) return null;
 
     const totalPixels = @as(usize, data.width) * @as(usize, data.height);
-    let out = try allocator.alloc(u8, totalPixels * 4);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, totalPixels * 4) };
+    errdefer { unsafe { allocator.free(out); } }
     @memset(out, 0);
 
     const src = data.bytes;

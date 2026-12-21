@@ -184,8 +184,8 @@ pub struct CellLayoutState {
         const inner_w = @max(w - _.padding * 2.0, 1.0);
         const lines = try doc.splitTextToSize(txt, inner_w);
         defer {
-            for (l of lines) doc.alloc.free(l);
-            doc.alloc.free(lines);
+            for (l of lines) unsafe { doc.alloc.free(l); }
+            unsafe { doc.alloc.free(lines); }
         }
 
         const line_h = doc.getLineHeight() / doc.scale_factor;
@@ -218,8 +218,8 @@ pub struct CellLayoutState {
             const inner_w = @max(w - _.padding * 2.0, 1.0);
             const wrapped = doc.splitTextToSize(label, inner_w) catch continue;
             if (wrapped.len > max_lines) max_lines = wrapped.len;
-            for (l of wrapped) doc.alloc.free(l);
-            doc.alloc.free(wrapped);
+            for (l of wrapped) unsafe { doc.alloc.free(l); }
+            unsafe { doc.alloc.free(wrapped); }
             i += 1;
         }
         return @as(f64, @floatFromInt(max_lines)) * line_h + _.padding * 2.0;
@@ -233,7 +233,7 @@ pub struct CellLayoutState {
         rows: []const []const []const u8,
         config: TableConfig,
     ): ![]f64 {
-        let widths = try alloc.alloc(f64, headers.len);
+        let widths = try unsafe { alloc.alloc(f64, headers.len) };
         const saved_size = doc.getFontSize();
         doc.setFontSize(config.font_size);
         defer doc.setFontSize(saved_size);
@@ -290,7 +290,7 @@ pub struct CellLayoutState {
         _.setTableHeaderRow(headers);
 
         const col_widths = try CellLayoutState.computeColumnWidths(doc.alloc, doc, headers, rows, config);
-        defer doc.alloc.free(col_widths);
+        defer { unsafe { doc.alloc.free(col_widths); } }
 
         const saved_size = doc.getFontSize();
         doc.setFontSize(config.font_size);
@@ -313,8 +313,8 @@ pub struct CellLayoutState {
                 const inner_w = @max(col_widths[c_i] - _.padding * 2.0, 1.0);
                 const wrapped = try doc.splitTextToSize(cell_txt, inner_w);
                 if (wrapped.len > max_lines) max_lines = wrapped.len;
-                for (l of wrapped) doc.alloc.free(l);
-                doc.alloc.free(wrapped);
+                for (l of wrapped) unsafe { doc.alloc.free(l); }
+                unsafe { doc.alloc.free(wrapped); }
                 c_i += 1;
             }
             const row_h = @as(f64, @floatFromInt(max_lines)) * line_h + _.padding * 2.0;

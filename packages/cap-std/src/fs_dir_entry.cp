@@ -32,7 +32,7 @@ pub struct CapDirEntry {
 
     fn fullRelAlloc(allocator: std.mem.Allocator): ([]u8)! {
         if (std.mem.eql(u8, _.parent_rel, ".")) {
-            return allocator.dupe(u8, _.inner.fileName());
+            return unsafe { allocator.dupe(u8, _.inner.fileName()) };
         }
         return std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.parent_rel, _.inner.fileName() });
     }
@@ -40,7 +40,7 @@ pub struct CapDirEntry {
     /// Open this entry as a read-only `File`.
     pub fn open(): File! {
         const rel = try _.fullRelAlloc(_.allocator);
-        defer _.allocator.free(rel);
+        defer { unsafe { _.allocator.free(rel); } }
         const h = try primOpen(_.allocator, _.parent_dir, rel, OpenOptions.readOnly());
         return File.fromHandle(h);
     }
@@ -48,7 +48,7 @@ pub struct CapDirEntry {
     /// Open this entry as a `File` with custom `OpenOptions`.
     pub fn openWith(options: OpenOptions): File! {
         const rel = try _.fullRelAlloc(_.allocator);
-        defer _.allocator.free(rel);
+        defer { unsafe { _.allocator.free(rel); } }
         const h = try primOpen(_.allocator, _.parent_dir, rel, options);
         return File.fromHandle(h);
     }
@@ -56,21 +56,21 @@ pub struct CapDirEntry {
     /// Open this entry as a subdirectory `CapDirHandle`.
     pub fn openDirHandle(): CapDirHandle! {
         const rel = try _.fullRelAlloc(_.allocator);
-        defer _.allocator.free(rel);
+        defer { unsafe { _.allocator.free(rel); } }
         return primOpenDir(_.allocator, _.parent_dir, rel);
     }
 
     /// Query metadata for this entry without following symlinks (`symlink_metadata`).
     pub fn metadata(): Metadata! {
         const rel = try _.fullRelAlloc(_.allocator);
-        defer _.allocator.free(rel);
+        defer { unsafe { _.allocator.free(rel); } }
         return primSymlinkMetadata(_.allocator, _.parent_dir, rel);
     }
 
     /// Query metadata for this entry following symlinks.
     pub fn followMetadata(): Metadata! {
         const rel = try _.fullRelAlloc(_.allocator);
-        defer _.allocator.free(rel);
+        defer { unsafe { _.allocator.free(rel); } }
         return primMetadata(_.allocator, _.parent_dir, rel);
     }
 }
@@ -83,8 +83,8 @@ pub struct CapReadDir {
     inner: ReadDir;
 
     pub static fn init(allocator: std.mem.Allocator, parent_dir: CapDirHandle, rel_path: []const u8): CapReadDir! {
-        const rel_dup = try allocator.dupe(u8, rel_path);
-        errdefer allocator.free(rel_dup);
+        const rel_dup = try unsafe { allocator.dupe(u8, rel_path) };
+        errdefer { unsafe { allocator.free(rel_dup); } }
         const rd = try primReadDir(allocator, parent_dir, rel_path);
         return .{
             .allocator = allocator,
@@ -96,7 +96,7 @@ pub struct CapReadDir {
 
     pub fn deinit(*_) {
         _.inner.deinit();
-        _.allocator.free(_.parent_rel);
+        unsafe { _.allocator.free(_.parent_rel); }
     }
 
     pub fn next(*_): CapDirEntry? {

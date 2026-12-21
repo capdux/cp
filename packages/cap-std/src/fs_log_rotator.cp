@@ -69,7 +69,7 @@ pub struct RollingLogWriter {
 
         // Remove oldest backup if present.
         const oldest = try std.fmt.allocPrint(_.allocator, "{s}.{d}", .{ _.config.base_name, _.config.max_backups });
-        defer _.allocator.free(oldest);
+        defer { unsafe { _.allocator.free(oldest); } }
         if (_.dir.exists(oldest)) {
             try _.dir.removeFile(oldest);
         }
@@ -78,9 +78,9 @@ pub struct RollingLogWriter {
         let idx: u32 = _.config.max_backups;
         while (idx > 1) {
             const src_name = try std.fmt.allocPrint(_.allocator, "{s}.{d}", .{ _.config.base_name, idx - 1 });
-            defer _.allocator.free(src_name);
+            defer { unsafe { _.allocator.free(src_name); } }
             const dst_name = try std.fmt.allocPrint(_.allocator, "{s}.{d}", .{ _.config.base_name, idx });
-            defer _.allocator.free(dst_name);
+            defer { unsafe { _.allocator.free(dst_name); } }
             if (_.dir.exists(src_name)) {
                 try _.dir.rename(src_name, _.dir, dst_name);
             }
@@ -90,7 +90,7 @@ pub struct RollingLogWriter {
         // Move active log to .1
         if (_.dir.exists(_.config.base_name)) {
             const first_bak = try std.fmt.allocPrint(_.allocator, "{s}.1", .{_.config.base_name});
-            defer _.allocator.free(first_bak);
+            defer { unsafe { _.allocator.free(first_bak); } }
             try _.dir.rename(_.config.base_name, _.dir, first_bak);
         }
 

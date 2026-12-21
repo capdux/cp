@@ -2,6 +2,7 @@
 // Zero external dependencies; pure CP & Zig std.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type StrSlice = []const u8;
 
@@ -28,19 +29,23 @@ pub struct DnComponent {
     rdn_value: []const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.rdn_attr.len > 0) allocator.free(_.rdn_attr);
-        if (_.rdn_value.len > 0) allocator.free(_.rdn_value);
+        unsafe {
+            if (_.rdn_attr.len > 0) allocator.free(_.rdn_attr);
+            if (_.rdn_value.len > 0) allocator.free(_.rdn_value);
+        }
         _.rdn_attr = "";
         _.rdn_value = "";
     }
 }
 
 pub fn freeDn(allocator: std.mem.Allocator, components: []DnComponent) {
-    for (c of components) {
-        if (c.rdn_attr.len > 0) allocator.free(c.rdn_attr);
-        if (c.rdn_value.len > 0) allocator.free(c.rdn_value);
+    unsafe {
+        for (c of components) {
+            if (c.rdn_attr.len > 0) allocator.free(c.rdn_attr);
+            if (c.rdn_value.len > 0) allocator.free(c.rdn_value);
+        }
+        allocator.free(components);
     }
-    allocator.free(components);
 }
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
@@ -75,49 +80,67 @@ pub enum LdapFilter {
                 while (i < list.len) : (i += 1) {
                     list[i].deinit(allocator);
                 }
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
             },
             .or_list list => {
                 let i: usize = 0;
                 while (i < list.len) : (i += 1) {
                     list[i].deinit(allocator);
                 }
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
             },
             .not_filter sub => {
                 sub.deinit(allocator);
-                allocator.destroy(sub);
+                unsafe {
+                    allocator.destroy(sub);
+                }
             },
             .present attr => {
-                allocator.free(attr);
+                unsafe {
+                    allocator.free(attr);
+                }
             },
             .eq kv => {
-                allocator.free(kv.attr);
-                allocator.free(kv.val);
+                unsafe {
+                    allocator.free(kv.attr);
+                    allocator.free(kv.val);
+                }
             },
             .approx kv => {
-                allocator.free(kv.attr);
-                allocator.free(kv.val);
+                unsafe {
+                    allocator.free(kv.attr);
+                    allocator.free(kv.val);
+                }
             },
             .ge kv => {
-                allocator.free(kv.attr);
-                allocator.free(kv.val);
+                unsafe {
+                    allocator.free(kv.attr);
+                    allocator.free(kv.val);
+                }
             },
             .le kv => {
-                allocator.free(kv.attr);
-                allocator.free(kv.val);
+                unsafe {
+                    allocator.free(kv.attr);
+                    allocator.free(kv.val);
+                }
             },
             .substring sub => {
-                allocator.free(sub.attr);
-                if (init_val := sub.initial) {
-                    allocator.free(init_val);
-                }
-                for (a of sub.any) {
-                    allocator.free(a);
-                }
-                allocator.free(sub.any);
-                if (fin_val := sub.final) {
-                    allocator.free(fin_val);
+                unsafe {
+                    allocator.free(sub.attr);
+                    if (init_val := sub.initial) {
+                        allocator.free(init_val);
+                    }
+                    for (a of sub.any) {
+                        allocator.free(a);
+                    }
+                    allocator.free(sub.any);
+                    if (fin_val := sub.final) {
+                        allocator.free(fin_val);
+                    }
                 }
             },
         }
@@ -220,8 +243,7 @@ fn isValidAttrName(attr: []const u8): bool {
 }
 
 fn decodeFilterSegment(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let buf: std.ArrayList(u8) = .empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
 
     let i: usize = 0;
     const vlp: LdapVec16 = @splat(40 as u8);
@@ -235,7 +257,7 @@ fn decodeFilterSegment(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
         }
         while (i < raw.len && raw[i] != '(' && raw[i] != ')' && raw[i] != '\\') : (i += 1) {}
         if (i > run_start) {
-            buf.appendSlice(allocator, raw[run_start..i]) catch return LdapError.OutOfMemory;
+            buf.appendSlice(raw[run_start..i]) catch return LdapError.OutOfMemory;
         }
         if (i >= raw.len) break;
         const c = raw[i];
@@ -252,11 +274,11 @@ fn decodeFilterSegment(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
             return LdapError.InvalidEscape;
         }
         const byte_val: u8 = (h1 << 4) | h2;
-        buf.append(allocator, byte_val) catch return LdapError.OutOfMemory;
+        buf.appendByte(byte_val) catch return LdapError.OutOfMemory;
         i += 3;
     }
 
-    return buf.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+    return buf.toOwnedSlice() catch return LdapError.OutOfMemory;
 }
 
 struct FilterParser {
@@ -294,7 +316,9 @@ struct FilterParser {
             _.pos += 1;
             const list = _.parseFilterList(allocator, next_depth)?;
             if (list.len == 0) {
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
                 return LdapError.InvalidFilter;
             }
             if (_.pos >= _.src.len || _.src[_.pos] != ')') {
@@ -302,7 +326,9 @@ struct FilterParser {
                 while (i < list.len) : (i += 1) {
                     list[i].deinit(allocator);
                 }
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
                 return LdapError.UnbalancedParens;
             }
             _.pos += 1;
@@ -311,7 +337,9 @@ struct FilterParser {
             _.pos += 1;
             const list = _.parseFilterList(allocator, next_depth)?;
             if (list.len == 0) {
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
                 return LdapError.InvalidFilter;
             }
             if (_.pos >= _.src.len || _.src[_.pos] != ')') {
@@ -319,7 +347,9 @@ struct FilterParser {
                 while (i < list.len) : (i += 1) {
                     list[i].deinit(allocator);
                 }
-                allocator.free(list);
+                unsafe {
+                    allocator.free(list);
+                }
                 return LdapError.UnbalancedParens;
             }
             _.pos += 1;
@@ -335,7 +365,7 @@ struct FilterParser {
                 return LdapError.UnbalancedParens;
             }
             _.pos += 1;
-            let ptr = allocator.create(LdapFilter) catch {
+            let ptr = unsafe { allocator.create(LdapFilter) } catch {
                 sub.deinit(allocator);
                 return LdapError.OutOfMemory;
             };
@@ -347,18 +377,17 @@ struct FilterParser {
     }
 
     fn parseFilterList(*_, allocator: std.mem.Allocator, depth: usize): ([]LdapFilter)! {
-        let items: std.ArrayList(LdapFilter) = .empty;
+        let items = ManagedVec<LdapFilter>.init(allocator);
         errdefer {
             let i: usize = 0;
-            while (i < items.items.len) : (i += 1) {
+            while (i < items.length()) : (i += 1) {
                 items.items[i].deinit(allocator);
             }
-            items.deinit(allocator);
         }
 
         while (_.pos < _.src.len && _.src[_.pos] == '(') {
             const child = _.parseFilterNode(allocator, depth)?;
-            items.append(allocator, child) catch {
+            items.push(child) catch {
                 let mut_child = child;
                 mut_child.deinit(allocator);
                 return LdapError.OutOfMemory;
@@ -369,7 +398,11 @@ struct FilterParser {
             return LdapError.InvalidFilter;
         }
 
-        return items.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+        const owned = unsafe { allocator.alloc(LdapFilter, items.length()) } catch return LdapError.OutOfMemory;
+        if (items.length() > 0) {
+            @memcpy(owned, items.asSlice());
+        }
+        return owned;
     }
 
     fn parseItem(*_, allocator: std.mem.Allocator): LdapFilter! {
@@ -425,7 +458,7 @@ struct FilterParser {
         _.pos += 1; // consume ')'
 
         if (op_kind == 0 && val_raw.len == 1 && val_raw[0] == '*') {
-            const attr_dup = allocator.dupe(u8, attr_raw) catch return LdapError.OutOfMemory;
+            const attr_dup = unsafe { allocator.dupe(u8, attr_raw) } catch return LdapError.OutOfMemory;
             return LdapFilter{ .present = attr_dup };
         }
 
@@ -444,8 +477,10 @@ struct FilterParser {
         }
 
         const decoded_val = decodeFilterSegment(allocator, val_raw)?;
-        errdefer allocator.free(decoded_val);
-        const attr_dup = allocator.dupe(u8, attr_raw) catch return LdapError.OutOfMemory;
+        errdefer unsafe {
+            allocator.free(decoded_val);
+        }
+        const attr_dup = unsafe { allocator.dupe(u8, attr_raw) } catch return LdapError.OutOfMemory;
 
         if (op_kind == 0) {
             return LdapFilter{ .eq = LdapAttrVal{ attr: attr_dup, val: decoded_val } };
@@ -459,12 +494,16 @@ struct FilterParser {
     }
 
     fn parseSubstring(*_, allocator: std.mem.Allocator, attr_raw: []const u8, val_raw: []const u8): LdapFilter! {
-        let parts: std.ArrayList(StrSlice) = .empty;
+        let parts = ManagedVec<StrSlice>.init(allocator);
+        let parts_transferred = false;
         errdefer {
-            for (p of parts.items) {
-                allocator.free(p);
+            if (!parts_transferred) {
+                unsafe {
+                    for (p of parts.asSlice()) {
+                        allocator.free(p);
+                    }
+                }
             }
-            parts.deinit(allocator);
         }
 
         let seg_start: usize = 0;
@@ -472,63 +511,88 @@ struct FilterParser {
         while (i <= val_raw.len) : (i += 1) {
             if (i == val_raw.len || val_raw[i] == '*') {
                 const decoded = decodeFilterSegment(allocator, val_raw[seg_start..i])?;
-                parts.append(allocator, decoded) catch {
-                    allocator.free(decoded);
+                parts.push(decoded) catch {
+                    unsafe {
+                        allocator.free(decoded);
+                    }
                     return LdapError.OutOfMemory;
                 };
                 seg_start = i + 1;
             }
         }
 
-        const total = parts.items.len;
+        const total = parts.length();
         // total >= 2 because at least one '*' was found
+        let any_list = ManagedVec<StrSlice>.init(allocator);
+        any_list.reserve(if (total > 2) (total - 2) else 0) catch return LdapError.OutOfMemory;
+
+        parts_transferred = true;
         let initial: ([]const u8)? = null;
         if (parts.items[0].len > 0) {
             initial = parts.items[0];
         } else {
-            allocator.free(parts.items[0]);
+            unsafe {
+                allocator.free(parts.items[0]);
+            }
         }
-        errdefer { if (iv := initial) { allocator.free(iv); } }
+        errdefer {
+            if (iv := initial) {
+                unsafe {
+                    allocator.free(iv);
+                }
+            }
+        }
 
         let final_seg: ([]const u8)? = null;
         if (parts.items[total - 1].len > 0) {
             final_seg = parts.items[total - 1];
         } else {
-            allocator.free(parts.items[total - 1]);
-        }
-        errdefer { if (fv := final_seg) { allocator.free(fv); } }
-
-        let any_list: std.ArrayList(StrSlice) = .empty;
-        errdefer {
-            for (a of any_list.items) {
-                allocator.free(a);
+            unsafe {
+                allocator.free(parts.items[total - 1]);
             }
-            any_list.deinit(allocator);
+        }
+        errdefer {
+            if (fv := final_seg) {
+                unsafe {
+                    allocator.free(fv);
+                }
+            }
+        }
+
+        errdefer {
+            unsafe {
+                for (a of any_list.asSlice()) {
+                    allocator.free(a);
+                }
+            }
         }
 
         let idx: usize = 1;
         while (idx + 1 < total) : (idx += 1) {
             if (parts.items[idx].len > 0) {
-                any_list.append(allocator, parts.items[idx]) catch {
-                    return LdapError.OutOfMemory;
-                };
+                any_list.push(parts.items[idx]) catch return LdapError.OutOfMemory;
             } else {
-                allocator.free(parts.items[idx]);
+                unsafe {
+                    allocator.free(parts.items[idx]);
+                }
             }
         }
 
-        // Clear parts backing buffer without freeing moved strings
-        parts.deinit(allocator);
-
-        const any_slice = any_list.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+        const any_slice = unsafe { allocator.alloc(StrSlice, any_list.length()) } catch return LdapError.OutOfMemory;
+        if (any_list.length() > 0) {
+            @memcpy(any_slice, any_list.asSlice());
+        }
+        any_list.clearRetainingCapacity();
         errdefer {
-            for (a of any_slice) {
-                allocator.free(a);
+            unsafe {
+                for (a of any_slice) {
+                    allocator.free(a);
+                }
+                allocator.free(any_slice);
             }
-            allocator.free(any_slice);
         }
 
-        const attr_dup = allocator.dupe(u8, attr_raw) catch return LdapError.OutOfMemory;
+        const attr_dup = unsafe { allocator.dupe(u8, attr_raw) } catch return LdapError.OutOfMemory;
         return LdapFilter{
             .substring = LdapSubstring{
                 attr: attr_dup,
@@ -554,13 +618,13 @@ pub fn parseFilterWithMaxDepth(allocator: std.mem.Allocator, expr: []const u8, m
 }
 
 struct FilterFormatter {
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
 
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        _.buf.deinit(allocator);
+    fn deinit(*_) {
+        _.buf.deinit();
     }
 
-    fn appendEscaped(*_, allocator: std.mem.Allocator, raw: []const u8): ! {
+    fn appendEscaped(*_, raw: []const u8): ! {
         let i: usize = 0;
         const vbs: LdapVec16 = @splat(92 as u8);
         const vst: LdapVec16 = @splat(42 as u8);
@@ -575,112 +639,112 @@ struct FilterFormatter {
             }
             while (i < raw.len && (LDAP_CHAR_LUT[usize(raw[i])] & 32) == 0) : (i += 1) {}
             if (i > run_start) {
-                _.buf.appendSlice(allocator, raw[run_start..i]) catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(raw[run_start..i]) catch return LdapError.OutOfMemory;
             }
             if (i >= raw.len) break;
             const c = raw[i];
             i += 1;
             if (c == '\\') {
-                _.buf.appendSlice(allocator, "\\5c") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("\\5c") catch return LdapError.OutOfMemory;
             } else if (c == '*') {
-                _.buf.appendSlice(allocator, "\\2a") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("\\2a") catch return LdapError.OutOfMemory;
             } else if (c == '(') {
-                _.buf.appendSlice(allocator, "\\28") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("\\28") catch return LdapError.OutOfMemory;
             } else if (c == ')') {
-                _.buf.appendSlice(allocator, "\\29") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("\\29") catch return LdapError.OutOfMemory;
             } else {
-                _.buf.appendSlice(allocator, "\\00") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("\\00") catch return LdapError.OutOfMemory;
             }
         }
     }
 
-    fn writeFilter(*_, allocator: std.mem.Allocator, filter: LdapFilter): ! {
+    fn writeFilter(*_, filter: LdapFilter): ! {
         switch (filter) {
             .and_list list => {
-                _.buf.appendSlice(allocator, "(&") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("(&") catch return LdapError.OutOfMemory;
                 for (item of list) {
-                    _.writeFilter(allocator, item)?;
+                    _.writeFilter(item)?;
                 }
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .or_list list => {
-                _.buf.appendSlice(allocator, "(|") catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("(|") catch return LdapError.OutOfMemory;
                 for (item of list) {
-                    _.writeFilter(allocator, item)?;
+                    _.writeFilter(item)?;
                 }
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .not_filter sub => {
-                _.buf.appendSlice(allocator, "(!") catch return LdapError.OutOfMemory;
-                _.writeFilter(allocator, sub.*)?;
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("(!") catch return LdapError.OutOfMemory;
+                _.writeFilter(sub.*)?;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .present attr => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, attr) catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, "=*)") catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(attr) catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("=*)") catch return LdapError.OutOfMemory;
             },
             .eq kv => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, kv.attr) catch return LdapError.OutOfMemory;
-                _.buf.append(allocator, '=') catch return LdapError.OutOfMemory;
-                _.appendEscaped(allocator, kv.val)?;
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(kv.attr) catch return LdapError.OutOfMemory;
+                _.buf.appendByte('=') catch return LdapError.OutOfMemory;
+                _.appendEscaped(kv.val)?;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .approx kv => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, kv.attr) catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, "~=") catch return LdapError.OutOfMemory;
-                _.appendEscaped(allocator, kv.val)?;
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(kv.attr) catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("~=") catch return LdapError.OutOfMemory;
+                _.appendEscaped(kv.val)?;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .ge kv => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, kv.attr) catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, ">=") catch return LdapError.OutOfMemory;
-                _.appendEscaped(allocator, kv.val)?;
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(kv.attr) catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(">=") catch return LdapError.OutOfMemory;
+                _.appendEscaped(kv.val)?;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .le kv => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, kv.attr) catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, "<=") catch return LdapError.OutOfMemory;
-                _.appendEscaped(allocator, kv.val)?;
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(kv.attr) catch return LdapError.OutOfMemory;
+                _.buf.appendSlice("<=") catch return LdapError.OutOfMemory;
+                _.appendEscaped(kv.val)?;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
             .substring sub => {
-                _.buf.append(allocator, '(') catch return LdapError.OutOfMemory;
-                _.buf.appendSlice(allocator, sub.attr) catch return LdapError.OutOfMemory;
-                _.buf.append(allocator, '=') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('(') catch return LdapError.OutOfMemory;
+                _.buf.appendSlice(sub.attr) catch return LdapError.OutOfMemory;
+                _.buf.appendByte('=') catch return LdapError.OutOfMemory;
                 if (iv := sub.initial) {
-                    _.appendEscaped(allocator, iv)?;
+                    _.appendEscaped(iv)?;
                 }
-                _.buf.append(allocator, '*') catch return LdapError.OutOfMemory;
+                _.buf.appendByte('*') catch return LdapError.OutOfMemory;
                 for (a of sub.any) {
-                    _.appendEscaped(allocator, a)?;
-                    _.buf.append(allocator, '*') catch return LdapError.OutOfMemory;
+                    _.appendEscaped(a)?;
+                    _.buf.appendByte('*') catch return LdapError.OutOfMemory;
                 }
                 if (fv := sub.final) {
-                    _.appendEscaped(allocator, fv)?;
+                    _.appendEscaped(fv)?;
                 }
-                _.buf.append(allocator, ')') catch return LdapError.OutOfMemory;
+                _.buf.appendByte(')') catch return LdapError.OutOfMemory;
             },
         }
     }
 }
 
 pub fn escapeFilterValue(allocator: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let fmt = FilterFormatter{};
-    errdefer fmt.deinit(allocator);
-    fmt.appendEscaped(allocator, raw)?;
-    return fmt.buf.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+    let fmt = FilterFormatter{ buf: OwnedBytes.init(allocator) };
+    defer fmt.deinit();
+    fmt.appendEscaped(raw)?;
+    return fmt.buf.toOwnedSlice() catch return LdapError.OutOfMemory;
 }
 
 pub fn formatFilter(allocator: std.mem.Allocator, filter: LdapFilter): ([]u8)! {
-    let fmt = FilterFormatter{};
-    errdefer fmt.deinit(allocator);
-    fmt.writeFilter(allocator, filter)?;
-    return fmt.buf.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+    let fmt = FilterFormatter{ buf: OwnedBytes.init(allocator) };
+    defer fmt.deinit();
+    fmt.writeFilter(filter)?;
+    return fmt.buf.toOwnedSlice() catch return LdapError.OutOfMemory;
 }
 
 fn findAttr(entry_attrs: []const LdapAttr, name: []const u8): LdapAttr? {
@@ -848,16 +912,17 @@ fn isDnForbiddenUnescaped(c: u8): bool {
 
 pub fn parseDn(allocator: std.mem.Allocator, dn: []const u8): ([]DnComponent)! {
     if (dn.len == 0) {
-        return allocator.alloc(DnComponent, 0) catch return LdapError.OutOfMemory;
+        return unsafe { allocator.alloc(DnComponent, 0) } catch return LdapError.OutOfMemory;
     }
 
-    let comps: std.ArrayList(DnComponent) = .empty;
+    let comps = ManagedVec<DnComponent>.init(allocator);
     errdefer {
-        for (c of comps.items) {
-            allocator.free(c.rdn_attr);
-            allocator.free(c.rdn_value);
+        unsafe {
+            for (c of comps.asSlice()) {
+                allocator.free(c.rdn_attr);
+                allocator.free(c.rdn_value);
+            }
         }
-        comps.deinit(allocator);
     }
 
     let pos: usize = 0;
@@ -889,8 +954,7 @@ pub fn parseDn(allocator: std.mem.Allocator, dn: []const u8): ([]DnComponent)! {
             pos += 1;
         }
 
-        let val_buf: std.ArrayList(u8) = .empty;
-        errdefer val_buf.deinit(allocator);
+        let val_buf = OwnedBytes.init(allocator);
 
         let last_non_trailing_space_len: usize = 0;
         let hit_comma = false;
@@ -907,31 +971,32 @@ pub fn parseDn(allocator: std.mem.Allocator, dn: []const u8): ([]DnComponent)! {
                 }
                 const next = dn[pos + 1];
                 if (isDnSpecialEscapable(next)) {
-                    val_buf.append(allocator, next) catch return LdapError.OutOfMemory;
+                    val_buf.appendByte(next) catch return LdapError.OutOfMemory;
                     pos += 2;
-                    last_non_trailing_space_len = val_buf.items.len;
+                    last_non_trailing_space_len = val_buf.length();
                 } else if (pos + 2 < dn.len && isHexDigit(next) && isHexDigit(dn[pos + 2])) {
                     const b: u8 = (hexVal(next) << 4) | hexVal(dn[pos + 2]);
-                    val_buf.append(allocator, b) catch return LdapError.OutOfMemory;
+                    val_buf.appendByte(b) catch return LdapError.OutOfMemory;
                     pos += 3;
-                    last_non_trailing_space_len = val_buf.items.len;
+                    last_non_trailing_space_len = val_buf.length();
                 } else {
                     return LdapError.InvalidDn;
                 }
             } else if (isDnForbiddenUnescaped(c)) {
                 return LdapError.InvalidDn;
             } else {
-                val_buf.append(allocator, c) catch return LdapError.OutOfMemory;
+                val_buf.appendByte(c) catch return LdapError.OutOfMemory;
                 pos += 1;
                 if (c != ' ') {
-                    last_non_trailing_space_len = val_buf.items.len;
+                    last_non_trailing_space_len = val_buf.length();
                 }
             }
         }
 
         // Trim unescaped trailing spaces
-        val_buf.shrinkRetainingCapacity(last_non_trailing_space_len);
-        if (val_buf.items.len == 0) {
+        val_buf.len = last_non_trailing_space_len;
+        val_buf.items = if (last_non_trailing_space_len == 0) val_buf.buf[0..0] else val_buf.buf[0..last_non_trailing_space_len];
+        if (val_buf.length() == 0) {
             return LdapError.InvalidDn;
         }
 
@@ -940,19 +1005,27 @@ pub fn parseDn(allocator: std.mem.Allocator, dn: []const u8): ([]DnComponent)! {
             return LdapError.InvalidDn;
         }
 
-        const attr_dup = allocator.dupe(u8, attr_raw) catch return LdapError.OutOfMemory;
-        errdefer allocator.free(attr_dup);
-        const val_dup = val_buf.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+        const attr_dup = unsafe { allocator.dupe(u8, attr_raw) } catch return LdapError.OutOfMemory;
+        errdefer unsafe {
+            allocator.free(attr_dup);
+        }
+        const val_dup = val_buf.toOwnedSlice() catch return LdapError.OutOfMemory;
 
-        comps.append(allocator, DnComponent{
+        comps.push(DnComponent{
             rdn_attr: attr_dup,
             rdn_value: val_dup,
         }) catch {
-            allocator.free(attr_dup);
-            allocator.free(val_dup);
+            unsafe {
+                allocator.free(attr_dup);
+                allocator.free(val_dup);
+            }
             return LdapError.OutOfMemory;
         };
     }
 
-    return comps.toOwnedSlice(allocator) catch return LdapError.OutOfMemory;
+    const owned = unsafe { allocator.alloc(DnComponent, comps.length()) } catch return LdapError.OutOfMemory;
+    if (comps.length() > 0) {
+        @memcpy(owned, comps.asSlice());
+    }
+    return owned;
 }

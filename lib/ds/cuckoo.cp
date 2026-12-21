@@ -84,7 +84,7 @@ pub struct CuckooFilter {
             return CuckooError.InvalidCapacity;
         }
         const slot_count = bucket_count * BUCKET_SIZE;
-        const slots = alloc.alloc(u16, slot_count) catch return CuckooError.OutOfMemory;
+        const slots = unsafe { alloc.alloc(u16, slot_count) } catch return CuckooError.OutOfMemory;
         @memset(slots, 0);
         return CuckooFilter{
             alloc: alloc,
@@ -99,7 +99,7 @@ pub struct CuckooFilter {
     /// Release backing slot storage.
     pub fn deinit(*_) {
         if (_.slots.len > 0) {
-            _.alloc.free(_.slots);
+            unsafe { _.alloc.free(_.slots); }
             _.slots = [];
         }
         _.bucket_count = 0;

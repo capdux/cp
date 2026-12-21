@@ -15,7 +15,7 @@ const BLANK_LAB = Lab {
 /// Converts a slice of `Lab` colors into an owned slice of `[3]u8` RGB triples using 8-lane SIMD.
 /// Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn labsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]u8 {
-    let out = try allocator.alloc([3]u8, labs.len);
+    let out = try unsafe { allocator.alloc([3]u8, labs.len) };
     let offset: usize = 0;
 
     while (offset + 8 <= labs.len) {
@@ -44,7 +44,7 @@ pub fn labsToRgbs(allocator: std.mem.Allocator, labs: []const Lab): ![][3]u8 {
 /// Converts a slice of `Lab` colors into an owned flat `[]u8` slice of interleaved RGB bytes
 /// using 8-lane SIMD. Caller owns the returned slice and must free it with `allocator.free(...)`.
 pub fn labsToRgbBytes(allocator: std.mem.Allocator, labs: []const Lab): ![]u8 {
-    let out = try allocator.alloc(u8, labs.len * 3);
+    let out = try unsafe { allocator.alloc(u8, labs.len * 3) };
     let offset: usize = 0;
 
     while (offset + 8 <= labs.len) {

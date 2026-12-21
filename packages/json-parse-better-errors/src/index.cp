@@ -1,7 +1,7 @@
 // Source: npm/json-parse-better-errors@1.0.2 (https://github.com/zkat/json-parse-better-errors, MIT) | Upstream LOC: 38 -> CP LOC: 43 (113.2%)
 const std = @import("std");
 pub const DEFAULT_CONTEXT: usize = 20;
-pub struct ParseErrorInfo { pub message: []u8, pub position: usize?, pub fn deinit(*_, allocator: std.mem.Allocator) { allocator.free(_.message); } }
+pub struct ParseErrorInfo { pub message: []u8, pub position: usize?, pub fn deinit(*_, allocator: std.mem.Allocator) { unsafe { allocator.free(_.message); } } }
 pub union(enum) ParseOutcome {
     ok: std.json.Parsed(std.json.Value), err: ParseErrorInfo,
     pub fn deinit(*_, allocator: std.mem.Allocator) { switch (_.*) { .ok => |*p| p.deinit(), .err => |*e| e.deinit(allocator) } }
@@ -35,8 +35,8 @@ pub fn parseJson(allocator: std.mem.Allocator, txt: []const u8, context: usize?)
         let sc = std.json.Scanner.initCompleteInput(allocator, txt); defer sc.deinit();
         let eof = false; let cur: usize = 0;
         while (true) { if ((sc.next() catch |e| { eof = (e == error.UnexpectedEndOfInput || sc.cursor >= txt.len); cur = @min(sc.cursor, txt.len); break; }) == .end_of_document) break; }
-        const base = if (eof) try allocator.dupe(u8, "Unexpected end of JSON input") else try std.fmt.allocPrint(allocator, "Unexpected token {c} in JSON at position {d}", .{ txt[cur], cur });
-        defer allocator.free(base); const idx = extractErrorIndex(base, txt.len);
+        const base = if (eof) try unsafe { allocator.dupe(u8, "Unexpected end of JSON input") } else try std.fmt.allocPrint(allocator, "Unexpected token {c} in JSON at position {d}", .{ txt[cur], cur });
+        defer unsafe { allocator.free(base); } const idx = extractErrorIndex(base, txt.len);
         return ParseOutcome { .err = ParseErrorInfo { .message = try formatContextMessage(allocator, base, txt, idx, context), .position = idx } };
     };
     return ParseOutcome { .ok = parsed };

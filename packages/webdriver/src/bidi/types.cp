@@ -375,14 +375,14 @@ pub struct BidiProtocolRegistry {
     /// Expands a module-level event name into concrete W3C event names.
     pub static fn unrollEventName(allocator: std.mem.Allocator, event: []const u8): ([][]const u8)! {
         if (std.mem.eql(u8, event, "script")) {
-            let out = try allocator.alloc([]const u8, 3);
+            let out = try unsafe { allocator.alloc([]const u8, 3) };
             out[0] = "script.message";
             out[1] = "script.realmCreated";
             out[2] = "script.realmDestroyed";
             return out;
         }
         if (std.mem.eql(u8, event, "browsingContext")) {
-            let out = try allocator.alloc([]const u8, 11);
+            let out = try unsafe { allocator.alloc([]const u8, 11) };
             out[0] = "browsingContext.contextCreated";
             out[1] = "browsingContext.contextDestroyed";
             out[2] = "browsingContext.navigationStarted";
@@ -397,17 +397,17 @@ pub struct BidiProtocolRegistry {
             return out;
         }
         if (std.mem.eql(u8, event, "input")) {
-            let out = try allocator.alloc([]const u8, 1);
+            let out = try unsafe { allocator.alloc([]const u8, 1) };
             out[0] = "input.fileDialogOpened";
             return out;
         }
         if (std.mem.eql(u8, event, "log")) {
-            let out = try allocator.alloc([]const u8, 1);
+            let out = try unsafe { allocator.alloc([]const u8, 1) };
             out[0] = "log.entryAdded";
             return out;
         }
         if (std.mem.eql(u8, event, "network")) {
-            let out = try allocator.alloc([]const u8, 5);
+            let out = try unsafe { allocator.alloc([]const u8, 5) };
             out[0] = "network.beforeRequestSent";
             out[1] = "network.responseStarted";
             out[2] = "network.authRequired";
@@ -415,7 +415,7 @@ pub struct BidiProtocolRegistry {
             out[4] = "network.fetchError";
             return out;
         }
-        let out = try allocator.alloc([]const u8, 1);
+        let out = try unsafe { allocator.alloc([]const u8, 1) };
         out[0] = event;
         return out;
     }

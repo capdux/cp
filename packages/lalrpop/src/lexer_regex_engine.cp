@@ -15,8 +15,8 @@ import { Nfa, NfaEdgeKind, LexerDfa } from "./lexer_dfa.cp";
 
 /// Compute epsilon closure of a set of NFA states into `set`.
 fn closeBitSetInPlace(alloc: std.mem.Allocator, nfa: *const Nfa, set: *BitSet): LalrpopError!void {
-    let stack = alloc.alloc(usize, nfa.len) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(stack);
+    let stack = unsafe { alloc.alloc(usize, nfa.len) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(stack); } }
     let sp: usize = 0;
 
     let s: usize = 0;
@@ -160,7 +160,7 @@ pub struct OverlapResult {
     witness: []u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.witness);
+        unsafe { alloc.free(_.witness); }
     }
 }
 
@@ -175,18 +175,18 @@ pub fn findDfaOverlap(
     let n2 = dfa2.numStates();
     let total = n1 * n2;
     if (total == 0 || total > 65536) {
-        let empty = alloc.alloc(u8, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(u8, 0) } catch return LalrpopError.OutOfMemory;
         return OverlapResult { overlaps: false, witness: empty };
     }
 
-    let visited = alloc.alloc(bool, total) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(visited);
-    let parent = alloc.alloc(usize, total) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(parent);
-    let edge_ch = alloc.alloc(u8, total) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(edge_ch);
-    let queue = alloc.alloc(usize, total) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(queue);
+    let visited = unsafe { alloc.alloc(bool, total) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(visited); } }
+    let parent = unsafe { alloc.alloc(usize, total) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(parent); } }
+    let edge_ch = unsafe { alloc.alloc(u8, total) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(edge_ch); } }
+    let queue = unsafe { alloc.alloc(usize, total) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(queue); } }
 
     let i: usize = 0;
     while (i < total) {
@@ -232,7 +232,7 @@ pub fn findDfaOverlap(
     }
 
     if (found_pair == null) {
-        let empty = alloc.alloc(u8, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(u8, 0) } catch return LalrpopError.OutOfMemory;
         return OverlapResult { overlaps: false, witness: empty };
     }
 
@@ -243,7 +243,7 @@ pub fn findDfaOverlap(
         len += 1;
         cur = parent[cur];
     }
-    let witness = alloc.alloc(u8, len) catch return LalrpopError.OutOfMemory;
+    let witness = unsafe { alloc.alloc(u8, len) } catch return LalrpopError.OutOfMemory;
     let pos = len;
     cur = found_pair.?;
     while (cur != 0) {

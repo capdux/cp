@@ -9,5 +9,5 @@ pub fn uniqueSlugBuf(uniq: ([]const u8)?): [8]u8 {
 }
 pub fn uniqueSlug(allocator: std.mem.Allocator, uniq: ([]const u8)?): ![]u8 {
     const buf = uniqueSlugBuf(uniq);
-    return allocator.dupe(u8, &buf);
+    return unsafe { allocator.dupe(u8, &buf) };
 }

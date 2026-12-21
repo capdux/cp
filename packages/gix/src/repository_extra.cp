@@ -258,7 +258,7 @@ pub fn repoOpenMailmap(repo: *const Repository) -> Mailmap {
                 let fh = f;
                 if (bytes := fh.readToEndAlloc(repo.allocator, 4 * 1024 * 1024) catch null) {
                     mm.parseBytes(bytes);
-                    repo.allocator.free(bytes);
+                    unsafe { repo.allocator.free(bytes); }
                 }
                 fh.close();
             }
@@ -270,7 +270,7 @@ pub fn repoOpenMailmap(repo: *const Repository) -> Mailmap {
             let fh = f;
             if (bytes := fh.readToEndAlloc(repo.allocator, 4 * 1024 * 1024) catch null) {
                 mm.parseBytes(bytes);
-                repo.allocator.free(bytes);
+                unsafe { repo.allocator.free(bytes); }
             }
             fh.close();
         }
@@ -505,21 +505,21 @@ pub struct ByteBufferFreelist {
                 _.hits += 1;
                 return buf;
             }
-            _.allocator.free(buf);
+            unsafe { _.allocator.free(buf); }
         }
         _.misses += 1;
-        return _.allocator.alloc(u8, min_cap) catch null;
+        return unsafe { _.allocator.alloc(u8, min_cap) } catch null;
     }
 
     /// Return a buffer to the pool (or free it if the pool is full or the buffer exceeds `max_buffer_bytes`).
     pub fn release(*_, buf: []u8) {
         if (buf.len == 0) return;
         if (_.buffers.len() >= _.max_buffers or buf.len > _.max_buffer_bytes) {
-            _.allocator.free(buf);
+            unsafe { _.allocator.free(buf); }
             return;
         }
         if (!_.buffers.append(_.allocator, buf)) {
-            _.allocator.free(buf);
+            unsafe { _.allocator.free(buf); }
         }
     }
 
@@ -530,7 +530,7 @@ pub struct ByteBufferFreelist {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.buffers.len()) {
-            _.allocator.free(_.buffers.ptr[i]);
+            unsafe { _.allocator.free(_.buffers.ptr[i]); }
             i += 1;
         }
         _.buffers.len_val = 0;

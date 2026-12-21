@@ -18,7 +18,7 @@ pub struct SparsePolynomial {
     terms: []SparseTerm;
 
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig): PolyError!SparsePolynomial {
-        let empty = alloc.alloc(SparseTerm, 0) catch return PolyError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(SparseTerm, 0) } catch return PolyError.OutOfMemory;
         return SparsePolynomial { fp: fp, terms: empty };
     }
 
@@ -29,8 +29,8 @@ pub struct SparsePolynomial {
         raw: []const SparseTerm,
     ): PolyError!SparsePolynomial {
         if (raw.len == 0) return try SparsePolynomial.zero(alloc, fp);
-        let copy = alloc.alloc(SparseTerm, raw.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(copy);
+        let copy = unsafe { alloc.alloc(SparseTerm, raw.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(copy); } }
         let i: usize = 0;
         while (i < raw.len) {
             copy[i] = raw[i];
@@ -49,8 +49,8 @@ pub struct SparsePolynomial {
             i += 1;
         }
         // Merge equal degrees and strip zeros
-        let merged = alloc.alloc(SparseTerm, copy.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(merged);
+        let merged = unsafe { alloc.alloc(SparseTerm, copy.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(merged); } }
         let count: usize = 0;
         i = 0;
         while (i < copy.len) {
@@ -66,7 +66,7 @@ pub struct SparsePolynomial {
                 count += 1;
             }
         }
-        let out = alloc.alloc(SparseTerm, count) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SparseTerm, count) } catch return PolyError.OutOfMemory;
         i = 0;
         while (i < count) {
             out[i] = merged[i];
@@ -82,7 +82,7 @@ pub struct SparsePolynomial {
             if (!dense.coeffs[i].isZero()) count += 1;
             i += 1;
         }
-        let out = alloc.alloc(SparseTerm, count) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SparseTerm, count) } catch return PolyError.OutOfMemory;
         let pos: usize = 0;
         i = 0;
         while (i < dense.coeffs.len) {
@@ -96,7 +96,7 @@ pub struct SparsePolynomial {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.terms);
+        unsafe { alloc.free(_.terms); }
     }
 
     pub fn isZero(): bool {
@@ -138,7 +138,7 @@ pub struct SparsePolynomial {
     pub fn toDense(alloc: std.mem.Allocator): PolyError!DensePolynomial {
         if (_.isZero()) return try DensePolynomial.zero(alloc, _.fp);
         let len = _.degree() + 1;
-        let coeffs = alloc.alloc(Fp, len) catch return PolyError.OutOfMemory;
+        let coeffs = unsafe { alloc.alloc(Fp, len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < len) {
             coeffs[i] = Fp.zero(_.fp);
@@ -153,7 +153,7 @@ pub struct SparsePolynomial {
     }
 
     pub fn neg(alloc: std.mem.Allocator): PolyError!SparsePolynomial {
-        let out = alloc.alloc(SparseTerm, _.terms.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SparseTerm, _.terms.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.terms.len) {
             out[i] = SparseTerm { degree: _.terms[i].degree, coeff: _.terms[i].coeff.neg() };
@@ -164,7 +164,7 @@ pub struct SparsePolynomial {
 
     pub fn scale(alloc: std.mem.Allocator, s: Fp): PolyError!SparsePolynomial {
         if (s.isZero() || _.isZero()) return try SparsePolynomial.zero(alloc, _.fp);
-        let out = alloc.alloc(SparseTerm, _.terms.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SparseTerm, _.terms.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.terms.len) {
             out[i] = SparseTerm { degree: _.terms[i].degree, coeff: _.terms[i].coeff.mul(s) };
@@ -174,8 +174,8 @@ pub struct SparsePolynomial {
     }
 
     pub fn add(alloc: std.mem.Allocator, other: SparsePolynomial): PolyError!SparsePolynomial {
-        let combined = alloc.alloc(SparseTerm, _.terms.len + other.terms.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(SparseTerm, _.terms.len + other.terms.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < _.terms.len) {
             combined[i] = _.terms[i];
@@ -198,8 +198,8 @@ pub struct SparsePolynomial {
     pub fn mul(alloc: std.mem.Allocator, other: SparsePolynomial): PolyError!SparsePolynomial {
         if (_.isZero() || other.isZero()) return try SparsePolynomial.zero(alloc, _.fp);
         let total = _.terms.len * other.terms.len;
-        let prods = alloc.alloc(SparseTerm, total) catch return PolyError.OutOfMemory;
-        defer alloc.free(prods);
+        let prods = unsafe { alloc.alloc(SparseTerm, total) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(prods); } }
         let pos: usize = 0;
         let i: usize = 0;
         while (i < _.terms.len) {
@@ -218,8 +218,8 @@ pub struct SparsePolynomial {
     }
 
     pub fn derivative(alloc: std.mem.Allocator): PolyError!SparsePolynomial {
-        let raw = alloc.alloc(SparseTerm, _.terms.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(SparseTerm, _.terms.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let count: usize = 0;
         let i: usize = 0;
         while (i < _.terms.len) {
@@ -252,7 +252,7 @@ pub struct Evaluations {
         domain: Radix2EvaluationDomain,
     ): PolyError!Evaluations {
         let n = domain.domainSize();
-        let buf = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < n) {
             buf[i] = if (i < evals.len) evals[i] else Fp.zero(domain.fp);
@@ -271,19 +271,19 @@ pub struct Evaluations {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.evals);
+        unsafe { alloc.free(_.evals); }
     }
 
     pub fn interpolate(alloc: std.mem.Allocator): PolyError!DensePolynomial {
         let coeffs = try _.domain.ifft(alloc, _.evals);
-        defer alloc.free(coeffs);
+        defer { unsafe { alloc.free(coeffs); } }
         return try DensePolynomial.fromCoefficientsSlice(alloc, _.domain.fp, coeffs);
     }
 
     /// Evaluate the interpolated polynomial at any point `tau` without running IFFT using Lagrange basis.
     pub fn evaluateAt(alloc: std.mem.Allocator, tau: Fp): PolyError!Fp {
         let lag = try _.domain.evaluateAllLagrangeCoefficients(alloc, tau);
-        defer alloc.free(lag);
+        defer { unsafe { alloc.free(lag); } }
         let acc = Fp.zero(_.domain.fp);
         let i: usize = 0;
         while (i < _.evals.len) {
@@ -295,7 +295,7 @@ pub struct Evaluations {
 
     pub fn add(alloc: std.mem.Allocator, other: Evaluations): PolyError!Evaluations {
         if (_.evals.len != other.evals.len) return PolyError.IncompatibleDomains;
-        let buf = alloc.alloc(Fp, _.evals.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.evals.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evals.len) {
             buf[i] = _.evals[i].add(other.evals[i]);
@@ -306,7 +306,7 @@ pub struct Evaluations {
 
     pub fn sub(alloc: std.mem.Allocator, other: Evaluations): PolyError!Evaluations {
         if (_.evals.len != other.evals.len) return PolyError.IncompatibleDomains;
-        let buf = alloc.alloc(Fp, _.evals.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.evals.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evals.len) {
             buf[i] = _.evals[i].sub(other.evals[i]);
@@ -317,7 +317,7 @@ pub struct Evaluations {
 
     pub fn mul(alloc: std.mem.Allocator, other: Evaluations): PolyError!Evaluations {
         if (_.evals.len != other.evals.len) return PolyError.IncompatibleDomains;
-        let buf = alloc.alloc(Fp, _.evals.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.evals.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evals.len) {
             buf[i] = _.evals[i].mul(other.evals[i]);
@@ -327,7 +327,7 @@ pub struct Evaluations {
     }
 
     pub fn scale(alloc: std.mem.Allocator, s: Fp): PolyError!Evaluations {
-        let buf = alloc.alloc(Fp, _.evals.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.evals.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evals.len) {
             buf[i] = _.evals[i].mul(s);

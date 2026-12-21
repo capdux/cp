@@ -91,7 +91,7 @@ pub enum Constraint {
 }
 
 fn solveSizes(alloc: std.mem.Allocator, total: u16, constraints: []const Constraint): ([]u16) ! TuiError {
-    let sizes = alloc.alloc(u16, constraints.len) catch return TuiError.OutOfMemory;
+    let sizes = unsafe { alloc.alloc(u16, constraints.len) } catch return TuiError.OutOfMemory;
     if (constraints.len == 0) return sizes;
 
     let remaining: u32 = u32(total);
@@ -171,11 +171,11 @@ pub static struct Layout {
         area: Rect,
         constraints: []const Constraint,
     ): ([]Rect) ! TuiError {
-        let out = alloc.alloc(Rect, constraints.len) catch return TuiError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(Rect, constraints.len) } catch return TuiError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         const sizes = solveSizes(alloc, area.h, constraints)?;
-        defer alloc.free(sizes);
+        defer { unsafe { alloc.free(sizes); } }
 
         let cur_y: u16 = area.y;
         let i: usize = 0;
@@ -199,11 +199,11 @@ pub static struct Layout {
         area: Rect,
         constraints: []const Constraint,
     ): ([]Rect) ! TuiError {
-        let out = alloc.alloc(Rect, constraints.len) catch return TuiError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(Rect, constraints.len) } catch return TuiError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         const sizes = solveSizes(alloc, area.w, constraints)?;
-        defer alloc.free(sizes);
+        defer { unsafe { alloc.free(sizes); } }
 
         let cur_x: u16 = area.x;
         let i: usize = 0;

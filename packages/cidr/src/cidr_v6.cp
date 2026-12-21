@@ -233,7 +233,7 @@ pub struct Ipv6Cidr {
     pub fn toString(alloc: std.mem.Allocator) -> CidrError![]u8 {
         let buf: [64]u8 = undefined;
         const s = _.formatBuf(&buf);
-        return alloc.dupe(u8, s) catch return CidrError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, s) } catch return CidrError.OutOfMemory;
     }
 
     /// Encode in upstream `cidr` compact binary format: `[tag: u8 (0x40..=0xc0), octets: [16]u8]`.

@@ -27,7 +27,7 @@ pub struct VarResult {
 
     pub fn deinit(*_) {
         if (_.value.len > 0) {
-            _.alloc.free(_.value);
+            unsafe { _.alloc.free(_.value); }
             _.value = "";
         }
         _.err.deinit();
@@ -51,7 +51,7 @@ pub fn fromPathIter(alloc: std.mem.Allocator, path: string): Iter? {
         return null;
     }
     const content = readFileSync(path);
-    const dup = alloc.dupe(u8, content) catch return null;
+    const dup = unsafe { alloc.dupe(u8, content) } catch return null;
     return Iter.fromOwned(alloc, dup);
 }
 
@@ -88,7 +88,7 @@ pub fn fromFilename(alloc: std.mem.Allocator, filename: string): FindPathResult 
         err: DotenvError.ioOther("cannot get current working directory"),
         alloc: alloc,
     };
-    defer alloc.free(cwd);
+    defer { unsafe { alloc.free(cwd); } }
     return fromFilenameIn(alloc, cwd, filename);
 }
 
@@ -105,7 +105,7 @@ pub fn getVar(alloc: std.mem.Allocator, key: string): VarResult {
         r.deinit();
     }
     if (val := getProcessEnv(alloc, key)) {
-        const dup = alloc.dupe(u8, val) catch "";
+        const dup = unsafe { alloc.dupe(u8, val) } catch "";
         return VarResult { value: dup, alloc: alloc };
     }
     return VarResult {

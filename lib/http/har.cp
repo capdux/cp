@@ -6,6 +6,7 @@
 
 const std = @import("std");
 import { JsonValue, JsonField, JSON } from "cap:json";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub error HarError {
     OutOfMemory,
@@ -68,28 +69,27 @@ pub struct HarEntry {
 pub struct HarRecorder {
     allocator: std.mem.Allocator = undefined,
     pub options: HarRecordOptions = .{},
-    pub entries: std.ArrayList(HarEntry) = .empty,
+    pub entries: ManagedVec<HarEntry> = undefined,
     pub flushed: bool = false,
-    owned_strings: std.ArrayList([]u8) = .empty,
+    owned_strings: ManagedVec<OwnedBytes> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator, opts: HarRecordOptions): HarRecorder {
         return HarRecorder{
             allocator: alloc,
             options: opts,
-            entries: .empty,
+            entries: ManagedVec<HarEntry>.init(alloc),
             flushed: false,
-            owned_strings: .empty,
+            owned_strings: ManagedVec<OwnedBytes>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
-        _.entries = .empty;
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
+        _.entries.deinit();
+        let i: usize = 0;
+        while (i < _.owned_strings.len) : (i += 1) {
+            _.owned_strings.items[i].deinit();
         }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.owned_strings.deinit();
     }
 
     ~init() {
@@ -98,12 +98,13 @@ pub struct HarRecorder {
 
     fn intern(*_, s: []const u8): ([]const u8)!HarError {
         if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return HarError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
+        let owned = OwnedBytes.fromSlice(_.allocator, s) catch return HarError.OutOfMemory;
+        const slice = owned.asSlice();
+        _.owned_strings.push(owned) catch {
+            owned.deinit();
             return HarError.OutOfMemory;
         };
-        return duped;
+        return slice;
     }
 
     pub fn recordEntry(*_, entry: HarEntry): bool!HarError {
@@ -116,7 +117,7 @@ pub struct HarRecorder {
         const st = _.intern(entry.status_text)?;
         const mt = _.intern(entry.mime_type)?;
         const rb = if (_.options.minimal) "" else _.intern(entry.response_body)?;
-        _.entries.append(_.allocator, HarEntry{
+        _.entries.push(HarEntry{
             started_date_time: dt,
             time_ms: entry.time_ms,
             method: m,

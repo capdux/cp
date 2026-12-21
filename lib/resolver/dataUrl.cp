@@ -128,26 +128,26 @@ pub struct DataURL {
     /// Decodes the payload into an owned slice using Base64 (via `cap:encoding`)
     /// or RFC 3986 Percent-Decoding (via `cap:url`).
     pub fn decodeAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        const percent_buf = allocator.alloc(u8, _.raw_data.len)?;
+        const percent_buf = unsafe { allocator.alloc(u8, _.raw_data.len) }?;
         let freed_percent = false;
         errdefer {
-            if (!freed_percent) allocator.free(percent_buf);
+            if (!freed_percent) unsafe { allocator.free(percent_buf); }
         }
         const pct_len = PercentEncoding.decodeToBuf(_.raw_data, false, percent_buf);
         const percent_decoded = percent_buf[0..pct_len];
 
         if (_.is_base64) {
             const decoded = Base64.decodeAlloc(allocator, percent_decoded) catch {
-                allocator.free(percent_buf);
+                unsafe { allocator.free(percent_buf); }
                 freed_percent = true;
                 return error.Base64DecodeError;
             };
-            allocator.free(percent_buf);
+            unsafe { allocator.free(percent_buf); }
             freed_percent = true;
             return decoded;
         }
 
-        const out = allocator.realloc(percent_buf, pct_len) catch {
+        const out = unsafe { allocator.realloc(percent_buf, pct_len) } catch {
             freed_percent = true;
             return percent_buf[0..pct_len];
         };
@@ -158,7 +158,7 @@ pub struct DataURL {
     /// Encodes `mime_type` and raw `payload` bytes into a `data:<mime>;base64,<data>` URL.
     pub static fn encodeBase64Alloc(allocator: std.mem.Allocator, mime_type: []const u8, payload: []const u8): ([]u8)! {
         const b64 = Base64.encodeAlloc(allocator, payload)?;
-        defer allocator.free(b64);
+        defer { unsafe { allocator.free(b64); } }
         return std.fmt.allocPrint(allocator, "data:{s};base64,{s}", .{ mime_type, b64 });
     }
 }

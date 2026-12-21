@@ -42,7 +42,7 @@ pub struct ListImagesOptions {
         if (_.all) try qb.addBool(alloc, "all", true);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         if (_.shared_size) try qb.addBool(alloc, "shared-size", true);
@@ -96,7 +96,7 @@ pub struct PruneImagesOptions {
         defer qb.deinit(alloc);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -120,7 +120,7 @@ pub struct SearchImagesOptions {
         if (l := _.limit) try qb.addInt(alloc, "limit", l);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -244,7 +244,7 @@ pub struct BuildImageOptions {
         if (_.nocache) try qb.addBool(alloc, "nocache", true);
         if (_.cachefrom.len > 0) {
             const cj = try serializeStringArrayJsonAlloc(alloc, _.cachefrom);
-            defer alloc.free(cj);
+            defer { unsafe { alloc.free(cj); } }
             try qb.add(alloc, "cachefrom", cj);
         }
         if (_.pull) try qb.addBool(alloc, "pull", true);
@@ -258,14 +258,14 @@ pub struct BuildImageOptions {
         if (v := _.cpuquota) try qb.addInt(alloc, "cpuquota", v);
         if (_.buildargs.len > 0) {
             const bj = try serializeStringMapJsonAlloc(alloc, _.buildargs);
-            defer alloc.free(bj);
+            defer { unsafe { alloc.free(bj); } }
             try qb.add(alloc, "buildargs", bj);
         }
         if (v := _.shmsize) try qb.addInt(alloc, "shmsize", v);
         if (_.squash) try qb.addBool(alloc, "squash", true);
         if (_.labels.len > 0) {
             const lj = try serializeStringMapJsonAlloc(alloc, _.labels);
-            defer alloc.free(lj);
+            defer { unsafe { alloc.free(lj); } }
             try qb.add(alloc, "labels", lj);
         }
         if (v := _.networkmode) try qb.add(alloc, "networkmode", v);
@@ -292,7 +292,7 @@ pub struct PruneBuildOptions {
         if (_.all) try qb.addBool(alloc, "all", true);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);

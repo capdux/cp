@@ -201,7 +201,7 @@ pub struct KeyPair {
     /// Return the encoded public key as an allocated slice (caller owns memory).
     pub fn publicKey(alloc: std.mem.Allocator): NKeyError![]u8 {
         const buf = _.publicKeyBuf();
-        return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Return the encoded 58-byte seed in a fixed stack array (fails with `IncorrectKeyType` on public-only keys).
@@ -213,7 +213,7 @@ pub struct KeyPair {
     /// Return the encoded seed as an allocated slice (caller owns memory).
     pub fn seed(alloc: std.mem.Allocator): NKeyError![]u8 {
         const buf = try _.seedBuf();
-        return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Sign `input` with this key pair's Ed25519 signing key, returning a 64-byte signature.
@@ -225,7 +225,7 @@ pub struct KeyPair {
     /// Sign `input` and return the 64-byte signature as an allocated slice.
     pub fn signAlloc(alloc: std.mem.Allocator, input: []const u8): NKeyError![]u8 {
         const sig = try _.sign(input);
-        return alloc.dupe(u8, sig[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sig[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Strictly verify an Ed25519 signature over `input` (rejects malleable signatures and small-order keys).

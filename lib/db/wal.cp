@@ -140,7 +140,7 @@ struct ByteBuf {
 
     fn deinit(*_) {
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
             _.data = [];
         }
         _.len = 0;
@@ -158,12 +158,12 @@ struct ByteBuf {
             }
             new_cap = new_cap * 2;
         }
-        const new_buf = _.alloc.alloc(u8, new_cap) catch return WalError.OutOfMemory;
+        const new_buf = unsafe { _.alloc.alloc(u8, new_cap) } catch return WalError.OutOfMemory;
         if (_.len > 0) {
             std.mem.copyForwards(u8, new_buf[0.._.len], _.data[0.._.len]);
         }
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
         }
         _.data = new_buf;
     }
@@ -205,11 +205,11 @@ struct RecordVec {
         let i: usize = 0;
         while (i < _.len) : (i += 1) {
             if (_.items[i].payload.len > 0) {
-                _.alloc.free(_.items[i].payload);
+                unsafe { _.alloc.free(_.items[i].payload); }
             }
         }
         if (_.items.len > 0) {
-            _.alloc.free(_.items);
+            unsafe { _.alloc.free(_.items); }
             _.items = [];
         }
         _.len = 0;
@@ -218,12 +218,12 @@ struct RecordVec {
     fn push(*_, rec: WalRecord): void ! WalError {
         if (_.len == _.items.len) {
             let new_cap: usize = if (_.items.len == 0) 16 else _.items.len * 2;
-            const new_items = _.alloc.alloc(WalRecord, new_cap) catch return WalError.OutOfMemory;
+            const new_items = unsafe { _.alloc.alloc(WalRecord, new_cap) } catch return WalError.OutOfMemory;
             if (_.len > 0) {
                 std.mem.copyForwards(WalRecord, new_items[0.._.len], _.items[0.._.len]);
             }
             if (_.items.len > 0) {
-                _.alloc.free(_.items);
+                unsafe { _.alloc.free(_.items); }
             }
             _.items = new_items;
         }
@@ -234,14 +234,14 @@ struct RecordVec {
     fn toOwnedSlice(*_): ([]WalRecord) ! WalError {
         if (_.len == 0) {
             if (_.items.len > 0) {
-                _.alloc.free(_.items);
+                unsafe { _.alloc.free(_.items); }
                 _.items = [];
             }
             return [];
         }
-        const out = _.alloc.alloc(WalRecord, _.len) catch return WalError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(WalRecord, _.len) } catch return WalError.OutOfMemory;
         std.mem.copyForwards(WalRecord, out, _.items[0.._.len]);
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.items = [];
         _.len = 0;
         return out;
@@ -258,11 +258,11 @@ pub struct WalRecoveryResult {
         let i: usize = 0;
         while (i < _.records.len) : (i += 1) {
             if (_.records[i].payload.len > 0) {
-                alloc.free(_.records[i].payload);
+                unsafe { alloc.free(_.records[i].payload); }
             }
         }
         if (_.records.len > 0) {
-            alloc.free(_.records);
+            unsafe { alloc.free(_.records); }
         }
         _.records = [];
         _.valid_bytes = 0;
@@ -515,10 +515,10 @@ fn recoverInternal(
         }
 
         const owned_payload: []const u8 = if (payload.len > 0)
-            (alloc.dupe(u8, payload) catch return WalError.OutOfMemory)
+            (unsafe { alloc.dupe(u8, payload) } catch return WalError.OutOfMemory)
         else
             "";
-        errdefer if (owned_payload.len > 0) alloc.free(owned_payload);
+        errdefer if (owned_payload.len > 0) { unsafe { alloc.free(owned_payload); } }
 
         vec.push(WalRecord{
             lsn: lsn,

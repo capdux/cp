@@ -261,7 +261,7 @@ pub fn formatRegionalDate(
     }
 
     if (persian_digits) {
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return try toPersianDigits(allocator, raw);
     }
     return raw;

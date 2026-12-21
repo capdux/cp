@@ -237,7 +237,7 @@ pub fn formEncodeComponent(allocator: std.mem.Allocator, input: []const u8): ![]
         }
         i = i + 1;
     }
-    let out = try allocator.alloc(u8, out_len);
+    let out = try unsafe { allocator.alloc(u8, out_len) };
     let w: usize = 0;
     i = 0;
     while (i < input.len) {
@@ -260,7 +260,7 @@ pub fn formEncodeComponent(allocator: std.mem.Allocator, input: []const u8): ![]
 }
 
 pub fn formDecodeComponent(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, input.len);
+    let out = try unsafe { allocator.alloc(u8, input.len) };
     let w: usize = 0;
     let i: usize = 0;
     while (i < input.len) {
@@ -286,7 +286,7 @@ pub fn formDecodeComponent(allocator: std.mem.Allocator, input: []const u8): ![]
             i = i + 1;
         }
     }
-    const shrunk = try allocator.realloc(out, w);
+    const shrunk = try unsafe { allocator.realloc(out, w) };
     return shrunk;
 }
 
@@ -336,25 +336,25 @@ pub struct FormData {
         let i: usize = 0;
         while (i < _.len) {
             const ek = try formEncodeComponent(allocator, _.entries[i].key);
-            defer allocator.free(ek);
+            defer { unsafe { allocator.free(ek); } }
             const ev = try formEncodeComponent(allocator, _.entries[i].value);
-            defer allocator.free(ev);
+            defer { unsafe { allocator.free(ev); } }
             total = total + ek.len + 1 + ev.len + (if (i > 0) @as(usize, 1) else @as(usize, 0));
             i = i + 1;
         }
-        let out = try allocator.alloc(u8, total);
+        let out = try unsafe { allocator.alloc(u8, total) };
         let w: usize = 0;
         i = 0;
         while (i < _.len) {
             if (i > 0) { out[w] = '&'; w = w + 1; }
             const ek = try formEncodeComponent(allocator, _.entries[i].key);
-            defer allocator.free(ek);
+            defer { unsafe { allocator.free(ek); } }
             @memcpy(out[w..(w + ek.len)], ek);
             w = w + ek.len;
             out[w] = '=';
             w = w + 1;
             const ev = try formEncodeComponent(allocator, _.entries[i].value);
-            defer allocator.free(ev);
+            defer { unsafe { allocator.free(ev); } }
             @memcpy(out[w..(w + ev.len)], ev);
             w = w + ev.len;
             i = i + 1;

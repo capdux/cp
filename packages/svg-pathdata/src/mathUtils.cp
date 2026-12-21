@@ -173,7 +173,7 @@ pub fn a2c(alloc: std.mem.Allocator, arc_in: SVGCommand, x0: f64, y0: f64): ![]S
     const x_rot_rad = (arc.xRot / 180.0) * PI;
 
     if (@abs(arc.rX) < 1e-10 or @abs(arc.rY) < 1e-10) {
-        let out = try alloc.alloc(SVGCommand, 1);
+        let out = try unsafe { alloc.alloc(SVGCommand, 1) };
         out[0] = SVGCommand.curveTo(
             arc.relative,
             x0 + (arc.x - x0) / 3.0,
@@ -196,7 +196,7 @@ pub fn a2c(alloc: std.mem.Allocator, arc_in: SVGCommand, x0: f64, y0: f64): ![]S
     const part_count_f = @ceil(delta_phi_total / 90.0);
     const part_count: usize = if (part_count_f < 1.0) 1 else @intFromFloat(part_count_f);
 
-    let result = try alloc.alloc(SVGCommand, part_count);
+    let result = try unsafe { alloc.alloc(SVGCommand, part_count) };
     let prev_x = x0;
     let prev_y = y0;
 

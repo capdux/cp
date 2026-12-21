@@ -4,6 +4,7 @@
 // Supports comments, trailing commas, unquoted keys, single quotes, hex numbers, Infinity/NaN
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JsonValue, JsonField, JsonTag } from "../json/value";
 
 type Json5Vec16 = @Vector(16, u8);
@@ -248,7 +249,7 @@ pub struct JSON5Parser {
                     return s;
                 }
                 // Decode escape sequences with SIMD backslash jump + @memcpy
-                let buf = try allocator.alloc(u8, s.len);
+                let buf = try unsafe { allocator.alloc(u8, s.len) };
                 let out_idx: usize = 0;
                 let i: usize = 0;
                 while (i < s.len) {
@@ -383,17 +384,17 @@ pub struct JSON5Parser {
         pos += 1; // skip '['
         try skipWhitespaceAndComments();
 
-        let list: std.ArrayList(JsonValue) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<JsonValue>.init(allocator);
 
         if (pos < src.len and src[pos] == ']') {
             pos += 1;
-            return JsonValue{ .tag = .Array, .arr_val = try list.toOwnedSlice(allocator) };
+            const empty_arr = try unsafe { allocator.alloc(JsonValue, 0) };
+            return JsonValue{ .tag = .Array, .arr_val = empty_arr };
         }
 
         while (true) {
             const val = try parseValue();
-            try list.append(allocator, val);
+            try list.push(val);
 
             try skipWhitespaceAndComments();
             if (pos >= src.len) return error.UnexpectedEof;
@@ -415,19 +416,21 @@ pub struct JSON5Parser {
             }
         }
 
-        return JsonValue{ .tag = .Array, .arr_val = try list.toOwnedSlice(allocator) };
+        const out_arr = try unsafe { allocator.alloc(JsonValue, list.len) };
+        if (list.len > 0) @memcpy(out_arr, list.items);
+        return JsonValue{ .tag = .Array, .arr_val = out_arr };
     }
 
     fn parseObject(*_): !JsonValue {
         pos += 1; // skip '{'
         try skipWhitespaceAndComments();
 
-        let list: std.ArrayList(JsonField) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<JsonField>.init(allocator);
 
         if (pos < src.len and src[pos] == '}') {
             pos += 1;
-            return JsonValue{ .tag = .Object, .obj_val = try list.toOwnedSlice(allocator) };
+            const empty_obj = try unsafe { allocator.alloc(JsonField, 0) };
+            return JsonValue{ .tag = .Object, .obj_val = empty_obj };
         }
 
         while (true) {
@@ -439,7 +442,7 @@ pub struct JSON5Parser {
             pos += 1; // skip ':'
 
             const val = try parseValue();
-            try list.append(allocator, JsonField{ .key = key, .value = val });
+            try list.push(JsonField{ .key = key, .value = val });
 
             try skipWhitespaceAndComments();
             if (pos >= src.len) return error.UnexpectedEof;
@@ -461,7 +464,9 @@ pub struct JSON5Parser {
             }
         }
 
-        return JsonValue{ .tag = .Object, .obj_val = try list.toOwnedSlice(allocator) };
+        const out_obj = try unsafe { allocator.alloc(JsonField, list.len) };
+        if (list.len > 0) @memcpy(out_obj, list.items);
+        return JsonValue{ .tag = .Object, .obj_val = out_obj };
     }
 }
 

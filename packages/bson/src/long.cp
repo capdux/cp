@@ -194,7 +194,7 @@ pub struct Long {
     /// Convert this `Long` to a string in the given radix (2..36).
     pub fn toString(alloc: std.mem.Allocator, radix: u8): ![]u8 {
         if (radix < 2 or radix > 36) return BSONError.InvalidLong;
-        if (_.isZero()) return try alloc.dupe(u8, "0");
+        if (_.isZero()) return try unsafe { alloc.dupe(u8, "0") };
 
         let buf: [72]u8 = undefined;
         let pos: usize = buf.len;
@@ -223,7 +223,7 @@ pub struct Long {
             pos -= 1;
             buf[pos] = '-';
         }
-        return try alloc.dupe(u8, buf[pos..]);
+        return try unsafe { alloc.dupe(u8, buf[pos..]) };
     }
 
     // ========================================================================
@@ -399,7 +399,7 @@ pub struct Long {
     /// Format as Canonical Extended JSON `{"$numberLong":"<decimal>"}`.
     pub fn toExtendedJSON(alloc: std.mem.Allocator): ![]u8 {
         const dec_str = try _.toString(alloc, 10);
-        defer alloc.free(dec_str);
+        defer { unsafe { alloc.free(dec_str); } }
         return try std.fmt.allocPrint(alloc, "{{\"$numberLong\":\"{s}\"}}", .{ dec_str });
     }
 }

@@ -122,7 +122,7 @@ pub struct ArcStr {
             return ArcStr.fromSlice(alloc, bytes);
         }
         const decoded = try ops.decodeUtf8Lossy(alloc, bytes);
-        defer alloc.free(decoded);
+        defer { unsafe { alloc.free(decoded); } }
         return ArcStr.fromSlice(alloc, decoded);
     }
 
@@ -355,7 +355,7 @@ pub struct ArcStr {
 
     /// Allocates a mutable owned copy of the string bytes using `alloc`.
     pub fn toOwnedSlice(alloc: std.mem.Allocator): ArcStrError![]u8 {
-        return alloc.dupe(u8, _.asStr()) catch return ArcStrError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, _.asStr()) } catch return ArcStrError.OutOfMemory;
     }
 
     // ========================================================================
@@ -572,14 +572,14 @@ pub struct ArcStr {
     /// Allocates a new `ArcStr` with ASCII letters converted to lowercase.
     pub fn toAsciiLowercase(alloc: std.mem.Allocator): ArcStrError!ArcStr {
         const buf = try ops.toAsciiLowercase(alloc, _.asStr());
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         return ArcStr.fromSlice(alloc, buf);
     }
 
     /// Allocates a new `ArcStr` with ASCII letters converted to uppercase.
     pub fn toAsciiUppercase(alloc: std.mem.Allocator): ArcStrError!ArcStr {
         const buf = try ops.toAsciiUppercase(alloc, _.asStr());
-        defer alloc.free(buf);
+        defer { unsafe { alloc.free(buf); } }
         return ArcStr.fromSlice(alloc, buf);
     }
 
@@ -816,7 +816,7 @@ pub struct Substr {
 
     /// Allocates a mutable owned byte copy of this `Substr`.
     pub fn toOwnedSlice(alloc: std.mem.Allocator): ArcStrError![]u8 {
-        return alloc.dupe(u8, _.asStr()) catch return ArcStrError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, _.asStr()) } catch return ArcStrError.OutOfMemory;
     }
 
     // ========================================================================

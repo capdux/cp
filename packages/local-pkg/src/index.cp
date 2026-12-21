@@ -19,10 +19,10 @@ pub struct PackageInfo {
     pub packageJson: JsonValue,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        if (v := _.version) alloc.free(v);
-        alloc.free(_.rootPath);
-        alloc.free(_.packageJsonPath);
+        unsafe { alloc.free(_.name); }
+        if (v := _.version) unsafe { alloc.free(v); }
+        unsafe { alloc.free(_.rootPath); }
+        unsafe { alloc.free(_.packageJsonPath); }
         _.packageJson.deinit(alloc);
     }
 }
@@ -67,14 +67,14 @@ fn normalizePlatform(p: []u8, platform: Platform): []u8 {
 
 pub fn findUpSync(alloc: std.mem.Allocator, name: []const u8, cwd: []const u8, stopAt: ([]const u8)?): (([]u8)?)! {
     if (std.fs.path.isAbsolute(name)) {
-        if (exists(name)) return try alloc.dupe(u8, name);
+        if (exists(name)) return try unsafe { alloc.dupe(u8, name) };
         return null;
     }
     let dir: []const u8 = if (cwd.len == 0) "." else cwd;
     while (true) {
         const cand = try join2(alloc, dir, name);
         if (exists(cand) && !isDirectory(cand)) return cand;
-        alloc.free(cand);
+        unsafe { alloc.free(cand); }
         if (stop := stopAt) { if (std.mem.eql(u8, dir, stop)) break; }
         dir = parentDir(dir) orelse break;
     }
@@ -87,14 +87,14 @@ pub fn searchPackageJSON(alloc: std.mem.Allocator, startPath: []const u8): (([]u
         dir = parentDir(dir) orelse return null;
         const pj = try join2(alloc, dir, "package.json");
         if (exists(pj) && !isDirectory(pj)) return pj;
-        alloc.free(pj);
+        unsafe { alloc.free(pj); }
     }
 }
 
 fn tryResolveInDir(alloc: std.mem.Allocator, dir: []const u8, name: []const u8): (([]u8)?)! {
     const exts: [5][]const u8 = .{ "", ".mjs", ".cjs", ".js", ".json" };
     const nmPkg = try join3(alloc, dir, "node_modules", name);
-    defer alloc.free(nmPkg);
+    defer { unsafe { alloc.free(nmPkg); } }
 
     if (exists(nmPkg) && isDirectory(nmPkg)) {
         const pjPath = try join2(alloc, nmPkg, "package.json");
@@ -106,22 +106,22 @@ fn tryResolveInDir(alloc: std.mem.Allocator, dir: []const u8, name: []const u8):
                 if (field := ef) {
                     if (rel := field.asString()) {
                         const resolved = try join2(alloc, nmPkg, rel);
-                        if (exists(resolved)) { alloc.free(pjPath); return resolved; }
-                        alloc.free(resolved);
+                        if (exists(resolved)) { unsafe { alloc.free(pjPath); } return resolved; }
+                        unsafe { alloc.free(resolved); }
                     }
                 }
             }
             const idxJs = try join2(alloc, nmPkg, "index.js");
-            if (exists(idxJs)) { alloc.free(pjPath); return idxJs; }
-            alloc.free(idxJs);
+            if (exists(idxJs)) { unsafe { alloc.free(pjPath); } return idxJs; }
+            unsafe { alloc.free(idxJs); }
             return pjPath;
         }
-        alloc.free(pjPath);
+        unsafe { alloc.free(pjPath); }
     }
     for (ext of exts) {
         const cand = try std.fmt.allocPrint(alloc, "{s}{s}", .{ nmPkg, ext });
         if (exists(cand) && !isDirectory(cand)) return cand;
-        alloc.free(cand);
+        unsafe { alloc.free(cand); }
     }
     return null;
 }
@@ -152,12 +152,12 @@ pub fn getPackageJsonPath(alloc: std.mem.Allocator, name: []const u8, options: P
             const parts: [4][]const u8 = .{ dir, "node_modules", pkgName, "package.json" };
             const nmPj = try std.fs.path.join(alloc, parts[0..]);
             if (exists(nmPj) && !isDirectory(nmPj)) return nmPj;
-            alloc.free(nmPj);
+            unsafe { alloc.free(nmPj); }
             dir = parentDir(dir) orelse break;
         }
     }
     if (entry := try resolveModule(alloc, name, options)) {
-        defer alloc.free(entry);
+        defer { unsafe { alloc.free(entry); } }
         return searchPackageJSON(alloc, entry);
     }
     return null;
@@ -165,20 +165,20 @@ pub fn getPackageJsonPath(alloc: std.mem.Allocator, name: []const u8, options: P
 
 pub fn isPackageExists(alloc: std.mem.Allocator, name: []const u8, options: PackageResolvingOptions): bool {
     const found = getPackageJsonPath(alloc, name, options) catch return false;
-    if (p := found) { alloc.free(p); return true; }
+    if (p := found) { unsafe { alloc.free(p); } return true; }
     return false;
 }
 
 pub fn getPackageInfoSync(alloc: std.mem.Allocator, name: []const u8, options: PackageResolvingOptions): (PackageInfo?)! {
     const pjPath = (try getPackageJsonPath(alloc, name, options)) orelse return null;
-    errdefer alloc.free(pjPath);
+    errdefer { unsafe { alloc.free(pjPath); } }
     let pj = try loadJsonFileSync(alloc, pjPath, LoadJsonOptions{});
     errdefer pj.deinit(alloc);
-    const ver: ([]u8)? = if (v := pj.get("version")) (if (vs := v.asString()) try alloc.dupe(u8, vs) else null) else null;
-    errdefer if (v := ver) alloc.free(v);
-    const rootPath = try alloc.dupe(u8, std.fs.path.dirname(pjPath) orelse ".");
-    errdefer alloc.free(rootPath);
-    const nameCopy = try alloc.dupe(u8, name);
+    const ver: ([]u8)? = if (v := pj.get("version")) (if (vs := v.asString()) try unsafe { alloc.dupe(u8, vs) } else null) else null;
+    errdefer if (v := ver) unsafe { alloc.free(v); }
+    const rootPath = try unsafe { alloc.dupe(u8, std.fs.path.dirname(pjPath) orelse ".") };
+    errdefer { unsafe { alloc.free(rootPath); } }
+    const nameCopy = try unsafe { alloc.dupe(u8, name) };
     return PackageInfo { name: nameCopy, version: ver, rootPath: rootPath, packageJsonPath: pjPath, packageJson: pj };
 }
 
@@ -188,7 +188,7 @@ pub fn getPackageInfo(alloc: std.mem.Allocator, name: []const u8, options: Packa
 
 pub fn loadPackageJSONSync(alloc: std.mem.Allocator, cwd: []const u8): (JsonValue?)! {
     const pjPath = (try findUpSync(alloc, "package.json", cwd, null)) orelse return null;
-    defer alloc.free(pjPath);
+    defer { unsafe { alloc.free(pjPath); } }
     return try loadJsonFileSync(alloc, pjPath, LoadJsonOptions{});
 }
 

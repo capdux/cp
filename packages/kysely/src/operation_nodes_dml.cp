@@ -77,7 +77,7 @@ pub struct CommonTableExpressionNameNode {
     fn clone(allocator: std.mem.Allocator): CommonTableExpressionNameNode! {
         let cols: ([]const ColumnNode)? = null;
         if (cs := _.columns) {
-            let out = try allocator.alloc(ColumnNode, cs.len);
+            let out = try unsafe { allocator.alloc(ColumnNode, cs.len) };
             let i: usize = 0;
             while (i < cs.len) : (i += 1) {
                 out[i] = try cs[i].clone(allocator);
@@ -145,7 +145,7 @@ pub struct WithNode {
     }
 
     fn clone(allocator: std.mem.Allocator): WithNode! {
-        let out = try allocator.alloc(CommonTableExpressionNode, _.expressions.len);
+        let out = try unsafe { allocator.alloc(CommonTableExpressionNode, _.expressions.len) };
         let i: usize = 0;
         while (i < _.expressions.len) : (i += 1) {
             out[i] = try _.expressions[i].clone(allocator);
@@ -157,7 +157,7 @@ pub struct WithNode {
     }
 
     fn withExpression(allocator: std.mem.Allocator, expr: CommonTableExpressionNode, recursive: bool): WithNode! {
-        let out = try allocator.alloc(CommonTableExpressionNode, _.expressions.len + 1);
+        let out = try unsafe { allocator.alloc(CommonTableExpressionNode, _.expressions.len + 1) };
         let i: usize = 0;
         while (i < _.expressions.len) : (i += 1) {
             out[i] = _.expressions[i];
@@ -268,7 +268,7 @@ pub struct CaseNode {
     }
 
     fn clone(allocator: std.mem.Allocator): CaseNode! {
-        let whens = try allocator.alloc(WhenNode, _.when_clauses.len);
+        let whens = try unsafe { allocator.alloc(WhenNode, _.when_clauses.len) };
         let i: usize = 0;
         while (i < _.when_clauses.len) : (i += 1) {
             whens[i] = try _.when_clauses[i].clone(allocator);
@@ -282,7 +282,7 @@ pub struct CaseNode {
     }
 
     fn cloneWithWhen(allocator: std.mem.Allocator, when_node: WhenNode): CaseNode! {
-        let out = try allocator.alloc(WhenNode, _.when_clauses.len + 1);
+        let out = try unsafe { allocator.alloc(WhenNode, _.when_clauses.len + 1) };
         let i: usize = 0;
         while (i < _.when_clauses.len) : (i += 1) {
             out[i] = _.when_clauses[i];
@@ -355,7 +355,7 @@ pub struct AggregateFunctionNode {
 
     fn clone(allocator: std.mem.Allocator): AggregateFunctionNode! {
         return AggregateFunctionNode{
-            func: try allocator.dupe(u8, _.func),
+            func: try unsafe { allocator.dupe(u8, _.func) },
             aggregated: try cloneCoreNodeSlice(allocator, _.aggregated),
             distinct: _.distinct,
             order_by: if (ob := _.order_by) OrderByNode.create(try cloneOrderByItemSlice(allocator, ob.items)) else null,
@@ -384,7 +384,7 @@ pub struct CastNode {
     fn clone(allocator: std.mem.Allocator): CastNode! {
         return CastNode{
             expression: try _.expression.clone(allocator),
-            data_type: try allocator.dupe(u8, _.data_type),
+            data_type: try unsafe { allocator.dupe(u8, _.data_type) },
         };
     }
 }
@@ -442,7 +442,7 @@ pub struct JsonPathLegNode {
     fn clone(allocator: std.mem.Allocator): JsonPathLegNode! {
         return JsonPathLegNode{
             leg_type: _.leg_type,
-            value: try allocator.dupe(u8, _.value),
+            value: try unsafe { allocator.dupe(u8, _.value) },
             array_index: _.array_index,
         };
     }
@@ -471,7 +471,7 @@ pub struct JsonPathNode {
     }
 
     fn cloneWithLeg(allocator: std.mem.Allocator, leg: JsonPathLegNode): JsonPathNode! {
-        let out = try allocator.alloc(JsonPathLegNode, _.path_legs.len + 1);
+        let out = try unsafe { allocator.alloc(JsonPathLegNode, _.path_legs.len + 1) };
         let i: usize = 0;
         while (i < _.path_legs.len) : (i += 1) {
             out[i] = _.path_legs[i];
@@ -484,7 +484,7 @@ pub struct JsonPathNode {
     }
 
     fn clone(allocator: std.mem.Allocator): JsonPathNode! {
-        let out = try allocator.alloc(JsonPathLegNode, _.path_legs.len);
+        let out = try unsafe { allocator.alloc(JsonPathLegNode, _.path_legs.len) };
         let i: usize = 0;
         while (i < _.path_legs.len) : (i += 1) {
             out[i] = try _.path_legs[i].clone(allocator);
@@ -664,7 +664,7 @@ pub struct OnConflictNode {
     fn clone(allocator: std.mem.Allocator): OnConflictNode! {
         let cols: ([]const ColumnNode)? = null;
         if (cs := _.columns) {
-            let out = try allocator.alloc(ColumnNode, cs.len);
+            let out = try unsafe { allocator.alloc(ColumnNode, cs.len) };
             let i: usize = 0;
             while (i < cs.len) : (i += 1) {
                 out[i] = try cs[i].clone(allocator);
@@ -673,7 +673,7 @@ pub struct OnConflictNode {
         }
         let upds: ([]const ColumnUpdateNode)? = null;
         if (us := _.updates) {
-            let out = try allocator.alloc(ColumnUpdateNode, us.len);
+            let out = try unsafe { allocator.alloc(ColumnUpdateNode, us.len) };
             let i: usize = 0;
             while (i < us.len) : (i += 1) {
                 out[i] = try us[i].clone(allocator);
@@ -704,7 +704,7 @@ pub struct OnDuplicateKeyNode {
     }
 
     fn clone(allocator: std.mem.Allocator): OnDuplicateKeyNode! {
-        let out = try allocator.alloc(ColumnUpdateNode, _.updates.len);
+        let out = try unsafe { allocator.alloc(ColumnUpdateNode, _.updates.len) };
         let i: usize = 0;
         while (i < _.updates.len) : (i += 1) {
             out[i] = try _.updates[i].clone(allocator);
@@ -758,7 +758,7 @@ pub struct SelectQueryNode {
 
     fn cloneWithSelections(allocator: std.mem.Allocator, sels: []const SelectionNode): SelectQueryNode! {
         let next = _.*;
-        let out = try allocator.alloc(SelectionNode, _.selections.len + sels.len);
+        let out = try unsafe { allocator.alloc(SelectionNode, _.selections.len + sels.len) };
         let i: usize = 0;
         while (i < _.selections.len) : (i += 1) {
             out[i] = _.selections[i];
@@ -821,7 +821,7 @@ pub struct SelectQueryNode {
 
     fn cloneWithSetOperation(allocator: std.mem.Allocator, set_op: SetOperationNode): SelectQueryNode! {
         let next = _.*;
-        let out = try allocator.alloc(SetOperationNode, _.set_operations.len + 1);
+        let out = try unsafe { allocator.alloc(SetOperationNode, _.set_operations.len + 1) };
         let i: usize = 0;
         while (i < _.set_operations.len) : (i += 1) {
             out[i] = _.set_operations[i];
@@ -866,7 +866,7 @@ pub struct SelectQueryNode {
         if (w := _.with_node) {
             next.with_node = try w.withExpression(allocator, cte, recursive);
         } else {
-            let exprs = try allocator.alloc(CommonTableExpressionNode, 1);
+            let exprs = try unsafe { allocator.alloc(CommonTableExpressionNode, 1) };
             exprs[0] = cte;
             next.with_node = WithNode.create(exprs, recursive);
         }
@@ -874,7 +874,7 @@ pub struct SelectQueryNode {
     }
 
     fn clone(allocator: std.mem.Allocator): SelectQueryNode! {
-        let set_ops = try allocator.alloc(SetOperationNode, _.set_operations.len);
+        let set_ops = try unsafe { allocator.alloc(SetOperationNode, _.set_operations.len) };
         let i: usize = 0;
         while (i < _.set_operations.len) : (i += 1) {
             set_ops[i] = try _.set_operations[i].clone(allocator);
@@ -887,8 +887,8 @@ pub struct SelectQueryNode {
             group_by: if (gb := _.group_by) GroupByNode.create(try cloneGroupByItemSlice(allocator, gb.items)) else null,
             order_by: if (ob := _.order_by) OrderByNode.create(try cloneOrderByItemSlice(allocator, ob.items)) else null,
             where: if (w := _.where) WhereNode.create(try w.where.clone(allocator)) else null,
-            front_modifiers: try allocator.dupe(SelectModifierNode, _.front_modifiers),
-            end_modifiers: try allocator.dupe(SelectModifierNode, _.end_modifiers),
+            front_modifiers: try unsafe { allocator.dupe(SelectModifierNode, _.front_modifiers) },
+            end_modifiers: try unsafe { allocator.dupe(SelectModifierNode, _.end_modifiers) },
             limit: if (l := _.limit) LimitNode.create(try l.limit.clone(allocator)) else null,
             offset: if (o := _.offset) OffsetNode.create(try o.offset.clone(allocator)) else null,
             with_node: if (wn := _.with_node) try wn.clone(allocator) else null,
@@ -933,7 +933,7 @@ pub struct InsertQueryNode {
     }
 
     fn clone(allocator: std.mem.Allocator): InsertQueryNode! {
-        let cols = try allocator.alloc(ColumnNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
@@ -955,7 +955,7 @@ pub struct InsertQueryNode {
             or_replace: _.or_replace,
             explain: _.explain,
             top: _.top,
-            end_modifiers: try allocator.dupe(RawNode, _.end_modifiers),
+            end_modifiers: try unsafe { allocator.dupe(RawNode, _.end_modifiers) },
         };
     }
 }
@@ -984,7 +984,7 @@ pub struct UpdateQueryNode {
     }
 
     fn clone(allocator: std.mem.Allocator): UpdateQueryNode! {
-        let upds = try allocator.alloc(ColumnUpdateNode, _.updates.len);
+        let upds = try unsafe { allocator.alloc(ColumnUpdateNode, _.updates.len) };
         let i: usize = 0;
         while (i < _.updates.len) : (i += 1) {
             upds[i] = try _.updates[i].clone(allocator);
@@ -1002,7 +1002,7 @@ pub struct UpdateQueryNode {
             order_by: if (ob := _.order_by) OrderByNode.create(try cloneOrderByItemSlice(allocator, ob.items)) else null,
             limit: if (l := _.limit) LimitNode.create(try l.limit.clone(allocator)) else null,
             top: _.top,
-            end_modifiers: try allocator.dupe(RawNode, _.end_modifiers),
+            end_modifiers: try unsafe { allocator.dupe(RawNode, _.end_modifiers) },
         };
     }
 }
@@ -1044,7 +1044,7 @@ pub struct DeleteQueryNode {
             order_by: if (ob := _.order_by) OrderByNode.create(try cloneOrderByItemSlice(allocator, ob.items)) else null,
             limit: if (l := _.limit) LimitNode.create(try l.limit.clone(allocator)) else null,
             top: _.top,
-            end_modifiers: try allocator.dupe(RawNode, _.end_modifiers),
+            end_modifiers: try unsafe { allocator.dupe(RawNode, _.end_modifiers) },
         };
     }
 }
@@ -1078,12 +1078,12 @@ pub struct MergeWhenClause {
     }
 
     fn clone(allocator: std.mem.Allocator): MergeWhenClause! {
-        let upds = try allocator.alloc(ColumnUpdateNode, _.updates.len);
+        let upds = try unsafe { allocator.alloc(ColumnUpdateNode, _.updates.len) };
         let i: usize = 0;
         while (i < _.updates.len) : (i += 1) {
             upds[i] = try _.updates[i].clone(allocator);
         }
-        let cols = try allocator.alloc(ColumnNode, _.insert_columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.insert_columns.len) };
         let j: usize = 0;
         while (j < _.insert_columns.len) : (j += 1) {
             cols[j] = try _.insert_columns[j].clone(allocator);
@@ -1118,7 +1118,7 @@ pub struct MergeQueryNode {
     }
 
     fn clone(allocator: std.mem.Allocator): MergeQueryNode! {
-        let ws = try allocator.alloc(MergeWhenClause, _.whens.len);
+        let ws = try unsafe { allocator.alloc(MergeWhenClause, _.whens.len) };
         let i: usize = 0;
         while (i < _.whens.len) : (i += 1) {
             ws[i] = try _.whens[i].clone(allocator);

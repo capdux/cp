@@ -3,6 +3,7 @@
 //! zero-allocation `URLPath` parser (extname, first segment, query string, `.map` source map detection).
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 export struct Param {
     name: []const u8,
@@ -26,29 +27,29 @@ fn endsWith(s: []const u8, suffix: []const u8): bool {
 /// Dynamic HTTP route parameter map with deterministic `~init()` RAII cleanup.
 export struct ParamMap {
     allocator: std.mem.Allocator,
-    items: std.ArrayList(Param),
+    items: ManagedVec<Param>,
 
     pub static fn init(allocator: std.mem.Allocator): ParamMap {
         return ParamMap{
             allocator: allocator,
-            items: std.ArrayList(Param).empty,
+            items: ManagedVec<Param>.init(allocator),
         };
     }
 
     ~init() {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn count(): usize {
-        return _.items.items.len;
+        return _.items.length();
     }
 
     pub fn isEmpty(): bool {
-        return _.items.items.len == 0;
+        return _.items.isEmpty();
     }
 
     pub fn append(*_, name: []const u8, value: []const u8): void! {
-        _.items.append(_.allocator, Param{ name: name, value: value })?;
+        _.items.push(Param{ name: name, value: value }) catch return error.OutOfMemory;
     }
 
     pub fn set(*_, name: []const u8, value: []const u8): void! {
@@ -77,16 +78,18 @@ export struct ParamMap {
     }
 
     pub fn get(index: usize): Param? {
-        if (index >= _.items.items.len) return null;
-        return _.items.items[index];
+        return _.items.get(index);
     }
 
     pub fn clear(*_) {
-        _.items.shrinkRetainingCapacity(0);
+        _.items.clearRetainingCapacity();
     }
 
     pub fn shrinkRetainingCapacity(*_, new_len: usize) {
-        _.items.shrinkRetainingCapacity(new_len);
+        if (new_len < _.items.len) {
+            _.items.len = new_len;
+            _.items.items = _.items.buf[0..new_len];
+        }
     }
 }
 

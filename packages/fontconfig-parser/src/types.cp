@@ -58,11 +58,11 @@ fn nonEmptyEnv(key: []const u8): ([]const u8)? {
 }
 
 fn joinPaths(alloc: std.mem.Allocator, base: []const u8, child: []const u8): ![]const u8 {
-    if (child.len == 0) return try alloc.dupe(u8, base);
-    if (base.len == 0) return try alloc.dupe(u8, child);
+    if (child.len == 0) return try unsafe { alloc.dupe(u8, base) };
+    if (base.len == 0) return try unsafe { alloc.dupe(u8, child) };
     const has_slash = base[base.len - 1] == '/';
     const total = base.len + child.len + (if (has_slash) 0 as usize else 1 as usize);
-    let out = try alloc.alloc(u8, total);
+    let out = try unsafe { alloc.alloc(u8, total) };
     let pos: usize = 0;
     let i: usize = 0;
     while (i < base.len) : (i += 1) {
@@ -87,7 +87,7 @@ fn expandTilde(alloc: std.mem.Allocator, p: []const u8): ![]const u8 {
         const rest = if (p.len > 2) p[2..] else "";
         return joinPaths(alloc, home, rest);
     }
-    return try alloc.dupe(u8, p);
+    return try unsafe { alloc.dupe(u8, p) };
 }
 
 fn parentDir(p: []const u8): []const u8 {

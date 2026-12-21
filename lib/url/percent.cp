@@ -224,19 +224,19 @@ pub struct PercentEncoding {
     /// Percent-encodes `input` into allocated string memory.
     pub static fn encodeComponent(input: []const u8, allocator: std.mem.Allocator): !string {
         let max_len = input.len * 3;
-        let buf = allocator.alloc(u8, max_len)?;
-        errdefer allocator.free(buf);
+        let buf = unsafe { allocator.alloc(u8, max_len) }?;
+        errdefer { unsafe { allocator.free(buf); } }
         let len = PercentEncoding.encodeComponentToBuf(input, buf);
-        let res = allocator.realloc(buf, len)?;
+        let res = unsafe { allocator.realloc(buf, len) }?;
         return res;
     }
 
     /// Decodes percent-encoded string into allocated memory.
     pub static fn decodeAlloc(input: []const u8, plus_as_space: bool, allocator: std.mem.Allocator): !string {
-        let buf = allocator.alloc(u8, input.len)?;
-        errdefer allocator.free(buf);
+        let buf = unsafe { allocator.alloc(u8, input.len) }?;
+        errdefer { unsafe { allocator.free(buf); } }
         let len = PercentEncoding.decodeToBuf(input, plus_as_space, buf);
-        let res = allocator.realloc(buf, len)?;
+        let res = unsafe { allocator.realloc(buf, len) }?;
         return res;
     }
 }

@@ -16,9 +16,9 @@ struct RefCountedBuf {
     data: []u8,
 
     pub static fn create(allocator: std.mem.Allocator, src: []const u8): (*RefCountedBuf!)! {
-        const duped = allocator.dupe(u8, src)?;
-        errdefer allocator.free(duped);
-        let box = allocator.create(RefCountedBuf)?;
+        const duped = unsafe { allocator.dupe(u8, src) }?;
+        errdefer { unsafe { allocator.free(duped); } }
+        let box = unsafe { allocator.create(RefCountedBuf) }?;
         unsafe {
             box.* = RefCountedBuf{
                 allocator: allocator,
@@ -37,8 +37,8 @@ struct RefCountedBuf {
         const prev = _.refcount.fetchSub(1, .acq_rel);
         if (prev == 1) {
             const alloc = _.allocator;
-            alloc.free(_.data);
-            alloc.destroy(_);
+            unsafe { alloc.free(_.data); }
+            unsafe { alloc.destroy(_); }
             return true;
         }
         return false;

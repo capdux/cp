@@ -35,11 +35,11 @@ pub fn scaledDotProductAttention(
         return AttnError.InvalidStartPos;
     }
 
-    let out = alloc.alloc(f32, seq_q * head_dim) catch return AttnError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(f32, seq_q * head_dim) } catch return AttnError.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
-    let scores = alloc.alloc(f32, seq_k) catch return AttnError.OutOfMemory;
-    defer alloc.free(scores);
+    let scores = unsafe { alloc.alloc(f32, seq_k) } catch return AttnError.OutOfMemory;
+    defer { unsafe { alloc.free(scores); } }
 
     const scale: f32 = 1.0 / @sqrt(@as(f32, @floatFromInt(head_dim)));
 
@@ -118,11 +118,11 @@ pub fn groupedQueryAttention(
         return AttnError.InvalidDimension;
     }
 
-    let out = alloc.alloc(f32, num_q_heads * head_dim) catch return AttnError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(f32, num_q_heads * head_dim) } catch return AttnError.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
-    let scores = alloc.alloc(f32, seq_k) catch return AttnError.OutOfMemory;
-    defer alloc.free(scores);
+    let scores = unsafe { alloc.alloc(f32, seq_k) } catch return AttnError.OutOfMemory;
+    defer { unsafe { alloc.free(scores); } }
 
     const group_size = num_q_heads / num_kv_heads;
     const kv_stride = num_kv_heads * head_dim;

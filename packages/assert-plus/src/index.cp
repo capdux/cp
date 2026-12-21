@@ -75,7 +75,7 @@ pub fn isUuid(s: []const u8): bool {
 }
 
 pub fn capitalize(allocator: std.mem.Allocator, str: []const u8): ![]u8 {
-    let out = try allocator.dupe(u8, str);
+    let out = try unsafe { allocator.dupe(u8, str) };
     if (out.len > 0) out[0] = std.ascii.toUpper(out[0]);
     return out;
 }

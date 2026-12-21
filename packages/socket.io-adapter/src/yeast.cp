@@ -26,7 +26,7 @@ pub fn yeastEncode(alloc: std.mem.Allocator, num_in: u64): ![]u8 {
         num = num / YEAST_BASE;
         if (num == 0) break;
     }
-    return try alloc.dupe(u8, buf[pos..16]);
+    return try unsafe { alloc.dupe(u8, buf[pos..16]) };
 }
 
 /// Decode a Yeast base-64 string back into an unsigned 64-bit integer (`decode`).
@@ -68,9 +68,9 @@ pub struct YeastGenerator {
             _.has_prev = true;
             return now_str;
         }
-        defer alloc.free(now_str);
+        defer { unsafe { alloc.free(now_str); } }
         const seed_str = try yeastEncode(alloc, _.seed);
-        defer alloc.free(seed_str);
+        defer { unsafe { alloc.free(seed_str); } }
         _.seed += 1;
         return try std.fmt.allocPrint(alloc, "{s}.{s}", .{ now_str, seed_str });
     }

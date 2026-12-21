@@ -4,6 +4,7 @@
 // zero-copy TLV reader, canonical TLV writer, and Object Identifier (OID) codec.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// 16-lane SIMD byte vector for DER payload copy/compare and string validation.
 type Vec16u8 = @Vector(16, u8);
@@ -540,19 +541,19 @@ pub struct DerReader {
             if ((elem.content.len & 1) != 0) {
                 return Asn1Error.MalformedCert;
             }
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
+            let out = OwnedBytes.init(alloc);
+            defer out.deinit();
             let i: usize = 0;
             while (i + 1 < elem.content.len) : (i += 2) {
                 const cp: u21 = (((elem.content[i] as u21) << 8) | (elem.content[i + 1] as u21));
                 let buf: [4]u8 = [0; 4];
                 const n = std.unicode.utf8Encode(cp, &buf) catch return Asn1Error.MalformedCert;
-                out.appendSlice(alloc, buf[0..n]) catch return Asn1Error.OutOfMemory;
+                out.appendSlice(buf[0..n]) catch return Asn1Error.OutOfMemory;
             }
-            return out.toOwnedSlice(alloc) catch return Asn1Error.OutOfMemory;
+            return out.toOwnedSlice() catch return Asn1Error.OutOfMemory;
         }
         const s = elem.asString()?;
-        return alloc.dupe(u8, s) catch return Asn1Error.OutOfMemory;
+        return unsafe { alloc.dupe(u8, s) } catch return Asn1Error.OutOfMemory;
     }
 
     /// Skips the next TLV element after validating its framing.
@@ -563,20 +564,20 @@ pub struct DerReader {
 
 /// ITU-T X.690 ASN.1 DER TLV builder writing shortest-form canonical encodings.
 pub struct DerWriter {
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
     alloc: std.mem.Allocator = undefined,
 
     /// Initializes an empty `DerWriter` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): DerWriter {
         return DerWriter{
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             alloc: alloc,
         };
     }
 
     /// Releases the internal byte buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     /// Clears the accumulated bytes while keeping capacity.
@@ -591,13 +592,13 @@ pub struct DerWriter {
 
     /// Transfers ownership of the encoded DER byte slice to the caller.
     pub fn toOwnedSlice(*_): ([]u8) ! Asn1Error {
-        return _.buf.toOwnedSlice(_.alloc) catch return Asn1Error.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return Asn1Error.OutOfMemory;
     }
 
     /// Encodes `len` using canonical X.690 DER shortest definite length form into `out`.
-    pub static fn writeLength(out: *std.ArrayList(u8), alloc: std.mem.Allocator, len: usize): void ! Asn1Error {
+    pub static fn writeLength(out: *OwnedBytes, len: usize): void ! Asn1Error {
         if (len < 128) {
-            out.append(alloc, len as u8) catch return Asn1Error.OutOfMemory;
+            out.appendByte(len as u8) catch return Asn1Error.OutOfMemory;
         } else {
             let tmp: [8]u8 = [0; 8];
             let count: usize = 0;
@@ -607,16 +608,16 @@ pub struct DerWriter {
                 tmp[8 - count] = (v & 0xFF) as u8;
                 v >>= 8;
             }
-            out.append(alloc, (0x80 | count) as u8) catch return Asn1Error.OutOfMemory;
-            out.appendSlice(alloc, tmp[(8 - count)..8]) catch return Asn1Error.OutOfMemory;
+            out.appendByte((0x80 | count) as u8) catch return Asn1Error.OutOfMemory;
+            out.appendSlice(tmp[(8 - count)..8]) catch return Asn1Error.OutOfMemory;
         }
     }
 
     /// Appends a raw TLV `(tag, len(content), content)`.
     pub fn writeTlv(*_, tag: u8, content: []const u8): void ! Asn1Error {
-        _.buf.append(_.alloc, tag) catch return Asn1Error.OutOfMemory;
-        DerWriter.writeLength(&_.buf, _.alloc, content.len)?;
-        _.buf.appendSlice(_.alloc, content) catch return Asn1Error.OutOfMemory;
+        _.buf.appendByte(tag) catch return Asn1Error.OutOfMemory;
+        DerWriter.writeLength(&_.buf, content.len)?;
+        _.buf.appendSlice(content) catch return Asn1Error.OutOfMemory;
     }
 
     /// Appends a canonical DER `BOOLEAN` (`0x00` or `0xFF`).
@@ -641,12 +642,12 @@ pub struct DerWriter {
             const needs_sign_zero = (trimmed[0] & 0x80) != 0;
             const total_len = trimmed.len + (if (needs_sign_zero) (1 as usize) else (0 as usize));
 
-            _.buf.append(_.alloc, TAG_INTEGER) catch return Asn1Error.OutOfMemory;
-            DerWriter.writeLength(&_.buf, _.alloc, total_len)?;
+            _.buf.appendByte(TAG_INTEGER) catch return Asn1Error.OutOfMemory;
+            DerWriter.writeLength(&_.buf, total_len)?;
             if (needs_sign_zero) {
-                _.buf.append(_.alloc, 0x00) catch return Asn1Error.OutOfMemory;
+                _.buf.appendByte(0x00) catch return Asn1Error.OutOfMemory;
             }
-            _.buf.appendSlice(_.alloc, trimmed) catch return Asn1Error.OutOfMemory;
+            _.buf.appendSlice(trimmed) catch return Asn1Error.OutOfMemory;
         }
     }
 
@@ -681,10 +682,10 @@ pub struct DerWriter {
         if (data.len == 0 && unused_bits != 0) {
             return Asn1Error.InvalidLength;
         }
-        _.buf.append(_.alloc, TAG_BIT_STRING) catch return Asn1Error.OutOfMemory;
-        DerWriter.writeLength(&_.buf, _.alloc, 1 + data.len)?;
-        _.buf.append(_.alloc, unused_bits) catch return Asn1Error.OutOfMemory;
-        _.buf.appendSlice(_.alloc, data) catch return Asn1Error.OutOfMemory;
+        _.buf.appendByte(TAG_BIT_STRING) catch return Asn1Error.OutOfMemory;
+        DerWriter.writeLength(&_.buf, 1 + data.len)?;
+        _.buf.appendByte(unused_bits) catch return Asn1Error.OutOfMemory;
+        _.buf.appendSlice(data) catch return Asn1Error.OutOfMemory;
     }
 
     /// Appends a `UTF8String` (`0x0C`).
@@ -720,7 +721,7 @@ pub struct DerWriter {
     /// Encodes a dotted OID string (e.g. `"1.2.840.113549.1.1.11"`) and appends it as `TAG_OID`.
     pub fn writeOid(*_, dotted: []const u8): void ! Asn1Error {
         const encoded = OidCodec.encode(_.alloc, dotted)?;
-        defer _.alloc.free(encoded);
+        defer { unsafe { _.alloc.free(encoded); } }
         _.writeTlv(TAG_OID, encoded)?;
     }
 
@@ -772,9 +773,9 @@ fn parseOidArc(seg: []const u8): u64 ! Asn1Error {
 }
 
 /// Appends one OID subidentifier in canonical big-endian base-128 VLQ encoding.
-fn writeOidSubid(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): void ! Asn1Error {
+fn writeOidSubid(out: *OwnedBytes, value: u64): void ! Asn1Error {
     if (value < 128) {
-        out.append(alloc, value as u8) catch return Asn1Error.OutOfMemory;
+        out.appendByte(value as u8) catch return Asn1Error.OutOfMemory;
     } else {
         let tmp: [10]u8 = [0; 10];
         let count: usize = 0;
@@ -786,16 +787,16 @@ fn writeOidSubid(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64):
         }
         let i: usize = (10 as usize) - count;
         while (i < 9) : (i += 1) {
-            out.append(alloc, tmp[i] | (0x80 as u8)) catch return Asn1Error.OutOfMemory;
+            out.appendByte(tmp[i] | (0x80 as u8)) catch return Asn1Error.OutOfMemory;
         }
-        out.append(alloc, tmp[9]) catch return Asn1Error.OutOfMemory;
+        out.appendByte(tmp[9]) catch return Asn1Error.OutOfMemory;
     }
 }
 
 /// Appends an unsigned 64-bit integer formatted in ASCII decimal into `out`.
-fn writeAsciiU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64): void ! Asn1Error {
+fn writeAsciiU64(out: *OwnedBytes, value: u64): void ! Asn1Error {
     if (value == 0) {
-        out.append(alloc, '0') catch return Asn1Error.OutOfMemory;
+        out.appendByte('0') catch return Asn1Error.OutOfMemory;
     } else {
         let tmp: [20]u8 = [0; 20];
         let count: usize = 0;
@@ -805,7 +806,7 @@ fn writeAsciiU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, value: u64):
             tmp[20 - count] = ('0' as u64 + (v % 10)) as u8;
             v /= 10;
         }
-        out.appendSlice(alloc, tmp[(20 - count)..20]) catch return Asn1Error.OutOfMemory;
+        out.appendSlice(tmp[(20 - count)..20]) catch return Asn1Error.OutOfMemory;
     }
 }
 
@@ -817,8 +818,8 @@ pub static class OidCodec {
         if (dotted.len == 0) {
             return Asn1Error.InvalidOid;
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let arc_idx: usize = 0;
         let first_arc: u64 = 0;
@@ -845,9 +846,9 @@ pub static class OidCodec {
                 if (val > max_u64 - (first_arc * 40)) {
                     return Asn1Error.InvalidOid;
                 }
-                writeOidSubid(&out, alloc, first_arc * 40 + val)?;
+                writeOidSubid(&out, first_arc * 40 + val)?;
             } else {
-                writeOidSubid(&out, alloc, val)?;
+                writeOidSubid(&out, val)?;
             }
 
             arc_idx += 1;
@@ -865,7 +866,7 @@ pub static class OidCodec {
             return Asn1Error.InvalidOid;
         }
 
-        return out.toOwnedSlice(alloc) catch return Asn1Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Asn1Error.OutOfMemory;
     }
 
     /// Validates raw DER OID content octets (non-empty, no leading 0x80, no u64 overflow, no truncated VLQ).
@@ -905,8 +906,8 @@ pub static class OidCodec {
         if (bytes.len == 0) {
             return Asn1Error.InvalidOid;
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         const max_subid = std.math.maxInt(u64) >> 7;
         let pos: usize = 0;
@@ -949,16 +950,16 @@ pub static class OidCodec {
                     a = 2;
                     b = subid - 80;
                 }
-                writeAsciiU64(&out, alloc, a)?;
-                out.append(alloc, '.') catch return Asn1Error.OutOfMemory;
-                writeAsciiU64(&out, alloc, b)?;
+                writeAsciiU64(&out, a)?;
+                out.appendByte('.') catch return Asn1Error.OutOfMemory;
+                writeAsciiU64(&out, b)?;
             } else {
-                out.append(alloc, '.') catch return Asn1Error.OutOfMemory;
-                writeAsciiU64(&out, alloc, subid)?;
+                out.appendByte('.') catch return Asn1Error.OutOfMemory;
+                writeAsciiU64(&out, subid)?;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return Asn1Error.OutOfMemory;
+        return out.toOwnedSlice() catch return Asn1Error.OutOfMemory;
     }
 
     /// Maps well-known RSA/ECDSA/Ed25519/X.500/X.509 dotted OIDs to their canonical short names.

@@ -120,8 +120,8 @@ pub fn seal256Alloc(
     key: [32]u8,
 ): ![]u8 {
     const total_len: usize = NONCE_LEN + plaintext.len + TAG_LEN;
-    let out = try alloc.alloc(u8, total_len);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
+    errdefer { unsafe { alloc.free(out); } }
 
     let nonce: [12]u8 = undefined;
     let threaded = std.Io.Threaded.init(alloc, .{});
@@ -155,8 +155,8 @@ pub fn open256Alloc(
     let tag: [16]u8 = undefined;
     @memcpy(&tag, sealed[ct_end..sealed.len]);
 
-    let plaintext = try alloc.alloc(u8, ct_len);
-    errdefer alloc.free(plaintext);
+    let plaintext = try unsafe { alloc.alloc(u8, ct_len) };
+    errdefer { unsafe { alloc.free(plaintext); } }
 
     Aes256Gcm.decrypt(plaintext, sealed[NONCE_LEN..ct_end], tag, ad, nonce, key) catch {
         return error.AuthenticationFailed;

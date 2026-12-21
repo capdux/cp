@@ -33,7 +33,7 @@ pub struct AnalyticsCollector {
         if (config.max_events == 0) {
             return AnalyticsError.InvalidConfig;
         }
-        let ring = alloc.alloc(AnalyticsEvent, config.max_events) catch return AnalyticsError.OutOfMemory;
+        let ring = unsafe { alloc.alloc(AnalyticsEvent, config.max_events) } catch return AnalyticsError.OutOfMemory;
         let i: usize = 0;
         while (i < ring.len) : (i += 1) {
             ring[i] = AnalyticsEvent{};
@@ -52,7 +52,7 @@ pub struct AnalyticsCollector {
     pub fn deinit(*_) {
         _.clear();
         if (_.ring.len > 0) {
-            _.alloc.free(_.ring);
+            unsafe { _.alloc.free(_.ring); }
         }
         _.ring = [];
         _.cap = 0;
@@ -137,7 +137,7 @@ pub struct AnalyticsCollector {
             return [];
         }
         const count = if (max_count < _.len) max_count else _.len;
-        let batch = _.alloc.alloc(AnalyticsEvent, count) catch return AnalyticsError.OutOfMemory;
+        let batch = unsafe { _.alloc.alloc(AnalyticsEvent, count) } catch return AnalyticsError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const idx = (_.head + i) % _.cap;

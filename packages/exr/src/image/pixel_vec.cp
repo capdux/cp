@@ -13,7 +13,7 @@ pub struct PixelVecRgbaF32 {
 
     pub static fn init(allocator: std.mem.Allocator, resolution: Vec2Usize, fill: RgbaF32): PixelVecRgbaF32 ! ExrError {
         const count = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
-        let buf = allocator.alloc(RgbaF32, count) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(RgbaF32, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             buf[i] = fill;
@@ -37,7 +37,7 @@ pub struct PixelVecRgbaF32 {
     }
 
     pub fn clone(allocator: std.mem.Allocator): PixelVecRgbaF32 ! ExrError {
-        const buf = allocator.alloc(RgbaF32, _.pixels.len) catch return ExrError.OutOfMemory;
+        const buf = unsafe { allocator.alloc(RgbaF32, _.pixels.len) } catch return ExrError.OutOfMemory;
         @memcpy(buf, _.pixels);
         return PixelVecRgbaF32 {
             resolution: _.resolution,
@@ -46,7 +46,7 @@ pub struct PixelVecRgbaF32 {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.pixels.len > 0) allocator.free(_.pixels);
+        if (_.pixels.len > 0) unsafe { allocator.free(_.pixels); }
         _.pixels = &[];
         _.resolution = Vec2Usize.zero();
     }
@@ -59,7 +59,7 @@ pub struct PixelVecRgbF32 {
 
     pub static fn init(allocator: std.mem.Allocator, resolution: Vec2Usize, fill: RgbF32): PixelVecRgbF32 ! ExrError {
         const count = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
-        let buf = allocator.alloc(RgbF32, count) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(RgbF32, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             buf[i] = fill;
@@ -79,7 +79,7 @@ pub struct PixelVecRgbF32 {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.pixels.len > 0) allocator.free(_.pixels);
+        if (_.pixels.len > 0) unsafe { allocator.free(_.pixels); }
         _.pixels = &[];
         _.resolution = Vec2Usize.zero();
     }
@@ -92,7 +92,7 @@ pub struct PixelVecRgbaF16 {
 
     pub static fn init(allocator: std.mem.Allocator, resolution: Vec2Usize, fill: RgbaF16): PixelVecRgbaF16 ! ExrError {
         const count = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
-        let buf = allocator.alloc(RgbaF16, count) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(RgbaF16, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             buf[i] = fill;
@@ -112,7 +112,7 @@ pub struct PixelVecRgbaF16 {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.pixels.len > 0) allocator.free(_.pixels);
+        if (_.pixels.len > 0) unsafe { allocator.free(_.pixels); }
         _.pixels = &[];
         _.resolution = Vec2Usize.zero();
     }
@@ -125,7 +125,7 @@ pub struct PixelVecRgbF16 {
 
     pub static fn init(allocator: std.mem.Allocator, resolution: Vec2Usize, fill: RgbF16): PixelVecRgbF16 ! ExrError {
         const count = checkedMulUsize(resolution.x, resolution.y) catch return ExrError.IntegerOverflow;
-        let buf = allocator.alloc(RgbF16, count) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(RgbF16, count) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             buf[i] = fill;
@@ -145,7 +145,7 @@ pub struct PixelVecRgbF16 {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.pixels.len > 0) allocator.free(_.pixels);
+        if (_.pixels.len > 0) unsafe { allocator.free(_.pixels); }
         _.pixels = &[];
         _.resolution = Vec2Usize.zero();
     }

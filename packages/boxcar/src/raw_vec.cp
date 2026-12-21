@@ -203,7 +203,7 @@ pub fn RawVec(comptime T: type) -> type {
             for (i of 0..DEFAULT_BUCKETS) {
                 if (src_ptr := _.buckets.buckets[i].load(.acquire)) {
                     const blen = bucketLen(@as(usize, @intCast(i)));
-                    let dst_slice = alloc.alloc(E, blen) catch return AllocError.OutOfMemory;
+                    let dst_slice = unsafe { alloc.alloc(E, blen) } catch return AllocError.OutOfMemory;
                     const dst_bytes = std.mem.sliceAsBytes(dst_slice);
                     @memset(dst_bytes, 0);
                     for (j of 0..blen) {

@@ -282,7 +282,7 @@ pub fn serializeNpyF64(allocator: std.mem.Allocator, arr: NdArrayF64): ![]u8 {
     const data_bytes = arr.data.len * 8;
     const total_bytes = 10 + hdr_len + data_bytes;
 
-    let out = try allocator.alloc(u8, total_bytes);
+    let out = try unsafe { allocator.alloc(u8, total_bytes) };
     @memcpy(out[0..6], NPY_MAGIC);
     out[6] = 1;
     out[7] = 0;

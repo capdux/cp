@@ -61,7 +61,7 @@ pub fn forwardLookupTableFromBitmap(
     allocator: std.mem.Allocator,
     bitmap: []const u8,
 ): LookupTableResult ! ExrError {
-    let lut = allocator.alloc(u16, U16_RANGE) catch return ExrError.OutOfMemory;
+    let lut = unsafe { allocator.alloc(u16, U16_RANGE) } catch return ExrError.OutOfMemory;
     let k: u32 = 0;
     let i: usize = 0;
     while (i < U16_RANGE) : (i += 1) {
@@ -81,7 +81,7 @@ pub fn reverseLookupTableFromBitmap(
     allocator: std.mem.Allocator,
     bitmap: []const u8,
 ): LookupTableResult ! ExrError {
-    let lut = allocator.alloc(u16, U16_RANGE) catch return ExrError.OutOfMemory;
+    let lut = unsafe { allocator.alloc(u16, U16_RANGE) } catch return ExrError.OutOfMemory;
     @memset(lut, 0);
     let k: usize = 0;
     let i: usize = 0;
@@ -109,7 +109,7 @@ fn buildChannelLayouts(
     channels: ChannelList,
     rectangle: IntegerBounds,
 ): ([]PizChannelLayout) ! ExrError {
-    let layouts = allocator.alloc(PizChannelLayout, channels.list.len) catch return ExrError.OutOfMemory;
+    let layouts = unsafe { allocator.alloc(PizChannelLayout, channels.list.len) } catch return ExrError.OutOfMemory;
     let cursor: usize = 0;
     let i: usize = 0;
     while (i < channels.list.len) : (i += 1) {
@@ -136,16 +136,16 @@ pub fn compress(
     rectangle: IntegerBounds,
 ): ([]u8) ! ExrError {
     if (uncompressed_ne.len == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     if ((uncompressed_ne.len & 1) != 0) return ExrError.Invalid;
 
     const u16_count = uncompressed_ne.len / 2;
-    let tmp_u16 = allocator.alloc(u16, u16_count) catch return ExrError.OutOfMemory;
-    defer allocator.free(tmp_u16);
+    let tmp_u16 = unsafe { allocator.alloc(u16, u16_count) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(tmp_u16); } }
 
     let layouts = buildChannelLayouts(allocator, channels, rectangle) catch |e| return e;
-    defer allocator.free(layouts);
+    defer { unsafe { allocator.free(layouts); } }
 
     // De-interleave scanlines into planar channel u16 slices
     const end_pt = rectangle.end() catch |e| return e;
@@ -176,12 +176,12 @@ pub fn compress(
     }
 
     // Build bitmap & compact symbol range
-    let bitmap = allocator.alloc(u8, BITMAP_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(bitmap);
+    let bitmap = unsafe { allocator.alloc(u8, BITMAP_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(bitmap); } }
     const bm_range = bitmapFromData(tmp_u16, bitmap);
 
     const fwd = forwardLookupTableFromBitmap(allocator, bitmap) catch |e| return e;
-    defer allocator.free(fwd.lut);
+    defer { unsafe { allocator.free(fwd.lut); } }
 
     applyLookupTable(tmp_u16, fwd.lut);
 
@@ -202,7 +202,7 @@ pub fn compress(
 
     // Huffman-compress the wavelet coefficients
     const huf_bytes = huffmanCompress(allocator, tmp_u16) catch |e| return e;
-    defer allocator.free(huf_bytes);
+    defer { unsafe { allocator.free(huf_bytes); } }
 
     // Assemble PIZ payload: min_non_zero (u16), max_non_zero (u16), bitmap[min..=max], huf_len (i32), huf_bytes
     let writer = BufferWriter.init(allocator);
@@ -230,7 +230,7 @@ pub fn decompress(
     pedantic: bool,
 ): ([]u8) ! ExrError {
     if (expected_byte_size == 0) {
-        return allocator.alloc(u8, 0) catch return ExrError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return ExrError.OutOfMemory;
     }
     if ((expected_byte_size & 1) != 0) return ExrError.Invalid;
 
@@ -241,8 +241,8 @@ pub fn decompress(
     const max_nz = (reader.readU16Le() catch return ExrError.CompressionFailed) as usize;
     if (min_nz >= BITMAP_SIZE || max_nz >= BITMAP_SIZE) return ExrError.CompressionFailed;
 
-    let bitmap = allocator.alloc(u8, BITMAP_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(bitmap);
+    let bitmap = unsafe { allocator.alloc(u8, BITMAP_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(bitmap); } }
     @memset(bitmap, 0);
 
     if (min_nz <= max_nz) {
@@ -251,7 +251,7 @@ pub fn decompress(
     }
 
     const rev = reverseLookupTableFromBitmap(allocator, bitmap) catch |e| return e;
-    defer allocator.free(rev.lut);
+    defer { unsafe { allocator.free(rev.lut); } }
 
     const huf_len = reader.readI32Le() catch return ExrError.CompressionFailed;
     if (huf_len < 0) return ExrError.CompressionFailed;
@@ -261,10 +261,10 @@ pub fn decompress(
     }
 
     const tmp_u16 = huffmanDecompress(allocator, huf_slice, expected_u16_count) catch |e| return e;
-    defer allocator.free(tmp_u16);
+    defer { unsafe { allocator.free(tmp_u16); } }
 
     let layouts = buildChannelLayouts(allocator, channels, rectangle) catch |e| return e;
-    defer allocator.free(layouts);
+    defer { unsafe { allocator.free(layouts); } }
 
     // Inverse 2D Haar wavelet transform per channel
     for (lay of layouts) {
@@ -286,8 +286,8 @@ pub fn decompress(
     applyLookupTable(tmp_u16, rev.lut);
 
     // Re-interleave planar channels back into OpenEXR scanline order
-    let out = allocator.alloc(u8, expected_byte_size) catch return ExrError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, expected_byte_size) } catch return ExrError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     const end_pt = rectangle.end() catch |e| return e;
     let write_pos: usize = 0;

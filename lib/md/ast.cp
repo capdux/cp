@@ -95,16 +95,16 @@ pub struct MdBlock {
             child.deinit(allocator);
         }
         if (_.children.len > 0) {
-            allocator.free(_.children);
+            unsafe { allocator.free(_.children); }
             _.children = [];
         }
         if (_.owns_text && _.text.len > 0) {
-            allocator.free(_.text);
+            unsafe { allocator.free(_.text); }
             _.text = "";
             _.owns_text = false;
         }
         if (_.owns_heading_id && _.heading_id.len > 0) {
-            allocator.free(_.heading_id);
+            unsafe { allocator.free(_.heading_id); }
             _.heading_id = "";
             _.owns_heading_id = false;
         }

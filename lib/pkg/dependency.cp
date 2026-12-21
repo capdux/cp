@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { SemverRange } from "cap:semver";
 import { HostedGitInfo } from "../resolver/hostedGit.cp";
 import { JsonValue } from "cap:json";
@@ -491,43 +492,58 @@ pub struct Dependency {
 
 /// Ordered dependency collection with deduplication, behavior merging, and JSON extraction.
 pub struct DependencyList {
-    items: std.ArrayListUnmanaged(Dependency) = .empty,
+    items: ManagedVec<Dependency>? = null,
 
     pub static fn init(): DependencyList {
         return DependencyList{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.items.deinit(allocator);
+        * = allocator;
+        if (_.items != null) {
+            _.items.?.deinit();
+            _.items = null;
+        }
     }
 
     pub fn len(): usize {
-        return _.items.items.len;
+        if (list := _.items) {
+            return list.items.len;
+        }
+        return 0;
     }
 
     pub fn slice(): []const Dependency {
-        return _.items.items;
+        if (list := _.items) {
+            return list.items;
+        }
+        return &.{};
     }
 
     pub fn findByName(name: []const u8): Dependency? {
         const h = hashPackageName(name);
-        for (dep of _.items.items) {
-            if (dep.name_hash == h && std.mem.eql(u8, dep.name, name)) {
-                return dep;
+        if (list := _.items) {
+            for (dep of list.items) {
+                if (dep.name_hash == h && std.mem.eql(u8, dep.name, name)) {
+                    return dep;
+                }
             }
         }
         return null;
     }
 
     pub fn add(*_, allocator: std.mem.Allocator, dep: Dependency): ! {
-        for (*existing of _.items.items) {
+        if (_.items == null) {
+            _.items = ManagedVec<Dependency>.init(allocator);
+        }
+        for (*existing of _.items.?.items) {
             if (existing.name_hash == dep.name_hash && std.mem.eql(u8, existing.name, dep.name)) {
                 existing.behavior = existing.behavior.merge(dep.behavior);
                 existing.version = dep.version;
                 return;
             }
         }
-        try _.items.append(allocator, dep);
+        try _.items.?.push(dep);
     }
 
     pub fn addSpec(*_, allocator: std.mem.Allocator, name: []const u8, spec: []const u8, behavior: Behavior): ! {
@@ -587,7 +603,8 @@ pub struct DependencyList {
     }
 
     pub fn sort(*_) {
-        let arr = _.items.items;
+        if (_.items == null) return;
+        let arr = _.items.?.items;
         if (arr.len < 2) return;
         let i: usize = 1;
         while (i < arr.len) : (i += 1) {

@@ -141,7 +141,7 @@ pub struct Win32TrayBackend {
             _.icon = null;
         }
         if (t := _.tooltip) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.tooltip = null;
         }
     }
@@ -163,11 +163,11 @@ pub struct Win32TrayBackend {
 
     pub fn setTooltip(*_, allocator: std.mem.Allocator, tooltip: ([]const u8)?): !void {
         if (old := _.tooltip) {
-            allocator.free(old);
+            unsafe { allocator.free(old); }
             _.tooltip = null;
         }
         if (tip := tooltip) {
-            _.tooltip = try allocator.dupe(u8, tip);
+            _.tooltip = try unsafe { allocator.dupe(u8, tip) };
             _.data.setTooltipUtf8(tip);
         } else {
             _.data.setTooltipUtf8("");

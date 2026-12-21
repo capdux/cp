@@ -119,7 +119,7 @@ pub fn FullData(comptime Child: type, comptime options: SharedOptions): type {
         }
 
         pub static fn alloc(allocator: Allocator, val: Child): !(*Self) {
-            let ptr = try allocator.create(Self);
+            let ptr = try unsafe { allocator.create(Self) };
             ptr.* = Self{
                 value: val,
                 strong_count: Count.init(1),

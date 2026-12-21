@@ -15,7 +15,7 @@ pub fn OwnedBox(comptime T: type): type {
 
         /// Allocate a new `T` on the heap using `alloc` and initialize it with `value`.
         pub static fn init(alloc: std.mem.Allocator, value: T): !Self {
-            let p = try alloc.create(T);
+            let p = try unsafe { alloc.create(T) };
             p.* = value;
             return Self{
                 .ptr = p,
@@ -75,7 +75,7 @@ pub fn OwnedBox(comptime T: type): type {
             const p = _.ptr orelse @panic("OwnedBox.intoInner called on already-consumed box");
             _.ptr = null;
             const val = p.*;
-            _.alloc.destroy(p);
+            unsafe { _.alloc.destroy(p); }
             return val;
         }
 
@@ -91,7 +91,7 @@ pub fn OwnedBox(comptime T: type): type {
         pub fn deinit(*_) {
             if (p := _.ptr) {
                 _.ptr = null;
-                _.alloc.destroy(p);
+                unsafe { _.alloc.destroy(p); }
             }
         }
     };

@@ -48,7 +48,7 @@ pub struct RequestIdGenerator {
         bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant RFC 4122
 
         const hex = "0123456789abcdef";
-        let out = try alloc.alloc(u8, 36);
+        let out = try unsafe { alloc.alloc(u8, 36) };
         let p: usize = 0;
         let i: usize = 0;
         while (i < 16) {
@@ -90,14 +90,14 @@ pub struct GapicClientBase {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.resolvedEndpoint.len > 0) alloc.free(_.resolvedEndpoint);
+        if (_.resolvedEndpoint.len > 0) unsafe { alloc.free(_.resolvedEndpoint); }
         _.warnings.deinit(alloc);
     }
 
     /// Initialize client stub & resolve final endpoint (idempotent).
     pub fn initialize(*_, alloc: std.mem.Allocator): void! {
         if (_.state == ClientLifecycleState.Ready) return;
-        if (_.resolvedEndpoint.len > 0) alloc.free(_.resolvedEndpoint);
+        if (_.resolvedEndpoint.len > 0) unsafe { alloc.free(_.resolvedEndpoint); }
         _.resolvedEndpoint = try resolveApiEndpoint(alloc, _.options, _.defaultHost);
         _.state = ClientLifecycleState.Ready;
     }

@@ -13,8 +13,8 @@ pub class BabyList<T> {
     pub cap: u32 = 0;
 
     pub static fn init(): *BabyList<T> {
-        let list = std.heap.page_allocator.create(@This()) catch unreachable;
-        list.items = (std.heap.page_allocator.alloc(T, 8) catch unreachable);
+        let list = unsafe { std.heap.page_allocator.create(@This()) } catch unreachable;
+        list.items = (unsafe { std.heap.page_allocator.alloc(T, 8) } catch unreachable);
         list.len = 0;
         list.cap = 8;
         return list;
@@ -22,8 +22,8 @@ pub class BabyList<T> {
 
     pub static fn initCapacity(initial_cap: u32): *BabyList<T> {
         const actual_cap: u32 = if (initial_cap > 0) initial_cap else 8;
-        let list = std.heap.page_allocator.create(@This()) catch unreachable;
-        list.items = (std.heap.page_allocator.alloc(T, actual_cap as usize) catch unreachable);
+        let list = unsafe { std.heap.page_allocator.create(@This()) } catch unreachable;
+        list.items = (unsafe { std.heap.page_allocator.alloc(T, actual_cap as usize) } catch unreachable);
         list.len = 0;
         list.cap = actual_cap;
         return list;
@@ -80,7 +80,7 @@ pub class BabyList<T> {
         while (new_cap < needed) {
             new_cap = new_cap * 2;
         }
-        let new_items = std.heap.page_allocator.alloc(T, new_cap as usize) catch unreachable;
+        let new_items = unsafe { std.heap.page_allocator.alloc(T, new_cap as usize) } catch unreachable;
         let i: usize = 0;
         const n = _.len as usize;
         while (i < n) {
@@ -88,7 +88,7 @@ pub class BabyList<T> {
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.items);
+            unsafe { std.heap.page_allocator.free(_.items); }
         }
         _.items = new_items;
         _.cap = new_cap;
@@ -98,7 +98,7 @@ pub class BabyList<T> {
         if (needed <= _.cap) {
             return;
         }
-        let new_items = std.heap.page_allocator.alloc(T, needed as usize) catch unreachable;
+        let new_items = unsafe { std.heap.page_allocator.alloc(T, needed as usize) } catch unreachable;
         let i: usize = 0;
         const n = _.len as usize;
         while (i < n) {
@@ -106,7 +106,7 @@ pub class BabyList<T> {
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.items);
+            unsafe { std.heap.page_allocator.free(_.items); }
         }
         _.items = new_items;
         _.cap = needed;
@@ -132,14 +132,14 @@ pub class BabyList<T> {
         }
         const actual_len = if (new_len < _.len) new_len else _.len;
         const new_cap = if (new_len > 0) new_len else 8;
-        let new_items = std.heap.page_allocator.alloc(T, new_cap as usize) catch unreachable;
+        let new_items = unsafe { std.heap.page_allocator.alloc(T, new_cap as usize) } catch unreachable;
         let i: usize = 0;
         while (i < (actual_len as usize)) {
             new_items[i] = _.items[i];
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.items);
+            unsafe { std.heap.page_allocator.free(_.items); }
         }
         _.items = new_items;
         _.cap = new_cap;
@@ -306,7 +306,7 @@ pub class BabyList<T> {
 
     pub fn clearAndFree(*_) {
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.items);
+            unsafe { std.heap.page_allocator.free(_.items); }
             _.items = [];
             _.cap = 0;
             _.len = 0;
@@ -315,7 +315,7 @@ pub class BabyList<T> {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.items);
+            unsafe { std.heap.page_allocator.free(_.items); }
             _.cap = 0;
             _.len = 0;
         }
@@ -323,7 +323,7 @@ pub class BabyList<T> {
 
     ~init() {
         _.deinit();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }
 
@@ -332,7 +332,7 @@ pub struct OffsetByteList {
     pub head: u32 = 0,
 
     pub static fn init(initial_cap: u32): *OffsetByteList {
-        let obl = std.heap.page_allocator.create(OffsetByteList) catch unreachable;
+        let obl = unsafe { std.heap.page_allocator.create(OffsetByteList) } catch unreachable;
         obl.list = BabyList<u8>.initCapacity(initial_cap);
         obl.head = 0;
         return obl;
@@ -395,6 +395,6 @@ pub struct OffsetByteList {
 
     ~init() {
         _.list.~init();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }

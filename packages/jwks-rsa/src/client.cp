@@ -70,7 +70,7 @@ pub struct JwksClient {
         const fetcher = _.options.fetcher ?? return JwksRsaError.EndpointUnavailable;
         _.fetch_count += 1;
         const raw = fetcher(allocator, _.options.jwks_uri) catch return JwksRsaError.EndpointUnavailable;
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return parseJwksJson(allocator, raw);
     }
 
@@ -78,12 +78,12 @@ pub struct JwksClient {
         const keys = try _.getKeys(allocator);
         defer {
             for (k of keys) freeJwk(allocator, k);
-            allocator.free(keys);
+            unsafe { allocator.free(keys); }
         }
         if (keys.len == 0) return JwksRsaError.JwksError;
         const signing_keys = try retrieveSigningKeys(allocator, keys);
         if (signing_keys.len == 0) {
-            allocator.free(signing_keys);
+            unsafe { allocator.free(signing_keys); }
             return JwksRsaError.JwksError;
         }
         return signing_keys;
@@ -95,13 +95,13 @@ pub struct JwksClient {
             if (intercepted := opt_intercepted) {
                 defer {
                     for (k of intercepted) freeJwk(allocator, k);
-                    allocator.free(intercepted);
+                    unsafe { allocator.free(intercepted); }
                 }
                 if (intercepted.len > 0) {
                     const sks = try retrieveSigningKeys(allocator, intercepted);
                     defer {
                         for (*sk of sks) sk.deinit(allocator);
-                        allocator.free(sks);
+                        unsafe { allocator.free(sks); }
                     }
                     for (sk of sks) {
                         if (kid == null || std.mem.eql(u8, sk.kid, kid.?)) return try sk.clone(allocator);
@@ -115,7 +115,7 @@ pub struct JwksClient {
         const keys = try _.getSigningKeys(allocator);
         defer {
             for (*k of keys) k.deinit(allocator);
-            allocator.free(keys);
+            unsafe { allocator.free(keys); }
         }
         if (kid == null && keys.len > 1) return JwksRsaError.SigningKeyNotFoundError;
         for (k of keys) {

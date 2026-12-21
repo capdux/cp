@@ -24,7 +24,7 @@ pub fn findRootWithCheck(alloc: std.mem.Allocator, start: []const u8, check: Che
     while (true) {
         const dir = start[0..end];
         if (check(dir)) {
-            return try alloc.dupe(u8, dir);
+            return try unsafe { alloc.dupe(u8, dir) };
         }
         if (end == 0 || (end == 1 && start[0] == '/')) {
             return FindRootError.NotFound;

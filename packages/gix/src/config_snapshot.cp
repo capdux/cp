@@ -433,21 +433,21 @@ pub fn cloneConfigEntries(allocator: std.mem.Allocator, src: []const ConfigKV) -
         let sub: ([]u8)? = null;
         if (s := kv.subsection) {
             sub = dupBytes(allocator, s) orelse {
-                allocator.free(sec);
+                unsafe { allocator.free(sec); }
                 freeConfigList(allocator, &out);
                 return null;
             };
         }
         const key = dupBytes(allocator, kv.key) orelse {
-            allocator.free(sec);
-            if (sb := sub) allocator.free(sb);
+            unsafe { allocator.free(sec); }
+            if (sb := sub) unsafe { allocator.free(sb); }
             freeConfigList(allocator, &out);
             return null;
         };
         const val = dupBytes(allocator, kv.value) orelse {
-            allocator.free(sec);
-            if (sb := sub) allocator.free(sb);
-            allocator.free(key);
+            unsafe { allocator.free(sec); }
+            if (sb := sub) unsafe { allocator.free(sb); }
+            unsafe { allocator.free(key); }
             freeConfigList(allocator, &out);
             return null;
         };
@@ -458,10 +458,10 @@ pub fn cloneConfigEntries(allocator: std.mem.Allocator, src: []const ConfigKV) -
             value: val,
             source_rank: kv.source_rank,
         })) {
-            allocator.free(sec);
-            if (sb := sub) allocator.free(sb);
-            allocator.free(key);
-            allocator.free(val);
+            unsafe { allocator.free(sec); }
+            if (sb := sub) unsafe { allocator.free(sb); }
+            unsafe { allocator.free(key); }
+            unsafe { allocator.free(val); }
             freeConfigList(allocator, &out);
             return null;
         }
@@ -662,11 +662,11 @@ pub struct SnapshotMut {
         const cfg_path = gixJoinPath(alloc, _.repo.git_dir, "config") orelse {
             return GixError.make(GixErrorKind.OutOfMemory, "oom joining config path");
         };
-        defer alloc.free(cfg_path);
+        defer { unsafe { alloc.free(cfg_path); } }
         const bytes = formatConfigEntries(alloc, _.staged.slice()) orelse {
             return GixError.make(GixErrorKind.OutOfMemory, "oom formatting config");
         };
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         fsWriteFileSync(cfg_path, bytes) catch {
             return GixError.withDetail(GixErrorKind.IoError, "failed writing config file", cfg_path);
         };

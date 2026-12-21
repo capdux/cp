@@ -109,13 +109,13 @@ pub struct CreatedRepoPaths {
 
 fn diPathExists(abs_path: []const u8) -> bool {
     const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return false;
-    defer std.heap.page_allocator.free(z);
+    defer { unsafe { std.heap.page_allocator.free(z); } }
     return std.c.access(z.ptr, 0) == 0;
 }
 
 fn diDirExists(abs_path: []const u8) -> bool {
     const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return false;
-    defer std.heap.page_allocator.free(z);
+    defer { unsafe { std.heap.page_allocator.free(z); } }
     const d = std.c.opendir(z.ptr);
     if (d == null) return false;
     * = std.c.closedir(d.?);
@@ -124,7 +124,7 @@ fn diDirExists(abs_path: []const u8) -> bool {
 
 fn diDirIsEmpty(abs_path: []const u8) -> bool {
     const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch return true;
-    defer std.heap.page_allocator.free(z);
+    defer { unsafe { std.heap.page_allocator.free(z); } }
     const d = std.c.opendir(z.ptr);
     if (d == null) return true;
     defer * = std.c.closedir(d.?);
@@ -147,7 +147,7 @@ fn diMakePathRecursive(allocator: std.mem.Allocator, abs_path: []const u8) -> Gi
         }
     }
     const z = allocator.dupeSentinel(u8, abs_path, 0) catch return GixError.make(GixErrorKind.OutOfMemory, "oom");
-    defer allocator.free(z);
+    defer { unsafe { allocator.free(z); } }
     * = std.c.mkdir(z.ptr, @as(std.c.mode_t, 0o755));
     if (!diDirExists(abs_path)) {
         return GixError.withDetail(GixErrorKind.IoError, "failed to create directory", abs_path);
@@ -159,7 +159,7 @@ fn diWriteFile(abs_path: []const u8, data: []const u8) -> GixError {
     const z = std.heap.page_allocator.dupeSentinel(u8, abs_path, 0) catch {
         return GixError.withDetail(GixErrorKind.IoError, "failed to create file", abs_path);
     };
-    defer std.heap.page_allocator.free(z);
+    defer { unsafe { std.heap.page_allocator.free(z); } }
     const fd = std.c.open(z.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(std.c.mode_t, 0o666));
     if (fd < 0) {
         return GixError.withDetail(GixErrorKind.IoError, "failed to create file", abs_path);
@@ -188,7 +188,7 @@ pub fn probeFsCapabilities(allocator: std.mem.Allocator, dir_path: []const u8) -
         caps.ignore_case = diPathExists(probe_lower);
         if (zu := allocator.dupeSentinel(u8, probe_upper, 0) catch null) {
             * = std.c.unlink(zu.ptr);
-            allocator.free(zu);
+            unsafe { allocator.free(zu); }
         }
     }
     return caps;
@@ -573,7 +573,7 @@ fn parseGitAttributesFile(allocator: std.mem.Allocator, abs_path: []const u8, ou
     let f = std.fs.openFileAbsolute(abs_path, .{}) catch return;
     defer f.close();
     const raw = f.readToEndAlloc(allocator, 4 * 1024 * 1024) catch return;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
 
     let pos: usize = 0;
     while (pos < raw.len) {

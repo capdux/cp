@@ -6,6 +6,7 @@
 
 const std = @import("std");
 import { Simd } from "cap:simd";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type CookieVec16 = @Vector(16, u8);
 
@@ -423,49 +424,6 @@ fn cookieParseMaxAge(raw: []const u8): i64? {
     return std.fmt.parseInt(i64, digits, 10) catch max_i64;
 }
 
-priv struct CookieByteBuf {
-    data: []u8 = [],
-    len: usize = 0,
-
-    fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.data.len > 0) {
-            allocator.free(_.data);
-        }
-        _.data = [];
-        _.len = 0;
-    }
-
-    fn appendBytes(*_, allocator: std.mem.Allocator, src: []const u8): ! {
-        if (src.len == 0) return;
-        const needed = _.len + src.len;
-        if (needed > _.data.len) {
-            let new_cap = if (_.data.len == 0) 256 else _.data.len * 2;
-            while (new_cap < needed) {
-                new_cap *= 2;
-            }
-            if (_.data.len == 0) {
-                _.data = try allocator.alloc(u8, new_cap);
-            } else {
-                _.data = try allocator.realloc(_.data, new_cap);
-            }
-        }
-        @memcpy(_.data[_.len .. _.len + src.len], src);
-        _.len += src.len;
-    }
-
-    fn toOwnedSlice(*_, allocator: std.mem.Allocator): ([]const u8)! {
-        if (_.len == 0) {
-            if (_.data.len > 0) allocator.free(_.data);
-            _.data = [];
-            return "";
-        }
-        const res = try allocator.realloc(_.data, _.len);
-        _.data = [];
-        _.len = 0;
-        return res;
-    }
-}
-
 fn cookieParseMonth(m: []const u8): i64? {
     if (std.ascii.eqlIgnoreCase(m, "Jan")) return 1;
     if (std.ascii.eqlIgnoreCase(m, "Feb")) return 2;
@@ -662,58 +620,56 @@ pub struct CookieCodec {
             return error.InvalidCookie;
         }
 
-        let out = CookieByteBuf{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        try out.appendBytes(alloc, cookie.name);
-        try out.appendBytes(alloc, "=");
-        try out.appendBytes(alloc, cookie.value);
+        out.appendSlice(cookie.name) catch return error.OutOfMemory;
+        out.appendSlice("=") catch return error.OutOfMemory;
+        out.appendSlice(cookie.value) catch return error.OutOfMemory;
 
         if (cookie.domain.len > 0) {
-            try out.appendBytes(alloc, "; Domain=");
-            try out.appendBytes(alloc, cookie.domain);
+            out.appendSlice("; Domain=") catch return error.OutOfMemory;
+            out.appendSlice(cookie.domain) catch return error.OutOfMemory;
         }
         if (cookie.path.len > 0) {
-            try out.appendBytes(alloc, "; Path=");
-            try out.appendBytes(alloc, cookie.path);
+            out.appendSlice("; Path=") catch return error.OutOfMemory;
+            out.appendSlice(cookie.path) catch return error.OutOfMemory;
         }
         if (exp := cookie.expires_epoch_s) {
             let dbuf: [40]u8 = undefined;
             const dstr = cookieFormatHttpDate(exp, &dbuf);
-            try out.appendBytes(alloc, "; Expires=");
-            try out.appendBytes(alloc, dstr);
+            out.appendSlice("; Expires=") catch return error.OutOfMemory;
+            out.appendSlice(dstr) catch return error.OutOfMemory;
         }
         if (ma := cookie.max_age) {
             let nbuf: [32]u8 = undefined;
             const nstr = std.fmt.bufPrint(&nbuf, "{d}", .{ma}) catch return error.FormatFailed;
-            try out.appendBytes(alloc, "; Max-Age=");
-            try out.appendBytes(alloc, nstr);
+            out.appendSlice("; Max-Age=") catch return error.OutOfMemory;
+            out.appendSlice(nstr) catch return error.OutOfMemory;
         }
         if (cookie.secure) {
-            try out.appendBytes(alloc, "; Secure");
+            out.appendSlice("; Secure") catch return error.OutOfMemory;
         }
         if (cookie.http_only) {
-            try out.appendBytes(alloc, "; HttpOnly");
+            out.appendSlice("; HttpOnly") catch return error.OutOfMemory;
         }
         switch (cookie.same_site) {
-            .None => try out.appendBytes(alloc, "; SameSite=None"),
-            .Strict => try out.appendBytes(alloc, "; SameSite=Strict"),
-            .Lax => try out.appendBytes(alloc, "; SameSite=Lax"),
+            .None => out.appendSlice("; SameSite=None") catch return error.OutOfMemory,
+            .Strict => out.appendSlice("; SameSite=Strict") catch return error.OutOfMemory,
+            .Lax => out.appendSlice("; SameSite=Lax") catch return error.OutOfMemory,
         }
         if (cookie.partitioned) {
-            try out.appendBytes(alloc, "; Partitioned");
+            out.appendSlice("; Partitioned") catch return error.OutOfMemory;
         }
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     /// Parses an HTTP `Cookie:` request header (`k1=v1; k2=v2`) into an owned slice of `CookiePair`
     /// using SIMD `;`/`=` delimiter scanning.
     pub static fn parseCookieHeader(alloc: std.mem.Allocator, header: []const u8): ([]CookiePair)! {
-        let pairs: []CookiePair = [];
-        let len: usize = 0;
-        let cap: usize = 0;
-        errdefer if (cap > 0) alloc.free(pairs);
+        let pairs = ManagedVec<CookiePair>.init(alloc);
+        defer pairs.deinit();
 
         let pos: usize = 0;
         while (pos < header.len) {
@@ -739,40 +695,35 @@ pub struct CookieCodec {
                 v = v[1 .. v.len - 1];
             }
             if (!simdIsValidCookieName(k) || simdHasInvalidControl(v)) continue;
-            if (len >= cap) {
-                const new_cap: usize = if (cap == 0) 8 else cap * 2;
-                if (cap == 0) {
-                    pairs = try alloc.alloc(CookiePair, new_cap);
-                } else {
-                    pairs = try alloc.realloc(pairs, new_cap);
-                }
-                cap = new_cap;
-            }
-            pairs[len] = CookiePair{ name: k, value: v };
-            len += 1;
+            pairs.push(CookiePair{ name: k, value: v }) catch return error.OutOfMemory;
         }
-        if (len == 0) {
-            if (cap > 0) alloc.free(pairs);
+        if (pairs.len == 0) {
             return [];
         }
-        if (len < cap) {
-            return try alloc.realloc(pairs, len);
-        }
-        return pairs[0..len];
+        const out = try (unsafe { alloc.alloc(CookiePair, pairs.len) });
+        @memcpy(out, pairs.asSlice());
+        return out;
     }
 }
 
 priv struct StoredJarCookie {
-    name: []const u8 = "",
-    value: []const u8 = "",
-    domain: []const u8 = "",
-    path: []const u8 = "/",
+    name: OwnedBytes,
+    value: OwnedBytes,
+    domain: OwnedBytes,
+    path: OwnedBytes,
     effective_expires_s: i64? = null,
     secure: bool = false,
     http_only: bool = false,
     same_site: SameSite = SameSite.Lax,
     host_only: bool = false,
     creation_seq: u64 = 0,
+
+    fn deinit(*_) {
+        _.name.deinit();
+        _.value.deinit();
+        _.domain.deinit();
+        _.path.deinit();
+    }
 }
 
 fn cookieStripHostPort(host: []const u8): []const u8 {
@@ -803,47 +754,32 @@ fn cookieIsIpLiteral(host: []const u8): bool {
 
 pub struct HttpCookieJar {
     pub allocator: std.mem.Allocator = undefined,
-    priv items: []StoredJarCookie = [],
-    priv len: usize = 0,
-    priv cap: usize = 0,
+    priv items: ManagedVec<StoredJarCookie> = undefined,
     priv next_seq: u64 = 1,
 
     pub static fn init(allocator: std.mem.Allocator): HttpCookieJar {
         return HttpCookieJar{
             allocator: allocator,
-            items: [],
-            len: 0,
-            cap: 0,
+            items: ManagedVec<StoredJarCookie>.init(allocator),
             next_seq: 1,
         };
     }
 
-    fn freeStored(*_, item: StoredJarCookie) {
-        if (item.name.len > 0) _.allocator.free(item.name);
-        if (item.value.len > 0) _.allocator.free(item.value);
-        if (item.domain.len > 0) _.allocator.free(item.domain);
-        if (item.path.len > 0) _.allocator.free(item.path);
-    }
-
     pub fn deinit(*_) {
         _.clear();
-        if (_.cap > 0) {
-            _.allocator.free(_.items);
-        }
-        _.items = [];
-        _.cap = 0;
+        _.items.deinit();
     }
 
     pub fn clear(*_) {
         let i: usize = 0;
-        while (i < _.len) : (i += 1) {
-            _.freeStored(_.items[i]);
+        while (i < _.items.len) : (i += 1) {
+            _.items.items[i].deinit();
         }
-        _.len = 0;
+        _.items.clearRetainingCapacity();
     }
 
     pub fn count(): usize {
-        return _.len;
+        return _.items.len;
     }
 
     /// Basic public suffix boundary check to prevent cross-TLD supercookies (e.g. `com`, `co.uk`, `com.cn`, `github.io`).
@@ -903,15 +839,16 @@ pub struct HttpCookieJar {
 
     fn deleteExact(*_, name: []const u8, domain: []const u8, path: []const u8) {
         let i: usize = 0;
-        while (i < _.len) {
-            const it = _.items[i];
-            if (std.mem.eql(u8, it.name, name) && std.ascii.eqlIgnoreCase(it.domain, domain) && std.mem.eql(u8, it.path, path)) {
-                _.freeStored(it);
+        while (i < _.items.len) {
+            const it = _.items.items[i];
+            if (std.mem.eql(u8, it.name.asSlice(), name) && std.ascii.eqlIgnoreCase(it.domain.asSlice(), domain) && std.mem.eql(u8, it.path.asSlice(), path)) {
+                _.items.items[i].deinit();
                 let j = i;
-                while (j + 1 < _.len) : (j += 1) {
-                    _.items[j] = _.items[j + 1];
+                while (j + 1 < _.items.len) : (j += 1) {
+                    _.items.items[j] = _.items.items[j + 1];
                 }
-                _.len -= 1;
+                _.items.len -= 1;
+                _.items.items = _.items.buf[0.._.items.len];
             } else {
                 i += 1;
             }
@@ -949,30 +886,30 @@ pub struct HttpCookieJar {
             eff_exp = exp;
         }
 
-        const n_dup = try _.allocator.dupe(u8, cookie.name);
-        errdefer _.allocator.free(n_dup);
-        const v_dup = if (cookie.value.len > 0) try _.allocator.dupe(u8, cookie.value) else "";
-        errdefer if (v_dup.len > 0) _.allocator.free(v_dup);
-        let d_dup = try _.allocator.dupe(u8, norm_dom);
-        errdefer _.allocator.free(d_dup);
+        let n_dup = OwnedBytes.fromSlice(_.allocator, cookie.name) catch return error.OutOfMemory;
+        errdefer n_dup.deinit();
+        let v_dup = OwnedBytes.fromSlice(_.allocator, cookie.value) catch return error.OutOfMemory;
+        errdefer v_dup.deinit();
+        let d_dup = OwnedBytes.fromSlice(_.allocator, norm_dom) catch return error.OutOfMemory;
+        errdefer d_dup.deinit();
         // Normalize stored domain to lowercase ASCII
         let k: usize = 0;
         while (k < d_dup.len) : (k += 1) {
-            if (d_dup[k] >= 'A' && d_dup[k] <= 'Z') {
-                d_dup[k] = d_dup[k] + 32;
+            if (d_dup.items[k] >= 'A' && d_dup.items[k] <= 'Z') {
+                d_dup.items[k] = d_dup.items[k] + 32;
             }
         }
-        const p_dup = try _.allocator.dupe(u8, norm_path);
-        errdefer _.allocator.free(p_dup);
+        let p_dup = OwnedBytes.fromSlice(_.allocator, norm_path) catch return error.OutOfMemory;
+        errdefer p_dup.deinit();
 
         // Overwrite existing cookie with same (name, domain, path)
         let i: usize = 0;
-        while (i < _.len) : (i += 1) {
-            const it = _.items[i];
-            if (std.mem.eql(u8, it.name, n_dup) && std.ascii.eqlIgnoreCase(it.domain, d_dup) && std.mem.eql(u8, it.path, p_dup)) {
+        while (i < _.items.len) : (i += 1) {
+            const it = _.items.items[i];
+            if (std.mem.eql(u8, it.name.asSlice(), n_dup.asSlice()) && std.ascii.eqlIgnoreCase(it.domain.asSlice(), d_dup.asSlice()) && std.mem.eql(u8, it.path.asSlice(), p_dup.asSlice())) {
                 const seq = it.creation_seq;
-                _.freeStored(it);
-                _.items[i] = StoredJarCookie{
+                _.items.items[i].deinit();
+                _.items.items[i] = StoredJarCookie{
                     name: n_dup,
                     value: v_dup,
                     domain: d_dup,
@@ -988,17 +925,7 @@ pub struct HttpCookieJar {
             }
         }
 
-        if (_.len >= _.cap) {
-            const new_cap: usize = if (_.cap == 0) 16 else _.cap * 2;
-            if (_.cap == 0) {
-                _.items = try _.allocator.alloc(StoredJarCookie, new_cap);
-            } else {
-                _.items = try _.allocator.realloc(_.items, new_cap);
-            }
-            _.cap = new_cap;
-        }
-
-        _.items[_.len] = StoredJarCookie{
+        _.items.push(StoredJarCookie{
             name: n_dup,
             value: v_dup,
             domain: d_dup,
@@ -1009,8 +936,7 @@ pub struct HttpCookieJar {
             same_site: cookie.same_site,
             host_only: cookie.host_only,
             creation_seq: _.next_seq,
-        };
-        _.len += 1;
+        }) catch return error.OutOfMemory;
         _.next_seq += 1;
     }
 
@@ -1037,58 +963,56 @@ pub struct HttpCookieJar {
     /// Builds the `Cookie:` request header value (`k1=v1; k2=v2`) matching `host`, `path`, `is_https`, and `now_epoch_s`.
     /// Caller owns the returned slice (may be empty `""` if none match) and must free non-empty slices via `alloc.free`.
     pub fn cookieHeaderFor(*_, alloc: std.mem.Allocator, host: []const u8, path: []const u8, is_https: bool, now_epoch_s: i64): ([]const u8)! {
-        if (_.len == 0) return "";
+        if (_.items.len == 0) return "";
 
-        let matched_idx = try alloc.alloc(usize, _.len);
-        defer alloc.free(matched_idx);
-        let mcount: usize = 0;
+        let matched_idx = ManagedVec<usize>.init(alloc);
+        defer matched_idx.deinit();
 
         let i: usize = 0;
-        while (i < _.len) : (i += 1) {
-            const it = _.items[i];
+        while (i < _.items.len) : (i += 1) {
+            const it = _.items.items[i];
             if (exp := it.effective_expires_s) {
                 if (exp <= now_epoch_s) continue;
             }
             if (it.secure && !is_https) continue;
-            if (!HttpCookieJar.domainMatches(host, it.domain, it.host_only)) continue;
-            if (!HttpCookieJar.pathMatches(path, it.path)) continue;
-            matched_idx[mcount] = i;
-            mcount += 1;
+            if (!HttpCookieJar.domainMatches(host, it.domain.asSlice(), it.host_only)) continue;
+            if (!HttpCookieJar.pathMatches(path, it.path.asSlice())) continue;
+            matched_idx.push(i) catch return error.OutOfMemory;
         }
 
-        if (mcount == 0) return "";
+        if (matched_idx.len == 0) return "";
 
         // RFC 6265 §5.4 step 2: longer path first, then earlier creation_seq
         let a: usize = 0;
-        while (a < mcount) : (a += 1) {
+        while (a < matched_idx.len) : (a += 1) {
             let b: usize = a + 1;
-            while (b < mcount) : (b += 1) {
-                const ia = _.items[matched_idx[a]];
-                const ib = _.items[matched_idx[b]];
+            while (b < matched_idx.len) : (b += 1) {
+                const ia = _.items.items[matched_idx.items[a]];
+                const ib = _.items.items[matched_idx.items[b]];
                 const swap = (ib.path.len > ia.path.len) ||
                     (ib.path.len == ia.path.len && ib.creation_seq < ia.creation_seq);
                 if (swap) {
-                    const tmp = matched_idx[a];
-                    matched_idx[a] = matched_idx[b];
-                    matched_idx[b] = tmp;
+                    const tmp = matched_idx.items[a];
+                    matched_idx.items[a] = matched_idx.items[b];
+                    matched_idx.items[b] = tmp;
                 }
             }
         }
 
-        let out = CookieByteBuf{};
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let k: usize = 0;
-        while (k < mcount) : (k += 1) {
+        while (k < matched_idx.len) : (k += 1) {
             if (k > 0) {
-                try out.appendBytes(alloc, "; ");
+                out.appendSlice("; ") catch return error.OutOfMemory;
             }
-            const c = _.items[matched_idx[k]];
-            try out.appendBytes(alloc, c.name);
-            try out.appendBytes(alloc, "=");
-            try out.appendBytes(alloc, c.value);
+            const c = _.items.items[matched_idx.items[k]];
+            out.appendSlice(c.name.asSlice()) catch return error.OutOfMemory;
+            out.appendSlice("=") catch return error.OutOfMemory;
+            out.appendSlice(c.value.asSlice()) catch return error.OutOfMemory;
         }
 
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 }

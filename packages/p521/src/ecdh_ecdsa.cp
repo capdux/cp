@@ -40,8 +40,8 @@ pub fn hmacSha512(alloc: std.mem.Allocator, key: []const u8, data: []const u8): 
         }
     }
 
-    let inner_buf = alloc.alloc(u8, block_size + data.len) catch return P521Error.OutOfMemory;
-    defer alloc.free(inner_buf);
+    let inner_buf = unsafe { alloc.alloc(u8, block_size + data.len) } catch return P521Error.OutOfMemory;
+    defer { unsafe { alloc.free(inner_buf); } }
     i = 0;
     while (i < block_size) {
         inner_buf[i] = key_block[i] ^ 0x36;
@@ -305,13 +305,13 @@ pub struct Signature {
         let rb = _.r.toBytes();
         let sb = _.s.toBytes();
         let r_enc = try encodeDerInteger(alloc, rb[0..66]);
-        defer alloc.free(r_enc);
+        defer { unsafe { alloc.free(r_enc); } }
         let s_enc = try encodeDerInteger(alloc, sb[0..66]);
-        defer alloc.free(s_enc);
+        defer { unsafe { alloc.free(s_enc); } }
 
         let body_len = r_enc.len + s_enc.len;
         let header_len: usize = if (body_len < 128) 2 else 3;
-        let out = alloc.alloc(u8, header_len + body_len) catch return P521Error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, header_len + body_len) } catch return P521Error.OutOfMemory;
         out[0] = 0x30;
         if (body_len < 128) {
             out[1] = @intCast(body_len);
@@ -368,7 +368,7 @@ fn encodeDerInteger(alloc: std.mem.Allocator, raw: []const u8): P521Error![]u8 {
     }
     let need_pad = (raw[start] & 0x80) != 0;
     let payload_len = (raw.len - start) + (if (need_pad) @as(usize, 1) else @as(usize, 0));
-    let out = alloc.alloc(u8, 2 + payload_len) catch return P521Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 2 + payload_len) } catch return P521Error.OutOfMemory;
     out[0] = 0x02;
     out[1] = @intCast(payload_len);
     let pos: usize = 2;

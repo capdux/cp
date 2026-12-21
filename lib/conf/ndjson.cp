@@ -2,6 +2,7 @@
 // Pure CP zero-C-dependency NDJSON (RFC 8259 / JSON Lines) streaming parser and frame-safe writer built on std.json.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Unified error set for `cap:ndjson` streaming parser, writer, and batch operations.
 pub err NdjsonError {
@@ -23,7 +24,7 @@ pub struct NdjsonRecord {
     /// Releases the parsed JSON arena and the owned `raw_line` buffer.
     pub fn deinit(*_) {
         _.parsed.deinit();
-        _.alloc.free(_.raw_line);
+        unsafe { _.alloc.free(_.raw_line); }
     }
 }
 
@@ -58,8 +59,8 @@ fn parseJsonLine(allocator: std.mem.Allocator, line_bytes: []const u8): std.json
 pub struct NdjsonStreamParser {
     alloc: std.mem.Allocator,
     max_line_bytes: usize,
-    line_buf: std.ArrayList(u8) = .empty,
-    records: std.ArrayList(NdjsonRecord) = .empty,
+    line_buf: OwnedBytes,
+    records: ManagedVec<NdjsonRecord>,
     read_cursor: usize = 0,
     current_line_number: usize = 1,
     parsed_count: usize = 0,
@@ -75,8 +76,8 @@ pub struct NdjsonStreamParser {
         return NdjsonStreamParser{
             alloc: allocator,
             max_line_bytes: max_line_bytes,
-            line_buf: .empty,
-            records: .empty,
+            line_buf: OwnedBytes.init(allocator),
+            records: ManagedVec<NdjsonRecord>.init(allocator),
             read_cursor: 0,
             current_line_number: 1,
             parsed_count: 0,
@@ -91,8 +92,8 @@ pub struct NdjsonStreamParser {
         while (i < _.records.items.len) : (i += 1) {
             _.records.items[i].deinit();
         }
-        _.records.deinit(_.alloc);
-        _.line_buf.deinit(_.alloc);
+        _.records.deinit();
+        _.line_buf.deinit();
     }
 
     fn processLineSlice(*_, raw_slice: []const u8): void ! NdjsonError {
@@ -104,23 +105,23 @@ pub struct NdjsonStreamParser {
             return;
         }
 
-        const owned_raw = _.alloc.dupe(u8, raw_slice) catch return NdjsonError.OutOfMemory;
+        const owned_raw = unsafe { _.alloc.dupe(u8, raw_slice) } catch return NdjsonError.OutOfMemory;
         let parsed = parseJsonLine(_.alloc, owned_raw) catch e => {
-            _.alloc.free(owned_raw);
+            unsafe { _.alloc.free(owned_raw); }
             if (e == NdjsonError.InvalidJsonLine) {
                 _.last_error_line = line_num;
             }
             return e;
         };
 
-        _.records.append(_.alloc, NdjsonRecord{
+        _.records.push(NdjsonRecord{
             line_number: line_num,
             raw_line: owned_raw,
             parsed: parsed,
             alloc: _.alloc,
         }) catch {
             parsed.deinit();
-            _.alloc.free(owned_raw);
+            unsafe { _.alloc.free(owned_raw); }
             return NdjsonError.OutOfMemory;
         };
 
@@ -145,7 +146,7 @@ pub struct NdjsonStreamParser {
                     }
                     _.processLineSlice(clean)?;
                 } else {
-                    _.line_buf.appendSlice(_.alloc, seg) catch return NdjsonError.OutOfMemory;
+                    _.line_buf.appendSlice(seg) catch return NdjsonError.OutOfMemory;
                     const clean = trimTrailingCr(_.line_buf.items);
                     if (clean.len > _.max_line_bytes) {
                         _.line_buf.clearRetainingCapacity();
@@ -170,7 +171,7 @@ pub struct NdjsonStreamParser {
                         return NdjsonError.MaxLineLengthExceeded;
                     }
                 }
-                _.line_buf.appendSlice(_.alloc, rem) catch return NdjsonError.OutOfMemory;
+                _.line_buf.appendSlice(rem) catch return NdjsonError.OutOfMemory;
                 break;
             }
         }
@@ -243,25 +244,25 @@ pub struct NdjsonStreamParser {
 /// and rejects raw `\n` / `\r` characters that would corrupt NDJSON framing.
 pub struct NdjsonWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
 
     /// Initializes an empty `NdjsonWriter`.
     pub static fn init(allocator: std.mem.Allocator): NdjsonWriter {
         return NdjsonWriter{
             alloc: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     /// Releases the internal byte buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     /// Serializes a `std.json.Value` as a compact single-line JSON record followed by `\n`.
     pub fn writeValue(*_, val: std.json.Value): void ! NdjsonError {
         const serialized = std.json.Stringify.valueAlloc(_.alloc, val, .{}) catch return NdjsonError.OutOfMemory;
-        defer _.alloc.free(serialized);
+        defer { unsafe { _.alloc.free(serialized); } }
 
         for (c of serialized) {
             if (c == '\n' || c == '\r') {
@@ -269,8 +270,8 @@ pub struct NdjsonWriter {
             }
         }
 
-        _.buf.appendSlice(_.alloc, serialized) catch return NdjsonError.OutOfMemory;
-        _.buf.append(_.alloc, '\n') catch return NdjsonError.OutOfMemory;
+        _.buf.appendSlice(serialized) catch return NdjsonError.OutOfMemory;
+        _.buf.appendByte('\n') catch return NdjsonError.OutOfMemory;
     }
 
     /// Validates and writes a pre-serialized JSON line followed by `\n`.
@@ -288,8 +289,8 @@ pub struct NdjsonWriter {
         const parsed = parseJsonLine(_.alloc, line)?;
         parsed.deinit();
 
-        _.buf.appendSlice(_.alloc, line) catch return NdjsonError.OutOfMemory;
-        _.buf.append(_.alloc, '\n') catch return NdjsonError.OutOfMemory;
+        _.buf.appendSlice(line) catch return NdjsonError.OutOfMemory;
+        _.buf.appendByte('\n') catch return NdjsonError.OutOfMemory;
     }
 
     /// Returns a read-only view of the accumulated NDJSON output bytes.
@@ -307,8 +308,12 @@ pub fn parseAll(allocator: std.mem.Allocator, input: []const u8): ([]NdjsonRecor
     * = parser.feed(input)?;
     * = parser.finish(true)?;
 
-    const owned = parser.records.toOwnedSlice(allocator) catch return NdjsonError.OutOfMemory;
-    parser.line_buf.deinit(allocator);
+    const owned = unsafe { allocator.alloc(NdjsonRecord, parser.records.len) } catch return NdjsonError.OutOfMemory;
+    if (parser.records.len > 0) {
+        @memcpy(owned, parser.records.items);
+    }
+    parser.records.clear();
+    parser.deinit();
     return owned;
 }
 
@@ -321,5 +326,5 @@ pub fn stringifyAll(allocator: std.mem.Allocator, values: []const std.json.Value
     for (v of values) {
         writer.writeValue(v)?;
     }
-    return writer.buf.toOwnedSlice(allocator) catch return NdjsonError.OutOfMemory;
+    return writer.buf.toOwnedSlice() catch return NdjsonError.OutOfMemory;
 }

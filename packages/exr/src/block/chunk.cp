@@ -16,7 +16,7 @@ pub struct CompressedScanLineBlock {
     pub compressed_pixels_le: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.compressed_pixels_le.len > 0) allocator.free(_.compressed_pixels_le);
+        if (_.compressed_pixels_le.len > 0) unsafe { allocator.free(_.compressed_pixels_le); }
         _.compressed_pixels_le = &[];
     }
 }
@@ -29,7 +29,7 @@ pub struct CompressedTileBlock {
     pub compressed_pixels_le: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.compressed_pixels_le.len > 0) allocator.free(_.compressed_pixels_le);
+        if (_.compressed_pixels_le.len > 0) unsafe { allocator.free(_.compressed_pixels_le); }
         _.compressed_pixels_le = &[];
     }
 }
@@ -42,8 +42,8 @@ pub struct CompressedDeepScanLineBlock {
     pub compressed_sample_data_le: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.compressed_pixel_offset_table.len > 0) allocator.free(_.compressed_pixel_offset_table);
-        if (_.compressed_sample_data_le.len > 0) allocator.free(_.compressed_sample_data_le);
+        if (_.compressed_pixel_offset_table.len > 0) unsafe { allocator.free(_.compressed_pixel_offset_table); }
+        if (_.compressed_sample_data_le.len > 0) unsafe { allocator.free(_.compressed_sample_data_le); }
         _.compressed_pixel_offset_table = &[];
         _.compressed_sample_data_le = &[];
     }
@@ -57,8 +57,8 @@ pub struct CompressedDeepTileBlock {
     pub compressed_sample_data_le: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.compressed_pixel_offset_table.len > 0) allocator.free(_.compressed_pixel_offset_table);
-        if (_.compressed_sample_data_le.len > 0) allocator.free(_.compressed_sample_data_le);
+        if (_.compressed_pixel_offset_table.len > 0) unsafe { allocator.free(_.compressed_pixel_offset_table); }
+        if (_.compressed_sample_data_le.len > 0) unsafe { allocator.free(_.compressed_sample_data_le); }
         _.compressed_pixel_offset_table = &[];
         _.compressed_sample_data_le = &[];
     }
@@ -147,7 +147,7 @@ fn readCompressedBlock(
             const sample_unc_size = i64ToUsize(reader.readI64Le() catch |e| return e) catch return ExrError.InvalidChunk;
 
             const offset_tbl = reader.readAlloc(allocator, offset_tbl_size) catch |e| return e;
-            errdefer allocator.free(offset_tbl);
+            errdefer { unsafe { allocator.free(offset_tbl); } }
             const sample_data = reader.readAlloc(allocator, sample_cmp_size) catch |e| return e;
 
             return CompressedBlock {
@@ -165,7 +165,7 @@ fn readCompressedBlock(
             const sample_unc_size = i64ToUsize(reader.readI64Le() catch |e| return e) catch return ExrError.InvalidChunk;
 
             const offset_tbl = reader.readAlloc(allocator, offset_tbl_size) catch |e| return e;
-            errdefer allocator.free(offset_tbl);
+            errdefer { unsafe { allocator.free(offset_tbl); } }
             const sample_data = reader.readAlloc(allocator, sample_cmp_size) catch |e| return e;
 
             return CompressedBlock {

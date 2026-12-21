@@ -406,7 +406,7 @@ pub struct MySqlWireBuffer {
 
     ~init() {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
             _.data = [];
         }
     }
@@ -449,8 +449,8 @@ pub fn encodeColumnDefinition41(
     col: ColumnDefinition41,
 ): MySqlWireBuffer ! MySqlWireError {
     const total = col.encodedSize();
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
-    errdefer allocator.free(buf);
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(buf); } }
 
     let pos: usize = 0;
     pos += encodeLenEncString(buf[pos..], col.catalog)?;

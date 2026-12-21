@@ -1,6 +1,8 @@
 // Source: cp/lib/http_router/types.cp (Radix Trie HTTP Router Core Types)
 // Accelerated with 16-lane @Vector(16, u8) SIMD path segment scanning and @memcpy.
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 type RouterVec16 = @Vector(16, u8);
 
 pub const MAX_PARAMS: usize = 16;
@@ -181,18 +183,18 @@ struct TrieNode {
     kind: NodeKind,
     method_mask: u8,
     handlers: [7]usize,
-    static_children: std.ArrayList(*TrieNode),
+    static_children: ManagedVec<*TrieNode>,
     param_child: (*TrieNode)?,
     catch_all_child: (*TrieNode)?,
 
     static fn create(alloc: std.mem.Allocator, segment: []const u8, kind: NodeKind): RouterError!*TrieNode {
-        const node: *TrieNode = alloc.create(TrieNode) catch return RouterError.OutOfMemory;
+        const node: *TrieNode = unsafe { alloc.create(TrieNode) } catch return RouterError.OutOfMemory;
         node.* = TrieNode{
             .segment = segment,
             .kind = kind,
             .method_mask = 0,
             .handlers = [0, 0, 0, 0, 0, 0, 0],
-            .static_children = std.ArrayList(*TrieNode).empty,
+            .static_children = ManagedVec<*TrieNode>.init(alloc),
             .param_child = null,
             .catch_all_child = null,
         };
@@ -203,14 +205,16 @@ struct TrieNode {
         for (child of _.static_children.items) {
             child.destroy(alloc);
         }
-        _.static_children.deinit(alloc);
+        _.static_children.deinit();
         if (p := _.param_child) {
             p.destroy(alloc);
         }
         if (c := _.catch_all_child) {
             c.destroy(alloc);
         }
-        alloc.destroy(_);
+        unsafe {
+            alloc.destroy(_);
+        }
     }
 }
 
@@ -299,32 +303,34 @@ pub struct RouteGroup {
 pub struct HttpRouter {
     alloc: std.mem.Allocator,
     root: *TrieNode,
-    owned_strings: std.ArrayList(StrSlice),
+    owned_strings: ManagedVec<OwnedBytes>,
 
     pub static fn init(alloc: std.mem.Allocator): RouterError!HttpRouter {
         const root = try TrieNode.create(alloc, "", .kind_static);
         return HttpRouter{
             .alloc = alloc,
             .root = root,
-            .owned_strings = std.ArrayList(StrSlice).empty,
+            .owned_strings = ManagedVec<OwnedBytes>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         _.root.destroy(_.alloc);
-        for (s of _.owned_strings.items) {
-            _.alloc.free(s);
+        let i: usize = 0;
+        while (i < _.owned_strings.len) : (i += 1) {
+            _.owned_strings.items[i].deinit();
         }
-        _.owned_strings.deinit(_.alloc);
+        _.owned_strings.deinit();
     }
 
     fn dupString(*_, s: []const u8): RouterError![]const u8 {
-        const copy = _.alloc.dupe(u8, s) catch return RouterError.OutOfMemory;
-        _.owned_strings.append(_.alloc, copy) catch {
-            _.alloc.free(copy);
+        let copy = OwnedBytes.fromSlice(_.alloc, s) catch return RouterError.OutOfMemory;
+        const slice = copy.asSlice();
+        _.owned_strings.push(copy) catch {
+            copy.deinit();
             return RouterError.OutOfMemory;
         };
-        return copy;
+        return slice;
     }
 
     fn joinPrefix(*_, prefix: []const u8, sub: []const u8): RouterError![]const u8 {
@@ -348,36 +354,48 @@ pub struct HttpRouter {
             return try _.dupString("/");
         }
 
-        let buf = _.alloc.alloc(u8, total_len) catch return RouterError.OutOfMemory;
-        let pos: usize = 0;
+        let buf = OwnedBytes.init(_.alloc);
+        buf.reserve(total_len) catch {
+            buf.deinit();
+            return RouterError.OutOfMemory;
+        };
         i = 0;
         while (i < p_count) {
-            buf[pos] = '/';
-            pos += 1;
+            buf.appendByte('/') catch {
+                buf.deinit();
+                return RouterError.OutOfMemory;
+            };
             const seg = prefix[p_spans[i].start..p_spans[i].end];
             if (seg.len > 0) {
-                @memcpy(buf[pos .. pos + seg.len], seg);
-                pos += seg.len;
+                buf.appendSlice(seg) catch {
+                    buf.deinit();
+                    return RouterError.OutOfMemory;
+                };
             }
             i += 1;
         }
         i = 0;
         while (i < s_count) {
-            buf[pos] = '/';
-            pos += 1;
+            buf.appendByte('/') catch {
+                buf.deinit();
+                return RouterError.OutOfMemory;
+            };
             const seg = sub[s_spans[i].start..s_spans[i].end];
             if (seg.len > 0) {
-                @memcpy(buf[pos .. pos + seg.len], seg);
-                pos += seg.len;
+                buf.appendSlice(seg) catch {
+                    buf.deinit();
+                    return RouterError.OutOfMemory;
+                };
             }
             i += 1;
         }
 
-        _.owned_strings.append(_.alloc, buf) catch {
-            _.alloc.free(buf);
+        const slice = buf.asSlice();
+        _.owned_strings.push(buf) catch {
+            buf.deinit();
             return RouterError.OutOfMemory;
         };
-        return buf;
+        return slice;
     }
 
     pub fn addRoute(*_, method: RouterMethod, pattern: []const u8, handler_id: usize): RouterError!void {
@@ -447,7 +465,7 @@ pub struct HttpRouter {
                 } else {
                     const owned = try _.dupString(seg);
                     const node: *TrieNode = try TrieNode.create(_.alloc, owned, .kind_static);
-                    curr.static_children.ensureUnusedCapacity(_.alloc, 1) catch {
+                    curr.static_children.ensureUnusedCapacity(1) catch {
                         node.destroy(_.alloc);
                         return RouterError.OutOfMemory;
                     };

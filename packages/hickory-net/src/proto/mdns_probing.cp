@@ -38,14 +38,14 @@ pub struct MdnsServiceRegistration {
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, now_ms: u64): MdnsServiceRegistration! {
         return MdnsServiceRegistration{
-            service_name: alloc.dupe(u8, name)?,
+            service_name: unsafe { alloc.dupe(u8, name) }?,
             state: .Probing,
             next_action_at_ms: now_ms,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.service_name.len > 0) alloc.free(_.service_name);
+        if (_.service_name.len > 0) unsafe { alloc.free(_.service_name); }
     }
 
     pub fn tick(*_, now_ms: u64): MdnsResponderState {
@@ -77,7 +77,7 @@ pub struct MdnsServiceRegistration {
     pub fn onConflict(*_, alloc: std.mem.Allocator, now_ms: u64): !void {
         _.conflict_suffix += 1;
         const renamed = std.fmt.allocPrint(alloc, "{s}-{d}", .{ _.service_name, _.conflict_suffix })?;
-        alloc.free(_.service_name);
+        unsafe { alloc.free(_.service_name); }
         _.service_name = renamed;
         _.state = .Probing;
         _.probes_sent = 0;

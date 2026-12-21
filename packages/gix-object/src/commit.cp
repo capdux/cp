@@ -45,15 +45,15 @@ pub struct ExtraHeader {
     pub value: []const u8,
 
     pub static fn create(allocator: std.mem.Allocator, name: []const u8, value: []const u8): !ExtraHeader {
-        const nc = try allocator.dupe(u8, name);
-        errdefer allocator.free(nc);
-        const vc = try allocator.dupe(u8, value);
+        const nc = try unsafe { allocator.dupe(u8, name) };
+        errdefer { unsafe { allocator.free(nc); } }
+        const vc = try unsafe { allocator.dupe(u8, value) };
         return ExtraHeader{ name: nc, value: vc };
     }
 
     pub fn freeOwned(*_, allocator: std.mem.Allocator) {
-        if (_.name.len > 0) allocator.free(_.name);
-        if (_.value.len > 0) allocator.free(_.value);
+        if (_.name.len > 0) unsafe { allocator.free(_.name); }
+        if (_.value.len > 0) unsafe { allocator.free(_.value); }
         _.name = "";
         _.value = "";
     }
@@ -445,7 +445,7 @@ pub struct Commit {
         committer: SignatureRef,
         message_raw: []const u8,
     ): !Commit {
-        const msg_copy = try allocator.dupe(u8, message_raw);
+        const msg_copy = try unsafe { allocator.dupe(u8, message_raw) };
         return Commit{
             allocator: allocator,
             tree: tree,
@@ -466,9 +466,9 @@ pub struct Commit {
             i += 1;
         }
         _.extra_headers.deinit();
-        if (_.message_raw.len > 0) _.allocator.free(_.message_raw);
+        if (_.message_raw.len > 0) unsafe { _.allocator.free(_.message_raw); }
         if (enc := _.encoding) {
-            if (enc.len > 0) _.allocator.free(enc);
+            if (enc.len > 0) unsafe { _.allocator.free(enc); }
         }
     }
 

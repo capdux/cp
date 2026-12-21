@@ -42,7 +42,7 @@ pub struct CellHeightIncrease {
         const orig = records.getText(pos);
         if (countLines(orig) < content_h) {
             const expanded = try increaseLines(alloc, orig, content_h);
-            defer alloc.free(expanded);
+            defer { unsafe { alloc.free(expanded); } }
             try records.setCell(alloc, pos, expanded);
         }
     }
@@ -77,7 +77,7 @@ pub struct CellHeightLimit {
         const orig = records.getText(pos);
         if (countLines(orig) > content_h) {
             const limited = try limitLines(alloc, orig, content_h);
-            defer alloc.free(limited);
+            defer { unsafe { alloc.free(limited); } }
             try records.setCell(alloc, pos, limited);
         }
     }
@@ -120,8 +120,8 @@ pub struct TableHeightIncrease {
             return;
         }
 
-        let row_heights = try alloc.dupe(usize, dims.getHeights());
-        defer alloc.free(row_heights);
+        let row_heights = try unsafe { alloc.dupe(usize, dims.getHeights()) };
+        defer { unsafe { alloc.free(row_heights); } }
 
         let peaker = _.priority;
         const extra = target_total - current_total;
@@ -168,11 +168,11 @@ pub struct TableHeightLimit {
             return;
         }
 
-        let row_heights = try alloc.dupe(usize, dims.getHeights());
-        defer alloc.free(row_heights);
+        let row_heights = try unsafe { alloc.dupe(usize, dims.getHeights()) };
+        defer { unsafe { alloc.free(row_heights); } }
 
-        let min_heights = try alloc.alloc(usize, n_rows);
-        defer alloc.free(min_heights);
+        let min_heights = try unsafe { alloc.alloc(usize, n_rows) };
+        defer { unsafe { alloc.free(min_heights); } }
         let r: usize = 0;
         while (r < n_rows) {
             defer r += 1;
@@ -197,7 +197,7 @@ pub struct TableHeightLimit {
                 const orig = records.getText(pos);
                 if (countLines(orig) > avail) {
                     const limited = try limitLines(alloc, orig, avail);
-                    defer alloc.free(limited);
+                    defer { unsafe { alloc.free(limited); } }
                     try records.setCell(alloc, pos, limited);
                 }
             }
@@ -226,8 +226,8 @@ pub struct HeightList {
         if (n_rows == 0) return;
 
         try dims.estimate(alloc, records.asVecRecords(), cfg);
-        let row_heights = try alloc.dupe(usize, dims.getHeights());
-        defer alloc.free(row_heights);
+        let row_heights = try unsafe { alloc.dupe(usize, dims.getHeights()) };
+        defer { unsafe { alloc.free(row_heights); } }
 
         let r: usize = 0;
         while (r < n_rows && r < _.heights.len) {

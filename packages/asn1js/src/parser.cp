@@ -76,7 +76,7 @@ fn decodeConstructedValueBlock(
             if (last.blockKind() == .EndOfContent) {
                 * = vb.value.pop();
                 last.deinit(alloc);
-                alloc.destroy(last);
+                unsafe { alloc.destroy(last); }
             } else {
                 try vb.base.addWarning(alloc, "No EndOfContent block encoded");
             }

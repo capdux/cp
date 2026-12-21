@@ -2,6 +2,7 @@
 // Pure CP zero-C-dependency HTTP caching semantics: Cache-Control, strong/weak ETag, conditional requests, freshness, and Vary keys.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Errors returned during Cache-Control, ETag, or Vary header parsing and cache key construction.
 pub err HttpCacheError {
@@ -202,28 +203,26 @@ fn unquoteDirectiveValue(raw_val: []const u8, scratch: *[256]u8): ([]const u8) !
 }
 
 fn appendCommaDirective(
-    list: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    list: *OwnedBytes,
     has_prev: *bool,
     text: []const u8,
 ) ! HttpCacheError {
     if (has_prev.*) {
-        list.appendSlice(alloc, ", ") catch return HttpCacheError.OutOfMemory;
+        list.appendSlice(", ") catch return HttpCacheError.OutOfMemory;
     }
-    list.appendSlice(alloc, text) catch return HttpCacheError.OutOfMemory;
+    list.appendSlice(text) catch return HttpCacheError.OutOfMemory;
     has_prev.* = true;
 }
 
 fn appendCommaDirectiveU64(
-    list: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    list: *OwnedBytes,
     has_prev: *bool,
     name: []const u8,
     val: u64,
 ) ! HttpCacheError {
     let buf: [64]u8 = undefined;
     const formatted = std.fmt.bufPrint(buf[0..], "{s}={d}", .{ name, val }) catch return HttpCacheError.OutOfMemory;
-    appendCommaDirective(list, alloc, has_prev, formatted)?;
+    appendCommaDirective(list, has_prev, formatted)?;
 }
 
 /// Parsed RFC 9111 `Cache-Control` directive set for HTTP requests and responses.
@@ -345,29 +344,28 @@ pub struct CacheControl {
 
     /// Serializes this `CacheControl` into a normalized `Cache-Control` header string.
     fn toHeader(alloc: std.mem.Allocator): ([]u8) ! HttpCacheError {
-        let list: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer list.deinit(alloc);
+        let list = OwnedBytes.init(alloc);
         let has_prev = false;
 
-        if (_.public_flag) appendCommaDirective(*list, alloc, *has_prev, "public")?;
-        if (_.private_flag) appendCommaDirective(*list, alloc, *has_prev, "private")?;
-        if (_.no_store) appendCommaDirective(*list, alloc, *has_prev, "no-store")?;
-        if (_.no_cache) appendCommaDirective(*list, alloc, *has_prev, "no-cache")?;
-        if (_.must_revalidate) appendCommaDirective(*list, alloc, *has_prev, "must-revalidate")?;
-        if (_.immutable) appendCommaDirective(*list, alloc, *has_prev, "immutable")?;
-        if (v := _.max_age) appendCommaDirectiveU64(*list, alloc, *has_prev, "max-age", v)?;
-        if (v := _.s_maxage) appendCommaDirectiveU64(*list, alloc, *has_prev, "s-maxage", v)?;
-        if (v := _.stale_while_revalidate) appendCommaDirectiveU64(*list, alloc, *has_prev, "stale-while-revalidate", v)?;
-        if (v := _.min_fresh) appendCommaDirectiveU64(*list, alloc, *has_prev, "min-fresh", v)?;
+        if (_.public_flag) appendCommaDirective(*list, *has_prev, "public")?;
+        if (_.private_flag) appendCommaDirective(*list, *has_prev, "private")?;
+        if (_.no_store) appendCommaDirective(*list, *has_prev, "no-store")?;
+        if (_.no_cache) appendCommaDirective(*list, *has_prev, "no-cache")?;
+        if (_.must_revalidate) appendCommaDirective(*list, *has_prev, "must-revalidate")?;
+        if (_.immutable) appendCommaDirective(*list, *has_prev, "immutable")?;
+        if (v := _.max_age) appendCommaDirectiveU64(*list, *has_prev, "max-age", v)?;
+        if (v := _.s_maxage) appendCommaDirectiveU64(*list, *has_prev, "s-maxage", v)?;
+        if (v := _.stale_while_revalidate) appendCommaDirectiveU64(*list, *has_prev, "stale-while-revalidate", v)?;
+        if (v := _.min_fresh) appendCommaDirectiveU64(*list, *has_prev, "min-fresh", v)?;
         if (v := _.max_stale) {
             if (v == std.math.maxInt(u64)) {
-                appendCommaDirective(*list, alloc, *has_prev, "max-stale")?;
+                appendCommaDirective(*list, *has_prev, "max-stale")?;
             } else {
-                appendCommaDirectiveU64(*list, alloc, *has_prev, "max-stale", v)?;
+                appendCommaDirectiveU64(*list, *has_prev, "max-stale", v)?;
             }
         }
 
-        return list.toOwnedSlice(alloc) catch return HttpCacheError.OutOfMemory;
+        return list.toOwnedSlice() catch return HttpCacheError.OutOfMemory;
     }
 }
 
@@ -479,11 +477,13 @@ fn matchEtagList(header_val: []const u8, current_etag: EntityTag, require_strong
     return matched;
 }
 
-fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
-    for (item of list.items) {
-        alloc.free(item);
+fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
+    unsafe {
+        for (item of list.items) {
+            alloc.free(item);
+        }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn asciiLessThan(a: []const u8, b: []const u8): bool {
@@ -569,7 +569,7 @@ pub static class HttpCacheEvaluator {
         vary_header: ([]const u8)?,
         req_headers: []const CacheHeader,
     ): ([]u8)? ! HttpCacheError {
-        let vary_names: std.ArrayListUnmanaged([]u8) = .empty;
+        let vary_names = ManagedVec<[]u8>.init(alloc);
         defer freeStringList(alloc, *vary_names);
 
         if (vh := vary_header) {
@@ -595,7 +595,7 @@ pub static class HttpCacheEvaluator {
                         }
                     }
                     if (!dup) {
-                        let lower_name = alloc.alloc(u8, part.len) catch return HttpCacheError.OutOfMemory;
+                        let lower_name = unsafe { alloc.alloc(u8, part.len) } catch return HttpCacheError.OutOfMemory;
                         let k: usize = 0;
                         const lo_A: HcVec16 = @splat(65 as u8);
                         const hi_Z: HcVec16 = @splat(90 as u8);
@@ -608,8 +608,8 @@ pub static class HttpCacheEvaluator {
                         while (k < part.len) : (k += 1) {
                             lower_name[k] = toLowerChar(part[k]);
                         }
-                        vary_names.append(alloc, lower_name) catch {
-                            alloc.free(lower_name);
+                        vary_names.push(lower_name) catch {
+                            unsafe { alloc.free(lower_name); }
                             return HttpCacheError.OutOfMemory;
                         };
                     }
@@ -630,31 +630,30 @@ pub static class HttpCacheEvaluator {
             }
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, method) catch return HttpCacheError.OutOfMemory;
-        out.append(alloc, '\n') catch return HttpCacheError.OutOfMemory;
-        out.appendSlice(alloc, url) catch return HttpCacheError.OutOfMemory;
-        out.append(alloc, '\n') catch return HttpCacheError.OutOfMemory;
+        out.appendSlice(method) catch return HttpCacheError.OutOfMemory;
+        out.appendByte('\n') catch return HttpCacheError.OutOfMemory;
+        out.appendSlice(url) catch return HttpCacheError.OutOfMemory;
+        out.appendByte('\n') catch return HttpCacheError.OutOfMemory;
 
         for (hname of vary_names.items) {
-            out.appendSlice(alloc, hname) catch return HttpCacheError.OutOfMemory;
-            out.append(alloc, ':') catch return HttpCacheError.OutOfMemory;
+            out.appendSlice(hname) catch return HttpCacheError.OutOfMemory;
+            out.appendByte(':') catch return HttpCacheError.OutOfMemory;
             let first_val = true;
             for (hdr of req_headers) {
                 if (asciiEqlIgnoreCase(hdr.name, hname)) {
                     if (!first_val) {
-                        out.appendSlice(alloc, ", ") catch return HttpCacheError.OutOfMemory;
+                        out.appendSlice(", ") catch return HttpCacheError.OutOfMemory;
                     }
-                    out.appendSlice(alloc, trimOws(hdr.value)) catch return HttpCacheError.OutOfMemory;
+                    out.appendSlice(trimOws(hdr.value)) catch return HttpCacheError.OutOfMemory;
                     first_val = false;
                 }
             }
-            out.append(alloc, '\n') catch return HttpCacheError.OutOfMemory;
+            out.appendByte('\n') catch return HttpCacheError.OutOfMemory;
         }
 
-        const owned = out.toOwnedSlice(alloc) catch return HttpCacheError.OutOfMemory;
+        const owned = out.toOwnedSlice() catch return HttpCacheError.OutOfMemory;
         return owned;
     }
 }

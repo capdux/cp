@@ -114,7 +114,7 @@ pub fn formatPgColumnTs(
 
     if (is_enum) {
         const enum_var = try toCamelCase(allocator, b);
-        defer allocator.free(enum_var);
+        defer { unsafe { allocator.free(enum_var); } }
         try sb.append(allocator, enum_var);
         try sb.append(allocator, "(\"");
         try sb.append(allocator, col.name);

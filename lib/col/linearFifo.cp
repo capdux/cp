@@ -18,8 +18,8 @@ pub class LinearFifo<T> {
         while (c < initial_power_of_two_cap) {
             c = c * 2;
         }
-        let fifo = std.heap.page_allocator.create(@This()) catch unreachable;
-        fifo.buf = (std.heap.page_allocator.alloc(T, c) catch unreachable);
+        let fifo = unsafe { std.heap.page_allocator.create(@This()) } catch unreachable;
+        fifo.buf = (unsafe { std.heap.page_allocator.alloc(T, c) } catch unreachable);
         fifo.cap = c;
         fifo.head = 0;
         fifo.count = 0;
@@ -51,7 +51,7 @@ pub class LinearFifo<T> {
             _.head = 0;
             return;
         }
-        let tmp = std.heap.page_allocator.alloc(T, _.count) catch unreachable;
+        let tmp = unsafe { std.heap.page_allocator.alloc(T, _.count) } catch unreachable;
         const mask = _.cap - 1;
         let i: usize = 0;
         while (i < _.count) {
@@ -63,7 +63,7 @@ pub class LinearFifo<T> {
             _.buf[i] = tmp[i];
             i += 1;
         }
-        std.heap.page_allocator.free(tmp);
+        unsafe { std.heap.page_allocator.free(tmp); }
         _.head = 0;
     }
 
@@ -75,7 +75,7 @@ pub class LinearFifo<T> {
         while (new_cap < needed) {
             new_cap = new_cap * 2;
         }
-        let new_buf = std.heap.page_allocator.alloc(T, new_cap) catch unreachable;
+        let new_buf = unsafe { std.heap.page_allocator.alloc(T, new_cap) } catch unreachable;
         const mask = _.cap - 1;
         let i: usize = 0;
         while (i < _.count) {
@@ -83,7 +83,7 @@ pub class LinearFifo<T> {
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.buf);
+            unsafe { std.heap.page_allocator.free(_.buf); }
         }
         _.buf = new_buf;
         _.cap = new_cap;
@@ -114,13 +114,13 @@ pub class LinearFifo<T> {
             return;
         }
         _.realign();
-        let new_buf = std.heap.page_allocator.alloc(T, target_cap) catch unreachable;
+        let new_buf = unsafe { std.heap.page_allocator.alloc(T, target_cap) } catch unreachable;
         let i: usize = 0;
         while (i < _.count) {
             new_buf[i] = _.buf[i];
             i += 1;
         }
-        std.heap.page_allocator.free(_.buf);
+        unsafe { std.heap.page_allocator.free(_.buf); }
         _.buf = new_buf;
         _.cap = target_cap;
         _.head = 0;
@@ -305,7 +305,7 @@ pub class LinearFifo<T> {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.buf);
+            unsafe { std.heap.page_allocator.free(_.buf); }
             _.cap = 0;
             _.head = 0;
             _.count = 0;
@@ -314,6 +314,6 @@ pub class LinearFifo<T> {
 
     ~init() {
         _.deinit();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }

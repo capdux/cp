@@ -18,7 +18,7 @@ import { ScalarMulError, optimalWindowSize, lnWithoutFloats, findWnaf } from "./
 /// Satisfies sum_i digits[i] * 2^{w*i} == scalar.
 pub fn makeDigits(alloc: std.mem.Allocator, scalar: U256, w: usize, num_windows: usize): ScalarMulError![]i64 {
     if (w < 2 || w > 16) return ScalarMulError.InvalidWindowSize;
-    let digits = alloc.alloc(i64, num_windows) catch return ScalarMulError.OutOfMemory;
+    let digits = unsafe { alloc.alloc(i64, num_windows) } catch return ScalarMulError.OutOfMemory;
     let radix: i64 = @as(i64, 1) << @intCast(w);
     let half_radix: i64 = radix >> 1;
 
@@ -66,8 +66,8 @@ pub fn msmSignedBuckets(
     if (num_windows == 0) num_windows = 1;
 
     // Precompute signed digits matrix [bases.len * num_windows]
-    let all_digits = alloc.alloc(i64, bases.len * num_windows) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(all_digits);
+    let all_digits = unsafe { alloc.alloc(i64, bases.len * num_windows) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(all_digits); } }
 
     i = 0;
     while (i < bases.len) {
@@ -77,14 +77,14 @@ pub fn msmSignedBuckets(
             all_digits[i * num_windows + w] = digs[w];
             w += 1;
         }
-        alloc.free(digs);
+        unsafe { alloc.free(digs); }
         i += 1;
     }
 
-    let buckets = alloc.alloc(SWBucket, num_buckets) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(buckets);
-    let window_sums = alloc.alloc(SWProjective, num_windows) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(window_sums);
+    let buckets = unsafe { alloc.alloc(SWBucket, num_buckets) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(buckets); } }
+    let window_sums = unsafe { alloc.alloc(SWProjective, num_windows) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(window_sums); } }
 
     let w: usize = 0;
     while (w < num_windows) {
@@ -154,8 +154,8 @@ pub fn msmU64(
 ): ScalarMulError!SWProjective {
     if (bases.len != scalars.len) return ScalarMulError.LengthMismatch;
     if (bases.len == 0) return SWProjective.zero(cfg);
-    let bigs = alloc.alloc(U256, scalars.len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(bigs);
+    let bigs = unsafe { alloc.alloc(U256, scalars.len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(bigs); } }
     let i: usize = 0;
     while (i < scalars.len) {
         bigs[i] = U256.fromU64(scalars[i]);
@@ -173,8 +173,8 @@ pub fn msmU128(
 ): ScalarMulError!SWProjective {
     if (bases.len != scalars.len) return ScalarMulError.LengthMismatch;
     if (bases.len == 0) return SWProjective.zero(cfg);
-    let bigs = alloc.alloc(U256, scalars.len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(bigs);
+    let bigs = unsafe { alloc.alloc(U256, scalars.len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(bigs); } }
     let i: usize = 0;
     while (i < scalars.len) {
         let lo: u64 = @truncate(scalars[i]);
@@ -195,10 +195,10 @@ pub fn msmI64(
     if (bases.len != scalars.len) return ScalarMulError.LengthMismatch;
     if (bases.len == 0) return SWProjective.zero(cfg);
 
-    let adj_bases = alloc.alloc(SWAffine, bases.len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(adj_bases);
-    let adj_scalars = alloc.alloc(U256, scalars.len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(adj_scalars);
+    let adj_bases = unsafe { alloc.alloc(SWAffine, bases.len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(adj_bases); } }
+    let adj_scalars = unsafe { alloc.alloc(U256, scalars.len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(adj_scalars); } }
 
     let i: usize = 0;
     while (i < scalars.len) {
@@ -252,10 +252,10 @@ pub fn teMsmBigInt(
     let num_buckets: usize = (@as(usize, 1) << @intCast(c)) - 1;
     let num_windows: usize = (max_bits + c - 1) / c;
 
-    let buckets = alloc.alloc(TEProjective, num_buckets) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(buckets);
-    let window_sums = alloc.alloc(TEProjective, num_windows) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(window_sums);
+    let buckets = unsafe { alloc.alloc(TEProjective, num_buckets) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(buckets); } }
+    let window_sums = unsafe { alloc.alloc(TEProjective, num_windows) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(window_sums); } }
 
     let w: usize = 0;
     while (w < num_windows) {
@@ -331,8 +331,8 @@ pub struct TEBatchMulPreprocessing {
         let outerc: usize = (scalar_bits + window - 1) / window;
         let total = outerc * innc;
 
-        let proj = alloc.alloc(TEProjective, total) catch return ScalarMulError.OutOfMemory;
-        defer alloc.free(proj);
+        let proj = unsafe { alloc.alloc(TEProjective, total) } catch return ScalarMulError.OutOfMemory;
+        defer { unsafe { alloc.free(proj); } }
 
         let cur = base;
         let outer: usize = 0;
@@ -363,7 +363,7 @@ pub struct TEBatchMulPreprocessing {
     }
 
     pub fn deinit(_: TEBatchMulPreprocessing, alloc: std.mem.Allocator) {
-        alloc.free(_.table);
+        unsafe { alloc.free(_.table); }
     }
 
     pub fn mul(_: TEBatchMulPreprocessing, scalar: U256): TEProjective {
@@ -418,10 +418,10 @@ pub fn doubleOddMsmBigInt(
     let num_buckets: usize = (@as(usize, 1) << @intCast(c)) - 1;
     let num_windows: usize = (max_bits + c - 1) / c;
 
-    let buckets = alloc.alloc(DoubleOddProjective, num_buckets) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(buckets);
-    let window_sums = alloc.alloc(DoubleOddProjective, num_windows) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(window_sums);
+    let buckets = unsafe { alloc.alloc(DoubleOddProjective, num_buckets) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(buckets); } }
+    let window_sums = unsafe { alloc.alloc(DoubleOddProjective, num_windows) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(window_sums); } }
 
     let w: usize = 0;
     while (w < num_windows) {
@@ -518,8 +518,8 @@ pub fn teWnafMul(
 ): ScalarMulError!TEProjective {
     if (window_size < 2 || window_size > 12) return ScalarMulError.InvalidWindowSize;
     let table_len: usize = @as(usize, 1) << @intCast(window_size - 1);
-    let tbl = alloc.alloc(TEProjective, table_len) catch return ScalarMulError.OutOfMemory;
-    defer alloc.free(tbl);
+    let tbl = unsafe { alloc.alloc(TEProjective, table_len) } catch return ScalarMulError.OutOfMemory;
+    defer { unsafe { alloc.free(tbl); } }
 
     let dbl = base.double();
     let cur = base;
@@ -531,7 +531,7 @@ pub fn teWnafMul(
     }
 
     let naf = try findWnaf(alloc, scalar, window_size);
-    defer alloc.free(naf);
+    defer { unsafe { alloc.free(naf); } }
 
     let res = TEProjective.zero(base.cfg);
     let started = false;

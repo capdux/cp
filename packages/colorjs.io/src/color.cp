@@ -348,8 +348,8 @@ pub struct Color {
 
     fn steps(other: Color, opts: StepsOptions, allocator: std.mem.Allocator): ([]Color)! {
         const plain_stops = try stepsPlain(_.toPlain(), other.toPlain(), opts, allocator);
-        defer allocator.free(plain_stops);
-        let out = try allocator.alloc(Color, plain_stops.len);
+        defer { unsafe { allocator.free(plain_stops); } }
+        let out = try unsafe { allocator.alloc(Color, plain_stops.len) };
         let i: usize = 0;
         while (i < plain_stops.len) : (i += 1) {
             out[i] = Color.fromPlain(plain_stops[i]);

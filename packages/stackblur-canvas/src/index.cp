@@ -63,13 +63,13 @@ pub struct ImageData {
     data: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, width: usize, height: usize) -> !ImageData {
-        const data = try alloc.alloc(u8, width * height * 4);
+        const data = try unsafe { alloc.alloc(u8, width * height * 4) };
         @memset(data, 0);
         return ImageData{ width: width, height: height, data: data };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 }
 
@@ -92,7 +92,7 @@ pub struct Canvas {
     data: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, width: usize, height: usize) -> !Canvas {
-        const data = try alloc.alloc(u8, width * height * 4);
+        const data = try unsafe { alloc.alloc(u8, width * height * 4) };
         @memset(data, 0);
         return Canvas{
             alloc: alloc,
@@ -105,7 +105,7 @@ pub struct Canvas {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.data); }
     }
 
     pub fn resize(*_, width: usize, height: usize, skipStyles: bool) -> !void {
@@ -114,8 +114,8 @@ pub struct Canvas {
             _.styleHeight = height;
         }
         if (width != _.width or height != _.height) {
-            _.alloc.free(_.data);
-            _.data = try _.alloc.alloc(u8, width * height * 4);
+            unsafe { _.alloc.free(_.data); }
+            _.data = try unsafe { _.alloc.alloc(u8, width * height * 4) };
             @memset(_.data, 0);
             _.width = width;
             _.height = height;

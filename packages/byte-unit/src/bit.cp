@@ -562,12 +562,12 @@ pub struct Bit {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [64]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 
     pub fn toStringWithOptions(allocator: std.mem.Allocator, opts: FormatOptions): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatWithOptions(&buf, opts));
+        return try unsafe { allocator.dupe(u8, _.formatWithOptions(&buf, opts)) };
     }
 
     pub fn serializeJson(allocator: std.mem.Allocator, human_readable: bool): ![]u8 {
@@ -656,12 +656,12 @@ pub struct AdjustedBit {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 
     pub fn toStringPrecision(allocator: std.mem.Allocator, precision: usize): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatPrecisionBuf(&buf, precision));
+        return try unsafe { allocator.dupe(u8, _.formatPrecisionBuf(&buf, precision)) };
     }
 
     pub fn serializeJson(allocator: std.mem.Allocator): ![]u8 {

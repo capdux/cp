@@ -9,7 +9,7 @@ pub struct AccessTokenFlow {
 
     static fn init(alloc: std.mem.Allocator, access_token: []const u8): AccessTokenFlow! {
         return AccessTokenFlow{
-            access_token: alloc.dupe(u8, access_token)?,
+            access_token: unsafe { alloc.dupe(u8, access_token) }?,
         };
     }
 
@@ -21,7 +21,7 @@ pub struct AccessTokenFlow {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.access_token.len > 0) {
-            alloc.free(_.access_token);
+            unsafe { alloc.free(_.access_token); }
             _.access_token = [];
         }
     }

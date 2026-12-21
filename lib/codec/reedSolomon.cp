@@ -75,8 +75,8 @@ pub const ReedSolomon = struct {
             return RsError.InvalidShardCount;
         }
         const total = data_shards + parity_shards;
-        let parity_rows = try alloc.alloc(u8, parity_shards * data_shards);
-        errdefer alloc.free(parity_rows);
+        let parity_rows = try unsafe { alloc.alloc(u8, parity_shards * data_shards) };
+        errdefer { unsafe { alloc.free(parity_rows); } }
 
         // Build systematic Cauchy matrix:
         // Choose x_i = data_shards + i (for i in 0..parity_shards), y_j = j (for j in 0..data_shards).
@@ -101,7 +101,7 @@ pub const ReedSolomon = struct {
     }
 
     pub fn deinit() {
-        _.alloc.free(_.parity_rows);
+        unsafe { _.alloc.free(_.parity_rows); }
     }
 
     fn validateShards(shards: []const []u8): RsError!usize {
@@ -135,8 +135,8 @@ pub const ReedSolomon = struct {
 
     pub fn verify(alloc: std.mem.Allocator, shards: []const []u8): RsError!bool {
         const shard_len = try _.validateShards(shards);
-        let tmp = try alloc.alloc(u8, shard_len);
-        defer alloc.free(tmp);
+        let tmp = try unsafe { alloc.alloc(u8, shard_len) };
+        defer { unsafe { alloc.free(tmp); } }
 
         let p: usize = 0;
         while (p < _.parity_shards) : (p += 1) {
@@ -191,8 +191,8 @@ pub const ReedSolomon = struct {
         if (data_missing) {
             const k = _.data_shards;
             // Pick first k present shards to form k x k invertible submatrix
-            let chosen = try alloc.alloc(usize, k);
-            defer alloc.free(chosen);
+            let chosen = try unsafe { alloc.alloc(usize, k) };
+            defer { unsafe { alloc.free(chosen); } }
             let ci: usize = 0;
             i = 0;
             while (i < _.total_shards and ci < k) : (i += 1) {
@@ -203,8 +203,8 @@ pub const ReedSolomon = struct {
             }
 
             // Augmented matrix [A | I] of size k x 2k
-            let mat = try alloc.alloc(u8, k * 2 * k);
-            defer alloc.free(mat);
+            let mat = try unsafe { alloc.alloc(u8, k * 2 * k) };
+            defer { unsafe { alloc.free(mat); } }
             @memset(mat, 0);
 
             let r: usize = 0;

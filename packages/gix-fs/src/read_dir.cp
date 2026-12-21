@@ -40,8 +40,8 @@ pub struct DirEntry {
     pub fn isSymlink(): bool { return _.kind == EntryKind.Symlink; }
 
     pub fn deinit(*_) {
-        if (_.full_path.len > 0) { _.alloc.free(_.full_path); _.full_path = ""; }
-        if (_.name.len > 0) { _.alloc.free(_.name); _.name = ""; }
+        if (_.full_path.len > 0) { unsafe { _.alloc.free(_.full_path); } _.full_path = ""; }
+        if (_.name.len > 0) { unsafe { _.alloc.free(_.name); } _.name = ""; }
     }
 }
 
@@ -100,7 +100,7 @@ pub fn readDir(alloc: std.mem.Allocator, dir_path: string, precompose_unicode: b
         return DirEntries { err: FsErrorKind.Other };
     };
     const dir = std.c.opendir(zdir.ptr);
-    alloc.free(zdir);
+    unsafe { alloc.free(zdir); }
     if (dir == null) {
         return DirEntries { err: FsErrorKind.NotFound };
     }
@@ -120,9 +120,9 @@ pub fn readDir(alloc: std.mem.Allocator, dir_path: string, precompose_unicode: b
         if (precompose_unicode) {
             let pc = precompose(alloc, entry_name);
             defer pc.deinit();
-            final_name = alloc.dupe(u8, pc.text) catch "";
+            final_name = unsafe { alloc.dupe(u8, pc.text) } catch "";
         } else {
-            final_name = alloc.dupe(u8, entry_name) catch "";
+            final_name = unsafe { alloc.dupe(u8, entry_name) } catch "";
         }
 
         const raw_full = joinPath(alloc, dir_path, entry_name);
@@ -131,8 +131,8 @@ pub fn readDir(alloc: std.mem.Allocator, dir_path: string, precompose_unicode: b
             let pcp = precomposePath(alloc, raw_full);
             defer pcp.deinit();
             if (pcp.owned) {
-                final_full = alloc.dupe(u8, pcp.text) catch raw_full;
-                if (final_full.ptr != raw_full.ptr) alloc.free(raw_full);
+                final_full = unsafe { alloc.dupe(u8, pcp.text) } catch raw_full;
+                if (final_full.ptr != raw_full.ptr) unsafe { alloc.free(raw_full); }
             }
         }
 
@@ -196,8 +196,8 @@ pub struct WalkDir {
             let item = children.entries.get(i).?;
             item.depth = depth + 1;
             const is_dir = item.isDir();
-            const child_path = _.alloc.dupe(u8, item.full_path) catch "";
-            defer if (child_path.len > 0) _.alloc.free(child_path);
+            const child_path = unsafe { _.alloc.dupe(u8, item.full_path) } catch "";
+            defer if (child_path.len > 0) unsafe { _.alloc.free(child_path); }
 
             if (item.depth >= _.min_depth) {
                 out.push(item);
@@ -224,8 +224,8 @@ pub struct WalkDir {
     pub fn collect(): DirEntries {
         let out: CpVec<DirEntry> = CpVec<DirEntry>.new();
         if (_.min_depth == 0) {
-            const root_dup = _.alloc.dupe(u8, _.root) catch "";
-            const name_dup = _.alloc.dupe(u8, _.root) catch "";
+            const root_dup = unsafe { _.alloc.dupe(u8, _.root) } catch "";
+            const name_dup = unsafe { _.alloc.dupe(u8, _.root) } catch "";
             out.push(DirEntry {
                 full_path: root_dup,
                 name: name_dup,

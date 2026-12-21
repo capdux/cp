@@ -657,8 +657,8 @@ pub struct Fp {
 pub fn batchInversion(alloc: std.mem.Allocator, elements: []Fp): FieldError!void {
     if (elements.len == 0) return;
     let cfg = elements[0].cfg;
-    let products = alloc.alloc(Fp, elements.len) catch return FieldError.OutOfMemory;
-    defer alloc.free(products);
+    let products = unsafe { alloc.alloc(Fp, elements.len) } catch return FieldError.OutOfMemory;
+    defer { unsafe { alloc.free(products); } }
 
     let acc = Fp.one(cfg);
     let i: usize = 0;

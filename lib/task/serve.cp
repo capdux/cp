@@ -4,6 +4,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub struct ServeOptions {
     pub root: []const u8 = "dist",
@@ -70,7 +71,7 @@ pub fn buildStaticHttpResponse(
     if (isSafeRelPath(rel)) {
         const target_rel = if (rel.len == 0) (opts.spa_index orelse "index.html") else rel;
         const full = try std.fs.path.join(alloc, &.{ opts.root, target_rel });
-        defer alloc.free(full);
+        defer { unsafe { alloc.free(full); } }
 
         if (data := cwd.readFileAlloc(io, full, alloc, .limited(32 * 1024 * 1024)) catch null) {
             body = data;
@@ -79,7 +80,7 @@ pub fn buildStaticHttpResponse(
             // SPA fallback to spa_index (e.g. app.html / index.html)
             if (idx := opts.spa_index) {
                 const spa_full = try std.fs.path.join(alloc, &.{ opts.root, idx });
-                defer alloc.free(spa_full);
+                defer { unsafe { alloc.free(spa_full); } }
                 if (spa_data := cwd.readFileAlloc(io, spa_full, alloc, .limited(32 * 1024 * 1024)) catch null) {
                     body = spa_data;
                     resolved_path = idx;
@@ -92,19 +93,15 @@ pub fn buildStaticHttpResponse(
     const cache_hdr = if (opts.no_cache) "Cache-Control: no-cache\r\n" else "";
 
     if (data := body) {
-        defer alloc.free(data);
+        defer { unsafe { alloc.free(data); } }
         const mime = mimeTypeForPath(resolved_path);
-        const header = try std.fmt.allocPrint(
-            alloc,
+        let resp = OwnedBytes.init(alloc);
+        resp.appendFmt(
             "HTTP/1.1 200 OK\r\nContent-Type: {s}\r\nContent-Length: {d}\r\n{s}{s}Connection: close\r\n\r\n",
             .{ mime, data.len, cors_hdr, cache_hdr },
-        );
-        defer alloc.free(header);
-
-        let resp = try alloc.alloc(u8, header.len + data.len);
-        @memcpy(resp[0..header.len], header);
-        @memcpy(resp[header.len..], data);
-        return resp;
+        )?;
+        resp.appendSlice(data)?;
+        return resp.toOwnedSlice();
     }
 
     const not_found = "404 Not Found";
@@ -148,7 +145,7 @@ pub fn serveStatic(alloc: std.mem.Allocator, opts: ServeOptions): void! {
         }
 
         const resp = buildStaticHttpResponse(alloc, opts, target) catch continue;
-        defer alloc.free(resp);
+        defer { unsafe { alloc.free(resp); } }
 
         let write_buf: [4096]u8 = undefined;
         let writer = stream.writer(io, &write_buf);

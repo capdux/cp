@@ -24,14 +24,14 @@ pub struct MinDerivationTable {
 
     pub static fn compute(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError!MinDerivationTable {
         let n = grammar.numNonterminals();
-        let derivs = alloc.alloc([]usize, n) catch return LalrpopError.OutOfMemory;
-        let has = alloc.alloc(bool, n) catch {
-            alloc.free(derivs);
+        let derivs = unsafe { alloc.alloc([]usize, n) } catch return LalrpopError.OutOfMemory;
+        let has = unsafe { alloc.alloc(bool, n) } catch {
+            unsafe { alloc.free(derivs); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
         while (i < n) {
-            derivs[i] = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+            derivs[i] = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
             has[i] = false;
             i += 1;
         }
@@ -62,7 +62,7 @@ pub struct MinDerivationTable {
                     s += 1;
                 }
                 if (possible && (!has[p.lhs] || total_len < derivs[p.lhs].len)) {
-                    let next = alloc.alloc(usize, total_len) catch return LalrpopError.OutOfMemory;
+                    let next = unsafe { alloc.alloc(usize, total_len) } catch return LalrpopError.OutOfMemory;
                     let pos: usize = 0;
                     s = 0;
                     while (s < p.rhs.len) {
@@ -81,7 +81,7 @@ pub struct MinDerivationTable {
                         }
                         s += 1;
                     }
-                    alloc.free(derivs[p.lhs]);
+                    unsafe { alloc.free(derivs[p.lhs]); }
                     derivs[p.lhs] = next;
                     has[p.lhs] = true;
                     changed = true;
@@ -100,11 +100,11 @@ pub struct MinDerivationTable {
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.derivations.len) {
-            alloc.free(_.derivations[i]);
+            unsafe { alloc.free(_.derivations[i]); }
             i += 1;
         }
-        alloc.free(_.derivations);
-        alloc.free(_.has_derivation);
+        unsafe { alloc.free(_.derivations); }
+        unsafe { alloc.free(_.has_derivation); }
     }
 
     /// Expand a sequence of `NormSymbol`s into a concrete terminal ID sequence.
@@ -119,7 +119,7 @@ pub struct MinDerivationTable {
             }
             i += 1;
         }
-        let out = alloc.alloc(usize, total) catch return LalrpopError.OutOfMemory;
+        let out = unsafe { alloc.alloc(usize, total) } catch return LalrpopError.OutOfMemory;
         let pos: usize = 0;
         i = 0;
         while (i < syms.len) {
@@ -149,8 +149,8 @@ pub struct ConflictExample {
     rendered: []u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.prefix_tokens);
-        alloc.free(_.rendered);
+        unsafe { alloc.free(_.prefix_tokens); }
+        unsafe { alloc.free(_.rendered); }
     }
 }
 
@@ -167,8 +167,8 @@ pub fn synthesizeConflictExample(
     let trace = try traceShortestPath(alloc, sm, conflict.state);
     defer trace.deinit(alloc);
 
-    let syms = alloc.alloc(NormSymbol, trace.steps.len) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(syms);
+    let syms = unsafe { alloc.alloc(NormSymbol, trace.steps.len) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(syms); } }
     let i: usize = 0;
     while (i < trace.steps.len) {
         syms[i] = trace.steps[i].symbol;
@@ -240,7 +240,7 @@ pub struct RecoveryParseResult {
     errors: []RecoveredSyntaxError;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.errors);
+        unsafe { alloc.free(_.errors); }
     }
 
     pub fn numErrors(): usize {
@@ -259,13 +259,13 @@ pub fn runLrParserWithRecovery(
     max_errors: usize,
 ): LalrpopError!RecoveryParseResult {
     let max_stack: usize = 2048;
-    let state_stack = alloc.alloc(usize, max_stack) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(state_stack);
+    let state_stack = unsafe { alloc.alloc(usize, max_stack) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(state_stack); } }
     state_stack[0] = 0;
     let sp: usize = 1;
 
     let err_cap: usize = 16;
-    let errs = alloc.alloc(RecoveredSyntaxError, err_cap) catch return LalrpopError.OutOfMemory;
+    let errs = unsafe { alloc.alloc(RecoveredSyntaxError, err_cap) } catch return LalrpopError.OutOfMemory;
     let err_len: usize = 0;
 
     let tok_pos: usize = 0;
@@ -315,8 +315,8 @@ pub fn runLrParserWithRecovery(
                     dropped += 1;
                 }
                 if (err_len >= err_cap) {
-                    let ne = alloc.alloc(RecoveredSyntaxError, err_cap * 2) catch {
-                        alloc.free(errs);
+                    let ne = unsafe { alloc.alloc(RecoveredSyntaxError, err_cap * 2) } catch {
+                        unsafe { alloc.free(errs); }
                         return LalrpopError.OutOfMemory;
                     };
                     let i: usize = 0;
@@ -324,7 +324,7 @@ pub fn runLrParserWithRecovery(
                         ne[i] = errs[i];
                         i += 1;
                     }
-                    alloc.free(errs);
+                    unsafe { alloc.free(errs); }
                     errs = ne;
                     err_cap *= 2;
                 }
@@ -340,8 +340,8 @@ pub fn runLrParserWithRecovery(
         }
     }
 
-    let errs_out = alloc.alloc(RecoveredSyntaxError, err_len) catch {
-        alloc.free(errs);
+    let errs_out = unsafe { alloc.alloc(RecoveredSyntaxError, err_len) } catch {
+        unsafe { alloc.free(errs); }
         return LalrpopError.OutOfMemory;
     };
     let i: usize = 0;
@@ -349,6 +349,6 @@ pub fn runLrParserWithRecovery(
         errs_out[i] = errs[i];
         i += 1;
     }
-    alloc.free(errs);
+    unsafe { alloc.free(errs); }
     return RecoveryParseResult { accepted: accepted, reductions: reductions, errors: errs_out };
 }

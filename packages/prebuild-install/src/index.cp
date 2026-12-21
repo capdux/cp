@@ -92,7 +92,7 @@ pub fn planInstall(allocator: std.mem.Allocator, pkg: *const PackageMeta, opts: 
     }
 
     const dl_url = try getDownloadUrl(allocator, pkg, opts, env);
-    errdefer allocator.free(dl_url);
+    errdefer { unsafe { allocator.free(dl_url); } }
 
     if (!opts.nolocal) {
         const local_path = try localPrebuild(allocator, dl_url, opts, env);
@@ -103,7 +103,7 @@ pub fn planInstall(allocator: std.mem.Allocator, pkg: *const PackageMeta, opts: 
                 download_url: dl_url,
             };
         }
-        allocator.free(local_path);
+        unsafe { allocator.free(local_path); }
     }
 
     const cache_path = try cachedPrebuild(allocator, dl_url, env);

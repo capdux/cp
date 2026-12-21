@@ -318,8 +318,8 @@ fn writeDocumentInto(buf: []u8, start_pos: usize, doc: BSONDocument, options: Se
 /// Serialize `doc` into a newly allocated BSON byte slice (caller frees).
 pub fn serialize(alloc: std.mem.Allocator, doc: BSONDocument, options: SerializeOptions): ![]u8 {
     const size = try calculateObjectSize(doc, options);
-    let buf = try alloc.alloc(u8, size);
-    errdefer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, size) };
+    errdefer { unsafe { alloc.free(buf); } }
     const end_pos = try writeDocumentInto(buf, 0, doc, options, 0);
     if (end_pos != size) return BSONError.InvalidDocumentSize;
     return buf;

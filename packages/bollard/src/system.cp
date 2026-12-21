@@ -85,7 +85,7 @@ pub struct EventsOptions {
         if (u := _.until) try qb.add(alloc, "until", u);
         if (_.filters.len > 0) {
             const fj = try serializeFiltersJsonAlloc(alloc, _.filters);
-            defer alloc.free(fj);
+            defer { unsafe { alloc.free(fj); } }
             try qb.add(alloc, "filters", fj);
         }
         return qb.toOwnedSlice(alloc);
@@ -136,7 +136,7 @@ pub fn buildEventsRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/events", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/events", null);
@@ -150,7 +150,7 @@ pub fn buildDfRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/system/df", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/system/df", null);

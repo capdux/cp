@@ -71,7 +71,7 @@ pub struct Version {
         if (sv := parseVersion(s)) {
             return Version.semantic(sv.major, sv.minor, sv.patch);
         }
-        return Version.custom(try alloc.dupe(u8, s));
+        return Version.custom(try unsafe { alloc.dupe(u8, s) });
     }
 
     pub fn isUnknown(): bool {
@@ -140,19 +140,19 @@ pub struct Version {
 
     pub fn formatTo(alloc: std.mem.Allocator): ![]u8 {
         switch (_.kind) {
-            .Unknown => return alloc.dupe(u8, "Unknown"),
+            .Unknown => return unsafe { alloc.dupe(u8, "Unknown") },
             .Semantic => return std.fmt.allocPrint(alloc, "{d}.{d}.{d}", .{ _.major, _.minor, _.patch }),
             .Rolling => {
                 if (d := _.text) {
                     return std.fmt.allocPrint(alloc, "Rolling Release ({s})", .{d});
                 }
-                return alloc.dupe(u8, "Rolling Release");
+                return unsafe { alloc.dupe(u8, "Rolling Release") };
             },
             .Custom => {
                 if (c := _.text) {
-                    return alloc.dupe(u8, c);
+                    return unsafe { alloc.dupe(u8, c) };
                 }
-                return alloc.dupe(u8, "");
+                return unsafe { alloc.dupe(u8, "") };
             },
         }
     }
@@ -162,11 +162,11 @@ pub struct Version {
             .Unknown => return Version.unknown(),
             .Semantic => return Version.semantic(_.major, _.minor, _.patch),
             .Rolling => {
-                if (d := _.text) return Version.rolling(try alloc.dupe(u8, d));
+                if (d := _.text) return Version.rolling(try unsafe { alloc.dupe(u8, d) });
                 return Version.rolling(null);
             },
             .Custom => {
-                if (c := _.text) return Version.custom(try alloc.dupe(u8, c));
+                if (c := _.text) return Version.custom(try unsafe { alloc.dupe(u8, c) });
                 return Version.custom("");
             },
         }
@@ -174,7 +174,7 @@ pub struct Version {
 
     pub fn deinit(alloc: std.mem.Allocator) {
         if (t := _.text) {
-            if (t.len > 0) alloc.free(t);
+            if (t.len > 0) unsafe { alloc.free(t); }
         }
     }
 }

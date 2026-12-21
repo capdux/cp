@@ -3,6 +3,7 @@
 // and monotonic fencing-token TTL lease lock manager for multi-agent coordination.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { WaitForGraph } from "./lockGraph.cp";
 
 /// Error set returned by `NamedLockTable` and `LeaseLockManager` operations.
@@ -27,7 +28,7 @@ struct HolderEntry {
     count: usize = 1,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.owner);
+        unsafe { alloc.free(_.owner); }
     }
 }
 
@@ -36,28 +37,28 @@ struct WaitRecord {
     blocker: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.waiter);
-        alloc.free(_.blocker);
+        unsafe { alloc.free(_.waiter); }
+        unsafe { alloc.free(_.blocker); }
     }
 }
 
 struct ResourceEntry {
     name: []u8,
-    holders: std.ArrayList(HolderEntry) = .empty,
-    waiters: std.ArrayList(WaitRecord) = .empty,
+    holders: ManagedVec<HolderEntry>,
+    waiters: ManagedVec<WaitRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         for (*h of _.holders.items) {
             h.deinit(alloc);
         }
-        _.holders.deinit(alloc);
+        _.holders.deinit();
 
         for (*w of _.waiters.items) {
             w.deinit(alloc);
         }
-        _.waiters.deinit(alloc);
+        _.waiters.deinit();
 
-        alloc.free(_.name);
+        unsafe { alloc.free(_.name); }
     }
 }
 
@@ -65,16 +66,16 @@ struct ResourceEntry {
 /// graph deadlock detection.
 pub struct NamedLockTable {
     alloc: std.mem.Allocator = undefined,
-    resources: std.ArrayList(ResourceEntry) = .empty,
-    resource_index: std.StringHashMapUnmanaged(usize) = .empty,
+    resources: ManagedVec<ResourceEntry>,
+    resource_index: ManagedStringMap<usize>,
     wait_graph: WaitForGraph = undefined,
 
     /// Initializes an empty `NamedLockTable` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): NamedLockTable {
         return NamedLockTable{
             alloc: alloc,
-            resources: .empty,
-            resource_index: .empty,
+            resources: ManagedVec<ResourceEntry>.init(alloc),
+            resource_index: ManagedStringMap<usize>.init(alloc),
             wait_graph: WaitForGraph.init(alloc),
         };
     }
@@ -84,8 +85,8 @@ pub struct NamedLockTable {
         for (*r of _.resources.items) {
             r.deinit(_.alloc);
         }
-        _.resources.deinit(_.alloc);
-        _.resource_index.deinit(_.alloc);
+        _.resources.deinit();
+        _.resource_index.deinit();
         _.wait_graph.deinit();
     }
 
@@ -93,18 +94,18 @@ pub struct NamedLockTable {
         if (idx := _.resource_index.get(resource)) {
             return idx;
         }
-        const owned = _.alloc.dupe(u8, resource) catch return LockError.OutOfMemory;
-        errdefer _.alloc.free(owned);
+        const owned = unsafe { _.alloc.dupe(u8, resource) } catch return LockError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned); } }
 
         const idx = _.resources.items.len;
-        _.resources.append(_.alloc, ResourceEntry{
+        _.resources.push(ResourceEntry{
             name: owned,
-            holders: .empty,
-            waiters: .empty,
+            holders: ManagedVec<HolderEntry>.init(_.alloc),
+            waiters: ManagedVec<WaitRecord>.init(_.alloc),
         }) catch return LockError.OutOfMemory;
         errdefer * = _.resources.pop();
 
-        _.resource_index.put(_.alloc, owned, idx) catch return LockError.OutOfMemory;
+        _.resource_index.put(owned, idx) catch return LockError.OutOfMemory;
         return idx;
     }
 
@@ -145,12 +146,12 @@ pub struct NamedLockTable {
             }
         }
         if (!exists) {
-            const w_owned = _.alloc.dupe(u8, waiter) catch return LockError.OutOfMemory;
-            errdefer _.alloc.free(w_owned);
-            const b_owned = _.alloc.dupe(u8, blocker) catch return LockError.OutOfMemory;
-            errdefer _.alloc.free(b_owned);
+            const w_owned = unsafe { _.alloc.dupe(u8, waiter) } catch return LockError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(w_owned); } }
+            const b_owned = unsafe { _.alloc.dupe(u8, blocker) } catch return LockError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(b_owned); } }
 
-            _.resources.items[res_idx].waiters.append(_.alloc, WaitRecord{
+            _.resources.items[res_idx].waiters.push(WaitRecord{
                 waiter: w_owned,
                 blocker: b_owned,
             }) catch return LockError.OutOfMemory;
@@ -217,9 +218,9 @@ pub struct NamedLockTable {
 
         // `owner` does not currently hold `resource`.
         if (holders.items.len == 0) {
-            const owned_owner = _.alloc.dupe(u8, owner) catch return LockError.OutOfMemory;
-            errdefer _.alloc.free(owned_owner);
-            holders.append(_.alloc, HolderEntry{
+            const owned_owner = unsafe { _.alloc.dupe(u8, owner) } catch return LockError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_owner); } }
+            holders.push(HolderEntry{
                 owner: owned_owner,
                 mode: mode,
                 count: 1,
@@ -238,9 +239,9 @@ pub struct NamedLockTable {
                 }
             }
             if (all_shared) {
-                const owned_owner = _.alloc.dupe(u8, owner) catch return LockError.OutOfMemory;
-                errdefer _.alloc.free(owned_owner);
-                holders.append(_.alloc, HolderEntry{
+                const owned_owner = unsafe { _.alloc.dupe(u8, owner) } catch return LockError.OutOfMemory;
+                errdefer { unsafe { _.alloc.free(owned_owner); } }
+                holders.push(HolderEntry{
                     owner: owned_owner,
                     mode: .Shared,
                     count: 1,
@@ -337,43 +338,43 @@ struct LeaseEntry {
 pub struct LeaseLockManager {
     alloc: std.mem.Allocator = undefined,
     next_fencing_token: u64 = 0,
-    leases: std.StringHashMapUnmanaged(LeaseEntry) = .empty,
-    intern_pool: std.ArrayList([]u8) = .empty,
-    intern_map: std.StringHashMapUnmanaged(string) = .empty,
+    leases: ManagedStringMap<LeaseEntry>,
+    intern_pool: ManagedVec<[]u8>,
+    intern_map: ManagedStringMap<string>,
 
     /// Initializes an empty `LeaseLockManager` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): LeaseLockManager {
         return LeaseLockManager{
             alloc: alloc,
             next_fencing_token: 0,
-            leases: .empty,
-            intern_pool: .empty,
-            intern_map: .empty,
+            leases: ManagedStringMap<LeaseEntry>.init(alloc),
+            intern_pool: ManagedVec<[]u8>.init(alloc),
+            intern_map: ManagedStringMap<string>.init(alloc),
         };
     }
 
     /// Releases all interned strings and lease table storage.
     pub fn deinit(*_) {
-        _.leases.deinit(_.alloc);
-        _.intern_map.deinit(_.alloc);
+        _.leases.deinit();
+        _.intern_map.deinit();
         for (s of _.intern_pool.items) {
-            _.alloc.free(s);
+            unsafe { _.alloc.free(s); }
         }
-        _.intern_pool.deinit(_.alloc);
+        _.intern_pool.deinit();
     }
 
     fn intern(*_, s: string): string ! LockError {
         if (existing := _.intern_map.get(s)) {
             return existing;
         }
-        const owned = _.alloc.dupe(u8, s) catch return LockError.OutOfMemory;
-        errdefer _.alloc.free(owned);
+        const owned = unsafe { _.alloc.dupe(u8, s) } catch return LockError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned); } }
 
-        _.intern_pool.append(_.alloc, owned) catch return LockError.OutOfMemory;
+        _.intern_pool.push(owned) catch return LockError.OutOfMemory;
         errdefer * = _.intern_pool.pop();
 
         const view: string = owned;
-        _.intern_map.put(_.alloc, view, view) catch return LockError.OutOfMemory;
+        _.intern_map.put(view, view) catch return LockError.OutOfMemory;
         return view;
     }
 
@@ -409,7 +410,7 @@ pub struct LeaseLockManager {
 
         _.next_fencing_token += 1;
         const tok = _.next_fencing_token;
-        _.leases.put(_.alloc, res_key, LeaseEntry{
+        _.leases.put(res_key, LeaseEntry{
             active: true,
             owner: owner_key,
             fencing_token: tok,

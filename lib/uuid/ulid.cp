@@ -208,7 +208,7 @@ pub struct Ulid {
 
     /// Allocates and returns a 26-character uppercase Crockford Base32 string.
     fn toStringAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out = alloc.alloc(u8, 26)?;
+        let out = unsafe { alloc.alloc(u8, 26) }?;
         * = _.format(out);
         return out;
     }

@@ -312,7 +312,7 @@ pub struct MacAddress {
     pub fn toStringWith(alloc: std.mem.Allocator, fmt_kind: MacFormat): ![]u8 {
         let buf: [17]u8 = undefined;
         const formatted = _.formatWithBuf(fmt_kind, &buf);
-        return alloc.dupe(u8, formatted);
+        return unsafe { alloc.dupe(u8, formatted) };
     }
 
     /// Equality comparison with another `MacAddress`.

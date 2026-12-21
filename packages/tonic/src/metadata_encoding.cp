@@ -816,7 +816,7 @@ pub fn hashKeyBytesIgnoreCase(src: []const u8): u64 {
 /// Allocates and copies a byte slice using `allocator`.
 @cfg(FEATURE_TRANSPORT)
 pub fn cloneBytesAlloc(allocator: Allocator, src: []const u8): ([]u8)? {
-    let buf = allocator.alloc(u8, src.len) ?? return null;
+    let buf = unsafe { allocator.alloc(u8, src.len) } ?? return null;
     let i: usize = 0;
     while (i < src.len) {
         buf[i] = src[i];

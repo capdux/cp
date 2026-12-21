@@ -47,7 +47,7 @@ pub struct SharedPointer<T, P> {
     /// and freeing the source box pointer.
     pub static fn fromBox(alloc: std.mem.Allocator, boxed: *T): !SharedPointer<T, P> {
         const val = boxed.*;
-        alloc.destroy(boxed);
+        unsafe { alloc.destroy(boxed); }
         return SharedPointer<T, P>.new(alloc, val);
     }
 

@@ -46,7 +46,7 @@ export struct TokenWriter {
         }
         const min_cap = if (MINIMUM_CAPACITY > requested) MINIMUM_CAPACITY else requested;
         const init_cap = if (min_cap < max_sz) min_cap else max_sz;
-        let buf = try allocator.alloc(u8, init_cap);
+        let buf = try unsafe { allocator.alloc(u8, init_cap) };
         @memset(buf, 0);
         return TokenWriter {
             allocator: allocator,
@@ -57,7 +57,7 @@ export struct TokenWriter {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buffer);
+        unsafe { _.allocator.free(_.buffer); }
     }
 
     /// Number of bytes written so far.
@@ -72,7 +72,7 @@ export struct TokenWriter {
 
     /// Returns a newly allocated copy of the written bytes.
     pub fn toUint8Array(allocator: std.mem.Allocator): ![]u8 {
-        return try allocator.dupe(u8, _.buffer[0.._.offset]);
+        return try unsafe { allocator.dupe(u8, _.buffer[0.._.offset]) };
     }
 
     fn ensureCapacity(*_, extra: usize): !void {
@@ -94,10 +94,10 @@ export struct TokenWriter {
             }
             next_cap *= 2;
         }
-        let next_buf = try _.allocator.alloc(u8, next_cap);
+        let next_buf = try unsafe { _.allocator.alloc(u8, next_cap) };
         @memcpy(next_buf[0.._.offset], _.buffer[0.._.offset]);
         @memset(next_buf[_.offset..], 0);
-        _.allocator.free(_.buffer);
+        unsafe { _.allocator.free(_.buffer); }
         _.buffer = next_buf;
     }
 

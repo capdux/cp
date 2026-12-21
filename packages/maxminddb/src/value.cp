@@ -105,13 +105,13 @@ pub const Value = union(enum) {
                 for (i of 0..items.len) {
                     items[i].deinit(alloc);
                 }
-                alloc.free(items);
+                unsafe { alloc.free(items); }
             },
             .map => |entries| {
                 for (i of 0..entries.len) {
                     entries[i].value.deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
             else => {},
         }

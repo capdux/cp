@@ -47,7 +47,7 @@ pub struct DocumentSymbol {
         try b.putOptStr("detail", _.detail);
         try b.put("kind", _.kind.toJson());
         if (tgs := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tgs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tgs.len) };
             let i: usize = 0;
             while (i < tgs.len) {
                 arr[i] = tgs[i].toJson();
@@ -59,7 +59,7 @@ pub struct DocumentSymbol {
         try b.put("range", try _.range.toJson(allocator));
         try b.put("selectionRange", try _.selection_range.toJson(allocator));
         if (ch := _.children) {
-            let arr = try allocator.alloc(JsonValue, ch.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, ch.len) };
             let i: usize = 0;
             while (i < ch.len) {
                 arr[i] = try ch[i].toJson(allocator);
@@ -85,7 +85,7 @@ pub struct SymbolInformation {
         try b.putStr("name", _.name);
         try b.put("kind", _.kind.toJson());
         if (tgs := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tgs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tgs.len) };
             let i: usize = 0;
             while (i < tgs.len) {
                 arr[i] = tgs[i].toJson();

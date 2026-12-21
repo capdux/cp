@@ -74,7 +74,7 @@ pub class TcpServer {
     pub is_listening: bool = false;
 
     pub static fn bind(addr: SocketAddress, cfg: ListenConfig): *TcpServer {
-        let ptr = std.heap.page_allocator.create(TcpServer) catch unreachable;
+        let ptr = unsafe { std.heap.page_allocator.create(TcpServer) catch unreachable };
         ptr.fd = 100 + ((addr.port % 1000) as i32);
         ptr.bind_addr = addr;
         ptr.config = cfg;
@@ -115,7 +115,7 @@ pub class TcpServer {
 
     ~init() {
         _.stop();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }
 

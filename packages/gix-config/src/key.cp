@@ -115,14 +115,14 @@ pub struct KeyRef {
 
     /// Clone this `KeyRef` into an owned `Key`.
     pub fn toOwned(alloc: std.mem.Allocator): Key? {
-        const sec = alloc.dupe(u8, _.section_name) catch return null;
-        errdefer alloc.free(sec);
+        const sec = unsafe { alloc.dupe(u8, _.section_name) } catch return null;
+        errdefer { unsafe { alloc.free(sec); } }
         let sub_owned: ([]u8)? = null;
         if (sub := _.subsection_name) {
-            sub_owned = alloc.dupe(u8, sub) catch return null;
+            sub_owned = unsafe { alloc.dupe(u8, sub) } catch return null;
         }
-        errdefer if (s := sub_owned) alloc.free(s);
-        const val = alloc.dupe(u8, _.value_name) catch return null;
+        errdefer if (s := sub_owned) unsafe { alloc.free(s); }
+        const val = unsafe { alloc.dupe(u8, _.value_name) } catch return null;
         return Key {
             section_name: sec,
             subsection_name: sub_owned,
@@ -158,11 +158,11 @@ pub struct Key {
 
     /// Free all owned buffers in this `Key`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.section_name.len > 0) alloc.free(_.section_name);
+        if (_.section_name.len > 0) unsafe { alloc.free(_.section_name); }
         if (s := _.subsection_name) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
-        if (_.value_name.len > 0) alloc.free(_.value_name);
+        if (_.value_name.len > 0) unsafe { alloc.free(_.value_name); }
         _.section_name = "";
         _.subsection_name = null;
         _.value_name = "";

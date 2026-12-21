@@ -56,7 +56,7 @@ pub const SHA1 = struct {
 
     pub fn updateEncoded(*_, alloc: std.mem.Allocator, msg: []const u8, enc: ([]const u8)?): !*SHA1 {
         const bytes = try toArray(alloc, msg, enc);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         _.hasher.update(bytes);
         _.total_bytes += @as(u64, bytes.len);
         return _;

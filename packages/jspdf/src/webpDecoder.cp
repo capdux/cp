@@ -365,7 +365,7 @@ pub fn yuv420ToRgba(
     height: usize,
 ): ![]u8 {
     const uv_w = (width + 1) / 2;
-    let rgba = try alloc.alloc(u8, width * height * 4);
+    let rgba = try unsafe { alloc.alloc(u8, width * height * 4) };
     let y: usize = 0;
     while (y < height) {
         let x: usize = 0;

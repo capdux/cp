@@ -272,7 +272,7 @@ pub fn trimMatches(s: []const u8, chars: []const u8): []const u8 {
 pub fn concatBytes(allocator: std.mem.Allocator, parts: []const []const u8): ([]u8)! {
     let total: usize = 0;
     for (p of parts) total += p.len;
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     let pos: usize = 0;
     for (p of parts) {
         @memcpy(out[pos .. pos + p.len], p);
@@ -283,7 +283,7 @@ pub fn concatBytes(allocator: std.mem.Allocator, parts: []const []const u8): ([]
 
 /// Reverses a byte slice into a newly allocated buffer.
 pub fn reverseBytes(allocator: std.mem.Allocator, s: []const u8): ([]u8)! {
-    let out = try allocator.alloc(u8, s.len);
+    let out = try unsafe { allocator.alloc(u8, s.len) };
     for (i of 0..s.len) {
         out[i] = s[s.len - 1 - i];
     }

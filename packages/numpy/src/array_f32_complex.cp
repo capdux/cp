@@ -23,7 +23,7 @@ pub struct NdArrayF32 {
 
     pub static fn full(allocator: std.mem.Allocator, shape: Shape, val: f32): !NdArrayF32 {
         const n = shape.size();
-        let buf = try allocator.alloc(f32, n);
+        let buf = try unsafe { allocator.alloc(f32, n) };
         let i: usize = 0;
         while (i < n) { buf[i] = val; i = i + 1; }
         return NdArrayF32 {
@@ -36,7 +36,7 @@ pub struct NdArrayF32 {
 
     pub static fn fromSlice(allocator: std.mem.Allocator, vals: []const f32, shape: Shape): !NdArrayF32 {
         if (vals.len != shape.size()) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(f32, vals.len);
+        let buf = try unsafe { allocator.alloc(f32, vals.len) };
         @memcpy(buf, vals);
         return NdArrayF32 {
             data: buf,
@@ -47,7 +47,7 @@ pub struct NdArrayF32 {
     }
 
     pub static fn fromF64(allocator: std.mem.Allocator, src: NdArrayF64): !NdArrayF32 {
-        let buf = try allocator.alloc(f32, src.data.len);
+        let buf = try unsafe { allocator.alloc(f32, src.data.len) };
         let i: usize = 0;
         while (i < src.data.len) {
             buf[i] = @floatCast(src.data[i]);
@@ -62,7 +62,7 @@ pub struct NdArrayF32 {
     }
 
     pub fn toF64(allocator: std.mem.Allocator): !NdArrayF64 {
-        let buf = try allocator.alloc(f64, _.data.len);
+        let buf = try unsafe { allocator.alloc(f64, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) {
             buf[i] = @floatCast(_.data[i]);
@@ -78,7 +78,7 @@ pub struct NdArrayF32 {
     }
 
     pub fn deinit(*_) {
-        if (_.data.len > 0) { _.allocator.free(_.data); }
+        if (_.data.len > 0) { unsafe { _.allocator.free(_.data); } }
         _.data = &.{};
     }
 
@@ -264,7 +264,7 @@ pub struct NdArrayComplex128 {
 
     pub static fn zeros(allocator: std.mem.Allocator, shape: Shape): !NdArrayComplex128 {
         const n = shape.size();
-        let buf = try allocator.alloc(NpyComplex128, n);
+        let buf = try unsafe { allocator.alloc(NpyComplex128, n) };
         let i: usize = 0;
         while (i < n) { buf[i] = NpyComplex128.zero(); i = i + 1; }
         return NdArrayComplex128 { data: buf, allocator: allocator, shape: shape };
@@ -274,7 +274,7 @@ pub struct NdArrayComplex128 {
         if (re.len != shape.size() || im.len != shape.size()) {
             return NumpyErr.ShapeMismatch;
         }
-        let buf = try allocator.alloc(NpyComplex128, re.len);
+        let buf = try unsafe { allocator.alloc(NpyComplex128, re.len) };
         let i: usize = 0;
         while (i < re.len) {
             buf[i] = NpyComplex128.init(re[i], im[i]);
@@ -287,7 +287,7 @@ pub struct NdArrayComplex128 {
         if (re.len != shape.size()) {
             return NumpyErr.ShapeMismatch;
         }
-        let buf = try allocator.alloc(NpyComplex128, re.len);
+        let buf = try unsafe { allocator.alloc(NpyComplex128, re.len) };
         let i: usize = 0;
         while (i < re.len) {
             buf[i] = NpyComplex128.init(re[i], 0.0);
@@ -297,7 +297,7 @@ pub struct NdArrayComplex128 {
     }
 
     pub fn deinit(*_) {
-        if (_.data.len > 0) { _.allocator.free(_.data); }
+        if (_.data.len > 0) { unsafe { _.allocator.free(_.data); } }
         _.data = &.{};
     }
 

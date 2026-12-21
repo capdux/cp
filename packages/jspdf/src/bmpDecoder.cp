@@ -49,13 +49,13 @@ pub struct DecodedBmp {
     rgba: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.rgba.len > 0) alloc.free(_.rgba);
+        if (_.rgba.len > 0) unsafe { alloc.free(_.rgba); }
     }
 
     /// Convert RGBA pixels to packed 24-bit RGB buffer for PDF embedding.
     pub fn toRgb(alloc: std.mem.Allocator): ![]u8 {
         const count = @as(usize, _.header.width) * @as(usize, _.header.height);
-        let rgb = try alloc.alloc(u8, count * 3);
+        let rgb = try unsafe { alloc.alloc(u8, count * 3) };
         let i: usize = 0;
         while (i < count) {
             rgb[i * 3] = _.rgba[i * 4];
@@ -173,8 +173,8 @@ pub fn decodeBmpFull(alloc: std.mem.Allocator, data: []const u8): !DecodedBmp {
     const hdr = try parseBmpHeader(data);
     const w: usize = hdr.width;
     const h: usize = hdr.height;
-    let rgba = try alloc.alloc(u8, w * h * 4);
-    errdefer alloc.free(rgba);
+    let rgba = try unsafe { alloc.alloc(u8, w * h * 4) };
+    errdefer { unsafe { alloc.free(rgba); } }
     @memset(rgba, 0);
 
     const palette_offset: usize = 14 + hdr.dib_header_size;
@@ -399,7 +399,7 @@ pub fn encodeBmp24(alloc: std.mem.Allocator, rgb: []const u8, width: u32, height
     const pixel_bytes = row_bytes * h;
     const file_size: u32 = @intCast(54 + pixel_bytes);
 
-    let out = try alloc.alloc(u8, file_size);
+    let out = try unsafe { alloc.alloc(u8, file_size) };
     @memset(out, 0);
 
     // BITMAPFILEHEADER

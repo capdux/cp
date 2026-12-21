@@ -40,7 +40,7 @@ pub struct GrammarLintReport {
     action_density_pct: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.findings);
+        unsafe { alloc.free(_.findings); }
     }
 
     pub fn isClean(): bool {
@@ -91,7 +91,7 @@ pub fn lintGrammarAndAutomaton(
     sm: *const LRStateMachine,
 ): LalrpopError!GrammarLintReport {
     let cap: usize = 16;
-    let buf = alloc.alloc(LintFinding, cap) catch return LalrpopError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(LintFinding, cap) } catch return LalrpopError.OutOfMemory;
     let len: usize = 0;
     let errs: usize = 0;
     let warns: usize = 0;
@@ -138,7 +138,7 @@ pub fn lintGrammarAndAutomaton(
 
     // 3. Duplicate productions
     let dups = try findDuplicateProductions(alloc, grammar);
-    defer alloc.free(dups);
+    defer { unsafe { alloc.free(dups); } }
     if (dups.len > 0) {
         buf[len] = LintFinding {
             code: LintRuleCode.DuplicateProduction,
@@ -201,8 +201,8 @@ pub fn lintGrammarAndAutomaton(
         infos += 1;
     }
 
-    let out = alloc.alloc(LintFinding, len) catch {
-        alloc.free(buf);
+    let out = unsafe { alloc.alloc(LintFinding, len) } catch {
+        unsafe { alloc.free(buf); }
         return LalrpopError.OutOfMemory;
     };
     let i: usize = 0;
@@ -210,7 +210,7 @@ pub fn lintGrammarAndAutomaton(
         out[i] = buf[i];
         i += 1;
     }
-    alloc.free(buf);
+    unsafe { alloc.free(buf); }
 
     return GrammarLintReport {
         findings: out,

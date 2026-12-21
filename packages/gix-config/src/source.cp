@@ -107,7 +107,7 @@ pub enum Source: u8 {
         switch (_) {
             .GitInstallation, .System => {
                 if (nosys := env_lookup(alloc, "GIT_CONFIG_NOSYSTEM")) {
-                    defer alloc.free(nosys);
+                    defer { unsafe { alloc.free(nosys); } }
                     const parsed = Boolean.tryFromBytes(nosys);
                     if (parsed.isOk() && parsed.value.isTrue()) {
                         return null;
@@ -121,12 +121,12 @@ pub enum Source: u8 {
                 }
                 if (_ == Source.GitInstallation) {
                     if (inst := defaultInstallationConfigPath()) {
-                        return alloc.dupe(u8, inst) catch null;
+                        return unsafe { alloc.dupe(u8, inst) } catch null;
                     }
                     return null;
                 }
                 if (sys_cfg := systemConfig()) {
-                    return alloc.dupe(u8, sys_cfg) catch null;
+                    return unsafe { alloc.dupe(u8, sys_cfg) } catch null;
                 }
                 return null;
             },
@@ -135,9 +135,9 @@ pub enum Source: u8 {
                     return global_override;
                 }
                 const xdg_home = env_lookup(alloc, "XDG_CONFIG_HOME");
-                defer if (x := xdg_home) alloc.free(x);
+                defer if (x := xdg_home) unsafe { alloc.free(x); }
                 const home = env_lookup(alloc, "HOME");
-                defer if (h := home) alloc.free(h);
+                defer if (h := home) unsafe { alloc.free(h); }
                 if (x := xdg_home) {
                     if (x.len > 0) {
                         const sep: []const u8 = if (x[x.len - 1] == '/') "" else "/";
@@ -158,7 +158,7 @@ pub enum Source: u8 {
                 }
                 const home_opt = env_lookup(alloc, "HOME");
                 if (h := home_opt) {
-                    defer alloc.free(h);
+                    defer { unsafe { alloc.free(h); } }
                     if (h.len > 0 && h[h.len - 1] == '/') {
                         return std.fmt.allocPrint(alloc, "{s}.gitconfig", .{h}) catch null;
                     }
@@ -166,7 +166,7 @@ pub enum Source: u8 {
                 }
                 if (builtin.os.tag == .windows) {
                     if (h := homeDir(alloc)) {
-                        defer alloc.free(h);
+                        defer { unsafe { alloc.free(h); } }
                         if (h.len > 0 && h[h.len - 1] == '/') {
                             return std.fmt.allocPrint(alloc, "{s}.gitconfig", .{h}) catch null;
                         }
@@ -176,10 +176,10 @@ pub enum Source: u8 {
                 return null;
             },
             .Local => {
-                return alloc.dupe(u8, "config") catch null;
+                return unsafe { alloc.dupe(u8, "config") } catch null;
             },
             .Worktree => {
-                return alloc.dupe(u8, "config.worktree") catch null;
+                return unsafe { alloc.dupe(u8, "config.worktree") } catch null;
             },
             .Env, .Cli, .Api, .EnvOverride => {
                 return null;
@@ -196,7 +196,7 @@ pub enum Source: u8 {
 /// Default process environment variable lookup matching `gix_path::env::var`.
 pub fn defaultProcessEnvVar(alloc: std.mem.Allocator, name: []const u8): ([]u8)? {
     if (val := envVar(alloc, name)) {
-        return alloc.dupe(u8, val) catch null;
+        return unsafe { alloc.dupe(u8, val) } catch null;
     }
     return null;
 }

@@ -90,7 +90,7 @@ pub const Dragging = struct {
     pub sliceText: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (t := _.sliceText) alloc.free(t);
+        if (t := _.sliceText) unsafe { alloc.free(t); }
         _.sliceText = null;
         _.active = false;
     }
@@ -179,7 +179,7 @@ pub const InputState = struct {
             from: startPos,
             to: to,
             isMove: isMove,
-            sliceText: try alloc.dupe(u8, text),
+            sliceText: try unsafe { alloc.dupe(u8, text) },
         };
     }
 

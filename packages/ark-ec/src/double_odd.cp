@@ -331,13 +331,13 @@ pub struct DoubleOddProjective {
     }
 
     pub static fn normalizeBatch(alloc: std.mem.Allocator, points: []const DoubleOddProjective): DoubleOddError![]DoubleOddAffine {
-        let out = alloc.alloc(DoubleOddAffine, points.len) catch return DoubleOddError.OutOfMemory;
+        let out = unsafe { alloc.alloc(DoubleOddAffine, points.len) } catch return DoubleOddError.OutOfMemory;
         if (points.len == 0) return out;
-        let zs = alloc.alloc(Fp, points.len) catch {
-            alloc.free(out);
+        let zs = unsafe { alloc.alloc(Fp, points.len) } catch {
+            unsafe { alloc.free(out); }
             return DoubleOddError.OutOfMemory;
         };
-        defer alloc.free(zs);
+        defer { unsafe { alloc.free(zs); } }
 
         let i: usize = 0;
         while (i < points.len) {
@@ -345,7 +345,7 @@ pub struct DoubleOddProjective {
             i += 1;
         }
         batchInversion(alloc, zs) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return DoubleOddError.InvalidPoint;
         };
         i = 0;

@@ -192,10 +192,10 @@ fn computeResultFromSlice(
         p99 = quantileFromSorted(work, 99);
     } else {
         const alloc = std.heap.page_allocator;
-        const opt_buf = alloc.alloc(u64, samples_slice.len) catch null;
+        const opt_buf = unsafe { alloc.alloc(u64, samples_slice.len) } catch null;
         if (hb := opt_buf) {
             let heap_buf = hb;
-            defer alloc.free(heap_buf);
+            defer { unsafe { alloc.free(heap_buf); } }
             let j: usize = 0;
             while (j < samples_slice.len) {
                 heap_buf[j] = samples_slice[j];

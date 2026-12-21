@@ -89,15 +89,15 @@ pub struct Metadata {
 
     pub fn deinit(*_) {
         for (i of 0.._.entries.len) {
-            _.allocator.free(_.entries[i].key);
-            _.allocator.free(_.entries[i].value);
+            unsafe { _.allocator.free(_.entries[i].key); }
+            unsafe { _.allocator.free(_.entries[i].value); }
         }
-        if (_.entries.len > 0) _.allocator.free(_.entries);
+        if (_.entries.len > 0) unsafe { _.allocator.free(_.entries); }
         for (i of 0.._.tensors.len) {
-            _.allocator.free(_.tensors[i].name);
-            _.allocator.free(_.tensors[i].shape);
+            unsafe { _.allocator.free(_.tensors[i].name); }
+            unsafe { _.allocator.free(_.tensors[i].shape); }
         }
-        if (_.tensors.len > 0) _.allocator.free(_.tensors);
+        if (_.tensors.len > 0) unsafe { _.allocator.free(_.tensors); }
         _.entries = @as([]MetadataEntry, &.{});
         _.tensors = @as([]TensorInfo, &.{});
     }
@@ -167,7 +167,7 @@ pub struct Metadata {
 
     /// Return tensor names ordered by ascending byte offset.
     pub fn offsetKeys(allocator: std.mem.Allocator): ![][]const u8 {
-        let keys = try allocator.alloc([]const u8, _.tensors.len);
+        let keys = try unsafe { allocator.alloc([]const u8, _.tensors.len) };
         for (i of 0.._.tensors.len) {
             keys[i] = _.tensors[i].name;
         }
@@ -227,12 +227,12 @@ pub struct SafeTensors {
         let parsed_tensors = parsed.tensors;
         sortParsedByOffsets(parsed_tensors);
 
-        let infos = allocator.alloc(TensorInfo, parsed_tensors.len) catch {
+        let infos = unsafe { allocator.alloc(TensorInfo, parsed_tensors.len) } catch {
             for (i of 0..parsed_tensors.len) {
-                allocator.free(parsed_tensors[i].name);
-                allocator.free(parsed_tensors[i].shape);
+                unsafe { allocator.free(parsed_tensors[i].name); }
+                unsafe { allocator.free(parsed_tensors[i].shape); }
             }
-            allocator.free(parsed_tensors);
+            unsafe { allocator.free(parsed_tensors); }
             return SafeTensorError.OutOfMemory;
         };
         for (i of 0..parsed_tensors.len) {
@@ -244,7 +244,7 @@ pub struct SafeTensors {
                 offset_end: parsed_tensors[i].offset_end,
             };
         }
-        allocator.free(parsed_tensors);
+        unsafe { allocator.free(parsed_tensors); }
 
         let meta = Metadata {
             allocator: allocator,
@@ -306,7 +306,7 @@ pub struct SafeTensors {
 
     /// Return all `(name, TensorView)` pairs in offset order.
     pub fn tensors(allocator: std.mem.Allocator): ![]NamedTensor {
-        let out = try allocator.alloc(NamedTensor, _.metadata.tensors.len);
+        let out = try unsafe { allocator.alloc(NamedTensor, _.metadata.tensors.len) };
         for (i of 0.._.metadata.tensors.len) {
             const info = _.metadata.tensors[i];
             out[i] = NamedTensor {
@@ -352,13 +352,13 @@ pub fn serialize(
     input_tensors: []const NamedTensor,
     meta_entries: []const MetadataEntry,
 ): SafeTensorError![]u8 {
-    let sorted = allocator.alloc(NamedTensor, input_tensors.len) catch return SafeTensorError.OutOfMemory;
-    defer allocator.free(sorted);
+    let sorted = unsafe { allocator.alloc(NamedTensor, input_tensors.len) } catch return SafeTensorError.OutOfMemory;
+    defer { unsafe { allocator.free(sorted); } }
     @memcpy(sorted, input_tensors);
     sortNamedTensors(sorted);
 
-    let parsed = allocator.alloc(HeaderTensorRef, sorted.len) catch return SafeTensorError.OutOfMemory;
-    defer allocator.free(parsed);
+    let parsed = unsafe { allocator.alloc(HeaderTensorRef, sorted.len) } catch return SafeTensorError.OutOfMemory;
+    defer { unsafe { allocator.free(parsed); } }
 
     let offset: usize = 0;
     for (i of 0..sorted.len) {
@@ -377,15 +377,15 @@ pub fn serialize(
     }
 
     const header_bytes = try serializeHeaderJson(allocator, meta_entries, parsed);
-    defer allocator.free(header_bytes);
+    defer { unsafe { allocator.free(header_bytes); } }
 
     if (header_bytes.len > MAX_HEADER_SIZE) {
         return SafeTensorError.HeaderTooLarge;
     }
 
     const total_size: usize = N_LEN + header_bytes.len + offset;
-    let out = allocator.alloc(u8, total_size) catch return SafeTensorError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, total_size) } catch return SafeTensorError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     std.mem.writeInt(u64, out[0..8], @as(u64, header_bytes.len), .little);
     @memcpy(out[N_LEN..(N_LEN + header_bytes.len)], header_bytes);
@@ -407,7 +407,7 @@ pub fn serializeToFile(
     path: []const u8,
 ): SafeTensorError!void {
     const bytes = try serialize(allocator, input_tensors, meta_entries);
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
 
     let file = std.fs.cwd().createFile(path, .{}) catch return SafeTensorError.IoError;
     defer file.close();

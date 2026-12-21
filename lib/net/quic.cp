@@ -1,6 +1,7 @@
 // Source: cp/lib/quic/quic.cp (RFC 9000 QUIC Varint, Long/Short Headers & Wire Frames Codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum value encodable in an RFC 9000 variable-length integer (2^62 - 1).
 pub const MAX_VARINT: u64 = 0x3FFFFFFFFFFFFFFF;
@@ -45,40 +46,40 @@ pub fn varintLen(v: u64): usize ! QuicError {
 }
 
 /// Appends an RFC 9000 §16 variable-length integer to `list`.
-pub fn writeVarint(list: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void ! QuicError {
+pub fn writeVarint(list: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void ! QuicError {
+    * = alloc;
     const n = varintLen(v)?;
     if (n == 1) {
-        list.append(alloc, @intCast(v)) catch return QuicError.OutOfMemory;
+        list.appendByte(@intCast(v)) catch return QuicError.OutOfMemory;
         return;
     }
     if (n == 2) {
-        list.append(alloc, @as(u8, 0x40) | @as(u8, @intCast((v >> 8) & 0x3F))) catch return QuicError.OutOfMemory;
-        list.append(alloc, @intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
+        list.appendByte(@as(u8, 0x40) | @as(u8, @intCast((v >> 8) & 0x3F))) catch return QuicError.OutOfMemory;
+        list.appendByte(@intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
         return;
     }
     if (n == 4) {
-        list.append(alloc, @as(u8, 0x80) | @as(u8, @intCast((v >> 24) & 0x3F))) catch return QuicError.OutOfMemory;
-        list.append(alloc, @intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
-        list.append(alloc, @intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
-        list.append(alloc, @intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
+        list.appendByte(@as(u8, 0x80) | @as(u8, @intCast((v >> 24) & 0x3F))) catch return QuicError.OutOfMemory;
+        list.appendByte(@intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
+        list.appendByte(@intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
+        list.appendByte(@intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
         return;
     }
-    list.append(alloc, @as(u8, 0xC0) | @as(u8, @intCast((v >> 56) & 0x3F))) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 48) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 40) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 32) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 24) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@as(u8, 0xC0) | @as(u8, @intCast((v >> 56) & 0x3F))) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 48) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 40) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 32) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 24) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
 }
 
 /// Encodes `v` into a newly allocated RFC 9000 §16 variable-length integer buffer.
 pub fn encodeVarint(allocator: std.mem.Allocator, v: u64): ([]u8) ! QuicError {
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
     writeVarint(&list, allocator, v)?;
-    return list.toOwnedSlice(allocator) catch return QuicError.OutOfMemory;
+    return list.toOwnedSlice() catch return QuicError.OutOfMemory;
 }
 
 /// Decodes an RFC 9000 §16 variable-length integer from the start of `bytes`.
@@ -129,11 +130,12 @@ pub struct ShortHeader {
     pub packet_number_len: u8 = 1,
 }
 
-fn writeU32Be(list: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! QuicError {
-    list.append(alloc, @intCast((v >> 24) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
-    list.append(alloc, @intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
+fn writeU32Be(list: *OwnedBytes, alloc: std.mem.Allocator, v: u32): void ! QuicError {
+    * = alloc;
+    list.appendByte(@intCast((v >> 24) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 16) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast((v >> 8) & 0xFF)) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast(v & 0xFF)) catch return QuicError.OutOfMemory;
 }
 
 fn readU32Be(bytes: []const u8): u32 {
@@ -152,8 +154,7 @@ pub fn encodeLongHeader(allocator: std.mem.Allocator, hdr: LongHeader): ([]u8) !
         return QuicError.InvalidHeader;
     }
 
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
 
     const ptype_bits: u8 = @as(u8, @intFromEnum(hdr.packet_type)) << 4;
     let pn_bits: u8 = 0;
@@ -161,21 +162,21 @@ pub fn encodeLongHeader(allocator: std.mem.Allocator, hdr: LongHeader): ([]u8) !
         pn_bits = @intCast((hdr.packet_number_len - 1) & 0x03);
     }
     const first_byte: u8 = @as(u8, 0xC0) | ptype_bits | pn_bits;
-    list.append(allocator, first_byte) catch return QuicError.OutOfMemory;
+    list.appendByte(first_byte) catch return QuicError.OutOfMemory;
 
     writeU32Be(&list, allocator, hdr.version)?;
 
-    list.append(allocator, @intCast(hdr.dcid.len)) catch return QuicError.OutOfMemory;
-    list.appendSlice(allocator, hdr.dcid) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast(hdr.dcid.len)) catch return QuicError.OutOfMemory;
+    list.appendSlice(hdr.dcid) catch return QuicError.OutOfMemory;
 
-    list.append(allocator, @intCast(hdr.scid.len)) catch return QuicError.OutOfMemory;
-    list.appendSlice(allocator, hdr.scid) catch return QuicError.OutOfMemory;
+    list.appendByte(@intCast(hdr.scid.len)) catch return QuicError.OutOfMemory;
+    list.appendSlice(hdr.scid) catch return QuicError.OutOfMemory;
 
     switch (hdr.packet_type) {
         .Initial => {
             if (tok := hdr.token) {
                 writeVarint(&list, allocator, @intCast(tok.len))?;
-                list.appendSlice(allocator, tok) catch return QuicError.OutOfMemory;
+                list.appendSlice(tok) catch return QuicError.OutOfMemory;
             } else {
                 writeVarint(&list, allocator, 0)?;
             }
@@ -186,12 +187,12 @@ pub fn encodeLongHeader(allocator: std.mem.Allocator, hdr: LongHeader): ([]u8) !
         },
         .Retry => {
             if (tok := hdr.token) {
-                list.appendSlice(allocator, tok) catch return QuicError.OutOfMemory;
+                list.appendSlice(tok) catch return QuicError.OutOfMemory;
             }
         },
     }
 
-    return list.toOwnedSlice(allocator) catch return QuicError.OutOfMemory;
+    return list.toOwnedSlice() catch return QuicError.OutOfMemory;
 }
 
 /// Decodes a QUIC Long Header from `bytes`. Slices in the returned header borrow from `bytes`.
@@ -273,7 +274,7 @@ pub fn encodeShortHeader(allocator: std.mem.Allocator, hdr: ShortHeader): ([]u8)
     }
 
     const total = 1 + hdr.dcid.len;
-    let out = allocator.alloc(u8, total) catch return QuicError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) } catch return QuicError.OutOfMemory;
     let first: u8 = @as(u8, 0x40) | ((hdr.packet_number_len - 1) & 0x03);
     if (hdr.spin_bit) first |= 0x20;
     if (hdr.key_phase) first |= 0x04;
@@ -362,22 +363,21 @@ pub enum QuicFrame {
 
 /// Encodes a single `QuicFrame` into a newly allocated wire buffer.
 pub fn encodeFrame(allocator: std.mem.Allocator, frame: QuicFrame): ([]u8) ! QuicError {
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
 
     switch (frame) {
         .padding => |count| {
             let i: usize = 0;
             while (i < count) {
-                list.append(allocator, 0x00) catch return QuicError.OutOfMemory;
+                list.appendByte(0x00) catch return QuicError.OutOfMemory;
                 i += 1;
             }
         },
         .ping => {
-            list.append(allocator, 0x01) catch return QuicError.OutOfMemory;
+            list.appendByte(0x01) catch return QuicError.OutOfMemory;
         },
         .ack => |ack| {
-            list.append(allocator, 0x02) catch return QuicError.OutOfMemory;
+            list.appendByte(0x02) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, ack.largest_acked)?;
             writeVarint(&list, allocator, ack.ack_delay)?;
             writeVarint(&list, allocator, @intCast(ack.ranges.len))?;
@@ -388,54 +388,56 @@ pub fn encodeFrame(allocator: std.mem.Allocator, frame: QuicFrame): ([]u8) ! Qui
             }
         },
         .reset_stream => |rst| {
-            list.append(allocator, 0x04) catch return QuicError.OutOfMemory;
+            list.appendByte(0x04) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, rst.stream_id)?;
             writeVarint(&list, allocator, rst.error_code)?;
             writeVarint(&list, allocator, rst.final_size)?;
         },
         .crypto => |cry| {
-            list.append(allocator, 0x06) catch return QuicError.OutOfMemory;
+            list.appendByte(0x06) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, cry.offset)?;
             writeVarint(&list, allocator, @intCast(cry.data.len))?;
-            list.appendSlice(allocator, cry.data) catch return QuicError.OutOfMemory;
+            list.appendSlice(cry.data) catch return QuicError.OutOfMemory;
         },
         .stream => |st| {
             let ftype: u8 = 0x08 | 0x02; // always set LEN bit for safe framing
             if (st.offset > 0) ftype |= 0x04;
             if (st.fin) ftype |= 0x01;
-            list.append(allocator, ftype) catch return QuicError.OutOfMemory;
+            list.appendByte(ftype) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, st.stream_id)?;
             if (st.offset > 0) {
                 writeVarint(&list, allocator, st.offset)?;
             }
             writeVarint(&list, allocator, @intCast(st.data.len))?;
-            list.appendSlice(allocator, st.data) catch return QuicError.OutOfMemory;
+            list.appendSlice(st.data) catch return QuicError.OutOfMemory;
         },
         .max_data => |max_d| {
-            list.append(allocator, 0x10) catch return QuicError.OutOfMemory;
+            list.appendByte(0x10) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, max_d)?;
         },
         .connection_close => |cc| {
             const ftype: u8 = if (cc.is_app_error) 0x1d else 0x1c;
-            list.append(allocator, ftype) catch return QuicError.OutOfMemory;
+            list.appendByte(ftype) catch return QuicError.OutOfMemory;
             writeVarint(&list, allocator, cc.error_code)?;
             if (!cc.is_app_error) {
                 writeVarint(&list, allocator, cc.frame_type)?;
             }
             writeVarint(&list, allocator, @intCast(cc.reason_phrase.len))?;
-            list.appendSlice(allocator, cc.reason_phrase) catch return QuicError.OutOfMemory;
+            list.appendSlice(cc.reason_phrase) catch return QuicError.OutOfMemory;
         },
     }
 
-    return list.toOwnedSlice(allocator) catch return QuicError.OutOfMemory;
+    return list.toOwnedSlice() catch return QuicError.OutOfMemory;
 }
 
-fn freeFramesList(allocator: std.mem.Allocator, frames: []QuicFrame) {
+fn freeFramesList(allocator: std.mem.Allocator, frames: []const QuicFrame) {
     for (f in frames) {
         switch (f) {
             .ack => |ack| {
                 if (ack.ranges.len > 0) {
-                    allocator.free(ack.ranges);
+                    unsafe {
+                        allocator.free(ack.ranges);
+                    }
                 }
             },
             else => {},
@@ -446,7 +448,9 @@ fn freeFramesList(allocator: std.mem.Allocator, frames: []QuicFrame) {
 /// Frees a slice of `QuicFrame`s returned by `decodeFrames`.
 pub fn freeFrames(allocator: std.mem.Allocator, frames: []QuicFrame) {
     freeFramesList(allocator, frames);
-    allocator.free(frames);
+    unsafe {
+        allocator.free(frames);
+    }
 }
 
 fn decodeVarintTrunc(bytes: []const u8): VarintDecoded ! QuicError {
@@ -459,10 +463,9 @@ fn decodeVarintTrunc(bytes: []const u8): VarintDecoded ! QuicError {
 /// Decodes all QUIC frames from `payload`. Data slices borrow from `payload`.
 /// Call `freeFrames(allocator, frames)` to release allocated frame and ACK-range slices.
 pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicFrame) ! QuicError {
-    let frames: std.ArrayList(QuicFrame) = .empty;
+    let frames = ManagedVec<QuicFrame>.init(allocator);
     errdefer {
-        freeFramesList(allocator, frames.items);
-        frames.deinit(allocator);
+        freeFramesList(allocator, frames.asSlice());
     }
 
     let pos: usize = 0;
@@ -477,12 +480,12 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
                 pad_count += 1;
                 pos += 1;
             }
-            frames.append(allocator, QuicFrame { padding: pad_count }) catch return QuicError.OutOfMemory;
+            frames.push(QuicFrame { padding: pad_count }) catch return QuicError.OutOfMemory;
             continue;
         }
 
         if (ftype == 0x01) {
-            frames.append(allocator, QuicFrame.ping) catch return QuicError.OutOfMemory;
+            frames.push(QuicFrame.ping) catch return QuicError.OutOfMemory;
             continue;
         }
 
@@ -502,8 +505,10 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
             const range_count: usize = @intCast(count_dec.value);
             let ranges: []AckRange = unsafe { @constCast(EMPTY_ACK_RANGES[0..]) };
             if (range_count > 0) {
-                ranges = allocator.alloc(AckRange, range_count) catch return QuicError.OutOfMemory;
-                errdefer allocator.free(ranges);
+                ranges = unsafe { allocator.alloc(AckRange, range_count) } catch return QuicError.OutOfMemory;
+                errdefer unsafe {
+                    allocator.free(ranges);
+                }
 
                 let i: usize = 0;
                 while (i < range_count) {
@@ -529,14 +534,21 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
                 pos += ece.len;
             }
 
-            frames.append(allocator, QuicFrame {
+            frames.push(QuicFrame {
                 ack: AckFrame {
                     largest_acked: largest_dec.value,
                     ack_delay: delay_dec.value,
                     first_ack_range: first_dec.value,
                     ranges: ranges,
                 },
-            }) catch return QuicError.OutOfMemory;
+            }) catch {
+                if (ranges.len > 0) {
+                    unsafe {
+                        allocator.free(ranges);
+                    }
+                }
+                return QuicError.OutOfMemory;
+            };
             continue;
         }
 
@@ -548,7 +560,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
             const fin_dec = decodeVarintTrunc(payload[pos..])?;
             pos += fin_dec.len;
 
-            frames.append(allocator, QuicFrame {
+            frames.push(QuicFrame {
                 reset_stream: ResetStreamFrame {
                     stream_id: sid_dec.value,
                     error_code: err_dec.value,
@@ -568,7 +580,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
             const data = payload[pos .. pos + dlen];
             pos += dlen;
 
-            frames.append(allocator, QuicFrame {
+            frames.push(QuicFrame {
                 crypto: CryptoFrame {
                     offset: off_dec.value,
                     data: data,
@@ -608,7 +620,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
                 pos = payload.len;
             }
 
-            frames.append(allocator, QuicFrame {
+            frames.push(QuicFrame {
                 stream: StreamFrame {
                     stream_id: sid_dec.value,
                     offset: offset,
@@ -623,7 +635,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
         if (ftype == 0x10) {
             const max_dec = decodeVarintTrunc(payload[pos..])?;
             pos += max_dec.len;
-            frames.append(allocator, QuicFrame { max_data: max_dec.value }) catch return QuicError.OutOfMemory;
+            frames.push(QuicFrame { max_data: max_dec.value }) catch return QuicError.OutOfMemory;
             continue;
         }
 
@@ -644,7 +656,7 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
             const reason = payload[pos .. pos + rlen];
             pos += rlen;
 
-            frames.append(allocator, QuicFrame {
+            frames.push(QuicFrame {
                 connection_close: ConnectionCloseFrame {
                     is_app_error: is_app,
                     error_code: err_dec.value,
@@ -658,5 +670,9 @@ pub fn decodeFrames(allocator: std.mem.Allocator, payload: []const u8): ([]QuicF
         return QuicError.InvalidFrameType;
     }
 
-    return frames.toOwnedSlice(allocator) catch return QuicError.OutOfMemory;
+    const out = unsafe { allocator.alloc(QuicFrame, frames.length()) } catch return QuicError.OutOfMemory;
+    if (frames.length() > 0) {
+        @memcpy(out, frames.asSlice());
+    }
+    return out;
 }

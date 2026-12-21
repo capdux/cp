@@ -37,33 +37,33 @@ pub struct Buffer {
     data: []u8,
 
     pub static fn allocZeroed(allocator: std.mem.Allocator, size: usize): !Buffer {
-        let buf = try allocator.alloc(u8, size);
+        let buf = try unsafe { allocator.alloc(u8, size) };
         @memset(buf, 0);
         return .{ alloc: allocator, data: buf };
     }
 
     pub static fn allocFill(allocator: std.mem.Allocator, size: usize, fill_byte: u8): !Buffer {
-        let buf = try allocator.alloc(u8, size);
+        let buf = try unsafe { allocator.alloc(u8, size) };
         @memset(buf, fill_byte);
         return .{ alloc: allocator, data: buf };
     }
 
     pub static fn allocUnsafe(allocator: std.mem.Allocator, size: usize): !Buffer {
-        const buf = try allocator.alloc(u8, size);
+        const buf = try unsafe { allocator.alloc(u8, size) };
         return .{ alloc: allocator, data: buf };
     }
 
     pub static fn fromBytes(allocator: std.mem.Allocator, src: []const u8): !Buffer {
-        return .{ alloc: allocator, data: try allocator.dupe(u8, src) };
+        return .{ alloc: allocator, data: try unsafe { allocator.dupe(u8, src) } };
     }
 
     pub static fn fromString(allocator: std.mem.Allocator, str: []const u8, encoding: BufferEncoding): !Buffer {
         switch (encoding) {
             .utf8, .latin1 => {
-                return .{ alloc: allocator, data: try allocator.dupe(u8, str) };
+                return .{ alloc: allocator, data: try unsafe { allocator.dupe(u8, str) } };
             },
             .ascii => {
-                let buf = try allocator.alloc(u8, str.len);
+                let buf = try unsafe { allocator.alloc(u8, str.len) };
                 for (i of 0..str.len) {
                     buf[i] = str[i] & 0x7F;
                 }
@@ -71,8 +71,8 @@ pub struct Buffer {
             },
             .hex => {
                 const pair_len = str.len / 2;
-                let buf = try allocator.alloc(u8, pair_len);
-                errdefer allocator.free(buf);
+                let buf = try unsafe { allocator.alloc(u8, pair_len) };
+                errdefer { unsafe { allocator.free(buf); } }
                 let out_len: usize = 0;
                 let i: usize = 0;
                 while (i + 1 < str.len) {
@@ -83,23 +83,23 @@ pub struct Buffer {
                     i += 2;
                 }
                 if (out_len == pair_len) return .{ alloc: allocator, data: buf };
-                const exact = try allocator.dupe(u8, buf[0..out_len]);
-                allocator.free(buf);
+                const exact = try unsafe { allocator.dupe(u8, buf[0..out_len]) };
+                unsafe { allocator.free(buf); }
                 return .{ alloc: allocator, data: exact };
             },
             .base64 => {
-                let tmp = try allocator.alloc(u8, (str.len * 3) / 4 + 4);
-                errdefer allocator.free(tmp);
+                let tmp = try unsafe { allocator.alloc(u8, (str.len * 3) / 4 + 4) };
+                errdefer { unsafe { allocator.free(tmp); } }
                 const n = try Base64.decode(tmp, str);
-                const exact = try allocator.dupe(u8, tmp[0..n]);
-                allocator.free(tmp);
+                const exact = try unsafe { allocator.dupe(u8, tmp[0..n]) };
+                unsafe { allocator.free(tmp); }
                 return .{ alloc: allocator, data: exact };
             },
             .base64url => {
                 // Normalize '-' -> '+', '_' -> '/', and pad '='
                 const pad = (4 - (str.len % 4)) % 4;
-                let norm = try allocator.alloc(u8, str.len + pad);
-                defer allocator.free(norm);
+                let norm = try unsafe { allocator.alloc(u8, str.len + pad) };
+                defer { unsafe { allocator.free(norm); } }
                 for (i of 0..str.len) {
                     norm[i] = if (str[i] == '-') '+' else if (str[i] == '_') '/' else str[i];
                 }
@@ -108,15 +108,15 @@ pub struct Buffer {
                     norm[str.len + j] = '=';
                     j += 1;
                 }
-                let tmp = try allocator.alloc(u8, (norm.len * 3) / 4 + 4);
-                errdefer allocator.free(tmp);
+                let tmp = try unsafe { allocator.alloc(u8, (norm.len * 3) / 4 + 4) };
+                errdefer { unsafe { allocator.free(tmp); } }
                 const n = try Base64.decode(tmp, norm);
-                const exact = try allocator.dupe(u8, tmp[0..n]);
-                allocator.free(tmp);
+                const exact = try unsafe { allocator.dupe(u8, tmp[0..n]) };
+                unsafe { allocator.free(tmp); }
                 return .{ alloc: allocator, data: exact };
             },
             .utf16le => {
-                let buf = try allocator.alloc(u8, str.len * 2);
+                let buf = try unsafe { allocator.alloc(u8, str.len * 2) };
                 for (i of 0..str.len) {
                     buf[i * 2] = str[i];
                     buf[i * 2 + 1] = 0;
@@ -133,7 +133,7 @@ pub struct Buffer {
         } else {
             for (b of list) total += b.data.len;
         }
-        let out = try allocator.alloc(u8, total);
+        let out = try unsafe { allocator.alloc(u8, total) };
         @memset(out, 0);
         let pos: usize = 0;
         for (b of list) {
@@ -170,7 +170,7 @@ pub struct Buffer {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.data); }
     }
 
     pub fn len(): usize {
@@ -184,19 +184,19 @@ pub struct Buffer {
     pub fn toString(allocator: std.mem.Allocator, encoding: BufferEncoding, start: usize, end_opt: usize?): ![]u8 {
         const s = @min(start, _.data.len);
         const e = if (eo := end_opt) @min(eo, _.data.len) else _.data.len;
-        if (s >= e) return try allocator.dupe(u8, "");
+        if (s >= e) return try unsafe { allocator.dupe(u8, "") };
         const slice = _.data[s..e];
 
         switch (encoding) {
-            .utf8, .latin1 => return try allocator.dupe(u8, slice),
+            .utf8, .latin1 => return try unsafe { allocator.dupe(u8, slice) },
             .ascii => {
-                let out = try allocator.alloc(u8, slice.len);
+                let out = try unsafe { allocator.alloc(u8, slice.len) };
                 for (i of 0..slice.len) out[i] = slice[i] & 0x7F;
                 return out;
             },
             .hex => {
                 const hex_chars = "0123456789abcdef";
-                let out = try allocator.alloc(u8, slice.len * 2);
+                let out = try unsafe { allocator.alloc(u8, slice.len * 2) };
                 for (i of 0..slice.len) {
                     out[i * 2] = hex_chars[slice[i] >> 4];
                     out[i * 2 + 1] = hex_chars[slice[i] & 0x0F];
@@ -205,18 +205,18 @@ pub struct Buffer {
             },
             .base64 => {
                 const cap_len = ((slice.len + 2) / 3) * 4;
-                let out = try allocator.alloc(u8, cap_len);
-                errdefer allocator.free(out);
+                let out = try unsafe { allocator.alloc(u8, cap_len) };
+                errdefer { unsafe { allocator.free(out); } }
                 const n = Base64.encode(out, slice);
                 if (n == cap_len) return out;
-                const exact = try allocator.dupe(u8, out[0..n]);
-                allocator.free(out);
+                const exact = try unsafe { allocator.dupe(u8, out[0..n]) };
+                unsafe { allocator.free(out); }
                 return exact;
             },
             .base64url => {
                 const cap_len = ((slice.len + 2) / 3) * 4;
-                let out = try allocator.alloc(u8, cap_len);
-                errdefer allocator.free(out);
+                let out = try unsafe { allocator.alloc(u8, cap_len) };
+                errdefer { unsafe { allocator.free(out); } }
                 const n = Base64.encode(out, slice);
                 let unpadded = n;
                 while (unpadded > 0 and out[unpadded - 1] == '=') unpadded -= 1;
@@ -227,13 +227,13 @@ pub struct Buffer {
                         out[i] = '_';
                     }
                 }
-                const exact = try allocator.dupe(u8, out[0..unpadded]);
-                allocator.free(out);
+                const exact = try unsafe { allocator.dupe(u8, out[0..unpadded]) };
+                unsafe { allocator.free(out); }
                 return exact;
             },
             .utf16le => {
                 const chars = slice.len / 2;
-                let out = try allocator.alloc(u8, chars);
+                let out = try unsafe { allocator.alloc(u8, chars) };
                 for (i of 0..chars) out[i] = slice[i * 2];
                 return out;
             },
@@ -465,17 +465,17 @@ pub struct FileShim {
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, mime_type: []const u8, bytes: []const u8, last_modified: i64): !FileShim {
         return .{
             alloc: alloc,
-            name: try alloc.dupe(u8, name),
-            mime_type: try alloc.dupe(u8, mime_type),
+            name: try unsafe { alloc.dupe(u8, name) },
+            mime_type: try unsafe { alloc.dupe(u8, mime_type) },
             last_modified: last_modified,
-            bytes: try alloc.dupe(u8, bytes),
+            bytes: try unsafe { alloc.dupe(u8, bytes) },
         };
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.name);
-        _.alloc.free(_.mime_type);
-        _.alloc.free(_.bytes);
+        unsafe { _.alloc.free(_.name); }
+        unsafe { _.alloc.free(_.mime_type); }
+        unsafe { _.alloc.free(_.bytes); }
     }
 
     pub fn size(): usize {

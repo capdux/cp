@@ -149,7 +149,7 @@ pub struct DotEnv {
                 i += 1;
             }
         }
-        return std.heap.page_allocator.dupe(u8, _.buf[start_buf_pos.._.buf_len]) catch "";
+        return unsafe { std.heap.page_allocator.dupe(u8, _.buf[start_buf_pos.._.buf_len]) } catch "";
     }
 
     fn appendChar(*_, c: u8) {

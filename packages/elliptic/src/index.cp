@@ -122,7 +122,7 @@ pub fn eddsa(curve_name: string): EdDSA! {
 }
 
 pub fn rand(alloc: std.mem.Allocator, len: usize): ([]u8)! {
-    const out = try alloc.alloc(u8, len);
+    const out = try unsafe { alloc.alloc(u8, len) };
     randomBytesBuf(out);
     return out;
 }

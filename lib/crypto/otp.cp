@@ -44,13 +44,13 @@ pub struct OtpAuthUri {
     /// Releases heap-allocated `label`, `issuer`, and `secret_b32` slices.
     fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.label.len > 0) {
-            allocator.free(_.label);
+            unsafe { allocator.free(_.label); }
         }
         if (_.issuer.len > 0) {
-            allocator.free(_.issuer);
+            unsafe { allocator.free(_.issuer); }
         }
         if (_.secret_b32.len > 0) {
-            allocator.free(_.secret_b32);
+            unsafe { allocator.free(_.secret_b32); }
         }
         _.label = "";
         _.issuer = "";
@@ -78,11 +78,11 @@ fn base32CharVal(c_raw: u8): u8 {
 /// Caller owns the returned slice and must free it with `allocator.free`.
 pub fn base32Encode(allocator: std.mem.Allocator, raw: []const u8): OtpError![]u8 {
     if (raw.len == 0) {
-        return allocator.alloc(u8, 0) catch return OtpError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return OtpError.OutOfMemory;
     }
 
     const out_len = ((raw.len + 4) / 5) * 8;
-    let out = allocator.alloc(u8, out_len) catch return OtpError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return OtpError.OutOfMemory;
 
     let i: usize = 0;
     let out_idx: usize = 0;
@@ -143,7 +143,7 @@ pub fn base32Decode(allocator: std.mem.Allocator, b32: []const u8): OtpError![]u
         if (pad_count > 0) {
             return OtpError.InvalidSecret;
         }
-        return allocator.alloc(u8, 0) catch return OtpError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return OtpError.OutOfMemory;
     }
 
     if (pad_count > 0) {
@@ -162,7 +162,7 @@ pub fn base32Decode(allocator: std.mem.Allocator, b32: []const u8): OtpError![]u
     }
 
     const out_len = (data_count * 5) / 8;
-    let out = allocator.alloc(u8, out_len) catch return OtpError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return OtpError.OutOfMemory;
 
     let buf: u64 = 0;
     let bits: u32 = 0;
@@ -281,7 +281,7 @@ pub fn hotpString(
     let buf: [8]u8 = [0; 8];
     formatCodeToBuf(code, digits, &buf);
     const d = digits as usize;
-    let out = allocator.alloc(u8, d) catch return OtpError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, d) } catch return OtpError.OutOfMemory;
     std.mem.copyForwards(u8, out, buf[0..d]);
     return out;
 }
@@ -462,7 +462,7 @@ fn percentDecodeAlloc(allocator: std.mem.Allocator, s: []const u8): OtpError![]c
         }
     }
 
-    let out = allocator.alloc(u8, out_len) catch return OtpError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return OtpError.OutOfMemory;
     let out_idx: usize = 0;
     i = 0;
     while (i < s.len) {
@@ -561,7 +561,7 @@ pub fn formatOtpAuthUri(allocator: std.mem.Allocator, uri_info: OtpAuthUri): Otp
     }
 
     const decoded_check = base32Decode(allocator, uri_info.secret_b32)?;
-    allocator.free(decoded_check);
+    unsafe { allocator.free(decoded_check); }
 
     const kind_str: []const u8 = if (uri_info.is_totp) "totp" else "hotp";
     const algo_str = algoToString(uri_info.algo);
@@ -579,7 +579,7 @@ pub fn formatOtpAuthUri(allocator: std.mem.Allocator, uri_info: OtpAuthUri): Otp
     total_len += "&digits=".len + digits_str_len;
     total_len += tail_key.len + tail_val_len;
 
-    let out = allocator.alloc(u8, total_len) catch return OtpError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total_len) } catch return OtpError.OutOfMemory;
     let pos: usize = 0;
     pos = writeSlice(out, pos, "otpauth://");
     pos = writeSlice(out, pos, kind_str);
@@ -629,13 +629,13 @@ pub fn parseOtpAuthUri(allocator: std.mem.Allocator, uri: []const u8): OtpError!
     const query = after_kind[(q_pos + 1)..];
 
     let label = percentDecodeAlloc(allocator, raw_label)?;
-    errdefer if (label.len > 0) allocator.free(label);
+    errdefer if (label.len > 0) { unsafe { allocator.free(label); } }
 
     let issuer: []const u8 = "";
-    errdefer if (issuer.len > 0) allocator.free(issuer);
+    errdefer if (issuer.len > 0) { unsafe { allocator.free(issuer); } }
 
     let secret_b32: []const u8 = "";
-    errdefer if (secret_b32.len > 0) allocator.free(secret_b32);
+    errdefer if (secret_b32.len > 0) { unsafe { allocator.free(secret_b32); } }
 
     let algo = OtpAlgorithm.Sha1;
     let digits: u8 = 6;
@@ -657,20 +657,20 @@ pub fn parseOtpAuthUri(allocator: std.mem.Allocator, uri: []const u8): OtpError!
                 }
                 const decoded_sec = base32Decode(allocator, v)?;
                 if (decoded_sec.len == 0) {
-                    allocator.free(decoded_sec);
+                    unsafe { allocator.free(decoded_sec); }
                     return OtpError.InvalidSecret;
                 }
-                allocator.free(decoded_sec);
+                unsafe { allocator.free(decoded_sec); }
 
                 if (secret_b32.len > 0) {
-                    allocator.free(secret_b32);
+                    unsafe { allocator.free(secret_b32); }
                 }
-                let sec_copy = allocator.alloc(u8, v.len) catch return OtpError.OutOfMemory;
+                let sec_copy = unsafe { allocator.alloc(u8, v.len) } catch return OtpError.OutOfMemory;
                 std.mem.copyForwards(u8, sec_copy, v);
                 secret_b32 = sec_copy;
             } else if (std.mem.eql(u8, k, "issuer")) {
                 if (issuer.len > 0) {
-                    allocator.free(issuer);
+                    unsafe { allocator.free(issuer); }
                 }
                 issuer = percentDecodeAlloc(allocator, v)?;
             } else if (std.mem.eql(u8, k, "algorithm")) {

@@ -4,6 +4,7 @@
 // semantics across subject/role/inherited layers, and structured audit decisions.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { RbacError, PolicyEffect, PermissionMatcher } from "./rbacPermission.cp";
 
 /// Structured access decision returned by `RbacEngine.check` for auditability.
@@ -18,39 +19,39 @@ pub struct AccessDecision {
 
 struct RoleEntry {
     name: []u8,
-    parents: std.ArrayList(usize) = .empty,
-    allow_rules: std.ArrayList([]u8) = .empty,
-    deny_rules: std.ArrayList([]u8) = .empty,
+    parents: ManagedVec<usize>,
+    allow_rules: ManagedVec<[]u8>,
+    deny_rules: ManagedVec<[]u8>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         for (pat of _.allow_rules.items) {
-            alloc.free(pat);
+            unsafe { alloc.free(pat); }
         }
-        _.allow_rules.deinit(alloc);
+        _.allow_rules.deinit();
 
         for (pat of _.deny_rules.items) {
-            alloc.free(pat);
+            unsafe { alloc.free(pat); }
         }
-        _.deny_rules.deinit(alloc);
+        _.deny_rules.deinit();
 
-        _.parents.deinit(alloc);
-        alloc.free(_.name);
+        _.parents.deinit();
+        unsafe { alloc.free(_.name); }
     }
 }
 
 struct SubjectEntry {
     id: []u8,
-    roles: std.ArrayList(usize) = .empty,
-    deny_rules: std.ArrayList([]u8) = .empty,
+    roles: ManagedVec<usize>,
+    deny_rules: ManagedVec<[]u8>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         for (pat of _.deny_rules.items) {
-            alloc.free(pat);
+            unsafe { alloc.free(pat); }
         }
-        _.deny_rules.deinit(alloc);
+        _.deny_rules.deinit();
 
-        _.roles.deinit(alloc);
-        alloc.free(_.id);
+        _.roles.deinit();
+        unsafe { alloc.free(_.id); }
     }
 }
 
@@ -66,19 +67,19 @@ fn containsSlice(items: []const []u8, target: string): bool {
 /// Hierarchical RBAC & IAM policy engine with explicit-deny-overrides semantics.
 pub struct RbacEngine {
     alloc: std.mem.Allocator = undefined,
-    roles: std.ArrayList(RoleEntry) = .empty,
-    role_index: std.StringHashMapUnmanaged(usize) = .empty,
-    subjects: std.ArrayList(SubjectEntry) = .empty,
-    subject_index: std.StringHashMapUnmanaged(usize) = .empty,
+    roles: ManagedVec<RoleEntry>,
+    role_index: ManagedStringMap<usize>,
+    subjects: ManagedVec<SubjectEntry>,
+    subject_index: ManagedStringMap<usize>,
 
     /// Initializes an empty `RbacEngine` backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): RbacEngine {
         return RbacEngine{
             alloc: alloc,
-            roles: .empty,
-            role_index: .empty,
-            subjects: .empty,
-            subject_index: .empty,
+            roles: ManagedVec<RoleEntry>.init(alloc),
+            role_index: ManagedStringMap<usize>.init(alloc),
+            subjects: ManagedVec<SubjectEntry>.init(alloc),
+            subject_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -87,34 +88,34 @@ pub struct RbacEngine {
         for (*r of _.roles.items) {
             r.deinit(_.alloc);
         }
-        _.roles.deinit(_.alloc);
-        _.role_index.deinit(_.alloc);
+        _.roles.deinit();
+        _.role_index.deinit();
 
         for (*s of _.subjects.items) {
             s.deinit(_.alloc);
         }
-        _.subjects.deinit(_.alloc);
-        _.subject_index.deinit(_.alloc);
+        _.subjects.deinit();
+        _.subject_index.deinit();
     }
 
     /// Defines a role identified by `role_name`.
     /// Idempotent: if `role_name` already exists, succeeds without duplicating it.
     pub fn defineRole(*_, role_name: string): void ! RbacError {
         if (_.role_index.get(role_name) == null) {
-            const owned_name = _.alloc.dupe(u8, role_name) catch return RbacError.OutOfMemory;
-            errdefer _.alloc.free(owned_name);
+            const owned_name = unsafe { _.alloc.dupe(u8, role_name) } catch return RbacError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_name); } }
 
             const idx = _.roles.items.len;
             const entry = RoleEntry{
                 name: owned_name,
-                parents: .empty,
-                allow_rules: .empty,
-                deny_rules: .empty,
+                parents: ManagedVec<usize>.init(_.alloc),
+                allow_rules: ManagedVec<[]u8>.init(_.alloc),
+                deny_rules: ManagedVec<[]u8>.init(_.alloc),
             };
-            _.roles.append(_.alloc, entry) catch return RbacError.OutOfMemory;
+            _.roles.push(entry) catch return RbacError.OutOfMemory;
             errdefer * = _.roles.pop();
 
-            _.role_index.put(_.alloc, owned_name, idx) catch return RbacError.OutOfMemory;
+            _.role_index.put(owned_name, idx) catch return RbacError.OutOfMemory;
         }
     }
 
@@ -130,10 +131,10 @@ pub struct RbacEngine {
         const idx = opt_idx.?;
 
         if (!containsSlice(_.roles.items[idx].allow_rules.items, perm_pattern)) {
-            const owned_pat = _.alloc.dupe(u8, perm_pattern) catch return RbacError.OutOfMemory;
-            errdefer _.alloc.free(owned_pat);
+            const owned_pat = unsafe { _.alloc.dupe(u8, perm_pattern) } catch return RbacError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_pat); } }
 
-            _.roles.items[idx].allow_rules.append(_.alloc, owned_pat) catch return RbacError.OutOfMemory;
+            _.roles.items[idx].allow_rules.push(owned_pat) catch return RbacError.OutOfMemory;
         }
     }
 
@@ -149,10 +150,10 @@ pub struct RbacEngine {
         const idx = opt_idx.?;
 
         if (!containsSlice(_.roles.items[idx].deny_rules.items, perm_pattern)) {
-            const owned_pat = _.alloc.dupe(u8, perm_pattern) catch return RbacError.OutOfMemory;
-            errdefer _.alloc.free(owned_pat);
+            const owned_pat = unsafe { _.alloc.dupe(u8, perm_pattern) } catch return RbacError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_pat); } }
 
-            _.roles.items[idx].deny_rules.append(_.alloc, owned_pat) catch return RbacError.OutOfMemory;
+            _.roles.items[idx].deny_rules.push(owned_pat) catch return RbacError.OutOfMemory;
         }
     }
 
@@ -186,18 +187,18 @@ pub struct RbacEngine {
         if (!already_linked) {
             // Adding edge child -> parent creates a cycle iff child is already reachable from parent.
             const n = _.roles.items.len;
-            let visited = _.alloc.alloc(bool, n) catch return RbacError.OutOfMemory;
-            defer _.alloc.free(visited);
+            let visited = unsafe { _.alloc.alloc(bool, n) } catch return RbacError.OutOfMemory;
+            defer { unsafe { _.alloc.free(visited); } }
             let i: usize = 0;
             while (i < n) : (i += 1) {
                 visited[i] = false;
             }
 
-            let queue: std.ArrayList(usize) = .empty;
-            defer queue.deinit(_.alloc);
+            let queue = ManagedVec<usize>.init(_.alloc);
+            defer queue.deinit();
 
             visited[parent_idx] = true;
-            queue.append(_.alloc, parent_idx) catch return RbacError.OutOfMemory;
+            queue.push(parent_idx) catch return RbacError.OutOfMemory;
 
             let head: usize = 0;
             while (head < queue.items.len) {
@@ -209,12 +210,12 @@ pub struct RbacEngine {
                 for (anc of _.roles.items[curr].parents.items) {
                     if (!visited[anc]) {
                         visited[anc] = true;
-                        queue.append(_.alloc, anc) catch return RbacError.OutOfMemory;
+                        queue.push(anc) catch return RbacError.OutOfMemory;
                     }
                 }
             }
 
-            _.roles.items[child_idx].parents.append(_.alloc, parent_idx) catch return RbacError.OutOfMemory;
+            _.roles.items[child_idx].parents.push(parent_idx) catch return RbacError.OutOfMemory;
         }
     }
 
@@ -223,19 +224,19 @@ pub struct RbacEngine {
             return existing;
         }
 
-        const owned_id = _.alloc.dupe(u8, subject_id) catch return RbacError.OutOfMemory;
-        errdefer _.alloc.free(owned_id);
+        const owned_id = unsafe { _.alloc.dupe(u8, subject_id) } catch return RbacError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(owned_id); } }
 
         const idx = _.subjects.items.len;
         const entry = SubjectEntry{
             id: owned_id,
-            roles: .empty,
-            deny_rules: .empty,
+            roles: ManagedVec<usize>.init(_.alloc),
+            deny_rules: ManagedVec<[]u8>.init(_.alloc),
         };
-        _.subjects.append(_.alloc, entry) catch return RbacError.OutOfMemory;
+        _.subjects.push(entry) catch return RbacError.OutOfMemory;
         errdefer * = _.subjects.pop();
 
-        _.subject_index.put(_.alloc, owned_id, idx) catch return RbacError.OutOfMemory;
+        _.subject_index.put(owned_id, idx) catch return RbacError.OutOfMemory;
         return idx;
     }
 
@@ -257,7 +258,7 @@ pub struct RbacEngine {
         }
 
         if (!already_assigned) {
-            _.subjects.items[subj_idx].roles.append(_.alloc, role_idx) catch return RbacError.OutOfMemory;
+            _.subjects.items[subj_idx].roles.push(role_idx) catch return RbacError.OutOfMemory;
         }
     }
 
@@ -290,33 +291,33 @@ pub struct RbacEngine {
         const subj_idx = _.ensureSubject(subject_id)?;
 
         if (!containsSlice(_.subjects.items[subj_idx].deny_rules.items, perm_pattern)) {
-            const owned_pat = _.alloc.dupe(u8, perm_pattern) catch return RbacError.OutOfMemory;
-            errdefer _.alloc.free(owned_pat);
+            const owned_pat = unsafe { _.alloc.dupe(u8, perm_pattern) } catch return RbacError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(owned_pat); } }
 
-            _.subjects.items[subj_idx].deny_rules.append(_.alloc, owned_pat) catch return RbacError.OutOfMemory;
+            _.subjects.items[subj_idx].deny_rules.push(owned_pat) catch return RbacError.OutOfMemory;
         }
     }
 
-    fn collectEffectiveRoleIndices(alloc: std.mem.Allocator, subj_idx: usize): ([]usize) ! RbacError {
+    fn collectEffectiveRoleIndices(alloc: std.mem.Allocator, subj_idx: usize): ManagedVec<usize> ! RbacError {
+        let queue = ManagedVec<usize>.init(alloc);
+        errdefer queue.deinit();
+
         const n = _.roles.items.len;
         if (n == 0 || _.subjects.items[subj_idx].roles.items.len == 0) {
-            return alloc.alloc(usize, 0) catch return RbacError.OutOfMemory;
+            return queue;
         }
 
-        let visited = alloc.alloc(bool, n) catch return RbacError.OutOfMemory;
-        defer alloc.free(visited);
+        let visited = unsafe { alloc.alloc(bool, n) } catch return RbacError.OutOfMemory;
+        defer { unsafe { alloc.free(visited); } }
         let i: usize = 0;
         while (i < n) : (i += 1) {
             visited[i] = false;
         }
 
-        let queue: std.ArrayList(usize) = .empty;
-        errdefer queue.deinit(alloc);
-
         for (direct of _.subjects.items[subj_idx].roles.items) {
             if (!visited[direct]) {
                 visited[direct] = true;
-                queue.append(alloc, direct) catch return RbacError.OutOfMemory;
+                queue.push(direct) catch return RbacError.OutOfMemory;
             }
         }
 
@@ -327,12 +328,12 @@ pub struct RbacEngine {
             for (parent_idx of _.roles.items[curr].parents.items) {
                 if (!visited[parent_idx]) {
                     visited[parent_idx] = true;
-                    queue.append(alloc, parent_idx) catch return RbacError.OutOfMemory;
+                    queue.push(parent_idx) catch return RbacError.OutOfMemory;
                 }
             }
         }
 
-        return queue.toOwnedSlice(alloc) catch return RbacError.OutOfMemory;
+        return queue;
     }
 
     /// Returns all deduplicated effective role names for `subject_id` in BFS inheritance
@@ -342,17 +343,17 @@ pub struct RbacEngine {
     pub fn effectiveRoles(alloc: std.mem.Allocator, subject_id: string): ([]string) ! RbacError {
         const opt_subj = _.subject_index.get(subject_id);
         if (opt_subj == null) {
-            return alloc.alloc(string, 0) catch return RbacError.OutOfMemory;
+            return unsafe { alloc.alloc(string, 0) } catch return RbacError.OutOfMemory;
         }
         const subj_idx = opt_subj.?;
 
-        const indices = _.collectEffectiveRoleIndices(alloc, subj_idx)?;
-        defer alloc.free(indices);
+        let indices = _.collectEffectiveRoleIndices(alloc, subj_idx)?;
+        defer indices.deinit();
 
-        let out = alloc.alloc(string, indices.len) catch return RbacError.OutOfMemory;
+        let out = unsafe { alloc.alloc(string, indices.items.len) } catch return RbacError.OutOfMemory;
         let i: usize = 0;
-        while (i < indices.len) : (i += 1) {
-            out[i] = _.roles.items[indices[i]].name;
+        while (i < indices.items.len) : (i += 1) {
+            out[i] = _.roles.items[indices.items[i]].name;
         }
         return out;
     }
@@ -397,7 +398,7 @@ pub struct RbacEngine {
             }
         }
 
-        const eff_indices = _.collectEffectiveRoleIndices(_.alloc, subj_idx) catch {
+        let eff_indices = _.collectEffectiveRoleIndices(_.alloc, subj_idx) catch {
             return AccessDecision{
                 allowed: false,
                 effect: .Deny,
@@ -405,10 +406,10 @@ pub struct RbacEngine {
                 matched_role: "",
             };
         };
-        defer _.alloc.free(eff_indices);
+        defer eff_indices.deinit();
 
         // 2. Role-level explicit deny across all effective (direct + inherited) roles.
-        for (r_idx of eff_indices) {
+        for (r_idx of eff_indices.items) {
             for (pat of _.roles.items[r_idx].deny_rules.items) {
                 if (PermissionMatcher.matches(pat, requested_perm)) {
                     return AccessDecision{
@@ -422,7 +423,7 @@ pub struct RbacEngine {
         }
 
         // 3. Role-level allow across all effective roles.
-        for (r_idx of eff_indices) {
+        for (r_idx of eff_indices.items) {
             for (pat of _.roles.items[r_idx].allow_rules.items) {
                 if (PermissionMatcher.matches(pat, requested_perm)) {
                     return AccessDecision{

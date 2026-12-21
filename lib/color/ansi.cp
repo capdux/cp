@@ -55,7 +55,7 @@ fn encodeTrueColorSgr(alloc: std.mem.Allocator, prefix_code: u8, c: Rgba): ([]u8
     tmp[pos] = 'm';
     pos += 1;
 
-    return alloc.dupe(u8, tmp[0..pos]) catch return ColorError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, tmp[0..pos]) } catch return ColorError.OutOfMemory;
 }
 
 fn nearestCubeIndex(v: u8): usize {
@@ -174,7 +174,7 @@ pub static struct AnsiColorCodec {
             }
         }
 
-        let out = alloc.alloc(u8, clean_len) catch return ColorError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, clean_len) } catch return ColorError.OutOfMemory;
         let out_pos: usize = 0;
         let j: usize = 0;
         while (j < text.len) {

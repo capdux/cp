@@ -79,7 +79,9 @@ pub struct AbortSignal {
     fn deinit(*_) {
         if (buf := _.reason) {
             if (alloc := _.allocator) {
-                alloc.free(buf);
+                unsafe {
+                    alloc.free(buf);
+                }
             }
             _.reason = null;
         }
@@ -101,7 +103,7 @@ pub struct AbortSignal {
         _.aborted = true;
         if (reason.len > 0) {
             if (alloc := _.allocator) {
-                const copied = alloc.dupe(u8, reason) catch null;
+                const copied = unsafe { alloc.dupe(u8, reason) } catch null;
                 _.reason = copied;
             }
         }

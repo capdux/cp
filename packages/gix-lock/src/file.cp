@@ -46,7 +46,7 @@ pub struct Marker {
         const cerr = persistLockFile(_.lock_path_buf, _.resource_path_buf);
         if (!cerr.isOk()) return cerr.toLockError();
         _.active = false;
-        const out = _.alloc.dupe(u8, _.resource_path_buf) catch return LockError.OutOfMemory;
+        const out = unsafe { _.alloc.dupe(u8, _.resource_path_buf) } catch return LockError.OutOfMemory;
         _.freeOwnedPaths();
         return out;
     }
@@ -63,15 +63,15 @@ pub struct Marker {
 
     fn freeOwnedPaths(*_) {
         if (_.lock_path_buf.len > 0) {
-            _.alloc.free(_.lock_path_buf);
+            unsafe { _.alloc.free(_.lock_path_buf); }
             _.lock_path_buf = _.lock_path_buf[0..0];
         }
         if (_.resource_path_buf.len > 0) {
-            _.alloc.free(_.resource_path_buf);
+            unsafe { _.alloc.free(_.resource_path_buf); }
             _.resource_path_buf = _.resource_path_buf[0..0];
         }
         if (b := _.boundary_dir) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.boundary_dir = null;
         }
     }
@@ -188,7 +188,7 @@ pub struct File {
         const cerr = persistLockFile(_.lock_path_buf, _.resource_path_buf);
         if (!cerr.isOk()) return cerr.toLockError();
         _.active = false;
-        const out = _.alloc.dupe(u8, _.resource_path_buf) catch return LockError.OutOfMemory;
+        const out = unsafe { _.alloc.dupe(u8, _.resource_path_buf) } catch return LockError.OutOfMemory;
         _.freeOwnedPaths();
         return out;
     }
@@ -209,15 +209,15 @@ pub struct File {
 
     fn freeOwnedPaths(*_) {
         if (_.lock_path_buf.len > 0) {
-            _.alloc.free(_.lock_path_buf);
+            unsafe { _.alloc.free(_.lock_path_buf); }
             _.lock_path_buf = _.lock_path_buf[0..0];
         }
         if (_.resource_path_buf.len > 0) {
-            _.alloc.free(_.resource_path_buf);
+            unsafe { _.alloc.free(_.resource_path_buf); }
             _.resource_path_buf = _.resource_path_buf[0..0];
         }
         if (b := _.boundary_dir) {
-            _.alloc.free(b);
+            unsafe { _.alloc.free(b); }
             _.boundary_dir = null;
         }
     }

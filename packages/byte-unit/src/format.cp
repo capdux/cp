@@ -191,23 +191,23 @@ pub fn formatUnit(buf: []u8, u: Unit, spec: DisplaySpec): []const u8 {
 /// Allocates and returns a formatted `Byte` string.
 pub fn allocFormatByte(allocator: std.mem.Allocator, b: Byte, spec: DisplaySpec): ![]u8 {
     let buf: [256]u8 = undefined;
-    return try allocator.dupe(u8, formatByte(&buf, b, spec));
+    return try unsafe { allocator.dupe(u8, formatByte(&buf, b, spec)) };
 }
 
 /// Allocates and returns a formatted `AdjustedByte` string.
 pub fn allocFormatAdjustedByte(allocator: std.mem.Allocator, ab: AdjustedByte, spec: DisplaySpec): ![]u8 {
     let buf: [256]u8 = undefined;
-    return try allocator.dupe(u8, formatAdjustedByte(&buf, ab, spec));
+    return try unsafe { allocator.dupe(u8, formatAdjustedByte(&buf, ab, spec)) };
 }
 
 /// Allocates and returns a formatted `Bit` string.
 pub fn allocFormatBit(allocator: std.mem.Allocator, b: Bit, spec: DisplaySpec): ![]u8 {
     let buf: [256]u8 = undefined;
-    return try allocator.dupe(u8, formatBit(&buf, b, spec));
+    return try unsafe { allocator.dupe(u8, formatBit(&buf, b, spec)) };
 }
 
 /// Allocates and returns a formatted `AdjustedBit` string.
 pub fn allocFormatAdjustedBit(allocator: std.mem.Allocator, ab: AdjustedBit, spec: DisplaySpec): ![]u8 {
     let buf: [256]u8 = undefined;
-    return try allocator.dupe(u8, formatAdjustedBit(&buf, ab, spec));
+    return try unsafe { allocator.dupe(u8, formatAdjustedBit(&buf, ab, spec)) };
 }

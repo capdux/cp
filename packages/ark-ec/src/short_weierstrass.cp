@@ -490,13 +490,13 @@ pub struct SWProjective {
 
     /// Batch normalization using Montgomery's trick (single field inversion for N points).
     pub static fn normalizeBatch(alloc: std.mem.Allocator, points: []const SWProjective): SWError![]SWAffine {
-        let out = alloc.alloc(SWAffine, points.len) catch return SWError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SWAffine, points.len) } catch return SWError.OutOfMemory;
         if (points.len == 0) return out;
-        let zs = alloc.alloc(Fp, points.len) catch {
-            alloc.free(out);
+        let zs = unsafe { alloc.alloc(Fp, points.len) } catch {
+            unsafe { alloc.free(out); }
             return SWError.OutOfMemory;
         };
-        defer alloc.free(zs);
+        defer { unsafe { alloc.free(zs); } }
 
         let i: usize = 0;
         while (i < points.len) {
@@ -504,7 +504,7 @@ pub struct SWProjective {
             i += 1;
         }
         batchInversion(alloc, zs) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SWError.InvalidPoint;
         };
         i = 0;

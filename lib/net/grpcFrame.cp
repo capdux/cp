@@ -2,6 +2,7 @@
 // Source: cp/lib/grpc_wire/frame.cp (gRPC Length-Prefixed Message 5-byte frame codec, streaming framer & 16-lane SIMD payload copy)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type GrpcVec16u8 = @Vector(16, u8);
 
@@ -48,7 +49,9 @@ pub struct GrpcFrame {
     pub payload: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.payload);
+        unsafe {
+            alloc.free(_.payload);
+        }
     }
 }
 
@@ -57,7 +60,7 @@ pub fn encodeGrpcFrame(alloc: std.mem.Allocator, compressed: bool, payload: []co
         return error.MessageTooLarge;
     }
     const total_len = GRPC_FRAME_HEADER_LEN + payload.len;
-    let out = try alloc.alloc(u8, total_len);
+    let out = try unsafe { alloc.alloc(u8, total_len) };
     out[0] = if (compressed) @as(u8, 1) else @as(u8, 0);
     std.mem.writeInt(u32, out[1..5], @intCast(payload.len), .big);
     if (payload.len > 0) {
@@ -81,7 +84,7 @@ pub fn decodeGrpcFrame(alloc: std.mem.Allocator, data: []const u8, max_message_b
     if (data.len - GRPC_FRAME_HEADER_LEN < msg_len) {
         return error.TruncatedFrame;
     }
-    const payload = try alloc.alloc(u8, msg_len);
+    const payload = try unsafe { alloc.alloc(u8, msg_len) };
     if (msg_len > 0) {
         simdGrpcCopyPayload(payload, data[5 .. 5 + msg_len]);
     }
@@ -92,66 +95,86 @@ pub fn decodeGrpcFrame(alloc: std.mem.Allocator, data: []const u8, max_message_b
 }
 
 pub struct GrpcStreamFramer {
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes?,
     max_message_bytes: usize,
 
     pub static fn init(max_message_bytes: usize): GrpcStreamFramer {
         return GrpcStreamFramer{
-            .buf = std.ArrayList(u8).empty,
+            .buf = null,
             .max_message_bytes = max_message_bytes,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        if (_.buf != null) {
+            _.buf.?.deinit();
+            _.buf = null;
+        }
     }
 
     pub fn reset(*_) {
-        _.buf.clearRetainingCapacity();
+        if (_.buf != null) {
+            _.buf.?.clearRetainingCapacity();
+        }
     }
 
     pub fn bufferedLen(): usize {
-        return _.buf.items.len;
+        if (b := _.buf) {
+            return b.length();
+        }
+        return 0;
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, chunk: []const u8): !void {
         if (chunk.len == 0) {
             return;
         }
+        if (_.buf == null) {
+            _.buf = OwnedBytes.init(alloc);
+        }
+        const cur_len = _.buf.?.length();
         const max_buf = if (_.max_message_bytes <= (0xFFFFFFFF - 65536)) (_.max_message_bytes + 65536) else _.max_message_bytes;
-        if (_.buf.items.len > _.max_message_bytes + GRPC_FRAME_HEADER_LEN && _.buf.items.len + chunk.len > max_buf) {
+        if (cur_len > _.max_message_bytes + GRPC_FRAME_HEADER_LEN && cur_len + chunk.len > max_buf) {
             return error.MessageTooLarge;
         }
-        try _.buf.appendSlice(alloc, chunk);
+        _.buf.?.appendSlice(chunk) catch return error.OutOfMemory;
     }
 
     pub fn nextFrame(*_, alloc: std.mem.Allocator): !GrpcFrame? {
-        if (_.buf.items.len < GRPC_FRAME_HEADER_LEN) {
+        if (_.buf == null) {
             return null;
         }
-        const flag = _.buf.items[0];
+        const cur_len = _.buf.?.length();
+        if (cur_len < GRPC_FRAME_HEADER_LEN) {
+            return null;
+        }
+        const slice = _.buf.?.asSlice();
+        const flag = slice[0];
         if (flag > 1) {
             return error.InvalidCompressedFlag;
         }
-        const msg_len: usize = @intCast(std.mem.readInt(u32, _.buf.items[1..5], .big));
+        const msg_len: usize = @intCast(std.mem.readInt(u32, slice[1..5], .big));
         if (msg_len > _.max_message_bytes) {
             return error.MessageTooLarge;
         }
-        if (_.buf.items.len - GRPC_FRAME_HEADER_LEN < msg_len) {
+        if (cur_len - GRPC_FRAME_HEADER_LEN < msg_len) {
             return null;
         }
         const frame_len = GRPC_FRAME_HEADER_LEN + msg_len;
 
-        const payload = try alloc.alloc(u8, msg_len);
+        const payload = try unsafe { alloc.alloc(u8, msg_len) };
         if (msg_len > 0) {
-            simdGrpcCopyPayload(payload, _.buf.items[5..frame_len]);
+            simdGrpcCopyPayload(payload, slice[5..frame_len]);
         }
 
-        const remaining = _.buf.items.len - frame_len;
+        const remaining = cur_len - frame_len;
         if (remaining > 0) {
-            std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[frame_len..]);
+            const mut_slice = _.buf.?.asMutSlice();
+            std.mem.copyForwards(u8, mut_slice[0..remaining], mut_slice[frame_len..cur_len]);
         }
-        _.buf.items.len = remaining;
+        _.buf.?.len = remaining;
+        _.buf.?.items = if (remaining == 0) _.buf.?.buf[0..0] else _.buf.?.buf[0..remaining];
 
         return GrpcFrame{
             .compressed = flag == 1,

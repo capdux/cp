@@ -1,6 +1,7 @@
 // Source: cp/lib/sip/sip.cp (RFC 3261 SIP Wire Message Parser, Compact Headers & Builder)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Errors returned by `cap:sip` parsing, validation, and message building operations.
 pub err SipError {
@@ -122,15 +123,17 @@ pub class SipMessage {
 
     /// Releases all heap-allocated header slices and folded-header buffers owned by this message.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.owned_values.len) : (i += 1) {
-            allocator.free(_.owned_values[i]);
-        }
-        if (_.owned_values.len > 0) {
-            allocator.free(_.owned_values);
-        }
-        if (_.headers.len > 0) {
-            allocator.free(_.headers);
+        unsafe {
+            let i: usize = 0;
+            while (i < _.owned_values.len) : (i += 1) {
+                allocator.free(_.owned_values[i]);
+            }
+            if (_.owned_values.len > 0) {
+                allocator.free(_.owned_values);
+            }
+            if (_.headers.len > 0) {
+                allocator.free(_.headers);
+            }
         }
         _.owned_values = unsafe { @constCast(EMPTY_U8_SLICES[0..]) };
         _.headers = _.headers[0..0];
@@ -153,17 +156,19 @@ pub class SipMessage {
     /// Caller owns the returned slice and must free it with `allocator.free(...)`.
     pub fn headersAll(allocator: std.mem.Allocator, name: []const u8): ([][]const u8) ! SipError {
         const target = normalizeHeaderName(name);
-        let list: std.ArrayList(StrSlice) = .empty;
-        errdefer list.deinit(allocator);
+        let list = ManagedVec<StrSlice>.init(allocator);
+        defer list.deinit();
 
         let i: usize = 0;
         while (i < _.headers.len) : (i += 1) {
             const h_name = normalizeHeaderName(_.headers[i].name);
             if (std.ascii.eqlIgnoreCase(h_name, target)) {
-                list.append(allocator, _.headers[i].value) catch return SipError.OutOfMemory;
+                list.push(_.headers[i].value) catch return SipError.OutOfMemory;
             }
         }
-        return list.toOwnedSlice(allocator) catch return SipError.OutOfMemory;
+        const out = unsafe { allocator.alloc(StrSlice, list.length()) catch return SipError.OutOfMemory };
+        @memcpy(out, list.asSlice());
+        return out;
     }
 
     /// Returns the `Call-ID` header value (supports compact `i:` header), or `null`.
@@ -188,45 +193,45 @@ pub class SipMessage {
     /// Serializes this `SipMessage` into a wire-format byte buffer with `\r\n` line endings.
     /// Caller owns the returned slice and must free it with `allocator.free(...)`.
     pub fn format(allocator: std.mem.Allocator): ([]u8) ! SipError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
+        errdefer out.deinit();
 
         switch (_.start_line) {
             .request => |req| {
-                out.appendSlice(allocator, req.method) catch return SipError.OutOfMemory;
-                out.append(allocator, ' ') catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, req.uri) catch return SipError.OutOfMemory;
-                out.append(allocator, ' ') catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, req.version) catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return SipError.OutOfMemory;
+                out.appendSlice(req.method) catch return SipError.OutOfMemory;
+                out.appendByte(' ') catch return SipError.OutOfMemory;
+                out.appendSlice(req.uri) catch return SipError.OutOfMemory;
+                out.appendByte(' ') catch return SipError.OutOfMemory;
+                out.appendSlice(req.version) catch return SipError.OutOfMemory;
+                out.appendSlice("\r\n") catch return SipError.OutOfMemory;
             },
             .response => |resp| {
-                out.appendSlice(allocator, resp.version) catch return SipError.OutOfMemory;
-                out.append(allocator, ' ') catch return SipError.OutOfMemory;
+                out.appendSlice(resp.version) catch return SipError.OutOfMemory;
+                out.appendByte(' ') catch return SipError.OutOfMemory;
                 let code_buf: [8]u8 = undefined;
                 const code_str = std.fmt.bufPrint(&code_buf, "{d}", .{resp.status_code}) catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, code_str) catch return SipError.OutOfMemory;
-                out.append(allocator, ' ') catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, resp.reason) catch return SipError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return SipError.OutOfMemory;
+                out.appendSlice(code_str) catch return SipError.OutOfMemory;
+                out.appendByte(' ') catch return SipError.OutOfMemory;
+                out.appendSlice(resp.reason) catch return SipError.OutOfMemory;
+                out.appendSlice("\r\n") catch return SipError.OutOfMemory;
             },
         }
 
         let i: usize = 0;
         while (i < _.headers.len) : (i += 1) {
             const h = _.headers[i];
-            out.appendSlice(allocator, h.name) catch return SipError.OutOfMemory;
-            out.appendSlice(allocator, ": ") catch return SipError.OutOfMemory;
-            out.appendSlice(allocator, h.value) catch return SipError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n") catch return SipError.OutOfMemory;
+            out.appendSlice(h.name) catch return SipError.OutOfMemory;
+            out.appendSlice(": ") catch return SipError.OutOfMemory;
+            out.appendSlice(h.value) catch return SipError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         }
 
-        out.appendSlice(allocator, "\r\n") catch return SipError.OutOfMemory;
+        out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         if (_.body.len > 0) {
-            out.appendSlice(allocator, _.body) catch return SipError.OutOfMemory;
+            out.appendSlice(_.body) catch return SipError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(allocator) catch return SipError.OutOfMemory;
+        return out.toOwnedSlice() catch return SipError.OutOfMemory;
     }
 }
 
@@ -349,16 +354,16 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
     const first_span = nextLine(raw_bytes, 0) orelse return SipError.InvalidStartLine;
     const start_line = parseStartLine(first_span.line)?;
 
-    let headers: std.ArrayList(SipHeader) = .empty;
-    errdefer headers.deinit(allocator);
+    let headers = ManagedVec<SipHeader>.init(allocator);
+    defer headers.deinit();
 
-    let owned_values: std.ArrayList(MutStrSlice) = .empty;
+    let owned_values = ManagedVec<MutStrSlice>.init(allocator);
     errdefer {
         let k: usize = 0;
-        while (k < owned_values.items.len) : (k += 1) {
-            allocator.free(owned_values.items[k]);
+        while (k < owned_values.length()) : (k += 1) {
+            unsafe { allocator.free(owned_values.items[k]); }
         }
-        owned_values.deinit(allocator);
+        owned_values.deinit();
     }
 
     // Track whether the last header's value is already in owned_values (at its tail).
@@ -376,15 +381,15 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
         }
 
         if (line[0] == ' ' || line[0] == '\t') {
-            if (headers.items.len == 0) {
+            if (headers.isEmpty()) {
                 return SipError.MalformedHeader;
             }
             const cont = std.mem.trim(u8, line, " \t");
-            const last_idx = headers.items.len - 1;
+            const last_idx = headers.length() - 1;
             const prev_val = headers.items[last_idx].value;
 
             const extra_len = if (cont.len > 0) 1 + cont.len else 0;
-            let new_buf = allocator.alloc(u8, prev_val.len + extra_len) catch return SipError.OutOfMemory;
+            let new_buf = unsafe { allocator.alloc(u8, prev_val.len + extra_len) catch return SipError.OutOfMemory };
             @memcpy(new_buf[0..prev_val.len], prev_val);
             if (cont.len > 0) {
                 new_buf[prev_val.len] = ' ';
@@ -392,12 +397,12 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
             }
 
             if (last_is_owned) {
-                const old_idx = owned_values.items.len - 1;
-                allocator.free(owned_values.items[old_idx]);
+                const old_idx = owned_values.length() - 1;
+                unsafe { allocator.free(owned_values.items[old_idx]); }
                 owned_values.items[old_idx] = new_buf;
             } else {
-                owned_values.append(allocator, new_buf) catch {
-                    allocator.free(new_buf);
+                owned_values.push(new_buf) catch {
+                    unsafe { allocator.free(new_buf); }
                     return SipError.OutOfMemory;
                 };
                 last_is_owned = true;
@@ -415,7 +420,7 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
         const norm_name = normalizeHeaderName(raw_name);
         const val = std.mem.trim(u8, line[colon + 1 ..], " \t");
 
-        headers.append(allocator, SipHeader{
+        headers.push(SipHeader{
             name: norm_name,
             value: val,
         }) catch return SipError.OutOfMemory;
@@ -427,7 +432,7 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
     // Validate Content-Length if present
     let content_len: usize? = null;
     let hi: usize = 0;
-    while (hi < headers.items.len) : (hi += 1) {
+    while (hi < headers.length()) : (hi += 1) {
         if (std.ascii.eqlIgnoreCase(headers.items[hi].name, "Content-Length")) {
             const parsed_len = parseContentLengthValue(headers.items[hi].value)?;
             content_len = parsed_len;
@@ -443,16 +448,16 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
         final_body = body_slice[0..cl];
     }
 
-    const headers_slice = headers.toOwnedSlice(allocator) catch return SipError.OutOfMemory;
-    const owned_slice = if (owned_values.items.len > 0)
-        (owned_values.toOwnedSlice(allocator) catch {
-            allocator.free(headers_slice);
-            return SipError.OutOfMemory;
-        })
-    else empty_blk: {
-        owned_values.deinit(allocator);
-        break :empty_blk unsafe { @constCast(EMPTY_U8_SLICES[0..]) };
-    };
+    const headers_slice = unsafe { allocator.alloc(SipHeader, headers.length()) catch return SipError.OutOfMemory };
+    @memcpy(headers_slice, headers.asSlice());
+    errdefer unsafe { allocator.free(headers_slice); }
+
+    const owned_slice = if (owned_values.length() > 0) blk: {
+        const s = unsafe { allocator.alloc(MutStrSlice, owned_values.length()) catch return SipError.OutOfMemory };
+        @memcpy(s, owned_values.asSlice());
+        break :blk s;
+    } else unsafe { @constCast(EMPTY_U8_SLICES[0..]) };
+    owned_values.deinit();
 
     return SipMessage{
         start_line: start_line,
@@ -471,7 +476,7 @@ pub class SipBuilder {
     uri: []const u8,
     status_code: u16,
     reason: []const u8,
-    headers: std.ArrayList(SipHeader),
+    headers: ManagedVec<SipHeader>,
     payload: []const u8,
 
     /// Initializes a builder for a SIP request (`METHOD uri SIP/2.0`).
@@ -483,7 +488,7 @@ pub class SipBuilder {
             uri: uri,
             status_code: 0,
             reason: "",
-            headers: .empty,
+            headers: ManagedVec<SipHeader>.init(allocator),
             payload: "",
         };
     }
@@ -497,14 +502,14 @@ pub class SipBuilder {
             uri: "",
             status_code: status_code,
             reason: reason,
-            headers: .empty,
+            headers: ManagedVec<SipHeader>.init(allocator),
             payload: "",
         };
     }
 
     /// Frees internal header list memory held by the builder.
     pub fn deinit(*_) {
-        _.headers.deinit(_.allocator);
+        _.headers.deinit();
     }
 
     /// Appends a header after checking for CRLF/NUL injection in both `name` and `value`.
@@ -512,7 +517,7 @@ pub class SipBuilder {
         if (name.len == 0 || hasWhitespace(name) || hasCrLfOrNul(name) || hasCrLfOrNul(value)) {
             return SipError.HeaderInjection;
         }
-        _.headers.append(_.allocator, SipHeader{
+        _.headers.push(SipHeader{
             name: name,
             value: value,
         }) catch return SipError.OutOfMemory;
@@ -542,50 +547,50 @@ pub class SipBuilder {
             }
         }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(_.allocator);
+        let out = OwnedBytes.init(_.allocator);
+        errdefer out.deinit();
 
         if (_.is_request) {
-            out.appendSlice(_.allocator, _.method) catch return SipError.OutOfMemory;
-            out.append(_.allocator, ' ') catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, _.uri) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, " SIP/2.0\r\n") catch return SipError.OutOfMemory;
+            out.appendSlice(_.method) catch return SipError.OutOfMemory;
+            out.appendByte(' ') catch return SipError.OutOfMemory;
+            out.appendSlice(_.uri) catch return SipError.OutOfMemory;
+            out.appendSlice(" SIP/2.0\r\n") catch return SipError.OutOfMemory;
         } else {
-            out.appendSlice(_.allocator, "SIP/2.0 ") catch return SipError.OutOfMemory;
+            out.appendSlice("SIP/2.0 ") catch return SipError.OutOfMemory;
             let code_buf: [8]u8 = undefined;
             const code_str = std.fmt.bufPrint(&code_buf, "{d}", .{_.status_code}) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, code_str) catch return SipError.OutOfMemory;
-            out.append(_.allocator, ' ') catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, _.reason) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, "\r\n") catch return SipError.OutOfMemory;
+            out.appendSlice(code_str) catch return SipError.OutOfMemory;
+            out.appendByte(' ') catch return SipError.OutOfMemory;
+            out.appendSlice(_.reason) catch return SipError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         }
 
         let has_content_length = false;
         let i: usize = 0;
-        while (i < _.headers.items.len) : (i += 1) {
+        while (i < _.headers.length()) : (i += 1) {
             const h = _.headers.items[i];
             if (std.ascii.eqlIgnoreCase(normalizeHeaderName(h.name), "Content-Length")) {
                 has_content_length = true;
             }
-            out.appendSlice(_.allocator, h.name) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, ": ") catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, h.value) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, "\r\n") catch return SipError.OutOfMemory;
+            out.appendSlice(h.name) catch return SipError.OutOfMemory;
+            out.appendSlice(": ") catch return SipError.OutOfMemory;
+            out.appendSlice(h.value) catch return SipError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         }
 
         if (!has_content_length) {
-            out.appendSlice(_.allocator, "Content-Length: ") catch return SipError.OutOfMemory;
+            out.appendSlice("Content-Length: ") catch return SipError.OutOfMemory;
             let len_buf: [32]u8 = undefined;
             const len_str = std.fmt.bufPrint(&len_buf, "{d}", .{_.payload.len}) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, len_str) catch return SipError.OutOfMemory;
-            out.appendSlice(_.allocator, "\r\n") catch return SipError.OutOfMemory;
+            out.appendSlice(len_str) catch return SipError.OutOfMemory;
+            out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         }
 
-        out.appendSlice(_.allocator, "\r\n") catch return SipError.OutOfMemory;
+        out.appendSlice("\r\n") catch return SipError.OutOfMemory;
         if (_.payload.len > 0) {
-            out.appendSlice(_.allocator, _.payload) catch return SipError.OutOfMemory;
+            out.appendSlice(_.payload) catch return SipError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(_.allocator) catch return SipError.OutOfMemory;
+        return out.toOwnedSlice() catch return SipError.OutOfMemory;
     }
 }

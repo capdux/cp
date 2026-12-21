@@ -1,5 +1,6 @@
 // Source: cp/lib/msgpack_rpc/codec.cp (Pure CP MessagePack-RPC Wire Codec & Stream Decoder)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_RPC_DEPTH: usize = 32;
 pub const DEFAULT_MAX_MSG_BYTES: usize = 16 * 1024 * 1024;
@@ -34,19 +35,21 @@ pub const RpcValue = union(enum) {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .nil, .bool_val, .int_val, .uint_val, .float_val => {},
-            .str_val, .bin_val => |s| alloc.free(s),
+            .str_val, .bin_val => |s| {
+                unsafe { alloc.free(s); }
+            },
             .array_val => |arr| {
                 for (item of arr) {
                     item.deinit(alloc);
                 }
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
             },
             .map_val => |entries| {
                 for (e of entries) {
                     e.key.deinit(alloc);
                     e.value.deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
         }
     }
@@ -108,48 +111,49 @@ pub const RpcMessage = union(enum) {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .request => |r| {
-                alloc.free(r.method);
+                unsafe { alloc.free(r.method); }
                 for (p of r.params) { p.deinit(alloc); }
-                alloc.free(r.params);
+                unsafe { alloc.free(r.params); }
             },
             .response => |r| {
                 r.err.deinit(alloc);
                 r.result.deinit(alloc);
             },
             .notification => |n| {
-                alloc.free(n.method);
+                unsafe { alloc.free(n.method); }
                 for (p of n.params) { p.deinit(alloc); }
-                alloc.free(n.params);
+                unsafe { alloc.free(n.params); }
             },
         }
     }
 };
 
-fn appendInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime T: type, v: T): RpcError!void {
+fn appendInt(buf: *OwnedBytes, comptime T: type, v: T): RpcError!void {
     let tmp: [@sizeOf(T)]u8 = undefined;
     std.mem.writeInt(T, &tmp, v, .big);
-    try buf.appendSlice(alloc, &tmp);
+    buf.appendSlice(&tmp) catch return RpcError.OutOfMemory;
 }
 
-pub fn encodeRpcValue(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: RpcValue): RpcError!void {
+pub fn encodeRpcValue(buf: *OwnedBytes, alloc: std.mem.Allocator, val: RpcValue): RpcError!void {
+    * = alloc;
     switch (val) {
-        .nil => try buf.append(alloc, 0xC0),
-        .bool_val => |b| try buf.append(alloc, if (b) 0xC3 else 0xC2),
+        .nil => buf.appendByte(0xC0) catch return RpcError.OutOfMemory,
+        .bool_val => |b| buf.appendByte(if (b) 0xC3 else 0xC2) catch return RpcError.OutOfMemory,
         .uint_val => |u| {
             if (u <= 0x7F) {
-                try buf.append(alloc, @intCast(u));
+                buf.appendByte(@intCast(u)) catch return RpcError.OutOfMemory;
             } else if (u <= 0xFF) {
-                try buf.append(alloc, 0xCC);
-                try buf.append(alloc, @intCast(u));
+                buf.appendByte(0xCC) catch return RpcError.OutOfMemory;
+                buf.appendByte(@intCast(u)) catch return RpcError.OutOfMemory;
             } else if (u <= 0xFFFF) {
-                try buf.append(alloc, 0xCD);
-                try appendInt(buf, alloc, u16, @intCast(u));
+                buf.appendByte(0xCD) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u16, @intCast(u));
             } else if (u <= 0xFFFF_FFFF) {
-                try buf.append(alloc, 0xCE);
-                try appendInt(buf, alloc, u32, @intCast(u));
+                buf.appendByte(0xCE) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u32, @intCast(u));
             } else {
-                try buf.append(alloc, 0xCF);
-                try appendInt(buf, alloc, u64, u);
+                buf.appendByte(0xCF) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u64, u);
             }
         },
         .int_val => |iv| {
@@ -157,63 +161,63 @@ pub fn encodeRpcValue(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: Rp
                 try encodeRpcValue(buf, alloc, RpcValue{ .uint_val = @intCast(iv) });
             } else if (iv >= -32) {
                 const b: i8 = @intCast(iv);
-                try buf.append(alloc, @bitCast(b));
+                buf.appendByte(@bitCast(b)) catch return RpcError.OutOfMemory;
             } else if (iv >= -128) {
-                try buf.append(alloc, 0xD0);
+                buf.appendByte(0xD0) catch return RpcError.OutOfMemory;
                 const b: i8 = @intCast(iv);
-                try buf.append(alloc, @bitCast(b));
+                buf.appendByte(@bitCast(b)) catch return RpcError.OutOfMemory;
             } else if (iv >= -32768) {
-                try buf.append(alloc, 0xD1);
-                try appendInt(buf, alloc, i16, @intCast(iv));
+                buf.appendByte(0xD1) catch return RpcError.OutOfMemory;
+                try appendInt(buf, i16, @intCast(iv));
             } else if (iv >= -2147483648) {
-                try buf.append(alloc, 0xD2);
-                try appendInt(buf, alloc, i32, @intCast(iv));
+                buf.appendByte(0xD2) catch return RpcError.OutOfMemory;
+                try appendInt(buf, i32, @intCast(iv));
             } else {
-                try buf.append(alloc, 0xD3);
-                try appendInt(buf, alloc, i64, iv);
+                buf.appendByte(0xD3) catch return RpcError.OutOfMemory;
+                try appendInt(buf, i64, iv);
             }
         },
         .float_val => |fv| {
-            try buf.append(alloc, 0xCB);
-            try appendInt(buf, alloc, u64, @bitCast(fv));
+            buf.appendByte(0xCB) catch return RpcError.OutOfMemory;
+            try appendInt(buf, u64, @bitCast(fv));
         },
         .str_val => |s| {
             if (s.len <= 31) {
-                try buf.append(alloc, @as(u8, 0xA0) | @as(u8, @intCast(s.len)));
+                buf.appendByte(@as(u8, 0xA0) | @as(u8, @intCast(s.len))) catch return RpcError.OutOfMemory;
             } else if (s.len <= 0xFF) {
-                try buf.append(alloc, 0xD9);
-                try buf.append(alloc, @intCast(s.len));
+                buf.appendByte(0xD9) catch return RpcError.OutOfMemory;
+                buf.appendByte(@intCast(s.len)) catch return RpcError.OutOfMemory;
             } else if (s.len <= 0xFFFF) {
-                try buf.append(alloc, 0xDA);
-                try appendInt(buf, alloc, u16, @intCast(s.len));
+                buf.appendByte(0xDA) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u16, @intCast(s.len));
             } else {
-                try buf.append(alloc, 0xDB);
-                try appendInt(buf, alloc, u32, @intCast(s.len));
+                buf.appendByte(0xDB) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u32, @intCast(s.len));
             }
-            try buf.appendSlice(alloc, s);
+            buf.appendSlice(s) catch return RpcError.OutOfMemory;
         },
         .bin_val => |b| {
             if (b.len <= 0xFF) {
-                try buf.append(alloc, 0xC4);
-                try buf.append(alloc, @intCast(b.len));
+                buf.appendByte(0xC4) catch return RpcError.OutOfMemory;
+                buf.appendByte(@intCast(b.len)) catch return RpcError.OutOfMemory;
             } else if (b.len <= 0xFFFF) {
-                try buf.append(alloc, 0xC5);
-                try appendInt(buf, alloc, u16, @intCast(b.len));
+                buf.appendByte(0xC5) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u16, @intCast(b.len));
             } else {
-                try buf.append(alloc, 0xC6);
-                try appendInt(buf, alloc, u32, @intCast(b.len));
+                buf.appendByte(0xC6) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u32, @intCast(b.len));
             }
-            try buf.appendSlice(alloc, b);
+            buf.appendSlice(b) catch return RpcError.OutOfMemory;
         },
         .array_val => |arr| {
             if (arr.len <= 15) {
-                try buf.append(alloc, @as(u8, 0x90) | @as(u8, @intCast(arr.len)));
+                buf.appendByte(@as(u8, 0x90) | @as(u8, @intCast(arr.len))) catch return RpcError.OutOfMemory;
             } else if (arr.len <= 0xFFFF) {
-                try buf.append(alloc, 0xDC);
-                try appendInt(buf, alloc, u16, @intCast(arr.len));
+                buf.appendByte(0xDC) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u16, @intCast(arr.len));
             } else {
-                try buf.append(alloc, 0xDD);
-                try appendInt(buf, alloc, u32, @intCast(arr.len));
+                buf.appendByte(0xDD) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u32, @intCast(arr.len));
             }
             for (item of arr) {
                 try encodeRpcValue(buf, alloc, item);
@@ -221,13 +225,13 @@ pub fn encodeRpcValue(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: Rp
         },
         .map_val => |entries| {
             if (entries.len <= 15) {
-                try buf.append(alloc, @as(u8, 0x80) | @as(u8, @intCast(entries.len)));
+                buf.appendByte(@as(u8, 0x80) | @as(u8, @intCast(entries.len))) catch return RpcError.OutOfMemory;
             } else if (entries.len <= 0xFFFF) {
-                try buf.append(alloc, 0xDE);
-                try appendInt(buf, alloc, u16, @intCast(entries.len));
+                buf.appendByte(0xDE) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u16, @intCast(entries.len));
             } else {
-                try buf.append(alloc, 0xDF);
-                try appendInt(buf, alloc, u32, @intCast(entries.len));
+                buf.appendByte(0xDF) catch return RpcError.OutOfMemory;
+                try appendInt(buf, u32, @intCast(entries.len));
             }
             for (e of entries) {
                 try encodeRpcValue(buf, alloc, e.key);
@@ -238,32 +242,32 @@ pub fn encodeRpcValue(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: Rp
 }
 
 pub fn encodeRpcMessage(alloc: std.mem.Allocator, msg: RpcMessage): RpcError![]u8 {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     switch (msg) {
         .request => |r| {
-            try out.append(alloc, 0x94); // 4-element fixarray
+            out.appendByte(0x94) catch return RpcError.OutOfMemory; // 4-element fixarray
             try encodeRpcValue(&out, alloc, RpcValue{ .uint_val = 0 });
             try encodeRpcValue(&out, alloc, RpcValue{ .uint_val = r.msgid });
             try encodeRpcValue(&out, alloc, RpcValue{ .str_val = r.method });
             try encodeRpcValue(&out, alloc, RpcValue{ .array_val = r.params });
         },
         .response => |r| {
-            try out.append(alloc, 0x94); // 4-element fixarray
+            out.appendByte(0x94) catch return RpcError.OutOfMemory; // 4-element fixarray
             try encodeRpcValue(&out, alloc, RpcValue{ .uint_val = 1 });
             try encodeRpcValue(&out, alloc, RpcValue{ .uint_val = r.msgid });
             try encodeRpcValue(&out, alloc, r.err);
             try encodeRpcValue(&out, alloc, r.result);
         },
         .notification => |n| {
-            try out.append(alloc, 0x93); // 3-element fixarray
+            out.appendByte(0x93) catch return RpcError.OutOfMemory; // 3-element fixarray
             try encodeRpcValue(&out, alloc, RpcValue{ .uint_val = 2 });
             try encodeRpcValue(&out, alloc, RpcValue{ .str_val = n.method });
             try encodeRpcValue(&out, alloc, RpcValue{ .array_val = n.params });
         },
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice() catch return RpcError.OutOfMemory;
 }
 
 const Reader = struct {
@@ -305,7 +309,8 @@ fn decodeRpcValueAt(alloc: std.mem.Allocator, r: *Reader, depth: usize): RpcErro
     if (b >= 0xA0 and b <= 0xBF) {
         const n = @as(usize, b & 0x1F);
         const s = try r.readSlice(n);
-        return RpcValue{ .str_val = try alloc.dupe(u8, s) };
+        const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+        return RpcValue{ .str_val = duped };
     }
     if (b >= 0x90 and b <= 0x9F) {
         return decodeArray(alloc, r, @as(usize, b & 0x0F), depth + 1);
@@ -320,16 +325,22 @@ fn decodeRpcValueAt(alloc: std.mem.Allocator, r: *Reader, depth: usize): RpcErro
         0xC3 => return RpcValue{ .bool_val = true },
         0xC4 => {
             const n = @as(usize, try r.readByte());
-            return RpcValue{ .bin_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .bin_val = duped };
         },
         0xC5 => {
             const n = @as(usize, try r.readInt(u16));
-            return RpcValue{ .bin_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .bin_val = duped };
         },
         0xC6 => {
             const n = @as(usize, try r.readInt(u32));
             if (n > DEFAULT_MAX_MSG_BYTES) { return RpcError.MessageTooLarge; }
-            return RpcValue{ .bin_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .bin_val = duped };
         },
         0xCB => {
             const bits = try r.readInt(u64);
@@ -348,16 +359,22 @@ fn decodeRpcValueAt(alloc: std.mem.Allocator, r: *Reader, depth: usize): RpcErro
         0xD3 => return RpcValue{ .int_val = try r.readInt(i64) },
         0xD9 => {
             const n = @as(usize, try r.readByte());
-            return RpcValue{ .str_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .str_val = duped };
         },
         0xDA => {
             const n = @as(usize, try r.readInt(u16));
-            return RpcValue{ .str_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .str_val = duped };
         },
         0xDB => {
             const n = @as(usize, try r.readInt(u32));
             if (n > DEFAULT_MAX_MSG_BYTES) { return RpcError.MessageTooLarge; }
-            return RpcValue{ .str_val = try alloc.dupe(u8, try r.readSlice(n)) };
+            const s = try r.readSlice(n);
+            const duped = unsafe { alloc.dupe(u8, s) } catch return RpcError.OutOfMemory;
+            return RpcValue{ .str_val = duped };
         },
         0xDC => return decodeArray(alloc, r, @as(usize, try r.readInt(u16)), depth + 1),
         0xDD => {
@@ -376,36 +393,52 @@ fn decodeRpcValueAt(alloc: std.mem.Allocator, r: *Reader, depth: usize): RpcErro
 }
 
 fn decodeArray(alloc: std.mem.Allocator, r: *Reader, count: usize, depth: usize): RpcError!RpcValue {
-    let list: std.ArrayList(RpcValue) = .empty;
+    let list = ManagedVec<RpcValue>.init(alloc);
     errdefer {
-        for (item of list.items) { item.deinit(alloc); }
-        list.deinit(alloc);
+        for (item of list.asSlice()) { item.deinit(alloc); }
+        list.deinit();
     }
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const v = try decodeRpcValueAt(alloc, r, depth);
-        try list.append(alloc, v);
+        list.push(v) catch {
+            v.deinit(alloc);
+            return RpcError.OutOfMemory;
+        };
     }
-    return RpcValue{ .array_val = try list.toOwnedSlice(alloc) };
+    const out = unsafe { alloc.alloc(RpcValue, list.length()) } catch return RpcError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(out, list.asSlice());
+    }
+    list.deinit();
+    return RpcValue{ .array_val = out };
 }
 
 fn decodeMap(alloc: std.mem.Allocator, r: *Reader, count: usize, depth: usize): RpcError!RpcValue {
-    let list: std.ArrayList(RpcMapEntry) = .empty;
+    let list = ManagedVec<RpcMapEntry>.init(alloc);
     errdefer {
-        for (e of list.items) {
+        for (e of list.asSlice()) {
             e.key.deinit(alloc);
             e.value.deinit(alloc);
         }
-        list.deinit(alloc);
+        list.deinit();
     }
     let i: usize = 0;
     while (i < count) : (i += 1) {
         let k = try decodeRpcValueAt(alloc, r, depth);
         errdefer k.deinit(alloc);
         const v = try decodeRpcValueAt(alloc, r, depth);
-        try list.append(alloc, RpcMapEntry{ .key = k, .value = v });
+        list.push(RpcMapEntry{ .key = k, .value = v }) catch {
+            v.deinit(alloc);
+            return RpcError.OutOfMemory;
+        };
     }
-    return RpcValue{ .map_val = try list.toOwnedSlice(alloc) };
+    const out = unsafe { alloc.alloc(RpcMapEntry, list.length()) } catch return RpcError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(out, list.asSlice());
+    }
+    list.deinit();
+    return RpcValue{ .map_val = out };
 }
 
 pub const DecodedRpcMessage = struct {
@@ -461,7 +494,7 @@ pub fn decodeRpcMessage(alloc: std.mem.Allocator, bytes: []const u8): RpcError!D
                     else => return RpcError.InvalidFrame,
                 };
                 owns_root = false;
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
                 return DecodedRpcMessage{
                     .message = RpcMessage{ .request = RpcRequest{
                         .msgid = msgid,
@@ -476,7 +509,7 @@ pub fn decodeRpcMessage(alloc: std.mem.Allocator, bytes: []const u8): RpcError!D
                 const err_val = arr[2];
                 const res_val = arr[3];
                 owns_root = false;
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
                 return DecodedRpcMessage{
                     .message = RpcMessage{ .response = RpcResponse{
                         .msgid = msgid,
@@ -496,7 +529,7 @@ pub fn decodeRpcMessage(alloc: std.mem.Allocator, bytes: []const u8): RpcError!D
                     else => return RpcError.InvalidFrame,
                 };
                 owns_root = false;
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
                 return DecodedRpcMessage{
                     .message = RpcMessage{ .notification = RpcNotification{
                         .method = method,
@@ -514,26 +547,26 @@ pub fn decodeRpcMessage(alloc: std.mem.Allocator, bytes: []const u8): RpcError!D
 
 pub const RpcStreamDecoder = struct {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     max_msg_bytes: usize,
 
     pub static fn init(alloc: std.mem.Allocator, max_msg_bytes: usize): RpcStreamDecoder {
         return RpcStreamDecoder{
             .alloc = alloc,
-            .buf = .empty,
+            .buf = OwnedBytes.init(alloc),
             .max_msg_bytes = if (max_msg_bytes == 0) DEFAULT_MAX_MSG_BYTES else max_msg_bytes,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn feed(*_, chunk: []const u8): RpcError!void {
         if (_.buf.items.len + chunk.len > _.max_msg_bytes) {
             return RpcError.MessageTooLarge;
         }
-        try _.buf.appendSlice(_.alloc, chunk);
+        _.buf.appendSlice(chunk) catch return RpcError.OutOfMemory;
     }
 
     pub fn next(*_): RpcError!(RpcMessage?) {
@@ -547,7 +580,8 @@ pub const RpcStreamDecoder = struct {
         if (remaining > 0) {
             std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[consumed..]);
         }
-        _.buf.items.len = remaining;
+        _.buf.len = remaining;
+        _.buf.items = _.buf.buf[0..remaining];
         return decoded.message;
     }
 };

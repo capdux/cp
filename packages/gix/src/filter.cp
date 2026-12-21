@@ -340,7 +340,7 @@ pub struct FilterPipeline {
         if (_.hasIdentAttr(rel_path)) {
             if (cleaned := identClean(allocator, cur)) {
                 if (!eqBytes(cleaned, cur)) changed = true;
-                allocator.free(cur);
+                unsafe { allocator.free(cur); }
                 cur = cleaned;
             }
         }
@@ -365,7 +365,7 @@ pub struct FilterPipeline {
         if (should_norm) {
             if (normed := convertCrLfToLf(allocator, cur)) {
                 if (!eqBytes(normed, cur)) changed = true;
-                allocator.free(cur);
+                unsafe { allocator.free(cur); }
                 cur = normed;
             }
         }
@@ -392,7 +392,7 @@ pub struct FilterPipeline {
             if (apply_crlf) {
                 if (conv := convertLfToCrLf(allocator, cur)) {
                     if (!eqBytes(conv, cur)) changed = true;
-                    allocator.free(cur);
+                    unsafe { allocator.free(cur); }
                     cur = conv;
                 }
             }
@@ -402,7 +402,7 @@ pub struct FilterPipeline {
         if (_.hasIdentAttr(rel_path)) {
             if (smudged := identSmudge(allocator, cur, _.repo.config.object_hash)) {
                 if (!eqBytes(smudged, cur)) changed = true;
-                allocator.free(cur);
+                unsafe { allocator.free(cur); }
                 cur = smudged;
             }
         }

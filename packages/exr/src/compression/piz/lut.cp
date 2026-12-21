@@ -28,8 +28,8 @@ pub fn analyzePizSymbols(allocator: std.mem.Allocator, data: []const u16): PizHi
         };
     }
 
-    let bitmap = allocator.alloc(u8, BITMAP_SIZE) catch return ExrError.OutOfMemory;
-    defer allocator.free(bitmap);
+    let bitmap = unsafe { allocator.alloc(u8, BITMAP_SIZE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(bitmap); } }
     @memset(bitmap, 0);
 
     let min_sym: u16 = 0xFFFF;
@@ -67,8 +67,8 @@ pub fn analyzePizSymbols(allocator: std.mem.Allocator, data: []const u16): PizHi
 /// Estimate Shannon entropy (in bits per 16-bit symbol) of `data`.
 pub fn estimateEntropyBitsPerSymbol(allocator: std.mem.Allocator, data: []const u16): f64 ! ExrError {
     if (data.len == 0) return 0.0;
-    let counts = allocator.alloc(u32, U16_RANGE) catch return ExrError.OutOfMemory;
-    defer allocator.free(counts);
+    let counts = unsafe { allocator.alloc(u32, U16_RANGE) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(counts); } }
     @memset(counts, 0);
 
     for (v of data) {

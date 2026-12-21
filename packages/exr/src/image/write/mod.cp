@@ -36,7 +36,7 @@ pub fn writeFlatImageToBuffer(
     defer bw.deinit();
 
     const geoms = meta.enumerateBlockGeometries(allocator) catch |e| return e;
-    defer allocator.free(geoms);
+    defer { unsafe { allocator.free(geoms); } }
 
     for (g of geoms) {
         const layer = image.layers[g.layer_index];
@@ -52,7 +52,7 @@ pub fn writeFlatImageToBuffer(
         const bounds = idx.toAbsoluteBounds(header.own_attributes.layer_position);
         const byte_len = expectedBlockByteSize(header.channels, bounds) catch |e| return e;
 
-        let buf = allocator.alloc(u8, byte_len) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, byte_len) } catch return ExrError.OutOfMemory;
         @memset(buf, 0);
 
         let block = UncompressedBlock {
@@ -62,7 +62,7 @@ pub fn writeFlatImageToBuffer(
         defer block.deinit(allocator);
 
         const lines = block.enumerateLines(allocator, header) catch |e| return e;
-        defer allocator.free(lines);
+        defer { unsafe { allocator.free(lines); } }
 
         for (lr of lines) {
             const ch_idx = lr.location.channel;
@@ -108,12 +108,12 @@ pub fn writeRgbaF32ToBuffer(
     const count = resolution.area();
     if (pixels.len != count) return ExrError.InvalidBounds;
 
-    let ch_slice = allocator.alloc(AnyChannel, 4) catch return ExrError.OutOfMemory;
+    let ch_slice = unsafe { allocator.alloc(AnyChannel, 4) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) ch_slice[j].deinit(allocator);
-        allocator.free(ch_slice);
+        unsafe { allocator.free(ch_slice); }
     }
 
     const names: [4][]const u8 = ["A", "B", "G", "R"];
@@ -169,12 +169,12 @@ pub fn writeRgbF32ToBuffer(
     const count = resolution.area();
     if (pixels.len != count) return ExrError.InvalidBounds;
 
-    let ch_slice = allocator.alloc(AnyChannel, 3) catch return ExrError.OutOfMemory;
+    let ch_slice = unsafe { allocator.alloc(AnyChannel, 3) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) ch_slice[j].deinit(allocator);
-        allocator.free(ch_slice);
+        unsafe { allocator.free(ch_slice); }
     }
 
     const names: [3][]const u8 = ["B", "G", "R"];
@@ -241,7 +241,7 @@ pub fn writeFlatImageToFile(
     image: FlatImage,
 ): void ! ExrError {
     const bytes = writeFlatImageToBuffer(allocator, image, true) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return writeFileBytes(path, bytes);
 }
 
@@ -253,7 +253,7 @@ pub fn writeRgbaFile(
     pixels: []const RgbaF32,
 ): void ! ExrError {
     const bytes = writeRgbaF32ToBuffer(allocator, resolution, pixels, Encoding.SMALL_FAST_LOSSLESS, .f32) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return writeFileBytes(path, bytes);
 }
 
@@ -265,6 +265,6 @@ pub fn writeRgbFile(
     pixels: []const RgbF32,
 ): void ! ExrError {
     const bytes = writeRgbF32ToBuffer(allocator, resolution, pixels, Encoding.SMALL_FAST_LOSSLESS, .f32) catch |e| return e;
-    defer allocator.free(bytes);
+    defer { unsafe { allocator.free(bytes); } }
     return writeFileBytes(path, bytes);
 }

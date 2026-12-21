@@ -89,8 +89,8 @@ fn partitionBinary(h: *Hierarchy, ch: []const usize, sums: []const f64, i: usize
 pub fn treemapBinary(alloc: std.mem.Allocator, h: *Hierarchy, parent_idx: usize, x0: f64, y0: f64, x1: f64, y1: f64): !void {
     const ch = h.nodes.items[parent_idx].children.items;
     if (ch.len == 0) return;
-    let sums = try alloc.alloc(f64, ch.len + 1);
-    defer alloc.free(sums);
+    let sums = try unsafe { alloc.alloc(f64, ch.len + 1) };
+    defer { unsafe { alloc.free(sums); } }
     sums[0] = 0.0;
     let sum: f64 = 0.0;
     for (i of 0..ch.len) {
@@ -224,10 +224,10 @@ pub struct TreemapLayout {
         h.nodes.items[h.root].y1 = _.dy;
 
         const pre = try h.preOrder(alloc, h.root);
-        defer alloc.free(pre);
+        defer { unsafe { alloc.free(pre); } }
 
-        let pad_stack = try alloc.alloc(f64, h.nodes.items[h.root].height + 2);
-        defer alloc.free(pad_stack);
+        let pad_stack = try unsafe { alloc.alloc(f64, h.nodes.items[h.root].height + 2) };
+        defer { unsafe { alloc.free(pad_stack); } }
         pad_stack[0] = 0.0;
 
         for (i of 0..pre.len) {
@@ -284,7 +284,7 @@ pub struct PartitionLayout {
         h.nodes.items[h.root].y1 = _.dy / n;
 
         const pre = try h.preOrder(alloc, h.root);
-        defer alloc.free(pre);
+        defer { unsafe { alloc.free(pre); } }
 
         for (i of 0..pre.len) {
             const idx = pre[i];

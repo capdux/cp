@@ -368,7 +368,7 @@ pub struct CompletionItem {
             try b.put("textEdit", try te.toJson(allocator));
         }
         if (ate := _.additional_text_edits) {
-            let arr = try allocator.alloc(JsonValue, ate.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, ate.len) };
             let i: usize = 0;
             while (i < ate.len) {
                 arr[i] = try ate[i].toJson(allocator);
@@ -382,7 +382,7 @@ pub struct CompletionItem {
         try b.putOptStrSlice("commitCharacters", _.commit_characters);
         try b.putOptJson("data", _.data);
         if (tgs := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tgs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tgs.len) };
             let i: usize = 0;
             while (i < tgs.len) {
                 arr[i] = tgs[i].toJson();
@@ -430,7 +430,7 @@ pub struct CompletionList {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.putBool("isIncomplete", _.is_incomplete);
-        let arr = try allocator.alloc(JsonValue, _.items.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.items.len) };
         let i: usize = 0;
         while (i < _.items.len) {
             arr[i] = try _.items[i].toJson(allocator);

@@ -15,7 +15,7 @@ pub fn write(alloc: std.mem.Allocator, rows: []const []const []const u8, opts: F
 pub fn writeToStream(alloc: std.mem.Allocator, rows: []const []const []const u8, opts: FormatterOptions): ([]u8)! { return write(alloc, rows, opts); }
 pub fn writeToBuffer(alloc: std.mem.Allocator, rows: []const []const []const u8, opts: FormatterOptions): ([]u8)! { return write(alloc, rows, opts); }
 pub fn writeToString(alloc: std.mem.Allocator, rows: []const []const []const u8, opts: FormatterOptions): ([]u8)! { return write(alloc, rows, opts); }
-pub fn writeToPath(alloc: std.mem.Allocator, path: []const u8, rows: []const []const []const u8, opts: FormatterOptions): !void { const out = try write(alloc, rows, opts); defer alloc.free(out); writeFileSync(path, out); }
+pub fn writeToPath(alloc: std.mem.Allocator, path: []const u8, rows: []const []const []const u8, opts: FormatterOptions): !void { const out = try write(alloc, rows, opts); defer unsafe { alloc.free(out); } writeFileSync(path, out); }
 pub fn parse(alloc: std.mem.Allocator, opts: ParserOptions): CsvParserStream { return StreamingCsvReader.init(alloc, opts); }
 pub fn parseString(alloc: std.mem.Allocator, input: []const u8, opts: ParserOptions): ([]CsvRow)! { return CsvParser.parseAll(alloc, input, opts); }
 pub fn parseStream(alloc: std.mem.Allocator, input: []const u8, opts: ParserOptions): ([]CsvRow)! { return CsvParser.parseAll(alloc, input, opts); }

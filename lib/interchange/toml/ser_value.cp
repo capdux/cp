@@ -69,7 +69,7 @@ pub struct TomlKeySerializer {
     /// Serializes a boolean as `"true"` or `"false"` key.
     pub fn serializeBool(v: bool): !KeySerResult {
         let s: []const u8 = if (v) { "true" } else { "false" };
-        let dup = try _.allocator.dupe(u8, s);
+        let dup = try unsafe { _.allocator.dupe(u8, s) };
         return KeySerResult.ok(dup);
     }
 

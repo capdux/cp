@@ -67,10 +67,10 @@ pub union(enum) DockerCredential {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .identity_token => |tok| alloc.free(tok),
+            .identity_token => |tok| unsafe { alloc.free(tok) },
             .username_password => |up| {
-                alloc.free(up.username);
-                alloc.free(up.password);
+                unsafe { alloc.free(up.username); }
+                unsafe { alloc.free(up.password); }
             },
         }
     }
@@ -96,7 +96,7 @@ pub type HelperFn = *const fn (alloc: std.mem.Allocator, server: []const u8, hel
 pub fn credentialFromHelperStdout(alloc: std.mem.Allocator, stdout_bytes: []const u8): !DockerCredential {
     let resp = parseHelperResponse(alloc, stdout_bytes) catch return error.MalformedHelperResponse;
     if (isIdentityTokenUsername(resp.username)) {
-        alloc.free(resp.username);
+        unsafe { alloc.free(resp.username); }
         return DockerCredential { .identity_token = resp.secret };
     }
     return DockerCredential { .username_password = UsernamePassword { username: resp.username, password: resp.secret } };
@@ -113,7 +113,7 @@ pub fn defaultHelperFallback(alloc: std.mem.Allocator, server: []const u8, helpe
 /// Resolve Docker config directory from `DOCKER_CONFIG` or `$HOME/.docker`.
 pub fn configDir(alloc: std.mem.Allocator): !([]u8)? {
     if (dc := std.posix.getenv("DOCKER_CONFIG")) {
-        return try alloc.dupe(u8, dc);
+        return try unsafe { alloc.dupe(u8, dc) };
     }
     if (home := std.posix.getenv("HOME")) {
         return try std.fmt.allocPrint(alloc, "{s}/.docker", .{home});
@@ -130,14 +130,14 @@ pub fn decodeAuth(alloc: std.mem.Allocator, encoded_auth: []const u8): !DockerCr
     const decoded = decodeAlloc(alloc, trimmed, Base64Variant.StandardNoPad) catch {
         return error.CredentialDecodingError;
     };
-    defer alloc.free(decoded);
+    defer { unsafe { alloc.free(decoded); } }
 
     if (!isValidUtf8(decoded)) return error.CredentialDecodingError;
     const colon = std.mem.indexOfScalar(u8, decoded, ':') orelse return error.CredentialDecodingError;
 
-    const u_dup = try alloc.dupe(u8, decoded[0..colon]);
-    errdefer alloc.free(u_dup);
-    const p_dup = try alloc.dupe(u8, decoded[colon + 1 ..]);
+    const u_dup = try unsafe { alloc.dupe(u8, decoded[0..colon]) };
+    errdefer { unsafe { alloc.free(u_dup); } }
+    const p_dup = try unsafe { alloc.dupe(u8, decoded[colon + 1 ..]) };
     return DockerCredential { .username_password = UsernamePassword { username: u_dup, password: p_dup } };
 }
 
@@ -153,7 +153,7 @@ pub fn extractCredential(
     }
 
     if (identity_token := conf.getIdentityToken(server)) {
-        const tok_dup = try alloc.dupe(u8, identity_token);
+        const tok_dup = try unsafe { alloc.dupe(u8, identity_token) };
         return DockerCredential { .identity_token = tok_dup };
     }
 
@@ -174,9 +174,9 @@ pub fn extractCredential(
     }
 
     if (up := conf.getUsernamePassword(server)) {
-        const u_dup = try alloc.dupe(u8, up.username);
-        errdefer alloc.free(u_dup);
-        const p_dup = try alloc.dupe(u8, up.password);
+        const u_dup = try unsafe { alloc.dupe(u8, up.username) };
+        errdefer { unsafe { alloc.free(u_dup); } }
+        const p_dup = try unsafe { alloc.dupe(u8, up.password) };
         return DockerCredential { .username_password = UsernamePassword { username: u_dup, password: p_dup } };
     }
 
@@ -207,9 +207,9 @@ pub fn getCredentialFromBytes(alloc: std.mem.Allocator, json_bytes: []const u8, 
 /// Retrieve a user's Docker credential from `$DOCKER_CONFIG/config.json` or `$HOME/.docker/config.json`.
 pub fn getCredential(alloc: std.mem.Allocator, server: []const u8): !DockerCredential {
     const dir = (try configDir(alloc)) orelse return error.ConfigNotFound;
-    defer alloc.free(dir);
+    defer { unsafe { alloc.free(dir); } }
     const path = try std.fmt.allocPrint(alloc, "{s}/config.json", .{dir});
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (!exists(path)) return error.ConfigReadError;
     const data = readFileSync(path);
     return getCredentialFromBytes(alloc, data, server);
@@ -220,7 +220,7 @@ pub fn getCredential(alloc: std.mem.Allocator, server: []const u8): !DockerCrede
 pub fn getPodmanCredential(alloc: std.mem.Allocator, server: []const u8): !DockerCredential {
     let config_path: []u8 = undefined;
     if (auth_path := std.posix.getenv("REGISTRY_AUTH_FILE")) {
-        config_path = try alloc.dupe(u8, auth_path);
+        config_path = try unsafe { alloc.dupe(u8, auth_path) };
     } else {
         const primary = if (xdg := std.posix.getenv("XDG_RUNTIME_DIR"))
             try std.fmt.allocPrint(alloc, "{s}/containers/auth.json", .{xdg})
@@ -229,13 +229,13 @@ pub fn getPodmanCredential(alloc: std.mem.Allocator, server: []const u8): !Docke
         if (exists(primary)) {
             config_path = primary;
         } else {
-            alloc.free(primary);
+            unsafe { alloc.free(primary); }
             const dir = (try configDir(alloc)) orelse return error.ConfigNotFound;
-            defer alloc.free(dir);
+            defer { unsafe { alloc.free(dir); } }
             config_path = try std.fmt.allocPrint(alloc, "{s}/containers/auth.json", .{dir});
         }
     }
-    defer alloc.free(config_path);
+    defer { unsafe { alloc.free(config_path); } }
     if (!exists(config_path)) return error.ConfigReadError;
     const data = readFileSync(config_path);
     return getCredentialFromBytes(alloc, data, server);

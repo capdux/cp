@@ -373,9 +373,9 @@ pub struct PreparedMigrationTag {
     pub tag: []u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.prefix);
-        allocator.free(_.suffix);
-        allocator.free(_.tag);
+        unsafe { allocator.free(_.prefix); }
+        unsafe { allocator.free(_.suffix); }
+        unsafe { allocator.free(_.tag); }
     }
 }
 
@@ -442,13 +442,13 @@ pub fn formatMigrationPrefix(
         .index => try formatIndexPrefix(allocator, idx),
         .timestamp, .supabase => blk: {
             const ts = formatUtcTimestamp14(epoch_secs);
-            break :blk try allocator.dupe(u8, &ts);
+            break :blk try unsafe { allocator.dupe(u8, &ts) };
         },
         .unix => blk: {
             const s_val: i64 = if (epoch_secs < 0) 0 else epoch_secs;
             break :blk try std.fmt.allocPrint(allocator, "{d}", .{s_val});
         },
-        .none => try allocator.dupe(u8, ""),
+        .none => try unsafe { allocator.dupe(u8, "") },
     };
 }
 
@@ -478,13 +478,13 @@ pub fn prepareMigrationMetadata(
     seed: u64,
 ): !PreparedMigrationTag {
     const prefix = try formatMigrationPrefix(allocator, idx, prefix_mode, epoch_secs);
-    errdefer allocator.free(prefix);
+    errdefer { unsafe { allocator.free(prefix); } }
 
     const suffix = if (cn := custom_name)
         (if (cn.len > 0) try sanitizeMigrationName(allocator, cn) else try generateWordTag(allocator, seed))
     else
         try generateWordTag(allocator, seed);
-    errdefer allocator.free(suffix);
+    errdefer { unsafe { allocator.free(suffix); } }
 
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);

@@ -19,7 +19,7 @@ pub struct CpVec<T> {
         if (capacity == 0) {
             return CpVec<T>.new();
         }
-        const buf = std.heap.smp_allocator.alloc(T, capacity) catch return CpVec<T>.new();
+        const buf = unsafe { std.heap.smp_allocator.alloc(T, capacity) } catch return CpVec<T>.new();
         return CpVec<T> {
             data: buf,
             len: 0,
@@ -38,7 +38,7 @@ pub struct CpVec<T> {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            std.heap.smp_allocator.free(_.data);
+            unsafe { std.heap.smp_allocator.free(_.data); }
             _.data = &.{};
             _.len = 0;
             _.cap = 0;
@@ -52,12 +52,12 @@ pub struct CpVec<T> {
         while (new_cap < needed) {
             new_cap *= 2;
         }
-        const new_buf = std.heap.smp_allocator.alloc(T, new_cap) catch return;
+        const new_buf = unsafe { std.heap.smp_allocator.alloc(T, new_cap) } catch return;
         if (_.len > 0) {
             @memcpy(new_buf[0.._.len], _.data[0.._.len]);
         }
         if (_.cap > 0) {
-            std.heap.smp_allocator.free(_.data);
+            unsafe { std.heap.smp_allocator.free(_.data); }
         }
         _.data = new_buf;
         _.cap = new_cap;

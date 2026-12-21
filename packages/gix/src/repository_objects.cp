@@ -295,7 +295,7 @@ pub fn repoWriteTree(repo: *Repository, entries: []const TreeEntryRef) -> WriteI
     const encoded = encodeTreeBytes(repo.allocator, entries) orelse {
         return WriteIdResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom encoding tree"));
     };
-    defer repo.allocator.free(encoded);
+    defer { unsafe { repo.allocator.free(encoded); } }
     return repoWriteObject(repo, ObjectKind.Tree, encoded);
 }
 
@@ -310,7 +310,7 @@ pub fn repoWriteCommit(
     const encoded = encodeCommitBytes(repo.allocator, tree_id, parents, author, committer, message, null) orelse {
         return WriteIdResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom encoding commit"));
     };
-    defer repo.allocator.free(encoded);
+    defer { unsafe { repo.allocator.free(encoded); } }
     return repoWriteObject(repo, ObjectKind.Commit, encoded);
 }
 
@@ -325,7 +325,7 @@ pub fn repoWriteTag(
     const encoded = encodeTagBytes(repo.allocator, target_id, target_kind, tag_name, tagger, message) orelse {
         return WriteIdResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom encoding tag"));
     };
-    defer repo.allocator.free(encoded);
+    defer { unsafe { repo.allocator.free(encoded); } }
     return repoWriteObject(repo, ObjectKind.Tag, encoded);
 }
 

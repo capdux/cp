@@ -3,6 +3,7 @@
 // and atomic temp-write + fsync + rename compaction using native std.c / std.os.linux I/O.
 
 const std = @import("std");
+import { ManagedStringMap } from "cap:col";
 import { KvError, WalOp, WalRecord, WalCodec } from "./kvWal.cp";
 
 const EINTR: i32 = 4;
@@ -194,7 +195,7 @@ pub struct KvStore {
     path: []u8 = "",
     fd: i32 = -1,
     opts: KvStoreOptions = KvStoreOptions{},
-    entries: std.StringHashMapUnmanaged([]u8) = .empty,
+    entries: ManagedStringMap<[]u8>,
     total_records: u64 = 0,
     dead_records: u64 = 0,
     wal_bytes: u64 = 0,
@@ -212,20 +213,20 @@ pub struct KvStore {
         }
         const path_z = copyPathZ(path, &path_buf)?;
 
-        const owned_path = alloc.dupe(u8, path) catch return KvError.OutOfMemory;
-        errdefer alloc.free(owned_path);
+        const owned_path = unsafe { alloc.dupe(u8, path) } catch return KvError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned_path); } }
 
         const fd = openRwCreate(path_z)?;
         errdefer closeFd(fd);
 
-        let entries: std.StringHashMapUnmanaged([]u8) = .empty;
+        let entries = ManagedStringMap<[]u8>.init(alloc);
         errdefer {
-            let it = entries.iterator();
-            while (entry := it.next()) {
-                alloc.free(entry.key_ptr.*);
-                alloc.free(entry.value_ptr.*);
+            let s: usize = 0;
+            while (s < entries.slotCount()) : (s += 1) {
+                if (entries.isOccupied(s)) {
+                    unsafe { alloc.free(entries.valueAt(s)); }
+                }
             }
-            entries.deinit(alloc);
         }
 
         const file_size_u64 = lseekFd(fd, 0, SEEK_END)?;
@@ -238,8 +239,8 @@ pub struct KvStore {
 
         if (file_size_u64 > 0) {
             const file_size: usize = file_size_u64 as usize;
-            let raw = alloc.alloc(u8, file_size) catch return KvError.OutOfMemory;
-            defer alloc.free(raw);
+            let raw = unsafe { alloc.alloc(u8, file_size) } catch return KvError.OutOfMemory;
+            defer { unsafe { alloc.free(raw); } }
 
             const n_read = readAllFd(fd, raw)?;
             const data = raw[0..n_read];
@@ -254,22 +255,19 @@ pub struct KvStore {
                         switch (rec.op) {
                             .Put => {
                                 if (existing := entries.getPtr(rec.key)) {
-                                    const new_val = alloc.dupe(u8, rec.value) catch return KvError.OutOfMemory;
-                                    alloc.free(existing.*);
+                                    const new_val = unsafe { alloc.dupe(u8, rec.value) } catch return KvError.OutOfMemory;
+                                    unsafe { alloc.free(existing.*); }
                                     existing.* = new_val;
                                     dead_records += 1;
                                 } else {
-                                    const key_dup = alloc.dupe(u8, rec.key) catch return KvError.OutOfMemory;
-                                    errdefer alloc.free(key_dup);
-                                    const val_dup = alloc.dupe(u8, rec.value) catch return KvError.OutOfMemory;
-                                    errdefer alloc.free(val_dup);
-                                    entries.put(alloc, key_dup, val_dup) catch return KvError.OutOfMemory;
+                                    const val_dup = unsafe { alloc.dupe(u8, rec.value) } catch return KvError.OutOfMemory;
+                                    errdefer { unsafe { alloc.free(val_dup); } }
+                                    entries.put(rec.key, val_dup) catch return KvError.OutOfMemory;
                                 }
                             },
                             .Delete => {
-                                if (removed := entries.fetchRemove(rec.key)) {
-                                    alloc.free(removed.key);
-                                    alloc.free(removed.value);
+                                if (removed_val := entries.fetchRemove(rec.key)) {
+                                    unsafe { alloc.free(removed_val); }
                                     dead_records += 2;
                                 } else {
                                     dead_records += 1;
@@ -322,33 +320,30 @@ pub struct KvStore {
         if (key.len == 0) return KvError.InvalidKey;
 
         const frame = WalCodec.encode(_.alloc, WalRecord.put(key, value))?;
-        defer _.alloc.free(frame);
+        defer { unsafe { _.alloc.free(frame); } }
 
         if (existing := _.entries.getPtr(key)) {
-            const val_dup = _.alloc.dupe(u8, value) catch return KvError.OutOfMemory;
-            errdefer _.alloc.free(val_dup);
+            const val_dup = unsafe { _.alloc.dupe(u8, value) } catch return KvError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(val_dup); } }
 
             writeAllFd(_.fd, frame)?;
             if (_.opts.sync_on_write) {
                 fsyncFd(_.fd)?;
             }
 
-            _.alloc.free(existing.*);
+            unsafe { _.alloc.free(existing.*); }
             existing.* = val_dup;
             _.dead_records += 1;
         } else {
-            _.entries.ensureUnusedCapacity(_.alloc, 1) catch return KvError.OutOfMemory;
-            const key_dup = _.alloc.dupe(u8, key) catch return KvError.OutOfMemory;
-            errdefer _.alloc.free(key_dup);
-            const val_dup = _.alloc.dupe(u8, value) catch return KvError.OutOfMemory;
-            errdefer _.alloc.free(val_dup);
+            const val_dup = unsafe { _.alloc.dupe(u8, value) } catch return KvError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(val_dup); } }
 
             writeAllFd(_.fd, frame)?;
             if (_.opts.sync_on_write) {
                 fsyncFd(_.fd)?;
             }
 
-            _.entries.putAssumeCapacity(key_dup, val_dup);
+            _.entries.put(key, val_dup) catch return KvError.OutOfMemory;
         }
 
         _.total_records += 1;
@@ -374,16 +369,15 @@ pub struct KvStore {
         }
 
         const frame = WalCodec.encode(_.alloc, WalRecord.del(key))?;
-        defer _.alloc.free(frame);
+        defer { unsafe { _.alloc.free(frame); } }
 
         writeAllFd(_.fd, frame)?;
         if (_.opts.sync_on_write) {
             fsyncFd(_.fd)?;
         }
 
-        if (removed := _.entries.fetchRemove(key)) {
-            _.alloc.free(removed.key);
-            _.alloc.free(removed.value);
+        if (removed_val := _.entries.fetchRemove(key)) {
+            unsafe { _.alloc.free(removed_val); }
         }
 
         _.total_records += 1;
@@ -413,29 +407,31 @@ pub struct KvStore {
     /// Caller owns each returned key slice and the outer slice (free with `KvStore.freeKeys`).
     pub fn prefixScan(alloc: std.mem.Allocator, prefix: string): ([]string)! {
         let count: usize = 0;
-        let it_count = _.entries.iterator();
-        while (entry := it_count.next()) {
-            const k = entry.key_ptr.*;
+        let s1: usize = 0;
+        while (s1 < _.entries.slotCount()) : (s1 += 1) {
+            if (!_.entries.isOccupied(s1)) continue;
+            const k = _.entries.keyAt(s1);
             if (prefix.len == 0 || std.mem.startsWith(u8, k, prefix)) {
                 count += 1;
             }
         }
 
-        let out = alloc.alloc(string, count) catch return KvError.OutOfMemory;
+        let out = unsafe { alloc.alloc(string, count) } catch return KvError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k_idx: usize = 0;
             while (k_idx < filled) : (k_idx += 1) {
-                alloc.free(out[k_idx]);
+                unsafe { alloc.free(out[k_idx]); }
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
-        let it = _.entries.iterator();
-        while (entry := it.next()) {
-            const k = entry.key_ptr.*;
+        let s2: usize = 0;
+        while (s2 < _.entries.slotCount()) : (s2 += 1) {
+            if (!_.entries.isOccupied(s2)) continue;
+            const k = _.entries.keyAt(s2);
             if (prefix.len == 0 || std.mem.startsWith(u8, k, prefix)) {
-                out[filled] = alloc.dupe(u8, k) catch return KvError.OutOfMemory;
+                out[filled] = unsafe { alloc.dupe(u8, k) } catch return KvError.OutOfMemory;
                 filled += 1;
             }
         }
@@ -447,10 +443,10 @@ pub struct KvStore {
     /// Frees a key list allocated by `keys()` or `prefixScan()`.
     pub static fn freeKeys(alloc: std.mem.Allocator, items: []string) {
         for (k of items) {
-            alloc.free(k);
+            unsafe { alloc.free(k); }
         }
         if (items.len > 0) {
-            alloc.free(items);
+            unsafe { alloc.free(items); }
         }
     }
 
@@ -482,10 +478,11 @@ pub struct KvStore {
 
         let new_bytes: u64 = 0;
         let live_count: u64 = 0;
-        let it = _.entries.iterator();
-        while (entry := it.next()) {
-            const frame = WalCodec.encode(_.alloc, WalRecord.put(entry.key_ptr.*, entry.value_ptr.*))?;
-            defer _.alloc.free(frame);
+        let s_cmp: usize = 0;
+        while (s_cmp < _.entries.slotCount()) : (s_cmp += 1) {
+            if (!_.entries.isOccupied(s_cmp)) continue;
+            const frame = WalCodec.encode(_.alloc, WalRecord.put(_.entries.keyAt(s_cmp), _.entries.valueAt(s_cmp)))?;
+            defer { unsafe { _.alloc.free(frame); } }
             writeAllFd(tmp_fd, frame)?;
             new_bytes += (frame.len as u64);
             live_count += 1;
@@ -532,14 +529,15 @@ pub struct KvStore {
     /// Closes the WAL file descriptor and releases all heap memory owned by the store.
     pub fn deinit(*_) {
         _.close();
-        let it = _.entries.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+        let s: usize = 0;
+        while (s < _.entries.slotCount()) : (s += 1) {
+            if (_.entries.isOccupied(s)) {
+                unsafe { _.alloc.free(_.entries.valueAt(s)); }
+            }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         if (_.path.len > 0) {
-            _.alloc.free(_.path);
+            unsafe { _.alloc.free(_.path); }
             _.path = "";
         }
     }

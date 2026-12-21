@@ -82,7 +82,7 @@ pub struct CompoundBitSet {
     /// Release backing storage.
     pub fn deinit(*_) {
         if (_.elems.len > 0) {
-            _.allocator.free(_.elems);
+            unsafe { _.allocator.free(_.elems); }
             _.elems = @as([]ScalarBitSetUsize, &.{});
         }
         _.max_val = null;
@@ -92,7 +92,7 @@ pub struct CompoundBitSet {
     pub fn clone(): !CompoundBitSet {
         let out = CompoundBitSet.new(_.allocator);
         if (_.elems.len > 0) {
-            const buf = try _.allocator.alloc(ScalarBitSetUsize, _.elems.len);
+            const buf = try unsafe { _.allocator.alloc(ScalarBitSetUsize, _.elems.len) };
             @memcpy(buf, _.elems);
             out.elems = buf;
         }
@@ -150,7 +150,7 @@ pub struct CompoundBitSet {
         if (to_grow < 4) to_grow = 4;
 
         const new_len: usize = _.elems.len + to_grow;
-        let new_elems = try _.allocator.alloc(ScalarBitSetUsize, new_len);
+        let new_elems = try unsafe { _.allocator.alloc(ScalarBitSetUsize, new_len) };
         if (_.elems.len > 0) {
             @memcpy(new_elems[0.._.elems.len], _.elems);
         }
@@ -158,7 +158,7 @@ pub struct CompoundBitSet {
             new_elems[i] = ScalarBitSetUsize.new();
         }
         if (_.elems.len > 0) {
-            _.allocator.free(_.elems);
+            unsafe { _.allocator.free(_.elems); }
         }
         _.elems = new_elems;
     }
@@ -335,7 +335,7 @@ pub struct CompoundBitSetU32 {
 
     pub fn deinit(*_) {
         if (_.elems.len > 0) {
-            _.allocator.free(_.elems);
+            unsafe { _.allocator.free(_.elems); }
             _.elems = @as([]ScalarBitSetU32, &.{});
         }
         _.max_val = null;
@@ -387,7 +387,7 @@ pub struct CompoundBitSetU32 {
         if (to_grow < 4) to_grow = 4;
 
         const new_len: usize = _.elems.len + to_grow;
-        let new_elems = try _.allocator.alloc(ScalarBitSetU32, new_len);
+        let new_elems = try unsafe { _.allocator.alloc(ScalarBitSetU32, new_len) };
         if (_.elems.len > 0) {
             @memcpy(new_elems[0.._.elems.len], _.elems);
         }
@@ -395,7 +395,7 @@ pub struct CompoundBitSetU32 {
             new_elems[i] = ScalarBitSetU32.new();
         }
         if (_.elems.len > 0) {
-            _.allocator.free(_.elems);
+            unsafe { _.allocator.free(_.elems); }
         }
         _.elems = new_elems;
     }

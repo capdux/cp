@@ -121,7 +121,7 @@ pub const DialogState = struct {
 
 pub fn normalizeValueAlloc(alloc: std.mem.Allocator, raw: []const u8): ![]u8 {
     const trimmed = std.mem.trim(u8, raw, " \t\n\r");
-    let out = try alloc.alloc(u8, trimmed.len);
+    let out = try unsafe { alloc.alloc(u8, trimmed.len) };
     let i: usize = 0;
     while (i < trimmed.len) : (i += 1) {
         const c = trimmed[i];

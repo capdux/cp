@@ -107,8 +107,8 @@ pub fn analyzePagerCompatibility(alloc: std.mem.Allocator, sm: *const LRStateMac
     let weak_ok: usize = 0;
     let incompat: usize = 0;
 
-    let merged_into = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(merged_into);
+    let merged_into = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(merged_into); } }
     let i: usize = 0;
     while (i < n) {
         merged_into[i] = false;

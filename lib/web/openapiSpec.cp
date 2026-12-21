@@ -3,6 +3,7 @@
 // and RFC 8259 compliant JSON serializer (`cap:openapi` & `cap.openapi`).
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 type Str = []const u8;
 
@@ -505,52 +506,62 @@ pub struct OpenApiDoc {
     openapi_version: []const u8 = "3.1.0",
     json_schema_dialect: []const u8 = "",
     info: OpenApiInfo = OpenApiInfo{},
-    servers: std.ArrayList(OpenApiServer) = .empty,
-    tags: std.ArrayList(OpenApiTag) = .empty,
-    security_schemes: std.ArrayList(OpenApiSecurityScheme) = .empty,
-    component_schemas: std.ArrayList(OpenApiComponentSchema) = .empty,
-    endpoints: std.ArrayList(OpenApiEndpoint) = .empty,
+    servers: ManagedVec<OpenApiServer>,
+    tags: ManagedVec<OpenApiTag>,
+    security_schemes: ManagedVec<OpenApiSecurityScheme>,
+    component_schemas: ManagedVec<OpenApiComponentSchema>,
+    endpoints: ManagedVec<OpenApiEndpoint>,
 
     static fn init(alloc: std.mem.Allocator, info: OpenApiInfo): OpenApiDoc! {
-        let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return OpenApiError.OutOfMemory;
+        let arena_ptr = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return OpenApiError.OutOfMemory;
         unsafe {
             arena_ptr.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             arena_ptr.deinit();
-            alloc.destroy(arena_ptr);
+            unsafe { alloc.destroy(arena_ptr); }
         }
 
         const aa = arena_ptr.allocator();
         let owned_info = OpenApiInfo{
-            title: aa.dupe(u8, info.title) catch return OpenApiError.OutOfMemory,
-            version: aa.dupe(u8, info.version) catch return OpenApiError.OutOfMemory,
-            summary: aa.dupe(u8, info.summary) catch return OpenApiError.OutOfMemory,
-            description: aa.dupe(u8, info.description) catch return OpenApiError.OutOfMemory,
-            terms_of_service: aa.dupe(u8, info.terms_of_service) catch return OpenApiError.OutOfMemory,
-            contact_name: aa.dupe(u8, info.contact_name) catch return OpenApiError.OutOfMemory,
-            contact_url: aa.dupe(u8, info.contact_url) catch return OpenApiError.OutOfMemory,
-            contact_email: aa.dupe(u8, info.contact_email) catch return OpenApiError.OutOfMemory,
-            license_name: aa.dupe(u8, info.license_name) catch return OpenApiError.OutOfMemory,
-            license_identifier: aa.dupe(u8, info.license_identifier) catch return OpenApiError.OutOfMemory,
-            license_url: aa.dupe(u8, info.license_url) catch return OpenApiError.OutOfMemory,
+            title: unsafe { aa.dupe(u8, info.title) } catch return OpenApiError.OutOfMemory,
+            version: unsafe { aa.dupe(u8, info.version) } catch return OpenApiError.OutOfMemory,
+            summary: unsafe { aa.dupe(u8, info.summary) } catch return OpenApiError.OutOfMemory,
+            description: unsafe { aa.dupe(u8, info.description) } catch return OpenApiError.OutOfMemory,
+            terms_of_service: unsafe { aa.dupe(u8, info.terms_of_service) } catch return OpenApiError.OutOfMemory,
+            contact_name: unsafe { aa.dupe(u8, info.contact_name) } catch return OpenApiError.OutOfMemory,
+            contact_url: unsafe { aa.dupe(u8, info.contact_url) } catch return OpenApiError.OutOfMemory,
+            contact_email: unsafe { aa.dupe(u8, info.contact_email) } catch return OpenApiError.OutOfMemory,
+            license_name: unsafe { aa.dupe(u8, info.license_name) } catch return OpenApiError.OutOfMemory,
+            license_identifier: unsafe { aa.dupe(u8, info.license_identifier) } catch return OpenApiError.OutOfMemory,
+            license_url: unsafe { aa.dupe(u8, info.license_url) } catch return OpenApiError.OutOfMemory,
         };
 
         return OpenApiDoc{
             parent_alloc: alloc,
             owned_arena: arena_ptr,
             info: owned_info,
+            servers: ManagedVec<OpenApiServer>.init(aa),
+            tags: ManagedVec<OpenApiTag>.init(aa),
+            security_schemes: ManagedVec<OpenApiSecurityScheme>.init(aa),
+            component_schemas: ManagedVec<OpenApiComponentSchema>.init(aa),
+            endpoints: ManagedVec<OpenApiEndpoint>.init(aa),
         };
     }
 
     fn deinit(*_) {
+        _.servers.deinit();
+        _.tags.deinit();
+        _.security_schemes.deinit();
+        _.component_schemas.deinit();
+        _.endpoints.deinit();
         _.owned_arena.deinit();
-        _.parent_alloc.destroy(_.owned_arena);
+        unsafe { _.parent_alloc.destroy(_.owned_arena); }
     }
 
     fn dupeStr(*_, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        return _.owned_arena.allocator().dupe(u8, s) catch return OpenApiError.OutOfMemory;
+        return unsafe { _.owned_arena.allocator().dupe(u8, s) } catch return OpenApiError.OutOfMemory;
     }
 
     fn setJsonSchemaDialect(*_, dialect: []const u8): ! {
@@ -558,24 +569,21 @@ pub struct OpenApiDoc {
     }
 
     fn addServer(*_, url: []const u8, description: []const u8): ! {
-        const aa = _.owned_arena.allocator();
-        _.servers.append(aa, OpenApiServer{
+        _.servers.push(OpenApiServer{
             url: _.dupeStr(url)?,
             description: _.dupeStr(description)?,
         }) catch return OpenApiError.OutOfMemory;
     }
 
     fn addTag(*_, name: []const u8, description: []const u8): ! {
-        const aa = _.owned_arena.allocator();
-        _.tags.append(aa, OpenApiTag{
+        _.tags.push(OpenApiTag{
             name: _.dupeStr(name)?,
             description: _.dupeStr(description)?,
         }) catch return OpenApiError.OutOfMemory;
     }
 
     fn addSecurityScheme(*_, scheme: OpenApiSecurityScheme): ! {
-        const aa = _.owned_arena.allocator();
-        _.security_schemes.append(aa, OpenApiSecurityScheme{
+        _.security_schemes.push(OpenApiSecurityScheme{
             name: _.dupeStr(scheme.name)?,
             scheme_type: scheme.scheme_type,
             description: _.dupeStr(scheme.description)?,
@@ -587,7 +595,6 @@ pub struct OpenApiDoc {
     }
 
     fn registerComponentSchema(*_, name: []const u8, json_schema_str: []const u8): ! {
-        const aa = _.owned_arena.allocator();
         const owned_name = _.dupeStr(name)?;
         const trimmed = std.mem.trim(u8, json_schema_str, " \t\r\n");
         const owned_schema = _.dupeStr(if (trimmed.len > 0) trimmed else "{}")?;
@@ -599,7 +606,7 @@ pub struct OpenApiDoc {
                 return;
             }
         }
-        _.component_schemas.append(aa, OpenApiComponentSchema{
+        _.component_schemas.push(OpenApiComponentSchema{
             name: owned_name,
             json_schema: owned_schema,
         }) catch return OpenApiError.OutOfMemory;
@@ -671,13 +678,13 @@ pub struct OpenApiDoc {
     fn cloneOperation(*_, op: OpenApiOperation): OpenApiOperation! {
         const aa = _.owned_arena.allocator();
 
-        let owned_tags = aa.alloc(Str, op.tags.len) catch return OpenApiError.OutOfMemory;
+        let owned_tags = unsafe { aa.alloc(Str, op.tags.len) } catch return OpenApiError.OutOfMemory;
         let ti: usize = 0;
         while (ti < op.tags.len) : (ti += 1) {
             owned_tags[ti] = _.dupeStr(op.tags[ti])?;
         }
 
-        let owned_params = aa.alloc(OpenApiParam, op.params.len) catch return OpenApiError.OutOfMemory;
+        let owned_params = unsafe { aa.alloc(OpenApiParam, op.params.len) } catch return OpenApiError.OutOfMemory;
         let pi: usize = 0;
         while (pi < op.params.len) : (pi += 1) {
             const p = op.params[pi];
@@ -693,7 +700,7 @@ pub struct OpenApiDoc {
             };
         }
 
-        let owned_resps = aa.alloc(OpenApiResponse, op.responses.len) catch return OpenApiError.OutOfMemory;
+        let owned_resps = unsafe { aa.alloc(OpenApiResponse, op.responses.len) } catch return OpenApiError.OutOfMemory;
         let ri: usize = 0;
         while (ri < op.responses.len) : (ri += 1) {
             const r = op.responses[ri];
@@ -706,7 +713,7 @@ pub struct OpenApiDoc {
             };
         }
 
-        let owned_sec = aa.alloc(Str, op.security.len) catch return OpenApiError.OutOfMemory;
+        let owned_sec = unsafe { aa.alloc(Str, op.security.len) } catch return OpenApiError.OutOfMemory;
         let si: usize = 0;
         while (si < op.security.len) : (si += 1) {
             owned_sec[si] = _.dupeStr(op.security[si])?;
@@ -752,10 +759,9 @@ pub struct OpenApiDoc {
             }
         }
 
-        const aa = _.owned_arena.allocator();
         const owned_path = _.dupeStr(path)?;
         const cloned_op = _.cloneOperation(op)?;
-        _.endpoints.append(aa, OpenApiEndpoint{
+        _.endpoints.push(OpenApiEndpoint{
             path: owned_path,
             method: method,
             operation: cloned_op,
@@ -784,160 +790,160 @@ pub struct OpenApiDoc {
     // RFC 8259 JSON Serialization Helpers
     // -------------------------------------------------------------------------
 
-    static fn writeJsonString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
-        out.append(alloc, '"') catch return OpenApiError.OutOfMemory;
+    static fn writeJsonString(out: *OwnedBytes, s: []const u8): ! {
+        out.appendByte('"') catch return OpenApiError.OutOfMemory;
         let i: usize = 0;
         let flush_start: usize = 0;
         while (i < s.len) : (i += 1) {
             const c = s[i];
             if (c == '"' || c == '\\' || c < 0x20) {
                 if (i > flush_start) {
-                    out.appendSlice(alloc, s[flush_start..i]) catch return OpenApiError.OutOfMemory;
+                    out.appendSlice(s[flush_start..i]) catch return OpenApiError.OutOfMemory;
                 }
                 switch (c) {
-                    '"' => out.appendSlice(alloc, "\\\"") catch return OpenApiError.OutOfMemory,
-                    '\\' => out.appendSlice(alloc, "\\\\") catch return OpenApiError.OutOfMemory,
-                    0x08 => out.appendSlice(alloc, "\\b") catch return OpenApiError.OutOfMemory,
-                    0x0C => out.appendSlice(alloc, "\\f") catch return OpenApiError.OutOfMemory,
-                    '\n' => out.appendSlice(alloc, "\\n") catch return OpenApiError.OutOfMemory,
-                    '\r' => out.appendSlice(alloc, "\\r") catch return OpenApiError.OutOfMemory,
-                    '\t' => out.appendSlice(alloc, "\\t") catch return OpenApiError.OutOfMemory,
+                    '"' => out.appendSlice("\\\"") catch return OpenApiError.OutOfMemory,
+                    '\\' => out.appendSlice("\\\\") catch return OpenApiError.OutOfMemory,
+                    0x08 => out.appendSlice("\\b") catch return OpenApiError.OutOfMemory,
+                    0x0C => out.appendSlice("\\f") catch return OpenApiError.OutOfMemory,
+                    '\n' => out.appendSlice("\\n") catch return OpenApiError.OutOfMemory,
+                    '\r' => out.appendSlice("\\r") catch return OpenApiError.OutOfMemory,
+                    '\t' => out.appendSlice("\\t") catch return OpenApiError.OutOfMemory,
                     else => {
                         const hex = "0123456789abcdef";
                         let seq: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-                        out.appendSlice(alloc, seq[0..6]) catch return OpenApiError.OutOfMemory;
+                        out.appendSlice(seq[0..6]) catch return OpenApiError.OutOfMemory;
                     },
                 }
                 flush_start = i + 1;
             }
         }
         if (i > flush_start) {
-            out.appendSlice(alloc, s[flush_start..i]) catch return OpenApiError.OutOfMemory;
+            out.appendSlice(s[flush_start..i]) catch return OpenApiError.OutOfMemory;
         }
-        out.append(alloc, '"') catch return OpenApiError.OutOfMemory;
+        out.appendByte('"') catch return OpenApiError.OutOfMemory;
     }
 
-    static fn writeRaw(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): ! {
-        out.appendSlice(alloc, s) catch return OpenApiError.OutOfMemory;
+    static fn writeRaw(out: *OwnedBytes, s: []const u8): ! {
+        out.appendSlice(s) catch return OpenApiError.OutOfMemory;
     }
 
-    static fn writeKey(out: *std.ArrayList(u8), alloc: std.mem.Allocator, key: []const u8): ! {
-        OpenApiDoc.writeJsonString(out, alloc, key)?;
-        OpenApiDoc.writeRaw(out, alloc, ":")?;
+    static fn writeKey(out: *OwnedBytes, key: []const u8): ! {
+        OpenApiDoc.writeJsonString(out, key)?;
+        OpenApiDoc.writeRaw(out, ":")?;
     }
 
     static fn writeSchemaRefOrInline(
-        out: *std.ArrayList(u8),
+        out: *OwnedBytes,
         alloc: std.mem.Allocator,
         schema_ref: []const u8,
         schema_json: []const u8,
     ): ! {
         if (schema_ref.len > 0) {
-            OpenApiDoc.writeRaw(out, alloc, "{\"$ref\":")?;
+            OpenApiDoc.writeRaw(out, "{\"$ref\":")?;
             if (std.mem.startsWith(u8, schema_ref, "#/")) {
-                OpenApiDoc.writeJsonString(out, alloc, schema_ref)?;
+                OpenApiDoc.writeJsonString(out, schema_ref)?;
             } else {
                 const full_ref = std.fmt.allocPrint(alloc, "#/components/schemas/{s}", .{schema_ref}) catch return OpenApiError.OutOfMemory;
-                defer alloc.free(full_ref);
-                OpenApiDoc.writeJsonString(out, alloc, full_ref)?;
+                defer unsafe { alloc.free(full_ref); }
+                OpenApiDoc.writeJsonString(out, full_ref)?;
             }
-            OpenApiDoc.writeRaw(out, alloc, "}")?;
+            OpenApiDoc.writeRaw(out, "}")?;
             return;
         }
         const trimmed = std.mem.trim(u8, schema_json, " \t\r\n");
         if (trimmed.len > 0) {
-            OpenApiDoc.writeRaw(out, alloc, trimmed)?;
+            OpenApiDoc.writeRaw(out, trimmed)?;
         } else {
-            OpenApiDoc.writeRaw(out, alloc, "{}")?;
+            OpenApiDoc.writeRaw(out, "{}")?;
         }
     }
 
-    static fn writeParam(out: *std.ArrayList(u8), alloc: std.mem.Allocator, p: OpenApiParam): ! {
-        OpenApiDoc.writeRaw(out, alloc, "{")?;
-        OpenApiDoc.writeKey(out, alloc, "name")?;
-        OpenApiDoc.writeJsonString(out, alloc, p.name)?;
-        OpenApiDoc.writeRaw(out, alloc, ",")?;
-        OpenApiDoc.writeKey(out, alloc, "in")?;
-        OpenApiDoc.writeJsonString(out, alloc, p.param_in.asStr())?;
-        OpenApiDoc.writeRaw(out, alloc, ",")?;
-        OpenApiDoc.writeKey(out, alloc, "required")?;
+    static fn writeParam(out: *OwnedBytes, p: OpenApiParam): ! {
+        OpenApiDoc.writeRaw(out, "{")?;
+        OpenApiDoc.writeKey(out, "name")?;
+        OpenApiDoc.writeJsonString(out, p.name)?;
+        OpenApiDoc.writeRaw(out, ",")?;
+        OpenApiDoc.writeKey(out, "in")?;
+        OpenApiDoc.writeJsonString(out, p.param_in.asStr())?;
+        OpenApiDoc.writeRaw(out, ",")?;
+        OpenApiDoc.writeKey(out, "required")?;
         const req = if (p.param_in == .Path) true else p.required;
-        OpenApiDoc.writeRaw(out, alloc, if (req) "true" else "false")?;
+        OpenApiDoc.writeRaw(out, if (req) "true" else "false")?;
 
         if (p.description.len > 0) {
-            OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "description")?;
-            OpenApiDoc.writeJsonString(out, alloc, p.description)?;
+            OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "description")?;
+            OpenApiDoc.writeJsonString(out, p.description)?;
         }
         if (p.deprecated) {
-            OpenApiDoc.writeRaw(out, alloc, ",\"deprecated\":true")?;
+            OpenApiDoc.writeRaw(out, ",\"deprecated\":true")?;
         }
 
-        OpenApiDoc.writeRaw(out, alloc, ",")?;
-        OpenApiDoc.writeKey(out, alloc, "schema")?;
+        OpenApiDoc.writeRaw(out, ",")?;
+        OpenApiDoc.writeKey(out, "schema")?;
         const trimmed_schema = std.mem.trim(u8, p.schema_json, " \t\r\n");
         if (trimmed_schema.len > 0) {
-            OpenApiDoc.writeRaw(out, alloc, trimmed_schema)?;
+            OpenApiDoc.writeRaw(out, trimmed_schema)?;
         } else {
-            OpenApiDoc.writeRaw(out, alloc, "{\"type\":")?;
-            OpenApiDoc.writeJsonString(out, alloc, if (p.schema_type.len > 0) p.schema_type else "string")?;
+            OpenApiDoc.writeRaw(out, "{\"type\":")?;
+            OpenApiDoc.writeJsonString(out, if (p.schema_type.len > 0) p.schema_type else "string")?;
             if (p.schema_format.len > 0) {
-                OpenApiDoc.writeRaw(out, alloc, ",\"format\":")?;
-                OpenApiDoc.writeJsonString(out, alloc, p.schema_format)?;
+                OpenApiDoc.writeRaw(out, ",\"format\":")?;
+                OpenApiDoc.writeJsonString(out, p.schema_format)?;
             }
-            OpenApiDoc.writeRaw(out, alloc, "}")?;
+            OpenApiDoc.writeRaw(out, "}")?;
         }
-        OpenApiDoc.writeRaw(out, alloc, "}")?;
+        OpenApiDoc.writeRaw(out, "}")?;
     }
 
-    static fn writeOperation(out: *std.ArrayList(u8), alloc: std.mem.Allocator, op: OpenApiOperation): ! {
-        OpenApiDoc.writeRaw(out, alloc, "{")?;
+    static fn writeOperation(out: *OwnedBytes, alloc: std.mem.Allocator, op: OpenApiOperation): ! {
+        OpenApiDoc.writeRaw(out, "{")?;
         let need_comma = false;
 
         if (op.operation_id.len > 0) {
-            OpenApiDoc.writeKey(out, alloc, "operationId")?;
-            OpenApiDoc.writeJsonString(out, alloc, op.operation_id)?;
+            OpenApiDoc.writeKey(out, "operationId")?;
+            OpenApiDoc.writeJsonString(out, op.operation_id)?;
             need_comma = true;
         }
         if (op.summary.len > 0) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "summary")?;
-            OpenApiDoc.writeJsonString(out, alloc, op.summary)?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "summary")?;
+            OpenApiDoc.writeJsonString(out, op.summary)?;
             need_comma = true;
         }
         if (op.description.len > 0) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "description")?;
-            OpenApiDoc.writeJsonString(out, alloc, op.description)?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "description")?;
+            OpenApiDoc.writeJsonString(out, op.description)?;
             need_comma = true;
         }
         if (op.tags.len > 0) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "tags")?;
-            OpenApiDoc.writeRaw(out, alloc, "[")?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "tags")?;
+            OpenApiDoc.writeRaw(out, "[")?;
             let ti: usize = 0;
             while (ti < op.tags.len) : (ti += 1) {
-                if (ti > 0) OpenApiDoc.writeRaw(out, alloc, ",")?;
-                OpenApiDoc.writeJsonString(out, alloc, op.tags[ti])?;
+                if (ti > 0) OpenApiDoc.writeRaw(out, ",")?;
+                OpenApiDoc.writeJsonString(out, op.tags[ti])?;
             }
-            OpenApiDoc.writeRaw(out, alloc, "]")?;
+            OpenApiDoc.writeRaw(out, "]")?;
             need_comma = true;
         }
         if (op.deprecated) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeRaw(out, alloc, "\"deprecated\":true")?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeRaw(out, "\"deprecated\":true")?;
             need_comma = true;
         }
         if (op.params.len > 0) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "parameters")?;
-            OpenApiDoc.writeRaw(out, alloc, "[")?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "parameters")?;
+            OpenApiDoc.writeRaw(out, "[")?;
             let pi: usize = 0;
             while (pi < op.params.len) : (pi += 1) {
-                if (pi > 0) OpenApiDoc.writeRaw(out, alloc, ",")?;
-                OpenApiDoc.writeParam(out, alloc, op.params[pi])?;
+                if (pi > 0) OpenApiDoc.writeRaw(out, ",")?;
+                OpenApiDoc.writeParam(out, op.params[pi])?;
             }
-            OpenApiDoc.writeRaw(out, alloc, "]")?;
+            OpenApiDoc.writeRaw(out, "]")?;
             need_comma = true;
         }
 
@@ -946,273 +952,273 @@ pub struct OpenApiDoc {
             op.request_body_schema_json.len > 0 ||
             op.request_body_description.len > 0;
         if (has_body_spec) {
-            if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "requestBody")?;
-            OpenApiDoc.writeRaw(out, alloc, "{\"required\":")?;
-            OpenApiDoc.writeRaw(out, alloc, if (op.request_body_required) "true" else "false")?;
+            if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "requestBody")?;
+            OpenApiDoc.writeRaw(out, "{\"required\":")?;
+            OpenApiDoc.writeRaw(out, if (op.request_body_required) "true" else "false")?;
             if (op.request_body_description.len > 0) {
-                OpenApiDoc.writeRaw(out, alloc, ",")?;
-                OpenApiDoc.writeKey(out, alloc, "description")?;
-                OpenApiDoc.writeJsonString(out, alloc, op.request_body_description)?;
+                OpenApiDoc.writeRaw(out, ",")?;
+                OpenApiDoc.writeKey(out, "description")?;
+                OpenApiDoc.writeJsonString(out, op.request_body_description)?;
             }
-            OpenApiDoc.writeRaw(out, alloc, ",\"content\":{")?;
+            OpenApiDoc.writeRaw(out, ",\"content\":{")?;
             const ct = if (op.request_body_content_type.len > 0) op.request_body_content_type else "application/json";
-            OpenApiDoc.writeJsonString(out, alloc, ct)?;
-            OpenApiDoc.writeRaw(out, alloc, ":{\"schema\":")?;
+            OpenApiDoc.writeJsonString(out, ct)?;
+            OpenApiDoc.writeRaw(out, ":{\"schema\":")?;
             OpenApiDoc.writeSchemaRefOrInline(out, alloc, op.request_body_schema_ref, op.request_body_schema_json)?;
-            OpenApiDoc.writeRaw(out, alloc, "}}}")?;
+            OpenApiDoc.writeRaw(out, "}}}")?;
             need_comma = true;
         }
 
         // responses (required in OpenAPI 3.1 Operation Object)
-        if (need_comma) OpenApiDoc.writeRaw(out, alloc, ",")?;
-        OpenApiDoc.writeKey(out, alloc, "responses")?;
-        OpenApiDoc.writeRaw(out, alloc, "{")?;
+        if (need_comma) OpenApiDoc.writeRaw(out, ",")?;
+        OpenApiDoc.writeKey(out, "responses")?;
+        OpenApiDoc.writeRaw(out, "{")?;
         if (op.responses.len == 0) {
-            OpenApiDoc.writeRaw(out, alloc, "\"200\":{\"description\":\"OK\"}")?;
+            OpenApiDoc.writeRaw(out, "\"200\":{\"description\":\"OK\"}")?;
         } else {
             let ri: usize = 0;
             while (ri < op.responses.len) : (ri += 1) {
-                if (ri > 0) OpenApiDoc.writeRaw(out, alloc, ",")?;
+                if (ri > 0) OpenApiDoc.writeRaw(out, ",")?;
                 const resp = op.responses[ri];
-                OpenApiDoc.writeJsonString(out, alloc, resp.status_code)?;
-                OpenApiDoc.writeRaw(out, alloc, ":{\"description\":")?;
-                OpenApiDoc.writeJsonString(out, alloc, resp.description)?;
+                OpenApiDoc.writeJsonString(out, resp.status_code)?;
+                OpenApiDoc.writeRaw(out, ":{\"description\":")?;
+                OpenApiDoc.writeJsonString(out, resp.description)?;
                 if (resp.schema_ref.len > 0 || resp.schema_json.len > 0) {
-                    OpenApiDoc.writeRaw(out, alloc, ",\"content\":{")?;
+                    OpenApiDoc.writeRaw(out, ",\"content\":{")?;
                     const rct = if (resp.content_type.len > 0) resp.content_type else "application/json";
-                    OpenApiDoc.writeJsonString(out, alloc, rct)?;
-                    OpenApiDoc.writeRaw(out, alloc, ":{\"schema\":")?;
+                    OpenApiDoc.writeJsonString(out, rct)?;
+                    OpenApiDoc.writeRaw(out, ":{\"schema\":")?;
                     OpenApiDoc.writeSchemaRefOrInline(out, alloc, resp.schema_ref, resp.schema_json)?;
-                    OpenApiDoc.writeRaw(out, alloc, "}}")?;
+                    OpenApiDoc.writeRaw(out, "}}")?;
                 }
-                OpenApiDoc.writeRaw(out, alloc, "}")?;
+                OpenApiDoc.writeRaw(out, "}")?;
             }
         }
-        OpenApiDoc.writeRaw(out, alloc, "}")?;
+        OpenApiDoc.writeRaw(out, "}")?;
 
         if (op.security.len > 0) {
-            OpenApiDoc.writeRaw(out, alloc, ",")?;
-            OpenApiDoc.writeKey(out, alloc, "security")?;
-            OpenApiDoc.writeRaw(out, alloc, "[")?;
+            OpenApiDoc.writeRaw(out, ",")?;
+            OpenApiDoc.writeKey(out, "security")?;
+            OpenApiDoc.writeRaw(out, "[")?;
             let si: usize = 0;
             while (si < op.security.len) : (si += 1) {
-                if (si > 0) OpenApiDoc.writeRaw(out, alloc, ",")?;
-                OpenApiDoc.writeRaw(out, alloc, "{")?;
-                OpenApiDoc.writeJsonString(out, alloc, op.security[si])?;
-                OpenApiDoc.writeRaw(out, alloc, ":[]}")?;
+                if (si > 0) OpenApiDoc.writeRaw(out, ",")?;
+                OpenApiDoc.writeRaw(out, "{")?;
+                OpenApiDoc.writeJsonString(out, op.security[si])?;
+                OpenApiDoc.writeRaw(out, ":[]}")?;
             }
-            OpenApiDoc.writeRaw(out, alloc, "]")?;
+            OpenApiDoc.writeRaw(out, "]")?;
         }
 
-        OpenApiDoc.writeRaw(out, alloc, "}")?;
+        OpenApiDoc.writeRaw(out, "}")?;
     }
 
     fn toJson(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        OpenApiDoc.writeRaw(&out, alloc, "{\"openapi\":")?;
-        OpenApiDoc.writeJsonString(&out, alloc, _.openapi_version)?;
+        OpenApiDoc.writeRaw(&out, "{\"openapi\":")?;
+        OpenApiDoc.writeJsonString(&out, _.openapi_version)?;
 
         if (_.json_schema_dialect.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",")?;
-            OpenApiDoc.writeKey(&out, alloc, "jsonSchemaDialect")?;
-            OpenApiDoc.writeJsonString(&out, alloc, _.json_schema_dialect)?;
+            OpenApiDoc.writeRaw(&out, ",")?;
+            OpenApiDoc.writeKey(&out, "jsonSchemaDialect")?;
+            OpenApiDoc.writeJsonString(&out, _.json_schema_dialect)?;
         }
 
         // info
-        OpenApiDoc.writeRaw(&out, alloc, ",\"info\":{\"title\":")?;
-        OpenApiDoc.writeJsonString(&out, alloc, _.info.title)?;
-        OpenApiDoc.writeRaw(&out, alloc, ",\"version\":")?;
-        OpenApiDoc.writeJsonString(&out, alloc, _.info.version)?;
+        OpenApiDoc.writeRaw(&out, ",\"info\":{\"title\":")?;
+        OpenApiDoc.writeJsonString(&out, _.info.title)?;
+        OpenApiDoc.writeRaw(&out, ",\"version\":")?;
+        OpenApiDoc.writeJsonString(&out, _.info.version)?;
         if (_.info.summary.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"summary\":")?;
-            OpenApiDoc.writeJsonString(&out, alloc, _.info.summary)?;
+            OpenApiDoc.writeRaw(&out, ",\"summary\":")?;
+            OpenApiDoc.writeJsonString(&out, _.info.summary)?;
         }
         if (_.info.description.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"description\":")?;
-            OpenApiDoc.writeJsonString(&out, alloc, _.info.description)?;
+            OpenApiDoc.writeRaw(&out, ",\"description\":")?;
+            OpenApiDoc.writeJsonString(&out, _.info.description)?;
         }
         if (_.info.terms_of_service.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"termsOfService\":")?;
-            OpenApiDoc.writeJsonString(&out, alloc, _.info.terms_of_service)?;
+            OpenApiDoc.writeRaw(&out, ",\"termsOfService\":")?;
+            OpenApiDoc.writeJsonString(&out, _.info.terms_of_service)?;
         }
         if (_.info.contact_name.len > 0 || _.info.contact_email.len > 0 || _.info.contact_url.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"contact\":{")?;
+            OpenApiDoc.writeRaw(&out, ",\"contact\":{")?;
             let c_comma = false;
             if (_.info.contact_name.len > 0) {
-                OpenApiDoc.writeKey(&out, alloc, "name")?;
-                OpenApiDoc.writeJsonString(&out, alloc, _.info.contact_name)?;
+                OpenApiDoc.writeKey(&out, "name")?;
+                OpenApiDoc.writeJsonString(&out, _.info.contact_name)?;
                 c_comma = true;
             }
             if (_.info.contact_email.len > 0) {
-                if (c_comma) OpenApiDoc.writeRaw(&out, alloc, ",")?;
-                OpenApiDoc.writeKey(&out, alloc, "email")?;
-                OpenApiDoc.writeJsonString(&out, alloc, _.info.contact_email)?;
+                if (c_comma) OpenApiDoc.writeRaw(&out, ",")?;
+                OpenApiDoc.writeKey(&out, "email")?;
+                OpenApiDoc.writeJsonString(&out, _.info.contact_email)?;
                 c_comma = true;
             }
             if (_.info.contact_url.len > 0) {
-                if (c_comma) OpenApiDoc.writeRaw(&out, alloc, ",")?;
-                OpenApiDoc.writeKey(&out, alloc, "url")?;
-                OpenApiDoc.writeJsonString(&out, alloc, _.info.contact_url)?;
+                if (c_comma) OpenApiDoc.writeRaw(&out, ",")?;
+                OpenApiDoc.writeKey(&out, "url")?;
+                OpenApiDoc.writeJsonString(&out, _.info.contact_url)?;
             }
-            OpenApiDoc.writeRaw(&out, alloc, "}")?;
+            OpenApiDoc.writeRaw(&out, "}")?;
         }
         if (_.info.license_name.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"license\":{\"name\":")?;
-            OpenApiDoc.writeJsonString(&out, alloc, _.info.license_name)?;
+            OpenApiDoc.writeRaw(&out, ",\"license\":{\"name\":")?;
+            OpenApiDoc.writeJsonString(&out, _.info.license_name)?;
             if (_.info.license_identifier.len > 0) {
-                OpenApiDoc.writeRaw(&out, alloc, ",\"identifier\":")?;
-                OpenApiDoc.writeJsonString(&out, alloc, _.info.license_identifier)?;
+                OpenApiDoc.writeRaw(&out, ",\"identifier\":")?;
+                OpenApiDoc.writeJsonString(&out, _.info.license_identifier)?;
             }
             if (_.info.license_url.len > 0) {
-                OpenApiDoc.writeRaw(&out, alloc, ",\"url\":")?;
-                OpenApiDoc.writeJsonString(&out, alloc, _.info.license_url)?;
+                OpenApiDoc.writeRaw(&out, ",\"url\":")?;
+                OpenApiDoc.writeJsonString(&out, _.info.license_url)?;
             }
-            OpenApiDoc.writeRaw(&out, alloc, "}")?;
+            OpenApiDoc.writeRaw(&out, "}")?;
         }
-        OpenApiDoc.writeRaw(&out, alloc, "}")?;
+        OpenApiDoc.writeRaw(&out, "}")?;
 
         // servers
         if (_.servers.items.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"servers\":[")?;
+            OpenApiDoc.writeRaw(&out, ",\"servers\":[")?;
             let i: usize = 0;
             while (i < _.servers.items.len) : (i += 1) {
-                if (i > 0) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+                if (i > 0) OpenApiDoc.writeRaw(&out, ",")?;
                 const srv = _.servers.items[i];
-                OpenApiDoc.writeRaw(&out, alloc, "{\"url\":")?;
-                OpenApiDoc.writeJsonString(&out, alloc, srv.url)?;
+                OpenApiDoc.writeRaw(&out, "{\"url\":")?;
+                OpenApiDoc.writeJsonString(&out, srv.url)?;
                 if (srv.description.len > 0) {
-                    OpenApiDoc.writeRaw(&out, alloc, ",\"description\":")?;
-                    OpenApiDoc.writeJsonString(&out, alloc, srv.description)?;
+                    OpenApiDoc.writeRaw(&out, ",\"description\":")?;
+                    OpenApiDoc.writeJsonString(&out, srv.description)?;
                 }
-                OpenApiDoc.writeRaw(&out, alloc, "}")?;
+                OpenApiDoc.writeRaw(&out, "}")?;
             }
-            OpenApiDoc.writeRaw(&out, alloc, "]")?;
+            OpenApiDoc.writeRaw(&out, "]")?;
         }
 
         // tags
         if (_.tags.items.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"tags\":[")?;
+            OpenApiDoc.writeRaw(&out, ",\"tags\":[")?;
             let i: usize = 0;
             while (i < _.tags.items.len) : (i += 1) {
-                if (i > 0) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+                if (i > 0) OpenApiDoc.writeRaw(&out, ",")?;
                 const tag = _.tags.items[i];
-                OpenApiDoc.writeRaw(&out, alloc, "{\"name\":")?;
-                OpenApiDoc.writeJsonString(&out, alloc, tag.name)?;
+                OpenApiDoc.writeRaw(&out, "{\"name\":")?;
+                OpenApiDoc.writeJsonString(&out, tag.name)?;
                 if (tag.description.len > 0) {
-                    OpenApiDoc.writeRaw(&out, alloc, ",\"description\":")?;
-                    OpenApiDoc.writeJsonString(&out, alloc, tag.description)?;
+                    OpenApiDoc.writeRaw(&out, ",\"description\":")?;
+                    OpenApiDoc.writeJsonString(&out, tag.description)?;
                 }
-                OpenApiDoc.writeRaw(&out, alloc, "}")?;
+                OpenApiDoc.writeRaw(&out, "}")?;
             }
-            OpenApiDoc.writeRaw(&out, alloc, "]")?;
+            OpenApiDoc.writeRaw(&out, "]")?;
         }
 
         // paths (group endpoints by unique path in insertion order)
-        OpenApiDoc.writeRaw(&out, alloc, ",\"paths\":{")?;
-        let unique_paths: std.ArrayList(Str) = .empty;
-        defer unique_paths.deinit(alloc);
+        OpenApiDoc.writeRaw(&out, ",\"paths\":{")?;
+        let unique_paths = ManagedVec<Str>.init(alloc);
+        defer unique_paths.deinit();
 
         for (ep of _.endpoints.items) {
             let seen = false;
-            for (up of unique_paths.items) {
+            for (up of unique_paths.asSlice()) {
                 if (std.mem.eql(u8, up, ep.path)) {
                     seen = true;
                     break;
                 }
             }
             if (!seen) {
-                unique_paths.append(alloc, ep.path) catch return OpenApiError.OutOfMemory;
+                unique_paths.push(ep.path) catch return OpenApiError.OutOfMemory;
             }
         }
 
         let path_idx: usize = 0;
         while (path_idx < unique_paths.items.len) : (path_idx += 1) {
-            if (path_idx > 0) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+            if (path_idx > 0) OpenApiDoc.writeRaw(&out, ",")?;
             const p = unique_paths.items[path_idx];
-            OpenApiDoc.writeJsonString(&out, alloc, p)?;
-            OpenApiDoc.writeRaw(&out, alloc, ":{")?;
+            OpenApiDoc.writeJsonString(&out, p)?;
+            OpenApiDoc.writeRaw(&out, ":{")?;
             let first_method = true;
             for (ep of _.endpoints.items) {
                 if (std.mem.eql(u8, ep.path, p)) {
-                    if (!first_method) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+                    if (!first_method) OpenApiDoc.writeRaw(&out, ",")?;
                     first_method = false;
-                    OpenApiDoc.writeJsonString(&out, alloc, ep.method.asStr())?;
-                    OpenApiDoc.writeRaw(&out, alloc, ":")?;
+                    OpenApiDoc.writeJsonString(&out, ep.method.asStr())?;
+                    OpenApiDoc.writeRaw(&out, ":")?;
                     OpenApiDoc.writeOperation(&out, alloc, ep.operation)?;
                 }
             }
-            OpenApiDoc.writeRaw(&out, alloc, "}")?;
+            OpenApiDoc.writeRaw(&out, "}")?;
         }
-        OpenApiDoc.writeRaw(&out, alloc, "}")?;
+        OpenApiDoc.writeRaw(&out, "}")?;
 
         // components
         if (_.component_schemas.items.len > 0 || _.security_schemes.items.len > 0) {
-            OpenApiDoc.writeRaw(&out, alloc, ",\"components\":{")?;
+            OpenApiDoc.writeRaw(&out, ",\"components\":{")?;
             let comp_comma = false;
 
             if (_.component_schemas.items.len > 0) {
-                OpenApiDoc.writeRaw(&out, alloc, "\"schemas\":{")?;
+                OpenApiDoc.writeRaw(&out, "\"schemas\":{")?;
                 let i: usize = 0;
                 while (i < _.component_schemas.items.len) : (i += 1) {
-                    if (i > 0) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+                    if (i > 0) OpenApiDoc.writeRaw(&out, ",")?;
                     const cs = _.component_schemas.items[i];
-                    OpenApiDoc.writeJsonString(&out, alloc, cs.name)?;
-                    OpenApiDoc.writeRaw(&out, alloc, ":")?;
-                    OpenApiDoc.writeRaw(&out, alloc, cs.json_schema)?;
+                    OpenApiDoc.writeJsonString(&out, cs.name)?;
+                    OpenApiDoc.writeRaw(&out, ":")?;
+                    OpenApiDoc.writeRaw(&out, cs.json_schema)?;
                 }
-                OpenApiDoc.writeRaw(&out, alloc, "}")?;
+                OpenApiDoc.writeRaw(&out, "}")?;
                 comp_comma = true;
             }
 
             if (_.security_schemes.items.len > 0) {
-                if (comp_comma) OpenApiDoc.writeRaw(&out, alloc, ",")?;
-                OpenApiDoc.writeRaw(&out, alloc, "\"securitySchemes\":{")?;
+                if (comp_comma) OpenApiDoc.writeRaw(&out, ",")?;
+                OpenApiDoc.writeRaw(&out, "\"securitySchemes\":{")?;
                 let i: usize = 0;
                 while (i < _.security_schemes.items.len) : (i += 1) {
-                    if (i > 0) OpenApiDoc.writeRaw(&out, alloc, ",")?;
+                    if (i > 0) OpenApiDoc.writeRaw(&out, ",")?;
                     const ss = _.security_schemes.items[i];
-                    OpenApiDoc.writeJsonString(&out, alloc, ss.name)?;
-                    OpenApiDoc.writeRaw(&out, alloc, ":{\"type\":")?;
-                    OpenApiDoc.writeJsonString(&out, alloc, ss.scheme_type.asStr())?;
+                    OpenApiDoc.writeJsonString(&out, ss.name)?;
+                    OpenApiDoc.writeRaw(&out, ":{\"type\":")?;
+                    OpenApiDoc.writeJsonString(&out, ss.scheme_type.asStr())?;
                     if (ss.description.len > 0) {
-                        OpenApiDoc.writeRaw(&out, alloc, ",\"description\":")?;
-                        OpenApiDoc.writeJsonString(&out, alloc, ss.description)?;
+                        OpenApiDoc.writeRaw(&out, ",\"description\":")?;
+                        OpenApiDoc.writeJsonString(&out, ss.description)?;
                     }
                     switch (ss.scheme_type) {
                         .ApiKey => {
-                            OpenApiDoc.writeRaw(&out, alloc, ",\"name\":")?;
-                            OpenApiDoc.writeJsonString(&out, alloc, if (ss.param_name.len > 0) ss.param_name else ss.name)?;
-                            OpenApiDoc.writeRaw(&out, alloc, ",\"in\":")?;
-                            OpenApiDoc.writeJsonString(&out, alloc, ss.api_key_in.asStr())?;
+                            OpenApiDoc.writeRaw(&out, ",\"name\":")?;
+                            OpenApiDoc.writeJsonString(&out, if (ss.param_name.len > 0) ss.param_name else ss.name)?;
+                            OpenApiDoc.writeRaw(&out, ",\"in\":")?;
+                            OpenApiDoc.writeJsonString(&out, ss.api_key_in.asStr())?;
                         },
                         .HttpBearer => {
-                            OpenApiDoc.writeRaw(&out, alloc, ",\"scheme\":\"bearer\"")?;
+                            OpenApiDoc.writeRaw(&out, ",\"scheme\":\"bearer\"")?;
                             if (ss.bearer_format.len > 0) {
-                                OpenApiDoc.writeRaw(&out, alloc, ",\"bearerFormat\":")?;
-                                OpenApiDoc.writeJsonString(&out, alloc, ss.bearer_format)?;
+                                OpenApiDoc.writeRaw(&out, ",\"bearerFormat\":")?;
+                                OpenApiDoc.writeJsonString(&out, ss.bearer_format)?;
                             }
                         },
                         .HttpBasic => {
-                            OpenApiDoc.writeRaw(&out, alloc, ",\"scheme\":\"basic\"")?;
+                            OpenApiDoc.writeRaw(&out, ",\"scheme\":\"basic\"")?;
                         },
                         .OAuth2 => {
-                            OpenApiDoc.writeRaw(&out, alloc, ",\"flows\":")?;
+                            OpenApiDoc.writeRaw(&out, ",\"flows\":")?;
                             const trimmed_flows = std.mem.trim(u8, ss.oauth2_flows_json, " \t\r\n");
-                            OpenApiDoc.writeRaw(&out, alloc, if (trimmed_flows.len > 0) trimmed_flows else "{}")?;
+                            OpenApiDoc.writeRaw(&out, if (trimmed_flows.len > 0) trimmed_flows else "{}")?;
                         },
                     }
-                    OpenApiDoc.writeRaw(&out, alloc, "}")?;
+                    OpenApiDoc.writeRaw(&out, "}")?;
                 }
-                OpenApiDoc.writeRaw(&out, alloc, "}")?;
+                OpenApiDoc.writeRaw(&out, "}")?;
             }
 
-            OpenApiDoc.writeRaw(&out, alloc, "}")?;
+            OpenApiDoc.writeRaw(&out, "}")?;
         }
 
-        OpenApiDoc.writeRaw(&out, alloc, "}")?;
-        return out.toOwnedSlice(alloc) catch return OpenApiError.OutOfMemory;
+        OpenApiDoc.writeRaw(&out, "}")?;
+        return out.toOwnedSlice() catch return OpenApiError.OutOfMemory;
     }
 }

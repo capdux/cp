@@ -225,7 +225,7 @@ fn copyDirRecursive(allocator: std.mem.Allocator, src_dir: []const u8, dst_dir: 
             };
             sf.close();
             const werr = cloneWriteFile(dst_child, data);
-            allocator.free(data);
+            unsafe { allocator.free(data); }
             if (werr.isOk()) copied += 1;
         }
         freeBytes(allocator, src_child);
@@ -251,7 +251,7 @@ fn appendRemoteConfigToRepo(
         let fh = f;
         if (raw := fh.readToEndAlloc(allocator, 4 * 1024 * 1024) catch null) {
             * = existing.appendSlice(allocator, raw);
-            allocator.free(raw);
+            unsafe { allocator.free(raw); }
         }
         fh.close();
     }

@@ -401,7 +401,7 @@ pub fn createFilesystemError(
     if (p := path) {
         msg = try std.fmt.allocPrint(alloc, "{s} [{s}]", .{ base_desc, p });
     } else {
-        msg = try alloc.dupe(u8, base_desc);
+        msg = try unsafe { alloc.dupe(u8, base_desc) };
     }
     const resolved_code = code_name ?? codeFromErrno(err_num);
     return CustomError {

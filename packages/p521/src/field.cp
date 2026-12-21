@@ -341,8 +341,8 @@ pub struct FieldElement32 {
 /// Montgomery's trick batch inversion in F_p (p = 2^521 - 1).
 pub fn fieldBatchInvert(alloc: std.mem.Allocator, elements: []FieldElement): P521Error!void {
     if (elements.len == 0) return;
-    let prods = alloc.alloc(FieldElement, elements.len) catch return P521Error.OutOfMemory;
-    defer alloc.free(prods);
+    let prods = unsafe { alloc.alloc(FieldElement, elements.len) } catch return P521Error.OutOfMemory;
+    defer { unsafe { alloc.free(prods); } }
 
     let acc = FieldElement.one();
     let i: usize = 0;

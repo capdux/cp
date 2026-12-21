@@ -167,7 +167,7 @@ pub struct Signature {
 
     pub static fn fromHex(alloc: std.mem.Allocator, hex_str: string): !Signature {
         const raw = hexDecode(alloc, hex_str)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return Signature.fromRaw(raw);
     }
 

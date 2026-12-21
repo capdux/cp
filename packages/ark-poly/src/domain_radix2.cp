@@ -69,7 +69,7 @@ pub fn derange(a: []Fp, log_len: u32) {
 
 /// Compute [1, base, base^2, ..., base^{size-1}] in `out`.
 pub fn computePowersSerial(alloc: std.mem.Allocator, size: usize, base: Fp): PolyError![]Fp {
-    let out = alloc.alloc(Fp, size) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, size) } catch return PolyError.OutOfMemory;
     let acc = Fp.one(base.cfg);
     let i: usize = 0;
     while (i < size) {
@@ -200,7 +200,7 @@ pub struct Radix2EvaluationDomain {
 
     pub fn elements(alloc: std.mem.Allocator): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let cur = _.offset;
         let i: usize = 0;
         while (i < n) {
@@ -273,7 +273,7 @@ pub struct Radix2EvaluationDomain {
     /// Evaluate polynomial coefficients over this domain (allocating output of length `self.size`).
     pub fn fft(alloc: std.mem.Allocator, coeffs: []const Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let buf = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < n) {
             if (i < coeffs.len) {
@@ -302,7 +302,7 @@ pub struct Radix2EvaluationDomain {
     /// Interpolate evaluations over this domain back to monomial coefficients.
     pub fn ifft(alloc: std.mem.Allocator, evals: []const Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let buf = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < n) {
             if (i < evals.len) {
@@ -348,7 +348,7 @@ pub struct Radix2EvaluationDomain {
     /// Evaluate all N Lagrange basis polynomials L_i(tau) for i = 0..N-1 in O(N) field ops + 1 batch inversion.
     pub fn evaluateAllLagrangeCoefficients(alloc: std.mem.Allocator, tau: Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let z_h = _.evaluateVanishingPolynomial(tau);
         if (z_h.isZero()) {
             // tau is in the domain: L_i(tau) = 1 where element(i) == tau, else 0
@@ -368,11 +368,11 @@ pub struct Radix2EvaluationDomain {
 
         // L_i(tau) = (Z_H(tau) / (N * offset^N)) * (offset * omega^i) / (tau - offset * omega^i)
         // Equivalently: L_i(tau) = (Z_H(tau) * size_inv / offset^{N-1}) * omega^i / (tau - offset * omega^i)
-        let denoms = alloc.alloc(Fp, n) catch {
-            alloc.free(out);
+        let denoms = unsafe { alloc.alloc(Fp, n) } catch {
+            unsafe { alloc.free(out); }
             return PolyError.OutOfMemory;
         };
-        defer alloc.free(denoms);
+        defer { unsafe { alloc.free(denoms); } }
 
         let cur = _.offset;
         let i: usize = 0;
@@ -382,12 +382,12 @@ pub struct Radix2EvaluationDomain {
             i += 1;
         }
         batchInversion(alloc, denoms) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.FieldFailure;
         };
 
         let offset_pow_inv = _.offset_pow_size.inverse() catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.FieldFailure;
         };
         let scale = z_h.mul(_.size_inv).mul(offset_pow_inv);

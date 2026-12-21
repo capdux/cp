@@ -37,13 +37,13 @@ pub struct DensePolynomial {
     coeffs: []Fp;
 
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig): PolyError!DensePolynomial {
-        let empty = alloc.alloc(Fp, 0) catch return PolyError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(Fp, 0) } catch return PolyError.OutOfMemory;
         return DensePolynomial { fp: fp, coeffs: empty };
     }
 
     pub static fn constant(alloc: std.mem.Allocator, c: Fp): PolyError!DensePolynomial {
         if (c.isZero()) return try DensePolynomial.zero(alloc, c.cfg);
-        let arr = alloc.alloc(Fp, 1) catch return PolyError.OutOfMemory;
+        let arr = unsafe { alloc.alloc(Fp, 1) } catch return PolyError.OutOfMemory;
         arr[0] = c;
         return DensePolynomial { fp: c.cfg, coeffs: arr };
     }
@@ -57,7 +57,7 @@ pub struct DensePolynomial {
         while (len > 0 && coeffs[len - 1].isZero()) {
             len -= 1;
         }
-        let buf = alloc.alloc(Fp, len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < len) {
             buf[i] = coeffs[i];
@@ -68,7 +68,7 @@ pub struct DensePolynomial {
 
     /// Construct linear polynomial (x - root).
     pub static fn linear(alloc: std.mem.Allocator, root: Fp): PolyError!DensePolynomial {
-        let arr = alloc.alloc(Fp, 2) catch return PolyError.OutOfMemory;
+        let arr = unsafe { alloc.alloc(Fp, 2) } catch return PolyError.OutOfMemory;
         arr[0] = root.neg();
         arr[1] = Fp.one(root.cfg);
         return DensePolynomial { fp: root.cfg, coeffs: arr };
@@ -76,7 +76,7 @@ pub struct DensePolynomial {
 
     /// Construct vanishing polynomial X^n - c.
     pub static fn vanishing(alloc: std.mem.Allocator, fp: *const FpConfig, n: usize, c: Fp): PolyError!DensePolynomial {
-        let arr = alloc.alloc(Fp, n + 1) catch return PolyError.OutOfMemory;
+        let arr = unsafe { alloc.alloc(Fp, n + 1) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i <= n) {
             arr[i] = Fp.zero(fp);
@@ -88,7 +88,7 @@ pub struct DensePolynomial {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.coeffs);
+        unsafe { alloc.free(_.coeffs); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): PolyError!DensePolynomial {
@@ -138,7 +138,7 @@ pub struct DensePolynomial {
     }
 
     pub fn evaluateBatch(alloc: std.mem.Allocator, points: []const Fp): PolyError![]Fp {
-        let out = alloc.alloc(Fp, points.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, points.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < points.len) {
             out[i] = _.evaluate(points[i]);
@@ -148,7 +148,7 @@ pub struct DensePolynomial {
     }
 
     pub fn neg(alloc: std.mem.Allocator): PolyError!DensePolynomial {
-        let buf = alloc.alloc(Fp, _.coeffs.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.coeffs.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.coeffs.len) {
             buf[i] = _.coeffs[i].neg();
@@ -159,7 +159,7 @@ pub struct DensePolynomial {
 
     pub fn scale(alloc: std.mem.Allocator, s: Fp): PolyError!DensePolynomial {
         if (s.isZero() || _.isZero()) return try DensePolynomial.zero(alloc, _.fp);
-        let buf = alloc.alloc(Fp, _.coeffs.len) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, _.coeffs.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.coeffs.len) {
             buf[i] = _.coeffs[i].mul(s);
@@ -171,8 +171,8 @@ pub struct DensePolynomial {
     pub fn add(alloc: std.mem.Allocator, other: DensePolynomial): PolyError!DensePolynomial {
         let max_len = _.coeffs.len;
         if (other.coeffs.len > max_len) max_len = other.coeffs.len;
-        let raw = alloc.alloc(Fp, max_len) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(Fp, max_len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let i: usize = 0;
         while (i < max_len) {
             raw[i] = _.coeffAt(i).add(other.coeffAt(i));
@@ -184,8 +184,8 @@ pub struct DensePolynomial {
     pub fn sub(alloc: std.mem.Allocator, other: DensePolynomial): PolyError!DensePolynomial {
         let max_len = _.coeffs.len;
         if (other.coeffs.len > max_len) max_len = other.coeffs.len;
-        let raw = alloc.alloc(Fp, max_len) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(Fp, max_len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let i: usize = 0;
         while (i < max_len) {
             raw[i] = _.coeffAt(i).sub(other.coeffAt(i));
@@ -198,8 +198,8 @@ pub struct DensePolynomial {
     pub fn mulNaive(alloc: std.mem.Allocator, other: DensePolynomial): PolyError!DensePolynomial {
         if (_.isZero() || other.isZero()) return try DensePolynomial.zero(alloc, _.fp);
         let res_len = _.coeffs.len + other.coeffs.len - 1;
-        let raw = alloc.alloc(Fp, res_len) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(Fp, res_len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let i: usize = 0;
         while (i < res_len) {
             raw[i] = Fp.zero(_.fp);
@@ -223,16 +223,16 @@ pub struct DensePolynomial {
         let res_len = _.coeffs.len + other.coeffs.len - 1;
         let dom = try Radix2EvaluationDomain.new(_.fp, res_len);
         let eval_a = try dom.fft(alloc, _.coeffs);
-        defer alloc.free(eval_a);
+        defer { unsafe { alloc.free(eval_a); } }
         let eval_b = try dom.fft(alloc, other.coeffs);
-        defer alloc.free(eval_b);
+        defer { unsafe { alloc.free(eval_b); } }
         let i: usize = 0;
         while (i < eval_a.len) {
             eval_a[i] = eval_a[i].mul(eval_b[i]);
             i += 1;
         }
         let prod_coeffs = try dom.ifft(alloc, eval_a);
-        defer alloc.free(prod_coeffs);
+        defer { unsafe { alloc.free(prod_coeffs); } }
         return try DensePolynomial.fromCoefficientsSlice(alloc, _.fp, prod_coeffs);
     }
 
@@ -256,16 +256,16 @@ pub struct DensePolynomial {
             return DivRemResult { quotient: q, remainder: r };
         }
 
-        let rem = alloc.alloc(Fp, _.coeffs.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(rem);
+        let rem = unsafe { alloc.alloc(Fp, _.coeffs.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(rem); } }
         let i: usize = 0;
         while (i < _.coeffs.len) {
             rem[i] = _.coeffs[i];
             i += 1;
         }
         let q_len = _.degree() - divisor.degree() + 1;
-        let quot = alloc.alloc(Fp, q_len) catch return PolyError.OutOfMemory;
-        defer alloc.free(quot);
+        let quot = unsafe { alloc.alloc(Fp, q_len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(quot); } }
         i = 0;
         while (i < q_len) {
             quot[i] = Fp.zero(_.fp);
@@ -308,16 +308,16 @@ pub struct DensePolynomial {
             let r = try _.clone(alloc);
             return DivRemResult { quotient: q, remainder: r };
         }
-        let rem = alloc.alloc(Fp, _.coeffs.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(rem);
+        let rem = unsafe { alloc.alloc(Fp, _.coeffs.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(rem); } }
         let i: usize = 0;
         while (i < _.coeffs.len) {
             rem[i] = _.coeffs[i];
             i += 1;
         }
         let q_len = _.coeffs.len - domain_size;
-        let quot = alloc.alloc(Fp, q_len) catch return PolyError.OutOfMemory;
-        defer alloc.free(quot);
+        let quot = unsafe { alloc.alloc(Fp, q_len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(quot); } }
 
         let k: usize = q_len;
         while (k > 0) {
@@ -338,8 +338,8 @@ pub struct DensePolynomial {
     /// Formal derivative: d/dx sum c_i x^i = sum (i * c_i) x^{i-1}.
     pub fn derivative(alloc: std.mem.Allocator): PolyError!DensePolynomial {
         if (_.coeffs.len <= 1) return try DensePolynomial.zero(alloc, _.fp);
-        let raw = alloc.alloc(Fp, _.coeffs.len - 1) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(Fp, _.coeffs.len - 1) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let i: usize = 1;
         while (i < _.coeffs.len) {
             raw[i - 1] = _.coeffs[i].mul(Fp.fromU64(_.fp, @intCast(i)));
@@ -351,8 +351,8 @@ pub struct DensePolynomial {
     /// Formal indefinite integral (constant term = 0): int sum c_i x^i dx = sum (c_i / (i+1)) x^{i+1}.
     pub fn integral(alloc: std.mem.Allocator): PolyError!DensePolynomial {
         if (_.isZero()) return try DensePolynomial.zero(alloc, _.fp);
-        let raw = alloc.alloc(Fp, _.coeffs.len + 1) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(Fp, _.coeffs.len + 1) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         raw[0] = Fp.zero(_.fp);
         let i: usize = 0;
         while (i < _.coeffs.len) {
@@ -427,8 +427,8 @@ pub struct DensePolynomial {
 
     /// Shift polynomial f(x) -> f(c * x) by multiplying coeff[i] by c^i.
     pub fn shiftByScalar(alloc: std.mem.Allocator, c: Fp): PolyError!DensePolynomial {
-        let buf = alloc.alloc(Fp, _.coeffs.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(buf);
+        let buf = unsafe { alloc.alloc(Fp, _.coeffs.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(buf); } }
         let cur = Fp.one(_.fp);
         let i: usize = 0;
         while (i < _.coeffs.len) {

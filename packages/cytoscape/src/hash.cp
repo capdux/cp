@@ -208,8 +208,8 @@ pub struct UsizeHashSet {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.keys.len > 0) allocator.free(_.keys);
-        if (_.states.len > 0) allocator.free(_.states);
+        if (_.keys.len > 0) unsafe { allocator.free(_.keys); }
+        if (_.states.len > 0) unsafe { allocator.free(_.states); }
         _.keys = &.{};
         _.states = &.{};
         _.count = 0;
@@ -231,9 +231,9 @@ pub struct UsizeHashSet {
     pub fn grow(*_, allocator: std.mem.Allocator, newCapIn: usize): !void {
         let cap: usize = 16;
         while (cap < newCapIn) cap *= 2;
-        let newKeys = try allocator.alloc(usize, cap);
-        errdefer allocator.free(newKeys);
-        let newStates = try allocator.alloc(u8, cap);
+        let newKeys = try unsafe { allocator.alloc(usize, cap) };
+        errdefer { unsafe { allocator.free(newKeys); } }
+        let newStates = try unsafe { allocator.alloc(u8, cap) };
         @memset(newStates, 0);
 
         const mask = cap - 1;
@@ -251,8 +251,8 @@ pub struct UsizeHashSet {
             i += 1;
         }
 
-        if (_.keys.len > 0) allocator.free(_.keys);
-        if (_.states.len > 0) allocator.free(_.states);
+        if (_.keys.len > 0) unsafe { allocator.free(_.keys); }
+        if (_.states.len > 0) unsafe { allocator.free(_.states); }
         _.keys = newKeys;
         _.states = newStates;
         _.used = _.count;
@@ -333,10 +333,10 @@ pub struct StringIndexMap {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.keys.len > 0) allocator.free(_.keys);
-        if (_.vals.len > 0) allocator.free(_.vals);
-        if (_.hashes.len > 0) allocator.free(_.hashes);
-        if (_.states.len > 0) allocator.free(_.states);
+        if (_.keys.len > 0) unsafe { allocator.free(_.keys); }
+        if (_.vals.len > 0) unsafe { allocator.free(_.vals); }
+        if (_.hashes.len > 0) unsafe { allocator.free(_.hashes); }
+        if (_.states.len > 0) unsafe { allocator.free(_.states); }
         _.keys = &.{};
         _.vals = &.{};
         _.hashes = &.{};
@@ -354,13 +354,13 @@ pub struct StringIndexMap {
     pub fn grow(*_, allocator: std.mem.Allocator, newCapIn: usize): !void {
         let cap: usize = 16;
         while (cap < newCapIn) cap *= 2;
-        let newKeys = try allocator.alloc([]const u8, cap);
-        errdefer allocator.free(newKeys);
-        let newVals = try allocator.alloc(usize, cap);
-        errdefer allocator.free(newVals);
-        let newHashes = try allocator.alloc(u64, cap);
-        errdefer allocator.free(newHashes);
-        let newStates = try allocator.alloc(u8, cap);
+        let newKeys = try unsafe { allocator.alloc([]const u8, cap) };
+        errdefer { unsafe { allocator.free(newKeys); } }
+        let newVals = try unsafe { allocator.alloc(usize, cap) };
+        errdefer { unsafe { allocator.free(newVals); } }
+        let newHashes = try unsafe { allocator.alloc(u64, cap) };
+        errdefer { unsafe { allocator.free(newHashes); } }
+        let newStates = try unsafe { allocator.alloc(u8, cap) };
         @memset(newStates, 0);
 
         const mask = cap - 1;
@@ -380,10 +380,10 @@ pub struct StringIndexMap {
             i += 1;
         }
 
-        if (_.keys.len > 0) allocator.free(_.keys);
-        if (_.vals.len > 0) allocator.free(_.vals);
-        if (_.hashes.len > 0) allocator.free(_.hashes);
-        if (_.states.len > 0) allocator.free(_.states);
+        if (_.keys.len > 0) unsafe { allocator.free(_.keys); }
+        if (_.vals.len > 0) unsafe { allocator.free(_.vals); }
+        if (_.hashes.len > 0) unsafe { allocator.free(_.hashes); }
+        if (_.states.len > 0) unsafe { allocator.free(_.states); }
         _.keys = newKeys;
         _.vals = newVals;
         _.hashes = newHashes;

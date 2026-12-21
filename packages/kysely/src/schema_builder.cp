@@ -127,7 +127,7 @@ pub struct ColumnDefinitionBuilder {
         if (last_dot := findLastDot(ref_str)) {
             const tbl_part = ref_str[0..last_dot];
             const col_part = ref_str[last_dot + 1 .. ref_str.len];
-            let cols = try _.allocator.alloc(ColumnNode, 1);
+            let cols = try unsafe { _.allocator.alloc(ColumnNode, 1) };
             cols[0] = ColumnNode.create(col_part);
             next.node.references = ReferencesNode.create(TableNode.create(tbl_part), cols);
         } else {
@@ -183,7 +183,7 @@ pub struct ColumnDefinitionBuilder {
     }
 
     fn modifyFront(raw_sql: string): ColumnDefinitionBuilder! {
-        let out = try _.allocator.alloc(RawNode, _.node.front_modifiers.len + 1);
+        let out = try unsafe { _.allocator.alloc(RawNode, _.node.front_modifiers.len + 1) };
         let i: usize = 0;
         while (i < _.node.front_modifiers.len) : (i += 1) {
             out[i] = _.node.front_modifiers[i];
@@ -195,7 +195,7 @@ pub struct ColumnDefinitionBuilder {
     }
 
     fn modifyEnd(raw_sql: string): ColumnDefinitionBuilder! {
-        let out = try _.allocator.alloc(RawNode, _.node.end_modifiers.len + 1);
+        let out = try unsafe { _.allocator.alloc(RawNode, _.node.end_modifiers.len + 1) };
         let i: usize = 0;
         while (i < _.node.end_modifiers.len) : (i += 1) {
             out[i] = _.node.end_modifiers[i];
@@ -234,12 +234,12 @@ pub struct ForeignKeyConstraintBuilder {
         target_table: string,
         target_cols: []const string,
     ): ForeignKeyConstraintBuilder! {
-        let c_nodes = try allocator.alloc(ColumnNode, cols.len);
+        let c_nodes = try unsafe { allocator.alloc(ColumnNode, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             c_nodes[i] = ColumnNode.create(cols[i]);
         }
-        let tc_nodes = try allocator.alloc(ColumnNode, target_cols.len);
+        let tc_nodes = try unsafe { allocator.alloc(ColumnNode, target_cols.len) };
         let j: usize = 0;
         while (j < target_cols.len) : (j += 1) {
             tc_nodes[j] = ColumnNode.create(target_cols[j]);
@@ -334,7 +334,7 @@ pub struct CreateTableBuilder {
     }
 
     fn addPrimaryKeyConstraint(name: string, cols: []const string): CreateTableBuilder! {
-        let c_nodes = try _.allocator.alloc(ColumnNode, cols.len);
+        let c_nodes = try unsafe { _.allocator.alloc(ColumnNode, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             c_nodes[i] = ColumnNode.create(cols[i]);
@@ -346,7 +346,7 @@ pub struct CreateTableBuilder {
     }
 
     fn addUniqueConstraint(name: string, cols: []const string): CreateTableBuilder! {
-        let c_nodes = try _.allocator.alloc(ColumnNode, cols.len);
+        let c_nodes = try unsafe { _.allocator.alloc(ColumnNode, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             c_nodes[i] = ColumnNode.create(cols[i]);
@@ -388,7 +388,7 @@ pub struct CreateTableBuilder {
     }
 
     fn modifyFront(raw_sql: string): CreateTableBuilder! {
-        let out = try _.allocator.alloc(RawNode, _.node.front_modifiers.len + 1);
+        let out = try unsafe { _.allocator.alloc(RawNode, _.node.front_modifiers.len + 1) };
         let i: usize = 0;
         while (i < _.node.front_modifiers.len) : (i += 1) {
             out[i] = _.node.front_modifiers[i];
@@ -400,7 +400,7 @@ pub struct CreateTableBuilder {
     }
 
     fn modifyEnd(raw_sql: string): CreateTableBuilder! {
-        let out = try _.allocator.alloc(RawNode, _.node.end_modifiers.len + 1);
+        let out = try unsafe { _.allocator.alloc(RawNode, _.node.end_modifiers.len + 1) };
         let i: usize = 0;
         while (i < _.node.end_modifiers.len) : (i += 1) {
             out[i] = _.node.end_modifiers[i];
@@ -581,7 +581,7 @@ pub struct AlterTableBuilder {
     }
 
     fn addUniqueConstraint(name: string, cols: []const string): AlterTableBuilder! {
-        let c_nodes = try _.allocator.alloc(ColumnNode, cols.len);
+        let c_nodes = try unsafe { _.allocator.alloc(ColumnNode, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             c_nodes[i] = ColumnNode.create(cols[i]);
@@ -638,7 +638,7 @@ pub struct AlterTableBuilder {
     fn addIndex(name: string, cols: []const string, unique: bool): AlterTableBuilder! {
         let ai = AddIndexNode.create(name);
         ai.unique = unique;
-        let col_nodes = try _.allocator.alloc(CoreNodePtr, cols.len);
+        let col_nodes = try unsafe { _.allocator.alloc(CoreNodePtr, cols.len) };
         let i: usize = 0;
         while (i < cols.len) : (i += 1) {
             col_nodes[i] = try CoreNode.allocColumn(_.allocator, ColumnNode.create(cols[i]));
@@ -744,7 +744,7 @@ pub struct CreateIndexBuilder {
     }
 
     fn column(col_name: string): CreateIndexBuilder! {
-        let out = try _.allocator.alloc(CoreNodePtr, _.node.columns.len + 1);
+        let out = try unsafe { _.allocator.alloc(CoreNodePtr, _.node.columns.len + 1) };
         let i: usize = 0;
         while (i < _.node.columns.len) : (i += 1) {
             out[i] = _.node.columns[i];
@@ -878,7 +878,7 @@ pub struct CreateViewBuilder {
     }
 
     fn columns(col_names: []const string): CreateViewBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, col_names.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, col_names.len) };
         let i: usize = 0;
         while (i < col_names.len) : (i += 1) {
             cols[i] = ColumnNode.create(col_names[i]);

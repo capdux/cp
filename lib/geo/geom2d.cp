@@ -467,8 +467,8 @@ pub static class Geom2D {
     fn convexHull(alloc: std.mem.Allocator, pts: []const Point2): []Point2 ! GeomError {
         if (pts.len < 3) return GeomError.InsufficientPoints;
 
-        let sorted = alloc.alloc(Point2, pts.len) catch return GeomError.OutOfMemory;
-        defer alloc.free(sorted);
+        let sorted = unsafe { alloc.alloc(Point2, pts.len) } catch return GeomError.OutOfMemory;
+        defer { unsafe { alloc.free(sorted); } }
         @memcpy(sorted, pts);
         sortPoints(sorted);
 
@@ -482,8 +482,8 @@ pub static class Geom2D {
         }
         if (unique_len < 3) return GeomError.DegenerateGeometry;
 
-        let work = alloc.alloc(Point2, unique_len * 2) catch return GeomError.OutOfMemory;
-        defer alloc.free(work);
+        let work = unsafe { alloc.alloc(Point2, unique_len * 2) } catch return GeomError.OutOfMemory;
+        defer { unsafe { alloc.free(work); } }
 
         let k: usize = 0;
         // Lower hull
@@ -513,7 +513,7 @@ pub static class Geom2D {
         const hull_len = if (k > 0) k - 1 else 0;
         if (hull_len < 3) return GeomError.DegenerateGeometry;
 
-        let res = alloc.alloc(Point2, hull_len) catch return GeomError.OutOfMemory;
+        let res = unsafe { alloc.alloc(Point2, hull_len) } catch return GeomError.OutOfMemory;
         @memcpy(res, work[0..hull_len]);
         return res;
     }

@@ -127,7 +127,7 @@ pub struct ErrorDetail {
             .invalid => "invalid: ",
             .io => "io error: ",
         };
-        const out = allocator.alloc(u8, prefix.len + _.message.len) catch return ExrError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, prefix.len + _.message.len) } catch return ExrError.OutOfMemory;
         @memcpy(out[0..prefix.len], prefix);
         @memcpy(out[prefix.len..], _.message);
         return out;

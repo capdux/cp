@@ -42,7 +42,7 @@ pub struct GlobalDirectoryEnv {
 
 pub struct DirSet {
     pub prefix: []u8, pub packages: []u8, pub binaries: []u8,
-    pub fn deinit(*_, alloc: std.mem.Allocator) { alloc.free(_.prefix); alloc.free(_.packages); alloc.free(_.binaries); }
+    pub fn deinit(*_, alloc: std.mem.Allocator) { unsafe { alloc.free(_.prefix); } unsafe { alloc.free(_.packages); } unsafe { alloc.free(_.binaries); } }
 }
 
 pub struct GlobalDirectory {
@@ -75,18 +75,18 @@ pub fn untildify(alloc: std.mem.Allocator, path_str: []const u8, home: ([]const 
     if (startsWith(path_str, "~")) {
         const h = home ?? "/";
         const rest = if (path_str.len > 1 && (path_str[1] == '/' || path_str[1] == '\\')) path_str[2..] else path_str[1..];
-        return if (rest.len == 0) try alloc.dupe(u8, h) else try join2(alloc, h, rest);
+        return if (rest.len == 0) try unsafe { alloc.dupe(u8, h) } else try join2(alloc, h, rest);
     }
-    return try alloc.dupe(u8, path_str);
+    return try unsafe { alloc.dupe(u8, path_str) };
 }
 
 pub fn readConfigValue(alloc: std.mem.Allocator, file_path: []const u8, key: []const u8): ([]u8)? {
     if (file_path.len == 0) return null;
     const content = readFile(alloc, file_path) catch return null;
-    defer alloc.free(content);
+    defer { unsafe { alloc.free(content); } }
     const val = Ini.parse(content).getGlobal(key) ?? return null;
     const trimmed = std.mem.trim(u8, val, " \t\r\n\"'");
-    return if (trimmed.len > 0) (alloc.dupe(u8, trimmed) catch null) else null;
+    return if (trimmed.len > 0) (unsafe { alloc.dupe(u8, trimmed) } catch null) else null;
 }
 
 pub fn getEnvironmentNpmConfigValue(env: GlobalDirectoryEnv, key: []const u8): ([]const u8)? {
@@ -113,27 +113,27 @@ pub fn getGlobalNpmrc(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): !([]u8
 pub fn getDefaultNpmPrefix(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): ![]u8 {
     if (eqIgnoreCase(env.platform, "win32")) {
         if (appdata := env.appdata) { if (appdata.len > 0) return try join2(alloc, appdata, "npm"); }
-        return try alloc.dupe(u8, std.fs.path.dirname(env.exec_path) orelse env.exec_path);
+        return try unsafe { alloc.dupe(u8, std.fs.path.dirname(env.exec_path) orelse env.exec_path) };
     }
     if (idx := indexOfBytes(env.exec_path, "/Cellar/node", 0)) {
-        return try alloc.dupe(u8, env.exec_path[0..idx]);
+        return try unsafe { alloc.dupe(u8, env.exec_path[0..idx]) };
     }
     const d1 = std.fs.path.dirname(env.exec_path) orelse "/";
-    return try alloc.dupe(u8, std.fs.path.dirname(d1) orelse "/");
+    return try unsafe { alloc.dupe(u8, std.fs.path.dirname(d1) orelse "/") };
 }
 
 pub fn getNpmPrefix(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): ![]u8 {
-    if (ep := getEnvironmentNpmConfigValue(env, "prefix")) { if (ep.len > 0) return try alloc.dupe(u8, ep); }
+    if (ep := getEnvironmentNpmConfigValue(env, "prefix")) { if (ep.len > 0) return try unsafe { alloc.dupe(u8, ep) }; }
     if (home := env.home) {
         if (home.len > 0) {
             const rc = try join2(alloc, home, ".npmrc");
-            defer alloc.free(rc);
+            defer { unsafe { alloc.free(rc); } }
             if (hp := readConfigValue(alloc, rc, "prefix")) return hp;
         }
     }
-    if (p := env.prefix) { if (p.len > 0) return try alloc.dupe(u8, p); }
+    if (p := env.prefix) { if (p.len > 0) return try unsafe { alloc.dupe(u8, p) }; }
     if (grc := try getGlobalNpmrc(alloc, env)) {
-        defer alloc.free(grc);
+        defer { unsafe { alloc.free(grc); } }
         if (gp := readConfigValue(alloc, grc, "prefix")) return gp;
     }
     return try getDefaultNpmPrefix(alloc, env);
@@ -154,7 +154,7 @@ pub fn getYarnDataDirectory(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): 
 }
 
 pub fn getYarnBinPrefix(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): ![]u8 {
-    if (p := env.prefix) { if (p.len > 0) return try alloc.dupe(u8, p); }
+    if (p := env.prefix) { if (p.len > 0) return try unsafe { alloc.dupe(u8, p) }; }
     if (eqIgnoreCase(env.platform, "win32")) {
         if (local := env.localappdata) { if (local.len > 0) return try join2(alloc, local, "Yarn"); }
         return try join2(alloc, env.home ?? "/", ".yarn");
@@ -163,7 +163,7 @@ pub fn getYarnBinPrefix(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): ![]u
 }
 
 pub fn getPnpmDataDirectory(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): ![]u8 {
-    if (ph := env.pnpm_home) { if (ph.len > 0) return try alloc.dupe(u8, ph); }
+    if (ph := env.pnpm_home) { if (ph.len > 0) return try unsafe { alloc.dupe(u8, ph) }; }
     if (xdg := env.xdg_data_home) { if (xdg.len > 0) return try join2(alloc, xdg, "pnpm"); }
     if (eqIgnoreCase(env.platform, "darwin")) return try join2(alloc, env.home ?? "/", "Library/pnpm");
     if (!eqIgnoreCase(env.platform, "win32")) return try join2(alloc, env.home ?? "/", ".local/share/pnpm");
@@ -176,7 +176,7 @@ pub fn getPnpmConfigFilePath(alloc: std.mem.Allocator, env: GlobalDirectoryEnv):
     if (eqIgnoreCase(env.platform, "win32")) {
         if (l := env.localappdata) { return try join4(alloc, l, "pnpm", "config", "rc"); }
         const local = try join3(alloc, env.home ?? "/", "AppData", "Local");
-        defer alloc.free(local);
+        defer { unsafe { alloc.free(local); } }
         return try join4(alloc, local, "pnpm", "config", "rc");
     }
     if (eqIgnoreCase(env.platform, "darwin")) return try join4(alloc, env.home ?? "/", "Library", "Preferences", "pnpm/rc");
@@ -184,19 +184,19 @@ pub fn getPnpmConfigFilePath(alloc: std.mem.Allocator, env: GlobalDirectoryEnv):
 }
 
 pub fn getPnpmConfigValue(alloc: std.mem.Allocator, env: GlobalDirectoryEnv, key: []const u8): !([]u8)? {
-    if (ev := getEnvironmentNpmConfigValue(env, key)) { if (ev.len > 0) return try alloc.dupe(u8, ev); }
+    if (ev := getEnvironmentNpmConfigValue(env, key)) { if (ev.len > 0) return try unsafe { alloc.dupe(u8, ev) }; }
     const pnpm_rc = try getPnpmConfigFilePath(alloc, env);
-    defer alloc.free(pnpm_rc);
+    defer { unsafe { alloc.free(pnpm_rc); } }
     if (pv := readConfigValue(alloc, pnpm_rc, key)) return pv;
     if (home := env.home) {
         if (home.len > 0) {
             const rc = try join2(alloc, home, ".npmrc");
-            defer alloc.free(rc);
+            defer { unsafe { alloc.free(rc); } }
             if (hv := readConfigValue(alloc, rc, key)) return hv;
         }
     }
     if (grc := try getGlobalNpmrc(alloc, env)) {
-        defer alloc.free(grc);
+        defer { unsafe { alloc.free(grc); } }
         if (gv := readConfigValue(alloc, grc, key)) return gv;
     }
     return null;
@@ -205,33 +205,33 @@ pub fn getPnpmConfigValue(alloc: std.mem.Allocator, env: GlobalDirectoryEnv, key
 pub fn resolveGlobalDirectory(alloc: std.mem.Allocator, env: GlobalDirectoryEnv): !GlobalDirectory {
     const is_win = eqIgnoreCase(env.platform, "win32");
     const raw_npm = try getNpmPrefix(alloc, env);
-    defer alloc.free(raw_npm);
+    defer { unsafe { alloc.free(raw_npm); } }
     const npm_prefix = try untildify(alloc, raw_npm, env.home);
-    errdefer alloc.free(npm_prefix);
+    errdefer { unsafe { alloc.free(npm_prefix); } }
     const npm_packages = try join2(alloc, npm_prefix, if (is_win) "node_modules" else "lib/node_modules");
-    errdefer alloc.free(npm_packages);
-    const npm_binaries = if (is_win) try alloc.dupe(u8, npm_prefix) else try join2(alloc, npm_prefix, "bin");
-    errdefer alloc.free(npm_binaries);
+    errdefer { unsafe { alloc.free(npm_packages); } }
+    const npm_binaries = if (is_win) try unsafe { alloc.dupe(u8, npm_prefix) } else try join2(alloc, npm_prefix, "bin");
+    errdefer { unsafe { alloc.free(npm_binaries); } }
 
     const yarn_prefix = try getYarnDataDirectory(alloc, env);
-    errdefer alloc.free(yarn_prefix);
+    errdefer { unsafe { alloc.free(yarn_prefix); } }
     const yarn_packages = try join2(alloc, yarn_prefix, "global/node_modules");
-    errdefer alloc.free(yarn_packages);
+    errdefer { unsafe { alloc.free(yarn_packages); } }
     const yarn_bin_base = try getYarnBinPrefix(alloc, env);
-    defer alloc.free(yarn_bin_base);
+    defer { unsafe { alloc.free(yarn_bin_base); } }
     const yarn_binaries = try join2(alloc, yarn_bin_base, "bin");
-    errdefer alloc.free(yarn_binaries);
+    errdefer { unsafe { alloc.free(yarn_binaries); } }
 
     const pnpm_prefix = try getPnpmDataDirectory(alloc, env);
-    errdefer alloc.free(pnpm_prefix);
+    errdefer { unsafe { alloc.free(pnpm_prefix); } }
     const raw_pnpm_global = (try getPnpmConfigValue(alloc, env, "global-dir")) ?? try join2(alloc, pnpm_prefix, "global");
-    defer alloc.free(raw_pnpm_global);
+    defer { unsafe { alloc.free(raw_pnpm_global); } }
     const resolved_pnpm_global = try untildify(alloc, raw_pnpm_global, env.home);
-    defer alloc.free(resolved_pnpm_global);
+    defer { unsafe { alloc.free(resolved_pnpm_global); } }
     const pnpm_packages = try join2(alloc, resolved_pnpm_global, "5/node_modules");
-    errdefer alloc.free(pnpm_packages);
-    const raw_pnpm_bin = (try getPnpmConfigValue(alloc, env, "global-bin-dir")) ?? try alloc.dupe(u8, pnpm_prefix);
-    defer alloc.free(raw_pnpm_bin);
+    errdefer { unsafe { alloc.free(pnpm_packages); } }
+    const raw_pnpm_bin = (try getPnpmConfigValue(alloc, env, "global-bin-dir")) ?? try unsafe { alloc.dupe(u8, pnpm_prefix) };
+    defer { unsafe { alloc.free(raw_pnpm_bin); } }
     const pnpm_binaries = try untildify(alloc, raw_pnpm_bin, env.home);
 
     return GlobalDirectory {

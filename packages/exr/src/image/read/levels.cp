@@ -40,7 +40,7 @@ pub struct MultiLevelLayer {
         while (i < _.channels.len) : (i += 1) {
             _.channels[i].deinit(allocator);
         }
-        if (_.channels.len > 0) allocator.free(_.channels);
+        if (_.channels.len > 0) unsafe { allocator.free(_.channels); }
         _.channels = &[];
     }
 }
@@ -80,12 +80,12 @@ fn allocEmptyLevelsForChannel(
                 .mip_map => {
                     const max_dim = if (header.layer_size.x > header.layer_size.y) header.layer_size.x else header.layer_size.y;
                     const n = computeLevelCount(td.rounding_mode, max_dim);
-                    let arr = allocator.alloc(LevelData, n) catch return ExrError.OutOfMemory;
+                    let arr = unsafe { allocator.alloc(LevelData, n) } catch return ExrError.OutOfMemory;
                     let built: usize = 0;
                     errdefer {
                         let j: usize = 0;
                         while (j < built) : (j += 1) arr[j].deinit(allocator);
-                        allocator.free(arr);
+                        unsafe { allocator.free(arr); }
                     }
                     while (built < n) : (built += 1) {
                         const lw = computeLevelSize(td.rounding_mode, header.layer_size.x, built);
@@ -109,12 +109,12 @@ fn allocEmptyLevelsForChannel(
                     const nx = computeLevelCount(td.rounding_mode, header.layer_size.x);
                     const ny = computeLevelCount(td.rounding_mode, header.layer_size.y);
                     const total = checkedMulUsize(nx, ny) catch return ExrError.IntegerOverflow;
-                    let arr = allocator.alloc(LevelData, total) catch return ExrError.OutOfMemory;
+                    let arr = unsafe { allocator.alloc(LevelData, total) } catch return ExrError.OutOfMemory;
                     let built: usize = 0;
                     errdefer {
                         let j: usize = 0;
                         while (j < built) : (j += 1) arr[j].deinit(allocator);
-                        allocator.free(arr);
+                        unsafe { allocator.free(arr); }
                     }
                     let ly: usize = 0;
                     while (ly < ny) : (ly += 1) {
@@ -160,12 +160,12 @@ pub fn readAllLevelsFromSlice(
     if (header.deep) return ExrError.NotSupported;
 
     const ch_count = header.channels.list.len;
-    let channels = allocator.alloc(MultiLevelChannel, ch_count) catch return ExrError.OutOfMemory;
+    let channels = unsafe { allocator.alloc(MultiLevelChannel, ch_count) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) channels[j].deinit(allocator);
-        allocator.free(channels);
+        unsafe { allocator.free(channels); }
     }
 
     while (built < ch_count) : (built += 1) {
@@ -185,12 +185,12 @@ pub fn readAllLevelsFromSlice(
             let b = blocks[i];
             b.deinit(allocator);
         }
-        allocator.free(blocks);
+        unsafe { allocator.free(blocks); }
     }
 
     for (blk of blocks) {
         const lines = blk.enumerateLines(allocator, header) catch |e| return e;
-        defer allocator.free(lines);
+        defer { unsafe { allocator.free(lines); } }
 
         for (lr of lines) {
             const ci = lr.location.channel;

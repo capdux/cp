@@ -1,6 +1,7 @@
 // Reference-hardened against tychedelia/kafka-protocol-rs (MIT/Apache-2.0)
 // Source: cp/lib/kafka_wire/protocol.cp (Kafka Wire Protocol frames, headers, ApiVersions, Metadata & StreamFramer)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     KAFKA_MAX_FRAME_LEN,
     KAFKA_MAX_ARRAY_LEN,
@@ -135,7 +136,9 @@ pub struct ApiVersionsResp {
     throttle_time_ms: i32,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.api_keys);
+        unsafe {
+            alloc.free(_.api_keys);
+        }
     }
 
     pub fn encode(w: *KafkaWriter, api_version: i16): KafkaError!void {
@@ -180,8 +183,7 @@ pub struct ApiVersionsResp {
             return KafkaError.InvalidLength;
         }
 
-        let list = std.ArrayList(ApiVersionRange).empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<ApiVersionRange>.init(alloc);
 
         let i: usize = 0;
         while (i < count) {
@@ -191,7 +193,7 @@ pub struct ApiVersionsResp {
             if (api_version >= 3) {
                 r.skipTaggedFields()?;
             }
-            list.append(alloc, ApiVersionRange{
+            list.push(ApiVersionRange{
                 .api_key = k,
                 .min_version = min_v,
                 .max_version = max_v,
@@ -207,7 +209,10 @@ pub struct ApiVersionsResp {
             r.skipTaggedFields()?;
         }
 
-        const owned = list.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+        const owned = unsafe { alloc.alloc(ApiVersionRange, list.length()) } catch return KafkaError.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(owned, list.asSlice());
+        }
         return ApiVersionsResp{
             .error_code = error_code,
             .api_keys = owned,
@@ -222,7 +227,9 @@ pub struct MetadataReq {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (ts := _.topics) {
-            alloc.free(ts);
+            unsafe {
+                alloc.free(ts);
+            }
         }
     }
 
@@ -263,16 +270,19 @@ pub struct MetadataReq {
                 if (count > KAFKA_MAX_ARRAY_LEN) {
                     return KafkaError.InvalidLength;
                 }
-                let list = std.ArrayList(string).empty;
-                errdefer list.deinit(alloc);
+                let list = ManagedVec<string>.init(alloc);
                 let i: usize = 0;
                 while (i < count) {
                     const name = r.readCompactString() catch (e) { return e; };
                     r.skipTaggedFields()?;
-                    list.append(alloc, name orelse "") catch return KafkaError.OutOfMemory;
+                    list.push(name orelse "") catch return KafkaError.OutOfMemory;
                     i += 1;
                 }
-                topics = list.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+                const owned = unsafe { alloc.alloc(string, list.length()) } catch return KafkaError.OutOfMemory;
+                if (list.length() > 0) {
+                    @memcpy(owned, list.asSlice());
+                }
+                topics = owned;
             }
         } else {
             const raw_len = r.readI32()?;
@@ -282,15 +292,18 @@ pub struct MetadataReq {
                 return KafkaError.InvalidLength;
             } else {
                 const count = @as(usize, @intCast(raw_len));
-                let list = std.ArrayList(string).empty;
-                errdefer list.deinit(alloc);
+                let list = ManagedVec<string>.init(alloc);
                 let i: usize = 0;
                 while (i < count) {
                     const name = r.readString()?;
-                    list.append(alloc, name) catch return KafkaError.OutOfMemory;
+                    list.push(name) catch return KafkaError.OutOfMemory;
                     i += 1;
                 }
-                topics = list.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+                const owned = unsafe { alloc.alloc(string, list.length()) } catch return KafkaError.OutOfMemory;
+                if (list.length() > 0) {
+                    @memcpy(owned, list.asSlice());
+                }
+                topics = owned;
             }
         }
 
@@ -342,15 +355,17 @@ pub struct MetadataResp {
     topics: []const TopicMeta,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.brokers);
-        for (t of _.topics) {
-            for (p of t.partitions) {
-                alloc.free(p.replica_nodes);
-                alloc.free(p.isr_nodes);
+        unsafe {
+            alloc.free(_.brokers);
+            for (t of _.topics) {
+                for (p of t.partitions) {
+                    alloc.free(p.replica_nodes);
+                    alloc.free(p.isr_nodes);
+                }
+                alloc.free(t.partitions);
             }
-            alloc.free(t.partitions);
+            alloc.free(_.topics);
         }
-        alloc.free(_.topics);
     }
 
     pub fn encode(w: *KafkaWriter, api_version: i16): KafkaError!void {
@@ -451,8 +466,7 @@ pub struct MetadataResp {
             brokers_count = @as(usize, @intCast(raw_b));
         }
 
-        let brokers = std.ArrayList(BrokerMeta).empty;
-        errdefer brokers.deinit(alloc);
+        let brokers = ManagedVec<BrokerMeta>.init(alloc);
 
         let bi: usize = 0;
         while (bi < brokers_count) {
@@ -473,7 +487,7 @@ pub struct MetadataResp {
                     rack = r.readNullableString() catch (e) { return e; };
                 }
             }
-            brokers.append(alloc, BrokerMeta{
+            brokers.push(BrokerMeta{
                 .node_id = node_id,
                 .host = host,
                 .port = port,
@@ -505,16 +519,17 @@ pub struct MetadataResp {
             topics_count = @as(usize, @intCast(raw_t));
         }
 
-        let topics = std.ArrayList(TopicMeta).empty;
+        let topics = ManagedVec<TopicMeta>.init(alloc);
         errdefer {
-            for (t of topics.items) {
-                for (p of t.partitions) {
-                    alloc.free(p.replica_nodes);
-                    alloc.free(p.isr_nodes);
+            unsafe {
+                for (t of topics.asSlice()) {
+                    for (p of t.partitions) {
+                        alloc.free(p.replica_nodes);
+                        alloc.free(p.isr_nodes);
+                    }
+                    alloc.free(t.partitions);
                 }
-                alloc.free(t.partitions);
             }
-            topics.deinit(alloc);
         }
 
         let ti: usize = 0;
@@ -543,13 +558,14 @@ pub struct MetadataResp {
                 part_count = @as(usize, @intCast(raw_p));
             }
 
-            let parts = std.ArrayList(PartitionMeta).empty;
+            let parts = ManagedVec<PartitionMeta>.init(alloc);
             errdefer {
-                for (p of parts.items) {
-                    alloc.free(p.replica_nodes);
-                    alloc.free(p.isr_nodes);
+                unsafe {
+                    for (p of parts.asSlice()) {
+                        alloc.free(p.replica_nodes);
+                        alloc.free(p.isr_nodes);
+                    }
                 }
-                parts.deinit(alloc);
             }
 
             let pi: usize = 0;
@@ -561,17 +577,23 @@ pub struct MetadataResp {
                     * = r.readI32()?;
                 }
                 const rep_nodes = decodeI32Array(alloc, r, api_version >= 9)?;
-                errdefer alloc.free(rep_nodes);
+                errdefer unsafe {
+                    alloc.free(rep_nodes);
+                }
                 const isr_nodes = decodeI32Array(alloc, r, api_version >= 9)?;
-                errdefer alloc.free(isr_nodes);
+                errdefer unsafe {
+                    alloc.free(isr_nodes);
+                }
                 if (api_version >= 5) {
                     const off_nodes = decodeI32Array(alloc, r, api_version >= 9)?;
-                    alloc.free(off_nodes);
+                    unsafe {
+                        alloc.free(off_nodes);
+                    }
                 }
                 if (api_version >= 9) {
                     r.skipTaggedFields()?;
                 }
-                parts.append(alloc, PartitionMeta{
+                parts.push(PartitionMeta{
                     .error_code = p_err,
                     .partition_index = p_idx,
                     .leader_id = p_leader,
@@ -585,13 +607,21 @@ pub struct MetadataResp {
                 r.skipTaggedFields()?;
             }
 
-            const owned_parts = parts.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
-            topics.append(alloc, TopicMeta{
+            const owned_parts = unsafe { alloc.alloc(PartitionMeta, parts.length()) } catch return KafkaError.OutOfMemory;
+            if (parts.length() > 0) {
+                @memcpy(owned_parts, parts.asSlice());
+            }
+            topics.push(TopicMeta{
                 .error_code = t_err,
                 .name = t_name,
                 .is_internal = is_internal,
                 .partitions = owned_parts,
-            }) catch return KafkaError.OutOfMemory;
+            }) catch {
+                unsafe {
+                    alloc.free(owned_parts);
+                }
+                return KafkaError.OutOfMemory;
+            };
             ti += 1;
         }
 
@@ -599,9 +629,17 @@ pub struct MetadataResp {
             r.skipTaggedFields()?;
         }
 
-        const owned_brokers = brokers.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
-        errdefer alloc.free(owned_brokers);
-        const owned_topics = topics.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+        const owned_brokers = unsafe { alloc.alloc(BrokerMeta, brokers.length()) } catch return KafkaError.OutOfMemory;
+        if (brokers.length() > 0) {
+            @memcpy(owned_brokers, brokers.asSlice());
+        }
+        errdefer unsafe {
+            alloc.free(owned_brokers);
+        }
+        const owned_topics = unsafe { alloc.alloc(TopicMeta, topics.length()) } catch return KafkaError.OutOfMemory;
+        if (topics.length() > 0) {
+            @memcpy(owned_topics, topics.asSlice());
+        }
 
         return MetadataResp{
             .throttle_time_ms = throttle_time_ms,
@@ -627,32 +665,35 @@ fn decodeI32Array(alloc: std.mem.Allocator, r: *KafkaReader, compact: bool): Kaf
     if (count > KAFKA_MAX_ARRAY_LEN) {
         return KafkaError.InvalidLength;
     }
-    let list = std.ArrayList(i32).empty;
-    errdefer list.deinit(alloc);
+    let list = ManagedVec<i32>.init(alloc);
     let i: usize = 0;
     while (i < count) {
         const v = r.readI32()?;
-        list.append(alloc, v) catch return KafkaError.OutOfMemory;
+        list.push(v) catch return KafkaError.OutOfMemory;
         i += 1;
     }
-    return list.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+    const owned = unsafe { alloc.alloc(i32, list.length()) } catch return KafkaError.OutOfMemory;
+    if (list.length() > 0) {
+        @memcpy(owned, list.asSlice());
+    }
+    return owned;
 }
 
 pub struct KafkaStreamFramer {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     max_frame_bytes: usize,
 
     pub static fn init(alloc: std.mem.Allocator, max_frame_bytes: usize): KafkaStreamFramer {
         return KafkaStreamFramer{
             .alloc = alloc,
-            .buf = std.ArrayList(u8).empty,
+            .buf = OwnedBytes.init(alloc),
             .max_frame_bytes = max_frame_bytes,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn reset(*_) {
@@ -661,18 +702,21 @@ pub struct KafkaStreamFramer {
 
     pub fn push(*_, chunk: []const u8): KafkaError!void {
         if (chunk.len == 0) return;
+        const cur_len = _.buf.length();
         const max_buf = if (_.max_frame_bytes <= (0xFFFFFFFF - 65536)) (_.max_frame_bytes + 65536) else _.max_frame_bytes;
-        if (_.buf.items.len > _.max_frame_bytes + 4 && _.buf.items.len + chunk.len > max_buf) {
+        if (cur_len > _.max_frame_bytes + 4 && cur_len + chunk.len > max_buf) {
             return KafkaError.FrameTooLarge;
         }
-        _.buf.appendSlice(_.alloc, chunk) catch return KafkaError.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return KafkaError.OutOfMemory;
     }
 
     pub fn nextFrame(*_): KafkaError!([]u8)? {
-        if (_.buf.items.len < 4) {
+        const cur_len = _.buf.length();
+        if (cur_len < 4) {
             return null;
         }
-        const raw_len = std.mem.readInt(i32, _.buf.items[0..4], .big);
+        const slice = _.buf.asSlice();
+        const raw_len = std.mem.readInt(i32, slice[0..4], .big);
         if (raw_len < 0) {
             return KafkaError.InvalidLength;
         }
@@ -680,18 +724,20 @@ pub struct KafkaStreamFramer {
         if (frame_len > _.max_frame_bytes || frame_len > KAFKA_MAX_FRAME_LEN) {
             return KafkaError.FrameTooLarge;
         }
-        if (_.buf.items.len - 4 < frame_len) {
+        if (cur_len - 4 < frame_len) {
             return null;
         }
-        const out = _.alloc.alloc(u8, frame_len) catch return KafkaError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(u8, frame_len) } catch return KafkaError.OutOfMemory;
         if (frame_len > 0) {
-            simdKafkaCopyBytes(out, _.buf.items[4 .. 4 + frame_len]);
+            simdKafkaCopyBytes(out, slice[4 .. 4 + frame_len]);
         }
-        const rem = _.buf.items.len - (4 + frame_len);
+        const rem = cur_len - (4 + frame_len);
         if (rem > 0) {
-            std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[4 + frame_len ..]);
+            const mut_slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, mut_slice[0..rem], mut_slice[4 + frame_len .. cur_len]);
         }
-        _.buf.items.len = rem;
+        _.buf.len = rem;
+        _.buf.items = if (rem == 0) _.buf.buf[0..0] else _.buf.buf[0..rem];
         return out;
     }
 
@@ -699,12 +745,11 @@ pub struct KafkaStreamFramer {
         if (payload.len > KAFKA_MAX_FRAME_LEN) {
             return KafkaError.FrameTooLarge;
         }
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
         let hdr: [4]u8 = undefined;
         std.mem.writeInt(i32, &hdr, @as(i32, @intCast(payload.len)), .big);
-        out.appendSlice(alloc, &hdr) catch return KafkaError.OutOfMemory;
-        out.appendSlice(alloc, payload) catch return KafkaError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+        out.appendSlice(&hdr) catch return KafkaError.OutOfMemory;
+        out.appendSlice(payload) catch return KafkaError.OutOfMemory;
+        return out.toOwnedSlice() catch return KafkaError.OutOfMemory;
     }
 }

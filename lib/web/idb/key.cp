@@ -4,6 +4,7 @@
 // decoding, comparator, nested/compound JSON keyPath extractor, and multiEntry extractor.
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { IDBError } from "./types.cp";
 
 pub const KEY_TAG_ARRAY_END: u8 = 0x00;
@@ -74,7 +75,7 @@ pub struct IDBKey {
     }
 
     pub static fn fromString(alloc: std.mem.Allocator, s: []const u8): IDBKey! {
-        const dup = alloc.dupe(u8, s) catch return IDBError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, s) } catch return IDBError.OutOfMemory;
         return IDBKey {
             kind: IDBKeyKind.String,
             num: 0.0,
@@ -97,7 +98,7 @@ pub struct IDBKey {
     }
 
     pub static fn fromBinary(alloc: std.mem.Allocator, b: []const u8): IDBKey! {
-        const dup = alloc.dupe(u8, b) catch return IDBError.OutOfMemory;
+        const dup = unsafe { alloc.dupe(u8, b) } catch return IDBError.OutOfMemory;
         return IDBKey {
             kind: IDBKeyKind.Binary,
             num: 0.0,
@@ -134,14 +135,16 @@ pub struct IDBKey {
                 owned_items: null,
             };
         }
-        let cloned = alloc.alloc(IDBKey, elems.len) catch return IDBError.OutOfMemory;
+        let cloned = unsafe { alloc.alloc(IDBKey, elems.len) } catch return IDBError.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < initialized) : (j += 1) {
                 cloned[j].deinit(alloc);
             }
-            alloc.free(cloned);
+            unsafe {
+                alloc.free(cloned);
+            }
         }
         let i: usize = 0;
         while (i < elems.len) : (i += 1) {
@@ -176,7 +179,9 @@ pub struct IDBKey {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (buf := _.owned_buf) {
-            alloc.free(buf);
+            unsafe {
+                alloc.free(buf);
+            }
             _.owned_buf = null;
             _.bytes = "";
         }
@@ -185,7 +190,9 @@ pub struct IDBKey {
             while (i < arr.len) : (i += 1) {
                 arr[i].deinit(alloc);
             }
-            alloc.free(arr);
+            unsafe {
+                alloc.free(arr);
+            }
             _.owned_items = null;
             _.items = EMPTY_KEYS[0..];
         }
@@ -212,10 +219,10 @@ pub struct IDBKey {
     /// Matches W3C IndexedDB 3.0 total key order under SQLite BLOB memcmp for arbitrary nesting.
     pub fn encodeOrdered(alloc: std.mem.Allocator): ([]u8)! {
         _.validate()?;
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
-        encodeKeyInto(alloc, &buf, _.*)?;
-        return buf.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
+        encodeKeyInto(&buf, _.*)?;
+        return buf.toOwnedSlice() catch return IDBError.OutOfMemory;
     }
 
     pub static fn decodeOrdered(alloc: std.mem.Allocator, encoded: []const u8): IDBKey! {
@@ -264,23 +271,23 @@ pub struct IDBKey {
     }
 }
 
-fn encodeEscapedBytes(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), data: []const u8): void! {
+fn encodeEscapedBytes(buf: *OwnedBytes, data: []const u8): void! {
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
         if (data[i] == 0x00) {
-            buf.append(alloc, 0x00) catch return IDBError.OutOfMemory;
-            buf.append(alloc, 0x01) catch return IDBError.OutOfMemory;
+            buf.appendByte(0x00) catch return IDBError.OutOfMemory;
+            buf.appendByte(0x01) catch return IDBError.OutOfMemory;
         } else {
-            buf.append(alloc, data[i]) catch return IDBError.OutOfMemory;
+            buf.appendByte(data[i]) catch return IDBError.OutOfMemory;
         }
     }
-    buf.append(alloc, 0x00) catch return IDBError.OutOfMemory;
-    buf.append(alloc, 0x00) catch return IDBError.OutOfMemory;
+    buf.appendByte(0x00) catch return IDBError.OutOfMemory;
+    buf.appendByte(0x00) catch return IDBError.OutOfMemory;
 }
 
 fn decodeEscapedBytes(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     while (pos.* < encoded.len) {
         const b = encoded[pos.*];
         pos.* += 1;
@@ -291,23 +298,23 @@ fn decodeEscapedBytes(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize
             const next_b = encoded[pos.*];
             pos.* += 1;
             if (next_b == 0x00) {
-                return out.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+                return out.toOwnedSlice() catch return IDBError.OutOfMemory;
             } else if (next_b == 0x01) {
-                out.append(alloc, 0x00) catch return IDBError.OutOfMemory;
+                out.appendByte(0x00) catch return IDBError.OutOfMemory;
             } else {
                 return IDBError.DataError;
             }
         } else {
-            out.append(alloc, b) catch return IDBError.OutOfMemory;
+            out.appendByte(b) catch return IDBError.OutOfMemory;
         }
     }
     return IDBError.DataError;
 }
 
-fn encodeKeyInto(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), key: IDBKey): void! {
+fn encodeKeyInto(buf: *OwnedBytes, key: IDBKey): void! {
     if (key.kind == IDBKeyKind.Number || key.kind == IDBKeyKind.Date) {
         const tag: u8 = if (key.kind == IDBKeyKind.Number) KEY_TAG_NUMBER else KEY_TAG_DATE;
-        buf.append(alloc, tag) catch return IDBError.OutOfMemory;
+        buf.appendByte(tag) catch return IDBError.OutOfMemory;
         const norm: f64 = if (key.num == 0.0) 0.0 else key.num;
         const raw_bits: u64 = @bitCast(norm);
         const sortable: u64 = if ((raw_bits & 0x8000_0000_0000_0000) != 0)
@@ -324,26 +331,26 @@ fn encodeKeyInto(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), key
             @intCast((sortable >> 8) & 0xFF),
             @intCast(sortable & 0xFF),
         ];
-        buf.appendSlice(alloc, bytes8[0..]) catch return IDBError.OutOfMemory;
+        buf.appendSlice(bytes8[0..]) catch return IDBError.OutOfMemory;
         return;
     }
     if (key.kind == IDBKeyKind.String) {
-        buf.append(alloc, KEY_TAG_STRING) catch return IDBError.OutOfMemory;
-        encodeEscapedBytes(alloc, buf, key.bytes)?;
+        buf.appendByte(KEY_TAG_STRING) catch return IDBError.OutOfMemory;
+        encodeEscapedBytes(buf, key.bytes)?;
         return;
     }
     if (key.kind == IDBKeyKind.Binary) {
-        buf.append(alloc, KEY_TAG_BINARY) catch return IDBError.OutOfMemory;
-        encodeEscapedBytes(alloc, buf, key.bytes)?;
+        buf.appendByte(KEY_TAG_BINARY) catch return IDBError.OutOfMemory;
+        encodeEscapedBytes(buf, key.bytes)?;
         return;
     }
     // Array
-    buf.append(alloc, KEY_TAG_ARRAY) catch return IDBError.OutOfMemory;
+    buf.appendByte(KEY_TAG_ARRAY) catch return IDBError.OutOfMemory;
     let i: usize = 0;
     while (i < key.items.len) : (i += 1) {
-        encodeKeyInto(alloc, buf, key.items[i])?;
+        encodeKeyInto(buf, key.items[i])?;
     }
-    buf.append(alloc, KEY_TAG_ARRAY_END) catch return IDBError.OutOfMemory;
+    buf.appendByte(KEY_TAG_ARRAY_END) catch return IDBError.OutOfMemory;
 }
 
 fn decodeKeyAt(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize): IDBKey! {
@@ -399,19 +406,19 @@ fn decodeKeyAt(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize): IDBK
         };
     }
     if (tag == KEY_TAG_ARRAY) {
-        let list: std.ArrayListUnmanaged(IDBKey) = .empty;
+        let list = ManagedVec<IDBKey>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) : (i += 1) {
                 list.items[i].deinit(alloc);
             }
-            list.deinit(alloc);
+            list.deinit();
         }
         while (pos.* < encoded.len) {
             if (encoded[pos.*] == KEY_TAG_ARRAY_END) {
                 pos.* += 1;
                 if (list.items.len == 0) {
-                    list.deinit(alloc);
+                    list.deinit();
                     return IDBKey {
                         kind: IDBKeyKind.Array,
                         num: 0.0,
@@ -421,7 +428,8 @@ fn decodeKeyAt(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize): IDBK
                         owned_items: null,
                     };
                 }
-                const owned = list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+                const owned = unsafe { alloc.dupe(IDBKey, list.asSlice()) } catch return IDBError.OutOfMemory;
+                list.deinit();
                 return IDBKey {
                     kind: IDBKeyKind.Array,
                     num: 0.0,
@@ -433,7 +441,7 @@ fn decodeKeyAt(alloc: std.mem.Allocator, encoded: []const u8, pos: *usize): IDBK
             }
             let elem = decodeKeyAt(alloc, encoded, pos)?;
             errdefer elem.deinit(alloc);
-            list.append(alloc, elem) catch return IDBError.OutOfMemory;
+            list.push(elem) catch return IDBError.OutOfMemory;
         }
         return IDBError.DataError;
     }
@@ -473,7 +481,9 @@ pub struct IDBRecord {
         _.key.deinit(alloc);
         _.primary_key.deinit(alloc);
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe {
+                alloc.free(_.value);
+            }
             _.value = "";
         }
     }
@@ -485,7 +495,9 @@ pub fn freeRecords(alloc: std.mem.Allocator, records: []IDBRecord) {
         records[i].deinit(alloc);
     }
     if (records.len > 0) {
-        alloc.free(records);
+        unsafe {
+            alloc.free(records);
+        }
     }
 }
 
@@ -495,7 +507,9 @@ pub fn freeKeys(alloc: std.mem.Allocator, keys: []IDBKey) {
         keys[i].deinit(alloc);
     }
     if (keys.len > 0) {
-        alloc.free(keys);
+        unsafe {
+            alloc.free(keys);
+        }
     }
 }
 
@@ -509,23 +523,23 @@ pub fn serializeKeyPaths(alloc: std.mem.Allocator, key_paths: []const []const u8
     if (key_paths.len == 0) {
         return IDBError.DataError;
     }
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    buf.append(alloc, '[') catch return IDBError.OutOfMemory;
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.appendByte('[') catch return IDBError.OutOfMemory;
     let i: usize = 0;
     while (i < key_paths.len) : (i += 1) {
         if (key_paths[i].len == 0) {
             return IDBError.DataError;
         }
         if (i > 0) {
-            buf.append(alloc, ',') catch return IDBError.OutOfMemory;
+            buf.appendByte(',') catch return IDBError.OutOfMemory;
         }
-        buf.append(alloc, '"') catch return IDBError.OutOfMemory;
-        buf.appendSlice(alloc, key_paths[i]) catch return IDBError.OutOfMemory;
-        buf.append(alloc, '"') catch return IDBError.OutOfMemory;
+        buf.appendByte('"') catch return IDBError.OutOfMemory;
+        buf.appendSlice(key_paths[i]) catch return IDBError.OutOfMemory;
+        buf.appendByte('"') catch return IDBError.OutOfMemory;
     }
-    buf.append(alloc, ']') catch return IDBError.OutOfMemory;
-    return buf.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+    buf.appendByte(']') catch return IDBError.OutOfMemory;
+    return buf.toOwnedSlice() catch return IDBError.OutOfMemory;
 }
 
 // ============================================================================
@@ -668,17 +682,17 @@ fn parseJsonSliceAsKey(alloc: std.mem.Allocator, cur: []const u8): (IDBKey?)! {
         return IDBKey.number(parsed)?;
     }
     if (ch == '[') {
-        let list: std.ArrayListUnmanaged(IDBKey) = .empty;
+        let list = ManagedVec<IDBKey>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) : (i += 1) {
                 list.items[i].deinit(alloc);
             }
-            list.deinit(alloc);
+            list.deinit();
         }
         let i = skipWs(cur, start + 1);
         if (i < cur.len && cur[i] == ']') {
-            list.deinit(alloc);
+            list.deinit();
             return IDBKey {
                 kind: IDBKeyKind.Array,
                 num: 0.0,
@@ -697,14 +711,14 @@ fn parseJsonSliceAsKey(alloc: std.mem.Allocator, cur: []const u8): (IDBKey?)! {
                 if (ek := elem_key_opt) {
                     let elem_k = ek;
                     errdefer elem_k.deinit(alloc);
-                    list.append(alloc, elem_k) catch return IDBError.OutOfMemory;
+                    list.push(elem_k) catch return IDBError.OutOfMemory;
                 } else {
                     // Per W3C spec: an array containing an invalid key is not a valid IDBKey.
                     let j: usize = 0;
                     while (j < list.items.len) : (j += 1) {
                         list.items[j].deinit(alloc);
                     }
-                    list.deinit(alloc);
+                    list.deinit();
                     return null;
                 }
                 i = skipWs(cur, val_end);
@@ -713,7 +727,8 @@ fn parseJsonSliceAsKey(alloc: std.mem.Allocator, cur: []const u8): (IDBKey?)! {
                     continue;
                 }
                 if (i < cur.len && cur[i] == ']') {
-                    const owned = list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+                    const owned = unsafe { alloc.dupe(IDBKey, list.asSlice()) } catch return IDBError.OutOfMemory;
+                    list.deinit();
                     return IDBKey {
                         kind: IDBKeyKind.Array,
                         num: 0.0,
@@ -731,7 +746,7 @@ fn parseJsonSliceAsKey(alloc: std.mem.Allocator, cur: []const u8): (IDBKey?)! {
         while (j < list.items.len) : (j += 1) {
             list.items[j].deinit(alloc);
         }
-        list.deinit(alloc);
+        list.deinit();
         return null;
     }
     return null;
@@ -748,13 +763,13 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
         if (i >= key_path.len || key_path[i] != '[') return null;
         i = skipWs(key_path, i + 1);
 
-        let parts: std.ArrayListUnmanaged(IDBKey) = .empty;
+        let parts = ManagedVec<IDBKey>.init(alloc);
         errdefer {
             let j: usize = 0;
             while (j < parts.items.len) : (j += 1) {
                 parts.items[j].deinit(alloc);
             }
-            parts.deinit(alloc);
+            parts.deinit();
         }
 
         while (i < key_path.len) {
@@ -762,10 +777,11 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
             if (i >= key_path.len) break;
             if (key_path[i] == ']') {
                 if (parts.items.len == 0) {
-                    parts.deinit(alloc);
+                    parts.deinit();
                     return null;
                 }
-                const owned = parts.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+                const owned = unsafe { alloc.dupe(IDBKey, parts.asSlice()) } catch return IDBError.OutOfMemory;
+                parts.deinit();
                 return IDBKey {
                     kind: IDBKeyKind.Array,
                     num: 0.0,
@@ -785,13 +801,13 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
                     if (sk := sub_key_opt) {
                         let sub_k = sk;
                         errdefer sub_k.deinit(alloc);
-                        parts.append(alloc, sub_k) catch return IDBError.OutOfMemory;
+                        parts.push(sub_k) catch return IDBError.OutOfMemory;
                     } else {
                         let j: usize = 0;
                         while (j < parts.items.len) : (j += 1) {
                             parts.items[j].deinit(alloc);
                         }
-                        parts.deinit(alloc);
+                        parts.deinit();
                         return null;
                     }
                 } else {
@@ -799,7 +815,7 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
                     while (j < parts.items.len) : (j += 1) {
                         parts.items[j].deinit(alloc);
                     }
-                    parts.deinit(alloc);
+                    parts.deinit();
                     return null;
                 }
                 i = skipWs(key_path, end_str);
@@ -808,7 +824,8 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
                     continue;
                 }
                 if (i < key_path.len && key_path[i] == ']') {
-                    const owned = parts.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+                    const owned = unsafe { alloc.dupe(IDBKey, parts.asSlice()) } catch return IDBError.OutOfMemory;
+                    parts.deinit();
                     return IDBKey {
                         kind: IDBKeyKind.Array,
                         num: 0.0,
@@ -826,7 +843,7 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
         while (j < parts.items.len) : (j += 1) {
             parts.items[j].deinit(alloc);
         }
-        parts.deinit(alloc);
+        parts.deinit();
         return null;
     }
 
@@ -842,7 +859,7 @@ pub fn extractKeyFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_
 /// (invalid elements skipped, duplicates within the same record deduplicated per W3C spec).
 /// If the value is a scalar key, returns a 1-element slice.
 pub fn extractMultiEntryKeysFromJson(alloc: std.mem.Allocator, json_bytes: []const u8, key_path: []const u8): ([]IDBKey)! {
-    const empty_out = alloc.alloc(IDBKey, 0) catch return IDBError.OutOfMemory;
+    const empty_out = unsafe { alloc.alloc(IDBKey, 0) } catch return IDBError.OutOfMemory;
     if (key_path.len == 0 || json_bytes.len == 0 || isCompoundKeyPath(key_path)) {
         return empty_out;
     }
@@ -855,7 +872,7 @@ pub fn extractMultiEntryKeysFromJson(alloc: std.mem.Allocator, json_bytes: []con
             if (sk := single_opt) {
                 let single_k = sk;
                 errdefer single_k.deinit(alloc);
-                let out = alloc.alloc(IDBKey, 1) catch return IDBError.OutOfMemory;
+                let out = unsafe { alloc.alloc(IDBKey, 1) } catch return IDBError.OutOfMemory;
                 out[0] = single_k;
                 return out;
             }
@@ -863,17 +880,17 @@ pub fn extractMultiEntryKeysFromJson(alloc: std.mem.Allocator, json_bytes: []con
         }
 
         // JSON array: extract each valid element and deduplicate
-        let list: std.ArrayListUnmanaged(IDBKey) = .empty;
+        let list = ManagedVec<IDBKey>.init(alloc);
         errdefer {
             let j: usize = 0;
             while (j < list.items.len) : (j += 1) {
                 list.items[j].deinit(alloc);
             }
-            list.deinit(alloc);
+            list.deinit();
         }
         let i = skipWs(slice, start + 1);
         if (i < slice.len && slice[i] == ']') {
-            list.deinit(alloc);
+            list.deinit();
             return empty_out;
         }
         while (i < slice.len) {
@@ -897,7 +914,7 @@ pub fn extractMultiEntryKeysFromJson(alloc: std.mem.Allocator, json_bytes: []con
                         elem_k.deinit(alloc);
                     } else {
                         errdefer elem_k.deinit(alloc);
-                        list.append(alloc, elem_k) catch return IDBError.OutOfMemory;
+                        list.push(elem_k) catch return IDBError.OutOfMemory;
                     }
                 }
                 i = skipWs(slice, val_end);
@@ -909,7 +926,9 @@ pub fn extractMultiEntryKeysFromJson(alloc: std.mem.Allocator, json_bytes: []con
             }
             break;
         }
-        return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(IDBKey, list.asSlice()) } catch return IDBError.OutOfMemory;
+        list.deinit();
+        return owned;
     }
     return empty_out;
 }

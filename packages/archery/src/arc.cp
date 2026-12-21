@@ -13,7 +13,7 @@ pub struct ArcInner<T> {
     value: T;
 
     pub static fn create(alloc: std.mem.Allocator, val: T): !*ArcInner<T> {
-        let node = try alloc.create(@This());
+        let node = try unsafe { alloc.create(@This()) };
         node.strong = std.atomic.Value(usize).init(1);
         node.weak = std.atomic.Value(usize).init(1);
         node.value = val;
@@ -119,7 +119,7 @@ pub struct ArcBox<T> {
             if (rem == 0) {
                 const wrem = _.inner.decWeak();
                 if (wrem == 0) {
-                    _.alloc.destroy(_.inner);
+                    unsafe { _.alloc.destroy(_.inner); }
                 }
             }
             _.inner = fresh;
@@ -136,7 +136,7 @@ pub struct ArcBox<T> {
         const val = _.inner.value;
         const wrem = _.inner.decWeak();
         if (wrem == 0) {
-            _.alloc.destroy(_.inner);
+            unsafe { _.alloc.destroy(_.inner); }
         }
         return val;
     }
@@ -147,7 +147,7 @@ pub struct ArcBox<T> {
         if (rem == 0) {
             const wrem = _.inner.decWeak();
             if (wrem == 0) {
-                _.alloc.destroy(_.inner);
+                unsafe { _.alloc.destroy(_.inner); }
             }
         }
     }

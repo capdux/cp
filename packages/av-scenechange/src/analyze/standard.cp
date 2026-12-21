@@ -34,7 +34,7 @@ pub fn runCostScenecut(
     }
 
     const intra_costs = estimateIntraCosts(T, allocator, frame2, bit_depth)?;
-    defer allocator.free(intra_costs);
+    defer { unsafe { allocator.free(intra_costs); } }
     const intra_summary = summarizeIntraCosts(intra_costs);
 
     const mv_inter_cost = estimateInterCosts(

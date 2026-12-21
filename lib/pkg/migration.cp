@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonTag } from "cap:json";
 import { ConfValue, ConfTag, ConfField } from "../conf/value.cp";
 import { Integrity, IntegrityTag } from "../resolver/integrity.cp";
@@ -62,15 +63,16 @@ struct YarnSpecBind {
 }
 
 struct YarnParsedEntry {
-    specs: std.ArrayListUnmanaged(string) = .empty,
+    specs: ManagedVec<string>? = null,
     version: []const u8 = "",
     resolved: []const u8 = "",
     integrity: []const u8 = "",
-    deps: std.ArrayListUnmanaged(YarnDepPair) = .empty,
+    deps: ManagedVec<YarnDepPair>? = null,
 
     fn deinit(*_, allocator: std.mem.Allocator) {
-        _.specs.deinit(allocator);
-        _.deps.deinit(allocator);
+        * = allocator;
+        if (_.specs != null) { _.specs.?.deinit(); _.specs = null; }
+        if (_.deps != null) { _.deps.?.deinit(); _.deps = null; }
     }
 }
 
@@ -130,10 +132,10 @@ pub struct LockfileMigrator {
 
         let root_pj_bytes: ([]u8)? = null;
         defer {
-            if (b := root_pj_bytes) allocator.free(b);
+            if (b := root_pj_bytes) { unsafe { allocator.free(b); } }
         }
         const pj_path = try std.fmt.allocPrint(allocator, "{s}/package.json", .{clean});
-        defer allocator.free(pj_path);
+        defer { unsafe { allocator.free(pj_path); } }
         if (exists(pj_path)) {
             root_pj_bytes = readFile(allocator, pj_path) catch null;
         }
@@ -143,28 +145,28 @@ pub struct LockfileMigrator {
         switch (fmt) {
             .CapLock => {
                 const p = try std.fmt.allocPrint(allocator, "{s}/cap.lock", .{clean});
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 return Lockfile.loadTextFile(allocator, p);
             },
             .PackageLockJson => {
                 const p = try std.fmt.allocPrint(allocator, "{s}/package-lock.json", .{clean});
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 const bytes = try readFile(allocator, p);
-                defer allocator.free(bytes);
+                defer { unsafe { allocator.free(bytes); } }
                 return LockfileMigrator.fromNpmPackageLockJson(allocator, bytes);
             },
             .YarnLock => {
                 const p = try std.fmt.allocPrint(allocator, "{s}/yarn.lock", .{clean});
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 const bytes = try readFile(allocator, p);
-                defer allocator.free(bytes);
+                defer { unsafe { allocator.free(bytes); } }
                 return LockfileMigrator.fromYarnLock(allocator, bytes, pj_opt);
             },
             .PnpmLockYaml => {
                 const p = try std.fmt.allocPrint(allocator, "{s}/pnpm-lock.yaml", .{clean});
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 const bytes = try readFile(allocator, p);
-                defer allocator.free(bytes);
+                defer { unsafe { allocator.free(bytes); } }
                 return LockfileMigrator.fromPnpmLockYaml(allocator, bytes, pj_opt);
             },
             .None => return error.NoLockfileFound,
@@ -196,7 +198,7 @@ pub struct LockfileMigrator {
                 std.fmt.allocPrint(allocator, "node_modules/{s}", .{dep_name}) catch return INVALID_PACKAGE_ID
             else
                 std.fmt.allocPrint(allocator, "{s}/node_modules/{s}", .{ cur, dep_name }) catch return INVALID_PACKAGE_ID;
-            defer allocator.free(probe);
+            defer { unsafe { allocator.free(probe); } }
 
             for (e of entries) {
                 if (std.mem.eql(u8, e.pkg_path, probe) && e.pkg_id != INVALID_PACKAGE_ID) {
@@ -265,8 +267,8 @@ pub struct LockfileMigrator {
         const root_name_top = (root.get("name")?.asString()) ?? "";
         const root_ver_top = (root.get("version")?.asString()) ?? "";
 
-        let metas: std.ArrayListUnmanaged(NpmPkgEntryMeta) = .empty;
-        defer metas.deinit(allocator);
+        let metas = ManagedVec<NpmPkgEntryMeta>.init(allocator);
+        defer metas.deinit();
 
         // Pass 1: create packages (root `""` first, then workspaces / node_modules packages)
         let root_json_val = JsonValue{};
@@ -279,7 +281,7 @@ pub struct LockfileMigrator {
                 const r_name = (f.value.get("name")?.asString()) ?? (if (root_name_top.len > 0) root_name_top else "root");
                 const r_ver = (f.value.get("version")?.asString()) ?? (if (root_ver_top.len > 0) root_ver_top else "0.0.0");
                 const rid = try lf.addPackage(allocator, r_name, r_ver, Resolution.initRoot(), PackageMeta{ origin: .Workspace });
-                try metas.append(allocator, NpmPkgEntryMeta{
+                try metas.push(NpmPkgEntryMeta{
                     pkg_path: "",
                     pkg_name: r_name,
                     pkg_id: rid,
@@ -295,7 +297,7 @@ pub struct LockfileMigrator {
             const is_link = (f.value.get("link")?.asBool()) ?? false;
             const resolved_s = (f.value.get("resolved")?.asString()) ?? "";
             if (is_link) {
-                try metas.append(allocator, NpmPkgEntryMeta{
+                try metas.push(NpmPkgEntryMeta{
                     pkg_path: f.key,
                     pkg_name: LockfileMigrator.extractNpmNameFromModulesPath(f.key),
                     pkg_id: INVALID_PACKAGE_ID,
@@ -338,7 +340,7 @@ pub struct LockfileMigrator {
                 if (!blink.isEmpty()) try lf.setPackageBin(allocator, pid, blink);
             }
 
-            try metas.append(allocator, NpmPkgEntryMeta{
+            try metas.push(NpmPkgEntryMeta{
                 pkg_path: f.key,
                 pkg_name: p_name,
                 pkg_id: pid,
@@ -416,10 +418,10 @@ pub struct LockfileMigrator {
         yarn_text: []const u8,
         root_pkg_json_opt: ([]const u8)? = null,
     ): Lockfile! {
-        let entries: std.ArrayListUnmanaged(YarnParsedEntry) = .empty;
+        let entries = ManagedVec<YarnParsedEntry>.init(allocator);
         defer {
             for (*e of entries.items) e.deinit(allocator);
-            entries.deinit(allocator);
+            entries.deinit();
         }
 
         let current: YarnParsedEntry? = null;
@@ -435,15 +437,18 @@ pub struct LockfileMigrator {
             const indent = line.len - trimmed_lead.len;
             if (indent == 0 && std.mem.endsWith(u8, trimmed_lead, ":")) {
                 if (cur := current) {
-                    try entries.append(allocator, cur);
+                    try entries.push(cur);
                 }
-                let next_e = YarnParsedEntry{};
+                let next_e = YarnParsedEntry{
+                    specs: ManagedVec<string>.init(allocator),
+                    deps: ManagedVec<YarnDepPair>.init(allocator),
+                };
                 const header_body = trimmed_lead[0 .. trimmed_lead.len - 1];
                 let spec_iter = std.mem.splitScalar(u8, header_body, ',');
                 while (sp := spec_iter.next()) {
                     const clean_sp = LockfileMigrator.stripQuotes(sp);
                     if (clean_sp.len > 0) {
-                        try next_e.specs.append(allocator, clean_sp);
+                        try next_e.specs.?.push(clean_sp);
                     }
                 }
                 current = next_e;
@@ -480,7 +485,8 @@ pub struct LockfileMigrator {
                     current.?.integrity = kv.val;
                 }
             } else if (beh := cur_section) {
-                try current.?.deps.append(allocator, YarnDepPair{
+                if (current.?.deps == null) current.?.deps = ManagedVec<YarnDepPair>.init(allocator);
+                try current.?.deps.?.push(YarnDepPair{
                     name: kv.key,
                     spec: kv.val,
                     behavior: beh,
@@ -488,7 +494,7 @@ pub struct LockfileMigrator {
             }
         }
         if (cur := current) {
-            try entries.append(allocator, cur);
+            try entries.push(cur);
         }
         if (entries.items.len == 0) return error.InvalidYarnLockfile;
 
@@ -509,11 +515,12 @@ pub struct LockfileMigrator {
         }
         const root_id = try lf.addPackage(allocator, root_name, root_ver, Resolution.initRoot(), PackageMeta{ origin: .Workspace });
 
-        let spec_binds: std.ArrayListUnmanaged(YarnSpecBind) = .empty;
-        defer spec_binds.deinit(allocator);
+        let spec_binds = ManagedVec<YarnSpecBind>.init(allocator);
+        defer spec_binds.deinit();
 
         for (e of entries.items) {
-            const pkg_name = if (e.specs.items.len > 0) LockfileMigrator.extractYarnSpecName(e.specs.items[0]) else "";
+            const sp_slice: []const string = if (s := e.specs) s.items else &.{};
+            const pkg_name = if (sp_slice.len > 0) LockfileMigrator.extractYarnSpecName(sp_slice[0]) else "";
             if (pkg_name.len == 0) continue;
             const ver = if (e.version.len > 0) e.version else "0.0.0";
             let meta = PackageMeta{
@@ -524,8 +531,8 @@ pub struct LockfileMigrator {
                 meta.integrity = Integrity.parseMultiple(e.integrity) catch Integrity{};
             }
             const pid = try lf.addPackage(allocator, pkg_name, ver, Resolution.initNpm(ver, e.resolved), meta);
-            for (sp of e.specs.items) {
-                try spec_binds.append(allocator, YarnSpecBind{ spec_key: sp, pkg_id: pid });
+            for (sp of sp_slice) {
+                try spec_binds.push(YarnSpecBind{ spec_key: sp, pkg_id: pid });
             }
         }
 
@@ -540,7 +547,7 @@ pub struct LockfileMigrator {
                         for (f of dobj.obj_val) {
                             if (sp := f.value.asString()) {
                                 const lookup_key = try std.fmt.allocPrint(allocator, "{s}@{s}", .{ f.key, sp });
-                                defer allocator.free(lookup_key);
+                                defer { unsafe { allocator.free(lookup_key); } }
                                 let tid: PackageID = INVALID_PACKAGE_ID;
                                 for (sb of spec_binds.items) {
                                     if (std.mem.eql(u8, sb.spec_key, lookup_key)) {
@@ -563,10 +570,11 @@ pub struct LockfileMigrator {
         let ei: usize = 0;
         for (e of entries.items) {
             const from_id: PackageID = @intCast(ei + 1);
-            if ((from_id as usize) >= lf.packages.items.len) break;
-            for (dep of e.deps.items) {
+            if ((from_id as usize) >= lf.packageCount()) break;
+            const deps_slice: []const YarnDepPair = if (d := e.deps) d.items else &.{};
+            for (dep of deps_slice) {
                 const lookup_key = try std.fmt.allocPrint(allocator, "{s}@{s}", .{ dep.name, dep.spec });
-                defer allocator.free(lookup_key);
+                defer { unsafe { allocator.free(lookup_key); } }
                 let tid: PackageID = INVALID_PACKAGE_ID;
                 for (sb of spec_binds.items) {
                     if (std.mem.eql(u8, sb.spec_key, lookup_key)) {
@@ -687,22 +695,24 @@ pub struct LockfileMigrator {
             return ConfValue.makeNull();
         }
         if (std.mem.eql(u8, t, "{}")) {
-            return ConfValue.makeObject(try allocator.alloc(ConfField, 0));
+            return ConfValue.makeObject(try unsafe { allocator.alloc(ConfField, 0) });
         }
         if (std.mem.eql(u8, t, "[]")) {
-            return ConfValue.makeArray(try allocator.alloc(ConfValue, 0));
+            return ConfValue.makeArray(try unsafe { allocator.alloc(ConfValue, 0) });
         }
         if (t.len >= 2 && t[0] == '[' && t[t.len - 1] == ']') {
-            let items: std.ArrayListUnmanaged(ConfValue) = .empty;
-            errdefer items.deinit(allocator);
+            let items = ManagedVec<ConfValue>.init(allocator);
+            defer items.deinit();
             const inner = std.mem.trim(u8, t[1 .. t.len - 1], " \t");
             if (inner.len > 0) {
                 let it = std.mem.splitScalar(u8, inner, ',');
                 while (part := it.next()) {
-                    try items.append(allocator, try LockfileMigrator.parseYamlScalar(allocator, part));
+                    try items.push(try LockfileMigrator.parseYamlScalar(allocator, part));
                 }
             }
-            return ConfValue.makeArray(try items.toOwnedSlice(allocator));
+            const res = try unsafe { allocator.alloc(ConfValue, items.length()) };
+            if (items.length() > 0) @memcpy(res, items.asSlice());
+            return ConfValue.makeArray(res);
         }
         if (t.len >= 2 && ((t[0] == '\'' && t[t.len - 1] == '\'') || (t[0] == '"' && t[t.len - 1] == '"'))) {
             return ConfValue.makeString(t[1 .. t.len - 1]);
@@ -739,13 +749,13 @@ pub struct LockfileMigrator {
 
     static fn parseYamlBlock(allocator: std.mem.Allocator, lines: []const YamlLine, idx: *usize, min_indent: usize): ConfValue! {
         if (idx.* >= lines.len || lines[idx.*].indent < min_indent) {
-            return ConfValue.makeObject(try allocator.alloc(ConfField, 0));
+            return ConfValue.makeObject(try unsafe { allocator.alloc(ConfField, 0) });
         }
 
         const block_indent = lines[idx.*].indent;
         if (std.mem.startsWith(u8, lines[idx.*].content, "- ") || std.mem.eql(u8, lines[idx.*].content, "-")) {
-            let arr: std.ArrayListUnmanaged(ConfValue) = .empty;
-            errdefer arr.deinit(allocator);
+            let arr = ManagedVec<ConfValue>.init(allocator);
+            defer arr.deinit();
             while (idx.* < lines.len) {
                 const ln = lines[idx.*];
                 if (ln.indent < block_indent) break;
@@ -754,18 +764,20 @@ pub struct LockfileMigrator {
                 const rest = if (ln.content.len > 2) std.mem.trim(u8, ln.content[2..], " \t") else "";
                 idx.* += 1;
                 if (rest.len > 0) {
-                    try arr.append(allocator, try LockfileMigrator.parseYamlScalar(allocator, rest));
+                    try arr.push(try LockfileMigrator.parseYamlScalar(allocator, rest));
                 } else if (idx.* < lines.len && lines[idx.*].indent > block_indent) {
-                    try arr.append(allocator, try LockfileMigrator.parseYamlBlock(allocator, lines, idx, lines[idx.*].indent));
+                    try arr.push(try LockfileMigrator.parseYamlBlock(allocator, lines, idx, lines[idx.*].indent));
                 } else {
-                    try arr.append(allocator, ConfValue.makeNull());
+                    try arr.push(ConfValue.makeNull());
                 }
             }
-            return ConfValue.makeArray(try arr.toOwnedSlice(allocator));
+            const res = try unsafe { allocator.alloc(ConfValue, arr.length()) };
+            if (arr.length() > 0) @memcpy(res, arr.asSlice());
+            return ConfValue.makeArray(res);
         }
 
-        let fields: std.ArrayListUnmanaged(ConfField) = .empty;
-        errdefer fields.deinit(allocator);
+        let fields = ManagedVec<ConfField>.init(allocator);
+        defer fields.deinit();
         while (idx.* < lines.len) {
             const ln = lines[idx.*];
             if (ln.indent < block_indent) break;
@@ -789,17 +801,19 @@ pub struct LockfileMigrator {
             } else if (idx.* < lines.len && lines[idx.*].indent > block_indent) {
                 val = try LockfileMigrator.parseYamlBlock(allocator, lines, idx, lines[idx.*].indent);
             } else {
-                val = ConfValue.makeObject(try allocator.alloc(ConfField, 0));
+                val = ConfValue.makeObject(try unsafe { allocator.alloc(ConfField, 0) });
             }
-            try fields.append(allocator, ConfField{ key: key, value: val });
+            try fields.push(ConfField{ key: key, value: val });
         }
-        return ConfValue.makeObject(try fields.toOwnedSlice(allocator));
+        const res = try unsafe { allocator.alloc(ConfField, fields.length()) };
+        if (fields.length() > 0) @memcpy(res, fields.asSlice());
+        return ConfValue.makeObject(res);
     }
 
     /// Parses YAML 1.2 lockfile text into a `cap:conf` `ConfValue` AST.
     pub static fn parseYamlToConfValue(allocator: std.mem.Allocator, yaml_bytes: []const u8): ConfValue! {
-        let lines_list: std.ArrayListUnmanaged(YamlLine) = .empty;
-        defer lines_list.deinit(allocator);
+        let lines_list = ManagedVec<YamlLine>.init(allocator);
+        defer lines_list.deinit();
 
         let it = std.mem.splitScalar(u8, yaml_bytes, '\n');
         while (raw_line := it.next()) {
@@ -809,7 +823,7 @@ pub struct LockfileMigrator {
             if (trimmed.len == 0) continue;
             if (std.mem.eql(u8, trimmed, "---") || std.mem.eql(u8, trimmed, "...")) continue;
             const indent = no_comment.len - trimmed.len;
-            try lines_list.append(allocator, YamlLine{ indent: indent, content: trimmed });
+            try lines_list.push(YamlLine{ indent: indent, content: trimmed });
         }
 
         if (lines_list.items.len == 0) return ConfValue.makeNull();
@@ -870,10 +884,10 @@ pub struct LockfileMigrator {
         const root_id = try lf.addPackage(allocator, root_name, root_ver, Resolution.initRoot(), PackageMeta{ origin: .Workspace });
 
         // Register workspace importers != "."
-        let importer_ids: std.ArrayListUnmanaged(PackageID) = .empty;
-        defer importer_ids.deinit(allocator);
-        let importer_vals: std.ArrayListUnmanaged(ConfValue) = .empty;
-        defer importer_vals.deinit(allocator);
+        let importer_ids = ManagedVec<PackageID>.init(allocator);
+        defer importer_ids.deinit();
+        let importer_vals = ManagedVec<ConfValue>.init(allocator);
+        defer importer_vals.deinit();
 
         let root_importer: ConfValue? = null;
         if (imps := doc.get("importers")) {
@@ -886,18 +900,18 @@ pub struct LockfileMigrator {
                         const w_ver = (f.value.get("version")?.asString()) ?? "0.0.0";
                         try lf.addWorkspace(allocator, f.key, f.key, w_ver);
                         const wid = try lf.addPackage(allocator, f.key, w_ver, Resolution.initWorkspace(f.key), PackageMeta{ origin: .Workspace });
-                        try importer_ids.append(allocator, wid);
-                        try importer_vals.append(allocator, f.value);
+                        try importer_ids.push(wid);
+                        try importer_vals.push(f.value);
                     }
                 }
             }
         }
 
         // Parse `packages` (tarball/integrity/platform metadata) & optional `snapshots` (pnpm v9)
-        let pkg_entries: std.ArrayListUnmanaged(PnpmPkgMapEntry) = .empty;
-        defer pkg_entries.deinit(allocator);
-        let pkg_objs: std.ArrayListUnmanaged(ConfValue) = .empty;
-        defer pkg_objs.deinit(allocator);
+        let pkg_entries = ManagedVec<PnpmPkgMapEntry>.init(allocator);
+        defer pkg_entries.deinit();
+        let pkg_objs = ManagedVec<ConfValue>.init(allocator);
+        defer pkg_objs.deinit();
 
         if (pkgs := doc.get("packages")) {
             if (pkgs.tag == ConfTag.Object) {
@@ -920,13 +934,13 @@ pub struct LockfileMigrator {
                         }
                     }
                     const pid = try lf.addPackage(allocator, nv.name, nv.version, Resolution.initNpm(nv.version, tb_url), meta);
-                    try pkg_entries.append(allocator, PnpmPkgMapEntry{
+                    try pkg_entries.push(PnpmPkgMapEntry{
                         key: clean_key,
                         name: nv.name,
                         version: nv.version,
                         pkg_id: pid,
                     });
-                    try pkg_objs.append(allocator, f.value);
+                    try pkg_objs.push(f.value);
                 }
             }
         }
@@ -985,43 +999,52 @@ pub struct WhyStep {
 }
 
 pub struct WhyPath {
-    steps: std.ArrayListUnmanaged(WhyStep) = .empty,
+    steps: ManagedVec<WhyStep>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.steps.deinit(allocator);
+        * = allocator;
+        if (_.steps != null) { _.steps.?.deinit(); _.steps = null; }
     }
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(allocator);
-        let i: usize = 0;
-        while (i < _.steps.items.len) : (i += 1) {
-            const st = _.steps.items[i];
-            if (i > 0) try out.appendSlice(allocator, " -> ");
-            const seg = if (st.spec.len > 0)
-                try std.fmt.allocPrint(allocator, "{s}@{s} ({s})", .{ st.name, st.version, st.spec })
-            else
-                try std.fmt.allocPrint(allocator, "{s}@{s}", .{ st.name, st.version });
-            defer allocator.free(seg);
-            try out.appendSlice(allocator, seg);
+        let out = OwnedBytes.init(allocator);
+        defer out.deinit();
+        if (st_list := _.steps) {
+            let i: usize = 0;
+            while (i < st_list.items.len) : (i += 1) {
+                const st = st_list.items[i];
+                if (i > 0) try out.appendSlice(" -> ");
+                if (st.spec.len > 0) {
+                    try out.appendFmt("{s}@{s} ({s})", .{ st.name, st.version, st.spec });
+                } else {
+                    try out.appendFmt("{s}@{s}", .{ st.name, st.version });
+                }
+            }
         }
-        return out.toOwnedSlice(allocator);
+        return out.toOwnedSlice();
     }
 }
 
 pub struct WhyReport {
     target_name: []const u8 = "",
-    paths: std.ArrayListUnmanaged(WhyPath) = .empty,
-    matched_versions: std.ArrayListUnmanaged(string) = .empty,
+    paths: ManagedVec<WhyPath>? = null,
+    matched_versions: ManagedVec<string>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        for (*p of _.paths.items) p.deinit(allocator);
-        _.paths.deinit(allocator);
-        _.matched_versions.deinit(allocator);
+        if (_.paths != null) {
+            for (*p of _.paths.?.items) p.deinit(allocator);
+            _.paths.?.deinit();
+            _.paths = null;
+        }
+        if (_.matched_versions != null) {
+            _.matched_versions.?.deinit();
+            _.matched_versions = null;
+        }
     }
 
     pub fn isInstalled(): bool {
-        return _.paths.items.len > 0;
+        if (ps := _.paths) return ps.items.len > 0;
+        return false;
     }
 }
 
@@ -1033,10 +1056,11 @@ pub struct DuplicateVersionInfo {
 
 pub struct DuplicatePackageGroup {
     name: []const u8 = "",
-    versions: std.ArrayListUnmanaged(DuplicateVersionInfo) = .empty,
+    versions: ManagedVec<DuplicateVersionInfo>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.versions.deinit(allocator);
+        * = allocator;
+        if (_.versions != null) { _.versions.?.deinit(); _.versions = null; }
     }
 }
 
@@ -1058,10 +1082,11 @@ pub struct IntegrityAuditReport {
     missing_count: usize = 0,
     weak_sha1_count: usize = 0,
     strong_count: usize = 0,
-    findings: std.ArrayListUnmanaged(IntegrityFinding) = .empty,
+    findings: ManagedVec<IntegrityFinding>? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.findings.deinit(allocator);
+        * = allocator;
+        if (_.findings != null) { _.findings.?.deinit(); _.findings = null; }
     }
 
     pub fn isClean(): bool {
@@ -1075,42 +1100,45 @@ pub struct DependencyAnalyzer {
         lf: &Lockfile,
         cur_id: PackageID,
         target_name: []const u8,
-        stack: *std.ArrayListUnmanaged(WhyStep),
+        stack: *ManagedVec<WhyStep>,
         on_stack: []bool,
         report: *WhyReport,
     ): ! {
-        if ((cur_id as usize) >= lf.packages.items.len) return;
-        const pkg = lf.packages.items[cur_id as usize];
+        const pkgs = lf.packageSlice();
+        if ((cur_id as usize) >= pkgs.len) return;
+        const pkg = pkgs[cur_id as usize];
 
         if (std.mem.eql(u8, pkg.name, target_name) && stack.items.len > 1) {
-            let p = WhyPath{};
+            let p = WhyPath{ steps: ManagedVec<WhyStep>.init(allocator) };
             errdefer p.deinit(allocator);
             for (st of stack.items) {
-                try p.steps.append(allocator, st);
+                try p.steps.?.push(st);
             }
-            try report.paths.append(allocator, p);
+            if (report.paths == null) report.paths = ManagedVec<WhyPath>.init(allocator);
+            try report.paths.?.push(p);
 
+            if (report.matched_versions == null) report.matched_versions = ManagedVec<string>.init(allocator);
             let seen_ver = false;
-            for (v of report.matched_versions.items) {
+            for (v of report.matched_versions.?.items) {
                 if (std.mem.eql(u8, v, pkg.version)) {
                     seen_ver = true;
                     break;
                 }
             }
             if (!seen_ver) {
-                try report.matched_versions.append(allocator, pkg.version);
+                try report.matched_versions.?.push(pkg.version);
             }
             return;
         }
 
-        for (edge of pkg.dependencies.items) {
+        for (edge of pkg.depSlice()) {
             if (edge.resolved_pkg_id == INVALID_PACKAGE_ID) continue;
             const nid = edge.resolved_pkg_id as usize;
-            if (nid >= lf.packages.items.len || on_stack[nid]) continue;
+            if (nid >= pkgs.len || on_stack[nid]) continue;
 
-            const next_pkg = lf.packages.items[nid];
+            const next_pkg = pkgs[nid];
             on_stack[nid] = true;
-            try stack.append(allocator, WhyStep{
+            try stack.push(WhyStep{
                 pkg_id: next_pkg.id,
                 name: next_pkg.name,
                 version: next_pkg.version,
@@ -1127,18 +1155,19 @@ pub struct DependencyAnalyzer {
     pub static fn why(allocator: std.mem.Allocator, lf: &Lockfile, target_name: []const u8): WhyReport! {
         let report = WhyReport{ target_name: target_name };
         errdefer report.deinit(allocator);
-        if (lf.packages.items.len == 0) return report;
+        const pkgs = lf.packageSlice();
+        if (pkgs.len == 0) return report;
 
-        let on_stack = try allocator.alloc(bool, lf.packages.items.len);
-        defer allocator.free(on_stack);
+        let on_stack = try unsafe { allocator.alloc(bool, pkgs.len) };
+        defer { unsafe { allocator.free(on_stack); } }
         @memset(on_stack, false);
 
-        let stack: std.ArrayListUnmanaged(WhyStep) = .empty;
-        defer stack.deinit(allocator);
+        let stack = ManagedVec<WhyStep>.init(allocator);
+        defer stack.deinit();
 
-        const root_pkg = lf.packages.items[0];
+        const root_pkg = pkgs[0];
         on_stack[0] = true;
-        try stack.append(allocator, WhyStep{
+        try stack.push(WhyStep{
             pkg_id: root_pkg.id,
             name: root_pkg.name,
             version: root_pkg.version,
@@ -1148,32 +1177,33 @@ pub struct DependencyAnalyzer {
     }
 
     /// Detects duplicate package installations (same name installed with multiple versions/IDs) for `dedupe`.
-    pub static fn findDuplicates(allocator: std.mem.Allocator, lf: &Lockfile): (std.ArrayListUnmanaged(DuplicatePackageGroup))! {
-        let groups: std.ArrayListUnmanaged(DuplicatePackageGroup) = .empty;
+    pub static fn findDuplicates(allocator: std.mem.Allocator, lf: &Lockfile): (ManagedVec<DuplicatePackageGroup>)! {
+        let groups = ManagedVec<DuplicatePackageGroup>.init(allocator);
         errdefer {
             for (*g of groups.items) g.deinit(allocator);
-            groups.deinit(allocator);
+            groups.deinit();
         }
 
+        const pkgs = lf.packageSlice();
         // Precompute incoming reference counts per PackageID
-        let in_deg = try allocator.alloc(usize, lf.packages.items.len);
-        defer allocator.free(in_deg);
+        let in_deg = try unsafe { allocator.alloc(usize, pkgs.len) };
+        defer { unsafe { allocator.free(in_deg); } }
         @memset(in_deg, 0);
-        for (pkg of lf.packages.items) {
-            for (edge of pkg.dependencies.items) {
+        for (pkg of pkgs) {
+            for (edge of pkg.depSlice()) {
                 if (edge.resolved_pkg_id != INVALID_PACKAGE_ID && (edge.resolved_pkg_id as usize) < in_deg.len) {
                     in_deg[edge.resolved_pkg_id as usize] += 1;
                 }
             }
         }
 
-        let all_groups: std.ArrayListUnmanaged(DuplicatePackageGroup) = .empty;
+        let all_groups = ManagedVec<DuplicatePackageGroup>.init(allocator);
         defer {
             for (*g of all_groups.items) g.deinit(allocator);
-            all_groups.deinit(allocator);
+            all_groups.deinit();
         }
 
-        for (pkg of lf.packages.items) {
+        for (pkg of pkgs) {
             if (pkg.resolution.tag == .Root) continue;
             let found_idx: usize? = null;
             let gi: usize = 0;
@@ -1190,21 +1220,27 @@ pub struct DependencyAnalyzer {
                 dependent_count: deg,
             };
             if (idx := found_idx) {
-                try all_groups.items[idx].versions.append(allocator, info);
+                try all_groups.items[idx].versions.?.push(info);
             } else {
-                let grp = DuplicatePackageGroup{ name: pkg.name };
-                try grp.versions.append(allocator, info);
-                try all_groups.append(allocator, grp);
+                let grp = DuplicatePackageGroup{
+                    name: pkg.name,
+                    versions: ManagedVec<DuplicateVersionInfo>.init(allocator),
+                };
+                try grp.versions.?.push(info);
+                try all_groups.push(grp);
             }
         }
 
         for (*g of all_groups.items) {
-            if (g.versions.items.len > 1) {
-                let out_grp = DuplicatePackageGroup{ name: g.name };
-                for (v of g.versions.items) {
-                    try out_grp.versions.append(allocator, v);
+            if (g.versions != null && g.versions.?.items.len > 1) {
+                let out_grp = DuplicatePackageGroup{
+                    name: g.name,
+                    versions: ManagedVec<DuplicateVersionInfo>.init(allocator),
+                };
+                for (v of g.versions.?.items) {
+                    try out_grp.versions.?.push(v);
                 }
-                try groups.append(allocator, out_grp);
+                try groups.push(out_grp);
             }
         }
         return groups;
@@ -1215,7 +1251,7 @@ pub struct DependencyAnalyzer {
         let report = IntegrityAuditReport{};
         errdefer report.deinit(allocator);
 
-        for (pkg of lf.packages.items) {
+        for (pkg of lf.packageSlice()) {
             if (pkg.resolution.tag == .Root || pkg.resolution.tag == .Workspace || pkg.resolution.tag == .Symlink) {
                 continue;
             }
@@ -1223,7 +1259,8 @@ pub struct DependencyAnalyzer {
             const tag = pkg.meta.integrity.tag;
             if (tag == .Unknown) {
                 report.missing_count += 1;
-                try report.findings.append(allocator, IntegrityFinding{
+                if (report.findings == null) report.findings = ManagedVec<IntegrityFinding>.init(allocator);
+                try report.findings.?.push(IntegrityFinding{
                     pkg_id: pkg.id,
                     name: pkg.name,
                     version: pkg.version,
@@ -1232,7 +1269,8 @@ pub struct DependencyAnalyzer {
                 });
             } else if (tag == .Sha1) {
                 report.weak_sha1_count += 1;
-                try report.findings.append(allocator, IntegrityFinding{
+                if (report.findings == null) report.findings = ManagedVec<IntegrityFinding>.init(allocator);
+                try report.findings.?.push(IntegrityFinding{
                     pkg_id: pkg.id,
                     name: pkg.name,
                     version: pkg.version,

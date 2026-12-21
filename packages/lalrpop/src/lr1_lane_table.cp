@@ -44,7 +44,7 @@ pub struct LaneTable {
             _.rows[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.rows);
+        unsafe { alloc.free(_.rows); }
     }
 
     pub fn numOriginStates(): usize {
@@ -90,7 +90,7 @@ pub struct PredecessorGraph {
 
     pub static fn build(alloc: std.mem.Allocator, sm: *const LRStateMachine): LalrpopError!PredecessorGraph {
         let n = sm.numStates();
-        let edges = alloc.alloc(bool, n * n) catch return LalrpopError.OutOfMemory;
+        let edges = unsafe { alloc.alloc(bool, n * n) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < n * n) {
             edges[i] = false;
@@ -129,7 +129,7 @@ pub struct PredecessorGraph {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.edges);
+        unsafe { alloc.free(_.edges); }
     }
 
     pub fn hasPredecessor(target: usize, pred: usize): bool {
@@ -163,7 +163,7 @@ pub fn buildLaneTable(
     let n = sm.numStates();
     let in_deg = preds.inDegree(conflict.state);
     let row_cap = if (in_deg > 0) in_deg else 1;
-    let rows = alloc.alloc(LaneRow, row_cap) catch return LalrpopError.OutOfMemory;
+    let rows = unsafe { alloc.alloc(LaneRow, row_cap) } catch return LalrpopError.OutOfMemory;
     let row_len: usize = 0;
 
     let separable = true;
@@ -199,13 +199,13 @@ pub fn buildLaneTable(
         s += 1;
     }
 
-    let out_rows = alloc.alloc(LaneRow, row_len) catch return LalrpopError.OutOfMemory;
+    let out_rows = unsafe { alloc.alloc(LaneRow, row_len) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < row_len) {
         out_rows[i] = rows[i];
         i += 1;
     }
-    alloc.free(rows);
+    unsafe { alloc.free(rows); }
 
     return LaneTable {
         conflict_state: conflict.state,

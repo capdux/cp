@@ -68,9 +68,9 @@ pub struct Capabilities {
     pub static fn probeSymlink(alloc: std.mem.Allocator, root: string): bool? {
         const rand = nextU64();
         const name = std.fmt.allocPrint(alloc, "__file_link{d}", .{ rand }) catch return null;
-        defer alloc.free(name);
+        defer { unsafe { alloc.free(name); } }
         const link_path = joinPath(alloc, root, name);
-        defer alloc.free(link_path);
+        defer { unsafe { alloc.free(link_path); } }
 
         if (symlinkCreate(alloc, "dangling", link_path) != FsErrorKind.None) {
             return false;
@@ -102,12 +102,12 @@ fn probeFileMode(alloc: std.mem.Allocator, root: string): bool? {
     if (builtin.os.tag == .windows) return false;
     const rand = nextU64();
     const name = std.fmt.allocPrint(alloc, "_test_executable_bit{d}", .{ rand }) catch return null;
-    defer alloc.free(name);
+    defer { unsafe { alloc.free(name); } }
     const test_path = joinPath(alloc, root, name);
-    defer alloc.free(test_path);
+    defer { unsafe { alloc.free(test_path); } }
 
     const zpath = alloc.dupeSentinel(u8, test_path, 0) catch return null;
-    defer alloc.free(zpath);
+    defer { unsafe { alloc.free(zpath); } }
 
     const fd = std.c.open(
         zpath.ptr,
@@ -135,30 +135,30 @@ fn probeFileMode(alloc: std.mem.Allocator, root: string): bool? {
 fn probeIgnoreCase(alloc: std.mem.Allocator, dir: string, mode: ProbeMode): bool? {
     if (mode == ProbeMode.IsGit) {
         const p1 = joinPath(alloc, dir, "hEaD");
-        defer alloc.free(p1);
+        defer { unsafe { alloc.free(p1); } }
         if (exists(p1)) return true;
         const c1 = joinPath(alloc, dir, "HEAD");
-        defer alloc.free(c1);
+        defer { unsafe { alloc.free(c1); } }
         if (exists(c1)) return false;
 
         const p2 = joinPath(alloc, dir, "cOnFiG");
-        defer alloc.free(p2);
+        defer { unsafe { alloc.free(p2); } }
         if (exists(p2)) return true;
         const c2 = joinPath(alloc, dir, "config");
-        defer alloc.free(c2);
+        defer { unsafe { alloc.free(c2); } }
         if (exists(c2)) return false;
         return false;
     }
 
     const mixed_existing = joinPath(alloc, dir, "cOnFiG");
-    defer alloc.free(mixed_existing);
+    defer { unsafe { alloc.free(mixed_existing); } }
     if (exists(mixed_existing)) return true;
     const lower_existing = joinPath(alloc, dir, "config");
-    defer alloc.free(lower_existing);
+    defer { unsafe { alloc.free(lower_existing); } }
     if (exists(lower_existing)) return false;
 
     const zfirst = alloc.dupeSentinel(u8, lower_existing, 0) catch return null;
-    defer alloc.free(zfirst);
+    defer { unsafe { alloc.free(zfirst); } }
     const fd1 = std.c.open(zfirst.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
     if (fd1 < 0) return null;
     * = std.c.close(fd1);
@@ -167,7 +167,7 @@ fn probeIgnoreCase(alloc: std.mem.Allocator, dir: string, mode: ProbeMode): bool
     }
 
     const zsecond = alloc.dupeSentinel(u8, mixed_existing, 0) catch return null;
-    defer alloc.free(zsecond);
+    defer { unsafe { alloc.free(zsecond); } }
     const rc2 = std.c.open(zsecond.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
     if (rc2 < 0) {
         const e = std.posix.errno(rc2);
@@ -182,17 +182,17 @@ fn probeIgnoreCase(alloc: std.mem.Allocator, dir: string, mode: ProbeMode): bool
 fn probePrecomposeUnicode(alloc: std.mem.Allocator, root: string): bool? {
     const rand = nextU64();
     const pre_name = std.fmt.allocPrint(alloc, "\u{00e4}{d}", .{ rand }) catch return null;
-    defer alloc.free(pre_name);
+    defer { unsafe { alloc.free(pre_name); } }
     const dec_name = std.fmt.allocPrint(alloc, "a\u{0308}{d}", .{ rand }) catch return null;
-    defer alloc.free(dec_name);
+    defer { unsafe { alloc.free(dec_name); } }
 
     const pre_path = joinPath(alloc, root, pre_name);
-    defer alloc.free(pre_path);
+    defer { unsafe { alloc.free(pre_path); } }
     const dec_path = joinPath(alloc, root, dec_name);
-    defer alloc.free(dec_path);
+    defer { unsafe { alloc.free(dec_path); } }
 
     const zpre = alloc.dupeSentinel(u8, pre_path, 0) catch return null;
-    defer alloc.free(zpre);
+    defer { unsafe { alloc.free(zpre); } }
     const fd = std.c.open(zpre.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, @as(std.c.mode_t, 0o666));
     if (fd < 0) return null;
     * = std.c.close(fd);

@@ -130,7 +130,7 @@ pub struct WinChild {
     pub static fn spawn(allocator: std.mem.Allocator, pid: u32, cmd: *const CommandBuilder, con: *const PseudoConsole): !WinChild {
         if (con.closed) return PtyError.AlreadyClosed;
         const cmdline = if (cmd.is_default_prog)
-            try allocator.dupe(u8, "cmd.exe")
+            try unsafe { allocator.dupe(u8, "cmd.exe") }
         else
             try cmd.buildWindowsCommandLine(allocator);
         return .{
@@ -156,7 +156,7 @@ pub struct WinChild {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.command_line);
+        unsafe { allocator.free(_.command_line); }
         if (_.status != null) _.status.?.deinit(allocator);
     }
 }

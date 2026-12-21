@@ -54,7 +54,7 @@ pub struct NUIDStr {
 
     /// Allocate and return an owned copy of the NUID string.
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
-        return allocator.dupe(u8, _.buf[0..TOTAL_LEN]);
+        return unsafe { allocator.dupe(u8, _.buf[0..TOTAL_LEN]) };
     }
 
     /// Compare two `NUIDStr` values for equality.

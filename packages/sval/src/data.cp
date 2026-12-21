@@ -96,7 +96,7 @@ pub struct Label {
 
     /// Clone label into heap-owned memory using `allocator`.
     pub fn toOwned(allocator: std.mem.Allocator): !Label {
-        const copy = try allocator.dupe(u8, _.value);
+        const copy = try unsafe { allocator.dupe(u8, _.value) };
         return Label {
             value: copy,
             is_static: false,

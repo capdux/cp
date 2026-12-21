@@ -236,7 +236,7 @@ pub struct TransformOperationExecutor {
                             let idx: usize = 0;
                             while (idx < transformed_val.object_props.items.len) {
                                 if (strEq(transformed_val.object_props.items[idx].key, dp)) {
-                                    allocator.free(transformed_val.object_props.items[idx].key);
+                                    unsafe { allocator.free(transformed_val.object_props.items[idx].key); }
                                     transformed_val.object_props.items[idx].value.deinit(allocator);
                                     * = transformed_val.object_props.orderedRemove(idx);
                                     break;

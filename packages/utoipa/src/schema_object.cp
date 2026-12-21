@@ -90,7 +90,7 @@ pub struct ObjectBuilder {
     pub fn additionalProperties(alloc: std.mem.Allocator, ap: AdditionalProperties?): !ObjectBuilder {
         let next = ObjectBuilder { inner: _.inner };
         if (val := ap) {
-            let ptr = try alloc.create(AdditionalProperties);
+            let ptr = try unsafe { alloc.create(AdditionalProperties) };
             ptr.* = val;
             next.inner.additional_properties = ptr;
         } else {
@@ -103,7 +103,7 @@ pub struct ObjectBuilder {
     pub fn propertyNames(alloc: std.mem.Allocator, prop_names: Schema?): !ObjectBuilder {
         let next = ObjectBuilder { inner: _.inner };
         if (val := prop_names) {
-            let ptr = try alloc.create(Schema);
+            let ptr = try unsafe { alloc.create(Schema) };
             ptr.* = val;
             next.inner.property_names = ptr;
         } else {
@@ -295,7 +295,7 @@ pub struct ObjectBuilder {
     pub fn contentSchema(alloc: std.mem.Allocator, cs: RefOrSchema?): !ObjectBuilder {
         let next = ObjectBuilder { inner: _.inner };
         if (val := cs) {
-            let ptr = try alloc.create(RefOrSchema);
+            let ptr = try unsafe { alloc.create(RefOrSchema) };
             ptr.* = val;
             next.inner.content_schema = ptr;
         } else {
@@ -466,7 +466,7 @@ pub struct ArrayBuilder {
     pub fn contentSchema(alloc: std.mem.Allocator, cs: RefOrSchema?): !ArrayBuilder {
         let next = ArrayBuilder { inner: _.inner };
         if (val := cs) {
-            let ptr = try alloc.create(RefOrSchema);
+            let ptr = try unsafe { alloc.create(RefOrSchema) };
             ptr.* = val;
             next.inner.content_schema = ptr;
         } else {

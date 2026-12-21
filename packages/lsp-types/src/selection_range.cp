@@ -46,7 +46,7 @@ pub struct SelectionRangeParams {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("textDocument", try _.text_document.toJson(allocator));
-        let arr = try allocator.alloc(JsonValue, _.positions.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.positions.len) };
         let i: usize = 0;
         while (i < _.positions.len) {
             arr[i] = try _.positions[i].toJson(allocator);

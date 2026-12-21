@@ -34,11 +34,11 @@ pub fn shallowClone(alloc: std.mem.Allocator, val: JsonValue): !JsonValue {
     return switch (val.tag) {
         .Array => JsonValue {
             tag: .Array,
-            arr_val: try alloc.dupe(JsonValue, val.arr_val),
+            arr_val: try unsafe { alloc.dupe(JsonValue, val.arr_val) },
         },
         .Object => JsonValue {
             tag: .Object,
-            obj_val: try alloc.dupe(JsonField, val.obj_val),
+            obj_val: try unsafe { alloc.dupe(JsonField, val.obj_val) },
         },
         .Null, .Bool, .Number, .String => val,
     };
@@ -46,8 +46,8 @@ pub fn shallowClone(alloc: std.mem.Allocator, val: JsonValue): !JsonValue {
 
 pub fn freeShallowClone(alloc: std.mem.Allocator, val: JsonValue) {
     switch (val.tag) {
-        .Array => alloc.free(val.arr_val),
-        .Object => alloc.free(val.obj_val),
+        .Array => unsafe { alloc.free(val.arr_val) },
+        .Object => unsafe { alloc.free(val.obj_val) },
         else => {},
     }
 }
@@ -65,11 +65,11 @@ pub fn cloneRegExp(val: RegExpValue): RegExpValue {
 }
 
 pub fn cloneBuffer(alloc: std.mem.Allocator, buf: []const u8): ![]u8 {
-    return try alloc.dupe(u8, buf);
+    return try unsafe { alloc.dupe(u8, buf) };
 }
 
 pub fn cloneArrayBuffer(alloc: std.mem.Allocator, buf: []const u8): ![]u8 {
-    return try alloc.dupe(u8, buf);
+    return try unsafe { alloc.dupe(u8, buf) };
 }
 
 pub fn cloneTypedArray(val: TypedArraySlice): TypedArraySlice {

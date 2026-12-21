@@ -309,9 +309,9 @@ pub struct Bw6G2Prepared {
     infinity: bool;
 
     pub static fn identity(alloc: std.mem.Allocator): PairingError!Bw6G2Prepared {
-        let e1 = alloc.alloc(Bw6EllCoeff, 0) catch return PairingError.OutOfMemory;
-        let e2 = alloc.alloc(Bw6EllCoeff, 0) catch {
-            alloc.free(e1);
+        let e1 = unsafe { alloc.alloc(Bw6EllCoeff, 0) } catch return PairingError.OutOfMemory;
+        let e2 = unsafe { alloc.alloc(Bw6EllCoeff, 0) } catch {
+            unsafe { alloc.free(e1); }
             return PairingError.OutOfMemory;
         };
         return Bw6G2Prepared { ell_coeffs_1: e1, ell_coeffs_2: e2, infinity: true };
@@ -329,7 +329,7 @@ pub struct Bw6G2Prepared {
 
         let c1 = try Bw6G2Prepared.computeLoopCoeffs(alloc, two_inv, bw6.g2.coeff_b, bw6.twist_type, loop1, q);
         let c2 = Bw6G2Prepared.computeLoopCoeffs(alloc, two_inv, bw6.g2.coeff_b, bw6.twist_type, loop2, q) catch |e| {
-            alloc.free(c1);
+            unsafe { alloc.free(c1); }
             return e;
         };
         return Bw6G2Prepared {
@@ -348,7 +348,7 @@ pub struct Bw6G2Prepared {
         q: SWAffine,
     ): PairingError![]Bw6EllCoeff {
         let max_n = loop_bits.len * 2 + 2;
-        let buf = alloc.alloc(Bw6EllCoeff, max_n) catch return PairingError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Bw6EllCoeff, max_n) } catch return PairingError.OutOfMemory;
         let count: usize = 0;
         let r = Bw6G2HomProjective.fromAffine(q);
         let neg_q = q.neg();
@@ -368,8 +368,8 @@ pub struct Bw6G2Prepared {
                 }
             }
         }
-        let out = alloc.alloc(Bw6EllCoeff, count) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(Bw6EllCoeff, count) } catch {
+            unsafe { alloc.free(buf); }
             return PairingError.OutOfMemory;
         };
         let k: usize = 0;
@@ -377,13 +377,13 @@ pub struct Bw6G2Prepared {
             out[k] = buf[k];
             k += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return out;
     }
 
     pub fn deinit(_: Bw6G2Prepared, alloc: std.mem.Allocator) {
-        alloc.free(_.ell_coeffs_1);
-        alloc.free(_.ell_coeffs_2);
+        unsafe { alloc.free(_.ell_coeffs_1); }
+        unsafe { alloc.free(_.ell_coeffs_2); }
     }
 
     pub fn isZero(_: Bw6G2Prepared): bool {

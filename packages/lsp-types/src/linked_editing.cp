@@ -47,7 +47,7 @@ pub struct LinkedEditingRanges {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.ranges.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.ranges.len) };
         let i: usize = 0;
         while (i < _.ranges.len) {
             arr[i] = try _.ranges[i].toJson(allocator);
@@ -61,7 +61,7 @@ pub struct LinkedEditingRanges {
     pub static fn fromJson(allocator: std.mem.Allocator, val: JsonValue): LinkedEditingRanges! {
         const rv = val.get("ranges") ?? return error.MissingField;
         const arr = rv.asArray() ?? return error.ExpectedArray;
-        let out = try allocator.alloc(Range, arr.len);
+        let out = try unsafe { allocator.alloc(Range, arr.len) };
         let i: usize = 0;
         while (i < arr.len) {
             out[i] = try Range.fromJson(arr[i]);

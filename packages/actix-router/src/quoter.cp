@@ -167,12 +167,12 @@ pub struct Quoter {
         const first_opt = _.decodeNext(val);
         if (first_opt == null) return null;
         const alloc = std.heap.page_allocator;
-        let buf = alloc.alloc(u8, val.len) catch return null;
+        let buf = unsafe { alloc.alloc(u8, val.len) } catch return null;
         const n_opt = _.requoteInto(val, buf);
         if (n := n_opt) {
             return buf[0..n];
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return null;
     }
 }

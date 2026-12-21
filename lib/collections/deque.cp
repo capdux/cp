@@ -114,7 +114,7 @@ pub fn RingDeque(comptime T: type): type {
 
         pub fn deinit(*_) {
             if (_.buf.len > 0) {
-                _.alloc.free(_.buf);
+                unsafe { _.alloc.free(_.buf); }
                 _.buf = [];
             }
             _.head = 0;
@@ -142,7 +142,7 @@ pub fn RingDeque(comptime T: type): type {
             }
             const old_cap = _.buf.len;
             const new_cap = if (old_cap == 0) 8 else old_cap * 2;
-            let new_buf = try _.alloc.alloc(T, new_cap);
+            let new_buf = try unsafe { _.alloc.alloc(T, new_cap) };
             if (_.count > 0) {
                 for (i of 0..this.count) {
                     const src_idx = (_.head + i) % old_cap;
@@ -150,7 +150,7 @@ pub fn RingDeque(comptime T: type): type {
                 }
             }
             if (old_cap > 0) {
-                _.alloc.free(_.buf);
+                unsafe { _.alloc.free(_.buf); }
             }
             _.buf = new_buf;
             _.head = 0;

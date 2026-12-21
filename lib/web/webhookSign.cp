@@ -103,7 +103,7 @@ pub struct StandardWebhook {
 
         const encoder = std.base64.standard.Encoder;
         const b64_len = encoder.calcSize(32);
-        let out = alloc.alloc(u8, 3 + b64_len) catch return WebhookError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 3 + b64_len) } catch return WebhookError.OutOfMemory;
         out[0] = 'v';
         out[1] = '1';
         out[2] = ',';
@@ -210,7 +210,7 @@ pub struct GitHubWebhook {
         let mac: [32]u8 = undefined;
         std.crypto.auth.hmac.sha2.HmacSha256.create(&mac, payload, secret);
 
-        let out = alloc.alloc(u8, 7 + 64) catch return WebhookError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 7 + 64) } catch return WebhookError.OutOfMemory;
         @memcpy(out[0..7], "sha256=");
         encodeHex32(&mac, out[7..71]);
         return out;
@@ -254,7 +254,7 @@ pub struct StripeWebhook {
         h.final(&mac);
 
         const total_len = 2 + ts_str.len + 4 + 64;
-        let out = alloc.alloc(u8, total_len) catch return WebhookError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return WebhookError.OutOfMemory;
         out[0] = 't';
         out[1] = '=';
         @memcpy(out[2 .. 2 + ts_str.len], ts_str);

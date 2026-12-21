@@ -169,9 +169,9 @@ pub fn hostsMatch(a: []const u8, b: []const u8): bool {
 
 /// Join a remote FTP directory path and child name using POSIX '/' separators.
 pub fn joinRemotePath(allocator: std.mem.Allocator, base: []const u8, child: []const u8): ![]u8 {
-    if (base.len == 0) return allocator.dupe(u8, child);
-    if (child.len == 0) return allocator.dupe(u8, base);
-    if (child[0] == '/') return allocator.dupe(u8, child);
+    if (base.len == 0) return unsafe { allocator.dupe(u8, child) };
+    if (child.len == 0) return unsafe { allocator.dupe(u8, base) };
+    if (child[0] == '/') return unsafe { allocator.dupe(u8, child) };
     if (base[base.len - 1] == '/') {
         return std.fmt.allocPrint(allocator, "{s}{s}", .{ base, child });
     }

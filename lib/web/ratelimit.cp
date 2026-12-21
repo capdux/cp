@@ -3,6 +3,7 @@
 // All time-dependent operations accept an explicit monotonic millisecond timestamp `now_ms: i64`.
 
 const std = @import("std");
+import { ManagedStringMap, ManagedVec } from "cap:col";
 
 /// Error set for rate limiter configuration, quota acquisition, and memory allocation.
 pub err RateLimitError {
@@ -345,7 +346,7 @@ pub struct KeyedRateLimiter {
     alloc: std.mem.Allocator,
     capacity: u64,
     refill_per_sec: f64,
-    entries: std.StringHashMapUnmanaged(KeyBucketEntry) = .empty,
+    entries: ManagedStringMap<KeyBucketEntry>,
 
     /// Initializes a `KeyedRateLimiter` with per-key `capacity` and `refill_per_sec`.
     pub static fn init(alloc: std.mem.Allocator, capacity: u64, refill_per_sec: f64): KeyedRateLimiter ! RateLimitError {
@@ -359,17 +360,13 @@ pub struct KeyedRateLimiter {
             alloc: alloc,
             capacity: capacity,
             refill_per_sec: refill_per_sec,
-            entries: .empty,
+            entries: ManagedStringMap<KeyBucketEntry>.init(alloc),
         };
     }
 
     /// Releases all owned key strings and map storage.
     pub fn deinit(*_) {
-        let it = _.entries.iterator();
-        while (kv := it.next()) {
-            _.alloc.free(kv.key_ptr.*);
-        }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     /// Attempts to acquire `cost` tokens for `key` at `now_ms`, creating the key bucket on first sight.
@@ -386,9 +383,7 @@ pub struct KeyedRateLimiter {
 
         let bucket = TokenBucket.init(_.capacity, _.refill_per_sec, now_ms)?;
         const decision = bucket.tryAcquire(cost, now_ms)?;
-        const key_copy = _.alloc.dupe(u8, key) catch return RateLimitError.OutOfMemory;
-        errdefer _.alloc.free(key_copy);
-        _.entries.put(_.alloc, key_copy, KeyBucketEntry{
+        _.entries.put(key, KeyBucketEntry{
             bucket: bucket,
             last_seen_ms: now_ms,
         }) catch return RateLimitError.OutOfMemory;
@@ -400,21 +395,23 @@ pub struct KeyedRateLimiter {
         if (idle_ttl_ms < 0) {
             return 0;
         }
-        let to_remove: std.ArrayListUnmanaged(string) = .empty;
-        defer to_remove.deinit(_.alloc);
+        let to_remove = ManagedVec<string>.init(_.alloc);
+        defer to_remove.deinit();
 
-        let it = _.entries.iterator();
-        while (kv := it.next()) {
-            const idle_ms = now_ms - kv.value_ptr.last_seen_ms;
-            if (idle_ms >= idle_ttl_ms) {
-                to_remove.append(_.alloc, kv.key_ptr.*) catch break;
+        const slots = _.entries.slotCount();
+        let slot: usize = 0;
+        while (slot < slots) : (slot += 1) {
+            if (_.entries.isOccupied(slot)) {
+                const idle_ms = now_ms - _.entries.valueAt(slot).last_seen_ms;
+                if (idle_ms >= idle_ttl_ms) {
+                    to_remove.push(_.entries.keyAt(slot)) catch break;
+                }
             }
         }
 
         let removed: usize = 0;
-        for (k of to_remove.items) {
-            if (old_kv := _.entries.fetchRemove(k)) {
-                _.alloc.free(old_kv.key);
+        for (k of to_remove.asSlice()) {
+            if (_.entries.remove(k)) {
                 removed += 1;
             }
         }

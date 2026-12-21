@@ -142,7 +142,7 @@ pub fn local_ip(): LocalIpError!IpAddr {
     let ifas = try list_afinet_netifas_info(alloc);
     defer ifas.deinit(alloc);
     let pref_iface = procfsDefaultRouteIface(alloc) catch null;
-    defer if (p := pref_iface) alloc.free(p);
+    defer if (p := pref_iface) unsafe { alloc.free(p); }
     return selectLocalIpv4(ifas.items, pref_iface) orelse error.LocalIpAddressNotFound;
 }
 
@@ -155,7 +155,7 @@ pub fn local_ipv6(): LocalIpError!IpAddr {
     let ifas = try list_afinet_netifas_info(alloc);
     defer ifas.deinit(alloc);
     let pref_iface = procfsDefaultRouteIface(alloc) catch null;
-    defer if (p := pref_iface) alloc.free(p);
+    defer if (p := pref_iface) unsafe { alloc.free(p); }
     return selectLocalIpv6(ifas.items, pref_iface) orelse error.LocalIpAddressNotFound;
 }
 

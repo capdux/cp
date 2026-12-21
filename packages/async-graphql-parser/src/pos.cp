@@ -56,12 +56,12 @@ pub struct ParseError {
         return ParseError {
             kind: kind,
             pos: pos,
-            message: try alloc.dupe(u8, msg),
+            message: try unsafe { alloc.dupe(u8, msg) },
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = "";
     }
 

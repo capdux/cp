@@ -192,7 +192,7 @@ pub struct KeccakCache {
         while (cap < capacity_pow2 && cap < (1 << 20)) {
             cap <<= 1;
         }
-        let entries = alloc.alloc(KeccakCacheEntry, cap)?;
+        let entries = unsafe { alloc.alloc(KeccakCacheEntry, cap) }?;
         let i: usize = 0;
         while (i < cap) {
             entries[i] = KeccakCacheEntry{};
@@ -206,7 +206,7 @@ pub struct KeccakCache {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.entries);
+        unsafe { _.alloc.free(_.entries); }
     }
 
     pub fn clear(*_) {

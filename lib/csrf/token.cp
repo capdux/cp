@@ -40,7 +40,7 @@ pub fn generateSecret(out_buf: *[SECRET_LEN]u8): []u8 {
 }
 
 pub fn generateSecretAlloc(alloc: std.mem.Allocator): ![]u8 {
-    const buf = alloc.alloc(u8, SECRET_LEN) catch return CsrfError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, SECRET_LEN) } catch return CsrfError.OutOfMemory;
     std.Io.Threaded.global_single_threaded.io().random(buf);
     return buf;
 }
@@ -65,7 +65,7 @@ pub fn signTokenAt(alloc: std.mem.Allocator, secret: []const u8, session_id: []c
 
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const enc_len = encoder.calcSize(RAW_TOKEN_LEN);
-    let out = alloc.alloc(u8, enc_len) catch return CsrfError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, enc_len) } catch return CsrfError.OutOfMemory;
     let * = encoder.encode(out, &raw);
     return out;
 }
@@ -128,8 +128,8 @@ pub fn maskToken(alloc: std.mem.Allocator, raw_token: []const u8): ![]u8 {
     std.Io.Threaded.global_single_threaded.io().random(&pad);
 
     const combined_len = MASK_PAD_LEN + raw_token.len;
-    let combined = alloc.alloc(u8, combined_len) catch return CsrfError.OutOfMemory;
-    defer alloc.free(combined);
+    let combined = unsafe { alloc.alloc(u8, combined_len) } catch return CsrfError.OutOfMemory;
+    defer { unsafe { alloc.free(combined); } }
 
     @memcpy(combined[0..MASK_PAD_LEN], &pad);
     let i: usize = 0;
@@ -140,7 +140,7 @@ pub fn maskToken(alloc: std.mem.Allocator, raw_token: []const u8): ![]u8 {
 
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const enc_len = encoder.calcSize(combined_len);
-    let out = alloc.alloc(u8, enc_len) catch return CsrfError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, enc_len) } catch return CsrfError.OutOfMemory;
     let * = encoder.encode(out, combined);
     return out;
 }
@@ -156,15 +156,15 @@ pub fn unmaskAndVerifyWithTtl(alloc: std.mem.Allocator, secret: []const u8, sess
         return CsrfError.InvalidToken;
     }
 
-    const combined = alloc.alloc(u8, dec_len) catch return CsrfError.OutOfMemory;
-    defer alloc.free(combined);
+    const combined = unsafe { alloc.alloc(u8, dec_len) } catch return CsrfError.OutOfMemory;
+    defer { unsafe { alloc.free(combined); } }
     decoder.decode(combined, masked_token) catch return CsrfError.DecodingFailed;
 
     const pad = combined[0..MASK_PAD_LEN];
     const xored = combined[MASK_PAD_LEN..];
 
-    let raw_buf = alloc.alloc(u8, xored.len) catch return CsrfError.OutOfMemory;
-    defer alloc.free(raw_buf);
+    let raw_buf = unsafe { alloc.alloc(u8, xored.len) } catch return CsrfError.OutOfMemory;
+    defer { unsafe { alloc.free(raw_buf); } }
 
     let i: usize = 0;
     while (i < xored.len) {

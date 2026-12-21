@@ -5,13 +5,14 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { VinylFile } from "./vinyl.cp";
 import { resolveConcurrency } from "./bach.cp";
 
 /// Single-file transform function (used by `pipe` and multi-threaded `pipeParallel`).
 pub type TransformFn = *const fn (std.mem.Allocator, *VinylFile) anyerror!void;
 pub type LifecycleHookFn = *const fn () anyerror!void;
-pub type BundleHookFn = *const fn (std.mem.Allocator, *std.ArrayList(VinylFile)) anyerror!void;
+pub type BundleHookFn = *const fn (std.mem.Allocator, *ManagedVec<VinylFile>) anyerror!void;
 
 /// Vite / Rolldown-inspired unified plugin lifecycle hooks for pluggable toolchains
 /// (SWC / Rspack / Less / Tailwind / PostCSS / Minifier).
@@ -176,12 +177,12 @@ fn walkDirCollect(
     alloc: std.mem.Allocator,
     root_dir: []const u8,
     rel_dir: []const u8,
-    out: *std.ArrayList([]u8),
+    out: *ManagedVec<[]u8>,
 ): void! {
     const io = getIo();
     const open_path = if (rel_dir.len == 0) root_dir else std.fmt.allocPrint(alloc, "{s}/{s}", .{ root_dir, rel_dir })?;
     defer {
-        if (rel_dir.len > 0) alloc.free(open_path);
+        if (rel_dir.len > 0) { unsafe { alloc.free(open_path); } }
     }
     let dir = std.Io.Dir.openDir(.cwd(), io, open_path, .{ .iterate = true }) catch return;
     defer dir.close(io);
@@ -196,22 +197,22 @@ fn walkDirCollect(
             continue;
         }
         const child_rel = if (rel_dir.len == 0)
-            alloc.dupe(u8, entry.name)?
+            unsafe { alloc.dupe(u8, entry.name) }?
         else
             std.fmt.allocPrint(alloc, "{s}/{s}", .{ rel_dir, entry.name })?;
 
         if (entry.kind == .directory) {
             walkDirCollect(alloc, root_dir, child_rel, out)?;
-            alloc.free(child_rel);
+            unsafe { alloc.free(child_rel); }
         } else if (entry.kind == .file) {
             const full_rel = if (std.mem.eql(u8, root_dir, "."))
                 child_rel
             else
                 std.fmt.allocPrint(alloc, "{s}/{s}", .{ std.mem.trimEnd(u8, root_dir, "/"), child_rel })?;
-            if (!std.mem.eql(u8, root_dir, ".")) alloc.free(child_rel);
-            out.append(alloc, full_rel)?;
+            if (!std.mem.eql(u8, root_dir, ".")) { unsafe { alloc.free(child_rel); } }
+            out.push(full_rel)?;
         } else {
-            alloc.free(child_rel);
+            unsafe { alloc.free(child_rel); }
         }
     }
 }
@@ -221,11 +222,11 @@ fn strLess(_: void, a: []u8, b: []u8): bool {
 }
 
 /// Expand one or more glob patterns (supporting `!negation`) into sorted matching relative paths.
-pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []const u8): std.ArrayList([]u8)! {
-    let all_files: std.ArrayList([]u8) = .empty;
+pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []const u8): ManagedVec<[]u8>! {
+    let all_files = ManagedVec<[]u8>.init(alloc);
     defer {
-        for (p of all_files.items) alloc.free(p);
-        all_files.deinit(alloc);
+        for (p of all_files.items) { unsafe { alloc.free(p); } }
+        all_files.deinit();
     }
 
     // Narrow traversal root when `cwd == "."` and all positive patterns share a non-root base directory.
@@ -263,10 +264,10 @@ pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []
 
     walkDirCollect(alloc, scan_root, "", &all_files)?;
 
-    let matched: std.ArrayList([]u8) = .empty;
+    let matched = ManagedVec<[]u8>.init(alloc);
     errdefer {
-        for (p of matched.items) alloc.free(p);
-        matched.deinit(alloc);
+        for (p of matched.items) { unsafe { alloc.free(p); } }
+        matched.deinit();
     }
 
     for (rel of all_files.items) {
@@ -281,7 +282,7 @@ pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []
             }
         }
         if (included) {
-            matched.append(alloc, alloc.dupe(u8, rel)?)?;
+            matched.push(unsafe { alloc.dupe(u8, rel) }?)?;
         }
     }
     std.mem.sort([]u8, matched.items, {}, strLess);
@@ -308,14 +309,14 @@ fn transformSliceWorker(ctx: *TransformSliceCtx) {
 /// In-memory multi-threaded Vinyl file pipeline (`src() -> pipe() -> dest()`).
 pub struct VinylPipeline {
     pub alloc: std.mem.Allocator,
-    pub files: std.ArrayList(VinylFile) = .empty,
+    pub files: ManagedVec<VinylFile>,
     pub written_count: usize = 0,
     pub skipped_unchanged: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): VinylPipeline {
         return VinylPipeline{
             .alloc = alloc,
-            .files = .empty,
+            .files = ManagedVec<VinylFile>.init(alloc),
             .written_count = 0,
             .skipped_unchanged = 0,
         };
@@ -323,7 +324,7 @@ pub struct VinylPipeline {
 
     pub fn deinit(*_) {
         for (*f of _.files.items) f.deinit(_.alloc);
-        _.files.deinit(_.alloc);
+        _.files.deinit();
     }
 
     /// Load files matching glob pattern(s) into memory as `VinylFile`s (vinyl-fs `src`).
@@ -339,8 +340,8 @@ pub struct VinylPipeline {
         const base = opts.base orelse (if (patterns.len > 0) globBaseDir(patterns[0]) else ".");
         let paths = globFiles(alloc, ".", patterns)?;
         defer {
-            for (p of paths.items) alloc.free(p);
-            paths.deinit(alloc);
+            for (p of paths.items) { unsafe { alloc.free(p); } }
+            paths.deinit();
         }
 
         if (!opts.allow_empty && paths.items.len == 0) {
@@ -354,24 +355,24 @@ pub struct VinylPipeline {
             }
             if (opts.read) {
                 if (bytes := readFileBytes(alloc, rel)) {
-                    defer alloc.free(bytes);
+                    defer { unsafe { alloc.free(bytes); } }
                     let vf = VinylFile.initOwned(alloc, ".", base, rel, bytes)?;
                     vf.stat_mtime = @as(i128, mtime_ms) * 1_000_000;
                     if (opts.sourcemaps) {
                         const map_path = std.fmt.allocPrint(alloc, "{s}.map", .{rel})?;
-                        defer alloc.free(map_path);
+                        defer { unsafe { alloc.free(map_path); } }
                         if (map_bytes := readFileBytes(alloc, map_path)) {
-                            defer alloc.free(map_bytes);
+                            defer { unsafe { alloc.free(map_bytes); } }
                             vf.setSourceMap(alloc, map_bytes)?;
                         }
                     }
-                    pipeline.files.append(alloc, vf)?;
+                    pipeline.files.push(vf)?;
                 }
             } else {
                 let vf = VinylFile.initOwned(alloc, ".", base, rel, "")?;
                 vf.has_contents = false;
                 vf.stat_mtime = @as(i128, mtime_ms) * 1_000_000;
-                pipeline.files.append(alloc, vf)?;
+                pipeline.files.push(vf)?;
             }
         }
         return pipeline;
@@ -399,7 +400,7 @@ pub struct VinylPipeline {
             if (!f.has_contents) continue;
             if (std.mem.indexOf(u8, f.contents, needle) == null) continue;
             const replaced = replaceAllBytes(_.alloc, f.contents, needle, replacement)?;
-            defer _.alloc.free(replaced);
+            defer { unsafe { _.alloc.free(replaced); } }
             f.setContents(_.alloc, replaced)?;
         }
         return _;
@@ -415,10 +416,10 @@ pub struct VinylPipeline {
             return _.pipe(transform_fn);
         }
 
-        let ctxs = _.alloc.alloc(TransformSliceCtx, jobs)?;
-        defer _.alloc.free(ctxs);
-        let threads = _.alloc.alloc(std.Thread?, jobs)?;
-        defer _.alloc.free(threads);
+        let ctxs = unsafe { _.alloc.alloc(TransformSliceCtx, jobs) }?;
+        defer { unsafe { _.alloc.free(ctxs); } }
+        let threads = unsafe { _.alloc.alloc(std.Thread?, jobs) }?;
+        defer { unsafe { _.alloc.free(threads); } }
 
         const chunk = (n + jobs - 1) / jobs;
         let w: usize = 0;
@@ -474,7 +475,7 @@ pub struct VinylPipeline {
             const rel = f.relative();
             if (rel.len == 0) continue;
             const target_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ clean_out, rel })?;
-            defer _.alloc.free(target_path);
+            defer { unsafe { _.alloc.free(target_path); } }
 
             if (!opts.overwrite && fileExists(target_path)) {
                 _.skipped_unchanged += 1;
@@ -484,7 +485,7 @@ pub struct VinylPipeline {
             // Skip write if destination already has byte-identical content (preserves mtime!)
             let skipped = false;
             if (existing := readFileBytes(_.alloc, target_path)) {
-                defer _.alloc.free(existing);
+                defer { unsafe { _.alloc.free(existing); } }
                 if (std.mem.eql(u8, existing, f.contents)) {
                     _.skipped_unchanged += 1;
                     skipped = true;
@@ -498,7 +499,7 @@ pub struct VinylPipeline {
             if (opts.sourcemaps) {
                 if (sm := f.source_map) {
                     const map_path = std.fmt.allocPrint(_.alloc, "{s}.map", .{target_path})?;
-                    defer _.alloc.free(map_path);
+                    defer { unsafe { _.alloc.free(map_path); } }
                     writeFileBytes(map_path, sm)?;
                 }
             }
@@ -515,7 +516,7 @@ pub struct VinylPipeline {
             const rel = f.relative();
             if (rel.len == 0) continue;
             const link_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ clean_out, rel })?;
-            defer _.alloc.free(link_path);
+            defer { unsafe { _.alloc.free(link_path); } }
 
             if (slash := std.mem.lastIndexOfScalar(u8, link_path, '/')) {
                 if (slash > 0) ensureDir(link_path[0..slash]);
@@ -523,8 +524,8 @@ pub struct VinylPipeline {
             // Remove existing link/file before creating fresh symlink
             std.Io.Dir.deleteFile(.cwd(), io, link_path) catch {};
             const target = f.symlink orelse f.path;
-            const abs_target = std.Io.Dir.realPathFileAlloc(.cwd(), io, target, _.alloc) catch _.alloc.dupe(u8, target)?;
-            defer _.alloc.free(abs_target);
+            const abs_target = std.Io.Dir.realPathFileAlloc(.cwd(), io, target, _.alloc) catch unsafe { _.alloc.dupe(u8, target) }?;
+            defer { unsafe { _.alloc.free(abs_target); } }
             std.Io.Dir.symLink(.cwd(), io, abs_target, link_path, .{})?;
             _.written_count += 1;
         }
@@ -555,22 +556,22 @@ pub fn watchIncremental(
     opts: WatchOptions,
 ): usize! {
     const io = getIo();
-    let stamps: std.ArrayList(WatchedStamp) = .empty;
+    let stamps = ManagedVec<WatchedStamp>.init(alloc);
     defer {
-        for (s of stamps.items) alloc.free(s.path);
-        stamps.deinit(alloc);
+        for (s of stamps.items) { unsafe { alloc.free(s.path); } }
+        stamps.deinit();
     }
 
     // Initial baseline snapshot
     let init_paths = globFiles(alloc, ".", patterns)?;
     defer {
-        for (p of init_paths.items) alloc.free(p);
-        init_paths.deinit(alloc);
+        for (p of init_paths.items) { unsafe { alloc.free(p); } }
+        init_paths.deinit();
     }
     for (rel of init_paths.items) {
         if (st := std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch null) {
-            stamps.append(alloc, WatchedStamp{
-                .path = alloc.dupe(u8, rel)?,
+            stamps.push(WatchedStamp{
+                .path = unsafe { alloc.dupe(u8, rel) }?,
                 .mtime_ns = st.mtime.nanoseconds,
                 .size = st.size,
             })?;
@@ -584,8 +585,8 @@ pub fn watchIncremental(
 
         let cur_paths = globFiles(alloc, ".", patterns)?;
         defer {
-            for (p of cur_paths.items) alloc.free(p);
-            cur_paths.deinit(alloc);
+            for (p of cur_paths.items) { unsafe { alloc.free(p); } }
+            cur_paths.deinit();
         }
         for (rel of cur_paths.items) {
             const st = std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch continue;
@@ -597,8 +598,8 @@ pub fn watchIncremental(
                     triggered += 1;
                 }
             } else {
-                stamps.append(alloc, WatchedStamp{
-                    .path = alloc.dupe(u8, rel)?,
+                stamps.push(WatchedStamp{
+                    .path = unsafe { alloc.dupe(u8, rel) }?,
                     .mtime_ns = st.mtime.nanoseconds,
                     .size = st.size,
                 })?;
@@ -618,21 +619,21 @@ pub fn watch(
     opts: WatchOptions,
 ): usize! {
     const io = getIo();
-    let stamps: std.ArrayList(WatchedStamp) = .empty;
+    let stamps = ManagedVec<WatchedStamp>.init(alloc);
     defer {
-        for (s of stamps.items) alloc.free(s.path);
-        stamps.deinit(alloc);
+        for (s of stamps.items) { unsafe { alloc.free(s.path); } }
+        stamps.deinit();
     }
 
     let init_paths = globFiles(alloc, ".", patterns)?;
     defer {
-        for (p of init_paths.items) alloc.free(p);
-        init_paths.deinit(alloc);
+        for (p of init_paths.items) { unsafe { alloc.free(p); } }
+        init_paths.deinit();
     }
     for (rel of init_paths.items) {
         if (st := std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch null) {
-            stamps.append(alloc, WatchedStamp{
-                .path = alloc.dupe(u8, rel)?,
+            stamps.push(WatchedStamp{
+                .path = unsafe { alloc.dupe(u8, rel) }?,
                 .mtime_ns = st.mtime.nanoseconds,
                 .size = st.size,
             })?;
@@ -646,8 +647,8 @@ pub fn watch(
 
         let cur_paths = globFiles(alloc, ".", patterns)?;
         defer {
-            for (p of cur_paths.items) alloc.free(p);
-            cur_paths.deinit(alloc);
+            for (p of cur_paths.items) { unsafe { alloc.free(p); } }
+            cur_paths.deinit();
         }
         let changed = false;
         for (rel of cur_paths.items) {
@@ -659,8 +660,8 @@ pub fn watch(
                     changed = true;
                 }
             } else {
-                stamps.append(alloc, WatchedStamp{
-                    .path = alloc.dupe(u8, rel)?,
+                stamps.push(WatchedStamp{
+                    .path = unsafe { alloc.dupe(u8, rel) }?,
                     .mtime_ns = st.mtime.nanoseconds,
                     .size = st.size,
                 })?;
@@ -682,29 +683,28 @@ pub fn replaceAllBytes(
     needle: []const u8,
     replacement: []const u8,
 ): ([]u8)! {
-    if (needle.len == 0) return alloc.dupe(u8, input);
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    if (needle.len == 0) return unsafe { alloc.dupe(u8, input) };
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
     while (pos < input.len) {
         if (idx := std.mem.indexOfPos(u8, input, pos, needle)) {
-            out.appendSlice(alloc, input[pos..idx])?;
-            out.appendSlice(alloc, replacement)?;
+            out.appendSlice(input[pos..idx])?;
+            out.appendSlice(replacement)?;
             pos = idx + needle.len;
         } else {
-            out.appendSlice(alloc, input[pos..])?;
+            out.appendSlice(input[pos..])?;
             break;
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Run an external CLI command (e.g. Rspack / Tailwind / Less bridge) from inside a CP task.
 pub fn exec(alloc: std.mem.Allocator, argv: []const []const u8): void! {
     const io = getIo();
     const res = std.process.run(alloc, io, .{ .argv = argv })?;
-    defer alloc.free(res.stdout);
-    defer alloc.free(res.stderr);
+    defer { unsafe { alloc.free(res.stdout); } }
+    defer { unsafe { alloc.free(res.stderr); } }
     switch (res.term) {
         .exited => |code| {
             if (code != 0) return error.ExecFailed;

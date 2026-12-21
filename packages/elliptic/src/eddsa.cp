@@ -48,7 +48,7 @@ pub struct EdDSASignature {
 
     pub static fn fromHex(alloc: std.mem.Allocator, curve: *const EdwardsCurve, hex_str: string): EdDSASignature! {
         const bytes = try toArray(alloc, hex_str, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return EdDSASignature.fromBytes(curve, bytes);
     }
 
@@ -77,7 +77,7 @@ pub struct EdDSASignature {
 
     pub fn toBytesAlloc(alloc: std.mem.Allocator): ([]u8)! {
         const arr = _.toBytes();
-        return alloc.dupe(u8, arr[0..64]);
+        return unsafe { alloc.dupe(u8, arr[0..64]) };
     }
 
     pub fn toHex(alloc: std.mem.Allocator): ([]u8)! {
@@ -146,7 +146,7 @@ pub struct EdDSAKeyPair {
 
     pub static fn fromSecretHex(alloc: std.mem.Allocator, curve: EdwardsCurve, secret_hex: string): EdDSAKeyPair! {
         const bytes = try toArray(alloc, secret_hex, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return EdDSAKeyPair.fromSecret(curve, bytes);
     }
 
@@ -173,7 +173,7 @@ pub struct EdDSAKeyPair {
 
     pub static fn fromPublicHex(alloc: std.mem.Allocator, curve: EdwardsCurve, pub_hex: string): EdDSAKeyPair! {
         const bytes = try toArray(alloc, pub_hex, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return EdDSAKeyPair.fromPublic(curve, bytes);
     }
 

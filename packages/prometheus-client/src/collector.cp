@@ -52,7 +52,7 @@ pub struct ProcessMetricsSnapshot {
         };
 
         if (statm := readFile(alloc, "/proc/self/statm") catch null) {
-            defer alloc.free(statm);
+            defer { unsafe { alloc.free(statm); } }
             let it = std.mem.tokenizeAny(u8, statm, " \t\r\n");
             if (vsize_str := it.next()) {
                 const pages = std.fmt.parseInt(u64, vsize_str, 10) catch 0;
@@ -184,7 +184,7 @@ pub struct ExpositionPayload {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.body.len > 0) {
-            alloc.free(_.body);
+            unsafe { alloc.free(_.body); }
             _.body = _.body[0..0];
         }
     }

@@ -94,12 +94,12 @@ pub fn Mpsc(comptime T: type): type {
             fn pushBack(*_, item: T): !void {
                 if (_.len == _.buf.len) {
                     const new_cap: usize = if (_.buf.len == 0) 8 else _.buf.len * 2;
-                    let new_buf = try _.allocator.alloc(T, new_cap);
+                    let new_buf = try unsafe { _.allocator.alloc(T, new_cap) };
                     for (i of 0.._.len) {
                         new_buf[i] = _.buf[(_.head + i) % _.buf.len];
                     }
                     if (_.buf.len > 0) {
-                        _.allocator.free(_.buf);
+                        unsafe { _.allocator.free(_.buf); }
                     }
                     _.buf = new_buf;
                     _.head = 0;
@@ -121,10 +121,10 @@ pub fn Mpsc(comptime T: type): type {
                 _.ref_count -= 1;
                 if (_.ref_count == 0) {
                     if (_.buf.len > 0) {
-                        _.allocator.free(_.buf);
+                        unsafe { _.allocator.free(_.buf); }
                     }
                     const alloc = _.allocator;
-                    alloc.destroy(_);
+                    unsafe { alloc.destroy(_); }
                 }
             }
         }
@@ -255,10 +255,10 @@ pub fn Mpsc(comptime T: type): type {
 
         /// Creates an unbounded single-threaded MPSC channel pair `(sender, receiver)`.
         pub static fn channel(alloc: std.mem.Allocator): !ChannelPair {
-            let shared = try alloc.create(Shared);
+            let shared = try unsafe { alloc.create(Shared) };
             shared.* = Shared{
                 .allocator = alloc,
-                .buf = try alloc.alloc(T, 0),
+                .buf = try unsafe { alloc.alloc(T, 0) },
                 .head = 0,
                 .len = 0,
                 .has_receiver = true,

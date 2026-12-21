@@ -9,6 +9,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { mkdirAll, readFile, writeFile } from "cap:sys";
 
 /// Unified relative directory under a project root storing all packages (CP libs, `type:"page"`, and `type:"web"` browser ESM).
@@ -47,9 +48,11 @@ pub struct WebModuleEntry {
     size_bytes: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.specifier);
-        alloc.free(_.local_path);
-        alloc.free(_.sha256_hex);
+        unsafe {
+            alloc.free(_.specifier);
+            alloc.free(_.local_path);
+            alloc.free(_.sha256_hex);
+        }
     }
 }
 
@@ -113,7 +116,7 @@ fn computeSha256HexAlloc(alloc: std.mem.Allocator, data: []const u8): ([]u8) ! W
     let digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(data, &digest, .{});
     const hex_chars = "0123456789abcdef";
-    let out = alloc.alloc(u8, 64) catch return WebModuleError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 64) } catch return WebModuleError.OutOfMemory;
     let i: usize = 0;
     while (i < 32) : (i += 1) {
         const b = digest[i];
@@ -123,25 +126,25 @@ fn computeSha256HexAlloc(alloc: std.mem.Allocator, data: []const u8): ([]u8) ! W
     return out;
 }
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void ! WebModuleError {
-    out.append(alloc, '"') catch return WebModuleError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void ! WebModuleError {
+    out.appendByte('"') catch return WebModuleError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '"' || c == '\\') {
-            out.append(alloc, '\\') catch return WebModuleError.OutOfMemory;
-            out.append(alloc, c) catch return WebModuleError.OutOfMemory;
+            out.appendByte('\\') catch return WebModuleError.OutOfMemory;
+            out.appendByte(c) catch return WebModuleError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return WebModuleError.OutOfMemory;
+            out.appendSlice("\\n") catch return WebModuleError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return WebModuleError.OutOfMemory;
+            out.appendSlice("\\r") catch return WebModuleError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return WebModuleError.OutOfMemory;
+            out.appendSlice("\\t") catch return WebModuleError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return WebModuleError.OutOfMemory;
+            out.appendByte(c) catch return WebModuleError.OutOfMemory;
         }
     }
-    out.append(alloc, '"') catch return WebModuleError.OutOfMemory;
+    out.appendByte('"') catch return WebModuleError.OutOfMemory;
 }
 
 /// Builds a pinned browser-ESM CDN URL (defaulting to `https://esm.sh`):
@@ -154,23 +157,23 @@ pub fn buildEsmCdnUrl(alloc: std.mem.Allocator, spec: WebEsmSpec): ([]u8) ! WebM
         return WebModuleError.InvalidSpec;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
-    out.appendSlice(alloc, base) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '@') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, spec.version) catch return WebModuleError.OutOfMemory;
+    out.appendSlice(base) catch return WebModuleError.OutOfMemory;
+    out.appendByte('/') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(spec.name) catch return WebModuleError.OutOfMemory;
+    out.appendByte('@') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(spec.version) catch return WebModuleError.OutOfMemory;
 
     const clean_sub = trimTrailingSlashes(trimLeadingSlashes(spec.subpath));
     if (clean_sub.len > 0) {
-        out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-        out.appendSlice(alloc, clean_sub) catch return WebModuleError.OutOfMemory;
+        out.appendByte('/') catch return WebModuleError.OutOfMemory;
+        out.appendSlice(clean_sub) catch return WebModuleError.OutOfMemory;
     }
 
-    out.appendSlice(alloc, "?bundle&target=es2022") catch return WebModuleError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+    out.appendSlice("?bundle&target=es2022") catch return WebModuleError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebModuleError.OutOfMemory;
 }
 
 /// Builds a safe sanitized local module path under `<root>/cap_modules/<name>/index.mjs`
@@ -186,28 +189,28 @@ pub fn localWebModulePath(
         return WebModuleError.PathTraversal;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     const clean_root = trimTrailingSlashes(root_dir);
     if (clean_root.len > 0) {
-        out.appendSlice(alloc, clean_root) catch return WebModuleError.OutOfMemory;
-        out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
+        out.appendSlice(clean_root) catch return WebModuleError.OutOfMemory;
+        out.appendByte('/') catch return WebModuleError.OutOfMemory;
     }
-    out.appendSlice(alloc, WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
+    out.appendSlice(WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
+    out.appendByte('/') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(spec.name) catch return WebModuleError.OutOfMemory;
 
     const clean_sub = trimTrailingSlashes(trimLeadingSlashes(spec.subpath));
     if (clean_sub.len > 0) {
-        out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-        out.appendSlice(alloc, clean_sub) catch return WebModuleError.OutOfMemory;
-        out.appendSlice(alloc, ".mjs") catch return WebModuleError.OutOfMemory;
+        out.appendByte('/') catch return WebModuleError.OutOfMemory;
+        out.appendSlice(clean_sub) catch return WebModuleError.OutOfMemory;
+        out.appendSlice(".mjs") catch return WebModuleError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "/index.mjs") catch return WebModuleError.OutOfMemory;
+        out.appendSlice("/index.mjs") catch return WebModuleError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebModuleError.OutOfMemory;
 }
 
 /// Builds the `<root>/cap_modules/<name>/cap.json` path for a browser-ESM (`"type": "web"`) package.
@@ -221,47 +224,47 @@ pub fn localWebModuleManifestPath(
         return WebModuleError.PathTraversal;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     const clean_root = trimTrailingSlashes(root_dir);
     if (clean_root.len > 0) {
-        out.appendSlice(alloc, clean_root) catch return WebModuleError.OutOfMemory;
-        out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
+        out.appendSlice(clean_root) catch return WebModuleError.OutOfMemory;
+        out.appendByte('/') catch return WebModuleError.OutOfMemory;
     }
-    out.appendSlice(alloc, WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, "/cap.json") catch return WebModuleError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+    out.appendSlice(WEB_MODULES_DIR) catch return WebModuleError.OutOfMemory;
+    out.appendByte('/') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(spec.name) catch return WebModuleError.OutOfMemory;
+    out.appendSlice("/cap.json") catch return WebModuleError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebModuleError.OutOfMemory;
 }
 
 fn writeWebPackageCapJson(alloc: std.mem.Allocator, root_dir: []const u8, spec: WebEsmSpec): void ! WebModuleError {
     const manifest_path = localWebModuleManifestPath(alloc, root_dir, spec)?;
-    defer alloc.free(manifest_path);
+    defer { unsafe { alloc.free(manifest_path); } }
 
-    let out = std.ArrayList(u8).empty;
-    defer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"name\":") catch return WebModuleError.OutOfMemory;
-    appendJsonEscaped(alloc, &out, spec.name)?;
-    out.appendSlice(alloc, ",\"ver\":") catch return WebModuleError.OutOfMemory;
-    appendJsonEscaped(alloc, &out, spec.version)?;
-    out.appendSlice(alloc, ",\"type\":\"web\",\"main\":\"index.mjs\"}\n") catch return WebModuleError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
+    out.appendSlice("{\"name\":") catch return WebModuleError.OutOfMemory;
+    appendJsonEscaped(&out, spec.name)?;
+    out.appendSlice(",\"ver\":") catch return WebModuleError.OutOfMemory;
+    appendJsonEscaped(&out, spec.version)?;
+    out.appendSlice(",\"type\":\"web\",\"main\":\"index.mjs\"}\n") catch return WebModuleError.OutOfMemory;
 
-    writeFileContents(manifest_path, out.items)?;
+    writeFileContents(manifest_path, out.asSlice())?;
 }
 
 fn buildSpecSpecifier(alloc: std.mem.Allocator, spec: WebEsmSpec): ([]u8) ! WebModuleError {
     const clean_sub = trimTrailingSlashes(trimLeadingSlashes(spec.subpath));
     if (clean_sub.len == 0) {
-        return alloc.dupe(u8, spec.name) catch return WebModuleError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, spec.name) } catch return WebModuleError.OutOfMemory;
     }
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, spec.name) catch return WebModuleError.OutOfMemory;
-    out.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-    out.appendSlice(alloc, clean_sub) catch return WebModuleError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
+    out.appendSlice(spec.name) catch return WebModuleError.OutOfMemory;
+    out.appendByte('/') catch return WebModuleError.OutOfMemory;
+    out.appendSlice(clean_sub) catch return WebModuleError.OutOfMemory;
+    return out.toOwnedSlice() catch return WebModuleError.OutOfMemory;
 }
 
 fn extractRelativeWebModuleSubpath(local_path: []const u8): []const u8 {
@@ -302,33 +305,41 @@ fn writeFileContents(file_path: []const u8, data: []const u8): void ! WebModuleE
 /// Manages vendored browser-ESM modules in `.cap/web_modules`, SHA-256 cache verification,
 /// and standard `<script type="importmap">` JSON generation.
 pub struct WebModuleManifest {
-    entries: std.ArrayList(WebModuleEntry),
+    entries: ManagedVec<WebModuleEntry>? = null,
 
     pub static fn init(): WebModuleManifest {
         return WebModuleManifest{
-            entries: std.ArrayList(WebModuleEntry).empty,
+            entries: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            _.entries.items[i].deinit(alloc);
+        if (_.entries != null) {
+            let i: usize = 0;
+            while (i < _.entries.?.items.len) : (i += 1) {
+                _.entries.?.items[i].deinit(alloc);
+            }
+            _.entries.?.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
     }
 
     /// Returns the number of tracked module entries.
     pub fn count(): usize {
-        return _.entries.items.len;
+        if (list := _.entries) {
+            return list.items.len;
+        }
+        return 0;
     }
 
     /// Looks up a tracked entry by its bare import specifier (e.g. `"solid-js"`).
     pub fn findBySpecifier(*_, specifier: []const u8): ((*const WebModuleEntry)?) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.entries.items[i].specifier, specifier)) {
-                return &_.entries.items[i];
+        if (_.entries != null) {
+            let i: usize = 0;
+            while (i < _.entries.?.items.len) : (i += 1) {
+                if (std.mem.eql(u8, _.entries.?.items[i].specifier, specifier)) {
+                    return &_.entries.?.items[i];
+                }
             }
         }
         return null;
@@ -343,19 +354,22 @@ pub struct WebModuleManifest {
         sha256_hex: []const u8,
         size_bytes: usize,
     ): void ! WebModuleError {
-        const spec_dup = alloc.dupe(u8, specifier) catch return WebModuleError.OutOfMemory;
-        errdefer alloc.free(spec_dup);
-        const path_dup = alloc.dupe(u8, local_path) catch return WebModuleError.OutOfMemory;
-        errdefer alloc.free(path_dup);
-        const hash_dup = alloc.dupe(u8, sha256_hex) catch return WebModuleError.OutOfMemory;
-        errdefer alloc.free(hash_dup);
+        if (_.entries == null) {
+            _.entries = ManagedVec<WebModuleEntry>.init(alloc);
+        }
+        const spec_dup = unsafe { alloc.dupe(u8, specifier) } catch return WebModuleError.OutOfMemory;
+        errdefer { unsafe { alloc.free(spec_dup); } }
+        const path_dup = unsafe { alloc.dupe(u8, local_path) } catch return WebModuleError.OutOfMemory;
+        errdefer { unsafe { alloc.free(path_dup); } }
+        const hash_dup = unsafe { alloc.dupe(u8, sha256_hex) } catch return WebModuleError.OutOfMemory;
+        errdefer { unsafe { alloc.free(hash_dup); } }
 
         // Update in-place if specifier already exists
         let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            if (std.mem.eql(u8, _.entries.items[i].specifier, specifier)) {
-                _.entries.items[i].deinit(alloc);
-                _.entries.items[i] = WebModuleEntry{
+        while (i < _.entries.?.items.len) : (i += 1) {
+            if (std.mem.eql(u8, _.entries.?.items[i].specifier, specifier)) {
+                _.entries.?.items[i].deinit(alloc);
+                _.entries.?.items[i] = WebModuleEntry{
                     specifier: spec_dup,
                     local_path: path_dup,
                     sha256_hex: hash_dup,
@@ -365,7 +379,7 @@ pub struct WebModuleManifest {
             }
         }
 
-        _.entries.append(alloc, WebModuleEntry{
+        _.entries.?.push(WebModuleEntry{
             specifier: spec_dup,
             local_path: path_dup,
             sha256_hex: hash_dup,
@@ -380,32 +394,34 @@ pub struct WebModuleManifest {
         public_prefix: []const u8,
     ): ([]u8) ! WebModuleError {
         const clean_prefix = trimTrailingSlashes(public_prefix);
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        out.appendSlice(alloc, "{\"imports\":{") catch return WebModuleError.OutOfMemory;
-        let i: usize = 0;
-        while (i < _.entries.items.len) : (i += 1) {
-            if (i > 0) {
-                out.append(alloc, ',') catch return WebModuleError.OutOfMemory;
+        out.appendSlice("{\"imports\":{") catch return WebModuleError.OutOfMemory;
+        if (list := _.entries) {
+            let i: usize = 0;
+            while (i < list.items.len) : (i += 1) {
+                if (i > 0) {
+                    out.appendByte(',') catch return WebModuleError.OutOfMemory;
+                }
+                const entry = list.items[i];
+                appendJsonEscaped(&out, entry.specifier)?;
+                out.appendByte(':') catch return WebModuleError.OutOfMemory;
+
+                const rel = extractRelativeWebModuleSubpath(entry.local_path);
+                let mapped = OwnedBytes.init(alloc);
+                defer mapped.deinit();
+                if (clean_prefix.len > 0) {
+                    mapped.appendSlice(clean_prefix) catch return WebModuleError.OutOfMemory;
+                }
+                mapped.appendByte('/') catch return WebModuleError.OutOfMemory;
+                mapped.appendSlice(rel) catch return WebModuleError.OutOfMemory;
+
+                appendJsonEscaped(&out, mapped.asSlice())?;
             }
-            const entry = _.entries.items[i];
-            appendJsonEscaped(alloc, &out, entry.specifier)?;
-            out.append(alloc, ':') catch return WebModuleError.OutOfMemory;
-
-            const rel = extractRelativeWebModuleSubpath(entry.local_path);
-            let mapped = std.ArrayList(u8).empty;
-            defer mapped.deinit(alloc);
-            if (clean_prefix.len > 0) {
-                mapped.appendSlice(alloc, clean_prefix) catch return WebModuleError.OutOfMemory;
-            }
-            mapped.append(alloc, '/') catch return WebModuleError.OutOfMemory;
-            mapped.appendSlice(alloc, rel) catch return WebModuleError.OutOfMemory;
-
-            appendJsonEscaped(alloc, &out, mapped.items)?;
         }
-        out.appendSlice(alloc, "}}") catch return WebModuleError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return WebModuleError.OutOfMemory;
+        out.appendSlice("}}") catch return WebModuleError.OutOfMemory;
+        return out.toOwnedSlice() catch return WebModuleError.OutOfMemory;
     }
 
     /// Synchronizes all `specs` into `<root_dir>/.cap/web_modules/` using a pluggable fetcher.
@@ -424,29 +440,29 @@ pub struct WebModuleManifest {
         while (i < specs.len) : (i += 1) {
             const spec = specs[i];
             const local_path = localWebModulePath(alloc, root_dir, spec)?;
-            defer alloc.free(local_path);
+            defer { unsafe { alloc.free(local_path); } }
 
             const specifier = buildSpecSpecifier(alloc, spec)?;
-            defer alloc.free(specifier);
+            defer { unsafe { alloc.free(specifier); } }
 
             if (cached_opt := readFileIfPresent(alloc, local_path)?) {
-                defer alloc.free(cached_opt);
+                defer { unsafe { alloc.free(cached_opt); } }
                 const cached_hash = computeSha256HexAlloc(alloc, cached_opt)?;
-                defer alloc.free(cached_hash);
+                defer { unsafe { alloc.free(cached_hash); } }
                 _.addEntry(alloc, specifier, local_path, cached_hash, cached_opt.len)?;
                 continue;
             }
 
             const url = buildEsmCdnUrl(alloc, spec)?;
-            defer alloc.free(url);
+            defer { unsafe { alloc.free(url); } }
 
             const body = fetch_fn(alloc, url, ctx)?;
-            defer alloc.free(body);
+            defer { unsafe { alloc.free(body); } }
 
             writeFileContents(local_path, body)?;
             writeWebPackageCapJson(alloc, root_dir, spec)?;
             const body_hash = computeSha256HexAlloc(alloc, body)?;
-            defer alloc.free(body_hash);
+            defer { unsafe { alloc.free(body_hash); } }
 
             _.addEntry(alloc, specifier, local_path, body_hash, body.len)?;
             fetched_count += 1;

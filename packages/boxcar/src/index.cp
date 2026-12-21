@@ -226,7 +226,7 @@ pub fn Vec(comptime T: type) -> type {
         /// Copy all active elements in index order into a newly allocated contiguous slice.
         pub fn toOwnedSlice(*_, alloc: std.mem.Allocator) -> AllocError![]T {
             const c = _.count();
-            let out = alloc.alloc(T, c) catch return AllocError.OutOfMemory;
+            let out = unsafe { alloc.alloc(T, c) } catch return AllocError.OutOfMemory;
             let pos: usize = 0;
             let it = IterT.init(&_.raw);
             while (item := it.next()) {
@@ -423,7 +423,7 @@ pub fn IntoIter(comptime T: type) -> type {
         }
 
         pub fn deinit(*_) {
-            _.alloc.free(_.items);
+            unsafe { _.alloc.free(_.items); }
             _.items = &.{};
             _.pos = 0;
         }

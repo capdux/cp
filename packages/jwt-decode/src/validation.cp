@@ -282,11 +282,11 @@ pub fn parse_numeric_claim(val: JsonValue): TryParse<u64> {
 }
 
 fn parse_string_array(alloc: std.mem.Allocator, arr: []const JsonValue): ([]const string)? {
-    let out = alloc.alloc(string, arr.len) catch return null;
+    let out = unsafe { alloc.alloc(string, arr.len) } catch return null;
     let i: usize = 0;
     while (i < arr.len) {
         if (arr[i].tag != .string) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return null;
         }
         out[i] = arr[i].string_val;

@@ -18,7 +18,7 @@ pub err SerializationError {
 
 /// Serialize a slice of Short Weierstrass affine points in compressed format (32 bytes each).
 pub fn serializeSWBatchCompressed(alloc: std.mem.Allocator, points: []const SWAffine): SerializationError![]u8 {
-    let out = alloc.alloc(u8, points.len * 32) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, points.len * 32) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         let bytes = points[i].serializeCompressed();
@@ -41,15 +41,15 @@ pub fn deserializeSWBatchCompressed(
 ): SerializationError![]SWAffine {
     if ((bytes.len % 32) != 0) return SerializationError.InvalidLength;
     let count = bytes.len / 32;
-    let out = alloc.alloc(SWAffine, count) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(SWAffine, count) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let pt = SWAffine.deserializeCompressed(cfg, bytes[i * 32 .. (i + 1) * 32]) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.InvalidPoint;
         };
         if (check_subgroup && !pt.isInCorrectSubgroupAssumingOnCurve()) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.NotInSubgroup;
         }
         out[i] = pt;
@@ -60,7 +60,7 @@ pub fn deserializeSWBatchCompressed(
 
 /// Serialize a slice of Short Weierstrass affine points in uncompressed format (64 bytes each).
 pub fn serializeSWBatchUncompressed(alloc: std.mem.Allocator, points: []const SWAffine): SerializationError![]u8 {
-    let out = alloc.alloc(u8, points.len * 64) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, points.len * 64) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         let bytes = points[i].serializeUncompressed();
@@ -83,15 +83,15 @@ pub fn deserializeSWBatchUncompressed(
 ): SerializationError![]SWAffine {
     if ((bytes.len % 64) != 0) return SerializationError.InvalidLength;
     let count = bytes.len / 64;
-    let out = alloc.alloc(SWAffine, count) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(SWAffine, count) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let pt = SWAffine.deserializeUncompressed(cfg, bytes[i * 64 .. (i + 1) * 64]) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.InvalidPoint;
         };
         if (check_subgroup && !pt.isInCorrectSubgroupAssumingOnCurve()) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.NotInSubgroup;
         }
         out[i] = pt;
@@ -102,7 +102,7 @@ pub fn deserializeSWBatchUncompressed(
 
 /// Serialize a slice of Twisted Edwards affine points in compressed format (32 bytes each).
 pub fn serializeTEBatchCompressed(alloc: std.mem.Allocator, points: []const TEAffine): SerializationError![]u8 {
-    let out = alloc.alloc(u8, points.len * 32) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, points.len * 32) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         let bytes = points[i].serializeCompressed();
@@ -125,15 +125,15 @@ pub fn deserializeTEBatchCompressed(
 ): SerializationError![]TEAffine {
     if ((bytes.len % 32) != 0) return SerializationError.InvalidLength;
     let count = bytes.len / 32;
-    let out = alloc.alloc(TEAffine, count) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(TEAffine, count) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let pt = TEAffine.deserializeCompressed(cfg, bytes[i * 32 .. (i + 1) * 32]) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.InvalidPoint;
         };
         if (check_subgroup && !pt.isInCorrectSubgroupAssumingOnCurve()) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.NotInSubgroup;
         }
         out[i] = pt;
@@ -144,7 +144,7 @@ pub fn deserializeTEBatchCompressed(
 
 /// Serialize a slice of Double-Odd affine points in compressed format (32 bytes each).
 pub fn serializeDoubleOddBatchCompressed(alloc: std.mem.Allocator, points: []const DoubleOddAffine): SerializationError![]u8 {
-    let out = alloc.alloc(u8, points.len * 32) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, points.len * 32) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         let bytes = points[i].serializeCompressed();
@@ -166,11 +166,11 @@ pub fn deserializeDoubleOddBatchCompressed(
 ): SerializationError![]DoubleOddAffine {
     if ((bytes.len % 32) != 0) return SerializationError.InvalidLength;
     let count = bytes.len / 32;
-    let out = alloc.alloc(DoubleOddAffine, count) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(DoubleOddAffine, count) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let pt = DoubleOddAffine.deserializeCompressed(cfg, bytes[i * 32 .. (i + 1) * 32]) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return SerializationError.InvalidPoint;
         };
         out[i] = pt;
@@ -239,7 +239,7 @@ pub fn deserializeG2Uncompressed(cfg: *const G2CurveConfig, bytes: []const u8): 
 
 /// Batch convert Short Weierstrass affine points into projective coordinates.
 pub fn swAffineBatchToProjective(alloc: std.mem.Allocator, points: []const SWAffine): SerializationError![]SWProjective {
-    let out = alloc.alloc(SWProjective, points.len) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(SWProjective, points.len) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         out[i] = points[i].intoGroup();
@@ -250,7 +250,7 @@ pub fn swAffineBatchToProjective(alloc: std.mem.Allocator, points: []const SWAff
 
 /// Batch convert Twisted Edwards affine points into extended projective coordinates.
 pub fn teAffineBatchToProjective(alloc: std.mem.Allocator, points: []const TEAffine): SerializationError![]TEProjective {
-    let out = alloc.alloc(TEProjective, points.len) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(TEProjective, points.len) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         out[i] = points[i].intoGroup();
@@ -261,7 +261,7 @@ pub fn teAffineBatchToProjective(alloc: std.mem.Allocator, points: []const TEAff
 
 /// Batch convert Double-Odd affine points into extended projective coordinates.
 pub fn doubleOddAffineBatchToProjective(alloc: std.mem.Allocator, points: []const DoubleOddAffine): SerializationError![]DoubleOddProjective {
-    let out = alloc.alloc(DoubleOddProjective, points.len) catch return SerializationError.OutOfMemory;
+    let out = unsafe { alloc.alloc(DoubleOddProjective, points.len) } catch return SerializationError.OutOfMemory;
     let i: usize = 0;
     while (i < points.len) {
         out[i] = points[i].intoGroup();

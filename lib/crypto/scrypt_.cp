@@ -110,8 +110,8 @@ pub struct ParsedPhc {
     hash: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.salt);
-        alloc.free(_.hash);
+        unsafe { alloc.free(_.salt); }
+        unsafe { alloc.free(_.hash); }
     }
 }
 
@@ -138,8 +138,8 @@ pub fn hashRaw(
     }
     try params.validate();
 
-    const dk = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(dk);
+    const dk = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(dk); } }
 
     try std.crypto.pwhash.scrypt.kdf(
         alloc,
@@ -159,25 +159,25 @@ pub fn hashPhc(
     out_len: usize,
 ): ![]u8 {
     const dk = try hashRaw(alloc, password, salt, params, out_len);
-    defer alloc.free(dk);
+    defer { unsafe { alloc.free(dk); } }
 
     const enc = std.base64.standard_no_pad.Encoder;
     const salt_b64_len = enc.calcSize(salt.len);
     const hash_b64_len = enc.calcSize(dk.len);
 
-    const salt_b64 = try alloc.alloc(u8, salt_b64_len);
-    defer alloc.free(salt_b64);
+    const salt_b64 = try unsafe { alloc.alloc(u8, salt_b64_len) };
+    defer { unsafe { alloc.free(salt_b64); } }
     * = enc.encode(salt_b64, salt);
 
-    const hash_b64 = try alloc.alloc(u8, hash_b64_len);
-    defer alloc.free(hash_b64);
+    const hash_b64 = try unsafe { alloc.alloc(u8, hash_b64_len) };
+    defer { unsafe { alloc.free(hash_b64); } }
     * = enc.encode(hash_b64, dk);
 
-    return std.fmt.allocPrint(
+    return unsafe { std.fmt.allocPrint(
         alloc,
         "$scrypt$ln={d},r={d},p={d}${s}${s}",
         .{ params.ln, params.r, params.p, salt_b64, hash_b64 },
-    );
+    ) };
 }
 
 pub fn hashPhcRandom(
@@ -245,12 +245,12 @@ pub fn parsePhc(alloc: std.mem.Allocator, phc: []const u8): !ParsedPhc {
         return error.InvalidPhcFormat;
     }
 
-    const salt_buf = try alloc.alloc(u8, salt_len);
-    errdefer alloc.free(salt_buf);
+    const salt_buf = try unsafe { alloc.alloc(u8, salt_len) };
+    errdefer { unsafe { alloc.free(salt_buf); } }
     decoder.decode(salt_buf, salt_b64) catch return error.InvalidPhcFormat;
 
-    const hash_buf = try alloc.alloc(u8, hash_len);
-    errdefer alloc.free(hash_buf);
+    const hash_buf = try unsafe { alloc.alloc(u8, hash_len) };
+    errdefer { unsafe { alloc.free(hash_buf); } }
     decoder.decode(hash_buf, hash_b64) catch return error.InvalidPhcFormat;
 
     const params = ScryptParams.init(ln_val, r_val, p_val, DEFAULT_MAX_MEM_BYTES);
@@ -275,7 +275,7 @@ pub fn verifyPhcWithLimit(
     try params.validate();
 
     const derived = try hashRaw(alloc, password, parsed.salt, params, parsed.hash.len);
-    defer alloc.free(derived);
+    defer { unsafe { alloc.free(derived); } }
 
     return constantTimeEql(derived, parsed.hash);
 }

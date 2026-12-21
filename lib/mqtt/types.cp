@@ -169,13 +169,13 @@ pub const MqttPacket = union(enum) {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .subscribe => |sub| {
-                alloc.free(sub.topics);
+                unsafe { alloc.free(sub.topics); }
             },
             .suback => |sa| {
-                alloc.free(sa.return_codes);
+                unsafe { alloc.free(sa.return_codes); }
             },
             .unsubscribe => |unsub| {
-                alloc.free(unsub.topics);
+                unsafe { alloc.free(unsub.topics); }
             },
             else => {},
         }

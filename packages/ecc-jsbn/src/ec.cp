@@ -3,9 +3,9 @@ const std = @import("std");
 import { BigInteger, nbv } from "jsbn";
 
 pub fn zeroPadHex(allocator: std.mem.Allocator, hex: []const u8, target_len: usize): ![]u8 {
-    if (hex.len >= target_len) return allocator.dupe(u8, hex);
+    if (hex.len >= target_len) return unsafe { allocator.dupe(u8, hex) };
     const pad = target_len - hex.len;
-    let out = try allocator.alloc(u8, target_len);
+    let out = try unsafe { allocator.alloc(u8, target_len) };
     for (i of 0..pad) out[i] = '0';
     @memcpy(out[pad..target_len], hex);
     return out;
@@ -692,24 +692,24 @@ pub struct ECCurveFp {
     }
 
     pub fn encodePointHex(allocator: std.mem.Allocator, p: &ECPointFp): ![]u8 {
-        if (p.isInfinity()) return allocator.dupe(u8, "00");
+        if (p.isInfinity()) return unsafe { allocator.dupe(u8, "00") };
         let xf = try p.getX(allocator, _);
         defer xf.deinit();
         let yf = try p.getY(allocator, _);
         defer yf.deinit();
         const xh = try xf.x.toHex(allocator);
-        defer allocator.free(xh);
+        defer { unsafe { allocator.free(xh); } }
         const yh = try yf.x.toHex(allocator);
-        defer allocator.free(yh);
+        defer { unsafe { allocator.free(yh); } }
         const qh = try _.q.toHex(allocator);
-        defer allocator.free(qh);
+        defer { unsafe { allocator.free(qh); } }
         let o_len = qh.len;
         if (o_len % 2 != 0) o_len += 1;
         const xp = try zeroPadHex(allocator, xh, o_len);
-        defer allocator.free(xp);
+        defer { unsafe { allocator.free(xp); } }
         const yp = try zeroPadHex(allocator, yh, o_len);
-        defer allocator.free(yp);
-        let out = try allocator.alloc(u8, 2 + o_len * 2);
+        defer { unsafe { allocator.free(yp); } }
+        let out = try unsafe { allocator.alloc(u8, 2 + o_len * 2) };
         out[0] = '0';
         out[1] = '4';
         @memcpy(out[2..(2 + o_len)], xp);
@@ -718,20 +718,20 @@ pub struct ECCurveFp {
     }
 
     pub fn encodeCompressedPointHex(allocator: std.mem.Allocator, p: &ECPointFp): ![]u8 {
-        if (p.isInfinity()) return allocator.dupe(u8, "00");
+        if (p.isInfinity()) return unsafe { allocator.dupe(u8, "00") };
         let xf = try p.getX(allocator, _);
         defer xf.deinit();
         let yf = try p.getY(allocator, _);
         defer yf.deinit();
         const xh = try xf.x.toHex(allocator);
-        defer allocator.free(xh);
+        defer { unsafe { allocator.free(xh); } }
         const qh = try _.q.toHex(allocator);
-        defer allocator.free(qh);
+        defer { unsafe { allocator.free(qh); } }
         let o_len = qh.len;
         if (o_len % 2 != 0) o_len += 1;
         const xp = try zeroPadHex(allocator, xh, o_len);
-        defer allocator.free(xp);
-        let out = try allocator.alloc(u8, 2 + o_len);
+        defer { unsafe { allocator.free(xp); } }
+        let out = try unsafe { allocator.alloc(u8, 2 + o_len) };
         out[0] = '0';
         out[1] = if (yf.x.isEven()) '2' else '3';
         @memcpy(out[2..(2 + o_len)], xp);

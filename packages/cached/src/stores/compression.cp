@@ -458,7 +458,7 @@ pub struct IoValueCompression {
             _.stats.skipped_incompressible += 1;
             return _.copyToVec(bytes);
         };
-        defer std.heap.page_allocator.free(zbytes);
+        defer { unsafe { std.heap.page_allocator.free(zbytes); } }
         if (CACHE_FRAME_HEADER_LEN + zbytes.len < bytes.len) {
             const framed = try _.buildFramed(CompressionKind.Zlib, bytes, zbytes);
             _.stats.encoded_frames += 1;
@@ -491,7 +491,7 @@ pub struct IoValueCompression {
             const raw = decompressZlib(std.heap.page_allocator, payload) catch {
                 return CompressionError.CorruptPayload;
             };
-            defer std.heap.page_allocator.free(raw);
+            defer { unsafe { std.heap.page_allocator.free(raw); } }
             if (raw.len > _.settings.max_decompressed_size) {
                 return CompressionError.DecompressionLimitExceeded;
             }

@@ -348,7 +348,7 @@ pub fn cpu(allocator: std.mem.Allocator): CpuData {
     let data = CpuData{};
     if (comptime builtin.os.tag == .linux) {
         const text = readFileAlloc(allocator, "/proc/cpuinfo", 1024 * 1024) catch "";
-        defer if (text.len > 0) allocator.free(text);
+        defer if (text.len > 0) unsafe { allocator.free(text); }
         if (text.len > 0) {
             data = parseLinuxCpuInfo(text);
         }
@@ -409,7 +409,7 @@ pub fn cpuCurrentSpeed(allocator: std.mem.Allocator): CpuCurrentSpeedData {
     // Fallback to /proc/cpuinfo "cpu MHz" lines
     if (out.core_count == 0) {
         const text = readFileAlloc(allocator, "/proc/cpuinfo", 1024 * 1024) catch "";
-        defer if (text.len > 0) allocator.free(text);
+        defer if (text.len > 0) unsafe { allocator.free(text); }
         let it = std.mem.splitScalar(u8, text, '\n');
         while (raw := it.next()) {
             if (out.core_count >= out.cores.len) break;
@@ -579,7 +579,7 @@ pub fn parseProcStatLoad(stat_text: []const u8, loadavg_text: []const u8): Curre
 pub fn currentLoad(allocator: std.mem.Allocator): CurrentLoadData {
     if (comptime builtin.os.tag == .linux) {
         const stat_text = readFileAlloc(allocator, "/proc/stat", 512 * 1024) catch "";
-        defer if (stat_text.len > 0) allocator.free(stat_text);
+        defer if (stat_text.len > 0) unsafe { allocator.free(stat_text); }
         let la_buf: [128]u8 = undefined;
         const loadavg = readFileTrimmedBuf("/proc/loadavg", &la_buf) orelse "";
         if (stat_text.len > 0) {

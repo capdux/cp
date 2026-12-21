@@ -360,7 +360,7 @@ pub struct ResourceDef {
         }
         // Allocate owned slash-prefixed string on heap so slice stays valid after return.
         const alloc = std.heap.page_allocator;
-        let buf = alloc.alloc(u8, path.len + 1) catch {
+        let buf = unsafe { alloc.alloc(u8, path.len + 1) } catch {
             return ResourceDef.prefix(path);
         };
         buf[0] = '/';
@@ -423,7 +423,7 @@ pub struct ResourceDef {
             while (j < other.patterns_val.count && joined_count < MAX_PATTERNS) {
                 const rhs = other.patterns_val.items[j];
                 const total = lhs.len + rhs.len;
-                let buf = alloc.alloc(u8, total) catch break;
+                let buf = unsafe { alloc.alloc(u8, total) } catch break;
                 let k: usize = 0;
                 while (k < lhs.len) {
                     buf[k] = lhs[k];

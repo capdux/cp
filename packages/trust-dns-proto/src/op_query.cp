@@ -293,7 +293,7 @@ pub struct EdnsExtendedError {
     pub static fn init(alloc: std.mem.Allocator, info_code: u16, extra_text: []const u8): ProtoErr!EdnsExtendedError {
         let buf: []u8 = "";
         if (extra_text.len > 0) {
-            buf = alloc.alloc(u8, extra_text.len) catch return error.OutOfMemory;
+            buf = unsafe { alloc.alloc(u8, extra_text.len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < extra_text.len) {
                 buf[i] = extra_text[i];
@@ -309,7 +309,7 @@ pub struct EdnsExtendedError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.extra_text.len > 0) {
-            alloc.free(_.extra_text);
+            unsafe { alloc.free(_.extra_text); }
         }
         _.extra_text = "";
         _.owned = false;
@@ -530,7 +530,7 @@ pub struct Edns {
         }
         let zeros: []u8 = "";
         if (pad_len > 0) {
-            zeros = alloc.alloc(u8, pad_len) catch return error.OutOfMemory;
+            zeros = unsafe { alloc.alloc(u8, pad_len) } catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < pad_len) {
                 zeros[i] = 0;
@@ -539,7 +539,7 @@ pub struct Edns {
         }
         defer {
             if (zeros.len > 0) {
-                alloc.free(zeros);
+                unsafe { alloc.free(zeros); }
             }
         }
         const opt = EdnsOption.init(alloc, EdnsCode.Padding, zeros)?;

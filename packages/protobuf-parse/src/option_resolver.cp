@@ -39,13 +39,13 @@ pub fn toUninterpretedOption(allocator: std.mem.Allocator, opt: ProtobufOption):
 
     if (opt.name.is_builtin) {
         try out.name.append(allocator, UninterpretedOptionNamePart{
-            .name_part = try allocator.dupe(u8, opt.name.builtin_name),
+            .name_part = try unsafe { allocator.dupe(u8, opt.name.builtin_name) },
             .is_extension = false,
         });
     } else {
         for (part of opt.name.ext_parts.items) {
             try out.name.append(allocator, UninterpretedOptionNamePart{
-                .name_part = try allocator.dupe(u8, part.name),
+                .name_part = try unsafe { allocator.dupe(u8, part.name) },
                 .is_extension = part.is_extension,
             });
         }
@@ -55,8 +55,8 @@ pub fn toUninterpretedOption(allocator: std.mem.Allocator, opt: ProtobufOption):
         .U64 => out.positive_int_value = opt.value.u64_val,
         .I64 => out.negative_int_value = opt.value.i64_val,
         .F64 => out.double_value = opt.value.f64_val,
-        .Bool => out.identifier_value = try allocator.dupe(u8, if (opt.value.bool_val) "true" else "false"),
-        .Ident => out.identifier_value = try allocator.dupe(u8, opt.value.ident_val.?.asStr()),
+        .Bool => out.identifier_value = try unsafe { allocator.dupe(u8, if (opt.value.bool_val) "true" else "false") },
+        .Ident => out.identifier_value = try unsafe { allocator.dupe(u8, opt.value.ident_val.?.asStr()) },
         .String => out.string_value = try opt.value.str_val.?.decodeBytes(allocator),
         .ProtoMessage => out.aggregate_value = try opt.value.msg_val.?.format(allocator),
         .Repeated => out.aggregate_value = try opt.value.format(allocator),
@@ -92,10 +92,10 @@ pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
         }
         const name = opt.name.builtin_name;
         if (std.mem.eql(u8, name, "java_package")) {
-            if (old := out.java_package) allocator.free(old);
+            if (old := out.java_package) unsafe { allocator.free(old); }
             out.java_package = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "java_outer_classname")) {
-            if (old := out.java_outer_classname) allocator.free(old);
+            if (old := out.java_outer_classname) unsafe { allocator.free(old); }
             out.java_outer_classname = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "java_multiple_files")) {
             out.java_multiple_files = try expectBool(opt.value);
@@ -115,7 +115,7 @@ pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
                 return error.InvalidOptionValue;
             }
         } else if (std.mem.eql(u8, name, "go_package")) {
-            if (old := out.go_package) allocator.free(old);
+            if (old := out.go_package) unsafe { allocator.free(old); }
             out.go_package = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "cc_generic_services")) {
             out.cc_generic_services = try expectBool(opt.value);
@@ -128,22 +128,22 @@ pub fn resolveFileOptions(allocator: std.mem.Allocator, opts: []const ProtobufOp
         } else if (std.mem.eql(u8, name, "cc_enable_arenas")) {
             out.cc_enable_arenas = try expectBool(opt.value);
         } else if (std.mem.eql(u8, name, "objc_class_prefix")) {
-            if (old := out.objc_class_prefix) allocator.free(old);
+            if (old := out.objc_class_prefix) unsafe { allocator.free(old); }
             out.objc_class_prefix = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "csharp_namespace")) {
-            if (old := out.csharp_namespace) allocator.free(old);
+            if (old := out.csharp_namespace) unsafe { allocator.free(old); }
             out.csharp_namespace = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "swift_prefix")) {
-            if (old := out.swift_prefix) allocator.free(old);
+            if (old := out.swift_prefix) unsafe { allocator.free(old); }
             out.swift_prefix = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "php_class_prefix")) {
-            if (old := out.php_class_prefix) allocator.free(old);
+            if (old := out.php_class_prefix) unsafe { allocator.free(old); }
             out.php_class_prefix = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "php_namespace")) {
-            if (old := out.php_namespace) allocator.free(old);
+            if (old := out.php_namespace) unsafe { allocator.free(old); }
             out.php_namespace = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "ruby_package")) {
-            if (old := out.ruby_package) allocator.free(old);
+            if (old := out.ruby_package) unsafe { allocator.free(old); }
             out.ruby_package = try expectString(allocator, opt.value);
         } else {
             try out.uninterpreted_option.append(allocator, try toUninterpretedOption(allocator, opt));
@@ -188,8 +188,8 @@ pub struct ResolvedFieldOptions {
 
     pub fn deinit(*_: ResolvedFieldOptions, allocator: std.mem.Allocator) {
         _.options.deinit(allocator);
-        if (v := _.default_value) allocator.free(v);
-        if (v := _.json_name_override) allocator.free(v);
+        if (v := _.default_value) unsafe { allocator.free(v); }
+        if (v := _.json_name_override) unsafe { allocator.free(v); }
     }
 }
 
@@ -209,14 +209,14 @@ pub fn resolveFieldOptions(allocator: std.mem.Allocator, opts: []const ProtobufO
         }
         const name = opt.name.builtin_name;
         if (std.mem.eql(u8, name, "default")) {
-            if (old := res.default_value) allocator.free(old);
+            if (old := res.default_value) unsafe { allocator.free(old); }
             if (opt.value.tag == ProtobufConstantTag.String) {
-                res.default_value = try allocator.dupe(u8, opt.value.str_val.?.asEscaped());
+                res.default_value = try unsafe { allocator.dupe(u8, opt.value.str_val.?.asEscaped()) };
             } else {
                 res.default_value = try opt.value.format(allocator);
             }
         } else if (std.mem.eql(u8, name, "json_name")) {
-            if (old := res.json_name_override) allocator.free(old);
+            if (old := res.json_name_override) unsafe { allocator.free(old); }
             res.json_name_override = try expectString(allocator, opt.value);
         } else if (std.mem.eql(u8, name, "packed")) {
             res.options.is_packed = try expectBool(opt.value);

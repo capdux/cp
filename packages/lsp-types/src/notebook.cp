@@ -98,7 +98,7 @@ pub struct NotebookDocument {
         try b.put("uri", _.uri.toJson());
         try b.putStr("notebookType", _.notebook_type);
         try b.putI32("version", _.version);
-        let arr = try allocator.alloc(JsonValue, _.cells.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.cells.len) };
         let i: usize = 0;
         while (i < _.cells.len) {
             arr[i] = try _.cells[i].toJson(allocator);

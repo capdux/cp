@@ -16,7 +16,7 @@ pub fn FenwickTree(comptime T: type): type {
         const Self = @This();
 
         pub static fn init(alloc: std.mem.Allocator, size: usize): !Self {
-            const buf = try alloc.alloc(T, size + 1);
+            const buf = try unsafe { alloc.alloc(T, size + 1) };
             @memset(buf, 0);
             return Self{
                 .tree = buf,
@@ -36,7 +36,7 @@ pub fn FenwickTree(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            _.alloc.free(_.tree);
+            unsafe { _.alloc.free(_.tree); }
         }
 
         pub fn len(): usize {

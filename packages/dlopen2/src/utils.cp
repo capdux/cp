@@ -52,7 +52,7 @@ pub fn hasInteriorNul(s: []const u8): bool {
 /// Allocate a NUL-terminated copy of `s`, rejecting interior NUL bytes with `DlopenError.NullCharacter`.
 pub fn toCStringAlloc(allocator: std.mem.Allocator, s: []const u8): ![:0]u8 {
     if (hasInteriorNul(s)) return DlopenError.NullCharacter;
-    const buf = try allocator.allocSentinel(u8, s.len, 0);
+    const buf = try unsafe { allocator.allocSentinel(u8, s.len, 0) };
     @memcpy(buf[0..s.len], s);
     return buf;
 }

@@ -803,15 +803,15 @@ pub fn decodeIgnoreWhitespaceToSlice(dst: []u8, src: []const u8, variant: Base64
 /// Allocates and returns the Base64-encoded representation of `src` using `variant`.
 pub fn encodeAlloc(alloc: std.mem.Allocator, src: []const u8, variant: Base64Variant): Base64Error![]u8 {
     let out_len = encodedLenChecked(src.len, variant) orelse return err.OutOfMemory;
-    let buf = alloc.alloc(u8, out_len) catch return err.OutOfMemory;
-    errdefer alloc.free(buf);
+    let buf = unsafe { alloc.alloc(u8, out_len) } catch return err.OutOfMemory;
+    errdefer { unsafe { alloc.free(buf); } }
     return encodeToSlice(buf, src, variant);
 }
 
 /// Allocates and returns the Base64-decoded bytes of `src` using `variant`.
 pub fn decodeAlloc(alloc: std.mem.Allocator, src: []const u8, variant: Base64Variant): Base64Error![]u8 {
     let needed = exactDecodedLen(src, variant)?;
-    let buf = alloc.alloc(u8, needed) catch return err.OutOfMemory;
-    errdefer alloc.free(buf);
+    let buf = unsafe { alloc.alloc(u8, needed) } catch return err.OutOfMemory;
+    errdefer { unsafe { alloc.free(buf); } }
     return decodeToSlice(buf, src, variant);
 }

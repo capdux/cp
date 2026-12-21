@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (Roaring Bitmap Compressed Set)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const ARRAY_MAX_SIZE: usize = 4096;
 pub const BITSET_WORDS: usize = 1024;
@@ -11,20 +12,28 @@ pub const RoaringError = error{
 };
 
 pub const ArrayContainer = struct {
-    data: std.ArrayList(u16),
+    data: ManagedVec<u16>,
 
     pub static fn init(): ArrayContainer {
-        return .{ .data = std.ArrayList(u16).empty };
+        return .{ .data = ManagedVec<u16>.init(std.heap.page_allocator) };
+    }
+
+    static fn initWith(alloc: std.mem.Allocator): ArrayContainer {
+        return .{ .data = ManagedVec<u16>.init(alloc) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.data.deinit(alloc);
+        if (alloc.ptr == _.data.alloc.ptr) {}
+        _.data.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !ArrayContainer {
-        let out = ArrayContainer.init();
+        let out = ArrayContainer.initWith(alloc);
         errdefer out.deinit(alloc);
-        try out.data.appendSlice(alloc, _.data.items);
+        out.data.reserve(_.data.items.len) catch return error.OutOfMemory;
+        for (v of _.data.items) {
+            out.data.push(v) catch return error.OutOfMemory;
+        }
         return out;
     }
 
@@ -66,7 +75,10 @@ pub const ArrayContainer = struct {
         if (idx < _.data.items.len and _.data.items[idx] == val) {
             return false;
         }
-        try _.data.insert(alloc, idx, val);
+        if (_.data.buf.len == 0) {
+            _.data.alloc = alloc;
+        }
+        _.data.insert(idx, val) catch return error.OutOfMemory;
         return true;
     }
 
@@ -112,7 +124,7 @@ pub const BitsetContainer = struct {
     card: u32,
 
     pub static fn init(alloc: std.mem.Allocator): !BitsetContainer {
-        let words = try alloc.create([BITSET_WORDS]u64);
+        let words = try unsafe { alloc.create([BITSET_WORDS]u64) };
         let i: usize = 0;
         while (i < BITSET_WORDS) {
             words[i] = 0;
@@ -122,11 +134,11 @@ pub const BitsetContainer = struct {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.destroy(_.words);
+        unsafe { alloc.destroy(_.words); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !BitsetContainer {
-        let words = try alloc.create([BITSET_WORDS]u64);
+        let words = try unsafe { alloc.create([BITSET_WORDS]u64) };
         let i: usize = 0;
         while (i < BITSET_WORDS) {
             words[i] = _.words[i];
@@ -224,16 +236,16 @@ pub const BitsetContainer = struct {
     }
 
     pub fn toArray(alloc: std.mem.Allocator): !ArrayContainer {
-        let arr = ArrayContainer.init();
+        let arr = ArrayContainer.initWith(alloc);
         errdefer arr.deinit(alloc);
-        try arr.data.ensureTotalCapacity(alloc, _.card);
+        arr.data.reserve(_.card) catch return error.OutOfMemory;
         let i: usize = 0;
         while (i < BITSET_WORDS) {
             let w = _.words[i];
             while (w != 0) {
                 const tz: usize = @intCast(@ctz(w));
                 const v: u16 = @intCast(i * 64 + tz);
-                try arr.data.append(alloc, v);
+                arr.data.push(v) catch return error.OutOfMemory;
                 w &= w - 1;
             }
             i += 1;
@@ -306,7 +318,7 @@ fn unionContainers(alloc: std.mem.Allocator, a: Container, b: Container): !Conta
         .array => |arr_a| {
             switch (b) {
                 .array => |arr_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     const items_a = arr_a.data.items;
                     const items_b = arr_b.data.items;
@@ -316,23 +328,23 @@ fn unionContainers(alloc: std.mem.Allocator, a: Container, b: Container): !Conta
                         const va = items_a[ia];
                         const vb = items_b[ib];
                         if (va < vb) {
-                            try out.data.append(alloc, va);
+                            out.data.push(va) catch return error.OutOfMemory;
                             ia += 1;
                         } else if (vb < va) {
-                            try out.data.append(alloc, vb);
+                            out.data.push(vb) catch return error.OutOfMemory;
                             ib += 1;
                         } else {
-                            try out.data.append(alloc, va);
+                            out.data.push(va) catch return error.OutOfMemory;
                             ia += 1;
                             ib += 1;
                         }
                     }
                     while (ia < items_a.len) {
-                        try out.data.append(alloc, items_a[ia]);
+                        out.data.push(items_a[ia]) catch return error.OutOfMemory;
                         ia += 1;
                     }
                     while (ib < items_b.len) {
-                        try out.data.append(alloc, items_b[ib]);
+                        out.data.push(items_b[ib]) catch return error.OutOfMemory;
                         ib += 1;
                     }
                     if (out.data.items.len > ARRAY_MAX_SIZE) {
@@ -383,7 +395,7 @@ fn intersectContainers(alloc: std.mem.Allocator, a: Container, b: Container): !C
         .array => |arr_a| {
             switch (b) {
                 .array => |arr_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     const items_a = arr_a.data.items;
                     const items_b = arr_b.data.items;
@@ -397,7 +409,7 @@ fn intersectContainers(alloc: std.mem.Allocator, a: Container, b: Container): !C
                         } else if (vb < va) {
                             ib += 1;
                         } else {
-                            try out.data.append(alloc, va);
+                            out.data.push(va) catch return error.OutOfMemory;
                             ia += 1;
                             ib += 1;
                         }
@@ -405,11 +417,11 @@ fn intersectContainers(alloc: std.mem.Allocator, a: Container, b: Container): !C
                     return .{ .array = out };
                 },
                 .bitset => |bs_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     for (v of arr_a.data.items) {
                         if (bs_b.contains(v)) {
-                            try out.data.append(alloc, v);
+                            out.data.push(v) catch return error.OutOfMemory;
                         }
                     }
                     return .{ .array = out };
@@ -419,11 +431,11 @@ fn intersectContainers(alloc: std.mem.Allocator, a: Container, b: Container): !C
         .bitset => |bs_a| {
             switch (b) {
                 .array => |arr_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     for (v of arr_b.data.items) {
                         if (bs_a.contains(v)) {
-                            try out.data.append(alloc, v);
+                            out.data.push(v) catch return error.OutOfMemory;
                         }
                     }
                     return .{ .array = out };
@@ -458,7 +470,7 @@ fn differenceContainers(alloc: std.mem.Allocator, a: Container, b: Container): !
         .array => |arr_a| {
             switch (b) {
                 .array => |arr_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     const items_a = arr_a.data.items;
                     const items_b = arr_b.data.items;
@@ -468,7 +480,7 @@ fn differenceContainers(alloc: std.mem.Allocator, a: Container, b: Container): !
                         const va = items_a[ia];
                         const vb = items_b[ib];
                         if (va < vb) {
-                            try out.data.append(alloc, va);
+                            out.data.push(va) catch return error.OutOfMemory;
                             ia += 1;
                         } else if (vb < va) {
                             ib += 1;
@@ -478,17 +490,17 @@ fn differenceContainers(alloc: std.mem.Allocator, a: Container, b: Container): !
                         }
                     }
                     while (ia < items_a.len) {
-                        try out.data.append(alloc, items_a[ia]);
+                        out.data.push(items_a[ia]) catch return error.OutOfMemory;
                         ia += 1;
                     }
                     return .{ .array = out };
                 },
                 .bitset => |bs_b| {
-                    let out = ArrayContainer.init();
+                    let out = ArrayContainer.initWith(alloc);
                     errdefer out.deinit(alloc);
                     for (v of arr_a.data.items) {
                         if (!bs_b.contains(v)) {
-                            try out.data.append(alloc, v);
+                            out.data.push(v) catch return error.OutOfMemory;
                         }
                     }
                     return .{ .array = out };
@@ -541,12 +553,12 @@ fn differenceContainers(alloc: std.mem.Allocator, a: Container, b: Container): !
 
 pub const RoaringBitmap = struct {
     alloc: std.mem.Allocator,
-    buckets: std.ArrayList(Bucket),
+    buckets: ManagedVec<Bucket>,
 
     pub static fn init(alloc: std.mem.Allocator): RoaringBitmap {
         return .{
             .alloc = alloc,
-            .buckets = std.ArrayList(Bucket).empty,
+            .buckets = ManagedVec<Bucket>.init(alloc),
         };
     }
 
@@ -554,7 +566,7 @@ pub const RoaringBitmap = struct {
         for (*b of _.buckets.items) {
             b.container.deinit(_.alloc);
         }
-        _.buckets.deinit(_.alloc);
+        _.buckets.deinit();
     }
 
     fn findBucket(key: u16): usize? {
@@ -608,13 +620,13 @@ pub const RoaringBitmap = struct {
                 },
             }
         }
-        let arr = ArrayContainer.init();
+        let arr = ArrayContainer.initWith(_.alloc);
         errdefer arr.deinit(_.alloc);
         * = try arr.add(_.alloc, low);
-        try _.buckets.insert(_.alloc, idx, .{
+        _.buckets.insert(idx, .{
             .key = key,
             .container = .{ .array = arr },
-        });
+        }) catch return error.OutOfMemory;
         return true;
     }
 
@@ -706,16 +718,15 @@ pub const RoaringBitmap = struct {
     }
 
     pub fn toArray(alloc: std.mem.Allocator): ![]u32 {
-        let out = std.ArrayList(u32).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<u32>.init(alloc);
         const total = _.cardinality();
-        try out.ensureTotalCapacity(alloc, @intCast(total));
+        out.reserve(@intCast(total)) catch return error.OutOfMemory;
         for (b of _.buckets.items) {
             const hi_shift: u32 = @as(u32, b.key) << 16;
             switch (b.container) {
                 .array => |arr| {
                     for (low of arr.data.items) {
-                        try out.append(alloc, hi_shift | @as(u32, low));
+                        out.push(hi_shift | @as(u32, low)) catch return error.OutOfMemory;
                     }
                 },
                 .bitset => |bs| {
@@ -725,7 +736,7 @@ pub const RoaringBitmap = struct {
                         while (w != 0) {
                             const tz: usize = @intCast(@ctz(w));
                             const low: u32 = @intCast(i * 64 + tz);
-                            try out.append(alloc, hi_shift | low);
+                            out.push(hi_shift | low) catch return error.OutOfMemory;
                             w &= w - 1;
                         }
                         i += 1;
@@ -733,7 +744,7 @@ pub const RoaringBitmap = struct {
                 },
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(u32, out.asSlice()) } catch return error.OutOfMemory;
     }
 
     pub fn runOptimize(*_): !bool {
@@ -784,27 +795,27 @@ pub const RoaringBitmap = struct {
             const kb = bb[ib].key;
             if (ka < kb) {
                 const c = try ba[ia].container.clone(alloc);
-                try res.buckets.append(alloc, .{ .key = ka, .container = c });
+                res.buckets.push(.{ .key = ka, .container = c }) catch return error.OutOfMemory;
                 ia += 1;
             } else if (kb < ka) {
                 const c = try bb[ib].container.clone(alloc);
-                try res.buckets.append(alloc, .{ .key = kb, .container = c });
+                res.buckets.push(.{ .key = kb, .container = c }) catch return error.OutOfMemory;
                 ib += 1;
             } else {
                 const c = try unionContainers(alloc, ba[ia].container, bb[ib].container);
-                try res.buckets.append(alloc, .{ .key = ka, .container = c });
+                res.buckets.push(.{ .key = ka, .container = c }) catch return error.OutOfMemory;
                 ia += 1;
                 ib += 1;
             }
         }
         while (ia < ba.len) {
             const c = try ba[ia].container.clone(alloc);
-            try res.buckets.append(alloc, .{ .key = ba[ia].key, .container = c });
+            res.buckets.push(.{ .key = ba[ia].key, .container = c }) catch return error.OutOfMemory;
             ia += 1;
         }
         while (ib < bb.len) {
             const c = try bb[ib].container.clone(alloc);
-            try res.buckets.append(alloc, .{ .key = bb[ib].key, .container = c });
+            res.buckets.push(.{ .key = bb[ib].key, .container = c }) catch return error.OutOfMemory;
             ib += 1;
         }
         return res;
@@ -827,7 +838,7 @@ pub const RoaringBitmap = struct {
             } else {
                 let c = try intersectContainers(alloc, ba[ia].container, bb[ib].container);
                 if (c.cardinality() > 0) {
-                    try res.buckets.append(alloc, .{ .key = ka, .container = c });
+                    res.buckets.push(.{ .key = ka, .container = c }) catch return error.OutOfMemory;
                 } else {
                     c.deinit(alloc);
                 }
@@ -850,14 +861,14 @@ pub const RoaringBitmap = struct {
             const kb = bb[ib].key;
             if (ka < kb) {
                 const c = try ba[ia].container.clone(alloc);
-                try res.buckets.append(alloc, .{ .key = ka, .container = c });
+                res.buckets.push(.{ .key = ka, .container = c }) catch return error.OutOfMemory;
                 ia += 1;
             } else if (kb < ka) {
                 ib += 1;
             } else {
                 let c = try differenceContainers(alloc, ba[ia].container, bb[ib].container);
                 if (c.cardinality() > 0) {
-                    try res.buckets.append(alloc, .{ .key = ka, .container = c });
+                    res.buckets.push(.{ .key = ka, .container = c }) catch return error.OutOfMemory;
                 } else {
                     c.deinit(alloc);
                 }
@@ -867,52 +878,51 @@ pub const RoaringBitmap = struct {
         }
         while (ia < ba.len) {
             const c = try ba[ia].container.clone(alloc);
-            try res.buckets.append(alloc, .{ .key = ba[ia].key, .container = c });
+            res.buckets.push(.{ .key = ba[ia].key, .container = c }) catch return error.OutOfMemory;
             ia += 1;
         }
         return res;
     }
 
     pub fn toOwnedSlice(alloc: std.mem.Allocator): ![]u8 {
-        let out = std.ArrayList(u8).empty;
-        errdefer out.deinit(alloc);
-        try out.appendSlice(alloc, SERIAL_MAGIC[0..]);
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(SERIAL_MAGIC[0..]) catch return error.OutOfMemory;
         let count_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &count_buf, @intCast(_.buckets.items.len), .little);
-        try out.appendSlice(alloc, &count_buf);
+        out.appendSlice(&count_buf) catch return error.OutOfMemory;
 
         for (b of _.buckets.items) {
             let key_buf: [2]u8 = undefined;
             std.mem.writeInt(u16, &key_buf, b.key, .little);
-            try out.appendSlice(alloc, &key_buf);
+            out.appendSlice(&key_buf) catch return error.OutOfMemory;
             switch (b.container) {
                 .array => |arr| {
-                    try out.append(alloc, 0);
+                    out.appendByte(0) catch return error.OutOfMemory;
                     let len_buf: [2]u8 = undefined;
                     std.mem.writeInt(u16, &len_buf, @intCast(arr.data.items.len), .little);
-                    try out.appendSlice(alloc, &len_buf);
+                    out.appendSlice(&len_buf) catch return error.OutOfMemory;
                     for (v of arr.data.items) {
                         let v_buf: [2]u8 = undefined;
                         std.mem.writeInt(u16, &v_buf, v, .little);
-                        try out.appendSlice(alloc, &v_buf);
+                        out.appendSlice(&v_buf) catch return error.OutOfMemory;
                     }
                 },
                 .bitset => |bs| {
-                    try out.append(alloc, 1);
+                    out.appendByte(1) catch return error.OutOfMemory;
                     let card_buf: [4]u8 = undefined;
                     std.mem.writeInt(u32, &card_buf, bs.card, .little);
-                    try out.appendSlice(alloc, &card_buf);
+                    out.appendSlice(&card_buf) catch return error.OutOfMemory;
                     let wi: usize = 0;
                     while (wi < BITSET_WORDS) {
                         let w_buf: [8]u8 = undefined;
                         std.mem.writeInt(u64, &w_buf, bs.words[wi], .little);
-                        try out.appendSlice(alloc, &w_buf);
+                        out.appendSlice(&w_buf) catch return error.OutOfMemory;
                         wi += 1;
                     }
                 },
             }
         }
-        return try out.toOwnedSlice(alloc);
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, data: []const u8): !RoaringBitmap {
@@ -923,7 +933,7 @@ pub const RoaringBitmap = struct {
 
         let res = RoaringBitmap.init(alloc);
         errdefer res.deinit();
-        try res.buckets.ensureTotalCapacity(alloc, @intCast(num_buckets));
+        res.buckets.reserve(@intCast(num_buckets)) catch return error.OutOfMemory;
 
         let bi: u32 = 0;
         while (bi < num_buckets) {
@@ -938,17 +948,17 @@ pub const RoaringBitmap = struct {
                 pos += 2;
                 const byte_len: usize = @as(usize, count) * 2;
                 if (pos + byte_len > data.len) return RoaringError.InvalidFormat;
-                let arr = ArrayContainer.init();
+                let arr = ArrayContainer.initWith(alloc);
                 errdefer arr.deinit(alloc);
-                try arr.data.ensureTotalCapacity(alloc, count);
+                arr.data.reserve(count) catch return error.OutOfMemory;
                 let ci: u16 = 0;
                 while (ci < count) {
                     const v = std.mem.readInt(u16, data[pos..][0..2], .little);
-                    try arr.data.append(alloc, v);
+                    arr.data.push(v) catch return error.OutOfMemory;
                     pos += 2;
                     ci += 1;
                 }
-                try res.buckets.append(alloc, .{ .key = key, .container = .{ .array = arr } });
+                res.buckets.push(.{ .key = key, .container = .{ .array = arr } }) catch return error.OutOfMemory;
             } else if (kind == 1) {
                 if (pos + 4 + BITSET_WORDS * 8 > data.len) return RoaringError.InvalidFormat;
                 const card = std.mem.readInt(u32, data[pos..][0..4], .little);
@@ -962,7 +972,7 @@ pub const RoaringBitmap = struct {
                     wi += 1;
                 }
                 bs.card = card;
-                try res.buckets.append(alloc, .{ .key = key, .container = .{ .bitset = bs } });
+                res.buckets.push(.{ .key = key, .container = .{ .bitset = bs } }) catch return error.OutOfMemory;
             } else {
                 return RoaringError.InvalidFormat;
             }

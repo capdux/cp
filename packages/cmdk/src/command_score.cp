@@ -41,7 +41,7 @@ pub fn countSpaces(slice: []const u8): usize {
 }
 
 pub fn formatInputAlloc(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, input.len);
+    let out = try unsafe { alloc.alloc(u8, input.len) };
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const c = input[i];
@@ -76,8 +76,8 @@ const MemoTable = struct {
 
     pub static fn init(alloc: std.mem.Allocator, rows: usize, cols: usize): !MemoTable {
         const total = (rows + 1) * (cols + 1);
-        let values = try alloc.alloc(f64, total);
-        let visited = try alloc.alloc(bool, total);
+        let values = try unsafe { alloc.alloc(f64, total) };
+        let visited = try unsafe { alloc.alloc(bool, total) };
         @memset(values, 0.0);
         @memset(visited, false);
         return MemoTable{
@@ -88,8 +88,8 @@ const MemoTable = struct {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.values);
-        alloc.free(_.visited);
+        unsafe { alloc.free(_.values); }
+        unsafe { alloc.free(_.visited); }
     }
 
     pub fn get(sIdx: usize, aIdx: usize): f64? {
@@ -223,7 +223,7 @@ pub fn commandScore(
         for (a of aliases) {
             totalLen += 1 + a.len;
         }
-        let buf = try alloc.alloc(u8, totalLen);
+        let buf = try unsafe { alloc.alloc(u8, totalLen) };
         let pos: usize = 0;
         @memcpy(buf[pos..(pos + text.len)], text);
         pos += text.len;
@@ -237,13 +237,13 @@ pub fn commandScore(
         targetText = buf;
     }
     defer {
-        if (buf := combinedBuf) alloc.free(buf);
+        if (buf := combinedBuf) unsafe { alloc.free(buf); }
     }
 
     const lowerText = try formatInputAlloc(alloc, targetText);
-    defer alloc.free(lowerText);
+    defer { unsafe { alloc.free(lowerText); } }
     const lowerAbbr = try formatInputAlloc(alloc, abbreviation);
-    defer alloc.free(lowerAbbr);
+    defer { unsafe { alloc.free(lowerAbbr); } }
 
     let memo = try MemoTable.init(alloc, targetText.len, abbreviation.len);
     defer memo.deinit(alloc);

@@ -4,6 +4,8 @@
 // Absorbed from Bun: src/cli/filter_arg.cp
 // ============================================================================
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 /// `--filter` 规则解析错误集
 pub err WorkspaceFilterError {
     OutOfMemory,
@@ -36,19 +38,19 @@ pub fn isIgnoredFilterDir(dir_name: []const u8): bool {
 
 /// 规范化过滤路径：统一将 `\` 转为 `/`，剥离前导 `./` 与尾随 `/`，空/根路径归一为 `"."`
 pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_path: []const u8): []u8! {
-    let joined: std.ArrayListUnmanaged(u8) = .empty;
-    defer joined.deinit(allocator);
+    let joined = OwnedBytes.init(allocator);
+    defer joined.deinit();
 
     const cwd_clean = std.mem.trimEnd(u8, cwd, "/\\");
     if (cwd_clean.len > 0 && !isAbsPath(raw_path)) {
-        joined.appendSlice(allocator, cwd_clean) catch {
+        joined.appendSlice(cwd_clean) catch {
             return err.OutOfMemory;
         };
-        joined.append(allocator, '/') catch {
+        joined.appendByte('/') catch {
             return err.OutOfMemory;
         };
     }
-    joined.appendSlice(allocator, raw_path) catch {
+    joined.appendSlice(raw_path) catch {
         return err.OutOfMemory;
     };
 
@@ -62,8 +64,8 @@ pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_pa
     }
 
     const is_abs = joined.items.len > 0 && joined.items[0] == '/';
-    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segs.deinit(allocator);
+    let segs = ManagedVec<[]const u8>.init(allocator);
+    defer segs.deinit();
 
     let it = std.mem.splitScalar(u8, joined.items, '/');
     while (seg := it.next()) {
@@ -74,32 +76,32 @@ pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_pa
             if (segs.items.len > 0 && !std.mem.eql(u8, segs.items[segs.items.len - 1], "..")) {
                 * = segs.pop();
             } else if (!is_abs) {
-                segs.append(allocator, seg) catch {
+                segs.push(seg) catch {
                     return err.OutOfMemory;
                 };
             }
             continue;
         }
-        segs.append(allocator, seg) catch {
+        segs.push(seg) catch {
             return err.OutOfMemory;
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    defer out.deinit();
 
     if (is_abs) {
-        out.append(allocator, '/') catch {
+        out.appendByte('/') catch {
             return err.OutOfMemory;
         };
     }
     if (segs.items.len == 0) {
         if (!is_abs) {
-            out.append(allocator, '.') catch {
+            out.appendByte('.') catch {
                 return err.OutOfMemory;
             };
         }
-        return out.toOwnedSlice(allocator) catch {
+        return out.toOwnedSlice() catch {
             return err.OutOfMemory;
         };
     }
@@ -107,17 +109,17 @@ pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_pa
     let s: usize = 0;
     while (s < segs.items.len) {
         if (s > 0) {
-            out.append(allocator, '/') catch {
+            out.appendByte('/') catch {
                 return err.OutOfMemory;
             };
         }
-        out.appendSlice(allocator, segs.items[s]) catch {
+        out.appendSlice(segs.items[s]) catch {
             return err.OutOfMemory;
         };
         s += 1;
     }
 
-    return out.toOwnedSlice(allocator) catch {
+    return out.toOwnedSlice() catch {
         return err.OutOfMemory;
     };
 }
@@ -130,7 +132,7 @@ pub fn matchFilterGlob(pattern: []const u8, text: []const u8, path_mode: bool): 
 /// Monorepo `--filter` 多规则组合过滤器（支持名称、路径、`!` 否定排除与 RAII 析构）
 pub struct WorkspaceFilter {
     allocator: std.mem.Allocator,
-    patterns: std.ArrayListUnmanaged(WorkspaceFilterPattern) = .empty,
+    patterns: ManagedVec<WorkspaceFilterPattern>,
     has_name_filters: bool = false,
     has_path_filters: bool = false,
     has_positive_filters: bool = false,
@@ -143,6 +145,7 @@ pub struct WorkspaceFilter {
     ): WorkspaceFilter! {
         let wf = WorkspaceFilter{
             allocator: allocator,
+            patterns: ManagedVec<WorkspaceFilterPattern>.init(allocator),
         };
         errdefer wf.deinit();
 
@@ -173,7 +176,7 @@ pub struct WorkspaceFilter {
                 stored = normalizeFilterPath(allocator, cwd, body)?;
                 wf.has_path_filters = true;
             } else {
-                stored = allocator.dupe(u8, body) catch {
+                stored = unsafe { allocator.dupe(u8, body) } catch {
                     return err.OutOfMemory;
                 };
                 wf.has_name_filters = true;
@@ -183,12 +186,12 @@ pub struct WorkspaceFilter {
                 wf.has_positive_filters = true;
             }
 
-            wf.patterns.append(allocator, WorkspaceFilterPattern{
+            wf.patterns.push(WorkspaceFilterPattern{
                 pattern: stored,
                 kind: kind,
                 negated: negated,
             }) catch {
-                allocator.free(stored);
+                unsafe { allocator.free(stored); }
                 return err.OutOfMemory;
             };
         }
@@ -207,11 +210,10 @@ pub struct WorkspaceFilter {
     fn freeAll(*_) {
         let i: usize = 0;
         while (i < _.patterns.items.len) {
-            _.allocator.free(_.patterns.items[i].pattern);
+            unsafe { _.allocator.free(_.patterns.items[i].pattern); }
             i += 1;
         }
-        _.patterns.deinit(_.allocator);
-        _.patterns = .empty;
+        _.patterns.deinit();
     }
 
     /// 返回已解析的规则总数

@@ -202,7 +202,7 @@ pub fn trimAscii(s: string): string {
 }
 
 pub fn allocLowerAscii(alloc: std.mem.Allocator, s: string): ([]u8) ! CacheError {
-    let out = alloc.alloc(u8, s.len) catch return CacheError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, s.len) } catch return CacheError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         out[i] = toLowerAscii(s[i]);
@@ -212,7 +212,7 @@ pub fn allocLowerAscii(alloc: std.mem.Allocator, s: string): ([]u8) ! CacheError
 }
 
 pub fn dupeStr(alloc: std.mem.Allocator, s: string): ([]u8) ! CacheError {
-    return alloc.dupe(u8, s) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return CacheError.OutOfMemory;
 }
 
 pub fn parseU64Strict(s: string): u64? {

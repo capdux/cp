@@ -100,7 +100,7 @@ pub fn pathWithBase(alloc: std.mem.Allocator, base: string, suffix: string): ![]
     let buf: [4096]u8 = undefined;
     const joined = joinPosix(&parts, &buf);
     ensureDirTree(joined);
-    return try alloc.dupe(u8, joined);
+    return try unsafe { alloc.dupe(u8, joined) };
 }
 
 /// Primary upstream API: `scratch::path(suffix)`.
@@ -116,11 +116,11 @@ pub fn path(alloc: std.mem.Allocator, suffix: string): ![]u8 {
 /// Return the path to the `.lock` advisory lock file inside `scratch::pathWithBase(base, suffix)`.
 pub fn lockFilePathWithBase(alloc: std.mem.Allocator, base: string, suffix: string): ![]u8 {
     const dir = try pathWithBase(alloc, base, suffix);
-    defer alloc.free(dir);
+    defer { unsafe { alloc.free(dir); } }
     let parts: [2][]const u8 = [dir, LOCK_FILE_NAME];
     let buf: [4096]u8 = undefined;
     const joined = joinPosix(&parts, &buf);
-    return try alloc.dupe(u8, joined);
+    return try unsafe { alloc.dupe(u8, joined) };
 }
 
 /// Return the path to the `.lock` advisory lock file inside `scratch::path(suffix)`.

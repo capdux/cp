@@ -183,56 +183,56 @@ pub struct ParquetFile {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (s of _.schemas) {
             if (s.name.len > 0) {
-                alloc.free(s.name);
+                unsafe { alloc.free(s.name); }
             }
         }
         if (_.schemas.len > 0) {
-            alloc.free(_.schemas);
+            unsafe { alloc.free(_.schemas); }
         }
 
         for (col of _.columns) {
             if (col.name.len > 0) {
-                alloc.free(col.name);
+                unsafe { alloc.free(col.name); }
             }
             switch (col.col_type) {
                 .INT32 => {
                     if (col.int32_vals.len > 0) {
-                        alloc.free(col.int32_vals);
+                        unsafe { alloc.free(col.int32_vals); }
                     }
                 },
                 .INT64 => {
                     if (col.int64_vals.len > 0) {
-                        alloc.free(col.int64_vals);
+                        unsafe { alloc.free(col.int64_vals); }
                     }
                 },
                 .DOUBLE => {
                     if (col.double_vals.len > 0) {
-                        alloc.free(col.double_vals);
+                        unsafe { alloc.free(col.double_vals); }
                     }
                 },
                 .BOOLEAN => {
                     if (col.bool_vals.len > 0) {
-                        alloc.free(col.bool_vals);
+                        unsafe { alloc.free(col.bool_vals); }
                     }
                 },
                 .BYTE_ARRAY => {
                     for (item of col.byte_array_vals) {
                         if (item.len > 0) {
-                            alloc.free(item);
+                            unsafe { alloc.free(item); }
                         }
                     }
                     if (col.byte_array_vals.len > 0) {
-                        alloc.free(col.byte_array_vals);
+                        unsafe { alloc.free(col.byte_array_vals); }
                     }
                 },
                 else => {},
             }
         }
         if (_.columns.len > 0) {
-            alloc.free(_.columns);
+            unsafe { alloc.free(_.columns); }
         }
         if (_.created_by.len > 0) {
-            alloc.free(_.created_by);
+            unsafe { alloc.free(_.created_by); }
         }
     }
 }

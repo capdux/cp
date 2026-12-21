@@ -31,7 +31,7 @@ pub struct PrecedenceSummary {
     has_precedence: bool;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.levels);
+        unsafe { alloc.free(_.levels); }
     }
 
     pub fn numLevels(): usize {
@@ -69,7 +69,7 @@ pub fn analyzePrecedence(
     }
 
     if (!any_prec) {
-        let empty = alloc.alloc(i32, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(i32, 0) } catch return LalrpopError.OutOfMemory;
         return PrecedenceSummary { nt_name: nt.name, levels: empty, has_precedence: false };
     }
 
@@ -83,8 +83,8 @@ pub fn analyzePrecedence(
         );
     }
 
-    let raw = alloc.alloc(i32, nt.alternatives.len) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(raw);
+    let raw = unsafe { alloc.alloc(i32, nt.alternatives.len) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(raw); } }
     let count: usize = 0;
     i = 0;
     while (i < nt.alternatives.len) {
@@ -120,7 +120,7 @@ pub fn analyzePrecedence(
         i += 1;
     }
 
-    let levels = alloc.alloc(i32, count) catch return LalrpopError.OutOfMemory;
+    let levels = unsafe { alloc.alloc(i32, count) } catch return LalrpopError.OutOfMemory;
     i = 0;
     while (i < count) {
         levels[i] = raw[i];
@@ -142,8 +142,8 @@ pub struct StratifiedRule {
     action_code: []const u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.rhs_names);
-        alloc.free(_.rhs_is_terminal);
+        unsafe { alloc.free(_.rhs_names); }
+        unsafe { alloc.free(_.rhs_is_terminal); }
     }
 }
 
@@ -157,7 +157,7 @@ pub struct StratifiedGrammarPlan {
             _.rules[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.rules);
+        unsafe { alloc.free(_.rules); }
         _.interner.deinit(alloc);
     }
 
@@ -175,19 +175,19 @@ pub fn stratifyNonterminal(
 ): LalrpopError!StratifiedGrammarPlan {
     let interner = try Interner.init(alloc);
     let max_rules = nt.alternatives.len + summary.levels.len + 4;
-    let buf = alloc.alloc(StratifiedRule, max_rules) catch {
+    let buf = unsafe { alloc.alloc(StratifiedRule, max_rules) } catch {
         interner.deinit(alloc);
         return LalrpopError.OutOfMemory;
     };
     let rlen: usize = 0;
 
     // Build tier names: tier 0 = `<Name>__Tier0`, ..., top tier = `<Name>`
-    let tier_names = alloc.alloc([]const u8, summary.levels.len) catch {
-        alloc.free(buf);
+    let tier_names = unsafe { alloc.alloc([]const u8, summary.levels.len) } catch {
+        unsafe { alloc.free(buf); }
         interner.deinit(alloc);
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(tier_names);
+    defer { unsafe { alloc.free(tier_names); } }
 
     let t: usize = 0;
     while (t < summary.levels.len) {
@@ -209,8 +209,8 @@ pub fn stratifyNonterminal(
     // Emit fallthrough rules: Tier[t] -> Tier[t-1] for t = 1..levels-1
     t = 1;
     while (t < summary.levels.len) {
-        let rn = alloc.alloc([]const u8, 1) catch return LalrpopError.OutOfMemory;
-        let rt = alloc.alloc(bool, 1) catch return LalrpopError.OutOfMemory;
+        let rn = unsafe { alloc.alloc([]const u8, 1) } catch return LalrpopError.OutOfMemory;
+        let rt = unsafe { alloc.alloc(bool, 1) } catch return LalrpopError.OutOfMemory;
         rn[0] = tier_names[t - 1];
         rt[0] = false;
         buf[rlen] = StratifiedRule {
@@ -242,8 +242,8 @@ pub fn stratifyNonterminal(
             si += 1;
         }
 
-        let rn = alloc.alloc([]const u8, alt.symbols.len) catch return LalrpopError.OutOfMemory;
-        let rt = alloc.alloc(bool, alt.symbols.len) catch return LalrpopError.OutOfMemory;
+        let rn = unsafe { alloc.alloc([]const u8, alt.symbols.len) } catch return LalrpopError.OutOfMemory;
+        let rt = unsafe { alloc.alloc(bool, alt.symbols.len) } catch return LalrpopError.OutOfMemory;
 
         let seen_self: usize = 0;
         si = 0;
@@ -290,13 +290,13 @@ pub fn stratifyNonterminal(
         ai += 1;
     }
 
-    let out = alloc.alloc(StratifiedRule, rlen) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(StratifiedRule, rlen) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < rlen) {
         out[i] = buf[i];
         i += 1;
     }
-    alloc.free(buf);
+    unsafe { alloc.free(buf); }
     return StratifiedGrammarPlan { interner: interner, rules: out };
 }
 
@@ -312,9 +312,9 @@ pub struct InlineGraph {
 
     pub static fn build(alloc: std.mem.Allocator, ast: *const AstGrammar): LalrpopError!InlineGraph {
         let n = ast.nonterminals.len;
-        let adj = alloc.alloc(bool, n * n) catch return LalrpopError.OutOfMemory;
-        let is_inl = alloc.alloc(bool, n) catch {
-            alloc.free(adj);
+        let adj = unsafe { alloc.alloc(bool, n * n) } catch return LalrpopError.OutOfMemory;
+        let is_inl = unsafe { alloc.alloc(bool, n) } catch {
+            unsafe { alloc.free(adj); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -351,8 +351,8 @@ pub struct InlineGraph {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.adj);
-        alloc.free(_.is_inline);
+        unsafe { alloc.free(_.adj); }
+        unsafe { alloc.free(_.is_inline); }
     }
 
     /// Detect whether any cycle exists among `#[inline]` nonterminals via 3-color DFS.
@@ -360,8 +360,8 @@ pub struct InlineGraph {
         let n = _.num_nodes;
         if (n == 0) return false;
         // 0 = unvisited, 1 = visiting (on stack), 2 = done
-        let color = alloc.alloc(u8, n) catch return LalrpopError.OutOfMemory;
-        defer alloc.free(color);
+        let color = unsafe { alloc.alloc(u8, n) } catch return LalrpopError.OutOfMemory;
+        defer { unsafe { alloc.free(color); } }
         let i: usize = 0;
         while (i < n) {
             color[i] = 0;
@@ -396,9 +396,9 @@ pub struct InlineGraph {
     pub fn inlineOrder(alloc: std.mem.Allocator): LalrpopError![]usize {
         if (try _.hasInlineCycle(alloc)) return LalrpopError.NormalizeError;
         let n = _.num_nodes;
-        let visited = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-        defer alloc.free(visited);
-        let order = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
+        let visited = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+        defer { unsafe { alloc.free(visited); } }
+        let order = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
         let ord_len: usize = 0;
 
         let i: usize = 0;
@@ -415,8 +415,8 @@ pub struct InlineGraph {
             i += 1;
         }
 
-        let out = alloc.alloc(usize, ord_len) catch {
-            alloc.free(order);
+        let out = unsafe { alloc.alloc(usize, ord_len) } catch {
+            unsafe { alloc.free(order); }
             return LalrpopError.OutOfMemory;
         };
         i = 0;
@@ -424,7 +424,7 @@ pub struct InlineGraph {
             out[i] = order[i];
             i += 1;
         }
-        alloc.free(order);
+        unsafe { alloc.free(order); }
         return out;
     }
 

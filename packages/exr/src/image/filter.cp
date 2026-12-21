@@ -142,8 +142,8 @@ pub fn gaussianBlurRgba(
     if (radius == 0) return src.clone(allocator);
 
     const klen = radius * 2 + 1;
-    let kernel = allocator.alloc(f32, klen) catch return ExrError.OutOfMemory;
-    defer allocator.free(kernel);
+    let kernel = unsafe { allocator.alloc(f32, klen) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(kernel); } }
 
     const two_sigma_sq = 2.0 * sigma * sigma;
     let ksum: f32 = 0.0;
@@ -219,7 +219,7 @@ pub fn sobelLuminanceGradient(
 ): ([]f32) ! ExrError {
     const w = src.resolution.x;
     const h = src.resolution.y;
-    let out = allocator.alloc(f32, w * h) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(f32, w * h) } catch return ExrError.OutOfMemory;
 
     let y: usize = 0;
     while (y < h) : (y += 1) {

@@ -138,7 +138,7 @@ pub struct URLSearchParams {
     pub fn deinit(*_) {
         if (_.dynamic_entries.len > 0) {
             if (alloc := _.allocator) {
-                alloc.free(_.dynamic_entries);
+                unsafe { alloc.free(_.dynamic_entries); }
             }
             _.dynamic_entries = [];
         }
@@ -209,7 +209,7 @@ pub struct URLSearchParams {
             }
             // Grow to dynamic slice
             if (alloc := _.allocator) {
-                let new_slice = alloc.alloc(QueryParam, 128) catch return;
+                let new_slice = unsafe { alloc.alloc(QueryParam, 128) } catch return;
                 let i: usize = 0;
                 while (i < _.len) {
                     new_slice[i] = _.entries[i];
@@ -232,7 +232,7 @@ pub struct URLSearchParams {
 
         if (alloc := _.allocator) {
             let new_cap = _.dynamic_entries.len * 2;
-            let new_slice = alloc.realloc(_.dynamic_entries, new_cap) catch return;
+            let new_slice = unsafe { alloc.realloc(_.dynamic_entries, new_cap) } catch return;
             new_slice[_.len] = param;
             _.dynamic_entries = new_slice;
             _.len += 1;
@@ -401,7 +401,7 @@ pub struct URLSearchParams {
             total_len += entry.key.len + 1 + entry.value.len; // key + '=' + val
             i += 1;
         }
-        let buf = allocator.alloc(u8, total_len)?;
+        let buf = unsafe { allocator.alloc(u8, total_len) }?;
         return _.toString(buf);
     }
 

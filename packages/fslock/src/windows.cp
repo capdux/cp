@@ -177,16 +177,16 @@ pub struct WinWideString {
             idx += seq_len;
         }
 
-        let buf = alloc.alloc(u16, count + 1) catch return FsLockError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u16, count + 1) } catch return FsLockError.OutOfMemory;
         let out_pos: usize = 0;
         idx = 0;
         while (idx < slice.len) {
             const seq_len = std.unicode.utf8ByteSequenceLength(slice[idx]) catch {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return FsLockError.IoFailure;
             };
             const cp = std.unicode.utf8Decode(slice[idx .. idx + seq_len]) catch {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return FsLockError.IoFailure;
             };
             if (cp <= 0xFFFF) {
@@ -212,7 +212,7 @@ pub struct WinWideString {
     /// Free the allocated UTF-16LE buffer.
     pub fn deinit(*_) {
         if (_.units.len > 0) {
-            _.alloc.free(_.units);
+            unsafe { _.alloc.free(_.units); }
             _.units = _.units[0..0];
             _.len_units = 0;
         }

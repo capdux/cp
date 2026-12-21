@@ -37,7 +37,7 @@ pub class SafeSocket {
     pub stats: SocketStats = SocketStats {};
 
     pub static fn create(fd: i32, kind: SocketKind): *SafeSocket {
-        let ptr = std.heap.page_allocator.create(SafeSocket) catch unreachable;
+        let ptr = unsafe { std.heap.page_allocator.create(SafeSocket) catch unreachable };
         ptr.fd = fd;
         ptr.kind = kind;
         if (kind == SocketKind.established_tcp || kind == SocketKind.established_tls || kind == SocketKind.udp) {
@@ -182,7 +182,7 @@ pub class SafeSocket {
         if (!_.isClosed()) {
             _.close(SocketCloseCode.normal);
         }
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }
 

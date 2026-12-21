@@ -198,7 +198,7 @@ pub struct Ini {
     }
 
     pub fn getSections(*_): [][]const u8 {
-        let buf = std.heap.page_allocator.alloc(string, 64) catch unreachable;
+        let buf = unsafe { std.heap.page_allocator.alloc(string, 64) } catch unreachable;
         let n: usize = 0;
         let i: usize = 0;
         while (i < _.count) {
@@ -224,7 +224,7 @@ pub struct Ini {
     }
 
     pub fn getKeys(*_, section: []const u8): [][]const u8 {
-        let buf = std.heap.page_allocator.alloc(string, 128) catch unreachable;
+        let buf = unsafe { std.heap.page_allocator.alloc(string, 128) } catch unreachable;
         let n: usize = 0;
         let i: usize = 0;
         while (i < _.count) {
@@ -279,7 +279,7 @@ pub struct Ini {
 
     static fn getEnv(name: []const u8): ([]const u8)? {
         let name_z = std.heap.page_allocator.allocSentinel(u8, name.len, 0) catch return null;
-        defer std.heap.page_allocator.free(name_z);
+        defer { unsafe { std.heap.page_allocator.free(name_z); } }
         if (name.len > 0) {
             @memcpy(name_z[0..name.len], name);
         }
@@ -291,7 +291,7 @@ pub struct Ini {
 
     static fn expandEnv(raw: []const u8): []const u8 {
         const first_dollar = findByteSimd(raw, 0, '$') ?? return raw;
-        let buf = std.heap.page_allocator.alloc(u8, raw.len * 2 + 64) catch unreachable;
+        let buf = unsafe { std.heap.page_allocator.alloc(u8, raw.len * 2 + 64) } catch unreachable;
         let out_idx: usize = 0;
         if (first_dollar > 0) {
             @memcpy(buf[0..first_dollar], raw[0..first_dollar]);
@@ -351,7 +351,7 @@ pub struct Ini {
 
     static fn unescapeStr(s: []const u8): []const u8 {
         const first_bs = findByteSimd(s, 0, '\\') ?? return s;
-        let buf = std.heap.page_allocator.alloc(u8, s.len) catch unreachable;
+        let buf = unsafe { std.heap.page_allocator.alloc(u8, s.len) } catch unreachable;
         let out_idx: usize = 0;
         if (first_bs > 0) {
             @memcpy(buf[0..first_bs], s[0..first_bs]);
@@ -452,7 +452,7 @@ pub struct Ini {
     }
 
     pub fn toString(): []const u8 {
-        let buf = std.heap.page_allocator.alloc(u8, 32768) catch unreachable;
+        let buf = unsafe { std.heap.page_allocator.alloc(u8, 32768) } catch unreachable;
         let len: usize = 0;
 
         // 1. Global properties first
@@ -472,7 +472,7 @@ pub struct Ini {
         }
 
         // 2. Sections
-        let sec_buf = std.heap.page_allocator.alloc(string, 64) catch unreachable;
+        let sec_buf = unsafe { std.heap.page_allocator.alloc(string, 64) } catch unreachable;
         let sec_count: usize = 0;
         i = 0;
         while (i < _.count) {

@@ -177,7 +177,7 @@ pub fn parsePathspecPattern(allocator: std.mem.Allocator, raw: []const u8) -> Pa
         return .{ pat: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
     };
     const norm_path = normalizeRelativePath(allocator, rest) orelse {
-        allocator.free(raw_dup);
+        unsafe { allocator.free(raw_dup); }
         return .{ pat: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
     };
 

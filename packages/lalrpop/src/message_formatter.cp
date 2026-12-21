@@ -57,28 +57,28 @@ pub struct DocBuilder {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!DocBuilder {
         let cap: usize = 32;
-        let nodes = alloc.alloc(DocNode, cap) catch return LalrpopError.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(DocNode, cap) } catch return LalrpopError.OutOfMemory;
         return DocBuilder { nodes: nodes, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.len) {
-            alloc.free(_.nodes[i].children);
+            unsafe { alloc.free(_.nodes[i].children); }
             i += 1;
         }
-        alloc.free(_.nodes);
+        unsafe { alloc.free(_.nodes); }
     }
 
     fn pushNode(*_, alloc: std.mem.Allocator, node: DocNode): LalrpopError!usize {
         if (_.len >= _.cap) {
-            let next = alloc.alloc(DocNode, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(DocNode, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.nodes[i];
                 i += 1;
             }
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
             _.nodes = next;
             _.cap *= 2;
         }
@@ -89,7 +89,7 @@ pub struct DocBuilder {
     }
 
     pub fn text(*_, alloc: std.mem.Allocator, s: []const u8): LalrpopError!usize {
-        let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
         return try _.pushNode(alloc, DocNode {
             kind: DocKind.Text,
             text: s,
@@ -101,7 +101,7 @@ pub struct DocBuilder {
     }
 
     pub fn styled(*_, alloc: std.mem.Allocator, style: AnsiStyle, child: usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, 1) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, 1) } catch return LalrpopError.OutOfMemory;
         kids[0] = child;
         return try _.pushNode(alloc, DocNode {
             kind: DocKind.Styled,
@@ -114,7 +114,7 @@ pub struct DocBuilder {
     }
 
     pub fn indent(*_, alloc: std.mem.Allocator, cols: usize, child: usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, 1) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, 1) } catch return LalrpopError.OutOfMemory;
         kids[0] = child;
         return try _.pushNode(alloc, DocNode {
             kind: DocKind.Indent,
@@ -127,7 +127,7 @@ pub struct DocBuilder {
     }
 
     pub fn horiz(*_, alloc: std.mem.Allocator, children: []const usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, children.len) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, children.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < children.len) {
             kids[i] = children[i];
@@ -144,7 +144,7 @@ pub struct DocBuilder {
     }
 
     pub fn vert(*_, alloc: std.mem.Allocator, children: []const usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, children.len) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, children.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < children.len) {
             kids[i] = children[i];
@@ -161,7 +161,7 @@ pub struct DocBuilder {
     }
 
     pub fn wrap(*_, alloc: std.mem.Allocator, width: usize, text_str: []const u8): LalrpopError!usize {
-        let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
         return try _.pushNode(alloc, DocNode {
             kind: DocKind.Wrap,
             text: text_str,

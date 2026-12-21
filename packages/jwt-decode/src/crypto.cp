@@ -122,11 +122,11 @@ pub struct KeyUtils {
             return JwtResult<RsaOwnedComponents>.fail(parsed.unwrap_err());
         }
         const me = parsed.unwrap();
-        const n_copy = alloc.dupe(u8, me.n) catch {
+        const n_copy = unsafe { alloc.dupe(u8, me.n) } catch {
             return JwtResult<RsaOwnedComponents>.fail_kind(.Provider("out of memory"));
         };
-        const e_copy = alloc.dupe(u8, me.e) catch {
-            alloc.free(n_copy);
+        const e_copy = unsafe { alloc.dupe(u8, me.e) } catch {
+            unsafe { alloc.free(n_copy); }
             return JwtResult<RsaOwnedComponents>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<RsaOwnedComponents>.ok(RsaOwnedComponents { n: n_copy, e: e_copy });
@@ -142,11 +142,11 @@ pub struct KeyUtils {
             return JwtResult<RsaOwnedComponents>.fail(parsed.unwrap_err());
         }
         const me = parsed.unwrap();
-        const n_copy = alloc.dupe(u8, me.n) catch {
+        const n_copy = unsafe { alloc.dupe(u8, me.n) } catch {
             return JwtResult<RsaOwnedComponents>.fail_kind(.Provider("out of memory"));
         };
-        const e_copy = alloc.dupe(u8, me.e) catch {
-            alloc.free(n_copy);
+        const e_copy = unsafe { alloc.dupe(u8, me.e) } catch {
+            unsafe { alloc.free(n_copy); }
             return JwtResult<RsaOwnedComponents>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<RsaOwnedComponents>.ok(RsaOwnedComponents { n: n_copy, e: e_copy });
@@ -169,11 +169,11 @@ pub struct KeyUtils {
         let i: usize = 0;
         while (i + expected_len <= der.len) {
             if (der[i] == 0x04 && i > 0 && der[i - 1] == 0x00) {
-                const x_copy = alloc.dupe(u8, der[i + 1 .. i + 1 + coord_len]) catch {
+                const x_copy = unsafe { alloc.dupe(u8, der[i + 1 .. i + 1 + coord_len]) } catch {
                     return JwtResult<EcOwnedComponents>.fail_kind(.Provider("out of memory"));
                 };
-                const y_copy = alloc.dupe(u8, der[i + 1 + coord_len .. i + expected_len]) catch {
-                    alloc.free(x_copy);
+                const y_copy = unsafe { alloc.dupe(u8, der[i + 1 + coord_len .. i + expected_len]) } catch {
+                    unsafe { alloc.free(x_copy); }
                     return JwtResult<EcOwnedComponents>.fail_kind(.Provider("out of memory"));
                 };
                 return JwtResult<EcOwnedComponents>.ok(EcOwnedComponents {
@@ -203,7 +203,7 @@ pub struct KeyUtils {
         const kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(seed) catch {
             return JwtResult<[]u8>.fail_kind(.InvalidEddsaKey);
         };
-        const pub_copy = alloc.dupe(u8, kp.public_key.bytes[0..32]) catch {
+        const pub_copy = unsafe { alloc.dupe(u8, kp.public_key.bytes[0..32]) } catch {
             return JwtResult<[]u8>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<[]u8>.ok(pub_copy);
@@ -334,7 +334,7 @@ impl JwtSigner for Hs256Signer {
     }
 
     fn try_sign(alloc: std.mem.Allocator, msg: []const u8): JwtResult<[]u8> {
-        let out = alloc.alloc(u8, 32) catch {
+        let out = unsafe { alloc.alloc(u8, 32) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         let mac: [32]u8 = undefined;
@@ -365,7 +365,7 @@ impl JwtSigner for Hs384Signer {
     }
 
     fn try_sign(alloc: std.mem.Allocator, msg: []const u8): JwtResult<[]u8> {
-        let out = alloc.alloc(u8, 48) catch {
+        let out = unsafe { alloc.alloc(u8, 48) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         let mac: [48]u8 = undefined;
@@ -396,7 +396,7 @@ impl JwtSigner for Hs512Signer {
     }
 
     fn try_sign(alloc: std.mem.Allocator, msg: []const u8): JwtResult<[]u8> {
-        let out = alloc.alloc(u8, 64) catch {
+        let out = unsafe { alloc.alloc(u8, 64) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         let mac: [64]u8 = undefined;
@@ -559,7 +559,7 @@ impl JwtSigner for EdDSASigner {
             return JwtResult<[]u8>.fail_kind(.Signing("Ed25519 signing failed"));
         };
         const sig_bytes = sig.toBytes();
-        const out = alloc.dupe(u8, sig_bytes[0..64]) catch {
+        const out = unsafe { alloc.dupe(u8, sig_bytes[0..64]) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         return JwtResult<[]u8>.ok(out);
@@ -714,7 +714,7 @@ impl JwtSigner for Es256Signer {
             return JwtResult<[]u8>.fail_kind(.Signing("ES256 signing failed"));
         };
         const sig_bytes = sig.toBytes();
-        const out = alloc.dupe(u8, sig_bytes[0..64]) catch {
+        const out = unsafe { alloc.dupe(u8, sig_bytes[0..64]) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         return JwtResult<[]u8>.ok(out);
@@ -757,7 +757,7 @@ impl JwtSigner for Es384Signer {
             return JwtResult<[]u8>.fail_kind(.Signing("ES384 signing failed"));
         };
         const sig_bytes = sig.toBytes();
-        const out = alloc.dupe(u8, sig_bytes[0..96]) catch {
+        const out = unsafe { alloc.dupe(u8, sig_bytes[0..96]) } catch {
             return JwtResult<[]u8>.fail_kind(.Signing("out of memory"));
         };
         return JwtResult<[]u8>.ok(out);
@@ -1374,7 +1374,7 @@ pub fn sign_b64(
         return raw_res;
     }
     const raw = raw_res.unwrap();
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     return b64_encode(alloc, raw);
 }
 
@@ -1396,7 +1396,7 @@ pub fn verify_b64(
         return JwtResult<bool>.fail(sig_res.unwrap_err());
     }
     const sig_bytes = sig_res.unwrap();
-    defer alloc.free(sig_bytes);
+    defer { unsafe { alloc.free(sig_bytes); } }
     const v_res = verify_raw(message, sig_bytes, key_bytes, rsa_n, rsa_e, family, algorithm);
     return JwtResult<bool>.ok(v_res.is_ok());
 }

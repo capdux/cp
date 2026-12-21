@@ -12,7 +12,7 @@ pub struct FindPathResult {
 
     pub fn isOk(): bool { return _.err.isOk(); }
     pub fn deinit(*_) {
-        if (_.path.len > 0) { _.alloc.free(_.path); _.path = ""; }
+        if (_.path.len > 0) { unsafe { _.alloc.free(_.path); } _.path = ""; }
         _.err.deinit();
     }
 }
@@ -26,13 +26,13 @@ pub struct FinderResult {
     pub fn isOk(): bool { return _.err.isOk(); }
     pub fn deinit(*_) {
         _.iter.deinit();
-        if (_.path.len > 0) { _.alloc.free(_.path); _.path = ""; }
+        if (_.path.len > 0) { unsafe { _.alloc.free(_.path); } _.path = ""; }
         _.err.deinit();
     }
 }
 
 fn joinDirFile(alloc: std.mem.Allocator, dir: string, filename: string): string {
-    if (dir.len == 0) return alloc.dupe(u8, filename) catch "";
+    if (dir.len == 0) return unsafe { alloc.dupe(u8, filename) } catch "";
     if (dir[dir.len - 1] == '/') return std.fmt.allocPrint(alloc, "{s}{s}", .{ dir, filename }) catch "";
     return std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, filename }) catch "";
 }
@@ -58,7 +58,7 @@ pub fn find(alloc: std.mem.Allocator, directory: string, filename: string): Find
         if (candidate.len > 0 and exists(candidate) and !isDirectory(candidate)) {
             return FindPathResult { path: candidate, alloc: alloc };
         }
-        if (candidate.len > 0) alloc.free(candidate);
+        if (candidate.len > 0) unsafe { alloc.free(candidate); }
         if (parent := parentDir(cur)) {
             cur = parent;
         } else {
@@ -87,7 +87,7 @@ pub struct Finder {
             return FinderResult { err: e, alloc: alloc };
         }
         const content = readFileSync(found.path);
-        const dup_content = alloc.dupe(u8, content) catch "";
+        const dup_content = unsafe { alloc.dupe(u8, content) } catch "";
         const found_path = found.path;
         found.path = "";
         found.deinit();

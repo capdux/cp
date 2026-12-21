@@ -128,7 +128,7 @@ pub struct ReadableStream {
         let b = ReadableStream.init(allocator, _.inner.state.high_water_mark);
         errdefer b.deinit();
         while (chunk := _.inner.read()) {
-            defer _.inner.allocator.free(chunk);
+            defer { unsafe { _.inner.allocator.free(chunk); } }
             * = try a.inner.push(chunk);
             * = try b.inner.push(chunk);
         }

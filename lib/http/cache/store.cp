@@ -3,6 +3,7 @@
 // multi-Vary variants, streaming body writers, 206 Range synthesis, 304 revalidation, LRU eviction, and unsafe method invalidation.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { mkdir, exists, isDirectory, readFileSync, writeFileSync, remove, rmdir, rename, statSize } from "cap:fs";
 import {
     META_FILE_NAME,
@@ -77,8 +78,8 @@ pub struct HttpCacheStore {
     pub max_bytes: u64?,
     pub is_shared_cache: bool,
     pub allow_heuristic_freshness: bool,
-    entries_list: std.ArrayListUnmanaged(StoredEntry),
-    active_writers: std.ArrayListUnmanaged(ActiveWriterGuard),
+    entries_list: ManagedVec<StoredEntry>,
+    active_writers: ManagedVec<ActiveWriterGuard>,
     unreadable_count: usize,
 
     /// Creates an in-memory HTTP cache store (ideal for fast unit tests or ephemeral caching).
@@ -90,8 +91,8 @@ pub struct HttpCacheStore {
             max_bytes: max_bytes,
             is_shared_cache: true,
             allow_heuristic_freshness: true,
-            entries_list: .empty,
-            active_writers: .empty,
+            entries_list: ManagedVec<StoredEntry>.init(alloc),
+            active_writers: ManagedVec<ActiveWriterGuard>.init(alloc),
             unreadable_count: 0,
         };
     }
@@ -104,7 +105,7 @@ pub struct HttpCacheStore {
         max_bytes: u64?,
     ): HttpCacheStore ! CacheError {
         const root_copy = try dupeStr(alloc, root);
-        errdefer alloc.free(root_copy);
+        errdefer unsafe { alloc.free(root_copy); }
 
         if (!exists(root_copy)) {
             mkdir(root_copy);
@@ -117,8 +118,8 @@ pub struct HttpCacheStore {
             max_bytes: max_bytes,
             is_shared_cache: true,
             allow_heuristic_freshness: true,
-            entries_list: .empty,
-            active_writers: .empty,
+            entries_list: ManagedVec<StoredEntry>.init(alloc),
+            active_writers: ManagedVec<ActiveWriterGuard>.init(alloc),
             unreadable_count: 0,
         };
         errdefer store.deinit();
@@ -133,18 +134,20 @@ pub struct HttpCacheStore {
             _.freeStoredEntry(_.entries_list.items[i]);
             i += 1;
         }
-        _.entries_list.deinit(_.alloc);
+        _.entries_list.deinit();
 
-        let j: usize = 0;
-        while (j < _.active_writers.items.len) {
-            _.alloc.free(_.active_writers.items[j].key);
-            _.alloc.free(_.active_writers.items[j].variant_id);
-            j += 1;
+        unsafe {
+            let j: usize = 0;
+            while (j < _.active_writers.items.len) {
+                _.alloc.free(_.active_writers.items[j].key);
+                _.alloc.free(_.active_writers.items[j].variant_id);
+                j += 1;
+            }
         }
-        _.active_writers.deinit(_.alloc);
+        _.active_writers.deinit();
 
         if (_.root != null) {
-            _.alloc.free(_.root.?);
+            unsafe { _.alloc.free(_.root.?); }
         }
     }
 
@@ -162,7 +165,7 @@ pub struct HttpCacheStore {
             return dupeStr(alloc, "0000000000000000");
         }
         const sig = try buildVarySignature(alloc, vary_headers);
-        defer alloc.free(sig);
+        defer unsafe { alloc.free(sig); }
         const h = stableCacheHash(sig);
         let tmp: [16]u8 = undefined;
         const hex = formatHex64(h, &tmp);
@@ -192,13 +195,13 @@ pub struct HttpCacheStore {
 
         let dir_path: ([]u8)? = null;
         defer {
-            if (dir_path != null) _.alloc.free(dir_path.?);
+            if (dir_path != null) unsafe { _.alloc.free(dir_path.?); }
         }
 
         if (_.mode == StorageMode.Disk && _.root != null) {
             const shard = shardPrefix(key) ?? return CacheError.InvalidKey;
             const shard_dir = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.root.?, shard }) catch return CacheError.OutOfMemory;
-            defer _.alloc.free(shard_dir);
+            defer unsafe { _.alloc.free(shard_dir); }
             if (!exists(shard_dir)) {
                 mkdir(shard_dir);
             }
@@ -254,7 +257,7 @@ pub struct HttpCacheStore {
 
         let prev_disk_body: ([]u8)? = null;
         defer {
-            if (prev_disk_body != null) _.alloc.free(prev_disk_body.?);
+            if (prev_disk_body != null) unsafe { _.alloc.free(prev_disk_body.?); }
         }
 
         if (_.mode == StorageMode.Disk && writer.entry_dir != null) {
@@ -265,13 +268,13 @@ pub struct HttpCacheStore {
                 const old_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ writer.entry_dir.?, prev_disk_body.? }) catch null;
                 if (old_path != null) {
                     if (exists(old_path.?)) remove(old_path.?);
-                    _.alloc.free(old_path.?);
+                    unsafe { _.alloc.free(old_path.?); }
                 }
             }
         } else {
             const ser = try serializeMetadata(_.alloc, published_meta);
             meta_size = @intCast(ser.len);
-            _.alloc.free(ser);
+            unsafe { _.alloc.free(ser); }
         }
 
         // 2. Clone metadata and body (for Memory mode) into store index
@@ -280,22 +283,22 @@ pub struct HttpCacheStore {
 
         let body_copy: ([]u8)? = null;
         if (_.mode == StorageMode.Memory) {
-            body_copy = _.alloc.dupe(u8, writer.writtenBytes()) catch return CacheError.OutOfMemory;
+            body_copy = unsafe { _.alloc.dupe(u8, writer.writtenBytes()) } catch return CacheError.OutOfMemory;
         }
         errdefer {
-            if (body_copy != null) _.alloc.free(body_copy.?);
+            if (body_copy != null) unsafe { _.alloc.free(body_copy.?); }
         }
 
         const key_copy = try dupeStr(_.alloc, writer.key);
-        errdefer _.alloc.free(key_copy);
+        errdefer unsafe { _.alloc.free(key_copy); }
         const var_copy = try dupeStr(_.alloc, writer.variant_id);
-        errdefer _.alloc.free(var_copy);
+        errdefer unsafe { _.alloc.free(var_copy); }
         let dir_copy: string? = null;
         if (writer.entry_dir != null) {
             dir_copy = try dupeStr(_.alloc, writer.entry_dir.?);
         }
         errdefer {
-            if (dir_copy != null) _.alloc.free(dir_copy.?);
+            if (dir_copy != null) unsafe { _.alloc.free(dir_copy.?); }
         }
 
         const new_entry = StoredEntry{
@@ -323,7 +326,7 @@ pub struct HttpCacheStore {
             idx += 1;
         }
         if (!replaced) {
-            _.entries_list.append(_.alloc, new_entry) catch return CacheError.OutOfMemory;
+            _.entries_list.push(new_entry) catch return CacheError.OutOfMemory;
         }
 
         writer.finished = true;
@@ -417,9 +420,9 @@ pub struct HttpCacheStore {
         defer freeVaryHeaders(_.alloc, vary_headers);
 
         const key = try keyForUrlAlloc(_.alloc, request_url);
-        defer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
         const variant_id = try HttpCacheStore.variantIdForVary(_.alloc, vary_headers);
-        defer _.alloc.free(variant_id);
+        defer unsafe { _.alloc.free(variant_id); }
 
         const meta = HttpCacheEntryMetadata.init(
             request_url,
@@ -503,7 +506,7 @@ pub struct HttpCacheStore {
         }
 
         const key = try keyForUrlAlloc(_.alloc, url);
-        defer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
 
         let i: usize = 0;
         while (i < _.entries_list.items.len) {
@@ -531,7 +534,7 @@ pub struct HttpCacheStore {
 
                     const key_out = try dupeStr(_.alloc, _.entries_list.items[i].key);
                     const var_out = dupeStr(_.alloc, _.entries_list.items[i].variant_id) catch |e| {
-                        _.alloc.free(key_out);
+                        unsafe { _.alloc.free(key_out); }
                         freeCachedEntry(_.alloc, entry);
                         return e;
                     };
@@ -722,7 +725,7 @@ pub struct HttpCacheStore {
 
         let removed: usize = 0;
         const target_key = try keyForUrlAlloc(_.alloc, target_url);
-        defer _.alloc.free(target_key);
+        defer unsafe { _.alloc.free(target_key); }
         removed += try _.removeEntry(target_key);
 
         const target_origin_opt = extractUrlOrigin(target_url);
@@ -732,7 +735,7 @@ pub struct HttpCacheStore {
                 eqIgnoreAsciiCase(response_headers[i].name, "content-location"))
             {
                 const resolved = try resolveRelativeUrl(_.alloc, target_url, response_headers[i].value);
-                defer _.alloc.free(resolved);
+                defer unsafe { _.alloc.free(resolved); }
 
                 // RFC 9111 §4.4: only invalidate Location/Content-Location if same origin as target_url
                 let same_origin = true;
@@ -741,7 +744,7 @@ pub struct HttpCacheStore {
                 }
                 if (same_origin) {
                     const loc_key = try keyForUrlAlloc(_.alloc, resolved);
-                    defer _.alloc.free(loc_key);
+                    defer unsafe { _.alloc.free(loc_key); }
                     removed += try _.removeEntry(loc_key);
                 }
             }
@@ -805,16 +808,17 @@ pub struct HttpCacheStore {
 
     /// Returns lightweight info snapshots for all readable entries.
     pub fn entries(alloc: std.mem.Allocator): ([]HttpCacheEntryInfo) ! CacheError {
-        let out: std.ArrayListUnmanaged(HttpCacheEntryInfo) = .empty;
+        let out = ManagedVec<HttpCacheEntryInfo>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) {
-                alloc.free(out.items[k].key);
-                alloc.free(out.items[k].variant_id);
+                unsafe {
+                    alloc.free(out.items[k].key);
+                    alloc.free(out.items[k].variant_id);
+                }
                 freeMetadata(alloc, out.items[k].metadata);
                 k += 1;
             }
-            out.deinit(alloc);
         }
 
         let i: usize = 0;
@@ -822,29 +826,33 @@ pub struct HttpCacheStore {
             const item = _.entries_list.items[i];
             const k_copy = try dupeStr(alloc, item.key);
             const v_copy = dupeStr(alloc, item.variant_id) catch |e| {
-                alloc.free(k_copy);
+                unsafe { alloc.free(k_copy); }
                 return e;
             };
             const m_copy = cloneMetadata(alloc, item.metadata) catch |e| {
-                alloc.free(k_copy);
-                alloc.free(v_copy);
+                unsafe {
+                    alloc.free(k_copy);
+                    alloc.free(v_copy);
+                }
                 return e;
             };
-            out.append(alloc, HttpCacheEntryInfo{
+            out.push(HttpCacheEntryInfo{
                 key: k_copy,
                 variant_id: v_copy,
                 metadata: m_copy,
                 body_len: item.body_len,
                 entry_size_bytes: satAddU64(item.body_len, item.meta_bytes),
             }) catch {
-                alloc.free(k_copy);
-                alloc.free(v_copy);
+                unsafe {
+                    alloc.free(k_copy);
+                    alloc.free(v_copy);
+                }
                 freeMetadata(alloc, m_copy);
                 return CacheError.OutOfMemory;
             };
             i += 1;
         }
-        return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+        return unsafe { alloc.dupe(HttpCacheEntryInfo, out.asSlice()) } catch return CacheError.OutOfMemory;
     }
 
     /// Returns aggregate cache statistics.
@@ -878,7 +886,7 @@ pub struct HttpCacheStore {
             if (item.body_mem == null) return null;
             const meta_copy = try cloneMetadata(_.alloc, item.metadata);
             errdefer freeMetadata(_.alloc, meta_copy);
-            const body_copy = _.alloc.dupe(u8, item.body_mem.?) catch return CacheError.OutOfMemory;
+            const body_copy = unsafe { _.alloc.dupe(u8, item.body_mem.?) } catch return CacheError.OutOfMemory;
             return HttpCachedEntry{
                 metadata: meta_copy,
                 body: body_copy,
@@ -890,14 +898,14 @@ pub struct HttpCacheStore {
             return null;
         }
         const body_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ item.entry_dir.?, item.metadata.body_file }) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(body_path);
+        defer unsafe { _.alloc.free(body_path); }
         if (!exists(body_path)) {
             return null;
         }
         const raw_body = readFileSync(body_path);
         const meta_copy = try cloneMetadata(_.alloc, item.metadata);
         errdefer freeMetadata(_.alloc, meta_copy);
-        const body_copy = _.alloc.dupe(u8, raw_body) catch return CacheError.OutOfMemory;
+        const body_copy = unsafe { _.alloc.dupe(u8, raw_body) } catch return CacheError.OutOfMemory;
         return HttpCachedEntry{
             metadata: meta_copy,
             body: body_copy,
@@ -918,26 +926,20 @@ pub struct HttpCacheStore {
             _.removeDiskEntryDir(item.entry_dir.?, item.metadata.body_file);
         }
         _.freeStoredEntry(item);
-        // Shift remaining entries left to preserve order
-        let k = idx;
-        while (k + 1 < _.entries_list.items.len) {
-            _.entries_list.items[k] = _.entries_list.items[k + 1];
-            k += 1;
-        }
-        _.entries_list.items.len -= 1;
+        * = _.entries_list.orderedRemove(idx);
     }
 
     fn removeDiskEntryDir(entry_dir: string, body_file: string) {
         const meta_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ entry_dir, META_FILE_NAME }) catch null;
         if (meta_path != null) {
             if (exists(meta_path.?)) remove(meta_path.?);
-            _.alloc.free(meta_path.?);
+            unsafe { _.alloc.free(meta_path.?); }
         }
         if (safeBodyFileName(body_file)) {
             const bp = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ entry_dir, body_file }) catch null;
             if (bp != null) {
                 if (exists(bp.?)) remove(bp.?);
-                _.alloc.free(bp.?);
+                unsafe { _.alloc.free(bp.?); }
             }
         }
         if (exists(entry_dir)) {
@@ -946,11 +948,13 @@ pub struct HttpCacheStore {
     }
 
     fn freeStoredEntry(item: StoredEntry) {
-        _.alloc.free(item.key);
-        _.alloc.free(item.variant_id);
-        if (item.entry_dir != null) _.alloc.free(item.entry_dir.?);
+        unsafe {
+            _.alloc.free(item.key);
+            _.alloc.free(item.variant_id);
+            if (item.entry_dir != null) _.alloc.free(item.entry_dir.?);
+        }
         freeMetadata(_.alloc, item.metadata);
-        if (item.body_mem != null) _.alloc.free(item.body_mem.?);
+        if (item.body_mem != null) unsafe { _.alloc.free(item.body_mem.?); }
     }
 
     fn isEntryProtected(key: string, variant_id: string, protect_key: string?, protect_var: string?): bool {
@@ -979,34 +983,35 @@ pub struct HttpCacheStore {
     ): void ! CacheError {
         if (_.entries_list.items.len == 0) return;
 
-        let candidates = _.alloc.alloc(EvictionCandidate, _.entries_list.items.len) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(candidates);
+        let candidates_vec = ManagedVec<EvictionCandidate>.init(_.alloc);
+        candidates_vec.reserve(_.entries_list.items.len) catch return CacheError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.entries_list.items.len) {
             const item = _.entries_list.items[i];
-            candidates[i] = EvictionCandidate{
+            candidates_vec.appendAssumeCapacity(EvictionCandidate{
                 index: i,
                 last_used_at_unix_ms: item.metadata.last_used_at_unix_ms,
                 size_bytes: satAddU64(item.body_len, item.meta_bytes),
                 protected: _.isEntryProtected(item.key, item.variant_id, protect_key, protect_var),
-            };
+            });
             i += 1;
         }
 
-        const plan = try planLruEviction(_.alloc, candidates, max_bytes, trim_target);
-        defer _.alloc.free(plan.evict_indices);
+        const plan = try planLruEviction(_.alloc, candidates_vec.asSlice(), max_bytes, trim_target);
+        defer unsafe { _.alloc.free(plan.evict_indices); }
 
         if (plan.evict_indices.len == 0) return;
 
         // Sort evict_indices descending so removals don't invalidate lower indices
-        let desc = _.alloc.alloc(usize, plan.evict_indices.len) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(desc);
+        let desc_vec = ManagedVec<usize>.init(_.alloc);
+        desc_vec.reserve(plan.evict_indices.len) catch return CacheError.OutOfMemory;
         let k: usize = 0;
         while (k < plan.evict_indices.len) {
-            desc[k] = plan.evict_indices[k];
+            desc_vec.appendAssumeCapacity(plan.evict_indices[k]);
             k += 1;
         }
+        let desc = desc_vec.asMutSlice();
         let a: usize = 1;
         while (a < desc.len) {
             const val = desc[a];
@@ -1041,16 +1046,18 @@ pub struct HttpCacheStore {
         }
         const k = try dupeStr(_.alloc, key);
         const v = dupeStr(_.alloc, variant_id) catch |e| {
-            _.alloc.free(k);
+            unsafe { _.alloc.free(k); }
             return e;
         };
-        _.active_writers.append(_.alloc, ActiveWriterGuard{
+        _.active_writers.push(ActiveWriterGuard{
             key: k,
             variant_id: v,
             count: 1,
         }) catch {
-            _.alloc.free(k);
-            _.alloc.free(v);
+            unsafe {
+                _.alloc.free(k);
+                _.alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
     }
@@ -1063,14 +1070,11 @@ pub struct HttpCacheStore {
                     _.active_writers.items[i].count -= 1;
                 }
                 if (_.active_writers.items[i].count == 0) {
-                    _.alloc.free(_.active_writers.items[i].key);
-                    _.alloc.free(_.active_writers.items[i].variant_id);
-                    let k = i;
-                    while (k + 1 < _.active_writers.items.len) {
-                        _.active_writers.items[k] = _.active_writers.items[k + 1];
-                        k += 1;
+                    unsafe {
+                        _.alloc.free(_.active_writers.items[i].key);
+                        _.alloc.free(_.active_writers.items[i].variant_id);
                     }
-                    _.active_writers.items.len -= 1;
+                    * = _.active_writers.orderedRemove(i);
                 }
                 return;
             }
@@ -1080,34 +1084,33 @@ pub struct HttpCacheStore {
 
     fn saveIndexToDisk(): void ! CacheError {
         if (_.root == null) return;
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(_.alloc);
+        let buf = OwnedBytes.init(_.alloc);
 
         let i: usize = 0;
         while (i < _.entries_list.items.len) {
             const item = _.entries_list.items[i];
-            buf.appendSlice(_.alloc, item.key) catch return CacheError.OutOfMemory;
-            buf.append(_.alloc, '\t') catch return CacheError.OutOfMemory;
-            buf.appendSlice(_.alloc, item.variant_id) catch return CacheError.OutOfMemory;
-            buf.append(_.alloc, '\n') catch return CacheError.OutOfMemory;
+            buf.appendSlice(item.key) catch return CacheError.OutOfMemory;
+            buf.appendByte('\t') catch return CacheError.OutOfMemory;
+            buf.appendSlice(item.variant_id) catch return CacheError.OutOfMemory;
+            buf.appendByte('\n') catch return CacheError.OutOfMemory;
             i += 1;
         }
 
         const suffix = try uniqueSuffixAlloc(_.alloc);
-        defer _.alloc.free(suffix);
+        defer unsafe { _.alloc.free(suffix); }
         const tmp_idx = std.fmt.allocPrint(_.alloc, "{s}/index.{s}.tmp", .{ _.root.?, suffix }) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(tmp_idx);
+        defer unsafe { _.alloc.free(tmp_idx); }
         const idx_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.root.?, INDEX_FILE_NAME }) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(idx_path);
+        defer unsafe { _.alloc.free(idx_path); }
 
-        writeFileSync(tmp_idx, buf.items);
+        writeFileSync(tmp_idx, buf.asSlice());
         rename(tmp_idx, idx_path);
     }
 
     fn loadIndexFromDisk(*_): void ! CacheError {
         if (_.root == null) return;
         const idx_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ _.root.?, INDEX_FILE_NAME }) catch return CacheError.OutOfMemory;
-        defer _.alloc.free(idx_path);
+        defer unsafe { _.alloc.free(idx_path); }
 
         if (!exists(idx_path)) return;
         const raw = readFileSync(idx_path);
@@ -1145,24 +1148,24 @@ pub struct HttpCacheStore {
                                 const meta_opt = readMetadataFile(_.alloc, entry_dir) catch |e| return e;
                                 if (meta_opt == null) {
                                     _.unreadable_count += 1;
-                                    _.alloc.free(entry_dir);
+                                    unsafe { _.alloc.free(entry_dir); }
                                 } else {
                                     const meta = meta_opt.?;
                                     if (!safeBodyFileName(meta.body_file)) {
                                         _.unreadable_count += 1;
                                         freeMetadata(_.alloc, meta);
-                                        _.alloc.free(entry_dir);
+                                        unsafe { _.alloc.free(entry_dir); }
                                     } else {
                                         const bp = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ entry_dir, meta.body_file }) catch {
                                             freeMetadata(_.alloc, meta);
-                                            _.alloc.free(entry_dir);
+                                            unsafe { _.alloc.free(entry_dir); }
                                             return CacheError.OutOfMemory;
                                         };
-                                        defer _.alloc.free(bp);
+                                        defer unsafe { _.alloc.free(bp); }
                                         if (!exists(bp)) {
                                             _.unreadable_count += 1;
                                             freeMetadata(_.alloc, meta);
-                                            _.alloc.free(entry_dir);
+                                            unsafe { _.alloc.free(entry_dir); }
                                         } else {
                                             const bsize_i32 = statSize(bp);
                                             const blen: u64 = if (bsize_i32 > 0) @intCast(bsize_i32) else 0;
@@ -1171,16 +1174,16 @@ pub struct HttpCacheStore {
                                             if (mp != null) {
                                                 const ms = statSize(mp.?);
                                                 if (ms > 0) mlen = @intCast(ms);
-                                                _.alloc.free(mp.?);
+                                                unsafe { _.alloc.free(mp.?); }
                                             }
                                             const k_copy = try dupeStr(_.alloc, key);
                                             const v_copy = dupeStr(_.alloc, variant_id) catch |e| {
-                                                _.alloc.free(k_copy);
+                                                unsafe { _.alloc.free(k_copy); }
                                                 freeMetadata(_.alloc, meta);
-                                                _.alloc.free(entry_dir);
+                                                unsafe { _.alloc.free(entry_dir); }
                                                 return e;
                                             };
-                                            _.entries_list.append(_.alloc, StoredEntry{
+                                            _.entries_list.push(StoredEntry{
                                                 key: k_copy,
                                                 variant_id: v_copy,
                                                 entry_dir: entry_dir,
@@ -1189,10 +1192,12 @@ pub struct HttpCacheStore {
                                                 body_len: blen,
                                                 meta_bytes: mlen,
                                             }) catch {
-                                                _.alloc.free(k_copy);
-                                                _.alloc.free(v_copy);
+                                                unsafe {
+                                                    _.alloc.free(k_copy);
+                                                    _.alloc.free(v_copy);
+                                                }
                                                 freeMetadata(_.alloc, meta);
-                                                _.alloc.free(entry_dir);
+                                                unsafe { _.alloc.free(entry_dir); }
                                                 return CacheError.OutOfMemory;
                                             };
                                         }
@@ -1211,22 +1216,26 @@ pub struct HttpCacheStore {
 
 pub fn freeCachedEntry(alloc: std.mem.Allocator, entry: HttpCachedEntry) {
     freeMetadata(alloc, entry.metadata);
-    alloc.free(entry.body);
+    unsafe { alloc.free(entry.body); }
 }
 
 pub fn freeLookupResult(alloc: std.mem.Allocator, res: CacheLookupResult) {
-    if (res.key.len > 0) alloc.free(res.key);
-    if (res.variant_id.len > 0) alloc.free(res.variant_id);
+    unsafe {
+        if (res.key.len > 0) alloc.free(res.key);
+        if (res.variant_id.len > 0) alloc.free(res.variant_id);
+    }
     if (res.entry != null) freeCachedEntry(alloc, res.entry.?);
 }
 
 pub fn freeEntryInfos(alloc: std.mem.Allocator, infos: []const HttpCacheEntryInfo) {
     let i: usize = 0;
     while (i < infos.len) {
-        alloc.free(infos[i].key);
-        alloc.free(infos[i].variant_id);
+        unsafe {
+            alloc.free(infos[i].key);
+            alloc.free(infos[i].variant_id);
+        }
         freeMetadata(alloc, infos[i].metadata);
         i += 1;
     }
-    alloc.free(infos);
+    unsafe { alloc.free(infos); }
 }

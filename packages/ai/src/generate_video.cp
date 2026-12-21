@@ -109,7 +109,7 @@ pub fn generateVideo(allocator: std.mem.Allocator, opts: GenerateVideoOptions): 
     }
 
     let parsed_res = parseVideoResolution(opts.resolution) orelse VideoResolution{};
-    let videos = try allocator.alloc(GeneratedVideoFile, res.videos_bytes.len);
+    let videos = try unsafe { allocator.alloc(GeneratedVideoFile, res.videos_bytes.len) };
     let i: usize = 0;
     while (i < res.videos_bytes.len) {
         let raw = res.videos_bytes[i];
@@ -127,7 +127,7 @@ pub fn generateVideo(allocator: std.mem.Allocator, opts: GenerateVideoOptions): 
         i += 1;
     }
 
-    let responses = try allocator.alloc(ResponseMetadata, 1);
+    let responses = try unsafe { allocator.alloc(ResponseMetadata, 1) };
     responses[0] = res.response;
 
     return GenerateVideoResult{

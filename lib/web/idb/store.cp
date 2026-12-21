@@ -4,6 +4,7 @@
 // deleteIndex, transaction state guards, range queries, and bound cursor iteration.
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Database, SQLITE_CONSTRAINT } from "cap:sqlite";
 import {
     IDBError,
@@ -178,7 +179,11 @@ pub struct IDBObjectStore {
         errdefer resolved_key.deinit(alloc);
 
         const pk_sort = resolved_key.encodeOrdered(alloc)?;
-        defer alloc.free(pk_sort);
+        defer {
+            unsafe {
+                alloc.free(pk_sort);
+            }
+        }
 
         _.db.savepoint("_idb_write") catch return IDBError.StorageError;
         let sp_active = true;
@@ -256,7 +261,11 @@ pub struct IDBObjectStore {
     pub fn get(*_, alloc: std.mem.Allocator, key: IDBKey): (([]u8)?)! {
         _.ensureActive()?;
         const pk_sort = key.encodeOrdered(alloc)?;
-        defer alloc.free(pk_sort);
+        defer {
+            unsafe {
+                alloc.free(pk_sort);
+            }
+        }
 
         let stmt = _.db.prepare("SELECT value FROM _idb_records WHERE store_id = ?1 AND key_sort = ?2") catch return IDBError.StorageError;
         defer stmt.close();
@@ -264,7 +273,7 @@ pub struct IDBObjectStore {
         stmt.bindBlob(2, pk_sort) catch return IDBError.StorageError;
         const has_row = stmt.step() catch return IDBError.StorageError;
         if (!has_row) return null;
-        return alloc.dupe(u8, stmt.columnBlob(0)) catch return IDBError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, stmt.columnBlob(0)) } catch return IDBError.OutOfMemory;
     }
 
     pub fn queryRecords(
@@ -278,13 +287,21 @@ pub struct IDBObjectStore {
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
-            if (lb := lower_enc) alloc.free(lb);
-            if (ub := upper_enc) alloc.free(ub);
+            if (lb := lower_enc) {
+                unsafe {
+                    alloc.free(lb);
+                }
+            }
+            if (ub := upper_enc) {
+                unsafe {
+                    alloc.free(ub);
+                }
+            }
         }
 
-        let sql_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer sql_buf.deinit(alloc);
-        sql_buf.appendSlice(alloc, "SELECT key_sort, value FROM _idb_records WHERE store_id = ?1") catch return IDBError.OutOfMemory;
+        let sql_buf = OwnedBytes.init(alloc);
+        defer sql_buf.deinit();
+        sql_buf.appendSlice("SELECT key_sort, value FROM _idb_records WHERE store_id = ?1") catch return IDBError.OutOfMemory;
 
         let next_param: i32 = 2;
         let lower_param: i32 = 0;
@@ -297,40 +314,40 @@ pub struct IDBObjectStore {
                 lower_param = next_param;
                 next_param += 1;
                 if (r.lower_open) {
-                    sql_buf.appendSlice(alloc, " AND key_sort > ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort > ?") catch return IDBError.OutOfMemory;
                 } else {
-                    sql_buf.appendSlice(alloc, " AND key_sort >= ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort >= ?") catch return IDBError.OutOfMemory;
                 }
-                sql_buf.append(alloc, @intCast('0' + lower_param)) catch return IDBError.OutOfMemory;
+                sql_buf.appendByte(@intCast('0' + lower_param)) catch return IDBError.OutOfMemory;
             }
             if (hi := r.upper) {
                 upper_enc = hi.encodeOrdered(alloc)?;
                 upper_param = next_param;
                 next_param += 1;
                 if (r.upper_open) {
-                    sql_buf.appendSlice(alloc, " AND key_sort < ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort < ?") catch return IDBError.OutOfMemory;
                 } else {
-                    sql_buf.appendSlice(alloc, " AND key_sort <= ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort <= ?") catch return IDBError.OutOfMemory;
                 }
-                sql_buf.append(alloc, @intCast('0' + upper_param)) catch return IDBError.OutOfMemory;
+                sql_buf.appendByte(@intCast('0' + upper_param)) catch return IDBError.OutOfMemory;
             }
         }
 
         if (direction.isReverse()) {
-            sql_buf.appendSlice(alloc, " ORDER BY key_sort DESC") catch return IDBError.OutOfMemory;
+            sql_buf.appendSlice(" ORDER BY key_sort DESC") catch return IDBError.OutOfMemory;
         } else {
-            sql_buf.appendSlice(alloc, " ORDER BY key_sort ASC") catch return IDBError.OutOfMemory;
+            sql_buf.appendSlice(" ORDER BY key_sort ASC") catch return IDBError.OutOfMemory;
         }
 
         let limit_param: i32 = 0;
         if (limit > 0) {
             limit_param = next_param;
             next_param += 1;
-            sql_buf.appendSlice(alloc, " LIMIT ?") catch return IDBError.OutOfMemory;
-            sql_buf.append(alloc, @intCast('0' + limit_param)) catch return IDBError.OutOfMemory;
+            sql_buf.appendSlice(" LIMIT ?") catch return IDBError.OutOfMemory;
+            sql_buf.appendByte(@intCast('0' + limit_param)) catch return IDBError.OutOfMemory;
         }
 
-        let stmt = _.db.prepare(sql_buf.items) catch return IDBError.StorageError;
+        let stmt = _.db.prepare(sql_buf.asSlice()) catch return IDBError.StorageError;
         defer stmt.close();
         stmt.bindInt(1, _.store_id) catch return IDBError.StorageError;
         if (lower_param > 0) {
@@ -343,13 +360,13 @@ pub struct IDBObjectStore {
             stmt.bindInt(limit_param, @intCast(limit)) catch return IDBError.StorageError;
         }
 
-        let out: std.ArrayListUnmanaged(IDBRecord) = .empty;
+        let out = ManagedVec<IDBRecord>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < out.items.len) : (i += 1) {
                 out.items[i].deinit(alloc);
             }
-            out.deinit(alloc);
+            out.deinit();
         }
 
         while (true) {
@@ -360,16 +377,22 @@ pub struct IDBObjectStore {
             errdefer k1.deinit(alloc);
             let k2 = IDBKey.decodeOrdered(alloc, key_blob)?;
             errdefer k2.deinit(alloc);
-            const val = alloc.dupe(u8, stmt.columnBlob(1)) catch return IDBError.OutOfMemory;
-            errdefer alloc.free(val);
+            const val = unsafe { alloc.dupe(u8, stmt.columnBlob(1)) } catch return IDBError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(val);
+                }
+            }
 
-            out.append(alloc, IDBRecord {
+            out.push(IDBRecord {
                 key: k1,
                 primary_key: k2,
                 value: val,
             }) catch return IDBError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+        const owned = unsafe { alloc.dupe(IDBRecord, out.asSlice()) } catch return IDBError.OutOfMemory;
+        out.deinit();
+        return owned;
     }
 
     pub fn getAll(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, limit: usize): ([]IDBRecord)! {
@@ -406,13 +429,21 @@ pub struct IDBObjectStore {
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
-            if (lb := lower_enc) alloc.free(lb);
-            if (ub := upper_enc) alloc.free(ub);
+            if (lb := lower_enc) {
+                unsafe {
+                    alloc.free(lb);
+                }
+            }
+            if (ub := upper_enc) {
+                unsafe {
+                    alloc.free(ub);
+                }
+            }
         }
 
-        let sql_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer sql_buf.deinit(alloc);
-        sql_buf.appendSlice(alloc, "SELECT COUNT(*) FROM _idb_records WHERE store_id = ?1") catch return IDBError.OutOfMemory;
+        let sql_buf = OwnedBytes.init(alloc);
+        defer sql_buf.deinit();
+        sql_buf.appendSlice("SELECT COUNT(*) FROM _idb_records WHERE store_id = ?1") catch return IDBError.OutOfMemory;
 
         let next_param: i32 = 2;
         let lower_param: i32 = 0;
@@ -425,26 +456,26 @@ pub struct IDBObjectStore {
                 lower_param = next_param;
                 next_param += 1;
                 if (r.lower_open) {
-                    sql_buf.appendSlice(alloc, " AND key_sort > ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort > ?") catch return IDBError.OutOfMemory;
                 } else {
-                    sql_buf.appendSlice(alloc, " AND key_sort >= ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort >= ?") catch return IDBError.OutOfMemory;
                 }
-                sql_buf.append(alloc, @intCast('0' + lower_param)) catch return IDBError.OutOfMemory;
+                sql_buf.appendByte(@intCast('0' + lower_param)) catch return IDBError.OutOfMemory;
             }
             if (hi := r.upper) {
                 upper_enc = hi.encodeOrdered(alloc)?;
                 upper_param = next_param;
                 next_param += 1;
                 if (r.upper_open) {
-                    sql_buf.appendSlice(alloc, " AND key_sort < ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort < ?") catch return IDBError.OutOfMemory;
                 } else {
-                    sql_buf.appendSlice(alloc, " AND key_sort <= ?") catch return IDBError.OutOfMemory;
+                    sql_buf.appendSlice(" AND key_sort <= ?") catch return IDBError.OutOfMemory;
                 }
-                sql_buf.append(alloc, @intCast('0' + upper_param)) catch return IDBError.OutOfMemory;
+                sql_buf.appendByte(@intCast('0' + upper_param)) catch return IDBError.OutOfMemory;
             }
         }
 
-        let stmt = _.db.prepare(sql_buf.items) catch return IDBError.StorageError;
+        let stmt = _.db.prepare(sql_buf.asSlice()) catch return IDBError.StorageError;
         defer stmt.close();
         stmt.bindInt(1, _.store_id) catch return IDBError.StorageError;
         if (lower_param > 0) {
@@ -562,7 +593,11 @@ pub struct IDBObjectStore {
             return IDBError.DataError;
         }
         const serialized = serializeKeyPaths(alloc, key_paths)?;
-        defer alloc.free(serialized);
+        defer {
+            unsafe {
+                alloc.free(serialized);
+            }
+        }
         return _.createIndex(alloc, name, serialized, opts);
     }
 
@@ -624,23 +659,31 @@ pub struct IDBObjectStore {
         defer stmt.close();
         stmt.bindInt(1, _.store_id) catch return IDBError.StorageError;
 
-        let list: std.ArrayListUnmanaged([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) : (i += 1) {
-                alloc.free(list.items[i]);
+                unsafe {
+                    alloc.free(list.items[i]);
+                }
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         while (true) {
             const has_row = stmt.step() catch return IDBError.StorageError;
             if (!has_row) break;
-            const s = alloc.dupe(u8, stmt.columnText(0)) catch return IDBError.OutOfMemory;
-            errdefer alloc.free(s);
-            list.append(alloc, s) catch return IDBError.OutOfMemory;
+            const s = unsafe { alloc.dupe(u8, stmt.columnText(0)) } catch return IDBError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(s);
+                }
+            }
+            list.push(s) catch return IDBError.OutOfMemory;
         }
-        return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+        const owned = unsafe { alloc.dupe([]u8, list.asSlice()) } catch return IDBError.OutOfMemory;
+        list.deinit();
+        return owned;
     }
 
     pub fn openCursor(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, direction: IDBCursorDirection): IDBCursor! {

@@ -196,7 +196,7 @@ pub fn i256ToRadixString(alloc: std.mem.Allocator, v: I256, radix: u8): ![]u8 {
     }
     const sa = v.intoSignAndAbs();
     if (sa.abs.isZero()) {
-        let z = alloc.alloc(u8, 1)?;
+        let z = unsafe { alloc.alloc(u8, 1) }?;
         z[0] = '0';
         return z;
     }
@@ -215,7 +215,7 @@ pub fn i256ToRadixString(alloc: std.mem.Allocator, v: I256, radix: u8): ![]u8 {
         pos -= 1;
         buf[pos] = '-';
     }
-    let out = alloc.alloc(u8, 260 - pos)?;
+    let out = unsafe { alloc.alloc(u8, 260 - pos) }?;
     @memcpy(out, buf[pos..260]);
     return out;
 }
@@ -236,8 +236,8 @@ pub fn i256BorshDecode(input: []const u8): !I256 {
 
 pub fn i256ToJsonString(alloc: std.mem.Allocator, v: I256): ![]u8 {
     const dec_str = v.toDecString(alloc)?;
-    defer alloc.free(dec_str);
-    let out = alloc.alloc(u8, dec_str.len + 2)?;
+    defer { unsafe { alloc.free(dec_str); } }
+    let out = unsafe { alloc.alloc(u8, dec_str.len + 2) }?;
     out[0] = '"';
     @memcpy(out[1..(1 + dec_str.len)], dec_str);
     out[1 + dec_str.len] = '"';

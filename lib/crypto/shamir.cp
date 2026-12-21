@@ -63,13 +63,13 @@ pub const Share = struct {
     data: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 
     pub fn encode(alloc: std.mem.Allocator): ShamirError![]u8 {
         if (_.index == 0) { return ShamirError.InvalidShareIndex; }
         // Format: "CPSS1" (5) + threshold (1) + index (1) + data (N)
-        let out = try alloc.alloc(u8, 7 + _.data.len);
+        let out = try unsafe { alloc.alloc(u8, 7 + _.data.len) };
         @memcpy(out[0..5], "CPSS1");
         out[5] = _.threshold;
         out[6] = _.index;
@@ -85,7 +85,7 @@ pub const Share = struct {
         const index = raw[6];
         if (threshold < 2) { return ShamirError.InvalidThreshold; }
         if (index == 0) { return ShamirError.InvalidShareIndex; }
-        const data = try alloc.dupe(u8, raw[7..]);
+        const data = try unsafe { alloc.dupe(u8, raw[7..]) };
         return Share{
             .index = index,
             .threshold = threshold,
@@ -98,26 +98,26 @@ pub fn freeShares(alloc: std.mem.Allocator, shares: []Share) {
     for (s of shares) {
         s.deinit(alloc);
     }
-    alloc.free(shares);
+    unsafe { alloc.free(shares); }
 }
 
 pub fn splitSecret(alloc: std.mem.Allocator, secret: []const u8, threshold: u8, total_shares: u8): ShamirError![]Share {
     if (secret.len == 0) { return ShamirError.EmptySecret; }
     if (threshold < 2 or threshold > total_shares) { return ShamirError.InvalidThreshold; }
 
-    let shares = try alloc.alloc(Share, total_shares);
+    let shares = try unsafe { alloc.alloc(Share, total_shares) };
     let allocated_count: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < allocated_count) : (j += 1) {
-            alloc.free(shares[j].data);
+            unsafe { alloc.free(shares[j].data); }
         }
-        alloc.free(shares);
+        unsafe { alloc.free(shares); }
     }
 
     let s_idx: usize = 0;
     while (s_idx < total_shares) : (s_idx += 1) {
-        const buf = try alloc.alloc(u8, secret.len);
+        const buf = try unsafe { alloc.alloc(u8, secret.len) };
         shares[s_idx] = Share{
             .index = @intCast(s_idx + 1),
             .threshold = threshold,
@@ -126,8 +126,8 @@ pub fn splitSecret(alloc: std.mem.Allocator, secret: []const u8, threshold: u8, 
         allocated_count += 1;
     }
 
-    let coeffs = try alloc.alloc(u8, threshold);
-    defer alloc.free(coeffs);
+    let coeffs = try unsafe { alloc.alloc(u8, threshold) };
+    defer { unsafe { alloc.free(coeffs); } }
 
     let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
     defer threaded.deinit();
@@ -166,8 +166,8 @@ pub fn combineShares(alloc: std.mem.Allocator, shares: []const Share): ShamirErr
     // Precompute Lagrange basis coefficients at x = 0:
     // L_i(0) = prod_{j != i} (x_j / (x_j ^ x_i))
     const used = shares[0..k];
-    let lagrange = try alloc.alloc(u8, k);
-    defer alloc.free(lagrange);
+    let lagrange = try unsafe { alloc.alloc(u8, k) };
+    defer { unsafe { alloc.free(lagrange); } }
 
     let i: usize = 0;
     while (i < k) : (i += 1) {
@@ -182,7 +182,7 @@ pub fn combineShares(alloc: std.mem.Allocator, shares: []const Share): ShamirErr
         lagrange[i] = gfMul(num, gfInv(den));
     }
 
-    let secret = try alloc.alloc(u8, secret_len);
+    let secret = try unsafe { alloc.alloc(u8, secret_len) };
     let byte_i: usize = 0;
     while (byte_i < secret_len) : (byte_i += 1) {
         let acc: u8 = 0;

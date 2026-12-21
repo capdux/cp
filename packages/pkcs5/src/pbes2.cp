@@ -351,36 +351,36 @@ pub struct Pbes2Parameters {
     /// Allocates and returns ciphertext for `plaintext`. Caller owns the returned slice.
     pub fn encrypt(*_, allocator: std.mem.Allocator, password: []const u8, plaintext: []const u8): Pkcs5Error![]u8 {
         const cap = plaintext.len + _.encryption.maxOverhead();
-        const buf = allocator.alloc(u8, cap) catch return Pkcs5Error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, cap) } catch return Pkcs5Error.OutOfMemory;
         @memcpy(buf[0..plaintext.len], plaintext);
         const ct = _.encryptInPlace(password, buf, plaintext.len) catch |e| {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return e;
         };
         if (ct.len == buf.len) return buf;
-        const out = allocator.alloc(u8, ct.len) catch {
-            allocator.free(buf);
+        const out = unsafe { allocator.alloc(u8, ct.len) } catch {
+            unsafe { allocator.free(buf); }
             return Pkcs5Error.OutOfMemory;
         };
         @memcpy(out, ct);
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         return out;
     }
 
     /// Allocates and returns decrypted plaintext for `ciphertext`. Caller owns the returned slice.
     pub fn decrypt(*_, allocator: std.mem.Allocator, password: []const u8, ciphertext: []const u8): Pkcs5Error![]u8 {
-        const buf = allocator.alloc(u8, ciphertext.len) catch return Pkcs5Error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, ciphertext.len) } catch return Pkcs5Error.OutOfMemory;
         @memcpy(buf, ciphertext);
         const pt = _.decryptInPlace(password, buf) catch |e| {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return e;
         };
-        const out = allocator.alloc(u8, pt.len) catch {
-            allocator.free(buf);
+        const out = unsafe { allocator.alloc(u8, pt.len) } catch {
+            unsafe { allocator.free(buf); }
             return Pkcs5Error.OutOfMemory;
         };
         @memcpy(out, pt);
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         return out;
     }
 

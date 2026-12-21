@@ -39,8 +39,8 @@ pub struct Delaunator {
     _allocator: std.mem.Allocator,
     pub static fn from(allocator: std.mem.Allocator, points: []const [2]f64): !Delaunator {
         const n = points.len;
-        let coords = try allocator.alloc(f64, n * 2);
-        errdefer allocator.free(coords);
+        let coords = try unsafe { allocator.alloc(f64, n * 2) };
+        errdefer { unsafe { allocator.free(coords); } }
         let i: usize = 0;
         while (i < n) : (i += 1) {
             const p = points[i];
@@ -52,8 +52,8 @@ pub struct Delaunator {
     }
     pub static fn fromPoints(allocator: std.mem.Allocator, points: []const Point2D): !Delaunator {
         const n = points.len;
-        let coords = try allocator.alloc(f64, n * 2);
-        errdefer allocator.free(coords);
+        let coords = try unsafe { allocator.alloc(f64, n * 2) };
+        errdefer { unsafe { allocator.free(coords); } }
         let i: usize = 0;
         while (i < n) : (i += 1) {
             coords[2 * i] = points[i].x;
@@ -68,25 +68,25 @@ pub struct Delaunator {
     static fn initInternal(allocator: std.mem.Allocator, coords: []f64, owns_coords: bool): !Delaunator {
         const n = coords.len >> 1;
         const maxTriangles: usize = if (n >= 3) 2 * n - 5 else 0;
-        let triangles_buf = try allocator.alloc(u32, maxTriangles * 3);
-        errdefer allocator.free(triangles_buf);
-        let halfedges_buf = try allocator.alloc(i32, maxTriangles * 3);
-        errdefer allocator.free(halfedges_buf);
+        let triangles_buf = try unsafe { allocator.alloc(u32, maxTriangles * 3) };
+        errdefer { unsafe { allocator.free(triangles_buf); } }
+        let halfedges_buf = try unsafe { allocator.alloc(i32, maxTriangles * 3) };
+        errdefer { unsafe { allocator.free(halfedges_buf); } }
         const hash_size: usize = if (n == 0) 1 else @intFromFloat(@ceil(@sqrt(@as(f64, @floatFromInt(n)))));
-        let hull_prev = try allocator.alloc(u32, n);
-        errdefer allocator.free(hull_prev);
-        let hull_next = try allocator.alloc(u32, n);
-        errdefer allocator.free(hull_next);
-        let hull_tri = try allocator.alloc(u32, n);
-        errdefer allocator.free(hull_tri);
-        let hull_hash = try allocator.alloc(i32, hash_size);
-        errdefer allocator.free(hull_hash);
-        let ids_buf = try allocator.alloc(u32, n);
-        errdefer allocator.free(ids_buf);
-        let dists_buf = try allocator.alloc(f64, n);
-        errdefer allocator.free(dists_buf);
-        let hull_buf = try allocator.alloc(u32, n);
-        errdefer allocator.free(hull_buf);
+        let hull_prev = try unsafe { allocator.alloc(u32, n) };
+        errdefer { unsafe { allocator.free(hull_prev); } }
+        let hull_next = try unsafe { allocator.alloc(u32, n) };
+        errdefer { unsafe { allocator.free(hull_next); } }
+        let hull_tri = try unsafe { allocator.alloc(u32, n) };
+        errdefer { unsafe { allocator.free(hull_tri); } }
+        let hull_hash = try unsafe { allocator.alloc(i32, hash_size) };
+        errdefer { unsafe { allocator.free(hull_hash); } }
+        let ids_buf = try unsafe { allocator.alloc(u32, n) };
+        errdefer { unsafe { allocator.free(ids_buf); } }
+        let dists_buf = try unsafe { allocator.alloc(f64, n) };
+        errdefer { unsafe { allocator.free(dists_buf); } }
+        let hull_buf = try unsafe { allocator.alloc(u32, n) };
+        errdefer { unsafe { allocator.free(hull_buf); } }
         let d = Delaunator {
             coords: coords,
             hull: hull_buf[0..0],

@@ -27,7 +27,7 @@ pub struct UnixMetricSink {
         if (socket_path.len == 0 || socket_path.len > MAX_UNIX_PATH_LEN) {
             return CadenceError.InvalidAddress;
         }
-        const dup = try alloc.dupe(u8, socket_path);
+        const dup = try unsafe { alloc.dupe(u8, socket_path) };
         return UnixMetricSink{
             .allocator = alloc,
             .path = dup,
@@ -91,7 +91,7 @@ pub struct UnixMetricSink {
 
     pub fn deinit(*_) {
         _.open = false;
-        _.allocator.free(_.path);
+        unsafe { _.allocator.free(_.path); }
     }
 
     static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
@@ -170,15 +170,15 @@ pub struct BufferedUnixMetricSink {
         transport_fn: UnixTransportFn?,
         transport_ctx: *anyopaque?,
     ): !BufferedUnixMetricSink {
-        let unix = try alloc.create(UnixMetricSink);
-        errdefer alloc.destroy(unix);
+        let unix = try unsafe { alloc.create(UnixMetricSink) };
+        errdefer { unsafe { alloc.destroy(unix); } }
         unix.* = try UnixMetricSink.init(alloc, socket_path);
         errdefer unix.deinit();
         unix.transport_fn = transport_fn;
         unix.transport_ctx = transport_ctx;
 
-        let adapter = try alloc.create(UnixWriterAdapter);
-        errdefer alloc.destroy(adapter);
+        let adapter = try unsafe { alloc.create(UnixWriterAdapter) };
+        errdefer { unsafe { alloc.destroy(adapter); } }
         adapter.* = UnixWriterAdapter{ .sink = unix };
 
         const writer = try MultiLineWriter.init(alloc, adapter.asByteWriter(), capacity);
@@ -211,8 +211,8 @@ pub struct BufferedUnixMetricSink {
     pub fn deinit(*_) {
         _.writer.deinit();
         _.unix.deinit();
-        _.allocator.destroy(_.adapter);
-        _.allocator.destroy(_.unix);
+        unsafe { _.allocator.destroy(_.adapter); }
+        unsafe { _.allocator.destroy(_.unix); }
     }
 
     static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {

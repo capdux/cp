@@ -208,7 +208,7 @@ pub struct Build {
                     return VergenError.InvalidSourceDateEpoch;
                 }
                 const w = std.fmt.allocPrint(alloc, "invalid SOURCE_DATE_EPOCH '{s}', using defaults", .{sde_str})?;
-                defer alloc.free(w);
+                defer { unsafe { alloc.free(w); } }
                 warnings.push(alloc, w)?;
                 _.addAllDefaults(alloc, env_map, warnings)?;
                 return;
@@ -227,7 +227,7 @@ pub struct Build {
                 addMapEntry(alloc, VergenKey.BuildDate, ov, env_map)?;
             } else if (ep := resolved_epoch) {
                 const s = formatIsoDate(alloc, ep)?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.BuildDate, s, env_map)?;
             } else {
                 addDefaultMapEntry(alloc, VergenKey.BuildDate, env_map, warnings)?;
@@ -239,7 +239,7 @@ pub struct Build {
                 addMapEntry(alloc, VergenKey.BuildTimestamp, ov, env_map)?;
             } else if (ep := resolved_epoch) {
                 const s = formatIsoTimestamp(alloc, ep)?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.BuildTimestamp, s, env_map)?;
             } else {
                 addDefaultMapEntry(alloc, VergenKey.BuildTimestamp, env_map, warnings)?;
@@ -251,7 +251,7 @@ pub struct Build {
                 addMapEntry(alloc, VergenKey.BuildTimestampUnix, ov, env_map)?;
             } else if (ep := resolved_epoch) {
                 const s = formatUnixTimestamp(alloc, ep)?;
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 addMapEntry(alloc, VergenKey.BuildTimestampUnix, s, env_map)?;
             } else {
                 addDefaultMapEntry(alloc, VergenKey.BuildTimestampUnix, env_map, warnings)?;

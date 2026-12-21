@@ -64,16 +64,16 @@ pub struct PbError {
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            PbErrorKind.Ok => try allocator.dupe(u8, "ok"),
+            PbErrorKind.Ok => try unsafe { allocator.dupe(u8, "ok") },
             PbErrorKind.Io => try std.fmt.allocPrint(allocator, "IO error: {s}", .{ _.detail }),
-            PbErrorKind.Utf8 => try allocator.dupe(u8, "UTF-8 error: invalid UTF-8 sequence"),
+            PbErrorKind.Utf8 => try unsafe { allocator.dupe(u8, "UTF-8 error: invalid UTF-8 sequence") },
             PbErrorKind.Deprecated => try std.fmt.allocPrint(allocator, "Feature '{s}' has been deprecated", .{ _.detail }),
             PbErrorKind.UnknownWireType => try std.fmt.allocPrint(allocator, "Unknown wire type '{d}', must be less than 6", .{ _.wire_type }),
-            PbErrorKind.Varint => try allocator.dupe(u8, "Cannot decode varint"),
+            PbErrorKind.Varint => try unsafe { allocator.dupe(u8, "Cannot decode varint") },
             PbErrorKind.Message => try std.fmt.allocPrint(allocator, "Error while parsing message: {s}", .{ _.detail }),
             PbErrorKind.Map => try std.fmt.allocPrint(allocator, "Unexpected map tag: '{d}', expecting 1 or 2", .{ _.map_tag }),
-            PbErrorKind.UnexpectedEndOfBuffer => try allocator.dupe(u8, "Unexpected end of buffer"),
-            PbErrorKind.OutputBufferTooSmall => try allocator.dupe(u8, "Output buffer too small"),
+            PbErrorKind.UnexpectedEndOfBuffer => try unsafe { allocator.dupe(u8, "Unexpected end of buffer") },
+            PbErrorKind.OutputBufferTooSmall => try unsafe { allocator.dupe(u8, "Output buffer too small") },
         };
     }
 }

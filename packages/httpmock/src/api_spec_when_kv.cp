@@ -23,11 +23,11 @@ pub fn addHeaderNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: [
 }
 
 pub fn addHeaderExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.header_exists.append(alloc, try alloc.dupe(u8, name));
+    try req.header_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addHeaderMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.header_missing.append(alloc, try alloc.dupe(u8, name));
+    try req.header_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addHeaderIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
@@ -75,11 +75,11 @@ pub fn addQueryParamNot(alloc: std.mem.Allocator, req: *RequestRequirements, nam
 }
 
 pub fn addQueryParamExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.query_param_exists.append(alloc, try alloc.dupe(u8, name));
+    try req.query_param_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addQueryParamMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.query_param_missing.append(alloc, try alloc.dupe(u8, name));
+    try req.query_param_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addQueryParamIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
@@ -127,11 +127,11 @@ pub fn addCookieNot(alloc: std.mem.Allocator, req: *RequestRequirements, name: [
 }
 
 pub fn addCookieExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.cookie_exists.append(alloc, try alloc.dupe(u8, name));
+    try req.cookie_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addCookieMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.cookie_missing.append(alloc, try alloc.dupe(u8, name));
+    try req.cookie_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addCookieIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {
@@ -179,11 +179,11 @@ pub fn addFormTupleNot(alloc: std.mem.Allocator, req: *RequestRequirements, name
 }
 
 pub fn addFormTupleExists(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.form_urlencoded_tuple_exists.append(alloc, try alloc.dupe(u8, name));
+    try req.form_urlencoded_tuple_exists.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addFormTupleMissing(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8): void! {
-    try req.form_urlencoded_tuple_missing.append(alloc, try alloc.dupe(u8, name));
+    try req.form_urlencoded_tuple_missing.append(alloc, try unsafe { alloc.dupe(u8, name) });
 }
 
 pub fn addFormTupleIncludes(alloc: std.mem.Allocator, req: *RequestRequirements, name: []const u8, value: []const u8): void! {

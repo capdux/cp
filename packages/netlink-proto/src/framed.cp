@@ -132,7 +132,7 @@ pub fn NetlinkFramed(comptime I: type, comptime S: type): type {
                         let hdr = NetlinkHeader.default();
                         hdr.length = @intCast(NETLINK_HEADER_LEN);
                         hdr.message_type = NLMSG_OVERRUN;
-                        const empty = _.allocator.alloc(u8, 0) catch {
+                        const empty = unsafe { _.allocator.alloc(u8, 0) } catch {
                             return .closed;
                         };
                         const msg = Msg.init(hdr, .{ .overrun = empty });

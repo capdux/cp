@@ -94,7 +94,7 @@ pub struct HexColor {
         const rgba = _.value.toSrgbaUnmultiplied();
         return switch (_.kind) {
             .Hex3 => {
-                let out = try alloc.alloc(u8, 4);
+                let out = try unsafe { alloc.alloc(u8, 4) };
                 out[0] = '#';
                 out[1] = hexCharLower(rgba[0] >> 4);
                 out[2] = hexCharLower(rgba[1] >> 4);
@@ -102,7 +102,7 @@ pub struct HexColor {
                 return out;
             },
             .Hex4 => {
-                let out = try alloc.alloc(u8, 5);
+                let out = try unsafe { alloc.alloc(u8, 5) };
                 out[0] = '#';
                 out[1] = hexCharLower(rgba[0] >> 4);
                 out[2] = hexCharLower(rgba[1] >> 4);
@@ -111,7 +111,7 @@ pub struct HexColor {
                 return out;
             },
             .Hex6 => {
-                let out = try alloc.alloc(u8, 7);
+                let out = try unsafe { alloc.alloc(u8, 7) };
                 out[0] = '#';
                 out[1] = hexCharLower(rgba[0] >> 4);
                 out[2] = hexCharLower(rgba[0] & 0x0F);
@@ -122,7 +122,7 @@ pub struct HexColor {
                 return out;
             },
             .Hex8 => {
-                let out = try alloc.alloc(u8, 9);
+                let out = try unsafe { alloc.alloc(u8, 9) };
                 out[0] = '#';
                 out[1] = hexCharLower(rgba[0] >> 4);
                 out[2] = hexCharLower(rgba[0] & 0x0F);

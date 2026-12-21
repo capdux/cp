@@ -21,7 +21,7 @@ fn freeNodeList(alloc: std.mem.Allocator, list: []TlvNode, count: usize) {
         list[i].deinit(alloc);
     }
     if (list.len > 0) {
-        alloc.free(list);
+        unsafe { alloc.free(list); }
     }
 }
 
@@ -64,7 +64,7 @@ fn decodeNodeAt(alloc: std.mem.Allocator, bytes: []const u8, depth: usize, max_d
     }
 
     let cap: usize = 4;
-    let list = alloc.alloc(TlvNode, cap) catch return TlvError.OutOfMemory;
+    let list = unsafe { alloc.alloc(TlvNode, cap) } catch return TlvError.OutOfMemory;
     let count: usize = 0;
     errdefer freeNodeList(alloc, list, count);
 
@@ -73,7 +73,7 @@ fn decodeNodeAt(alloc: std.mem.Allocator, bytes: []const u8, depth: usize, max_d
         const child_res = decodeNodeAt(alloc, raw_value[offset ..], depth + 1, max_depth)?;
         if (count == cap) {
             const new_cap = cap * 2;
-            const next_list = alloc.realloc(list, new_cap) catch return TlvError.OutOfMemory;
+            const next_list = unsafe { alloc.realloc(list, new_cap) } catch return TlvError.OutOfMemory;
             list = next_list;
             cap = new_cap;
         }
@@ -82,12 +82,12 @@ fn decodeNodeAt(alloc: std.mem.Allocator, bytes: []const u8, depth: usize, max_d
         offset += child_res.bytes_read;
     }
 
-    let final_children = alloc.alloc(TlvNode, count) catch return TlvError.OutOfMemory;
+    let final_children = unsafe { alloc.alloc(TlvNode, count) } catch return TlvError.OutOfMemory;
     let i: usize = 0;
     while (i < count) : (i += 1) {
         final_children[i] = list[i];
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 
     return NodeDecodeResult{
         node: TlvNode{

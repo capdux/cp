@@ -53,7 +53,7 @@ pub struct TargetCapabilities {
 
     pub fn formatReport(allocator: std.mem.Allocator): ![]u8 {
         const triple = try _.target.formatTriple(allocator);
-        defer allocator.free(triple);
+        defer { unsafe { allocator.free(triple); } }
         return try std.fmt.allocPrint(
             allocator,
             "target={s} format={s} process_exit={s} module_exit={s} used_linker={}",

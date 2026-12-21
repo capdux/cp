@@ -18,7 +18,7 @@ pub fn hmacSha256(key: string, data: string): string {
     let out: [32]u8 = undefined;
     std.crypto.auth.hmac.sha2.HmacSha256.create(&out, data, key);
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 64) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 64) } catch unreachable;
     @memcpy(res, hex[0..64]);
     return res;
 }
@@ -31,7 +31,7 @@ pub fn hmacSha512(key: string, data: string): string {
     let out: [64]u8 = undefined;
     std.crypto.auth.hmac.sha2.HmacSha512.create(&out, data, key);
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 128) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 128) } catch unreachable;
     @memcpy(res, hex[0..128]);
     return res;
 }
@@ -46,7 +46,7 @@ pub class Hmac {
     h512: std.crypto.auth.hmac.sha2.HmacSha512 = undefined;
 
     pub static fn init(algo: HmacAlgorithm, key: string): *Hmac {
-        let h = std.heap.page_allocator.create(Hmac) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(Hmac) } catch unreachable;
         h.* = Hmac{};
         h.algo = algo;
         switch (algo) {
@@ -70,7 +70,7 @@ pub class Hmac {
                 let out: [32]u8 = undefined;
                 _.h256.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 64) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 64) } catch unreachable;
                 @memcpy(res, hex[0..64]);
                 return res;
             },
@@ -78,7 +78,7 @@ pub class Hmac {
                 let out: [64]u8 = undefined;
                 _.h512.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 128) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 128) } catch unreachable;
                 @memcpy(res, hex[0..128]);
                 return res;
             },

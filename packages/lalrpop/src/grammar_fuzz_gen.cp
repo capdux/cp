@@ -54,16 +54,16 @@ pub struct GrammarSentenceGenerator {
     /// Generate a random valid token sequence deriving from `grammar.public_start_nt` with bounded depth.
     pub fn generateSentence(*_, alloc: std.mem.Allocator, max_depth: usize): LalrpopError![]LexedToken {
         let cap: usize = 32;
-        let buf = alloc.alloc(LexedToken, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(LexedToken, cap) } catch return LalrpopError.OutOfMemory;
         let len: usize = 0;
 
         _.expandNonterminal(alloc, _.grammar.public_start_nt, max_depth, &buf, &len, &cap) catch {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return LalrpopError.OutOfMemory;
         };
 
-        let out = alloc.alloc(LexedToken, len) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(LexedToken, len) } catch {
+            unsafe { alloc.free(buf); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -71,7 +71,7 @@ pub struct GrammarSentenceGenerator {
             out[i] = buf[i];
             i += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return out;
     }
 
@@ -132,13 +132,13 @@ pub struct GrammarSentenceGenerator {
         tid: usize,
     ): LalrpopError!void {
         if (len.* >= cap.*) {
-            let next = alloc.alloc(LexedToken, cap.* * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(LexedToken, cap.* * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < len.*) {
                 next[i] = buf.*[i];
                 i += 1;
             }
-            alloc.free(buf.*);
+            unsafe { alloc.free(buf.*); }
             buf.* = next;
             cap.* *= 2;
         }
@@ -182,13 +182,13 @@ pub fn fuzzVerifyStateMachine(
         let ok = true;
         let res = runLrParser(alloc, grammar, sm, toks) catch {
             ok = false;
-            alloc.free(toks);
+            unsafe { alloc.free(toks); }
             failed += 1;
             i += 1;
             continue;
         };
         res.deinit(alloc);
-        alloc.free(toks);
+        unsafe { alloc.free(toks); }
         if (ok) accepted += 1 else failed += 1;
         i += 1;
     }

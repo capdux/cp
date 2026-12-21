@@ -140,19 +140,19 @@ pub struct TableMetrics {
         * = try b.pushRecord(alloc, &hdr);
 
         const s_rows = try std.fmt.allocPrint(alloc, "{d}", .{ _.count_rows });
-        defer alloc.free(s_rows);
+        defer { unsafe { alloc.free(s_rows); } }
         const s_cols = try std.fmt.allocPrint(alloc, "{d}", .{ _.count_cols });
-        defer alloc.free(s_cols);
+        defer { unsafe { alloc.free(s_cols); } }
         const s_cells = try std.fmt.allocPrint(alloc, "{d}", .{ _.total_cells });
-        defer alloc.free(s_cells);
+        defer { unsafe { alloc.free(s_cells); } }
         const s_density = try std.fmt.allocPrint(alloc, "{d:.1}%", .{ _.density() * 100.0 });
-        defer alloc.free(s_density);
+        defer { unsafe { alloc.free(s_density); } }
         const s_maxw = try std.fmt.allocPrint(alloc, "{d}", .{ _.max_cell_width });
-        defer alloc.free(s_maxw);
+        defer { unsafe { alloc.free(s_maxw); } }
         const s_maxl = try std.fmt.allocPrint(alloc, "{d}", .{ _.max_cell_lines });
-        defer alloc.free(s_maxl);
+        defer { unsafe { alloc.free(s_maxl); } }
         const s_bytes = try std.fmt.allocPrint(alloc, "{d}", .{ _.total_text_bytes });
-        defer alloc.free(s_bytes);
+        defer { unsafe { alloc.free(s_bytes); } }
 
         const r1: [2][]const u8 = ["Rows", s_rows];
         const r2: [2][]const u8 = ["Columns", s_cols];

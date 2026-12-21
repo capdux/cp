@@ -64,13 +64,13 @@ export {
 pub fn currentDir(alloc: std.mem.Allocator, precompose_unicode: bool): ([]const u8)? {
     let buf: [4096]u8 = undefined;
     if (std.c.getcwd(&buf, buf.len) == null) return null;
-    const cwd = alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) catch return null;
+    const cwd = unsafe { alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) } catch return null;
     if (!precompose_unicode) return cwd;
     let pc = precomposePath(alloc, cwd);
     defer pc.deinit();
     if (pc.owned) {
-        const dup = alloc.dupe(u8, pc.text) catch return cwd;
-        alloc.free(cwd);
+        const dup = unsafe { alloc.dupe(u8, pc.text) } catch return cwd;
+        unsafe { alloc.free(cwd); }
         return dup;
     }
     return cwd;

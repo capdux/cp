@@ -174,7 +174,7 @@ pub struct RgbaIcon {
         if (pixel_count != expected) {
             return TrayIconError.DimensionsVsPixelCount;
         }
-        const dup = try allocator.dupe(u8, rgba);
+        const dup = try unsafe { allocator.dupe(u8, rgba) };
         return RgbaIcon {
             rgba: dup,
             width: width,
@@ -184,7 +184,7 @@ pub struct RgbaIcon {
 
     pub static fn solid(allocator: std.mem.Allocator, width: u32, height: u32, px: Pixel): !RgbaIcon {
         const total: usize = @as(usize, width) * @as(usize, height) * PIXEL_SIZE;
-        let buf = try allocator.alloc(u8, total);
+        let buf = try unsafe { allocator.alloc(u8, total) };
         let i: usize = 0;
         while (i < total) : (i += 4) {
             buf[i + 0] = px.r;
@@ -200,7 +200,7 @@ pub struct RgbaIcon {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.rgba);
+        unsafe { allocator.free(_.rgba); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !RgbaIcon {
@@ -224,7 +224,7 @@ pub struct RgbaIcon {
 
     /// Convert RGBA8888 to Windows BGRA8888 (bottom-up or top-down DIB).
     pub fn toBgra(allocator: std.mem.Allocator, flip_vertical: bool): ![]u8 {
-        let out = try allocator.alloc(u8, _.rgba.len);
+        let out = try unsafe { allocator.alloc(u8, _.rgba.len) };
         let y: u32 = 0;
         while (y < _.height) : (y += 1) {
             const dst_y = if (flip_vertical) (_.height - 1 - y) else y;
@@ -243,7 +243,7 @@ pub struct RgbaIcon {
 
     /// Convert RGBA8888 to ARGB32 network-byte-order buffer (required by Linux KSNI D-Bus).
     pub fn toArgb32BigEndian(allocator: std.mem.Allocator): ![]u8 {
-        let out = try allocator.alloc(u8, _.rgba.len);
+        let out = try unsafe { allocator.alloc(u8, _.rgba.len) };
         let i: usize = 0;
         while (i < _.rgba.len) : (i += 4) {
             out[i + 0] = _.rgba[i + 3];
@@ -257,7 +257,7 @@ pub struct RgbaIcon {
     /// Generate 1bpp monochrome AND mask for Windows CreateIconIndirect.
     pub fn buildWin32AndMask(allocator: std.mem.Allocator): ![]u8 {
         const row_bytes: usize = ((@as(usize, _.width) + 31) / 32) * 4;
-        let mask = try allocator.alloc(u8, row_bytes * @as(usize, _.height));
+        let mask = try unsafe { allocator.alloc(u8, row_bytes * @as(usize, _.height)) };
         @memset(mask, 0);
         let y: u32 = 0;
         while (y < _.height) : (y += 1) {
@@ -280,7 +280,7 @@ pub struct RgbaIcon {
         if (new_w == 0 or new_h == 0 or _.width == 0 or _.height == 0) {
             return TrayIconError.InvalidIcon;
         }
-        let out = try allocator.alloc(u8, @as(usize, new_w) * @as(usize, new_h) * 4);
+        let out = try unsafe { allocator.alloc(u8, @as(usize, new_w) * @as(usize, new_h) * 4) };
         let y: u32 = 0;
         while (y < new_h) : (y += 1) {
             const sy: u32 = (y * _.height) / new_h;
@@ -318,14 +318,14 @@ pub struct RgbaIcon {
             return TrayIconError.InvalidIcon;
         }
         const bgra = try _.toBgra(allocator, true);
-        defer allocator.free(bgra);
+        defer { unsafe { allocator.free(bgra); } }
         const mask = try _.buildWin32AndMask(allocator);
-        defer allocator.free(mask);
+        defer { unsafe { allocator.free(mask); } }
 
         const bmp_hdr_size: u32 = 40;
         const image_size: u32 = bmp_hdr_size + @as(u32, @truncate(bgra.len)) + @as(u32, @truncate(mask.len));
         const total_size: usize = 6 + 16 + @as(usize, image_size);
-        let out = try allocator.alloc(u8, total_size);
+        let out = try unsafe { allocator.alloc(u8, total_size) };
         @memset(out, 0);
 
         // ICONDIR (6 bytes)
@@ -389,7 +389,7 @@ pub struct Icon {
 
     pub static fn fromPath(allocator: std.mem.Allocator, path: []const u8, size: u32): !Icon {
         if (path.len == 0) return TrayIconError.IconNotFound;
-        const dup = try allocator.dupe(u8, path);
+        const dup = try unsafe { allocator.dupe(u8, path) };
         return Icon {
             kind: IconStorageKind.FilePath,
             rgba_icon: null,
@@ -413,7 +413,7 @@ pub struct Icon {
 
     pub static fn fromResourceName(allocator: std.mem.Allocator, name: []const u8, size: u32): !Icon {
         if (name.len == 0) return TrayIconError.IconNotFound;
-        const dup = try allocator.dupe(u8, name);
+        const dup = try unsafe { allocator.dupe(u8, name) };
         return Icon {
             kind: IconStorageKind.ResourceName,
             rgba_icon: null,
@@ -441,7 +441,7 @@ pub struct Icon {
             _.rgba_icon = null;
         }
         if (p := _.path_or_name) {
-            allocator.free(p);
+            unsafe { allocator.free(p); }
             _.path_or_name = null;
         }
     }
@@ -458,7 +458,7 @@ pub struct Icon {
         }
         let cloned_path: ([]u8)? = null;
         if (p := _.path_or_name) {
-            cloned_path = try allocator.dupe(u8, p);
+            cloned_path = try unsafe { allocator.dupe(u8, p) };
         }
         return Icon {
             kind: _.kind,

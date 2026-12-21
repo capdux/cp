@@ -31,7 +31,7 @@ pub struct File {
         flags: u32,
         path_snapshot: []const u8,
     ): File! {
-        const owned_path = try alloc.dupe(u8, path_snapshot);
+        const owned_path = try unsafe { alloc.dupe(u8, path_snapshot) };
         return File{
             .fd = fd,
             .link_id = link_id,
@@ -44,7 +44,7 @@ pub struct File {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path_snapshot);
+        unsafe { alloc.free(_.path_snapshot); }
         _.path_snapshot = &.{};
         _.closed = true;
     }

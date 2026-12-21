@@ -283,7 +283,7 @@ pub fn readHead(repo: *const Repository) -> HeadResult {
     hr.deinit(alloc);
 
     if (target_rec := findRefExact(repo, sym_name)) {
-        alloc.free(sym_name);
+        unsafe { alloc.free(sym_name); }
         return HeadResult.ok(Head{
             kind: HeadKind.Symbolic,
             referent: Reference.fromRecord(target_rec, repo),

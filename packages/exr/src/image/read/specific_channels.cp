@@ -47,7 +47,7 @@ pub struct ExtractedChannel {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.name.deinit(allocator);
-        if (_.samples.len > 0) allocator.free(_.samples);
+        if (_.samples.len > 0) unsafe { allocator.free(_.samples); }
         _.samples = &[];
     }
 }
@@ -78,7 +78,7 @@ pub struct ExtractedChannels {
         while (i < _.channels.len) : (i += 1) {
             _.channels[i].deinit(allocator);
         }
-        if (_.channels.len > 0) allocator.free(_.channels);
+        if (_.channels.len > 0) unsafe { allocator.free(_.channels); }
         _.channels = &[];
         _.resolution = Vec2Usize.zero();
     }
@@ -91,12 +91,12 @@ pub fn extractSpecificChannelsFromLayer(
     requests: []const ChannelRequest,
 ): ExtractedChannels ! ExrError {
     const pixel_count = layer.size.area();
-    let out = allocator.alloc(ExtractedChannel, requests.len) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(ExtractedChannel, requests.len) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) out[j].deinit(allocator);
-        allocator.free(out);
+        unsafe { allocator.free(out); }
     }
 
     while (built < requests.len) : (built += 1) {
@@ -109,7 +109,7 @@ pub fn extractSpecificChannelsFromLayer(
         if (idx := matched_idx) {
             const src_ch = layer.channel_data.list[idx];
             const f32_buf = src_ch.sample_data.toF32Slice(allocator) catch |e| return e;
-            errdefer allocator.free(f32_buf);
+            errdefer { unsafe { allocator.free(f32_buf); } }
             const ch_name = Text.fromSlice(allocator, req.name) catch |e| return e;
             out[built] = ExtractedChannel {
                 name: ch_name,
@@ -119,8 +119,8 @@ pub fn extractSpecificChannelsFromLayer(
             };
         } else {
             if (req.required) return ExrError.InvalidChannelList;
-            let fill_buf = allocator.alloc(f32, pixel_count) catch return ExrError.OutOfMemory;
-            errdefer allocator.free(fill_buf);
+            let fill_buf = unsafe { allocator.alloc(f32, pixel_count) } catch return ExrError.OutOfMemory;
+            errdefer { unsafe { allocator.free(fill_buf); } }
             @memset(fill_buf, req.default_value);
             const ch_name = Text.fromSlice(allocator, req.name) catch |e| return e;
             out[built] = ExtractedChannel {

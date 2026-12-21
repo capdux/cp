@@ -117,7 +117,7 @@ pub struct ColorPresentation {
             try b.put("textEdit", try te.toJson(allocator));
         }
         if (ate := _.additional_text_edits) {
-            let arr = try allocator.alloc(JsonValue, ate.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, ate.len) };
             let i: usize = 0;
             while (i < ate.len) {
                 arr[i] = try ate[i].toJson(allocator);

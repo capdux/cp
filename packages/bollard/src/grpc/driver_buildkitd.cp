@@ -50,7 +50,7 @@ pub struct BuildkitDaemonDriver {
         return BuildkitDaemonResult {
             ok: true,
             driver: BuildkitDaemonDriver {
-                endpoint_uri: try alloc.dupe(u8, uri),
+                endpoint_uri: try unsafe { alloc.dupe(u8, uri) },
                 endpoint_kind: kind,
                 timeout_secs: 300,
                 tls: null,
@@ -61,7 +61,7 @@ pub struct BuildkitDaemonDriver {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.endpoint_uri.len > 0) {
-            alloc.free(_.endpoint_uri);
+            unsafe { alloc.free(_.endpoint_uri); }
             _.endpoint_uri = [];
         }
     }

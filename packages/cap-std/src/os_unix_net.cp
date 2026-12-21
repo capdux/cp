@@ -33,12 +33,12 @@ pub struct UnixSocketAddr {
     }
 
     pub static fn fromPath(allocator: std.mem.Allocator, p: []const u8): UnixSocketAddr! {
-        return .{ .allocator = allocator, .path = try allocator.dupe(u8, p) };
+        return .{ .allocator = allocator, .path = try unsafe { allocator.dupe(u8, p) } };
     }
 
     pub fn deinit(*_) {
         if (p := _.path) {
-            _.allocator.free(p);
+            unsafe { _.allocator.free(p); }
             _.path = null;
         }
     }
@@ -203,10 +203,10 @@ pub struct UnixListener {
         rel_socket_path: []const u8,
     ): UnixListener! {
         const resolved_rel = try resolvePathBeneathDir(allocator, dir.innerHandle(), rel_socket_path, .no);
-        defer allocator.free(resolved_rel);
+        defer { unsafe { allocator.free(resolved_rel); } }
 
         const full_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir_abs_path, resolved_rel });
-        defer allocator.free(full_path);
+        defer { unsafe { allocator.free(full_path); } }
 
         const addr = try PosixAddr.initUnix(full_path);
         const sock_fd = try posixSocket(
@@ -229,10 +229,10 @@ pub struct UnixListener {
         rel_socket_path: []const u8,
     ): UnixStream! {
         const resolved_rel = try resolvePathBeneathDir(allocator, dir.innerHandle(), rel_socket_path, .yes);
-        defer allocator.free(resolved_rel);
+        defer { unsafe { allocator.free(resolved_rel); } }
 
         const full_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dir_abs_path, resolved_rel });
-        defer allocator.free(full_path);
+        defer { unsafe { allocator.free(full_path); } }
 
         const addr = try PosixAddr.initUnix(full_path);
         const sock_fd = try posixSocket(

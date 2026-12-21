@@ -426,7 +426,7 @@ pub struct Diagnostic {
         try b.putOptStr("source", _.source);
         try b.putStr("message", _.message);
         if (ri := _.related_information) {
-            let arr = try allocator.alloc(JsonValue, ri.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, ri.len) };
             let i: usize = 0;
             while (i < ri.len) {
                 arr[i] = try ri[i].toJson(allocator);
@@ -435,7 +435,7 @@ pub struct Diagnostic {
             try b.put("relatedInformation", jsonArray(arr));
         }
         if (tg := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tg.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tg.len) };
             let i: usize = 0;
             while (i < tg.len) {
                 arr[i] = tg[i].toJson();
@@ -464,7 +464,7 @@ pub struct Diagnostic {
         let ri_slice: ([]const DiagnosticRelatedInformation)? = null;
         if (riv := val.get("relatedInformation")) {
             if (arr := riv.asArray()) {
-                let out = try allocator.alloc(DiagnosticRelatedInformation, arr.len);
+                let out = try unsafe { allocator.alloc(DiagnosticRelatedInformation, arr.len) };
                 let i: usize = 0;
                 while (i < arr.len) {
                     out[i] = try DiagnosticRelatedInformation.fromJson(arr[i]);
@@ -476,7 +476,7 @@ pub struct Diagnostic {
         let tags_slice: ([]const DiagnosticTag)? = null;
         if (tv := val.get("tags")) {
             if (arr := tv.asArray()) {
-                let out = try allocator.alloc(DiagnosticTag, arr.len);
+                let out = try unsafe { allocator.alloc(DiagnosticTag, arr.len) };
                 let i: usize = 0;
                 while (i < arr.len) {
                     out[i] = try DiagnosticTag.fromJson(arr[i]);
@@ -514,7 +514,7 @@ pub struct Command {
         try b.putStr("title", _.title);
         try b.putStr("command", _.command);
         if (args := _.arguments) {
-            let arr = try allocator.alloc(JsonValue, args.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, args.len) };
             let i: usize = 0;
             while (i < args.len) {
                 arr[i] = args[i];
@@ -786,7 +786,7 @@ pub struct TextDocumentEdit {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("textDocument", try _.text_document.toJson(allocator));
-        let arr = try allocator.alloc(JsonValue, _.edits.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.edits.len) };
         let i: usize = 0;
         while (i < _.edits.len) {
             arr[i] = try _.edits[i].toJson(allocator);
@@ -947,7 +947,7 @@ pub struct WorkspaceEdit {
         if (ch := _.changes) {
             let cb = JsonObjectBuilder.init(allocator);
             for (entry of ch) {
-                let arr = try allocator.alloc(JsonValue, entry.edits.len);
+                let arr = try unsafe { allocator.alloc(JsonValue, entry.edits.len) };
                 let i: usize = 0;
                 while (i < entry.edits.len) {
                     arr[i] = try entry.edits[i].toJson(allocator);
@@ -960,7 +960,7 @@ pub struct WorkspaceEdit {
         if (dc := _.document_changes) {
             switch (dc) {
                 .Edits edits => {
-                    let arr = try allocator.alloc(JsonValue, edits.len);
+                    let arr = try unsafe { allocator.alloc(JsonValue, edits.len) };
                     let i: usize = 0;
                     while (i < edits.len) {
                         arr[i] = try edits[i].toJson(allocator);
@@ -969,7 +969,7 @@ pub struct WorkspaceEdit {
                     try b.put("documentChanges", jsonArray(arr));
                 },
                 .Operations ops => {
-                    let arr = try allocator.alloc(JsonValue, ops.len);
+                    let arr = try unsafe { allocator.alloc(JsonValue, ops.len) };
                     let i: usize = 0;
                     while (i < ops.len) {
                         arr[i] = try ops[i].toJson(allocator);

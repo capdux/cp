@@ -64,7 +64,7 @@ pub struct ParsedExpandPath {
 /// Paths without a leading slash or home marker are returned unchanged with `user = null`.
 pub fn expandPathParse(allocator: std.mem.Allocator, path: []const u8): ParsedExpandPath! {
     if (path.len == 0 || path[0] != '/') {
-        const dup = allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+        const dup = unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
         return ParsedExpandPath { user: null, path: dup };
     }
 
@@ -82,23 +82,23 @@ pub fn expandPathParse(allocator: std.mem.Allocator, path: []const u8): ParsedEx
 
     const firstSeg = rest[0..firstSlash];
     if (firstSeg.len == 0 || firstSeg[0] != '~') {
-        const dup = allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+        const dup = unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
         return ParsedExpandPath { user: null, path: dup };
     }
 
     let user: ForUser = ForUser.current();
     if (firstSeg.len > 1) {
-        const userDup = allocator.dupe(u8, firstSeg[1..]) catch return UrlError.OutOfMemory;
+        const userDup = unsafe { allocator.dupe(u8, firstSeg[1..]) } catch return UrlError.OutOfMemory;
         user = ForUser.named(userDup);
     }
 
     if (firstSlash >= rest.len) {
-        const root = allocator.dupe(u8, "/") catch return UrlError.OutOfMemory;
+        const root = unsafe { allocator.dupe(u8, "/") } catch return UrlError.OutOfMemory;
         return ParsedExpandPath { user: user, path: root };
     }
 
     const tail = rest[firstSlash..];
-    const tailDup = allocator.dupe(u8, tail) catch return UrlError.OutOfMemory;
+    const tailDup = unsafe { allocator.dupe(u8, tail) } catch return UrlError.OutOfMemory;
     return ParsedExpandPath { user: user, path: tailDup };
 }
 
@@ -107,7 +107,7 @@ pub fn expandPathParse(allocator: std.mem.Allocator, path: []const u8): ParsedEx
 /// Other paths are returned unchanged.
 pub fn expandPathForShell(allocator: std.mem.Allocator, path: []const u8): ([]const u8)! {
     const parsed = expandPathParse(allocator, path) catch {
-        return allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+        return unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
     };
 
     if (u := parsed.user) {
@@ -144,14 +144,14 @@ pub fn expandPathWith(
         const home = resolvedHome ?? return UrlError.HomeDirNotFound;
         const rel = stripLeadingSlashes(path);
         if (rel.len == 0) {
-            return allocator.dupe(u8, home) catch return UrlError.OutOfMemory;
+            return unsafe { allocator.dupe(u8, home) } catch return UrlError.OutOfMemory;
         }
         if (home.len > 0 && home[home.len - 1] == '/') {
             return std.fmt.allocPrint(allocator, "{s}{s}", .{ home, rel }) catch return UrlError.OutOfMemory;
         }
         return std.fmt.allocPrint(allocator, "{s}/{s}", .{ home, rel }) catch return UrlError.OutOfMemory;
     }
-    return allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
 }
 
 /// Expand `path` for the given `user` using an explicit `currentHome` directory.
@@ -177,5 +177,5 @@ pub fn expandPath(
             std.fmt.allocPrint(allocator, "{s}/{s}", .{ parent, uname }) catch return UrlError.OutOfMemory;
         return expandPathWith(allocator, user, path, userHome);
     }
-    return allocator.dupe(u8, path) catch return UrlError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, path) } catch return UrlError.OutOfMemory;
 }

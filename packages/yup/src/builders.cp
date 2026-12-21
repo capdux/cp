@@ -92,7 +92,7 @@ pub fn arrayOf(allocator: std.mem.Allocator, elem: *Schema): SchemaPtr! {
 
 pub fn tuple(allocator: std.mem.Allocator, schemas: []const (*Schema)): SchemaPtr! {
     let s = try Schema.create(allocator, .Tuple);
-    s.tuple_types = try allocator.dupe(*Schema, schemas);
+    s.tuple_types = try unsafe { allocator.dupe(*Schema, schemas) };
     return s;
 }
 

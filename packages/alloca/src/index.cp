@@ -34,8 +34,8 @@ pub fn withAlloca(
         let buf: [MAX_INLINE_STACK_BYTES]u8 = undefined;
         return callback(ctx, buf[0..size]);
     }
-    const heap = std.heap.page_allocator.alloc(u8, size) catch @panic("alloca OOM");
-    defer std.heap.page_allocator.free(heap);
+    const heap = unsafe { std.heap.page_allocator.alloc(u8, size) } catch @panic("alloca OOM");
+    defer { unsafe { std.heap.page_allocator.free(heap); } }
     return callback(ctx, heap);
 }
 
@@ -66,8 +66,8 @@ pub fn withAllocaZeroed(
         @memset(buf[0..size], 0);
         return callback(ctx, buf[0..size]);
     }
-    const heap = std.heap.page_allocator.alloc(u8, size) catch @panic("alloca OOM");
-    defer std.heap.page_allocator.free(heap);
+    const heap = unsafe { std.heap.page_allocator.alloc(u8, size) } catch @panic("alloca OOM");
+    defer { unsafe { std.heap.page_allocator.free(heap); } }
     @memset(heap, 0);
     return callback(ctx, heap);
 }

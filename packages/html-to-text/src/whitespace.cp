@@ -95,7 +95,7 @@ pub struct WhitespaceProcessor {
         if (transform == WordTransform.uppercase) {
             return asciiUpper(alloc, word);
         }
-        return alloc.dupe(u8, word);
+        return unsafe { alloc.dupe(u8, word) };
     }
 
     /// Shrink whitespaces, wrap words, and push them into `builder`.
@@ -133,7 +133,7 @@ pub struct WhitespaceProcessor {
             }
             const raw_word = text[start..i];
             const word = try _.applyWordTransform(alloc, raw_word, transform);
-            defer alloc.free(word);
+            defer { unsafe { alloc.free(word); } }
             any_match = true;
             if (first_token) {
                 first_token = false;

@@ -134,7 +134,7 @@ pub struct BTreeNode<K, V> {
             BTreeNode<K, V>.releaseNode(&csl[i], allocator);
             i += 1;
         }
-        allocator.destroy(node_ref.inner);
+        unsafe { allocator.destroy(node_ref.inner); }
     }
 
     /// Return true if this node is a leaf (has no children).

@@ -48,7 +48,7 @@ pub struct WavAudio {
     /// Frees the owned `samples_f32` buffer using the provided allocator.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.samples_f32.len > 0) {
-            allocator.free(_.samples_f32);
+            unsafe { allocator.free(_.samples_f32); }
             _.samples_f32 = [];
         }
     }
@@ -214,7 +214,7 @@ pub fn decode(allocator: std.mem.Allocator, wav_bytes: []const u8): WavError!Wav
     }
 
     const total_samples: usize = data_len / bytes_per_sample;
-    let samples_f32 = allocator.alloc(f32, total_samples) catch return WavError.OutOfMemory;
+    let samples_f32 = unsafe { allocator.alloc(f32, total_samples) } catch return WavError.OutOfMemory;
 
     for (i of 0..total_samples) {
         const off = data_start + (i as usize) * bytes_per_sample;
@@ -283,7 +283,7 @@ pub fn encode(
     }
 
     const total_len: usize = (44 as usize) + (data_bytes_u64 as usize);
-    let out = allocator.alloc(u8, total_len) catch return WavError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total_len) } catch return WavError.OutOfMemory;
 
     writeTag(out, 0, 'R', 'I', 'F', 'F');
     writeU32Le(out, 4, riff_size_u64 as u32);
@@ -372,7 +372,7 @@ pub fn toMono(allocator: std.mem.Allocator, audio: WavAudio): WavError!WavAudio 
     if (audio.sample_rate == 0) return WavError.InvalidSampleRate;
 
     const frames = audio.frameCount();
-    let mono = allocator.alloc(f32, frames) catch return WavError.OutOfMemory;
+    let mono = unsafe { allocator.alloc(f32, frames) } catch return WavError.OutOfMemory;
     const ch = audio.channels as usize;
 
     if (ch == 1) {
@@ -412,7 +412,7 @@ pub fn resampleLinear(
     const ch = audio.channels as usize;
 
     if (in_frames == 0) {
-        const empty = allocator.alloc(f32, 0) catch return WavError.OutOfMemory;
+        const empty = unsafe { allocator.alloc(f32, 0) } catch return WavError.OutOfMemory;
         return WavAudio {
             sample_rate: target_sample_rate,
             channels: audio.channels,
@@ -422,7 +422,7 @@ pub fn resampleLinear(
     }
 
     if (audio.sample_rate == target_sample_rate) {
-        let copy = allocator.alloc(f32, in_frames * ch) catch return WavError.OutOfMemory;
+        let copy = unsafe { allocator.alloc(f32, in_frames * ch) } catch return WavError.OutOfMemory;
         for (i of 0..(in_frames * ch)) {
             copy[i as usize] = audio.samples_f32[i as usize];
         }
@@ -438,7 +438,7 @@ pub fn resampleLinear(
     if (out_frames_u64 == 0) out_frames_u64 = 1;
     const out_frames: usize = out_frames_u64 as usize;
 
-    let out = allocator.alloc(f32, out_frames * ch) catch return WavError.OutOfMemory;
+    let out = unsafe { allocator.alloc(f32, out_frames * ch) } catch return WavError.OutOfMemory;
     const src_rate_f64 = audio.sample_rate as f64;
     const dst_rate_f64 = target_sample_rate as f64;
 

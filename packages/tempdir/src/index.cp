@@ -88,7 +88,7 @@ pub fn formatLeafName(allocator: std.mem.Allocator, prefix: []const u8, suffix: 
     if (prefix.len > 0) {
         return std.fmt.allocPrint(allocator, "{s}.{s}", .{ prefix, suffix }) catch return TempDirError.OutOfMemory;
     }
-    return allocator.dupe(u8, suffix) catch return TempDirError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, suffix) } catch return TempDirError.OutOfMemory;
 }
 
 /// Recursively removes a directory and all of its contents.
@@ -102,7 +102,7 @@ pub fn removeDirAll(dir_path: []const u8) -> TempDirError!void {
 /// Resolves `base_dir` to an absolute path if it is relative, returning an owned slice.
 fn resolveBaseDir(allocator: std.mem.Allocator, base_dir: []const u8) -> TempDirError![]u8 {
     if (std.fs.path.isAbsolute(base_dir)) {
-        return allocator.dupe(u8, base_dir) catch return TempDirError.OutOfMemory;
+        return unsafe { allocator.dupe(u8, base_dir) } catch return TempDirError.OutOfMemory;
     }
     const io = getIo();
     let cwd_buf: [std.fs.max_path_bytes]u8 = undefined;
@@ -150,7 +150,7 @@ pub struct TempDir {
     /// If the directory cannot be created, returns a `TempDirError`.
     pub static fn new(allocator: std.mem.Allocator, prefix: []const u8) -> TempDirError!TempDir {
         const sys_tmp = osTmpdir(allocator) catch return TempDirError.OutOfMemory;
-        defer allocator.free(sys_tmp);
+        defer { unsafe { allocator.free(sys_tmp); } }
         return TempDir.newIn(allocator, sys_tmp, prefix);
     }
 
@@ -178,7 +178,7 @@ pub struct TempDir {
         max_retries: u32,
     ) -> TempDirError!TempDir {
         const abs_base = try resolveBaseDir(allocator, tmpdir);
-        defer allocator.free(abs_base);
+        defer { unsafe { allocator.free(abs_base); } }
 
         const io = getIo();
         let prng = std.Random.DefaultPrng.init(nextSeed());
@@ -189,7 +189,7 @@ pub struct TempDir {
             attempt += 1;
             fillRandSuffix(&prng, &suffix_buf);
             const leaf = try formatLeafName(allocator, prefix, &suffix_buf);
-            defer allocator.free(leaf);
+            defer { unsafe { allocator.free(leaf); } }
 
             const parts: [2][]const u8 = [abs_base, leaf];
             const full_path = std.fs.path.join(allocator, &parts) catch {
@@ -198,7 +198,7 @@ pub struct TempDir {
 
             let created = true;
             std.Io.Dir.createDir(.cwd(), io, full_path, .default_dir) catch |e| {
-                allocator.free(full_path);
+                unsafe { allocator.free(full_path); }
                 if (e == error.PathAlreadyExists) {
                     created = false;
                 } else {
@@ -256,7 +256,7 @@ pub struct TempDir {
         const p = _.dir_path orelse return TempDirError.AlreadyConsumed;
         // Prevent `deinit()` from attempting to remove the directory a second time.
         _.dir_path = null;
-        defer _.allocator.free(p);
+        defer { unsafe { _.allocator.free(p); } }
         try removeDirAll(p);
     }
 
@@ -297,7 +297,7 @@ pub struct TempDir {
         if (p := _.dir_path) {
             _.dir_path = null;
             removeDirAll(p) catch {};
-            _.allocator.free(p);
+            unsafe { _.allocator.free(p); }
         }
     }
 }

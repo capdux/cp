@@ -44,7 +44,7 @@ pub struct OwnedJsonResult {
 
     pub fn deinit(*_) {
         if (_.data != null) {
-            _.allocator.free(_.data.?);
+            unsafe { _.allocator.free(_.data.?); }
             _.data = null;
         }
     }

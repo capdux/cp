@@ -3,6 +3,7 @@
 // Zero external C dependency implementation using pure CP, std, and cap:deflate.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import * as deflate from "cap:deflate";
 
 const LOCAL_FILE_HEADER_SIG: u32 = 0x04034b50;
@@ -61,10 +62,10 @@ pub struct ZipArchive {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.entries.len) : (i += 1) {
-            allocator.free(_.entries[i].name);
-            allocator.free(_.entries[i].data);
+            unsafe { allocator.free(_.entries[i].name); }
+            unsafe { allocator.free(_.entries[i].data); }
         }
-        allocator.free(_.entries);
+        unsafe { allocator.free(_.entries); }
         _.entries = _.entries[0..0];
     }
 }
@@ -80,13 +81,13 @@ struct BuilderItem {
 /// Builder for constructing standard PKZIP archives with Stored (0) and Deflated (8) entries.
 pub struct ZipBuilder {
     allocator: std.mem.Allocator,
-    items: std.ArrayList(BuilderItem),
+    items: ManagedVec<BuilderItem>,
 
     /// Initializes an empty `ZipBuilder` backed by `allocator`.
     pub static fn init(allocator: std.mem.Allocator): ZipBuilder {
         return ZipBuilder{
             allocator: allocator,
-            items: .empty,
+            items: ManagedVec<BuilderItem>.init(allocator),
         };
     }
 
@@ -94,10 +95,12 @@ pub struct ZipBuilder {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.items.items.len) : (i += 1) {
-            _.allocator.free(_.items.items[i].name);
-            _.allocator.free(_.items.items[i].compressed_data);
+            unsafe {
+                _.allocator.free(_.items.items[i].name);
+                _.allocator.free(_.items.items[i].compressed_data);
+            }
         }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Adds an uncompressed (`Stored = 0`) entry to the archive.
@@ -112,11 +115,11 @@ pub struct ZipBuilder {
             return ZipError.TooManyEntries;
         }
 
-        const name_copy = _.allocator.dupe(u8, name) catch return ZipError.OutOfMemory;
-        errdefer _.allocator.free(name_copy);
+        const name_copy = unsafe { _.allocator.dupe(u8, name) } catch return ZipError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(name_copy); } }
 
-        const data_copy = _.allocator.dupe(u8, data) catch return ZipError.OutOfMemory;
-        errdefer _.allocator.free(data_copy);
+        const data_copy = unsafe { _.allocator.dupe(u8, data) } catch return ZipError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(data_copy); } }
 
         const item = BuilderItem{
             name: name_copy,
@@ -125,7 +128,7 @@ pub struct ZipBuilder {
             uncompressed_size: data.len as u32,
             compressed_data: data_copy,
         };
-        _.items.append(_.allocator, item) catch return ZipError.OutOfMemory;
+        _.items.push(item) catch return ZipError.OutOfMemory;
     }
 
     /// Adds a DEFLATE-compressed (`Deflated = 8`) entry to the archive via `cap:deflate`.
@@ -140,8 +143,8 @@ pub struct ZipBuilder {
             return ZipError.TooManyEntries;
         }
 
-        const name_copy = _.allocator.dupe(u8, name) catch return ZipError.OutOfMemory;
-        errdefer _.allocator.free(name_copy);
+        const name_copy = unsafe { _.allocator.dupe(u8, name) } catch return ZipError.OutOfMemory;
+        errdefer { unsafe { _.allocator.free(name_copy); } }
 
         const compressed = deflate.compressDeflate(_.allocator, data) catch |e| {
             if (e == deflate.DeflateError.OutOfMemory) {
@@ -149,7 +152,7 @@ pub struct ZipBuilder {
             }
             return ZipError.InvalidArchive;
         };
-        errdefer _.allocator.free(compressed);
+        errdefer { unsafe { _.allocator.free(compressed); } }
 
         if (compressed.len > std.math.maxInt(u32)) {
             return ZipError.EntryTooLarge;
@@ -162,22 +165,21 @@ pub struct ZipBuilder {
             uncompressed_size: data.len as u32,
             compressed_data: compressed,
         };
-        _.items.append(_.allocator, item) catch return ZipError.OutOfMemory;
+        _.items.push(item) catch return ZipError.OutOfMemory;
     }
 
     /// Serializes all added entries into a complete PKZIP byte buffer (Local File Headers + Central Directory + EOCD).
     /// Caller owns the returned slice and must free it with `allocator.free(...)`.
     pub fn finish(allocator: std.mem.Allocator): ([]u8) ! ZipError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         const count = _.items.items.len;
         if (count > 0xffff) {
             return ZipError.TooManyEntries;
         }
 
-        let offsets = allocator.alloc(u32, count) catch return ZipError.OutOfMemory;
-        defer allocator.free(offsets);
+        let offsets = unsafe { allocator.alloc(u32, count) } catch return ZipError.OutOfMemory;
+        defer { unsafe { allocator.free(offsets); } }
 
         // 1. Write Local File Headers and compressed payloads
         let i: usize = 0;
@@ -192,19 +194,19 @@ pub struct ZipBuilder {
             const comp_size: u32 = item.compressed_data.len as u32;
             const name_len: u16 = item.name.len as u16;
 
-            appendU32LE(allocator, &out, LOCAL_FILE_HEADER_SIG)?;
-            appendU16LE(allocator, &out, 20)?; // version needed to extract (2.0)
-            appendU16LE(allocator, &out, 0x0800)?; // UTF-8 filename flag
-            appendU16LE(allocator, &out, method_val)?;
-            appendU16LE(allocator, &out, 0)?; // last mod file time
-            appendU16LE(allocator, &out, 0x0021)?; // last mod file date (1980-01-01)
-            appendU32LE(allocator, &out, item.crc32)?;
-            appendU32LE(allocator, &out, comp_size)?;
-            appendU32LE(allocator, &out, item.uncompressed_size)?;
-            appendU16LE(allocator, &out, name_len)?;
-            appendU16LE(allocator, &out, 0)?; // extra field length
-            out.appendSlice(allocator, item.name) catch return ZipError.OutOfMemory;
-            out.appendSlice(allocator, item.compressed_data) catch return ZipError.OutOfMemory;
+            appendU32LE(&out, LOCAL_FILE_HEADER_SIG)?;
+            appendU16LE(&out, 20)?; // version needed to extract (2.0)
+            appendU16LE(&out, 0x0800)?; // UTF-8 filename flag
+            appendU16LE(&out, method_val)?;
+            appendU16LE(&out, 0)?; // last mod file time
+            appendU16LE(&out, 0x0021)?; // last mod file date (1980-01-01)
+            appendU32LE(&out, item.crc32)?;
+            appendU32LE(&out, comp_size)?;
+            appendU32LE(&out, item.uncompressed_size)?;
+            appendU16LE(&out, name_len)?;
+            appendU16LE(&out, 0)?; // extra field length
+            out.appendSlice(item.name) catch return ZipError.OutOfMemory;
+            out.appendSlice(item.compressed_data) catch return ZipError.OutOfMemory;
         }
 
         if (out.items.len > std.math.maxInt(u32)) {
@@ -220,24 +222,24 @@ pub struct ZipBuilder {
             const comp_size: u32 = item.compressed_data.len as u32;
             const name_len: u16 = item.name.len as u16;
 
-            appendU32LE(allocator, &out, CENTRAL_DIR_HEADER_SIG)?;
-            appendU16LE(allocator, &out, 20)?; // version made by
-            appendU16LE(allocator, &out, 20)?; // version needed to extract
-            appendU16LE(allocator, &out, 0x0800)?; // general purpose bit flag
-            appendU16LE(allocator, &out, method_val)?;
-            appendU16LE(allocator, &out, 0)?; // last mod file time
-            appendU16LE(allocator, &out, 0x0021)?; // last mod file date
-            appendU32LE(allocator, &out, item.crc32)?;
-            appendU32LE(allocator, &out, comp_size)?;
-            appendU32LE(allocator, &out, item.uncompressed_size)?;
-            appendU16LE(allocator, &out, name_len)?;
-            appendU16LE(allocator, &out, 0)?; // extra field length
-            appendU16LE(allocator, &out, 0)?; // file comment length
-            appendU16LE(allocator, &out, 0)?; // disk number start
-            appendU16LE(allocator, &out, 0)?; // internal file attributes
-            appendU32LE(allocator, &out, 0)?; // external file attributes
-            appendU32LE(allocator, &out, offsets[i])?; // relative offset of local header
-            out.appendSlice(allocator, item.name) catch return ZipError.OutOfMemory;
+            appendU32LE(&out, CENTRAL_DIR_HEADER_SIG)?;
+            appendU16LE(&out, 20)?; // version made by
+            appendU16LE(&out, 20)?; // version needed to extract
+            appendU16LE(&out, 0x0800)?; // general purpose bit flag
+            appendU16LE(&out, method_val)?;
+            appendU16LE(&out, 0)?; // last mod file time
+            appendU16LE(&out, 0x0021)?; // last mod file date
+            appendU32LE(&out, item.crc32)?;
+            appendU32LE(&out, comp_size)?;
+            appendU32LE(&out, item.uncompressed_size)?;
+            appendU16LE(&out, name_len)?;
+            appendU16LE(&out, 0)?; // extra field length
+            appendU16LE(&out, 0)?; // file comment length
+            appendU16LE(&out, 0)?; // disk number start
+            appendU16LE(&out, 0)?; // internal file attributes
+            appendU32LE(&out, 0)?; // external file attributes
+            appendU32LE(&out, offsets[i])?; // relative offset of local header
+            out.appendSlice(item.name) catch return ZipError.OutOfMemory;
         }
 
         const cd_size_usize = out.items.len - (cd_offset as usize);
@@ -248,16 +250,16 @@ pub struct ZipBuilder {
 
         // 3. Write End of Central Directory Record (EOCD)
         const count_u16: u16 = count as u16;
-        appendU32LE(allocator, &out, EOCD_SIG)?;
-        appendU16LE(allocator, &out, 0)?; // number of this disk
-        appendU16LE(allocator, &out, 0)?; // disk where central directory starts
-        appendU16LE(allocator, &out, count_u16)?; // entries on this disk
-        appendU16LE(allocator, &out, count_u16)?; // total entries
-        appendU32LE(allocator, &out, cd_size)?;
-        appendU32LE(allocator, &out, cd_offset)?;
-        appendU16LE(allocator, &out, 0)?; // comment length
+        appendU32LE(&out, EOCD_SIG)?;
+        appendU16LE(&out, 0)?; // number of this disk
+        appendU16LE(&out, 0)?; // disk where central directory starts
+        appendU16LE(&out, count_u16)?; // entries on this disk
+        appendU16LE(&out, count_u16)?; // total entries
+        appendU32LE(&out, cd_size)?;
+        appendU32LE(&out, cd_offset)?;
+        appendU16LE(&out, 0)?; // comment length
 
-        return out.toOwnedSlice(allocator) catch return ZipError.OutOfMemory;
+        return out.toOwnedSlice() catch return ZipError.OutOfMemory;
     }
 }
 
@@ -272,16 +274,16 @@ fn readU32LE(buf: []const u8, pos: usize): u32 {
         ((buf[pos + 3] as u32) << 24);
 }
 
-fn appendU16LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u16): void ! ZipError {
-    out.append(alloc, (v & 0xff) as u8) catch return ZipError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return ZipError.OutOfMemory;
+fn appendU16LE(out: *OwnedBytes, v: u16): void ! ZipError {
+    out.appendByte((v & 0xff) as u8) catch return ZipError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return ZipError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! ZipError {
-    out.append(alloc, (v & 0xff) as u8) catch return ZipError.OutOfMemory;
-    out.append(alloc, ((v >> 8) & 0xff) as u8) catch return ZipError.OutOfMemory;
-    out.append(alloc, ((v >> 16) & 0xff) as u8) catch return ZipError.OutOfMemory;
-    out.append(alloc, ((v >> 24) & 0xff) as u8) catch return ZipError.OutOfMemory;
+fn appendU32LE(out: *OwnedBytes, v: u32): void ! ZipError {
+    out.appendByte((v & 0xff) as u8) catch return ZipError.OutOfMemory;
+    out.appendByte(((v >> 8) & 0xff) as u8) catch return ZipError.OutOfMemory;
+    out.appendByte(((v >> 16) & 0xff) as u8) catch return ZipError.OutOfMemory;
+    out.appendByte(((v >> 24) & 0xff) as u8) catch return ZipError.OutOfMemory;
 }
 
 /// Validates entry path against directory traversal (`..`), leading `/`, backslashes `\`, and NUL bytes.
@@ -385,14 +387,15 @@ pub fn readArchiveWithLimits(
     }
     const cd_end = cd_offset + cd_size;
 
-    let entries_list: std.ArrayList(ZipEntry) = .empty;
+    let entries_list = ManagedVec<ZipEntry>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < entries_list.items.len) : (k += 1) {
-            allocator.free(entries_list.items[k].name);
-            allocator.free(entries_list.items[k].data);
+            unsafe {
+                allocator.free(entries_list.items[k].name);
+                allocator.free(entries_list.items[k].data);
+            }
         }
-        entries_list.deinit(allocator);
     }
 
     let pos: usize = cd_offset;
@@ -466,7 +469,7 @@ pub fn readArchiveWithLimits(
 
         let decompressed: []u8 = undefined;
         if (method == CompressionMethod.Stored) {
-            decompressed = allocator.dupe(u8, compressed_slice) catch return ZipError.OutOfMemory;
+            decompressed = unsafe { allocator.dupe(u8, compressed_slice) } catch return ZipError.OutOfMemory;
         } else {
             decompressed = deflate.decompressDeflateWithMaxSize(allocator, compressed_slice, max_entry_bytes) catch |e| {
                 if (e == deflate.DeflateError.OutputTooLarge) {
@@ -481,7 +484,7 @@ pub fn readArchiveWithLimits(
                 return ZipError.InvalidArchive;
             };
         }
-        errdefer allocator.free(decompressed);
+        errdefer { unsafe { allocator.free(decompressed); } }
 
         if (decompressed.len != (uncomp_size as usize)) {
             return ZipError.InvalidArchive;
@@ -490,8 +493,8 @@ pub fn readArchiveWithLimits(
             return ZipError.ChecksumMismatch;
         }
 
-        const name_copy = allocator.dupe(u8, name_slice) catch return ZipError.OutOfMemory;
-        errdefer allocator.free(name_copy);
+        const name_copy = unsafe { allocator.dupe(u8, name_slice) } catch return ZipError.OutOfMemory;
+        errdefer { unsafe { allocator.free(name_copy); } }
 
         const entry = ZipEntry{
             name: name_copy,
@@ -501,11 +504,11 @@ pub fn readArchiveWithLimits(
             uncompressed_size: uncomp_size,
             data: decompressed,
         };
-        entries_list.append(allocator, entry) catch return ZipError.OutOfMemory;
+        entries_list.push(entry) catch return ZipError.OutOfMemory;
 
         pos += header_total;
     }
 
-    const owned_entries = entries_list.toOwnedSlice(allocator) catch return ZipError.OutOfMemory;
+    const owned_entries = unsafe { allocator.dupe(ZipEntry, entries_list.asSlice()) } catch return ZipError.OutOfMemory;
     return ZipArchive{ entries: owned_entries };
 }

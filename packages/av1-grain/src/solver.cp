@@ -176,7 +176,7 @@ pub struct FlatBlockResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.flat_blocks.len > 0) {
-            alloc.free(_.flat_blocks);
+            unsafe { alloc.free(_.flat_blocks); }
             _.flat_blocks = _.flat_blocks[0..0];
         }
     }
@@ -285,15 +285,15 @@ pub struct FlatBlockFinder {
         const bw = plane.width / _.block_size;
         const bh = plane.height / _.block_size;
         const total = bw * bh;
-        let flat = try alloc.alloc(u8, total);
+        let flat = try unsafe { alloc.alloc(u8, total) };
         @memset(flat, 0);
 
         if (total == 0) {
             return FlatBlockResult { flat_blocks: flat, num_flat_blocks: 0, num_blocks_w: bw, num_blocks_h: bh };
         }
 
-        let scores = try alloc.alloc(IndexAndScore, total);
-        defer alloc.free(scores);
+        let scores = try unsafe { alloc.alloc(IndexAndScore, total) };
+        defer { unsafe { alloc.free(scores); } }
 
         let min_score: f64 = 1.0e30;
         let by: usize = 0;

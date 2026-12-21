@@ -608,7 +608,7 @@ pub struct Lexer {
                     return e;
                 }
                 stream.push(alloc, Token.strOwned(unesc.unwrap(), sp)) catch {
-                    alloc.free(unesc.unwrap());
+                    unsafe { alloc.free(unesc.unwrap()); }
                     return MjError.new(ErrorKind.InternalError, "out of memory");
                 };
                 return null;

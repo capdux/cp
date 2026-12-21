@@ -153,8 +153,8 @@ pub static struct Fft {
         if (input.len == 0) return FftError.EmptyInput;
         if (!Fft.isPowerOfTwo(input.len)) return FftError.NotPowerOfTwo;
 
-        let out = alloc.alloc(Complex, input.len) catch return FftError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(Complex, input.len) } catch return FftError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
         for (i of 0..input.len) {
             out[i] = input[i];
         }
@@ -187,8 +187,8 @@ pub static struct Fft {
         if (spectrum.len == 0) return FftError.EmptyInput;
         if (!Fft.isPowerOfTwo(spectrum.len)) return FftError.NotPowerOfTwo;
 
-        let out = alloc.alloc(Complex, spectrum.len) catch return FftError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(Complex, spectrum.len) } catch return FftError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
         for (i of 0..spectrum.len) {
             out[i] = spectrum[i];
         }
@@ -200,7 +200,7 @@ pub static struct Fft {
     static fn applyWindow(alloc: std.mem.Allocator, signal: []const f64, kind: WindowKind): []f64 ! FftError {
         if (signal.len == 0) return FftError.EmptyInput;
 
-        let out = alloc.alloc(f64, signal.len) catch return FftError.OutOfMemory;
+        let out = unsafe { alloc.alloc(f64, signal.len) } catch return FftError.OutOfMemory;
         if (signal.len == 1) {
             out[0] = signal[0];
             return out;
@@ -239,8 +239,8 @@ pub static struct Fft {
         if (n == 0) return FftError.EmptyInput;
         if (!Fft.isPowerOfTwo(n)) return FftError.NotPowerOfTwo;
 
-        let c_buf = alloc.alloc(Complex, n) catch return FftError.OutOfMemory;
-        defer alloc.free(c_buf);
+        let c_buf = unsafe { alloc.alloc(Complex, n) } catch return FftError.OutOfMemory;
+        defer { unsafe { alloc.free(c_buf); } }
         for (i of 0..n) {
             c_buf[i] = Complex{ re: signal[i], im: 0.0 };
         }
@@ -248,7 +248,7 @@ pub static struct Fft {
 
         const half = n >> 1;
         const out_len = half + 1;
-        let mag = alloc.alloc(f64, out_len) catch return FftError.OutOfMemory;
+        let mag = unsafe { alloc.alloc(f64, out_len) } catch return FftError.OutOfMemory;
 
         const sqrt2 = @sqrt(2.0);
         mag[0] = c_buf[0].abs();
@@ -278,8 +278,8 @@ pub static struct Fft {
             };
         }
 
-        let c_buf = alloc.alloc(Complex, n) catch return FftError.OutOfMemory;
-        defer alloc.free(c_buf);
+        let c_buf = unsafe { alloc.alloc(Complex, n) } catch return FftError.OutOfMemory;
+        defer { unsafe { alloc.free(c_buf); } }
         for (i of 0..n) {
             c_buf[i] = Complex{ re: signal[i], im: 0.0 };
         }
@@ -312,10 +312,10 @@ pub static struct Fft {
         const out_len = a.len + b.len - 1;
         const fft_len = Fft.nextPowerOfTwo(out_len);
 
-        let fa = alloc.alloc(Complex, fft_len) catch return FftError.OutOfMemory;
-        defer alloc.free(fa);
-        let fb = alloc.alloc(Complex, fft_len) catch return FftError.OutOfMemory;
-        defer alloc.free(fb);
+        let fa = unsafe { alloc.alloc(Complex, fft_len) } catch return FftError.OutOfMemory;
+        defer { unsafe { alloc.free(fa); } }
+        let fb = unsafe { alloc.alloc(Complex, fft_len) } catch return FftError.OutOfMemory;
+        defer { unsafe { alloc.free(fb); } }
 
         for (i_raw of 0..fft_len) {
             const i = usize(i_raw);
@@ -332,7 +332,7 @@ pub static struct Fft {
 
         Fft.inverseInPlace(fa)?;
 
-        let out = alloc.alloc(f64, out_len) catch return FftError.OutOfMemory;
+        let out = unsafe { alloc.alloc(f64, out_len) } catch return FftError.OutOfMemory;
         for (i of 0..out_len) {
             out[i] = fa[i].re;
         }

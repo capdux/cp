@@ -51,7 +51,7 @@ pub fn bodyEmpty(opts: BodyOptions): Body {
 }
 
 pub fn bodyFromText(allocator: std.mem.Allocator, text: string, opts: BodyOptions): !Body {
-    const dup = try allocator.dupe(u8, text);
+    const dup = try unsafe { allocator.dupe(u8, text) };
     return Body {
         kind: BodyKind.text,
         data: dup,
@@ -64,7 +64,7 @@ pub fn bodyFromText(allocator: std.mem.Allocator, text: string, opts: BodyOption
 }
 
 pub fn bodyFromBytes(allocator: std.mem.Allocator, bytes: string, opts: BodyOptions): !Body {
-    const dup = try allocator.dupe(u8, bytes);
+    const dup = try unsafe { allocator.dupe(u8, bytes) };
     return Body {
         kind: BodyKind.bytes,
         data: dup,
@@ -77,7 +77,7 @@ pub fn bodyFromBytes(allocator: std.mem.Allocator, bytes: string, opts: BodyOpti
 }
 
 pub fn bodyFromBlob(allocator: std.mem.Allocator, b: *const Blob, opts: BodyOptions): !Body {
-    const dup = try allocator.dupe(u8, b.bytes);
+    const dup = try unsafe { allocator.dupe(u8, b.bytes) };
     const ct: string? = if (b.contentType.len > 0) b.contentType else opts.contentType;
     return Body {
         kind: BodyKind.blob,
@@ -92,7 +92,7 @@ pub fn bodyFromBlob(allocator: std.mem.Allocator, b: *const Blob, opts: BodyOpti
 
 pub fn bodyDeinit(b: *Body, allocator: std.mem.Allocator) {
     if (b.owned) {
-        allocator.free(b.data);
+        unsafe { allocator.free(b.data); }
         b.data = "";
         b.owned = false;
     }
@@ -116,7 +116,7 @@ pub fn bodyClone(allocator: std.mem.Allocator, b: *const Body): !Body {
             timeoutMs: b.timeoutMs,
         };
     }
-    const dup = try allocator.dupe(u8, b.data);
+    const dup = try unsafe { allocator.dupe(u8, b.data) };
     return Body {
         kind: b.kind,
         data: dup,
@@ -134,7 +134,7 @@ pub fn consumeBody(allocator: std.mem.Allocator, b: *Body): ![]u8 {
     if (b.sizeLimit > 0 && b.data.len > b.sizeLimit) {
         return error.MaxSizeExceeded;
     }
-    return try allocator.dupe(u8, b.data);
+    return try unsafe { allocator.dupe(u8, b.data) };
 }
 
 pub fn bodyBuffer(allocator: std.mem.Allocator, b: *Body): ![]u8 {
@@ -151,13 +151,13 @@ pub fn bodyText(allocator: std.mem.Allocator, b: *Body): !string {
 
 pub fn bodyBlob(allocator: std.mem.Allocator, b: *Body, headerContentType: string?): !Blob {
     const raw = try consumeBody(allocator, b);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     const ct = headerContentType orelse (b.contentType orelse "");
     return blobFromBytes(allocator, raw, ct);
 }
 
 pub fn bodyJson(allocator: std.mem.Allocator, b: *Body): !std.json.Parsed(std.json.Value) {
     const raw = try consumeBody(allocator, b);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return std.json.parseFromSlice(std.json.Value, allocator, raw, .{ .allocate = .alloc_always });
 }

@@ -59,7 +59,7 @@ pub fn stringifyHex(alloc: std.mem.Allocator, ch_in: Channels): ([]u8)! {
     const a = ch.getA();
     if (a < 1.0) {
         const ab = byteToHexPair(roundByte(a * 255.0));
-        let out = try alloc.alloc(u8, 9);
+        let out = try unsafe { alloc.alloc(u8, 9) };
         out[0] = '#';
         out[1] = rb[0];
         out[2] = rb[1];
@@ -71,7 +71,7 @@ pub fn stringifyHex(alloc: std.mem.Allocator, ch_in: Channels): ([]u8)! {
         out[8] = ab[1];
         return out;
     }
-    let out = try alloc.alloc(u8, 7);
+    let out = try unsafe { alloc.alloc(u8, 7) };
     out[0] = '#';
     out[1] = rb[0];
     out[2] = rb[1];
@@ -157,7 +157,7 @@ pub fn stringifyRgba(alloc: std.mem.Allocator, ch_in: Channels): ([]u8)! {
     const a = ch.getA();
     if (a < 1.0) {
         const a_str = try formatFloatCompact(alloc, a);
-        defer alloc.free(a_str);
+        defer { unsafe { alloc.free(a_str); } }
         return std.fmt.allocPrint(alloc, "rgba({d}, {d}, {d}, {s})", .{ r, g, b, a_str });
     }
     return std.fmt.allocPrint(alloc, "rgb({d}, {d}, {d})", .{ r, g, b });
@@ -181,7 +181,7 @@ pub fn stringifyHsla(alloc: std.mem.Allocator, ch_in: Channels): ([]u8)! {
     const a = ch.getA();
     if (a < 1.0) {
         const a_str = try formatFloatCompact(alloc, a);
-        defer alloc.free(a_str);
+        defer { unsafe { alloc.free(a_str); } }
         return std.fmt.allocPrint(alloc, "hsla({d}, {d}%, {d}%, {s})", .{ h, s, l, a_str });
     }
     return std.fmt.allocPrint(alloc, "hsl({d}, {d}%, {d}%)", .{ h, s, l });
@@ -199,12 +199,12 @@ pub fn parseKeyword(color: []const u8): Channels? {
 pub fn stringifyKeyword(alloc: std.mem.Allocator, ch_in: Channels): (([]u8)?)! {
     let ch = ch_in;
     if (ch.getA() == 0.0 && roundInt(ch.getR()) == 0 && roundInt(ch.getG()) == 0 && roundInt(ch.getB()) == 0) {
-        return try alloc.dupe(u8, "transparent");
+        return try unsafe { alloc.dupe(u8, "transparent") };
     }
     const hex = try stringifyHex(alloc, ch);
-    defer alloc.free(hex);
+    defer { unsafe { alloc.free(hex); } }
     if (kw := lookupHexKeyword(hex)) {
-        return try alloc.dupe(u8, kw);
+        return try unsafe { alloc.dupe(u8, kw) };
     }
     return null;
 }

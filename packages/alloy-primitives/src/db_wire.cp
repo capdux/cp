@@ -18,7 +18,7 @@ pub const PG_NUMERIC_BASE: u64 = 10000;
 
 pub fn pgEncodeU256Numeric(alloc: std.mem.Allocator, val: U256): ![]u8 {
     if (val.isZero()) {
-        let out = alloc.alloc(u8, 8)?;
+        let out = unsafe { alloc.alloc(u8, 8) }?;
         @memset(out, 0);
         return out;
     }
@@ -39,7 +39,7 @@ pub fn pgEncodeU256Numeric(alloc: std.mem.Allocator, val: U256): ![]u8 {
         low_idx += 1;
     }
     const ndigits = count - low_idx;
-    let out = alloc.alloc(u8, 8 + ndigits * 2)?;
+    let out = unsafe { alloc.alloc(u8, 8 + ndigits * 2) }?;
     std.mem.writeInt(u16, out[0..2], ndigits as u16, .big);
     std.mem.writeInt(i16, out[2..4], weight, .big);
     std.mem.writeInt(u16, out[4..6], PG_NUMERIC_POS, .big);
@@ -233,7 +233,7 @@ pub fn SelectorMap(comptime V: type): type {
 
         pub fn deinit(*_) {
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = &.{};
             _.count = 0;
@@ -244,7 +244,7 @@ pub fn SelectorMap(comptime V: type): type {
         pub fn isEmpty(): bool { return _.count == 0; }
 
         fn grow(*_, new_cap: usize): !void {
-            let new_slots = _.alloc.alloc(Entry, new_cap)?;
+            let new_slots = unsafe { _.alloc.alloc(Entry, new_cap) }?;
             let i: usize = 0;
             while (i < new_cap) {
                 new_slots[i] = Entry{};
@@ -264,7 +264,7 @@ pub fn SelectorMap(comptime V: type): type {
                 old_i += 1;
             }
             if (_.slots.len > 0) {
-                _.alloc.free(_.slots);
+                unsafe { _.alloc.free(_.slots); }
             }
             _.slots = new_slots;
             _.tombstones = 0;

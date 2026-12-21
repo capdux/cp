@@ -84,7 +84,7 @@ pub fn applyRunningHeader(
     }
 
     const total_str = try std.fmt.allocPrint(doc.alloc, "{d}", .{total});
-    defer doc.alloc.free(total_str);
+    defer { unsafe { doc.alloc.free(total_str); } }
 
     let p: usize = 1;
     while (p <= total) {
@@ -93,12 +93,12 @@ pub fn applyRunningHeader(
         doc.setTextColor(color);
 
         const page_str = try std.fmt.allocPrint(doc.alloc, "{d}", .{p});
-        defer doc.alloc.free(page_str);
+        defer { unsafe { doc.alloc.free(page_str); } }
 
         const step1 = try std.mem.replaceOwned(u8, doc.alloc, template, "{page}", page_str);
-        defer doc.alloc.free(step1);
+        defer { unsafe { doc.alloc.free(step1); } }
         const final_txt = try std.mem.replaceOwned(u8, doc.alloc, step1, "{pages}", total_str);
-        defer doc.alloc.free(final_txt);
+        defer { unsafe { doc.alloc.free(final_txt); } }
 
         const pw = doc.getPageWidth();
         const tx: f64 = switch (align) {
@@ -134,7 +134,7 @@ pub fn applyRunningFooter(
     }
 
     const total_str = try std.fmt.allocPrint(doc.alloc, "{d}", .{total});
-    defer doc.alloc.free(total_str);
+    defer { unsafe { doc.alloc.free(total_str); } }
 
     let p: usize = 1;
     while (p <= total) {
@@ -143,12 +143,12 @@ pub fn applyRunningFooter(
         doc.setTextColor(color);
 
         const page_str = try std.fmt.allocPrint(doc.alloc, "{d}", .{p});
-        defer doc.alloc.free(page_str);
+        defer { unsafe { doc.alloc.free(page_str); } }
 
         const step1 = try std.mem.replaceOwned(u8, doc.alloc, template, "{page}", page_str);
-        defer doc.alloc.free(step1);
+        defer { unsafe { doc.alloc.free(step1); } }
         const final_txt = try std.mem.replaceOwned(u8, doc.alloc, step1, "{pages}", total_str);
-        defer doc.alloc.free(final_txt);
+        defer { unsafe { doc.alloc.free(final_txt); } }
 
         const pw = doc.getPageWidth();
         const ph = doc.getPageHeight();

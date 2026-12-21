@@ -1,6 +1,7 @@
 // Reference-hardened against tychedelia/kafka-protocol-rs (MIT/Apache-2.0)
 // Source: cp/lib/kafka_wire/record_batch.cp (Kafka RecordBatch v2 magic=2 & CRC32C Castagnoli)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     KAFKA_MAX_FRAME_LEN,
     KAFKA_MAX_ARRAY_LEN,
@@ -56,10 +57,12 @@ pub struct RecordBatch {
     records: []const Record,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        for (rec of _.records) {
-            alloc.free(rec.headers);
+        unsafe {
+            for (rec of _.records) {
+                alloc.free(rec.headers);
+            }
+            alloc.free(_.records);
         }
-        alloc.free(_.records);
     }
 }
 
@@ -71,7 +74,7 @@ pub fn encodeRecordBatch(alloc: std.mem.Allocator, batch: *const RecordBatch): K
     defer rec_buf.deinit();
 
     for (rec of batch.records) {
-        rec_buf.buf.items.len = 0;
+        rec_buf.buf.clearRetainingCapacity();
         rec_buf.writeI8(rec.attributes)?;
         rec_buf.writeVarlong(rec.timestamp_delta)?;
         rec_buf.writeVarint(rec.offset_delta)?;
@@ -163,12 +166,13 @@ pub fn decodeRecordBatch(alloc: std.mem.Allocator, data: []const u8): KafkaError
     }
 
     let recs_reader = KafkaReader.init(data[61..total_len]);
-    let records = std.ArrayList(Record).empty;
+    let records = ManagedVec<Record>.init(alloc);
     errdefer {
-        for (rec of records.items) {
-            alloc.free(rec.headers);
+        unsafe {
+            for (rec of records.asSlice()) {
+                alloc.free(rec.headers);
+            }
         }
-        records.deinit(alloc);
     }
 
     let i: usize = 0;
@@ -194,8 +198,7 @@ pub fn decodeRecordBatch(alloc: std.mem.Allocator, data: []const u8): KafkaError
             return KafkaError.InvalidLength;
         }
 
-        let hdrs = std.ArrayList(RecordHeader).empty;
-        errdefer hdrs.deinit(alloc);
+        let hdrs = ManagedVec<RecordHeader>.init(alloc);
 
         let hi: usize = 0;
         while (hi < hdr_count) {
@@ -205,26 +208,37 @@ pub fn decodeRecordBatch(alloc: std.mem.Allocator, data: []const u8): KafkaError
             }
             const hk = rr.readBytes(@as(usize, @intCast(hk_len_raw)))?;
             const hv = rr.readVarintBytes() catch (e) { return e; };
-            hdrs.append(alloc, RecordHeader{
+            hdrs.push(RecordHeader{
                 .key = hk,
                 .value = hv,
             }) catch return KafkaError.OutOfMemory;
             hi += 1;
         }
 
-        const owned_hdrs = hdrs.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
-        records.append(alloc, Record{
+        const owned_hdrs = unsafe { alloc.alloc(RecordHeader, hdrs.length()) } catch return KafkaError.OutOfMemory;
+        if (hdrs.length() > 0) {
+            @memcpy(owned_hdrs, hdrs.asSlice());
+        }
+        records.push(Record{
             .attributes = r_attr,
             .timestamp_delta = ts_delta,
             .offset_delta = off_delta,
             .key = key,
             .value = value,
             .headers = owned_hdrs,
-        }) catch return KafkaError.OutOfMemory;
+        }) catch {
+            unsafe {
+                alloc.free(owned_hdrs);
+            }
+            return KafkaError.OutOfMemory;
+        };
         i += 1;
     }
 
-    const owned_records = records.toOwnedSlice(alloc) catch return KafkaError.OutOfMemory;
+    const owned_records = unsafe { alloc.alloc(Record, records.length()) } catch return KafkaError.OutOfMemory;
+    if (records.length() > 0) {
+        @memcpy(owned_records, records.asSlice());
+    }
     return RecordBatch{
         .base_offset = base_offset,
         .partition_leader_epoch = partition_leader_epoch,

@@ -141,7 +141,7 @@ pub struct UncompressedBlock {
         switch (header.blocks) {
             .scan_lines => {
                 const y_coord = header.own_attributes.layer_position.y + (usizeToI32(_.index.pixel_position.y) catch {
-                    allocator.free(compressed);
+                    unsafe { allocator.free(compressed); }
                     return ExrError.IntegerOverflow;
                 });
                 return Chunk {
@@ -205,7 +205,7 @@ pub struct UncompressedBlock {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.data.len > 0) allocator.free(_.data);
+        if (_.data.len > 0) unsafe { allocator.free(_.data); }
         _.data = &[];
     }
 }

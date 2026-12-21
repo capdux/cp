@@ -21,15 +21,15 @@ fn hexNibble(c: u8): u8? {
 
 pub fn toBuffer(alloc: std.mem.Allocator, data: []const u8, encoding: Encoding): HashBaseError![]u8 {
     if (encoding == Encoding.Raw || encoding == Encoding.Utf8 || encoding == Encoding.Latin1) {
-        return alloc.dupe(u8, data) catch return HashBaseError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, data) } catch return HashBaseError.OutOfMemory;
     }
     if (encoding == Encoding.Hex) {
         if (data.len % 2 != 0) return HashBaseError.InvalidHexLength;
-        let out = alloc.alloc(u8, data.len / 2) catch return HashBaseError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, data.len / 2) } catch return HashBaseError.OutOfMemory;
         let i: usize = 0;
         while (i < out.len) {
-            const hi = hexNibble(data[i * 2]) orelse { alloc.free(out); return HashBaseError.InvalidHexCharacter; };
-            const lo = hexNibble(data[i * 2 + 1]) orelse { alloc.free(out); return HashBaseError.InvalidHexCharacter; };
+            const hi = hexNibble(data[i * 2]) orelse { unsafe { alloc.free(out); } return HashBaseError.InvalidHexCharacter; };
+            const lo = hexNibble(data[i * 2 + 1]) orelse { unsafe { alloc.free(out); } return HashBaseError.InvalidHexCharacter; };
             out[i] = (hi << 4) | lo;
             i += 1;
         }
@@ -43,11 +43,11 @@ pub fn toBuffer(alloc: std.mem.Allocator, data: []const u8, encoding: Encoding):
 
 pub fn encodeDigest(alloc: std.mem.Allocator, raw: []const u8, encoding: Encoding): HashBaseError![]u8 {
     if (encoding == Encoding.Raw || encoding == Encoding.Utf8 || encoding == Encoding.Latin1) {
-        return alloc.dupe(u8, raw) catch return HashBaseError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, raw) } catch return HashBaseError.OutOfMemory;
     }
     if (encoding == Encoding.Hex) {
         const hex = "0123456789abcdef";
-        let out = alloc.alloc(u8, raw.len * 2) catch return HashBaseError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, raw.len * 2) } catch return HashBaseError.OutOfMemory;
         let i: usize = 0;
         while (i < raw.len) {
             out[i * 2] = hex[@as(usize, raw[i] >> 4)];
@@ -74,7 +74,7 @@ pub struct HashBase {
     pub _digest_fn: DigestFinalizeFn?,
 
     pub static fn init(alloc: std.mem.Allocator, block_size: usize): HashBaseError!HashBase {
-        const buf = alloc.alloc(u8, block_size) catch return HashBaseError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(u8, block_size) } catch return HashBaseError.OutOfMemory;
         @memset(buf, 0);
         return HashBase { alloc: alloc, _block: buf, _block_size: block_size, _block_offset: 0, _length: [0, 0, 0, 0], _finalized: false, _ctx: null, _update_fn: null, _digest_fn: null };
     }
@@ -85,7 +85,7 @@ pub struct HashBase {
         return base;
     }
 
-    pub fn deinit(*_) { @memset(_._block, 0); _.alloc.free(_._block); _._block_offset = 0; }
+    pub fn deinit(*_) { @memset(_._block, 0); unsafe { _.alloc.free(_._block); } _._block_offset = 0; }
     pub fn _transform(*_, chunk: []const u8, encoding: Encoding): HashBaseError!void { try _.updateEncoded(chunk, encoding); }
     pub fn _flush(*_): HashBaseError![]u8 { return try _.digest(Encoding.Raw); }
     pub fn update(*_, data: []const u8): HashBaseError!void { try _.updateEncoded(data, Encoding.Raw); }
@@ -93,7 +93,7 @@ pub struct HashBase {
     pub fn updateEncoded(*_, data: []const u8, encoding: Encoding): HashBaseError!void {
         if (_._finalized) return HashBaseError.DigestAlreadyCalled;
         const owned = if (encoding == Encoding.Raw || encoding == Encoding.Utf8 || encoding == Encoding.Latin1) null else try toBuffer(_.alloc, data, encoding);
-        defer if (b := owned) _.alloc.free(b);
+        defer if (b := owned) unsafe { _.alloc.free(b); }
         const buf = owned orelse data;
 
         let offset: usize = 0;
@@ -129,7 +129,7 @@ pub struct HashBase {
         _._finalized = true;
         const raw = try _._digest();
         const res = if (encoding == Encoding.Raw) raw else blk: {
-            defer _.alloc.free(raw);
+            defer { unsafe { _.alloc.free(raw); } }
             break :blk try encodeDigest(_.alloc, raw, encoding);
         };
         @memset(_._block, 0);

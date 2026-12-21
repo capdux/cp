@@ -8,7 +8,7 @@ pub fn fillRandom(buf: []u8) {
 }
 
 pub fn randomBytes(size: usize): []u8 {
-    const buf = std.heap.page_allocator.alloc(u8, size) catch unreachable;
+    const buf = unsafe { std.heap.page_allocator.alloc(u8, size) } catch unreachable;
     * = std.os.linux.getrandom(buf.ptr, size, 0);
     return buf;
 }
@@ -32,7 +32,7 @@ pub fn randomUUIDInto(uuid_buf: *[36]u8) {
 }
 
 pub fn randomUUID(): string {
-    let uuid_buf = std.heap.page_allocator.alloc(u8, 36) catch unreachable;
+    let uuid_buf = unsafe { std.heap.page_allocator.alloc(u8, 36) } catch unreachable;
     let stack_buf: [36]u8 = undefined;
     randomUUIDInto(&stack_buf);
     @memcpy(uuid_buf[0..36], stack_buf[0..36]);

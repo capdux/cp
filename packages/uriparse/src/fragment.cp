@@ -45,7 +45,7 @@ pub struct Fragment {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Fragment {
-        const dup = try alloc.dupe(u8, _.raw);
+        const dup = try unsafe { alloc.dupe(u8, _.raw) };
         return Fragment { raw: dup, owned: dup, alloc: alloc, normalized: _.normalized };
     }
 

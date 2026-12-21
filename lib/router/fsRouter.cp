@@ -145,7 +145,7 @@ pub struct FileSystemRouter {
         const no_ext = stripExtension(p);
 
         let entry = FsRouteEntry{
-            file_path: allocator.dupe(u8, file_path) catch file_path,
+            file_path: unsafe { allocator.dupe(u8, file_path) } catch file_path,
             route_pattern: "/",
             kind: FsRouteKind.Static,
             param_count: 0,
@@ -189,8 +189,8 @@ pub struct FileSystemRouter {
             }
             entry.segments[entry.segment_count] = FsSegment{
                 kind: parsed.kind,
-                raw: allocator.dupe(u8, parsed.raw) catch parsed.raw,
-                param_name: allocator.dupe(u8, parsed.param_name) catch parsed.param_name,
+                raw: unsafe { allocator.dupe(u8, parsed.raw) } catch parsed.raw,
+                param_name: unsafe { allocator.dupe(u8, parsed.param_name) } catch parsed.param_name,
             };
             entry.segment_count += 1;
 
@@ -216,7 +216,7 @@ pub struct FileSystemRouter {
         if (pat_pos == 0) {
             entry.route_pattern = "/";
         } else {
-            entry.route_pattern = allocator.dupe(u8, pat_buf[0..pat_pos]) catch "/";
+            entry.route_pattern = unsafe { allocator.dupe(u8, pat_buf[0..pat_pos]) } catch "/";
         }
         return entry;
     }

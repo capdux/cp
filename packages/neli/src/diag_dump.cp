@@ -35,9 +35,9 @@ pub fn formatIpv4BytesAlloc(allocator: std.mem.Allocator, ip: [4]u8): ([]u8)! {
 /// Format raw wire bytes as space-separated lowercase hex octets.
 pub fn hexDumpAlloc(allocator: std.mem.Allocator, bytes: []const u8): ([]u8)! {
     if (bytes.len == 0) {
-        return allocator.dupe(u8, "");
+        return unsafe { allocator.dupe(u8, "") };
     }
-    let out = try allocator.alloc(u8, bytes.len * 3 - 1);
+    let out = try unsafe { allocator.alloc(u8, bytes.len * 3 - 1) };
     const alphabet = "0123456789abcdef";
     let i: usize = 0;
     while (i < bytes.len) {

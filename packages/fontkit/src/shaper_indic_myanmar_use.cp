@@ -101,8 +101,8 @@ pub struct IndicShaper {
         let trie = try IndicShaper.loadTrie(allocator);
         defer trie.deinit();
 
-        let cats = try allocator.alloc(u8, glyphs.len);
-        defer allocator.free(cats);
+        let cats = try unsafe { allocator.alloc(u8, glyphs.len) };
+        defer { unsafe { allocator.free(cats); } }
         let i: usize = 0;
         while (i < glyphs.len) {
             const val = trie.get(glyphs[i].codePoint);
@@ -115,7 +115,7 @@ pub struct IndicShaper {
         }
 
         const matches = try IndicShaper.matchSyllables(allocator, cats);
-        defer allocator.free(matches);
+        defer { unsafe { allocator.free(matches); } }
         let m: usize = 0;
         while (m < matches.len) {
             const mt = matches[m];
@@ -199,8 +199,8 @@ pub struct MyanmarShaper {
 
     pub static fn setupSyllables(allocator: std.mem.Allocator, glyphs: *[]GlyphInfo): !void {
         if (glyphs.len == 0) return;
-        let cats = try allocator.alloc(u8, glyphs.len);
-        defer allocator.free(cats);
+        let cats = try unsafe { allocator.alloc(u8, glyphs.len) };
+        defer { unsafe { allocator.free(cats); } }
         let i: usize = 0;
         while (i < glyphs.len) {
             const cat = lookupMyanmarCategory(glyphs[i].codePoint);
@@ -209,7 +209,7 @@ pub struct MyanmarShaper {
             i += 1;
         }
         const matches = try MyanmarShaper.matchSyllables(allocator, cats);
-        defer allocator.free(matches);
+        defer { unsafe { allocator.free(matches); } }
         let m: usize = 0;
         while (m < matches.len) {
             const mt = matches[m];

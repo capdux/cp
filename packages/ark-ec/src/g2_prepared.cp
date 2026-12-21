@@ -85,7 +85,7 @@ pub struct BnG2Prepared {
     infinity: bool;
 
     pub static fn identity(alloc: std.mem.Allocator): PairingError!BnG2Prepared {
-        let empty = alloc.alloc(EllCoeff, 0) catch return PairingError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(EllCoeff, 0) } catch return PairingError.OutOfMemory;
         return BnG2Prepared { ell_coeffs: empty, infinity: true };
     }
 
@@ -100,7 +100,7 @@ pub struct BnG2Prepared {
         }
         // Upper bound on line evaluations: 2 * ate_loop_count.len + 2 Frobenius steps
         let max_coeffs = bn.ate_loop_count.len * 2 + 4;
-        let buf = alloc.alloc(EllCoeff, max_coeffs) catch return PairingError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(EllCoeff, max_coeffs) } catch return PairingError.OutOfMemory;
         let count: usize = 0;
 
         let r = G2HomProjective.fromAffine(q);
@@ -135,8 +135,8 @@ pub struct BnG2Prepared {
         buf[count] = r.addStep(q2, bn.twist_type);
         count += 1;
 
-        let out = alloc.alloc(EllCoeff, count) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(EllCoeff, count) } catch {
+            unsafe { alloc.free(buf); }
             return PairingError.OutOfMemory;
         };
         let k: usize = 0;
@@ -144,12 +144,12 @@ pub struct BnG2Prepared {
             out[k] = buf[k];
             k += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return BnG2Prepared { ell_coeffs: out, infinity: false };
     }
 
     pub fn deinit(_: BnG2Prepared, alloc: std.mem.Allocator) {
-        alloc.free(_.ell_coeffs);
+        unsafe { alloc.free(_.ell_coeffs); }
     }
 
     pub fn isZero(_: BnG2Prepared): bool {
@@ -171,8 +171,8 @@ pub fn bnMultiMillerLoopPrepared(
     if (ps.len != qs.len) return PairingError.LengthMismatch;
     if (ps.len == 0) return MillerLoopOutput.new(Fp12.one(bn.fp12));
 
-    let cursors = alloc.alloc(usize, ps.len) catch return PairingError.OutOfMemory;
-    defer alloc.free(cursors);
+    let cursors = unsafe { alloc.alloc(usize, ps.len) } catch return PairingError.OutOfMemory;
+    defer { unsafe { alloc.free(cursors); } }
     let idx: usize = 0;
     while (idx < ps.len) {
         cursors[idx] = 0;
@@ -302,7 +302,7 @@ pub struct Bls12G2Prepared {
     infinity: bool;
 
     pub static fn identity(alloc: std.mem.Allocator): PairingError!Bls12G2Prepared {
-        let empty = alloc.alloc(EllCoeff, 0) catch return PairingError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(EllCoeff, 0) } catch return PairingError.OutOfMemory;
         return Bls12G2Prepared { ell_coeffs: empty, infinity: true };
     }
 
@@ -317,7 +317,7 @@ pub struct Bls12G2Prepared {
         let x_u = U256.fromU64(bls.x);
         let nbits = x_u.numBits();
         let max_coeffs = nbits * 2 + 2;
-        let buf = alloc.alloc(EllCoeff, max_coeffs) catch return PairingError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(EllCoeff, max_coeffs) } catch return PairingError.OutOfMemory;
         let count: usize = 0;
 
         let r = G2HomProjective.fromAffine(q);
@@ -334,8 +334,8 @@ pub struct Bls12G2Prepared {
             }
         }
 
-        let out = alloc.alloc(EllCoeff, count) catch {
-            alloc.free(buf);
+        let out = unsafe { alloc.alloc(EllCoeff, count) } catch {
+            unsafe { alloc.free(buf); }
             return PairingError.OutOfMemory;
         };
         let k: usize = 0;
@@ -343,12 +343,12 @@ pub struct Bls12G2Prepared {
             out[k] = buf[k];
             k += 1;
         }
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
         return Bls12G2Prepared { ell_coeffs: out, infinity: false };
     }
 
     pub fn deinit(_: Bls12G2Prepared, alloc: std.mem.Allocator) {
-        alloc.free(_.ell_coeffs);
+        unsafe { alloc.free(_.ell_coeffs); }
     }
 
     pub fn isZero(_: Bls12G2Prepared): bool {
@@ -370,8 +370,8 @@ pub fn bls12MultiMillerLoopPrepared(
     if (ps.len != qs.len) return PairingError.LengthMismatch;
     if (ps.len == 0) return MillerLoopOutput.new(Fp12.one(bls.fp12));
 
-    let cursors = alloc.alloc(usize, ps.len) catch return PairingError.OutOfMemory;
-    defer alloc.free(cursors);
+    let cursors = unsafe { alloc.alloc(usize, ps.len) } catch return PairingError.OutOfMemory;
+    defer { unsafe { alloc.free(cursors); } }
     let idx: usize = 0;
     while (idx < ps.len) {
         cursors[idx] = 0;

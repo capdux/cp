@@ -84,7 +84,7 @@ pub struct Error {
     }
 
     pub static fn newWithOwnedContext(alloc: std.mem.Allocator, kind: ErrorKind, ctx: []const u8): !Error {
-        const dup = alloc.dupe(u8, ctx)?;
+        const dup = unsafe { alloc.dupe(u8, ctx) }?;
         return Error{
             .kind = kind,
             .context = dup,

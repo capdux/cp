@@ -21,7 +21,7 @@ pub union(enum) Hash {
 
     pub fn digestHex(*_, alloc: std.mem.Allocator): ([]u8)! {
         switch (_.*) {
-            .md5 => |h| return alloc.dupe(u8, h.digest()),
+            .md5 => |h| return unsafe { alloc.dupe(u8, h.digest()) },
             .rmd160 => |*h| return h.digestAlloc(alloc, DigestEncoding.hex),
             .sha => |*h| return h.digestHex(alloc),
         }

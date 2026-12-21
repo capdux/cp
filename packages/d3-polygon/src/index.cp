@@ -52,7 +52,7 @@ pub fn lexicographicOrder(a: Point, b: Point): f64 { const dx = a.x - b.x; retur
 fn indexedLessThan(_ctx: u8, a: IndexedPoint, b: IndexedPoint): bool { return if (a.x != b.x) a.x < b.x else a.y < b.y; }
 
 fn computeUpperHullIndexes(allocator: std.mem.Allocator, points: []const Point): ![]usize {
-    let indexes = try allocator.alloc(usize, points.len);
+    let indexes = try unsafe { allocator.alloc(usize, points.len) };
     indexes[0] = 0;
     indexes[1] = 1;
     let size: usize = 2;
@@ -63,25 +63,25 @@ fn computeUpperHullIndexes(allocator: std.mem.Allocator, points: []const Point):
         size += 1;
         i += 1;
     }
-    const result = try allocator.alloc(usize, size);
+    const result = try unsafe { allocator.alloc(usize, size) };
     @memcpy(result, indexes[0..size]);
-    allocator.free(indexes);
+    unsafe { allocator.free(indexes); }
     return result;
 }
 
 pub fn polygonHull(allocator: std.mem.Allocator, points: []const Point): !(([]Point)?) {
     const n = points.len;
     if (n < 3) { return null; }
-    let sorted = try allocator.alloc(IndexedPoint, n);
-    defer allocator.free(sorted);
+    let sorted = try unsafe { allocator.alloc(IndexedPoint, n) };
+    defer { unsafe { allocator.free(sorted); } }
     let i: usize = 0;
     while (i < n) { sorted[i] = IndexedPoint{ x: points[i].x, y: points[i].y, index: i }; i += 1; }
     std.mem.sort(IndexedPoint, sorted, @as(u8, 0), indexedLessThan);
 
-    let upperPts = try allocator.alloc(Point, n);
-    defer allocator.free(upperPts);
-    let flipped = try allocator.alloc(Point, n);
-    defer allocator.free(flipped);
+    let upperPts = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(upperPts); } }
+    let flipped = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(flipped); } }
     i = 0;
     while (i < n) {
         upperPts[i] = Point{ x: sorted[i].x, y: sorted[i].y };
@@ -90,14 +90,14 @@ pub fn polygonHull(allocator: std.mem.Allocator, points: []const Point): !(([]Po
     }
 
     const upper = try computeUpperHullIndexes(allocator, upperPts);
-    defer allocator.free(upper);
+    defer { unsafe { allocator.free(upper); } }
     const lower = try computeUpperHullIndexes(allocator, flipped);
-    defer allocator.free(lower);
+    defer { unsafe { allocator.free(lower); } }
 
     const skipLeft: usize = if (lower[0] == upper[0]) 1 else 0;
     const skipRight: usize = if (lower[lower.len - 1] == upper[upper.len - 1]) 1 else 0;
     const lowerCount: usize = if (lower.len > skipLeft + skipRight) lower.len - skipLeft - skipRight else 0;
-    let hull = try allocator.alloc(Point, upper.len + lowerCount);
+    let hull = try unsafe { allocator.alloc(Point, upper.len + lowerCount) };
     let outIdx: usize = 0;
     let ui: usize = upper.len;
     while (ui > 0) { ui -= 1; hull[outIdx] = points[sorted[upper[ui]].index]; outIdx += 1; }

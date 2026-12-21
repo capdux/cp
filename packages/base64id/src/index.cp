@@ -74,7 +74,7 @@ pub struct Base64Id {
     /// Allocate and return `bytes` random bytes (defaults to 12 when `bytes == 0`).
     pub fn getRandomBytes(*_, allocator: std.mem.Allocator, bytes: usize): []u8! {
         const count = if (bytes == 0) DEFAULT_RANDOM_BYTES else bytes;
-        let out = allocator.alloc(u8, count)?;
+        let out = unsafe { allocator.alloc(u8, count) }?;
         _.getRandomBytesInto(out);
         return out;
     }
@@ -91,7 +91,7 @@ pub struct Base64Id {
 
     /// Allocate and return a 20-character URL-safe Base64 ID.
     pub fn generateId(*_, allocator: std.mem.Allocator): []u8! {
-        let out = allocator.alloc(u8, ID_LEN)?;
+        let out = unsafe { allocator.alloc(u8, ID_LEN) }?;
         let stack_id: [ID_LEN]u8 = undefined;
         * = _.generateIdInto(&stack_id);
         @memcpy(out, &stack_id);

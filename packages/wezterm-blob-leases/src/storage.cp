@@ -55,7 +55,7 @@ pub struct BlobReader {
     }
 
     fn deinit(*_) {
-        _.alloc.free(_.data);
+        unsafe { _.alloc.free(_.data); }
         _.data = _.data[0..0];
         if (_.notify_on_drop) {
             if (storage := getStorage() catch null) {

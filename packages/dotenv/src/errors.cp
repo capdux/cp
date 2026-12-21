@@ -23,7 +23,7 @@ pub struct DotenvError {
     pub static fn ok(): DotenvError { return DotenvError {}; }
 
     pub static fn lineParse(alloc: std.mem.Allocator, line: string, index: usize): DotenvError {
-        const dup = alloc.dupe(u8, line) catch line;
+        const dup = unsafe { alloc.dupe(u8, line) } catch line;
         return DotenvError {
             kind: DotenvErrorKind.LineParse,
             line: dup,
@@ -45,19 +45,19 @@ pub struct DotenvError {
 
     pub fn display(alloc: std.mem.Allocator): string {
         return switch (_.kind) {
-            .None => alloc.dupe(u8, "") catch "",
+            .None => unsafe { alloc.dupe(u8, "") } catch "",
             .LineParse => std.fmt.allocPrint(alloc, "Error parsing line: '{s}', error at line index: {d}", .{ _.line, _.error_index }) catch "Error parsing line",
-            .IoNotFound => alloc.dupe(u8, if (_.detail.len > 0) _.detail else "entity not found") catch "entity not found",
-            .IoPermissionDenied => alloc.dupe(u8, if (_.detail.len > 0) _.detail else "permission denied") catch "permission denied",
-            .IoOther => alloc.dupe(u8, if (_.detail.len > 0) _.detail else "io error") catch "io error",
-            .EnvVarNotPresent => alloc.dupe(u8, "environment variable not found") catch "environment variable not found",
-            .EnvVarNotUnicode => alloc.dupe(u8, "environment variable was not valid unicode") catch "environment variable was not valid unicode",
+            .IoNotFound => unsafe { alloc.dupe(u8, if (_.detail.len > 0) _.detail else "entity not found") } catch "entity not found",
+            .IoPermissionDenied => unsafe { alloc.dupe(u8, if (_.detail.len > 0) _.detail else "permission denied") } catch "permission denied",
+            .IoOther => unsafe { alloc.dupe(u8, if (_.detail.len > 0) _.detail else "io error") } catch "io error",
+            .EnvVarNotPresent => unsafe { alloc.dupe(u8, "environment variable not found") } catch "environment variable not found",
+            .EnvVarNotUnicode => unsafe { alloc.dupe(u8, "environment variable was not valid unicode") } catch "environment variable was not valid unicode",
         };
     }
 
     pub fn deinit(*_) {
         if (_.owned_line and _.line.len > 0) {
-            _.alloc.free(_.line);
+            unsafe { _.alloc.free(_.line); }
             _.line = "";
             _.owned_line = false;
         }

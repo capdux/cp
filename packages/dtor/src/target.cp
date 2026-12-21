@@ -295,5 +295,5 @@ pub fn formatPrioritySection(allocator: std.mem.Allocator, target: TargetSpec, p
             return try std.fmt.allocPrint(allocator, "{s}.{d:0>5}", .{ base, prio });
         }
     }
-    return try allocator.dupe(u8, base);
+    return try unsafe { allocator.dupe(u8, base) };
 }

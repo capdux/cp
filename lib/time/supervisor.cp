@@ -3,6 +3,7 @@
 // topology ordering, Permanent/Transient/Temporary policies, and sliding-window restart storm protection.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set returned by `cap:supervisor` supervision tree and resilience primitives.
 pub err SupervisorError {
@@ -100,17 +101,17 @@ pub struct SupervisionDecision {
         if (!_.owns_memory) return;
         let i: usize = 0;
         while (i < _.stop_order.len) : (i += 1) {
-            _.allocator.free(_.stop_order[i]);
+            unsafe { _.allocator.free(_.stop_order[i]); }
         }
         if (_.stop_order.len > 0) {
-            _.allocator.free(_.stop_order);
+            unsafe { _.allocator.free(_.stop_order); }
         }
         let j: usize = 0;
         while (j < _.restart_order.len) : (j += 1) {
-            _.allocator.free(_.restart_order[j]);
+            unsafe { _.allocator.free(_.restart_order[j]); }
         }
         if (_.restart_order.len > 0) {
-            _.allocator.free(_.restart_order);
+            unsafe { _.allocator.free(_.restart_order); }
         }
         _.stop_order = [];
         _.restart_order = [];
@@ -129,10 +130,10 @@ struct ChildEntry {
 fn freeStringSlice(alloc: std.mem.Allocator, list: []string) {
     let i: usize = 0;
     while (i < list.len) : (i += 1) {
-        alloc.free(list[i]);
+        unsafe { alloc.free(list[i]); }
     }
     if (list.len > 0) {
-        alloc.free(list);
+        unsafe { alloc.free(list); }
     }
 }
 
@@ -140,17 +141,17 @@ fn dupeStringSlice(alloc: std.mem.Allocator, src: []const string): ([]string) ! 
     if (src.len == 0) {
         return [];
     }
-    let out = alloc.alloc(string, src.len) catch return SupervisorError.OutOfMemory;
+    let out = unsafe { alloc.alloc(string, src.len) } catch return SupervisorError.OutOfMemory;
     let filled: usize = 0;
     errdefer {
         let k: usize = 0;
         while (k < filled) : (k += 1) {
-            alloc.free(out[k]);
+            unsafe { alloc.free(out[k]); }
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     while (filled < src.len) : (filled += 1) {
-        out[filled] = alloc.dupe(u8, src[filled]) catch return SupervisorError.OutOfMemory;
+        out[filled] = unsafe { alloc.dupe(u8, src[filled]) } catch return SupervisorError.OutOfMemory;
     }
     return out;
 }
@@ -159,8 +160,8 @@ fn dupeStringSlice(alloc: std.mem.Allocator, src: []const string): ([]string) ! 
 pub struct SupervisorTree {
     allocator: std.mem.Allocator = undefined,
     config: SupervisorConfig = SupervisorConfig{},
-    children: std.ArrayList(ChildEntry) = .empty,
-    restart_timestamps: std.ArrayList(u64) = .empty,
+    children: ManagedVec<ChildEntry> = ManagedVec<ChildEntry>.init(std.heap.page_allocator),
+    restart_timestamps: ManagedVec<u64> = ManagedVec<u64>.init(std.heap.page_allocator),
     escalated: bool = false,
 
     /// Initializes a `SupervisorTree` with `config`. Rejects `period_ms == 0` with `InvalidConfig`.
@@ -171,8 +172,8 @@ pub struct SupervisorTree {
         return SupervisorTree{
             allocator: alloc,
             config: config,
-            children: .empty,
-            restart_timestamps: .empty,
+            children: ManagedVec<ChildEntry>.init(alloc),
+            restart_timestamps: ManagedVec<u64>.init(alloc),
             escalated: false,
         };
     }
@@ -181,10 +182,10 @@ pub struct SupervisorTree {
     fn deinit(*_) {
         let i: usize = 0;
         while (i < _.children.items.len) : (i += 1) {
-            _.allocator.free(_.children.items[i].id);
+            unsafe { _.allocator.free(_.children.items[i].id); }
         }
-        _.children.deinit(_.allocator);
-        _.restart_timestamps.deinit(_.allocator);
+        _.children.deinit();
+        _.restart_timestamps.deinit();
     }
 
     fn findIndex(id: string): usize? {
@@ -206,15 +207,15 @@ pub struct SupervisorTree {
         if (_.findIndex(spec.id) != null) {
             return SupervisorError.DuplicateChildId;
         }
-        const owned_id = _.allocator.dupe(u8, spec.id) catch return SupervisorError.OutOfMemory;
-        _.children.append(_.allocator, ChildEntry{
+        const owned_id = unsafe { _.allocator.dupe(u8, spec.id) } catch return SupervisorError.OutOfMemory;
+        _.children.push(ChildEntry{
             id: owned_id,
             restart_policy: spec.restart_policy,
             shutdown_timeout_ms: spec.shutdown_timeout_ms,
             state: ChildState.Running,
             restart_count: 0,
         }) catch {
-            _.allocator.free(owned_id);
+            unsafe { _.allocator.free(owned_id); }
             return SupervisorError.OutOfMemory;
         };
     }
@@ -226,8 +227,8 @@ pub struct SupervisorTree {
             return SupervisorError.ChildNotFound;
         }
         const idx = idx_opt.?;
-        const removed = _.children.orderedRemove(idx);
-        _.allocator.free(removed.id);
+        const removed = _.children.orderedRemove(idx).?;
+        unsafe { _.allocator.free(removed.id); }
     }
 
     /// Returns the current lifecycle state of `id`, or `null` if not registered.
@@ -275,7 +276,8 @@ pub struct SupervisorTree {
                 write_idx += 1;
             }
         }
-        _.restart_timestamps.items.len = write_idx;
+        _.restart_timestamps.len = write_idx;
+        _.restart_timestamps.items = _.restart_timestamps.buf[0.._.restart_timestamps.len];
     }
 
     /// Returns the number of restarts still within `[now_ms - period_ms, now_ms]`.
@@ -315,14 +317,13 @@ pub struct SupervisorTree {
         const cur_restarts: u32 = _.restart_timestamps.items.len as u32;
         if (cur_restarts >= _.config.max_restarts) {
             // Restart storm threshold exceeded: collect all active siblings in reverse order and escalate.
-            let stop_tmp: std.ArrayList(string) = .empty;
-            defer stop_tmp.deinit(_.allocator);
+            let stop_tmp = ManagedVec<string>.init(_.allocator);
 
             let rev: usize = _.children.items.len;
             while (rev > 0) {
                 rev -= 1;
                 if (rev != exit_idx && _.children.items[rev].state.isActive()) {
-                    stop_tmp.append(_.allocator, _.children.items[rev].id) catch return SupervisorError.OutOfMemory;
+                    stop_tmp.push(_.children.items[rev].id) catch return SupervisorError.OutOfMemory;
                 }
             }
             const owned_stops = dupeStringSlice(_.allocator, stop_tmp.items)?;
@@ -347,29 +348,27 @@ pub struct SupervisorTree {
         }
 
         // Plan stop_order (reverse registration) and restart_order (forward registration).
-        let stop_tmp: std.ArrayList(string) = .empty;
-        defer stop_tmp.deinit(_.allocator);
-        let restart_tmp: std.ArrayList(string) = .empty;
-        defer restart_tmp.deinit(_.allocator);
+        let stop_tmp = ManagedVec<string>.init(_.allocator);
+        let restart_tmp = ManagedVec<string>.init(_.allocator);
 
         switch (_.config.strategy) {
             .OneForOne => {
-                restart_tmp.append(_.allocator, _.children.items[exit_idx].id) catch return SupervisorError.OutOfMemory;
+                restart_tmp.push(_.children.items[exit_idx].id) catch return SupervisorError.OutOfMemory;
             },
             .OneForAll => {
                 let rev: usize = _.children.items.len;
                 while (rev > 0) {
                     rev -= 1;
                     if (rev != exit_idx && _.children.items[rev].state.isActive()) {
-                        stop_tmp.append(_.allocator, _.children.items[rev].id) catch return SupervisorError.OutOfMemory;
+                        stop_tmp.push(_.children.items[rev].id) catch return SupervisorError.OutOfMemory;
                     }
                 }
                 let fwd: usize = 0;
                 while (fwd < _.children.items.len) : (fwd += 1) {
                     if (fwd == exit_idx) {
-                        restart_tmp.append(_.allocator, _.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
+                        restart_tmp.push(_.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
                     } else if (_.children.items[fwd].state.isActive() && _.children.items[fwd].restart_policy != ChildRestartPolicy.Temporary) {
-                        restart_tmp.append(_.allocator, _.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
+                        restart_tmp.push(_.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
                     }
                 }
             },
@@ -378,15 +377,15 @@ pub struct SupervisorTree {
                 while (rev > exit_idx + 1) {
                     rev -= 1;
                     if (_.children.items[rev].state.isActive()) {
-                        stop_tmp.append(_.allocator, _.children.items[rev].id) catch return SupervisorError.OutOfMemory;
+                        stop_tmp.push(_.children.items[rev].id) catch return SupervisorError.OutOfMemory;
                     }
                 }
                 let fwd: usize = exit_idx;
                 while (fwd < _.children.items.len) : (fwd += 1) {
                     if (fwd == exit_idx) {
-                        restart_tmp.append(_.allocator, _.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
+                        restart_tmp.push(_.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
                     } else if (_.children.items[fwd].state.isActive() && _.children.items[fwd].restart_policy != ChildRestartPolicy.Temporary) {
-                        restart_tmp.append(_.allocator, _.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
+                        restart_tmp.push(_.children.items[fwd].id) catch return SupervisorError.OutOfMemory;
                     }
                 }
             },
@@ -398,7 +397,7 @@ pub struct SupervisorTree {
         const owned_restarts = dupeStringSlice(_.allocator, restart_tmp.items)?;
         errdefer freeStringSlice(_.allocator, owned_restarts);
 
-        _.restart_timestamps.append(_.allocator, now_ms) catch return SupervisorError.OutOfMemory;
+        _.restart_timestamps.push(now_ms) catch return SupervisorError.OutOfMemory;
 
         // Apply state transitions now that all allocations succeeded.
         switch (_.config.strategy) {

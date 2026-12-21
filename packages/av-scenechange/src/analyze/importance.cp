@@ -82,7 +82,7 @@ pub fn computeImportanceMap(
     const plane_ref = &ref_frame.y_plane;
     const h_in_imp_b = plane_org.height() / IMPORTANCE_BLOCK_SIZE;
     const w_in_imp_b = plane_org.width() / IMPORTANCE_BLOCK_SIZE;
-    let out = allocator.alloc(u32, w_in_imp_b * h_in_imp_b)?;
+    let out = unsafe { allocator.alloc(u32, w_in_imp_b * h_in_imp_b) }?;
 
     const count: i64 = @intCast(IMPORTANCE_BLOCK_SIZE * IMPORTANCE_BLOCK_SIZE);
     const half: i64 = @divTrunc(count, 2);

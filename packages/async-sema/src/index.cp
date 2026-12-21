@@ -26,11 +26,11 @@ pub struct Deque {
 
     pub static fn init(alloc: std.mem.Allocator, initial_cap: usize): !Deque {
         const cap = getCapacity(initial_cap);
-        return Deque { buf: try alloc.alloc(u64, cap), cap: cap, length: 0, front: 0 };
+        return Deque { buf: try unsafe { alloc.alloc(u64, cap) }, cap: cap, length: 0, front: 0 };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.cap > 0) alloc.free(_.buf);
+        if (_.cap > 0) unsafe { alloc.free(_.buf); }
         _.cap = 0; _.length = 0; _.front = 0;
     }
 
@@ -60,9 +60,9 @@ pub struct Deque {
     }
 
     fn resizeTo(*_, alloc: std.mem.Allocator, new_cap: usize): !void {
-        let next_buf = try alloc.alloc(u64, new_cap);
+        let next_buf = try unsafe { alloc.alloc(u64, new_cap) };
         for (k of 0.._.length) { next_buf[k] = _.buf[(_.front + k) & (_.cap - 1)]; }
-        alloc.free(_.buf);
+        unsafe { alloc.free(_.buf); }
         _.buf = next_buf; _.cap = new_cap; _.front = 0;
     }
 }

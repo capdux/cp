@@ -26,7 +26,7 @@ pub struct GrammarOutlineItem {
 
 /// Extract editor document outline items from a parsed `AstGrammar`.
 pub fn extractGrammarOutline(alloc: std.mem.Allocator, ast: *const AstGrammar): LalrpopError![]GrammarOutlineItem {
-    let out = alloc.alloc(GrammarOutlineItem, ast.nonterminals.len) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(GrammarOutlineItem, ast.nonterminals.len) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < ast.nonterminals.len) {
         let nt = ast.nonterminals[i];
@@ -62,7 +62,7 @@ pub fn findSymbolReferences(alloc: std.mem.Allocator, ast: *const AstGrammar, na
         }
         i += 1;
     }
-    let out = alloc.alloc(Span, count) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Span, count) } catch return LalrpopError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < ast.symbols.len) {
@@ -155,7 +155,7 @@ pub fn suggestCompletions(
 ): LalrpopError![]CompletionCandidate {
     let kws: [8][]const u8 = ["grammar", "match", "else", "extern", "enum", "pub", "use", "type"];
     let cap: usize = @as(usize, 16) + ast.nonterminals.len;
-    let buf = alloc.alloc(CompletionCandidate, cap) catch return LalrpopError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(CompletionCandidate, cap) } catch return LalrpopError.OutOfMemory;
     let len: usize = 0;
 
     let i: usize = 0;
@@ -180,8 +180,8 @@ pub fn suggestCompletions(
         i += 1;
     }
 
-    let out = alloc.alloc(CompletionCandidate, len) catch {
-        alloc.free(buf);
+    let out = unsafe { alloc.alloc(CompletionCandidate, len) } catch {
+        unsafe { alloc.free(buf); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -189,6 +189,6 @@ pub fn suggestCompletions(
         out[i] = buf[i];
         i += 1;
     }
-    alloc.free(buf);
+    unsafe { alloc.free(buf); }
     return out;
 }

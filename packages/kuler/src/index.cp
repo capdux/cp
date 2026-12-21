@@ -38,7 +38,7 @@ pub struct Kuler {
         const ch = _.hex(color);
         const code = _.rgb(ch[0], ch[1], ch[2]);
         const reset_seq = try _.reset(allocator);
-        defer allocator.free(reset_seq);
+        defer { unsafe { allocator.free(reset_seq); } }
         return try std.fmt.allocPrint(
             allocator,
             "{s}38;5;{d}{s}{s}{s}",

@@ -56,7 +56,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
                 const ptr_opt = _.buckets[i].load(.monotonic);
                 if (ptr := ptr_opt) {
                     const blen = bucketLen(@as(usize, @intCast(i)));
-                    _.alloc.free(ptr[0..blen]);
+                    unsafe { _.alloc.free(ptr[0..blen]); }
                     _.buckets[i].store(null, .monotonic);
                 }
             }
@@ -64,7 +64,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
 
         /// Allocate and zero-initialize a single bucket of length `blen`.
         static fn allocZeroedBucket(alloc: std.mem.Allocator, blen: usize) -> AllocError![*]T {
-            const slice = alloc.alloc(T, blen) catch return AllocError.OutOfMemory;
+            const slice = unsafe { alloc.alloc(T, blen) } catch return AllocError.OutOfMemory;
             // Zero-initialize raw backing memory (mirrors upstream alloc_zeroed + MaybeZeroable)
             const byte_slice = std.mem.sliceAsBytes(slice);
             @memset(byte_slice, 0);
@@ -84,7 +84,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
 
             if (winner := slot.cmpxchgStrong(null, fresh, .acq_rel, .acquire)) {
                 // Lost race: another thread installed a bucket first; free ours.
-                _.alloc.free(fresh[0..blen]);
+                unsafe { _.alloc.free(fresh[0..blen]); }
                 return winner.?;
             }
             return fresh;
@@ -237,7 +237,7 @@ pub fn Buckets(comptime T: type, comptime BUCKETS: usize) -> type {
             for (i of 0..BUCKETS) {
                 if (src_ptr := _.buckets[i].load(.acquire)) {
                     const blen = bucketLen(@as(usize, @intCast(i)));
-                    const dst_slice = alloc.alloc(T, blen) catch return AllocError.OutOfMemory;
+                    const dst_slice = unsafe { alloc.alloc(T, blen) } catch return AllocError.OutOfMemory;
                     @memcpy(dst_slice, src_ptr[0..blen]);
                     copy.buckets[i].store(dst_slice.ptr, .release);
                 }

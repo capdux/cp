@@ -14,7 +14,7 @@ pub struct ObjList<T> {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.ptr);
+            unsafe { std.heap.page_allocator.free(_.ptr); }
         }
         let empty: [0]T = [];
         _.ptr = empty[0..0];
@@ -41,14 +41,14 @@ pub struct ObjList<T> {
     pub fn push(*_, item: T) {
         if (_.len >= _.cap) {
             const new_cap: usize = if (_.cap == 0) 8 else _.cap * 2;
-            let new_buf = std.heap.page_allocator.alloc(T, new_cap) catch return;
+            let new_buf = unsafe { std.heap.page_allocator.alloc(T, new_cap) } catch return;
             let i: usize = 0;
             while (i < _.len) {
                 new_buf[i] = _.ptr[i];
                 i += 1;
             }
             if (_.cap > 0) {
-                std.heap.page_allocator.free(_.ptr);
+                unsafe { std.heap.page_allocator.free(_.ptr); }
             }
             _.ptr = new_buf;
             _.cap = new_cap;

@@ -84,7 +84,7 @@ fn formatNumericType(
     } else {
         try putNumericType(writer, allocator, scalar, []);
     }
-    const result = try allocator.dupe(u8, writer.out.items[start_len..]);
+    const result = try unsafe { allocator.dupe(u8, writer.out.items[start_len..]) };
     writer.out.shrinkRetainingCapacity(start_len);
     return result;
 }
@@ -131,9 +131,9 @@ pub fn writeWrappedUnaryOp(
 
     const unsigned_scalar = Scalar{ kind: .Uint, width: vs.scalar.width };
     const type_name = try formatNumericType(writer, allocator, vs.scalar, vs.size);
-    defer allocator.free(type_name);
+    defer { unsafe { allocator.free(type_name); } }
     const unsigned_type_name = try formatNumericType(writer, allocator, unsigned_scalar, vs.size);
-    defer allocator.free(unsigned_type_name);
+    defer { unsafe { allocator.free(unsigned_type_name); } }
 
     try writer.writeStr(allocator, type_name);
     try writer.writeByte(allocator, ' ');
@@ -203,9 +203,9 @@ pub fn writeWrappedBinaryOp(
     }
 
     const type_name = try formatNumericType(writer, allocator, vs.scalar, vs.size);
-    defer allocator.free(type_name);
+    defer { unsafe { allocator.free(type_name); } }
     const rhs_type_name = try formatNumericType(writer, allocator, rhs_vs.scalar, rhs_vs.size);
-    defer allocator.free(rhs_type_name);
+    defer { unsafe { allocator.free(rhs_type_name); } }
 
     const fn_name: string = if (op == .Divide) DIV_FUNCTION else MOD_FUNCTION;
     try writer.writeStr(allocator, type_name);
@@ -336,7 +336,7 @@ pub fn writeWrappedMathFunction(
                 return;
             }
             const type_name = try formatNumericType(writer, allocator, vs.scalar, vs.size);
-            defer allocator.free(type_name);
+            defer { unsafe { allocator.free(type_name); } }
 
             try writer.writeStr(allocator, type_name);
             try writer.writeByte(allocator, ' ');
@@ -350,7 +350,7 @@ pub fn writeWrappedMathFunction(
             if (vs.scalar.width < 4) {
                 const uns = Scalar{ kind: .Uint, width: vs.scalar.width };
                 const uns_name = try formatNumericType(writer, allocator, uns, vs.size);
-                defer allocator.free(uns_name);
+                defer { unsafe { allocator.free(uns_name); } }
                 try writer.writeStr(allocator, "as_type<");
                 try writer.writeStr(allocator, type_name);
                 try writer.writeStr(allocator, ">(static_cast<");
@@ -361,7 +361,7 @@ pub fn writeWrappedMathFunction(
             } else {
                 const uns = Scalar{ kind: .Uint, width: vs.scalar.width };
                 const uns_name = try formatNumericType(writer, allocator, uns, vs.size);
-                defer allocator.free(uns_name);
+                defer { unsafe { allocator.free(uns_name); } }
                 try writer.writeStr(allocator, "as_type<");
                 try writer.writeStr(allocator, type_name);
                 try writer.writeStr(allocator, ">(-as_type<");
@@ -389,10 +389,10 @@ pub fn writeWrappedMathFunction(
                 return;
             }
             const fn_name = try getDotWrapperFunctionName(allocator, vs.scalar, vec_size);
-            defer allocator.free(fn_name);
+            defer { unsafe { allocator.free(fn_name); } }
             const scalar_name = scalarToMslName(vs.scalar);
             const vec_name = try formatNumericType(writer, allocator, vs.scalar, vec_size);
-            defer allocator.free(vec_name);
+            defer { unsafe { allocator.free(vec_name); } }
 
             try writer.writeStr(allocator, scalar_name);
             try writer.writeByte(allocator, ' ');
@@ -492,9 +492,9 @@ pub fn writeWrappedCast(
 
     const bounds = minMaxFloatRepresentableBy(vs.scalar, dst_scalar);
     const src_name = try formatNumericType(writer, allocator, vs.scalar, vs.size);
-    defer allocator.free(src_name);
+    defer { unsafe { allocator.free(src_name); } }
     const dst_name = try formatNumericType(writer, allocator, dst_scalar, vs.size);
-    defer allocator.free(dst_name);
+    defer { unsafe { allocator.free(dst_name); } }
 
     const fun_name: string = if (dst_scalar.kind == .Sint)
         (if (dst_scalar.width == 8) F2I64_FUNCTION else F2I32_FUNCTION)

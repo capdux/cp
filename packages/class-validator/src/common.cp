@@ -387,13 +387,13 @@ pub fn Validate(allocator: std.mem.Allocator, target: string, property: string, 
 
 fn equalsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && equals(v, args.constraints[0]); }
 pub fn Equals(allocator: std.mem.Allocator, target: string, property: string, comparison: Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = comparison;
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = comparison;
     try registerRule(allocator, target, property, EQUALS, equalsVal, "$property must be equal to $constraint1", cs, opts);
 }
 
 fn notEqualsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len == 0 || notEquals(v, args.constraints[0]); }
 pub fn NotEquals(allocator: std.mem.Allocator, target: string, property: string, comparison: Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = comparison;
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = comparison;
     try registerRule(allocator, target, property, NOT_EQUALS, notEqualsVal, "$property should not be equal to $constraint1", cs, opts);
 }
 
@@ -409,13 +409,13 @@ pub fn IsNotEmpty(allocator: std.mem.Allocator, target: string, property: string
 
 fn isInVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].kind == .Array && isIn(v, args.constraints[0].arr_val); }
 pub fn IsIn(allocator: std.mem.Allocator, target: string, property: string, values: []const Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromArray(values);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromArray(values);
     try registerRule(allocator, target, property, IS_IN, isInVal, "$property must be one of the following values: $constraint1", cs, opts);
 }
 
 fn isNotInVal(v: Value, args: ValidationArguments): bool { return args.constraints.len == 0 || args.constraints[0].kind != .Array || isNotIn(v, args.constraints[0].arr_val); }
 pub fn IsNotIn(allocator: std.mem.Allocator, target: string, property: string, values: []const Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromArray(values);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromArray(values);
     try registerRule(allocator, target, property, IS_NOT_IN, isNotInVal, "$property should not be one of the following values: $constraint1", cs, opts);
 }
 
@@ -456,7 +456,7 @@ fn isNumberVal(v: Value, args: ValidationArguments): bool {
     return isNumber(v, IsNumberOptions{ allowNaN: allow_nan, allowInfinity: allow_inf, maxDecimalPlaces: max_dp });
 }
 pub fn IsNumber(allocator: std.mem.Allocator, target: string, property: string, numOpts: IsNumberOptions, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 3);
+    let cs = try unsafe { allocator.alloc(Value, 3) };
     cs[0] = Value.fromBool(numOpts.allowNaN);
     cs[1] = Value.fromBool(numOpts.allowInfinity);
     cs[2] = if (dp := numOpts.maxDecimalPlaces) Value.fromInt(@intCast(dp)) else Value.undef();
@@ -475,7 +475,7 @@ pub fn IsArray(allocator: std.mem.Allocator, target: string, property: string, o
 
 fn isEnumVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].kind == .Array && isEnum(v, args.constraints[0].arr_val); }
 pub fn IsEnum(allocator: std.mem.Allocator, target: string, property: string, enumValues: []const Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromArray(enumValues);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromArray(enumValues);
     try registerRule(allocator, target, property, IS_ENUM, isEnumVal, "$property must be one of the following values: $constraint1", cs, opts);
 }
 
@@ -486,7 +486,7 @@ pub fn IsObject(allocator: std.mem.Allocator, target: string, property: string, 
 
 fn isDivisibleByVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isNumber() && isDivisibleBy(v, args.constraints[0].num_val); }
 pub fn IsDivisibleBy(allocator: std.mem.Allocator, target: string, property: string, num: f64, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromNumber(num);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromNumber(num);
     try registerRule(allocator, target, property, IS_DIVISIBLE_BY, isDivisibleByVal, "$property must be divisible by $constraint1", cs, opts);
 }
 
@@ -502,37 +502,37 @@ pub fn IsNegative(allocator: std.mem.Allocator, target: string, property: string
 
 fn minVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isNumber() && min(v, args.constraints[0].num_val); }
 pub fn Min(allocator: std.mem.Allocator, target: string, property: string, minV: f64, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromNumber(minV);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromNumber(minV);
     try registerRule(allocator, target, property, MIN, minVal, "$property must not be less than $constraint1", cs, opts);
 }
 
 fn maxVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isNumber() && max(v, args.constraints[0].num_val); }
 pub fn Max(allocator: std.mem.Allocator, target: string, property: string, maxV: f64, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromNumber(maxV);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromNumber(maxV);
     try registerRule(allocator, target, property, MAX, maxVal, "$property must not be greater than $constraint1", cs, opts);
 }
 
 fn minDateVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].kind == .Date && minDate(v, args.constraints[0].date_val); }
 pub fn MinDate(allocator: std.mem.Allocator, target: string, property: string, d: DateValue, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromDate(d);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromDate(d);
     try registerRule(allocator, target, property, MIN_DATE, minDateVal, "minimal allowed date for $property is $constraint1", cs, opts);
 }
 
 fn maxDateVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].kind == .Date && maxDate(v, args.constraints[0].date_val); }
 pub fn MaxDate(allocator: std.mem.Allocator, target: string, property: string, d: DateValue, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromDate(d);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromDate(d);
     try registerRule(allocator, target, property, MAX_DATE, maxDateVal, "maximal allowed date for $property is $constraint1", cs, opts);
 }
 
 fn arrayContainsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].kind == .Array && arrayContains(v, args.constraints[0].arr_val); }
 pub fn ArrayContains(allocator: std.mem.Allocator, target: string, property: string, values: []const Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromArray(values);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromArray(values);
     try registerRule(allocator, target, property, ARRAY_CONTAINS, arrayContainsVal, "$property must contain $constraint1 values", cs, opts);
 }
 
 fn arrayNotContainsVal(v: Value, args: ValidationArguments): bool { return args.constraints.len == 0 || args.constraints[0].kind != .Array || arrayNotContains(v, args.constraints[0].arr_val); }
 pub fn ArrayNotContains(allocator: std.mem.Allocator, target: string, property: string, values: []const Value, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromArray(values);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromArray(values);
     try registerRule(allocator, target, property, ARRAY_NOT_CONTAINS, arrayNotContainsVal, "$property should not contain $constraint1 values", cs, opts);
 }
 
@@ -543,13 +543,13 @@ pub fn ArrayNotEmpty(allocator: std.mem.Allocator, target: string, property: str
 
 fn arrayMinSizeVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isNumber() && arrayMinSize(v, @intFromFloat(args.constraints[0].num_val)); }
 pub fn ArrayMinSize(allocator: std.mem.Allocator, target: string, property: string, minSize: usize, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(minSize));
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(minSize));
     try registerRule(allocator, target, property, ARRAY_MIN_SIZE, arrayMinSizeVal, "$property must contain at least $constraint1 elements", cs, opts);
 }
 
 fn arrayMaxSizeVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isNumber() && arrayMaxSize(v, @intFromFloat(args.constraints[0].num_val)); }
 pub fn ArrayMaxSize(allocator: std.mem.Allocator, target: string, property: string, maxSize: usize, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(maxSize));
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(maxSize));
     try registerRule(allocator, target, property, ARRAY_MAX_SIZE, arrayMaxSizeVal, "$property must contain no more than $constraint1 elements", cs, opts);
 }
 
@@ -560,12 +560,12 @@ pub fn ArrayUnique(allocator: std.mem.Allocator, target: string, property: strin
 
 fn isNotEmptyObjVal(v: Value, args: ValidationArguments): bool { return isNotEmptyObject(v, IsNotEmptyObjectOptions{ nullable: args.constraints.len > 0 && args.constraints[0].bool_val }); }
 pub fn IsNotEmptyObject(allocator: std.mem.Allocator, target: string, property: string, objOpts: IsNotEmptyObjectOptions, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(objOpts.nullable);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(objOpts.nullable);
     try registerRule(allocator, target, property, IS_NOT_EMPTY_OBJECT, isNotEmptyObjVal, "$property must be a non-empty object", cs, opts);
 }
 
 fn isInstanceVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isString() && isInstance(v, args.constraints[0].str_val); }
 pub fn IsInstance(allocator: std.mem.Allocator, target: string, property: string, targetClassName: string, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromString(targetClassName);
+    let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromString(targetClassName);
     try registerRule(allocator, target, property, IS_INSTANCE, isInstanceVal, "$property must be an instance of $constraint1", cs, opts);
 }

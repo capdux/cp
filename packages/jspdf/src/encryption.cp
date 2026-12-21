@@ -229,7 +229,7 @@ pub fn rc4(alloc: std.mem.Allocator, key: []const u8, data: []const u8): ![]u8 {
     }
 
     // Pseudo-random generation algorithm (PRGA)
-    let out = try alloc.alloc(u8, data.len);
+    let out = try unsafe { alloc.alloc(u8, data.len) };
     let a: usize = 0;
     let b: usize = 0;
     let idx: usize = 0;
@@ -314,7 +314,7 @@ pub struct PdfSecurity {
         // Decode fileId hex to 16 bytes
         let file_id: [16]u8 = [0; 16];
         const decoded_id = hexToBytes(alloc, file_id_hex) catch &.{};
-        defer if (decoded_id.len > 0) alloc.free(decoded_id);
+        defer if (decoded_id.len > 0) unsafe { alloc.free(decoded_id); }
         const id_copy = @min(decoded_id.len, 16);
         if (id_copy > 0) {
             @memcpy(file_id[0..id_copy], decoded_id[0..id_copy]);
@@ -413,16 +413,16 @@ pub struct PdfSecurity {
     /// Encrypt bytes and return uppercase hex string suitable for `<...>` PDF hex string.
     pub fn encryptObjectHex(alloc: std.mem.Allocator, obj_id: u32, data: []const u8): ![]u8 {
         const cipher = try _.encryptObject(alloc, obj_id, data);
-        defer alloc.free(cipher);
+        defer { unsafe { alloc.free(cipher); } }
         return bytesToHex(alloc, cipher);
     }
 
     /// Serialize PDF `/Encrypt` dictionary object body.
     pub fn toEncryptDict(alloc: std.mem.Allocator): ![]u8 {
         const o_hex = try bytesToHex(alloc, &_.owner_key);
-        defer alloc.free(o_hex);
+        defer { unsafe { alloc.free(o_hex); } }
         const u_hex = try bytesToHex(alloc, &_.user_key);
-        defer alloc.free(u_hex);
+        defer { unsafe { alloc.free(u_hex); } }
         return std.fmt.allocPrint(
             alloc,
             "<< /Filter /Standard /V 2 /R 3 /Length 128 /P {d} /O <{s}> /U <{s}> >>",

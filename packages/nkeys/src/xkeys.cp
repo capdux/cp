@@ -86,7 +86,7 @@ pub struct XKey {
     /// Return the encoded `X...` public key as an allocated slice (caller owns memory).
     pub fn publicKey(alloc: std.mem.Allocator): NKeyError![]u8 {
         const buf = _.publicKeyBuf();
-        return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Return the encoded 58-byte `SX...` seed in a fixed stack array.
@@ -98,7 +98,7 @@ pub struct XKey {
     /// Return the encoded `SX...` seed as an allocated slice (caller owns memory).
     pub fn seed(alloc: std.mem.Allocator): NKeyError![]u8 {
         const buf = try _.seedBuf();
-        return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Return the encoded 56-byte `P...` private key in a fixed stack array.
@@ -114,7 +114,7 @@ pub struct XKey {
     /// Return the encoded `P...` private key as an allocated slice (caller owns memory).
     pub fn privateKey(alloc: std.mem.Allocator): NKeyError![]u8 {
         const buf = try _.privateKeyBuf();
-        return alloc.dupe(u8, buf[0..]) catch return NKeyError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, buf[0..]) } catch return NKeyError.OutOfMemory;
     }
 
     /// Always returns `KeyPairType.Curve`.
@@ -138,8 +138,8 @@ pub struct XKey {
     ): NKeyError![]u8 {
         const sec = _.secret_bytes orelse return NKeyError.SignatureError;
         const total_len = XKEY_VERSION_V1.len + XKEY_NONCE_LENGTH + XKEY_TAG_LENGTH + plaintext.len;
-        let out = alloc.alloc(u8, total_len) catch return NKeyError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return NKeyError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         @memcpy(out[0..XKEY_VERSION_V1.len], XKEY_VERSION_V1);
         const nonce_start = XKEY_VERSION_V1.len;
@@ -173,8 +173,8 @@ pub struct XKey {
         const ct = input[header_len..];
         const pt_len = ct.len - XKEY_TAG_LENGTH;
 
-        let out = alloc.alloc(u8, pt_len) catch return NKeyError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(u8, pt_len) } catch return NKeyError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         std.crypto.nacl.Box.open(
             out,
@@ -183,7 +183,7 @@ pub struct XKey {
             sender.public_bytes,
             sec,
         ) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return NKeyError.InvalidPayload;
         };
 

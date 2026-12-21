@@ -74,8 +74,8 @@ pub fn calculateSizeWithMetrics(
 /// Format a numeric em value as a CSS em string, e.g. "0.5em", "1.2345em".
 pub fn makeEm(allocator: std.mem.Allocator, n: f64): ![]u8 {
     const numStr = try formatFixed4(allocator, n);
-    defer allocator.free(numStr);
-    let out = try allocator.alloc(u8, numStr.len + 2);
+    defer { unsafe { allocator.free(numStr); } }
+    let out = try unsafe { allocator.alloc(u8, numStr.len + 2) };
     @memcpy(out[0..numStr.len], numStr);
     out[numStr.len] = 'e';
     out[numStr.len + 1] = 'm';

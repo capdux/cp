@@ -3,6 +3,7 @@
 // and incremental stream parser supporting mixed text messages and '$' interleaved RTP/RTCP frames.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Default maximum payload size (1 MiB) for `RtspStreamParser`.
 pub const DEFAULT_MAX_PAYLOAD_BYTES: usize = 1048576;
@@ -151,25 +152,27 @@ pub struct RtspMessage {
 
     /// Releases all heap-allocated slices owned by this message.
     pub fn deinit(allocator: std.mem.Allocator) {
-        switch (_.start_line) {
-            .request r => {
-                if (r.uri.len > 0) allocator.free(r.uri);
-                if (r.version.len > 0) allocator.free(r.version);
-            },
-            .response r => {
-                if (r.version.len > 0) allocator.free(r.version);
-                if (r.reason_phrase.len > 0) allocator.free(r.reason_phrase);
-            },
-        }
-        for (h of _.headers) {
-            if (h.name.len > 0) allocator.free(h.name);
-            if (h.value.len > 0) allocator.free(h.value);
-        }
-        if (_.headers.len > 0) {
-            allocator.free(_.headers);
-        }
-        if (_.body.len > 0) {
-            allocator.free(_.body);
+        unsafe {
+            switch (_.start_line) {
+                .request r => {
+                    if (r.uri.len > 0) allocator.free(r.uri);
+                    if (r.version.len > 0) allocator.free(r.version);
+                },
+                .response r => {
+                    if (r.version.len > 0) allocator.free(r.version);
+                    if (r.reason_phrase.len > 0) allocator.free(r.reason_phrase);
+                },
+            }
+            for (h of _.headers) {
+                if (h.name.len > 0) allocator.free(h.name);
+                if (h.value.len > 0) allocator.free(h.value);
+            }
+            if (_.headers.len > 0) {
+                allocator.free(_.headers);
+            }
+            if (_.body.len > 0) {
+                allocator.free(_.body);
+            }
         }
     }
 
@@ -218,8 +221,7 @@ pub struct RtspMessage {
     /// Automatically injects `Content-Length` when `body.len > 0` and no `Content-Length` header exists.
     /// Rejects CR/LF characters inside start-line fields or headers with `RtspError.HeaderInjection`.
     pub fn format(allocator: std.mem.Allocator): []u8 ! RtspError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(allocator);
+        let out = OwnedBytes.init(allocator);
 
         switch (_.start_line) {
             .request r => {
@@ -229,12 +231,12 @@ pub struct RtspMessage {
                 if (!std.mem.eql(u8, r.version, "RTSP/1.0")) {
                     return RtspError.InvalidVersion;
                 }
-                out.appendSlice(allocator, r.method.toString()) catch return RtspError.OutOfMemory;
-                out.append(allocator, ' ') catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, r.uri) catch return RtspError.OutOfMemory;
-                out.append(allocator, ' ') catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, r.version) catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return RtspError.OutOfMemory;
+                out.appendSlice(r.method.toString()) catch return RtspError.OutOfMemory;
+                out.appendByte(' ') catch return RtspError.OutOfMemory;
+                out.appendSlice(r.uri) catch return RtspError.OutOfMemory;
+                out.appendByte(' ') catch return RtspError.OutOfMemory;
+                out.appendSlice(r.version) catch return RtspError.OutOfMemory;
+                out.appendSlice("\r\n") catch return RtspError.OutOfMemory;
             },
             .response r => {
                 if (containsCrOrLf(r.version) || containsCrOrLf(r.reason_phrase)) {
@@ -245,12 +247,12 @@ pub struct RtspMessage {
                 }
                 let code_buf: [16]u8 = undefined;
                 const code_str = std.fmt.bufPrint(&code_buf, "{d}", .{r.status_code}) catch return RtspError.InvalidStartLine;
-                out.appendSlice(allocator, r.version) catch return RtspError.OutOfMemory;
-                out.append(allocator, ' ') catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, code_str) catch return RtspError.OutOfMemory;
-                out.append(allocator, ' ') catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, r.reason_phrase) catch return RtspError.OutOfMemory;
-                out.appendSlice(allocator, "\r\n") catch return RtspError.OutOfMemory;
+                out.appendSlice(r.version) catch return RtspError.OutOfMemory;
+                out.appendByte(' ') catch return RtspError.OutOfMemory;
+                out.appendSlice(code_str) catch return RtspError.OutOfMemory;
+                out.appendByte(' ') catch return RtspError.OutOfMemory;
+                out.appendSlice(r.reason_phrase) catch return RtspError.OutOfMemory;
+                out.appendSlice("\r\n") catch return RtspError.OutOfMemory;
             },
         }
 
@@ -265,26 +267,26 @@ pub struct RtspMessage {
             if (std.ascii.eqlIgnoreCase(h.name, "Content-Length")) {
                 has_content_length = true;
             }
-            out.appendSlice(allocator, h.name) catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, ": ") catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, h.value) catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n") catch return RtspError.OutOfMemory;
+            out.appendSlice(h.name) catch return RtspError.OutOfMemory;
+            out.appendSlice(": ") catch return RtspError.OutOfMemory;
+            out.appendSlice(h.value) catch return RtspError.OutOfMemory;
+            out.appendSlice("\r\n") catch return RtspError.OutOfMemory;
         }
 
         if (_.body.len > 0 && !has_content_length) {
             let len_buf: [32]u8 = undefined;
             const len_str = std.fmt.bufPrint(&len_buf, "{d}", .{_.body.len}) catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, "Content-Length: ") catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, len_str) catch return RtspError.OutOfMemory;
-            out.appendSlice(allocator, "\r\n") catch return RtspError.OutOfMemory;
+            out.appendSlice("Content-Length: ") catch return RtspError.OutOfMemory;
+            out.appendSlice(len_str) catch return RtspError.OutOfMemory;
+            out.appendSlice("\r\n") catch return RtspError.OutOfMemory;
         }
 
-        out.appendSlice(allocator, "\r\n") catch return RtspError.OutOfMemory;
+        out.appendSlice("\r\n") catch return RtspError.OutOfMemory;
         if (_.body.len > 0) {
-            out.appendSlice(allocator, _.body) catch return RtspError.OutOfMemory;
+            out.appendSlice(_.body) catch return RtspError.OutOfMemory;
         }
 
-        return out.toOwnedSlice(allocator) catch return RtspError.OutOfMemory;
+        return out.toOwnedSlice() catch return RtspError.OutOfMemory;
     }
 }
 
@@ -312,18 +314,20 @@ pub struct TransportSpec {
 
     /// Releases heap-allocated string fields when constructed via `parseTransportHeader`.
     pub fn deinit(allocator: std.mem.Allocator) {
-        if (_.protocol.len > 0) allocator.free(_.protocol);
-        if (s := _.ssrc) {
-            if (s.len > 0) allocator.free(s);
-        }
-        if (m := _.mode) {
-            if (m.len > 0) allocator.free(m);
-        }
-        if (d := _.destination) {
-            if (d.len > 0) allocator.free(d);
-        }
-        if (src := _.source) {
-            if (src.len > 0) allocator.free(src);
+        unsafe {
+            if (_.protocol.len > 0) allocator.free(_.protocol);
+            if (s := _.ssrc) {
+                if (s.len > 0) allocator.free(s);
+            }
+            if (m := _.mode) {
+                if (m.len > 0) allocator.free(m);
+            }
+            if (d := _.destination) {
+                if (d.len > 0) allocator.free(d);
+            }
+            if (src := _.source) {
+                if (src.len > 0) allocator.free(src);
+            }
         }
     }
 }
@@ -363,7 +367,7 @@ pub fn parseTransportHeader(allocator: std.mem.Allocator, val: []const u8): Tran
         return RtspError.InvalidTransport;
     }
 
-    const proto_dup = allocator.dupe(u8, proto_trimmed) catch return RtspError.OutOfMemory;
+    const proto_dup = unsafe { allocator.dupe(u8, proto_trimmed) } catch return RtspError.OutOfMemory;
     let spec = TransportSpec{
         protocol: proto_dup,
         unicast: false,
@@ -403,19 +407,35 @@ pub fn parseTransportHeader(allocator: std.mem.Allocator, val: []const u8): Tran
             } else if (std.ascii.eqlIgnoreCase(key, "server_port")) {
                 spec.server_port = parsePortPair(pval)?;
             } else if (std.ascii.eqlIgnoreCase(key, "ssrc")) {
-                if (s := spec.ssrc) allocator.free(s);
-                spec.ssrc = allocator.dupe(u8, pval) catch return RtspError.OutOfMemory;
+                if (s := spec.ssrc) {
+                    unsafe {
+                        allocator.free(s);
+                    }
+                }
+                spec.ssrc = unsafe { allocator.dupe(u8, pval) } catch return RtspError.OutOfMemory;
             } else if (std.ascii.eqlIgnoreCase(key, "mode")) {
                 const unquoted = stripQuotes(pval);
                 if (unquoted.len == 0) return RtspError.InvalidTransport;
-                if (m := spec.mode) allocator.free(m);
-                spec.mode = allocator.dupe(u8, unquoted) catch return RtspError.OutOfMemory;
+                if (m := spec.mode) {
+                    unsafe {
+                        allocator.free(m);
+                    }
+                }
+                spec.mode = unsafe { allocator.dupe(u8, unquoted) } catch return RtspError.OutOfMemory;
             } else if (std.ascii.eqlIgnoreCase(key, "destination")) {
-                if (d := spec.destination) allocator.free(d);
-                spec.destination = allocator.dupe(u8, pval) catch return RtspError.OutOfMemory;
+                if (d := spec.destination) {
+                    unsafe {
+                        allocator.free(d);
+                    }
+                }
+                spec.destination = unsafe { allocator.dupe(u8, pval) } catch return RtspError.OutOfMemory;
             } else if (std.ascii.eqlIgnoreCase(key, "source")) {
-                if (src := spec.source) allocator.free(src);
-                spec.source = allocator.dupe(u8, pval) catch return RtspError.OutOfMemory;
+                if (src := spec.source) {
+                    unsafe {
+                        allocator.free(src);
+                    }
+                }
+                spec.source = unsafe { allocator.dupe(u8, pval) } catch return RtspError.OutOfMemory;
             } else if (std.ascii.eqlIgnoreCase(key, "ttl")) {
                 spec.ttl = std.fmt.parseInt(u8, pval, 10) catch return RtspError.InvalidTransport;
             } else if (std.ascii.eqlIgnoreCase(key, "layers")) {
@@ -435,7 +455,7 @@ pub fn parseTransportHeader(allocator: std.mem.Allocator, val: []const u8): Tran
     return spec;
 }
 
-fn appendPortPair(allocator: std.mem.Allocator, out: *std.ArrayList(u8), key: []const u8, pair: RtspPortPair): void ! RtspError {
+fn appendPortPair(out: *OwnedBytes, key: []const u8, pair: RtspPortPair): void ! RtspError {
     let buf: [64]u8 = undefined;
     let s: []const u8 = "";
     if (rtcp := pair.rtcp) {
@@ -443,7 +463,7 @@ fn appendPortPair(allocator: std.mem.Allocator, out: *std.ArrayList(u8), key: []
     } else {
         s = std.fmt.bufPrint(&buf, ";{s}={d}", .{key, pair.rtp}) catch return RtspError.OutOfMemory;
     }
-    out.appendSlice(allocator, s) catch return RtspError.OutOfMemory;
+    out.appendSlice(s) catch return RtspError.OutOfMemory;
 }
 
 /// Formats a `TransportSpec` into an RFC 2326 `Transport` header value.
@@ -455,57 +475,56 @@ pub fn formatTransportHeader(allocator: std.mem.Allocator, spec: TransportSpec):
         return RtspError.InvalidTransport;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
-    out.appendSlice(allocator, spec.protocol) catch return RtspError.OutOfMemory;
+    out.appendSlice(spec.protocol) catch return RtspError.OutOfMemory;
     if (spec.unicast) {
-        out.appendSlice(allocator, ";unicast") catch return RtspError.OutOfMemory;
+        out.appendSlice(";unicast") catch return RtspError.OutOfMemory;
     } else if (spec.multicast) {
-        out.appendSlice(allocator, ";multicast") catch return RtspError.OutOfMemory;
+        out.appendSlice(";multicast") catch return RtspError.OutOfMemory;
     }
     if (dst := spec.destination) {
         if (containsCrOrLf(dst)) return RtspError.HeaderInjection;
-        out.appendSlice(allocator, ";destination=") catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, dst) catch return RtspError.OutOfMemory;
+        out.appendSlice(";destination=") catch return RtspError.OutOfMemory;
+        out.appendSlice(dst) catch return RtspError.OutOfMemory;
     }
     if (src := spec.source) {
         if (containsCrOrLf(src)) return RtspError.HeaderInjection;
-        out.appendSlice(allocator, ";source=") catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, src) catch return RtspError.OutOfMemory;
+        out.appendSlice(";source=") catch return RtspError.OutOfMemory;
+        out.appendSlice(src) catch return RtspError.OutOfMemory;
     }
     if (pair := spec.interleaved) {
-        appendPortPair(allocator, &out, "interleaved", pair)?;
+        appendPortPair(&out, "interleaved", pair)?;
     }
     if (pair := spec.client_port) {
-        appendPortPair(allocator, &out, "client_port", pair)?;
+        appendPortPair(&out, "client_port", pair)?;
     }
     if (pair := spec.server_port) {
-        appendPortPair(allocator, &out, "server_port", pair)?;
+        appendPortPair(&out, "server_port", pair)?;
     }
     if (ssrc := spec.ssrc) {
         if (containsCrOrLf(ssrc)) return RtspError.HeaderInjection;
-        out.appendSlice(allocator, ";ssrc=") catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, ssrc) catch return RtspError.OutOfMemory;
+        out.appendSlice(";ssrc=") catch return RtspError.OutOfMemory;
+        out.appendSlice(ssrc) catch return RtspError.OutOfMemory;
     }
     if (mode := spec.mode) {
         if (containsCrOrLf(mode)) return RtspError.HeaderInjection;
-        out.appendSlice(allocator, ";mode=\"") catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, mode) catch return RtspError.OutOfMemory;
-        out.append(allocator, '"') catch return RtspError.OutOfMemory;
+        out.appendSlice(";mode=\"") catch return RtspError.OutOfMemory;
+        out.appendSlice(mode) catch return RtspError.OutOfMemory;
+        out.appendByte('"') catch return RtspError.OutOfMemory;
     }
     if (ttl := spec.ttl) {
         let buf: [24]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, ";ttl={d}", .{ttl}) catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, s) catch return RtspError.OutOfMemory;
+        out.appendSlice(s) catch return RtspError.OutOfMemory;
     }
     if (layers := spec.layers) {
         let buf: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&buf, ";layers={d}", .{layers}) catch return RtspError.OutOfMemory;
-        out.appendSlice(allocator, s) catch return RtspError.OutOfMemory;
+        out.appendSlice(s) catch return RtspError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(allocator) catch return RtspError.OutOfMemory;
+    return out.toOwnedSlice() catch return RtspError.OutOfMemory;
 }
 
 /// An RFC 2326 §10.12 binary interleaved RTP/RTCP frame: `['$'][channel:u8][length:u16 BE][data]`.
@@ -516,7 +535,9 @@ pub struct RtspInterleavedFrame {
     /// Frees the frame payload slice.
     pub fn deinit(allocator: std.mem.Allocator) {
         if (_.data.len > 0) {
-            allocator.free(_.data);
+            unsafe {
+                allocator.free(_.data);
+            }
         }
     }
 }
@@ -526,7 +547,7 @@ pub fn encodeInterleavedFrame(allocator: std.mem.Allocator, channel: u8, data: [
     if (data.len > 65535) {
         return RtspError.PayloadTooLarge;
     }
-    let out = allocator.alloc(u8, 4 + data.len) catch return RtspError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, 4 + data.len) } catch return RtspError.OutOfMemory;
     out[0] = '$';
     out[1] = channel;
     out[2] = ((data.len >> 8) & 0xFF) as u8;
@@ -555,7 +576,7 @@ pub enum RtspStreamItem {
 /// `Content-Length` bodies (e.g. SDP), and RFC 2326 §10.12 `$` binary interleaved RTP/RTCP frames.
 pub struct RtspStreamParser {
     alloc: std.mem.Allocator,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     pos: usize,
     max_payload_bytes: usize,
 
@@ -563,7 +584,7 @@ pub struct RtspStreamParser {
     pub static fn init(allocator: std.mem.Allocator, max_payload_bytes: usize): RtspStreamParser {
         return RtspStreamParser{
             alloc: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
             pos: 0,
             max_payload_bytes: max_payload_bytes,
         };
@@ -571,24 +592,27 @@ pub struct RtspStreamParser {
 
     /// Releases the internal accumulation buffer.
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     /// Appends an arbitrary network chunk to the parser buffer.
     pub fn feed(*_, chunk: []const u8): void ! RtspError {
         if (chunk.len == 0) return;
-        _.buf.appendSlice(_.alloc, chunk) catch return RtspError.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return RtspError.OutOfMemory;
     }
 
     fn consumeBytes(*_, n: usize) {
         _.pos += n;
-        if (_.pos >= _.buf.items.len) {
+        const cur_len = _.buf.length();
+        if (_.pos >= cur_len) {
             _.buf.clearRetainingCapacity();
             _.pos = 0;
         } else if (_.pos >= 4096) {
-            const rem = _.buf.items.len - _.pos;
-            std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.pos..]);
-            _.buf.items.len = rem;
+            const rem = cur_len - _.pos;
+            const mut_slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, mut_slice[0..rem], mut_slice[_.pos..cur_len]);
+            _.buf.len = rem;
+            _.buf.items = if (rem == 0) _.buf.buf[0..0] else _.buf.buf[0..rem];
             _.pos = 0;
         }
     }
@@ -620,10 +644,12 @@ pub struct RtspStreamParser {
 
             const reason = if (code_end < rest.len) trimAscii(rest[code_end + 1 ..]) else "";
 
-            const ver_dup = alloc.dupe(u8, version) catch return RtspError.OutOfMemory;
-            errdefer alloc.free(ver_dup);
+            const ver_dup = unsafe { alloc.dupe(u8, version) } catch return RtspError.OutOfMemory;
+            errdefer unsafe {
+                alloc.free(ver_dup);
+            }
             const reason_dup = if (reason.len > 0)
-                (alloc.dupe(u8, reason) catch return RtspError.OutOfMemory)
+                (unsafe { alloc.dupe(u8, reason) } catch return RtspError.OutOfMemory)
             else
                 "";
 
@@ -654,9 +680,11 @@ pub struct RtspStreamParser {
             return RtspError.InvalidVersion;
         }
 
-        const uri_dup = alloc.dupe(u8, uri) catch return RtspError.OutOfMemory;
-        errdefer alloc.free(uri_dup);
-        const ver_dup = alloc.dupe(u8, version) catch return RtspError.OutOfMemory;
+        const uri_dup = unsafe { alloc.dupe(u8, uri) } catch return RtspError.OutOfMemory;
+        errdefer unsafe {
+            alloc.free(uri_dup);
+        }
+        const ver_dup = unsafe { alloc.dupe(u8, version) } catch return RtspError.OutOfMemory;
 
         return RtspStartLine{
             request: RtspRequestLine{
@@ -670,7 +698,8 @@ pub struct RtspStreamParser {
     /// Parses and returns the next complete RTSP message or `$` interleaved frame,
     /// or `null` if more bytes are needed. Caller owns the returned item and must call `deinit(allocator)`.
     pub fn nextFrame(*_): RtspStreamItem? ! RtspError {
-        const rem = _.buf.items[_.pos..];
+        const buf_slice = _.buf.asSlice();
+        const rem = buf_slice[_.pos..];
         if (rem.len == 0) return null;
 
         // RFC 2326 §10.12 Interleaved binary frame: ['$'][channel:u8][length:u16 BE][payload]
@@ -684,7 +713,7 @@ pub struct RtspStreamParser {
             if (rem.len < 4 + payload_len) return null;
 
             const data_dup = if (payload_len > 0)
-                (_.alloc.dupe(u8, rem[4 .. 4 + payload_len]) catch return RtspError.OutOfMemory)
+                (unsafe { _.alloc.dupe(u8, rem[4 .. 4 + payload_len]) } catch return RtspError.OutOfMemory)
             else
                 "";
             _.consumeBytes(4 + payload_len);
@@ -705,15 +734,17 @@ pub struct RtspStreamParser {
             // Even before full headers arrive, check if first line already has an invalid version/start-line
             if (first_nl := std.mem.indexOf(u8, rem, "\r\n")) {
                 const probe = RtspStreamParser.parseStartLine(_.alloc, rem[0..first_nl])?;
-                switch (probe) {
-                    .request r => {
-                        if (r.uri.len > 0) _.alloc.free(r.uri);
-                        if (r.version.len > 0) _.alloc.free(r.version);
-                    },
-                    .response r => {
-                        if (r.version.len > 0) _.alloc.free(r.version);
-                        if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
-                    },
+                unsafe {
+                    switch (probe) {
+                        .request r => {
+                            if (r.uri.len > 0) _.alloc.free(r.uri);
+                            if (r.version.len > 0) _.alloc.free(r.version);
+                        },
+                        .response r => {
+                            if (r.version.len > 0) _.alloc.free(r.version);
+                            if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
+                        },
+                    }
                 }
             }
             if (rem.len > _.max_payload_bytes) {
@@ -733,27 +764,30 @@ pub struct RtspStreamParser {
         let free_on_incomplete = true;
         errdefer {
             if (free_on_incomplete) {
-                switch (start_line) {
-                    .request r => {
-                        if (r.uri.len > 0) _.alloc.free(r.uri);
-                        if (r.version.len > 0) _.alloc.free(r.version);
-                    },
-                    .response r => {
-                        if (r.version.len > 0) _.alloc.free(r.version);
-                        if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
-                    },
+                unsafe {
+                    switch (start_line) {
+                        .request r => {
+                            if (r.uri.len > 0) _.alloc.free(r.uri);
+                            if (r.version.len > 0) _.alloc.free(r.version);
+                        },
+                        .response r => {
+                            if (r.version.len > 0) _.alloc.free(r.version);
+                            if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
+                        },
+                    }
                 }
             }
         }
 
-        let headers_list: std.ArrayList(RtspHeader) = .empty;
+        let headers_list = ManagedVec<RtspHeader>.init(_.alloc);
         errdefer {
             if (free_on_incomplete) {
-                for (h of headers_list.items) {
-                    if (h.name.len > 0) _.alloc.free(h.name);
-                    if (h.value.len > 0) _.alloc.free(h.value);
+                unsafe {
+                    for (h of headers_list.asSlice()) {
+                        if (h.name.len > 0) _.alloc.free(h.name);
+                        if (h.value.len > 0) _.alloc.free(h.value);
+                    }
                 }
-                headers_list.deinit(_.alloc);
             }
         }
 
@@ -787,16 +821,25 @@ pub struct RtspStreamParser {
                         }
                     }
 
-                    const name_dup = _.alloc.dupe(u8, hname) catch return RtspError.OutOfMemory;
-                    errdefer _.alloc.free(name_dup);
+                    const name_dup = unsafe { _.alloc.dupe(u8, hname) } catch return RtspError.OutOfMemory;
+                    errdefer unsafe {
+                        _.alloc.free(name_dup);
+                    }
                     const val_dup = if (hval.len > 0)
-                        (_.alloc.dupe(u8, hval) catch return RtspError.OutOfMemory)
+                        (unsafe { _.alloc.dupe(u8, hval) } catch return RtspError.OutOfMemory)
                     else
                         "";
-                    headers_list.append(_.alloc, RtspHeader{
+                    headers_list.push(RtspHeader{
                         name: name_dup,
                         value: val_dup,
-                    }) catch return RtspError.OutOfMemory;
+                    }) catch {
+                        if (val_dup.len > 0) {
+                            unsafe {
+                                _.alloc.free(val_dup);
+                            }
+                        }
+                        return RtspError.OutOfMemory;
+                    };
                 }
 
                 cursor = if (next_opt != null) line_end + 2 else header_block.len;
@@ -806,33 +849,41 @@ pub struct RtspStreamParser {
         const total_needed = hdr_end + 4 + content_length;
         if (rem.len < total_needed) {
             // Incomplete body: free temporary allocations and wait for more bytes.
-            switch (start_line) {
-                .request r => {
-                    if (r.uri.len > 0) _.alloc.free(r.uri);
-                    if (r.version.len > 0) _.alloc.free(r.version);
-                },
-                .response r => {
-                    if (r.version.len > 0) _.alloc.free(r.version);
-                    if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
-                },
+            unsafe {
+                switch (start_line) {
+                    .request r => {
+                        if (r.uri.len > 0) _.alloc.free(r.uri);
+                        if (r.version.len > 0) _.alloc.free(r.version);
+                    },
+                    .response r => {
+                        if (r.version.len > 0) _.alloc.free(r.version);
+                        if (r.reason_phrase.len > 0) _.alloc.free(r.reason_phrase);
+                    },
+                }
+                for (h of headers_list.asSlice()) {
+                    if (h.name.len > 0) _.alloc.free(h.name);
+                    if (h.value.len > 0) _.alloc.free(h.value);
+                }
             }
-            for (h of headers_list.items) {
-                if (h.name.len > 0) _.alloc.free(h.name);
-                if (h.value.len > 0) _.alloc.free(h.value);
-            }
-            headers_list.deinit(_.alloc);
             return null;
         }
 
         const body_dup = if (content_length > 0)
-            (_.alloc.dupe(u8, rem[hdr_end + 4 .. total_needed]) catch return RtspError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, rem[hdr_end + 4 .. total_needed]) } catch return RtspError.OutOfMemory)
         else
             "";
         errdefer {
-            if (body_dup.len > 0) _.alloc.free(body_dup);
+            if (body_dup.len > 0) {
+                unsafe {
+                    _.alloc.free(body_dup);
+                }
+            }
         }
 
-        const owned_headers = headers_list.toOwnedSlice(_.alloc) catch return RtspError.OutOfMemory;
+        const owned_headers = unsafe { _.alloc.alloc(RtspHeader, headers_list.length()) } catch return RtspError.OutOfMemory;
+        if (headers_list.length() > 0) {
+            @memcpy(owned_headers, headers_list.asSlice());
+        }
         free_on_incomplete = false;
         _.consumeBytes(total_needed);
 
@@ -858,7 +909,7 @@ pub struct RtspBuilder {
     uri: []const u8,
     status_code: u16,
     reason_phrase: []const u8,
-    headers: std.ArrayList(RtspHeader),
+    headers: ManagedVec<RtspHeader>,
     body: []const u8,
 
     /// Initializes a new `RtspBuilder` starting at `CSeq = 1`.
@@ -873,28 +924,30 @@ pub struct RtspBuilder {
             uri: "",
             status_code: 200,
             reason_phrase: "",
-            headers: .empty,
+            headers: ManagedVec<RtspHeader>.init(allocator),
             body: "",
         };
     }
 
     fn resetPending(*_) {
-        if (_.uri.len > 0) {
-            _.alloc.free(_.uri);
-            _.uri = "";
-        }
-        if (_.reason_phrase.len > 0) {
-            _.alloc.free(_.reason_phrase);
-            _.reason_phrase = "";
-        }
-        for (h of _.headers.items) {
-            if (h.name.len > 0) _.alloc.free(h.name);
-            if (h.value.len > 0) _.alloc.free(h.value);
-        }
-        _.headers.clearRetainingCapacity();
-        if (_.body.len > 0) {
-            _.alloc.free(_.body);
-            _.body = "";
+        unsafe {
+            if (_.uri.len > 0) {
+                _.alloc.free(_.uri);
+                _.uri = "";
+            }
+            if (_.reason_phrase.len > 0) {
+                _.alloc.free(_.reason_phrase);
+                _.reason_phrase = "";
+            }
+            for (h of _.headers.asSlice()) {
+                if (h.name.len > 0) _.alloc.free(h.name);
+                if (h.value.len > 0) _.alloc.free(h.value);
+            }
+            _.headers.clearRetainingCapacity();
+            if (_.body.len > 0) {
+                _.alloc.free(_.body);
+                _.body = "";
+            }
         }
         _.explicit_cseq = null;
         _.has_target = false;
@@ -903,7 +956,7 @@ pub struct RtspBuilder {
     /// Frees any unbuilt pending allocations and internal header storage.
     pub fn deinit(*_) {
         _.resetPending();
-        _.headers.deinit(_.alloc);
+        _.headers.deinit();
     }
 
     /// Starts building an RTSP/1.0 request with `method` and `uri`.
@@ -912,7 +965,7 @@ pub struct RtspBuilder {
             return RtspError.HeaderInjection;
         }
         _.resetPending();
-        _.uri = _.alloc.dupe(u8, uri) catch return RtspError.OutOfMemory;
+        _.uri = unsafe { _.alloc.dupe(u8, uri) } catch return RtspError.OutOfMemory;
         _.method = method;
         _.is_request = true;
         _.has_target = true;
@@ -929,7 +982,7 @@ pub struct RtspBuilder {
         }
         _.resetPending();
         _.reason_phrase = if (reason_phrase.len > 0)
-            (_.alloc.dupe(u8, reason_phrase) catch return RtspError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, reason_phrase) } catch return RtspError.OutOfMemory)
         else
             "";
         _.status_code = status_code;
@@ -952,16 +1005,25 @@ pub struct RtspBuilder {
         if (!isValidHeaderName(name)) {
             return RtspError.MalformedHeader;
         }
-        const name_dup = _.alloc.dupe(u8, name) catch return RtspError.OutOfMemory;
-        errdefer _.alloc.free(name_dup);
+        const name_dup = unsafe { _.alloc.dupe(u8, name) } catch return RtspError.OutOfMemory;
+        errdefer unsafe {
+            _.alloc.free(name_dup);
+        }
         const val_dup = if (value.len > 0)
-            (_.alloc.dupe(u8, value) catch return RtspError.OutOfMemory)
+            (unsafe { _.alloc.dupe(u8, value) } catch return RtspError.OutOfMemory)
         else
             "";
-        _.headers.append(_.alloc, RtspHeader{
+        _.headers.push(RtspHeader{
             name: name_dup,
             value: val_dup,
-        }) catch return RtspError.OutOfMemory;
+        }) catch {
+            if (val_dup.len > 0) {
+                unsafe {
+                    _.alloc.free(val_dup);
+                }
+            }
+            return RtspError.OutOfMemory;
+        };
         return _;
     }
 
@@ -973,18 +1035,22 @@ pub struct RtspBuilder {
     /// Convenience helper to format and add a `Transport` header.
     pub fn transport(*_, spec: TransportSpec): (*RtspBuilder) ! RtspError {
         const formatted = formatTransportHeader(_.alloc, spec)?;
-        defer _.alloc.free(formatted);
+        defer unsafe {
+            _.alloc.free(formatted);
+        }
         return _.header("Transport", formatted);
     }
 
     /// Sets the message body (e.g., SDP payload). `Content-Length` is maintained automatically.
     pub fn setBody(*_, body: []const u8): (*RtspBuilder) ! RtspError {
         if (_.body.len > 0) {
-            _.alloc.free(_.body);
+            unsafe {
+                _.alloc.free(_.body);
+            }
             _.body = "";
         }
         if (body.len > 0) {
-            _.body = _.alloc.dupe(u8, body) catch return RtspError.OutOfMemory;
+            _.body = unsafe { _.alloc.dupe(u8, body) } catch return RtspError.OutOfMemory;
         }
         return _;
     }
@@ -996,7 +1062,7 @@ pub struct RtspBuilder {
 
         let has_cseq = false;
         let has_content_length = false;
-        for (h of _.headers.items) {
+        for (h of _.headers.asSlice()) {
             if (std.ascii.eqlIgnoreCase(h.name, "CSeq")) has_cseq = true;
             if (std.ascii.eqlIgnoreCase(h.name, "Content-Length")) has_content_length = true;
         }
@@ -1019,8 +1085,10 @@ pub struct RtspBuilder {
             _.header("Content-Length", len_str)?;
         }
 
-        const ver_dup = _.alloc.dupe(u8, "RTSP/1.0") catch return RtspError.OutOfMemory;
-        errdefer _.alloc.free(ver_dup);
+        const ver_dup = unsafe { _.alloc.dupe(u8, "RTSP/1.0") } catch return RtspError.OutOfMemory;
+        errdefer unsafe {
+            _.alloc.free(ver_dup);
+        }
 
         const start_line = if (_.is_request)
             RtspStartLine{
@@ -1039,7 +1107,11 @@ pub struct RtspBuilder {
                 },
             };
 
-        const owned_headers = _.headers.toOwnedSlice(_.alloc) catch return RtspError.OutOfMemory;
+        const owned_headers = unsafe { _.alloc.alloc(RtspHeader, _.headers.length()) } catch return RtspError.OutOfMemory;
+        if (_.headers.length() > 0) {
+            @memcpy(owned_headers, _.headers.asSlice());
+        }
+        _.headers.clearRetainingCapacity();
         const owned_body = _.body;
 
         // Transfer ownership to RtspMessage

@@ -41,7 +41,7 @@ pub struct CowPath {
 
     pub fn deinit(*_) {
         if (_.owned and _.bytes.len > 0) {
-            _.alloc.free(_.bytes);
+            unsafe { _.alloc.free(_.bytes); }
             _.bytes = "";
             _.owned = false;
         }
@@ -78,7 +78,7 @@ pub fn joinBstrUnixPathsep(alloc: std.mem.Allocator, base: []const u8, path: []c
         out.push('/');
     }
     for (i of 0..path.len) out.push(path[i]);
-    const dup = alloc.dupe(u8, out.asSlice()) catch return CowPath.fail(PathErrorKind.Io);
+    const dup = unsafe { alloc.dupe(u8, out.asSlice()) } catch return CowPath.fail(PathErrorKind.Io);
     return CowPath.fromOwned(alloc, dup);
 }
 
@@ -91,7 +91,7 @@ fn replaceByte(alloc: std.mem.Allocator, path: []const u8, find_b: u8, repl_b: u
         }
     }
     if (!found) return CowPath.borrowed(path);
-    let dup = alloc.dupe(u8, path) catch return CowPath.fail(PathErrorKind.Io);
+    let dup = unsafe { alloc.dupe(u8, path) } catch return CowPath.fail(PathErrorKind.Io);
     for (i of 0..dup.len) {
         if (dup[i] == find_b) dup[i] = repl_b;
     }
@@ -162,7 +162,7 @@ fn formatComponents(alloc: std.mem.Allocator, has_root: bool, comps: []const []c
         const c = comps[i];
         for (j of 0..c.len) out.push(c[j]);
     }
-    const dup = alloc.dupe(u8, out.asSlice()) catch return CowPath.fail(PathErrorKind.Io);
+    const dup = unsafe { alloc.dupe(u8, out.asSlice()) } catch return CowPath.fail(PathErrorKind.Io);
     return CowPath.fromOwned(alloc, dup);
 }
 
@@ -269,7 +269,7 @@ pub fn normalizeAndClean(alloc: std.mem.Allocator, path: []const u8, current_dir
     defer norm.deinit();
 
     if (!has_root and comps.len == 0) {
-        const dup = alloc.dupe(u8, current_dir) catch return CowPath.fail(PathErrorKind.Io);
+        const dup = unsafe { alloc.dupe(u8, current_dir) } catch return CowPath.fail(PathErrorKind.Io);
         return CowPath.fromOwned(alloc, dup);
     }
     return formatComponents(alloc, has_root, comps.asSlice());

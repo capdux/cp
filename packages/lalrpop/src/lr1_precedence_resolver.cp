@@ -21,23 +21,23 @@ pub struct OperatorPrecedenceTable {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!OperatorPrecedenceTable {
         let cap: usize = 16;
-        let buf = alloc.alloc(OperatorPrecEntry, cap) catch return LalrpopError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(OperatorPrecEntry, cap) } catch return LalrpopError.OutOfMemory;
         return OperatorPrecedenceTable { entries: buf, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.entries);
+        unsafe { alloc.free(_.entries); }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, term_name: []const u8, prec: i32, assoc: Associativity): LalrpopError!void {
         if (_.len >= _.cap) {
-            let next = alloc.alloc(OperatorPrecEntry, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(OperatorPrecEntry, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.entries[i];
                 i += 1;
             }
-            alloc.free(_.entries);
+            unsafe { alloc.free(_.entries); }
             _.entries = next;
             _.cap *= 2;
         }
@@ -93,7 +93,7 @@ pub struct PrecedenceResolutionReport {
     unresolved_count: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.resolved_entries);
+        unsafe { alloc.free(_.resolved_entries); }
     }
 
     pub fn formatReport(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError![]u8 {
@@ -133,7 +133,7 @@ pub fn resolveShiftReduceByPrecedence(
     sm: *LRStateMachine,
     table: *const OperatorPrecedenceTable,
 ): LalrpopError!PrecedenceResolutionReport {
-    let entries = alloc.alloc(ConflictResolutionEntry, sm.conflicts.len) catch return LalrpopError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(ConflictResolutionEntry, sm.conflicts.len) } catch return LalrpopError.OutOfMemory;
     let resolved: usize = 0;
     let unresolved: usize = 0;
 

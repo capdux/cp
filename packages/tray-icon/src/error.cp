@@ -60,7 +60,7 @@ pub struct TrayIconId {
     pub value: []u8,
 
     pub static fn init(allocator: std.mem.Allocator, id: []const u8): !TrayIconId {
-        const dup = try allocator.dupe(u8, id);
+        const dup = try unsafe { allocator.dupe(u8, id) };
         return TrayIconId { value: dup };
     }
 
@@ -71,7 +71,7 @@ pub struct TrayIconId {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.value);
+        unsafe { allocator.free(_.value); }
     }
 
     pub fn clone(allocator: std.mem.Allocator): !TrayIconId {

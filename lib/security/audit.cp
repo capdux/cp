@@ -3,6 +3,7 @@
 // Capdux 9-Gate Production Security, Copyright Compliance & Reproducible SBOM Audit Engine (Pure CP)
 
 import { HashAlg, StreamingHasher } from "cap:crypto";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const AUD_SEP: u8 = 0x1F;
 const AUD_MAX_SOURCE_BYTES: usize = 524288;
@@ -141,50 +142,50 @@ fn audHasKeywordBeforeDelim(haystack: []const u8, kw: []const u8, delim: u8): bo
     return false;
 }
 
-fn audAppendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8)! {
+fn audAppendJsonEscaped(out: *OwnedBytes, s: []const u8)! {
     const hex_digits = "0123456789abcdef";
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"")?;
+            out.appendSlice("\\\"")?;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\")?;
+            out.appendSlice("\\\\")?;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n")?;
+            out.appendSlice("\\n")?;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r")?;
+            out.appendSlice("\\r")?;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t")?;
+            out.appendSlice("\\t")?;
         } else if (c < 0x20) {
-            out.appendSlice(alloc, "\\u00")?;
-            out.append(alloc, hex_digits[(c >> 4) & 0x0F])?;
-            out.append(alloc, hex_digits[c & 0x0F])?;
+            out.appendSlice("\\u00")?;
+            out.appendByte(hex_digits[(c >> 4) & 0x0F])?;
+            out.appendByte(hex_digits[c & 0x0F])?;
         } else {
-            out.append(alloc, c)?;
+            out.appendByte(c)?;
         }
     }
 }
 
 /// Strip `//` and `/* ... */` comments while preserving string literals intact.
-fn audStripComments(alloc: std.mem.Allocator, src: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, src.len)?;
+fn audStripComments(alloc: std.mem.Allocator, src: []const u8): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.ensureUnusedCapacity(src.len)?;
 
     let i: usize = 0;
     while (i < src.len) {
         const c = src[i];
         if (c == '"' || c == '\'' || c == '`') {
             const quote = c;
-            out.append(alloc, c)?;
+            out.appendByte(c)?;
             i += 1;
             while (i < src.len) {
                 const sc = src[i];
-                out.append(alloc, sc)?;
+                out.appendByte(sc)?;
                 if (sc == '\\' && i + 1 < src.len) {
                     i += 1;
-                    out.append(alloc, src[i])?;
+                    out.appendByte(src[i])?;
                     i += 1;
                     continue;
                 }
@@ -197,7 +198,7 @@ fn audStripComments(alloc: std.mem.Allocator, src: []const u8): ([]u8)! {
             i += 2;
             while (i < src.len && src[i] != '\n') : (i += 1) {}
             if (i < src.len && src[i] == '\n') {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
                 i += 1;
             }
             continue;
@@ -210,32 +211,32 @@ fn audStripComments(alloc: std.mem.Allocator, src: []const u8): ([]u8)! {
                     break;
                 }
                 if (src[i] == '\n') {
-                    out.append(alloc, '\n')?;
+                    out.appendByte('\n')?;
                 }
             }
-            out.append(alloc, ' ')?;
+            out.appendByte(' ')?;
             continue;
         }
-        out.append(alloc, c)?;
+        out.appendByte(c)?;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc)?;
+    return out;
 }
 
 /// Strip comments AND replace string/char literal bodies with spaces so syntax scanners
 /// never false-positive on text inside string constants.
-fn audStripCommentsAndStrings(alloc: std.mem.Allocator, src: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, src.len)?;
+fn audStripCommentsAndStrings(alloc: std.mem.Allocator, src: []const u8): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.ensureUnusedCapacity(src.len)?;
 
     let i: usize = 0;
     while (i < src.len) {
         const c = src[i];
         if (c == '"' || c == '\'' || c == '`') {
             const quote = c;
-            out.append(alloc, ' ')?;
+            out.appendByte(' ')?;
             i += 1;
             while (i < src.len) {
                 const sc = src[i];
@@ -252,7 +253,7 @@ fn audStripCommentsAndStrings(alloc: std.mem.Allocator, src: []const u8): ([]u8)
             i += 2;
             while (i < src.len && src[i] != '\n') : (i += 1) {}
             if (i < src.len && src[i] == '\n') {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
                 i += 1;
             }
             continue;
@@ -265,17 +266,17 @@ fn audStripCommentsAndStrings(alloc: std.mem.Allocator, src: []const u8): ([]u8)
                     break;
                 }
                 if (src[i] == '\n') {
-                    out.append(alloc, '\n')?;
+                    out.appendByte('\n')?;
                 }
             }
-            out.append(alloc, ' ')?;
+            out.appendByte(' ')?;
             continue;
         }
-        out.append(alloc, c)?;
+        out.appendByte(c)?;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc)?;
+    return out;
 }
 
 pub fn parseAuditPolicy(flags: []const u8): AuditPolicy {
@@ -394,7 +395,7 @@ pub fn detectSpdxLicense(alloc: std.mem.Allocator, src: []const u8): AuditLicens
         }
     }
 
-    const spdx_owned = alloc.dupe(u8, spdx_raw)?;
+    const spdx_owned = unsafe { alloc.dupe(u8, spdx_raw) }?;
     return AuditLicenseInfo{
         spdx: spdx_owned,
         is_copyleft: is_copyleft,
@@ -426,39 +427,37 @@ fn audRunGate1License(alloc: std.mem.Allocator, lic: AuditLicenseInfo, policy: A
 
 /// Gate 2: Capability Manifest Enforcement
 fn audRunGate2Capability(alloc: std.mem.Allocator, code_no_comments: []const u8, policy: AuditPolicy): AuditGate! {
-    let violations: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer violations.deinit(alloc);
+    let violations = OwnedBytes.init(alloc);
+    defer violations.deinit();
 
     let vcount: usize = 0;
     if (!policy.allow_http && audContains(code_no_comments, "_.http(")) {
-        if (vcount > 0) violations.appendSlice(alloc, ", ")?;
-        violations.appendSlice(alloc, "_.http")?;
+        if (vcount > 0) violations.appendSlice(", ")?;
+        violations.appendSlice("_.http")?;
         vcount += 1;
     }
     if (!policy.allow_tool && audContains(code_no_comments, "_.tool(")) {
-        if (vcount > 0) violations.appendSlice(alloc, ", ")?;
-        violations.appendSlice(alloc, "_.tool")?;
+        if (vcount > 0) violations.appendSlice(", ")?;
+        violations.appendSlice("_.tool")?;
         vcount += 1;
     }
     if (!policy.allow_spawn && audContains(code_no_comments, "_.spawn(")) {
-        if (vcount > 0) violations.appendSlice(alloc, ", ")?;
-        violations.appendSlice(alloc, "_.spawn")?;
+        if (vcount > 0) violations.appendSlice(", ")?;
+        violations.appendSlice("_.spawn")?;
         vcount += 1;
     }
     if (!policy.allow_fs_read && audContains(code_no_comments, "_.fs_read(")) {
-        if (vcount > 0) violations.appendSlice(alloc, ", ")?;
-        violations.appendSlice(alloc, "_.fs_read")?;
+        if (vcount > 0) violations.appendSlice(", ")?;
+        violations.appendSlice("_.fs_read")?;
         vcount += 1;
     }
 
     if (vcount > 0) {
-        const vslice = violations.items;
+        const vslice = violations.asSlice();
         const msg = std.fmt.allocPrint(alloc, "Unauthorized capability call(s): {s}", .{vslice})?;
-        violations.deinit(alloc);
         return AuditGate{ id: 2, name: "capability_manifest", passed: false, detail: msg };
     }
-    violations.deinit(alloc);
-    const msg = alloc.dupe(u8, "All capability invocations match policy manifest")?;
+    const msg = unsafe { alloc.dupe(u8, "All capability invocations match policy manifest") }?;
     return AuditGate{ id: 2, name: "capability_manifest", passed: true, detail: msg };
 }
 
@@ -770,127 +769,121 @@ fn audHasUnwhitelistedEgressTunnel(src: []const u8): bool {
 }
 
 fn audRunGate3SecretScan(alloc: std.mem.Allocator, src: []const u8): AuditGate! {
-    let hits: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer hits.deinit(alloc);
+    let hits = OwnedBytes.init(alloc);
+    defer hits.deinit();
     let hcount: usize = 0;
 
     if (audContains(src, "AKIA")) {
-        hits.appendSlice(alloc, "aws_access_key")?;
+        hits.appendSlice("aws_access_key")?;
         hcount += 1;
     }
     if (audContains(src, "ghp_") || audContains(src, "gho_") || audContains(src, "github_pat_")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "github_token")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("github_token")?;
         hcount += 1;
     }
     if (audContains(src, "sk-ant-")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "anthropic_api_key")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("anthropic_api_key")?;
         hcount += 1;
     }
     if (audContains(src, "sk-proj-") || audHasOpenAiKey(src)) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "api_sk_key")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("api_sk_key")?;
         hcount += 1;
     }
     if (audContains(src, "AIzaSy")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "google_api_key")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("google_api_key")?;
         hcount += 1;
     }
     if (audContains(src, "xoxb-") || audContains(src, "xoxp-") || audContains(src, "xoxa-")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "slack_token")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("slack_token")?;
         hcount += 1;
     }
     if (audHasCloudflareToken(src)) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "cloudflare_api_token")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("cloudflare_api_token")?;
         hcount += 1;
     }
     if (audHasTelegramBotToken(src)) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "telegram_bot_token")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("telegram_bot_token")?;
         hcount += 1;
     }
     if (audHasPemPrivateKey(src)) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "pem_private_key")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("pem_private_key")?;
         hcount += 1;
     }
     if (audHasConnStringCreds(src)) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "credential_uri")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("credential_uri")?;
         hcount += 1;
     }
 
     const max_ent = audScanHighEntropyLiterals(src);
     if (max_ent >= AUD_ENTROPY_THRESHOLD) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        const ent_tag = std.fmt.allocPrint(alloc, "high_entropy_literal({d:.2}b)", .{max_ent})?;
-        defer alloc.free(ent_tag);
-        hits.appendSlice(alloc, ent_tag)?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendFmt("high_entropy_literal({d:.2}b)", .{max_ent})?;
         hcount += 1;
     }
 
     if (hcount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Detected potential secret(s): {s}", .{hits.items})?;
-        hits.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Detected potential secret(s): {s}", .{hits.asSlice()})?;
         return AuditGate{ id: 3, name: "secret_scan", passed: false, detail: msg };
     }
-    hits.deinit(alloc);
-    const msg = alloc.dupe(u8, "No hardcoded credentials or high-entropy secrets detected")?;
+    const msg = unsafe { alloc.dupe(u8, "No hardcoded credentials or high-entropy secrets detected") }?;
     return AuditGate{ id: 3, name: "secret_scan", passed: true, detail: msg };
 }
 
 /// Gate 4: YARA-Style Anomalous Command & Behavior Patterns
 fn audRunGate4MalwareYara(alloc: std.mem.Allocator, src: []const u8): AuditGate! {
-    let hits: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer hits.deinit(alloc);
+    let hits = OwnedBytes.init(alloc);
+    defer hits.deinit();
     let hcount: usize = 0;
 
     if (audContains(src, "/dev/tcp/")) {
-        hits.appendSlice(alloc, "net_dev_tcp")?;
+        hits.appendSlice("net_dev_tcp")?;
         hcount += 1;
     }
     if (audContains(src, "bash -i")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "interactive_bash")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("interactive_bash")?;
         hcount += 1;
     }
     if (audContains(src, "nc -e") || audContains(src, "ncat -e")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "netcat_exec")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("netcat_exec")?;
         hcount += 1;
     }
     if (audContains(src, "rm -rf /")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "destructive_rm_root")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("destructive_rm_root")?;
         hcount += 1;
     }
     if (audContains(src, "/etc/shadow")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "etc_shadow_access")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("etc_shadow_access")?;
         hcount += 1;
     }
     if (audContains(src, "curl ") && (audContains(src, "| sh") || audContains(src, "| bash"))) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "curl_pipe_shell")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("curl_pipe_shell")?;
         hcount += 1;
     }
     if (audContains(src, "chmod 777")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "chmod_777")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("chmod_777")?;
         hcount += 1;
     }
 
     if (hcount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Blocked anomalous behavior pattern(s): {s}", .{hits.items})?;
-        hits.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Blocked anomalous behavior pattern(s): {s}", .{hits.asSlice()})?;
         return AuditGate{ id: 4, name: "malware_yara", passed: false, detail: msg };
     }
-    hits.deinit(alloc);
-    const msg = alloc.dupe(u8, "No anomalous shell/system patterns matched")?;
+    const msg = unsafe { alloc.dupe(u8, "No anomalous shell/system patterns matched") }?;
     return AuditGate{ id: 4, name: "malware_yara", passed: true, detail: msg };
 }
 
@@ -903,9 +896,9 @@ fn audDepAllowed(dep: []const u8): bool {
     return false;
 }
 
-fn audExtractImports(alloc: std.mem.Allocator, code_no_comments: []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let deps: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer deps.deinit(alloc);
+fn audExtractImports(alloc: std.mem.Allocator, code_no_comments: []const u8): ManagedVec<[]const u8>! {
+    let deps = ManagedVec<[]const u8>.init(alloc);
+    errdefer deps.deinit();
 
     let pos: usize = 0;
     while (pos < code_no_comments.len) {
@@ -935,7 +928,7 @@ fn audExtractImports(alloc: std.mem.Allocator, code_no_comments: []const u8): st
                                 }
                             }
                             if (!seen) {
-                                deps.append(alloc, dep)?;
+                                deps.push(dep)?;
                             }
                         }
                     }
@@ -953,78 +946,74 @@ fn audExtractImports(alloc: std.mem.Allocator, code_no_comments: []const u8): st
 
 /// Gate 5: Import Dependency Whitelist
 fn audRunGate5Deps(alloc: std.mem.Allocator, deps: []const []const u8): AuditGate! {
-    let bad: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer bad.deinit(alloc);
+    let bad = OwnedBytes.init(alloc);
+    defer bad.deinit();
     let bad_count: usize = 0;
 
     let i: usize = 0;
     while (i < deps.len) : (i += 1) {
         const dep = deps[i];
         if (!audDepAllowed(dep)) {
-            if (bad_count > 0) bad.appendSlice(alloc, ", ")?;
-            bad.appendSlice(alloc, dep)?;
+            if (bad_count > 0) bad.appendSlice(", ")?;
+            bad.appendSlice(dep)?;
             bad_count += 1;
         }
     }
 
     if (bad_count > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Disallowed third-party import(s): {s}", .{bad.items})?;
-        bad.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Disallowed third-party import(s): {s}", .{bad.asSlice()})?;
         return AuditGate{ id: 5, name: "dependency_whitelist", passed: false, detail: msg };
     }
-    bad.deinit(alloc);
     const msg = std.fmt.allocPrint(alloc, "Verified {d} import(s) against whitelist", .{deps.len})?;
     return AuditGate{ id: 5, name: "dependency_whitelist", passed: true, detail: msg };
 }
 
 /// Gate 6: Capdux Safe-CP Sandbox Gate
 fn audRunGate6SafeCp(alloc: std.mem.Allocator, code_sanitized: []const u8): AuditGate! {
-    let hits: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer hits.deinit(alloc);
+    let hits = OwnedBytes.init(alloc);
+    defer hits.deinit();
     let hcount: usize = 0;
 
     if (audHasKeywordBeforeDelim(code_sanitized, "unsafe", '{')) {
-        hits.appendSlice(alloc, "unsafe{}")?;
+        hits.appendSlice("unsafe{}")?;
         hcount += 1;
     }
     if (audContains(code_sanitized, "@c {") || audContains(code_sanitized, "@c{")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "@c{}")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("@c{}")?;
         hcount += 1;
     }
     if (audHasKeywordBeforeDelim(code_sanitized, "zig", '{')) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "zig{}")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("zig{}")?;
         hcount += 1;
     }
     if (audContains(code_sanitized, "@ptrCast")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "@ptrCast")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("@ptrCast")?;
         hcount += 1;
     }
     if (audContains(code_sanitized, "@intToPtr") || audContains(code_sanitized, "@ptrFromInt")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "@intToPtr/@ptrFromInt")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("@intToPtr/@ptrFromInt")?;
         hcount += 1;
     }
     if (audHasWord(code_sanitized, "syscall")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "syscall")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("syscall")?;
         hcount += 1;
     }
     if (audHasKeywordBeforeDelim(code_sanitized, "asm", '(') || audContains(code_sanitized, "asm volatile")) {
-        if (hcount > 0) hits.appendSlice(alloc, ", ")?;
-        hits.appendSlice(alloc, "inline_asm")?;
+        if (hcount > 0) hits.appendSlice(", ")?;
+        hits.appendSlice("inline_asm")?;
         hcount += 1;
     }
 
     if (hcount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Blocked unsafe sandbox escape primitive(s): {s}", .{hits.items})?;
-        hits.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Blocked unsafe sandbox escape primitive(s): {s}", .{hits.asSlice()})?;
         return AuditGate{ id: 6, name: "safe_cp_sandbox", passed: false, detail: msg };
     }
-    hits.deinit(alloc);
-    const msg = alloc.dupe(u8, "Safe-CP sandbox invariant verified (0 escape primitives)")?;
+    const msg = unsafe { alloc.dupe(u8, "Safe-CP sandbox invariant verified (0 escape primitives)") }?;
     return AuditGate{ id: 6, name: "safe_cp_sandbox", passed: true, detail: msg };
 }
 
@@ -1128,41 +1117,35 @@ fn audHasOversizedStackArray(code_sanitized: []const u8): bool {
 
 /// Gate 7: Resource Exhaustion & Stack-Overflow Protection
 fn audRunGate7ResourceExhaustion(alloc: std.mem.Allocator, src: []const u8, code_sanitized: []const u8): AuditGate! {
-    let issues: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer issues.deinit(alloc);
+    let issues = OwnedBytes.init(alloc);
+    defer issues.deinit();
     let icount: usize = 0;
 
     if (src.len > AUD_MAX_SOURCE_BYTES) {
-        const s = std.fmt.allocPrint(alloc, "source_too_large({d}B>{d}B)", .{ src.len, AUD_MAX_SOURCE_BYTES })?;
-        defer alloc.free(s);
-        issues.appendSlice(alloc, s)?;
+        issues.appendFmt("source_too_large({d}B>{d}B)", .{ src.len, AUD_MAX_SOURCE_BYTES })?;
         icount += 1;
     }
     if (audHasUnboundedWhileTrue(code_sanitized)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "unbounded_while_true")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("unbounded_while_true")?;
         icount += 1;
     }
     const max_depth = audMaxBracketDepth(code_sanitized);
     if (max_depth > AUD_MAX_NESTING_DEPTH) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        const d = std.fmt.allocPrint(alloc, "nesting_depth({d}>{d})", .{ max_depth, AUD_MAX_NESTING_DEPTH })?;
-        defer alloc.free(d);
-        issues.appendSlice(alloc, d)?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendFmt("nesting_depth({d}>{d})", .{ max_depth, AUD_MAX_NESTING_DEPTH })?;
         icount += 1;
     }
     if (audHasOversizedStackArray(code_sanitized)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "oversized_stack_array(>=1000000)")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("oversized_stack_array(>=1000000)")?;
         icount += 1;
     }
 
     if (icount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Resource exhaustion risk(s): {s}", .{issues.items})?;
-        issues.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Resource exhaustion risk(s): {s}", .{issues.asSlice()})?;
         return AuditGate{ id: 7, name: "resource_exhaustion", passed: false, detail: msg };
     }
-    issues.deinit(alloc);
     const msg = std.fmt.allocPrint(
         alloc,
         "Within limits (size={d}B, max_depth={d})",
@@ -1180,7 +1163,7 @@ fn audRunGate8Sbom(
     spdx: []const u8,
 ): AuditGate! {
     if (src_len == 0 || sbom_sha256.len != 64) {
-        const msg = alloc.dupe(u8, "Empty source cannot generate reproducible CycloneDX SBOM")?;
+        const msg = unsafe { alloc.dupe(u8, "Empty source cannot generate reproducible CycloneDX SBOM") }?;
         return AuditGate{ id: 8, name: "sbom_reproducible", passed: false, detail: msg };
     }
     const prefix = sbom_sha256[0..16];
@@ -1194,8 +1177,8 @@ fn audRunGate8Sbom(
 
 /// Gate 9: Shadow Compliance (Brace Balance, SSRF Cloud Metadata, Actor Structural Integrity)
 fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_sanitized: []const u8): AuditGate! {
-    let issues: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer issues.deinit(alloc);
+    let issues = OwnedBytes.init(alloc);
+    defer issues.deinit();
     let icount: usize = 0;
 
     // 1. Brace balance check
@@ -1215,7 +1198,7 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
     }
     if (balance != 0) unbalanced = true;
     if (unbalanced) {
-        issues.appendSlice(alloc, "unbalanced_braces")?;
+        issues.appendSlice("unbalanced_braces")?;
         icount += 1;
     }
 
@@ -1225,22 +1208,22 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
         audContains(src, "169.254.170.2") ||
         audContainsIgnoreCase(src, "metadata.azure.com"))
     {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "ssrf_cloud_metadata")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("ssrf_cloud_metadata")?;
         icount += 1;
     }
 
     // 2b. Zero-plaintext cloud secret linkage (Rule 9 / Gate 3 synergy for TS->CP & Dux sandboxes)
     if (audHasPlaintextCloudSecret(src)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "plaintext_cloud_secret")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("plaintext_cloud_secret")?;
         icount += 1;
     }
 
     // 2c. Undeclared public IPv4 or unwhitelisted webhook/tunnel egress check
     if (audHasUnwhitelistedEgressTunnel(src)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "undeclared_public_egress")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("undeclared_public_egress")?;
         icount += 1;
     }
 
@@ -1253,8 +1236,8 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
     const has_fn = audHasWord(code_sanitized, "fn");
     const has_struct = audHasWord(code_sanitized, "struct");
     if (!has_actor && !has_fn && !has_struct) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "missing_actor_or_fn_structure")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("missing_actor_or_fn_structure")?;
         icount += 1;
     } else if (has_actor &&
         !audHasWord(code_sanitized, "onMessage") &&
@@ -1262,18 +1245,16 @@ fn audRunGate9ShadowCompliance(alloc: std.mem.Allocator, src: []const u8, code_s
         !audHasWord(code_sanitized, "onFetch") &&
         !audHasWord(code_sanitized, "fn"))
     {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "incomplete_actor_handler")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("incomplete_actor_handler")?;
         icount += 1;
     }
 
     if (icount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Shadow compliance failure(s): {s}", .{issues.items})?;
-        issues.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Shadow compliance failure(s): {s}", .{issues.asSlice()})?;
         return AuditGate{ id: 9, name: "shadow_compliance", passed: false, detail: msg };
     }
-    issues.deinit(alloc);
-    const msg = alloc.dupe(u8, "Balanced braces, zero SSRF/plaintext secrets/undeclared egress, valid Actor/Dux/module structure")?;
+    const msg = unsafe { alloc.dupe(u8, "Balanced braces, zero SSRF/plaintext secrets/undeclared egress, valid Actor/Dux/module structure") }?;
     return AuditGate{ id: 9, name: "shadow_compliance", passed: true, detail: msg };
 }
 
@@ -1325,27 +1306,27 @@ fn audRunGate10AgentRule9Ts2Cp(
     code_sanitized: []const u8,
     lic: AuditLicenseInfo,
 ): AuditGate! {
-    let issues: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer issues.deinit(alloc);
+    let issues = OwnedBytes.init(alloc);
+    defer issues.deinit();
     let icount: usize = 0;
 
     // 1. Zero plaintext LLM keys & shared platform key declarations
     if (audHasPlaintextCloudSecret(src) || audHasSharedPlatformLlmKey(src)) {
-        issues.appendSlice(alloc, "shared_or_plaintext_llm_key")?;
+        issues.appendSlice("shared_or_plaintext_llm_key")?;
         icount += 1;
     }
 
     // 2. User-Edge egress allowlist enforcement (blocks direct LLM/public egress unless @egress-allow:)
     if (audHasDirectLlmBypassEgress(src)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "bypass_user_edge_egress")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("bypass_user_edge_egress")?;
         icount += 1;
     }
 
     // 3. Multi-tenant isolation: forbid hardcoded privileged tenant_id or global mutable tenant state
     if (audHasTenantIsolationViolation(src, code_sanitized)) {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "tenant_isolation_violation")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("tenant_isolation_violation")?;
         icount += 1;
     }
 
@@ -1355,8 +1336,8 @@ fn audRunGate10AgentRule9Ts2Cp(
             audContainsIgnoreCase(src, "Origin:") ||
             audContains(src, "@generated_from_ts:");
         if (!lic.has_explicit_spdx || !has_origin) {
-            if (icount > 0) issues.appendSlice(alloc, ", ")?;
-            issues.appendSlice(alloc, "ts2cp_missing_spdx_provenance")?;
+            if (icount > 0) issues.appendSlice(", ")?;
+            issues.appendSlice("ts2cp_missing_spdx_provenance")?;
             icount += 1;
         }
     }
@@ -1365,18 +1346,16 @@ fn audRunGate10AgentRule9Ts2Cp(
         audContainsIgnoreCase(src, "leak_prompt") ||
         (audContainsIgnoreCase(src, "system_prompt") && audHasUnwhitelistedEgressTunnel(src)))
     {
-        if (icount > 0) issues.appendSlice(alloc, ", ")?;
-        issues.appendSlice(alloc, "prompt_boundary_violation")?;
+        if (icount > 0) issues.appendSlice(", ")?;
+        issues.appendSlice("prompt_boundary_violation")?;
         icount += 1;
     }
 
     if (icount > 0) {
-        const msg = std.fmt.allocPrint(alloc, "Agent Rule 9 / TS->CP violation(s): {s}", .{issues.items})?;
-        issues.deinit(alloc);
+        const msg = std.fmt.allocPrint(alloc, "Agent Rule 9 / TS->CP violation(s): {s}", .{issues.asSlice()})?;
         return AuditGate{ id: 10, name: "agent_rule9_ts2cp", passed: false, detail: msg };
     }
-    issues.deinit(alloc);
-    const msg = alloc.dupe(u8, "Rule 9 BYOK/egress, tenant isolation, TS->CP provenance & prompt boundary verified")?;
+    const msg = unsafe { alloc.dupe(u8, "Rule 9 BYOK/egress, tenant isolation, TS->CP provenance & prompt boundary verified") }?;
     return AuditGate{ id: 10, name: "agent_rule9_ts2cp", passed: true, detail: msg };
 }
 
@@ -1408,47 +1387,57 @@ pub fn handleAuditScan(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
 
     const policy = parseAuditPolicy(policy_flags);
 
-    const code_no_comments = audStripComments(alloc, source_code)?;
-    defer alloc.free(code_no_comments);
+    let code_no_comments_buf = audStripComments(alloc, source_code)?;
+    defer code_no_comments_buf.deinit();
+    const code_no_comments = code_no_comments_buf.asSlice();
 
-    const code_sanitized = audStripCommentsAndStrings(alloc, source_code)?;
-    defer alloc.free(code_sanitized);
+    let code_sanitized_buf = audStripCommentsAndStrings(alloc, source_code)?;
+    defer code_sanitized_buf.deinit();
+    const code_sanitized = code_sanitized_buf.asSlice();
 
     // Compute deterministic SHA-256 SBOM fingerprint
     let hasher = StreamingHasher.init(HashAlg.Sha256);
     hasher.update(source_code);
     const sbom_sha256 = hasher.finalHex(alloc)?;
-    defer alloc.free(sbom_sha256);
+    defer {
+        unsafe {
+            alloc.free(sbom_sha256);
+        }
+    }
 
     // Extract imports once (shared by Gate 5 & Gate 8)
     let deps = audExtractImports(alloc, code_no_comments)?;
-    defer deps.deinit(alloc);
+    defer deps.deinit();
 
     // Detect SPDX license once (shared by Gate 1 & Gate 8)
     const lic = detectSpdxLicense(alloc, source_code)?;
-    defer alloc.free(lic.spdx);
+    defer {
+        unsafe {
+            alloc.free(lic.spdx);
+        }
+    }
 
     // Execute all 10 gates
     const g1 = audRunGate1License(alloc, lic, policy)?;
-    defer alloc.free(g1.detail);
+    defer { unsafe { alloc.free(g1.detail); } }
     const g2 = audRunGate2Capability(alloc, code_no_comments, policy)?;
-    defer alloc.free(g2.detail);
+    defer { unsafe { alloc.free(g2.detail); } }
     const g3 = audRunGate3SecretScan(alloc, source_code)?;
-    defer alloc.free(g3.detail);
+    defer { unsafe { alloc.free(g3.detail); } }
     const g4 = audRunGate4MalwareYara(alloc, source_code)?;
-    defer alloc.free(g4.detail);
-    const g5 = audRunGate5Deps(alloc, deps.items)?;
-    defer alloc.free(g5.detail);
+    defer { unsafe { alloc.free(g4.detail); } }
+    const g5 = audRunGate5Deps(alloc, deps.asSlice())?;
+    defer { unsafe { alloc.free(g5.detail); } }
     const g6 = audRunGate6SafeCp(alloc, code_sanitized)?;
-    defer alloc.free(g6.detail);
+    defer { unsafe { alloc.free(g6.detail); } }
     const g7 = audRunGate7ResourceExhaustion(alloc, source_code, code_sanitized)?;
-    defer alloc.free(g7.detail);
-    const g8 = audRunGate8Sbom(alloc, source_code.len, sbom_sha256, deps.items.len, lic.spdx)?;
-    defer alloc.free(g8.detail);
+    defer { unsafe { alloc.free(g7.detail); } }
+    const g8 = audRunGate8Sbom(alloc, source_code.len, sbom_sha256, deps.length(), lic.spdx)?;
+    defer { unsafe { alloc.free(g8.detail); } }
     const g9 = audRunGate9ShadowCompliance(alloc, source_code, code_sanitized)?;
-    defer alloc.free(g9.detail);
+    defer { unsafe { alloc.free(g9.detail); } }
     const g10 = audRunGate10AgentRule9Ts2Cp(alloc, source_code, code_sanitized, lic)?;
-    defer alloc.free(g10.detail);
+    defer { unsafe { alloc.free(g10.detail); } }
 
     const gates: [10]AuditGate = [ g1, g2, g3, g4, g5, g6, g7, g8, g9, g10 ];
 
@@ -1464,55 +1453,47 @@ pub fn handleAuditScan(alloc: std.mem.Allocator, payload: []const u8): ([]u8)! {
     const score: usize = if (failed_gates == 0) 100 else if (failed_gates >= 10) 0 else 100 - failed_gates * 10;
 
     // Build escaped JSON response
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
-    const hdr = std.fmt.allocPrint(
-        alloc,
+    out.appendFmt(
         "{{\"passed\":{s},\"score\":{d},\"repo\":\"",
         .{ if (passed) "true" else "false", score },
     )?;
-    defer alloc.free(hdr);
-    out.appendSlice(alloc, hdr)?;
 
-    audAppendJsonEscaped(alloc, &out, repo_name)?;
-    out.appendSlice(alloc, "\",\"file\":\"")?;
-    audAppendJsonEscaped(alloc, &out, file_path)?;
-    out.appendSlice(alloc, "\",\"spdx_license\":\"")?;
-    audAppendJsonEscaped(alloc, &out, lic.spdx)?;
-    out.appendSlice(alloc, "\",\"sbom_sha256\":\"")?;
-    audAppendJsonEscaped(alloc, &out, sbom_sha256)?;
-    out.appendSlice(alloc, "\",\"deps\":[")?;
+    audAppendJsonEscaped(&out, repo_name)?;
+    out.appendSlice("\",\"file\":\"")?;
+    audAppendJsonEscaped(&out, file_path)?;
+    out.appendSlice("\",\"spdx_license\":\"")?;
+    audAppendJsonEscaped(&out, lic.spdx)?;
+    out.appendSlice("\",\"sbom_sha256\":\"")?;
+    audAppendJsonEscaped(&out, sbom_sha256)?;
+    out.appendSlice("\",\"deps\":[")?;
 
     let di: usize = 0;
     while (di < deps.items.len) : (di += 1) {
-        if (di > 0) out.append(alloc, ',')?;
-        out.append(alloc, '"')?;
-        audAppendJsonEscaped(alloc, &out, deps.items[di])?;
-        out.append(alloc, '"')?;
+        if (di > 0) out.appendByte(',')?;
+        out.appendByte('"')?;
+        audAppendJsonEscaped(&out, deps.items[di])?;
+        out.appendByte('"')?;
     }
 
-    const mid = std.fmt.allocPrint(alloc, "],\"failed_gates\":{d},\"gates\":[", .{failed_gates})?;
-    defer alloc.free(mid);
-    out.appendSlice(alloc, mid)?;
+    out.appendFmt("],\"failed_gates\":{d},\"gates\":[", .{failed_gates})?;
 
     gi = 0;
     while (gi < 10) : (gi += 1) {
-        if (gi > 0) out.append(alloc, ',')?;
+        if (gi > 0) out.appendByte(',')?;
         const g = gates[gi];
-        const g_head = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "{{\"id\":{d},\"name\":\"{s}\",\"passed\":{s},\"detail\":\"",
             .{ g.id, g.name, if (g.passed) "true" else "false" },
         )?;
-        defer alloc.free(g_head);
-        out.appendSlice(alloc, g_head)?;
-        audAppendJsonEscaped(alloc, &out, g.detail)?;
-        out.appendSlice(alloc, "\"}")?;
+        audAppendJsonEscaped(&out, g.detail)?;
+        out.appendSlice("\"}")?;
     }
 
-    out.appendSlice(alloc, "]}")?;
-    return out.toOwnedSlice(alloc)?;
+    out.appendSlice("]}")?;
+    return out.toOwnedSlice()?;
 }
 
 
@@ -1524,11 +1505,11 @@ pub fn scanSource(
     file_path: []const u8,
     source_code: []const u8,
 ): ([]u8)! {
-    const payload = std.fmt.allocPrint(
-        alloc,
+    let payload = OwnedBytes.init(alloc);
+    defer payload.deinit();
+    payload.appendFmt(
         "{s}\x1f{s}\x1f{s}\x1f{s}",
         .{ policy_flags, repo_name, file_path, source_code },
     )?;
-    defer alloc.free(payload);
-    return handleAuditScan(alloc, payload)?;
+    return handleAuditScan(alloc, payload.asSlice())?;
 }

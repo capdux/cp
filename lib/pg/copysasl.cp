@@ -36,7 +36,7 @@ pub struct PgFrameBuffer {
 
     ~init() {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
             _.data = [];
         }
     }
@@ -164,7 +164,7 @@ pub struct CopyResponse {
 
     ~init() {
         if (_.column_formats.len > 0) {
-            _.allocator.free(_.column_formats);
+            unsafe { _.allocator.free(_.column_formats); }
             _.column_formats = [];
         }
     }
@@ -179,8 +179,8 @@ pub fn encodeCopyResponse(
 ): PgFrameBuffer ! PgCopySaslError {
     const body_len: usize = usize(3) + column_formats.len * usize(2);
     const total: usize = usize(5) + body_len;
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
-    errdefer allocator.free(buf);
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(buf); } }
 
     buf[0] = if (direction == CopyDirection.copy_in) TAG_COPY_IN_RESPONSE else TAG_COPY_OUT_RESPONSE;
     writeU32BE(buf, 1, (body_len + usize(4)) as u32);
@@ -211,8 +211,8 @@ fn decodeCopyResponseInternal(
         return err.InvalidMessageLength;
     }
 
-    let cols = allocator.alloc(CopyFormat, ncols) catch return err.OutOfMemory;
-    errdefer allocator.free(cols);
+    let cols = unsafe { allocator.alloc(CopyFormat, ncols) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(cols); } }
 
     let i: usize = 0;
     while (i < ncols) {
@@ -249,7 +249,7 @@ pub struct CopyData {
 
 pub fn encodeCopyData(allocator: std.mem.Allocator, payload: []const u8): PgFrameBuffer ! PgCopySaslError {
     const total: usize = usize(5) + payload.len;
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
     buf[0] = TAG_COPY_DATA;
     writeU32BE(buf, 1, (payload.len + usize(4)) as u32);
     if (payload.len > 0) {
@@ -268,7 +268,7 @@ pub fn decodeCopyData(data: []const u8): CopyData ! PgCopySaslError {
 
 /// `CopyDone` (`'c'`, 固定 5 字节)
 pub fn encodeCopyDone(allocator: std.mem.Allocator): PgFrameBuffer ! PgCopySaslError {
-    let buf = allocator.alloc(u8, 5) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, 5) } catch return err.OutOfMemory;
     buf[0] = TAG_COPY_DONE;
     writeU32BE(buf, 1, 4);
     return PgFrameBuffer{ data: buf, allocator: allocator };
@@ -290,7 +290,7 @@ pub struct CopyFail {
 
 pub fn encodeCopyFail(allocator: std.mem.Allocator, message: string): PgFrameBuffer ! PgCopySaslError {
     const total: usize = usize(5) + message.len + usize(1);
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
     buf[0] = TAG_COPY_FAIL;
     writeU32BE(buf, 1, (message.len + usize(5)) as u32);
     if (message.len > 0) {
@@ -321,7 +321,7 @@ pub struct DecodedPasswordMessage {
 
 pub fn encodePasswordMessage(allocator: std.mem.Allocator, password: string): PgFrameBuffer ! PgCopySaslError {
     const total: usize = usize(5) + password.len + usize(1);
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
     buf[0] = TAG_PASSWORD_OR_SASL;
     writeU32BE(buf, 1, (password.len + usize(5)) as u32);
     if (password.len > 0) {
@@ -361,7 +361,7 @@ pub fn encodeSaslInitialResponse(
     }
     const body_len: usize = mechanism.len + usize(1) + usize(4) + payload_len;
     const total: usize = usize(5) + body_len;
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
 
     buf[0] = TAG_PASSWORD_OR_SASL;
     writeU32BE(buf, 1, (body_len + usize(4)) as u32);
@@ -425,7 +425,7 @@ pub struct DecodedSaslResponse {
 
 pub fn encodeSaslResponse(allocator: std.mem.Allocator, payload: []const u8): PgFrameBuffer ! PgCopySaslError {
     const total: usize = usize(5) + payload.len;
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
     buf[0] = TAG_PASSWORD_OR_SASL;
     writeU32BE(buf, 1, (payload.len + usize(4)) as u32);
     if (payload.len > 0) {
@@ -455,7 +455,7 @@ pub struct NegotiateProtocolVersion {
 
     ~init() {
         if (_.unrecognized_options.len > 0) {
-            _.allocator.free(_.unrecognized_options);
+            unsafe { _.allocator.free(_.unrecognized_options); }
             _.unrecognized_options = [];
         }
     }
@@ -471,7 +471,7 @@ pub fn encodeNegotiateProtocolVersion(
         body_len += opt.len + usize(1);
     }
     const total: usize = usize(5) + body_len;
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
     buf[0] = TAG_NEGOTIATE_PROTOCOL_VERSION;
     writeU32BE(buf, 1, (body_len + usize(4)) as u32);
     writeU32BE(buf, 5, newest_minor_version);
@@ -500,8 +500,8 @@ pub fn decodeNegotiateProtocolVersion(
     const ver = readU32BE(frame.body, 0);
     const count: usize = readU32BE(frame.body, 4) as usize;
 
-    let opts = allocator.alloc(string, count) catch return err.OutOfMemory;
-    errdefer allocator.free(opts);
+    let opts = unsafe { allocator.alloc(string, count) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(opts); } }
 
     let pos: usize = 8;
     let i: usize = 0;

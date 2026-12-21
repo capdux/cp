@@ -64,7 +64,7 @@ pub struct BinLinker {
             std.mem.trimEnd(u8, bin_dir, "/"),
             clean_name,
         });
-        defer allocator.free(dest_link);
+        defer { unsafe { allocator.free(dest_link); } }
 
         unlink(dest_link) catch {};
         try symlink(abs_target, dest_link);
@@ -89,14 +89,14 @@ pub struct BinLinker {
                 const cmd = Dependency.unscopedPackageName(pkg_name);
                 const clean_rel = std.mem.trimStart(u8, bin.file_path, "./");
                 const target = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_pkg_dir, clean_rel });
-                defer allocator.free(target);
+                defer { unsafe { allocator.free(target); } }
                 try BinLinker.linkSingleBin(allocator, bin_dir, cmd, target, stats);
             },
             .NamedFile, .Map => {
-                for (entry of bin.entries.items) {
+                for (entry of bin.entrySlice()) {
                     const clean_rel = std.mem.trimStart(u8, entry.target, "./");
                     const target = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_pkg_dir, clean_rel });
-                    defer allocator.free(target);
+                    defer { unsafe { allocator.free(target); } }
                     try BinLinker.linkSingleBin(allocator, bin_dir, entry.name, target, stats);
                 }
             },
@@ -104,7 +104,7 @@ pub struct BinLinker {
                 if (bin.dir_path.len == 0) return;
                 const clean_rel = std.mem.trimStart(u8, bin.dir_path, "./");
                 const src_bin_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_pkg_dir, clean_rel });
-                defer allocator.free(src_bin_dir);
+                defer { unsafe { allocator.free(src_bin_dir); } }
                 if (!exists(src_bin_dir)) return;
 
                 let iter = DirIterator.open(src_bin_dir) catch return;
@@ -112,7 +112,7 @@ pub struct BinLinker {
                 while (entry := iter.next() catch null) {
                     if (entry.kind == .file || entry.kind == .sym_link) {
                         const target = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ src_bin_dir, entry.name });
-                        defer allocator.free(target);
+                        defer { unsafe { allocator.free(target); } }
                         try BinLinker.linkSingleBin(allocator, bin_dir, entry.name, target, stats);
                     }
                 }
@@ -126,7 +126,7 @@ pub struct BinLinker {
 pub struct PackageLinker {
     /// Escapes scoped package names for isolated store keys (`@scope/pkg` -> `@scope+pkg`).
     pub static fn escapeStoreNameAlloc(allocator: std.mem.Allocator, pkg_name: []const u8): ([]u8)! {
-        let out = try allocator.dupe(u8, pkg_name);
+        let out = try unsafe { allocator.dupe(u8, pkg_name) };
         let i: usize = 0;
         while (i < out.len) : (i += 1) {
             if (out[i] == '/') out[i] = '+';
@@ -148,7 +148,7 @@ pub struct PackageLinker {
         version: []const u8,
     ): ([]u8)! {
         const escaped = try PackageLinker.escapeStoreNameAlloc(allocator, pkg_name);
-        defer allocator.free(escaped);
+        defer { unsafe { allocator.free(escaped); } }
         return std.fmt.allocPrint(allocator, "{s}/.cap/{s}@{s}/node_modules/{s}", .{
             std.mem.trimEnd(u8, modules_dir, "/"),
             escaped,
@@ -164,7 +164,7 @@ pub struct PackageLinker {
         version: []const u8,
     ): ([]u8)! {
         const escaped = try PackageLinker.escapeStoreNameAlloc(allocator, pkg_name);
-        defer allocator.free(escaped);
+        defer { unsafe { allocator.free(escaped); } }
         return std.fmt.allocPrint(allocator, "{s}/.cap/{s}@{s}/node_modules", .{
             std.mem.trimEnd(u8, modules_dir, "/"),
             escaped,
@@ -201,9 +201,9 @@ pub struct PackageLinker {
 
         while (entry := try iter.next()) {
             const src_item = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_src, entry.name });
-            defer allocator.free(src_item);
+            defer { unsafe { allocator.free(src_item); } }
             const dst_item = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_dest, entry.name });
-            defer allocator.free(dst_item);
+            defer { unsafe { allocator.free(dst_item); } }
 
             if (entry.kind == .directory) {
                 try PackageLinker.linkDirectory(allocator, src_item, dst_item, method, stats);
@@ -245,7 +245,7 @@ pub struct PackageLinker {
     ): ([]u8)! {
         if (strategy == .Hoisted) {
             const dest = try PackageLinker.hoistedPathAlloc(allocator, modules_dir, pkg_name);
-            errdefer allocator.free(dest);
+            errdefer { unsafe { allocator.free(dest); } }
             try PackageLinker.linkDirectory(allocator, cache_pkg_dir, dest, method, stats);
             stats.packages_linked += 1;
             return dest;
@@ -255,12 +255,12 @@ pub struct PackageLinker {
         // 1. Materialize into `<modules_dir>/.cap/<escaped>@<ver>/node_modules/<pkg_name>`
         // 2. If direct root dependency, symlink `<modules_dir>/<pkg_name>` -> store package dir
         const store_pkg = try PackageLinker.isolatedStorePkgPathAlloc(allocator, modules_dir, pkg_name, pkg_version);
-        errdefer allocator.free(store_pkg);
+        errdefer { unsafe { allocator.free(store_pkg); } }
         try PackageLinker.linkDirectory(allocator, cache_pkg_dir, store_pkg, method, stats);
 
         if (is_direct_dep) {
             const top_link = try PackageLinker.hoistedPathAlloc(allocator, modules_dir, pkg_name);
-            defer allocator.free(top_link);
+            defer { unsafe { allocator.free(top_link); } }
             try PackageLinker.linkPackageSymlink(store_pkg, top_link);
         }
 
@@ -282,7 +282,7 @@ pub struct PackageLinker {
         const clean_dir = std.mem.trimEnd(u8, pkg_dir, "/");
         const patch_hash = Hash.wyhash(patch_text, 0);
         const tag_path = try std.fmt.allocPrint(allocator, "{s}/.cap-patch-{x}", .{ clean_dir, patch_hash });
-        defer allocator.free(tag_path);
+        defer { unsafe { allocator.free(tag_path); } }
         if (exists(tag_path)) {
             return;
         }
@@ -293,7 +293,7 @@ pub struct PackageLinker {
                 return error.PathTraversalDetected;
             }
             const abs_file = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ clean_dir, rel_target });
-            defer allocator.free(abs_file);
+            defer { unsafe { allocator.free(abs_file); } }
 
             if (file_entry.is_deleted_file) {
                 unlink(abs_file) catch {};
@@ -308,11 +308,11 @@ pub struct PackageLinker {
                 orig_text = raw;
             }
             defer {
-                if (o := owned_orig) allocator.free(o);
+                if (o := owned_orig) { unsafe { allocator.free(o); } }
             }
 
             const apply_res = UnifiedDiff.applyFilePatch(allocator, orig_text, file_entry, PatchApplyOptions{}) catch return error.PatchFailed;
-            defer allocator.free(apply_res.text);
+            defer { unsafe { allocator.free(apply_res.text); } }
             if (!apply_res.ok) return error.PatchFailed;
 
             if (last_slash := std.mem.lastIndexOfScalar(u8, abs_file, '/')) {
@@ -324,7 +324,7 @@ pub struct PackageLinker {
         }
 
         const hash_txt = try std.fmt.allocPrint(allocator, "{x}", .{patch_hash});
-        defer allocator.free(hash_txt);
+        defer { unsafe { allocator.free(hash_txt); } }
         try writeFile(tag_path, hash_txt, 0o644);
 
         stats.patches_applied += 1;

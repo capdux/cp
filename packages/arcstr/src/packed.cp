@@ -193,7 +193,7 @@ pub struct ThinInner {
         const total = ptr.alloc_size;
         unsafe {
             const raw_ptr: [*]align(THIN_INNER_ALIGN) u8 = @ptrCast(@alignCast(ptr));
-            alloc.free(raw_ptr[0..total]);
+            unsafe { alloc.free(raw_ptr[0..total]); }
         }
     }
 }

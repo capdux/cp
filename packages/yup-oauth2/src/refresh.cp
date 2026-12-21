@@ -20,7 +20,7 @@ pub struct RefreshFlow {
             FormPair{ key: "grant_type", value: "refresh_token" },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, client_secret.token_uri, body);
     }
 

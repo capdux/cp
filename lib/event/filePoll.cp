@@ -30,13 +30,13 @@ pub class PollEngine {
     has_pending_unwatch: bool = false;
 
     pub static fn init(): *PollEngine {
-        let pe = std.heap.page_allocator.create(PollEngine) catch unreachable;
+        let pe = unsafe { std.heap.page_allocator.create(PollEngine) } catch unreachable;
         pe.capacity = 32;
         pe.len = 0;
         pe.in_poll = false;
         pe.has_pending_unwatch = false;
-        pe.regs = std.heap.page_allocator.alloc(FilePollRegistration, 32) catch unreachable;
-        pe.poll_fds = std.heap.page_allocator.alloc(std.os.linux.pollfd, 32) catch unreachable;
+        pe.regs = unsafe { std.heap.page_allocator.alloc(FilePollRegistration, 32) } catch unreachable;
+        pe.poll_fds = unsafe { std.heap.page_allocator.alloc(std.os.linux.pollfd, 32) } catch unreachable;
         return pe;
     }
 
@@ -67,14 +67,14 @@ pub class PollEngine {
 
         if (_.len >= _.capacity) {
             const new_cap = _.capacity * 2;
-            let new_regs = std.heap.page_allocator.alloc(FilePollRegistration, new_cap) catch unreachable;
-            let new_fds = std.heap.page_allocator.alloc(std.os.linux.pollfd, new_cap) catch unreachable;
+            let new_regs = unsafe { std.heap.page_allocator.alloc(FilePollRegistration, new_cap) } catch unreachable;
+            let new_fds = unsafe { std.heap.page_allocator.alloc(std.os.linux.pollfd, new_cap) } catch unreachable;
             for (i of 0.._.len) {
                 new_regs[i] = _.regs[i];
                 new_fds[i] = _.poll_fds[i];
             }
-            std.heap.page_allocator.free(_.regs);
-            std.heap.page_allocator.free(_.poll_fds);
+            unsafe { std.heap.page_allocator.free(_.regs); }
+            unsafe { std.heap.page_allocator.free(_.poll_fds); }
             _.regs = new_regs;
             _.poll_fds = new_fds;
             _.capacity = new_cap;

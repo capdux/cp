@@ -234,7 +234,7 @@ fn execWithOptionalPath(
 }
 
 fn dupeCString(allocator: std.mem.Allocator, s: []const u8): ![:0]u8 {
-    let out = try allocator.allocSentinel(u8, s.len, 0);
+    let out = try unsafe { allocator.allocSentinel(u8, s.len, 0) };
     if (s.len > 0) {
         @memcpy(out[0..s.len], s);
     }
@@ -257,18 +257,18 @@ pub struct PosixSpawn {
             return Maybe<i32>.initErr(SysError.fromCode(22, .posix_spawn));
         }
 
-        let argv_z = allocator.allocSentinel(ProcessOptCStrPtr, argv.len, null) catch {
+        let argv_z = unsafe { allocator.allocSentinel(ProcessOptCStrPtr, argv.len, null) } catch {
             return Maybe<i32>.initErr(SysError.fromCode(ENOMEM, .posix_spawn));
         };
         defer {
             let k: usize = 0;
             while (k < argv.len) {
                 if (ptr := argv_z[k]) {
-                    allocator.free(std.mem.span(ptr));
+                    unsafe { allocator.free(std.mem.span(ptr)); }
                 }
                 k += 1;
             }
-            allocator.free(argv_z);
+            unsafe { allocator.free(argv_z); }
         }
         let init_i: usize = 0;
         while (init_i < argv.len) {
@@ -288,7 +288,7 @@ pub struct PosixSpawn {
         let env_count: usize = 0;
         if (ev := opts.envp) {
             env_count = ev.len;
-            let env_z = allocator.allocSentinel(ProcessOptCStrPtr, ev.len, null) catch {
+            let env_z = unsafe { allocator.allocSentinel(ProcessOptCStrPtr, ev.len, null) } catch {
                 return Maybe<i32>.initErr(SysError.fromCode(ENOMEM, .posix_spawn));
             };
             let j: usize = 0;
@@ -301,10 +301,10 @@ pub struct PosixSpawn {
                 const duped_e = dupeCString(allocator, ev[j]) catch {
                     let m: usize = 0;
                     while (m < ev.len) {
-                        if (ep := env_z[m]) allocator.free(std.mem.span(ep));
+                        if (ep := env_z[m]) unsafe { allocator.free(std.mem.span(ep)); }
                         m += 1;
                     }
-                    allocator.free(env_z);
+                    unsafe { allocator.free(env_z); }
                     return Maybe<i32>.initErr(SysError.fromCode(ENOMEM, .posix_spawn));
                 };
                 env_z[j] = duped_e.ptr;
@@ -316,10 +316,10 @@ pub struct PosixSpawn {
             if (cz := custom_env_alloc) {
                 let m: usize = 0;
                 while (m < env_count) {
-                    if (ep := cz[m]) allocator.free(std.mem.span(ep));
+                    if (ep := cz[m]) unsafe { allocator.free(std.mem.span(ep)); }
                     m += 1;
                 }
-                allocator.free(cz);
+                unsafe { allocator.free(cz); }
             }
         }
 
@@ -330,7 +330,7 @@ pub struct PosixSpawn {
             };
         }
         defer {
-            if (cz := cwd_z) allocator.free(cz);
+            if (cz := cwd_z) unsafe { allocator.free(cz); }
         }
 
         // CLOEXEC pipe to report exact child exec/chdir errno back to parent

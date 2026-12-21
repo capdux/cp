@@ -82,7 +82,7 @@ pub struct BatchCompileReport {
     total_conflicts: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 
     pub fn formatReport(alloc: std.mem.Allocator): LalrpopError![]u8 {
@@ -128,7 +128,7 @@ pub fn processGrammarBatch(
     config: Configuration,
     inputs: []const BatchGrammarInput,
 ): LalrpopError!BatchCompileReport {
-    let items = alloc.alloc(BatchItemSummary, inputs.len) catch return LalrpopError.OutOfMemory;
+    let items = unsafe { alloc.alloc(BatchItemSummary, inputs.len) } catch return LalrpopError.OutOfMemory;
     let ok_cnt: usize = 0;
     let fail_cnt: usize = 0;
     let tot_states: usize = 0;

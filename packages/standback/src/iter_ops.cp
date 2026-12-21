@@ -284,8 +284,8 @@ pub fn sumI64(data: []const i64): i64 {
 
 /// `Iterator::intersperse` for `i64` allocating a new slice.
 pub fn intersperseI64(allocator: std.mem.Allocator, data: []const i64, sep: i64): ![]i64 {
-    if (data.len == 0) return try allocator.alloc(i64, 0);
-    let out = try allocator.alloc(i64, data.len * 2 - 1);
+    if (data.len == 0) return try unsafe { allocator.alloc(i64, 0) };
+    let out = try unsafe { allocator.alloc(i64, data.len * 2 - 1) };
     let i: usize = 0;
     while (i < data.len) : (i += 1) {
         out[i * 2] = data[i];

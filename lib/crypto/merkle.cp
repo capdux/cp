@@ -4,6 +4,7 @@
 // O(log N) inclusion proof generation & stateless verification, and O(k log N) dual-tree diffing.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { sha256Raw } from "./hash.cp";
 
 pub err MerkleError {
@@ -34,7 +35,7 @@ pub struct MerkleProof {
 
     pub fn deinit(*_) {
         if (_.steps.len > 0) {
-            _.alloc.free(_.steps);
+            unsafe { _.alloc.free(_.steps); }
             _.steps = [];
         }
     }
@@ -61,12 +62,11 @@ pub fn hashNode(left: [32]u8, right: [32]u8): [32]u8 {
 }
 
 fn diffRec(
-    alloc: std.mem.Allocator,
     a: &MerkleTree,
     b: &MerkleTree,
     level: usize,
     idx: usize,
-    out: *std.ArrayListUnmanaged(usize),
+    out: *ManagedVec<usize>,
 ): void ! MerkleError {
     const shift: u6 = if (level >= 63) 63 else (level as u6);
     const start: usize = idx << shift;
@@ -79,21 +79,21 @@ fn diffRec(
     if (start >= a.leaf_count) {
         const limit = @min(end, b.leaf_count);
         for (k of start..limit) {
-            out.append(alloc, k) catch return MerkleError.OutOfMemory;
+            out.push(k) catch return MerkleError.OutOfMemory;
         }
         return;
     }
     if (start >= b.leaf_count) {
         const limit = @min(end, a.leaf_count);
         for (k of start..limit) {
-            out.append(alloc, k) catch return MerkleError.OutOfMemory;
+            out.push(k) catch return MerkleError.OutOfMemory;
         }
         return;
     }
 
     if (level == 0) {
         if (!std.mem.eql(u8, &a.levels[0][idx], &b.levels[0][idx])) {
-            out.append(alloc, idx) catch return MerkleError.OutOfMemory;
+            out.push(idx) catch return MerkleError.OutOfMemory;
         }
         return;
     }
@@ -106,8 +106,8 @@ fn diffRec(
         }
     }
 
-    diffRec(alloc, a, b, level - 1, idx * 2, out)?;
-    diffRec(alloc, a, b, level - 1, idx * 2 + 1, out)?;
+    diffRec(a, b, level - 1, idx * 2, out)?;
+    diffRec(a, b, level - 1, idx * 2 + 1, out)?;
 }
 
 pub struct MerkleTree {
@@ -128,16 +128,16 @@ pub struct MerkleTree {
             num_levels += 1;
         }
 
-        let levels = alloc.alloc([][32]u8, num_levels) catch return MerkleError.OutOfMemory;
+        let levels = unsafe { alloc.alloc([][32]u8, num_levels) } catch return MerkleError.OutOfMemory;
         let built_levels: usize = 0;
         errdefer {
             for (i of 0..built_levels) {
-                alloc.free(levels[i]);
+                unsafe { alloc.free(levels[i]); }
             }
-            alloc.free(levels);
+            unsafe { alloc.free(levels); }
         }
 
-        let level0 = alloc.alloc([32]u8, items.len) catch return MerkleError.OutOfMemory;
+        let level0 = unsafe { alloc.alloc([32]u8, items.len) } catch return MerkleError.OutOfMemory;
         levels[0] = level0;
         built_levels = 1;
 
@@ -148,7 +148,7 @@ pub struct MerkleTree {
         for (lvl of 1..num_levels) {
             const prev = levels[lvl - 1];
             const next_len = (prev.len + 1) / 2;
-            let next = alloc.alloc([32]u8, next_len) catch return MerkleError.OutOfMemory;
+            let next = unsafe { alloc.alloc([32]u8, next_len) } catch return MerkleError.OutOfMemory;
             levels[lvl] = next;
             built_levels += 1;
 
@@ -173,10 +173,10 @@ pub struct MerkleTree {
 
     pub fn deinit(*_) {
         for (lvl of _.levels) {
-            _.alloc.free(lvl);
+            unsafe { _.alloc.free(lvl); }
         }
         if (_.levels.len > 0) {
-            _.alloc.free(_.levels);
+            unsafe { _.alloc.free(_.levels); }
             _.levels = [];
         }
     }
@@ -198,21 +198,20 @@ pub struct MerkleTree {
             return MerkleError.IndexOutOfBounds;
         }
 
-        let steps: std.ArrayListUnmanaged(ProofStep) = .empty;
-        errdefer steps.deinit(alloc);
+        let steps = ManagedVec<ProofStep>.init(alloc);
 
         let idx = leaf_index;
         for (lvl of 0..(_.levels.len - 1)) {
             const layer = _.levels[lvl];
             if (idx % 2 == 0) {
                 if (idx + 1 < layer.len) {
-                    steps.append(alloc, ProofStep{
+                    steps.push(ProofStep{
                         sibling_hash: layer[idx + 1],
                         sibling_side: ProofSide.Right,
                     }) catch return MerkleError.OutOfMemory;
                 }
             } else {
-                steps.append(alloc, ProofStep{
+                steps.push(ProofStep{
                     sibling_hash: layer[idx - 1],
                     sibling_side: ProofSide.Left,
                 }) catch return MerkleError.OutOfMemory;
@@ -220,7 +219,7 @@ pub struct MerkleTree {
             idx = idx / 2;
         }
 
-        const owned_steps = steps.toOwnedSlice(alloc) catch return MerkleError.OutOfMemory;
+        const owned_steps = unsafe { alloc.dupe(ProofStep, steps.asSlice()) } catch return MerkleError.OutOfMemory;
         return MerkleProof{
             leaf_index: leaf_index,
             leaf_count: _.leaf_count,
@@ -271,16 +270,15 @@ pub struct MerkleTree {
     }
 
     pub static fn diffTrees(alloc: std.mem.Allocator, a: &MerkleTree, b: &MerkleTree): []usize ! MerkleError {
-        let out: std.ArrayListUnmanaged(usize) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<usize>.init(alloc);
 
         const max_levels = @max(a.levels.len, b.levels.len);
         if (max_levels == 0) {
-            return out.toOwnedSlice(alloc) catch return MerkleError.OutOfMemory;
+            return unsafe { alloc.dupe(usize, out.asSlice()) } catch return MerkleError.OutOfMemory;
         }
 
-        diffRec(alloc, a, b, max_levels - 1, 0, &out)?;
-        return out.toOwnedSlice(alloc) catch return MerkleError.OutOfMemory;
+        diffRec(a, b, max_levels - 1, 0, &out)?;
+        return unsafe { alloc.dupe(usize, out.asSlice()) } catch return MerkleError.OutOfMemory;
     }
 }
 

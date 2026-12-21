@@ -153,7 +153,7 @@ pub const Hmac = struct {
 
     pub static fn initEncoded(alloc: std.mem.Allocator, alg: HmacAlg, key: []const u8, enc: ([]const u8)?): !Hmac {
         const key_bytes = try toArray(alloc, key, enc);
-        defer alloc.free(key_bytes);
+        defer { unsafe { alloc.free(key_bytes); } }
         return Hmac.init(alg, key_bytes);
     }
 
@@ -164,7 +164,7 @@ pub const Hmac = struct {
 
     pub fn updateEncoded(*_, alloc: std.mem.Allocator, msg: []const u8, enc: ([]const u8)?): !*Hmac {
         const bytes = try toArray(alloc, msg, enc);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         _.inner.update(bytes);
         return _;
     }

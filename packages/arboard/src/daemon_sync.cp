@@ -55,11 +55,11 @@ pub struct HostedSelection {
 
     pub fn clear(*_, allocator: std.mem.Allocator) {
         if (t := _.text) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.text = null;
         }
         if (h := _.html) {
-            allocator.free(h);
+            unsafe { allocator.free(h); }
             _.html = null;
         }
         if (_.image != null) {
@@ -103,7 +103,7 @@ pub struct SelectionDaemon {
     pub fn publishText(*_, allocator: std.mem.Allocator, text: []const u8, privacy: PrivacyFlags, policy: ServeRequests, max_reqs: u64): !void {
         if (_.state == .Stopped) return ArboardError.ClipboardNotSupported;
         _.hosted.clear(allocator);
-        _.hosted.text = try allocator.dupe(u8, text);
+        _.hosted.text = try unsafe { allocator.dupe(u8, text) };
         _.hosted.privacy = privacy;
         _.hosted.requests_served = 0;
         _.hosted.max_requests = max_reqs;
@@ -133,7 +133,7 @@ pub struct SelectionDaemon {
         if (_.policy == .Only and _.hosted.max_requests > 0 and _.hosted.requests_served >= _.hosted.max_requests) {
             _.state = .Idle;
         }
-        return try allocator.dupe(u8, txt);
+        return try unsafe { allocator.dupe(u8, txt) };
     }
 
     /// Serve a single incoming `SelectionRequest` for RGBA image data.

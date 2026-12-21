@@ -388,10 +388,10 @@ pub struct MessageReader {
             return CapnpError.TruncatedFrame;
         }
 
-        let segs = alloc.alloc(ByteSlice, seg_count) catch {
+        let segs = unsafe { alloc.alloc(ByteSlice, seg_count) } catch {
             return CapnpError.AllocationFailed;
         };
-        errdefer alloc.free(segs);
+        errdefer { unsafe { alloc.free(segs); } }
 
         let cursor: usize = header_bytes;
         let i: usize = 0;
@@ -418,7 +418,7 @@ pub struct MessageReader {
     }
 
     pub fn deinit(*_)  {
-        _.alloc.free(_.segments);
+        unsafe { _.alloc.free(_.segments); }
     }
 
     pub fn segmentCount(): usize {

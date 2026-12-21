@@ -106,7 +106,7 @@ pub fn RadixNode(comptime T: type): type {
         optional_catch_all_child: (*Self)? = null,
 
         pub static fn create(allocator: std.mem.Allocator, segment: []const u8): *Self {
-            let node = allocator.create(Self) catch unreachable;
+            let node = unsafe { allocator.create(Self) } catch unreachable;
             node.segment = segment;
             node.is_param = false;
             node.is_wildcard = false;

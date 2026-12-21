@@ -31,5 +31,5 @@ pub fn getNextTarget(allocator: std.mem.Allocator, runtime: []const u8, targets:
         if (n2 == 0) return error.InvalidSemver;
         next_slice = buf2[0..n2];
     }
-    return try allocator.dupe(u8, next_slice);
+    return try unsafe { allocator.dupe(u8, next_slice) };
 }

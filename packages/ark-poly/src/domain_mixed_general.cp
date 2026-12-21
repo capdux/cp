@@ -133,7 +133,7 @@ pub struct MixedRadixEvaluationDomain {
 
     pub fn elements(alloc: std.mem.Allocator): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let cur = _.offset;
         let i: usize = 0;
         while (i < n) {
@@ -147,7 +147,7 @@ pub struct MixedRadixEvaluationDomain {
     /// Mixed-radix recursive Cooley-Tukey DFT for arbitrary size `n = 2^a * 3^b`.
     fn mixedRadixDftRecursive(alloc: std.mem.Allocator, a: []const Fp, omega: Fp): PolyError![]Fp {
         let n = a.len;
-        let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         if (n <= 1) {
             if (n == 1) out[0] = a[0];
             return out;
@@ -182,14 +182,14 @@ pub struct MixedRadixEvaluationDomain {
         let omega_r = omega.powU64(@intCast(radix));
 
         // Split into `radix` strided sub-arrays
-        let sub_in = alloc.alloc(Fp, sub_n) catch {
-            alloc.free(out);
+        let sub_in = unsafe { alloc.alloc(Fp, sub_n) } catch {
+            unsafe { alloc.free(out); }
             return PolyError.OutOfMemory;
         };
-        defer alloc.free(sub_in);
+        defer { unsafe { alloc.free(sub_in); } }
 
-        let sub_outs = alloc.alloc([]Fp, radix) catch {
-            alloc.free(out);
+        let sub_outs = unsafe { alloc.alloc([]Fp, radix) } catch {
+            unsafe { alloc.free(out); }
             return PolyError.OutOfMemory;
         };
         let done: usize = 0;
@@ -203,11 +203,11 @@ pub struct MixedRadixEvaluationDomain {
             sub_outs[r] = _.mixedRadixDftRecursive(alloc, sub_in, omega_r) catch {
                 let c: usize = 0;
                 while (c < done) {
-                    alloc.free(sub_outs[c]);
+                    unsafe { alloc.free(sub_outs[c]); }
                     c += 1;
                 }
-                alloc.free(sub_outs);
-                alloc.free(out);
+                unsafe { alloc.free(sub_outs); }
+                unsafe { alloc.free(out); }
                 return PolyError.OutOfMemory;
             };
             done += 1;
@@ -246,17 +246,17 @@ pub struct MixedRadixEvaluationDomain {
 
         let c: usize = 0;
         while (c < radix) {
-            alloc.free(sub_outs[c]);
+            unsafe { alloc.free(sub_outs[c]); }
             c += 1;
         }
-        alloc.free(sub_outs);
+        unsafe { alloc.free(sub_outs); }
         return out;
     }
 
     pub fn fft(alloc: std.mem.Allocator, coeffs: []const Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let padded = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-        defer alloc.free(padded);
+        let padded = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(padded); } }
         let i: usize = 0;
         while (i < n) {
             padded[i] = if (i < coeffs.len) coeffs[i] else Fp.zero(_.fp);
@@ -270,8 +270,8 @@ pub struct MixedRadixEvaluationDomain {
 
     pub fn ifft(alloc: std.mem.Allocator, evals: []const Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let padded = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-        defer alloc.free(padded);
+        let padded = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(padded); } }
         let i: usize = 0;
         while (i < n) {
             padded[i] = if (i < evals.len) evals[i] else Fp.zero(_.fp);
@@ -296,7 +296,7 @@ pub struct MixedRadixEvaluationDomain {
 
     pub fn evaluateAllLagrangeCoefficients(alloc: std.mem.Allocator, tau: Fp): PolyError![]Fp {
         let n: usize = @intCast(_.size);
-        let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
         let z_h = _.evaluateVanishingPolynomial(tau);
         if (z_h.isZero()) {
             let cur = _.offset;
@@ -308,11 +308,11 @@ pub struct MixedRadixEvaluationDomain {
             }
             return out;
         }
-        let denoms = alloc.alloc(Fp, n) catch {
-            alloc.free(out);
+        let denoms = unsafe { alloc.alloc(Fp, n) } catch {
+            unsafe { alloc.free(out); }
             return PolyError.OutOfMemory;
         };
-        defer alloc.free(denoms);
+        defer { unsafe { alloc.free(denoms); } }
         let cur = _.offset;
         let i: usize = 0;
         while (i < n) {
@@ -321,11 +321,11 @@ pub struct MixedRadixEvaluationDomain {
             i += 1;
         }
         batchInversion(alloc, denoms) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.FieldFailure;
         };
         let offset_pow_inv = _.offset_pow_size.inverse() catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.FieldFailure;
         };
         let scale = z_h.mul(_.size_inv).mul(offset_pow_inv);

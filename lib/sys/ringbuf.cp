@@ -35,7 +35,7 @@ pub fn RingBuffer(comptime T: type): type {
         /// Initialize a bounded ring buffer with exact capacity and overflow policy.
         pub static fn init(alloc: std.mem.Allocator, cap_size: usize, policy: OverflowPolicy): Self ! RingError {
             if (cap_size == 0) return RingError.InvalidCapacity;
-            const buf = alloc.alloc(T, cap_size) catch return RingError.OutOfMemory;
+            const buf = unsafe { alloc.alloc(T, cap_size) } catch return RingError.OutOfMemory;
             return Self{
                 alloc: alloc,
                 buf: buf,
@@ -50,7 +50,7 @@ pub fn RingBuffer(comptime T: type): type {
         /// Release backing storage.
         pub fn deinit(*_) {
             if (_.buf.len > 0) {
-                _.alloc.free(_.buf);
+                unsafe { _.alloc.free(_.buf); }
                 _.buf = [];
             }
             _.cap = 0;
@@ -157,7 +157,7 @@ pub struct ByteRing {
     /// Initialize a byte ring with fixed capacity.
     pub static fn init(alloc: std.mem.Allocator, cap_size: usize): ByteRing ! RingError {
         if (cap_size == 0) return RingError.InvalidCapacity;
-        const buf = alloc.alloc(u8, cap_size) catch return RingError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(u8, cap_size) } catch return RingError.OutOfMemory;
         return ByteRing{
             alloc: alloc,
             buf: buf,
@@ -170,7 +170,7 @@ pub struct ByteRing {
     /// Release backing byte buffer.
     pub fn deinit(*_) {
         if (_.buf.len > 0) {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
             _.buf = [];
         }
         _.cap = 0;
@@ -276,10 +276,10 @@ pub struct ByteRing {
         }
         const idx = found_idx ?? return null;
         const frame_len = idx + 1;
-        const out = alloc.alloc(u8, frame_len) catch return RingError.OutOfMemory;
+        const out = unsafe { alloc.alloc(u8, frame_len) } catch return RingError.OutOfMemory;
         const read_n = _.read(out);
         if (read_n != frame_len) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return null;
         }
         return out;
@@ -304,7 +304,7 @@ pub fn MicroBatcher(comptime T: type): type {
             if (max_batch_size == 0 || max_wait_ms < 0) {
                 return RingError.InvalidConfig;
             }
-            const buf = alloc.alloc(T, max_batch_size) catch return RingError.OutOfMemory;
+            const buf = unsafe { alloc.alloc(T, max_batch_size) } catch return RingError.OutOfMemory;
             return Self{
                 alloc: alloc,
                 items: buf,
@@ -319,7 +319,7 @@ pub fn MicroBatcher(comptime T: type): type {
         /// Release backing batch buffer.
         pub fn deinit(*_) {
             if (_.items.len > 0) {
-                _.alloc.free(_.items);
+                unsafe { _.alloc.free(_.items); }
                 _.items = [];
             }
             _.count = 0;
@@ -352,12 +352,12 @@ pub fn MicroBatcher(comptime T: type): type {
         /// Caller owns the returned slice and must free it with alloc.free(...).
         pub fn drain(*_, alloc: std.mem.Allocator): []T ! RingError {
             if (_.count == 0) {
-                const empty = alloc.alloc(T, 0) catch return RingError.OutOfMemory;
+                const empty = unsafe { alloc.alloc(T, 0) } catch return RingError.OutOfMemory;
                 _.has_first = false;
                 _.first_item_ms = 0;
                 return empty;
             }
-            const out = alloc.alloc(T, _.count) catch return RingError.OutOfMemory;
+            const out = unsafe { alloc.alloc(T, _.count) } catch return RingError.OutOfMemory;
             @memcpy(out, _.items[0.._.count]);
             _.count = 0;
             _.has_first = false;

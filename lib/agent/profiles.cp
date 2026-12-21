@@ -6,6 +6,7 @@
 //   - `mergeWorkspaceMarkdown(alloc, soul_md, user_md, agents_md, skills_md): ([]u8)!` canonical shared system prompt builder
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const MAX_PROFILE_JSON_DEPTH: usize = 64;
 
@@ -44,20 +45,22 @@ pub struct AgentProfile {
 
     /// Releases all heap-allocated buffers owned by a profile returned from `parseAgentProfileJson`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) alloc.free(_.id);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.model.len > 0) alloc.free(_.model);
-        if (_.provider.len > 0) alloc.free(_.provider);
-        if (_.system_prompt.len > 0) alloc.free(_.system_prompt);
-        if (_.egress_mode.len > 0) alloc.free(_.egress_mode);
-        for (item of _.allowed_tools) {
-            if (item.len > 0) alloc.free(item);
+        unsafe {
+            if (_.id.len > 0) alloc.free(_.id);
+            if (_.name.len > 0) alloc.free(_.name);
+            if (_.model.len > 0) alloc.free(_.model);
+            if (_.provider.len > 0) alloc.free(_.provider);
+            if (_.system_prompt.len > 0) alloc.free(_.system_prompt);
+            if (_.egress_mode.len > 0) alloc.free(_.egress_mode);
+            for (item of _.allowed_tools) {
+                if (item.len > 0) alloc.free(item);
+            }
+            if (_.allowed_tools.len > 0) alloc.free(_.allowed_tools);
+            for (item of _.denied_tools) {
+                if (item.len > 0) alloc.free(item);
+            }
+            if (_.denied_tools.len > 0) alloc.free(_.denied_tools);
         }
-        if (_.allowed_tools.len > 0) alloc.free(_.allowed_tools);
-        for (item of _.denied_tools) {
-            if (item.len > 0) alloc.free(item);
-        }
-        if (_.denied_tools.len > 0) alloc.free(_.denied_tools);
         _.id = "";
         _.name = "";
         _.model = "";
@@ -235,8 +238,8 @@ fn decodeJsonStringAlloc(alloc: std.mem.Allocator, raw_val: string): string! {
     if (raw_val.len < 2 || raw_val[0] != '"' || raw_val[raw_val.len - 1] != '"') {
         return AgentProfileError.InvalidJson;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let i: usize = 1;
     const end = raw_val.len - 1;
@@ -255,19 +258,19 @@ fn decodeJsonStringAlloc(alloc: std.mem.Allocator, raw_val: string): string! {
                 const cp: u16 = (d0 << 12) | (d1 << 8) | (d2 << 4) | d3;
                 i += 5;
                 if (cp < 0x80) {
-                    out.append(alloc, cp as u8) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(cp as u8) catch return AgentProfileError.OutOfMemory;
                 } else if (cp < 0x800) {
                     const b0: u8 = (0xC0 | (cp >> 6)) as u8;
                     const b1: u8 = (0x80 | (cp & 0x3F)) as u8;
-                    out.append(alloc, b0) catch return AgentProfileError.OutOfMemory;
-                    out.append(alloc, b1) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(b0) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(b1) catch return AgentProfileError.OutOfMemory;
                 } else {
                     const b0: u8 = (0xE0 | (cp >> 12)) as u8;
                     const b1: u8 = (0x80 | ((cp >> 6) & 0x3F)) as u8;
                     const b2: u8 = (0x80 | (cp & 0x3F)) as u8;
-                    out.append(alloc, b0) catch return AgentProfileError.OutOfMemory;
-                    out.append(alloc, b1) catch return AgentProfileError.OutOfMemory;
-                    out.append(alloc, b2) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(b0) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(b1) catch return AgentProfileError.OutOfMemory;
+                    out.appendByte(b2) catch return AgentProfileError.OutOfMemory;
                 }
                 continue;
             }
@@ -282,15 +285,15 @@ fn decodeJsonStringAlloc(alloc: std.mem.Allocator, raw_val: string): string! {
                 'f' => 0x0C,
                 else => return AgentProfileError.InvalidJson,
             };
-            out.append(alloc, decoded) catch return AgentProfileError.OutOfMemory;
+            out.appendByte(decoded) catch return AgentProfileError.OutOfMemory;
             i += 1;
         } else {
-            out.append(alloc, c) catch return AgentProfileError.OutOfMemory;
+            out.appendByte(c) catch return AgentProfileError.OutOfMemory;
             i += 1;
         }
     }
 
-    const owned = out.toOwnedSlice(alloc) catch return AgentProfileError.OutOfMemory;
+    const owned = out.toOwnedSlice() catch return AgentProfileError.OutOfMemory;
     return owned;
 }
 
@@ -301,12 +304,16 @@ fn parseJsonStringArrayAlloc(alloc: std.mem.Allocator, raw_arr: string): ([]stri
         return AgentProfileError.InvalidJson;
     }
 
-    let list: std.ArrayListUnmanaged(string) = .empty;
+    let list = ManagedVec<string>.init(alloc);
+    defer list.deinit();
     errdefer {
         for (item of list.items) {
-            if (item.len > 0) alloc.free(item);
+            if (item.len > 0) {
+                unsafe {
+                    alloc.free(item);
+                }
+            }
         }
-        list.deinit(alloc);
     }
 
     let i: usize = 1;
@@ -318,13 +325,20 @@ fn parseJsonStringArrayAlloc(alloc: std.mem.Allocator, raw_arr: string): ([]stri
         const elem = trimWs(t[i..elem_end]);
         i = elem_end;
         const decoded = try decodeJsonStringAlloc(alloc, elem);
-        list.append(alloc, decoded) catch {
-            if (decoded.len > 0) alloc.free(decoded);
+        list.push(decoded) catch {
+            if (decoded.len > 0) {
+                unsafe {
+                    alloc.free(decoded);
+                }
+            }
             return AgentProfileError.OutOfMemory;
         };
     }
 
-    return list.toOwnedSlice(alloc) catch return AgentProfileError.OutOfMemory;
+    if (list.length() == 0) return &.{};
+    const out = unsafe { alloc.alloc(string, list.length()) } catch return AgentProfileError.OutOfMemory;
+    @memcpy(out, list.asSlice());
+    return out;
 }
 
 fn parseTemperatureFloatToX100(raw: string): u16! {
@@ -442,7 +456,7 @@ pub fn parseAgentProfileJson(alloc: std.mem.Allocator, json_str: string): AgentP
         }
     }
     if (prof.egress_mode.len == 0) {
-        prof.egress_mode = alloc.dupe(u8, "restricted") catch return AgentProfileError.OutOfMemory;
+        prof.egress_mode = unsafe { alloc.dupe(u8, "restricted") } catch return AgentProfileError.OutOfMemory;
     }
     if (raw := findFieldAlias(t, "allowed_tools", "allowedTools")) {
         prof.allowed_tools = try parseJsonStringArrayAlloc(alloc, raw);
@@ -482,8 +496,7 @@ pub fn validateAgentProfile(p: AgentProfile): void! {
 }
 
 fn appendMarkdownSection(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     has_prev: *bool,
     heading: string,
     body_raw: string,
@@ -492,11 +505,11 @@ fn appendMarkdownSection(
     if (body.len == 0) return;
 
     if (has_prev.*) {
-        out.appendSlice(alloc, "\n\n---\n\n") catch return AgentProfileError.OutOfMemory;
+        out.appendSlice("\n\n---\n\n") catch return AgentProfileError.OutOfMemory;
     }
-    out.appendSlice(alloc, heading) catch return AgentProfileError.OutOfMemory;
-    out.appendSlice(alloc, "\n\n") catch return AgentProfileError.OutOfMemory;
-    out.appendSlice(alloc, body) catch return AgentProfileError.OutOfMemory;
+    out.appendSlice(heading) catch return AgentProfileError.OutOfMemory;
+    out.appendSlice("\n\n") catch return AgentProfileError.OutOfMemory;
+    out.appendSlice(body) catch return AgentProfileError.OutOfMemory;
     has_prev.* = true;
 }
 
@@ -510,14 +523,14 @@ pub fn mergeWorkspaceMarkdown(
     agents_md: string,
     skills_md: string,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let has_prev = false;
-    try appendMarkdownSection(alloc, *out, *has_prev, "# SOUL", soul_md);
-    try appendMarkdownSection(alloc, *out, *has_prev, "# USER", user_md);
-    try appendMarkdownSection(alloc, *out, *has_prev, "# AGENTS", agents_md);
-    try appendMarkdownSection(alloc, *out, *has_prev, "# SKILLS", skills_md);
+    try appendMarkdownSection(*out, *has_prev, "# SOUL", soul_md);
+    try appendMarkdownSection(*out, *has_prev, "# USER", user_md);
+    try appendMarkdownSection(*out, *has_prev, "# AGENTS", agents_md);
+    try appendMarkdownSection(*out, *has_prev, "# SKILLS", skills_md);
 
-    return out.toOwnedSlice(alloc) catch return AgentProfileError.OutOfMemory;
+    return out.toOwnedSlice() catch return AgentProfileError.OutOfMemory;
 }

@@ -54,7 +54,7 @@ pub fn signSshSigEd25519WithHash(
     }
 
     const signed_data = try buildSshSigSignedData(alloc, namespace, "", hash_alg, msg_hash_slice);
-    defer alloc.free(signed_data);
+    defer unsafe { alloc.free(signed_data); }
 
     const sk = std.crypto.sign.Ed25519.SecretKey.fromBytes(secret_64) catch return SshError.InvalidFormat;
     const kp = std.crypto.sign.Ed25519.KeyPair.fromSecretKey(sk) catch return SshError.InvalidFormat;
@@ -69,7 +69,7 @@ pub fn signSshSigEd25519WithHash(
     let pub_32 = std.mem.zeroes([32]u8);
     simdSshCopyBytes(&pub_32, secret_64[32..64]);
     const pub_blob = try buildEd25519PublicKeyBlob(alloc, pub_32);
-    defer alloc.free(pub_blob);
+    defer unsafe { alloc.free(pub_blob); }
 
     let payload = SshWriter.init(alloc);
     defer payload.deinit();
@@ -105,7 +105,7 @@ pub fn verifySshSigEd25519(
     }
 
     const raw = try decodePemArmoring(alloc, armoring_text, SSHSIG_PEM_HEADER, SSHSIG_PEM_FOOTER);
-    defer alloc.free(raw);
+    defer unsafe { alloc.free(raw); }
 
     let reader = SshReader.init(raw);
     const magic = try reader.readBytes(SSHSIG_MAGIC.len);
@@ -173,7 +173,7 @@ pub fn verifySshSigEd25519(
     simdSshCopyBytes(&sig_bytes, sig_bytes_slice);
 
     const signed_data = try buildSshSigSignedData(alloc, sig_namespace, reserved, hash_alg, msg_hash_slice);
-    defer alloc.free(signed_data);
+    defer unsafe { alloc.free(signed_data); }
 
     const pk = std.crypto.sign.Ed25519.PublicKey.fromBytes(pub_32) catch return SshError.InvalidFormat;
     const sig = std.crypto.sign.Ed25519.Signature.fromBytes(sig_bytes);

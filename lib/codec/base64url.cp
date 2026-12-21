@@ -10,7 +10,7 @@ pub const Base64UrlError = error{
 
 pub fn encodeStandard(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const out_len = std.base64.standard.Encoder.calcSize(data.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     * = std.base64.standard.Encoder.encode(out, data);
     return out;
 }
@@ -19,8 +19,8 @@ pub fn decodeStandard(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     const out_len = std.base64.standard.Decoder.calcSizeForSlice(encoded) catch {
         return Base64UrlError.InvalidPadding;
     };
-    const out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(out); } }
     std.base64.standard.Decoder.decode(out, encoded) catch {
         return Base64UrlError.InvalidCharacter;
     };
@@ -29,7 +29,7 @@ pub fn decodeStandard(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
 
 pub fn encodeUrlNoPad(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const out_len = std.base64.url_safe_no_pad.Encoder.calcSize(data.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     * = std.base64.url_safe_no_pad.Encoder.encode(out, data);
     return out;
 }
@@ -38,8 +38,8 @@ pub fn decodeUrlNoPad(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     const out_len = std.base64.url_safe_no_pad.Decoder.calcSizeForSlice(encoded) catch {
         return Base64UrlError.InvalidLength;
     };
-    const out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(out); } }
     std.base64.url_safe_no_pad.Decoder.decode(out, encoded) catch {
         return Base64UrlError.InvalidCharacter;
     };
@@ -48,7 +48,7 @@ pub fn decodeUrlNoPad(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
 
 pub fn encodeUrlPadded(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
     const out_len = std.base64.url_safe.Encoder.calcSize(data.len);
-    const out = try alloc.alloc(u8, out_len);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
     * = std.base64.url_safe.Encoder.encode(out, data);
     return out;
 }

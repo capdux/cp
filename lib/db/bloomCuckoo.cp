@@ -65,7 +65,7 @@ pub struct BloomFilter {
     pub static fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!BloomFilter {
         const params = try computeOptimalParams(expected_items, fp_rate);
         const num_words: usize = (params.bits + 63) / 64;
-        let words = alloc.alloc(u64, num_words) catch return FilterError.InvalidCapacity;
+        let words = unsafe { alloc.alloc(u64, num_words) } catch return FilterError.InvalidCapacity;
         @memset(words, 0);
         return BloomFilter{
             .words = words,
@@ -75,7 +75,7 @@ pub struct BloomFilter {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.words);
+        unsafe { alloc.free(_.words); }
     }
 
     pub fn insert(*_, item: []const u8) {
@@ -140,7 +140,7 @@ pub struct CountingBloomFilter {
 
     pub static fn initWithRate(alloc: std.mem.Allocator, expected_items: usize, fp_rate: f64): FilterError!CountingBloomFilter {
         const params = try computeOptimalParams(expected_items, fp_rate);
-        let counters = alloc.alloc(u8, params.bits) catch return FilterError.InvalidCapacity;
+        let counters = unsafe { alloc.alloc(u8, params.bits) } catch return FilterError.InvalidCapacity;
         @memset(counters, 0);
         return CountingBloomFilter{
             .counters = counters,
@@ -150,7 +150,7 @@ pub struct CountingBloomFilter {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.counters);
+        unsafe { alloc.free(_.counters); }
     }
 
     pub fn insert(*_, item: []const u8) {
@@ -248,7 +248,7 @@ pub struct CuckooFilter {
         while (num_buckets < min_buckets) {
             num_buckets = num_buckets * 2;
         }
-        let buckets = alloc.alloc(Bucket, num_buckets) catch return FilterError.InvalidCapacity;
+        let buckets = unsafe { alloc.alloc(Bucket, num_buckets) } catch return FilterError.InvalidCapacity;
         let i: usize = 0;
         while (i < num_buckets) {
             buckets[i] = Bucket{ .slots = .{ 0, 0, 0, 0 } };
@@ -263,7 +263,7 @@ pub struct CuckooFilter {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.buckets);
+        unsafe { alloc.free(_.buckets); }
     }
 
     fn nextRand(*_): u64 {

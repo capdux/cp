@@ -50,7 +50,7 @@ pub struct EncodingKey {
         if (secret.len == 0) {
             return JwtResult<EncodingKey>.fail_kind(.InvalidKeyFormat);
         }
-        const copy = alloc.dupe(u8, secret) catch {
+        const copy = unsafe { alloc.dupe(u8, secret) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -67,7 +67,7 @@ pub struct EncodingKey {
         }
         const out = out_res.unwrap();
         if (out.len == 0) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return JwtResult<EncodingKey>.fail_kind(.InvalidKeyFormat);
         }
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -84,7 +84,7 @@ pub struct EncodingKey {
         }
         const out = out_res.unwrap();
         if (out.len == 0) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return JwtResult<EncodingKey>.fail_kind(.InvalidKeyFormat);
         }
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -107,7 +107,7 @@ pub struct EncodingKey {
         if (rsa_res.is_err()) {
             return JwtResult<EncodingKey>.fail(rsa_res.unwrap_err());
         }
-        const copy = alloc.dupe(u8, rsa_res.unwrap()) catch {
+        const copy = unsafe { alloc.dupe(u8, rsa_res.unwrap()) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -130,7 +130,7 @@ pub struct EncodingKey {
         if (ec_res.is_err()) {
             return JwtResult<EncodingKey>.fail(ec_res.unwrap_err());
         }
-        const copy = alloc.dupe(u8, ec_res.unwrap()) catch {
+        const copy = unsafe { alloc.dupe(u8, ec_res.unwrap()) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -153,7 +153,7 @@ pub struct EncodingKey {
         if (ed_res.is_err()) {
             return JwtResult<EncodingKey>.fail(ed_res.unwrap_err());
         }
-        const copy = alloc.dupe(u8, ed_res.unwrap()) catch {
+        const copy = unsafe { alloc.dupe(u8, ed_res.unwrap()) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -164,7 +164,7 @@ pub struct EncodingKey {
 
     /// Load a DER-encoded RSA private key directly.
     pub static fn from_rsa_der(alloc: std.mem.Allocator, der: []const u8): JwtResult<EncodingKey> {
-        const copy = alloc.dupe(u8, der) catch {
+        const copy = unsafe { alloc.dupe(u8, der) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -175,7 +175,7 @@ pub struct EncodingKey {
 
     /// Load a DER-encoded ECDSA private key directly.
     pub static fn from_ec_der(alloc: std.mem.Allocator, der: []const u8): JwtResult<EncodingKey> {
-        const copy = alloc.dupe(u8, der) catch {
+        const copy = unsafe { alloc.dupe(u8, der) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -186,7 +186,7 @@ pub struct EncodingKey {
 
     /// Load a DER-encoded EdDSA private key directly.
     pub static fn from_ed_der(alloc: std.mem.Allocator, der: []const u8): JwtResult<EncodingKey> {
-        const copy = alloc.dupe(u8, der) catch {
+        const copy = unsafe { alloc.dupe(u8, der) } catch {
             return JwtResult<EncodingKey>.fail_kind(.Provider("out of memory"));
         };
         return JwtResult<EncodingKey>.ok(EncodingKey {
@@ -209,7 +209,7 @@ pub struct EncodingKey {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.content.len > 0) {
             secure_zeroize(_.content);
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
             _.content = _.content[0..0];
         }
     }
@@ -217,7 +217,7 @@ pub struct EncodingKey {
 
 /// Joins `a`, `'.'`, `b` into a newly allocated byte slice.
 pub fn join_dot(alloc: std.mem.Allocator, a: []const u8, b: []const u8): JwtResult<[]u8> {
-    let out = alloc.alloc(u8, a.len + 1 + b.len) catch {
+    let out = unsafe { alloc.alloc(u8, a.len + 1 + b.len) } catch {
         return JwtResult<[]u8>.fail_kind(.Provider("out of memory"));
     };
     @memcpy(out[0..a.len], a);
@@ -252,28 +252,28 @@ pub fn encode_json_bytes(
         return enc_header_res;
     }
     const enc_header = enc_header_res.unwrap();
-    defer alloc.free(enc_header);
+    defer { unsafe { alloc.free(enc_header); } }
 
     const enc_claims_res = b64_encode(alloc, claims_json);
     if (enc_claims_res.is_err()) {
         return enc_claims_res;
     }
     const enc_claims = enc_claims_res.unwrap();
-    defer alloc.free(enc_claims);
+    defer { unsafe { alloc.free(enc_claims); } }
 
     const msg_res = join_dot(alloc, enc_header, enc_claims);
     if (msg_res.is_err()) {
         return msg_res;
     }
     const message = msg_res.unwrap();
-    defer alloc.free(message);
+    defer { unsafe { alloc.free(message); } }
 
     const sig_res = sign(alloc, message, key, header.alg);
     if (sig_res.is_err()) {
         return sig_res;
     }
     const signature = sig_res.unwrap();
-    defer alloc.free(signature);
+    defer { unsafe { alloc.free(signature); } }
 
     return join_dot(alloc, message, signature);
 }
@@ -290,7 +290,7 @@ pub fn encode(
     const claims_json = JsonSerializer.stringify(alloc, claims) catch {
         return JwtResult<[]u8>.fail(JwtError.from_json("failed to serialize JWT claims"));
     };
-    defer alloc.free(claims_json);
+    defer { unsafe { alloc.free(claims_json); } }
     return encode_json_bytes(alloc, header, claims_json, key);
 }
 
@@ -318,8 +318,8 @@ pub fn jwk_from_encoding_key(alloc: std.mem.Allocator, key: EncodingKey, alg: Al
             const comp_res = provider.key_utils.rsa_pub_components_from_private_key(alloc, key.as_bytes());
             if (comp_res.is_err()) { return JwtResult<Jwk>.fail(comp_res.unwrap_err()); }
             const comp = comp_res.unwrap();
-            defer alloc.free(comp.n);
-            defer alloc.free(comp.e);
+            defer { unsafe { alloc.free(comp.n); } }
+            defer { unsafe { alloc.free(comp.e); } }
             const n_b64 = b64_encode(alloc, comp.n);
             if (n_b64.is_err()) { return JwtResult<Jwk>.fail(n_b64.unwrap_err()); }
             const e_b64 = b64_encode(alloc, comp.e);
@@ -337,8 +337,8 @@ pub fn jwk_from_encoding_key(alloc: std.mem.Allocator, key: EncodingKey, alg: Al
             const comp_res = provider.key_utils.ec_pub_components_from_private_key(alloc, key.as_bytes(), alg);
             if (comp_res.is_err()) { return JwtResult<Jwk>.fail(comp_res.unwrap_err()); }
             const comp = comp_res.unwrap();
-            defer alloc.free(comp.x);
-            defer alloc.free(comp.y);
+            defer { unsafe { alloc.free(comp.x); } }
+            defer { unsafe { alloc.free(comp.y); } }
             const x_b64 = b64_encode(alloc, comp.x);
             if (x_b64.is_err()) { return JwtResult<Jwk>.fail(x_b64.unwrap_err()); }
             const y_b64 = b64_encode(alloc, comp.y);
@@ -360,7 +360,7 @@ pub fn jwk_from_encoding_key(alloc: std.mem.Allocator, key: EncodingKey, alg: Al
             const pub_res = provider.key_utils.ed_pub_components_from_private_key(alloc, key.as_bytes(), .Ed25519);
             if (pub_res.is_err()) { return JwtResult<Jwk>.fail(pub_res.unwrap_err()); }
             const pub_bytes = pub_res.unwrap();
-            defer alloc.free(pub_bytes);
+            defer { unsafe { alloc.free(pub_bytes); } }
             const x_b64 = b64_encode(alloc, pub_bytes);
             if (x_b64.is_err()) { return JwtResult<Jwk>.fail(x_b64.unwrap_err()); }
             return JwtResult<Jwk>.ok(Jwk {

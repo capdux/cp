@@ -254,8 +254,8 @@ pub struct BgGradient {
     pub color2: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.color1);
-        alloc.free(_.color2);
+        unsafe { alloc.free(_.color1); }
+        unsafe { alloc.free(_.color2); }
     }
 }
 
@@ -268,32 +268,32 @@ pub fn bgcolorFor(
     const bg = bgcolor_opt ?? defaultBgColorFor(palette);
     if (bg.kind == BackgroundColorKind.Yellow) {
         return BgGradient {
-            color1: try alloc.dupe(u8, YELLOW_GRADIENT_1),
-            color2: try alloc.dupe(u8, YELLOW_GRADIENT_2),
+            color1: try unsafe { alloc.dupe(u8, YELLOW_GRADIENT_1) },
+            color2: try unsafe { alloc.dupe(u8, YELLOW_GRADIENT_2) },
         };
     }
     if (bg.kind == BackgroundColorKind.Blue) {
         return BgGradient {
-            color1: try alloc.dupe(u8, BLUE_GRADIENT_1),
-            color2: try alloc.dupe(u8, BLUE_GRADIENT_2),
+            color1: try unsafe { alloc.dupe(u8, BLUE_GRADIENT_1) },
+            color2: try unsafe { alloc.dupe(u8, BLUE_GRADIENT_2) },
         };
     }
     if (bg.kind == BackgroundColorKind.Green) {
         return BgGradient {
-            color1: try alloc.dupe(u8, GREEN_GRADIENT_1),
-            color2: try alloc.dupe(u8, GREEN_GRADIENT_2),
+            color1: try unsafe { alloc.dupe(u8, GREEN_GRADIENT_1) },
+            color2: try unsafe { alloc.dupe(u8, GREEN_GRADIENT_2) },
         };
     }
     if (bg.kind == BackgroundColorKind.Grey) {
         return BgGradient {
-            color1: try alloc.dupe(u8, GRAY_GRADIENT_1),
-            color2: try alloc.dupe(u8, GRAY_GRADIENT_2),
+            color1: try unsafe { alloc.dupe(u8, GRAY_GRADIENT_1) },
+            color2: try unsafe { alloc.dupe(u8, GRAY_GRADIENT_2) },
         };
     }
     let hex_buf: [16]u8 = undefined;
     const hex = bg.flat.formatHex(&hex_buf);
     return BgGradient {
-        color1: try alloc.dupe(u8, hex),
-        color2: try alloc.dupe(u8, hex),
+        color1: try unsafe { alloc.dupe(u8, hex) },
+        color2: try unsafe { alloc.dupe(u8, hex) },
     };
 }

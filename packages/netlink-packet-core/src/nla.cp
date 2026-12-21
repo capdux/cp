@@ -187,7 +187,7 @@ pub struct DefaultNla {
     owned: bool = true;
 
     pub static fn init(allocator: std.mem.Allocator, attr_kind: u16, val: []const u8): DefaultNla! {
-        const copy = try allocator.dupe(u8, val);
+        const copy = try unsafe { allocator.dupe(u8, val) };
         return .{ .kind_val = attr_kind, .value_bytes = copy, .owned = true };
     }
 
@@ -258,7 +258,7 @@ pub struct DefaultNla {
         let attr_kind = nb.kind();
         if (nb.networkByteOrderFlag()) attr_kind = attr_kind | NLA_F_NET_BYTEORDER;
         if (nb.nestedFlag()) attr_kind = attr_kind | NLA_F_NESTED;
-        const copy = try allocator.dupe(u8, nb.value());
+        const copy = try unsafe { allocator.dupe(u8, nb.value()) };
         return .{ .kind_val = attr_kind, .value_bytes = copy, .owned = true };
     }
 
@@ -269,7 +269,7 @@ pub struct DefaultNla {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.value_bytes);
+            unsafe { allocator.free(_.value_bytes); }
             _.value_bytes = &.{};
             _.owned = false;
         }

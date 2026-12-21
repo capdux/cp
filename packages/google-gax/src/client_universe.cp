@@ -126,7 +126,7 @@ pub fn isDefaultPublicUniverse(universeDomain: string): bool {
 /// Resolve canonical HTTPS base URL for a service & universe configuration.
 pub fn buildUniverseBaseUrl(alloc: std.mem.Allocator, cfg: UniverseConfig, port: u16): []u8! {
     const host = try cfg.buildHost(alloc);
-    defer alloc.free(host);
+    defer { unsafe { alloc.free(host); } }
     if (port == 0 || port == 443) {
         return std.fmt.allocPrint(alloc, "https://{s}", .{ host });
     }

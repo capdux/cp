@@ -120,7 +120,7 @@ pub struct SemanticTokensLegend {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let types_arr = try allocator.alloc(JsonValue, _.token_types.len);
+        let types_arr = try unsafe { allocator.alloc(JsonValue, _.token_types.len) };
         let i: usize = 0;
         while (i < _.token_types.len) {
             types_arr[i] = _.token_types[i].toJson();
@@ -128,7 +128,7 @@ pub struct SemanticTokensLegend {
         }
         try b.put("tokenTypes", jsonArray(types_arr));
 
-        let mods_arr = try allocator.alloc(JsonValue, _.token_modifiers.len);
+        let mods_arr = try unsafe { allocator.alloc(JsonValue, _.token_modifiers.len) };
         let j: usize = 0;
         while (j < _.token_modifiers.len) {
             mods_arr[j] = _.token_modifiers[j].toJson();
@@ -167,7 +167,7 @@ pub struct AbsoluteSemanticToken {
 
 /// Encodes a slice of `SemanticToken` into a flat `[]u32` (5 u32s per token).
 pub fn encodeSemanticTokensFlat(allocator: std.mem.Allocator, tokens: []const SemanticToken): ([]u32)! {
-    let out = try allocator.alloc(u32, tokens.len * 5);
+    let out = try unsafe { allocator.alloc(u32, tokens.len * 5) };
     let i: usize = 0;
     while (i < tokens.len) {
         const base = i * 5;
@@ -185,7 +185,7 @@ pub fn encodeSemanticTokensFlat(allocator: std.mem.Allocator, tokens: []const Se
 pub fn decodeSemanticTokensFlat(allocator: std.mem.Allocator, data: []const u32): ([]SemanticToken)! {
     if (data.len % 5 != 0) return error.InvalidVariant;
     const count = data.len / 5;
-    let out = try allocator.alloc(SemanticToken, count);
+    let out = try unsafe { allocator.alloc(SemanticToken, count) };
     let i: usize = 0;
     while (i < count) {
         const base = i * 5;
@@ -203,7 +203,7 @@ pub fn decodeSemanticTokensFlat(allocator: std.mem.Allocator, data: []const u32)
 
 /// Delta-encodes sorted `AbsoluteSemanticToken`s into relative `SemanticToken`s.
 pub fn deltaEncodeSemanticTokens(allocator: std.mem.Allocator, abs_tokens: []const AbsoluteSemanticToken): ([]SemanticToken)! {
-    let out = try allocator.alloc(SemanticToken, abs_tokens.len);
+    let out = try unsafe { allocator.alloc(SemanticToken, abs_tokens.len) };
     let prev_line: u32 = 0;
     let prev_start: u32 = 0;
     let i: usize = 0;
@@ -227,7 +227,7 @@ pub fn deltaEncodeSemanticTokens(allocator: std.mem.Allocator, abs_tokens: []con
 
 /// Delta-decodes relative `SemanticToken`s back into `AbsoluteSemanticToken`s.
 pub fn deltaDecodeSemanticTokens(allocator: std.mem.Allocator, rel_tokens: []const SemanticToken): ([]AbsoluteSemanticToken)! {
-    let out = try allocator.alloc(AbsoluteSemanticToken, rel_tokens.len);
+    let out = try unsafe { allocator.alloc(AbsoluteSemanticToken, rel_tokens.len) };
     let cur_line: u32 = 0;
     let cur_start: u32 = 0;
     let i: usize = 0;
@@ -255,7 +255,7 @@ pub struct SemanticTokens {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.putOptStr("resultId", _.result_id);
-        let arr = try allocator.alloc(JsonValue, _.data.len * 5);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.data.len * 5) };
         let i: usize = 0;
         while (i < _.data.len) {
             const base = i * 5;
@@ -275,7 +275,7 @@ pub struct SemanticTokens {
         const arr = dv.asArray() ?? return error.ExpectedArray;
         if (arr.len % 5 != 0) return error.InvalidVariant;
         const count = arr.len / 5;
-        let out = try allocator.alloc(SemanticToken, count);
+        let out = try unsafe { allocator.alloc(SemanticToken, count) };
         let i: usize = 0;
         while (i < count) {
             const base = i * 5;
@@ -322,7 +322,7 @@ pub struct SemanticTokensEdit {
         try b.putU32("start", _.start);
         try b.putU32("deleteCount", _.delete_count);
         if (toks := _.data) {
-            let arr = try allocator.alloc(JsonValue, toks.len * 5);
+            let arr = try unsafe { allocator.alloc(JsonValue, toks.len * 5) };
             let i: usize = 0;
             while (i < toks.len) {
                 const base = i * 5;

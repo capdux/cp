@@ -3,6 +3,7 @@
 // across ancestors, descendants, and sibling paths.
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { LockMode, OpfsError } from "./types.cp";
 
 struct LockRecord {
@@ -33,13 +34,13 @@ pub fn modesConflict(left: LockMode, right: LockMode): bool {
 
 pub struct LockTable {
     alloc: std.mem.Allocator,
-    records: std.ArrayList(LockRecord) = .empty,
+    records: ManagedVec<LockRecord> = undefined,
     next_owner_id: u64 = 1,
 
     pub static fn init(alloc: std.mem.Allocator): LockTable {
         return LockTable {
             alloc: alloc,
-            records: .empty,
+            records: ManagedVec<LockRecord>.init(alloc),
             next_owner_id: 1,
         };
     }
@@ -48,10 +49,12 @@ pub struct LockTable {
         let i: usize = 0;
         while (i < _.records.items.len) : (i += 1) {
             if (_.records.items[i].path.len > 0) {
-                _.alloc.free(_.records.items[i].path);
+                unsafe {
+                    _.alloc.free(_.records.items[i].path);
+                }
             }
         }
-        _.records.deinit(_.alloc);
+        _.records.deinit();
     }
 
     pub fn nextOwner(*_): u64 {
@@ -76,13 +79,15 @@ pub struct LockTable {
         if (_.hasConflict(owner_id, virtual_path, mode)) {
             return OpfsError.NoModificationAllowedError;
         }
-        const dup = _.alloc.dupe(u8, virtual_path) catch return OpfsError.OutOfMemory;
-        _.records.append(_.alloc, LockRecord {
+        const dup = unsafe { _.alloc.dupe(u8, virtual_path) } catch return OpfsError.OutOfMemory;
+        _.records.push(LockRecord {
             owner_id: owner_id,
             path: dup,
             mode: mode,
         }) catch {
-            _.alloc.free(dup);
+            unsafe {
+                _.alloc.free(dup);
+            }
             return OpfsError.OutOfMemory;
         };
         return owner_id;
@@ -93,7 +98,9 @@ pub struct LockTable {
         while (i < _.records.items.len) {
             if (_.records.items[i].owner_id == owner_id) {
                 if (_.records.items[i].path.len > 0) {
-                    _.alloc.free(_.records.items[i].path);
+                    unsafe {
+                        _.alloc.free(_.records.items[i].path);
+                    }
                 }
                 * = _.records.swapRemove(i);
             } else {

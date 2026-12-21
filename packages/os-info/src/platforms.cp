@@ -83,12 +83,12 @@ pub fn unameField(alloc: std.mem.Allocator, field: UnameField): !([]const u8)? {
             .OperatingSystem => return null,
         };
         if (raw.len > 0) {
-            return try alloc.dupe(u8, raw);
+            return try unsafe { alloc.dupe(u8, raw) };
         }
     }
     switch (field) {
-        .Machine => return try alloc.dupe(u8, currentArchitectureName()),
-        .Sysname => return try alloc.dupe(u8, @tagName(builtin.os.tag)),
+        .Machine => return try unsafe { alloc.dupe(u8, currentArchitectureName()) },
+        .Sysname => return try unsafe { alloc.dupe(u8, @tagName(builtin.os.tag)) },
         else => return null,
     }
 }
@@ -133,7 +133,7 @@ pub fn macosInfoFromParts(
         edition: null,
         codename: null,
         bitness: bits,
-        architecture: if (a := arch) try alloc.dupe(u8, a) else null,
+        architecture: if (a := arch) try unsafe { alloc.dupe(u8, a) } else null,
     };
 }
 
@@ -218,10 +218,10 @@ pub fn windowsInfoFromVersion(
         if (is_win11) {
             ed_owned = try std.fmt.allocPrint(alloc, "Windows 11 {s}", .{reg});
         } else {
-            ed_owned = try alloc.dupe(u8, reg);
+            ed_owned = try unsafe { alloc.dupe(u8, reg) };
         }
     } else if (fallback := windowsEditionFromVersion(v)) {
-        ed_owned = try alloc.dupe(u8, fallback);
+        ed_owned = try unsafe { alloc.dupe(u8, fallback) };
     }
 
     const arch_opt = windowsArchFromCode(v.processor_arch);
@@ -231,7 +231,7 @@ pub fn windowsInfoFromVersion(
         edition: ed_owned,
         codename: null,
         bitness: getBitness(),
-        architecture: if (a := arch_opt) try alloc.dupe(u8, a) else null,
+        architecture: if (a := arch_opt) try unsafe { alloc.dupe(u8, a) } else null,
     };
 }
 
@@ -269,7 +269,7 @@ pub fn simplePlatformInfo(
         edition: null,
         codename: null,
         bitness: bitness,
-        architecture: if (a := arch) try alloc.dupe(u8, a) else null,
+        architecture: if (a := arch) try unsafe { alloc.dupe(u8, a) } else null,
     };
 }
 

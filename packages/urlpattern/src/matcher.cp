@@ -28,10 +28,10 @@ pub struct Matcher {
         ignore_case: bool,
     ): Matcher! {
         return Matcher {
-            .prefix = try allocator.alloc(u8, 0),
-            .suffix = try allocator.alloc(u8, 0),
+            .prefix = try unsafe { allocator.alloc(u8, 0) },
+            .suffix = try unsafe { allocator.alloc(u8, 0) },
             .kind = MatcherKind.Literal,
-            .literal = try allocator.dupe(u8, literal),
+            .literal = try unsafe { allocator.dupe(u8, literal) },
             .ignore_case = ignore_case,
         };
     }
@@ -44,14 +44,14 @@ pub struct Matcher {
         allow_empty: bool,
         ignore_case: bool,
     ): Matcher! {
-        const p = try allocator.dupe(u8, prefix);
-        errdefer allocator.free(p);
-        const s = try allocator.dupe(u8, suffix);
+        const p = try unsafe { allocator.dupe(u8, prefix) };
+        errdefer { unsafe { allocator.free(p); } }
+        const s = try unsafe { allocator.dupe(u8, suffix) };
         return Matcher {
             .prefix = p,
             .suffix = s,
             .kind = MatcherKind.SingleCapture,
-            .literal = try allocator.alloc(u8, 0),
+            .literal = try unsafe { allocator.alloc(u8, 0) },
             .filter_byte = filter_byte,
             .allow_empty = allow_empty,
             .ignore_case = ignore_case,
@@ -65,16 +65,16 @@ pub struct Matcher {
         regex_str: []const u8,
         ignore_case: bool,
     ): Matcher! {
-        const p = try allocator.dupe(u8, prefix);
-        errdefer allocator.free(p);
-        const s = try allocator.dupe(u8, suffix);
-        errdefer allocator.free(s);
+        const p = try unsafe { allocator.dupe(u8, prefix) };
+        errdefer { unsafe { allocator.free(p); } }
+        const s = try unsafe { allocator.dupe(u8, suffix) };
+        errdefer { unsafe { allocator.free(s); } }
         const re = try SimpleRegex.compile(allocator, regex_str, ignore_case);
         return Matcher {
             .prefix = p,
             .suffix = s,
             .kind = MatcherKind.RegExp,
-            .literal = try allocator.alloc(u8, 0),
+            .literal = try unsafe { allocator.alloc(u8, 0) },
             .regex = re,
             .ignore_case = ignore_case,
         };
@@ -112,7 +112,7 @@ pub struct Matcher {
                 else
                     std.mem.eql(u8, input, _.literal);
                 if (!ok) return null;
-                const empty = try allocator.alloc(([]const u8)?, 0);
+                const empty = try unsafe { allocator.alloc(([]const u8)?, 0) };
                 return RegexMatchResult { .groups = empty };
             },
             MatcherKind.SingleCapture => {
@@ -123,7 +123,7 @@ pub struct Matcher {
                         if (hit) return null;
                     }
                 }
-                let groups = try allocator.alloc(([]const u8)?, 1);
+                let groups = try unsafe { allocator.alloc(([]const u8)?, 1) };
                 groups[0] = input;
                 return RegexMatchResult { .groups = groups };
             },
@@ -137,9 +137,9 @@ pub struct Matcher {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.prefix);
-        allocator.free(_.suffix);
-        allocator.free(_.literal);
+        unsafe { allocator.free(_.prefix); }
+        unsafe { allocator.free(_.suffix); }
+        unsafe { allocator.free(_.literal); }
         if (_.regex != null) {
             _.regex.?.deinit(allocator);
             _.regex = null;

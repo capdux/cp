@@ -16,7 +16,7 @@ pub struct DecodeDiagnostic {
     owned: bool = true;
 
     pub static fn fromSlice(allocator: std.mem.Allocator, text: []const u8): DecodeDiagnostic! {
-        return .{ .msg = try allocator.dupe(u8, text), .owned = true };
+        return .{ .msg = try unsafe { allocator.dupe(u8, text) }, .owned = true };
     }
 
     pub static fn fromStatic(text: []const u8): DecodeDiagnostic {
@@ -111,7 +111,7 @@ pub struct DecodeDiagnostic {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.msg);
+            unsafe { allocator.free(_.msg); }
             _.owned = false;
         }
     }
@@ -208,12 +208,12 @@ pub struct ErrorMessage {
     owned: bool = false;
 
     pub static fn initAck(allocator: std.mem.Allocator, orig_header: []const u8): ErrorMessage! {
-        const copy = try allocator.dupe(u8, orig_header);
+        const copy = try unsafe { allocator.dupe(u8, orig_header) };
         return .{ .code = null, .header = copy, .owned = true };
     }
 
     pub static fn initNack(allocator: std.mem.Allocator, err_code: i32, orig_header: []const u8): ErrorMessage! {
-        const copy = try allocator.dupe(u8, orig_header);
+        const copy = try unsafe { allocator.dupe(u8, orig_header) };
         const non_zero: i32? = if (err_code == 0) null else err_code;
         return .{ .code = non_zero, .header = copy, .owned = true };
     }
@@ -262,7 +262,7 @@ pub struct ErrorMessage {
 
     pub static fn parse(allocator: std.mem.Allocator, eb: ErrorBuffer): ErrorMessage! {
         const payload = eb.payload();
-        const copy = try allocator.dupe(u8, payload);
+        const copy = try unsafe { allocator.dupe(u8, payload) };
         return .{
             .code = eb.code(),
             .header = copy,
@@ -281,13 +281,13 @@ pub struct ErrorMessage {
     }
 
     pub fn clone(allocator: std.mem.Allocator): ErrorMessage! {
-        const copy = try allocator.dupe(u8, _.header);
+        const copy = try unsafe { allocator.dupe(u8, _.header) };
         return .{ .code = _.code, .header = copy, .owned = true };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.header);
+            unsafe { allocator.free(_.header); }
             _.header = &.{};
             _.owned = false;
         }

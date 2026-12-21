@@ -65,7 +65,7 @@ pub fn StreamCipher(comptime Impl: type): type {
 
         pub fn update(*_, alloc: std.mem.Allocator, data: []const u8): ![]u8 {
             if (data.len == 0) {
-                return alloc.alloc(u8, 0);
+                return unsafe { alloc.alloc(u8, 0) };
             }
             if (_.cipher_type == CipherType.decrypt) {
                 return _.updateDecrypt(alloc, data);
@@ -77,7 +77,7 @@ pub fn StreamCipher(comptime Impl: type): type {
             let input_off: usize = 0;
             let output_off: usize = 0;
             const count = (_.buf_off + data.len) / BLOCK_SIZE;
-            let out = try alloc.alloc(u8, count * BLOCK_SIZE);
+            let out = try unsafe { alloc.alloc(u8, count * BLOCK_SIZE) };
 
             if (_.buf_off != 0) {
                 input_off += _.bufferBytes(data, input_off);
@@ -105,7 +105,7 @@ pub fn StreamCipher(comptime Impl: type): type {
             const total = _.buf_off + data.len;
             const blocks = (total + BLOCK_SIZE - 1) / BLOCK_SIZE;
             const count: usize = if (blocks > 0) { blocks - 1 } else { 0 };
-            let out = try alloc.alloc(u8, count * BLOCK_SIZE);
+            let out = try unsafe { alloc.alloc(u8, count * BLOCK_SIZE) };
 
             let rem = count;
             while (rem > 0) : (rem -= 1) {
@@ -130,9 +130,9 @@ pub fn StreamCipher(comptime Impl: type): type {
 
         fn finalEncrypt(*_, alloc: std.mem.Allocator): ![]u8 {
             if (!_.padBlock()) {
-                return alloc.alloc(u8, 0);
+                return unsafe { alloc.alloc(u8, 0) };
             }
-            let out = try alloc.alloc(u8, BLOCK_SIZE);
+            let out = try unsafe { alloc.alloc(u8, BLOCK_SIZE) };
             _.core.transformBlock(_.buf[0..BLOCK_SIZE], out[0..BLOCK_SIZE]);
             _.buf_off = 0;
             return out;
@@ -145,7 +145,7 @@ pub fn StreamCipher(comptime Impl: type): type {
             let block: [BLOCK_SIZE]u8 = std.mem.zeroes([BLOCK_SIZE]u8);
             * = _.flushBuffer(block[0..BLOCK_SIZE], 0);
             if (!_.padding) {
-                return alloc.dupe(u8, block[0..BLOCK_SIZE]);
+                return unsafe { alloc.dupe(u8, block[0..BLOCK_SIZE]) };
             }
             const pad: usize = block[BLOCK_SIZE - 1];
             if (pad == 0 || pad > BLOCK_SIZE) {
@@ -157,20 +157,20 @@ pub fn StreamCipher(comptime Impl: type): type {
                     return CipherError.InvalidPadding;
                 }
             }
-            return alloc.dupe(u8, block[0..start]);
+            return unsafe { alloc.dupe(u8, block[0..start]) };
         }
 
         pub fn final(*_, alloc: std.mem.Allocator, extra: ([]const u8)?): ![]u8 {
             if (extra != null && extra.?.len > 0) {
                 const first = try _.update(alloc, extra.?);
-                defer alloc.free(first);
+                defer { unsafe { alloc.free(first); } }
                 const last = if (_.cipher_type == CipherType.encrypt) {
                     try _.finalEncrypt(alloc)
                 } else {
                     try _.finalDecrypt(alloc)
                 };
-                defer alloc.free(last);
-                let combined = try alloc.alloc(u8, first.len + last.len);
+                defer { unsafe { alloc.free(last); } }
+                let combined = try unsafe { alloc.alloc(u8, first.len + last.len) };
                 @memcpy(combined[0..first.len], first);
                 @memcpy(combined[first.len..], last);
                 return combined;

@@ -111,7 +111,7 @@ pub fn formatIpv4Alloc(allocator: std.mem.Allocator, addr: Ipv4Addr): ([]u8)! {
 /// Format an `Ipv4Net` as CIDR notation (e.g. `"10.0.0.0/8"`).
 pub fn formatIpv4NetAlloc(allocator: std.mem.Allocator, net: Ipv4Net): ([]u8)! {
     const ip_str = try formatIpv4Alloc(allocator, net.addr);
-    defer allocator.free(ip_str);
+    defer { unsafe { allocator.free(ip_str); } }
     return std.fmt.allocPrint(allocator, "{s}/{d}", .{ ip_str, net.prefix_len });
 }
 
@@ -120,7 +120,7 @@ pub fn formatSocketAddrAlloc(allocator: std.mem.Allocator, addr: SocketAddr): ([
     switch (addr.ip) {
         .v4 => |v4| {
             const s = try formatIpv4Alloc(allocator, v4);
-            defer allocator.free(s);
+            defer { unsafe { allocator.free(s); } }
             return std.fmt.allocPrint(allocator, "{s}:{d}", .{ s, addr.port });
         },
         .v6 => |v6| {

@@ -112,7 +112,7 @@ pub fn checkOAuthBodyError(allocator: std.mem.Allocator, response: HttpResponse,
     if (response.status == expected_status) return;
     if (response.status >= 400 && response.status < 500) {
         if (err_val := try jsonExtractString(allocator, response.body, "error")) {
-            allocator.free(err_val);
+            unsafe { allocator.free(err_val); }
             return error.ResponseBodyError;
         }
         if (response.www_authenticate != null) {
@@ -155,7 +155,7 @@ pub fn processDiscoveryResponse(allocator: std.mem.Allocator, expected_issuer: [
     if (response.status != 200) return error.InvalidResponse;
     try assertApplicationJson(response);
     const iss = (try jsonExtractString(allocator, response.body, "issuer")) orelse return error.InvalidServerMetadata;
-    defer allocator.free(iss);
+    defer { unsafe { allocator.free(iss); } }
     if (!strEq(iss, expected_issuer)) return error.JsonAttributeComparisonFailed;
 
     return AuthorizationServer{
@@ -193,7 +193,7 @@ pub fn processResourceDiscoveryResponse(allocator: std.mem.Allocator, expected_r
     if (response.status != 200) return error.InvalidResponse;
     try assertApplicationJson(response);
     const res = (try jsonExtractString(allocator, response.body, "resource")) orelse return error.InvalidServerMetadata;
-    defer allocator.free(res);
+    defer { unsafe { allocator.free(res); } }
     if (!strEq(res, expected_resource)) return error.JsonAttributeComparisonFailed;
     return ProtectedResourceMetadata{
         resource: expected_resource,
@@ -268,7 +268,7 @@ fn buildAuthenticatedFormRequest(
     opts: RequestOptions,
 ): !HttpRequest {
     const endpoint = try resolveEndpoint(server, endpoint_kind, opts.use_mtls_alias, !opts.allow_insecure_requests);
-    let req = HttpRequest{ method: "POST", url: try allocator.dupe(u8, endpoint) };
+    let req = HttpRequest{ method: "POST", url: try unsafe { allocator.dupe(u8, endpoint) } };
     errdefer req.deinit(allocator);
     try req.setHeader(allocator, "accept", "application/json");
     try req.setHeader(allocator, "content-type", "application/x-www-form-urlencoded");
@@ -367,9 +367,9 @@ pub fn processGenericAccessTokenResponse(allocator: std.mem.Allocator, response:
     try checkOAuthBodyError(allocator, response, 200);
     try assertApplicationJson(response);
     const access_token = (try jsonExtractString(allocator, response.body, "access_token")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(access_token);
+    errdefer { unsafe { allocator.free(access_token); } }
     let raw_type = (try jsonExtractString(allocator, response.body, "token_type")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(raw_type);
+    errdefer { unsafe { allocator.free(raw_type); } }
     // Normalize token_type to lowercase (bearer / dpop)
     let ti: usize = 0;
     while (ti < raw_type.len) {
@@ -420,7 +420,7 @@ pub fn processPushedAuthorizationResponse(allocator: std.mem.Allocator, response
     try checkOAuthBodyError(allocator, response, 201);
     try assertApplicationJson(response);
     const req_uri = (try jsonExtractString(allocator, response.body, "request_uri")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(req_uri);
+    errdefer { unsafe { allocator.free(req_uri); } }
     const exp = (try jsonExtractInt(allocator, response.body, "expires_in")) orelse return error.ResponseIsNotConform;
     if (exp <= 0) return error.ResponseIsNotConform;
     return PushedAuthorizationResponse{ request_uri: req_uri, expires_in: exp };
@@ -489,16 +489,16 @@ pub fn protectedResourceRequest(
     opts: RequestOptions,
 ): !HttpRequest {
     try checkProtocol(url, !opts.allow_insecure_requests);
-    let req = HttpRequest{ method: method, url: try allocator.dupe(u8, url) };
+    let req = HttpRequest{ method: method, url: try unsafe { allocator.dupe(u8, url) } };
     errdefer req.deinit(allocator);
     if (dpop := opts.dpop_proof) {
         const auth_val = try std.fmt.allocPrint(allocator, "DPoP {s}", .{access_token});
-        defer allocator.free(auth_val);
+        defer { unsafe { allocator.free(auth_val); } }
         try req.setHeader(allocator, "authorization", auth_val);
         try req.setHeader(allocator, "dpop", dpop);
     } else {
         const auth_val = try std.fmt.allocPrint(allocator, "Bearer {s}", .{access_token});
-        defer allocator.free(auth_val);
+        defer { unsafe { allocator.free(auth_val); } }
         try req.setHeader(allocator, "authorization", auth_val);
     }
     return req;
@@ -528,7 +528,7 @@ pub fn processUserInfoResponse(
     }
     try assertApplicationJson(response);
     const sub = (try jsonExtractString(allocator, response.body, "sub")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(sub);
+    errdefer { unsafe { allocator.free(sub); } }
     if (exp_sub := expected_subject) {
         if (!strEq(sub, exp_sub)) return error.JsonAttributeComparisonFailed;
     }
@@ -550,11 +550,11 @@ pub fn processDeviceAuthorizationResponse(allocator: std.mem.Allocator, response
     try checkOAuthBodyError(allocator, response, 200);
     try assertApplicationJson(response);
     const dc = (try jsonExtractString(allocator, response.body, "device_code")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(dc);
+    errdefer { unsafe { allocator.free(dc); } }
     const uc = (try jsonExtractString(allocator, response.body, "user_code")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(uc);
+    errdefer { unsafe { allocator.free(uc); } }
     const vu = (try jsonExtractString(allocator, response.body, "verification_uri")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(vu);
+    errdefer { unsafe { allocator.free(vu); } }
     const exp = (try jsonExtractInt(allocator, response.body, "expires_in")) orelse return error.ResponseIsNotConform;
     return DeviceAuthorizationResponse{
         device_code: dc,
@@ -581,7 +581,7 @@ pub fn processBackchannelAuthenticationResponse(allocator: std.mem.Allocator, re
     try checkOAuthBodyError(allocator, response, 200);
     try assertApplicationJson(response);
     const ari = (try jsonExtractString(allocator, response.body, "auth_req_id")) orelse return error.ResponseIsNotConform;
-    errdefer allocator.free(ari);
+    errdefer { unsafe { allocator.free(ari); } }
     const exp = (try jsonExtractInt(allocator, response.body, "expires_in")) orelse return error.ResponseIsNotConform;
     return BackchannelAuthenticationResponse{
         auth_req_id: ari,
@@ -598,16 +598,16 @@ pub fn dynamicClientRegistrationRequest(
     opts: RequestOptions,
 ): !HttpRequest {
     const endpoint = try resolveEndpoint(server, .registration, false, !opts.allow_insecure_requests);
-    let req = HttpRequest{ method: "POST", url: try allocator.dupe(u8, endpoint) };
+    let req = HttpRequest{ method: "POST", url: try unsafe { allocator.dupe(u8, endpoint) } };
     errdefer req.deinit(allocator);
     try req.setHeader(allocator, "accept", "application/json");
     try req.setHeader(allocator, "content-type", "application/json");
     if (tok := initial_access_token) {
         const hdr = try std.fmt.allocPrint(allocator, "Bearer {s}", .{tok});
-        defer allocator.free(hdr);
+        defer { unsafe { allocator.free(hdr); } }
         try req.setHeader(allocator, "authorization", hdr);
     }
-    req.body = try allocator.dupe(u8, metadata_json);
+    req.body = try unsafe { allocator.dupe(u8, metadata_json) };
     return req;
 }
 

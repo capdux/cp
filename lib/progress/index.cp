@@ -225,7 +225,7 @@ pub struct ProgressBar {
 
     /// Starts a new hierarchical progress bar.
     pub static fn start(allocator: std.mem.Allocator, opts: ProgressOptions): ProgressBar! {
-        const st = try allocator.create(ProgressState);
+        const st = try unsafe { allocator.create(ProgressState) };
         st.initEmpty(opts.disable_printing);
         st.slots[0].reset(-1, opts.root_name, opts.estimated_total);
         return ProgressBar{
@@ -331,7 +331,7 @@ pub struct ProgressBar {
     pub fn end(*_) {
         if (st := _.state) {
             st.slots[0].active.store(false, .release);
-            _.allocator.destroy(st);
+            unsafe { _.allocator.destroy(st); }
             _.state = null;
         }
     }

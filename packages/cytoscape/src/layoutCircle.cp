@@ -32,8 +32,8 @@ pub fn runCircleLayout(
     if (n == 0) return LayoutRunStats{};
 
     const center = opts.bounds.center();
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
 
     if (n == 1) {
         positions[0] = center;

@@ -425,7 +425,7 @@ pub struct Byte64 {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [32]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 
     pub fn serializeJson(allocator: std.mem.Allocator, human_readable: bool): ![]u8 {
@@ -501,6 +501,6 @@ pub struct AdjustedByte64 {
 
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         let buf: [96]u8 = undefined;
-        return try allocator.dupe(u8, _.formatBuf(&buf));
+        return try unsafe { allocator.dupe(u8, _.formatBuf(&buf)) };
     }
 }

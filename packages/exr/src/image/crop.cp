@@ -132,7 +132,7 @@ pub fn cropSamplesF32(
     if (window.min_x + window.width > src_size.x || window.min_y + window.height > src_size.y) {
         return ExrError.InvalidBounds;
     }
-    let out = allocator.alloc(f32, window.width * window.height) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(f32, window.width * window.height) } catch return ExrError.OutOfMemory;
     let dy: usize = 0;
     while (dy < window.height) : (dy += 1) {
         const src_row = (window.min_y + dy) * src_size.x + window.min_x;
@@ -152,7 +152,7 @@ pub fn cropSamplesF16(
     if (window.min_x + window.width > src_size.x || window.min_y + window.height > src_size.y) {
         return ExrError.InvalidBounds;
     }
-    let out = allocator.alloc(F16, window.width * window.height) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(F16, window.width * window.height) } catch return ExrError.OutOfMemory;
     let dy: usize = 0;
     while (dy < window.height) : (dy += 1) {
         const src_row = (window.min_y + dy) * src_size.x + window.min_x;
@@ -172,7 +172,7 @@ pub fn cropSamplesU32(
     if (window.min_x + window.width > src_size.x || window.min_y + window.height > src_size.y) {
         return ExrError.InvalidBounds;
     }
-    let out = allocator.alloc(u32, window.width * window.height) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u32, window.width * window.height) } catch return ExrError.OutOfMemory;
     let dy: usize = 0;
     while (dy < window.height) : (dy += 1) {
         const src_row = (window.min_y + dy) * src_size.x + window.min_x;
@@ -192,7 +192,7 @@ pub fn cropRgbaF32(
     if (window.min_x + window.width > src_size.x || window.min_y + window.height > src_size.y) {
         return ExrError.InvalidBounds;
     }
-    let out = allocator.alloc(RgbaF32, window.width * window.height) catch return ExrError.OutOfMemory;
+    let out = unsafe { allocator.alloc(RgbaF32, window.width * window.height) } catch return ExrError.OutOfMemory;
     let dy: usize = 0;
     while (dy < window.height) : (dy += 1) {
         const src_row = (window.min_y + dy) * src_size.x + window.min_x;

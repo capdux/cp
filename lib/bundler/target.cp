@@ -275,7 +275,7 @@ pub struct CompileTarget {
     pub fn formatAlloc(allocator: std.mem.Allocator): ([]u8)! {
         let tmp: [128]u8 = undefined;
         const formatted = _.format(&tmp);
-        return allocator.dupe(u8, formatted);
+        return unsafe { allocator.dupe(u8, formatted) };
     }
 
     pub fn exeExt(): []const u8 {

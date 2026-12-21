@@ -24,15 +24,15 @@ pub struct Jws {
     /// Releases the owned Base64URL buffers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.protected.len > 0) {
-            alloc.free(_.protected);
+            unsafe { alloc.free(_.protected); }
             _.protected = _.protected[0..0];
         }
         if (_.payload.len > 0) {
-            alloc.free(_.payload);
+            unsafe { alloc.free(_.payload); }
             _.payload = _.payload[0..0];
         }
         if (_.signature.len > 0) {
-            alloc.free(_.signature);
+            unsafe { alloc.free(_.signature); }
             _.signature = _.signature[0..0];
         }
     }
@@ -61,30 +61,30 @@ pub fn jws_encode_json_bytes(
     if (cj := claims_json) {
         const enc_claims_res = b64_encode(alloc, cj);
         if (enc_claims_res.is_err()) {
-            alloc.free(encoded_header);
+            unsafe { alloc.free(encoded_header); }
             return JwtResult<Jws>.fail(enc_claims_res.unwrap_err());
         }
         encoded_claims = enc_claims_res.unwrap();
     } else {
-        encoded_claims = alloc.alloc(u8, 0) catch {
-            alloc.free(encoded_header);
+        encoded_claims = unsafe { alloc.alloc(u8, 0) } catch {
+            unsafe { alloc.free(encoded_header); }
             return JwtResult<Jws>.fail_kind(.Provider("out of memory"));
         };
     }
 
     const msg_res = join_dot(alloc, encoded_header, encoded_claims);
     if (msg_res.is_err()) {
-        alloc.free(encoded_header);
-        alloc.free(encoded_claims);
+        unsafe { alloc.free(encoded_header); }
+        unsafe { alloc.free(encoded_claims); }
         return JwtResult<Jws>.fail(msg_res.unwrap_err());
     }
     const message = msg_res.unwrap();
-    defer alloc.free(message);
+    defer { unsafe { alloc.free(message); } }
 
     const sig_res = sign(alloc, message, key, header.alg);
     if (sig_res.is_err()) {
-        alloc.free(encoded_header);
-        alloc.free(encoded_claims);
+        unsafe { alloc.free(encoded_header); }
+        unsafe { alloc.free(encoded_claims); }
         return JwtResult<Jws>.fail(sig_res.unwrap_err());
     }
 
@@ -108,7 +108,7 @@ pub fn jws_encode(
         const claims_json = JsonSerializer.stringify(alloc, c) catch {
             return JwtResult<Jws>.fail(JwtError.from_json("failed to serialize JWS claims"));
         };
-        defer alloc.free(claims_json);
+        defer { unsafe { alloc.free(claims_json); } }
         return jws_encode_json_bytes(alloc, header, claims_json, key);
     }
     return jws_encode_json_bytes(alloc, header, null, key);
@@ -134,7 +134,7 @@ pub fn jws_decode(
         return JwtResult<TokenData<JsonValue> >.fail(msg_res.unwrap_err());
     }
     const message = msg_res.unwrap();
-    defer alloc.free(message);
+    defer { unsafe { alloc.free(message); } }
 
     const sig_chk = verify_signature_body(alloc, message, jws.signature, header, key, validation);
     if (sig_chk.is_err()) {

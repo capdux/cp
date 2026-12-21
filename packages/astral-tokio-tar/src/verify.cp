@@ -83,7 +83,7 @@ pub fn extractEntryBytes(
         let entry = entry_opt;
         defer entry.deinit();
         if (std.mem.eql(u8, entry.path(), target_path)) {
-            return allocator.dupe(u8, entry.data());
+            return unsafe { allocator.dupe(u8, entry.data()) };
         }
     }
     return error.EntryNotFound;

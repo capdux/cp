@@ -447,8 +447,8 @@ pub struct I256 {
         if (sa.sign == .Positive || sa.abs.isZero()) {
             return mag_str;
         }
-        defer alloc.free(mag_str);
-        let out = alloc.alloc(u8, mag_str.len + 1)?;
+        defer { unsafe { alloc.free(mag_str); } }
+        let out = unsafe { alloc.alloc(u8, mag_str.len + 1) }?;
         out[0] = '-';
         @memcpy(out[1..], mag_str);
         return out;
@@ -460,8 +460,8 @@ pub struct I256 {
         if (sa.sign == .Positive || sa.abs.isZero()) {
             return hex_str;
         }
-        defer alloc.free(hex_str);
-        let out = alloc.alloc(u8, hex_str.len + 1)?;
+        defer { unsafe { alloc.free(hex_str); } }
+        let out = unsafe { alloc.alloc(u8, hex_str.len + 1) }?;
         out[0] = '-';
         @memcpy(out[1..], hex_str);
         return out;

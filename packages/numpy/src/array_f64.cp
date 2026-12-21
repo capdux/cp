@@ -16,7 +16,7 @@ pub struct NdArrayF64 {
 
     pub static fn zeros(allocator: std.mem.Allocator, shape: Shape): !NdArrayF64 {
         const n = shape.size();
-        let buf = try allocator.alloc(f64, n);
+        let buf = try unsafe { allocator.alloc(f64, n) };
         let i: usize = 0;
         while (i < n) {
             buf[i] = 0.0;
@@ -37,7 +37,7 @@ pub struct NdArrayF64 {
 
     pub static fn full(allocator: std.mem.Allocator, shape: Shape, fill_val: f64): !NdArrayF64 {
         const n = shape.size();
-        let buf = try allocator.alloc(f64, n);
+        let buf = try unsafe { allocator.alloc(f64, n) };
         let i: usize = 0;
         while (i < n) {
             buf[i] = fill_val;
@@ -56,7 +56,7 @@ pub struct NdArrayF64 {
         if (vals.len != shape.size()) {
             return NumpyErr.ShapeMismatch;
         }
-        let buf = try allocator.alloc(f64, vals.len);
+        let buf = try unsafe { allocator.alloc(f64, vals.len) };
         @memcpy(buf, vals);
         return NdArrayF64 {
             data: buf,
@@ -83,7 +83,7 @@ pub struct NdArrayF64 {
             const diff = (start - stop) / (-step);
             cnt = @intFromFloat(@ceil(diff));
         }
-        let buf = try allocator.alloc(f64, cnt);
+        let buf = try unsafe { allocator.alloc(f64, cnt) };
         let i: usize = 0;
         while (i < cnt) {
             buf[i] = start + @as(f64, @floatFromInt(i)) * step;
@@ -99,7 +99,7 @@ pub struct NdArrayF64 {
     }
 
     pub static fn linspace(allocator: std.mem.Allocator, start: f64, stop: f64, num: usize, endpoint: bool): !NdArrayF64 {
-        let buf = try allocator.alloc(f64, num);
+        let buf = try unsafe { allocator.alloc(f64, num) };
         if (num == 0) {
             return NdArrayF64 {
                 data: buf,
@@ -183,7 +183,7 @@ pub struct NdArrayF64 {
 
     pub fn deinit(*_) {
         if (_.owns_data && _.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
         }
         _.data = &.{};
         _.owns_data = false;
@@ -685,7 +685,7 @@ pub struct NdArrayF64 {
     }
 
     pub fn argsort(allocator: std.mem.Allocator): ![]usize {
-        let idx = try allocator.alloc(usize, _.data.len);
+        let idx = try unsafe { allocator.alloc(usize, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { idx[i] = i; i = i + 1; }
         i = 1;
@@ -758,7 +758,7 @@ pub struct NdArrayF64 {
             return NumpyErr.DimensionMismatch;
         }
         const total = _.data.len + other.data.len;
-        let buf = try allocator.alloc(f64, total);
+        let buf = try unsafe { allocator.alloc(f64, total) };
         @memcpy(buf[0.._.data.len], _.data);
         @memcpy(buf[_.data.len..total], other.data);
         return NdArrayF64 {
@@ -776,7 +776,7 @@ pub struct NdArrayF64 {
         }
         const cols = _.shape.dims[1];
         const rows = _.shape.dims[0] + other.shape.dims[0];
-        let buf = try allocator.alloc(f64, rows * cols);
+        let buf = try unsafe { allocator.alloc(f64, rows * cols) };
         @memcpy(buf[0.._.data.len], _.data);
         @memcpy(buf[_.data.len..(rows * cols)], other.data);
         return NdArrayF64 {

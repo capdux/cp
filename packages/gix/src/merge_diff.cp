@@ -127,7 +127,7 @@ pub fn diffBlobLines(
     // For bounded middle slices, compute exact LCS table; otherwise emit delete+add block
     if (mid_n > 0 and mid_m > 0 and mid_n * mid_m <= 250000) {
         const cols = mid_m + 1;
-        let dp = allocator.alloc(u32, (mid_n + 1) * cols) catch {
+        let dp = unsafe { allocator.alloc(u32, (mid_n + 1) * cols) } catch {
             // Fallback on OOM
             let i: usize = 0;
             while (i < mid_n) : (i += 1) {
@@ -151,7 +151,7 @@ pub fn diffBlobLines(
             }
             return out;
         };
-        defer allocator.free(dp);
+        defer { unsafe { allocator.free(dp); } }
         @memset(dp, 0);
 
         let i: usize = mid_n;

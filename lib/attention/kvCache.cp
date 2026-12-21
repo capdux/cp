@@ -30,17 +30,17 @@ pub struct KvCache {
             return AttnError.InvalidDimension;
         }
 
-        let layer_lens = alloc.alloc(usize, num_layers) catch return AttnError.OutOfMemory;
-        errdefer alloc.free(layer_lens);
+        let layer_lens = unsafe { alloc.alloc(usize, num_layers) } catch return AttnError.OutOfMemory;
+        errdefer { unsafe { alloc.free(layer_lens); } }
         @memset(layer_lens, 0);
 
         const total_elems = num_layers * max_seq_len * num_kv_heads * head_dim;
-        let k_buf = alloc.alloc(f32, total_elems) catch return AttnError.OutOfMemory;
-        errdefer alloc.free(k_buf);
+        let k_buf = unsafe { alloc.alloc(f32, total_elems) } catch return AttnError.OutOfMemory;
+        errdefer { unsafe { alloc.free(k_buf); } }
         @memset(k_buf, 0.0);
 
-        let v_buf = alloc.alloc(f32, total_elems) catch return AttnError.OutOfMemory;
-        errdefer alloc.free(v_buf);
+        let v_buf = unsafe { alloc.alloc(f32, total_elems) } catch return AttnError.OutOfMemory;
+        errdefer { unsafe { alloc.free(v_buf); } }
         @memset(v_buf, 0.0);
 
         return KvCache{
@@ -56,9 +56,9 @@ pub struct KvCache {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.layer_lens);
-        _.alloc.free(_.k_buf);
-        _.alloc.free(_.v_buf);
+        unsafe { _.alloc.free(_.layer_lens); }
+        unsafe { _.alloc.free(_.k_buf); }
+        unsafe { _.alloc.free(_.v_buf); }
     }
 
     pub fn appendStep(

@@ -320,8 +320,8 @@ export struct ReadStreamTokenizer {
         try validateBufferSize(lookahead, _.max_buffer_size);
 
         if (skip_bytes > 0) {
-            let skip_buf = try _.allocator.alloc(u8, lookahead);
-            defer _.allocator.free(skip_buf);
+            let skip_buf = try unsafe { _.allocator.alloc(u8, lookahead) };
+            defer { unsafe { _.allocator.free(skip_buf); } }
             const read_n = try _.stream_reader.peek(skip_buf, true);
             const peeked = if (read_n > skip_bytes) read_n - skip_bytes else 0;
             if (peeked > 0) {
@@ -350,8 +350,8 @@ export struct ReadStreamTokenizer {
         }
         const cap1 = if (DEFAULT_IGNORE_CHUNK_SIZE < _.max_buffer_size) DEFAULT_IGNORE_CHUNK_SIZE else _.max_buffer_size;
         const buf_size = if (cap1 < length) cap1 else length;
-        let buf = try _.allocator.alloc(u8, buf_size);
-        defer _.allocator.free(buf);
+        let buf = try unsafe { _.allocator.alloc(u8, buf_size) };
+        defer { unsafe { _.allocator.free(buf); } }
 
         let total: usize = 0;
         while (total < length) {
@@ -519,8 +519,8 @@ export union(enum) Tokenizer {
 
     pub fn readString(*_, allocator: std.mem.Allocator, len: usize, encoding: StringEncoding, pos: usize?): ![]u8 {
         try validateBufferSize(len, _.maxBufferSize());
-        let raw = try allocator.alloc(u8, len);
-        defer allocator.free(raw);
+        let raw = try unsafe { allocator.alloc(u8, len) };
+        defer { unsafe { allocator.free(raw); } }
         try _.readExact(raw, pos);
         const st = StringType.init(len, encoding);
         return try st.get(allocator, raw, 0);

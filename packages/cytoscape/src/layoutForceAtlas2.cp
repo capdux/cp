@@ -34,20 +34,20 @@ pub fn runForceAtlas2Layout(
     const n = nodes.items.len;
     if (n == 0) return LayoutRunStats{};
 
-    let elemToLocal = try allocator.alloc(usize, total);
-    defer allocator.free(elemToLocal);
+    let elemToLocal = try unsafe { allocator.alloc(usize, total) };
+    defer { unsafe { allocator.free(elemToLocal); } }
     @memset(elemToLocal, NO_ELEM);
 
-    let pos = try allocator.alloc(Point, n);
-    defer allocator.free(pos);
-    let force = try allocator.alloc(Point, n);
-    defer allocator.free(force);
-    let oldForce = try allocator.alloc(Point, n);
-    defer allocator.free(oldForce);
-    let mass = try allocator.alloc(f64, n);
-    defer allocator.free(mass);
-    let radii = try allocator.alloc(f64, n);
-    defer allocator.free(radii);
+    let pos = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(pos); } }
+    let force = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(force); } }
+    let oldForce = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(oldForce); } }
+    let mass = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(mass); } }
+    let radii = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(radii); } }
 
     let rng = Rng.init(opts.seed);
     let totalMass: f64 = 0.0;

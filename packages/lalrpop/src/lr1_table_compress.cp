@@ -27,9 +27,9 @@ pub struct DeduplicatedTable {
         num_rows: usize,
         row_width: usize,
     ): LalrpopError!DeduplicatedTable {
-        let row_index = alloc.alloc(usize, num_rows) catch return LalrpopError.OutOfMemory;
-        let data_buf = alloc.alloc(i64, num_rows * row_width) catch {
-            alloc.free(row_index);
+        let row_index = unsafe { alloc.alloc(usize, num_rows) } catch return LalrpopError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(i64, num_rows * row_width) } catch {
+            unsafe { alloc.free(row_index); }
             return LalrpopError.OutOfMemory;
         };
         let unique: usize = 0;
@@ -72,9 +72,9 @@ pub struct DeduplicatedTable {
             r += 1;
         }
 
-        let shrunk = alloc.alloc(i64, unique * row_width) catch {
-            alloc.free(row_index);
-            alloc.free(data_buf);
+        let shrunk = unsafe { alloc.alloc(i64, unique * row_width) } catch {
+            unsafe { alloc.free(row_index); }
+            unsafe { alloc.free(data_buf); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -82,7 +82,7 @@ pub struct DeduplicatedTable {
             shrunk[i] = data_buf[i];
             i += 1;
         }
-        alloc.free(data_buf);
+        unsafe { alloc.free(data_buf); }
         return DeduplicatedTable {
             num_rows: num_rows,
             row_width: row_width,
@@ -93,8 +93,8 @@ pub struct DeduplicatedTable {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.row_index);
-        alloc.free(_.data);
+        unsafe { alloc.free(_.row_index); }
+        unsafe { alloc.free(_.data); }
     }
 
     pub fn get(row: usize, col: usize): i64 {
@@ -125,9 +125,9 @@ pub struct DefaultReduceTable {
     pub static fn build(alloc: std.mem.Allocator, tables: *const CompiledParseTables): LalrpopError!DefaultReduceTable {
         let ns = tables.num_states;
         let nt = tables.num_terminals;
-        let defs = alloc.alloc(i64, ns) catch return LalrpopError.OutOfMemory;
-        let ovr = alloc.alloc(i64, ns * nt) catch {
-            alloc.free(defs);
+        let defs = unsafe { alloc.alloc(i64, ns) } catch return LalrpopError.OutOfMemory;
+        let ovr = unsafe { alloc.alloc(i64, ns * nt) } catch {
+            unsafe { alloc.free(defs); }
             return LalrpopError.OutOfMemory;
         };
 
@@ -185,8 +185,8 @@ pub struct DefaultReduceTable {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.default_action);
-        alloc.free(_.overrides);
+        unsafe { alloc.free(_.default_action); }
+        unsafe { alloc.free(_.overrides); }
     }
 
     pub fn lookup(state: usize, terminal: usize): i64 {
@@ -216,15 +216,15 @@ pub struct CombTable {
         num_rows: usize,
         row_width: usize,
     ): LalrpopError!CombTable {
-        let base = alloc.alloc(i32, num_rows) catch return LalrpopError.OutOfMemory;
+        let base = unsafe { alloc.alloc(i32, num_rows) } catch return LalrpopError.OutOfMemory;
         let max_len = num_rows * row_width + row_width + 16;
-        let check = alloc.alloc(i32, max_len) catch {
-            alloc.free(base);
+        let check = unsafe { alloc.alloc(i32, max_len) } catch {
+            unsafe { alloc.free(base); }
             return LalrpopError.OutOfMemory;
         };
-        let val = alloc.alloc(i64, max_len) catch {
-            alloc.free(base);
-            alloc.free(check);
+        let val = unsafe { alloc.alloc(i64, max_len) } catch {
+            unsafe { alloc.free(base); }
+            unsafe { alloc.free(check); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -285,17 +285,17 @@ pub struct CombTable {
         }
 
         if (used_len == 0) used_len = 1;
-        let check_out = alloc.alloc(i32, used_len) catch {
-            alloc.free(base);
-            alloc.free(check);
-            alloc.free(val);
+        let check_out = unsafe { alloc.alloc(i32, used_len) } catch {
+            unsafe { alloc.free(base); }
+            unsafe { alloc.free(check); }
+            unsafe { alloc.free(val); }
             return LalrpopError.OutOfMemory;
         };
-        let val_out = alloc.alloc(i64, used_len) catch {
-            alloc.free(base);
-            alloc.free(check);
-            alloc.free(val);
-            alloc.free(check_out);
+        let val_out = unsafe { alloc.alloc(i64, used_len) } catch {
+            unsafe { alloc.free(base); }
+            unsafe { alloc.free(check); }
+            unsafe { alloc.free(val); }
+            unsafe { alloc.free(check_out); }
             return LalrpopError.OutOfMemory;
         };
         i = 0;
@@ -304,8 +304,8 @@ pub struct CombTable {
             val_out[i] = val[i];
             i += 1;
         }
-        alloc.free(check);
-        alloc.free(val);
+        unsafe { alloc.free(check); }
+        unsafe { alloc.free(val); }
 
         return CombTable {
             num_rows: num_rows,
@@ -317,9 +317,9 @@ pub struct CombTable {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.base);
-        alloc.free(_.check);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.base); }
+        unsafe { alloc.free(_.check); }
+        unsafe { alloc.free(_.value); }
     }
 
     pub fn lookup(row: usize, col: usize): i64 {
@@ -347,7 +347,7 @@ pub fn expectedTokensForState(
     state: usize,
 ): LalrpopError![][]const u8 {
     if (state >= sm.states.len) {
-        return alloc.alloc([]const u8, 0) catch return LalrpopError.OutOfMemory;
+        return unsafe { alloc.alloc([]const u8, 0) } catch return LalrpopError.OutOfMemory;
     }
     let count: usize = 0;
     let tid: usize = 0;
@@ -355,7 +355,7 @@ pub fn expectedTokensForState(
         if (!sm.states[state].actions[tid].isError()) count += 1;
         tid += 1;
     }
-    let out = alloc.alloc([]const u8, count) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]const u8, count) } catch return LalrpopError.OutOfMemory;
     let pos: usize = 0;
     tid = 0;
     while (tid < sm.num_terminals) {

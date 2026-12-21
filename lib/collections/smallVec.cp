@@ -16,7 +16,7 @@ pub fn SmallVec(comptime T: type, comptime INLINE_CAP: usize): type {
 
         pub fn deinit(*_, alloc: std.mem.Allocator) {
             if (_.is_heap and _.heap_buf.len > 0) {
-                alloc.free(_.heap_buf);
+                unsafe { alloc.free(_.heap_buf); }
                 _.heap_buf = [];
                 _.is_heap = false;
             }
@@ -61,7 +61,7 @@ pub fn SmallVec(comptime T: type, comptime INLINE_CAP: usize): type {
                     return;
                 }
                 const new_cap = if (INLINE_CAP == 0) 4 else INLINE_CAP * 2;
-                const new_buf = try alloc.alloc(T, new_cap);
+                const new_buf = try unsafe { alloc.alloc(T, new_cap) };
                 if (_.count > 0) {
                     @memcpy(new_buf[0..this.count], _.inline_buf[0..this.count]);
                 }
@@ -69,9 +69,9 @@ pub fn SmallVec(comptime T: type, comptime INLINE_CAP: usize): type {
                 _.is_heap = true;
             } else if (_.count == _.heap_buf.len) {
                 const new_cap = _.heap_buf.len * 2;
-                const new_buf = try alloc.alloc(T, new_cap);
+                const new_buf = try unsafe { alloc.alloc(T, new_cap) };
                 @memcpy(new_buf[0..this.count], _.heap_buf[0..this.count]);
-                alloc.free(_.heap_buf);
+                unsafe { alloc.free(_.heap_buf); }
                 _.heap_buf = new_buf;
             }
             _.heap_buf[_.count] = item;

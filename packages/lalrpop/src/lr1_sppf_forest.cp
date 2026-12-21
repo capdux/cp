@@ -34,17 +34,17 @@ pub struct SppfForest {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!SppfForest {
         let cap: usize = 64;
-        let nodes = alloc.alloc(SppfNode, cap) catch return LalrpopError.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(SppfNode, cap) } catch return LalrpopError.OutOfMemory;
         return SppfForest { nodes: nodes, len: 0, cap: cap, root: null };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.len) {
-            alloc.free(_.nodes[i].children);
+            unsafe { alloc.free(_.nodes[i].children); }
             i += 1;
         }
-        alloc.free(_.nodes);
+        unsafe { alloc.free(_.nodes); }
     }
 
     pub fn addNode(
@@ -57,17 +57,17 @@ pub struct SppfForest {
         children: []const usize,
     ): LalrpopError!usize {
         if (_.len >= _.cap) {
-            let next = alloc.alloc(SppfNode, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(SppfNode, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.nodes[i];
                 i += 1;
             }
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
             _.nodes = next;
             _.cap *= 2;
         }
-        let kids = alloc.alloc(usize, children.len) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, children.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < children.len) {
             kids[i] = children[i];
@@ -89,14 +89,14 @@ pub struct SppfForest {
     pub fn appendChild(*_, alloc: std.mem.Allocator, node_id: usize, child_id: usize): LalrpopError!void {
         if (node_id >= _.len) return;
         let old = _.nodes[node_id].children;
-        let next = alloc.alloc(usize, old.len + 1) catch return LalrpopError.OutOfMemory;
+        let next = unsafe { alloc.alloc(usize, old.len + 1) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < old.len) {
             next[i] = old[i];
             i += 1;
         }
         next[old.len] = child_id;
-        alloc.free(old);
+        unsafe { alloc.free(old); }
         _.nodes[node_id].children = next;
     }
 
@@ -123,10 +123,10 @@ pub struct SppfForest {
     /// Count total distinct parse trees packed inside the SPPF (saturated at u64 max).
     pub fn countTrees(alloc: std.mem.Allocator): LalrpopError!u64 {
         if (_.root == null) return 0;
-        let memo = alloc.alloc(u64, _.len) catch return LalrpopError.OutOfMemory;
-        defer alloc.free(memo);
-        let computed = alloc.alloc(bool, _.len) catch return LalrpopError.OutOfMemory;
-        defer alloc.free(computed);
+        let memo = unsafe { alloc.alloc(u64, _.len) } catch return LalrpopError.OutOfMemory;
+        defer { unsafe { alloc.free(memo); } }
+        let computed = unsafe { alloc.alloc(bool, _.len) } catch return LalrpopError.OutOfMemory;
+        defer { unsafe { alloc.free(computed); } }
         let i: usize = 0;
         while (i < _.len) {
             memo[i] = 0;
@@ -197,11 +197,11 @@ pub fn buildCykSppfForest(
     let nt_n = cnf.num_nonterminals;
     let total = n * n * nt_n;
     // Map (len-1, start, nt) -> SPPF NonterminalSymbol node ID (-1 if absent)
-    let cell_node = alloc.alloc(i32, total) catch {
+    let cell_node = unsafe { alloc.alloc(i32, total) } catch {
         forest.deinit(alloc);
         return LalrpopError.OutOfMemory;
     };
-    defer alloc.free(cell_node);
+    defer { unsafe { alloc.free(cell_node); } }
 
     let i: usize = 0;
     while (i < total) {

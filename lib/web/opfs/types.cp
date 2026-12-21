@@ -70,7 +70,11 @@ pub struct DirectoryEntry {
     pub kind: EntryKind = EntryKind.File,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) {
+            unsafe {
+                alloc.free(_.name);
+            }
+        }
         _.name = "";
     }
 }
@@ -82,8 +86,10 @@ pub struct FileData {
     pub bytes: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.bytes.len > 0) alloc.free(_.bytes);
+        unsafe {
+            if (_.name.len > 0) alloc.free(_.name);
+            if (_.bytes.len > 0) alloc.free(_.bytes);
+        }
         _.name = "";
         _.bytes = "";
     }
@@ -107,15 +113,31 @@ pub struct RecoveryReport {
 pub fn freeEntries(alloc: std.mem.Allocator, entries: []DirectoryEntry) {
     let i: usize = 0;
     while (i < entries.len) : (i += 1) {
-        if (entries[i].name.len > 0) alloc.free(entries[i].name);
+        if (entries[i].name.len > 0) {
+            unsafe {
+                alloc.free(entries[i].name);
+            }
+        }
     }
-    if (entries.len > 0) alloc.free(entries);
+    if (entries.len > 0) {
+        unsafe {
+            alloc.free(entries);
+        }
+    }
 }
 
 pub fn freeStringSlice(alloc: std.mem.Allocator, items: [][]u8) {
     let i: usize = 0;
     while (i < items.len) : (i += 1) {
-        if (items[i].len > 0) alloc.free(items[i]);
+        if (items[i].len > 0) {
+            unsafe {
+                alloc.free(items[i]);
+            }
+        }
     }
-    if (items.len > 0) alloc.free(items);
+    if (items.len > 0) {
+        unsafe {
+            alloc.free(items);
+        }
+    }
 }

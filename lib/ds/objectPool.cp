@@ -57,7 +57,7 @@ pub struct ObjectPool<T> {
             return node;
         }
 
-        let new_node = _.allocator.create(Node)?;
+        let new_node = unsafe { _.allocator.create(Node) }?;
         unsafe {
             new_node.* = Node{
                 next: null,
@@ -101,7 +101,7 @@ pub struct ObjectPool<T> {
     /// 归还节点到对象池；若超出 max_count 上限则直接销毁释放不缓存
     fn recycle(*_, node: *Node!) {
         if (_.max_count > 0 && _.pooled_count >= _.max_count) {
-            _.allocator.destroy(node);
+            unsafe { _.allocator.destroy(node); }
             _.total_freed += 1;
             return;
         }
@@ -114,7 +114,7 @@ pub struct ObjectPool<T> {
 
     /// 直接销毁不再归还的节点
     fn destroy(*_, node: *Node!) {
-        _.allocator.destroy(node);
+        unsafe { _.allocator.destroy(node); }
         _.total_freed += 1;
     }
 
@@ -127,7 +127,7 @@ pub struct ObjectPool<T> {
             unsafe {
                 cur = node.next;
             }
-            _.allocator.destroy(node);
+            unsafe { _.allocator.destroy(node); }
             _.total_freed += 1;
         }
     }

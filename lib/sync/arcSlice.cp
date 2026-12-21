@@ -19,11 +19,11 @@ pub fn ArcSlice(comptime T: type): type {
         header: (*Header)? = null,
 
         pub static fn init(allocator: std.mem.Allocator, data: []const T): !Self {
-            let hdr = try allocator.create(Header);
-            errdefer allocator.destroy(hdr);
+            let hdr = try unsafe { allocator.create(Header) };
+            errdefer { unsafe { allocator.destroy(hdr); } }
 
-            const items = try allocator.alloc(T, data.len);
-            errdefer allocator.free(items);
+            const items = try unsafe { allocator.alloc(T, data.len) };
+            errdefer { unsafe { allocator.free(items); } }
 
             hdr.* = .{
                 .ref_count = std.atomic.Value(usize).init(1),
@@ -51,8 +51,8 @@ pub fn ArcSlice(comptime T: type): type {
             if (hdr := _.header) {
                 _.header = null;
                 if (hdr.ref_count.fetchSub(1, .acq_rel) == 1) {
-                    hdr.allocator.free(_.items);
-                    hdr.allocator.destroy(hdr);
+                    unsafe { hdr.allocator.free(_.items); }
+                    unsafe { hdr.allocator.destroy(hdr); }
                 }
             }
         }

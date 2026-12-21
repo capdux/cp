@@ -30,7 +30,7 @@ pub fn BoundedChannel(comptime T: type): type {
             if (cap == 0) {
                 return Err(ChannelError.InvalidCapacity);
             }
-            const buf = alloc.alloc(T, cap) catch return Err(ChannelError.OutOfMemory);
+            const buf = unsafe { alloc.alloc(T, cap) } catch return Err(ChannelError.OutOfMemory);
             return .{
                 .alloc = alloc,
                 .buffer = buf,
@@ -44,7 +44,7 @@ pub fn BoundedChannel(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            _.alloc.free(_.buffer);
+            unsafe { _.alloc.free(_.buffer); }
         }
 
         pub fn send(*_, item: T): ChannelError!void {

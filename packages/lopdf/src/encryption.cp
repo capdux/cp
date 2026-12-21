@@ -53,7 +53,7 @@ pub struct Rc4 {
     }
 
     pub static fn cryptAlloc(alloc: std.mem.Allocator, key: []const u8, data: []const u8): ![]u8 {
-        let out = alloc.dupe(u8, data)?;
+        let out = unsafe { alloc.dupe(u8, data) }?;
         let cipher = Rc4.init(key);
         cipher.applyInPlace(out);
         return out;
@@ -66,7 +66,7 @@ pub fn pkcs5Pad(alloc: std.mem.Allocator, data: []const u8, block_size: usize): 
         return PdfErr.UnsupportedEncryption;
     }
     const pad_len = block_size - (data.len % block_size);
-    let out = alloc.alloc(u8, data.len + pad_len)?;
+    let out = unsafe { alloc.alloc(u8, data.len + pad_len) }?;
     @memcpy(out[0..data.len], data);
     @memset(out[data.len..], pad_len as u8);
     return out;

@@ -27,7 +27,7 @@ pub fn buildUserInfoRequest(
     try config.validateUrlSecurity(ep);
 
     let dpop_proof: ([]u8)? = null;
-    defer if (p := dpop_proof) allocator.free(p);
+    defer if (p := dpop_proof) unsafe { allocator.free(p); }
     if (dp := dpop) dpop_proof = try dp.buildProof(allocator, "GET", ep, access_token, now_sec);
 
     const opts = RequestOptions{
@@ -100,7 +100,7 @@ pub fn buildProtectedResourceRequest(
 ): !HttpRequest {
     try config.validateUrlSecurity(url);
     let dpop_proof: ([]u8)? = null;
-    defer if (p := dpop_proof) allocator.free(p);
+    defer if (p := dpop_proof) unsafe { allocator.free(p); }
     if (dp := dpop) dpop_proof = try dp.buildProof(allocator, method, url, access_token, now_sec);
 
     const opts = RequestOptions{
@@ -111,7 +111,7 @@ pub fn buildProtectedResourceRequest(
     let req = try protectedResourceRequest(allocator, access_token, method, url, opts);
     errdefer req.deinit(allocator);
     if (b := body) {
-        req.body = try allocator.dupe(u8, b);
+        req.body = try unsafe { allocator.dupe(u8, b) };
     }
     return req;
 }

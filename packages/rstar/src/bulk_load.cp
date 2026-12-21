@@ -119,8 +119,8 @@ pub fn bulkLoadSequential2(
     if (objects.len == 0) {
         return NULL_NODE;
     }
-    let work = try allocator.alloc(BulkItem2(T), objects.len);
-    defer allocator.free(work);
+    let work = try unsafe { allocator.alloc(BulkItem2(T), objects.len) };
+    defer { unsafe { allocator.free(work); } }
 
     for (i of 0..objects.len) {
         const c = objects[i].envelope().center();

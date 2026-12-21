@@ -86,7 +86,7 @@ pub struct DecodedAuthMessage {
 
     ~init() {
         if (_.sasl_mechanisms.len > 0) {
-            _.allocator.free(_.sasl_mechanisms);
+            unsafe { _.allocator.free(_.sasl_mechanisms); }
             _.sasl_mechanisms = [];
         }
     }
@@ -227,8 +227,8 @@ pub fn decodeAuthMessage(
                 count += 1;
             }
 
-            let mechs = allocator.alloc(string, count) catch return err.OutOfMemory;
-            errdefer allocator.free(mechs);
+            let mechs = unsafe { allocator.alloc(string, count) } catch return err.OutOfMemory;
+            errdefer { unsafe { allocator.free(mechs); } }
 
             pos = 0;
             let idx: usize = 0;
@@ -303,12 +303,12 @@ pub struct PgWireWriter {
         while (next_cap < need) {
             next_cap *= usize(2);
         }
-        const next_buf = _.allocator.alloc(u8, next_cap) catch return err.OutOfMemory;
+        const next_buf = unsafe { _.allocator.alloc(u8, next_cap) } catch return err.OutOfMemory;
         if (_.len > 0) {
             @memcpy(next_buf[0.._.len], _.buf[0.._.len]);
         }
         if (_.cap > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
         }
         _.buf = next_buf;
         _.cap = next_cap;
@@ -413,7 +413,7 @@ pub struct PgWireWriter {
 
     ~init() {
         if (_.cap > 0) {
-            _.allocator.free(_.buf);
+            unsafe { _.allocator.free(_.buf); }
             _.buf = [];
             _.len = 0;
             _.cap = 0;

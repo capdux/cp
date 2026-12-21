@@ -64,16 +64,16 @@ pub fn hexNibble(c: u8): u8! {
 
 pub fn zero2(alloc: std.mem.Allocator, word: string): ([]u8)! {
     if (word.len == 1) {
-        let out = try alloc.alloc(u8, 2);
+        let out = try unsafe { alloc.alloc(u8, 2) };
         out[0] = '0';
         out[1] = word[0];
         return out;
     }
-    return alloc.dupe(u8, word);
+    return unsafe { alloc.dupe(u8, word) };
 }
 
 pub fn toHex(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, bytes.len * 2);
+    let out = try unsafe { alloc.alloc(u8, bytes.len * 2) };
     const digits = "0123456789abcdef";
     for (i of 0..bytes.len) {
         const b = bytes[i];
@@ -84,7 +84,7 @@ pub fn toHex(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)! {
 }
 
 pub fn toHexUpper(alloc: std.mem.Allocator, bytes: []const u8): ([]u8)! {
-    let out = try alloc.alloc(u8, bytes.len * 2);
+    let out = try unsafe { alloc.alloc(u8, bytes.len * 2) };
     const digits = "0123456789ABCDEF";
     for (i of 0..bytes.len) {
         const b = bytes[i];
@@ -109,8 +109,8 @@ pub fn toArray(alloc: std.mem.Allocator, msg: []const u8, enc: Encoding): ([]u8)
             }
         }
         const byte_len = (hex_len + 1) / 2;
-        let out = try alloc.alloc(u8, byte_len);
-        errdefer alloc.free(out);
+        let out = try unsafe { alloc.alloc(u8, byte_len) };
+        errdefer { unsafe { alloc.free(out); } }
         let out_idx: usize = 0;
         let high_pending = (hex_len & 1) == 1;
         let high_nib: u8 = 0;
@@ -130,21 +130,21 @@ pub fn toArray(alloc: std.mem.Allocator, msg: []const u8, enc: Encoding): ([]u8)
         }
         return out;
     }
-    return alloc.dupe(u8, msg);
+    return unsafe { alloc.dupe(u8, msg) };
 }
 
 pub fn encode(alloc: std.mem.Allocator, arr: []const u8, enc: Encoding): ([]u8)! {
     if (enc == .Hex) {
         return toHex(alloc, arr);
     }
-    return alloc.dupe(u8, arr);
+    return unsafe { alloc.dupe(u8, arr) };
 }
 
 pub fn parseBytes(alloc: std.mem.Allocator, hex_or_raw: []const u8, is_hex: bool): ([]u8)! {
     if (is_hex) {
         return toArray(alloc, hex_or_raw, .Hex);
     }
-    return alloc.dupe(u8, hex_or_raw);
+    return unsafe { alloc.dupe(u8, hex_or_raw) };
 }
 
 pub fn intFromLE(bytes: []const u8): BigUint {

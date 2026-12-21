@@ -54,7 +54,7 @@ pub struct CandidatePaths {
         for (i of 0.._.items.len) {
             if (existing := _.items.get(i)) {
                 if (eqlIgnoreAsciiCase(existing, path)) {
-                    _.alloc.free(path);
+                    unsafe { _.alloc.free(path); }
                     return;
                 }
             }
@@ -66,14 +66,14 @@ pub struct CandidatePaths {
 
     pub fn deinit(*_) {
         for (i of 0.._.items.len) {
-            if (p := _.items.get(i)) _.alloc.free(p);
+            if (p := _.items.get(i)) unsafe { _.alloc.free(p); }
         }
         _.items.deinit();
     }
 }
 
 fn joinWin(alloc: std.mem.Allocator, base: []const u8, suffix: []const u8): string {
-    if (base.len == 0) return alloc.dupe(u8, suffix) catch "";
+    if (base.len == 0) return unsafe { alloc.dupe(u8, suffix) } catch "";
     const last = base[base.len - 1];
     if (last == '\\' or last == '/') {
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ base, suffix }) catch "";
@@ -139,7 +139,7 @@ pub fn locationsUnderProgramFiles(alloc: std.mem.Allocator, env: WindowsEnvSnaps
 pub fn scoopRoots(alloc: std.mem.Allocator, env: WindowsEnvSnapshot): CandidatePaths {
     let out = CandidatePaths.init(alloc);
     if (s := getAbsoluteEnv(env, "SCOOP")) {
-        const dup = alloc.dupe(u8, s) catch "";
+        const dup = unsafe { alloc.dupe(u8, s) } catch "";
         if (dup.len > 0) out.pushUnique(dup);
     } else if (up := getAbsoluteEnv(env, "USERPROFILE")) {
         const p = joinWin(alloc, up, "scoop");
@@ -147,7 +147,7 @@ pub fn scoopRoots(alloc: std.mem.Allocator, env: WindowsEnvSnapshot): CandidateP
     }
 
     if (sg := getAbsoluteEnv(env, "SCOOP_GLOBAL")) {
-        const dup = alloc.dupe(u8, sg) catch "";
+        const dup = unsafe { alloc.dupe(u8, sg) } catch "";
         if (dup.len > 0) out.pushUnique(dup);
     } else if (pd := getAbsoluteEnv(env, "ProgramData")) {
         const p = joinWin(alloc, pd, "scoop");

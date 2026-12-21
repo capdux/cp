@@ -21,7 +21,7 @@ pub fn MessagesQueue(comptime T: type): type {
 
         pub static fn init(alloc: std.mem.Allocator, capacity: usize): !@This() {
             const cap = if (capacity == 0) DEFAULT_QUEUE_CAPACITY else capacity;
-            const buf = alloc.alloc(T, cap) catch return TinyHttpError.OutOfMemory;
+            const buf = unsafe { alloc.alloc(T, cap) } catch return TinyHttpError.OutOfMemory;
             return @This() {
                 alloc: alloc,
                 ring: buf,
@@ -94,7 +94,7 @@ pub fn MessagesQueue(comptime T: type): type {
 
         pub fn deinit(*_) {
             if (_.ring.len > 0) {
-                _.alloc.free(_.ring);
+                unsafe { _.alloc.free(_.ring); }
             }
             _.count = 0;
             _.closed = true;

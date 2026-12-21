@@ -335,6 +335,6 @@ pub struct CapError {
         if (code := _.os_errno) {
             return std.fmt.allocPrint(allocator, "{s} (os error {d})", .{ _.detail(), code });
         }
-        return allocator.dupe(u8, _.detail());
+        return unsafe { allocator.dupe(u8, _.detail()) };
     }
 }

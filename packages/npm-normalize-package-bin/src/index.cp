@@ -4,8 +4,8 @@ const std = @import("std");
 import { PosixPath, joinPosix } from "cap:path";
 
 fn replaceAndJoin(allocator: std.mem.Allocator, input: []const u8, replace_colon: bool, use_base: bool): ![]u8 {
-    let tmp = try allocator.dupe(u8, input);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.dupe(u8, input) };
+    defer { unsafe { allocator.free(tmp); } }
     let i: usize = 0;
     while (i < tmp.len) {
         if (tmp[i] == '\\' or (replace_colon and tmp[i] == ':')) tmp[i] = '/';
@@ -14,7 +14,7 @@ fn replaceAndJoin(allocator: std.mem.Allocator, input: []const u8, replace_colon
     let buf: [4096]u8 = undefined;
     const parts: [2][]const u8 = .{ "/", if (use_base) PosixPath.basename(tmp, null) else tmp };
     const joined = joinPosix(&parts, &buf);
-    return allocator.dupe(u8, if (joined.len > 0 and joined[0] == '/') joined[1..] else joined);
+    return unsafe { allocator.dupe(u8, if (joined.len > 0 and joined[0] == '/') joined[1..] else joined) };
 }
 
 /// Sanitize a bin command key: `join('/', basename(binKey.replace(/\\|:/g, '/'))).slice(1)`.
@@ -34,9 +34,9 @@ fn normalizeObject(allocator: std.mem.Allocator, pkg: *std.json.ObjectMap, orig:
         const val = entry.value_ptr.*;
         if (val != .string) continue;
         const base = try sanitizeBinKey(allocator, entry.key_ptr.*);
-        if (base.len == 0) { allocator.free(base); continue; }
+        if (base.len == 0) { unsafe { allocator.free(base); } continue; }
         const bin_target = try sanitizeBinTarget(allocator, val.string);
-        if (bin_target.len == 0) { allocator.free(base); allocator.free(bin_target); continue; }
+        if (bin_target.len == 0) { unsafe { allocator.free(base); } unsafe { allocator.free(bin_target); } continue; }
         try clean.put(allocator, base, std.json.Value{ .string = bin_target });
     }
     if (clean.count() > 0) {

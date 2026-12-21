@@ -29,9 +29,9 @@ pub struct CfHtmlDocument {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.version);
-        if (u := _.source_url) allocator.free(u);
-        allocator.free(_.raw_payload);
+        unsafe { allocator.free(_.version); }
+        if (u := _.source_url) unsafe { allocator.free(u); }
+        unsafe { allocator.free(_.raw_payload); }
     }
 }
 
@@ -44,9 +44,9 @@ fn parseHeaderOffset(line: []const u8, prefix: []const u8): usize? {
 /// Parse a Windows `CF_HTML` payload into a `CfHtmlDocument`.
 pub fn parseCfHtml(allocator: std.mem.Allocator, payload: []const u8): !CfHtmlDocument {
     let version_opt: ([]u8)? = null;
-    errdefer if (v := version_opt) allocator.free(v);
+    errdefer if (v := version_opt) unsafe { allocator.free(v); }
     let source_url_opt: ([]u8)? = null;
-    errdefer if (u := source_url_opt) allocator.free(u);
+    errdefer if (u := source_url_opt) unsafe { allocator.free(u); }
 
     let start_html: usize? = null;
     let end_html: usize? = null;
@@ -59,8 +59,8 @@ pub fn parseCfHtml(allocator: std.mem.Allocator, payload: []const u8): !CfHtmlDo
         if (line.len == 0 or line[0] == '<') break;
 
         if (std.mem.startsWith(u8, line, "Version:")) {
-            if (v := version_opt) allocator.free(v);
-            version_opt = try allocator.dupe(u8, std.mem.trim(u8, line[8..], " \t"));
+            if (v := version_opt) unsafe { allocator.free(v); }
+            version_opt = try unsafe { allocator.dupe(u8, std.mem.trim(u8, line[8..], " \t")) };
         } else if (v := parseHeaderOffset(line, "StartHTML:")) {
             start_html = v;
         } else if (v := parseHeaderOffset(line, "EndHTML:")) {
@@ -70,8 +70,8 @@ pub fn parseCfHtml(allocator: std.mem.Allocator, payload: []const u8): !CfHtmlDo
         } else if (v := parseHeaderOffset(line, "EndFragment:")) {
             end_frag = v;
         } else if (std.mem.startsWith(u8, line, "SourceURL:")) {
-            if (u := source_url_opt) allocator.free(u);
-            source_url_opt = try allocator.dupe(u8, std.mem.trim(u8, line[10..], " \t"));
+            if (u := source_url_opt) unsafe { allocator.free(u); }
+            source_url_opt = try unsafe { allocator.dupe(u8, std.mem.trim(u8, line[10..], " \t")) };
         }
     }
 
@@ -84,8 +84,8 @@ pub fn parseCfHtml(allocator: std.mem.Allocator, payload: []const u8): !CfHtmlDo
         return ClipboardError.InvalidHtmlHeader;
     }
 
-    const ver = version_opt orelse try allocator.dupe(u8, "0.9");
-    const raw_copy = try allocator.dupe(u8, payload);
+    const ver = version_opt orelse try unsafe { allocator.dupe(u8, "0.9") };
+    const raw_copy = try unsafe { allocator.dupe(u8, payload) };
     return .{
         .version = ver,
         .start_html = sh,
@@ -106,8 +106,8 @@ pub fn encodeCfHtml(allocator: std.mem.Allocator, fragment: []const u8, source_u
     const url_line = if (u := source_url)
         try std.fmt.allocPrint(allocator, "SourceURL:{s}\r\n", .{u})
     else
-        try allocator.dupe(u8, "");
-    defer allocator.free(url_line);
+        try unsafe { allocator.dupe(u8, "") };
+    defer { unsafe { allocator.free(url_line); } }
 
     // Fixed-width 10-digit header template so byte offsets are deterministic
     const header_template_len: usize =

@@ -18,18 +18,18 @@ pub const StreamBufferError = error{
 
 pub fn decodeString(allocator: std.mem.Allocator, data: []const u8, encoding: Encoding): ![]u8 {
     return switch (encoding) {
-        .Utf8, .Ascii, .Latin1 => allocator.dupe(u8, data),
+        .Utf8, .Ascii, .Latin1 => unsafe { allocator.dupe(u8, data) },
         .Hex => {
             if (data.len % 2 != 0) return StreamBufferError.InvalidHex;
-            const out = try allocator.alloc(u8, data.len / 2);
-            errdefer allocator.free(out);
+            const out = try unsafe { allocator.alloc(u8, data.len / 2) };
+            errdefer { unsafe { allocator.free(out); } }
             * = std.fmt.hexToBytes(out, data) catch return StreamBufferError.InvalidHex;
             return out;
         },
         .Base64 => {
             const decoded_len = std.base64.standard.Decoder.calcSizeForSlice(data) catch return StreamBufferError.InvalidBase64;
-            const out = try allocator.alloc(u8, decoded_len);
-            errdefer allocator.free(out);
+            const out = try unsafe { allocator.alloc(u8, decoded_len) };
+            errdefer { unsafe { allocator.free(out); } }
             std.base64.standard.Decoder.decode(out, data) catch return StreamBufferError.InvalidBase64;
             return out;
         },
@@ -38,10 +38,10 @@ pub fn decodeString(allocator: std.mem.Allocator, data: []const u8, encoding: En
 
 pub fn encodeBytes(allocator: std.mem.Allocator, raw: []const u8, encoding: Encoding): ![]u8 {
     return switch (encoding) {
-        .Utf8, .Ascii, .Latin1 => allocator.dupe(u8, raw),
+        .Utf8, .Ascii, .Latin1 => unsafe { allocator.dupe(u8, raw) },
         .Hex => {
             const hex = "0123456789abcdef";
-            let out = try allocator.alloc(u8, raw.len * 2);
+            let out = try unsafe { allocator.alloc(u8, raw.len * 2) };
             let i: usize = 0;
             while (i < raw.len) {
                 out[i * 2] = hex[raw[i] >> 4];
@@ -51,7 +51,7 @@ pub fn encodeBytes(allocator: std.mem.Allocator, raw: []const u8, encoding: Enco
             return out;
         },
         .Base64 => {
-            const out = try allocator.alloc(u8, std.base64.standard.Encoder.calcSize(raw.len));
+            const out = try unsafe { allocator.alloc(u8, std.base64.standard.Encoder.calcSize(raw.len)) };
             * = std.base64.standard.Encoder.encode(out, raw);
             return out;
         },
@@ -68,9 +68,9 @@ pub fn calcNewCapacity(current_cap: usize, current_len: usize, incoming_size: us
 fn growBuffer(allocator: std.mem.Allocator, buf: []u8, len: usize, incoming: usize, inc: usize): ![]u8 {
     const new_cap = calcNewCapacity(buf.len, len, incoming, inc);
     if (new_cap > buf.len) {
-        const new_buf = try allocator.alloc(u8, new_cap);
+        const new_buf = try unsafe { allocator.alloc(u8, new_cap) };
         if (len > 0) @memcpy(new_buf[0..len], buf[0..len]);
-        allocator.free(buf);
+        unsafe { allocator.free(buf); }
         return new_buf;
     }
     return buf;
@@ -98,7 +98,7 @@ pub struct ReadableStreamBuffer {
         const init_size = if (opts.initialSize > 0) opts.initialSize else DEFAULT_INITIAL_SIZE;
         return ReadableStreamBuffer{
             .allocator = allocator,
-            .buffer = try allocator.alloc(u8, init_size),
+            .buffer = try unsafe { allocator.alloc(u8, init_size) },
             .len = 0,
             .stopped = false,
             .frequency = opts.frequency,
@@ -110,7 +110,7 @@ pub struct ReadableStreamBuffer {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buffer);
+        unsafe { _.allocator.free(_.buffer); }
         _.buffer = &.{};
         _.len = 0;
     }
@@ -131,7 +131,7 @@ pub struct ReadableStreamBuffer {
     pub fn putEncoded(*_, data: []const u8, encoding: Encoding): !void {
         if (_.stopped) return StreamBufferError.StreamStopped;
         const decoded = try decodeString(_.allocator, data, encoding);
-        defer _.allocator.free(decoded);
+        defer { unsafe { _.allocator.free(decoded); } }
         try _.put(decoded);
     }
 
@@ -148,7 +148,7 @@ pub struct ReadableStreamBuffer {
             if (_.stopped) _.eof_pushed = true;
             return null;
         }
-        const chunk = try _.allocator.alloc(u8, amount);
+        const chunk = try unsafe { _.allocator.alloc(u8, amount) };
         @memcpy(chunk, _.buffer[0..amount]);
         const remaining = _.len - amount;
         if (remaining > 0) std.mem.copyForwards(u8, _.buffer[0..remaining], _.buffer[amount.._.len]);
@@ -159,7 +159,7 @@ pub struct ReadableStreamBuffer {
 
     pub fn readAll(*_): !([]u8)? {
         if (_.len == 0) return null;
-        const out = try _.allocator.alloc(u8, _.len);
+        const out = try unsafe { _.allocator.alloc(u8, _.len) };
         @memcpy(out, _.buffer[0.._.len]);
         _.len = 0;
         if (_.stopped) _.eof_pushed = true;
@@ -182,14 +182,14 @@ pub struct WritableStreamBuffer {
         const init_size = if (opts.initialSize > 0) opts.initialSize else DEFAULT_INITIAL_SIZE;
         return WritableStreamBuffer{
             .allocator = allocator,
-            .buffer = try allocator.alloc(u8, init_size),
+            .buffer = try unsafe { allocator.alloc(u8, init_size) },
             .len = 0,
             .incrementAmount = if (opts.incrementAmount > 0) opts.incrementAmount else DEFAULT_INCREMENT_AMOUNT,
         };
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buffer);
+        unsafe { _.allocator.free(_.buffer); }
         _.buffer = &.{};
         _.len = 0;
     }
@@ -206,7 +206,7 @@ pub struct WritableStreamBuffer {
 
     pub fn writeEncoded(*_, data: []const u8, encoding: Encoding): !void {
         const decoded = try decodeString(_.allocator, data, encoding);
-        defer _.allocator.free(decoded);
+        defer { unsafe { _.allocator.free(decoded); } }
         try _.write(decoded);
     }
 
@@ -214,7 +214,7 @@ pub struct WritableStreamBuffer {
         if (_.len == 0) return null;
         const req = if (length != null and length.? > 0) length.? else _.len;
         const take = @min(req, _.len);
-        const data = try _.allocator.alloc(u8, take);
+        const data = try unsafe { _.allocator.alloc(u8, take) };
         @memcpy(data, _.buffer[0..take]);
         if (take < _.len) std.mem.copyForwards(u8, _.buffer[0 .. _.len - take], _.buffer[take.._.len]);
         _.len -= take;
@@ -223,7 +223,7 @@ pub struct WritableStreamBuffer {
 
     pub fn getContentsAsString(*_, encoding: Encoding, length: usize?): !([]u8)? {
         const raw = (try _.getContents(length)) ?? return null;
-        defer _.allocator.free(raw);
+        defer { unsafe { _.allocator.free(raw); } }
         return try encodeBytes(_.allocator, raw, encoding);
     }
 }

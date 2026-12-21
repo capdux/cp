@@ -1,5 +1,6 @@
 // Source: cp/lib/lsm_sst/block.cp (Prefix-compressed Data Block & Restart Points)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SstError = error{
     UnsortedKeys,
@@ -30,13 +31,13 @@ pub struct BlockHandle {
     }
 }
 
-fn appendVarint32(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: u32): !void {
+fn appendVarint32(buf: *OwnedBytes, val: u32): !void {
     let v = val;
     while (v >= 0x80) {
-        try buf.append(alloc, @as(u8, @intCast((v & 0x7F) | 0x80)));
+        buf.appendByte(@as(u8, @intCast((v & 0x7F) | 0x80))) catch return SstError.OutOfMemory;
         v >>= 7;
     }
-    try buf.append(alloc, @as(u8, @intCast(v)));
+    buf.appendByte(@as(u8, @intCast(v))) catch return SstError.OutOfMemory;
 }
 
 fn readVarint32(data: []const u8, pos: *usize): SstError!u32 {
@@ -65,10 +66,10 @@ fn readVarint32(data: []const u8, pos: *usize): SstError!u32 {
 pub struct BlockBuilder {
     alloc: std.mem.Allocator,
     restart_interval: u32,
-    buf: std.ArrayList(u8),
-    restarts: std.ArrayList(u32),
+    buf: OwnedBytes,
+    restarts: ManagedVec<u32>,
     counter: u32,
-    last_key: std.ArrayList(u8),
+    last_key: OwnedBytes,
     finished: bool,
 
     pub static fn init(alloc: std.mem.Allocator, restart_interval: u32): BlockBuilder {
@@ -76,18 +77,18 @@ pub struct BlockBuilder {
         return BlockBuilder{
             .alloc = alloc,
             .restart_interval = interval,
-            .buf = std.ArrayList(u8).empty,
-            .restarts = std.ArrayList(u32).empty,
+            .buf = OwnedBytes.init(alloc),
+            .restarts = ManagedVec<u32>.init(alloc),
             .counter = interval,
-            .last_key = std.ArrayList(u8).empty,
+            .last_key = OwnedBytes.init(alloc),
             .finished = false,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.restarts.deinit(_.alloc);
-        _.last_key.deinit(_.alloc);
+        _.buf.deinit();
+        _.restarts.deinit();
+        _.last_key.deinit();
     }
 
     pub fn reset(*_) {
@@ -114,20 +115,20 @@ pub struct BlockBuilder {
                 shared += 1;
             }
         } else {
-            try _.restarts.append(_.alloc, @as(u32, @intCast(_.buf.items.len)));
+            _.restarts.push(@as(u32, @intCast(_.buf.items.len))) catch return SstError.OutOfMemory;
             _.counter = 0;
         }
 
         const non_shared = key.len - shared;
-        try appendVarint32(_.alloc, &_.buf, @as(u32, @intCast(shared)));
-        try appendVarint32(_.alloc, &_.buf, @as(u32, @intCast(non_shared)));
-        try appendVarint32(_.alloc, &_.buf, @as(u32, @intCast(value.len)));
+        try appendVarint32(&_.buf, @as(u32, @intCast(shared)));
+        try appendVarint32(&_.buf, @as(u32, @intCast(non_shared)));
+        try appendVarint32(&_.buf, @as(u32, @intCast(value.len)));
 
-        try _.buf.appendSlice(_.alloc, key[shared..]);
-        try _.buf.appendSlice(_.alloc, value);
+        _.buf.appendSlice(key[shared..]) catch return SstError.OutOfMemory;
+        _.buf.appendSlice(value) catch return SstError.OutOfMemory;
 
         _.last_key.clearRetainingCapacity();
-        try _.last_key.appendSlice(_.alloc, key);
+        _.last_key.appendSlice(key) catch return SstError.OutOfMemory;
         _.counter += 1;
     }
 
@@ -136,10 +137,10 @@ pub struct BlockBuilder {
             let tmp: [4]u8 = undefined;
             for (r of _.restarts.items) {
                 std.mem.writeInt(u32, &tmp, r, .little);
-                try _.buf.appendSlice(_.alloc, &tmp);
+                _.buf.appendSlice(&tmp) catch return SstError.OutOfMemory;
             }
             std.mem.writeInt(u32, &tmp, @as(u32, @intCast(_.restarts.items.len)), .little);
-            try _.buf.appendSlice(_.alloc, &tmp);
+            _.buf.appendSlice(&tmp) catch return SstError.OutOfMemory;
             _.finished = true;
         }
         return _.buf.items;
@@ -184,7 +185,7 @@ pub struct BlockReader {
                 .num_restarts = _.num_restarts,
             },
             .current_offset = _.restart_offset,
-            .key_buf = std.ArrayList(u8).empty,
+            .key_buf = OwnedBytes.init(alloc),
             .val_slice = "",
             .valid = false,
         };
@@ -195,12 +196,12 @@ pub struct BlockIter {
     alloc: std.mem.Allocator,
     reader: BlockReader,
     current_offset: usize,
-    key_buf: std.ArrayList(u8),
+    key_buf: OwnedBytes,
     val_slice: []const u8,
     valid: bool,
 
     pub fn deinit(*_) {
-        _.key_buf.deinit(_.alloc);
+        _.key_buf.deinit();
     }
 
     pub fn isValid(): bool {
@@ -234,8 +235,9 @@ pub struct BlockIter {
             return SstError.InvalidBlock;
         }
 
-        _.key_buf.shrinkRetainingCapacity(shared);
-        try _.key_buf.appendSlice(_.alloc, _.reader.data[pos .. pos + non_shared]);
+        _.key_buf.len = shared;
+        _.key_buf.items = if (shared == 0) _.key_buf.buf[0..0] else _.key_buf.buf[0..shared];
+        _.key_buf.appendSlice(_.reader.data[pos .. pos + non_shared]) catch return SstError.OutOfMemory;
         pos += non_shared;
         _.val_slice = _.reader.data[pos .. pos + val_len];
         pos += val_len;

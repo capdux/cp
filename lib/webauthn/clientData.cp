@@ -9,7 +9,7 @@ import {
 pub fn encodeChallengeB64u(alloc: std.mem.Allocator, raw_challenge: []const u8): WebAuthnError![]u8 {
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const out_len = encoder.calcSize(raw_challenge.len);
-    const out = alloc.alloc(u8, out_len) catch return WebAuthnError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, out_len) } catch return WebAuthnError.OutOfMemory;
     const encoded = encoder.encode(out, raw_challenge);
     if (encoded.len == out.len) {
         return out;
@@ -68,13 +68,13 @@ pub fn parseClientDataJson(alloc: std.mem.Allocator, json_bytes: []const u8): We
         cross_origin = co_val.bool;
     }
 
-    const type_str = alloc.dupe(u8, type_val.string) catch return WebAuthnError.OutOfMemory;
-    errdefer alloc.free(type_str);
+    const type_str = unsafe { alloc.dupe(u8, type_val.string) } catch return WebAuthnError.OutOfMemory;
+    errdefer { unsafe { alloc.free(type_str); } }
 
-    const challenge = alloc.dupe(u8, chall_val.string) catch return WebAuthnError.OutOfMemory;
-    errdefer alloc.free(challenge);
+    const challenge = unsafe { alloc.dupe(u8, chall_val.string) } catch return WebAuthnError.OutOfMemory;
+    errdefer { unsafe { alloc.free(challenge); } }
 
-    const origin = alloc.dupe(u8, origin_val.string) catch return WebAuthnError.OutOfMemory;
+    const origin = unsafe { alloc.dupe(u8, origin_val.string) } catch return WebAuthnError.OutOfMemory;
 
     return ClientData{
         .type_str = type_str,

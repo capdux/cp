@@ -192,7 +192,7 @@ pub fn computeMd5Password(alloc: std.mem.Allocator, user: string, password: stri
     h2.final(&d2);
     const hex2 = bytesToHexLower(&d2);
 
-    let out = try alloc.alloc(u8, 3 + 32);
+    let out = try unsafe { alloc.alloc(u8, 3 + 32) };
     out[0] = 'm';
     out[1] = 'd';
     out[2] = '5';
@@ -261,12 +261,12 @@ pub struct ScramClient {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.clientFirstBare.len > 0) alloc.free(_.clientFirstBare);
+        if (_.clientFirstBare.len > 0) unsafe { alloc.free(_.clientFirstBare); }
     }
 
     /// Build GS2 SCRAM client-first-message (`n,,n=,r=<nonce>`).
     pub fn clientFirst(*_, alloc: std.mem.Allocator): []u8! {
-        if (_.clientFirstBare.len > 0) alloc.free(_.clientFirstBare);
+        if (_.clientFirstBare.len > 0) unsafe { alloc.free(_.clientFirstBare); }
         _.clientFirstBare = try std.fmt.allocPrint(alloc, "n=,r={s}", .{ _.clientNonce });
         return std.fmt.allocPrint(alloc, "n,,{s}", .{ _.clientFirstBare });
     }
@@ -289,7 +289,7 @@ pub struct ScramClient {
         }
 
         const saltBytes = try decodeStandardAlloc(alloc, saltB64);
-        defer alloc.free(saltBytes);
+        defer { unsafe { alloc.free(saltBytes); } }
 
         const saltedPassword = scramHi(password, saltBytes, iterations);
         const clientKey = hmac256Raw(&saltedPassword, "Client Key");
@@ -297,14 +297,14 @@ pub struct ScramClient {
         const serverKey = hmac256Raw(&saltedPassword, "Server Key");
 
         const clientFinalWithoutProof = try std.fmt.allocPrint(alloc, "c=biws,r={s}", .{ serverNonce });
-        defer alloc.free(clientFinalWithoutProof);
+        defer { unsafe { alloc.free(clientFinalWithoutProof); } }
 
         const authMessage = try std.fmt.allocPrint(
             alloc,
             "{s},{s},{s}",
             .{ _.clientFirstBare, serverFirst, clientFinalWithoutProof },
         );
-        defer alloc.free(authMessage);
+        defer { unsafe { alloc.free(authMessage); } }
 
         const clientSig = hmac256Raw(storedKey, authMessage);
         _.serverSignature = hmac256Raw(&serverKey, authMessage);
@@ -317,7 +317,7 @@ pub struct ScramClient {
         }
 
         const proofB64 = try encodeStandardAlloc(alloc, &clientProof);
-        defer alloc.free(proofB64);
+        defer { unsafe { alloc.free(proofB64); } }
 
         return std.fmt.allocPrint(alloc, "{s},p={s}", .{ clientFinalWithoutProof, proofB64 });
     }
@@ -326,7 +326,7 @@ pub struct ScramClient {
     pub fn verifyServerFinal(*_, alloc: std.mem.Allocator, serverFinal: string): bool! {
         if (!std.mem.startsWith(u8, serverFinal, "v=")) return false;
         const expectedB64 = try encodeStandardAlloc(alloc, &_.serverSignature);
-        defer alloc.free(expectedB64);
+        defer { unsafe { alloc.free(expectedB64); } }
         const ok = std.mem.eql(u8, serverFinal[2..], expectedB64);
         _.authenticated = ok;
         return ok;
@@ -390,17 +390,17 @@ pub struct StartupSession {
                     },
                     AuthKind.Md5Password => {
                         const hash = try computeMd5Password(alloc, _.options.user, _.options.password, req.md5Salt);
-                        defer alloc.free(hash);
+                        defer { unsafe { alloc.free(hash); } }
                         try writer.writePassword(alloc, hash);
                     },
                     AuthKind.Sasl => {
                         const first = try _.scram.clientFirst(alloc);
-                        defer alloc.free(first);
+                        defer { unsafe { alloc.free(first); } }
                         try writer.writeSaslInitialResponse(alloc, "SCRAM-SHA-256", first);
                     },
                     AuthKind.SaslContinue => {
                         const finalMsg = try _.scram.clientFinal(alloc, _.options.password, req.saslData);
-                        defer alloc.free(finalMsg);
+                        defer { unsafe { alloc.free(finalMsg); } }
                         try writer.writeSaslResponse(alloc, finalMsg);
                     },
                     AuthKind.SaslFinal => {

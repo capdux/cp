@@ -147,7 +147,7 @@ pub struct InstallPlan {
     pub download_url: []const u8,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.target_path.len > 0) allocator.free(_.target_path);
-        if (_.download_url.len > 0) allocator.free(_.download_url);
+        if (_.target_path.len > 0) unsafe { allocator.free(_.target_path); }
+        if (_.download_url.len > 0) unsafe { allocator.free(_.download_url); }
     }
 }

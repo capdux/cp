@@ -34,7 +34,7 @@ pub struct IncrementalLrParser {
         grammar: *const NormGrammar,
         sm: *const LRStateMachine,
     ): LalrpopError!IncrementalLrParser {
-        let stack = alloc.alloc(usize, 2048) catch return LalrpopError.OutOfMemory;
+        let stack = unsafe { alloc.alloc(usize, 2048) } catch return LalrpopError.OutOfMemory;
         stack[0] = 0;
         return IncrementalLrParser {
             grammar: grammar,
@@ -49,7 +49,7 @@ pub struct IncrementalLrParser {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.state_stack);
+        unsafe { alloc.free(_.state_stack); }
     }
 
     pub fn reset(*_) {
@@ -226,10 +226,10 @@ pub fn runGlrParser(
     tokens: []const LexedToken,
 ): LalrpopError!GlrParseResult {
     let max_stacks: usize = 64;
-    let frontier = alloc.alloc(GlrStack, max_stacks) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(frontier);
-    let next_frontier = alloc.alloc(GlrStack, max_stacks) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(next_frontier);
+    let frontier = unsafe { alloc.alloc(GlrStack, max_stacks) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(frontier); } }
+    let next_frontier = unsafe { alloc.alloc(GlrStack, max_stacks) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(next_frontier); } }
 
     frontier[0] = GlrStack {
         states: undefined,

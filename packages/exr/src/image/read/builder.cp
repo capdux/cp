@@ -85,7 +85,7 @@ pub struct ReadBuilder {
     /// Parse only the `MetaData` from a file at `path`.
     pub fn metaDataFromFile(allocator: std.mem.Allocator, path: []const u8): MetaData ! ExrError {
         const bytes = readFileBytes(allocator, path) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return readMetaDataFromSlice(allocator, bytes, _.config.pedantic);
     }
 
@@ -136,21 +136,21 @@ pub struct ReadBuilder {
     /// Read the first flat layer from a file at `path`.
     pub fn firstFlatLayerFromFile(allocator: std.mem.Allocator, path: []const u8): FlatImage ! ExrError {
         const bytes = readFileBytes(allocator, path) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return readFirstFlatLayerFromSlice(allocator, bytes, _.config);
     }
 
     /// Read all flat layers from a file at `path`.
     pub fn allFlatLayersFromFile(allocator: std.mem.Allocator, path: []const u8): FlatImage ! ExrError {
         const bytes = readFileBytes(allocator, path) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return readAllFlatLayersFromSlice(allocator, bytes, _.config);
     }
 
     /// Read the first RGBA layer from a file at `path`.
     pub fn firstRgbaLayerFromFile(allocator: std.mem.Allocator, path: []const u8): RgbaImage ! ExrError {
         const bytes = readFileBytes(allocator, path) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return readFirstRgbaLayerFromSlice(allocator, bytes, _.config);
     }
 }

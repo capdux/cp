@@ -51,7 +51,7 @@ pub fn Channel(comptime T: type): type {
 
         /// Allocate and initialize a new `Channel(T)` in the `EMPTY` state on the heap.
         pub static fn create(alloc: std.mem.Allocator): !*Self {
-            let ch = try alloc.create(Self);
+            let ch = try unsafe { alloc.create(Self) };
             ch.* = Self{
                 .state = std.atomic.Value(u32).init(EMPTY),
                 .has_val = false,
@@ -66,7 +66,7 @@ pub fn Channel(comptime T: type): type {
         /// Deallocate a heap-allocated `Channel(T)` once exclusive ownership is guaranteed.
         pub static fn destroy(ch: *Self) {
             const alloc = ch.alloc;
-            alloc.destroy(ch);
+            unsafe { alloc.destroy(ch); }
         }
 
         /// Load the current raw state with the specified memory ordering.

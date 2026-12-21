@@ -30,7 +30,7 @@ pub struct WsFrame {
     /// Frees the frame's payload buffer if non-empty.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            alloc.free(_.payload);
+            unsafe { alloc.free(_.payload); }
         }
         _.payload = [];
     }
@@ -133,7 +133,7 @@ pub fn encodeFrame(
     }
 
     const total_len = header_len + plen;
-    let out = alloc.alloc(u8, total_len) catch return WsError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) catch return WsError.OutOfMemory };
 
     let b0: u8 = @intFromEnum(opcode) as u8;
     if (fin) {
@@ -303,7 +303,7 @@ pub fn decodeFrame(
 
     let payload_buf: []u8 = [];
     if (payload_len > 0) {
-        payload_buf = alloc.alloc(u8, payload_len) catch return WsError.OutOfMemory;
+        payload_buf = unsafe { alloc.alloc(u8, payload_len) catch return WsError.OutOfMemory };
         @memcpy(payload_buf, buf[header_len..(header_len + payload_len)]);
         if (masked) {
             applyMaskSimd(payload_buf, mask_key);
@@ -313,24 +313,24 @@ pub fn decodeFrame(
     if (opcode == .Close) {
         if (payload_len == 1) {
             if (payload_buf.len > 0) {
-                alloc.free(payload_buf);
+                unsafe { alloc.free(payload_buf); }
             }
             return WsError.InvalidClosePayload;
         }
         if (payload_len >= 2) {
             const code = std.mem.readInt(u16, payload_buf[0..2], .big);
             if (!WsCloseCode.isValidWireCode(code)) {
-                alloc.free(payload_buf);
+                unsafe { alloc.free(payload_buf); }
                 return WsError.InvalidClosePayload;
             }
             if (payload_len > 2 && !std.unicode.utf8ValidateSlice(payload_buf[2..payload_len])) {
-                alloc.free(payload_buf);
+                unsafe { alloc.free(payload_buf); }
                 return WsError.InvalidUtf8;
             }
         }
     } else if (opcode == .Text && fin) {
         if (payload_len > 0 && !std.unicode.utf8ValidateSlice(payload_buf)) {
-            alloc.free(payload_buf);
+            unsafe { alloc.free(payload_buf); }
             return WsError.InvalidUtf8;
         }
     }

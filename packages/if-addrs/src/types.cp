@@ -354,13 +354,13 @@ pub struct Interface {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.name.len > 0) {
-            alloc.free(_.name);
+            unsafe { alloc.free(_.name); }
             _.name = _.name[0..0];
         }
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Interface {
-        const dup_name = try alloc.dupe(u8, _.name);
+        const dup_name = try unsafe { alloc.dupe(u8, _.name) };
         return Interface {
             name: dup_name,
             addr: _.addr,
@@ -415,7 +415,7 @@ pub fn freeInterfaces(alloc: std.mem.Allocator, list: []Interface) {
         list[i].deinit(alloc);
         i += 1;
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }
 
 /// Free a slice of `IfChangeType` events and their owned interface names.
@@ -425,5 +425,5 @@ pub fn freeChanges(alloc: std.mem.Allocator, list: []IfChangeType) {
         list[i].deinit(alloc);
         i += 1;
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }

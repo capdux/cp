@@ -42,8 +42,8 @@ pub fn expandMessageXmdSha512(
     let dst_len: usize = 0;
     if (dst.len > 255) {
         let prefix = "H2C-OVERSIZE-DST-";
-        let tmp = alloc.alloc(u8, prefix.len + dst.len) catch return P521Error.OutOfMemory;
-        defer alloc.free(tmp);
+        let tmp = unsafe { alloc.alloc(u8, prefix.len + dst.len) } catch return P521Error.OutOfMemory;
+        defer { unsafe { alloc.free(tmp); } }
         let i: usize = 0;
         while (i < prefix.len) {
             tmp[i] = prefix[i];
@@ -74,8 +74,8 @@ pub fn expandMessageXmdSha512(
     }
 
     let msg_prime_len = r_in_bytes + msg.len + 3 + dst_len;
-    let msg_prime = alloc.alloc(u8, msg_prime_len) catch return P521Error.OutOfMemory;
-    defer alloc.free(msg_prime);
+    let msg_prime = unsafe { alloc.alloc(u8, msg_prime_len) } catch return P521Error.OutOfMemory;
+    defer { unsafe { alloc.free(msg_prime); } }
     let pos: usize = 0;
     while (pos < r_in_bytes) {
         msg_prime[pos] = 0;
@@ -101,12 +101,12 @@ pub fn expandMessageXmdSha512(
     let b0: [64]u8 = undefined;
     sha512Raw(&b0, msg_prime);
 
-    let out = alloc.alloc(u8, len_in_bytes) catch return P521Error.OutOfMemory;
-    let block_in = alloc.alloc(u8, b_in_bytes + 1 + dst_len) catch {
-        alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, len_in_bytes) } catch return P521Error.OutOfMemory;
+    let block_in = unsafe { alloc.alloc(u8, b_in_bytes + 1 + dst_len) } catch {
+        unsafe { alloc.free(out); }
         return P521Error.OutOfMemory;
     };
-    defer alloc.free(block_in);
+    defer { unsafe { alloc.free(block_in); } }
 
     let prev: [64]u8 = undefined;
     let copied: usize = 0;
@@ -152,9 +152,9 @@ pub fn hashToFieldP521(
 ): P521Error![]FieldElement {
     let total = count * P521_HASH_TO_FIELD_L;
     let uniform = try expandMessageXmdSha512(alloc, msg, dst, total);
-    defer alloc.free(uniform);
+    defer { unsafe { alloc.free(uniform); } }
 
-    let out = alloc.alloc(FieldElement, count) catch return P521Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(FieldElement, count) } catch return P521Error.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let start = i * P521_HASH_TO_FIELD_L;
@@ -208,7 +208,7 @@ pub fn mapToCurveSimpleSwu(u: FieldElement): AffinePoint {
 /// RFC 9380 `P521_XMD:SHA-512_SSWU_RO_` (random oracle hash-to-curve: 2 field elements + point addition).
 pub fn hashToCurve(alloc: std.mem.Allocator, msg: []const u8, dst: []const u8): P521Error!ProjectivePoint {
     let us = try hashToFieldP521(alloc, msg, dst, 2);
-    defer alloc.free(us);
+    defer { unsafe { alloc.free(us); } }
     let p0 = mapToCurveSimpleSwu(us[0]).toProjective();
     let p1 = mapToCurveSimpleSwu(us[1]).toProjective();
     return p0.add(p1);
@@ -217,13 +217,13 @@ pub fn hashToCurve(alloc: std.mem.Allocator, msg: []const u8, dst: []const u8): 
 /// RFC 9380 `P521_XMD:SHA-512_SSWU_NU_` (non-uniform encode-to-curve: 1 field element).
 pub fn encodeToCurve(alloc: std.mem.Allocator, msg: []const u8, dst: []const u8): P521Error!ProjectivePoint {
     let us = try hashToFieldP521(alloc, msg, dst, 1);
-    defer alloc.free(us);
+    defer { unsafe { alloc.free(us); } }
     return mapToCurveSimpleSwu(us[0]).toProjective();
 }
 
 /// RFC 9380 `hash_to_scalar` for NIST P-521 (produces a uniform scalar in F_n).
 pub fn hashToScalar(alloc: std.mem.Allocator, msg: []const u8, dst: []const u8): P521Error!Scalar {
     let uniform = try expandMessageXmdSha512(alloc, msg, dst, P521_HASH_TO_FIELD_L);
-    defer alloc.free(uniform);
+    defer { unsafe { alloc.free(uniform); } }
     return Scalar.fromBytesReduced(uniform);
 }

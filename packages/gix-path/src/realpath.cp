@@ -19,7 +19,7 @@ fn splitIntoOwnedQueue(alloc: std.mem.Allocator, path: []const u8, out: *CpVec<s
             const comp = path[start..i];
             start = i + 1;
             if (comp.len == 0) continue;
-            const dup = alloc.dupe(u8, comp) catch return;
+            const dup = unsafe { alloc.dupe(u8, comp) } catch return;
             out.push(dup);
         }
     }
@@ -34,12 +34,12 @@ fn renderStack(alloc: std.mem.Allocator, has_root: bool, parts: []const string):
         const p = parts[i];
         for (j of 0..p.len) buf.push(p[j]);
     }
-    return alloc.dupe(u8, buf.asSlice()) catch "";
+    return unsafe { alloc.dupe(u8, buf.asSlice()) } catch "";
 }
 
 fn freeStringVec(alloc: std.mem.Allocator, v: *CpVec<string>) {
     for (i of 0..v.len) {
-        if (s := v.get(i)) alloc.free(s);
+        if (s := v.get(i)) unsafe { alloc.free(s); }
     }
     v.deinit();
 }
@@ -81,16 +81,16 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
 
     while (comp := pending.pop()) {
         if (std.mem.eql(u8, comp, ".")) {
-            alloc.free(comp);
+            unsafe { alloc.free(comp); }
             continue;
         }
         if (std.mem.eql(u8, comp, "..")) {
-            alloc.free(comp);
+            unsafe { alloc.free(comp); }
             if (real_parts.len == 0) {
                 return CowPath.fail(PathErrorKind.Validation);
             }
             if (popped := real_parts.pop()) {
-                alloc.free(popped);
+                unsafe { alloc.free(popped); }
             }
             continue;
         }
@@ -102,7 +102,7 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
         }
 
         const candidate = renderStack(alloc, has_root, real_parts.asSlice());
-        defer if (candidate.len > 0) alloc.free(candidate);
+        defer if (candidate.len > 0) unsafe { alloc.free(candidate); }
 
         if (candidate.len > 0 and isSymlink(alloc, candidate)) {
             num_symlinks += 1;
@@ -112,15 +112,15 @@ pub fn realpathOpts(alloc: std.mem.Allocator, path: []const u8, cwd: []const u8,
             const target = readLink(alloc, candidate) orelse {
                 return CowPath.fail(PathErrorKind.Io);
             };
-            defer alloc.free(target);
+            defer { unsafe { alloc.free(target); } }
 
             if (isAbsolute(target)) {
                 // Reset real_parts to root
-                while (p := real_parts.pop()) alloc.free(p);
+                while (p := real_parts.pop()) unsafe { alloc.free(p); }
                 has_root = true;
             } else {
                 // Pop the symlink component itself
-                if (p := real_parts.pop()) alloc.free(p);
+                if (p := real_parts.pop()) unsafe { alloc.free(p); }
             }
 
             // Prepend target components in front of remaining pending components
@@ -146,7 +146,7 @@ pub fn realpath(alloc: std.mem.Allocator, path: []const u8): CowPath {
     }
     let buf: [4096]u8 = undefined;
     if (std.c.getcwd(&buf, buf.len) == null) return CowPath.fail(PathErrorKind.Io);
-    const cwd = alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) catch return CowPath.fail(PathErrorKind.Io);
-    defer alloc.free(cwd);
+    const cwd = unsafe { alloc.dupe(u8, std.mem.sliceTo(&buf, 0)) } catch return CowPath.fail(PathErrorKind.Io);
+    defer { unsafe { alloc.free(cwd); } }
     return realpathOpts(alloc, path, cwd, MAX_SYMLINKS);
 }

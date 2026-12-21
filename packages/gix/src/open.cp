@@ -400,20 +400,20 @@ pub struct ResolvedGitPaths {
 pub fn isGitDir(allocator: std.mem.Allocator, path: []const u8) -> bool {
     if (!fsIsDirectory(path)) return false;
     const head_path = gixJoinPath(allocator, path, "HEAD") orelse return false;
-    defer allocator.free(head_path);
+    defer { unsafe { allocator.free(head_path); } }
     if (!fsExists(head_path)) return false;
 
     const objs_path = gixJoinPath(allocator, path, "objects") orelse return false;
-    defer allocator.free(objs_path);
+    defer { unsafe { allocator.free(objs_path); } }
     const refs_path = gixJoinPath(allocator, path, "refs") orelse return false;
-    defer allocator.free(refs_path);
+    defer { unsafe { allocator.free(refs_path); } }
     return fsIsDirectory(objs_path) or fsIsDirectory(refs_path);
 }
 
 /// Parse a `.git` file containing `gitdir: <target>`.
 pub fn parseDotGitFile(allocator: std.mem.Allocator, dot_git_file: []const u8) -> ([]u8)? {
     const content = fsReadFileSync(allocator, dot_git_file) catch return null;
-    defer allocator.free(content);
+    defer { unsafe { allocator.free(content); } }
     const trimmed = trimAsciiWhitespace(content);
     if (!startsWith(trimmed, "gitdir:")) return null;
     const raw_target = trimAsciiWhitespace(trimmed[7..]);
@@ -428,10 +428,10 @@ pub fn parseDotGitFile(allocator: std.mem.Allocator, dot_git_file: []const u8) -
 /// Resolve `commondir` file inside a linked worktree git directory, if present.
 pub fn resolveCommonDir(allocator: std.mem.Allocator, git_dir: []const u8) -> ([]u8)? {
     const cd_file = gixJoinPath(allocator, git_dir, "commondir") orelse return null;
-    defer allocator.free(cd_file);
+    defer { unsafe { allocator.free(cd_file); } }
     if (!fsExists(cd_file)) return null;
     const content = fsReadFileSync(allocator, cd_file) catch return null;
-    defer allocator.free(content);
+    defer { unsafe { allocator.free(content); } }
     const rel = trimAsciiWhitespace(content);
     if (rel.len == 0) return null;
     if (isAbsPath(rel)) return dupBytes(allocator, rel);
@@ -478,7 +478,7 @@ pub fn resolveGitPaths(allocator: std.mem.Allocator, path: []const u8, open_as_i
         };
         if (fsIsDirectory(dot_git) and isGitDir(allocator, dot_git)) {
             const wd_dup = dupBytes(allocator, path) orelse {
-                allocator.free(dot_git);
+                unsafe { allocator.free(dot_git); }
                 return .{ paths: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
             };
             const cd = resolveCommonDir(allocator, dot_git);
@@ -493,10 +493,10 @@ pub fn resolveGitPaths(allocator: std.mem.Allocator, path: []const u8, open_as_i
             };
         } else if (fsExists(dot_git) and !fsIsDirectory(dot_git)) {
             const target = parseDotGitFile(allocator, dot_git);
-            allocator.free(dot_git);
+            unsafe { allocator.free(dot_git); }
             if (gd := target) {
                 const wd_dup = dupBytes(allocator, path) orelse {
-                    allocator.free(gd);
+                    unsafe { allocator.free(gd); }
                     return .{ paths: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
                 };
                 const cd = resolveCommonDir(allocator, gd);
@@ -512,7 +512,7 @@ pub fn resolveGitPaths(allocator: std.mem.Allocator, path: []const u8, open_as_i
                 };
             }
         } else {
-            allocator.free(dot_git);
+            unsafe { allocator.free(dot_git); }
         }
     }
 
@@ -608,13 +608,13 @@ pub fn openOpts(allocator: std.mem.Allocator, path: []const u8, opts: OpenOption
     if (cache_opts.load_global) {
         if (xdg := envVar("XDG_CONFIG_HOME")) {
             if (p := gixJoinPath(allocator, xdg, "git/config")) {
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 * = loadConfigFileIfExists(allocator, p, ConfigSourceKind.UserGlobal, &repo.config_entries);
             }
         }
         if (home := envVar("HOME")) {
             if (p := gixJoinPath(allocator, home, ".gitconfig")) {
-                defer allocator.free(p);
+                defer { unsafe { allocator.free(p); } }
                 * = loadConfigFileIfExists(allocator, p, ConfigSourceKind.UserGlobal, &repo.config_entries);
             }
         }
@@ -623,7 +623,7 @@ pub fn openOpts(allocator: std.mem.Allocator, path: []const u8, opts: OpenOption
     // 3. Repository local config (<common_dir>/config)
     const common: []const u8 = repo.common_dir orelse repo.git_dir;
     if (local_cfg := gixJoinPath(allocator, common, "config")) {
-        defer allocator.free(local_cfg);
+        defer { unsafe { allocator.free(local_cfg); } }
         const lerr = loadConfigFileIfExists(allocator, local_cfg, ConfigSourceKind.Local, &repo.config_entries);
         if (lerr.isErr() and opts.strict_config) {
             repo.deinit();
@@ -633,7 +633,7 @@ pub fn openOpts(allocator: std.mem.Allocator, path: []const u8, opts: OpenOption
 
     // 4. Worktree config (<git_dir>/config.worktree) if enabled
     if (wt_cfg := gixJoinPath(allocator, repo.git_dir, "config.worktree")) {
-        defer allocator.free(wt_cfg);
+        defer { unsafe { allocator.free(wt_cfg); } }
         if (fsExists(wt_cfg)) {
             * = loadConfigFileIfExists(allocator, wt_cfg, ConfigSourceKind.Worktree, &repo.config_entries);
         }
@@ -736,7 +736,7 @@ pub fn discoverPath(
         // Check `.git` inside `cur`
         if (dot_git := gixJoinPath(allocator, cur, ".git")) {
             const exists_dot_git = fsExists(dot_git);
-            allocator.free(dot_git);
+            unsafe { allocator.free(dot_git); }
             if (exists_dot_git) {
                 return .{ path: cur, err: GixError.ok() };
             }
@@ -747,7 +747,7 @@ pub fn discoverPath(
         }
         // Stop at ceiling directory
         if (isAtCeiling(cur, opts.ceiling_dirs)) {
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             return .{
                 path: null,
                 err: GixError.withDetail(GixErrorKind.NotARepository, "reached ceiling directory without finding git repository", start_dir),
@@ -755,28 +755,28 @@ pub fn discoverPath(
         }
         // Move to parent directory
         const parent = parentDirPath(cur) orelse {
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             return .{
                 path: null,
                 err: GixError.withDetail(GixErrorKind.NotARepository, "no git repository found in directory or any parent", start_dir),
             };
         };
         if (eqBytes(parent, cur)) {
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             return .{
                 path: null,
                 err: GixError.withDetail(GixErrorKind.NotARepository, "no git repository found up to filesystem root", start_dir),
             };
         }
         const next_cur = dupBytes(allocator, parent) orelse {
-            allocator.free(cur);
+            unsafe { allocator.free(cur); }
             return .{ path: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
         };
-        allocator.free(cur);
+        unsafe { allocator.free(cur); }
         cur = next_cur;
     }
 
-    allocator.free(cur);
+    unsafe { allocator.free(cur); }
     return .{
         path: null,
         err: GixError.make(GixErrorKind.NotARepository, "max directory traversal depth exceeded"),
@@ -787,7 +787,7 @@ pub fn discoverOpts(allocator: std.mem.Allocator, start_dir: []const u8, opts: D
     const found = discoverPath(allocator, start_dir, opts);
     if (found.err.isErr()) return RepoResult.fail(found.err);
     const repo_path = found.path orelse return RepoResult.fail(GixError.make(GixErrorKind.NotARepository, "not found"));
-    defer allocator.free(repo_path);
+    defer { unsafe { allocator.free(repo_path); } }
     return openOpts(allocator, repo_path, opts.open_options);
 }
 
@@ -836,7 +836,7 @@ pub fn createWithOpts(allocator: std.mem.Allocator, directory: []const u8, opts:
         (dupBytes(allocator, directory) orelse return RepoResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom")))
     else
         (gixJoinPath(allocator, directory, ".git") orelse return RepoResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom")));
-    defer allocator.free(git_dir);
+    defer { unsafe { allocator.free(git_dir); } }
     if (!is_bare) {
         const gd_err = ensureDir(git_dir);
         if (gd_err.isErr()) return RepoResult.fail(gd_err);
@@ -854,12 +854,12 @@ pub fn createWithOpts(allocator: std.mem.Allocator, directory: []const u8, opts:
         const sub_path = gixJoinPath(allocator, git_dir, sub) orelse {
             return RepoResult.fail(GixError.make(GixErrorKind.OutOfMemory, "oom"));
         };
-        defer allocator.free(sub_path);
+        defer { unsafe { allocator.free(sub_path); } }
         const serr = ensureDir(sub_path);
         if (serr.isErr()) return RepoResult.fail(serr);
     }
     if (tags_dir := gixJoinPath(allocator, git_dir, "refs/tags")) {
-        defer allocator.free(tags_dir);
+        defer { unsafe { allocator.free(tags_dir); } }
         * = ensureDir(tags_dir);
     }
 
@@ -872,7 +872,7 @@ pub fn createWithOpts(allocator: std.mem.Allocator, directory: []const u8, opts:
     * = head_buf.append(allocator, '\n');
 
     if (head_path := gixJoinPath(allocator, git_dir, "HEAD")) {
-        defer allocator.free(head_path);
+        defer { unsafe { allocator.free(head_path); } }
         fsWriteFileSync(head_path, head_buf.slice()) catch {
             return RepoResult.fail(GixError.withDetail(GixErrorKind.IoError, "failed to write HEAD", head_path));
         };
@@ -880,7 +880,7 @@ pub fn createWithOpts(allocator: std.mem.Allocator, directory: []const u8, opts:
 
     // Write description
     if (desc_path := gixJoinPath(allocator, git_dir, "description")) {
-        defer allocator.free(desc_path);
+        defer { unsafe { allocator.free(desc_path); } }
         fsWriteFileSync(desc_path, "Unnamed repository; edit this file 'description' to name the repository.\n") catch {};
     }
 
@@ -900,7 +900,7 @@ pub fn createWithOpts(allocator: std.mem.Allocator, directory: []const u8, opts:
         * = cfg_buf.appendSlice(allocator, "[extensions]\n\tobjectformat = sha256\n");
     }
     if (cfg_path := gixJoinPath(allocator, git_dir, "config")) {
-        defer allocator.free(cfg_path);
+        defer { unsafe { allocator.free(cfg_path); } }
         fsWriteFileSync(cfg_path, cfg_buf.slice()) catch {
             return RepoResult.fail(GixError.withDetail(GixErrorKind.IoError, "failed to write config", cfg_path));
         };

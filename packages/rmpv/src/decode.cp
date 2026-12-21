@@ -212,13 +212,13 @@ fn readOwnedArray(
     if (count > rd.remaining()) {
         return DecodeError.InvalidDataRead;
     }
-    let items = alloc.alloc(Value, count) catch return DecodeError.OutOfMemory;
+    let items = unsafe { alloc.alloc(Value, count) } catch return DecodeError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         for (j of 0..built) {
             items[j].deinit(alloc);
         }
-        alloc.free(items);
+        unsafe { alloc.free(items); }
     }
     for (i of 0..count) {
         items[i] = try readValueWithMaxDepth(alloc, rd, max_depth);
@@ -241,14 +241,14 @@ fn readOwnedMap(
     if (pair_count > rd.remaining() / 2) {
         return DecodeError.InvalidDataRead;
     }
-    let entries = alloc.alloc(MapEntry, pair_count) catch return DecodeError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(MapEntry, pair_count) } catch return DecodeError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         for (j of 0..built) {
             entries[j].key.deinit(alloc);
             entries[j].val.deinit(alloc);
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
     }
     for (i of 0..pair_count) {
         let k = try readValueWithMaxDepth(alloc, rd, max_depth);
@@ -417,13 +417,13 @@ fn readRefArray(
     if (count > rd.remaining()) {
         return DecodeError.InvalidDataRead;
     }
-    let items = alloc.alloc(ValueRef, count) catch return DecodeError.OutOfMemory;
+    let items = unsafe { alloc.alloc(ValueRef, count) } catch return DecodeError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         for (j of 0..built) {
             items[j].deinit(alloc);
         }
-        alloc.free(items);
+        unsafe { alloc.free(items); }
     }
     for (i of 0..count) {
         items[i] = try readValueRefWithMaxDepth(alloc, rd, max_depth);
@@ -444,14 +444,14 @@ fn readRefMap(
     if (pair_count > rd.remaining() / 2) {
         return DecodeError.InvalidDataRead;
     }
-    let entries = alloc.alloc(MapEntryRef, pair_count) catch return DecodeError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(MapEntryRef, pair_count) } catch return DecodeError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         for (j of 0..built) {
             entries[j].key.deinit(alloc);
             entries[j].val.deinit(alloc);
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
     }
     for (i of 0..pair_count) {
         let k = try readValueRefWithMaxDepth(alloc, rd, max_depth);

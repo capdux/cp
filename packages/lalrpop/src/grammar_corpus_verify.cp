@@ -69,9 +69,9 @@ pub fn verifyMinimizedDfaEquivalence(
     defer min_dfa.deinit(alloc);
 
     let t1 = try dfa.tokenize(alloc, input);
-    defer alloc.free(t1);
+    defer { unsafe { alloc.free(t1); } }
     let t2 = try min_dfa.tokenize(alloc, input);
-    defer alloc.free(t2);
+    defer { unsafe { alloc.free(t2); } }
 
     if (t1.len != t2.len) return false;
     let i: usize = 0;
@@ -100,7 +100,7 @@ pub fn crossValidateLrEarleyCyk(
     input: []const u8,
 ): LalrpopError!TripleValidationResult {
     let tokens = try dfa.tokenize(alloc, input);
-    defer alloc.free(tokens);
+    defer { unsafe { alloc.free(tokens); } }
 
     let lr_ok = true;
     let lr_res = runLrParser(alloc, grammar, sm, tokens) catch {
@@ -136,7 +136,7 @@ pub fn verifyAstRoundtrip(alloc: std.mem.Allocator, source: []const u8): Lalrpop
     defer ast1.deinit(alloc);
 
     let formatted = try formatAstGrammar(alloc, &ast1);
-    defer alloc.free(formatted);
+    defer { unsafe { alloc.free(formatted); } }
 
     let ast2 = try parseLalrpopGrammar(alloc, formatted);
     defer ast2.deinit(alloc);

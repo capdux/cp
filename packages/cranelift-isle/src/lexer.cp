@@ -46,7 +46,7 @@ pub struct Token {
     pub static fn symbol(alloc: std.mem.Allocator, text: []const u8): !Token {
         return Token {
             kind: TokenKind.Symbol,
-            sym: try alloc.dupe(u8, text),
+            sym: try unsafe { alloc.dupe(u8, text) },
         };
     }
 
@@ -61,7 +61,7 @@ pub struct Token {
     /// Free any heap memory owned by this token.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (s := _.sym) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
             _.sym = null;
         }
     }
@@ -378,7 +378,7 @@ pub struct Lexer {
         }
 
         const msg = try std.fmt.allocPrint(alloc, "Unexpected character '{d}'", .{c});
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return LexResult.fail(try _.makeError(alloc, _.cur_pos, msg));
     }
 

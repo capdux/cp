@@ -322,9 +322,9 @@ pub struct BarycentricWeights {
 
     pub static fn init(alloc: std.mem.Allocator, fp: *const FpConfig, xs: []const Fp): PolyError!BarycentricWeights {
         let n = xs.len;
-        let x_copy = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-        let denoms = alloc.alloc(Fp, n) catch {
-            alloc.free(x_copy);
+        let x_copy = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+        let denoms = unsafe { alloc.alloc(Fp, n) } catch {
+            unsafe { alloc.free(x_copy); }
             return PolyError.OutOfMemory;
         };
         let i: usize = 0;
@@ -342,16 +342,16 @@ pub struct BarycentricWeights {
             i += 1;
         }
         batchInversion(alloc, denoms) catch {
-            alloc.free(x_copy);
-            alloc.free(denoms);
+            unsafe { alloc.free(x_copy); }
+            unsafe { alloc.free(denoms); }
             return PolyError.FieldFailure;
         };
         return BarycentricWeights { fp: fp, xs: x_copy, weights: denoms };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.xs);
-        alloc.free(_.weights);
+        unsafe { alloc.free(_.xs); }
+        unsafe { alloc.free(_.weights); }
     }
 
     /// Evaluate the unique interpolating polynomial through `(xs[i], ys[i])` at `tau` in O(n).
@@ -364,8 +364,8 @@ pub struct BarycentricWeights {
             if (tau.eq(_.xs[i])) return ys[i];
             i += 1;
         }
-        let diffs = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-        defer alloc.free(diffs);
+        let diffs = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(diffs); } }
         i = 0;
         while (i < n) {
             diffs[i] = tau.sub(_.xs[i]);
@@ -404,10 +404,10 @@ pub struct EvenOddSplit {
 pub fn splitEvenOdd(alloc: std.mem.Allocator, f: DensePolynomial): PolyError!EvenOddSplit {
     let even_len = (f.coeffs.len + 1) / 2;
     let odd_len = f.coeffs.len / 2;
-    let ev = alloc.alloc(Fp, even_len) catch return PolyError.OutOfMemory;
-    defer alloc.free(ev);
-    let od = alloc.alloc(Fp, odd_len) catch return PolyError.OutOfMemory;
-    defer alloc.free(od);
+    let ev = unsafe { alloc.alloc(Fp, even_len) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(ev); } }
+    let od = unsafe { alloc.alloc(Fp, odd_len) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(od); } }
 
     let i: usize = 0;
     while (i < even_len) {
@@ -448,8 +448,8 @@ pub fn taylorShift(alloc: std.mem.Allocator, f: DensePolynomial, c: Fp): PolyErr
 pub fn reciprocalPoly(alloc: std.mem.Allocator, f: DensePolynomial): PolyError!DensePolynomial {
     if (f.isZero()) return try DensePolynomial.zero(alloc, f.fp);
     let n = f.coeffs.len;
-    let rev = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(rev);
+    let rev = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(rev); } }
     let i: usize = 0;
     while (i < n) {
         rev[i] = f.coeffs[n - 1 - i];
@@ -462,8 +462,8 @@ pub fn reciprocalPoly(alloc: std.mem.Allocator, f: DensePolynomial): PolyError!D
 pub fn kzgQuotientPoly(alloc: std.mem.Allocator, f: DensePolynomial, z: Fp): PolyError!DensePolynomial {
     if (f.coeffs.len <= 1) return try DensePolynomial.zero(alloc, f.fp);
     let n = f.coeffs.len;
-    let q = alloc.alloc(Fp, n - 1) catch return PolyError.OutOfMemory;
-    defer alloc.free(q);
+    let q = unsafe { alloc.alloc(Fp, n - 1) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(q); } }
     // Ruffini synthetic division from highest degree down
     q[n - 2] = f.coeffs[n - 1];
     let i: usize = n - 2;
@@ -480,7 +480,7 @@ pub fn multiPointEvalSubproduct(
     f: DensePolynomial,
     points: []const Fp,
 ): PolyError![]Fp {
-    let out = alloc.alloc(Fp, points.len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, points.len) } catch return PolyError.OutOfMemory;
     if (points.len == 0) return out;
     if (points.len <= 8) {
         let i: usize = 0;
@@ -492,40 +492,40 @@ pub fn multiPointEvalSubproduct(
     }
     let mid = points.len / 2;
     let left_van = DensePolynomial.fromRoots(alloc, f.fp, points[0..mid]) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer left_van.deinit(alloc);
     let right_van = DensePolynomial.fromRoots(alloc, f.fp, points[mid..points.len]) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer right_van.deinit(alloc);
 
     let dr_left = f.divRem(alloc, left_van) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.FieldFailure;
     };
     dr_left.quotient.deinit(alloc);
     defer dr_left.remainder.deinit(alloc);
 
     let dr_right = f.divRem(alloc, right_van) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.FieldFailure;
     };
     dr_right.quotient.deinit(alloc);
     defer dr_right.remainder.deinit(alloc);
 
     let left_vals = multiPointEvalSubproduct(alloc, dr_left.remainder, points[0..mid]) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
-    defer alloc.free(left_vals);
+    defer { unsafe { alloc.free(left_vals); } }
     let right_vals = multiPointEvalSubproduct(alloc, dr_right.remainder, points[mid..points.len]) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
-    defer alloc.free(right_vals);
+    defer { unsafe { alloc.free(right_vals); } }
 
     let i: usize = 0;
     while (i < mid) {

@@ -5,6 +5,7 @@
 // Implements: seq, head, tail, wc, grep (-i/-v/-c/-n/-l/-q/-F/-E), yes, sort, uniq, tr.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringJoiner } from "cap:string";
 import { parseShellInt64, pushShellUsize, pushShellI64 } from "./env.cp";
 import { readFileInto } from "./builtinFs.cp";
@@ -682,14 +683,13 @@ pub fn runBuiltinSort(argv: []const []const u8, stdin: []const u8, stdout: *Stri
     if (data.len == 0) return 0;
 
     const alloc = std.heap.page_allocator;
-    let lines: std.ArrayListUnmanaged(string) = .empty;
-    defer lines.deinit(alloc);
+    let lines = ManagedVec<string>.init(alloc);
 
     let pos: usize = 0;
     while (pos < data.len) {
         let end = pos;
         while (end < data.len && data[end] != '\n') end += 1;
-        lines.append(alloc, data[pos..end]) catch {};
+        lines.push(data[pos..end]) catch {};
         pos = if (end < data.len && data[end] == '\n') end + 1 else end;
     }
 

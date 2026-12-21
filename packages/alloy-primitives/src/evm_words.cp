@@ -239,7 +239,7 @@ pub struct BlockHeader {
 
     pub fn hashSlow(alloc: std.mem.Allocator): !B256 {
         const raw = _.rlpEncode(alloc)?;
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return keccak256(raw);
     }
 }

@@ -16,7 +16,7 @@ pub struct ParsedTree {
     roots: []u32,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.roots);
+        unsafe { _.allocator.free(_.roots); }
         _.pool.deinit();
     }
 
@@ -39,7 +39,7 @@ pub fn parseTree(
     let parser = try Parser.init(allocator, expression, settings);
     errdefer parser.deinit();
     const roots = try parser.parse();
-    errdefer allocator.free(roots);
+    errdefer { unsafe { allocator.free(roots); } }
 
     // Move NodePool out of parser cleanly
     const pool = parser.pool;
@@ -69,12 +69,12 @@ pub fn renderToString(
         }
         return try renderErrorFallback(allocator, expression, settings.errorColor);
     };
-    defer allocator.free(roots);
+    defer { unsafe { allocator.free(roots); } }
 
     let built = try buildTreeMarkup(allocator, &parser.pool, roots, expression, settings);
     defer {
-        if (built.html.len > 0) allocator.free(built.html);
-        if (built.mathml.len > 0) allocator.free(built.mathml);
+        if (built.html.len > 0) unsafe { allocator.free(built.html); }
+        if (built.mathml.len > 0) unsafe { allocator.free(built.mathml); }
     }
     return built.combined;
 }
@@ -91,12 +91,12 @@ pub fn renderToMathML(
     defer parser.deinit();
 
     const roots = try parser.parse();
-    defer allocator.free(roots);
+    defer { unsafe { allocator.free(roots); } }
 
     let built = try buildTreeMarkup(allocator, &parser.pool, roots, expression, settings);
     defer {
-        if (built.html.len > 0) allocator.free(built.html);
-        if (built.combined.len > 0) allocator.free(built.combined);
+        if (built.html.len > 0) unsafe { allocator.free(built.html); }
+        if (built.combined.len > 0) unsafe { allocator.free(built.combined); }
     }
     return built.mathml;
 }
@@ -112,14 +112,14 @@ pub fn renderToTree(
     defer parser.deinit();
 
     const roots = try parser.parse();
-    defer allocator.free(roots);
+    defer { unsafe { allocator.free(roots); } }
 
     return try buildTreeMarkup(allocator, &parser.pool, roots, expression, settings);
 }
 
 fn renderErrorFallback(allocator: std.mem.Allocator, expression: []const u8, errorColor: []const u8): ![]u8 {
     const escaped = try escapeHtml(allocator, expression);
-    defer allocator.free(escaped);
+    defer { unsafe { allocator.free(escaped); } }
     return try std.fmt.allocPrint(
         allocator,
         "<span class=\"katex-error\" style=\"color:{s}\">{s}</span>",

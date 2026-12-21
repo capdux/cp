@@ -71,7 +71,7 @@ pub struct Utf8String {
         if (s.len == 0) {
             return Utf8String.empty();
         }
-        const copy = try alloc.dupe(u8, s);
+        const copy = try unsafe { alloc.dupe(u8, s) };
         const err_info = findUtf8Error(copy);
         return Utf8String{
             .data = copy,
@@ -85,7 +85,7 @@ pub struct Utf8String {
         if (raw.len == 0) {
             return Utf8String.empty();
         }
-        const copy = try alloc.dupe(u8, raw);
+        const copy = try unsafe { alloc.dupe(u8, raw) };
         const err_info = findUtf8Error(copy);
         return Utf8String{
             .data = copy,
@@ -107,7 +107,7 @@ pub struct Utf8String {
     /// Release the underlying heap allocation.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = @as([]u8, &.{});
         _.valid_utf8 = true;
@@ -119,7 +119,7 @@ pub struct Utf8String {
         if (_.data.len == 0) {
             return Utf8String.empty();
         }
-        const copy = try alloc.dupe(u8, _.data);
+        const copy = try unsafe { alloc.dupe(u8, _.data) };
         return Utf8String{
             .data = copy,
             .valid_utf8 = _.valid_utf8,
@@ -275,7 +275,7 @@ pub struct Utf8StringRef {
         if (_.data.len == 0) {
             return Utf8String.empty();
         }
-        const copy = try alloc.dupe(u8, _.data);
+        const copy = try unsafe { alloc.dupe(u8, _.data) };
         return Utf8String{
             .data = copy,
             .valid_utf8 = _.valid_utf8,

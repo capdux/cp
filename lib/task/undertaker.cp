@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TaskFn, TaskKind, TaskSpec, fnTask, resolveConcurrency, runParallelFns } from "./bach.cp";
 import { globFiles, readFileBytes, fileExists, ensureDir, writeFileBytes } from "./vfs.cp";
 
@@ -49,22 +50,22 @@ pub struct RunOptions {
 /// Core Undertaker registry & multi-threaded DAG task runner.
 pub struct Undertaker {
     pub alloc: std.mem.Allocator,
-    pub entries: std.ArrayList(TaskEntry) = .empty,
-    pub timings: std.ArrayList(TaskTimingRecord) = .empty,
+    pub entries: ManagedVec<TaskEntry>,
+    pub timings: ManagedVec<TaskTimingRecord>,
     pub opts: RunOptions = RunOptions{},
 
     pub static fn init(alloc: std.mem.Allocator): Undertaker {
         return Undertaker{
             .alloc = alloc,
-            .entries = .empty,
-            .timings = .empty,
+            .entries = ManagedVec<TaskEntry>.init(alloc),
+            .timings = ManagedVec<TaskTimingRecord>.init(alloc),
             .opts = RunOptions{},
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.alloc);
-        _.timings.deinit(_.alloc);
+        _.entries.deinit();
+        _.timings.deinit();
     }
 
     /// Register a task with optional description and Bazel/Turborepo `inputs`/`outputs` cache spec.
@@ -76,7 +77,7 @@ pub struct Undertaker {
                 return;
             }
         }
-        _.entries.append(_.alloc, TaskEntry{
+        _.entries.push(TaskEntry{
             .name = name,
             .spec = spec,
             .meta = meta,
@@ -144,15 +145,15 @@ pub struct Undertaker {
 
         let matched = globFiles(_.alloc, ".", inputs)?;
         defer {
-            for (p of matched.items) _.alloc.free(p);
-            matched.deinit(_.alloc);
+            for (p of matched.items) { unsafe { _.alloc.free(p); } }
+            matched.deinit();
         }
 
         for (rel of matched.items) {
             hasher.update(rel);
             hasher.update("\x00");
             if (bytes := readFileBytes(_.alloc, rel)) {
-                defer _.alloc.free(bytes);
+                defer { unsafe { _.alloc.free(bytes); } }
                 hasher.update(bytes);
             }
             hasher.update("\x00");
@@ -160,25 +161,25 @@ pub struct Undertaker {
         let digest: [32]u8 = undefined;
         hasher.final(&digest);
         const hex = std.fmt.bytesToHex(digest, .lower);
-        return _.alloc.dupe(u8, hex[0..]);
+        return unsafe { _.alloc.dupe(u8, hex[0..]) };
     }
 
     fn checkActionCache(name: []const u8, meta: TaskMeta): ([]u8)? {
         if (!_.opts.use_cache || meta.inputs.len == 0 || meta.outputs.len == 0) return null;
         const digest = _.computeActionDigest(name, meta.inputs) catch return null;
         const marker_path = std.fmt.allocPrint(_.alloc, "{s}/{s}.ok", .{ _.opts.cache_dir, digest }) catch {
-            _.alloc.free(digest);
+            unsafe { _.alloc.free(digest); }
             return null;
         };
-        defer _.alloc.free(marker_path);
+        defer { unsafe { _.alloc.free(marker_path); } }
         if (!fileExists(marker_path)) {
-            _.alloc.free(digest);
+            unsafe { _.alloc.free(digest); }
             return null;
         }
         // Verify all declared outputs still exist on disk
         for (out_p of meta.outputs) {
             if (!fileExists(out_p)) {
-                _.alloc.free(digest);
+                unsafe { _.alloc.free(digest); }
                 return null;
             }
         }
@@ -188,24 +189,24 @@ pub struct Undertaker {
     fn saveActionCache(name: []const u8, meta: TaskMeta) {
         if (!_.opts.use_cache || meta.inputs.len == 0 || meta.outputs.len == 0) return;
         const digest = _.computeActionDigest(name, meta.inputs) catch return;
-        defer _.alloc.free(digest);
+        defer { unsafe { _.alloc.free(digest); } }
         ensureDir(_.opts.cache_dir);
         const marker_path = std.fmt.allocPrint(_.alloc, "{s}/{s}.ok", .{ _.opts.cache_dir, digest }) catch return;
-        defer _.alloc.free(marker_path);
+        defer { unsafe { _.alloc.free(marker_path); } }
         writeFileBytes(marker_path, name) catch {};
     }
 
     /// Execute a registered task by name with cycle detection, Action Digest cache & timing profiler.
     pub fn run(*_, name: []const u8): void! {
-        let stack: std.ArrayList([]const u8) = .empty;
-        defer stack.deinit(_.alloc);
+        let stack = ManagedVec<[]const u8>.init(_.alloc);
+        defer stack.deinit();
         _.runInternal(name, &stack)?;
         if (_.opts.show_timings) {
             _.printTimings();
         }
     }
 
-    fn runInternal(*_, name: []const u8, stack: *std.ArrayList([]const u8)): void! {
+    fn runInternal(*_, name: []const u8, stack: *ManagedVec<[]const u8>): void! {
         // DAG cycle detection
         for (active of stack.items) {
             if (std.mem.eql(u8, active, name)) {
@@ -221,10 +222,10 @@ pub struct Undertaker {
 
         // Bazel/Turborepo Action Digest cache check
         if (hit_digest := _.checkActionCache(name, entry.meta)) {
-            defer _.alloc.free(hit_digest);
+            defer { unsafe { _.alloc.free(hit_digest); } }
             if (h := _.opts.hooks.on_start) h(name);
             std.debug.print("  ⚡ [HIT]  {s} (cached {s})\n", .{ name, hit_digest[0..12] });
-            _.timings.append(_.alloc, TaskTimingRecord{
+            _.timings.push(TaskTimingRecord{
                 .name = name,
                 .elapsed_ms = 0.0,
                 .cache_hit = true,
@@ -233,7 +234,7 @@ pub struct Undertaker {
             return;
         }
 
-        stack.append(_.alloc, name)?;
+        stack.push(name)?;
         defer { * = stack.pop(); }
 
         if (h := _.opts.hooks.on_start) h(name);
@@ -251,7 +252,7 @@ pub struct Undertaker {
         _.entries.items[idx].last_run_ms = @as(i64, @intCast(t1.toMilliseconds()));
         _.saveActionCache(name, entry.meta);
         std.debug.print("  ✓ [DONE] {s} ({d:.2}ms)\n", .{ name, elapsed_ms });
-        _.timings.append(_.alloc, TaskTimingRecord{
+        _.timings.push(TaskTimingRecord{
             .name = name,
             .elapsed_ms = elapsed_ms,
             .cache_hit = false,
@@ -259,7 +260,7 @@ pub struct Undertaker {
         if (h := _.opts.hooks.on_stop) h(name, elapsed_ms, false);
     }
 
-    fn execSpec(*_, spec: TaskSpec, stack: *std.ArrayList([]const u8)): void! {
+    fn execSpec(*_, spec: TaskSpec, stack: *ManagedVec<[]const u8>): void! {
         switch (spec.kind) {
             .Func => {
                 if (f := spec.func) {
@@ -292,8 +293,8 @@ pub struct Undertaker {
                     }
                 }
                 if (all_funcs) {
-                    let fns = _.alloc.alloc(TaskFn, spec.children.len)?;
-                    defer _.alloc.free(fns);
+                    let fns = unsafe { _.alloc.alloc(TaskFn, spec.children.len) }?;
+                    defer { unsafe { _.alloc.free(fns); } }
                     let i: usize = 0;
                     while (i < spec.children.len) : (i += 1) {
                         fns[i] = spec.children[i].func.?;
@@ -302,10 +303,10 @@ pub struct Undertaker {
                     return;
                 }
                 // Mixed named/nested parallel tasks: spawn OS threads for independent branches
-                let branch_ctxs = _.alloc.alloc(BranchWorkerCtx, spec.children.len)?;
-                defer _.alloc.free(branch_ctxs);
-                let threads = _.alloc.alloc(std.Thread?, spec.children.len)?;
-                defer _.alloc.free(threads);
+                let branch_ctxs = unsafe { _.alloc.alloc(BranchWorkerCtx, spec.children.len) }?;
+                defer { unsafe { _.alloc.free(branch_ctxs); } }
+                let threads = unsafe { _.alloc.alloc(std.Thread?, spec.children.len) }?;
+                defer { unsafe { _.alloc.free(threads); } }
 
                 let offset: usize = 0;
                 let any_failed = false;
@@ -363,8 +364,8 @@ struct BranchWorkerCtx {
 }
 
 fn runBranchWorker(ctx: *BranchWorkerCtx) {
-    let local_stack: std.ArrayList([]const u8) = .empty;
-    defer local_stack.deinit(ctx.runner.alloc);
+    let local_stack = ManagedVec<[]const u8>.init(ctx.runner.alloc);
+    defer local_stack.deinit();
     ctx.runner.execSpec(ctx.spec, &local_stack) catch {
         ctx.failed.store(true, .release);
     };

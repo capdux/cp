@@ -42,7 +42,7 @@ pub struct ArrayBuffer {
     owns_memory: bool,
 
     pub fn init(allocator: std.mem.Allocator, byte_length: usize): !ArrayBuffer {
-        const buf = allocator.alloc(u8, byte_length) catch return TypedArrayError.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, byte_length) } catch return TypedArrayError.OutOfMemory;
         @memset(buf, 0);
         return ArrayBuffer{
             .byteLength = byte_length,
@@ -53,7 +53,7 @@ pub struct ArrayBuffer {
     }
 
     pub static fn fromBytes(allocator: std.mem.Allocator, src: []const u8): !ArrayBuffer {
-        const buf = allocator.alloc(u8, src.len) catch return TypedArrayError.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, src.len) } catch return TypedArrayError.OutOfMemory;
         @memcpy(buf, src);
         return ArrayBuffer{
             .byteLength = src.len,
@@ -79,7 +79,7 @@ pub struct ArrayBuffer {
 
     pub fn deinit(*_) {
         if (_.owns_memory and _.bytes.len > 0) {
-            _.allocator.free(_.bytes);
+            unsafe { _.allocator.free(_.bytes); }
         }
         _.bytes = &.{};
         _.byteLength = 0;

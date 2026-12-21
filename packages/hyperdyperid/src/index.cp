@@ -98,7 +98,7 @@ pub fn strInto(out: []u8, alphabet: ([]const u8)?): []u8 {
 
 /// Allocate and return a random string of `length` from `alphabet`.
 pub fn str(allocator: std.mem.Allocator, length: usize, alphabet: ([]const u8)?): ![]u8 {
-    const buf = try allocator.alloc(u8, length);
+    const buf = try unsafe { allocator.alloc(u8, length) };
     * = strInto(buf, alphabet);
     return buf;
 }

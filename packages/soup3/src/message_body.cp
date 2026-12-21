@@ -26,7 +26,7 @@ pub struct MessageBody {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
         }
         _.data = &.{};
         _.len = 0;
@@ -56,12 +56,12 @@ pub struct MessageBody {
         if (needed > _.cap) {
             let new_cap = if (_.cap == 0) @as(usize, 256) else _.cap * 2;
             while (new_cap < needed) { new_cap = new_cap * 2; }
-            let new_buf = try _.allocator.alloc(u8, new_cap);
+            let new_buf = try unsafe { _.allocator.alloc(u8, new_cap) };
             if (_.len > 0) {
                 @memcpy(new_buf[0.._.len], _.data[0.._.len]);
             }
             if (_.cap > 0) {
-                _.allocator.free(_.data);
+                unsafe { _.allocator.free(_.data); }
             }
             _.data = new_buf;
             _.cap = new_cap;
@@ -242,7 +242,7 @@ pub struct Multipart {
         try body.append("--");
         try body.append(_.boundary);
         try body.append("--\r\n");
-        let out = try allocator.alloc(u8, body.len);
+        let out = try unsafe { allocator.alloc(u8, body.len) };
         @memcpy(out, body.flatten());
         body.deinit();
         return out;

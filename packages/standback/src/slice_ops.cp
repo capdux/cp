@@ -91,7 +91,7 @@ pub struct ZipPairI64 {
 /// Zip two `i64` slices up to `min(a.len, b.len)` (`standback::free::v1_59::zip`).
 pub fn zipSlicesI64(allocator: std.mem.Allocator, a: []const i64, b: []const i64): ![]ZipPairI64 {
     const n = if (a.len < b.len) a.len else b.len;
-    let out = try allocator.alloc(ZipPairI64, n);
+    let out = try unsafe { allocator.alloc(ZipPairI64, n) };
     let i: usize = 0;
     while (i < n) : (i += 1) {
         out[i] = .{ .first = a[i], .second = b[i] };

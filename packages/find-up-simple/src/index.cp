@@ -39,33 +39,33 @@ pub fn findUpSync(alloc: std.mem.Allocator, name: []const u8, opts: FindUpOption
     } else {
         let cwd_buf: [4096]u8 = undefined;
         if (std.c.getcwd(&cwd_buf, cwd_buf.len) == null) return null;
-        directory = try alloc.dupe(u8, std.mem.sliceTo(&cwd_buf, 0));
+        directory = try unsafe { alloc.dupe(u8, std.mem.sliceTo(&cwd_buf, 0)) };
     }
-    defer alloc.free(directory);
+    defer { unsafe { alloc.free(directory); } }
 
     const root = pathRoot(directory);
     const stop_raw = if (s := opts.stop_at) toPath(s) else root;
     const sp: [2][]const u8 = [directory, stop_raw];
     const stop_at = try std.fs.path.resolve(alloc, &sp);
-    defer alloc.free(stop_at);
+    defer { unsafe { alloc.free(stop_at); } }
 
     const is_abs = std.fs.path.isAbsolute(name);
     while (directory.len > 0) {
         let candidate: []u8 = undefined;
         if (is_abs) {
-            candidate = try alloc.dupe(u8, name);
+            candidate = try unsafe { alloc.dupe(u8, name) };
         } else {
             const jp: [2][]const u8 = [directory, name];
             candidate = try std.fs.path.join(alloc, &jp);
         }
         if (matchesEntry(candidate, opts.entry_type)) return candidate;
-        alloc.free(candidate);
+        unsafe { alloc.free(candidate); }
 
         if (strEq(directory, stop_at) || strEq(directory, root)) break;
         const parent = std.fs.path.dirname(directory) orelse break;
         if (strEq(parent, directory)) break;
-        const next_dir = try alloc.dupe(u8, parent);
-        alloc.free(directory);
+        const next_dir = try unsafe { alloc.dupe(u8, parent) };
+        unsafe { alloc.free(directory); }
         directory = next_dir;
     }
     return null;

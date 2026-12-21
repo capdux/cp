@@ -164,9 +164,9 @@ pub const Header = struct {
         const name_part = _.pathBytes();
         const prefix = _.ustarPrefixBytes();
         if (prefix.len == 0) {
-            return allocator.dupe(u8, name_part);
+            return unsafe { allocator.dupe(u8, name_part) };
         }
-        let out = allocator.alloc(u8, prefix.len + 1 + name_part.len)?;
+        let out = unsafe { allocator.alloc(u8, prefix.len + 1 + name_part.len) }?;
         @memcpy(out[0..prefix.len], prefix);
         out[prefix.len] = '/';
         @memcpy(out[prefix.len + 1 ..], name_part);

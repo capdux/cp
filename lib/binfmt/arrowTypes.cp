@@ -108,19 +108,19 @@ pub struct ArrowSchema {
         if (fields.len > ARROW_MAX_FIELDS) {
             return ArrowError.ColumnCountMismatch;
         }
-        let cloned = alloc.alloc(ArrowField, fields.len) catch return ArrowError.OutOfMemory;
+        let cloned = unsafe { alloc.alloc(ArrowField, fields.len) } catch return ArrowError.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < initialized) {
-                alloc.free(cloned[k].name);
+                unsafe { alloc.free(cloned[k].name); }
                 k += 1;
             }
-            alloc.free(cloned);
+            unsafe { alloc.free(cloned); }
         }
         let i: usize = 0;
         while (i < fields.len) {
-            const name_copy = alloc.dupe(u8, fields[i].name) catch return ArrowError.OutOfMemory;
+            const name_copy = unsafe { alloc.dupe(u8, fields[i].name) } catch return ArrowError.OutOfMemory;
             cloned[i] = ArrowField{
                 .name = name_copy,
                 .arrow_type = fields[i].arrow_type,
@@ -139,10 +139,10 @@ pub struct ArrowSchema {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.fields.len) {
-            alloc.free(_.fields[i].name);
+            unsafe { alloc.free(_.fields[i].name); }
             i += 1;
         }
-        alloc.free(_.fields);
+        unsafe { alloc.free(_.fields); }
         _.fields = &.{};
     }
 }
@@ -158,7 +158,7 @@ pub struct ValidityBitmap {
 
     pub static fn initAllValid(alloc: std.mem.Allocator, bit_len: usize): ValidityBitmap ! ArrowError {
         const nbytes = ValidityBitmap.byteLenForBits(bit_len);
-        let buf = alloc.alloc(u8, nbytes) catch return ArrowError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, nbytes) } catch return ArrowError.OutOfMemory;
         @memset(buf, 0xFF);
         return ValidityBitmap{
             .bytes = buf,
@@ -169,7 +169,7 @@ pub struct ValidityBitmap {
 
     pub static fn initFromBools(alloc: std.mem.Allocator, valid: []const bool): ValidityBitmap ! ArrowError {
         const nbytes = ValidityBitmap.byteLenForBits(valid.len);
-        let buf = alloc.alloc(u8, nbytes) catch return ArrowError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, nbytes) } catch return ArrowError.OutOfMemory;
         @memset(buf, 0);
         let nulls: usize = 0;
         let i: usize = 0;
@@ -194,16 +194,16 @@ pub struct ValidityBitmap {
         if (raw.len < needed) {
             return ArrowError.BufferOutOfBounds;
         }
-        let buf = alloc.alloc(u8, needed) catch return ArrowError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, needed) } catch return ArrowError.OutOfMemory;
         const copied = simdArrowCopyBytes(buf, raw[0..needed]);
         if (copied != needed) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return ArrowError.BufferOutOfBounds;
         }
         const nulls = popcountNullBits(buf, bit_len);
         if (exp := expected_nulls) {
             if (exp != nulls) {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
                 return ArrowError.RowCountMismatch;
             }
         }
@@ -244,7 +244,7 @@ pub struct ValidityBitmap {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.bytes);
+        unsafe { alloc.free(_.bytes); }
         _.bytes = &.{};
         _.bit_len = 0;
         _.null_count = 0;
@@ -275,10 +275,10 @@ pub struct ArrowColumn {
                 b.deinit(alloc);
             }
         }
-        const name_copy = alloc.dupe(u8, name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
-        let data_buf = alloc.alloc(u8, values.len * 4) catch return ArrowError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(u8, values.len * 4) } catch return ArrowError.OutOfMemory;
         let i: usize = 0;
         while (i < values.len) {
             std.mem.writeInt(i32, data_buf[i * 4 ..][0..4], values[i], .little);
@@ -310,10 +310,10 @@ pub struct ArrowColumn {
                 b.deinit(alloc);
             }
         }
-        const name_copy = alloc.dupe(u8, name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
-        let data_buf = alloc.alloc(u8, values.len * 8) catch return ArrowError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(u8, values.len * 8) } catch return ArrowError.OutOfMemory;
         let i: usize = 0;
         while (i < values.len) {
             std.mem.writeInt(i64, data_buf[i * 8 ..][0..8], values[i], .little);
@@ -345,10 +345,10 @@ pub struct ArrowColumn {
                 b.deinit(alloc);
             }
         }
-        const name_copy = alloc.dupe(u8, name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
-        let data_buf = alloc.alloc(u8, values.len * 8) catch return ArrowError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(u8, values.len * 8) } catch return ArrowError.OutOfMemory;
         let i: usize = 0;
         while (i < values.len) {
             const bits: u64 = @bitCast(values[i]);
@@ -381,11 +381,11 @@ pub struct ArrowColumn {
                 b.deinit(alloc);
             }
         }
-        const name_copy = alloc.dupe(u8, name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
         const nbytes = ValidityBitmap.byteLenForBits(values.len);
-        let data_buf = alloc.alloc(u8, nbytes) catch return ArrowError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(u8, nbytes) } catch return ArrowError.OutOfMemory;
         @memset(data_buf, 0);
         let i: usize = 0;
         while (i < values.len) {
@@ -421,11 +421,11 @@ pub struct ArrowColumn {
                 b.deinit(alloc);
             }
         }
-        const name_copy = alloc.dupe(u8, name) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(name_copy);
+        const name_copy = unsafe { alloc.dupe(u8, name) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(name_copy); } }
 
-        let offsets = alloc.alloc(i32, values.len + 1) catch return ArrowError.OutOfMemory;
-        errdefer alloc.free(offsets);
+        let offsets = unsafe { alloc.alloc(i32, values.len + 1) } catch return ArrowError.OutOfMemory;
+        errdefer { unsafe { alloc.free(offsets); } }
 
         let total_bytes: usize = 0;
         let i: usize = 0;
@@ -448,7 +448,7 @@ pub struct ArrowColumn {
             i += 1;
         }
 
-        let data_buf = alloc.alloc(u8, total_bytes) catch return ArrowError.OutOfMemory;
+        let data_buf = unsafe { alloc.alloc(u8, total_bytes) } catch return ArrowError.OutOfMemory;
         let pos: usize = 0;
         i = 0;
         while (i < values.len) {
@@ -544,13 +544,13 @@ pub struct ArrowColumn {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.field.name);
+        unsafe { alloc.free(_.field.name); }
         if (*bm := _.validity) {
             bm.deinit(alloc);
         }
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
         if (_.offsets.len > 0) {
-            alloc.free(_.offsets);
+            unsafe { alloc.free(_.offsets); }
         }
         _.data = &.{};
         _.offsets = &.{};
@@ -595,7 +595,7 @@ pub struct RecordBatch {
             let sc = schema_copy;
             sc.deinit(alloc);
         }
-        const cols_copy = alloc.alloc(ArrowColumn, columns.len) catch return ArrowError.OutOfMemory;
+        const cols_copy = unsafe { alloc.alloc(ArrowColumn, columns.len) } catch return ArrowError.OutOfMemory;
         @memcpy(cols_copy, columns);
 
         return RecordBatch{
@@ -628,7 +628,7 @@ pub struct RecordBatch {
             _.columns[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.columns);
+        unsafe { alloc.free(_.columns); }
         _.columns = &.{};
         _.num_rows = 0;
     }

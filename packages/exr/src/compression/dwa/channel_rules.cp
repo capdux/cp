@@ -101,7 +101,7 @@ pub fn buildChannelPlans(
     allocator: std.mem.Allocator,
     channels: ChannelList,
 ): ([]DwaChannelPlan) ! ExrError {
-    let plans = allocator.alloc(DwaChannelPlan, channels.list.len) catch return ExrError.OutOfMemory;
+    let plans = unsafe { allocator.alloc(DwaChannelPlan, channels.list.len) } catch return ExrError.OutOfMemory;
 
     let i: usize = 0;
     while (i < channels.list.len) : (i += 1) {

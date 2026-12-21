@@ -131,18 +131,18 @@ pub union(enum) FlatSamples {
     ): FlatSamples ! ExrError {
         switch (sample_type) {
             .f16 => {
-                let buf = allocator.alloc(F16, count) catch return ExrError.OutOfMemory;
+                let buf = unsafe { allocator.alloc(F16, count) } catch return ExrError.OutOfMemory;
                 let i: usize = 0;
                 while (i < count) : (i += 1) buf[i] = F16.ZERO;
                 return FlatSamples { f16_samples: buf };
             },
             .f32 => {
-                let buf = allocator.alloc(f32, count) catch return ExrError.OutOfMemory;
+                let buf = unsafe { allocator.alloc(f32, count) } catch return ExrError.OutOfMemory;
                 @memset(buf, 0.0);
                 return FlatSamples { f32_samples: buf };
             },
             .u32 => {
-                let buf = allocator.alloc(u32, count) catch return ExrError.OutOfMemory;
+                let buf = unsafe { allocator.alloc(u32, count) } catch return ExrError.OutOfMemory;
                 @memset(buf, 0);
                 return FlatSamples { u32_samples: buf };
             },
@@ -189,7 +189,7 @@ pub union(enum) FlatSamples {
     /// Convert all samples into a newly allocated `[]f32`.
     pub fn toF32Slice(allocator: std.mem.Allocator): ([]f32) ! ExrError {
         const n = _.len();
-        let out = allocator.alloc(f32, n) catch return ExrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(f32, n) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         while (i < n) : (i += 1) {
             out[i] = _.getF32(i);
@@ -201,17 +201,17 @@ pub union(enum) FlatSamples {
     pub fn clone(allocator: std.mem.Allocator): FlatSamples ! ExrError {
         return switch (_) {
             .f16_samples => |s| {
-                const buf = allocator.alloc(F16, s.len) catch return ExrError.OutOfMemory;
+                const buf = unsafe { allocator.alloc(F16, s.len) } catch return ExrError.OutOfMemory;
                 @memcpy(buf, s);
                 return FlatSamples { f16_samples: buf };
             },
             .f32_samples => |s| {
-                const buf = allocator.alloc(f32, s.len) catch return ExrError.OutOfMemory;
+                const buf = unsafe { allocator.alloc(f32, s.len) } catch return ExrError.OutOfMemory;
                 @memcpy(buf, s);
                 return FlatSamples { f32_samples: buf };
             },
             .u32_samples => |s| {
-                const buf = allocator.alloc(u32, s.len) catch return ExrError.OutOfMemory;
+                const buf = unsafe { allocator.alloc(u32, s.len) } catch return ExrError.OutOfMemory;
                 @memcpy(buf, s);
                 return FlatSamples { u32_samples: buf };
             },
@@ -221,13 +221,13 @@ pub union(enum) FlatSamples {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.*) {
             .f16_samples => |s| {
-                if (s.len > 0) allocator.free(s);
+                if (s.len > 0) unsafe { allocator.free(s); }
             },
             .f32_samples => |s| {
-                if (s.len > 0) allocator.free(s);
+                if (s.len > 0) unsafe { allocator.free(s); }
             },
             .u32_samples => |s| {
-                if (s.len > 0) allocator.free(s);
+                if (s.len > 0) unsafe { allocator.free(s); }
             },
         }
         _.* = FlatSamples { f32_samples: &.{} };
@@ -342,12 +342,12 @@ pub struct AnyChannels {
 
     /// Build a header `ChannelList` describing all channels in this collection.
     pub fn toChannelList(allocator: std.mem.Allocator): ChannelList ! ExrError {
-        let descs = allocator.alloc(ChannelDescription, _.list.len) catch return ExrError.OutOfMemory;
+        let descs = unsafe { allocator.alloc(ChannelDescription, _.list.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < i) : (j += 1) descs[j].deinit(allocator);
-            allocator.free(descs);
+            unsafe { allocator.free(descs); }
         }
         while (i < _.list.len) : (i += 1) {
             descs[i] = _.list[i].toChannelDescription(allocator) catch |e| return e;
@@ -360,7 +360,7 @@ pub struct AnyChannels {
         while (i < _.list.len) : (i += 1) {
             _.list[i].deinit(allocator);
         }
-        if (_.list.len > 0) allocator.free(_.list);
+        if (_.list.len > 0) unsafe { allocator.free(_.list); }
         _.list = &[];
     }
 }
@@ -431,7 +431,7 @@ pub struct FlatImage {
         attributes: ImageAttributes,
         layer: Layer,
     ): FlatImage ! ExrError {
-        let slice = allocator.alloc(Layer, 1) catch return ExrError.OutOfMemory;
+        let slice = unsafe { allocator.alloc(Layer, 1) } catch return ExrError.OutOfMemory;
         slice[0] = layer;
         return FlatImage {
             attributes: attributes,
@@ -449,12 +449,12 @@ pub struct FlatImage {
     /// Build complete `MetaData` for all layers in this image.
     pub fn toMetaData(allocator: std.mem.Allocator): MetaData ! ExrError {
         if (_.layers.len == 0) return ExrError.InvalidHeader;
-        let headers = allocator.alloc(Header, _.layers.len) catch return ExrError.OutOfMemory;
+        let headers = unsafe { allocator.alloc(Header, _.layers.len) } catch return ExrError.OutOfMemory;
         let i: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < i) : (j += 1) headers[j].deinit(allocator);
-            allocator.free(headers);
+            unsafe { allocator.free(headers); }
         }
         while (i < _.layers.len) : (i += 1) {
             headers[i] = _.layers[i].toHeader(allocator, _.attributes) catch |e| return e;
@@ -462,7 +462,7 @@ pub struct FlatImage {
         return MetaData.fromHeaders(headers) catch |e| {
             let j: usize = 0;
             while (j < headers.len) : (j += 1) headers[j].deinit(allocator);
-            allocator.free(headers);
+            unsafe { allocator.free(headers); }
             return e;
         };
     }
@@ -473,7 +473,7 @@ pub struct FlatImage {
         while (i < _.layers.len) : (i += 1) {
             _.layers[i].deinit(allocator);
         }
-        if (_.layers.len > 0) allocator.free(_.layers);
+        if (_.layers.len > 0) unsafe { allocator.free(_.layers); }
         _.layers = &[];
     }
 }

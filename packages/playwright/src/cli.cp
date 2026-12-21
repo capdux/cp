@@ -47,7 +47,7 @@ pub struct CliResult {
 
     pub fn deinit(*_) {
         if (_.generated_code.len > 0) {
-            _.allocator.free(_.generated_code);
+            unsafe { _.allocator.free(_.generated_code); }
             _.generated_code = &.{};
         }
     }

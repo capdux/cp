@@ -63,7 +63,7 @@ pub union(enum) HoverContents {
         return switch (_) {
             .Scalar ms => ms.toJson(allocator),
             .Array list => {
-                let arr = try allocator.alloc(JsonValue, list.len);
+                let arr = try unsafe { allocator.alloc(JsonValue, list.len) };
                 let i: usize = 0;
                 while (i < list.len) {
                     arr[i] = try list[i].toJson(allocator);

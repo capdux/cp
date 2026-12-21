@@ -197,14 +197,14 @@ pub struct YamlValue {
                 if (_.str_val.len == 0) {
                     return YamlValue{ kind: .String, str_val: "" };
                 }
-                const dup = alloc.dupe(u8, _.str_val) catch return YamlError.OutOfMemory;
+                const dup = unsafe { alloc.dupe(u8, _.str_val) } catch return YamlError.OutOfMemory;
                 return YamlValue{ kind: .String, str_val: dup };
             },
             .Sequence => {
                 if (_.seq_val.len == 0) {
                     return YamlValue{ kind: .Sequence, seq_val: [] };
                 }
-                let items = alloc.alloc(YamlValue, _.seq_val.len) catch return YamlError.OutOfMemory;
+                let items = unsafe { alloc.alloc(YamlValue, _.seq_val.len) } catch return YamlError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let i: usize = 0;
@@ -212,7 +212,7 @@ pub struct YamlValue {
                         items[i].deinit(alloc);
                         i += 1;
                     }
-                    alloc.free(items);
+                    unsafe { alloc.free(items); }
                 }
                 for (item of _.seq_val) {
                     items[filled] = item.cloneWithDepth(alloc, depth + 1)?;
@@ -224,24 +224,24 @@ pub struct YamlValue {
                 if (_.map_val.len == 0) {
                     return YamlValue{ kind: .Mapping, map_val: [] };
                 }
-                let entries = alloc.alloc(YamlEntry, _.map_val.len) catch return YamlError.OutOfMemory;
+                let entries = unsafe { alloc.alloc(YamlEntry, _.map_val.len) } catch return YamlError.OutOfMemory;
                 let filled: usize = 0;
                 errdefer {
                     let i: usize = 0;
                     while (i < filled) {
-                        if (entries[i].key.len > 0) alloc.free(entries[i].key);
+                        if (entries[i].key.len > 0) unsafe { alloc.free(entries[i].key); }
                         entries[i].value.deinit(alloc);
                         i += 1;
                     }
-                    alloc.free(entries);
+                    unsafe { alloc.free(entries); }
                 }
                 for (entry of _.map_val) {
                     let key_dup: []const u8 = "";
                     if (entry.key.len > 0) {
-                        key_dup = alloc.dupe(u8, entry.key) catch return YamlError.OutOfMemory;
+                        key_dup = unsafe { alloc.dupe(u8, entry.key) } catch return YamlError.OutOfMemory;
                     }
                     errdefer {
-                        if (key_dup.len > 0) alloc.free(key_dup);
+                        if (key_dup.len > 0) unsafe { alloc.free(key_dup); }
                     }
                     const val_dup = entry.value.cloneWithDepth(alloc, depth + 1)?;
                     entries[filled] = YamlEntry{ key: key_dup, value: val_dup };
@@ -256,7 +256,7 @@ pub struct YamlValue {
         switch (_.kind) {
             .String => {
                 if (_.str_val.len > 0) {
-                    alloc.free(_.str_val);
+                    unsafe { alloc.free(_.str_val); }
                     _.str_val = "";
                 }
             },
@@ -265,19 +265,19 @@ pub struct YamlValue {
                     item.deinit(alloc);
                 }
                 if (_.seq_val.len > 0) {
-                    alloc.free(_.seq_val);
+                    unsafe { alloc.free(_.seq_val); }
                     _.seq_val = [];
                 }
             },
             .Mapping => {
                 for (*entry of _.map_val) {
                     if (entry.key.len > 0) {
-                        alloc.free(entry.key);
+                        unsafe { alloc.free(entry.key); }
                     }
                     entry.value.deinit(alloc);
                 }
                 if (_.map_val.len > 0) {
-                    alloc.free(_.map_val);
+                    unsafe { alloc.free(_.map_val); }
                     _.map_val = [];
                 }
             },
@@ -305,7 +305,7 @@ pub struct YamlDoc {
             for (*d of _.documents) {
                 d.deinit(_.alloc);
             }
-            _.alloc.free(_.documents);
+            unsafe { _.alloc.free(_.documents); }
             _.documents = [];
             _.root = YamlValue{ kind: .Null };
         } else {

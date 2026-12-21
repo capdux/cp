@@ -509,7 +509,7 @@ pub fn parse(
     const locale = resolveLocale(opts.locale);
 
     const normalized = try fromPersianDigits(allocator, date_str);
-    defer allocator.free(normalized);
+    defer { unsafe { allocator.free(normalized); } }
 
     const ref_parts = decomposeJalali(reference_date);
     let fields = ParsedFields{};
@@ -808,7 +808,7 @@ pub fn fromUnixTime(unix_time_sec: i64): DateTime {
 /// optionally followed by `" HH:mm:ss"` (supports both ASCII and Persian digits).
 pub fn parseJalaliString(allocator: std.mem.Allocator, input: []const u8): DateTime! {
     const norm = try fromPersianDigits(allocator, trimAsciiSpace(input));
-    defer allocator.free(norm);
+    defer { unsafe { allocator.free(norm); } }
 
     if (norm.len < 8) return invalidDate();
     const yr_m = parseDigits(norm, 1, 4) ?? return invalidDate();

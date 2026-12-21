@@ -125,14 +125,14 @@ pub struct GeohashNeighbors {
 
     /// Releases all 8 neighbor geohash strings allocated by `Geohash.neighbors`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.n.len > 0) alloc.free(_.n);
-        if (_.ne.len > 0) alloc.free(_.ne);
-        if (_.e.len > 0) alloc.free(_.e);
-        if (_.se.len > 0) alloc.free(_.se);
-        if (_.s.len > 0) alloc.free(_.s);
-        if (_.sw.len > 0) alloc.free(_.sw);
-        if (_.w.len > 0) alloc.free(_.w);
-        if (_.nw.len > 0) alloc.free(_.nw);
+        if (_.n.len > 0) unsafe { alloc.free(_.n); }
+        if (_.ne.len > 0) unsafe { alloc.free(_.ne); }
+        if (_.e.len > 0) unsafe { alloc.free(_.e); }
+        if (_.se.len > 0) unsafe { alloc.free(_.se); }
+        if (_.s.len > 0) unsafe { alloc.free(_.s); }
+        if (_.sw.len > 0) unsafe { alloc.free(_.sw); }
+        if (_.w.len > 0) unsafe { alloc.free(_.w); }
+        if (_.nw.len > 0) unsafe { alloc.free(_.nw); }
         _.n = [];
         _.ne = [];
         _.e = [];
@@ -153,8 +153,8 @@ pub static struct Geohash {
         if (precision < 1 || precision > 12) return GeoError.InvalidPrecision;
 
         const prec = precision as usize;
-        let out = alloc.alloc(u8, prec) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(u8, prec) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
         let min_lat: f64 = -90.0;
         let max_lat: f64 = 90.0;
@@ -261,36 +261,36 @@ pub static struct Geohash {
         validateHash(hash)?;
         const len = hash.len;
 
-        let n = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(n);
+        let n = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(n); } }
         writeAdjacentInPlace(n, hash, .North)?;
 
-        let s = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(s);
+        let s = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(s); } }
         writeAdjacentInPlace(s, hash, .South)?;
 
-        let e = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(e);
+        let e = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(e); } }
         writeAdjacentInPlace(e, hash, .East)?;
 
-        let w = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(w);
+        let w = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(w); } }
         writeAdjacentInPlace(w, hash, .West)?;
 
-        let ne = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(ne);
+        let ne = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(ne); } }
         writeAdjacentInPlace(ne, n, .East)?;
 
-        let nw = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(nw);
+        let nw = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(nw); } }
         writeAdjacentInPlace(nw, n, .West)?;
 
-        let se = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(se);
+        let se = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(se); } }
         writeAdjacentInPlace(se, s, .East)?;
 
-        let sw = alloc.alloc(u8, len) catch return GeoError.OutOfMemory;
-        errdefer alloc.free(sw);
+        let sw = unsafe { alloc.alloc(u8, len) } catch return GeoError.OutOfMemory;
+        errdefer { unsafe { alloc.free(sw); } }
         writeAdjacentInPlace(sw, s, .West)?;
 
         return GeohashNeighbors {

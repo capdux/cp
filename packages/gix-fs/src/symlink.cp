@@ -10,9 +10,9 @@ import { FsErrorKind, mapErrno, joinPath } from "./permissions.cp";
 pub fn symlinkCreate(alloc: std.mem.Allocator, original: string, link: string): FsErrorKind {
     if (builtin.os.tag == .windows) return FsErrorKind.Unsupported;
     const zorig = alloc.dupeSentinel(u8, original, 0) catch return FsErrorKind.Other;
-    defer alloc.free(zorig);
+    defer { unsafe { alloc.free(zorig); } }
     const zlink = alloc.dupeSentinel(u8, link, 0) catch return FsErrorKind.Other;
-    defer alloc.free(zlink);
+    defer { unsafe { alloc.free(zlink); } }
     const rc = std.posix.system.symlink(zorig.ptr, zlink.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
     return FsErrorKind.None;
@@ -27,7 +27,7 @@ pub fn symlinkCreateOrDelay(alloc: std.mem.Allocator, original: string, link: st
 /// Remove a symbolic link at `path`.
 pub fn symlinkRemove(alloc: std.mem.Allocator, path: string): FsErrorKind {
     const zpath = alloc.dupeSentinel(u8, path, 0) catch return FsErrorKind.Other;
-    defer alloc.free(zpath);
+    defer { unsafe { alloc.free(zpath); } }
     const rc = std.posix.system.unlink(zpath.ptr);
     if (rc != 0) return mapErrno(std.posix.errno(rc));
     return FsErrorKind.None;
@@ -51,7 +51,7 @@ pub fn lstatExists(_alloc: std.mem.Allocator, path: string): bool {
 pub fn readLink(alloc: std.mem.Allocator, path: string): ([]const u8)? {
     let buf: [4096]u8 = undefined;
     const target = readlink(path, &buf) catch return null;
-    return alloc.dupe(u8, target) catch null;
+    return unsafe { alloc.dupe(u8, target) } catch null;
 }
 
 /// Return `true` if `kind` indicates a collision when creating a symlink (`gix_fs::symlink::is_collision_error`).
@@ -74,7 +74,7 @@ pub struct ValidatedPathResult {
 
     pub fn deinit(*_) {
         if (_.path.len > 0) {
-            _.alloc.free(_.path);
+            unsafe { _.alloc.free(_.path); }
             _.path = "";
         }
     }
@@ -109,8 +109,8 @@ pub fn validateRelativePath(alloc: std.mem.Allocator, root: string, relative_pat
         return ValidatedPathResult { err: FsErrorKind.Validation, alloc: alloc };
     }
 
-    let cur: []const u8 = alloc.dupe(u8, root) catch return ValidatedPathResult { err: FsErrorKind.Other, alloc: alloc };
-    defer alloc.free(cur);
+    let cur: []const u8 = unsafe { alloc.dupe(u8, root) } catch return ValidatedPathResult { err: FsErrorKind.Other, alloc: alloc };
+    defer { unsafe { alloc.free(cur); } }
 
     let start: usize = 0;
     for (i of 0..relative_path.len + 1) {
@@ -120,7 +120,7 @@ pub fn validateRelativePath(alloc: std.mem.Allocator, root: string, relative_pat
             if (comp.len == 0) continue;
 
             const next = joinPath(alloc, cur, comp);
-            alloc.free(cur);
+            unsafe { alloc.free(cur); }
             cur = next;
 
             if (st := lstat(cur) catch null) {

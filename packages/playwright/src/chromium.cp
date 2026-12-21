@@ -70,7 +70,7 @@ pub struct ChromiumBrowserType {
         browser.launch_args = built_args;
 
         if (exe := CdpBrowserLauncher.probeBrowserExecutable(alloc, opts.executable_path)) {
-            defer alloc.free(exe);
+            defer { unsafe { alloc.free(exe); } }
             browser.setExecutablePath(exe)?;
         } else if (opts.require_executable) {
             return PlaywrightError.ExecutableNotFound;
@@ -79,11 +79,11 @@ pub struct ChromiumBrowserType {
         if (cb := opts.transport_fn) {
             browser.setTransport(cb, opts.transport_ctx);
         } else {
-            let tr = alloc.create(CdpNativeWsTransport) catch return PlaywrightError.OutOfMemory;
+            let tr = unsafe { alloc.create(CdpNativeWsTransport) } catch return PlaywrightError.OutOfMemory;
             tr.* = CdpNativeWsTransport.init(alloc);
             tr.launchAndConnect(cdp_opts) catch |e| {
                 tr.deinit();
-                alloc.destroy(tr);
+                unsafe { alloc.destroy(tr); }
                 return switch (e) {
                     error.OutOfMemory => PlaywrightError.OutOfMemory,
                     error.Timeout => PlaywrightError.Timeout,
@@ -140,11 +140,11 @@ pub struct ChromiumBrowserType {
         if (cb := opts.transport_fn) {
             browser.setTransport(cb, opts.transport_ctx);
         } else {
-            let tr = alloc.create(CdpNativeWsTransport) catch return PlaywrightError.OutOfMemory;
+            let tr = unsafe { alloc.create(CdpNativeWsTransport) } catch return PlaywrightError.OutOfMemory;
             tr.* = CdpNativeWsTransport.init(alloc);
             tr.connectWs(parsed.url) catch |e| {
                 tr.deinit();
-                alloc.destroy(tr);
+                unsafe { alloc.destroy(tr); }
                 return switch (e) {
                     error.OutOfMemory => PlaywrightError.OutOfMemory,
                     error.InvalidFrame => PlaywrightError.InvalidUrl,

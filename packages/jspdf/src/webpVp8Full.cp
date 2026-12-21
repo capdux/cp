@@ -267,8 +267,8 @@ pub struct Vp8lHuffmanCode {
     lengths: []const u8 = EMPTY_U8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.symbols.len > 0) alloc.free(_.symbols);
-        if (_.lengths.len > 0) alloc.free(_.lengths);
+        if (_.symbols.len > 0) unsafe { alloc.free(_.symbols); }
+        if (_.lengths.len > 0) unsafe { alloc.free(_.lengths); }
     }
 
     /// Build a canonical LSB-first Huffman decoding table from `code_lengths` (RFC/WebP Lossless Spec).
@@ -297,10 +297,10 @@ pub struct Vp8lHuffmanCode {
         }
 
         const table_size: usize = @as(usize, 1) << @as(u6, @intCast(max_len));
-        let symbols = try alloc.alloc(u16, table_size);
-        errdefer alloc.free(symbols);
-        let lengths = try alloc.alloc(u8, table_size);
-        errdefer alloc.free(lengths);
+        let symbols = try unsafe { alloc.alloc(u16, table_size) };
+        errdefer { unsafe { alloc.free(symbols); } }
+        let lengths = try unsafe { alloc.alloc(u8, table_size) };
+        errdefer { unsafe { alloc.free(lengths); } }
         @memset(symbols, 0);
         @memset(lengths, 0);
 

@@ -112,7 +112,7 @@ pub fn isValidHex(s: []const u8): bool {
 
 /// Encode bytes to lowercase hexadecimal string.
 pub fn toHex(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, bytes.len * 2);
+    let out = try unsafe { alloc.alloc(u8, bytes.len * 2) };
     for (i of 0..bytes.len) {
         out[i * 2] = HEX_LOWER[bytes[i] >> 4];
         out[i * 2 + 1] = HEX_LOWER[bytes[i] & 0x0F];
@@ -131,8 +131,8 @@ pub fn toHexBuf(bytes: []const u8, out: []u8) {
 /// Decode a hexadecimal string into an allocated byte slice.
 pub fn fromHex(alloc: std.mem.Allocator, hex: []const u8): ![]u8 {
     if (hex.len % 2 != 0) return BSONError.InvalidObjectId;
-    let out = try alloc.alloc(u8, hex.len / 2);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, hex.len / 2) };
+    errdefer { unsafe { alloc.free(out); } }
     for (i of 0..out.len) {
         const hi = hexNibble(hex[i * 2]) orelse return BSONError.InvalidObjectId;
         const lo = hexNibble(hex[i * 2 + 1]) orelse return BSONError.InvalidObjectId;
@@ -156,12 +156,12 @@ pub fn fromHexInto(hex: []const u8, dest: []u8): !void {
 // ============================================================================
 
 pub fn toBase64(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
-    if (bytes.len == 0) return try alloc.dupe(u8, "");
+    if (bytes.len == 0) return try unsafe { alloc.dupe(u8, "") };
     return try encodeAlloc(alloc, bytes, Base64Variant.Standard);
 }
 
 pub fn fromBase64(alloc: std.mem.Allocator, b64: []const u8): ![]u8 {
-    if (b64.len == 0) return try alloc.dupe(u8, "");
+    if (b64.len == 0) return try unsafe { alloc.dupe(u8, "") };
     return try decodeAlloc(alloc, b64, Base64Variant.Standard);
 }
 

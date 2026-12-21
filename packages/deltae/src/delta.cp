@@ -110,16 +110,16 @@ pub struct DEMethod {
     /// Format this `DEMethod` into a human-readable string matching upstream `Display`.
     pub fn format(alloc: std.mem.Allocator): std.mem.Allocator.Error![]u8 {
         return switch (_.kind) {
-            .DE2000 => alloc.dupe(u8, "DE2000"),
-            .DE1976 => alloc.dupe(u8, "DE1976"),
-            .DE1994G => alloc.dupe(u8, "DE1994G"),
-            .DE1994T => alloc.dupe(u8, "DE1994T"),
+            .DE2000 => unsafe { alloc.dupe(u8, "DE2000") },
+            .DE1976 => unsafe { alloc.dupe(u8, "DE1976") },
+            .DE1994G => unsafe { alloc.dupe(u8, "DE1994G") },
+            .DE1994T => unsafe { alloc.dupe(u8, "DE1994T") },
             .DECMC => {
                 if (_.tl == 1.0 && _.tc == 1.0) {
-                    return alloc.dupe(u8, "DECMC1");
+                    return unsafe { alloc.dupe(u8, "DECMC1") };
                 }
                 if (_.tl == 2.0 && _.tc == 1.0) {
-                    return alloc.dupe(u8, "DECMC2");
+                    return unsafe { alloc.dupe(u8, "DECMC2") };
                 }
                 return std.fmt.allocPrint(alloc, "DECMC({d:.2}:{d:.2})", .{ _.tl, _.tc });
             },

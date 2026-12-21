@@ -701,19 +701,19 @@ pub fn IsEmail(allocator: std.mem.Allocator, target: string, property: string, o
 fn isFqdnVal(v: Value, args: ValidationArguments): bool { * = args; return isFQDN(v, true, false); }
 pub fn IsFQDN(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_FQDN, isFqdnVal, "$property must be a valid domain name", [], opts); }
 fn isUrlVal(v: Value, args: ValidationArguments): bool { return isUrl(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsUrl(allocator: std.mem.Allocator, target: string, property: string, requireProtocol: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(requireProtocol); try registerRule(allocator, target, property, IS_URL, isUrlVal, "$property must be a URL address", cs, opts); }
+pub fn IsUrl(allocator: std.mem.Allocator, target: string, property: string, requireProtocol: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(requireProtocol); try registerRule(allocator, target, property, IS_URL, isUrlVal, "$property must be a URL address", cs, opts); }
 fn isDataUriVal(v: Value, args: ValidationArguments): bool { * = args; return isDataURI(v); }
 pub fn IsDataURI(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_DATA_URI, isDataUriVal, "$property must be a data uri format", [], opts); }
 fn isMagnetVal(v: Value, args: ValidationArguments): bool { * = args; return isMagnetURI(v); }
 pub fn IsMagnetURI(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_MAGNET_URI, isMagnetVal, "$property must be a magnet uri format", [], opts); }
 fn isIpVal(v: Value, args: ValidationArguments): bool { return isIP(v, if (args.constraints.len > 0 && args.constraints[0].isNumber()) @intFromFloat(args.constraints[0].num_val) else 0); }
-pub fn IsIP(allocator: std.mem.Allocator, target: string, property: string, version: u8, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(version)); try registerRule(allocator, target, property, IS_IP, isIpVal, "$property must be an ip address", cs, opts); }
+pub fn IsIP(allocator: std.mem.Allocator, target: string, property: string, version: u8, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(version)); try registerRule(allocator, target, property, IS_IP, isIpVal, "$property must be an ip address", cs, opts); }
 fn isPortVal(v: Value, args: ValidationArguments): bool { * = args; return isPort(v); }
 pub fn IsPort(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_PORT, isPortVal, "$property must be a port", [], opts); }
 fn isMacVal(v: Value, args: ValidationArguments): bool { return isMacAddress(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsMacAddress(allocator: std.mem.Allocator, target: string, property: string, noSeparators: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(noSeparators); try registerRule(allocator, target, property, IS_MAC_ADDRESS, isMacVal, "$property must be a MAC Address", cs, opts); }
+pub fn IsMacAddress(allocator: std.mem.Allocator, target: string, property: string, noSeparators: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(noSeparators); try registerRule(allocator, target, property, IS_MAC_ADDRESS, isMacVal, "$property must be a MAC Address", cs, opts); }
 fn isUuidVal(v: Value, args: ValidationArguments): bool { return isUUID(v, if (args.constraints.len > 0 && args.constraints[0].isNumber()) @intFromFloat(args.constraints[0].num_val) else 0); }
-pub fn IsUUID(allocator: std.mem.Allocator, target: string, property: string, version: u8, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromInt(@intCast(version)); try registerRule(allocator, target, property, IS_UUID, isUuidVal, "$property must be a UUID", cs, opts); }
+pub fn IsUUID(allocator: std.mem.Allocator, target: string, property: string, version: u8, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromInt(@intCast(version)); try registerRule(allocator, target, property, IS_UUID, isUuidVal, "$property must be a UUID", cs, opts); }
 fn isMongoVal(v: Value, args: ValidationArguments): bool { * = args; return isMongoId(v); }
 pub fn IsMongoId(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_MONGO_ID, isMongoVal, "$property must be a mongodb id", [], opts); }
 fn isFbVal(v: Value, args: ValidationArguments): bool { * = args; return isFirebasePushId(v); }
@@ -727,14 +727,14 @@ pub fn IsMimeType(allocator: std.mem.Allocator, target: string, property: string
 fn isSemVerVal(v: Value, args: ValidationArguments): bool { * = args; return isSemVer(v); }
 pub fn IsSemVer(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_SEMVER, isSemVerVal, "$property must be a Semantic Versioning Specification", [], opts); }
 fn isHashVal(v: Value, args: ValidationArguments): bool { return args.constraints.len > 0 && args.constraints[0].isString() && isHash(v, args.constraints[0].str_val); }
-pub fn IsHash(allocator: std.mem.Allocator, target: string, property: string, algorithm: string, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromString(algorithm); try registerRule(allocator, target, property, IS_HASH, isHashVal, "$property must be a hash of type $constraint1", cs, opts); }
+pub fn IsHash(allocator: std.mem.Allocator, target: string, property: string, algorithm: string, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromString(algorithm); try registerRule(allocator, target, property, IS_HASH, isHashVal, "$property must be a hash of type $constraint1", cs, opts); }
 fn isBtcVal(v: Value, args: ValidationArguments): bool { * = args; return isBtcAddress(v); }
 pub fn IsBtcAddress(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_BTC_ADDRESS, isBtcVal, "$property must be a BTC address", [], opts); }
 fn isEthVal(v: Value, args: ValidationArguments): bool { * = args; return isEthereumAddress(v); }
 pub fn IsEthereumAddress(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_ETHEREUM_ADDRESS, isEthVal, "$property must be an Ethereum address", [], opts); }
 fn isIso8601Val(v: Value, args: ValidationArguments): bool { return isISO8601(v, args.constraints.len > 0 && args.constraints[0].bool_val); }
-pub fn IsISO8601(allocator: std.mem.Allocator, target: string, property: string, strict: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(strict); try registerRule(allocator, target, property, IS_ISO8601, isIso8601Val, "$property must be a valid ISO 8601 date string", cs, opts); }
-pub fn IsDateString(allocator: std.mem.Allocator, target: string, property: string, strict: bool, opts: ValidationOptions)! { let cs = try allocator.alloc(Value, 1); cs[0] = Value.fromBool(strict); try registerRule(allocator, target, property, IS_DATE_STRING, isIso8601Val, "$property must be a valid ISO 8601 date string", cs, opts); }
+pub fn IsISO8601(allocator: std.mem.Allocator, target: string, property: string, strict: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(strict); try registerRule(allocator, target, property, IS_ISO8601, isIso8601Val, "$property must be a valid ISO 8601 date string", cs, opts); }
+pub fn IsDateString(allocator: std.mem.Allocator, target: string, property: string, strict: bool, opts: ValidationOptions)! { let cs = try unsafe { allocator.alloc(Value, 1) }; cs[0] = Value.fromBool(strict); try registerRule(allocator, target, property, IS_DATE_STRING, isIso8601Val, "$property must be a valid ISO 8601 date string", cs, opts); }
 fn isRfc3339Val(v: Value, args: ValidationArguments): bool { * = args; return isRFC3339(v); }
 pub fn IsRFC3339(allocator: std.mem.Allocator, target: string, property: string, opts: ValidationOptions)! { try registerRule(allocator, target, property, IS_RFC3339, isRfc3339Val, "$property must be RFC 3339 date", [], opts); }
 fn isMilVal(v: Value, args: ValidationArguments): bool { * = args; return isMilitaryTime(v); }
@@ -753,7 +753,7 @@ fn isStrongPwdVal(v: Value, args: ValidationArguments): bool {
     return isStrongPassword(v, o);
 }
 pub fn IsStrongPassword(allocator: std.mem.Allocator, target: string, property: string, pwdOpts: StrongPasswordOptions, opts: ValidationOptions)! {
-    let cs = try allocator.alloc(Value, 5);
+    let cs = try unsafe { allocator.alloc(Value, 5) };
     cs[0] = Value.fromInt(@intCast(pwdOpts.minLength));
     cs[1] = Value.fromInt(@intCast(pwdOpts.minLowercase));
     cs[2] = Value.fromInt(@intCast(pwdOpts.minUppercase));

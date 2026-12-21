@@ -41,7 +41,7 @@ pub struct Html2CanvasResult {
     pub fn deinit(*_) {
         _.canvas.deinit();
         if (_.svg_markup.len > 0) {
-            _.alloc.free(_.svg_markup);
+            unsafe { _.alloc.free(_.svg_markup); }
             _.svg_markup = "";
         }
     }

@@ -103,7 +103,7 @@ pub struct MemoryObjectStore {
         let i: usize = 0;
         while (i < _.objects.len) {
             if (_.objects.ptr[i].data.len > 0) {
-                _.allocator.free(_.objects.ptr[i].data);
+                unsafe { _.allocator.free(_.objects.ptr[i].data); }
             }
             i += 1;
         }
@@ -118,7 +118,7 @@ pub struct MemoryObjectStore {
     pub fn put(*_, kind: ObjectKind, payload: []const u8): !ObjectId {
         const oid = computeObjectId(_.hash_kind, kind, payload);
         if (_.contains(oid)) return oid;
-        const copy = try _.allocator.dupe(u8, payload);
+        const copy = try unsafe { _.allocator.dupe(u8, payload) };
         _.objects.push(StoredObject{ oid: oid, kind: kind, data: copy });
         return oid;
     }

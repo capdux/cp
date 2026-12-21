@@ -80,12 +80,12 @@ pub const PROTOBUF_INF: []const u8 = "inf";
 /// Format float as in protobuf `.proto` files.
 pub fn formatProtobufFloat(alloc: std.mem.Allocator, f: f64): ![]u8 {
     if (std.math.isNan(f)) {
-        return alloc.dupe(u8, PROTOBUF_NAN);
+        return unsafe { alloc.dupe(u8, PROTOBUF_NAN) };
     } else if (std.math.isInf(f)) {
         if (f > 0.0) {
-            return alloc.dupe(u8, PROTOBUF_INF);
+            return unsafe { alloc.dupe(u8, PROTOBUF_INF) };
         } else {
-            return alloc.dupe(u8, "-inf");
+            return unsafe { alloc.dupe(u8, "-inf") };
         }
     } else {
         return std.fmt.allocPrint(alloc, "{d}", .{f});
@@ -239,11 +239,11 @@ pub struct Token {
     /// Formats the token back to its source representation.
     pub fn formatToken(alloc: std.mem.Allocator): ![]u8 {
         switch (_.kind) {
-            .Ident => return alloc.dupe(u8, _.text),
+            .Ident => return unsafe { alloc.dupe(u8, _.text) },
             .Symbol => {
                 let b: [4]u8 = [0, 0, 0, 0];
                 const n = encodeCodepoint(_.symbol, &b);
-                return alloc.dupe(u8, b[0..n]);
+                return unsafe { alloc.dupe(u8, b[0..n]) };
             },
             .IntLit => return std.fmt.allocPrint(alloc, "{d}", .{_.int_val}),
             .StrLit => {
@@ -251,7 +251,7 @@ pub struct Token {
                 return s.quoted(alloc);
             },
             .FloatLit => return formatProtobufFloat(alloc, _.float_val),
-            .JsonNumber => return alloc.dupe(u8, _.text),
+            .JsonNumber => return unsafe { alloc.dupe(u8, _.text) },
         }
     }
 
@@ -280,7 +280,7 @@ pub struct Token {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_.kind) {
             .Ident, .JsonNumber, .StrLit => {
-                if (_.text.len > 0) alloc.free(_.text);
+                if (_.text.len > 0) unsafe { alloc.free(_.text); }
             },
             else => {},
         }
@@ -289,12 +289,12 @@ pub struct Token {
     /// Clones this token using `alloc`.
     pub fn clone(alloc: std.mem.Allocator): !Token {
         switch (_.kind) {
-            .Ident => return Token.makeIdent(if (_.text.len > 0) try alloc.dupe(u8, _.text) else ""),
+            .Ident => return Token.makeIdent(if (_.text.len > 0) try unsafe { alloc.dupe(u8, _.text) } else ""),
             .Symbol => return Token.makeSymbol(_.symbol),
             .IntLit => return Token.makeIntLit(_.int_val),
             .FloatLit => return Token.makeFloatLit(_.float_val),
-            .JsonNumber => return Token.makeJsonNumber(if (_.text.len > 0) try alloc.dupe(u8, _.text) else ""),
-            .StrLit => return Token.makeStrLit(if (_.text.len > 0) try alloc.dupe(u8, _.text) else ""),
+            .JsonNumber => return Token.makeJsonNumber(if (_.text.len > 0) try unsafe { alloc.dupe(u8, _.text) } else ""),
+            .StrLit => return Token.makeStrLit(if (_.text.len > 0) try unsafe { alloc.dupe(u8, _.text) } else ""),
         }
     }
 }

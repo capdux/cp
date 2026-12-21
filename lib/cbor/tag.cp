@@ -384,7 +384,7 @@ pub fn captureCborTag(val: CborValue): Captured<CborValue> {
 /// inner box on `allocator`.
 pub fn wrapCborTag(allocator: std.mem.Allocator, tag: u64?, inner: CborValue): TagError!CborValue {
     if (t := tag) {
-        let ptr = allocator.create(CborValue) catch {
+        let ptr = unsafe { allocator.create(CborValue) } catch {
             return TagError.OutOfMemory;
         };
         ptr.* = inner;

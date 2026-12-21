@@ -38,10 +38,10 @@ pub struct FileFromPath {
 
     pub static fn init(alloc: std.mem.Allocator, path: string, size: usize, last_modified: i64, expected_file_size: i32, mime_type: string): !FileFromPath {
         return FileFromPath{
-            path: try alloc.dupe(u8, path),
+            path: try unsafe { alloc.dupe(u8, path) },
             start: 0,
             size: size,
-            name: try alloc.dupe(u8, pathBasename(path)),
+            name: try unsafe { alloc.dupe(u8, pathBasename(path)) },
             last_modified: last_modified,
             expected_file_size: expected_file_size,
             mime_type: mime_type,
@@ -53,10 +53,10 @@ pub struct FileFromPath {
         const clamped_end = @min(end, _.size);
         const new_size = if (clamped_end > clamped_start) clamped_end - clamped_start else 0;
         return FileFromPath{
-            path: try alloc.dupe(u8, _.path),
+            path: try unsafe { alloc.dupe(u8, _.path) },
             start: _.start + clamped_start,
             size: new_size,
-            name: try alloc.dupe(u8, _.name),
+            name: try unsafe { alloc.dupe(u8, _.name) },
             last_modified: _.last_modified,
             expected_file_size: _.expected_file_size,
             mime_type: _.mime_type,
@@ -73,7 +73,7 @@ pub struct FileFromPath {
         const fname = if (filename_override != null && filename_override.?.len > 0) filename_override.? else _.name;
         return File{
             blob: b,
-            name: try alloc.dupe(u8, fname),
+            name: try unsafe { alloc.dupe(u8, fname) },
             last_modified: _.last_modified,
         };
     }
@@ -81,8 +81,8 @@ pub struct FileFromPath {
     pub fn toStringTag(): string { return "File"; }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) { alloc.free(_.path); }
-        if (_.name.len > 0) { alloc.free(_.name); }
+        if (_.path.len > 0) { unsafe { alloc.free(_.path); } }
+        if (_.name.len > 0) { unsafe { alloc.free(_.name); } }
     }
 }
 

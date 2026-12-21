@@ -192,13 +192,13 @@ pub struct CowStr {
     }
 
     static fn cloneInto(alloc: std.mem.Allocator, s: string): CowStr! {
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         return CowStr{ data: dup, owned: true };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = "";
             _.owned = false;
         }

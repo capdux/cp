@@ -136,12 +136,12 @@ pub struct GrpcError {
         if (_.kind == GrpcErrorKind.TonicStatus) {
             return std.fmt.allocPrint(alloc, "gRPC status ({d}): {s}", .{ _.grpc_code, _.message });
         }
-        return alloc.dupe(u8, _.message);
+        return unsafe { alloc.dupe(u8, _.message) };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_message && _.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
         }
         _.message = "";
         _.owned_message = false;

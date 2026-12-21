@@ -39,23 +39,23 @@ pub struct TraceGraph {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!TraceGraph {
         let cap: usize = 64;
-        let nodes = alloc.alloc(TraceNode, cap) catch return LalrpopError.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(TraceNode, cap) } catch return LalrpopError.OutOfMemory;
         return TraceGraph { nodes: nodes, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.nodes);
+        unsafe { alloc.free(_.nodes); }
     }
 
     pub fn addNode(*_, alloc: std.mem.Allocator, kind: TraceNodeKind, state_id: usize, prod_id: usize, sym: NormSymbol, parent: usize?): LalrpopError!usize {
         if (_.len >= _.cap) {
-            let next = alloc.alloc(TraceNode, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(TraceNode, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.nodes[i];
                 i += 1;
             }
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
             _.nodes = next;
             _.cap *= 2;
         }
@@ -209,7 +209,7 @@ pub struct SccResult {
     max_component_size: usize;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.comp_id);
+        unsafe { alloc.free(_.comp_id); }
     }
 }
 
@@ -292,15 +292,15 @@ struct TarjanCtx {
 
 pub fn computeAutomatonSccs(alloc: std.mem.Allocator, sm: *const LRStateMachine): LalrpopError!SccResult {
     let n = sm.numStates();
-    let indices = alloc.alloc(i32, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(indices);
-    let lowlink = alloc.alloc(i32, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(lowlink);
-    let on_stack = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(on_stack);
-    let stack = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(stack);
-    let comp_id = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
+    let indices = unsafe { alloc.alloc(i32, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(indices); } }
+    let lowlink = unsafe { alloc.alloc(i32, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(lowlink); } }
+    let on_stack = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(on_stack); } }
+    let stack = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(stack); } }
+    let comp_id = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
 
     let i: usize = 0;
     while (i < n) {
@@ -377,10 +377,10 @@ pub fn computeAutomatonStats(alloc: std.mem.Allocator, sm: *const LRStateMachine
     }
 
     // BFS from state 0 to count reachable states
-    let visited = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(visited);
-    let q = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(q);
+    let visited = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(visited); } }
+    let q = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(q); } }
     let i: usize = 0;
     while (i < n) {
         visited[i] = false;

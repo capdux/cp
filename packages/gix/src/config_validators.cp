@@ -1714,7 +1714,7 @@ pub fn isValidSubsectionName(name: []const u8) -> bool {
 
 /// Normalize a config section or key name to lowercase ASCII into a newly allocated buffer.
 pub fn normalizeConfigIdentifier(allocator: std.mem.Allocator, raw: []const u8) -> ([]u8)? {
-    let out = allocator.alloc(u8, raw.len) catch return null;
+    let out = unsafe { allocator.alloc(u8, raw.len) } catch return null;
     let i: usize = 0;
     while (i < raw.len) {
         const c = raw[i];

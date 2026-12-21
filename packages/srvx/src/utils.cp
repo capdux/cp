@@ -81,7 +81,7 @@ pub fn fmtURL(allocator: std.mem.Allocator, host: []const u8, port: u16, secure:
 pub fn formatListeningBanner(allocator: std.mem.Allocator, url: []const u8, use_color: bool): ![]u8 {
     let display_url: []const u8 = url;
     let display_buf: []u8 = [];
-    defer if (display_buf.len > 0) allocator.free(display_buf);
+    defer if (display_buf.len > 0) unsafe { allocator.free(display_buf); }
 
     let extra: []const u8 = "";
     if (parsed_const := FastURL.parse(allocator, url) catch null) {
@@ -123,19 +123,19 @@ pub struct ResolvedTls {
     pub owns_key: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.owns_cert && _.cert.len > 0) allocator.free(_.cert);
-        if (_.owns_key && _.key.len > 0) allocator.free(_.key);
+        if (_.owns_cert && _.cert.len > 0) unsafe { allocator.free(_.cert); }
+        if (_.owns_key && _.key.len > 0) unsafe { allocator.free(_.key); }
     }
 }
 
 pub fn resolveCertOrKey(allocator: std.mem.Allocator, value: []const u8): !([]u8)? {
     if (value.len == 0) return null;
     if (std.mem.startsWith(u8, value, "-----BEGIN ")) {
-        return try allocator.dupe(u8, value);
+        return try unsafe { allocator.dupe(u8, value) };
     }
     if (!exists(value)) return SrvxError.EntryNotFound;
     const content = readFileSync(value);
-    return try allocator.dupe(u8, content);
+    return try unsafe { allocator.dupe(u8, content) };
 }
 
 pub fn resolveTLSOptions(
@@ -150,9 +150,9 @@ pub fn resolveTLSOptions(
         return null;
     };
     const cert_opt = try resolveCertOrKey(allocator, tls.cert);
-    errdefer if (c := cert_opt) allocator.free(c);
+    errdefer if (c := cert_opt) unsafe { allocator.free(c); }
     const key_opt = try resolveCertOrKey(allocator, tls.key);
-    errdefer if (k := key_opt) allocator.free(k);
+    errdefer if (k := key_opt) unsafe { allocator.free(k); }
 
     if (cert_opt == null && key_opt == null) {
         if (require_https) return SrvxError.InvalidCliArgument;

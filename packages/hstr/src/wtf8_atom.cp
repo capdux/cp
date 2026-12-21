@@ -133,7 +133,7 @@ pub struct Wtf8Atom {
     /// Allocates an owned copy of the raw WTF-8 bytes.
     pub fn toOwnedBytes(alloc: std.mem.Allocator): ![]u8 {
         let buf: [7]u8 = undefined;
-        return alloc.dupe(u8, _.asBytes(&buf));
+        return unsafe { alloc.dupe(u8, _.asBytes(&buf)) };
     }
 
     /// O(1) equality check (pointer/inline bit equality fast path).
@@ -188,8 +188,8 @@ pub struct Wtf8Atom {
             }
             return Wtf8Atom.fromBytesIn(store, stack_buf[0..src.len]);
         }
-        let heap_buf = try store.alloc.alloc(u8, src.len);
-        defer store.alloc.free(heap_buf);
+        let heap_buf = try unsafe { store.alloc.alloc(u8, src.len) };
+        defer { unsafe { store.alloc.free(heap_buf); } }
         for (i of 0..src.len) {
             const c = src[i];
             heap_buf[i] = if (c >= 'A' && c <= 'Z') c + 32 else c;
@@ -217,8 +217,8 @@ pub struct Wtf8Atom {
             }
             return Wtf8Atom.fromBytesIn(store, stack_buf[0..src.len]);
         }
-        let heap_buf = try store.alloc.alloc(u8, src.len);
-        defer store.alloc.free(heap_buf);
+        let heap_buf = try unsafe { store.alloc.alloc(u8, src.len) };
+        defer { unsafe { store.alloc.free(heap_buf); } }
         for (i of 0..src.len) {
             const c = src[i];
             heap_buf[i] = if (c >= 'a' && c <= 'z') c - 32 else c;

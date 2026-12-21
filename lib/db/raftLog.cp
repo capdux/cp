@@ -1,6 +1,7 @@
 // Reference-hardened against tikv/raft-rs (Apache-2.0)
 // Source: native-cp-stdlib (Raft Replicated Log, Conflict Truncation & Snapshot Compaction)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub err RaftLogError {
     CompactedIndex,
@@ -25,7 +26,7 @@ pub struct LogEntryInput {
 
 pub struct RaftLog {
     alloc: std.mem.Allocator,
-    entries: std.ArrayList(LogEntry),
+    entries: ManagedVec<LogEntry>,
     snapshot_index: u64,
     snapshot_term: u64,
     commit_index: u64,
@@ -34,7 +35,7 @@ pub struct RaftLog {
     pub static fn init(alloc: std.mem.Allocator): RaftLog {
         return RaftLog {
             alloc: alloc,
-            entries: std.ArrayList(LogEntry).empty,
+            entries: ManagedVec<LogEntry>.init(alloc),
             snapshot_index: 0,
             snapshot_term: 0,
             commit_index: 0,
@@ -44,9 +45,9 @@ pub struct RaftLog {
 
     pub fn deinit(*_) {
         for (entry of _.entries.items) {
-            _.alloc.free(entry.data);
+            unsafe { _.alloc.free(entry.data); }
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn firstIndex(): u64 {
@@ -115,9 +116,9 @@ pub struct RaftLog {
             return RaftLogError.InvalidTermOrder;
         }
         const next_idx: u64 = _.lastIndex() + 1;
-        const cloned = _.alloc.dupe(u8, data) catch return RaftLogError.OutOfMemory;
-        errdefer _.alloc.free(cloned);
-        _.entries.append(_.alloc, LogEntry {
+        const cloned = unsafe { _.alloc.dupe(u8, data) } catch return RaftLogError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(cloned); } }
+        _.entries.push(LogEntry {
             index: next_idx,
             term: term,
             data: cloned,
@@ -128,10 +129,11 @@ pub struct RaftLog {
     fn truncateFrom(*_, from_offset: usize) {
         let i: usize = from_offset;
         while (i < _.entries.items.len) {
-            _.alloc.free(_.entries.items[i].data);
+            unsafe { _.alloc.free(_.entries.items[i].data); }
             i += 1;
         }
-        _.entries.shrinkRetainingCapacity(from_offset);
+        _.entries.len = from_offset;
+        _.entries.items = if (from_offset == 0) _.entries.buf[0..0] else _.entries.buf[0..from_offset];
     }
 
     /// Replicates `new_entries` after `(prev_index, prev_term)` per Raft Log Matching property.
@@ -215,7 +217,7 @@ pub struct RaftLog {
 
         let i: usize = 0;
         while (i < cut_count) {
-            _.alloc.free(_.entries.items[i].data);
+            unsafe { _.alloc.free(_.entries.items[i].data); }
             i += 1;
         }
 
@@ -226,7 +228,8 @@ pub struct RaftLog {
             _.entries.items[j] = _.entries.items[src_pos];
             j += 1;
         }
-        _.entries.shrinkRetainingCapacity(rem_len);
+        _.entries.len = rem_len;
+        _.entries.items = if (rem_len == 0) _.entries.buf[0..0] else _.entries.buf[0..rem_len];
 
         _.snapshot_index = index;
         _.snapshot_term = new_snap_term;

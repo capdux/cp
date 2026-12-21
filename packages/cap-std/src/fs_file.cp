@@ -84,7 +84,7 @@ pub struct File {
     /// Read all remaining bytes and validate UTF-8.
     pub fn readToString(*_, allocator: std.mem.Allocator, max_bytes: usize): ([]u8)! {
         const bytes = try _.handle.readAll(allocator, max_bytes);
-        errdefer allocator.free(bytes);
+        errdefer { unsafe { allocator.free(bytes); } }
         if (!std.unicode.utf8ValidateSlice(bytes)) {
             return CapIoError.InvalidData;
         }

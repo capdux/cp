@@ -3,6 +3,7 @@
 // Pure CP zero-C-dependency RFC 9113 HTTP/2 framing, stream state, and flow control library.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type H2SseVec16u8 = @Vector(16, u8);
 
@@ -273,7 +274,7 @@ pub struct Http2Frame {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            allocator.free(_.payload);
+            unsafe { allocator.free(_.payload); }
             _.payload = [];
         }
     }
@@ -535,7 +536,7 @@ pub fn encodeFrame(
         return Http2Error.FrameSizeError;
     }
     const total = FRAME_HEADER_SIZE + payload.len;
-    let out = allocator.alloc(u8, total) catch return Http2Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) } catch return Http2Error.OutOfMemory;
 
     const plen: u32 = payload.len as u32;
     out[0] = ((plen >> 16) & 0xFF) as u8;
@@ -566,8 +567,8 @@ pub fn encodeSettings(
     }
 
     const payload_len = params.len * 6;
-    let payload = allocator.alloc(u8, payload_len) catch return Http2Error.OutOfMemory;
-    defer allocator.free(payload);
+    let payload = unsafe { allocator.alloc(u8, payload_len) } catch return Http2Error.OutOfMemory;
+    defer unsafe { allocator.free(payload); }
 
     let i: usize = 0;
     while (i < params.len) : (i += 1) {
@@ -590,14 +591,14 @@ pub fn decodeSettings(
         if (frame.payload.len != 0) {
             return Http2Error.FrameSizeError;
         }
-        return allocator.alloc(SettingParam, 0) catch return Http2Error.OutOfMemory;
+        return unsafe { allocator.alloc(SettingParam, 0) } catch return Http2Error.OutOfMemory;
     }
     if ((frame.payload.len % 6) != 0) {
         return Http2Error.InvalidSettingsLength;
     }
 
     const count = frame.payload.len / 6;
-    let out = allocator.alloc(SettingParam, count) catch return Http2Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(SettingParam, count) } catch return Http2Error.OutOfMemory;
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const off = i * 6;
@@ -639,8 +640,8 @@ pub fn encodeGoaway(
     debug_data: []const u8,
 ): ([]u8) ! Http2Error {
     const payload_len = 8 + debug_data.len;
-    let payload = allocator.alloc(u8, payload_len) catch return Http2Error.OutOfMemory;
-    defer allocator.free(payload);
+    let payload = unsafe { allocator.alloc(u8, payload_len) } catch return Http2Error.OutOfMemory;
+    defer unsafe { allocator.free(payload); }
 
     std.mem.writeInt(u32, payload[0..4], (last_stream_id as u32) & 0x7FFFFFFF, .big);
     std.mem.writeInt(u32, payload[4..8], error_code as u32, .big);
@@ -739,8 +740,8 @@ pub fn encodeDataFrame(
 
     flags |= FrameFlags.PADDED;
     const plen = 1 + data.len + (pad_length as usize);
-    let payload = allocator.alloc(u8, plen) catch return Http2Error.OutOfMemory;
-    defer allocator.free(payload);
+    let payload = unsafe { allocator.alloc(u8, plen) } catch return Http2Error.OutOfMemory;
+    defer unsafe { allocator.free(payload); }
 
     payload[0] = pad_length;
     if (data.len > 0) {
@@ -773,7 +774,7 @@ pub fn decodeDataPayload(frame: Http2Frame): ([]const u8) ! Http2Error {
 pub struct FrameStreamDecoder {
     alloc: std.mem.Allocator,
     max_frame_size: u32,
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     read_offset: usize,
 
     pub static fn init(allocator: std.mem.Allocator, max_frame_size: u32): FrameStreamDecoder {
@@ -781,13 +782,13 @@ pub struct FrameStreamDecoder {
         return FrameStreamDecoder {
             alloc: allocator,
             max_frame_size: effective,
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(allocator),
             read_offset: 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
         _.read_offset = 0;
     }
 
@@ -802,7 +803,7 @@ pub struct FrameStreamDecoder {
         if (chunk.len == 0) {
             return;
         }
-        _.buf.appendSlice(_.alloc, chunk) catch return Http2Error.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return Http2Error.OutOfMemory;
     }
 
     pub fn bufferedLen(): usize {
@@ -838,7 +839,7 @@ pub struct FrameStreamDecoder {
 
         let payload: []u8 = [];
         if (plen > 0) {
-            payload = _.alloc.alloc(u8, plen as usize) catch return Http2Error.OutOfMemory;
+            payload = unsafe { _.alloc.alloc(u8, plen as usize) } catch return Http2Error.OutOfMemory;
             @memcpy(payload, raw_payload);
         }
 
@@ -849,7 +850,8 @@ pub struct FrameStreamDecoder {
         } else if (_.read_offset >= 4096) {
             const rem = _.buf.items.len - _.read_offset;
             std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.read_offset..]);
-            _.buf.shrinkRetainingCapacity(rem);
+            _.buf.len = rem;
+            _.buf.items = _.buf.buf[0..rem];
             _.read_offset = 0;
         }
 

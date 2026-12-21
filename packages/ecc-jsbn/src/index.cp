@@ -58,9 +58,9 @@ pub struct ECKey {
         let pt = try params.g.multiply(allocator, &params.curve, &priv_key);
         errdefer pt.deinit();
         const pub_hex = try params.curve.encodeCompressedPointHex(allocator, &pt);
-        errdefer allocator.free(pub_hex);
+        errdefer { unsafe { allocator.free(pub_hex); } }
         const raw_priv = try priv_key.toHex(allocator);
-        defer allocator.free(raw_priv);
+        defer { unsafe { allocator.free(raw_priv); } }
         const padded_priv = try zeroPadHex(allocator, raw_priv, byte_len * 2);
         return ECKey{
             allocator: allocator,
@@ -108,9 +108,9 @@ pub struct ECKey {
         let pt = try params.g.multiply(allocator, &params.curve, &priv_key);
         errdefer pt.deinit();
         const pub_hex = try params.curve.encodeCompressedPointHex(allocator, &pt);
-        errdefer allocator.free(pub_hex);
+        errdefer { unsafe { allocator.free(pub_hex); } }
         const raw_priv = try priv_key.toHex(allocator);
-        defer allocator.free(raw_priv);
+        defer { unsafe { allocator.free(raw_priv); } }
         const padded_priv = try zeroPadHex(allocator, raw_priv, byte_len * 2);
         return ECKey{
             allocator: allocator,
@@ -127,8 +127,8 @@ pub struct ECKey {
         _.params.deinit();
         if (_.pub_point != null) _.pub_point.?.deinit();
         if (_.priv_key != null) _.priv_key.?.deinit();
-        if (_.public_key_hex != null) _.allocator.free(_.public_key_hex.?);
-        if (_.private_key_hex != null) _.allocator.free(_.private_key_hex.?);
+        if (_.public_key_hex != null) unsafe { _.allocator.free(_.public_key_hex.?); }
+        if (_.private_key_hex != null) unsafe { _.allocator.free(_.private_key_hex.?); }
     }
 
     pub fn deriveSharedSecretHex(allocator: std.mem.Allocator, peer: &ECKey): ![]u8 {
@@ -138,7 +138,7 @@ pub struct ECKey {
         let sx = try s_pt.getX(allocator, &_.params.curve);
         defer sx.deinit();
         const raw = try sx.x.toHex(allocator);
-        defer allocator.free(raw);
+        defer { unsafe { allocator.free(raw); } }
         return zeroPadHex(allocator, raw, _.byte_len * 2);
     }
 }

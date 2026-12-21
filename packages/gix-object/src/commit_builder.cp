@@ -72,7 +72,7 @@ pub struct CommitBuilder {
             i += 1;
         }
         if (enc := _.encoding) {
-            c.encoding = try _.allocator.dupe(u8, enc);
+            c.encoding = try unsafe { _.allocator.dupe(u8, enc) };
         }
         let h: usize = 0;
         while (h < _.extra_names.len) {

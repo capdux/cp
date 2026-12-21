@@ -113,7 +113,7 @@ pub struct SlidingWindowCounter {
         if (bucket_dur <= 0) {
             return HistogramError.InvalidWindow;
         }
-        const buckets = alloc.alloc(u64, bucket_count) catch return HistogramError.OutOfMemory;
+        const buckets = unsafe { alloc.alloc(u64, bucket_count) } catch return HistogramError.OutOfMemory;
         @memset(buckets, 0);
         return SlidingWindowCounter{
             alloc: alloc,
@@ -129,7 +129,7 @@ pub struct SlidingWindowCounter {
     /// Release ring buffer memory.
     pub fn deinit(*_) {
         if (_.buckets.len > 0) {
-            _.alloc.free(_.buckets);
+            unsafe { _.alloc.free(_.buckets); }
             _.buckets = [];
         }
     }

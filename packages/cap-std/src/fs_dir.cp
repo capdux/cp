@@ -255,7 +255,7 @@ pub struct Dir {
     /// Read the entire contents of a file into a validated UTF-8 string (`Dir::read_to_string`).
     pub fn readToString(path: []const u8): ([]u8)! {
         const bytes = try primReadToEnd(_.allocator, _.handle, path, 64 * 1024 * 1024);
-        errdefer _.allocator.free(bytes);
+        errdefer { unsafe { _.allocator.free(bytes); } }
         if (!std.unicode.utf8ValidateSlice(bytes)) {
             return CapIoError.InvalidData;
         }

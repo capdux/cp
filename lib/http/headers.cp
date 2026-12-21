@@ -27,7 +27,9 @@ pub struct Headers {
 
     pub fn deinit(*_) {
         if (dynamic_buf := _.dynamic_entries) {
-            _.allocator.free(dynamic_buf);
+            unsafe {
+                _.allocator.free(dynamic_buf);
+            }
             _.dynamic_entries = null;
         }
         _.len = 0;
@@ -85,7 +87,7 @@ pub struct Headers {
             return;
         }
         if (_.dynamic_entries == null) {
-            let new_slice = _.allocator.alloc(HeaderEntry, 64) catch return;
+            let new_slice = unsafe { _.allocator.alloc(HeaderEntry, 64) } catch return;
             let i: usize = 0;
             while (i < _.len) {
                 new_slice[i] = _.entries[i];
@@ -100,7 +102,7 @@ pub struct Headers {
                 dynamic_buf[_.len] = HeaderEntry{ name: name, value: value };
                 _.len += 1;
             } else {
-                let new_slice = _.allocator.realloc(dynamic_buf, dynamic_buf.len * 2) catch return;
+                let new_slice = unsafe { _.allocator.realloc(dynamic_buf, dynamic_buf.len * 2) } catch return;
                 new_slice[_.len] = HeaderEntry{ name: name, value: value };
                 _.dynamic_entries = new_slice;
                 _.len += 1;

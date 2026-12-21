@@ -21,7 +21,7 @@ pub struct SpyReceiver {
 
     /// Frees a payload previously returned by `tryRecv()`.
     pub fn freePayload(payload: []u8) {
-        _.allocator.free(payload);
+        unsafe { _.allocator.free(payload); }
     }
 
     /// Returns the number of captured datagrams waiting in the queue.
@@ -45,8 +45,8 @@ pub struct SpyMetricSink {
 
     /// Creates a `SpyMetricSink` with optional bounded queue capacity (`null` = unbounded).
     pub static fn init(alloc: std.mem.Allocator, capacity: usize?): !SpyMetricSink {
-        let q = try alloc.create(SyncQueue);
-        errdefer alloc.destroy(q);
+        let q = try unsafe { alloc.create(SyncQueue) };
+        errdefer { unsafe { alloc.destroy(q); } }
         q.* = try SyncQueue.init(alloc, capacity);
         return SpyMetricSink{
             .allocator = alloc,
@@ -89,7 +89,7 @@ pub struct SpyMetricSink {
     pub fn deinit(*_) {
         _.queue.close();
         _.queue.deinit();
-        _.allocator.destroy(_.queue);
+        unsafe { _.allocator.destroy(_.queue); }
     }
 
     static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {
@@ -165,17 +165,17 @@ pub struct BufferedSpyMetricSink {
         queue_capacity: usize?,
         buffer_size: usize,
     ): !BufferedSpyMetricSink {
-        let q = try alloc.create(SyncQueue);
-        errdefer alloc.destroy(q);
+        let q = try unsafe { alloc.create(SyncQueue) };
+        errdefer { unsafe { alloc.destroy(q); } }
         q.* = try SyncQueue.init(alloc, queue_capacity);
         errdefer q.deinit();
 
-        let st = try alloc.create(SocketStats);
-        errdefer alloc.destroy(st);
+        let st = try unsafe { alloc.create(SocketStats) };
+        errdefer { unsafe { alloc.destroy(st); } }
         st.* = SocketStats.init();
 
-        let adapter = try alloc.create(SpyQueueWriter);
-        errdefer alloc.destroy(adapter);
+        let adapter = try unsafe { alloc.create(SpyQueueWriter) };
+        errdefer { unsafe { alloc.destroy(adapter); } }
         adapter.* = SpyQueueWriter{
             .queue = q,
             .sock_stats = st,
@@ -223,9 +223,9 @@ pub struct BufferedSpyMetricSink {
         _.writer.deinit();
         _.queue.close();
         _.queue.deinit();
-        _.allocator.destroy(_.adapter);
-        _.allocator.destroy(_.sock_stats);
-        _.allocator.destroy(_.queue);
+        unsafe { _.allocator.destroy(_.adapter); }
+        unsafe { _.allocator.destroy(_.sock_stats); }
+        unsafe { _.allocator.destroy(_.queue); }
     }
 
     static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {

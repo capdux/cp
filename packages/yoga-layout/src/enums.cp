@@ -63,12 +63,12 @@ pub struct Config {
     pub web_flex_basis: bool = false,
 
     pub static fn create(allocator: std.mem.Allocator): !*Config {
-        let cfg = try allocator.create(Config);
+        let cfg = try unsafe { allocator.create(Config) };
         cfg.* = Config{};
         return cfg;
     }
-    pub static fn destroy(allocator: std.mem.Allocator, cfg: *Config) { allocator.destroy(cfg); }
-    pub fn free(*_, allocator: std.mem.Allocator) { allocator.destroy(_); }
+    pub static fn destroy(allocator: std.mem.Allocator, cfg: *Config) { unsafe { allocator.destroy(cfg); } }
+    pub fn free(*_, allocator: std.mem.Allocator) { unsafe { allocator.destroy(_); } }
     pub fn isExperimentalFeatureEnabled(feature: ExperimentalFeature): bool {
         return switch (feature) { ExperimentalFeature.WebFlexBasis => _.web_flex_basis };
     }

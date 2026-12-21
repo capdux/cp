@@ -612,7 +612,7 @@ pub struct DebugId {
             out_i += 2;
         }
         if (_.appendix == 0) {
-            return try alloc.dupe(u8, buf[0..36]);
+            return try unsafe { alloc.dupe(u8, buf[0..36]) };
         }
         return try std.fmt.allocPrint(alloc, "{s}-{x}", .{ buf[0..36], _.appendix });
     }
@@ -659,7 +659,7 @@ pub struct CodeId {
     }
 
     pub fn toHex(alloc: std.mem.Allocator): ![]u8 {
-        let out = try alloc.alloc(u8, _.len * 2);
+        let out = try unsafe { alloc.alloc(u8, _.len * 2) };
         for (i of 0.._.len) {
             const b = _.bytes[i];
             out[i * 2] = HEX_LOWER[b >> 4];

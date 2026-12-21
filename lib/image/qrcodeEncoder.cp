@@ -152,7 +152,7 @@ pub struct QrMatrix {
     /// Releases heap memory owned by this QR matrix.
     fn deinit(*_) {
         if (_.modules.len > 0) {
-            _.alloc.free(_.modules);
+            unsafe { _.alloc.free(_.modules); }
             _.modules = [];
         }
     }
@@ -666,7 +666,7 @@ pub static struct QrCode {
         }
 
         // Materialize final winning mask into heap-allocated QrMatrix
-        let out_modules = alloc.alloc(bool, mod_count) catch return QrError.OutOfMemory;
+        let out_modules = unsafe { alloc.alloc(bool, mod_count) } catch return QrError.OutOfMemory;
         let y: usize = 0;
         while (y < size) : (y += 1) {
             let x: usize = 0;

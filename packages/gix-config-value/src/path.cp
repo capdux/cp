@@ -61,7 +61,7 @@ pub fn homeForUser(username: []const u8, alloc: std.mem.Allocator): ([]u8)? {
                     }
                     matched_user = true;
                 } else if (field_idx == 5 && matched_user) {
-                    return alloc.dupe(u8, field) catch return null;
+                    return unsafe { alloc.dupe(u8, field) } catch return null;
                 }
                 field_idx += 1;
                 field_start = pos + 1;
@@ -83,13 +83,13 @@ pub struct PathInterpolateResult {
 
 fn joinPaths(alloc: std.mem.Allocator, base: []const u8, rel: []const u8): ([]u8)? {
     if (rel.len == 0) {
-        return alloc.dupe(u8, base) catch return null;
+        return unsafe { alloc.dupe(u8, base) } catch return null;
     }
     if (rel[0] == '/') {
-        return alloc.dupe(u8, rel) catch return null;
+        return unsafe { alloc.dupe(u8, rel) } catch return null;
     }
     if (base.len == 0) {
-        return alloc.dupe(u8, rel) catch return null;
+        return unsafe { alloc.dupe(u8, rel) } catch return null;
     }
     if (base[base.len - 1] == '/') {
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ base, rel }) catch return null;
@@ -174,7 +174,7 @@ pub struct Path {
 
             if (username.len == 0) {
                 if (hd := ctx.home_dir) {
-                    home_owned = alloc.dupe(u8, hd) catch return PathInterpolateResult {
+                    home_owned = unsafe { alloc.dupe(u8, hd) } catch return PathInterpolateResult {
                         err: ConfigValueError.validation("out of memory", _.value),
                     };
                 } else {
@@ -208,13 +208,13 @@ pub struct Path {
             const base_home = home_owned.?;
             if (rel := rest_path) {
                 if (!isValidUtf8(rel)) {
-                    alloc.free(base_home);
+                    unsafe { alloc.free(base_home); }
                     return PathInterpolateResult {
                         err: ConfigValueError.validation(what_msg, rel),
                     };
                 }
                 const joined = joinPaths(alloc, base_home, rel);
-                alloc.free(base_home);
+                unsafe { alloc.free(base_home); }
                 if (j := joined) {
                     return PathInterpolateResult { path: j };
                 }
@@ -232,7 +232,7 @@ pub struct Path {
                 err: ConfigValueError.validation("Ill-formed UTF-8 in path", _.value),
             };
         }
-        const duped = alloc.dupe(u8, validated.bytes) catch {
+        const duped = unsafe { alloc.dupe(u8, validated.bytes) } catch {
             return PathInterpolateResult {
                 err: ConfigValueError.validation("out of memory", _.value),
             };

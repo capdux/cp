@@ -152,7 +152,7 @@ pub struct MetricRepr {
     }
 
     pub static fn fromCopy(alloc: std.mem.Allocator, s: []const u8, metric_type: MetricType): !MetricRepr {
-        const dup = try alloc.dupe(u8, s);
+        const dup = try unsafe { alloc.dupe(u8, s) };
         return MetricRepr{
             .buf = dup,
             .allocator = alloc,
@@ -181,7 +181,7 @@ pub struct MetricRepr {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.buf);
+        unsafe { _.allocator.free(_.buf); }
     }
 }
 

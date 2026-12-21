@@ -244,7 +244,7 @@ pub struct City {
         if (v := val.getKey("traits")) out.traits = Traits.fromValue(v);
         if (v := val.getKey("subdivisions")) {
             if (arr := v.asArray()) {
-                let subs = try alloc.alloc(Subdivision, arr.len);
+                let subs = try unsafe { alloc.alloc(Subdivision, arr.len) };
                 for (i of 0..arr.len) {
                     subs[i] = Subdivision.fromValue(&arr[i]);
                 }
@@ -256,7 +256,7 @@ pub struct City {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.subdivisions.len > 0) {
-            alloc.free(_.subdivisions);
+            unsafe { alloc.free(_.subdivisions); }
             _.subdivisions = [];
         }
     }

@@ -128,10 +128,10 @@ pub struct ContainerStatsResponse {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.read) alloc.free(v);
-        if (v := _.preread) alloc.free(v);
-        if (v := _.id) alloc.free(v);
-        if (v := _.name) alloc.free(v);
+        if (v := _.read) unsafe { alloc.free(v); }
+        if (v := _.preread) unsafe { alloc.free(v); }
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.name) unsafe { alloc.free(v); }
         _.read = null;
         _.preread = null;
         _.id = null;
@@ -180,12 +180,12 @@ pub struct ContainerSummary {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.image) alloc.free(v);
-        if (v := _.image_id) alloc.free(v);
-        if (v := _.command) alloc.free(v);
-        if (v := _.state) alloc.free(v);
-        if (v := _.status) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.image) unsafe { alloc.free(v); }
+        if (v := _.image_id) unsafe { alloc.free(v); }
+        if (v := _.command) unsafe { alloc.free(v); }
+        if (v := _.state) unsafe { alloc.free(v); }
+        if (v := _.status) unsafe { alloc.free(v); }
     }
 }
 
@@ -218,8 +218,8 @@ pub struct ImageSummary {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.parent_id) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.parent_id) unsafe { alloc.free(v); }
     }
 }
 
@@ -242,9 +242,9 @@ pub struct HistoryResponseItem {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (v := _.id) alloc.free(v);
-        if (v := _.created_by) alloc.free(v);
-        if (v := _.comment) alloc.free(v);
+        if (v := _.id) unsafe { alloc.free(v); }
+        if (v := _.created_by) unsafe { alloc.free(v); }
+        if (v := _.comment) unsafe { alloc.free(v); }
     }
 }
 

@@ -529,8 +529,8 @@ pub fn pbkdf(
     const stride = (keylen + HASHSIZE - 1) / HASHSIZE;
     let amt = (keylen + stride - 1) / stride;
 
-    let countsalt = allocator.alloc(u8, saltlen + 4) catch return -1;
-    defer allocator.free(countsalt);
+    let countsalt = unsafe { allocator.alloc(u8, saltlen + 4) } catch return -1;
+    defer { unsafe { allocator.free(countsalt); } }
     @memcpy(countsalt[0..saltlen], salt);
 
     let sha2pass: [64]u8 = undefined;

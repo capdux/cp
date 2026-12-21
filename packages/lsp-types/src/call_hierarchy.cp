@@ -50,7 +50,7 @@ pub struct CallHierarchyItem {
         try b.putStr("name", _.name);
         try b.put("kind", _.kind.toJson());
         if (tgs := _.tags) {
-            let arr = try allocator.alloc(JsonValue, tgs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, tgs.len) };
             let i: usize = 0;
             while (i < tgs.len) {
                 arr[i] = tgs[i].toJson();
@@ -98,7 +98,7 @@ pub struct CallHierarchyIncomingCall {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("from", try _.from.toJson(allocator));
-        let arr = try allocator.alloc(JsonValue, _.from_ranges.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.from_ranges.len) };
         let i: usize = 0;
         while (i < _.from_ranges.len) {
             arr[i] = try _.from_ranges[i].toJson(allocator);
@@ -124,7 +124,7 @@ pub struct CallHierarchyOutgoingCall {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("to", try _.to.toJson(allocator));
-        let arr = try allocator.alloc(JsonValue, _.from_ranges.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.from_ranges.len) };
         let i: usize = 0;
         while (i < _.from_ranges.len) {
             arr[i] = try _.from_ranges[i].toJson(allocator);

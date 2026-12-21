@@ -92,7 +92,7 @@ pub struct MallctlErrorDetail {
     pub static fn init(allocator: std.mem.Allocator, err_kind: JemallocError, key: []const u8): !MallctlErrorDetail {
         return .{
             .err_kind = err_kind,
-            .key = try allocator.dupe(u8, key),
+            .key = try unsafe { allocator.dupe(u8, key) },
         };
     }
 
@@ -105,6 +105,6 @@ pub struct MallctlErrorDetail {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.key);
+        unsafe { allocator.free(_.key); }
     }
 }

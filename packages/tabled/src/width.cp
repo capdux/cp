@@ -74,7 +74,7 @@ pub struct Truncate {
         const orig = records.getText(pos);
         const sc: ANSIStr? = if (clr := _.suffix_color) clr.toAnsiStr() else null;
         const truncated = try truncateMultiline(alloc, orig, content_w, _.suffix, sc);
-        defer alloc.free(truncated);
+        defer { unsafe { alloc.free(truncated); } }
         try records.setCell(alloc, pos, truncated);
     }
 
@@ -97,11 +97,11 @@ pub struct Truncate {
             return;
         }
 
-        let col_widths = try alloc.dupe(usize, dims.getWidths());
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.dupe(usize, dims.getWidths()) };
+        defer { unsafe { alloc.free(col_widths); } }
 
-        let min_widths = try alloc.alloc(usize, n_cols);
-        defer alloc.free(min_widths);
+        let min_widths = try unsafe { alloc.alloc(usize, n_cols) };
+        defer { unsafe { alloc.free(min_widths); } }
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
@@ -128,7 +128,7 @@ pub struct Truncate {
                 const orig = records.getText(pos);
                 if (records.getWidth(pos) > avail) {
                     const truncated = try truncateMultiline(alloc, orig, avail, _.suffix, sc);
-                    defer alloc.free(truncated);
+                    defer { unsafe { alloc.free(truncated); } }
                     try records.setCell(alloc, pos, truncated);
                 }
             }
@@ -183,7 +183,7 @@ pub struct Wrap {
 
         const orig = records.getText(pos);
         const wrapped = try wrapText(alloc, orig, content_w, _.keep_words);
-        defer alloc.free(wrapped);
+        defer { unsafe { alloc.free(wrapped); } }
         try records.setCell(alloc, pos, wrapped);
     }
 
@@ -206,11 +206,11 @@ pub struct Wrap {
             return;
         }
 
-        let col_widths = try alloc.dupe(usize, dims.getWidths());
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.dupe(usize, dims.getWidths()) };
+        defer { unsafe { alloc.free(col_widths); } }
 
-        let min_widths = try alloc.alloc(usize, n_cols);
-        defer alloc.free(min_widths);
+        let min_widths = try unsafe { alloc.alloc(usize, n_cols) };
+        defer { unsafe { alloc.free(min_widths); } }
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
@@ -235,7 +235,7 @@ pub struct Wrap {
                 const orig = records.getText(pos);
                 if (records.getWidth(pos) > avail) {
                     const wrapped = try wrapText(alloc, orig, avail, _.keep_words);
-                    defer alloc.free(wrapped);
+                    defer { unsafe { alloc.free(wrapped); } }
                     try records.setCell(alloc, pos, wrapped);
                 }
             }
@@ -300,8 +300,8 @@ pub struct MinWidth {
             return;
         }
 
-        let col_widths = try alloc.dupe(usize, dims.getWidths());
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.dupe(usize, dims.getWidths()) };
+        defer { unsafe { alloc.free(col_widths); } }
 
         let peaker = _.priority;
         const extra = target_total - current_total;
@@ -324,8 +324,8 @@ pub struct MinWidth {
         }
 
         try dims.estimate(alloc, records.asVecRecords(), cfg);
-        let col_widths = try alloc.dupe(usize, dims.getWidths());
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.dupe(usize, dims.getWidths()) };
+        defer { unsafe { alloc.free(col_widths); } }
 
         const target = _.width.resolve(dims.totalWidth(cfg), col_widths);
         if (col_widths[col] < target) {
@@ -364,8 +364,8 @@ pub struct Justify {
         try dims.reestimate(alloc, records.asVecRecords(), cfg);
         const target = _.width.resolve(dims.totalWidth(cfg), dims.getWidths());
 
-        let col_widths = try alloc.alloc(usize, n_cols);
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.alloc(usize, n_cols) };
+        defer { unsafe { alloc.free(col_widths); } }
         let c: usize = 0;
         while (c < n_cols) {
             defer c += 1;
@@ -394,8 +394,8 @@ pub struct WidthList {
         if (n_cols == 0) return;
 
         try dims.estimate(alloc, records.asVecRecords(), cfg);
-        let col_widths = try alloc.dupe(usize, dims.getWidths());
-        defer alloc.free(col_widths);
+        let col_widths = try unsafe { alloc.dupe(usize, dims.getWidths()) };
+        defer { unsafe { alloc.free(col_widths); } }
 
         let c: usize = 0;
         while (c < n_cols && c < _.widths.len) {

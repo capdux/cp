@@ -31,7 +31,7 @@ pub struct WindowsExecutable {
 
     pub fn deinit(*_) {
         if (_.owned and _.program.len > 0) {
-            _.alloc.free(_.program);
+            unsafe { _.alloc.free(_.program); }
             _.program = "";
             _.owned = false;
         }
@@ -160,7 +160,7 @@ pub fn findGitAssociatedWindowsExecutable(
                     owned: true,
                 };
             }
-            alloc.free(cand);
+            unsafe { alloc.free(cand); }
         }
     }
     const fb = std.fmt.allocPrint(alloc, "{s}.exe", .{ stem }) catch "";

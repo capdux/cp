@@ -189,7 +189,7 @@ pub struct WireBuffer {
 
     ~init() {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
             _.data = [];
         }
     }
@@ -325,8 +325,8 @@ pub fn encodeFieldDescription(
     field: FieldDescription,
 ): WireBuffer ! PgWireError {
     const total = field.encodedSize();
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
-    errdefer allocator.free(buf);
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(buf); } }
 
     let pos: usize = 0;
     if (field.name.len > 0) {
@@ -430,7 +430,7 @@ pub struct DecodedStartupMessage {
 
     ~init() {
         if (_.params.len > 0) {
-            _.allocator.free(_.params);
+            unsafe { _.allocator.free(_.params); }
             _.params = [];
         }
     }
@@ -471,8 +471,8 @@ pub fn encodeStartupMessage(
         total += zPairLen(p.key, p.value);
     }
 
-    let buf = allocator.alloc(u8, total) catch return err.OutOfMemory;
-    errdefer allocator.free(buf);
+    let buf = unsafe { allocator.alloc(u8, total) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(buf); } }
 
     let pos: usize = 0;
     pos = writeU32BE(buf, pos, total as u32)?;
@@ -563,8 +563,8 @@ pub fn decodeStartupMessage(
         count += 1;
     }
 
-    let params = allocator.alloc(StartupParam, count) catch return err.OutOfMemory;
-    errdefer allocator.free(params);
+    let params = unsafe { allocator.alloc(StartupParam, count) } catch return err.OutOfMemory;
+    errdefer { unsafe { allocator.free(params); } }
 
     // 第二遍提取零拷贝键值对切片
     pos = 8;

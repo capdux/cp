@@ -29,8 +29,8 @@ pub struct CnfGrammar {
     terminal_rules: []CnfTerminalRule;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.binary_rules);
-        alloc.free(_.terminal_rules);
+        unsafe { alloc.free(_.binary_rules); }
+        unsafe { alloc.free(_.terminal_rules); }
     }
 
     pub fn numRules(): usize {
@@ -68,12 +68,12 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
     let next_nt = orig_nt + num_t;
 
     let bin_cap: usize = 64;
-    let bin_buf = alloc.alloc(CnfBinaryRule, bin_cap) catch return LalrpopError.OutOfMemory;
+    let bin_buf = unsafe { alloc.alloc(CnfBinaryRule, bin_cap) } catch return LalrpopError.OutOfMemory;
     let bin_len: usize = 0;
 
     let term_cap: usize = 64;
-    let term_buf = alloc.alloc(CnfTerminalRule, term_cap) catch {
-        alloc.free(bin_buf);
+    let term_buf = unsafe { alloc.alloc(CnfTerminalRule, term_cap) } catch {
+        unsafe { alloc.free(bin_buf); }
         return LalrpopError.OutOfMemory;
     };
     let term_len: usize = 0;
@@ -92,10 +92,10 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
 
     // Track unit edges A -> B for closure elimination
     let unit_cap: usize = 64;
-    let unit_from = alloc.alloc(usize, unit_cap) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(unit_from);
-    let unit_to = alloc.alloc(usize, unit_cap) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(unit_to);
+    let unit_from = unsafe { alloc.alloc(usize, unit_cap) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(unit_from); } }
+    let unit_to = unsafe { alloc.alloc(usize, unit_cap) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(unit_to); } }
     let unit_len: usize = 0;
 
     let p_idx: usize = 0;
@@ -123,7 +123,7 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
         }
 
         // Convert all symbols in RHS of length >= 2 to nonterminal IDs
-        let sym_nts = alloc.alloc(usize, p.rhs.len) catch return LalrpopError.OutOfMemory;
+        let sym_nts = unsafe { alloc.alloc(usize, p.rhs.len) } catch return LalrpopError.OutOfMemory;
         let s: usize = 0;
         while (s < p.rhs.len) {
             sym_nts[s] = if (p.rhs[s].isTerminal()) (orig_nt + p.rhs[s].id) else p.rhs[s].id;
@@ -149,7 +149,7 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
             left: sym_nts[sym_nts.len - 2],
             right: sym_nts[sym_nts.len - 1],
         }); bin_buf = __bb.buf; bin_len = __bb.len; bin_cap = __bb.cap; }
-        alloc.free(sym_nts);
+        unsafe { alloc.free(sym_nts); }
         p_idx += 1;
     }
 
@@ -193,16 +193,16 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
         }
     }
 
-    let bins_out = alloc.alloc(CnfBinaryRule, bin_len) catch return LalrpopError.OutOfMemory;
+    let bins_out = unsafe { alloc.alloc(CnfBinaryRule, bin_len) } catch return LalrpopError.OutOfMemory;
     let i: usize = 0;
     while (i < bin_len) {
         bins_out[i] = bin_buf[i];
         i += 1;
     }
-    alloc.free(bin_buf);
+    unsafe { alloc.free(bin_buf); }
 
-    let terms_out = alloc.alloc(CnfTerminalRule, term_len) catch {
-        alloc.free(bins_out);
+    let terms_out = unsafe { alloc.alloc(CnfTerminalRule, term_len) } catch {
+        unsafe { alloc.free(bins_out); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -210,7 +210,7 @@ pub fn convertToCnf(alloc: std.mem.Allocator, grammar: *const NormGrammar): Lalr
         terms_out[i] = term_buf[i];
         i += 1;
     }
-    alloc.free(term_buf);
+    unsafe { alloc.free(term_buf); }
 
     return CnfGrammar {
         num_nonterminals: next_nt,
@@ -226,13 +226,13 @@ struct TermRuleBuf { buf: []CnfTerminalRule, len: usize, cap: usize }
 
 fn pushBinRule(alloc: std.mem.Allocator, bb: *BinRuleBuf, r: CnfBinaryRule): LalrpopError!void {
     if (bb.len >= bb.cap) {
-        let next = alloc.alloc(CnfBinaryRule, bb.cap * 2) catch return LalrpopError.OutOfMemory;
+        let next = unsafe { alloc.alloc(CnfBinaryRule, bb.cap * 2) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < bb.len) {
             next[i] = bb.buf[i];
             i += 1;
         }
-        alloc.free(bb.buf);
+        unsafe { alloc.free(bb.buf); }
         bb.buf = next;
         bb.cap *= 2;
     }
@@ -242,13 +242,13 @@ fn pushBinRule(alloc: std.mem.Allocator, bb: *BinRuleBuf, r: CnfBinaryRule): Lal
 
 fn pushTermRule(alloc: std.mem.Allocator, tb: *TermRuleBuf, r: CnfTerminalRule): LalrpopError!void {
     if (tb.len >= tb.cap) {
-        let next = alloc.alloc(CnfTerminalRule, tb.cap * 2) catch return LalrpopError.OutOfMemory;
+        let next = unsafe { alloc.alloc(CnfTerminalRule, tb.cap * 2) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < tb.len) {
             next[i] = tb.buf[i];
             i += 1;
         }
-        alloc.free(tb.buf);
+        unsafe { alloc.free(tb.buf); }
         tb.buf = next;
         tb.cap *= 2;
     }
@@ -285,8 +285,8 @@ pub fn cykRecognize(
     let nt_n = cnf.num_nonterminals;
     // 3D DP table: dp[(span_len - 1) * n * nt_n + start * nt_n + nt]
     let total = n * n * nt_n;
-    let dp = alloc.alloc(bool, total) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(dp);
+    let dp = unsafe { alloc.alloc(bool, total) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(dp); } }
 
     let i: usize = 0;
     while (i < total) {

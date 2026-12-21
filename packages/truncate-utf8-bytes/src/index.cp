@@ -40,7 +40,7 @@ pub fn truncateFast(input: []const u8, byteLength: usize): []const u8 {
 
 /// Truncate `input` to at most `byteLength` UTF-8 bytes and return an owned copy.
 pub fn truncateAlloc(alloc: std.mem.Allocator, input: []const u8, byteLength: usize): ![]u8 {
-    return alloc.dupe(u8, truncate(input, byteLength));
+    return unsafe { alloc.dupe(u8, truncate(input, byteLength)) };
 }
 
 /// Return the byte length of `input` after truncating to at most `byteLength` bytes.

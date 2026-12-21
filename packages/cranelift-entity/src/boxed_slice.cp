@@ -30,7 +30,7 @@ pub fn BoxedSlice(comptime K: type, comptime V: type): type {
 
         /// Create a new `BoxedSlice` by cloning `src` using `allocator`.
         pub static fn fromSlice(src: []const V, allocator: std.mem.Allocator): !Self {
-            const copy = try allocator.dupe(V, src);
+            const copy = try unsafe { allocator.dupe(V, src) };
             return Self {
                 elems: copy,
                 allocator: allocator,
@@ -40,7 +40,7 @@ pub fn BoxedSlice(comptime K: type, comptime V: type): type {
         /// Free the underlying boxed slice.
         pub fn deinit(*_) {
             if (_.elems.len > 0) {
-                _.allocator.free(_.elems);
+                unsafe { _.allocator.free(_.elems); }
                 _.elems = [];
             }
         }

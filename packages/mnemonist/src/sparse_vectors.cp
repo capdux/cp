@@ -32,7 +32,7 @@ pub struct Vector<T> {
     pub static fn initWithOptions(allocator: std.mem.Allocator, opts: VectorOptions): Vector<T>! {
         const cap: usize = if (opts.initial_length == 0) 8 else opts.initial_length;
         const gf: f64 = if (opts.growth_factor <= 1.0) 2.0 else opts.growth_factor;
-        const buf = try allocator.alloc(T, cap);
+        const buf = try unsafe { allocator.alloc(T, cap) };
         return Vector<T>{
             items: buf,
             length: 0,
@@ -57,7 +57,7 @@ pub struct Vector<T> {
     /// Free the backing array.
     pub fn deinit(*_) {
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = [];
         _.length = 0;
@@ -91,12 +91,12 @@ pub struct Vector<T> {
             target = _.max_length;
         }
         if (target <= _.capacity) return;
-        let new_buf = try _.allocator.alloc(T, target);
+        let new_buf = try unsafe { _.allocator.alloc(T, target) };
         if (_.length > 0) {
             @memcpy(new_buf[0.._.length], _.items[0.._.length]);
         }
         if (_.items.len > 0) {
-            _.allocator.free(_.items);
+            unsafe { _.allocator.free(_.items); }
         }
         _.items = new_buf;
         _.capacity = target;
@@ -240,7 +240,7 @@ pub struct Vector<T> {
 
     /// Clone active elements into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]T)! {
-        let out = try allocator.alloc(T, _.length);
+        let out = try unsafe { allocator.alloc(T, _.length) };
         if (_.length > 0) {
             @memcpy(out, _.items[0.._.length]);
         }
@@ -275,8 +275,8 @@ pub struct SparseSet {
 
     /// Create a SparseSet covering domain `[0, length)`.
     pub static fn init(allocator: std.mem.Allocator, length: usize): SparseSet! {
-        let dense = try allocator.alloc(usize, length);
-        let sparse = try allocator.alloc(usize, length);
+        let dense = try unsafe { allocator.alloc(usize, length) };
+        let sparse = try unsafe { allocator.alloc(usize, length) };
         @memset(dense, 0);
         @memset(sparse, 0);
         return SparseSet{
@@ -290,8 +290,8 @@ pub struct SparseSet {
 
     /// Free dense and sparse arrays.
     pub fn deinit(*_) {
-        _.allocator.free(_.dense);
-        _.allocator.free(_.sparse);
+        unsafe { _.allocator.free(_.dense); }
+        unsafe { _.allocator.free(_.sparse); }
         _.dense = [];
         _.sparse = [];
         _.length = 0;
@@ -390,7 +390,7 @@ pub struct SparseSet {
 
     /// Copy members into a newly allocated slice.
     pub fn toSlice(allocator: std.mem.Allocator): ([]usize)! {
-        let out = try allocator.alloc(usize, _.size_val);
+        let out = try unsafe { allocator.alloc(usize, _.size_val) };
         if (_.size_val > 0) {
             @memcpy(out, _.dense[0.._.size_val]);
         }
@@ -415,8 +415,8 @@ pub struct SparseQueueSet {
 
     /// Create a SparseQueueSet covering integer domain `[0, length)`.
     pub static fn init(allocator: std.mem.Allocator, length: usize): SparseQueueSet! {
-        let dense = try allocator.alloc(usize, length);
-        let sparse = try allocator.alloc(usize, length);
+        let dense = try unsafe { allocator.alloc(usize, length) };
+        let sparse = try unsafe { allocator.alloc(usize, length) };
         @memset(dense, 0);
         @memset(sparse, 0);
         return SparseQueueSet{
@@ -431,8 +431,8 @@ pub struct SparseQueueSet {
 
     /// Free backing arrays.
     pub fn deinit(*_) {
-        _.allocator.free(_.dense);
-        _.allocator.free(_.sparse);
+        unsafe { _.allocator.free(_.dense); }
+        unsafe { _.allocator.free(_.sparse); }
         _.dense = [];
         _.sparse = [];
         _.length = 0;
@@ -533,9 +533,9 @@ pub struct SparseMap<V> {
 
     /// Create a SparseMap over integer key domain `[0, length)`.
     pub static fn init(allocator: std.mem.Allocator, length: usize): SparseMap<V>! {
-        let dense_keys = try allocator.alloc(usize, length);
-        let dense_vals = try allocator.alloc(V, length);
-        let sparse = try allocator.alloc(usize, length);
+        let dense_keys = try unsafe { allocator.alloc(usize, length) };
+        let dense_vals = try unsafe { allocator.alloc(V, length) };
+        let sparse = try unsafe { allocator.alloc(usize, length) };
         @memset(dense_keys, 0);
         @memset(sparse, 0);
         return SparseMap<V>{
@@ -550,9 +550,9 @@ pub struct SparseMap<V> {
 
     /// Free all backing arrays.
     pub fn deinit(*_) {
-        _.allocator.free(_.dense_keys);
-        _.allocator.free(_.dense_vals);
-        _.allocator.free(_.sparse);
+        unsafe { _.allocator.free(_.dense_keys); }
+        unsafe { _.allocator.free(_.dense_vals); }
+        unsafe { _.allocator.free(_.sparse); }
         _.dense_keys = [];
         _.dense_vals = [];
         _.sparse = [];

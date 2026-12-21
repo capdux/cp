@@ -152,7 +152,7 @@ pub struct BitTree {
     pub static fn new(allocator: std.mem.Allocator, num_bits: usize) -> anyerror!BitTree {
         const shift: u6 = @intCast(num_bits);
         const size: usize = @as(usize, 1) << shift;
-        const probs = allocator.alloc(u16, size) catch return error.OutOfMemory;
+        const probs = unsafe { allocator.alloc(u16, size) } catch return error.OutOfMemory;
         @memset(probs, 0x400);
         return BitTree {
             allocator: allocator,
@@ -174,7 +174,7 @@ pub struct BitTree {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.probs);
+        unsafe { _.allocator.free(_.probs); }
         _.probs = &.{};
     }
 }

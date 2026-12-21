@@ -365,12 +365,12 @@ pub struct OdbList<T> {
 
     pub static fn withCapacity(initial_cap: usize): OdbList<T> {
         if (initial_cap == 0) return OdbList<T>.new();
-        let buf = std.heap.page_allocator.alloc(T, initial_cap) catch return OdbList<T>.new();
+        let buf = unsafe { std.heap.page_allocator.alloc(T, initial_cap) } catch return OdbList<T>.new();
         return OdbList<T>{ ptr: buf, len: 0, cap: initial_cap };
     }
 
     pub fn deinit(*_) {
-        if (_.cap > 0) std.heap.page_allocator.free(_.ptr);
+        if (_.cap > 0) unsafe { std.heap.page_allocator.free(_.ptr); }
         let empty: [0]T = [];
         _.ptr = empty[0..0];
         _.len = 0;
@@ -387,13 +387,13 @@ pub struct OdbList<T> {
         if (needed <= _.cap) return true;
         let new_cap: usize = if (_.cap == 0) 8 else _.cap * 2;
         while (new_cap < needed) { new_cap *= 2; }
-        let new_buf = std.heap.page_allocator.alloc(T, new_cap) catch return false;
+        let new_buf = unsafe { std.heap.page_allocator.alloc(T, new_cap) } catch return false;
         let i: usize = 0;
         while (i < _.len) {
             new_buf[i] = _.ptr[i];
             i += 1;
         }
-        if (_.cap > 0) std.heap.page_allocator.free(_.ptr);
+        if (_.cap > 0) unsafe { std.heap.page_allocator.free(_.ptr); }
         _.ptr = new_buf;
         _.cap = new_cap;
         return true;
@@ -461,7 +461,7 @@ pub fn dupBytes(src: []const u8): []u8 {
         let empty: [0]u8 = [];
         return empty[0..0];
     }
-    let out = std.heap.page_allocator.alloc(u8, src.len) catch {
+    let out = unsafe { std.heap.page_allocator.alloc(u8, src.len) } catch {
         let empty: [0]u8 = [];
         return empty[0..0];
     };
@@ -475,7 +475,7 @@ pub fn dupBytes(src: []const u8): []u8 {
 
 /// Free a slice previously allocated with `dupBytes`.
 pub fn freeBytes(buf: []const u8) {
-    if (buf.len > 0) std.heap.page_allocator.free(buf);
+    if (buf.len > 0) unsafe { std.heap.page_allocator.free(buf); }
 }
 
 /// Free a list of heap-allocated byte slices (`OdbList<[]u8>`).
@@ -510,8 +510,8 @@ pub fn mkdirRecursive(dir_path: []const u8) {
 /// Returns `null` if `dir_path` does not exist or cannot be opened.
 pub fn listDirEntries(dir_path: []const u8): OdbList<[]u8>? {
     if (!fsExists(dir_path) || !fsIsDirectory(dir_path)) return null;
-    let zbuf = std.heap.page_allocator.allocSentinel(u8, dir_path.len, 0) catch return null;
-    defer std.heap.page_allocator.free(zbuf);
+    let zbuf = unsafe { std.heap.page_allocator.allocSentinel(u8, dir_path.len, 0) } catch return null;
+    defer { unsafe { std.heap.page_allocator.free(zbuf); } }
     let i: usize = 0;
     while (i < dir_path.len) {
         zbuf[i] = dir_path[i];

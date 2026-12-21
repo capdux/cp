@@ -198,7 +198,7 @@ pub struct EcdsaP256KeyPair {
         const sig = kp.sign(msg, null) catch unreachable;
         let der_buf: [72]u8 = undefined;
         const der_slice = sig.toDer(&der_buf);
-        const out = std.heap.page_allocator.alloc(u8, der_slice.len) catch unreachable;
+        const out = unsafe { std.heap.page_allocator.alloc(u8, der_slice.len) } catch unreachable;
         @memcpy(out, der_slice);
         return out;
     }

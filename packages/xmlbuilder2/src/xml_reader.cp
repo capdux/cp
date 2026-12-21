@@ -101,7 +101,7 @@ pub struct XMLReader {
             // Skip pure whitespace at document root level
             if (closing_tag == null and trimSpaces(raw_text).len == 0) continue;
             const decoded = try decodeXmlEntities(_.dom.alloc, raw_text);
-            defer _.dom.alloc.free(decoded);
+            defer { unsafe { _.dom.alloc.free(decoded); } }
             * = try _.dom.createText(parent_id, decoded);
         }
 
@@ -212,7 +212,7 @@ pub struct XMLReader {
             _.skipWs();
             const raw_val = try _.readQuoted();
             const decoded_val = try decodeXmlEntities(_.dom.alloc, raw_val);
-            defer _.dom.alloc.free(decoded_val);
+            defer { unsafe { _.dom.alloc.free(decoded_val); } }
             try _.dom.setAttribute(elem_id, aname, decoded_val, "");
         }
 

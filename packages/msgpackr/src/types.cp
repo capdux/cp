@@ -333,23 +333,23 @@ pub struct Value {
     pub fn clone(allocator: std.mem.Allocator): Value! {
         return switch (_.kind) {
             .Nil, .Undefined, .C1, .Bool, .Int, .Uint, .Float32, .Float64, .BigInt, .Timestamp => _.*,
-            .Str => Value.fromStr(try allocator.dupe(u8, _.bytes_val)),
-            .Bin => Value.fromBin(try allocator.dupe(u8, _.bytes_val)),
-            .Ext => Value.fromExt(_.ext_type, try allocator.dupe(u8, _.bytes_val)),
+            .Str => Value.fromStr(try unsafe { allocator.dupe(u8, _.bytes_val) }),
+            .Bin => Value.fromBin(try unsafe { allocator.dupe(u8, _.bytes_val) }),
+            .Ext => Value.fromExt(_.ext_type, try unsafe { allocator.dupe(u8, _.bytes_val) }),
             .RegExp => Value.fromRegExp(
-                try allocator.dupe(u8, _.bytes_val),
-                try allocator.dupe(u8, _.regexp_flags),
+                try unsafe { allocator.dupe(u8, _.bytes_val) },
+                try unsafe { allocator.dupe(u8, _.regexp_flags) },
             ),
             .ErrorVal => Value.fromErrorVal(
-                try allocator.dupe(u8, _.err_name),
-                try allocator.dupe(u8, _.bytes_val),
+                try unsafe { allocator.dupe(u8, _.err_name) },
+                try unsafe { allocator.dupe(u8, _.bytes_val) },
             ),
             .Array, .Set => {
-                let items = try allocator.alloc(Value, _.array_val.len);
+                let items = try unsafe { allocator.alloc(Value, _.array_val.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) items[j].deinit(allocator);
-                    allocator.free(items);
+                    unsafe { allocator.free(items); }
                 }
                 for (i of 0.._.array_val.len) {
                     items[i] = try _.array_val[i].clone(allocator);
@@ -358,14 +358,14 @@ pub struct Value {
                 return if (_.kind == ValueKind.Set) Value.fromSet(items) else Value.fromArray(items);
             },
             .Map => {
-                let entries = try allocator.alloc(MapEntry, _.map_val.len);
+                let entries = try unsafe { allocator.alloc(MapEntry, _.map_val.len) };
                 let built: usize = 0;
                 errdefer {
                     for (j of 0..built) {
                         entries[j].key.deinit(allocator);
                         entries[j].val.deinit(allocator);
                     }
-                    allocator.free(entries);
+                    unsafe { allocator.free(entries); }
                 }
                 for (i of 0.._.map_val.len) {
                     let k = try _.map_val[i].key.clone(allocator);
@@ -382,24 +382,24 @@ pub struct Value {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         switch (_.kind) {
             .Str, .Bin, .Ext => {
-                if (_.bytes_val.len > 0) allocator.free(_.bytes_val);
+                if (_.bytes_val.len > 0) unsafe { allocator.free(_.bytes_val); }
                 _.bytes_val = "";
             },
             .RegExp => {
-                if (_.bytes_val.len > 0) allocator.free(_.bytes_val);
-                if (_.regexp_flags.len > 0) allocator.free(_.regexp_flags);
+                if (_.bytes_val.len > 0) unsafe { allocator.free(_.bytes_val); }
+                if (_.regexp_flags.len > 0) unsafe { allocator.free(_.regexp_flags); }
                 _.bytes_val = "";
                 _.regexp_flags = "";
             },
             .ErrorVal => {
-                if (_.err_name.len > 0) allocator.free(_.err_name);
-                if (_.bytes_val.len > 0) allocator.free(_.bytes_val);
+                if (_.err_name.len > 0) unsafe { allocator.free(_.err_name); }
+                if (_.bytes_val.len > 0) unsafe { allocator.free(_.bytes_val); }
                 _.err_name = "";
                 _.bytes_val = "";
             },
             .Array, .Set => {
                 for (i of 0.._.array_val.len) _.array_val[i].deinit(allocator);
-                if (_.array_val.len > 0) allocator.free(_.array_val);
+                if (_.array_val.len > 0) unsafe { allocator.free(_.array_val); }
                 _.array_val = &[];
             },
             .Map => {
@@ -407,7 +407,7 @@ pub struct Value {
                     _.map_val[i].key.deinit(allocator);
                     _.map_val[i].val.deinit(allocator);
                 }
-                if (_.map_val.len > 0) allocator.free(_.map_val);
+                if (_.map_val.len > 0) unsafe { allocator.free(_.map_val); }
                 _.map_val = &[];
             },
             else => {},

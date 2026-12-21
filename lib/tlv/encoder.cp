@@ -178,7 +178,7 @@ pub struct TlvWriter {
     /// Encodes a dotted OID string (e.g. `"1.2.840.113549.1.1.11"`) and writes a DER OID element.
     pub fn writeOid(*_, oid_str: []const u8): void ! TlvError {
         const encoded = encodeOidBytes(_.buf.alloc, oid_str)?;
-        defer _.buf.alloc.free(encoded);
+        defer { unsafe { _.buf.alloc.free(encoded); } }
         const tag = TlvTag.universal(TAG_NUM_OID, false);
         _.writeRaw(tag, encoded)?;
     }

@@ -72,7 +72,7 @@ pub struct OomGuard {
             _.recordOom(len, context);
             return null;
         }
-        const mem = allocator.alloc(u8, len) catch {
+        const mem = unsafe { allocator.alloc(u8, len) } catch {
             _.recordOom(len, context);
             return null;
         };
@@ -191,7 +191,7 @@ pub struct CrashReport {
     pub fn formatReportAlloc(allocator: std.mem.Allocator): []u8! {
         let tmp: [2048]u8 = undefined;
         const formatted = _.formatReport(&tmp);
-        const out = try allocator.alloc(u8, formatted.len);
+        const out = try unsafe { allocator.alloc(u8, formatted.len) };
         @memcpy(out, formatted);
         return out;
     }

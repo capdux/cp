@@ -14,9 +14,9 @@ pub fn uid(alloc: std.mem.Allocator, len: u64): ![]u8 {
 pub fn uidSecure(alloc: std.mem.Allocator, len: u64): ![]u8 {
     const tmp: usize = @as(usize, @intCast(if (len == 0) DEFAULT_LENGTH else len));
     const num: usize = (1 + tmp) / 2;
-    let out = try alloc.alloc(u8, tmp);
-    let raw = try alloc.alloc(u8, num);
-    defer alloc.free(raw);
+    let out = try unsafe { alloc.alloc(u8, tmp) };
+    let raw = try unsafe { alloc.alloc(u8, num) };
+    defer { unsafe { alloc.free(raw); } }
     * = std.os.linux.getrandom(raw.ptr, raw.len, 0);
     let pos: usize = 0;
     for (b of raw) {
@@ -33,9 +33,9 @@ pub fn uidSecure(alloc: std.mem.Allocator, len: u64): ![]u8 {
 /// Generate a random base36 `[0-9a-z]` ID of length `len` (mirrors `uid/single`).
 pub fn uidSingle(alloc: std.mem.Allocator, len: u64): ![]u8 {
     const tmp: usize = @as(usize, @intCast(if (len == 0) DEFAULT_LENGTH else len));
-    let out = try alloc.alloc(u8, tmp);
-    let raw = try alloc.alloc(u8, tmp);
-    defer alloc.free(raw);
+    let out = try unsafe { alloc.alloc(u8, tmp) };
+    let raw = try unsafe { alloc.alloc(u8, tmp) };
+    defer { unsafe { alloc.free(raw); } }
     * = std.os.linux.getrandom(raw.ptr, raw.len, 0);
     let i: usize = 0;
     while (i < tmp) {

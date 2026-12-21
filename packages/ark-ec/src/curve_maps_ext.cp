@@ -30,8 +30,8 @@ pub fn expandMessageXmdSha512(
     let dst_len: usize = 0;
     if (dst.len > 255) {
         let prefix = "H2C-OVERSIZE-DST-";
-        let tmp = alloc.alloc(u8, prefix.len + dst.len) catch return HashToCurveError.OutOfMemory;
-        defer alloc.free(tmp);
+        let tmp = unsafe { alloc.alloc(u8, prefix.len + dst.len) } catch return HashToCurveError.OutOfMemory;
+        defer { unsafe { alloc.free(tmp); } }
         let i: usize = 0;
         while (i < prefix.len) {
             tmp[i] = prefix[i];
@@ -62,8 +62,8 @@ pub fn expandMessageXmdSha512(
     }
 
     let msg_prime_len = r_in_bytes + msg.len + 3 + dst_len;
-    let msg_prime = alloc.alloc(u8, msg_prime_len) catch return HashToCurveError.OutOfMemory;
-    defer alloc.free(msg_prime);
+    let msg_prime = unsafe { alloc.alloc(u8, msg_prime_len) } catch return HashToCurveError.OutOfMemory;
+    defer { unsafe { alloc.free(msg_prime); } }
     let pos: usize = 0;
     while (pos < r_in_bytes) {
         msg_prime[pos] = 0;
@@ -89,12 +89,12 @@ pub fn expandMessageXmdSha512(
     let b0: [64]u8 = undefined;
     sha512Raw(&b0, msg_prime);
 
-    let out = alloc.alloc(u8, len_in_bytes) catch return HashToCurveError.OutOfMemory;
-    let block_in = alloc.alloc(u8, b_in_bytes + 1 + dst_len) catch {
-        alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, len_in_bytes) } catch return HashToCurveError.OutOfMemory;
+    let block_in = unsafe { alloc.alloc(u8, b_in_bytes + 1 + dst_len) } catch {
+        unsafe { alloc.free(out); }
         return HashToCurveError.OutOfMemory;
     };
-    defer alloc.free(block_in);
+    defer { unsafe { alloc.free(block_in); } }
 
     let prev: [64]u8 = undefined;
     let copied: usize = 0;
@@ -143,9 +143,9 @@ pub fn hashToFp2(
 ): HashToCurveError![]Fp2 {
     let total_bytes = count * 2 * l_bytes;
     let uniform = try expandMessageXmdSha256(alloc, msg, dst, total_bytes);
-    defer alloc.free(uniform);
+    defer { unsafe { alloc.free(uniform); } }
 
-    let elems = alloc.alloc(Fp2, count) catch return HashToCurveError.OutOfMemory;
+    let elems = unsafe { alloc.alloc(Fp2, count) } catch return HashToCurveError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         let off0 = (i * 2) * l_bytes;
@@ -170,8 +170,8 @@ pub fn tryAndIncrementSW(
     msg: []const u8,
     dst: []const u8,
 ): HashToCurveError!SWAffine {
-    let buf = alloc.alloc(u8, dst.len + msg.len + 4) catch return HashToCurveError.OutOfMemory;
-    defer alloc.free(buf);
+    let buf = unsafe { alloc.alloc(u8, dst.len + msg.len + 4) } catch return HashToCurveError.OutOfMemory;
+    defer { unsafe { alloc.free(buf); } }
     let i: usize = 0;
     while (i < dst.len) {
         buf[i] = dst[i];
@@ -229,7 +229,7 @@ pub struct TEHasher {
 
     pub fn hash(_: TEHasher, alloc: std.mem.Allocator, msg: []const u8): HashToCurveError!TEAffine {
         let uniform = try expandMessageXmdSha256(alloc, msg, _.dst, 2 * _.l_bytes);
-        defer alloc.free(uniform);
+        defer { unsafe { alloc.free(uniform); } }
         let u_zero = Fp.fromBeBytesModOrder(_.te_cfg.base_field, uniform[0.._.l_bytes]);
         let u_one = Fp.fromBeBytesModOrder(_.te_cfg.base_field, uniform[_.l_bytes .. 2 * _.l_bytes]);
         let p0 = try _.elligator.mapToTwistedEdwards(_.te_cfg, u_zero);
@@ -320,7 +320,7 @@ pub fn validateDoubleOddBatch(points: []const DoubleOddAffine): bool {
 
 /// Compute powers of a Short Weierstrass point: [P, 2*P, 4*P, ..., 2^{count-1}*P].
 pub fn swDoublingChain(alloc: std.mem.Allocator, base: SWProjective, count: usize): SWError![]SWProjective {
-    let out = alloc.alloc(SWProjective, count) catch return SWError.OutOfMemory;
+    let out = unsafe { alloc.alloc(SWProjective, count) } catch return SWError.OutOfMemory;
     let cur = base;
     let i: usize = 0;
     while (i < count) {
@@ -333,8 +333,8 @@ pub fn swDoublingChain(alloc: std.mem.Allocator, base: SWProjective, count: usiz
 
 /// Compute multiples [0*P, 1*P, 2*P, ..., (count-1)*P] and batch-normalize to affine.
 pub fn swMultiplesAffine(alloc: std.mem.Allocator, base: SWProjective, count: usize): SWError![]SWAffine {
-    let projs = alloc.alloc(SWProjective, count) catch return SWError.OutOfMemory;
-    defer alloc.free(projs);
+    let projs = unsafe { alloc.alloc(SWProjective, count) } catch return SWError.OutOfMemory;
+    defer { unsafe { alloc.free(projs); } }
     let cur = SWProjective.zero(base.cfg);
     let i: usize = 0;
     while (i < count) {

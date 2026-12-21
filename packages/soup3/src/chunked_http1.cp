@@ -21,7 +21,7 @@ pub fn encodeChunked(allocator: std.mem.Allocator, payload: []const u8, chunk_si
         pos = pos + n;
     }
     try body.append("0\r\n\r\n");
-    let out = try allocator.alloc(u8, body.len);
+    let out = try unsafe { allocator.alloc(u8, body.len) };
     @memcpy(out, body.flatten());
     body.deinit();
     return out;
@@ -35,7 +35,7 @@ pub struct ChunkedDecodeResult {
 
     pub fn deinit(*_) {
         if (_.body.len > 0) {
-            _.allocator.free(_.body);
+            unsafe { _.allocator.free(_.body); }
         }
         _.body = &.{};
     }
@@ -83,7 +83,7 @@ pub fn decodeChunked(allocator: std.mem.Allocator, raw: []const u8): !ChunkedDec
         pos = pos + 2;
     }
 
-    let result_buf = try allocator.alloc(u8, out_body.len);
+    let result_buf = try unsafe { allocator.alloc(u8, out_body.len) };
     @memcpy(result_buf, out_body.flatten());
     out_body.deinit();
     return ChunkedDecodeResult {

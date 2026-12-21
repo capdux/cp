@@ -131,8 +131,8 @@ pub fn scryptWithAllocator(
         return ScryptError.InvalidOutputLen;
     }
     const needed = params.scratchBytes();
-    const scratch = allocator.alloc(u8, needed) catch return ScryptError.OutOfMemory;
-    defer allocator.free(scratch);
+    const scratch = unsafe { allocator.alloc(u8, needed) } catch return ScryptError.OutOfMemory;
+    defer { unsafe { allocator.free(scratch); } }
     return scryptWithScratch(password, salt, params, output, scratch);
 }
 

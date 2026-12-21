@@ -61,7 +61,9 @@ pub fn freeDecodedFrame(alloc: std.mem.Allocator, frame: H2Frame) {
     switch (frame) {
         .settings => |s| {
             if (s.settings.len > 0) {
-                alloc.free(s.settings);
+                unsafe {
+                    alloc.free(s.settings);
+                }
             }
         },
         else => {},
@@ -188,7 +190,7 @@ pub fn decodeFrame(alloc: std.mem.Allocator, header: H2FrameHeader, payload: []c
                 if (payload.len != 0) {
                     return H2Error.InvalidFrameLength;
                 }
-                const empty_slice = alloc.alloc(H2Setting, 0) catch return H2Error.OutOfMemory;
+                const empty_slice = unsafe { alloc.alloc(H2Setting, 0) } catch return H2Error.OutOfMemory;
                 return H2Frame{
                     .settings = H2SettingsFrame{
                         .ack = true,
@@ -200,7 +202,7 @@ pub fn decodeFrame(alloc: std.mem.Allocator, header: H2FrameHeader, payload: []c
                 return H2Error.InvalidFrameLength;
             }
             const count = payload.len / 6;
-            let list = alloc.alloc(H2Setting, count) catch return H2Error.OutOfMemory;
+            let list = unsafe { alloc.alloc(H2Setting, count) } catch return H2Error.OutOfMemory;
             let i: usize = 0;
             while (i < count) {
                 const base = i * 6;
@@ -299,7 +301,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (payload_len > H2_MAX_FRAME_SIZE_LIMIT) {
                 return H2Error.FrameTooLarge;
             }
-            let out = alloc.alloc(u8, H2_HEADER_LEN + payload_len) catch return H2Error.OutOfMemory;
+            let out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + payload_len) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = @intCast(payload_len),
                 .frame_type = @intFromEnum(H2FrameType.data),
@@ -345,7 +347,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (payload_len > H2_MAX_FRAME_SIZE_LIMIT) {
                 return H2Error.FrameTooLarge;
             }
-            let out = alloc.alloc(u8, H2_HEADER_LEN + payload_len) catch return H2Error.OutOfMemory;
+            let out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + payload_len) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = @intCast(payload_len),
                 .frame_type = @intFromEnum(H2FrameType.headers),
@@ -380,7 +382,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (f.stream_id == 0) {
                 return H2Error.InvalidStreamId;
             }
-            const out = alloc.alloc(u8, H2_HEADER_LEN + 4) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + 4) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = 4,
                 .frame_type = @intFromEnum(H2FrameType.rst_stream),
@@ -399,7 +401,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (payload_len > H2_MAX_FRAME_SIZE_LIMIT) {
                 return H2Error.FrameTooLarge;
             }
-            const out = alloc.alloc(u8, H2_HEADER_LEN + payload_len) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + payload_len) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = @intCast(payload_len),
                 .frame_type = @intFromEnum(H2FrameType.settings),
@@ -419,7 +421,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             return out;
         },
         .ping => |f| {
-            const out = alloc.alloc(u8, H2_HEADER_LEN + 8) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + 8) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = 8,
                 .frame_type = @intFromEnum(H2FrameType.ping),
@@ -435,7 +437,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (payload_len > H2_MAX_FRAME_SIZE_LIMIT) {
                 return H2Error.FrameTooLarge;
             }
-            const out = alloc.alloc(u8, H2_HEADER_LEN + payload_len) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + payload_len) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = @intCast(payload_len),
                 .frame_type = @intFromEnum(H2FrameType.goaway),
@@ -454,7 +456,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (f.increment == 0 or f.increment > 0x7fffffff) {
                 return H2Error.InvalidIncrement;
             }
-            const out = alloc.alloc(u8, H2_HEADER_LEN + 4) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + 4) } catch return H2Error.OutOfMemory;
             const hdr = H2FrameHeader{
                 .length = 4,
                 .frame_type = @intFromEnum(H2FrameType.window_update),
@@ -469,7 +471,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame: H2Frame): H2Error![]u8 {
             if (raw.payload.len > H2_MAX_FRAME_SIZE_LIMIT) {
                 return H2Error.FrameTooLarge;
             }
-            const out = alloc.alloc(u8, H2_HEADER_LEN + raw.payload.len) catch return H2Error.OutOfMemory;
+            const out = unsafe { alloc.alloc(u8, H2_HEADER_LEN + raw.payload.len) } catch return H2Error.OutOfMemory;
             let hdr = raw.header;
             hdr.length = @intCast(raw.payload.len);
             try hdr.encode(out[0..H2_HEADER_LEN]);

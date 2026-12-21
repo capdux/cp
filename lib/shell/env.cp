@@ -6,6 +6,7 @@
 // In-process Environment Table, Directory Stack, Shell Options, Aliases & Word Expansion Engine (cap:shell)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringJoiner } from "cap:string";
 import { getpid, getcwd, chdir } from "cap:sys";
 
@@ -44,22 +45,16 @@ fn allocCopyBytes(s: []const u8): []const u8 {
     if (s.len == 0) {
         return "";
     }
-    let out: []const u8 = "";
-    zig {
-        const mem = std.heap.page_allocator.alloc(u8, s.len) catch unreachable;
-        @memcpy(mem, s);
-        out = mem;
-    }
-    return out;
+    const mem = unsafe { std.heap.page_allocator.alloc(u8, s.len) } catch unreachable;
+    @memcpy(mem, s);
+    return mem;
 }
 
 fn freeCopyBytes(s: []const u8) {
     if (s.len == 0) {
         return;
     }
-    zig {
-        std.heap.page_allocator.free(s);
-    }
+    unsafe { std.heap.page_allocator.free(s); }
 }
 
 pub struct ShellEnv {
@@ -222,7 +217,7 @@ pub struct ShellEnv {
 
     /// Build a null-terminated-entry envp slice (`KEY=VAL`) merging OS environ and ShellEnv overrides.
     pub fn buildEnvp(allocator: std.mem.Allocator): [][]const u8 {
-        let list: std.ArrayListUnmanaged(string) = .empty;
+        let list = ManagedVec<string>.init(allocator);
         // 1. Copy OS environ entries unless overridden or unset in ShellEnv
         let env_idx: usize = 0;
         while (true) {
@@ -236,11 +231,11 @@ pub struct ShellEnv {
             if (eq_idx := std.mem.indexOfScalar(u8, entry_slice, '=')) {
                 const k = entry_slice[0..eq_idx];
                 if (_.findSlot(k) == null) {
-                    const duped = allocator.dupe(u8, entry_slice) catch {
+                    const duped = unsafe { allocator.dupe(u8, entry_slice) } catch {
                         env_idx += 1;
                         continue;
                     };
-                    list.append(allocator, duped) catch {};
+                    list.push(duped) catch {};
                 }
             }
             env_idx += 1;
@@ -252,19 +247,21 @@ pub struct ShellEnv {
             if (slot.state == .Set && slot.exported) {
                 const kv = std.fmt.allocPrint(allocator, "{s}={s}", .{ slot.key, slot.val }) catch "";
                 if (kv.len > 0) {
-                    list.append(allocator, kv) catch {};
+                    list.push(kv) catch {};
                 }
             }
             i += 1;
         }
-        return list.toOwnedSlice(allocator) catch &.{};
+        const out = unsafe { allocator.alloc(string, list.len) } catch return &.{};
+        if (list.len > 0) @memcpy(out, list.items);
+        return out;
     }
 
     pub static fn freeEnvp(allocator: std.mem.Allocator, envp: [][]const u8) {
         for (item of envp) {
-            allocator.free(item);
+            unsafe { allocator.free(item); }
         }
-        allocator.free(envp);
+        unsafe { allocator.free(envp); }
     }
 
     ~init() {

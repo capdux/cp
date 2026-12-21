@@ -156,7 +156,7 @@ pub struct RenderOutputWithState {
     state: State,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.output);
+        unsafe { alloc.free(_.output); }
         _.state.deinit();
     }
 }
@@ -189,13 +189,13 @@ pub struct CompiledTemplate {
         const ins_res = compileAstToInstructions(alloc, &arena, tpl_name, tpl_source);
         if (ins_res.isErr()) return Result(CompiledTemplate){ .Err = ins_res.unwrapErr() };
 
-        const n_copy = alloc.dupe(u8, tpl_name) catch {
+        const n_copy = unsafe { alloc.dupe(u8, tpl_name) } catch {
             let ins = ins_res.unwrap();
             ins.deinit(alloc);
             return Result(CompiledTemplate){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
-        const s_copy = alloc.dupe(u8, tpl_source) catch {
-            alloc.free(n_copy);
+        const s_copy = unsafe { alloc.dupe(u8, tpl_source) } catch {
+            unsafe { alloc.free(n_copy); }
             let ins = ins_res.unwrap();
             ins.deinit(alloc);
             return Result(CompiledTemplate){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
@@ -229,8 +229,8 @@ pub struct CompiledTemplate {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tpl_name);
-        alloc.free(_.tpl_source);
+        unsafe { alloc.free(_.tpl_name); }
+        unsafe { alloc.free(_.tpl_source); }
         _.instrs.deinit(alloc);
     }
 }

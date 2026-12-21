@@ -261,7 +261,7 @@ pub fn decodeMapEntries(allocator: std.mem.Allocator, input: *SliceInput): Decod
         return DecodeMapEntriesResult.fail(err);
     }
 
-    let buf = allocator.alloc(ScaleMapEntry, len) catch {
+    let buf = unsafe { allocator.alloc(ScaleMapEntry, len) } catch {
         return DecodeMapEntriesResult.fail(ScaleError.fromStr("Out of memory allocating BTreeMap entries"));
     };
     let count: usize = 0;
@@ -279,7 +279,7 @@ pub fn decodeMapEntries(allocator: std.mem.Allocator, input: *SliceInput): Decod
         if (vv := v_res.value) {
             v = vv;
         } else {
-            allocator.free(k);
+            unsafe { allocator.free(k); }
             freeMapEntriesPartial(allocator, buf, count);
             return DecodeMapEntriesResult.fail(v_res.err ?? ScaleError.fromStr("Failed to decode map value"));
         }
@@ -297,11 +297,11 @@ pub fn freeMapEntries(allocator: std.mem.Allocator, entries: []ScaleMapEntry) {
 fn freeMapEntriesPartial(allocator: std.mem.Allocator, entries: []ScaleMapEntry, count: usize) {
     let i: usize = 0;
     while (i < count) {
-        allocator.free(entries[i].key);
-        allocator.free(entries[i].value);
+        unsafe { allocator.free(entries[i].key); }
+        unsafe { allocator.free(entries[i].value); }
         i += 1;
     }
-    allocator.free(entries);
+    unsafe { allocator.free(entries); }
 }
 
 // ============================================================================

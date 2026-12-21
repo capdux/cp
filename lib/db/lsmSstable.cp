@@ -1,5 +1,6 @@
 // Source: cp/lib/lsm_sst/sstable.cp (SSTable Builder, Reader, CRC32C Trailer & Multi-way Merge Iterator)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { SstError, BlockHandle, BlockBuilder, BlockReader, BlockIter } from "./lsmBlock.cp";
 import { BloomFilter } from "./lsmBloom.cp";
 
@@ -28,8 +29,8 @@ pub struct SstOwnedEntry {
     pub is_tombstone: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -49,11 +50,11 @@ fn computeBlockCrc(payload: []const u8, block_type: u8): u32 {
 pub struct SstBuilder {
     alloc: std.mem.Allocator,
     opts: SstOptions,
-    out: std.ArrayList(u8),
+    out: OwnedBytes,
     data_block: BlockBuilder,
     index_block: BlockBuilder,
-    keys: std.ArrayList([]u8),
-    last_key: std.ArrayList(u8),
+    keys: ManagedVec<[]u8>,
+    last_key: OwnedBytes,
     has_last_key: bool,
     pending_index_entry: bool,
     pending_handle: BlockHandle,
@@ -63,11 +64,11 @@ pub struct SstBuilder {
         return SstBuilder{
             .alloc = alloc,
             .opts = opts,
-            .out = std.ArrayList(u8).empty,
+            .out = OwnedBytes.init(alloc),
             .data_block = BlockBuilder.init(alloc, opts.restart_interval),
             .index_block = BlockBuilder.init(alloc, 1),
-            .keys = std.ArrayList([]u8).empty,
-            .last_key = std.ArrayList(u8).empty,
+            .keys = ManagedVec<[]u8>.init(alloc),
+            .last_key = OwnedBytes.init(alloc),
             .has_last_key = false,
             .pending_index_entry = false,
             .pending_handle = BlockHandle{ .offset = 0, .size = 0 },
@@ -76,25 +77,25 @@ pub struct SstBuilder {
     }
 
     pub fn deinit(*_) {
-        _.out.deinit(_.alloc);
+        _.out.deinit();
         _.data_block.deinit();
         _.index_block.deinit();
         for (k of _.keys.items) {
-            _.alloc.free(k);
+            unsafe { _.alloc.free(k); }
         }
-        _.keys.deinit(_.alloc);
-        _.last_key.deinit(_.alloc);
+        _.keys.deinit();
+        _.last_key.deinit();
     }
 
     fn writeRawBlock(*_, payload: []const u8): !BlockHandle {
         const offset: u64 = @as(u64, @intCast(_.out.items.len));
         const size: u64 = @as(u64, @intCast(payload.len));
-        try _.out.appendSlice(_.alloc, payload);
-        try _.out.append(_.alloc, 0);
+        _.out.appendSlice(payload) catch return SstError.OutOfMemory;
+        _.out.appendByte(0) catch return SstError.OutOfMemory;
         const crc = computeBlockCrc(payload, 0);
         let crc_buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &crc_buf, crc, .little);
-        try _.out.appendSlice(_.alloc, &crc_buf);
+        _.out.appendSlice(&crc_buf) catch return SstError.OutOfMemory;
         return BlockHandle{ .offset = offset, .size = size };
     }
 
@@ -121,12 +122,12 @@ pub struct SstBuilder {
             _.pending_index_entry = false;
         }
 
-        const key_copy = try _.alloc.dupe(u8, key);
-        errdefer _.alloc.free(key_copy);
-        try _.keys.append(_.alloc, key_copy);
+        const key_copy = try unsafe { _.alloc.dupe(u8, key) };
+        errdefer { unsafe { _.alloc.free(key_copy); } }
+        _.keys.push(key_copy) catch return SstError.OutOfMemory;
 
-        let encoded = try _.alloc.alloc(u8, 1 + value.len);
-        defer _.alloc.free(encoded);
+        let encoded = try unsafe { _.alloc.alloc(u8, 1 + value.len) };
+        defer { unsafe { _.alloc.free(encoded); } }
         encoded[0] = if (is_tombstone) VALUE_TAG_TOMBSTONE else VALUE_TAG_DATA;
         if (value.len > 0) {
             @memcpy(encoded[1..], value);
@@ -134,7 +135,7 @@ pub struct SstBuilder {
 
         try _.data_block.add(key, encoded);
         _.last_key.clearRetainingCapacity();
-        try _.last_key.appendSlice(_.alloc, key);
+        _.last_key.appendSlice(key) catch return SstError.OutOfMemory;
         _.has_last_key = true;
         _.entry_count += 1;
 
@@ -164,7 +165,7 @@ pub struct SstBuilder {
 
         // Write Bloom Filter Block
         const bloom_bytes = try BloomFilter.buildFromMutKeys(_.alloc, _.keys.items, _.opts.bloom_bits_per_key);
-        defer _.alloc.free(bloom_bytes);
+        defer { unsafe { _.alloc.free(bloom_bytes); } }
         const bloom_handle = try _.writeRawBlock(bloom_bytes);
 
         const index_bytes = try _.index_block.finish();
@@ -176,9 +177,9 @@ pub struct SstBuilder {
         index_handle.encode(footer[16..32]);
         std.mem.writeInt(u64, footer[32..40], _.entry_count, .little);
         @memcpy(footer[40..48], SST_MAGIC);
-        try _.out.appendSlice(_.alloc, &footer);
+        _.out.appendSlice(&footer) catch return SstError.OutOfMemory;
 
-        return try _.out.toOwnedSlice(_.alloc);
+        return _.out.toOwnedSlice() catch return SstError.OutOfMemory;
     }
 }
 
@@ -275,13 +276,14 @@ pub struct SstReader {
         start: ([]const u8)?,
         end: ([]const u8)?,
     ): ![]SstOwnedEntry {
-        let results = std.ArrayList(SstOwnedEntry).empty;
+        let results = ManagedVec<SstOwnedEntry>.init(alloc);
         errdefer {
             for (item of results.items) {
-                alloc.free(item.key);
-                alloc.free(item.value);
+                unsafe {
+                    alloc.free(item.key);
+                    alloc.free(item.value);
+                }
             }
-            results.deinit(alloc);
         }
 
         const idx_reader = try BlockReader.init(_.index_slice);
@@ -290,7 +292,7 @@ pub struct SstReader {
 
         if (start != null) {
             if (!try idx_iter.seek(start.?)) {
-                return try results.toOwnedSlice(alloc);
+                return unsafe { alloc.dupe(SstOwnedEntry, results.asSlice()) } catch return SstError.OutOfMemory;
             }
         } else {
             try idx_iter.seekToFirst();
@@ -315,7 +317,7 @@ pub struct SstReader {
                 const k = data_iter.key();
                 if (end != null) {
                     if (std.mem.order(u8, k, end.?) != .lt) {
-                        return try results.toOwnedSlice(alloc);
+                        return unsafe { alloc.dupe(SstOwnedEntry, results.asSlice()) } catch return SstError.OutOfMemory;
                     }
                 }
                 const raw_val = data_iter.value();
@@ -323,21 +325,21 @@ pub struct SstReader {
                     return SstError.InvalidBlock;
                 }
                 if (raw_val[0] != VALUE_TAG_TOMBSTONE) {
-                    const k_dup = try alloc.dupe(u8, k);
-                    errdefer alloc.free(k_dup);
-                    const v_dup = try alloc.dupe(u8, raw_val[1..]);
-                    errdefer alloc.free(v_dup);
-                    try results.append(alloc, SstOwnedEntry{
+                    const k_dup = try unsafe { alloc.dupe(u8, k) };
+                    errdefer { unsafe { alloc.free(k_dup); } }
+                    const v_dup = try unsafe { alloc.dupe(u8, raw_val[1..]) };
+                    errdefer { unsafe { alloc.free(v_dup); } }
+                    results.push(SstOwnedEntry{
                         .key = k_dup,
                         .value = v_dup,
                         .is_tombstone = false,
-                    });
+                    }) catch return SstError.OutOfMemory;
                 }
                 * = try data_iter.next();
             }
             * = try idx_iter.next();
         }
-        return try results.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(SstOwnedEntry, results.asSlice()) } catch return SstError.OutOfMemory;
     }
 }
 
@@ -448,12 +450,12 @@ struct ReaderCursor {
 pub struct SstMergeIter {
     alloc: std.mem.Allocator,
     cursors: []ReaderCursor,
-    cur_key: std.ArrayList(u8),
-    cur_val: std.ArrayList(u8),
+    cur_key: OwnedBytes,
+    cur_val: OwnedBytes,
     valid: bool,
 
     pub static fn init(alloc: std.mem.Allocator, readers: []const *const SstReader): !SstMergeIter {
-        let cursors = try alloc.alloc(ReaderCursor, readers.len);
+        let cursors = try unsafe { alloc.alloc(ReaderCursor, readers.len) };
         let initialized: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -461,7 +463,7 @@ pub struct SstMergeIter {
                 cursors[j].deinit();
                 j += 1;
             }
-            alloc.free(cursors);
+            unsafe { alloc.free(cursors); }
         }
         while (initialized < readers.len) {
             cursors[initialized] = try ReaderCursor.init(alloc, readers[initialized]);
@@ -470,8 +472,8 @@ pub struct SstMergeIter {
         return SstMergeIter{
             .alloc = alloc,
             .cursors = cursors,
-            .cur_key = std.ArrayList(u8).empty,
-            .cur_val = std.ArrayList(u8).empty,
+            .cur_key = OwnedBytes.init(alloc),
+            .cur_val = OwnedBytes.init(alloc),
             .valid = false,
         };
     }
@@ -480,9 +482,9 @@ pub struct SstMergeIter {
         for (*c of _.cursors) {
             c.deinit();
         }
-        _.alloc.free(_.cursors);
-        _.cur_key.deinit(_.alloc);
-        _.cur_val.deinit(_.alloc);
+        unsafe { _.alloc.free(_.cursors); }
+        _.cur_key.deinit();
+        _.cur_val.deinit();
     }
 
     pub fn isValid(): bool {
@@ -524,7 +526,7 @@ pub struct SstMergeIter {
 
             const winner = min_idx.?;
             _.cur_key.clearRetainingCapacity();
-            try _.cur_key.appendSlice(_.alloc, _.cursors[winner].key());
+            _.cur_key.appendSlice(_.cursors[winner].key()) catch return SstError.OutOfMemory;
 
             const raw = _.cursors[winner].rawValue();
             if (raw.len == 0) {
@@ -533,7 +535,7 @@ pub struct SstMergeIter {
             const is_tombstone = raw[0] == VALUE_TAG_TOMBSTONE;
             if (!is_tombstone) {
                 _.cur_val.clearRetainingCapacity();
-                try _.cur_val.appendSlice(_.alloc, raw[1..]);
+                _.cur_val.appendSlice(raw[1..]) catch return SstError.OutOfMemory;
             }
 
             let j: usize = 0;

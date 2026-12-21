@@ -57,7 +57,7 @@ pub struct LinesCodec {
                 }
             }
             const frame = try src.splitTo(allocator, nl + 1);
-            errdefer allocator.free(frame);
+            errdefer { unsafe { allocator.free(frame); } }
             if (!std.unicode.utf8ValidateSlice(frame)) {
                 return error.InvalidUtf8;
             }
@@ -80,7 +80,7 @@ pub struct LinesCodec {
         }
         if (src.isEmpty()) return null;
         const remaining = try src.toOwnedSlice(allocator);
-        errdefer allocator.free(remaining);
+        errdefer { unsafe { allocator.free(remaining); } }
         if (!std.unicode.utf8ValidateSlice(remaining)) {
             return error.InvalidUtf8;
         }
@@ -221,7 +221,7 @@ pub struct JsonCodec {
             return null;
         }
         if (!JSON.validate(trimmed)) return error.InvalidJson;
-        const out = try allocator.dupe(u8, trimmed);
+        const out = try unsafe { allocator.dupe(u8, trimmed) };
         src.clear();
         return out;
     }

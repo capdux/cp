@@ -72,7 +72,7 @@ pub fn jwsAlgHashBits(alg: JwsAlg): u16 {
 pub fn b64uEncode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const enc = std.base64.url_safe_no_pad.Encoder;
     const len = enc.calcSize(input.len);
-    const buf = try allocator.alloc(u8, len);
+    const buf = try unsafe { allocator.alloc(u8, len) };
     * = enc.encode(buf, input);
     return buf;
 }
@@ -80,8 +80,8 @@ pub fn b64uEncode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
 pub fn b64uDecode(allocator: std.mem.Allocator, input: []const u8): ![]u8 {
     const decoder = std.base64.url_safe_no_pad.Decoder;
     const len = decoder.calcSizeForSlice(input) catch return error.ParseError;
-    const buf = try allocator.alloc(u8, len);
-    errdefer allocator.free(buf);
+    const buf = try unsafe { allocator.alloc(u8, len) };
+    errdefer { unsafe { allocator.free(buf); } }
     decoder.decode(buf, input) catch return error.ParseError;
     return buf;
 }
@@ -108,8 +108,8 @@ pub fn fillRandomBytes(out: []u8) {
 }
 
 pub fn generateRandomToken(allocator: std.mem.Allocator, num_bytes: usize): ![]u8 {
-    const raw = try allocator.alloc(u8, num_bytes);
-    defer allocator.free(raw);
+    const raw = try unsafe { allocator.alloc(u8, num_bytes) };
+    defer { unsafe { allocator.free(raw); } }
     fillRandomBytes(raw);
     return try b64uEncode(allocator, raw);
 }
@@ -152,7 +152,7 @@ pub fn calculatePKCECodeChallenge(allocator: std.mem.Allocator, code_verifier: [
 
 pub fn verifyPKCECodeChallenge(allocator: std.mem.Allocator, code_verifier: []const u8, expected_challenge: []const u8): !bool {
     const calc = try calculatePKCECodeChallenge(allocator, code_verifier);
-    defer allocator.free(calc);
+    defer { unsafe { allocator.free(calc); } }
     return ctEqual(calc, expected_challenge);
 }
 
@@ -191,7 +191,7 @@ pub fn calculateJwkThumbprint(allocator: std.mem.Allocator, jwk: Jwk): ![]u8 {
     } else {
         return error.UnsupportedOperation;
     }
-    defer allocator.free(canonical);
+    defer { unsafe { allocator.free(canonical); } }
     const digest = sha256Digest(canonical);
     return try b64uEncode(allocator, &digest);
 }
@@ -201,17 +201,17 @@ pub fn hmacSign(allocator: std.mem.Allocator, alg: JwsAlg, secret: []const u8, s
         .HS256 => blk: {
             let mac: [32]u8 = undefined;
             std.crypto.auth.hmac.sha2.HmacSha256.create(&mac, signing_input, secret);
-            break :blk try allocator.dupe(u8, &mac);
+            break :blk try unsafe { allocator.dupe(u8, &mac) };
         },
         .HS384 => blk: {
             let mac: [48]u8 = undefined;
             std.crypto.auth.hmac.sha2.HmacSha384.create(&mac, signing_input, secret);
-            break :blk try allocator.dupe(u8, &mac);
+            break :blk try unsafe { allocator.dupe(u8, &mac) };
         },
         .HS512 => blk: {
             let mac: [64]u8 = undefined;
             std.crypto.auth.hmac.sha2.HmacSha512.create(&mac, signing_input, secret);
-            break :blk try allocator.dupe(u8, &mac);
+            break :blk try unsafe { allocator.dupe(u8, &mac) };
         },
         else => error.UnsupportedOperation,
     };
@@ -219,23 +219,23 @@ pub fn hmacSign(allocator: std.mem.Allocator, alg: JwsAlg, secret: []const u8, s
 
 pub fn signJwtHmac(allocator: std.mem.Allocator, alg: JwsAlg, header_json: []const u8, payload_json: []const u8, secret: []const u8): ![]u8 {
     const h64 = try b64uEncode(allocator, header_json);
-    defer allocator.free(h64);
+    defer { unsafe { allocator.free(h64); } }
     const p64 = try b64uEncode(allocator, payload_json);
-    defer allocator.free(p64);
+    defer { unsafe { allocator.free(p64); } }
     const signing_input = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ h64, p64 });
-    defer allocator.free(signing_input);
+    defer { unsafe { allocator.free(signing_input); } }
     const sig_raw = try hmacSign(allocator, alg, secret, signing_input);
-    defer allocator.free(sig_raw);
+    defer { unsafe { allocator.free(sig_raw); } }
     const s64 = try b64uEncode(allocator, sig_raw);
-    defer allocator.free(s64);
+    defer { unsafe { allocator.free(s64); } }
     return try std.fmt.allocPrint(allocator, "{s}.{s}", .{ signing_input, s64 });
 }
 
 pub fn verifyJwtHmac(allocator: std.mem.Allocator, alg: JwsAlg, signing_input: []const u8, sig_b64u: []const u8, secret: []const u8): !bool {
     const expected = try hmacSign(allocator, alg, secret, signing_input);
-    defer allocator.free(expected);
+    defer { unsafe { allocator.free(expected); } }
     const actual = b64uDecode(allocator, sig_b64u) catch return false;
-    defer allocator.free(actual);
+    defer { unsafe { allocator.free(actual); } }
     return ctEqual(expected, actual);
 }
 
@@ -256,6 +256,6 @@ pub fn calculateIdTokenHash(allocator: std.mem.Allocator, value: []const u8, alg
 
 pub fn idTokenHashMatches(allocator: std.mem.Allocator, value: []const u8, actual_hash: []const u8, alg: JwsAlg): !bool {
     const expected = try calculateIdTokenHash(allocator, value, alg);
-    defer allocator.free(expected);
+    defer { unsafe { allocator.free(expected); } }
     return ctEqual(expected, actual_hash);
 }

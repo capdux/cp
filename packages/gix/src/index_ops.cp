@@ -172,7 +172,7 @@ pub struct IndexFile {
             skip_worktree: false,
             path: pdup,
         })) {
-            allocator.free(pdup);
+            unsafe { allocator.free(pdup); }
             return GixError.make(GixErrorKind.OutOfMemory, "oom");
         }
         return GixError.ok();
@@ -441,22 +441,22 @@ pub fn repoReadIndex(repo: *const Repository) -> IndexOpsIndexRes1 {
     const path = repoIndexPath(repo) orelse {
         return .{ index: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") };
     };
-    defer repo.allocator.free(path);
+    defer { unsafe { repo.allocator.free(path); } }
     if (!fsExists(path)) {
         return .{ index: IndexFile.empty(repo.config.object_hash), err: GixError.ok() };
     }
     const bytes = fsReadFileSync(repo.allocator, path) catch {
         return .{ index: null, err: GixError.withDetail(GixErrorKind.IoError, "failed to read index", path) };
     };
-    defer repo.allocator.free(bytes);
+    defer { unsafe { repo.allocator.free(bytes); } }
     return parseIndexBytes(repo.allocator, bytes, repo.config.object_hash);
 }
 
 pub fn repoWriteIndex(repo: *const Repository, idx: *IndexFile) -> GixError {
     const path = repoIndexPath(repo) orelse return GixError.make(GixErrorKind.OutOfMemory, "oom");
-    defer repo.allocator.free(path);
+    defer { unsafe { repo.allocator.free(path); } }
     const bytes = encodeIndexBytes(repo.allocator, idx) orelse return GixError.make(GixErrorKind.OutOfMemory, "oom");
-    defer repo.allocator.free(bytes);
+    defer { unsafe { repo.allocator.free(bytes); } }
     fsWriteFileSync(path, bytes) catch {
         return GixError.withDetail(GixErrorKind.IoError, "failed to write index", path);
     };

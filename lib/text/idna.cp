@@ -22,7 +22,7 @@ struct OutBuf {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = [];
             _.len = 0;
         }
@@ -37,9 +37,9 @@ struct OutBuf {
             new_cap *= 2;
         }
         if (_.items.len == 0) {
-            _.items = alloc.alloc(u8, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.alloc(u8, new_cap) } catch return IdnaError.OutOfMemory;
         } else {
-            _.items = alloc.realloc(_.items, new_cap) catch return IdnaError.OutOfMemory;
+            _.items = unsafe { alloc.realloc(_.items, new_cap) } catch return IdnaError.OutOfMemory;
         }
     }
 
@@ -59,7 +59,7 @@ struct OutBuf {
     }
 
     fn toOwnedSlice(*_, alloc: std.mem.Allocator): ([]u8) ! IdnaError {
-        const out = alloc.alloc(u8, _.len) catch return IdnaError.OutOfMemory;
+        const out = unsafe { alloc.alloc(u8, _.len) } catch return IdnaError.OutOfMemory;
         if (_.len > 0) {
             @memcpy(out, _.items[0.._.len]);
         }
@@ -157,7 +157,7 @@ fn isLtrCodepoint(cp: u32): bool {
 /// Enforces UTS #46 CheckHyphens (no leading/trailing `-` and no `--` in 3rd-4th positions).
 fn prepareUnicodeLabel(alloc: std.mem.Allocator, label: []const u8): ([]u8) ! IdnaError {
     const cps = decodeUtf8Codepoints(alloc, label)?;
-    defer alloc.free(cps);
+    defer { unsafe { alloc.free(cps); } }
 
     if (cps.len == 0) {
         return IdnaError.EmptyLabel;
@@ -225,8 +225,8 @@ fn validateAndLowerAsciiLabel(alloc: std.mem.Allocator, label: []const u8): ([]u
         return IdnaError.LeadingOrTrailingHyphen;
     }
 
-    let out = alloc.alloc(u8, label.len) catch return IdnaError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, label.len) } catch return IdnaError.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
     // 16-lane SIMD batch ASCII lowercase folding
     * = simdIdnaToLowerAscii(label, out);
@@ -243,7 +243,7 @@ fn validateAndLowerAsciiLabel(alloc: std.mem.Allocator, label: []const u8): ([]u
             return IdnaError.InvalidPunycode;
         }
         const decoded_chk = punycodeDecode(alloc, out[4..out.len])?;
-        defer alloc.free(decoded_chk);
+        defer { unsafe { alloc.free(decoded_chk); } }
         if (!idnaHasNonAscii(decoded_chk)) {
             return IdnaError.InvalidPunycode;
         }
@@ -292,7 +292,7 @@ pub fn toAscii(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! IdnaError
             label_count += 1;
 
             const ascii_lbl = validateAndLowerAsciiLabel(alloc, label)?;
-            defer alloc.free(ascii_lbl);
+            defer { unsafe { alloc.free(ascii_lbl); } }
             out.appendSlice(alloc, ascii_lbl)?;
 
             if (at_end) {
@@ -339,10 +339,10 @@ pub fn toAscii(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! IdnaError
 
             if (idnaHasNonAscii(label)) {
                 const folded = prepareUnicodeLabel(alloc, label)?;
-                defer alloc.free(folded);
+                defer { unsafe { alloc.free(folded); } }
 
                 const encoded = punycodeEncode(alloc, folded)?;
-                defer alloc.free(encoded);
+                defer { unsafe { alloc.free(encoded); } }
 
                 const full_len = 4 + encoded.len;
                 if (full_len > MAX_LABEL_LEN) {
@@ -352,7 +352,7 @@ pub fn toAscii(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! IdnaError
                 out.appendSlice(alloc, encoded)?;
             } else {
                 const ascii_lbl = validateAndLowerAsciiLabel(alloc, label)?;
-                defer alloc.free(ascii_lbl);
+                defer { unsafe { alloc.free(ascii_lbl); } }
                 out.appendSlice(alloc, ascii_lbl)?;
             }
 
@@ -417,10 +417,10 @@ pub fn toUnicode(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! IdnaErr
 
             if (idnaHasNonAscii(label)) {
                 const folded = prepareUnicodeLabel(alloc, label)?;
-                defer alloc.free(folded);
+                defer { unsafe { alloc.free(folded); } }
 
                 const encoded = punycodeEncode(alloc, folded)?;
-                defer alloc.free(encoded);
+                defer { unsafe { alloc.free(encoded); } }
 
                 if (4 + encoded.len > MAX_LABEL_LEN) {
                     return IdnaError.LabelTooLong;
@@ -446,19 +446,19 @@ pub fn toUnicode(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! IdnaErr
                 }
 
                 const decoded = punycodeDecode(alloc, label[4..label.len])?;
-                defer alloc.free(decoded);
+                defer { unsafe { alloc.free(decoded); } }
 
                 if (!idnaHasNonAscii(decoded)) {
                     return IdnaError.InvalidPunycode;
                 }
                 const validated = prepareUnicodeLabel(alloc, decoded)?;
-                defer alloc.free(validated);
+                defer { unsafe { alloc.free(validated); } }
 
                 ascii_len_check += label.len;
                 out.appendSlice(alloc, validated)?;
             } else {
                 const ascii_lbl = validateAndLowerAsciiLabel(alloc, label)?;
-                defer alloc.free(ascii_lbl);
+                defer { unsafe { alloc.free(ascii_lbl); } }
                 ascii_len_check += ascii_lbl.len;
                 out.appendSlice(alloc, ascii_lbl)?;
             }
@@ -493,7 +493,7 @@ pub fn isValidDomain(domain: []const u8): bool {
     let fba = std.heap.FixedBufferAllocator.init(&stack_buf);
     const alloc = fba.allocator();
     const res = toAscii(alloc, domain) catch return false;
-    alloc.free(res);
+    unsafe { alloc.free(res); }
     return true;
 }
 
@@ -542,10 +542,10 @@ pub fn normalizeDomain(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! I
 
             if (idnaHasNonAscii(label)) {
                 const folded = prepareUnicodeLabel(alloc, label)?;
-                defer alloc.free(folded);
+                defer { unsafe { alloc.free(folded); } }
 
                 const encoded = punycodeEncode(alloc, folded)?;
-                defer alloc.free(encoded);
+                defer { unsafe { alloc.free(encoded); } }
 
                 if (4 + encoded.len > MAX_LABEL_LEN) {
                     return IdnaError.LabelTooLong;
@@ -554,7 +554,7 @@ pub fn normalizeDomain(alloc: std.mem.Allocator, domain: []const u8): ([]u8) ! I
                 out.appendSlice(alloc, folded)?;
             } else {
                 const ascii_lbl = validateAndLowerAsciiLabel(alloc, label)?;
-                defer alloc.free(ascii_lbl);
+                defer { unsafe { alloc.free(ascii_lbl); } }
                 ascii_len_check += ascii_lbl.len;
                 out.appendSlice(alloc, ascii_lbl)?;
             }

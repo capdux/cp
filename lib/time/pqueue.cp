@@ -3,6 +3,7 @@
 // and arbitrary handle removal, O(K)-memory streaming BoundedTopK, and dual-heap StreamingMedian.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const SLOT_BITS: u5 = 20;
 const SLOT_MASK: u32 = (1 << 20) - 1;
@@ -43,24 +44,24 @@ struct HeapSlot<V> {
 /// and arbitrary handle removal.
 pub struct IndexedMinHeap<V> {
     allocator: std.mem.Allocator,
-    heap: std.ArrayListUnmanaged(u32),
-    slots: std.ArrayListUnmanaged(HeapSlot(V)),
+    heap: ManagedVec<u32>,
+    slots: ManagedVec(HeapSlot(V)),
     free_head: u32,
 
     /// Initializes an empty `IndexedMinHeap<V>`.
     pub static fn init(allocator: std.mem.Allocator): IndexedMinHeap<V> {
         return IndexedMinHeap<V>{
             allocator: allocator,
-            heap: std.ArrayListUnmanaged(u32).empty,
-            slots: std.ArrayListUnmanaged(HeapSlot(V)).empty,
+            heap: ManagedVec<u32>.init(allocator),
+            slots: ManagedVec(HeapSlot(V)).init(allocator),
             free_head: NULL_SLOT,
         };
     }
 
     /// Releases all heap and slot memory.
     pub fn deinit(*_) {
-        _.heap.deinit(_.allocator);
-        _.slots.deinit(_.allocator);
+        _.heap.deinit();
+        _.slots.deinit();
         _.free_head = NULL_SLOT;
     }
 
@@ -163,7 +164,7 @@ pub struct IndexedMinHeap<V> {
                 return PQueueError.OutOfMemory;
             }
             slot_idx = _.slots.items.len as u32;
-            _.slots.append(_.allocator, HeapSlot<V>{
+            _.slots.push(HeapSlot<V>{
                 priority: priority,
                 value: value,
                 heap_pos: _.heap.items.len,
@@ -174,7 +175,7 @@ pub struct IndexedMinHeap<V> {
         }
 
         const handle = IndexedMinHeap<V>.makeHandle(slot_idx, gen);
-        _.heap.append(_.allocator, handle) catch {
+        _.heap.push(handle) catch {
             _.releaseSlot(slot_idx);
             return PQueueError.OutOfMemory;
         };
@@ -213,10 +214,11 @@ pub struct IndexedMinHeap<V> {
             const last_h = _.heap.items[last_idx];
             _.heap.items[0] = last_h;
             _.slots.items[last_h & SLOT_MASK].heap_pos = 0;
-            _.heap.items.len = last_idx;
+            _.heap.len = last_idx;
+            _.heap.items = _.heap.buf[0.._.heap.len];
             _.siftDown(0);
         } else {
-            _.heap.items.len = 0;
+            _.heap.clear();
         }
 
         _.releaseSlot(top_slot_idx);
@@ -253,12 +255,14 @@ pub struct IndexedMinHeap<V> {
             const last_h = _.heap.items[last_idx];
             _.heap.items[pos] = last_h;
             _.slots.items[last_h & SLOT_MASK].heap_pos = pos;
-            _.heap.items.len = last_idx;
+            _.heap.len = last_idx;
+            _.heap.items = _.heap.buf[0.._.heap.len];
             if (!_.siftUp(pos)) {
                 _.siftDown(pos);
             }
         } else {
-            _.heap.items.len = last_idx;
+            _.heap.len = last_idx;
+            _.heap.items = _.heap.buf[0.._.heap.len];
         }
 
         _.releaseSlot(slot_idx);
@@ -295,7 +299,7 @@ pub struct IndexedMinHeap<V> {
 pub struct BoundedTopK<V> {
     allocator: std.mem.Allocator,
     k: usize,
-    heap: std.ArrayListUnmanaged(TopKEntry(V)),
+    heap: ManagedVec(TopKEntry(V)),
 
     /// Initializes a `BoundedTopK<V>` with capacity `k` (`k == 0` returns `InvalidCapacity`).
     pub static fn init(allocator: std.mem.Allocator, k: usize): BoundedTopK<V> ! PQueueError {
@@ -303,13 +307,13 @@ pub struct BoundedTopK<V> {
         return BoundedTopK<V>{
             allocator: allocator,
             k: k,
-            heap: std.ArrayListUnmanaged(TopKEntry(V)).empty,
+            heap: ManagedVec(TopKEntry(V)).init(allocator),
         };
     }
 
     /// Releases internal heap storage.
     pub fn deinit(*_) {
-        _.heap.deinit(_.allocator);
+        _.heap.deinit();
     }
 
     fn swapEntries(*_, a: usize, b: usize) {
@@ -355,7 +359,7 @@ pub struct BoundedTopK<V> {
     pub fn push(*_, score: f64, value: V): void ! PQueueError {
         if (std.math.isNan(score)) return;
         if (_.heap.items.len < _.k) {
-            _.heap.append(_.allocator, TopKEntry<V>{
+            _.heap.push(TopKEntry<V>{
                 score: score,
                 value: value,
             }) catch return PQueueError.OutOfMemory;
@@ -372,7 +376,7 @@ pub struct BoundedTopK<V> {
     /// Returns a newly allocated slice of the retained top-K entries sorted in descending order of `score`.
     pub fn topSorted(allocator: std.mem.Allocator): ([]TopKEntry<V>) ! PQueueError {
         const n = _.heap.items.len;
-        let out = allocator.alloc(TopKEntry(V), n) catch return PQueueError.OutOfMemory;
+        let out = unsafe { allocator.alloc(TopKEntry(V), n) } catch return PQueueError.OutOfMemory;
         if (n == 0) return out;
 
         let i: usize = 0;
@@ -410,22 +414,22 @@ pub struct BoundedTopK<V> {
 /// Invariant: `low.len == high.len` or `low.len == high.len + 1`.
 pub struct StreamingMedian {
     allocator: std.mem.Allocator,
-    low: std.ArrayListUnmanaged(f64),
-    high: std.ArrayListUnmanaged(f64),
+    low: ManagedVec<f64>,
+    high: ManagedVec<f64>,
 
     /// Initializes an empty `StreamingMedian` tracker.
     pub static fn init(allocator: std.mem.Allocator): StreamingMedian {
         return StreamingMedian{
             allocator: allocator,
-            low: std.ArrayListUnmanaged(f64).empty,
-            high: std.ArrayListUnmanaged(f64).empty,
+            low: ManagedVec<f64>.init(allocator),
+            high: ManagedVec<f64>.init(allocator),
         };
     }
 
     /// Releases both underlying heaps.
     pub fn deinit(*_) {
-        _.low.deinit(_.allocator);
-        _.high.deinit(_.allocator);
+        _.low.deinit();
+        _.high.deinit();
     }
 
     fn siftUpMax(*_, start_pos: usize) {
@@ -507,10 +511,11 @@ pub struct StreamingMedian {
         const last_idx = _.low.items.len - 1;
         if (last_idx > 0) {
             _.low.items[0] = _.low.items[last_idx];
-            _.low.items.len = last_idx;
+            _.low.len = last_idx;
+            _.low.items = _.low.buf[0.._.low.len];
             _.siftDownMax(0);
         } else {
-            _.low.items.len = 0;
+            _.low.clear();
         }
         return top;
     }
@@ -520,10 +525,11 @@ pub struct StreamingMedian {
         const last_idx = _.high.items.len - 1;
         if (last_idx > 0) {
             _.high.items[0] = _.high.items[last_idx];
-            _.high.items.len = last_idx;
+            _.high.len = last_idx;
+            _.high.items = _.high.buf[0.._.high.len];
             _.siftDownMin(0);
         } else {
-            _.high.items.len = 0;
+            _.high.clear();
         }
         return top;
     }
@@ -532,20 +538,20 @@ pub struct StreamingMedian {
     pub fn push(*_, val: f64): void ! PQueueError {
         if (std.math.isNan(val)) return;
         if (_.low.items.len == 0 || val <= _.low.items[0]) {
-            _.low.append(_.allocator, val) catch return PQueueError.OutOfMemory;
+            _.low.push(val) catch return PQueueError.OutOfMemory;
             _.siftUpMax(_.low.items.len - 1);
         } else {
-            _.high.append(_.allocator, val) catch return PQueueError.OutOfMemory;
+            _.high.push(val) catch return PQueueError.OutOfMemory;
             _.siftUpMin(_.high.items.len - 1);
         }
 
         if (_.low.items.len > _.high.items.len + 1) {
             const moved = _.popMax();
-            _.high.append(_.allocator, moved) catch return PQueueError.OutOfMemory;
+            _.high.push(moved) catch return PQueueError.OutOfMemory;
             _.siftUpMin(_.high.items.len - 1);
         } else if (_.high.items.len > _.low.items.len) {
             const moved = _.popMin();
-            _.low.append(_.allocator, moved) catch return PQueueError.OutOfMemory;
+            _.low.push(moved) catch return PQueueError.OutOfMemory;
             _.siftUpMax(_.low.items.len - 1);
         }
     }

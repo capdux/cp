@@ -133,7 +133,7 @@ pub const NetlinkProtoError = union(enum) {
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ([]u8)! {
         return switch (_) {
-            .connection_closed => allocator.dupe(u8, "the netlink connection is closed"),
+            .connection_closed => unsafe { allocator.dupe(u8, "the netlink connection is closed") },
             .netlink_error => |msg| blk: {
                 if (c := msg.code) {
                     break :blk std.fmt.allocPrint(

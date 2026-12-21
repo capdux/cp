@@ -208,7 +208,7 @@ fn mapUtf8Case(alloc: std.mem.Allocator, bytes: []const u8, upper: bool): ![]u8 
         out_len += utf8ByteLen(mapped);
     }
 
-    let out = alloc.alloc(u8, out_len) catch return UnicodeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return UnicodeError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < bytes.len) {
@@ -216,7 +216,7 @@ fn mapUtf8Case(alloc: std.mem.Allocator, bytes: []const u8, upper: bool): ![]u8 
         i += (step.len as usize);
         const mapped = if (upper) toUpperCodepoint(step.codepoint) else toLowerCodepoint(step.codepoint);
         const n = encodeUtf8(mapped, out[pos..]) catch {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return UnicodeError.InvalidCodepoint;
         };
         pos += n;

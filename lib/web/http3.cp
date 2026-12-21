@@ -1,6 +1,7 @@
 // Source: cp/lib/http3/http3.cp (RFC 9114 HTTP/3 Framing, Stream Types & RFC 9204 QPACK Codec)
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Maximum value encodable in an RFC 9000 variable-length integer (2^62 - 1).
 pub const MAX_VARINT: u64 = 0x3FFFFFFFFFFFFFFF;
@@ -94,32 +95,32 @@ fn h3VarintLen(v: u64): usize ! Http3Error {
     return Http3Error.InvalidFrame;
 }
 
-fn h3WriteVarint(list: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void ! Http3Error {
+fn h3WriteVarint(list: *OwnedBytes, v: u64): void ! Http3Error {
     const n = h3VarintLen(v)?;
     if (n == 1) {
-        list.append(alloc, @intCast(v)) catch return Http3Error.OutOfMemory;
+        list.appendByte(@intCast(v)) catch return Http3Error.OutOfMemory;
         return;
     }
     if (n == 2) {
-        list.append(alloc, @as(u8, 0x40) | @as(u8, @intCast((v >> 8) & 0x3F))) catch return Http3Error.OutOfMemory;
-        list.append(alloc, @intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
+        list.appendByte(@as(u8, 0x40) | @as(u8, @intCast((v >> 8) & 0x3F))) catch return Http3Error.OutOfMemory;
+        list.appendByte(@intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
         return;
     }
     if (n == 4) {
-        list.append(alloc, @as(u8, 0x80) | @as(u8, @intCast((v >> 24) & 0x3F))) catch return Http3Error.OutOfMemory;
-        list.append(alloc, @intCast((v >> 16) & 0xFF)) catch return Http3Error.OutOfMemory;
-        list.append(alloc, @intCast((v >> 8) & 0xFF)) catch return Http3Error.OutOfMemory;
-        list.append(alloc, @intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
+        list.appendByte(@as(u8, 0x80) | @as(u8, @intCast((v >> 24) & 0x3F))) catch return Http3Error.OutOfMemory;
+        list.appendByte(@intCast((v >> 16) & 0xFF)) catch return Http3Error.OutOfMemory;
+        list.appendByte(@intCast((v >> 8) & 0xFF)) catch return Http3Error.OutOfMemory;
+        list.appendByte(@intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
         return;
     }
-    list.append(alloc, @as(u8, 0xC0) | @as(u8, @intCast((v >> 56) & 0x3F))) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 48) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 40) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 32) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 24) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 16) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast((v >> 8) & 0xFF)) catch return Http3Error.OutOfMemory;
-    list.append(alloc, @intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@as(u8, 0xC0) | @as(u8, @intCast((v >> 56) & 0x3F))) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 48) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 40) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 32) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 24) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 16) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast((v >> 8) & 0xFF)) catch return Http3Error.OutOfMemory;
+    list.appendByte(@intCast(v & 0xFF)) catch return Http3Error.OutOfMemory;
 }
 
 fn h3DecodeVarint(bytes: []const u8): VarintResult ! Http3Error {
@@ -160,25 +161,25 @@ pub fn parseStreamType(stream_type_id: u64): H3StreamType ! Http3Error {
 
 /// Encodes a single `H3Frame` into a newly allocated wire buffer.
 pub fn encodeFrame(allocator: std.mem.Allocator, frame: H3Frame): ([]u8) ! Http3Error {
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
+    errdefer list.deinit();
 
     switch (frame) {
         .data => |d| {
-            h3WriteVarint(&list, allocator, 0x00)?;
-            h3WriteVarint(&list, allocator, @intCast(d.len))?;
-            list.appendSlice(allocator, d) catch return Http3Error.OutOfMemory;
+            h3WriteVarint(&list, 0x00)?;
+            h3WriteVarint(&list, @intCast(d.len))?;
+            list.appendSlice(d) catch return Http3Error.OutOfMemory;
         },
         .headers => |h| {
-            h3WriteVarint(&list, allocator, 0x01)?;
-            h3WriteVarint(&list, allocator, @intCast(h.len))?;
-            list.appendSlice(allocator, h) catch return Http3Error.OutOfMemory;
+            h3WriteVarint(&list, 0x01)?;
+            h3WriteVarint(&list, @intCast(h.len))?;
+            list.appendSlice(h) catch return Http3Error.OutOfMemory;
         },
         .cancel_push => |push_id| {
             const payload_len = h3VarintLen(push_id)?;
-            h3WriteVarint(&list, allocator, 0x03)?;
-            h3WriteVarint(&list, allocator, @intCast(payload_len))?;
-            h3WriteVarint(&list, allocator, push_id)?;
+            h3WriteVarint(&list, 0x03)?;
+            h3WriteVarint(&list, @intCast(payload_len))?;
+            h3WriteVarint(&list, push_id)?;
         },
         .settings => |settings| {
             let payload_len: usize = 0;
@@ -195,41 +196,41 @@ pub fn encodeFrame(allocator: std.mem.Allocator, frame: H3Frame): ([]u8) ! Http3
                 payload_len += h3VarintLen(s.value)?;
                 i += 1;
             }
-            h3WriteVarint(&list, allocator, 0x04)?;
-            h3WriteVarint(&list, allocator, @intCast(payload_len))?;
+            h3WriteVarint(&list, 0x04)?;
+            h3WriteVarint(&list, @intCast(payload_len))?;
             for (s in settings) {
-                h3WriteVarint(&list, allocator, s.id)?;
-                h3WriteVarint(&list, allocator, s.value)?;
+                h3WriteVarint(&list, s.id)?;
+                h3WriteVarint(&list, s.value)?;
             }
         },
         .push_promise => |pp| {
             const id_len = h3VarintLen(pp.push_id)?;
-            h3WriteVarint(&list, allocator, 0x05)?;
-            h3WriteVarint(&list, allocator, @intCast(id_len + pp.header_block.len))?;
-            h3WriteVarint(&list, allocator, pp.push_id)?;
-            list.appendSlice(allocator, pp.header_block) catch return Http3Error.OutOfMemory;
+            h3WriteVarint(&list, 0x05)?;
+            h3WriteVarint(&list, @intCast(id_len + pp.header_block.len))?;
+            h3WriteVarint(&list, pp.push_id)?;
+            list.appendSlice(pp.header_block) catch return Http3Error.OutOfMemory;
         },
         .goaway => |stream_id| {
             const payload_len = h3VarintLen(stream_id)?;
-            h3WriteVarint(&list, allocator, 0x07)?;
-            h3WriteVarint(&list, allocator, @intCast(payload_len))?;
-            h3WriteVarint(&list, allocator, stream_id)?;
+            h3WriteVarint(&list, 0x07)?;
+            h3WriteVarint(&list, @intCast(payload_len))?;
+            h3WriteVarint(&list, stream_id)?;
         },
         .max_push_id => |push_id| {
             const payload_len = h3VarintLen(push_id)?;
-            h3WriteVarint(&list, allocator, 0x0d)?;
-            h3WriteVarint(&list, allocator, @intCast(payload_len))?;
-            h3WriteVarint(&list, allocator, push_id)?;
+            h3WriteVarint(&list, 0x0d)?;
+            h3WriteVarint(&list, @intCast(payload_len))?;
+            h3WriteVarint(&list, push_id)?;
         },
         .unknown => |unk| {
             if (isReservedHttp2Frame(unk.frame_type)) return Http3Error.FrameUnexpected;
-            h3WriteVarint(&list, allocator, unk.frame_type)?;
-            h3WriteVarint(&list, allocator, @intCast(unk.payload.len))?;
-            list.appendSlice(allocator, unk.payload) catch return Http3Error.OutOfMemory;
+            h3WriteVarint(&list, unk.frame_type)?;
+            h3WriteVarint(&list, @intCast(unk.payload.len))?;
+            list.appendSlice(unk.payload) catch return Http3Error.OutOfMemory;
         },
     }
 
-    return list.toOwnedSlice(allocator) catch return Http3Error.OutOfMemory;
+    return list.toOwnedSlice() catch return Http3Error.OutOfMemory;
 }
 
 fn freeFramesList(allocator: std.mem.Allocator, frames: []H3Frame) {
@@ -237,7 +238,7 @@ fn freeFramesList(allocator: std.mem.Allocator, frames: []H3Frame) {
         switch (f) {
             .settings => |s| {
                 if (s.len > 0) {
-                    allocator.free(s);
+                    unsafe { allocator.free(s); }
                 }
             },
             else => {},
@@ -248,7 +249,7 @@ fn freeFramesList(allocator: std.mem.Allocator, frames: []H3Frame) {
 /// Frees a slice of `H3Frame`s returned by `decodeFrames` or `decodeFramesWithMaxSize`.
 pub fn freeFrames(allocator: std.mem.Allocator, frames: []H3Frame) {
     freeFramesList(allocator, frames);
-    allocator.free(frames);
+    unsafe { allocator.free(frames); }
 }
 
 fn decodeSingleVarintPayload(payload: []const u8): u64 ! Http3Error {
@@ -259,8 +260,8 @@ fn decodeSingleVarintPayload(payload: []const u8): u64 ! Http3Error {
 }
 
 fn decodeSettingsPayload(allocator: std.mem.Allocator, payload: []const u8): ([]const H3Setting) ! Http3Error {
-    let settings: std.ArrayList(H3Setting) = .empty;
-    errdefer settings.deinit(allocator);
+    let settings = ManagedVec<H3Setting>.init(allocator);
+    defer settings.deinit();
 
     let pos: usize = 0;
     while (pos < payload.len) {
@@ -270,25 +271,29 @@ fn decodeSettingsPayload(allocator: std.mem.Allocator, payload: []const u8): ([]
         pos += val_dec.len;
 
         if (isReservedHttp2Setting(id_dec.value)) return Http3Error.ReservedSetting;
-        for (existing in settings.items) {
+        for (existing in settings.asSlice()) {
             if (existing.id == id_dec.value) return Http3Error.DuplicateSetting;
         }
-        settings.append(allocator, H3Setting {
+        settings.push(H3Setting {
             id: id_dec.value,
             value: val_dec.value,
         }) catch return Http3Error.OutOfMemory;
     }
 
-    return settings.toOwnedSlice(allocator) catch return Http3Error.OutOfMemory;
+    const out = unsafe { allocator.alloc(H3Setting, settings.length()) } catch return Http3Error.OutOfMemory;
+    if (settings.length() > 0) {
+        @memcpy(out, settings.asSlice());
+    }
+    return out;
 }
 
 /// Decodes all HTTP/3 frames from `bytes` enforcing `max_frame_size`.
 /// Payload slices borrow from `bytes`. Call `freeFrames(allocator, frames)` to release.
 pub fn decodeFramesWithMaxSize(allocator: std.mem.Allocator, bytes: []const u8, max_frame_size: usize): ([]H3Frame) ! Http3Error {
-    let frames: std.ArrayList(H3Frame) = .empty;
+    let frames = ManagedVec<H3Frame>.init(allocator);
     errdefer {
-        freeFramesList(allocator, frames.items);
-        frames.deinit(allocator);
+        freeFramesList(allocator, frames.asMutSlice());
+        frames.deinit();
     }
 
     let pos: usize = 0;
@@ -316,23 +321,25 @@ pub fn decodeFramesWithMaxSize(allocator: std.mem.Allocator, bytes: []const u8, 
         }
 
         if (ftype == 0x00) {
-            frames.append(allocator, H3Frame { data: payload }) catch return Http3Error.OutOfMemory;
+            frames.push(H3Frame { data: payload }) catch return Http3Error.OutOfMemory;
         } else if (ftype == 0x01) {
-            frames.append(allocator, H3Frame { headers: payload }) catch return Http3Error.OutOfMemory;
+            frames.push(H3Frame { headers: payload }) catch return Http3Error.OutOfMemory;
         } else if (ftype == 0x03) {
             const push_id = decodeSingleVarintPayload(payload)?;
-            frames.append(allocator, H3Frame { cancel_push: push_id }) catch return Http3Error.OutOfMemory;
+            frames.push(H3Frame { cancel_push: push_id }) catch return Http3Error.OutOfMemory;
         } else if (ftype == 0x04) {
             const settings = decodeSettingsPayload(allocator, payload)?;
-            frames.append(allocator, H3Frame { settings: settings }) catch {
-                if (settings.len > 0) allocator.free(settings);
+            frames.push(H3Frame { settings: settings }) catch {
+                if (settings.len > 0) {
+                    unsafe { allocator.free(settings); }
+                }
                 return Http3Error.OutOfMemory;
             };
         } else if (ftype == 0x05) {
             if (payload.len == 0) return Http3Error.InvalidFrame;
             const id_dec = h3DecodeVarint(payload) catch return Http3Error.InvalidFrame;
             const header_block = payload[id_dec.len..];
-            frames.append(allocator, H3Frame {
+            frames.push(H3Frame {
                 push_promise: H3PushPromiseFrame {
                     push_id: id_dec.value,
                     header_block: header_block,
@@ -340,12 +347,12 @@ pub fn decodeFramesWithMaxSize(allocator: std.mem.Allocator, bytes: []const u8, 
             }) catch return Http3Error.OutOfMemory;
         } else if (ftype == 0x07) {
             const stream_id = decodeSingleVarintPayload(payload)?;
-            frames.append(allocator, H3Frame { goaway: stream_id }) catch return Http3Error.OutOfMemory;
+            frames.push(H3Frame { goaway: stream_id }) catch return Http3Error.OutOfMemory;
         } else if (ftype == 0x0d) {
             const push_id = decodeSingleVarintPayload(payload)?;
-            frames.append(allocator, H3Frame { max_push_id: push_id }) catch return Http3Error.OutOfMemory;
+            frames.push(H3Frame { max_push_id: push_id }) catch return Http3Error.OutOfMemory;
         } else {
-            frames.append(allocator, H3Frame {
+            frames.push(H3Frame {
                 unknown: H3UnknownFrame {
                     frame_type: ftype,
                     payload: payload,
@@ -354,7 +361,12 @@ pub fn decodeFramesWithMaxSize(allocator: std.mem.Allocator, bytes: []const u8, 
         }
     }
 
-    return frames.toOwnedSlice(allocator) catch return Http3Error.OutOfMemory;
+    const out = unsafe { allocator.alloc(H3Frame, frames.length()) } catch return Http3Error.OutOfMemory;
+    if (frames.length() > 0) {
+        @memcpy(out, frames.asSlice());
+    }
+    frames.deinit();
+    return out;
 }
 
 /// Decodes all HTTP/3 frames from `bytes` using `DEFAULT_MAX_FRAME_SIZE`.
@@ -474,19 +486,19 @@ struct PrefixIntResult {
     len: usize,
 }
 
-fn writePrefixInt(list: *std.ArrayList(u8), alloc: std.mem.Allocator, prefix_bits: u3, first_mask: u8, value: u64): void ! Http3Error {
+fn writePrefixInt(list: *OwnedBytes, prefix_bits: u3, first_mask: u8, value: u64): void ! Http3Error {
     const max_prefix: u64 = (@as(u64, 1) << prefix_bits) - 1;
     if (value < max_prefix) {
-        list.append(alloc, first_mask | @as(u8, @intCast(value))) catch return Http3Error.OutOfMemory;
+        list.appendByte(first_mask | @as(u8, @intCast(value))) catch return Http3Error.OutOfMemory;
         return;
     }
-    list.append(alloc, first_mask | @as(u8, @intCast(max_prefix))) catch return Http3Error.OutOfMemory;
+    list.appendByte(first_mask | @as(u8, @intCast(max_prefix))) catch return Http3Error.OutOfMemory;
     let rem = value - max_prefix;
     while (rem >= 128) {
-        list.append(alloc, @as(u8, @intCast((rem & 0x7F) | 0x80))) catch return Http3Error.OutOfMemory;
+        list.appendByte(@as(u8, @intCast((rem & 0x7F) | 0x80))) catch return Http3Error.OutOfMemory;
         rem >>= 7;
     }
-    list.append(alloc, @as(u8, @intCast(rem))) catch return Http3Error.OutOfMemory;
+    list.appendByte(@as(u8, @intCast(rem))) catch return Http3Error.OutOfMemory;
 }
 
 fn decodePrefixInt(bytes: []const u8, prefix_bits: u4): PrefixIntResult ! Http3Error {
@@ -537,34 +549,34 @@ fn findStaticName(name: []const u8): usize? {
 
 /// Encodes HTTP/3 header pairs into an RFC 9204 QPACK header block (Required Insert Count=0, Delta Base=0).
 pub fn encodeQpackHeaders(allocator: std.mem.Allocator, headers: []const H3Header): ([]u8) ! Http3Error {
-    let list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(allocator);
+    let list = OwnedBytes.init(allocator);
+    errdefer list.deinit();
 
     // 2-byte Header Block Prefix: Required Insert Count = 0, Delta Base = 0
-    list.append(allocator, 0x00) catch return Http3Error.OutOfMemory;
-    list.append(allocator, 0x00) catch return Http3Error.OutOfMemory;
+    list.appendByte(0x00) catch return Http3Error.OutOfMemory;
+    list.appendByte(0x00) catch return Http3Error.OutOfMemory;
 
     for (h in headers) {
         if (idx := findStaticExact(h.name, h.value)) {
             // Indexed Field Line (Static): 1 1 Index(6+)
-            writePrefixInt(&list, allocator, 6, 0xC0, @intCast(idx))?;
+            writePrefixInt(&list, 6, 0xC0, @intCast(idx))?;
         } else if (idx := findStaticName(h.name)) {
             // Literal Field Line With Name Reference (Static): 0 1 0 1 NameIndex(4+)
-            writePrefixInt(&list, allocator, 4, 0x50, @intCast(idx))?;
+            writePrefixInt(&list, 4, 0x50, @intCast(idx))?;
             // Value with 7-bit prefix length (H=0)
-            writePrefixInt(&list, allocator, 7, 0x00, @intCast(h.value.len))?;
-            list.appendSlice(allocator, h.value) catch return Http3Error.OutOfMemory;
+            writePrefixInt(&list, 7, 0x00, @intCast(h.value.len))?;
+            list.appendSlice(h.value) catch return Http3Error.OutOfMemory;
         } else {
             // Literal Field Line With Literal Name: 0 0 1 N=0 H=0 NameLen(3+)
-            writePrefixInt(&list, allocator, 3, 0x20, @intCast(h.name.len))?;
-            list.appendSlice(allocator, h.name) catch return Http3Error.OutOfMemory;
+            writePrefixInt(&list, 3, 0x20, @intCast(h.name.len))?;
+            list.appendSlice(h.name) catch return Http3Error.OutOfMemory;
             // Value with 7-bit prefix length (H=0)
-            writePrefixInt(&list, allocator, 7, 0x00, @intCast(h.value.len))?;
-            list.appendSlice(allocator, h.value) catch return Http3Error.OutOfMemory;
+            writePrefixInt(&list, 7, 0x00, @intCast(h.value.len))?;
+            list.appendSlice(h.value) catch return Http3Error.OutOfMemory;
         }
     }
 
-    return list.toOwnedSlice(allocator) catch return Http3Error.OutOfMemory;
+    return list.toOwnedSlice() catch return Http3Error.OutOfMemory;
 }
 
 /// Decodes an RFC 9204 QPACK header block (static table mode) into `[]H3Header`.
@@ -581,8 +593,8 @@ pub fn decodeQpackHeaders(allocator: std.mem.Allocator, block: []const u8): ([]H
     pos += base_dec.len;
     if (base_dec.value != 0) return Http3Error.QpackDecompressionFailed;
 
-    let headers: std.ArrayList(H3Header) = .empty;
-    errdefer headers.deinit(allocator);
+    let headers = ManagedVec<H3Header>.init(allocator);
+    defer headers.deinit();
 
     while (pos < block.len) {
         const first = block[pos];
@@ -595,7 +607,7 @@ pub fn decodeQpackHeaders(allocator: std.mem.Allocator, block: []const u8): ([]H
             if (idx_dec.value >= QPACK_STATIC_TABLE.len) return Http3Error.QpackDecompressionFailed;
             const idx: usize = @intCast(idx_dec.value);
             const entry = QPACK_STATIC_TABLE[idx];
-            headers.append(allocator, entry) catch return Http3Error.OutOfMemory;
+            headers.push(entry) catch return Http3Error.OutOfMemory;
         } else if ((first & 0xC0) == 0x40) {
             // Literal Field Line With Name Reference: 0 1 N T NameIndex(4+)
             const is_static = (first & 0x10) != 0;
@@ -614,7 +626,7 @@ pub fn decodeQpackHeaders(allocator: std.mem.Allocator, block: []const u8): ([]H
             pos += val_len;
 
             const idx: usize = @intCast(idx_dec.value);
-            headers.append(allocator, H3Header {
+            headers.push(H3Header {
                 name: QPACK_STATIC_TABLE[idx].name,
                 value: val_slice,
             }) catch return Http3Error.OutOfMemory;
@@ -637,7 +649,7 @@ pub fn decodeQpackHeaders(allocator: std.mem.Allocator, block: []const u8): ([]H
             const val_slice = block[pos .. pos + val_len];
             pos += val_len;
 
-            headers.append(allocator, H3Header {
+            headers.push(H3Header {
                 name: name_slice,
                 value: val_slice,
             }) catch return Http3Error.OutOfMemory;
@@ -647,5 +659,9 @@ pub fn decodeQpackHeaders(allocator: std.mem.Allocator, block: []const u8): ([]H
         }
     }
 
-    return headers.toOwnedSlice(allocator) catch return Http3Error.OutOfMemory;
+    const out = unsafe { allocator.alloc(H3Header, headers.length()) } catch return Http3Error.OutOfMemory;
+    if (headers.length() > 0) {
+        @memcpy(out, headers.asSlice());
+    }
+    return out;
 }

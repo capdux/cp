@@ -169,16 +169,16 @@ pub fn resolveConnectionDescriptor(
 /// Redacts sensitive passwords and query tokens from a connection URL for safe CLI logging.
 pub fn redactConnectionUrl(allocator: std.mem.Allocator, url: []const u8): ![]u8 {
     const scheme_sep_opt = std.mem.indexOf(u8, url, "://");
-    if (scheme_sep_opt == null) return try allocator.dupe(u8, url);
+    if (scheme_sep_opt == null) return try unsafe { allocator.dupe(u8, url) };
     const after_scheme = scheme_sep_opt.? + 3;
 
     const at_pos_opt = std.mem.indexOfScalarPos(u8, url, after_scheme, '@');
-    if (at_pos_opt == null) return try allocator.dupe(u8, url);
+    if (at_pos_opt == null) return try unsafe { allocator.dupe(u8, url) };
     const at_pos = at_pos_opt.?;
 
     const userinfo = url[after_scheme..at_pos];
     const colon_opt = std.mem.indexOfScalar(u8, userinfo, ':');
-    if (colon_opt == null) return try allocator.dupe(u8, url);
+    if (colon_opt == null) return try unsafe { allocator.dupe(u8, url) };
     const colon = colon_opt.?;
 
     let sb = SqlBuilder.init();
@@ -195,7 +195,7 @@ pub fn buildConnectionUrl(
     dialect: Dialect,
     creds: DbCredentials,
 ): ![]u8 {
-    if (creds.hasUrl()) return try allocator.dupe(u8, creds.url);
+    if (creds.hasUrl()) return try unsafe { allocator.dupe(u8, creds.url) };
 
     const scheme: []const u8 = switch (dialect) {
         .postgresql => "postgresql",

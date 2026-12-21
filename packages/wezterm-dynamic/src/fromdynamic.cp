@@ -25,7 +25,7 @@ pub fn fromDynamicBool(val: *const Value, _opts: FromDynamicOptions): bool ! Dyn
 pub fn fromDynamicString(alloc: std.mem.Allocator, val: *const Value, _opts: FromDynamicOptions): ([]u8) ! DynamicError {
     * = _opts;
     return switch (val.*) {
-        Value.String => |s| alloc.dupe(u8, s) catch return error.OutOfMemory,
+        Value.String => |s| unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory,
         else => error.NoConversion,
     };
 }

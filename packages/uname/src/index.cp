@@ -19,16 +19,16 @@ pub struct Info {
 
     /// Converts a stack-allocated `cap:sys` `UnameInfo` into an owned `Info`.
     pub static fn fromUnameInfo(allocator: std.mem.Allocator, raw: *UnameInfo): !Info {
-        const sysname = try allocator.dupe(u8, raw.sysnameStr());
-        errdefer allocator.free(sysname);
-        const nodename = try allocator.dupe(u8, raw.nodenameStr());
-        errdefer allocator.free(nodename);
-        const release = try allocator.dupe(u8, raw.releaseStr());
-        errdefer allocator.free(release);
-        const version = try allocator.dupe(u8, raw.versionStr());
-        errdefer allocator.free(version);
-        const machine = try allocator.dupe(u8, raw.machineStr());
-        errdefer allocator.free(machine);
+        const sysname = try unsafe { allocator.dupe(u8, raw.sysnameStr()) };
+        errdefer { unsafe { allocator.free(sysname); } }
+        const nodename = try unsafe { allocator.dupe(u8, raw.nodenameStr()) };
+        errdefer { unsafe { allocator.free(nodename); } }
+        const release = try unsafe { allocator.dupe(u8, raw.releaseStr()) };
+        errdefer { unsafe { allocator.free(release); } }
+        const version = try unsafe { allocator.dupe(u8, raw.versionStr()) };
+        errdefer { unsafe { allocator.free(version); } }
+        const machine = try unsafe { allocator.dupe(u8, raw.machineStr()) };
+        errdefer { unsafe { allocator.free(machine); } }
         return Info {
             sysname: sysname,
             nodename: nodename,
@@ -40,11 +40,11 @@ pub struct Info {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.sysname);
-        _.allocator.free(_.nodename);
-        _.allocator.free(_.release);
-        _.allocator.free(_.version);
-        _.allocator.free(_.machine);
+        unsafe { _.allocator.free(_.sysname); }
+        unsafe { _.allocator.free(_.nodename); }
+        unsafe { _.allocator.free(_.release); }
+        unsafe { _.allocator.free(_.version); }
+        unsafe { _.allocator.free(_.machine); }
     }
 }
 

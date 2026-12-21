@@ -108,14 +108,14 @@ pub fn validateArchivePath(path: []const u8, allow_abs: bool): ArchiveError!void
 pub fn freeEntries(alloc: std.mem.Allocator, entries: []ArchiveEntry) {
     for (entry of entries) {
         if (entry.name.len > 0) {
-            alloc.free(entry.name);
+            unsafe { alloc.free(entry.name); }
         }
         if (entry.data.len > 0) {
-            alloc.free(entry.data);
+            unsafe { alloc.free(entry.data); }
         }
         if (entry.link_name.len > 0) {
-            alloc.free(entry.link_name);
+            unsafe { alloc.free(entry.link_name); }
         }
     }
-    alloc.free(entries);
+    unsafe { alloc.free(entries); }
 }

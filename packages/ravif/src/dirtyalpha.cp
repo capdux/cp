@@ -78,7 +78,7 @@ pub fn bleedOpaqueColor(alloc: std.mem.Allocator, img: ImgRef<RGBA8>, bg: RGBA8)
     const h = img.height();
     const stride = img.stride();
     const buf = img.buf();
-    let out = try alloc.alloc(RGBA8, w * h);
+    let out = try unsafe { alloc.alloc(RGBA8, w * h) };
 
     let y: usize = 0;
     while (y < h) {
@@ -131,7 +131,7 @@ pub fn bleedOpaqueColor(alloc: std.mem.Allocator, img: ImgRef<RGBA8>, bg: RGBA8)
 
 /// Ensure there are no sharp edges created by cleared transparent pixels via 3x3 box blur.
 pub fn blurTransparentPixels(alloc: std.mem.Allocator, buf: []const RGBA8, w: usize, h: usize): ![]RGBA8 {
-    let out = try alloc.alloc(RGBA8, w * h);
+    let out = try unsafe { alloc.alloc(RGBA8, w * h) };
     let y: usize = 0;
     while (y < h) {
         let x: usize = 0;
@@ -227,6 +227,6 @@ pub fn blurredDirtyAlpha(alloc: std.mem.Allocator, img: ImgRef<RGBA8>): !([]RGBA
         0,
     );
     const bled = try bleedOpaqueColor(alloc, img, neutral_alpha);
-    defer alloc.free(bled);
+    defer { unsafe { alloc.free(bled); } }
     return try blurTransparentPixels(alloc, bled, w, h);
 }

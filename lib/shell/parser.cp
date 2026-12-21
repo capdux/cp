@@ -11,6 +11,7 @@
 // and full redirections (>, >>, <, <<<, <<, 2>, 2>>, 2>&1, 1>&2, &>, &>>).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Lexer, Token, TokenKind, QuoteKind } from "./lexer.cp";
 import { ShellEnv } from "./env.cp";
 
@@ -207,14 +208,14 @@ pub struct IfBranch {
 }
 
 pub struct IfNode {
-    branches: std.ArrayListUnmanaged(IfBranch) = .empty,
+    branches: ManagedVec<IfBranch> = ManagedVec<IfBranch>.init(std.heap.page_allocator),
     else_body: usize? = null,
 }
 
 pub struct ForNode {
     var_name: []const u8 = "",
     has_in: bool = false,
-    words: std.ArrayListUnmanaged(WordArg) = .empty,
+    words: ManagedVec<WordArg> = ManagedVec<WordArg>.init(std.heap.page_allocator),
     body: usize = 0, // script_id in AstPool
 }
 
@@ -232,17 +233,17 @@ pub struct SubshellNode {
 pub type ScriptPtr = *Script!;
 
 pub struct AstPool {
-    scripts: std.ArrayListUnmanaged(ScriptPtr) = .empty,
-    if_nodes: std.ArrayListUnmanaged(IfNode) = .empty,
-    for_nodes: std.ArrayListUnmanaged(ForNode) = .empty,
-    while_nodes: std.ArrayListUnmanaged(WhileNode) = .empty,
-    subshell_nodes: std.ArrayListUnmanaged(SubshellNode) = .empty,
-    extra_args: std.ArrayListUnmanaged(WordArg) = .empty,
+    scripts: ManagedVec<ScriptPtr> = ManagedVec<ScriptPtr>.init(std.heap.page_allocator),
+    if_nodes: ManagedVec<IfNode> = ManagedVec<IfNode>.init(std.heap.page_allocator),
+    for_nodes: ManagedVec<ForNode> = ManagedVec<ForNode>.init(std.heap.page_allocator),
+    while_nodes: ManagedVec<WhileNode> = ManagedVec<WhileNode>.init(std.heap.page_allocator),
+    subshell_nodes: ManagedVec<SubshellNode> = ManagedVec<SubshellNode>.init(std.heap.page_allocator),
+    extra_args: ManagedVec<WordArg> = ManagedVec<WordArg>.init(std.heap.page_allocator),
     ref_count: usize = 1,
 
     pub static fn create(): *AstPool! {
         const alloc = std.heap.page_allocator;
-        let pool = alloc.create(AstPool) catch unreachable;
+        let pool = unsafe { alloc.create(AstPool) } catch unreachable;
         pool.* = AstPool{
             scripts: .empty,
             if_nodes: .empty,
@@ -257,20 +258,20 @@ pub struct AstPool {
 
     pub fn allocEmptyScript(*_): usize {
         const alloc = std.heap.page_allocator;
-        let ptr = alloc.create(Script) catch unreachable;
+        let ptr = unsafe { alloc.create(Script) } catch unreachable;
         ptr.statements_len = 0;
         ptr.pool = null;
         const id = _.scripts.items.len;
-        _.scripts.append(alloc, ptr) catch {};
+        _.scripts.push(ptr) catch {};
         return id;
     }
 
     pub fn addScript(*_, s: Script): usize {
         const alloc = std.heap.page_allocator;
-        let ptr = alloc.create(Script) catch unreachable;
+        let ptr = unsafe { alloc.create(Script) } catch unreachable;
         ptr.* = s;
         const id = _.scripts.items.len;
-        _.scripts.append(alloc, ptr) catch {};
+        _.scripts.push(ptr) catch {};
         return id;
     }
 
@@ -282,49 +283,49 @@ pub struct AstPool {
     pub fn addIf(*_, node: IfNode): usize {
         const alloc = std.heap.page_allocator;
         const id = _.if_nodes.items.len;
-        _.if_nodes.append(alloc, node) catch {};
+        _.if_nodes.push(node) catch {};
         return id;
     }
 
     pub fn addFor(*_, node: ForNode): usize {
         const alloc = std.heap.page_allocator;
         const id = _.for_nodes.items.len;
-        _.for_nodes.append(alloc, node) catch {};
+        _.for_nodes.push(node) catch {};
         return id;
     }
 
     pub fn addWhile(*_, node: WhileNode): usize {
         const alloc = std.heap.page_allocator;
         const id = _.while_nodes.items.len;
-        _.while_nodes.append(alloc, node) catch {};
+        _.while_nodes.push(node) catch {};
         return id;
     }
 
     pub fn addSubshell(*_, node: SubshellNode): usize {
         const alloc = std.heap.page_allocator;
         const id = _.subshell_nodes.items.len;
-        _.subshell_nodes.append(alloc, node) catch {};
+        _.subshell_nodes.push(node) catch {};
         return id;
     }
 
     pub fn destroy(*_) {
         const alloc = std.heap.page_allocator;
         for (sptr of _.scripts.items) {
-            alloc.destroy(sptr);
+            unsafe { alloc.destroy(sptr); }
         }
-        _.scripts.deinit(alloc);
+        _.scripts.deinit();
         for (*iff of _.if_nodes.items) {
-            iff.branches.deinit(alloc);
+            iff.branches.deinit();
         }
-        _.if_nodes.deinit(alloc);
+        _.if_nodes.deinit();
         for (*fn_node of _.for_nodes.items) {
-            fn_node.words.deinit(alloc);
+            fn_node.words.deinit();
         }
-        _.for_nodes.deinit(alloc);
-        _.while_nodes.deinit(alloc);
-        _.subshell_nodes.deinit(alloc);
-        _.extra_args.deinit(alloc);
-        alloc.destroy(_);
+        _.for_nodes.deinit();
+        _.while_nodes.deinit();
+        _.subshell_nodes.deinit();
+        _.extra_args.deinit();
+        unsafe { alloc.destroy(_); }
     }
 }
 
@@ -604,7 +605,7 @@ pub struct Parser {
             if (bptr := pool.getScript(b_id)) {
                 _.parseBlockInto(4, pool, bptr);
             }
-            if_node.branches.append(alloc, IfBranch{ cond: c_id, body: b_id }) catch {};
+            if_node.branches.push(IfBranch{ cond: c_id, body: b_id }) catch {};
 
             if (isUnquotedKeyword(_.peek(), "elif")) {
                 * = _.next();
@@ -656,7 +657,7 @@ pub struct Parser {
                 }
                 if (wt.kind == .Word) {
                     * = _.next();
-                    for_node.words.append(alloc, WordArg{
+                    for_node.words.push(WordArg{
                         slice: wt.slice,
                         raw_slice: wt.raw_slice,
                         has_raw: true,
@@ -828,7 +829,7 @@ pub struct Parser {
 
     pub fn parseScriptHeap(*_): ScriptPtr {
         const alloc = std.heap.page_allocator;
-        let out_script = alloc.create(Script) catch unreachable;
+        let out_script = unsafe { alloc.create(Script) } catch unreachable;
         out_script.statements_len = 0;
         out_script.pool = null;
         let pool_holder: (*AstPool!)? = null;
@@ -935,7 +936,7 @@ pub struct Parser {
     pub fn parseScript(*_): Script {
         let sptr = _.parseScriptHeap();
         const res = sptr.*;
-        std.heap.page_allocator.destroy(sptr);
+        unsafe { std.heap.page_allocator.destroy(sptr); }
         return res;
     }
 }

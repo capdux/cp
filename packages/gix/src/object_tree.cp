@@ -200,8 +200,8 @@ pub fn compareTreeEntryNames(a_name: []const u8, a_is_tree: bool, b_name: []cons
 
 /// Encode a slice of `TreeEntryRef` into canonical Git binary tree format (sorted).
 pub fn encodeTreeBytes(allocator: std.mem.Allocator, entries: []const TreeEntryRef) -> ([]u8)? {
-    let sorted = allocator.alloc(TreeEntryRef, entries.len) catch return null;
-    defer allocator.free(sorted);
+    let sorted = unsafe { allocator.alloc(TreeEntryRef, entries.len) } catch return null;
+    defer { unsafe { allocator.free(sorted); } }
     if (entries.len > 0) {
         @memcpy(sorted, entries);
     }
@@ -407,7 +407,7 @@ fn traverseTreeRecursive(
         if (entry.isTree()) {
             if (recorder.include_trees) {
                 const path_copy = dupBytes(alloc, full_path) orelse {
-                    alloc.free(full_path);
+                    unsafe { alloc.free(full_path); }
                     return GixError.make(GixErrorKind.OutOfMemory, "oom");
                 };
                 * = recorder.records.append(alloc, RecordedTreeEntry{
@@ -418,25 +418,25 @@ fn traverseTreeRecursive(
             }
             const sub_res = findObjectDetached(repo, entry.oid);
             if (sub_res.err.isErr()) {
-                alloc.free(full_path);
+                unsafe { alloc.free(full_path); }
                 return sub_res.err;
             }
             if (sub_obj := sub_res.obj) {
                 const rec_err = traverseTreeRecursive(repo, sub_obj.data, full_path, recorder, depth + 1);
                 freeBytes(alloc, sub_obj.data);
                 if (rec_err.isErr()) {
-                    alloc.free(full_path);
+                    unsafe { alloc.free(full_path); }
                     return rec_err;
                 }
             }
-            alloc.free(full_path);
+            unsafe { alloc.free(full_path); }
         } else {
             if (!recorder.records.append(alloc, RecordedTreeEntry{
                 path: full_path,
                 mode: entry.mode,
                 oid: entry.oid,
             })) {
-                alloc.free(full_path);
+                unsafe { alloc.free(full_path); }
                 return GixError.make(GixErrorKind.OutOfMemory, "oom");
             }
         }
@@ -512,7 +512,7 @@ pub struct TreeEditor {
             return GixError.make(GixErrorKind.OutOfMemory, "oom");
         };
         if (!_.entries.append(_.repo.allocator, FlatEditEntry{ path: pcopy, mode: mode, oid: oid })) {
-            _.repo.allocator.free(pcopy);
+            unsafe { _.repo.allocator.free(pcopy); }
             return GixError.make(GixErrorKind.OutOfMemory, "oom");
         }
         return GixError.ok();
@@ -607,7 +607,7 @@ fn writeSubtreeRecursive(
             (dupBytes(alloc, sd) orelse return .{ id: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") })
         else
             (gixJoinPath(alloc, dir_prefix, sd) orelse return .{ id: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom") });
-        defer alloc.free(next_prefix);
+        defer { unsafe { alloc.free(next_prefix); } }
 
         const sub_res = writeSubtreeRecursive(repo, all_entries, next_prefix);
         if (sub_res.err.isErr()) return sub_res;
@@ -622,7 +622,7 @@ fn writeSubtreeRecursive(
     const encoded = encodeTreeBytes(alloc, direct.slice()) orelse {
         return .{ id: null, err: GixError.make(GixErrorKind.OutOfMemory, "oom encoding tree") };
     };
-    defer alloc.free(encoded);
+    defer { unsafe { alloc.free(encoded); } }
     return writeObjectToRepo(repo, ObjectKind.Tree, encoded);
 }
 

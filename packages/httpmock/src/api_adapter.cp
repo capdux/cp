@@ -153,8 +153,8 @@ pub struct RemoteMockServerAdapter {
         port_in: u16,
         use_https: bool,
     ): RemoteMockServerAdapter! {
-        const hc = try alloc.dupe(u8, host_in);
-        errdefer alloc.free(hc);
+        const hc = try unsafe { alloc.dupe(u8, host_in) };
+        errdefer { unsafe { alloc.free(hc); } }
         let cfg = try MockServerConfig.initDefault(alloc);
         cfg.port = port_in;
         let shadow = try HttpMockServer.initWithConfig(alloc, cfg, null);
@@ -168,7 +168,7 @@ pub struct RemoteMockServerAdapter {
     }
 
     pub fn deinit(*_) {
-        if (_.host_str.len > 0) _.alloc.free(_.host_str);
+        if (_.host_str.len > 0) unsafe { _.alloc.free(_.host_str); }
         _.host_str = "";
         _.shadow.deinit();
     }
@@ -194,23 +194,23 @@ pub struct RemoteMockServerAdapter {
     /// Build a ping request (`GET /__httpmock__/ping`) targeting the remote server.
     pub fn buildPingRequest(alloc: std.mem.Allocator): HttpMockRequest! {
         const u = try _.adminUrl(alloc, "/ping");
-        defer alloc.free(u);
+        defer { unsafe { alloc.free(u); } }
         return try HttpMockRequest.init(alloc, "GET", u);
     }
 
     /// Build a delete-all-mocks request (`DELETE /__httpmock__/mocks`).
     pub fn buildDeleteAllMocksRequest(alloc: std.mem.Allocator): HttpMockRequest! {
         const u = try _.adminUrl(alloc, "/mocks");
-        defer alloc.free(u);
+        defer { unsafe { alloc.free(u); } }
         return try HttpMockRequest.init(alloc, "DELETE", u);
     }
 
     /// Build a delete-mock request (`DELETE /__httpmock__/mocks/{id}`).
     pub fn buildDeleteMockRequest(alloc: std.mem.Allocator, id: usize): HttpMockRequest! {
         const sub = try std.fmt.allocPrint(alloc, "/mocks/{d}", .{id});
-        defer alloc.free(sub);
+        defer { unsafe { alloc.free(sub); } }
         const u = try _.adminUrl(alloc, sub);
-        defer alloc.free(u);
+        defer { unsafe { alloc.free(u); } }
         return try HttpMockRequest.init(alloc, "DELETE", u);
     }
 }

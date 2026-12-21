@@ -45,20 +45,20 @@ pub struct DerefSpec {
 pub fn genDeref(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
     if (spec.target_type.len == 0) return ImplMoreError.EmptyTypeName;
     const access = try spec.field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
 
     const expr = if (spec.forward_via_deref)
         try std.fmt.allocPrint(allocator, "::core::ops::Deref::deref(&{s})", .{access})
     else
         try std.fmt.allocPrint(allocator, "&{s}", .{access});
-    defer allocator.free(expr);
+    defer { unsafe { allocator.free(expr); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    type Target = {s};\n\n    fn deref(&self) -> &Self::Target {{\n        {s}\n    }}\n",
         .{ spec.target_type, expr },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     return try renderImplBlock(allocator, spec.ty, "::core::ops::Deref", body);
 }
@@ -67,20 +67,20 @@ pub fn genDeref(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
 pub fn genDerefMut(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
     if (spec.target_type.len == 0) return ImplMoreError.EmptyTypeName;
     const access = try spec.field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
 
     const expr = if (spec.forward_via_deref)
         try std.fmt.allocPrint(allocator, "::core::ops::DerefMut::deref_mut(&mut {s})", .{access})
     else
         try std.fmt.allocPrint(allocator, "&mut {s}", .{access});
-    defer allocator.free(expr);
+    defer { unsafe { allocator.free(expr); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    fn deref_mut(&mut self) -> &mut Self::Target {{\n        {s}\n    }}\n",
         .{expr},
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     return try renderImplBlock(allocator, spec.ty, "::core::ops::DerefMut", body);
 }
@@ -89,9 +89,9 @@ pub fn genDerefMut(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
 pub fn genDerefBundle(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
     const deref_code = try genDeref(allocator, spec);
     if (!spec.include_mut) return deref_code;
-    defer allocator.free(deref_code);
+    defer { unsafe { allocator.free(deref_code); } }
     const mut_code = try genDerefMut(allocator, spec);
-    defer allocator.free(mut_code);
+    defer { unsafe { allocator.free(mut_code); } }
     return try std.fmt.allocPrint(allocator, "{s}\n{s}", .{ deref_code, mut_code });
 }
 
@@ -99,17 +99,17 @@ pub fn genDerefBundle(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
 pub fn genBorrow(allocator: std.mem.Allocator, spec: DerefSpec): ![]u8 {
     if (spec.target_type.len == 0) return ImplMoreError.EmptyTypeName;
     const access = try spec.field.formatSelfAccess(allocator);
-    defer allocator.free(access);
+    defer { unsafe { allocator.free(access); } }
 
     const trait_path = try std.fmt.allocPrint(allocator, "::core::borrow::Borrow<{s}>", .{spec.target_type});
-    defer allocator.free(trait_path);
+    defer { unsafe { allocator.free(trait_path); } }
 
     const body = try std.fmt.allocPrint(
         allocator,
         "    fn borrow(&self) -> &{s} {{\n        &{s}\n    }}\n",
         .{ spec.target_type, access },
     );
-    defer allocator.free(body);
+    defer { unsafe { allocator.free(body); } }
 
     return try renderImplBlock(allocator, spec.ty, trait_path, body);
 }

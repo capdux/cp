@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Integrity } from "../resolver/integrity.cp";
 import { JsonValue } from "cap:json";
 import {
@@ -477,7 +478,7 @@ pub struct BinLink {
     kind: BinLinkKind = .None,
     file_path: []const u8 = "",
     dir_path: []const u8 = "",
-    entries: std.ArrayListUnmanaged(BinEntry) = .empty,
+    entries: ManagedVec<BinEntry>? = null,
 
     pub static fn initNone(): BinLink {
         return BinLink{};
@@ -488,8 +489,8 @@ pub struct BinLink {
     }
 
     pub static fn initNamedFile(allocator: std.mem.Allocator, name: []const u8, path: []const u8): BinLink! {
-        let b = BinLink{ kind: .NamedFile };
-        try b.entries.append(allocator, BinEntry{ name: name, target: path });
+        let b = BinLink{ kind: .NamedFile, entries: ManagedVec<BinEntry>.init(allocator) };
+        try b.entries.?.push(BinEntry{ name: name, target: path });
         return b;
     }
 
@@ -502,16 +503,30 @@ pub struct BinLink {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        if (_.entries != null) {
+            _.entries.?.deinit();
+            _.entries = null;
+        }
+    }
+
+    pub fn entrySlice(): []const BinEntry {
+        if (list := _.entries) {
+            return list.items;
+        }
+        return &.{};
     }
 
     pub fn addEntry(*_, allocator: std.mem.Allocator, name: []const u8, target: []const u8): ! {
+        if (_.entries == null) {
+            _.entries = ManagedVec<BinEntry>.init(allocator);
+        }
         if (_.kind == .None) {
             _.kind = .NamedFile;
-        } else if (_.kind == .NamedFile && _.entries.items.len >= 1) {
+        } else if (_.kind == .NamedFile && _.entries.?.items.len >= 1) {
             _.kind = .Map;
         }
-        try _.entries.append(allocator, BinEntry{ name: name, target: target });
+        try _.entries.?.push(BinEntry{ name: name, target: target });
     }
 
     pub fn isEmpty(): bool {
@@ -541,14 +556,15 @@ pub struct BinLink {
                 } else if (bv.obj_val.len > 1) {
                     let b = BinLink.initMap();
                     errdefer b.deinit(allocator);
+                    b.entries = ManagedVec<BinEntry>.init(allocator);
                     for (f of bv.obj_val) {
                         if (val_s := f.value.asString()) {
                             if (val_s.len > 0) {
-                                try b.entries.append(allocator, BinEntry{ name: f.key, target: val_s });
+                                try b.entries.?.push(BinEntry{ name: f.key, target: val_s });
                             }
                         }
                     }
-                    if (b.entries.items.len > 0) return b;
+                    if (b.entries.?.items.len > 0) return b;
                 }
             }
         }

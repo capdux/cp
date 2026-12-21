@@ -32,7 +32,7 @@ pub struct DelayedFilteredStream {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.validated_file_path.len > 0) {
-            alloc.free(_.validated_file_path);
+            unsafe { alloc.free(_.validated_file_path); }
             _.validated_file_path = "";
         }
     }
@@ -195,7 +195,7 @@ pub fn ensureParentDirs(alloc: std.mem.Allocator, root_dir: []const u8, rel_path
         if (rel_path[i] == '/') {
             const sub_rel = rel_path[0..i];
             const full_sub = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ root_dir, sub_rel });
-            defer alloc.free(full_sub);
+            defer { unsafe { alloc.free(full_sub); } }
 
             if (exists(full_sub) || isSymlinkPath(full_sub)) {
                 if (!isDirectory(full_sub) || isSymlinkPath(full_sub)) {
@@ -302,18 +302,18 @@ pub fn checkoutEntry(
     try ensureParentDirs(alloc, root_dir, entry.path, opts.overwrite_existing);
 
     const dest = try std.fmt.allocPrint(alloc, "{s}/{s}", .{ root_dir, entry.path });
-    defer alloc.free(dest);
+    defer { unsafe { alloc.free(dest); } }
 
     switch (entry.mode) {
         EntryMode.File, EntryMode.FileExecutable => {
             const blob = objects.findBlob(entry.oid) orelse return error.ObjectNotFound;
             const filtered = try filters.convertToWorktree(alloc, blob, entry.path, opts.filter_process_delay);
             defer {
-                if (filtered.owned) alloc.free(filtered.data);
+                if (filtered.owned) unsafe { alloc.free(filtered.data); }
             }
 
             if (filtered.kind == FilterOutcomeKind.Delayed) {
-                const owned_dest = try alloc.dupe(u8, dest);
+                const owned_dest = try unsafe { alloc.dupe(u8, dest) };
                 return EntryOutcome.delayedStream(DelayedFilteredStream {
                     key: filtered.delay_key,
                     fs_supports_executable_bit: opts.fs.executable_bit,

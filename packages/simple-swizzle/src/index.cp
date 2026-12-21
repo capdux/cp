@@ -7,7 +7,7 @@ pub fn isArrayish(comptime T: type, arg: SwizzleArg(T)): bool { return arg == .a
 pub fn swizzle(comptime T: type, allocator: std.mem.Allocator, args: []const SwizzleArg(T)): ![]T {
     let total: usize = 0;
     for (arg of args) total += switch (arg) { .arrayish => |items| items.len, .scalar => 1 };
-    let out = try allocator.alloc(T, total);
+    let out = try unsafe { allocator.alloc(T, total) };
     let idx: usize = 0;
     for (arg of args) {
         switch (arg) {
@@ -23,7 +23,7 @@ pub fn Wrapped(comptime T: type, comptime Ret: type): type {
         pub handler: *const fn ([]const T): Ret,
         pub fn call(allocator: std.mem.Allocator, args: []const SwizzleArg(T)): !Ret {
             let flat = try swizzle(T, allocator, args);
-            defer allocator.free(flat);
+            defer { unsafe { allocator.free(flat); } }
             return _.handler(flat);
         }
     };

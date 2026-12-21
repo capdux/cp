@@ -818,7 +818,7 @@ pub struct KeySpec {
         value: []const u8,
     ) -> ([]u8)? {
         const key_name = _.fullName(allocator, subsection_val) orelse return null;
-        defer allocator.free(key_name);
+        defer { unsafe { allocator.free(key_name); } }
         let buf = ByteBuf.empty();
         if (!buf.appendSlice(allocator, key_name)) { buf.deinit(allocator); return null; }
         if (!buf.append(allocator, '=')) { buf.deinit(allocator); return null; }

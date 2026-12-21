@@ -29,7 +29,7 @@ pub struct ParseError {
 
     /// Format this error into an allocated string.
     pub fn display(allocator: std.mem.Allocator): ![]u8 {
-        return allocator.dupe(u8, ParseError.message());
+        return unsafe { allocator.dupe(u8, ParseError.message()) };
     }
 
     /// Equality comparison (all `ParseError` values are equal).
@@ -315,7 +315,7 @@ pub enum CursorIcon {
 
     /// Format this cursor icon as its W3C display name (allocated).
     pub fn display(allocator: std.mem.Allocator): ![]u8 {
-        return allocator.dupe(u8, _.name());
+        return unsafe { allocator.dupe(u8, _.name()) };
     }
 
     /// Parse a string slice into `CursorIcon`.

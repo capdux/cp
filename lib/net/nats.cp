@@ -3,6 +3,7 @@
 // chunk-boundary-agnostic stream parser with NATS/1.0 header support and security guards.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DEFAULT_MAX_PAYLOAD_BYTES: usize = 1048576; // 1 MiB
 pub const NATS_HEADER_PREFIX: []const u8 = "NATS/1.0";
@@ -37,31 +38,33 @@ pub struct NatsMsg {
     payload: []const u8 = "",
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        if (_.subject.len > 0) {
-            alloc.free(_.subject);
-        }
-        if (_.sid.len > 0) {
-            alloc.free(_.sid);
-        }
-        if (rt := _.reply_to) {
-            if (rt.len > 0) {
-                alloc.free(rt);
+        unsafe {
+            if (_.subject.len > 0) {
+                alloc.free(_.subject);
             }
-        }
-        let i: usize = 0;
-        while (i < _.headers.len) : (i += 1) {
-            if (_.headers[i].name.len > 0) {
-                alloc.free(_.headers[i].name);
+            if (_.sid.len > 0) {
+                alloc.free(_.sid);
             }
-            if (_.headers[i].value.len > 0) {
-                alloc.free(_.headers[i].value);
+            if (rt := _.reply_to) {
+                if (rt.len > 0) {
+                    alloc.free(rt);
+                }
             }
-        }
-        if (_.headers.len > 0) {
-            alloc.free(_.headers);
-        }
-        if (_.payload.len > 0) {
-            alloc.free(_.payload);
+            let i: usize = 0;
+            while (i < _.headers.len) : (i += 1) {
+                if (_.headers[i].name.len > 0) {
+                    alloc.free(_.headers[i].name);
+                }
+                if (_.headers[i].value.len > 0) {
+                    alloc.free(_.headers[i].value);
+                }
+            }
+            if (_.headers.len > 0) {
+                alloc.free(_.headers);
+            }
+            if (_.payload.len > 0) {
+                alloc.free(_.payload);
+            }
         }
     }
 
@@ -87,13 +90,21 @@ pub enum NatsOp {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .info s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) {
+                    unsafe {
+                        alloc.free(s);
+                    }
+                }
             },
             .msg m => {
                 m.deinit(alloc);
             },
             .err s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) {
+                    unsafe {
+                        alloc.free(s);
+                    }
+                }
             },
             else => {},
         }
@@ -145,19 +156,19 @@ fn validateHeader(h: NatsHeader): void! {
 
 fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): ([]u8)! {
     if (src.len == 0) return "";
-    return alloc.dupe(u8, src) catch return err.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return err.OutOfMemory;
 }
 
-fn appendSlice(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), data: []const u8): void! {
-    list.appendSlice(alloc, data) catch return err.OutOfMemory;
+fn appendSlice(list: *OwnedBytes, data: []const u8): void! {
+    list.appendSlice(data) catch return err.OutOfMemory;
 }
 
-fn appendUsizeDecimal(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8), val: usize): void! {
+fn appendUsizeDecimal(list: *OwnedBytes, val: usize): void! {
     let tmp: [32]u8 = undefined;
     let idx: usize = 32;
     let v = val;
     if (v == 0) {
-        appendSlice(alloc, list, "0")?;
+        appendSlice(list, "0")?;
         return;
     }
     while (v > 0) {
@@ -165,7 +176,7 @@ fn appendUsizeDecimal(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u8
         tmp[idx] = ('0' as u8) + ((v % 10) as u8);
         v /= 10;
     }
-    appendSlice(alloc, list, tmp[idx..32])?;
+    appendSlice(list, tmp[idx..32])?;
 }
 
 fn parseStrictUsize(s: []const u8): usize! {
@@ -220,13 +231,14 @@ fn splitTokens(line: []const u8, out_tokens: *[8][]const u8): usize! {
     return count;
 }
 
-fn deinitHeadersSlice(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(NatsHeader)) {
-    let i: usize = 0;
-    while (i < list.items.len) : (i += 1) {
-        if (list.items[i].name.len > 0) alloc.free(list.items[i].name);
-        if (list.items[i].value.len > 0) alloc.free(list.items[i].value);
+fn deinitHeadersItems(alloc: std.mem.Allocator, items: []const NatsHeader) {
+    unsafe {
+        let i: usize = 0;
+        while (i < items.len) : (i += 1) {
+            if (items[i].name.len > 0) alloc.free(items[i].name);
+            if (items[i].value.len > 0) alloc.free(items[i].value);
+        }
     }
-    list.deinit(alloc);
 }
 
 fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHeader)! {
@@ -244,8 +256,8 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
         return err.InvalidNatsHeaders;
     }
 
-    let list: std.ArrayListUnmanaged(NatsHeader) = .empty;
-    errdefer deinitHeadersSlice(alloc, &list);
+    let list = ManagedVec<NatsHeader>.init(alloc);
+    errdefer deinitHeadersItems(alloc, list.asSlice());
 
     let pos: usize = first_crlf + 2;
     let saw_terminator = false;
@@ -267,11 +279,23 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
         const raw_val = trimSpaces(line[(colon_idx + 1)..line.len]);
 
         const name_copy = dupeBytes(alloc, raw_name)?;
-        errdefer if (name_copy.len > 0) alloc.free(name_copy);
+        errdefer {
+            if (name_copy.len > 0) {
+                unsafe {
+                    alloc.free(name_copy);
+                }
+            }
+        }
         const val_copy = dupeBytes(alloc, raw_val)?;
-        errdefer if (val_copy.len > 0) alloc.free(val_copy);
+        errdefer {
+            if (val_copy.len > 0) {
+                unsafe {
+                    alloc.free(val_copy);
+                }
+            }
+        }
 
-        list.append(alloc, NatsHeader{
+        list.push(NatsHeader{
             name: name_copy,
             value: val_copy,
         }) catch return err.OutOfMemory;
@@ -281,12 +305,13 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
         return err.InvalidNatsHeaders;
     }
 
-    if (list.items.len == 0) {
-        list.deinit(alloc);
+    if (list.length() == 0) {
         return &empty_headers_storage;
     }
 
-    return list.toOwnedSlice(alloc) catch return err.OutOfMemory;
+    const owned = unsafe { alloc.alloc(NatsHeader, list.length()) } catch return err.OutOfMemory;
+    @memcpy(owned, list.asSlice());
+    return owned;
 }
 
 // ============================================================================
@@ -296,13 +321,12 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
 pub struct NatsEncoder {
     pub static fn encodeConnect(alloc: std.mem.Allocator, json_opts: []const u8): ([]u8)! {
         if (hasCrLf(json_opts)) return err.CommandInjection;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &out, "CONNECT ")?;
-        appendSlice(alloc, &out, json_opts)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        appendSlice(&out, "CONNECT ")?;
+        appendSlice(&out, json_opts)?;
+        appendSlice(&out, "\r\n")?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodePub(
@@ -316,21 +340,20 @@ pub struct NatsEncoder {
             validateToken(rt)?;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &out, "PUB ")?;
-        appendSlice(alloc, &out, subject)?;
-        appendSlice(alloc, &out, " ")?;
+        appendSlice(&out, "PUB ")?;
+        appendSlice(&out, subject)?;
+        appendSlice(&out, " ")?;
         if (rt := reply_to) {
-            appendSlice(alloc, &out, rt)?;
-            appendSlice(alloc, &out, " ")?;
+            appendSlice(&out, rt)?;
+            appendSlice(&out, " ")?;
         }
-        appendUsizeDecimal(alloc, &out, payload.len)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        appendSlice(alloc, &out, payload)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        appendUsizeDecimal(&out, payload.len)?;
+        appendSlice(&out, "\r\n")?;
+        appendSlice(&out, payload)?;
+        appendSlice(&out, "\r\n")?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodeHpub(
@@ -345,41 +368,39 @@ pub struct NatsEncoder {
             validateToken(rt)?;
         }
 
-        let hdr_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer hdr_buf.deinit(alloc);
+        let hdr_buf = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &hdr_buf, "NATS/1.0\r\n")?;
+        appendSlice(&hdr_buf, "NATS/1.0\r\n")?;
         let i: usize = 0;
         while (i < headers.len) : (i += 1) {
             validateHeader(headers[i])?;
-            appendSlice(alloc, &hdr_buf, headers[i].name)?;
-            appendSlice(alloc, &hdr_buf, ": ")?;
-            appendSlice(alloc, &hdr_buf, headers[i].value)?;
-            appendSlice(alloc, &hdr_buf, "\r\n")?;
+            appendSlice(&hdr_buf, headers[i].name)?;
+            appendSlice(&hdr_buf, ": ")?;
+            appendSlice(&hdr_buf, headers[i].value)?;
+            appendSlice(&hdr_buf, "\r\n")?;
         }
-        appendSlice(alloc, &hdr_buf, "\r\n")?;
+        appendSlice(&hdr_buf, "\r\n")?;
 
-        const hdr_len = hdr_buf.items.len;
+        const hdr_len = hdr_buf.length();
         const total_len = hdr_len + payload.len;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &out, "HPUB ")?;
-        appendSlice(alloc, &out, subject)?;
-        appendSlice(alloc, &out, " ")?;
+        appendSlice(&out, "HPUB ")?;
+        appendSlice(&out, subject)?;
+        appendSlice(&out, " ")?;
         if (rt := reply_to) {
-            appendSlice(alloc, &out, rt)?;
-            appendSlice(alloc, &out, " ")?;
+            appendSlice(&out, rt)?;
+            appendSlice(&out, " ")?;
         }
-        appendUsizeDecimal(alloc, &out, hdr_len)?;
-        appendSlice(alloc, &out, " ")?;
-        appendUsizeDecimal(alloc, &out, total_len)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        appendSlice(alloc, &out, hdr_buf.items)?;
-        appendSlice(alloc, &out, payload)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        appendUsizeDecimal(&out, hdr_len)?;
+        appendSlice(&out, " ")?;
+        appendUsizeDecimal(&out, total_len)?;
+        appendSlice(&out, "\r\n")?;
+        appendSlice(&out, hdr_buf.asSlice())?;
+        appendSlice(&out, payload)?;
+        appendSlice(&out, "\r\n")?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodeSub(
@@ -394,19 +415,18 @@ pub struct NatsEncoder {
         }
         validateToken(sid)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &out, "SUB ")?;
-        appendSlice(alloc, &out, subject)?;
-        appendSlice(alloc, &out, " ")?;
+        appendSlice(&out, "SUB ")?;
+        appendSlice(&out, subject)?;
+        appendSlice(&out, " ")?;
         if (qg := queue_group) {
-            appendSlice(alloc, &out, qg)?;
-            appendSlice(alloc, &out, " ")?;
+            appendSlice(&out, qg)?;
+            appendSlice(&out, " ")?;
         }
-        appendSlice(alloc, &out, sid)?;
-        appendSlice(alloc, &out, "\r\n")?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        appendSlice(&out, sid)?;
+        appendSlice(&out, "\r\n")?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodeUnsub(
@@ -416,17 +436,16 @@ pub struct NatsEncoder {
     ): ([]u8)! {
         validateToken(sid)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendSlice(alloc, &out, "UNSUB ")?;
-        appendSlice(alloc, &out, sid)?;
+        appendSlice(&out, "UNSUB ")?;
+        appendSlice(&out, sid)?;
         if (mm := max_msgs) {
-            appendSlice(alloc, &out, " ")?;
-            appendUsizeDecimal(alloc, &out, mm)?;
+            appendSlice(&out, " ")?;
+            appendUsizeDecimal(&out, mm)?;
         }
-        appendSlice(alloc, &out, "\r\n")?;
-        return out.toOwnedSlice(alloc) catch return err.OutOfMemory;
+        appendSlice(&out, "\r\n")?;
+        return out.toOwnedSlice() catch return err.OutOfMemory;
     }
 
     pub static fn encodePing(alloc: std.mem.Allocator): ([]u8)! {
@@ -445,48 +464,52 @@ pub struct NatsEncoder {
 pub struct NatsParser {
     alloc: std.mem.Allocator,
     max_payload_bytes: usize = DEFAULT_MAX_PAYLOAD_BYTES,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
     pos: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator, max_payload_bytes: usize): NatsParser {
         return NatsParser{
             alloc: alloc,
             max_payload_bytes: max_payload_bytes,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             pos: 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
         _.pos = 0;
     }
 
     pub fn bufferedLen(): usize {
-        return _.buf.items.len - _.pos;
+        return _.buf.length() - _.pos;
     }
 
     pub fn feed(*_, chunk: []const u8): void! {
         if (chunk.len == 0) return;
-        _.buf.appendSlice(_.alloc, chunk) catch return err.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return err.OutOfMemory;
     }
 
     fn consumeBytes(*_, count: usize) {
         _.pos += count;
-        if (_.pos >= _.buf.items.len) {
+        const cur_len = _.buf.length();
+        if (_.pos >= cur_len) {
             _.buf.clearRetainingCapacity();
             _.pos = 0;
-        } else if (_.pos > 4096 && _.pos * 2 >= _.buf.items.len) {
-            const rem = _.buf.items.len - _.pos;
-            std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.pos.._.buf.items.len]);
-            _.buf.items.len = rem;
+        } else if (_.pos > 4096 && _.pos * 2 >= cur_len) {
+            const rem = cur_len - _.pos;
+            const mut_slice = _.buf.asMutSlice();
+            std.mem.copyForwards(u8, mut_slice[0..rem], mut_slice[_.pos..cur_len]);
+            _.buf.len = rem;
+            _.buf.items = if (rem == 0) _.buf.buf[0..0] else _.buf.buf[0..rem];
             _.pos = 0;
         }
     }
 
     pub fn nextOp(*_): (NatsOp?)! {
-        const line_end = findCrLf(_.buf.items, _.pos) orelse return null;
-        const line = _.buf.items[_.pos..line_end];
+        const buf_slice = _.buf.asSlice();
+        const line_end = findCrLf(buf_slice, _.pos) orelse return null;
+        const line = buf_slice[_.pos..line_end];
         const after_line = (line_end - _.pos) + 2;
 
         if (line.len == 0) {
@@ -557,15 +580,27 @@ pub struct NatsParser {
 
             const payload_start = _.pos + after_line;
             const payload_end = payload_start + payload_len;
-            if (_.buf.items[payload_end] != '\r' || _.buf.items[payload_end + 1] != '\n') {
+            if (buf_slice[payload_end] != '\r' || buf_slice[payload_end + 1] != '\n') {
                 return err.InvalidProtocolLine;
             }
 
             const subj_copy = dupeBytes(_.alloc, subj_raw)?;
-            errdefer if (subj_copy.len > 0) _.alloc.free(subj_copy);
+            errdefer {
+                if (subj_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(subj_copy);
+                    }
+                }
+            }
 
             const sid_copy = dupeBytes(_.alloc, sid_raw)?;
-            errdefer if (sid_copy.len > 0) _.alloc.free(sid_copy);
+            errdefer {
+                if (sid_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(sid_copy);
+                    }
+                }
+            }
 
             let reply_copy: ([]const u8)? = null;
             if (rt := reply_raw) {
@@ -573,11 +608,15 @@ pub struct NatsParser {
             }
             errdefer {
                 if (rc := reply_copy) {
-                    if (rc.len > 0) _.alloc.free(rc);
+                    if (rc.len > 0) {
+                        unsafe {
+                            _.alloc.free(rc);
+                        }
+                    }
                 }
             }
 
-            const payload_copy = dupeBytes(_.alloc, _.buf.items[payload_start..payload_end])?;
+            const payload_copy = dupeBytes(_.alloc, buf_slice[payload_start..payload_end])?;
             _.consumeBytes(needed);
 
             return NatsOp{
@@ -622,25 +661,39 @@ pub struct NatsParser {
             const block_start = _.pos + after_line;
             const hdr_end = block_start + hdr_len;
             const total_end = block_start + total_len;
-            if (_.buf.items[total_end] != '\r' || _.buf.items[total_end + 1] != '\n') {
+            if (buf_slice[total_end] != '\r' || buf_slice[total_end + 1] != '\n') {
                 return err.InvalidProtocolLine;
             }
 
-            const parsed_headers = parseNatsHeaders(_.alloc, _.buf.items[block_start..hdr_end])?;
+            const parsed_headers = parseNatsHeaders(_.alloc, buf_slice[block_start..hdr_end])?;
             errdefer {
-                let hi: usize = 0;
-                while (hi < parsed_headers.len) : (hi += 1) {
-                    if (parsed_headers[hi].name.len > 0) _.alloc.free(parsed_headers[hi].name);
-                    if (parsed_headers[hi].value.len > 0) _.alloc.free(parsed_headers[hi].value);
+                unsafe {
+                    let hi: usize = 0;
+                    while (hi < parsed_headers.len) : (hi += 1) {
+                        if (parsed_headers[hi].name.len > 0) _.alloc.free(parsed_headers[hi].name);
+                        if (parsed_headers[hi].value.len > 0) _.alloc.free(parsed_headers[hi].value);
+                    }
+                    if (parsed_headers.len > 0) _.alloc.free(parsed_headers);
                 }
-                if (parsed_headers.len > 0) _.alloc.free(parsed_headers);
             }
 
             const subj_copy = dupeBytes(_.alloc, subj_raw)?;
-            errdefer if (subj_copy.len > 0) _.alloc.free(subj_copy);
+            errdefer {
+                if (subj_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(subj_copy);
+                    }
+                }
+            }
 
             const sid_copy = dupeBytes(_.alloc, sid_raw)?;
-            errdefer if (sid_copy.len > 0) _.alloc.free(sid_copy);
+            errdefer {
+                if (sid_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(sid_copy);
+                    }
+                }
+            }
 
             let reply_copy: ([]const u8)? = null;
             if (rt := reply_raw) {
@@ -648,11 +701,15 @@ pub struct NatsParser {
             }
             errdefer {
                 if (rc := reply_copy) {
-                    if (rc.len > 0) _.alloc.free(rc);
+                    if (rc.len > 0) {
+                        unsafe {
+                            _.alloc.free(rc);
+                        }
+                    }
                 }
             }
 
-            const payload_copy = dupeBytes(_.alloc, _.buf.items[hdr_end..total_end])?;
+            const payload_copy = dupeBytes(_.alloc, buf_slice[hdr_end..total_end])?;
             _.consumeBytes(needed);
 
             return NatsOp{

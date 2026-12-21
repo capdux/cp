@@ -766,7 +766,7 @@ pub struct BigUint {
     pub fn toBytesBEAlloc(alloc: std.mem.Allocator, min_len: usize): ([]u8)! {
         const bl = _.byteLength();
         const actual_len = if (bl > min_len) bl else (if (min_len > 0) min_len else 1);
-        const buf = try alloc.alloc(u8, actual_len);
+        const buf = try unsafe { alloc.alloc(u8, actual_len) };
         _.toBytesBE(buf);
         return buf;
     }
@@ -774,15 +774,15 @@ pub struct BigUint {
     pub fn toBytesLEAlloc(alloc: std.mem.Allocator, min_len: usize): ([]u8)! {
         const bl = _.byteLength();
         const actual_len = if (bl > min_len) bl else (if (min_len > 0) min_len else 1);
-        const buf = try alloc.alloc(u8, actual_len);
+        const buf = try unsafe { alloc.alloc(u8, actual_len) };
         _.toBytesLE(buf);
         return buf;
     }
 
     pub fn toHexAlloc(alloc: std.mem.Allocator, min_bytes: usize): ([]u8)! {
         const bytes = try _.toBytesBEAlloc(alloc, min_bytes);
-        defer alloc.free(bytes);
-        let hex = try alloc.alloc(u8, bytes.len * 2);
+        defer { unsafe { alloc.free(bytes); } }
+        let hex = try unsafe { alloc.alloc(u8, bytes.len * 2) };
         const digits = "0123456789abcdef";
         for (i of 0..bytes.len) {
             const b = bytes[i];
@@ -794,16 +794,16 @@ pub struct BigUint {
 
     pub fn toHexUnpadded(alloc: std.mem.Allocator): ([]u8)! {
         if (_.isZero()) {
-            let z = try alloc.alloc(u8, 1);
+            let z = try unsafe { alloc.alloc(u8, 1) };
             z[0] = '0';
             return z;
         }
         const bl = _.byteLength();
         const full = try _.toHexAlloc(alloc, bl);
         if (full.len > 1 && full[0] == '0') {
-            const trimmed = try alloc.alloc(u8, full.len - 1);
+            const trimmed = try unsafe { alloc.alloc(u8, full.len - 1) };
             @memcpy(trimmed, full[1..]);
-            alloc.free(full);
+            unsafe { alloc.free(full); }
             return trimmed;
         }
         return full;

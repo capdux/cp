@@ -59,7 +59,7 @@ pub struct SqlData {
             @memcpy(d.inline_buf[0..bytes.len], bytes);
             return d;
         }
-        const duped = allocator.dupe(u8, bytes)?;
+        const duped = unsafe { allocator.dupe(u8, bytes) }?;
         return SqlData{
             tag: .owned,
             owned_buf: duped,
@@ -68,7 +68,7 @@ pub struct SqlData {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.tag == .owned && _.owned_buf.len > 0) {
-            allocator.free(_.owned_buf);
+            unsafe { allocator.free(_.owned_buf); }
             _.owned_buf = [];
         }
         _.tag = .empty;
@@ -79,7 +79,7 @@ pub struct SqlData {
     pub fn zdeinit(*_, allocator: std.mem.Allocator) {
         if (_.tag == .owned && _.owned_buf.len > 0) {
             @memset(_.owned_buf, 0);
-            allocator.free(_.owned_buf);
+            unsafe { allocator.free(_.owned_buf); }
             _.owned_buf = [];
         } else if (_.tag == .inline_storage) {
             @memset(&_.inline_buf, 0);
@@ -120,7 +120,7 @@ pub struct SqlData {
     }
 
     pub fn toOwned(*_, allocator: std.mem.Allocator): ([]u8)! {
-        return allocator.dupe(u8, _.slice());
+        return unsafe { allocator.dupe(u8, _.slice()) };
     }
 }
 

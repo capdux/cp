@@ -119,7 +119,7 @@ pub struct LocalBaseBlock {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.warnings.deinit(alloc);
-        if (_.owns_before_decode && _.value_before_decode.len > 0) alloc.free(_.value_before_decode);
+        if (_.owns_before_decode && _.value_before_decode.len > 0) unsafe { alloc.free(_.value_before_decode); }
         _.value_before_decode = "";
         _.owns_before_decode = false;
     }
@@ -127,9 +127,9 @@ pub struct LocalBaseBlock {
     pub fn addWarning(*_, alloc: std.mem.Allocator, msg: string): void! { try _.warnings.append(alloc, msg); }
 
     pub fn setValueBeforeDecode(*_, alloc: std.mem.Allocator, data: []const u8): void! {
-        if (_.owns_before_decode && _.value_before_decode.len > 0) alloc.free(_.value_before_decode);
+        if (_.owns_before_decode && _.value_before_decode.len > 0) unsafe { alloc.free(_.value_before_decode); }
         if (data.len == 0) { _.value_before_decode = ""; _.owns_before_decode = false; return; }
-        _.value_before_decode = try alloc.dupe(u8, data);
+        _.value_before_decode = try unsafe { alloc.dupe(u8, data) };
         _.owns_before_decode = true;
     }
 }
@@ -150,14 +150,14 @@ pub struct HexBlock {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.base.deinit(alloc);
-        if (_.owns_value_hex && _.value_hex_view.len > 0) alloc.free(_.value_hex_view);
+        if (_.owns_value_hex && _.value_hex_view.len > 0) unsafe { alloc.free(_.value_hex_view); }
         _.value_hex_view = "";
         _.owns_value_hex = false;
     }
 
     pub fn setValueHex(*_, alloc: std.mem.Allocator, data: []const u8): void! {
-        const copy: []u8 = if (data.len > 0) try alloc.dupe(u8, data) else "";
-        if (_.owns_value_hex && _.value_hex_view.len > 0) alloc.free(_.value_hex_view);
+        const copy: []u8 = if (data.len > 0) try unsafe { alloc.dupe(u8, data) } else "";
+        if (_.owns_value_hex && _.value_hex_view.len > 0) unsafe { alloc.free(_.value_hex_view); }
         _.value_hex_view = copy;
         _.owns_value_hex = data.len > 0;
     }
@@ -173,9 +173,9 @@ pub struct HexBlock {
     }
 
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
-        if (!_.is_hex_only) { _.base.error_msg = "Flag 'isHexOnly' is not set, abort"; return alloc.alloc(u8, 0); }
-        if (size_only) { let out = try alloc.alloc(u8, _.value_hex_view.len); @memset(out, 0); return out; }
-        return alloc.dupe(u8, _.value_hex_view);
+        if (!_.is_hex_only) { _.base.error_msg = "Flag 'isHexOnly' is not set, abort"; return unsafe { alloc.alloc(u8, 0) }; }
+        if (size_only) { let out = try unsafe { alloc.alloc(u8, _.value_hex_view.len) }; @memset(out, 0); return out; }
+        return unsafe { alloc.dupe(u8, _.value_hex_view) };
     }
 
     pub fn toHex(alloc: std.mem.Allocator): ([]u8)! { return bytesToHex(alloc, _.value_hex_view); }
@@ -200,19 +200,19 @@ pub struct LocalIdentificationBlock {
         let first_octet: u8 = switch (_.tag_class) {
             TAG_CLASS_UNIVERSAL => 0x00, TAG_CLASS_APPLICATION => 0x40,
             TAG_CLASS_CONTEXT_SPECIFIC => 0x80, TAG_CLASS_PRIVATE => 0xC0,
-            else => { _.hex.base.error_msg = "Unknown tag class"; return alloc.alloc(u8, 0); },
+            else => { _.hex.base.error_msg = "Unknown tag class"; return unsafe { alloc.alloc(u8, 0) }; },
         };
         if (_.is_constructed) first_octet |= 0x20;
         if (_.tag_number >= 0 && _.tag_number < 31 && !_.hex.is_hex_only) {
-            let ret = try alloc.alloc(u8, 1);
+            let ret = try unsafe { alloc.alloc(u8, 1) };
             ret[0] = if (size_only) 0 else (first_octet | u8(@as(u64, @intCast(_.tag_number)) & 31));
             return ret;
         }
         if (!_.hex.is_hex_only) {
-            if (_.tag_number < 0) { _.hex.base.error_msg = "Error during encoding tag number"; return alloc.alloc(u8, 0); }
+            if (_.tag_number < 0) { _.hex.base.error_msg = "Error during encoding tag number"; return unsafe { alloc.alloc(u8, 0) }; }
             const encoded = try encodeBase128(alloc, @intCast(_.tag_number));
-            defer alloc.free(encoded);
-            let ret = try alloc.alloc(u8, encoded.len + 1);
+            defer { unsafe { alloc.free(encoded); } }
+            let ret = try unsafe { alloc.alloc(u8, encoded.len + 1) };
             ret[0] = first_octet | 31;
             if (!size_only) {
                 for (i of 0..(encoded.len - 1)) ret[i + 1] = encoded[i] | 0x80;
@@ -221,7 +221,7 @@ pub struct LocalIdentificationBlock {
             return ret;
         }
         const cur = _.hex.value_hex_view;
-        let ret = try alloc.alloc(u8, cur.len + 1);
+        let ret = try unsafe { alloc.alloc(u8, cur.len + 1) };
         ret[0] = first_octet | 31;
         if (!size_only && cur.len > 0) {
             for (i of 0..(cur.len - 1)) ret[i + 1] = cur[i] | 0x80;
@@ -256,8 +256,8 @@ pub struct LocalIdentificationBlock {
                 if ((input_buffer[u_off + idx] & 0x80) == 0) break;
             }
             _.hex.base.block_length = count + 1;
-            let digits = try alloc.alloc(u8, count);
-            defer alloc.free(digits);
+            let digits = try unsafe { alloc.alloc(u8, count) };
+            defer { unsafe { alloc.free(digits); } }
             let i: usize = 0; while (i < count) : (i += 1) digits[i] = input_buffer[u_off + i + 1] & 0x7F;
             try _.hex.setValueHex(alloc, digits);
             const decoded_opt = if (_.hex.base.block_length <= 9) decodeBase128(digits) else null;
@@ -319,20 +319,20 @@ pub struct LocalLengthBlock {
     pub fn toBER(*_, alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
         if (_.length > 127) _.long_form_used = true;
         if (_.is_indefinite_form) {
-            let ret = try alloc.alloc(u8, 1);
+            let ret = try unsafe { alloc.alloc(u8, 1) };
             ret[0] = if (size_only) 0 else 0x80;
             return ret;
         }
         if (_.long_form_used) {
             const encoded = try encodeUintBE(alloc, @intCast(_.length));
-            defer alloc.free(encoded);
-            let ret = try alloc.alloc(u8, encoded.len + 1);
+            defer { unsafe { alloc.free(encoded); } }
+            let ret = try unsafe { alloc.alloc(u8, encoded.len + 1) };
             if (size_only) { @memset(ret, 0); return ret; }
             ret[0] = u8(encoded.len) | 0x80;
             @memcpy(ret[1..], encoded);
             return ret;
         }
-        let ret = try alloc.alloc(u8, 1);
+        let ret = try unsafe { alloc.alloc(u8, 1) };
         ret[0] = if (size_only) 0 else u8(_.length);
         return ret;
     }
@@ -347,11 +347,11 @@ pub fn writeDefiniteTlv(
     writer: *ViewWriter
 ): void! {
     const id_buf = try id_block.toBER(alloc, size_only);
-    defer alloc.free(id_buf);
+    defer { unsafe { alloc.free(id_buf); } }
     try writer.write(alloc, id_buf);
     len_block.length = val_buf.len;
     const len_buf = try len_block.toBER(alloc, size_only);
-    defer alloc.free(len_buf);
+    defer { unsafe { alloc.free(len_buf); } }
     try writer.write(alloc, len_buf);
     try writer.write(alloc, val_buf);
 }
@@ -400,10 +400,10 @@ pub struct BaseBlock {
 
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         const val_buf = try _.value_hex.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         if (_.len_block.is_indefinite_form) {
             const id_buf = try _.id_block.toBER(alloc, size_only);
-            defer alloc.free(id_buf);
+            defer { unsafe { alloc.free(id_buf); } }
             try writer.write(alloc, id_buf);
             try writer.writeByte(alloc, if (size_only) 0 else 0x80);
             try writer.write(alloc, val_buf);
@@ -415,16 +415,16 @@ pub struct BaseBlock {
 
     pub fn onAsciiEncoding(alloc: std.mem.Allocator): ([]u8)! {
         const hx = try bytesToHex(alloc, _.value_hex.value_hex_view);
-        defer alloc.free(hx);
+        defer { unsafe { alloc.free(hx); } }
         return std.fmt.allocPrint(alloc, "{s} : {s}", .{ _.blockName(), hx });
     }
 
     pub fn isEqual(*_, other: *BaseBlock, alloc: std.mem.Allocator): bool! {
         if (_.kind != other.kind) return false;
         const a = try _.toBER(alloc, false);
-        defer alloc.free(a);
+        defer { unsafe { alloc.free(a); } }
         const b = try other.toBER(alloc, false);
-        defer alloc.free(b);
+        defer { unsafe { alloc.free(b); } }
         return bytesEqual(a, b);
     }
 }
@@ -450,7 +450,7 @@ pub struct BaseStringBlock {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.base.deinit(alloc); _.id_block.deinit(alloc); _.len_block.deinit(alloc); _.value_hex.deinit(alloc);
-        if (_.owns_value && _.value.len > 0) alloc.free(_.value);
+        if (_.owns_value && _.value.len > 0) unsafe { alloc.free(_.value); }
         _.value = "";
         _.owns_value = false;
     }
@@ -458,9 +458,9 @@ pub struct BaseStringBlock {
     pub fn getValue(): string { return _.value; }
 
     pub fn setValue(*_, alloc: std.mem.Allocator, val: string): void! {
-        if (_.owns_value && _.value.len > 0) alloc.free(_.value);
+        if (_.owns_value && _.value.len > 0) unsafe { alloc.free(_.value); }
         if (val.len == 0) { _.value = ""; _.owns_value = false; return; }
-        _.value = try alloc.dupe(u8, val);
+        _.value = try unsafe { alloc.dupe(u8, val) };
         _.owns_value = true;
     }
 
@@ -489,7 +489,7 @@ pub struct BaseStringBlock {
     pub fn toBERWithWriter(*_, alloc: std.mem.Allocator, size_only: bool, writer: *ViewWriter): void! {
         _.value_hex.is_hex_only = true;
         const val_buf = try _.value_hex.toBER(alloc, size_only);
-        defer alloc.free(val_buf);
+        defer { unsafe { alloc.free(val_buf); } }
         try writeDefiniteTlv(alloc, *_.id_block, *_.len_block, val_buf, size_only, writer);
     }
 
@@ -509,14 +509,14 @@ pub struct RawData {
         return r;
     }
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.owns_data && _.data_view.len > 0) alloc.free(_.data_view);
+        if (_.owns_data && _.data_view.len > 0) unsafe { alloc.free(_.data_view); }
         _.data_view = "";
         _.owns_data = false;
     }
     pub fn setData(*_, alloc: std.mem.Allocator, data: []const u8): void! {
-        if (_.owns_data && _.data_view.len > 0) alloc.free(_.data_view);
+        if (_.owns_data && _.data_view.len > 0) unsafe { alloc.free(_.data_view); }
         if (data.len == 0) { _.data_view = ""; _.owns_data = false; return; }
-        _.data_view = try alloc.dupe(u8, data);
+        _.data_view = try unsafe { alloc.dupe(u8, data) };
         _.owns_data = true;
     }
     pub fn fromBER(*_, alloc: std.mem.Allocator, input_buffer: []const u8, input_offset: usize, input_length: usize): usize! {
@@ -524,7 +524,7 @@ pub struct RawData {
         return input_offset + input_length;
     }
     pub fn toBER(alloc: std.mem.Allocator, size_only: bool): ([]u8)! {
-        if (size_only) { let out = try alloc.alloc(u8, _.data_view.len); @memset(out, 0); return out; }
-        return alloc.dupe(u8, _.data_view);
+        if (size_only) { let out = try unsafe { alloc.alloc(u8, _.data_view.len) }; @memset(out, 0); return out; }
+        return unsafe { alloc.dupe(u8, _.data_view) };
     }
 }

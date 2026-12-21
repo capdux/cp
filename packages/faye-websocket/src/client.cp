@@ -57,8 +57,8 @@ pub struct Client {
     handshake_done: bool = false,
 
     pub static fn init(allocator: std.mem.Allocator, url: []const u8, opts: ClientOptions): !Client {
-        const dup = try allocator.dupe(u8, url);
-        errdefer allocator.free(dup);
+        const dup = try unsafe { allocator.dupe(u8, url) };
+        errdefer { unsafe { allocator.free(dup); } }
         const ep = try parseEndpoint(dup);
         let ws = WebSocket.init(allocator, WebSocketOptions{ .subprotocol = opts.subprotocol });
         ws.client_mask = opts.mask_key;
@@ -69,7 +69,7 @@ pub struct Client {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.url);
+        unsafe { _.allocator.free(_.url); }
         _.ws.deinit();
     }
 

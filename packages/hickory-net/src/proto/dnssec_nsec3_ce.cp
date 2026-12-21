@@ -11,9 +11,9 @@ pub struct ClosestEncloserResult {
     wildcard_at_ce: []u8 = [],
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.closest_encloser.len > 0) alloc.free(_.closest_encloser);
-        if (_.next_closer.len > 0) alloc.free(_.next_closer);
-        if (_.wildcard_at_ce.len > 0) alloc.free(_.wildcard_at_ce);
+        if (_.closest_encloser.len > 0) unsafe { alloc.free(_.closest_encloser); }
+        if (_.next_closer.len > 0) unsafe { alloc.free(_.next_closer); }
+        if (_.wildcard_at_ce.len > 0) unsafe { alloc.free(_.wildcard_at_ce); }
     }
 }
 
@@ -30,24 +30,24 @@ pub fn findNsec3ClosestEncloser(
     const iters = records[0].iterations;
     if (limits.evaluate(iters) != .Secure) return null;
 
-    let child = alloc.dupe(u8, qname)?;
-    defer alloc.free(child);
+    let child = unsafe { alloc.dupe(u8, qname) }?;
+    defer { unsafe { alloc.free(child); } }
 
     while (true) {
         const parent_opt = parentDnsZone(alloc, child)?;
         const parent = parent_opt orelse return null;
-        defer alloc.free(parent);
+        defer { unsafe { alloc.free(parent); } }
 
         const h = computeNsec3HashSha1(alloc, parent, salt, iters)?;
         const b32 = encodeBase32Hex(alloc, &h)?;
-        defer alloc.free(b32);
+        defer { unsafe { alloc.free(b32); } }
 
         for (rec of records) {
             if (rec.matchesHash(b32)) {
-                const ce = alloc.dupe(u8, parent)?;
-                errdefer alloc.free(ce);
-                const nc = alloc.dupe(u8, child)?;
-                errdefer alloc.free(nc);
+                const ce = unsafe { alloc.dupe(u8, parent) }?;
+                errdefer { unsafe { alloc.free(ce); } }
+                const nc = unsafe { alloc.dupe(u8, child) }?;
+                errdefer { unsafe { alloc.free(nc); } }
                 const wc = std.fmt.allocPrint(alloc, "*.{s}", .{parent})?;
                 return ClosestEncloserResult{
                     closest_encloser: ce,
@@ -56,8 +56,8 @@ pub fn findNsec3ClosestEncloser(
                 };
             }
         }
-        const next_child = alloc.dupe(u8, parent)?;
-        alloc.free(child);
+        const next_child = unsafe { alloc.dupe(u8, parent) }?;
+        unsafe { alloc.free(child); }
         child = next_child;
     }
 }

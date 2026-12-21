@@ -69,7 +69,7 @@ pub struct Tensor {
 
     pub static fn full(alloc: std.mem.Allocator, shape: []const usize, val: f32): Tensor! {
         const total = computeElementCount(shape)?;
-        let buf = alloc.alloc(f32, total)?;
+        let buf = unsafe { alloc.alloc(f32, total) }?;
         let i: usize = 0;
         while (i < total) {
             buf[i] = val;
@@ -90,7 +90,7 @@ pub struct Tensor {
         if (src.len != total) {
             return TensorError.DimensionMismatch;
         }
-        let buf = alloc.alloc(f32, total)?;
+        let buf = unsafe { alloc.alloc(f32, total) }?;
         @memcpy(buf, src);
         let t = Tensor {
             data: buf,
@@ -104,7 +104,7 @@ pub struct Tensor {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owns_data && _.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
         }
         _.data = [];
         _.ndim = 0;
@@ -240,7 +240,7 @@ pub struct Tensor {
         if (total == 0) {
             return TensorError.EmptyTensor;
         }
-        let buf = alloc.alloc(f32, total)?;
+        let buf = unsafe { alloc.alloc(f32, total) }?;
         let out = Tensor {
             data: buf,
             ndim: _.ndim,

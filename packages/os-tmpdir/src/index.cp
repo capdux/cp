@@ -22,9 +22,9 @@ pub fn stripTrailingSlash(path: []const u8, is_windows: bool): []const u8 {
 }
 pub fn osTmpdirWithEnv(allocator: std.mem.Allocator, env: TmpdirEnv): ![]u8 {
     if (env.is_windows) {
-        if (t := env.temp orelse env.tmp) return allocator.dupe(u8, stripTrailingSlash(t, true));
+        if (t := env.temp orelse env.tmp) return unsafe { allocator.dupe(u8, stripTrailingSlash(t, true)) };
         return std.fmt.allocPrint(allocator, "{s}\\temp", .{env.system_root orelse (env.windir orelse "C:\\Windows")});
     }
-    return allocator.dupe(u8, stripTrailingSlash(env.tmpdir orelse (env.tmp orelse (env.temp orelse "/tmp")), false));
+    return unsafe { allocator.dupe(u8, stripTrailingSlash(env.tmpdir orelse (env.tmp orelse (env.temp orelse "/tmp")), false)) };
 }
 pub fn osTmpdir(allocator: std.mem.Allocator): ![]u8 { return osTmpdirWithEnv(allocator, TmpdirEnv.fromProcess()); }

@@ -306,7 +306,7 @@ pub fn encode(lat: f64, lon: f64, precision: u8): GeohashCode ! GeohashError {
 pub fn encodeAlloc(allocator: std.mem.Allocator, lat: f64, lon: f64, precision: u8): []u8 ! GeohashError {
     const code = encode(lat, lon, precision)?;
     const n = code.len as usize;
-    let out = allocator.alloc(u8, n) catch return GeohashError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, n) } catch return GeohashError.OutOfMemory;
     @memcpy(out, code.buf[0..n]);
     return out;
 }

@@ -16,8 +16,8 @@ pub fn computeMerkleRoot(alloc: std.mem.Allocator, leaves: []const Sha256dHash):
     if (leaves.len == 0) return null;
     if (leaves.len == 1) return leaves[0];
 
-    let current = try alloc.dupe(Sha256dHash, leaves);
-    defer alloc.free(current);
+    let current = try unsafe { alloc.dupe(Sha256dHash, leaves) };
+    defer { unsafe { alloc.free(current); } }
     let len = current.len;
 
     while (len > 1) {
@@ -55,8 +55,8 @@ pub fn computeMerkleRootWithMutationFlag(
         return MerkleRootResult{ .root = leaves[0], .mutated = false };
     }
 
-    let current = try alloc.dupe(Sha256dHash, leaves);
-    defer alloc.free(current);
+    let current = try unsafe { alloc.dupe(Sha256dHash, leaves) };
+    defer { unsafe { alloc.free(current); } }
     let len = current.len;
     let mutated = false;
 

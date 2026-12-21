@@ -9,6 +9,7 @@
 // lstatMaybe, rename, File, makeTempFile, makeTempDir) & cap:path.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringJoiner, PathString } from "cap:string";
 import {
     FD,
@@ -253,23 +254,23 @@ pub fn runBuiltinLs(argv: []const []const u8, stdout: *StringJoiner, stderr: *St
         };
         defer iter.close();
 
-        let names: std.ArrayListUnmanaged(string) = .empty;
+        let names = ManagedVec<string>.init(alloc);
         defer {
-            for (nm of names.items) alloc.free(nm);
-            names.deinit(alloc);
+            for (nm of names.items) { unsafe { alloc.free(nm); } }
+            names.deinit();
         }
 
         if (show_all) {
-            names.append(alloc, alloc.dupe(u8, ".") catch "") catch {};
-            names.append(alloc, alloc.dupe(u8, "..") catch "") catch {};
+            names.push(unsafe { alloc.dupe(u8, ".") } catch "") catch {};
+            names.push(unsafe { alloc.dupe(u8, "..") } catch "") catch {};
         }
 
         while (entry := (iter.next() catch null)) {
             if (!show_all && !show_almost && entry.name.len > 0 && entry.name[0] == '.') {
                 continue;
             }
-            const dup = alloc.dupe(u8, entry.name) catch continue;
-            names.append(alloc, dup) catch {};
+            const dup = unsafe { alloc.dupe(u8, entry.name) } catch continue;
+            names.push(dup) catch {};
         }
 
         sortStringSlice(names.items, reverse);

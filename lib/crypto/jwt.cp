@@ -16,7 +16,7 @@ pub fn constantTimeEql(a: []const u8, b: []const u8): bool {
 pub fn base64UrlEncode(data: []const u8): string {
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const enc_len = encoder.calcSize(data.len);
-    const out = std.heap.page_allocator.alloc(u8, enc_len) catch unreachable;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, enc_len) } catch unreachable;
     * = encoder.encode(out, data);
     return out;
 }
@@ -24,9 +24,9 @@ pub fn base64UrlEncode(data: []const u8): string {
 pub fn base64UrlDecode(encoded: string): ([]u8)? {
     const decoder = std.base64.url_safe_no_pad.Decoder;
     const dec_len = decoder.calcSizeForSlice(encoded) catch return null;
-    const out = std.heap.page_allocator.alloc(u8, dec_len) catch return null;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, dec_len) } catch return null;
     decoder.decode(out, encoded) catch {
-        std.heap.page_allocator.free(out);
+        unsafe { std.heap.page_allocator.free(out); }
         return null;
     };
     return out;
@@ -41,7 +41,7 @@ pub struct JwtParts {
 
 fn concatThreeWithDots(a: string, b: string, c: string): string {
     const total = a.len + 1 + b.len + 1 + c.len;
-    let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+    let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
     @memcpy(out[0..a.len], a);
     out[a.len] = '.';
     @memcpy(out[a.len + 1 .. a.len + 1 + b.len], b);
@@ -54,7 +54,7 @@ fn buildSigningInput(header_json: string, payload_json: string): string {
     const h_b64 = base64UrlEncode(header_json);
     const p_b64 = base64UrlEncode(payload_json);
     const total = h_b64.len + 1 + p_b64.len;
-    let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+    let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
     @memcpy(out[0..h_b64.len], h_b64);
     out[h_b64.len] = '.';
     @memcpy(out[h_b64.len + 1 .. total], p_b64);
@@ -101,7 +101,7 @@ pub struct Jwt {
         std.crypto.auth.hmac.sha2.HmacSha256.create(&mac, signing_input, secret);
         const sig_b64 = base64UrlEncode(&mac);
         const total = signing_input.len + 1 + sig_b64.len;
-        let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+        let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
         @memcpy(out[0..signing_input.len], signing_input);
         out[signing_input.len] = '.';
         @memcpy(out[signing_input.len + 1 .. total], sig_b64);
@@ -114,7 +114,7 @@ pub struct Jwt {
         std.crypto.auth.hmac.sha2.HmacSha384.create(&mac, signing_input, secret);
         const sig_b64 = base64UrlEncode(&mac);
         const total = signing_input.len + 1 + sig_b64.len;
-        let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+        let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
         @memcpy(out[0..signing_input.len], signing_input);
         out[signing_input.len] = '.';
         @memcpy(out[signing_input.len + 1 .. total], sig_b64);
@@ -127,7 +127,7 @@ pub struct Jwt {
         std.crypto.auth.hmac.sha2.HmacSha512.create(&mac, signing_input, secret);
         const sig_b64 = base64UrlEncode(&mac);
         const total = signing_input.len + 1 + sig_b64.len;
-        let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+        let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
         @memcpy(out[0..signing_input.len], signing_input);
         out[signing_input.len] = '.';
         @memcpy(out[signing_input.len + 1 .. total], sig_b64);
@@ -139,7 +139,7 @@ pub struct Jwt {
         const sig = key_pair.sign(signing_input);
         const sig_b64 = base64UrlEncode(&sig);
         const total = signing_input.len + 1 + sig_b64.len;
-        let out = std.heap.page_allocator.alloc(u8, total) catch unreachable;
+        let out = unsafe { std.heap.page_allocator.alloc(u8, total) } catch unreachable;
         @memcpy(out[0..signing_input.len], signing_input);
         out[signing_input.len] = '.';
         @memcpy(out[signing_input.len + 1 .. total], sig_b64);
@@ -275,8 +275,8 @@ pub struct Pem {
     static fn encode(label: string, der_bytes: []const u8): string {
         const encoder = std.base64.standard.Encoder;
         const b64_len = encoder.calcSize(der_bytes.len);
-        const b64_buf = std.heap.page_allocator.alloc(u8, b64_len) catch unreachable;
-        defer std.heap.page_allocator.free(b64_buf);
+        const b64_buf = unsafe { std.heap.page_allocator.alloc(u8, b64_len) } catch unreachable;
+        defer { unsafe { std.heap.page_allocator.free(b64_buf); } }
         * = encoder.encode(b64_buf, der_bytes);
 
         const line_count: usize = if (b64_len == 0) 0 else (b64_len + 63) / 64;
@@ -286,7 +286,7 @@ pub struct Pem {
         const footer_suffix = "-----\n";
         const total_len = header_prefix.len + label.len + header_suffix.len + b64_len + line_count + footer_prefix.len + label.len + footer_suffix.len;
 
-        let out = std.heap.page_allocator.alloc(u8, total_len) catch unreachable;
+        let out = unsafe { std.heap.page_allocator.alloc(u8, total_len) } catch unreachable;
         let pos: usize = 0;
 
         @memcpy(out[pos .. pos + header_prefix.len], header_prefix);
@@ -347,14 +347,14 @@ pub struct Pem {
 
         const decoder = std.base64.standard.decoderWithIgnore("\r\n \t");
         const max_len = decoder.calcSizeUpperBound(body_slice.len);
-        const out_buf = std.heap.page_allocator.alloc(u8, max_len) catch return null;
+        const out_buf = unsafe { std.heap.page_allocator.alloc(u8, max_len) } catch return null;
         const actual_len = decoder.decode(out_buf, body_slice) catch {
-            std.heap.page_allocator.free(out_buf);
+            unsafe { std.heap.page_allocator.free(out_buf); }
             return null;
         };
 
-        const label_copy = std.heap.page_allocator.alloc(u8, label.len) catch {
-            std.heap.page_allocator.free(out_buf);
+        const label_copy = unsafe { std.heap.page_allocator.alloc(u8, label.len) } catch {
+            unsafe { std.heap.page_allocator.free(out_buf); }
             return null;
         };
         @memcpy(label_copy, label);

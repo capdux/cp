@@ -64,7 +64,7 @@ pub struct BitmapV5Header {
     }
 
     pub fn serialize(allocator: std.mem.Allocator): ![]u8 {
-        let buf = try allocator.alloc(u8, 124);
+        let buf = try unsafe { allocator.alloc(u8, 124) };
         @memset(buf, 0);
         std.mem.writeInt(u32, buf[0..4], _.size, .little);
         std.mem.writeInt(i32, buf[4..8], _.width, .little);
@@ -119,7 +119,7 @@ pub fn parseIcoDirectory(allocator: std.mem.Allocator, data: []const u8): ![]Ico
     const dir_end: usize = 6 + @as(usize, count) * 16;
     if (data.len < dir_end) return TrayIconError.InvalidIcon;
 
-    let entries = try allocator.alloc(IcoDirEntry, count);
+    let entries = try unsafe { allocator.alloc(IcoDirEntry, count) };
     let i: usize = 0;
     while (i < count) : (i += 1) {
         const base: usize = 6 + i * 16;
@@ -165,7 +165,7 @@ pub struct Win32HIcon {
 
     pub static fn fromRgbaIcon(allocator: std.mem.Allocator, handle_id: usize, icon: RgbaIcon): !Win32HIcon {
         const bgra = try icon.toBgra(allocator, false);
-        errdefer allocator.free(bgra);
+        errdefer { unsafe { allocator.free(bgra); } }
         const mask = try icon.buildWin32AndMask(allocator);
         return Win32HIcon {
             handle_id: handle_id,
@@ -178,8 +178,8 @@ pub struct Win32HIcon {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.color_bgra);
-        allocator.free(_.and_mask);
+        unsafe { allocator.free(_.color_bgra); }
+        unsafe { allocator.free(_.and_mask); }
     }
 
     pub fn byteFootprint(): usize {

@@ -192,7 +192,7 @@ pub fn utf8ToUtf16(alloc: std.mem.Allocator, bytes: []const u8): ![]u16 {
         unit_count += if (step.codepoint >= 0x10000) @as(usize, 2) else @as(usize, 1);
     }
 
-    let out = alloc.alloc(u16, unit_count) catch return UnicodeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u16, unit_count) } catch return UnicodeError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < bytes.len) {
@@ -242,7 +242,7 @@ pub fn utf16ToUtf8(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
         }
     }
 
-    let out = alloc.alloc(u8, byte_count) catch return UnicodeError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, byte_count) } catch return UnicodeError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < units.len) {
@@ -252,14 +252,14 @@ pub fn utf16ToUtf8(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
             const low: u32 = (units[i + 1] as u32) - 0xDC00;
             const cp: u32 = (0x10000 as u32) + ((high << 10) | low);
             const n = encodeUtf8(cp, out[pos..]) catch {
-                alloc.free(out);
+                unsafe { alloc.free(out); }
                 return UnicodeError.InvalidUtf16;
             };
             pos += n;
             i += 2;
         } else {
             const n = encodeUtf8(u as u32, out[pos..]) catch {
-                alloc.free(out);
+                unsafe { alloc.free(out); }
                 return UnicodeError.InvalidUtf16;
             };
             pos += n;

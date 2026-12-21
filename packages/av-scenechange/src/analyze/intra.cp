@@ -102,7 +102,7 @@ pub fn estimateIntraCosts(
     const w_in_imp_b = plane.width() / INTRA_BLOCK_SIZE;
     const total_blocks = w_in_imp_b * h_in_imp_b;
 
-    let costs = allocator.alloc(u32, total_blocks)?;
+    let costs = unsafe { allocator.alloc(u32, total_blocks) }?;
     if (total_blocks == 0) return costs;
 
     let org_blk: [64]u16 = undefined;

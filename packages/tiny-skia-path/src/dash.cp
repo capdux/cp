@@ -50,7 +50,7 @@ pub struct StrokeDash {
         const offset = adjustDashOffset(dash_offset_f.get(), interval_len.get());
         const first = findFirstInterval(dash_array, offset);
 
-        const copy = alloc.alloc(f32, dash_array.len) catch return null;
+        const copy = unsafe { alloc.alloc(f32, dash_array.len) } catch return null;
         @memcpy(copy, dash_array);
 
         return StrokeDash {
@@ -92,7 +92,7 @@ pub struct StrokeDash {
 
     pub fn deinit(*_) {
         if (_.array_buf.len > 0) {
-            _.alloc.free(_.array_buf);
+            unsafe { _.alloc.free(_.array_buf); }
             _.array_buf = &.{};
         }
     }
@@ -233,10 +233,10 @@ fn DynList(comptime T: type): type {
         pub fn push(*_, item: T) {
             if (_.len_val == _.cap_val) {
                 const new_cap: usize = if (_.cap_val == 0) 16 else _.cap_val * 2;
-                const new_buf = _.alloc.alloc(T, new_cap) catch @panic("tiny-skia-path: OOM");
+                const new_buf = unsafe { _.alloc.alloc(T, new_cap) } catch @panic("tiny-skia-path: OOM");
                 if (_.cap_val > 0) {
                     @memcpy(new_buf[0.._.len_val], _.ptr[0.._.len_val]);
-                    _.alloc.free(_.ptr[0.._.cap_val]);
+                    unsafe { _.alloc.free(_.ptr[0.._.cap_val]); }
                 }
                 _.ptr = new_buf.ptr;
                 _.cap_val = new_cap;
@@ -255,7 +255,7 @@ fn DynList(comptime T: type): type {
 
         pub fn deinit(*_) {
             if (_.cap_val > 0) {
-                _.alloc.free(_.ptr[0.._.cap_val]);
+                unsafe { _.alloc.free(_.ptr[0.._.cap_val]); }
             }
             _.len_val = 0;
             _.cap_val = 0;

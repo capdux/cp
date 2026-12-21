@@ -5,6 +5,7 @@
 //   - Atomic persistence via .catalog.tmp + sync + rename -> catalog.meta
 
 import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists, readFileSync, rename, remove } from "cap:fs";
 import { OpfsError, EntryKind, DirectoryEntry } from "./types.cp";
 import { validateName, OpfsPath } from "./path.cp";
@@ -54,7 +55,11 @@ pub struct CatalogEntry {
     pub mtime_ms: i64 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        if (_.name.len > 0) {
+            unsafe {
+                alloc.free(_.name);
+            }
+        }
         _.name = "";
     }
 }
@@ -147,7 +152,7 @@ pub fn formatBackingPath(alloc: std.mem.Allocator, blobs_root: []const u8, backi
     const hex_chars = "0123456789abcdef";
     // "<blobs_root>/b_<16-hex>.bin"
     const total = blobs_root.len + 1 + 2 + 16 + 4;
-    let out = alloc.alloc(u8, total) catch return OpfsError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return OpfsError.OutOfMemory;
     std.mem.copyForwards(u8, out[0..blobs_root.len], blobs_root);
     let pos: usize = blobs_root.len;
     out[pos] = '/';
@@ -181,11 +186,12 @@ pub fn parseBackingFileName(name: []const u8): u64? {
 }
 
 fn joinPath(alloc: std.mem.Allocator, dir: []const u8, file: []const u8): []u8! {
-    let out = alloc.alloc(u8, dir.len + 1 + file.len) catch return OpfsError.OutOfMemory;
-    std.mem.copyForwards(u8, out[0..dir.len], dir);
-    out[dir.len] = '/';
-    std.mem.copyForwards(u8, out[dir.len + 1 ..], file);
-    return out;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(dir.len + 1 + file.len) catch return OpfsError.OutOfMemory;
+    out.appendSlice(dir) catch return OpfsError.OutOfMemory;
+    out.appendByte('/') catch return OpfsError.OutOfMemory;
+    out.appendSlice(file) catch return OpfsError.OutOfMemory;
+    return out.toOwnedSlice() catch return OpfsError.OutOfMemory;
 }
 
 pub struct Catalog {
@@ -194,7 +200,7 @@ pub struct Catalog {
     pub next_backing_id: u64 = 1,
     pub next_version_id: u64 = 1,
     pub used_bytes: u64 = 0,
-    pub entries: std.ArrayList(CatalogEntry) = .empty,
+    pub entries: ManagedVec<CatalogEntry> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator, now_ms: i64): Catalog! {
         let cat = Catalog {
@@ -203,9 +209,9 @@ pub struct Catalog {
             next_backing_id: 1,
             next_version_id: 1,
             used_bytes: 0,
-            entries: .empty,
+            entries: ManagedVec<CatalogEntry>.init(alloc),
         };
-        cat.entries.append(alloc, CatalogEntry {
+        cat.entries.push(CatalogEntry {
             id: ROOT_ENTRY_ID,
             parent_id: ROOT_ENTRY_ID,
             name: "",
@@ -225,7 +231,7 @@ pub struct Catalog {
         while (i < _.entries.items.len) : (i += 1) {
             _.entries.items[i].deinit(_.alloc);
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn findIndex(id: u64): usize? {
@@ -300,25 +306,27 @@ pub struct Catalog {
         const parent = _.entry(parent_id)?;
         if (parent.kind != EntryKind.Directory) return OpfsError.TypeMismatchError;
 
-        let list: std.ArrayList(DirectoryEntry) = .empty;
+        let list = ManagedVec<DirectoryEntry>.init(alloc);
         errdefer {
             let j: usize = 0;
             while (j < list.items.len) : (j += 1) {
                 list.items[j].deinit(alloc);
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
             const e = _.entries.items[i];
             if (e.id != ROOT_ENTRY_ID && e.parent_id == parent_id) {
-                const dup = alloc.dupe(u8, e.name) catch return OpfsError.OutOfMemory;
-                list.append(alloc, DirectoryEntry {
+                const dup = unsafe { alloc.dupe(u8, e.name) } catch return OpfsError.OutOfMemory;
+                list.push(DirectoryEntry {
                     name: dup,
                     kind: e.kind,
                 }) catch {
-                    alloc.free(dup);
+                    unsafe {
+                        alloc.free(dup);
+                    }
                     return OpfsError.OutOfMemory;
                 };
             }
@@ -337,7 +345,9 @@ pub struct Catalog {
             }
         }
 
-        return list.toOwnedSlice(alloc) catch return OpfsError.OutOfMemory;
+        const out = unsafe { alloc.dupe(DirectoryEntry, list.asSlice()) } catch return OpfsError.OutOfMemory;
+        list.deinit();
+        return out;
     }
 
     pub fn takeBackingId(*_): u64 {
@@ -370,8 +380,12 @@ pub struct Catalog {
         if (parent.kind != EntryKind.Directory) return OpfsError.TypeMismatchError;
         if (_.childId(parent_id, name) != null) return OpfsError.InvalidModificationError;
 
-        const name_dup = _.alloc.dupe(u8, name) catch return OpfsError.OutOfMemory;
-        errdefer _.alloc.free(name_dup);
+        const name_dup = unsafe { _.alloc.dupe(u8, name) } catch return OpfsError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(name_dup);
+            }
+        }
 
         const entry_id = _.takeEntryId();
         let has_backing = false;
@@ -383,7 +397,7 @@ pub struct Catalog {
             version_id = _.takeVersionId();
         }
 
-        _.entries.append(_.alloc, CatalogEntry {
+        _.entries.push(CatalogEntry {
             id: entry_id,
             parent_id: parent_id,
             name: name_dup,
@@ -469,9 +483,13 @@ pub struct Catalog {
             * = _.entries.swapRemove(rem_idx);
         }
 
-        const new_name_dup = _.alloc.dupe(u8, new_name) catch return OpfsError.OutOfMemory;
+        const new_name_dup = unsafe { _.alloc.dupe(u8, new_name) } catch return OpfsError.OutOfMemory;
         const src_mut = _.entryMut(entry_id)?;
-        if (src_mut.name.len > 0) _.alloc.free(src_mut.name);
+        if (src_mut.name.len > 0) {
+            unsafe {
+                _.alloc.free(src_mut.name);
+            }
+        }
         src_mut.name = new_name_dup;
         src_mut.parent_id = dest_parent_id;
         src_mut.mtime_ms = now_ms;
@@ -492,9 +510,9 @@ pub struct Catalog {
     pub fn removeSubtree(*_, root_id: u64, alloc: std.mem.Allocator): ([]u64)! {
         if (root_id == ROOT_ENTRY_ID) return OpfsError.InvalidModificationError;
 
-        let to_remove: std.ArrayList(u64) = .empty;
-        defer to_remove.deinit(alloc);
-        to_remove.append(alloc, root_id) catch return OpfsError.OutOfMemory;
+        let to_remove = ManagedVec<u64>.init(alloc);
+        defer to_remove.deinit();
+        to_remove.push(root_id) catch return OpfsError.OutOfMemory;
 
         let scan: usize = 0;
         while (scan < to_remove.items.len) : (scan += 1) {
@@ -503,13 +521,13 @@ pub struct Catalog {
             while (i < _.entries.items.len) : (i += 1) {
                 const e = _.entries.items[i];
                 if (e.id != ROOT_ENTRY_ID && e.parent_id == cur_id) {
-                    to_remove.append(alloc, e.id) catch return OpfsError.OutOfMemory;
+                    to_remove.push(e.id) catch return OpfsError.OutOfMemory;
                 }
             }
         }
 
-        let backing_ids: std.ArrayList(u64) = .empty;
-        errdefer backing_ids.deinit(alloc);
+        let backing_ids = ManagedVec<u64>.init(alloc);
+        defer backing_ids.deinit();
 
         let k: usize = 0;
         while (k < to_remove.items.len) : (k += 1) {
@@ -517,7 +535,7 @@ pub struct Catalog {
             if (idx := _.findIndex(target_id)) {
                 const e = _.entries.items[idx];
                 if (e.has_backing) {
-                    backing_ids.append(alloc, e.backing_id) catch return OpfsError.OutOfMemory;
+                    backing_ids.push(e.backing_id) catch return OpfsError.OutOfMemory;
                 }
                 _.entries.items[idx].deinit(_.alloc);
                 * = _.entries.swapRemove(idx);
@@ -525,7 +543,7 @@ pub struct Catalog {
         }
 
         * = _.recomputeUsage();
-        return backing_ids.toOwnedSlice(alloc) catch return OpfsError.OutOfMemory;
+        return unsafe { alloc.dupe(u64, backing_ids.asSlice()) } catch return OpfsError.OutOfMemory;
     }
 
     pub fn recomputeUsage(*_): u64 {
@@ -618,7 +636,7 @@ pub struct Catalog {
             payload_len += ENTRY_FIXED_SIZE + _.entries.items[i].name.len;
         }
 
-        let buf = alloc.alloc(u8, HEADER_SIZE + payload_len) catch return OpfsError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, HEADER_SIZE + payload_len) } catch return OpfsError.OutOfMemory;
         std.mem.copyForwards(u8, buf[0..4], CATALOG_MAGIC[0..]);
         putU32Le(buf, 4, CATALOG_VERSION);
         // Checksum placeholder at [8..16], filled after payload serialization.
@@ -704,7 +722,7 @@ pub struct Catalog {
             next_backing_id: next_backing_id,
             next_version_id: next_version_id,
             used_bytes: used_bytes,
-            entries: .empty,
+            entries: ManagedVec<CatalogEntry>.init(alloc),
         };
         errdefer cat.deinit();
 
@@ -748,10 +766,10 @@ pub struct Catalog {
             }
             let name_buf: []u8 = "";
             if (name_len > 0) {
-                name_buf = alloc.dupe(u8, bytes[pos .. pos + name_len]) catch return OpfsError.OutOfMemory;
+                name_buf = unsafe { alloc.dupe(u8, bytes[pos .. pos + name_len]) } catch return OpfsError.OutOfMemory;
                 pos += name_len;
             }
-            cat.entries.append(alloc, CatalogEntry {
+            cat.entries.push(CatalogEntry {
                 id: id,
                 parent_id: parent_id,
                 name: name_buf,
@@ -763,7 +781,11 @@ pub struct Catalog {
                 ctime_ms: ctime_ms,
                 mtime_ms: mtime_ms,
             }) catch {
-                if (name_buf.len > 0) alloc.free(name_buf);
+                if (name_buf.len > 0) {
+                    unsafe {
+                        alloc.free(name_buf);
+                    }
+                }
                 return OpfsError.OutOfMemory;
             };
         }
@@ -778,12 +800,24 @@ pub struct Catalog {
     /// Atomically persist catalog.meta via `.catalog.tmp` + sync + rename.
     pub fn saveAtomic(origin_root: []const u8): void! {
         const bytes = _.serialize(_.alloc)?;
-        defer _.alloc.free(bytes);
+        defer {
+            unsafe {
+                _.alloc.free(bytes);
+            }
+        }
 
         const tmp_path = joinPath(_.alloc, origin_root, CATALOG_TMP_NAME)?;
-        defer _.alloc.free(tmp_path);
+        defer {
+            unsafe {
+                _.alloc.free(tmp_path);
+            }
+        }
         const final_path = joinPath(_.alloc, origin_root, CATALOG_FILE_NAME)?;
-        defer _.alloc.free(final_path);
+        defer {
+            unsafe {
+                _.alloc.free(final_path);
+            }
+        }
 
         if (tmp_path.len == 0 || tmp_path.len >= 4096) return OpfsError.IoError;
         let tmp_buf: [4096]u8 = undefined;
@@ -840,11 +874,19 @@ pub struct Catalog {
     /// Returns `OpfsError.CorruptCatalog` if the file exists but fails magic/version/checksum/schema checks.
     pub static fn loadFromDisk(alloc: std.mem.Allocator, origin_root: []const u8): (Catalog?)! {
         const final_path = joinPath(alloc, origin_root, CATALOG_FILE_NAME)?;
-        defer alloc.free(final_path);
+        defer {
+            unsafe {
+                alloc.free(final_path);
+            }
+        }
 
         if (!exists(final_path)) return null;
         const bytes = readFileSync(final_path);
-        defer std.heap.page_allocator.free(bytes);
+        defer {
+            unsafe {
+                std.heap.page_allocator.free(bytes);
+            }
+        }
 
         const cat = Catalog.deserialize(alloc, bytes)?;
         return cat;

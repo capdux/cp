@@ -25,9 +25,9 @@ pub struct NewtonPoly {
     ): PolyError!NewtonPoly {
         if (xs.len != ys.len) return PolyError.InvalidPointLength;
         let n = xs.len;
-        let x_copy = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-        let dd = alloc.alloc(Fp, n) catch {
-            alloc.free(x_copy);
+        let x_copy = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+        let dd = unsafe { alloc.alloc(Fp, n) } catch {
+            unsafe { alloc.free(x_copy); }
             return PolyError.OutOfMemory;
         };
         let i: usize = 0;
@@ -43,8 +43,8 @@ pub struct NewtonPoly {
                 k -= 1;
                 let denom = x_copy[k].sub(x_copy[k - j]);
                 let denom_inv = denom.inverse() catch {
-                    alloc.free(x_copy);
-                    alloc.free(dd);
+                    unsafe { alloc.free(x_copy); }
+                    unsafe { alloc.free(dd); }
                     return PolyError.FieldFailure;
                 };
                 dd[k] = dd[k].sub(dd[k - 1]).mul(denom_inv);
@@ -55,8 +55,8 @@ pub struct NewtonPoly {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.xs);
-        alloc.free(_.coeffs);
+        unsafe { alloc.free(_.xs); }
+        unsafe { alloc.free(_.coeffs); }
     }
 
     /// Evaluate Newton polynomial at `tau` in O(n) via nested Horner form.
@@ -123,12 +123,12 @@ pub fn berlekampMassey(
     let one = Fp.one(fp);
     let zero = Fp.zero(fp);
 
-    let c_arr = alloc.alloc(Fp, n + 1) catch return PolyError.OutOfMemory;
-    defer alloc.free(c_arr);
-    let b_arr = alloc.alloc(Fp, n + 1) catch return PolyError.OutOfMemory;
-    defer alloc.free(b_arr);
-    let t_arr = alloc.alloc(Fp, n + 1) catch return PolyError.OutOfMemory;
-    defer alloc.free(t_arr);
+    let c_arr = unsafe { alloc.alloc(Fp, n + 1) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(c_arr); } }
+    let b_arr = unsafe { alloc.alloc(Fp, n + 1) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(b_arr); } }
+    let t_arr = unsafe { alloc.alloc(Fp, n + 1) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(t_arr); } }
 
     let i: usize = 0;
     while (i <= n) {
@@ -211,7 +211,7 @@ pub fn reedSolomonIsValidCodeword(
 ): PolyError!bool {
     if (codeword.len != domain.domainSize()) return PolyError.IncompatibleDomains;
     let coeffs = try domain.ifft(alloc, codeword);
-    defer alloc.free(coeffs);
+    defer { unsafe { alloc.free(coeffs); } }
     let i = msg_len;
     while (i < coeffs.len) {
         if (!coeffs[i].isZero()) return false;
@@ -229,8 +229,8 @@ pub fn reedSolomonRecoverFromErasures(
     known_values: []const Fp,
 ): PolyError!DensePolynomial {
     if (known_indices.len != known_values.len) return PolyError.InvalidPointLength;
-    let xs = alloc.alloc(Fp, known_indices.len) catch return PolyError.OutOfMemory;
-    defer alloc.free(xs);
+    let xs = unsafe { alloc.alloc(Fp, known_indices.len) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(xs); } }
     let i: usize = 0;
     while (i < known_indices.len) {
         xs[i] = domain.element(known_indices[i]);
@@ -267,7 +267,7 @@ pub fn vandermondeTransposeMulVec(
     degree_bound: usize,
 ): PolyError![]Fp {
     if (points.len != ws.len) return PolyError.InvalidPointLength;
-    let out = alloc.alloc(Fp, degree_bound) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, degree_bound) } catch return PolyError.OutOfMemory;
     let j: usize = 0;
     while (j < degree_bound) {
         out[j] = Fp.zero(fp);
@@ -294,8 +294,8 @@ pub fn powerSums(
     values: []const Fp,
     count: usize,
 ): PolyError![]Fp {
-    let ones = alloc.alloc(Fp, values.len) catch return PolyError.OutOfMemory;
-    defer alloc.free(ones);
+    let ones = unsafe { alloc.alloc(Fp, values.len) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(ones); } }
     let i: usize = 0;
     while (i < values.len) {
         ones[i] = Fp.one(fp);

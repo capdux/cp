@@ -107,7 +107,7 @@ pub fn OwnedIn(comptime Pointer: type, comptime Allocator: type): type {
                     if (deep && comptime (@typeInfo(Child) == .@"struct" or @typeInfo(Child) == .@"union") and @hasDecl(Child, "deinit")) {
                         p.deinit();
                     }
-                    _.allocator.destroy(p);
+                    unsafe { _.allocator.destroy(p); }
                 },
                 .slice => {
                     if (deep && comptime (@typeInfo(Child) == .@"struct" or @typeInfo(Child) == .@"union") and @hasDecl(Child, "deinit")) {
@@ -115,7 +115,7 @@ pub fn OwnedIn(comptime Pointer: type, comptime Allocator: type): type {
                             item.deinit();
                         }
                     }
-                    _.allocator.free(p);
+                    unsafe { _.allocator.free(p); }
                 },
             }
         }

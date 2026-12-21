@@ -132,7 +132,7 @@ pub fn pairwiseDistanceMatrix(
     metric: DistanceMetric,
 ): ![]f64 {
     const n = vectors.len;
-    let mat = try allocator.alloc(f64, n * n);
+    let mat = try unsafe { allocator.alloc(f64, n * n) };
     @memset(mat, 0.0);
     let i: usize = 0;
     while (i < n) {

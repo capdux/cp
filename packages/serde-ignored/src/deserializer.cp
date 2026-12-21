@@ -467,7 +467,7 @@ pub struct Deserializer {
     /// Deserializes an owned duplicated string.
     pub fn deserializeString(alloc: std.mem.Allocator): DeserializeError![]u8 {
         const s = try _.deserializeStr();
-        return alloc.dupe(u8, s) catch return DeserializeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, s) } catch return DeserializeError.OutOfMemory;
     }
 
     /// Deserializes a single Unicode scalar `char` (`u21`) from a 1-codepoint string.

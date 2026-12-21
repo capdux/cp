@@ -9,8 +9,8 @@ pub struct HelperResponse {
     secret: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.username);
-        alloc.free(_.secret);
+        unsafe { alloc.free(_.username); }
+        unsafe { alloc.free(_.secret); }
     }
 }
 
@@ -27,9 +27,9 @@ pub fn parseHelperResponse(alloc: std.mem.Allocator, stdout_bytes: []const u8): 
     const sec_val = obj.get("Secret") orelse return error.MalformedHelperResponse;
     if (user_val != .string || sec_val != .string) return error.MalformedHelperResponse;
 
-    const u_dup = try alloc.dupe(u8, user_val.string);
-    errdefer alloc.free(u_dup);
-    const s_dup = try alloc.dupe(u8, sec_val.string);
+    const u_dup = try unsafe { alloc.dupe(u8, user_val.string) };
+    errdefer { unsafe { alloc.free(u_dup); } }
+    const s_dup = try unsafe { alloc.dupe(u8, sec_val.string) };
     return HelperResponse { username: u_dup, secret: s_dup };
 }
 

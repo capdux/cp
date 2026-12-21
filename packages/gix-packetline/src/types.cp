@@ -354,7 +354,7 @@ pub union(enum) PacketLineOwned {
     pub static fn fromRef(alloc: std.mem.Allocator, line: PacketLineRef): PacketLineError!PacketLineOwned {
         return switch (line) {
             .Data => |d| {
-                const copy = alloc.dupe(u8, d) catch return PacketLineError.OutOfMemory;
+                const copy = unsafe { alloc.dupe(u8, d) } catch return PacketLineError.OutOfMemory;
                 return PacketLineOwned { Data: copy };
             },
             .Flush => PacketLineOwned { Flush: {} },
@@ -377,7 +377,7 @@ pub union(enum) PacketLineOwned {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
             .Data => |d| {
-                alloc.free(d);
+                unsafe { alloc.free(d); }
                 _.* = PacketLineOwned { Flush: {} };
             },
             else => {},

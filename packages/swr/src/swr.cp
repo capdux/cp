@@ -46,7 +46,7 @@ pub const SWRHook = struct {
         return SWRHook{
             alloc: alloc,
             cache: cache,
-            key: try alloc.dupe(u8, key),
+            key: try unsafe { alloc.dupe(u8, key) },
             fetcher: fetcher,
             config: config,
             env: env,
@@ -78,8 +78,8 @@ pub const SWRHook = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.key);
-        if (ld := _.lagData) _.alloc.free(ld);
+        unsafe { _.alloc.free(_.key); }
+        if (ld := _.lagData) unsafe { _.alloc.free(ld); }
     }
 
     pub fn useMiddleware(*_, mw: SWRMiddlewareFn): bool {
@@ -93,12 +93,12 @@ pub const SWRHook = struct {
         if (std.mem.eql(u8, _.key, nextKey)) return;
         if (_.config.keepPreviousData) {
             if (cur := _.cache.getData(_.key)) {
-                if (old := _.lagData) _.alloc.free(old);
-                _.lagData = try _.alloc.dupe(u8, cur);
+                if (old := _.lagData) unsafe { _.alloc.free(old); }
+                _.lagData = try unsafe { _.alloc.dupe(u8, cur) };
             }
         }
-        const dup = try _.alloc.dupe(u8, nextKey);
-        _.alloc.free(_.key);
+        const dup = try unsafe { _.alloc.dupe(u8, nextKey) };
+        unsafe { _.alloc.free(_.key); }
         _.key = dup;
         _.retryCount = 0;
         _.nextRetryAtMs = null;

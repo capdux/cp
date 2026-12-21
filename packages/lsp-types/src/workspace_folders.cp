@@ -44,7 +44,7 @@ pub struct WorkspaceFoldersChangeEvent {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let add_arr = try allocator.alloc(JsonValue, _.added.len);
+        let add_arr = try unsafe { allocator.alloc(JsonValue, _.added.len) };
         let i: usize = 0;
         while (i < _.added.len) {
             add_arr[i] = try _.added[i].toJson(allocator);
@@ -52,7 +52,7 @@ pub struct WorkspaceFoldersChangeEvent {
         }
         try b.put("added", jsonArray(add_arr));
 
-        let rem_arr = try allocator.alloc(JsonValue, _.removed.len);
+        let rem_arr = try unsafe { allocator.alloc(JsonValue, _.removed.len) };
         let j: usize = 0;
         while (j < _.removed.len) {
             rem_arr[j] = try _.removed[j].toJson(allocator);

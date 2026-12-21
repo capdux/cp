@@ -3,6 +3,7 @@
 // heuristic expiration, stale-while-revalidate / stale-if-error, and unsafe method invalidation checks.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CacheError,
     HeaderPair,
@@ -79,8 +80,7 @@ pub fn splitOutsideQuotedStrings(
     input: string,
     delim: u8,
 ): ([]string) ! CacheError {
-    let out: std.ArrayListUnmanaged(string) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<string>.init(alloc);
 
     let in_quotes = false;
     let escaped = false;
@@ -100,14 +100,14 @@ pub fn splitOutsideQuotedStrings(
             if (c == '"') {
                 in_quotes = true;
             } else if (c == delim) {
-                out.append(alloc, input[start..i]) catch return CacheError.OutOfMemory;
+                out.push(input[start..i]) catch return CacheError.OutOfMemory;
                 start = i + 1;
             }
         }
         i += 1;
     }
-    out.append(alloc, input[start..input.len]) catch return CacheError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    out.push(input[start..input.len]) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(string, out.asSlice()) } catch return CacheError.OutOfMemory;
 }
 
 /// Unquotes an HTTP parameter value.
@@ -116,20 +116,19 @@ pub fn splitOutsideQuotedStrings(
 pub fn unquoteParameterValue(alloc: std.mem.Allocator, raw: string): ([]u8)? ! CacheError {
     const s = trimAscii(raw);
     if (s.len == 0) {
-        const empty_buf = alloc.alloc(u8, 0) catch return CacheError.OutOfMemory;
+        const empty_buf = unsafe { alloc.alloc(u8, 0) } catch return CacheError.OutOfMemory;
         return empty_buf;
     }
     if (s[0] != '"') {
         // Unquoted token must not contain unescaped quotes or trailing backslash.
         if (s[s.len - 1] == '\\') return null;
-        const copy = alloc.dupe(u8, s) catch return CacheError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(u8, s) } catch return CacheError.OutOfMemory;
         return copy;
     }
     if (s.len < 2 || s[s.len - 1] != '"') {
         return null;
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i: usize = 1;
     const end = s.len - 1;
@@ -137,24 +136,22 @@ pub fn unquoteParameterValue(alloc: std.mem.Allocator, raw: string): ([]u8)? ! C
     while (i < end) {
         const c = s[i];
         if (escaped) {
-            out.append(alloc, c) catch return CacheError.OutOfMemory;
+            out.appendByte(c) catch return CacheError.OutOfMemory;
             escaped = false;
         } else if (c == '\\') {
             escaped = true;
         } else if (c == '"') {
-            out.deinit(alloc);
             return null;
         } else {
-            out.append(alloc, c) catch return CacheError.OutOfMemory;
+            out.appendByte(c) catch return CacheError.OutOfMemory;
         }
         i += 1;
     }
     // Trailing backslash right before the closing quote means the closing quote was escaped.
     if (escaped) {
-        out.deinit(alloc);
         return null;
     }
-    const owned = out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    const owned = out.toOwnedSlice() catch return CacheError.OutOfMemory;
     return owned;
 }
 
@@ -165,7 +162,7 @@ pub fn parseCacheControlInto(
     dirs: *CacheControlDirectives,
 ): void ! CacheError {
     const parts = try splitOutsideQuotedStrings(alloc, value, ',');
-    defer alloc.free(parts);
+    defer unsafe { alloc.free(parts); }
 
     let i: usize = 0;
     while (i < parts.len) {
@@ -196,7 +193,7 @@ pub fn parseCacheControlInto(
             }
         }
         defer {
-            if (unquoted_val != null) alloc.free(unquoted_val.?);
+            if (unquoted_val != null) unsafe { alloc.free(unquoted_val.?); }
         }
 
         if (eqIgnoreAsciiCase(dir_name, "no-store")) {
@@ -563,7 +560,7 @@ pub fn requestCacheControlRequiresValidation(alloc: std.mem.Allocator, value: st
 /// Returns true if a request `Pragma` header contains `no-cache` outside quoted strings.
 pub fn requestPragmaRequiresValidation(alloc: std.mem.Allocator, value: string): bool ! CacheError {
     const parts = try splitOutsideQuotedStrings(alloc, value, ',');
-    defer alloc.free(parts);
+    defer unsafe { alloc.free(parts); }
     let i: usize = 0;
     while (i < parts.len) {
         if (eqIgnoreAsciiCase(trimAscii(parts[i]), "no-cache")) return true;

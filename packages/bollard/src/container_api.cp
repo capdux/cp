@@ -42,7 +42,7 @@ pub fn buildListContainersRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, "/containers/json", if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, "/containers/json", null);
@@ -56,10 +56,10 @@ pub fn buildCreateContainerRequest(
     config: ContainerCreateBody,
 ): !BuildRequestResult {
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/containers/create", if (qs.len > 0) qs else null, body);
     }
     return docker.buildPostJson(alloc, "/containers/create", null, body);
@@ -73,10 +73,10 @@ pub fn buildStartContainerRequest(
     options: StartContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "start");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -90,10 +90,10 @@ pub fn buildStopContainerRequest(
     options: StopContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "stop");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -107,10 +107,10 @@ pub fn buildRemoveContainerRequest(
     options: RemoveContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerBasePathAlloc(alloc, container_name);
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildDelete(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildDelete(alloc, path, null);
@@ -124,10 +124,10 @@ pub fn buildWaitContainerRequest(
     options: WaitContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "wait");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -141,9 +141,9 @@ pub fn buildAttachContainerRequest(
     options: AttachContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "attach");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }
@@ -171,9 +171,9 @@ pub fn buildAttachContainerWebsocketRequest(
     options: AttachContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "attach/ws");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     let qs_owned: ([]u8)? = null;
-    defer if (q := qs_owned) alloc.free(q);
+    defer if (q := qs_owned) unsafe { alloc.free(q); }
     if (opts := options) {
         qs_owned = try opts.toQueryAlloc(alloc);
     }
@@ -193,9 +193,9 @@ pub fn buildResizeContainerTtyRequest(
     options: ResizeContainerTtyOptions,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "resize");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostJson(alloc, path, qs, null);
 }
 
@@ -207,10 +207,10 @@ pub fn buildRestartContainerRequest(
     options: RestartContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "restart");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -224,10 +224,10 @@ pub fn buildInspectContainerRequest(
     options: InspectContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "json");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -241,9 +241,9 @@ pub fn buildGetContainerArchiveInfoRequest(
     options: ContainerArchiveInfoOptions,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "archive");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildHead(alloc, path, qs);
 }
 
@@ -255,10 +255,10 @@ pub fn buildTopProcessesRequest(
     options: TopOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "top");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -272,10 +272,10 @@ pub fn buildLogsRequest(
     options: LogsOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "logs");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -288,7 +288,7 @@ pub fn buildContainerChangesRequest(
     container_name: []const u8,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "changes");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -300,10 +300,10 @@ pub fn buildStatsRequest(
     options: StatsOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "stats");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -317,10 +317,10 @@ pub fn buildKillContainerRequest(
     options: KillContainerOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "kill");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, path, if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, path, null, null);
@@ -334,9 +334,9 @@ pub fn buildUpdateContainerRequest(
     config: ContainerUpdateBody,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "update");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try config.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }
 
@@ -348,9 +348,9 @@ pub fn buildRenameContainerRequest(
     options: RenameContainerOptions,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "rename");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPostJson(alloc, path, qs, null);
 }
 
@@ -361,7 +361,7 @@ pub fn buildPauseContainerRequest(
     container_name: []const u8,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "pause");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildPostJson(alloc, path, null, null);
 }
 
@@ -372,7 +372,7 @@ pub fn buildUnpauseContainerRequest(
     container_name: []const u8,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "unpause");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildPostJson(alloc, path, null, null);
 }
 
@@ -384,7 +384,7 @@ pub fn buildPruneContainersRequest(
 ): !BuildRequestResult {
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildPostJson(alloc, "/containers/prune", if (qs.len > 0) qs else null, null);
     }
     return docker.buildPostJson(alloc, "/containers/prune", null, null);
@@ -399,9 +399,9 @@ pub fn buildUploadToContainerRequest(
     tar_payload: []const u8,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "archive");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildPutBinary(alloc, path, qs, tar_payload, "application/x-tar");
 }
 
@@ -413,9 +413,9 @@ pub fn buildDownloadFromContainerRequest(
     options: DownloadFromContainerOptions,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "archive");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const qs = try options.toQueryAlloc(alloc);
-    defer alloc.free(qs);
+    defer { unsafe { alloc.free(qs); } }
     return docker.buildGet(alloc, path, qs);
 }
 
@@ -426,7 +426,7 @@ pub fn buildExportContainerRequest(
     container_name: []const u8,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "export");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     return docker.buildGet(alloc, path, null);
 }
 
@@ -438,9 +438,9 @@ pub fn buildCreateCheckpointRequest(
     options: CreateCheckpointOptions,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "checkpoints");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     const body = try options.toJsonAlloc(alloc);
-    defer alloc.free(body);
+    defer { unsafe { alloc.free(body); } }
     return docker.buildPostJson(alloc, path, null, body);
 }
 
@@ -452,10 +452,10 @@ pub fn buildListCheckpointsRequest(
     options: ListCheckpointsOptions?,
 ): !BuildRequestResult {
     const path = try containerSubPathAlloc(alloc, container_name, "checkpoints");
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildGet(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildGet(alloc, path, null);
@@ -470,14 +470,14 @@ pub fn buildDeleteCheckpointRequest(
     options: DeleteCheckpointOptions?,
 ): !BuildRequestResult {
     const esc_c = try escapeSegmentAlloc(alloc, container_name);
-    defer alloc.free(esc_c);
+    defer { unsafe { alloc.free(esc_c); } }
     const esc_cp = try escapeSegmentAlloc(alloc, checkpoint_id);
-    defer alloc.free(esc_cp);
+    defer { unsafe { alloc.free(esc_cp); } }
     const path = try std.fmt.allocPrint(alloc, "/containers/{s}/checkpoints/{s}", .{ esc_c, esc_cp });
-    defer alloc.free(path);
+    defer { unsafe { alloc.free(path); } }
     if (opts := options) {
         const qs = try opts.toQueryAlloc(alloc);
-        defer alloc.free(qs);
+        defer { unsafe { alloc.free(qs); } }
         return docker.buildDelete(alloc, path, if (qs.len > 0) qs else null);
     }
     return docker.buildDelete(alloc, path, null);
@@ -485,12 +485,12 @@ pub fn buildDeleteCheckpointRequest(
 
 fn containerBasePathAlloc(alloc: std.mem.Allocator, container_name: []const u8): ![]u8 {
     const escaped = try escapeSegmentAlloc(alloc, container_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     return std.fmt.allocPrint(alloc, "/containers/{s}", .{ escaped });
 }
 
 fn containerSubPathAlloc(alloc: std.mem.Allocator, container_name: []const u8, suffix: []const u8): ![]u8 {
     const escaped = try escapeSegmentAlloc(alloc, container_name);
-    defer alloc.free(escaped);
+    defer { unsafe { alloc.free(escaped); } }
     return std.fmt.allocPrint(alloc, "/containers/{s}/{s}", .{ escaped, suffix });
 }

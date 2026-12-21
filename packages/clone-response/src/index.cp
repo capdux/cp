@@ -6,8 +6,8 @@ import { Response, HeaderInput, ResponseOptions } from "../../responselike/src/i
 
 pub fn cloneResponse(allocator: std.mem.Allocator, response: *const Response): !Response {
     if (response.status_code == 0) return error.InvalidResponseStream;
-    let hdrs = try allocator.alloc(HeaderInput, response.headers.items.len);
-    defer allocator.free(hdrs);
+    let hdrs = try unsafe { allocator.alloc(HeaderInput, response.headers.items.len) };
+    defer { unsafe { allocator.free(hdrs); } }
     for (i of 0..response.headers.items.len) {
         hdrs[i] = HeaderInput{ name: response.headers.items[i].name, value: response.headers.items[i].value };
     }

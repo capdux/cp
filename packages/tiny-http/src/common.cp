@@ -258,7 +258,7 @@ pub struct HeaderField {
         for (i of 0..field_name.len) {
             if (!isTokenChar(field_name[i])) return TinyHttpError.InvalidHeader;
         }
-        const duped = alloc.dupe(u8, field_name) catch return TinyHttpError.OutOfMemory;
+        const duped = unsafe { alloc.dupe(u8, field_name) } catch return TinyHttpError.OutOfMemory;
         return HeaderField { raw: duped };
     }
 
@@ -277,7 +277,7 @@ pub struct HeaderField {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.raw.len > 0) {
-            alloc.free(_.raw);
+            unsafe { alloc.free(_.raw); }
             let empty: [0]u8 = [];
             _.raw = empty[0..0];
         }
@@ -299,7 +299,7 @@ pub struct Header {
             const c = trimmed_val[i];
             if (c == '\r' or c == '\n') return TinyHttpError.InvalidHeader;
         }
-        const v = alloc.dupe(u8, trimmed_val) catch return TinyHttpError.OutOfMemory;
+        const v = unsafe { alloc.dupe(u8, trimmed_val) } catch return TinyHttpError.OutOfMemory;
         return Header { field: f, value: v };
     }
 
@@ -322,7 +322,7 @@ pub struct Header {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.field.deinit(alloc);
         if (_.value.len > 0) {
-            alloc.free(_.value);
+            unsafe { alloc.free(_.value); }
             let empty: [0]u8 = [];
             _.value = empty[0..0];
         }

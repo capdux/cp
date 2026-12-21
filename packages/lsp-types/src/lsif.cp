@@ -331,7 +331,7 @@ pub struct EdgeDataMultiIn {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.in_vs.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.in_vs.len) };
         let i: usize = 0;
         while (i < _.in_vs.len) {
             arr[i] = _.in_vs[i].toJson();

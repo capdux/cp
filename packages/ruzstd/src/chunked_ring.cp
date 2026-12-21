@@ -21,7 +21,7 @@ pub struct CircularWindowBuffer {
 
     pub static fn init(alloc: std.mem.Allocator, capacity: usize): !CircularWindowBuffer {
         const actual_cap = if (capacity < 64) 64 else capacity;
-        let mem = try alloc.alloc(u8, actual_cap);
+        let mem = try unsafe { alloc.alloc(u8, actual_cap) };
         return CircularWindowBuffer {
             storage: mem,
             capacity: actual_cap,
@@ -34,7 +34,7 @@ pub struct CircularWindowBuffer {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.storage.len > 0) {
-            alloc.free(_.storage);
+            unsafe { alloc.free(_.storage); }
             _.storage = &.{};
         }
         _.capacity = 0;
@@ -113,7 +113,7 @@ pub struct CircularWindowBuffer {
     /// Copy the most recent `n` bytes (or all available) into `out` without draining.
     pub fn snapshotRecent(alloc: std.mem.Allocator, max_bytes: usize): ![]u8 {
         const take = if (max_bytes < _.count) max_bytes else _.count;
-        let out = try alloc.alloc(u8, take);
+        let out = try unsafe { alloc.alloc(u8, take) };
         const start_back = take;
         let i: usize = 0;
         while (i < take) {

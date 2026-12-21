@@ -93,7 +93,7 @@ pub fn inheritOwnedString(
 ): ! {
     if (target.isInherited()) {
         if (src := ws_val) {
-            target.set(try alloc.dupe(u8, src));
+            target.set(try unsafe { alloc.dupe(u8, src) });
         }
     }
 }
@@ -105,7 +105,7 @@ pub fn maybeInheritOwnedString(
 ): ! {
     if (target_opt.* != null && target_opt.*.?.isInherited()) {
         if (src := ws_val) {
-            target_opt.*.?.set(try alloc.dupe(u8, src));
+            target_opt.*.?.set(try unsafe { alloc.dupe(u8, src) });
         }
     }
 }
@@ -113,7 +113,7 @@ pub fn maybeInheritOwnedString(
 pub fn deinitInheritableString(alloc: std.mem.Allocator, field: *Inheritable<[]const u8>) {
     if (field.isSet()) {
         if (s := field.value) {
-            if (s.len > 0) alloc.free(s);
+            if (s.len > 0) unsafe { alloc.free(s); }
         }
         field.value = null;
         field.state = .Inherited;

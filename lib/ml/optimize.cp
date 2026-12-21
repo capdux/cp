@@ -53,7 +53,7 @@ pub struct OptResult {
     /// Frees the solution vector allocated by the optimizer.
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.x.len > 0) {
-            alloc.free(_.x);
+            unsafe { alloc.free(_.x); }
             _.x = [];
         }
     }
@@ -310,8 +310,8 @@ pub static class Optimizer {
             centralDiffInPlace(ctx, f, work, eps, out_grad);
         } else {
             const alloc = std.heap.page_allocator;
-            let work = alloc.alloc(f64, x.len) catch return OptError.OutOfMemory;
-            defer alloc.free(work);
+            let work = unsafe { alloc.alloc(f64, x.len) } catch return OptError.OutOfMemory;
+            defer { unsafe { alloc.free(work); } }
             @memcpy(work, x);
             centralDiffInPlace(ctx, f, work, eps, out_grad);
         }
@@ -332,26 +332,26 @@ pub static class Optimizer {
         if (!(tol > 0.0) || initial_step == 0.0) return OptError.InvalidTolerance;
 
         const m = n + 1;
-        let simplex = alloc.alloc(f64, m * n) catch return OptError.OutOfMemory;
-        defer alloc.free(simplex);
+        let simplex = unsafe { alloc.alloc(f64, m * n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(simplex); } }
 
-        let f_vals = alloc.alloc(f64, m) catch return OptError.OutOfMemory;
-        defer alloc.free(f_vals);
+        let f_vals = unsafe { alloc.alloc(f64, m) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(f_vals); } }
 
-        let order = alloc.alloc(usize, m) catch return OptError.OutOfMemory;
-        defer alloc.free(order);
+        let order = unsafe { alloc.alloc(usize, m) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(order); } }
 
-        let xc = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(xc);
+        let xc = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(xc); } }
 
-        let xr = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(xr);
+        let xr = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(xr); } }
 
-        let xe = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(xe);
+        let xe = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(xe); } }
 
-        let xcon = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(xcon);
+        let xcon = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(xcon); } }
 
         // Initialize simplex: vertex 0 is x0, vertex i perturbs coordinate i-1
         let init_i: usize = 0;
@@ -406,7 +406,7 @@ pub static class Optimizer {
                 ci += 1;
             }
             if (f_spread <= tol && max_dist <= tol) {
-                const out_x = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
+                const out_x = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
                 @memcpy(out_x, simplex[best_base..(best_base + n)]);
                 return OptResult {
                     x: out_x,
@@ -531,20 +531,20 @@ pub static class Optimizer {
         if (n == 0) return OptError.InvalidDimension;
         if (!(tol > 0.0) || !(lr > 0.0)) return OptError.InvalidTolerance;
 
-        let x = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        errdefer alloc.free(x);
+        let x = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        errdefer { unsafe { alloc.free(x); } }
         @memcpy(x, x0);
 
-        let m_vec = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(m_vec);
+        let m_vec = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(m_vec); } }
         @memset(m_vec, 0.0);
 
-        let v_vec = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(v_vec);
+        let v_vec = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(v_vec); } }
         @memset(v_vec, 0.0);
 
-        let grad = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
-        defer alloc.free(grad);
+        let grad = unsafe { alloc.alloc(f64, n) } catch return OptError.OutOfMemory;
+        defer { unsafe { alloc.free(grad); } }
 
         const beta1: f64 = 0.9;
         const beta2: f64 = 0.999;

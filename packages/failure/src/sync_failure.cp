@@ -76,9 +76,9 @@ pub fn SyncFailure(comptime T: type): type {
         /// Converts this `SyncFailure` into a `FailNode` snapshot under the mutex.
         pub fn toFailNode(*_, alloc: std.mem.Allocator): !*FailNode {
             const disp = try _.formatDisplay(alloc);
-            defer alloc.free(disp);
+            defer { unsafe { alloc.free(disp); } }
             const dbg = try _.formatDebug(alloc);
-            defer alloc.free(dbg);
+            defer { unsafe { alloc.free(dbg); } }
             return try FailNode.init(alloc, typeIdOf(@This()), @typeName(@This()), disp, dbg);
         }
 

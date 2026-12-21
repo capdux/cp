@@ -1,40 +1,42 @@
 // Source: cp/lib/mvcc/store.cp (MVCC timestamp oracle, snapshot isolation store, txn handle, and GC)
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { MvccError, TxnState, VersionValue, WriteEntry, ActiveTxnInfo } from "./mvccTypes.cp";
 
 pub struct MvccStore {
     pub alloc: std.mem.Allocator,
     pub current_ts: u64,
     pub next_txn_id: u64,
-    pub versions: std.StringHashMapUnmanaged(std.ArrayList(VersionValue)),
-    pub active_txns: std.ArrayList(ActiveTxnInfo),
+    pub versions: ManagedStringMap<ManagedVec<VersionValue> >,
+    pub active_txns: ManagedVec<ActiveTxnInfo>,
 
     pub static fn init(alloc: std.mem.Allocator): MvccStore {
         return MvccStore{
             .alloc = alloc,
             .current_ts = 0,
             .next_txn_id = 1,
-            .versions = std.StringHashMapUnmanaged(std.ArrayList(VersionValue)).empty,
-            .active_txns = std.ArrayList(ActiveTxnInfo).empty,
+            .versions = ManagedStringMap<ManagedVec<VersionValue> >.init(alloc),
+            .active_txns = ManagedVec<ActiveTxnInfo>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        let it = _.versions.iterator();
-        while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
+        let s: usize = 0;
+        while (s < _.versions.slotCount()) : (s += 1) {
+            if (!_.versions.isOccupied(s)) continue;
+            let chain = _.versions.valuePtrAt(s);
             let i: usize = 0;
-            while (i < entry.value_ptr.items.len) {
-                if (v := entry.value_ptr.items[i].value) {
-                    _.alloc.free(v);
+            while (i < chain.items.len) {
+                if (v := chain.items[i].value) {
+                    unsafe { _.alloc.free(v); }
                 }
                 i += 1;
             }
-            entry.value_ptr.deinit(_.alloc);
+            chain.deinit();
         }
-        _.versions.deinit(_.alloc);
-        _.active_txns.deinit(_.alloc);
+        _.versions.deinit();
+        _.active_txns.deinit();
     }
 
     pub fn beginTxn(*_, read_only: bool): MvccTxn ! MvccError {
@@ -42,7 +44,7 @@ pub struct MvccStore {
         _.next_txn_id += 1;
         const read_ts = _.current_ts;
 
-        _.active_txns.append(_.alloc, ActiveTxnInfo{
+        _.active_txns.push(ActiveTxnInfo{
             .txn_id = txn_id,
             .read_ts = read_ts,
         }) catch return MvccError.OutOfMemory;
@@ -54,7 +56,7 @@ pub struct MvccStore {
             .commit_ts = 0,
             .read_only = read_only,
             .state = TxnState.Active,
-            .write_set = std.ArrayList(WriteEntry).empty,
+            .write_set = ManagedVec<WriteEntry>.init(_.alloc),
         };
     }
 
@@ -86,9 +88,10 @@ pub struct MvccStore {
 
     pub fn gcVersions(*_, safe_watermark_ts: u64): usize {
         let pruned: usize = 0;
-        let it = _.versions.iterator();
-        while (entry := it.next()) {
-            let chain = entry.value_ptr;
+        let s: usize = 0;
+        while (s < _.versions.slotCount()) : (s += 1) {
+            if (!_.versions.isOccupied(s)) continue;
+            let chain = _.versions.valuePtrAt(s);
             if (chain.items.len <= 1) {
                 continue;
             }
@@ -112,12 +115,13 @@ pub struct MvccStore {
                     let j: usize = new_len;
                     while (j < chain.items.len) {
                         if (v := chain.items[j].value) {
-                            _.alloc.free(v);
+                            unsafe { _.alloc.free(v); }
                         }
                         pruned += 1;
                         j += 1;
                     }
-                    chain.shrinkRetainingCapacity(new_len);
+                    chain.len = new_len;
+                    chain.items = if (new_len == 0) chain.buf[0..0] else chain.buf[0..new_len];
                 }
             }
         }
@@ -125,7 +129,7 @@ pub struct MvccStore {
     }
 
     pub fn versionCount(key: []const u8): usize {
-        if (chain := _.versions.getPtr(key)) {
+        if (chain := _.versions.get(key)) {
             return chain.items.len;
         }
         return 0;
@@ -139,7 +143,7 @@ pub struct MvccTxn {
     pub commit_ts: u64,
     pub read_only: bool,
     pub state: TxnState,
-    pub write_set: std.ArrayList(WriteEntry),
+    pub write_set: ManagedVec<WriteEntry>,
 
     pub fn deinit(*_) {
         _.freeWriteSet();
@@ -152,14 +156,13 @@ pub struct MvccTxn {
     fn freeWriteSet(*_) {
         let i: usize = 0;
         while (i < _.write_set.items.len) {
-            _.store.alloc.free(_.write_set.items[i].key);
+            unsafe { _.store.alloc.free(_.write_set.items[i].key); }
             if (v := _.write_set.items[i].value) {
-                _.store.alloc.free(v);
+                unsafe { _.store.alloc.free(v); }
             }
             i += 1;
         }
-        _.write_set.deinit(_.store.alloc);
-        _.write_set = std.ArrayList(WriteEntry).empty;
+        _.write_set.deinit();
     }
 
     pub fn get(key: []const u8): ([]const u8)? {
@@ -211,14 +214,14 @@ pub struct MvccTxn {
 
         let dup_val: ([]const u8)? = null;
         if (v := val) {
-            dup_val = _.store.alloc.dupe(u8, v) catch return MvccError.OutOfMemory;
+            dup_val = unsafe { _.store.alloc.dupe(u8, v) } catch return MvccError.OutOfMemory;
         }
 
         let i: usize = 0;
         while (i < _.write_set.items.len) {
             if (std.mem.eql(u8, _.write_set.items[i].key, key)) {
                 if (old_v := _.write_set.items[i].value) {
-                    _.store.alloc.free(old_v);
+                    unsafe { _.store.alloc.free(old_v); }
                 }
                 _.write_set.items[i].value = dup_val;
                 return;
@@ -226,20 +229,20 @@ pub struct MvccTxn {
             i += 1;
         }
 
-        const dup_key = _.store.alloc.dupe(u8, key) catch {
+        const dup_key = unsafe { _.store.alloc.dupe(u8, key) } catch {
             if (dv := dup_val) {
-                _.store.alloc.free(dv);
+                unsafe { _.store.alloc.free(dv); }
             }
             return MvccError.OutOfMemory;
         };
 
-        _.write_set.append(_.store.alloc, WriteEntry{
+        _.write_set.push(WriteEntry{
             .key = dup_key,
             .value = dup_val,
         }) catch {
-            _.store.alloc.free(dup_key);
+            unsafe { _.store.alloc.free(dup_key); }
             if (dv := dup_val) {
-                _.store.alloc.free(dv);
+                unsafe { _.store.alloc.free(dv); }
             }
             return MvccError.OutOfMemory;
         };
@@ -292,30 +295,30 @@ pub struct MvccTxn {
         while (j < _.write_set.items.len) {
             const entry = _.write_set.items[j];
             if (chain := _.store.versions.getPtr(entry.key)) {
-                chain.insert(_.store.alloc, 0, VersionValue{
+                chain.insert(0, VersionValue{
                     .commit_ts = new_commit_ts,
                     .txn_id = _.txn_id,
                     .value = entry.value,
                 }) catch return MvccError.OutOfMemory;
-                _.store.alloc.free(entry.key);
+                unsafe { _.store.alloc.free(entry.key); }
             } else {
-                let new_chain = std.ArrayList(VersionValue).empty;
-                new_chain.append(_.store.alloc, VersionValue{
+                let new_chain = ManagedVec<VersionValue>.init(_.store.alloc);
+                new_chain.push(VersionValue{
                     .commit_ts = new_commit_ts,
                     .txn_id = _.txn_id,
                     .value = entry.value,
                 }) catch return MvccError.OutOfMemory;
-                _.store.versions.put(_.store.alloc, entry.key, new_chain) catch {
-                    new_chain.deinit(_.store.alloc);
+                _.store.versions.put(entry.key, new_chain) catch {
+                    new_chain.deinit();
                     return MvccError.OutOfMemory;
                 };
+                unsafe { _.store.alloc.free(entry.key); }
             }
             j += 1;
         }
 
         // Ownership of keys/values has been transferred/freed
-        _.write_set.deinit(_.store.alloc);
-        _.write_set = std.ArrayList(WriteEntry).empty;
+        _.write_set.deinit();
         _.state = TxnState.Committed;
         _.commit_ts = new_commit_ts;
         _.store.removeActiveTxn(_.txn_id);

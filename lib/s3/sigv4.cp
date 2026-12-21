@@ -51,13 +51,13 @@ pub struct SigV4SignedResult {
     /// Frees all heap-allocated buffers owned by this result.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.authorization.len > 0) {
-            allocator.free(_.authorization);
+            unsafe { allocator.free(_.authorization); }
         }
         if (_.canonical_request.len > 0) {
-            allocator.free(_.canonical_request);
+            unsafe { allocator.free(_.canonical_request); }
         }
         if (_.string_to_sign.len > 0) {
-            allocator.free(_.string_to_sign);
+            unsafe { allocator.free(_.string_to_sign); }
         }
         _.authorization = [];
         _.canonical_request = [];
@@ -213,7 +213,7 @@ pub fn awsUriEncode(allocator: std.mem.Allocator, input: []const u8, encode_slas
         i += 1;
     }
 
-    let buf = allocator.alloc(u8, out_len) catch return S3SignError.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, out_len) } catch return S3SignError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < input.len) {
@@ -280,12 +280,12 @@ struct OwnedPair {
 fn freeOwnedPairs(allocator: std.mem.Allocator, pairs: []OwnedPair) {
     let i: usize = 0;
     while (i < pairs.len) {
-        if (pairs[i].key.len > 0) allocator.free(pairs[i].key);
-        if (pairs[i].val.len > 0) allocator.free(pairs[i].val);
+        if (pairs[i].key.len > 0) unsafe { allocator.free(pairs[i].key); }
+        if (pairs[i].val.len > 0) unsafe { allocator.free(pairs[i].val); }
         i += 1;
     }
     if (pairs.len > 0) {
-        allocator.free(pairs);
+        unsafe { allocator.free(pairs); }
     }
 }
 
@@ -294,10 +294,10 @@ fn buildCanonicalQueryString(
     params: []const SigV4QueryParam,
 ): S3SignError![]u8 {
     if (params.len == 0) {
-        return allocator.alloc(u8, 0) catch return S3SignError.OutOfMemory;
+        return unsafe { allocator.alloc(u8, 0) } catch return S3SignError.OutOfMemory;
     }
 
-    let pairs = allocator.alloc(OwnedPair, params.len) catch return S3SignError.OutOfMemory;
+    let pairs = unsafe { allocator.alloc(OwnedPair, params.len) } catch return S3SignError.OutOfMemory;
     let init_idx: usize = 0;
     while (init_idx < params.len) {
         pairs[init_idx] = OwnedPair{};
@@ -338,7 +338,7 @@ fn buildCanonicalQueryString(
         i += 1;
     }
 
-    let out = allocator.alloc(u8, total_len) catch return S3SignError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total_len) } catch return S3SignError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < pairs.len) {
@@ -391,7 +391,7 @@ fn normalizeHeaderValue(allocator: std.mem.Allocator, raw: []const u8): S3SignEr
         i += 1;
     }
 
-    let buf = allocator.alloc(u8, out_len) catch return S3SignError.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, out_len) } catch return S3SignError.OutOfMemory;
     let pos: usize = 0;
     in_space = false;
     i = start;
@@ -414,7 +414,7 @@ fn normalizeHeaderValue(allocator: std.mem.Allocator, raw: []const u8): S3SignEr
 }
 
 fn allocLowercase(allocator: std.mem.Allocator, s: []const u8): S3SignError![]u8 {
-    let buf = allocator.alloc(u8, s.len) catch return S3SignError.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u8, s.len) } catch return S3SignError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         buf[i] = toAsciiLower(s[i]);
@@ -452,7 +452,7 @@ fn buildCanonicalHeaders(
     if (has_token_val && !has_security_token) extra_count += 1;
 
     const raw_count = headers.len + extra_count;
-    let pairs = allocator.alloc(OwnedPair, raw_count) catch return S3SignError.OutOfMemory;
+    let pairs = unsafe { allocator.alloc(OwnedPair, raw_count) } catch return S3SignError.OutOfMemory;
     i = 0;
     while (i < raw_count) {
         pairs[i] = OwnedPair{};
@@ -501,14 +501,14 @@ fn buildCanonicalHeaders(
         if (unique_count > 0 && std.mem.eql(u8, pairs[unique_count - 1].key, pairs[i].key)) {
             const prev_val = pairs[unique_count - 1].val;
             const add_val = pairs[i].val;
-            let merged = allocator.alloc(u8, prev_val.len + 1 + add_val.len) catch return S3SignError.OutOfMemory;
+            let merged = unsafe { allocator.alloc(u8, prev_val.len + 1 + add_val.len) } catch return S3SignError.OutOfMemory;
             @memcpy(merged[0..prev_val.len], prev_val);
             merged[prev_val.len] = ',';
             @memcpy(merged[prev_val.len + 1 ..], add_val);
-            allocator.free(prev_val);
+            unsafe { allocator.free(prev_val); }
             pairs[unique_count - 1].val = merged;
-            allocator.free(pairs[i].key);
-            allocator.free(pairs[i].val);
+            unsafe { allocator.free(pairs[i].key); }
+            unsafe { allocator.free(pairs[i].val); }
             pairs[i].key = [];
             pairs[i].val = [];
         } else {
@@ -531,9 +531,9 @@ fn buildCanonicalHeaders(
         i += 1;
     }
 
-    let canon_buf = allocator.alloc(u8, canon_len) catch return S3SignError.OutOfMemory;
-    errdefer allocator.free(canon_buf);
-    let signed_buf = allocator.alloc(u8, signed_len) catch return S3SignError.OutOfMemory;
+    let canon_buf = unsafe { allocator.alloc(u8, canon_len) } catch return S3SignError.OutOfMemory;
+    errdefer { unsafe { allocator.free(canon_buf); } }
+    let signed_buf = unsafe { allocator.alloc(u8, signed_len) } catch return S3SignError.OutOfMemory;
 
     let c_pos: usize = 0;
     let s_pos: usize = 0;
@@ -592,14 +592,14 @@ pub fn signRequest(
     const hashed_payload_str: []const u8 = if (is_unsigned) "UNSIGNED-PAYLOAD" else &payload_hex;
 
     const encoded_uri = awsUriEncode(allocator, canonical_uri, false)?;
-    defer allocator.free(encoded_uri);
+    defer { unsafe { allocator.free(encoded_uri); } }
 
     const canon_query = buildCanonicalQueryString(allocator, query_params)?;
-    defer allocator.free(canon_query);
+    defer { unsafe { allocator.free(canon_query); } }
 
     const hdrs = buildCanonicalHeaders(allocator, headers, creds, amz_date_iso8601)?;
-    defer allocator.free(hdrs.canonical_headers);
-    defer allocator.free(hdrs.signed_headers);
+    defer { unsafe { allocator.free(hdrs.canonical_headers); } }
+    defer { unsafe { allocator.free(hdrs.signed_headers); } }
 
     // CanonicalRequest: method\nuri\nquery\ncanon_headers\nsigned_headers\nhashed_payload
     const canon_req = std.fmt.allocPrint(
@@ -607,7 +607,7 @@ pub fn signRequest(
         "{s}\n{s}\n{s}\n{s}\n{s}\n{s}",
         .{ method, encoded_uri, canon_query, hdrs.canonical_headers, hdrs.signed_headers, hashed_payload_str },
     ) catch return S3SignError.OutOfMemory;
-    errdefer allocator.free(canon_req);
+    errdefer { unsafe { allocator.free(canon_req); } }
 
     const canon_req_hex = sha256Hex(canon_req);
     const date_yyyymmdd = amz_date_iso8601[0..8];
@@ -617,7 +617,7 @@ pub fn signRequest(
         "AWS4-HMAC-SHA256\n{s}\n{s}/{s}/{s}/aws4_request\n{s}",
         .{ amz_date_iso8601, date_yyyymmdd, region, service, &canon_req_hex },
     ) catch return S3SignError.OutOfMemory;
-    errdefer allocator.free(string_to_sign);
+    errdefer { unsafe { allocator.free(string_to_sign); } }
 
     const signing_key = deriveSigningKey(creds.secret_access_key, date_yyyymmdd, region, service);
     let sig_digest: [32]u8 = [0; 32];
@@ -678,7 +678,7 @@ pub fn presignUrl(
         "{s}/{s}/{s}/{s}/aws4_request",
         .{ creds.access_key_id, date_yyyymmdd, region, service },
     ) catch return S3SignError.OutOfMemory;
-    defer allocator.free(cred_scope_val);
+    defer { unsafe { allocator.free(cred_scope_val); } }
 
     let expires_buf: [16]u8 = [0; 16];
     const expires_str = std.fmt.bufPrint(&expires_buf, "{d}", .{expires_sec}) catch return S3SignError.InvalidExpiration;
@@ -690,8 +690,8 @@ pub fn presignUrl(
     const base_count: usize = if (has_token) 6 else 5;
     const total_params = base_count + extra_query_params.len;
 
-    let params = allocator.alloc(SigV4QueryParam, total_params) catch return S3SignError.OutOfMemory;
-    defer allocator.free(params);
+    let params = unsafe { allocator.alloc(SigV4QueryParam, total_params) } catch return S3SignError.OutOfMemory;
+    defer { unsafe { allocator.free(params); } }
 
     params[0] = SigV4QueryParam{ .name = "X-Amz-Algorithm", .value = "AWS4-HMAC-SHA256" };
     params[1] = SigV4QueryParam{ .name = "X-Amz-Credential", .value = cred_scope_val };
@@ -714,17 +714,17 @@ pub fn presignUrl(
     }
 
     const encoded_uri = awsUriEncode(allocator, canonical_uri, false)?;
-    defer allocator.free(encoded_uri);
+    defer { unsafe { allocator.free(encoded_uri); } }
 
     const canon_query = buildCanonicalQueryString(allocator, params)?;
-    defer allocator.free(canon_query);
+    defer { unsafe { allocator.free(canon_query); } }
 
     const canon_req = std.fmt.allocPrint(
         allocator,
         "{s}\n{s}\n{s}\nhost:{s}\n\nhost\nUNSIGNED-PAYLOAD",
         .{ method, encoded_uri, canon_query, host },
     ) catch return S3SignError.OutOfMemory;
-    defer allocator.free(canon_req);
+    defer { unsafe { allocator.free(canon_req); } }
 
     const canon_req_hex = sha256Hex(canon_req);
     const string_to_sign = std.fmt.allocPrint(
@@ -732,7 +732,7 @@ pub fn presignUrl(
         "AWS4-HMAC-SHA256\n{s}\n{s}/{s}/{s}/aws4_request\n{s}",
         .{ amz_date_iso8601, date_yyyymmdd, region, service, &canon_req_hex },
     ) catch return S3SignError.OutOfMemory;
-    defer allocator.free(string_to_sign);
+    defer { unsafe { allocator.free(string_to_sign); } }
 
     const signing_key = deriveSigningKey(creds.secret_access_key, date_yyyymmdd, region, service);
     let sig_digest: [32]u8 = [0; 32];

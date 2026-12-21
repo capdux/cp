@@ -54,19 +54,19 @@ pub struct PgFieldError {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.severity.len > 0) {
-            alloc.free(_.severity);
+            unsafe { alloc.free(_.severity); }
         }
         if (_.code.len > 0) {
-            alloc.free(_.code);
+            unsafe { alloc.free(_.code); }
         }
         if (_.message.len > 0) {
-            alloc.free(_.message);
+            unsafe { alloc.free(_.message); }
         }
         if (d := _.detail) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
         }
         if (h := _.hint) {
-            alloc.free(h);
+            unsafe { alloc.free(h); }
         }
     }
 }
@@ -88,15 +88,15 @@ pub union(enum) PgAuthKind {
         switch (_.*) {
             .sasl => |mechs| {
                 for (m of mechs) {
-                    alloc.free(m);
+                    unsafe { alloc.free(m); }
                 }
-                alloc.free(mechs);
+                unsafe { alloc.free(mechs); }
             },
             .sasl_continue => |data| {
-                alloc.free(data);
+                unsafe { alloc.free(data); }
             },
             .sasl_final => |data| {
-                alloc.free(data);
+                unsafe { alloc.free(data); }
             },
             else => {},
         }
@@ -153,39 +153,39 @@ pub union(enum) PgFrontendMsg {
         switch (_.*) {
             .startup => |kvs| {
                 for (kv of kvs) {
-                    alloc.free(kv.key);
-                    alloc.free(kv.value);
+                    unsafe { alloc.free(kv.key); }
+                    unsafe { alloc.free(kv.value); }
                 }
-                alloc.free(kvs);
+                unsafe { alloc.free(kvs); }
             },
             .query => |q| {
-                alloc.free(q);
+                unsafe { alloc.free(q); }
             },
             .parse => |p| {
-                alloc.free(p.statement);
-                alloc.free(p.query);
-                alloc.free(p.param_types);
+                unsafe { alloc.free(p.statement); }
+                unsafe { alloc.free(p.query); }
+                unsafe { alloc.free(p.param_types); }
             },
             .bind => |b| {
-                alloc.free(b.portal);
-                alloc.free(b.statement);
-                alloc.free(b.param_formats);
+                unsafe { alloc.free(b.portal); }
+                unsafe { alloc.free(b.statement); }
+                unsafe { alloc.free(b.param_formats); }
                 for (param_opt of b.params) {
                     if (param := param_opt) {
-                        alloc.free(param);
+                        unsafe { alloc.free(param); }
                     }
                 }
-                alloc.free(b.params);
-                alloc.free(b.result_formats);
+                unsafe { alloc.free(b.params); }
+                unsafe { alloc.free(b.result_formats); }
             },
             .execute => |e| {
-                alloc.free(e.portal);
+                unsafe { alloc.free(e.portal); }
             },
             .password => |pw| {
-                alloc.free(pw);
+                unsafe { alloc.free(pw); }
             },
             .unknown => |u| {
-                alloc.free(u.payload);
+                unsafe { alloc.free(u.payload); }
             },
             .ssl_request, .sync, .terminate => {},
         }
@@ -213,25 +213,25 @@ pub union(enum) PgBackendMsg {
                 auth.deinit(alloc);
             },
             .parameter_status => |ps| {
-                alloc.free(ps.name);
-                alloc.free(ps.value);
+                unsafe { alloc.free(ps.name); }
+                unsafe { alloc.free(ps.value); }
             },
             .row_description => |cols| {
                 for (col of cols) {
-                    alloc.free(col.name);
+                    unsafe { alloc.free(col.name); }
                 }
-                alloc.free(cols);
+                unsafe { alloc.free(cols); }
             },
             .data_row => |row| {
                 for (cell_opt of row) {
                     if (cell := cell_opt) {
-                        alloc.free(cell);
+                        unsafe { alloc.free(cell); }
                     }
                 }
-                alloc.free(row);
+                unsafe { alloc.free(row); }
             },
             .command_complete => |tag| {
-                alloc.free(tag);
+                unsafe { alloc.free(tag); }
             },
             .error_response => |*err_msg| {
                 err_msg.deinit(alloc);
@@ -240,7 +240,7 @@ pub union(enum) PgBackendMsg {
                 notice_msg.deinit(alloc);
             },
             .unknown => |u| {
-                alloc.free(u.payload);
+                unsafe { alloc.free(u.payload); }
             },
             .backend_key_data, .ready_for_query, .empty_query_response, .parse_complete, .bind_complete => {},
         }

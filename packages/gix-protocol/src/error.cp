@@ -158,7 +158,7 @@ pub struct ProtocolError {
     /// Free any owned detail slice.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (d := _.owned_detail) {
-            alloc.free(d);
+            unsafe { alloc.free(d); }
             _.owned_detail = null;
         }
     }

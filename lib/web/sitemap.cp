@@ -3,6 +3,7 @@
 // and XML Sitemap 0.9 / Sitemap Index parser & serializer (backed by cap:xml).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { XmlParser, XmlNode, XmlWriter } from "cap:xml";
 
 pub err SitemapError {
@@ -86,13 +87,13 @@ pub struct RobotsRules {
     /// Parses an RFC 9309 `robots.txt` document into an arena-backed `RobotsRules`.
     /// Call `deinit()` when finished to release all allocated memory.
     pub static fn parse(alloc: std.mem.Allocator, txt: []const u8): RobotsRules ! SitemapError {
-        let doc_arena = alloc.create(std.heap.ArenaAllocator) catch return SitemapError.OutOfMemory;
+        let doc_arena = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return SitemapError.OutOfMemory;
         unsafe {
             doc_arena.* = std.heap.ArenaAllocator.init(alloc);
         }
         errdefer {
             doc_arena.deinit();
-            alloc.destroy(doc_arena);
+            unsafe { alloc.destroy(doc_arena); }
         }
 
         const a = doc_arena.allocator();
@@ -102,11 +103,15 @@ pub struct RobotsRules {
             input = input[3..];
         }
 
-        let groups_list: std.ArrayList(RobotsGroup) = .empty;
-        let sitemaps_list: std.ArrayList(string) = .empty;
+        let groups_list = ManagedVec<RobotsGroup>.init(a);
+        defer groups_list.deinit();
+        let sitemaps_list = ManagedVec<string>.init(a);
+        defer sitemaps_list.deinit();
 
-        let cur_agents: std.ArrayList(string) = .empty;
-        let cur_rules: std.ArrayList(RobotsRule) = .empty;
+        let cur_agents = ManagedVec<string>.init(a);
+        defer cur_agents.deinit();
+        let cur_rules = ManagedVec<RobotsRule>.init(a);
+        defer cur_rules.deinit();
         let cur_delay: u64? = null;
         let has_group: bool = false;
         let group_has_rules: bool = false;
@@ -135,28 +140,30 @@ pub struct RobotsRules {
                     if (std.ascii.eqlIgnoreCase(field, "user-agent")) {
                         if (val.len > 0) {
                             if (has_group && group_has_rules) {
-                                const agents_slice = cur_agents.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
-                                const rules_slice = cur_rules.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
-                                groups_list.append(a, RobotsGroup{
+                                const agents_slice = unsafe { a.alloc(string, cur_agents.length()) } catch return SitemapError.OutOfMemory;
+                                if (cur_agents.length() > 0) @memcpy(agents_slice, cur_agents.asSlice());
+                                const rules_slice = unsafe { a.alloc(RobotsRule, cur_rules.length()) } catch return SitemapError.OutOfMemory;
+                                if (cur_rules.length() > 0) @memcpy(rules_slice, cur_rules.asSlice());
+                                groups_list.push(RobotsGroup{
                                     agents: agents_slice,
                                     rules: rules_slice,
                                     crawl_delay_ms: cur_delay,
                                 }) catch return SitemapError.OutOfMemory;
-                                cur_agents = .empty;
-                                cur_rules = .empty;
+                                cur_agents.clearRetainingCapacity();
+                                cur_rules.clearRetainingCapacity();
                                 cur_delay = null;
                                 group_has_rules = false;
                             }
                             has_group = true;
-                            const ua_copy = a.dupe(u8, val) catch return SitemapError.OutOfMemory;
-                            cur_agents.append(a, ua_copy) catch return SitemapError.OutOfMemory;
+                            const ua_copy = unsafe { a.dupe(u8, val) } catch return SitemapError.OutOfMemory;
+                            cur_agents.push(ua_copy) catch return SitemapError.OutOfMemory;
                         }
                     } else if (std.ascii.eqlIgnoreCase(field, "allow")) {
                         if (has_group) {
                             group_has_rules = true;
                             if (val.len > 0) {
-                                const pat_copy = a.dupe(u8, val) catch return SitemapError.OutOfMemory;
-                                cur_rules.append(a, RobotsRule{
+                                const pat_copy = unsafe { a.dupe(u8, val) } catch return SitemapError.OutOfMemory;
+                                cur_rules.push(RobotsRule{
                                     allow: true,
                                     pattern: pat_copy,
                                 }) catch return SitemapError.OutOfMemory;
@@ -166,8 +173,8 @@ pub struct RobotsRules {
                         if (has_group) {
                             group_has_rules = true;
                             if (val.len > 0) {
-                                const pat_copy = a.dupe(u8, val) catch return SitemapError.OutOfMemory;
-                                cur_rules.append(a, RobotsRule{
+                                const pat_copy = unsafe { a.dupe(u8, val) } catch return SitemapError.OutOfMemory;
+                                cur_rules.push(RobotsRule{
                                     allow: false,
                                     pattern: pat_copy,
                                 }) catch return SitemapError.OutOfMemory;
@@ -186,8 +193,8 @@ pub struct RobotsRules {
                         }
                     } else if (std.ascii.eqlIgnoreCase(field, "sitemap")) {
                         if (val.len > 0) {
-                            const sm_copy = a.dupe(u8, val) catch return SitemapError.OutOfMemory;
-                            sitemaps_list.append(a, sm_copy) catch return SitemapError.OutOfMemory;
+                            const sm_copy = unsafe { a.dupe(u8, val) } catch return SitemapError.OutOfMemory;
+                            sitemaps_list.push(sm_copy) catch return SitemapError.OutOfMemory;
                         }
                     }
                 }
@@ -200,17 +207,21 @@ pub struct RobotsRules {
         }
 
         if (has_group) {
-            const agents_slice = cur_agents.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
-            const rules_slice = cur_rules.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
-            groups_list.append(a, RobotsGroup{
+            const agents_slice = unsafe { a.alloc(string, cur_agents.length()) } catch return SitemapError.OutOfMemory;
+            if (cur_agents.length() > 0) @memcpy(agents_slice, cur_agents.asSlice());
+            const rules_slice = unsafe { a.alloc(RobotsRule, cur_rules.length()) } catch return SitemapError.OutOfMemory;
+            if (cur_rules.length() > 0) @memcpy(rules_slice, cur_rules.asSlice());
+            groups_list.push(RobotsGroup{
                 agents: agents_slice,
                 rules: rules_slice,
                 crawl_delay_ms: cur_delay,
             }) catch return SitemapError.OutOfMemory;
         }
 
-        const final_groups = groups_list.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
-        const final_sitemaps = sitemaps_list.toOwnedSlice(a) catch return SitemapError.OutOfMemory;
+        const final_groups = unsafe { a.alloc(RobotsGroup, groups_list.length()) } catch return SitemapError.OutOfMemory;
+        if (groups_list.length() > 0) @memcpy(final_groups, groups_list.asSlice());
+        const final_sitemaps = unsafe { a.alloc(string, sitemaps_list.length()) } catch return SitemapError.OutOfMemory;
+        if (sitemaps_list.length() > 0) @memcpy(final_sitemaps, sitemaps_list.asSlice());
 
         return RobotsRules{
             groups: final_groups,
@@ -225,7 +236,7 @@ pub struct RobotsRules {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -436,9 +447,9 @@ pub struct SitemapCodec {
 
     static fn extractTrimmedText(alloc: std.mem.Allocator, node: XmlNode): ([]u8) ! SitemapError {
         const raw = node.innerText(alloc) catch return SitemapError.OutOfMemory;
-        defer alloc.free(raw);
+        defer unsafe { alloc.free(raw); }
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
-        return alloc.dupe(u8, trimmed) catch return SitemapError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, trimmed) } catch return SitemapError.OutOfMemory;
     }
 
     /// Detects whether `xml_text` is a Sitemap `<urlset>` or `<sitemapindex>`.
@@ -460,23 +471,27 @@ pub struct SitemapCodec {
 
     /// Releases a slice of `SitemapUrl` and all owned `loc`/`lastmod` strings returned by `parseUrlSet`.
     pub static fn freeUrlSet(alloc: std.mem.Allocator, urls: []SitemapUrl) {
-        for (u of urls) {
-            if (u.loc.len > 0) alloc.free(u.loc);
-            if (u.lastmod.len > 0) alloc.free(u.lastmod);
-        }
-        if (urls.len > 0) {
-            alloc.free(urls);
+        unsafe {
+            for (u of urls) {
+                if (u.loc.len > 0) alloc.free(u.loc);
+                if (u.lastmod.len > 0) alloc.free(u.lastmod);
+            }
+            if (urls.len > 0) {
+                alloc.free(urls);
+            }
         }
     }
 
     /// Releases a slice of `SitemapIndexItem` and all owned strings returned by `parseIndex`.
     pub static fn freeIndex(alloc: std.mem.Allocator, items: []SitemapIndexItem) {
-        for (item of items) {
-            if (item.loc.len > 0) alloc.free(item.loc);
-            if (item.lastmod.len > 0) alloc.free(item.lastmod);
-        }
-        if (items.len > 0) {
-            alloc.free(items);
+        unsafe {
+            for (item of items) {
+                if (item.loc.len > 0) alloc.free(item.loc);
+                if (item.lastmod.len > 0) alloc.free(item.lastmod);
+            }
+            if (items.len > 0) {
+                alloc.free(items);
+            }
         }
     }
 
@@ -493,26 +508,28 @@ pub struct SitemapCodec {
             return SitemapError.InvalidSitemap;
         }
 
-        let list: std.ArrayList(SitemapUrl) = .empty;
+        let list = ManagedVec<SitemapUrl>.init(alloc);
         errdefer {
-            for (u of list.items) {
-                if (u.loc.len > 0) alloc.free(u.loc);
-                if (u.lastmod.len > 0) alloc.free(u.lastmod);
+            unsafe {
+                for (u of list.asSlice()) {
+                    if (u.loc.len > 0) alloc.free(u.loc);
+                    if (u.lastmod.len > 0) alloc.free(u.lastmod);
+                }
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         for (child of doc.root.children) {
             if (child.kind != .Element || !std.mem.eql(u8, SitemapCodec.localName(child.tag), "url")) {
                 continue;
             }
-            if (list.items.len >= SitemapCodec.MAX_URLS) {
+            if (list.length() >= SitemapCodec.MAX_URLS) {
                 return SitemapError.MaxUrlsExceeded;
             }
 
             const loc_node = SitemapCodec.findChildLocal(child, "loc") ?? return SitemapError.InvalidSitemap;
             const loc_str = SitemapCodec.extractTrimmedText(alloc, loc_node)?;
-            errdefer alloc.free(loc_str);
+            errdefer unsafe { alloc.free(loc_str); }
             if (loc_str.len == 0) {
                 return SitemapError.InvalidSitemap;
             }
@@ -522,13 +539,15 @@ pub struct SitemapCodec {
                 lastmod_str = SitemapCodec.extractTrimmedText(alloc, lm_node)?;
             }
             errdefer {
-                if (lastmod_str.len > 0) alloc.free(lastmod_str);
+                if (lastmod_str.len > 0) {
+                    unsafe { alloc.free(lastmod_str); }
+                }
             }
 
             let cf_val: ChangeFreq? = null;
             if (cf_node := SitemapCodec.findChildLocal(child, "changefreq")) {
                 const cf_raw = SitemapCodec.extractTrimmedText(alloc, cf_node)?;
-                defer alloc.free(cf_raw);
+                defer unsafe { alloc.free(cf_raw); }
                 if (cf_raw.len > 0) {
                     const parsed_cf = ChangeFreq.parse(cf_raw) ?? return SitemapError.InvalidSitemap;
                     cf_val = parsed_cf;
@@ -538,7 +557,7 @@ pub struct SitemapCodec {
             let prio_val: f64? = null;
             if (pr_node := SitemapCodec.findChildLocal(child, "priority")) {
                 const pr_raw = SitemapCodec.extractTrimmedText(alloc, pr_node)?;
-                defer alloc.free(pr_raw);
+                defer unsafe { alloc.free(pr_raw); }
                 if (pr_raw.len > 0) {
                     const parsed_p = std.fmt.parseFloat(f64, pr_raw) catch return SitemapError.InvalidPriority;
                     if (std.math.isNan(parsed_p) || parsed_p < 0.0 || parsed_p > 1.0) {
@@ -548,7 +567,7 @@ pub struct SitemapCodec {
                 }
             }
 
-            list.append(alloc, SitemapUrl{
+            list.push(SitemapUrl{
                 loc: loc_str,
                 lastmod: lastmod_str,
                 changefreq: cf_val,
@@ -556,7 +575,12 @@ pub struct SitemapCodec {
             }) catch return SitemapError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(alloc) catch return SitemapError.OutOfMemory;
+        const out = unsafe { alloc.alloc(SitemapUrl, list.length()) } catch return SitemapError.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(out, list.asSlice());
+        }
+        list.deinit();
+        return out;
     }
 
     /// Parses an XML Sitemap Index `<sitemapindex>` document into an owned slice of `SitemapIndexItem`.
@@ -572,26 +596,28 @@ pub struct SitemapCodec {
             return SitemapError.InvalidSitemap;
         }
 
-        let list: std.ArrayList(SitemapIndexItem) = .empty;
+        let list = ManagedVec<SitemapIndexItem>.init(alloc);
         errdefer {
-            for (item of list.items) {
-                if (item.loc.len > 0) alloc.free(item.loc);
-                if (item.lastmod.len > 0) alloc.free(item.lastmod);
+            unsafe {
+                for (item of list.asSlice()) {
+                    if (item.loc.len > 0) alloc.free(item.loc);
+                    if (item.lastmod.len > 0) alloc.free(item.lastmod);
+                }
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         for (child of doc.root.children) {
             if (child.kind != .Element || !std.mem.eql(u8, SitemapCodec.localName(child.tag), "sitemap")) {
                 continue;
             }
-            if (list.items.len >= SitemapCodec.MAX_URLS) {
+            if (list.length() >= SitemapCodec.MAX_URLS) {
                 return SitemapError.MaxUrlsExceeded;
             }
 
             const loc_node = SitemapCodec.findChildLocal(child, "loc") ?? return SitemapError.InvalidSitemap;
             const loc_str = SitemapCodec.extractTrimmedText(alloc, loc_node)?;
-            errdefer alloc.free(loc_str);
+            errdefer unsafe { alloc.free(loc_str); }
             if (loc_str.len == 0) {
                 return SitemapError.InvalidSitemap;
             }
@@ -601,16 +627,23 @@ pub struct SitemapCodec {
                 lastmod_str = SitemapCodec.extractTrimmedText(alloc, lm_node)?;
             }
             errdefer {
-                if (lastmod_str.len > 0) alloc.free(lastmod_str);
+                if (lastmod_str.len > 0) {
+                    unsafe { alloc.free(lastmod_str); }
+                }
             }
 
-            list.append(alloc, SitemapIndexItem{
+            list.push(SitemapIndexItem{
                 loc: loc_str,
                 lastmod: lastmod_str,
             }) catch return SitemapError.OutOfMemory;
         }
 
-        return list.toOwnedSlice(alloc) catch return SitemapError.OutOfMemory;
+        const out = unsafe { alloc.alloc(SitemapIndexItem, list.length()) } catch return SitemapError.OutOfMemory;
+        if (list.length() > 0) {
+            @memcpy(out, list.asSlice());
+        }
+        list.deinit();
+        return out;
     }
 
     /// Serializes `urls` into a Sitemap 0.9 `<urlset>` XML document.

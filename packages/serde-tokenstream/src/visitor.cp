@@ -156,8 +156,8 @@ pub struct StructReader {
         const val = _.findRaw(key) orelse return SerdeTokenStreamError.MissingField;
         switch (val.*) {
             .seq => |s| {
-                let out = try allocator.alloc([]const u8, s.items.len);
-                errdefer allocator.free(out);
+                let out = try unsafe { allocator.alloc([]const u8, s.items.len) };
+                errdefer { unsafe { allocator.free(out); } }
                 let i: usize = 0;
                 while (i < s.items.len) : (i += 1) {
                     out[i] = s.items[i].asStr() orelse return SerdeTokenStreamError.TypeMismatch;
@@ -172,8 +172,8 @@ pub struct StructReader {
         const val = _.findRaw(key) orelse return SerdeTokenStreamError.MissingField;
         switch (val.*) {
             .seq => |s| {
-                let out = try allocator.alloc(i64, s.items.len);
-                errdefer allocator.free(out);
+                let out = try unsafe { allocator.alloc(i64, s.items.len) };
+                errdefer { unsafe { allocator.free(out); } }
                 let i: usize = 0;
                 while (i < s.items.len) : (i += 1) {
                     out[i] = s.items[i].asInt() orelse return SerdeTokenStreamError.TypeMismatch;

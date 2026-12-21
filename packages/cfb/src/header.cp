@@ -379,8 +379,8 @@ pub struct Header {
 
     /// Serializes this header into a newly allocated 512-byte buffer.
     pub fn toBytes(alloc: std.mem.Allocator): ![]u8 {
-        const buf = try alloc.alloc(u8, HEADER_LEN);
-        errdefer alloc.free(buf);
+        const buf = try unsafe { alloc.alloc(u8, HEADER_LEN) };
+        errdefer { unsafe { alloc.free(buf); } }
         try _.writeTo(buf);
         return buf;
     }

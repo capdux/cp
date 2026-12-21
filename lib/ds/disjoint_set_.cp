@@ -14,12 +14,12 @@ pub const DisjointSet = struct {
     alloc: std.mem.Allocator,
 
     pub static fn init(alloc: std.mem.Allocator, n: usize): !DisjointSet {
-        let parent = try alloc.alloc(usize, n);
-        errdefer alloc.free(parent);
-        let rank = try alloc.alloc(u32, n);
-        errdefer alloc.free(rank);
-        let size = try alloc.alloc(usize, n);
-        errdefer alloc.free(size);
+        let parent = try unsafe { alloc.alloc(usize, n) };
+        errdefer { unsafe { alloc.free(parent); } }
+        let rank = try unsafe { alloc.alloc(u32, n) };
+        errdefer { unsafe { alloc.free(rank); } }
+        let size = try unsafe { alloc.alloc(usize, n) };
+        errdefer { unsafe { alloc.free(size); } }
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
@@ -37,9 +37,9 @@ pub const DisjointSet = struct {
     }
 
     pub fn deinit(*_) {
-        _.alloc.free(_.parent);
-        _.alloc.free(_.rank);
-        _.alloc.free(_.size);
+        unsafe { _.alloc.free(_.parent); }
+        unsafe { _.alloc.free(_.rank); }
+        unsafe { _.alloc.free(_.size); }
     }
 
     pub fn len(): usize {

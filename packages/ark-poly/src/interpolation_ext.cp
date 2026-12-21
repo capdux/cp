@@ -200,10 +200,10 @@ pub fn hermiteInterpolate(
 
     // Doubled nodes z[2i] = z[2i+1] = xs[i]
     let m = 2 * n;
-    let z = alloc.alloc(Fp, m) catch return PolyError.OutOfMemory;
-    defer alloc.free(z);
-    let dd = alloc.alloc(Fp, m) catch return PolyError.OutOfMemory;
-    defer alloc.free(dd);
+    let z = unsafe { alloc.alloc(Fp, m) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(z); } }
+    let dd = unsafe { alloc.alloc(Fp, m) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(dd); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -280,7 +280,7 @@ pub fn hermiteInterpolate(
 pub fn polyMulByXPow(alloc: std.mem.Allocator, f: DensePolynomial, k: usize): PolyError!DensePolynomial {
     if (f.isZero()) return try DensePolynomial.zero(alloc, f.fp);
     if (k == 0) return try f.clone(alloc);
-    let buf = alloc.alloc(Fp, f.coeffs.len + k) catch return PolyError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(Fp, f.coeffs.len + k) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < k) {
         buf[i] = Fp.zero(f.fp);
@@ -305,7 +305,7 @@ pub fn polySubstituteXPow(alloc: std.mem.Allocator, f: DensePolynomial, k: usize
     if (f.isZero() || k == 0) return try DensePolynomial.zero(alloc, f.fp);
     if (k == 1) return try f.clone(alloc);
     let len = (f.coeffs.len - 1) * k + 1;
-    let buf = alloc.alloc(Fp, len) catch return PolyError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(Fp, len) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < len) {
         buf[i] = Fp.zero(f.fp);

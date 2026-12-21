@@ -25,11 +25,11 @@ pub struct ConfigPaths {
         if (_.owned) {
             if (inst := _.installation) {
                 if (sys := _.system) {
-                    if (sys.ptr != inst.ptr) _.alloc.free(sys);
+                    if (sys.ptr != inst.ptr) unsafe { _.alloc.free(sys); }
                 }
-                _.alloc.free(inst);
+                unsafe { _.alloc.free(inst); }
             } else if (sys := _.system) {
-                _.alloc.free(sys);
+                unsafe { _.alloc.free(sys); }
             }
             _.installation = null;
             _.system = null;
@@ -123,7 +123,7 @@ pub struct LayoutConfigPath {
 
     pub fn deinit(*_) {
         if (_.owned and _.path.len > 0) {
-            _.alloc.free(_.path);
+            unsafe { _.alloc.free(_.path); }
             _.path = "";
             _.owned = false;
         }
@@ -194,7 +194,7 @@ pub fn configPathsAt(alloc: std.mem.Allocator, config: string, is_system: bool, 
         }
         return null;
     }
-    const dup = alloc.dupe(u8, config) catch return null;
+    const dup = unsafe { alloc.dupe(u8, config) } catch return null;
     return ConfigPaths {
         installation: dup,
         installation_is_system: is_system,
@@ -228,7 +228,7 @@ pub fn configPathsWithoutGitUnix(alloc: std.mem.Allocator, path_env: string): Co
             if (!cand.isOk()) continue;
 
             const zpath = alloc.dupeSentinel(u8, cand.bytes, 0) catch continue;
-            defer alloc.free(zpath);
+            defer { unsafe { alloc.free(zpath); } }
             let st: std.posix.Stat = undefined;
             if (std.posix.system.stat(zpath.ptr, &st) != 0) continue;
             if ((st.mode & std.posix.S.IFMT) != std.posix.S.IFREG) continue;

@@ -33,7 +33,7 @@ pub fn buildPadding(alloc: std.mem.Allocator, meta: BlockHashMeta, total_bytes: 
     const pad_len = meta.padBytes();
     const rem: usize = @intCast((total_bytes + @as(u64, pad_len)) % @as(u64, block_bytes));
     const k = block_bytes - rem;
-    let res = try alloc.alloc(u8, k + pad_len);
+    let res = try unsafe { alloc.alloc(u8, k + pad_len) };
     res[0] = 0x80;
     for (i of 1..k) {
         res[i] = 0;

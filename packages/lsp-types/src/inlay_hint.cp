@@ -125,7 +125,7 @@ pub union(enum) InlayHintLabel {
         return switch (_) {
             .String s => jsonStr(s),
             .LabelParts parts => {
-                let arr = try allocator.alloc(JsonValue, parts.len);
+                let arr = try unsafe { allocator.alloc(JsonValue, parts.len) };
                 let i: usize = 0;
                 while (i < parts.len) {
                     arr[i] = try parts[i].toJson(allocator);
@@ -156,7 +156,7 @@ pub struct InlayHint {
             try b.put("kind", k.toJson());
         }
         if (edits := _.text_edits) {
-            let arr = try allocator.alloc(JsonValue, edits.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, edits.len) };
             let i: usize = 0;
             while (i < edits.len) {
                 arr[i] = try edits[i].toJson(allocator);

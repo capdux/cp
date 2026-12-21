@@ -66,7 +66,7 @@ pub struct MainHeader {
     }
 
     pub fn toBinary(allocator: std.mem.Allocator): ![]u8 {
-        let buf = try allocator.alloc(u8, ENDHDR);
+        let buf = try unsafe { allocator.alloc(u8, ENDHDR) };
         @memset(buf, 0);
         writeU32LE(buf, 0, ENDSIG);
         writeU16LE(buf, 4, 0);
@@ -257,7 +257,7 @@ pub struct EntryHeader {
     }
 
     pub fn dataHeaderToBinary(allocator: std.mem.Allocator): ![]u8 {
-        let buf = try allocator.alloc(u8, LOCHDR);
+        let buf = try unsafe { allocator.alloc(u8, LOCHDR) };
         @memset(buf, 0);
         writeU32LE(buf, 0, LOCSIG);
         writeU16LE(buf, LOCVER, _.version);
@@ -275,7 +275,7 @@ pub struct EntryHeader {
     }
 
     pub fn entryHeaderToBinary(allocator: std.mem.Allocator): ![]u8 {
-        let buf = try allocator.alloc(u8, CENHDR);
+        let buf = try unsafe { allocator.alloc(u8, CENHDR) };
         @memset(buf, 0);
         writeU32LE(buf, 0, CENSIG);
         writeU16LE(buf, CENVEM, _.made);

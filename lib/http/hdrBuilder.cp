@@ -40,7 +40,7 @@ pub struct HeaderBuilder {
     /// Initializes a heap-backed `HeaderBuilder` with initial capacity.
     pub static fn initAlloc(allocator: std.mem.Allocator, initial_cap: usize = 1024): !HeaderBuilder {
         const cap = if (initial_cap < 64) 64 else initial_cap;
-        const mem = try allocator.alloc(u8, cap);
+        const mem = try (unsafe { allocator.alloc(u8, cap) });
         return HeaderBuilder{
             buf: mem,
             len: 0,
@@ -55,7 +55,9 @@ pub struct HeaderBuilder {
     pub fn deinit(*_) {
         if (_.owns_buf && _.buf.len > 0) {
             if (alloc := _.allocator) {
-                alloc.free(_.buf);
+                unsafe {
+                    alloc.free(_.buf);
+                }
             }
             _.buf = [];
         }
@@ -78,7 +80,7 @@ pub struct HeaderBuilder {
         while (new_cap < _.len + extra) {
             new_cap *= 2;
         }
-        const grown = alloc.realloc(_.buf, new_cap) catch return false;
+        const grown = unsafe { alloc.realloc(_.buf, new_cap) } catch return false;
         _.buf = grown;
         return true;
     }

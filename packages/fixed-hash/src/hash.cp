@@ -443,9 +443,9 @@ pub struct FixedHash<const N: usize> {
 
     /// Allocate and return `0x`-prefixed lowercase hex string.
     pub fn toHexAlloc(alloc: std.mem.Allocator): ([]u8) ! FixedHashError {
-        const buf = alloc.alloc(u8, N * 2 + 2) catch return FixedHashError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(u8, N * 2 + 2) } catch return FixedHashError.OutOfMemory;
         * = _.toLowerHexPrefixed(buf) catch (e) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return e;
         };
         return buf;
@@ -454,9 +454,9 @@ pub struct FixedHash<const N: usize> {
     /// Allocate and return abbreviated `0xAABB…CCDD` display string.
     pub fn formatShortAlloc(alloc: std.mem.Allocator): ([]u8) ! FixedHashError {
         const needed: usize = if (N < 4) N * 2 + 2 else 13;
-        const buf = alloc.alloc(u8, needed) catch return FixedHashError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(u8, needed) } catch return FixedHashError.OutOfMemory;
         * = _.formatShort(buf) catch (e) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             return e;
         };
         return buf;

@@ -275,8 +275,8 @@ pub struct BufferedUdpMetricSink {
         transport_fn: DatagramTransportFn?,
         transport_ctx: *anyopaque?,
     ): !BufferedUdpMetricSink {
-        let udp = try alloc.create(UdpMetricSink);
-        errdefer alloc.destroy(udp);
+        let udp = try unsafe { alloc.create(UdpMetricSink) };
+        errdefer { unsafe { alloc.destroy(udp); } }
         udp.* = UdpMetricSink{
             .target = target,
             .non_blocking = non_blocking,
@@ -287,8 +287,8 @@ pub struct BufferedUdpMetricSink {
             .open = true,
         };
 
-        let adapter = try alloc.create(UdpWriterAdapter);
-        errdefer alloc.destroy(adapter);
+        let adapter = try unsafe { alloc.create(UdpWriterAdapter) };
+        errdefer { unsafe { alloc.destroy(adapter); } }
         adapter.* = UdpWriterAdapter{ .sink = udp };
 
         const writer = try MultiLineWriter.init(alloc, adapter.asByteWriter(), buf_cap);
@@ -324,8 +324,8 @@ pub struct BufferedUdpMetricSink {
 
     pub fn deinit(*_) {
         _.writer.deinit();
-        _.allocator.destroy(_.adapter);
-        _.allocator.destroy(_.udp);
+        unsafe { _.allocator.destroy(_.adapter); }
+        unsafe { _.allocator.destroy(_.udp); }
     }
 
     static fn vtableEmit(ctx: *anyopaque, metric: []const u8): CadenceError!usize {

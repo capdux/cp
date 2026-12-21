@@ -77,7 +77,7 @@ pub union(enum) ParameterLabel {
         return switch (_) {
             .Simple s => jsonStr(s),
             .LabelOffsets off => {
-                let arr = try allocator.alloc(JsonValue, 2);
+                let arr = try unsafe { allocator.alloc(JsonValue, 2) };
                 arr[0] = jsonU32(off[0]);
                 arr[1] = jsonU32(off[1]);
                 return jsonArray(arr);
@@ -115,7 +115,7 @@ pub struct SignatureInformation {
             try b.put("documentation", try doc.toJson(allocator));
         }
         if (params := _.parameters) {
-            let arr = try allocator.alloc(JsonValue, params.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, params.len) };
             let i: usize = 0;
             while (i < params.len) {
                 arr[i] = try params[i].toJson(allocator);
@@ -136,7 +136,7 @@ pub struct SignatureHelp {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.signatures.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.signatures.len) };
         let i: usize = 0;
         while (i < _.signatures.len) {
             arr[i] = try _.signatures[i].toJson(allocator);

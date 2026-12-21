@@ -28,7 +28,7 @@ pub struct RuntimeParseError {
     user_message: []const u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.expected);
+        unsafe { alloc.free(_.expected); }
     }
 
     pub fn formatMessage(alloc: std.mem.Allocator): LalrpopError![]u8 {
@@ -131,12 +131,12 @@ struct EarleyChartSet {
 
     static fn init(alloc: std.mem.Allocator): LalrpopError!EarleyChartSet {
         let cap: usize = 16;
-        let items = alloc.alloc(EarleyItem, cap) catch return LalrpopError.OutOfMemory;
+        let items = unsafe { alloc.alloc(EarleyItem, cap) } catch return LalrpopError.OutOfMemory;
         return EarleyChartSet { items: items, len: 0, cap: cap };
     }
 
     fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.items);
+        unsafe { alloc.free(_.items); }
     }
 
     fn add(*_, alloc: std.mem.Allocator, item: EarleyItem): LalrpopError!bool {
@@ -146,13 +146,13 @@ struct EarleyChartSet {
             i += 1;
         }
         if (_.len >= _.cap) {
-            let next = alloc.alloc(EarleyItem, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(EarleyItem, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             i = 0;
             while (i < _.len) {
                 next[i] = _.items[i];
                 i += 1;
             }
-            alloc.free(_.items);
+            unsafe { alloc.free(_.items); }
             _.items = next;
             _.cap *= 2;
         }
@@ -173,7 +173,7 @@ pub fn earleyRecognize(
     defer firsts.deinit(alloc);
 
     let n = tokens.len;
-    let chart = alloc.alloc(EarleyChartSet, n + 1) catch return LalrpopError.OutOfMemory;
+    let chart = unsafe { alloc.alloc(EarleyChartSet, n + 1) } catch return LalrpopError.OutOfMemory;
     let c_idx: usize = 0;
     while (c_idx <= n) {
         chart[c_idx] = EarleyChartSet.init(alloc) catch {
@@ -182,7 +182,7 @@ pub fn earleyRecognize(
                 chart[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(chart);
+            unsafe { alloc.free(chart); }
             return LalrpopError.OutOfMemory;
         };
         c_idx += 1;
@@ -275,6 +275,6 @@ pub fn earleyRecognize(
         chart[c_idx].deinit(alloc);
         c_idx += 1;
     }
-    alloc.free(chart);
+    unsafe { alloc.free(chart); }
     return accepted;
 }

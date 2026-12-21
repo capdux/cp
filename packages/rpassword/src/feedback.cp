@@ -33,24 +33,24 @@ pub struct FeedbackState {
     pub fn pushChar(*_, c: u21): ![]u8 {
         try _.password.appendChar(c);
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         switch (_.feedback.kind) {
             .Hide => {
-                return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+                return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
             },
             .Mask => {
                 _.displayed_count += 1;
                 let enc: [4]u8 = undefined;
                 const n = encodeUtf8(_.feedback.mask_char, &enc);
-                return _.alloc.dupe(u8, enc[0..n]) catch return RpasswordError.OutOfMemory;
+                return unsafe { _.alloc.dupe(u8, enc[0..n]) } catch return RpasswordError.OutOfMemory;
             },
             .PartialMask => {
                 _.displayed_count += 1;
                 let enc: [4]u8 = undefined;
                 const ch = if (_.displayed_count <= _.feedback.visible_count) c else _.feedback.mask_char;
                 const n = encodeUtf8(ch, &enc);
-                return _.alloc.dupe(u8, enc[0..n]) catch return RpasswordError.OutOfMemory;
+                return unsafe { _.alloc.dupe(u8, enc[0..n]) } catch return RpasswordError.OutOfMemory;
             },
         }
     }
@@ -59,7 +59,7 @@ pub struct FeedbackState {
     pub fn popChar(*_): ![]u8 {
         const s = _.password.asSlice();
         if (s.len == 0) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         // Walk back to the start of the last UTF-8 codepoint (skip continuation bytes 10xxxxxx)
         let idx = s.len - 1;
@@ -69,20 +69,20 @@ pub struct FeedbackState {
         _.password.truncate(idx);
 
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         if (_.displayed_count > 0) {
             _.displayed_count -= 1;
-            return _.alloc.dupe(u8, ERASE_ONE_SEQ) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.dupe(u8, ERASE_ONE_SEQ) } catch return RpasswordError.OutOfMemory;
         }
-        return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+        return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
     }
 
     /// Clear the entire typed password (Ctrl-U) and return the erase sequence for all displayed chars.
     pub fn clear(*_): ![]u8 {
         _.password.clear();
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         const count = _.displayed_count;
         _.displayed_count = 0;
@@ -116,7 +116,7 @@ pub struct FeedbackState {
         _.password.truncate(new_byte_len);
 
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         const prev_displayed = _.displayed_count;
         const to_erase = if (removed_chars < prev_displayed) removed_chars else prev_displayed;
@@ -128,18 +128,18 @@ pub struct FeedbackState {
     pub fn abort(*_): ![]u8 {
         _.password.clear();
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
         _.displayed_count = 0;
-        return _.alloc.dupe(u8, "\n") catch return RpasswordError.OutOfMemory;
+        return unsafe { _.alloc.dupe(u8, "\n") } catch return RpasswordError.OutOfMemory;
     }
 
     /// Finish password entry (Enter): emit newline if TTY.
     pub fn finish(*_): ![]u8 {
         if (!_.needs_terminal_configuration) {
-            return _.alloc.alloc(u8, 0) catch return RpasswordError.OutOfMemory;
+            return unsafe { _.alloc.alloc(u8, 0) } catch return RpasswordError.OutOfMemory;
         }
-        return _.alloc.dupe(u8, "\n") catch return RpasswordError.OutOfMemory;
+        return unsafe { _.alloc.dupe(u8, "\n") } catch return RpasswordError.OutOfMemory;
     }
 
     /// Return true if no characters are currently buffered.
@@ -182,7 +182,7 @@ fn isAsciiWhitespace(b: u8): bool {
 
 fn repeatErase(alloc: std.mem.Allocator, count: usize): ![]u8 {
     const total = count * ERASE_ONE_SEQ.len;
-    let out = alloc.alloc(u8, total) catch return RpasswordError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return RpasswordError.OutOfMemory;
     for (i of 0..count) {
         const off: usize = @as(usize, @intCast(i)) * ERASE_ONE_SEQ.len;
         out[off] = 0x08;

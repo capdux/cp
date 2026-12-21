@@ -168,7 +168,7 @@ pub struct ToolRegistryBridge {
             return StepExecOutcome.FatalErr("null_tool_registry_bridge");
         }
         const bridge: *ToolRegistryBridge = unsafe { @ptrFromInt(ctx) };
-        const out_buf = alloc.alloc(u8, bridge.max_output_bytes) catch {
+        const out_buf = unsafe { alloc.alloc(u8, bridge.max_output_bytes) } catch {
             return StepExecOutcome.FatalErr("out_of_memory");
         };
         const written = bridge.registry.dispatch(
@@ -349,7 +349,7 @@ pub struct HarnessRunner {
         _.graph.loop_guard = _.loop_guard;
 
         const raw_json = serializeCheckpointJson(alloc, *_.graph)?;
-        defer if (raw_json.len > 0) alloc.free(raw_json);
+        defer if (raw_json.len > 0) unsafe { alloc.free(raw_json); }
 
         _.checkpoint_seq += 1;
         const comp_len = _.checkpoint_pool.put(_.alloc, key, raw_json, _.checkpoint_seq) catch {
@@ -378,7 +378,7 @@ pub struct HarnessRunner {
             return RunnerError.CheckpointDecompressFailed;
         };
         const raw_json = maybe_raw orelse return RunnerError.CheckpointNotFound;
-        defer if (raw_json.len > 0) alloc.free(raw_json);
+        defer if (raw_json.len > 0) unsafe { alloc.free(raw_json); }
 
         let restored = restoreCheckpointJson(_.alloc, raw_json)?;
         _.graph.deinit();

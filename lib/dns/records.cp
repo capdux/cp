@@ -298,7 +298,7 @@ pub struct DnsNameCodec {
     pub static fn ipv4ToArpaAlloc(alloc: std.mem.Allocator, addr: [4]u8): ([]u8)! {
         let stack_buf: [32]u8 = undefined;
         const slice = DnsNameCodec.ipv4ToArpa(addr, &stack_buf)?;
-        return alloc.dupe(u8, slice);
+        return unsafe { alloc.dupe(u8, slice) };
     }
 
     /// Formats an IPv6 address (`[16]u8`) into its RFC 3596 reverse PTR name (`<32 reversed nibbles>.ip6.arpa`).
@@ -330,7 +330,7 @@ pub struct DnsNameCodec {
     pub static fn ipv6ToArpaAlloc(alloc: std.mem.Allocator, addr: [16]u8): ([]u8)! {
         let stack_buf: [80]u8 = undefined;
         const slice = DnsNameCodec.ipv6ToArpa(addr, &stack_buf)?;
-        return alloc.dupe(u8, slice);
+        return unsafe { alloc.dupe(u8, slice) };
     }
 }
 

@@ -217,7 +217,7 @@ fn entryLessThan(_: void, a: Entry, b: Entry) -> bool {
 
 pub fn collectAll(alloc: std.mem.Allocator) -> ![]Entry {
     const count = STORE_LEN.load(.acquire);
-    let entries = try alloc.alloc(Entry, count);
+    let entries = try unsafe { alloc.alloc(Entry, count) };
     for (i of 0..count) {
         entries[i] = Entry {
             name: STORES[i].typeName(),

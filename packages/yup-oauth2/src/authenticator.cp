@@ -115,7 +115,7 @@ pub struct Authenticator {
     fn idTokenAt(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8), now_unix_sec: i64): (([]u8)?)! {
         let info = _.findTokenInfoAt(alloc, scopes, false, now_unix_sec)?;
         defer info.deinit(alloc);
-        return if (id := info.id_token) alloc.dupe(u8, id)? else null;
+        return if (id := info.id_token) unsafe { alloc.dupe(u8, id) }? else null;
     }
 
     fn idToken(*_, alloc: std.mem.Allocator, scopes: []const ([]const u8)): (([]u8)?)! {
@@ -176,8 +176,8 @@ pub struct AuthenticatorBuilder {
     fn withTimeoutMs(*_, timeout_ms: u64): *AuthenticatorBuilder { _.http_client.setTimeoutMs(timeout_ms); return _; }
 
     fn persistTokensToDisk(*_, alloc: std.mem.Allocator, path: []const u8): (*AuthenticatorBuilder)! {
-        if (old := _.disk_path) alloc.free(old);
-        _.disk_path = alloc.dupe(u8, path)?;
+        if (old := _.disk_path) unsafe { alloc.free(old); }
+        _.disk_path = unsafe { alloc.dupe(u8, path) }?;
         _.storage_kind = .Disk;
         return _;
     }
@@ -218,7 +218,7 @@ pub struct AuthenticatorBuilder {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (p := _.disk_path) { alloc.free(p); _.disk_path = null; }
+        if (p := _.disk_path) { unsafe { alloc.free(p); } _.disk_path = null; }
         if (!_.built) { _.http_client.deinit(alloc); _.auth_flow.deinit(alloc); }
     }
 }

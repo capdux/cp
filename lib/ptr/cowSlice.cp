@@ -36,9 +36,9 @@ pub fn CowSliceZ(comptime T: type, comptime sentinel: T?): type {
 
         pub static fn initDupe(data: Slice, allocator: std.mem.Allocator): !Self {
             const bytes: Slice = if (comptime sentinel != null)
-                try allocator.dupeZ(T, data)
+                try unsafe { allocator.dupeZ(T, data) }
             else
-                try allocator.dupe(T, data);
+                try unsafe { allocator.dupe(T, data) };
 
             return initOwned(unsafe { @constCast(bytes) }, allocator);
         }
@@ -131,9 +131,9 @@ pub fn CowSliceZ(comptime T: type, comptime sentinel: T?): type {
 
             const current = _.slice();
             const bytes: Slice = if (comptime sentinel != null)
-                try allocator.dupeZ(T, current)
+                try unsafe { allocator.dupeZ(T, current) }
             else
-                try allocator.dupe(T, current);
+                try unsafe { allocator.dupe(T, current) };
 
             _.ptr = unsafe { @constCast(bytes.ptr) };
             _.flags.is_owned = true;
@@ -141,7 +141,7 @@ pub fn CowSliceZ(comptime T: type, comptime sentinel: T?): type {
 
         pub fn deinit(*_, allocator: std.mem.Allocator) {
             if (_.flags.is_owned) {
-                allocator.free(_.slice());
+                unsafe { allocator.free(_.slice()); }
                 _.flags.is_owned = false;
                 _.flags.len = 0;
             }

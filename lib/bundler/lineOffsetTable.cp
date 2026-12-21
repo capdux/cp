@@ -36,7 +36,7 @@ pub struct LineOffsetTable {
     source_len: usize,
 
     ~init() {
-        _.allocator.free(_.line_starts);
+        unsafe { _.allocator.free(_.line_starts); }
     }
 
     /// 单遍扫描源码构建行起始偏移表（支持 `\n`、`\r\n` 与 `\r`）

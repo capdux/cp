@@ -37,12 +37,12 @@ pub struct CompiledConverter {
     selectors: []SelectorDef,
 
     pub fn deinit(*_) {
-        _.alloc.free(_.selectors);
+        unsafe { _.alloc.free(_.selectors); }
     }
 
     /// Convert an HTML document string into plain text using the pre-compiled options and selectors.
     pub fn convert(alloc: std.mem.Allocator, html: []const u8): ([]u8) ! HtmlToTextError {
-        if (html.len == 0) return alloc.dupe(u8, "");
+        if (html.len == 0) return unsafe { alloc.dupe(u8, "") };
         let input = html;
         let truncated = false;
         if (_.options.limits.max_input_length > 0 && input.len > _.options.limits.max_input_length) {
@@ -53,7 +53,7 @@ pub struct CompiledConverter {
         const doc = try parseHtml(alloc, input, _.options.decode_entities);
         defer {
             doc.deinit(alloc);
-            alloc.destroy(doc);
+            unsafe { alloc.destroy(doc); }
         }
 
         let bases = try findBaseElements(alloc, doc, _.options.base_elements, _.options.limits.max_base_elements);
@@ -72,12 +72,12 @@ pub struct CompiledConverter {
         let raw_out = try builder.buildString();
         if (truncated && _.options.limits.ellipsis.len > 0) {
             const with_ellipsis = try std.fmt.allocPrint(alloc, "{s}{s}", .{ raw_out, _.options.limits.ellipsis });
-            alloc.free(raw_out);
+            unsafe { alloc.free(raw_out); }
             raw_out = with_ellipsis;
         }
         if (_.options.encode_characters.len > 0) {
             const encoded = try applyEncodeRules(alloc, raw_out, _.options.encode_characters);
-            alloc.free(raw_out);
+            unsafe { alloc.free(raw_out); }
             return encoded;
         }
         return raw_out;

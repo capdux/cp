@@ -11,8 +11,8 @@ pub struct JwtHeader {
     pub has_kid: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.alg.len > 0) allocator.free(_.alg);
-        if (_.kid.len > 0) allocator.free(_.kid);
+        if (_.alg.len > 0) unsafe { allocator.free(_.alg); }
+        if (_.kid.len > 0) unsafe { allocator.free(_.kid); }
         _.alg = "";
         _.kid = "";
     }
@@ -22,17 +22,17 @@ pub fn decodeProtectedHeader(allocator: std.mem.Allocator, raw_jwt: []const u8):
     const dot = std.mem.indexOfScalar(u8, raw_jwt, '.') ?? return JwksRsaError.InvalidJson;
     if (dot == 0) return JwksRsaError.InvalidJson;
     const hdr_json = decodeAlloc(allocator, raw_jwt[0..dot], Base64Variant.UrlSafeNoPad) catch return JwksRsaError.InvalidJson;
-    defer allocator.free(hdr_json);
+    defer { unsafe { allocator.free(hdr_json); } }
     let arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const root = JsonParser.parse(arena.allocator(), hdr_json) catch return JwksRsaError.InvalidJson;
     let out = JwtHeader{};
     errdefer out.deinit(allocator);
     if (v := root.get("alg")) {
-        if (s := v.asString()) out.alg = try allocator.dupe(u8, s);
+        if (s := v.asString()) out.alg = try unsafe { allocator.dupe(u8, s) };
     }
     if (v := root.get("kid")) {
-        if (s := v.asString()) { out.kid = try allocator.dupe(u8, s); out.has_kid = true; }
+        if (s := v.asString()) { out.kid = try unsafe { allocator.dupe(u8, s) }; out.has_kid = true; }
     }
     return out;
 }
@@ -48,7 +48,7 @@ pub struct ExpressJwtSecret {
         if (alg.len == 0 || !isSupportedAlg(alg)) return null;
         let key = try _.client.getSigningKey(allocator, kid);
         defer key.deinit(allocator);
-        return try allocator.dupe(u8, key.getPublicKey());
+        return try unsafe { allocator.dupe(u8, key.getPublicKey()) };
     }
 }
 
@@ -77,7 +77,7 @@ pub struct KoaJwtSecret {
         if (!isSupportedAlg(alg)) return JwksRsaError.UnsupportedAlgorithm;
         let key = try _.client.getSigningKey(allocator, kid);
         defer key.deinit(allocator);
-        return try allocator.dupe(u8, key.getPublicKey());
+        return try unsafe { allocator.dupe(u8, key.getPublicKey()) };
     }
 }
 
@@ -102,6 +102,6 @@ pub struct PassportJwtSecret {
             return e;
         };
         defer key.deinit(allocator);
-        return try allocator.dupe(u8, key.getPublicKey());
+        return try unsafe { allocator.dupe(u8, key.getPublicKey()) };
     }
 }

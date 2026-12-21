@@ -168,8 +168,8 @@ pub fn countLines(data: []const u8): PacketLineError!usize {
 /// Decode all concatenated pkt-lines in `data` into a freshly allocated slice of borrowed `PacketLineRef`s.
 pub fn decodeAll(alloc: std.mem.Allocator, data: []const u8): PacketLineError![]PacketLineRef {
     const total = try countLines(data);
-    let out = alloc.alloc(PacketLineRef, total) catch return PacketLineError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(PacketLineRef, total) } catch return PacketLineError.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
     let offset: usize = 0;
     let idx: usize = 0;

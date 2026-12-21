@@ -8,7 +8,7 @@ import { U256 } from "./uint256.cp";
 // Format a u64 as Ethereum JSON-RPC Quantity ("0x0", "0x1", "0x400", no leading zeros)
 pub fn formatQuantityU64(alloc: std.mem.Allocator, val: u64): ![]u8 {
     if (val == 0) {
-        let z = alloc.alloc(u8, 3)?;
+        let z = unsafe { alloc.alloc(u8, 3) }?;
         z[0] = '0';
         z[1] = 'x';
         z[2] = '0';
@@ -23,7 +23,7 @@ pub fn formatQuantityU64(alloc: std.mem.Allocator, val: u64): ![]u8 {
         tmp >>= 4;
     }
     const digits_len = 18 - pos;
-    let out = alloc.alloc(u8, 2 + digits_len)?;
+    let out = unsafe { alloc.alloc(u8, 2 + digits_len) }?;
     out[0] = '0';
     out[1] = 'x';
     @memcpy(out[2..], buf[pos..18]);
@@ -54,7 +54,7 @@ pub fn parseQuantityU64(s: string): !u64 {
 
 pub fn formatQuantityU128(alloc: std.mem.Allocator, val: u128): ![]u8 {
     if (val == 0) {
-        let z = alloc.alloc(u8, 3)?;
+        let z = unsafe { alloc.alloc(u8, 3) }?;
         z[0] = '0';
         z[1] = 'x';
         z[2] = '0';
@@ -69,7 +69,7 @@ pub fn formatQuantityU128(alloc: std.mem.Allocator, val: u128): ![]u8 {
         tmp >>= 4;
     }
     const digits_len = 34 - pos;
-    let out = alloc.alloc(u8, 2 + digits_len)?;
+    let out = unsafe { alloc.alloc(u8, 2 + digits_len) }?;
     out[0] = '0';
     out[1] = 'x';
     @memcpy(out[2..], buf[pos..34]);
@@ -151,11 +151,11 @@ pub struct BlockNumberOrTag {
 
     pub fn format(alloc: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            .Latest => alloc.dupe(u8, "latest"),
-            .Finalized => alloc.dupe(u8, "finalized"),
-            .Safe => alloc.dupe(u8, "safe"),
-            .Earliest => alloc.dupe(u8, "earliest"),
-            .Pending => alloc.dupe(u8, "pending"),
+            .Latest => unsafe { alloc.dupe(u8, "latest") },
+            .Finalized => unsafe { alloc.dupe(u8, "finalized") },
+            .Safe => unsafe { alloc.dupe(u8, "safe") },
+            .Earliest => unsafe { alloc.dupe(u8, "earliest") },
+            .Pending => unsafe { alloc.dupe(u8, "pending") },
             .Number => formatQuantityU64(alloc, _.number),
         };
     }

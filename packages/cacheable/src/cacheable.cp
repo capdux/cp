@@ -183,7 +183,7 @@ pub struct Cacheable {
     }
 
     pub fn getMany(*_, alloc: std.mem.Allocator, key_list: []const []const u8, current_ms: i64): CacheableError![]([]const u8)? {
-        let out = alloc.alloc(([]const u8)?, key_list.len) catch return CacheableError.OutOfMemory;
+        let out = unsafe { alloc.alloc(([]const u8)?, key_list.len) } catch return CacheableError.OutOfMemory;
         let i: usize = 0;
         while (i < key_list.len) : (i += 1) {
             out[i] = _.get(key_list[i], current_ms);
@@ -200,7 +200,7 @@ pub struct Cacheable {
     }
 
     pub fn hasMany(*_, alloc: std.mem.Allocator, key_list: []const []const u8, current_ms: i64): CacheableError![]bool {
-        let out = alloc.alloc(bool, key_list.len) catch return CacheableError.OutOfMemory;
+        let out = unsafe { alloc.alloc(bool, key_list.len) } catch return CacheableError.OutOfMemory;
         let i: usize = 0;
         while (i < key_list.len) : (i += 1) {
             out[i] = _.has(key_list[i], current_ms);
@@ -235,8 +235,8 @@ pub struct Cacheable {
     pub fn deleteByTag(*_, tag: []const u8): CacheableError!usize {
         const tagged_keys = try _.tags.popKeysForTag(_.alloc, tag);
         defer {
-            for (k of tagged_keys) { _.alloc.free(k); }
-            _.alloc.free(tagged_keys);
+            for (k of tagged_keys) { unsafe { _.alloc.free(k); } }
+            unsafe { _.alloc.free(tagged_keys); }
         }
         let count: usize = 0;
         for (k of tagged_keys) {
@@ -247,7 +247,7 @@ pub struct Cacheable {
 
     pub fn take(*_, alloc: std.mem.Allocator, key: []const u8, current_ms: i64): ([]u8)? {
         if (v := _.get(key, current_ms)) {
-            const copy = alloc.dupe(u8, v) catch return null;
+            const copy = unsafe { alloc.dupe(u8, v) } catch return null;
             * = _.delete(key) catch false;
             return copy;
         }

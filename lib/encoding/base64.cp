@@ -92,7 +92,7 @@ pub class Base64 {
     /// Dynamically allocates and encodes `source` using standard padded Base64.
     pub static fn encodeAlloc(allocator: std.mem.Allocator, source: []const u8): []u8! {
         const out_len = encodeLen(source.len);
-        let dest = allocator.alloc(u8, out_len)?;
+        let dest = unsafe { allocator.alloc(u8, out_len) }?;
         const actual_len = encode(dest, source);
         return dest[0..actual_len];
     }
@@ -100,7 +100,7 @@ pub class Base64 {
     /// Dynamically allocates and encodes `source` using URL-Safe unpadded Base64.
     pub static fn encodeURLSafeAlloc(allocator: std.mem.Allocator, source: []const u8): []u8! {
         const out_len = encodeLenURLSafe(source.len);
-        let dest = allocator.alloc(u8, out_len)?;
+        let dest = unsafe { allocator.alloc(u8, out_len) }?;
         const actual_len = encodeURLSafe(dest, source);
         return dest[0..actual_len];
     }
@@ -108,7 +108,7 @@ pub class Base64 {
     /// Dynamically allocates and encodes `source` using URL-Safe padded Base64.
     pub static fn encodeURLSafePaddedAlloc(allocator: std.mem.Allocator, source: []const u8): []u8! {
         const out_len = encodeLen(source.len);
-        let dest = allocator.alloc(u8, out_len)?;
+        let dest = unsafe { allocator.alloc(u8, out_len) }?;
         const actual_len = encodeURLSafePadded(dest, source);
         return dest[0..actual_len];
     }
@@ -177,8 +177,8 @@ pub class Base64 {
     /// Dynamically allocates and decodes standard or URL-Safe Base64.
     pub static fn decodeAlloc(allocator: std.mem.Allocator, source: []const u8): []u8! {
         const max_len = decodeLen(source.len);
-        let dest = allocator.alloc(u8, max_len)?;
-        errdefer allocator.free(dest);
+        let dest = unsafe { allocator.alloc(u8, max_len) }?;
+        errdefer { unsafe { allocator.free(dest); } }
         const actual_len = decode(dest, source)?;
         return dest[0..actual_len];
     }

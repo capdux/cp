@@ -46,7 +46,7 @@ pub struct DocumentEditor {
                         }
                         cur = &existing.table_val;
                     } else {
-                        let kdup = try _.allocator.dupe(u8, seg);
+                        let kdup = try unsafe { _.allocator.dupe(u8, seg) };
                         let sub = EditTable.new();
                         if (i < dotted_path.len) {
                             sub.setImplicit(true);
@@ -96,7 +96,7 @@ pub struct DocumentEditor {
     /// Sets a string value at `(table_path, key)`, preserving any existing value decor (e.g. inline comments).
     pub fn setString(*_, table_path: []const u8, key: []const u8, value: []const u8): !void {
         let tbl = try _.ensureTablePath(table_path);
-        let vdup = try _.allocator.dupe(u8, value);
+        let vdup = try unsafe { _.allocator.dupe(u8, value) };
         if (existing := tbl.getMut(key)) {
             if (existing.kind == .Value) {
                 let saved_decor = *existing.value_val.decorMut();
@@ -109,7 +109,7 @@ pub struct DocumentEditor {
                 return;
             }
         }
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromString(vdup)));
     }
 
@@ -128,7 +128,7 @@ pub struct DocumentEditor {
                 return;
             }
         }
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromInt(value)));
     }
 
@@ -147,7 +147,7 @@ pub struct DocumentEditor {
                 return;
             }
         }
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromFloat(value)));
     }
 
@@ -166,7 +166,7 @@ pub struct DocumentEditor {
                 return;
             }
         }
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromBool(value)));
     }
 
@@ -185,7 +185,7 @@ pub struct DocumentEditor {
                 return;
             }
         }
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromDatetime(dt)));
     }
 
@@ -208,7 +208,7 @@ pub struct DocumentEditor {
                 return false;
             }
             if (idx := tbl.indexOf(old_key)) {
-                let kdup = try _.allocator.dupe(u8, new_key);
+                let kdup = try unsafe { _.allocator.dupe(u8, new_key) };
                 tbl.entries.items[idx].key.key = kdup;
                 tbl.entries.items[idx].key.repr = null;
                 return true;
@@ -244,7 +244,7 @@ pub struct DocumentEditor {
     /// Appends a string to the array at `(table_path, key)`, creating the array if absent.
     pub fn appendStringToArray(*_, table_path: []const u8, key: []const u8, elem: []const u8): !void {
         let tbl = try _.ensureTablePath(table_path);
-        let edup = try _.allocator.dupe(u8, elem);
+        let edup = try unsafe { _.allocator.dupe(u8, elem) };
         if (existing := tbl.getMut(key)) {
             if (existing.kind == .Value and existing.value_val.kind == .Array) {
                 try existing.value_val.array_val.push(_.allocator, EditValue.fromString(edup));
@@ -253,7 +253,7 @@ pub struct DocumentEditor {
         }
         let arr = EditArray.new();
         try arr.push(_.allocator, EditValue.fromString(edup));
-        let kdup = try _.allocator.dupe(u8, key);
+        let kdup = try unsafe { _.allocator.dupe(u8, key) };
         * = try tbl.insert(_.allocator, kdup, EditItem.fromValue(EditValue.fromArray(arr)));
     }
 

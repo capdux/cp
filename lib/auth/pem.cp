@@ -4,6 +4,7 @@
 // canonical Base64 non-zero trailing bit rejection, and cap:simd / 16-lane SIMD acceleration.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 
 type Vec16u8 = @Vector(16, u8);
@@ -40,22 +41,24 @@ pub struct PemBlock {
 
     /// Releases owned `label`, `headers`, and `bytes` using `allocator`.
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.label.len > 0) {
-            allocator.free(_.label);
-        }
-        for (h of _.headers) {
-            if (h.name.len > 0) {
-                allocator.free(h.name);
+        unsafe {
+            if (_.label.len > 0) {
+                allocator.free(_.label);
             }
-            if (h.value.len > 0) {
-                allocator.free(h.value);
+            for (h of _.headers) {
+                if (h.name.len > 0) {
+                    allocator.free(h.name);
+                }
+                if (h.value.len > 0) {
+                    allocator.free(h.value);
+                }
             }
-        }
-        if (_.headers.len > 0) {
-            allocator.free(_.headers);
-        }
-        if (_.bytes.len > 0) {
-            allocator.free(_.bytes);
+            if (_.headers.len > 0) {
+                allocator.free(_.headers);
+            }
+            if (_.bytes.len > 0) {
+                allocator.free(_.bytes);
+            }
         }
         _.label = "";
         _.headers = [];
@@ -205,16 +208,16 @@ fn isBase64Ws(c: u8): bool {
 
 fn decodeBase64Strict(allocator: std.mem.Allocator, raw_body: []const u8): ([]u8) ! PemError {
     // First strip ASCII whitespace into a clean buffer so we can validate length & padding strictly.
-    let clean: std.ArrayList(u8) = .empty;
-    defer clean.deinit(allocator);
+    let clean = OwnedBytes.init(allocator);
+    defer clean.deinit();
 
     for (c of raw_body) {
         if (!isBase64Ws(c)) {
-            clean.append(allocator, c) catch return PemError.OutOfMemory;
+            clean.appendByte(c) catch return PemError.OutOfMemory;
         }
     }
 
-    const len = clean.items.len;
+    const len = clean.length();
     if (len == 0) {
         return PemError.EmptyPayload;
     }
@@ -231,8 +234,8 @@ fn decodeBase64Strict(allocator: std.mem.Allocator, raw_body: []const u8): ([]u8
     }
 
     const out_len = (len / 4) * 3 - pad;
-    let out = allocator.alloc(u8, out_len) catch return PemError.OutOfMemory;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, out_len) } catch return PemError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out); } }
 
     let in_idx: usize = 0;
     let out_idx: usize = 0;
@@ -289,15 +292,17 @@ fn decodeBase64Strict(allocator: std.mem.Allocator, raw_body: []const u8): ([]u8
 }
 
 fn dupBytes(allocator: std.mem.Allocator, s: []const u8): ([]u8) ! PemError {
-    return allocator.dupe(u8, s) catch return PemError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, s) } catch return PemError.OutOfMemory;
 }
 
-fn freeHeaderList(allocator: std.mem.Allocator, list: *std.ArrayList(PemHeader)) {
-    for (h of list.items) {
-        if (h.name.len > 0) allocator.free(h.name);
-        if (h.value.len > 0) allocator.free(h.value);
+fn freeHeaderList(allocator: std.mem.Allocator, list: *ManagedVec<PemHeader>) {
+    unsafe {
+        for (h of list.items) {
+            if (h.name.len > 0) allocator.free(h.name);
+            if (h.value.len > 0) allocator.free(h.value);
+        }
     }
-    list.deinit(allocator);
+    list.deinit();
 }
 
 fn extractBoundaryLabel(trimmed_line: []const u8, prefix: []const u8): ([]const u8) ! PemError {
@@ -329,13 +334,13 @@ fn parseBlocksInternal(
     max_blocks: usize,
     stop_after_first: bool,
 ): ([]PemBlock) ! PemError {
-    let blocks: std.ArrayList(PemBlock) = .empty;
+    let blocks = ManagedVec<PemBlock>.init(allocator);
+    defer blocks.deinit();
     errdefer {
         let bi: usize = 0;
         while (bi < blocks.items.len) : (bi += 1) {
             blocks.items[bi].deinit(allocator);
         }
-        blocks.deinit(allocator);
     }
 
     let pos: usize = 0;
@@ -361,11 +366,11 @@ fn parseBlocksInternal(
             return PemError.TooManyBlocks;
         }
 
-        let headers_list: std.ArrayList(PemHeader) = .empty;
+        let headers_list = ManagedVec<PemHeader>.init(allocator);
         errdefer freeHeaderList(allocator, &headers_list);
 
-        let body_buf: std.ArrayList(u8) = .empty;
-        defer body_buf.deinit(allocator);
+        let body_buf = OwnedBytes.init(allocator);
+        defer body_buf.deinit();
 
         let in_body = false;
         let found_end = false;
@@ -402,15 +407,17 @@ fn parseBlocksInternal(
                     const h_val = trimHorizWs(trimmed[colon_idx + 1..]);
                     const owned_name = dupBytes(allocator, h_name)?;
                     const owned_val = dupBytes(allocator, h_val) catch {
-                        allocator.free(owned_name);
+                        unsafe { allocator.free(owned_name); }
                         return PemError.OutOfMemory;
                     };
-                    headers_list.append(allocator, PemHeader{
+                    headers_list.push(PemHeader{
                         name: owned_name,
                         value: owned_val,
                     }) catch {
-                        allocator.free(owned_name);
-                        allocator.free(owned_val);
+                        unsafe {
+                            allocator.free(owned_name);
+                            allocator.free(owned_val);
+                        }
                         return PemError.OutOfMemory;
                     };
                     continue;
@@ -418,26 +425,41 @@ fn parseBlocksInternal(
                 in_body = true;
             }
 
-            body_buf.appendSlice(allocator, trimmed) catch return PemError.OutOfMemory;
+            body_buf.appendSlice(trimmed) catch return PemError.OutOfMemory;
         }
 
         if (!found_end) {
             return PemError.MissingEndMarker;
         }
 
-        const decoded_bytes = decodeBase64Strict(allocator, body_buf.items)?;
-        errdefer allocator.free(decoded_bytes);
+        const decoded_bytes = decodeBase64Strict(allocator, body_buf.asSlice())?;
+        errdefer { unsafe { allocator.free(decoded_bytes); } }
 
         const owned_label = dupBytes(allocator, label_slice)?;
-        errdefer allocator.free(owned_label);
+        errdefer { unsafe { allocator.free(owned_label); } }
 
-        const owned_headers = headers_list.toOwnedSlice(allocator) catch return PemError.OutOfMemory;
-        blocks.append(allocator, PemBlock{
+        let owned_headers: []PemHeader = [];
+        if (headers_list.length() > 0) {
+            const h_slice = unsafe { allocator.alloc(PemHeader, headers_list.length()) } catch return PemError.OutOfMemory;
+            @memcpy(h_slice, headers_list.asSlice());
+            owned_headers = h_slice;
+        }
+        headers_list.deinit();
+
+        blocks.push(PemBlock{
             label: owned_label,
             headers: owned_headers,
             bytes: decoded_bytes,
         }) catch {
-            allocator.free(owned_headers);
+            if (owned_headers.len > 0) {
+                unsafe {
+                    for (h of owned_headers) {
+                        if (h.name.len > 0) allocator.free(h.name);
+                        if (h.value.len > 0) allocator.free(h.value);
+                    }
+                    allocator.free(owned_headers);
+                }
+            }
             return PemError.OutOfMemory;
         };
 
@@ -446,7 +468,11 @@ fn parseBlocksInternal(
         }
     }
 
-    return blocks.toOwnedSlice(allocator) catch return PemError.OutOfMemory;
+    const out_blocks = unsafe { allocator.alloc(PemBlock, blocks.length()) } catch return PemError.OutOfMemory;
+    if (blocks.length() > 0) {
+        @memcpy(out_blocks, blocks.asSlice());
+    }
+    return out_blocks;
 }
 
 /// Parses all PEM blocks in `pem_text` up to a default limit of 64 blocks.
@@ -463,11 +489,11 @@ pub fn parseWithMaxBlocks(allocator: std.mem.Allocator, pem_text: []const u8, ma
 pub fn parseFirst(allocator: std.mem.Allocator, pem_text: []const u8): (PemBlock?) ! PemError {
     const blocks = parseBlocksInternal(allocator, pem_text, 1, true)?;
     if (blocks.len == 0) {
-        allocator.free(blocks);
+        unsafe { allocator.free(blocks); }
         return null;
     }
     const first = blocks[0];
-    allocator.free(blocks);
+    unsafe { allocator.free(blocks); }
     return first;
 }
 
@@ -477,10 +503,10 @@ pub fn freeBlocks(allocator: std.mem.Allocator, blocks: []PemBlock) {
     while (i < blocks.len) : (i += 1) {
         blocks[i].deinit(allocator);
     }
-    allocator.free(blocks);
+    unsafe { allocator.free(blocks); }
 }
 
-fn appendBase64Wrapped(out: *std.ArrayList(u8), allocator: std.mem.Allocator, bytes: []const u8): void ! PemError {
+fn appendBase64Wrapped(out: *OwnedBytes, bytes: []const u8): void ! PemError {
     if (bytes.len == 0) {
         return;
     }
@@ -502,23 +528,22 @@ fn appendBase64Wrapped(out: *std.ArrayList(u8), allocator: std.mem.Allocator, by
         ];
 
         for (ch of quad) {
-            out.append(allocator, ch) catch return PemError.OutOfMemory;
+            out.appendByte(ch) catch return PemError.OutOfMemory;
             col += 1;
             if (col == PEM_LINE_WIDTH) {
-                out.append(allocator, '\n') catch return PemError.OutOfMemory;
+                out.appendByte('\n') catch return PemError.OutOfMemory;
                 col = 0;
             }
         }
     }
 
     if (col != 0) {
-        out.append(allocator, '\n') catch return PemError.OutOfMemory;
+        out.appendByte('\n') catch return PemError.OutOfMemory;
     }
 }
 
 fn encodeBlockInto(
-    out: *std.ArrayList(u8),
-    allocator: std.mem.Allocator,
+    out: *OwnedBytes,
     label: []const u8,
     headers: []const PemHeader,
     bytes: []const u8,
@@ -527,25 +552,25 @@ fn encodeBlockInto(
         return PemError.InvalidLabel;
     }
 
-    out.appendSlice(allocator, "-----BEGIN ") catch return PemError.OutOfMemory;
-    out.appendSlice(allocator, label) catch return PemError.OutOfMemory;
-    out.appendSlice(allocator, "-----\n") catch return PemError.OutOfMemory;
+    out.appendSlice("-----BEGIN ") catch return PemError.OutOfMemory;
+    out.appendSlice(label) catch return PemError.OutOfMemory;
+    out.appendSlice("-----\n") catch return PemError.OutOfMemory;
 
     if (headers.len > 0) {
         for (h of headers) {
-            out.appendSlice(allocator, h.name) catch return PemError.OutOfMemory;
-            out.appendSlice(allocator, ": ") catch return PemError.OutOfMemory;
-            out.appendSlice(allocator, h.value) catch return PemError.OutOfMemory;
-            out.append(allocator, '\n') catch return PemError.OutOfMemory;
+            out.appendSlice(h.name) catch return PemError.OutOfMemory;
+            out.appendSlice(": ") catch return PemError.OutOfMemory;
+            out.appendSlice(h.value) catch return PemError.OutOfMemory;
+            out.appendByte('\n') catch return PemError.OutOfMemory;
         }
-        out.append(allocator, '\n') catch return PemError.OutOfMemory;
+        out.appendByte('\n') catch return PemError.OutOfMemory;
     }
 
-    appendBase64Wrapped(out, allocator, bytes)?;
+    appendBase64Wrapped(out, bytes)?;
 
-    out.appendSlice(allocator, "-----END ") catch return PemError.OutOfMemory;
-    out.appendSlice(allocator, label) catch return PemError.OutOfMemory;
-    out.appendSlice(allocator, "-----\n") catch return PemError.OutOfMemory;
+    out.appendSlice("-----END ") catch return PemError.OutOfMemory;
+    out.appendSlice(label) catch return PemError.OutOfMemory;
+    out.appendSlice("-----\n") catch return PemError.OutOfMemory;
 }
 
 /// Encodes `bytes` as an RFC 7468 PEM block with 64-character Base64 line wrapping.
@@ -561,22 +586,22 @@ pub fn encodeWithHeaders(
     headers: []const PemHeader,
     bytes: []const u8,
 ): ([]u8) ! PemError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    defer out.deinit();
 
-    encodeBlockInto(&out, allocator, label, headers, bytes)?;
-    return out.toOwnedSlice(allocator) catch return PemError.OutOfMemory;
+    encodeBlockInto(&out, label, headers, bytes)?;
+    return out.toOwnedSlice() catch return PemError.OutOfMemory;
 }
 
 /// Encodes a slice of `PemBlock`s into a concatenated PEM certificate/key chain.
 pub fn encodeChain(allocator: std.mem.Allocator, blocks: []const PemBlock): ([]u8) ! PemError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
+    defer out.deinit();
 
     for (blk of blocks) {
-        encodeBlockInto(&out, allocator, blk.label, blk.headers, blk.bytes)?;
+        encodeBlockInto(&out, blk.label, blk.headers, blk.bytes)?;
     }
-    return out.toOwnedSlice(allocator) catch return PemError.OutOfMemory;
+    return out.toOwnedSlice() catch return PemError.OutOfMemory;
 }
 
 /// Strict RFC 7468 PEM encoder with 64-character line wrapping (alias of `encode`).

@@ -78,8 +78,8 @@ pub fn runGridLayout(
     cellW *= opts.spacingFactor;
     cellH *= opts.spacingFactor;
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
 
     let i: usize = 0;
     while (i < n) {

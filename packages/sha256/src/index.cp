@@ -74,7 +74,7 @@ pub struct HexDigest {
 
     /// Allocate a heap-owned copy of the 64-byte hex string using the provided allocator.
     pub fn toOwned(alloc: std.mem.Allocator): ![]u8 {
-        let out = alloc.alloc(u8, 64) catch return Sha256Error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 64) } catch return Sha256Error.OutOfMemory;
         @memcpy(out, _.buf[0..64]);
         return out;
     }
@@ -166,7 +166,7 @@ pub struct SliceInput {
 /// Internal helper: encode a 32-byte raw SHA-256 digest into a lowercase 64-byte hex string.
 fn encodeHexString(raw: [32]u8): string {
     const hex = std.fmt.bytesToHex(raw, .lower);
-    let out = std.heap.page_allocator.alloc(u8, 64) catch unreachable;
+    let out = unsafe { std.heap.page_allocator.alloc(u8, 64) } catch unreachable;
     @memcpy(out, hex[0..64]);
     return out;
 }

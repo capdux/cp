@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 export { VinylFile } from "./vinyl.cp";
 export {
@@ -116,8 +117,8 @@ pub fn runTaskCli(runner: *Undertaker, args: []const []const u8): void! {
 /// Zero-boilerplate CLI entrypoint reading `/proc/self/cmdline` (Zig 0.17 compatible).
 pub fn runTaskCliFromOsArgv(runner: *Undertaker): void! {
     const io = std.Io.Threaded.global_single_threaded.io();
-    let args_list: std.ArrayList([]const u8) = .empty;
-    defer args_list.deinit(runner.alloc);
+    let args_list = ManagedVec<[]const u8>.init(runner.alloc);
+    defer args_list.deinit();
 
     if (f := std.Io.Dir.openFileAbsolute(io, "/proc/self/cmdline", .{}) catch null) {
         defer f.close(io);
@@ -127,7 +128,7 @@ pub fn runTaskCliFromOsArgv(runner: *Undertaker): void! {
         let it = std.mem.splitScalar(u8, raw_buf[0..n], 0);
         * = it.next(); // skip argv[0]
         while (tok := it.next()) {
-            if (tok.len > 0) args_list.append(runner.alloc, tok)?;
+            if (tok.len > 0) args_list.push(tok)?;
         }
     }
     runTaskCli(runner, args_list.items)?;

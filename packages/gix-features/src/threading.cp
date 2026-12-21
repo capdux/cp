@@ -48,9 +48,9 @@ pub struct OwnShared<T> {
     rc_ptr: *usize,
 
     pub static fn new(alloc: std.mem.Allocator, value: T): !OwnShared<T> {
-        let vp = try alloc.create(T);
-        errdefer alloc.destroy(vp);
-        let rp = try alloc.create(usize);
+        let vp = try unsafe { alloc.create(T) };
+        errdefer { unsafe { alloc.destroy(vp); } }
+        let rp = try unsafe { alloc.create(usize) };
         vp.* = value;
         rp.* = 1;
         return OwnShared<T> { alloc: alloc, val_ptr: vp, rc_ptr: rp };
@@ -75,9 +75,9 @@ pub struct OwnShared<T> {
         if (_.rc_ptr.* == 1) {
             return _.val_ptr;
         }
-        let vp = try _.alloc.create(T);
-        errdefer _.alloc.destroy(vp);
-        let rp = try _.alloc.create(usize);
+        let vp = try unsafe { _.alloc.create(T) };
+        errdefer { unsafe { _.alloc.destroy(vp); } }
+        let rp = try unsafe { _.alloc.create(usize) };
         vp.* = _.val_ptr.*;
         rp.* = 1;
         _.rc_ptr.* -= 1;
@@ -88,8 +88,8 @@ pub struct OwnShared<T> {
 
     pub fn deinit(*_) {
         if (_.rc_ptr.* <= 1) {
-            _.alloc.destroy(_.val_ptr);
-            _.alloc.destroy(_.rc_ptr);
+            unsafe { _.alloc.destroy(_.val_ptr); }
+            unsafe { _.alloc.destroy(_.rc_ptr); }
         } else {
             _.rc_ptr.* -= 1;
         }

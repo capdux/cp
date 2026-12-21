@@ -80,8 +80,8 @@ pub struct StudioDispatchPlan {
     pub response_json: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.sql_to_run.len > 0) allocator.free(_.sql_to_run);
-        if (_.response_json.len > 0) allocator.free(_.response_json);
+        if (_.sql_to_run.len > 0) unsafe { allocator.free(_.sql_to_run); }
+        if (_.response_json.len > 0) unsafe { allocator.free(_.response_json); }
     }
 }
 
@@ -96,7 +96,7 @@ pub fn dispatchStudioRequest(
         .init => {
             if (ps := pg_schema) {
                 const meta = try buildStudioPgInitJson(allocator, ps);
-                defer allocator.free(meta);
+                defer { unsafe { allocator.free(meta); } }
                 return StudioDispatchPlan{
                     .ok = true,
                     .response_json = try buildStudioOkJson(allocator, meta),
@@ -116,7 +116,7 @@ pub fn dispatchStudioRequest(
             }
             return StudioDispatchPlan{
                 .ok = true,
-                .sql_to_run = try allocator.dupe(u8, req.raw_sql),
+                .sql_to_run = try unsafe { allocator.dupe(u8, req.raw_sql) },
             };
         },
         .rows => {

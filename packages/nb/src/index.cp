@@ -120,9 +120,9 @@ pub struct NbError<E> {
 
     /// Formats the error into a newly allocated debug string (`fmt::Debug` / `defmt::Format`).
     pub fn debugString(alloc: std.mem.Allocator): []u8! {
-        if (_.kind == .WouldBlock) { return try alloc.dupe(u8, "WouldBlock"); }
+        if (_.kind == .WouldBlock) { return try unsafe { alloc.dupe(u8, "WouldBlock") }; }
         if (e := _.other_val) { return try std.fmt.allocPrint(alloc, "{any}", .{e}); }
-        return try alloc.dupe(u8, "Other");
+        return try unsafe { alloc.dupe(u8, "Other") };
     }
 }
 

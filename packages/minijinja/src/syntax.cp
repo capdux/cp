@@ -323,21 +323,21 @@ pub struct SyntaxConfig {
     /// Deep-clones this `SyntaxConfig` with owned copies of all delimiter slices.
     pub fn clone(alloc: std.mem.Allocator): SyntaxConfig! {
         let out = SyntaxConfig{
-            block_start: alloc.dupe(u8, _.block_start)?,
-            block_end: alloc.dupe(u8, _.block_end)?,
-            variable_start: alloc.dupe(u8, _.variable_start)?,
-            variable_end: alloc.dupe(u8, _.variable_end)?,
-            comment_start: alloc.dupe(u8, _.comment_start)?,
-            comment_end: alloc.dupe(u8, _.comment_end)?,
+            block_start: unsafe { alloc.dupe(u8, _.block_start) }?,
+            block_end: unsafe { alloc.dupe(u8, _.block_end) }?,
+            variable_start: unsafe { alloc.dupe(u8, _.variable_start) }?,
+            variable_end: unsafe { alloc.dupe(u8, _.variable_end) }?,
+            comment_start: unsafe { alloc.dupe(u8, _.comment_start) }?,
+            comment_end: unsafe { alloc.dupe(u8, _.comment_end) }?,
             line_statement_prefix: null,
             line_comment_prefix: null,
             owned: true,
         };
         if (lsp := _.line_statement_prefix) {
-            out.line_statement_prefix = alloc.dupe(u8, lsp)?;
+            out.line_statement_prefix = unsafe { alloc.dupe(u8, lsp) }?;
         }
         if (lcp := _.line_comment_prefix) {
-            out.line_comment_prefix = alloc.dupe(u8, lcp)?;
+            out.line_comment_prefix = unsafe { alloc.dupe(u8, lcp) }?;
         }
         return out;
     }
@@ -345,17 +345,17 @@ pub struct SyntaxConfig {
     /// Frees heap-owned delimiter strings if `owned == true`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (!_.owned) return;
-        alloc.free(_.block_start);
-        alloc.free(_.block_end);
-        alloc.free(_.variable_start);
-        alloc.free(_.variable_end);
-        alloc.free(_.comment_start);
-        alloc.free(_.comment_end);
+        unsafe { alloc.free(_.block_start); }
+        unsafe { alloc.free(_.block_end); }
+        unsafe { alloc.free(_.variable_start); }
+        unsafe { alloc.free(_.variable_end); }
+        unsafe { alloc.free(_.comment_start); }
+        unsafe { alloc.free(_.comment_end); }
         if (lsp := _.line_statement_prefix) {
-            alloc.free(lsp);
+            unsafe { alloc.free(lsp); }
         }
         if (lcp := _.line_comment_prefix) {
-            alloc.free(lcp);
+            unsafe { alloc.free(lcp); }
         }
         _.owned = false;
     }

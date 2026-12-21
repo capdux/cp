@@ -13,7 +13,7 @@ pub struct NdArrayBool {
 
     pub static fn full(allocator: std.mem.Allocator, shape: Shape, val: bool): !NdArrayBool {
         const n = shape.size();
-        let buf = try allocator.alloc(bool, n);
+        let buf = try unsafe { allocator.alloc(bool, n) };
         let i: usize = 0;
         while (i < n) { buf[i] = val; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: shape };
@@ -21,13 +21,13 @@ pub struct NdArrayBool {
 
     pub static fn fromSlice(allocator: std.mem.Allocator, vals: []const bool, shape: Shape): !NdArrayBool {
         if (vals.len != shape.size()) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(bool, vals.len);
+        let buf = try unsafe { allocator.alloc(bool, vals.len) };
         @memcpy(buf, vals);
         return NdArrayBool { data: buf, allocator: allocator, shape: shape };
     }
 
     pub fn deinit(*_) {
-        if (_.data.len > 0) { _.allocator.free(_.data); }
+        if (_.data.len > 0) { unsafe { _.allocator.free(_.data); } }
         _.data = &.{};
     }
 
@@ -60,7 +60,7 @@ pub struct NdArrayBool {
     }
 
     pub fn logicalNot(allocator: std.mem.Allocator): !NdArrayBool {
-        let buf = try allocator.alloc(bool, _.data.len);
+        let buf = try unsafe { allocator.alloc(bool, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { buf[i] = !_.data[i]; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: _.shape };
@@ -68,7 +68,7 @@ pub struct NdArrayBool {
 
     pub fn logicalAnd(allocator: std.mem.Allocator, other: NdArrayBool): !NdArrayBool {
         if (!_.shape.equals(other.shape)) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(bool, _.data.len);
+        let buf = try unsafe { allocator.alloc(bool, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { buf[i] = _.data[i] && other.data[i]; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: _.shape };
@@ -76,7 +76,7 @@ pub struct NdArrayBool {
 
     pub fn logicalOr(allocator: std.mem.Allocator, other: NdArrayBool): !NdArrayBool {
         if (!_.shape.equals(other.shape)) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(bool, _.data.len);
+        let buf = try unsafe { allocator.alloc(bool, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { buf[i] = _.data[i] || other.data[i]; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: _.shape };
@@ -84,7 +84,7 @@ pub struct NdArrayBool {
 
     pub fn nonzeroFlat(allocator: std.mem.Allocator): ![]usize {
         const cnt = _.countTrue();
-        let out = try allocator.alloc(usize, cnt);
+        let out = try unsafe { allocator.alloc(usize, cnt) };
         let w: usize = 0;
         let i: usize = 0;
         while (i < _.data.len) {
@@ -114,7 +114,7 @@ pub struct NdArrayI64 {
 
     pub static fn full(allocator: std.mem.Allocator, shape: Shape, val: i64): !NdArrayI64 {
         const n = shape.size();
-        let buf = try allocator.alloc(i64, n);
+        let buf = try unsafe { allocator.alloc(i64, n) };
         let i: usize = 0;
         while (i < n) { buf[i] = val; i = i + 1; }
         return NdArrayI64 {
@@ -127,7 +127,7 @@ pub struct NdArrayI64 {
 
     pub static fn fromSlice(allocator: std.mem.Allocator, vals: []const i64, shape: Shape): !NdArrayI64 {
         if (vals.len != shape.size()) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(i64, vals.len);
+        let buf = try unsafe { allocator.alloc(i64, vals.len) };
         @memcpy(buf, vals);
         return NdArrayI64 {
             data: buf,
@@ -146,7 +146,7 @@ pub struct NdArrayI64 {
             const ns = -step;
             cnt = @intCast(@divTrunc(start - stop + ns - 1, ns));
         }
-        let buf = try allocator.alloc(i64, cnt);
+        let buf = try unsafe { allocator.alloc(i64, cnt) };
         let i: usize = 0;
         while (i < cnt) {
             buf[i] = start + @as(i64, @intCast(i)) * step;
@@ -161,7 +161,7 @@ pub struct NdArrayI64 {
     }
 
     pub fn deinit(*_) {
-        if (_.data.len > 0) { _.allocator.free(_.data); }
+        if (_.data.len > 0) { unsafe { _.allocator.free(_.data); } }
         _.data = &.{};
     }
 
@@ -314,7 +314,7 @@ pub struct NdArrayI64 {
     }
 
     pub fn greaterScalar(allocator: std.mem.Allocator, threshold: i64): !NdArrayBool {
-        let buf = try allocator.alloc(bool, _.data.len);
+        let buf = try unsafe { allocator.alloc(bool, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { buf[i] = _.data[i] > threshold; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: _.shape };
@@ -322,7 +322,7 @@ pub struct NdArrayI64 {
 
     pub fn equal(allocator: std.mem.Allocator, other: NdArrayI64): !NdArrayBool {
         if (!_.shape.equals(other.shape)) { return NumpyErr.ShapeMismatch; }
-        let buf = try allocator.alloc(bool, _.data.len);
+        let buf = try unsafe { allocator.alloc(bool, _.data.len) };
         let i: usize = 0;
         while (i < _.data.len) { buf[i] = _.data[i] == other.data[i]; i = i + 1; }
         return NdArrayBool { data: buf, allocator: allocator, shape: _.shape };

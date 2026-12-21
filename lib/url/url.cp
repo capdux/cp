@@ -896,7 +896,7 @@ pub struct URL {
         _.searchParams.deinit();
         if (orig := _.allocated_origin) {
             if (alloc := _.allocator) {
-                alloc.free(orig);
+                unsafe { alloc.free(orig); }
             }
             _.allocated_origin = null;
         }

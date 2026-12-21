@@ -28,7 +28,7 @@ pub fn formatHex64(val: u64, out: *[16]u8): string {
 /// Allocates a 16-char lowercase hex cache key for a URL or composite key.
 pub fn keyForUrlAlloc(alloc: std.mem.Allocator, url: string): ([]u8) ! CacheError {
     const h = stableCacheHash(url);
-    let out = alloc.alloc(u8, 16) catch return CacheError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 16) } catch return CacheError.OutOfMemory;
     let tmp: [16]u8 = undefined;
     const hex = formatHex64(h, &tmp);
     let i: usize = 0;

@@ -55,7 +55,7 @@ pub struct Registry {
     /// Create a registry with `table_size` buckets and `mru_size` associative slots per bucket.
     pub static fn init(alloc: std.mem.Allocator, table_size: usize, mru_size: usize): !Registry {
         const total = table_size * mru_size;
-        let table = try alloc.alloc(RegistryCell, total);
+        let table = try unsafe { alloc.alloc(RegistryCell, total) };
         for (i of 0..total) {
             table[i] = RegistryCell.empty();
         }
@@ -74,7 +74,7 @@ pub struct Registry {
             _.table[i].deinit(_.alloc);
         }
         if (_.table.len > 0) {
-            _.alloc.free(_.table);
+            unsafe { _.alloc.free(_.table); }
         }
         _.table = &.{};
         _.table_size = 0;

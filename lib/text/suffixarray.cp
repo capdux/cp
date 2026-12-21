@@ -49,17 +49,17 @@ pub struct SuffixArray {
     /// Supports empty text (`text.len == 0`) and arbitrary binary bytes including `\x00`.
     pub static fn build(alloc: std.mem.Allocator, text: []const u8): SuffixArray ! SuffixArrayError {
         const n = text.len;
-        const owned_text = alloc.alloc(u8, n) catch return SuffixArrayError.OutOfMemory;
-        errdefer alloc.free(owned_text);
+        const owned_text = unsafe { alloc.alloc(u8, n) } catch return SuffixArrayError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned_text); } }
         if (n > 0) {
             @memcpy(owned_text, text);
         }
 
-        let sa = alloc.alloc(usize, n) catch return SuffixArrayError.OutOfMemory;
-        errdefer alloc.free(sa);
+        let sa = unsafe { alloc.alloc(usize, n) } catch return SuffixArrayError.OutOfMemory;
+        errdefer { unsafe { alloc.free(sa); } }
 
-        let lcp = alloc.alloc(usize, n) catch return SuffixArrayError.OutOfMemory;
-        errdefer alloc.free(lcp);
+        let lcp = unsafe { alloc.alloc(usize, n) } catch return SuffixArrayError.OutOfMemory;
+        errdefer { unsafe { alloc.free(lcp); } }
 
         if (n == 0) {
             return SuffixArray{
@@ -82,18 +82,18 @@ pub struct SuffixArray {
         }
 
         // Prefix doubling + counting (radix) sort: O(N log N)
-        let rk = alloc.alloc(usize, n) catch return SuffixArrayError.OutOfMemory;
-        defer alloc.free(rk);
+        let rk = unsafe { alloc.alloc(usize, n) } catch return SuffixArrayError.OutOfMemory;
+        defer { unsafe { alloc.free(rk); } }
 
-        let tmp_rk = alloc.alloc(usize, n) catch return SuffixArrayError.OutOfMemory;
-        defer alloc.free(tmp_rk);
+        let tmp_rk = unsafe { alloc.alloc(usize, n) } catch return SuffixArrayError.OutOfMemory;
+        defer { unsafe { alloc.free(tmp_rk); } }
 
-        let sa2 = alloc.alloc(usize, n) catch return SuffixArrayError.OutOfMemory;
-        defer alloc.free(sa2);
+        let sa2 = unsafe { alloc.alloc(usize, n) } catch return SuffixArrayError.OutOfMemory;
+        defer { unsafe { alloc.free(sa2); } }
 
         const cnt_cap: usize = if (n > 256) n else 256;
-        let cnt = alloc.alloc(usize, cnt_cap) catch return SuffixArrayError.OutOfMemory;
-        defer alloc.free(cnt);
+        let cnt = unsafe { alloc.alloc(usize, cnt_cap) } catch return SuffixArrayError.OutOfMemory;
+        defer { unsafe { alloc.free(cnt); } }
 
         let m: usize = 256;
         let i: usize = 0;
@@ -226,9 +226,9 @@ pub struct SuffixArray {
 
     /// Release all owned buffers (`text`, `sa`, `lcp`).
     pub fn deinit(*_) {
-        _.alloc.free(_.lcp);
-        _.alloc.free(_.sa);
-        _.alloc.free(_.text);
+        unsafe { _.alloc.free(_.lcp); }
+        unsafe { _.alloc.free(_.sa); }
+        unsafe { _.alloc.free(_.text); }
     }
 
     /// Return the length of the indexed text in bytes.
@@ -335,17 +335,17 @@ pub struct SuffixArray {
             return SuffixArrayError.EmptyPattern;
         }
         if (_.sa.len == 0) {
-            const empty_res = alloc.alloc(usize, 0) catch return SuffixArrayError.OutOfMemory;
+            const empty_res = unsafe { alloc.alloc(usize, 0) } catch return SuffixArrayError.OutOfMemory;
             return empty_res;
         }
         const lo = _.lowerBound(pattern);
         if (lo >= _.sa.len || _.compareSuffixPrefix(_.sa[lo], pattern) != 0) {
-            const empty_res = alloc.alloc(usize, 0) catch return SuffixArrayError.OutOfMemory;
+            const empty_res = unsafe { alloc.alloc(usize, 0) } catch return SuffixArrayError.OutOfMemory;
             return empty_res;
         }
         const hi = _.upperBound(pattern);
         const total = hi - lo;
-        let result = alloc.alloc(usize, total) catch return SuffixArrayError.OutOfMemory;
+        let result = unsafe { alloc.alloc(usize, total) } catch return SuffixArrayError.OutOfMemory;
         let i: usize = 0;
         while (i < total) : (i += 1) {
             result[i] = _.sa[lo + i];

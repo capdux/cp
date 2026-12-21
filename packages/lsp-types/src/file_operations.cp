@@ -92,7 +92,7 @@ pub struct CreateFilesParams {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.files.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.files.len) };
         let i: usize = 0;
         while (i < _.files.len) {
             arr[i] = try _.files[i].toJson(allocator);
@@ -129,7 +129,7 @@ pub struct RenameFilesParams {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.files.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.files.len) };
         let i: usize = 0;
         while (i < _.files.len) {
             arr[i] = try _.files[i].toJson(allocator);
@@ -161,7 +161,7 @@ pub struct DeleteFilesParams {
 
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
-        let arr = try allocator.alloc(JsonValue, _.files.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.files.len) };
         let i: usize = 0;
         while (i < _.files.len) {
             arr[i] = try _.files[i].toJson(allocator);

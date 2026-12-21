@@ -22,7 +22,7 @@ pub struct RawInnerMessage {
     owned: bool = true;
 
     pub static fn init(allocator: std.mem.Allocator, msg_type: u16, bytes: []const u8): RawInnerMessage! {
-        const copy = try allocator.dupe(u8, bytes);
+        const copy = try unsafe { allocator.dupe(u8, bytes) };
         return .{ .msg_type = msg_type, .data = copy, .owned = true };
     }
 
@@ -52,7 +52,7 @@ pub struct RawInnerMessage {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
             _.data = &.{};
             _.owned = false;
         }
@@ -99,7 +99,7 @@ pub fn NetlinkPayload(comptime I: type): type {
                 .noop => {},
                 .done => |*m| m.deinit(allocator),
                 .err => |*m| m.deinit(allocator),
-                .overrun => |bytes| allocator.free(bytes),
+                .overrun => |bytes| unsafe { allocator.free(bytes) },
                 .inner => |*m| {
                     if (@hasDecl(I, "deinit")) {
                         m.deinit(allocator);
@@ -170,8 +170,8 @@ pub fn NetlinkMessage(comptime I: type): type {
         /// Allocates and returns a newly encoded Netlink packet byte slice.
         pub fn toBytes(allocator: std.mem.Allocator): ([]u8)! {
             const total = _.bufferLen();
-            const out = try allocator.alloc(u8, total);
-            errdefer allocator.free(out);
+            const out = try unsafe { allocator.alloc(u8, total) };
+            errdefer { unsafe { allocator.free(out); } }
             try _.emit(out);
             return out;
         }
@@ -184,7 +184,7 @@ pub fn NetlinkMessage(comptime I: type): type {
                 NLMSG_ERROR => .{ .err = try ErrorMessage.parseBytes(allocator, bytes) },
                 NLMSG_NOOP => .noop,
                 NLMSG_DONE => .{ .done = try DoneMessage.parseBytes(allocator, bytes) },
-                NLMSG_OVERRUN => .{ .overrun = try allocator.dupe(u8, bytes) },
+                NLMSG_OVERRUN => .{ .overrun = try unsafe { allocator.dupe(u8, bytes) } },
                 else => .{ .inner = try I.deserialize(allocator, hdr, bytes) },
             };
             return .{ .header = hdr, .payload = pay };

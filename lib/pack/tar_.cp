@@ -3,6 +3,7 @@
 // Pure CP zero-OS-dependency POSIX ustar tar archive builder and safe parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const TAR_BLOCK_SIZE: usize = 512;
 
@@ -199,17 +200,17 @@ fn splitUstarPath(path: []const u8): (SplitPath)!TarError {
 
 pub struct TarBuilder {
     allocator: std.mem.Allocator = undefined,
-    buf: std.ArrayList(u8) = .empty,
+    buf: OwnedBytes,
 
     pub static fn init(allocator: std.mem.Allocator): TarBuilder {
         return TarBuilder{
             allocator: allocator,
-            buf: .empty,
+            buf: OwnedBytes.init(allocator),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.allocator);
+        _.buf.deinit();
     }
 
     fn appendEntry(
@@ -257,16 +258,16 @@ pub struct TarBuilder {
         const cksum = computeHeaderChecksum(header[0..]);
         writeChecksumOctal(header[148..156], cksum);
 
-        _.buf.appendSlice(_.allocator, header[0..]) catch return error.OutOfMemory;
+        _.buf.appendSlice(header[0..]) catch return error.OutOfMemory;
 
         if (data.len > 0) {
-            _.buf.appendSlice(_.allocator, data) catch return error.OutOfMemory;
+            _.buf.appendSlice(data) catch return error.OutOfMemory;
             const rem = data.len % TAR_BLOCK_SIZE;
             if (rem != 0) {
                 const pad_len = TAR_BLOCK_SIZE - rem;
                 let pad_buf: [512]u8 = undefined;
                 @memset(pad_buf[0..pad_len], 0);
-                _.buf.appendSlice(_.allocator, pad_buf[0..pad_len]) catch return error.OutOfMemory;
+                _.buf.appendSlice(pad_buf[0..pad_len]) catch return error.OutOfMemory;
             }
         }
     }
@@ -286,7 +287,7 @@ pub struct TarBuilder {
     pub fn finish(*_, allocator: std.mem.Allocator): ([]u8)!TarError {
         const eof_len: usize = TAR_BLOCK_SIZE * 2;
         const total_len = _.buf.items.len + eof_len;
-        const out = allocator.alloc(u8, total_len) catch return error.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, total_len) } catch return error.OutOfMemory;
         if (_.buf.items.len > 0) {
             @memcpy(out[0.._.buf.items.len], _.buf.items);
         }
@@ -296,18 +297,18 @@ pub struct TarBuilder {
 }
 
 fn freeSingleEntry(allocator: std.mem.Allocator, entry: TarEntry) {
-    if (entry.name.len > 0) allocator.free(entry.name);
-    if (entry.linkname.len > 0) allocator.free(entry.linkname);
-    if (entry.uname.len > 0) allocator.free(entry.uname);
-    if (entry.gname.len > 0) allocator.free(entry.gname);
-    if (entry.data.len > 0) allocator.free(entry.data);
+    if (entry.name.len > 0) { unsafe { allocator.free(entry.name); } }
+    if (entry.linkname.len > 0) { unsafe { allocator.free(entry.linkname); } }
+    if (entry.uname.len > 0) { unsafe { allocator.free(entry.uname); } }
+    if (entry.gname.len > 0) { unsafe { allocator.free(entry.gname); } }
+    if (entry.data.len > 0) { unsafe { allocator.free(entry.data); } }
 }
 
 pub fn freeEntries(allocator: std.mem.Allocator, entries: []TarEntry) {
     for (entry of entries) {
         freeSingleEntry(allocator, entry);
     }
-    allocator.free(entries);
+    unsafe { allocator.free(entries); }
 }
 
 pub fn parseArchive(allocator: std.mem.Allocator, bytes: []const u8): ([]TarEntry)!TarError {
@@ -324,12 +325,11 @@ pub struct TarReader {
         bytes: []const u8,
         check_path_safety: bool,
     ): ([]TarEntry)!TarError {
-        let entries: std.ArrayList(TarEntry) = .empty;
+        let entries = ManagedVec<TarEntry>.init(allocator);
         errdefer {
             for (e of entries.items) {
                 freeSingleEntry(allocator, e);
             }
-            entries.deinit(allocator);
         }
 
         let offset: usize = 0;
@@ -371,10 +371,10 @@ pub struct TarReader {
             }
 
             const full_name = if (raw_prefix.len > 0)
-                (std.fmt.allocPrint(allocator, "{s}/{s}", .{ raw_prefix, raw_name }) catch return error.OutOfMemory)
+                (unsafe { std.fmt.allocPrint(allocator, "{s}/{s}", .{ raw_prefix, raw_name }) } catch return error.OutOfMemory)
             else
-                (allocator.dupe(u8, raw_name) catch return error.OutOfMemory);
-            errdefer if (full_name.len > 0) allocator.free(full_name);
+                (unsafe { allocator.dupe(u8, raw_name) } catch return error.OutOfMemory);
+            errdefer if (full_name.len > 0) { unsafe { allocator.free(full_name); } }
 
             if (check_path_safety && !isPathSafe(full_name)) {
                 return error.UnsafePathTraversal;
@@ -393,32 +393,32 @@ pub struct TarReader {
             }
 
             const data_copy: []const u8 = if (data_size > 0)
-                (allocator.dupe(u8, bytes[offset .. offset + data_size]) catch return error.OutOfMemory)
+                (unsafe { allocator.dupe(u8, bytes[offset .. offset + data_size]) } catch return error.OutOfMemory)
             else
                 "";
-            errdefer if (data_copy.len > 0) allocator.free(data_copy);
+            errdefer if (data_copy.len > 0) { unsafe { allocator.free(data_copy); } }
 
             const link_copy: []const u8 = if (raw_linkname.len > 0)
-                (allocator.dupe(u8, raw_linkname) catch return error.OutOfMemory)
+                (unsafe { allocator.dupe(u8, raw_linkname) } catch return error.OutOfMemory)
             else
                 "";
-            errdefer if (link_copy.len > 0) allocator.free(link_copy);
+            errdefer if (link_copy.len > 0) { unsafe { allocator.free(link_copy); } }
 
             const uname_copy: []const u8 = if (raw_uname.len > 0)
-                (allocator.dupe(u8, raw_uname) catch return error.OutOfMemory)
+                (unsafe { allocator.dupe(u8, raw_uname) } catch return error.OutOfMemory)
             else
                 "";
-            errdefer if (uname_copy.len > 0) allocator.free(uname_copy);
+            errdefer if (uname_copy.len > 0) { unsafe { allocator.free(uname_copy); } }
 
             const gname_copy: []const u8 = if (raw_gname.len > 0)
-                (allocator.dupe(u8, raw_gname) catch return error.OutOfMemory)
+                (unsafe { allocator.dupe(u8, raw_gname) } catch return error.OutOfMemory)
             else
                 "";
-            errdefer if (gname_copy.len > 0) allocator.free(gname_copy);
+            errdefer if (gname_copy.len > 0) { unsafe { allocator.free(gname_copy); } }
 
             offset += padded_size;
 
-            entries.append(allocator, TarEntry{
+            entries.push(TarEntry{
                 name: full_name,
                 mode: mode,
                 uid: uid,
@@ -433,7 +433,7 @@ pub struct TarReader {
             }) catch return error.OutOfMemory;
         }
 
-        return entries.toOwnedSlice(allocator) catch return error.OutOfMemory;
+        return unsafe { allocator.dupe(TarEntry, entries.asSlice()) } catch return error.OutOfMemory;
     }
 
     pub static fn free(allocator: std.mem.Allocator, entries: []TarEntry) {

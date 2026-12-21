@@ -1,5 +1,6 @@
 // Source: cp/lib/hnsw/graph.cp (Pure CP HNSW multi-layer navigable small-world graph index)
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedAutoMap } from "cap:col";
 import { HnswError, DistanceMetric, HnswConfig, SearchHit, computeDistance } from "./hnswMetric.cp";
 
 const NO_NODE: usize = std.math.maxInt(usize);
@@ -10,11 +11,13 @@ struct Candidate {
     distance: f32,
 }
 
+type NeighborList = ManagedVec<usize>;
+
 struct HnswNode {
     id: u64,
     deleted: bool,
     level: usize,
-    neighbors: []std.ArrayList(usize),
+    neighbors: []NeighborList,
 }
 
 fn sortCandidatesAsc(items: []Candidate) {
@@ -45,16 +48,16 @@ fn sortHitsAsc(items: []SearchHit) {
     }
 }
 
-fn appendU32LE(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): !void {
+fn appendU32LE(buf: *OwnedBytes, val: u32): !void {
     let bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &bytes, val, .little);
-    try buf.appendSlice(alloc, &bytes);
+    buf.appendSlice(&bytes) catch return error.OutOfMemory;
 }
 
-fn appendU64LE(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): !void {
+fn appendU64LE(buf: *OwnedBytes, val: u64): !void {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .little);
-    try buf.appendSlice(alloc, &bytes);
+    buf.appendSlice(&bytes) catch return error.OutOfMemory;
 }
 
 fn readU8(bytes: []const u8, pos: *usize): !u8 {
@@ -93,9 +96,9 @@ pub struct HnswIndex {
     entry_point: usize,
     max_level: usize,
     active_count: usize,
-    nodes: std.ArrayList(HnswNode),
-    vectors: std.ArrayList(f32),
-    id_map: std.AutoHashMapUnmanaged(u64, usize),
+    nodes: ManagedVec<HnswNode>,
+    vectors: ManagedVec<f32>,
+    id_map: ManagedAutoMap<u64, usize>,
 
     pub static fn init(alloc: std.mem.Allocator, dim: usize, metric: DistanceMetric, config: HnswConfig): !HnswIndex {
         if (dim == 0) {
@@ -111,9 +114,9 @@ pub struct HnswIndex {
             .entry_point = NO_NODE,
             .max_level = 0,
             .active_count = 0,
-            .nodes = std.ArrayList(HnswNode).empty,
-            .vectors = std.ArrayList(f32).empty,
-            .id_map = std.AutoHashMapUnmanaged(u64, usize).empty,
+            .nodes = ManagedVec<HnswNode>.init(alloc),
+            .vectors = ManagedVec<f32>.init(alloc),
+            .id_map = ManagedAutoMap<u64, usize>.init(alloc),
         };
     }
 
@@ -122,15 +125,15 @@ pub struct HnswIndex {
         while (i < _.nodes.items.len) {
             let lvl: usize = 0;
             while (lvl < _.nodes.items[i].neighbors.len) {
-                _.nodes.items[i].neighbors[lvl].deinit(_.alloc);
+                _.nodes.items[i].neighbors[lvl].deinit();
                 lvl += 1;
             }
-            _.alloc.free(_.nodes.items[i].neighbors);
+            unsafe { _.alloc.free(_.nodes.items[i].neighbors); }
             i += 1;
         }
-        _.nodes.deinit(_.alloc);
-        _.vectors.deinit(_.alloc);
-        _.id_map.deinit(_.alloc);
+        _.nodes.deinit();
+        _.vectors.deinit();
+        _.id_map.deinit();
     }
 
     pub fn len(): usize {
@@ -213,19 +216,16 @@ pub struct HnswIndex {
         ef: usize,
         level: usize,
     ): ![]Candidate {
-        let visited = std.AutoHashMapUnmanaged(usize, u8).empty;
-        defer visited.deinit(alloc);
+        let visited = ManagedAutoMap<usize, u8>.init(alloc);
 
-        let candidates = std.ArrayList(Candidate).empty;
-        defer candidates.deinit(alloc);
+        let candidates = ManagedVec<Candidate>.init(alloc);
 
-        let results = std.ArrayList(Candidate).empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<Candidate>.init(alloc);
 
         const entry_dist = try _.distToNode(query, entry);
-        try visited.put(alloc, entry, 1);
-        try candidates.append(alloc, Candidate{ .node_idx = entry, .distance = entry_dist });
-        try results.append(alloc, Candidate{ .node_idx = entry, .distance = entry_dist });
+        visited.put(entry, 1) catch return error.OutOfMemory;
+        candidates.push(Candidate{ .node_idx = entry, .distance = entry_dist }) catch return error.OutOfMemory;
+        results.push(Candidate{ .node_idx = entry, .distance = entry_dist }) catch return error.OutOfMemory;
 
         while (candidates.items.len > 0) {
             // Pop closest candidate
@@ -237,7 +237,7 @@ pub struct HnswIndex {
                 }
                 ci += 1;
             }
-            const curr = candidates.orderedRemove(best_pos);
+            const curr = candidates.orderedRemove(best_pos).?;
 
             // Find worst in results
             let worst_dist: f32 = results.items[0].distance;
@@ -258,7 +258,7 @@ pub struct HnswIndex {
             while (ni < nbrs.len) {
                 const nb = nbrs[ni];
                 if (!visited.contains(nb)) {
-                    try visited.put(alloc, nb, 1);
+                    visited.put(nb, 1) catch return error.OutOfMemory;
                     const d = try _.distToNode(query, nb);
 
                     let curr_worst_idx: usize = 0;
@@ -271,9 +271,9 @@ pub struct HnswIndex {
                     }
 
                     if (results.items.len < ef or d < results.items[curr_worst_idx].distance) {
-                        try candidates.append(alloc, Candidate{ .node_idx = nb, .distance = d });
+                        candidates.push(Candidate{ .node_idx = nb, .distance = d }) catch return error.OutOfMemory;
                         if (results.items.len < ef) {
-                            try results.append(alloc, Candidate{ .node_idx = nb, .distance = d });
+                            results.push(Candidate{ .node_idx = nb, .distance = d }) catch return error.OutOfMemory;
                         } else {
                             results.items[curr_worst_idx] = Candidate{ .node_idx = nb, .distance = d };
                         }
@@ -284,14 +284,14 @@ pub struct HnswIndex {
         }
 
         sortCandidatesAsc(results.items);
-        return results.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(Candidate, results.asSlice()) } catch return error.OutOfMemory;
     }
 
-    static fn selectNeighbors(candidates: []const Candidate, max_conn: usize, out: *std.ArrayList(usize), alloc: std.mem.Allocator): !void {
+    static fn selectNeighbors(candidates: []const Candidate, max_conn: usize, out: *ManagedVec<usize>): !void {
         const count = if (candidates.len < max_conn) candidates.len else max_conn;
         let i: usize = 0;
         while (i < count) {
-            try out.append(alloc, candidates[i].node_idx);
+            out.push(candidates[i].node_idx) catch return error.OutOfMemory;
             i += 1;
         }
     }
@@ -302,19 +302,18 @@ pub struct HnswIndex {
             return;
         }
         const base_vec = _.nodeVector(node_idx);
-        let scored = std.ArrayList(Candidate).empty;
-        defer scored.deinit(_.alloc);
+        let scored = ManagedVec<Candidate>.init(_.alloc);
 
         let i: usize = 0;
         while (i < nbrs.items.len) {
             const nb = nbrs.items[i];
             const d = try computeDistance(_.metric, base_vec, _.nodeVector(nb));
-            try scored.append(_.alloc, Candidate{ .node_idx = nb, .distance = d });
+            scored.push(Candidate{ .node_idx = nb, .distance = d }) catch return error.OutOfMemory;
             i += 1;
         }
         sortCandidatesAsc(scored.items);
         nbrs.clearRetainingCapacity();
-        try selectNeighbors(scored.items, max_conn, nbrs, _.alloc);
+        try selectNeighbors(scored.items, max_conn, nbrs);
     }
 
     pub fn insert(*_, id: u64, vector: []const f32): !void {
@@ -331,21 +330,24 @@ pub struct HnswIndex {
         const new_idx = _.nodes.items.len;
         const level = _.sampleLevel();
 
-        let nbr_slices = try _.alloc.alloc(std.ArrayList(usize), level + 1);
+        let nbr_slices = try unsafe { _.alloc.alloc(NeighborList, level + 1) };
         let li: usize = 0;
         while (li <= level) {
-            nbr_slices[li] = std.ArrayList(usize).empty;
+            nbr_slices[li] = ManagedVec<usize>.init(_.alloc);
             li += 1;
         }
 
-        try _.vectors.appendSlice(_.alloc, vector);
-        try _.nodes.append(_.alloc, HnswNode{
+        _.vectors.reserve(vector.len) catch return error.OutOfMemory;
+        for (vf of vector) {
+            _.vectors.push(vf) catch return error.OutOfMemory;
+        }
+        _.nodes.push(HnswNode{
             .id = id,
             .deleted = false,
             .level = level,
             .neighbors = nbr_slices,
-        });
-        try _.id_map.put(_.alloc, id, new_idx);
+        }) catch return error.OutOfMemory;
+        _.id_map.put(id, new_idx) catch return error.OutOfMemory;
         _.active_count += 1;
 
         if (_.entry_point == NO_NODE) {
@@ -368,16 +370,16 @@ pub struct HnswIndex {
         let lc: usize = top_connect;
         while (true) {
             const cands = try _.searchLayer(_.alloc, vector, curr_entry, _.config.ef_construction, lc);
-            defer _.alloc.free(cands);
+            defer { unsafe { _.alloc.free(cands); } }
 
             const max_conn = if (lc == 0) _.config.m0 else _.config.m;
-            try selectNeighbors(cands, max_conn, &_.nodes.items[new_idx].neighbors[lc], _.alloc);
+            try selectNeighbors(cands, max_conn, &_.nodes.items[new_idx].neighbors[lc]);
 
             const added = _.nodes.items[new_idx].neighbors[lc].items;
             let ai: usize = 0;
             while (ai < added.len) {
                 const nb = added[ai];
-                try _.nodes.items[nb].neighbors[lc].append(_.alloc, new_idx);
+                _.nodes.items[nb].neighbors[lc].push(new_idx) catch return error.OutOfMemory;
                 try _.pruneNeighbors(nb, lc, max_conn);
                 ai += 1;
             }
@@ -415,7 +417,7 @@ pub struct HnswIndex {
             return HnswError.DimensionMismatch;
         }
         if (top_k == 0 or _.entry_point == NO_NODE or _.active_count == 0) {
-            return try alloc.alloc(SearchHit, 0);
+            return try unsafe { alloc.alloc(SearchHit, 0) };
         }
 
         let curr_entry = _.entry_point;
@@ -427,34 +429,32 @@ pub struct HnswIndex {
 
         const effective_ef = if (ef_search > top_k) ef_search else top_k;
         const cands = try _.searchLayer(alloc, query, curr_entry, effective_ef, 0);
-        defer alloc.free(cands);
+        defer { unsafe { alloc.free(cands); } }
 
-        let hits = std.ArrayList(SearchHit).empty;
-        errdefer hits.deinit(alloc);
+        let hits = ManagedVec<SearchHit>.init(alloc);
 
         let i: usize = 0;
         while (i < cands.len and hits.items.len < top_k) {
             const node = _.nodes.items[cands[i].node_idx];
             if (!node.deleted) {
-                try hits.append(alloc, SearchHit{
+                hits.push(SearchHit{
                     .id = node.id,
                     .distance = cands[i].distance,
-                });
+                }) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
         // If soft-deleted nodes caused fewer than top_k hits, fallback scan remaining active nodes
         if (hits.items.len < top_k and hits.items.len < _.active_count) {
-            let extra = std.ArrayList(SearchHit).empty;
-            defer extra.deinit(alloc);
+            let extra = ManagedVec<SearchHit>.init(alloc);
 
             let ni: usize = 0;
             while (ni < _.nodes.items.len) {
                 const node = _.nodes.items[ni];
                 if (!node.deleted) {
                     const d = try _.distToNode(query, ni);
-                    try extra.append(alloc, SearchHit{ .id = node.id, .distance = d });
+                    extra.push(SearchHit{ .id = node.id, .distance = d }) catch return error.OutOfMemory;
                 }
                 ni += 1;
             }
@@ -463,61 +463,60 @@ pub struct HnswIndex {
             const take = if (extra.items.len < top_k) extra.items.len else top_k;
             let ti: usize = 0;
             while (ti < take) {
-                try hits.append(alloc, extra.items[ti]);
+                hits.push(extra.items[ti]) catch return error.OutOfMemory;
                 ti += 1;
             }
         }
 
-        return hits.toOwnedSlice(alloc);
+        return unsafe { alloc.dupe(SearchHit, hits.asSlice()) } catch return error.OutOfMemory;
     }
 
     pub fn saveBytes(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try buf.appendSlice(alloc, "HNSW");
-        try appendU32LE(&buf, alloc, SNAPSHOT_VERSION);
-        try appendU64LE(&buf, alloc, @intCast(_.dim));
+        buf.appendSlice("HNSW") catch return error.OutOfMemory;
+        try appendU32LE(&buf, SNAPSHOT_VERSION);
+        try appendU64LE(&buf, @intCast(_.dim));
 
         const metric_u8: u8 = switch (_.metric) {
             .L2Squared => 0,
             .Cosine => 1,
             .InnerProduct => 2,
         };
-        try buf.append(alloc, metric_u8);
-        try appendU64LE(&buf, alloc, @intCast(_.config.m));
-        try appendU64LE(&buf, alloc, @intCast(_.config.m0));
-        try appendU64LE(&buf, alloc, @intCast(_.config.ef_construction));
-        try appendU64LE(&buf, alloc, _.config.seed);
-        try appendU64LE(&buf, alloc, _.rng_state);
+        buf.appendByte(metric_u8) catch return error.OutOfMemory;
+        try appendU64LE(&buf, @intCast(_.config.m));
+        try appendU64LE(&buf, @intCast(_.config.m0));
+        try appendU64LE(&buf, @intCast(_.config.ef_construction));
+        try appendU64LE(&buf, _.config.seed);
+        try appendU64LE(&buf, _.rng_state);
 
         const ep_u64: u64 = if (_.entry_point == NO_NODE) std.math.maxInt(u64) else @intCast(_.entry_point);
-        try appendU64LE(&buf, alloc, ep_u64);
-        try appendU64LE(&buf, alloc, @intCast(_.max_level));
-        try appendU64LE(&buf, alloc, @intCast(_.nodes.items.len));
+        try appendU64LE(&buf, ep_u64);
+        try appendU64LE(&buf, @intCast(_.max_level));
+        try appendU64LE(&buf, @intCast(_.nodes.items.len));
 
         let ni: usize = 0;
         while (ni < _.nodes.items.len) {
             const node = _.nodes.items[ni];
-            try appendU64LE(&buf, alloc, node.id);
-            try buf.append(alloc, if (node.deleted) 1 else 0);
-            try appendU64LE(&buf, alloc, @intCast(node.level));
+            try appendU64LE(&buf, node.id);
+            buf.appendByte(if (node.deleted) 1 else 0) catch return error.OutOfMemory;
+            try appendU64LE(&buf, @intCast(node.level));
 
             const vec = _.nodeVector(ni);
             let di: usize = 0;
             while (di < _.dim) {
                 const bits: u32 = @bitCast(vec[di]);
-                try appendU32LE(&buf, alloc, bits);
+                try appendU32LE(&buf, bits);
                 di += 1;
             }
 
             let lvl: usize = 0;
             while (lvl <= node.level) {
                 const nbrs = node.neighbors[lvl].items;
-                try appendU64LE(&buf, alloc, @intCast(nbrs.len));
+                try appendU64LE(&buf, @intCast(nbrs.len));
                 let ki: usize = 0;
                 while (ki < nbrs.len) {
-                    try appendU64LE(&buf, alloc, @intCast(nbrs[ki]));
+                    try appendU64LE(&buf, @intCast(nbrs[ki]));
                     ki += 1;
                 }
                 lvl += 1;
@@ -525,7 +524,7 @@ pub struct HnswIndex {
             ni += 1;
         }
 
-        return buf.toOwnedSlice(alloc);
+        return buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     pub static fn loadBytes(alloc: std.mem.Allocator, bytes: []const u8): !HnswIndex {
@@ -593,23 +592,23 @@ pub struct HnswIndex {
             while (di < dim) {
                 const bits = try readU32LE(bytes, &pos);
                 const val: f32 = @bitCast(bits);
-                try idx.vectors.append(alloc, val);
+                idx.vectors.push(val) catch return error.OutOfMemory;
                 di += 1;
             }
 
-            let nbr_slices = try alloc.alloc(std.ArrayList(usize), level + 1);
+            let nbr_slices = try unsafe { alloc.alloc(NeighborList, level + 1) };
             let li: usize = 0;
             while (li <= level) {
-                nbr_slices[li] = std.ArrayList(usize).empty;
+                nbr_slices[li] = ManagedVec<usize>.init(alloc);
                 li += 1;
             }
-            try idx.nodes.append(alloc, HnswNode{
+            idx.nodes.push(HnswNode{
                 .id = id,
                 .deleted = deleted,
                 .level = level,
                 .neighbors = nbr_slices,
-            });
-            try idx.id_map.put(alloc, id, ni);
+            }) catch return error.OutOfMemory;
+            idx.id_map.put(id, ni) catch return error.OutOfMemory;
             if (!deleted) {
                 idx.active_count += 1;
             }
@@ -623,7 +622,7 @@ pub struct HnswIndex {
                     if (nb >= node_count) {
                         return HnswError.CorruptSnapshot;
                     }
-                    try idx.nodes.items[ni].neighbors[lvl].append(alloc, nb);
+                    idx.nodes.items[ni].neighbors[lvl].push(nb) catch return error.OutOfMemory;
                     ki += 1;
                 }
                 lvl += 1;

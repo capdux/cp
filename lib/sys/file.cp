@@ -192,8 +192,8 @@ pub struct File {
 
     fn readToEndAlloc(*_, allocator: std.mem.Allocator): ![]u8 {
         const s = try _.size();
-        const buf = try allocator.alloc(u8, s);
-        errdefer allocator.free(buf);
+        const buf = try unsafe { allocator.alloc(u8, s) };
+        errdefer { unsafe { allocator.free(buf); } }
         let total: usize = 0;
         while (total < s) {
             const bytes_read = try _.pread(buf[total..buf.len], total as u64);
@@ -201,7 +201,7 @@ pub struct File {
             total += bytes_read;
         }
         if (total == s) return buf;
-        const shrunk = allocator.realloc(buf, total) catch return buf[0..total];
+        const shrunk = unsafe { allocator.realloc(buf, total) } catch return buf[0..total];
         return shrunk;
     }
 }

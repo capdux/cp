@@ -13,14 +13,14 @@ pub struct Matrix2D {
 
     pub static fn zeros(alloc: std.mem.Allocator, rows: usize, cols: usize): Matrix2D! {
         const total = rows * cols;
-        const buf = try alloc.alloc(f64, total);
+        const buf = try unsafe { alloc.alloc(f64, total) };
         @memset(buf, 0.0);
         return Matrix2D{ rows: rows, cols: cols, data: buf };
     }
 
     pub static fn fromSlice(alloc: std.mem.Allocator, rows: usize, cols: usize, vals: []const f64): Matrix2D! {
         if (vals.len != rows * cols) return LayoutError.InvalidMatrixDimensions;
-        const buf = try alloc.dupe(f64, vals);
+        const buf = try unsafe { alloc.dupe(f64, vals) };
         return Matrix2D{ rows: rows, cols: cols, data: buf };
     }
 
@@ -35,13 +35,13 @@ pub struct Matrix2D {
     }
 
     pub fn clone(alloc: std.mem.Allocator): Matrix2D! {
-        const buf = try alloc.dupe(f64, _.data);
+        const buf = try unsafe { alloc.dupe(f64, _.data) };
         return Matrix2D{ rows: _.rows, cols: _.cols, data: buf };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.data.len > 0) {
-            alloc.free(_.data);
+            unsafe { alloc.free(_.data); }
             _.data = &.{};
         }
         _.rows = 0;
@@ -106,7 +106,7 @@ pub struct Matrix {
 
     /// Multiply 1D vector by a scalar constant
     pub static fn multCons(alloc: std.mem.Allocator, array: []const f64, constant: f64): []f64! {
-        let result = try alloc.alloc(f64, array.len);
+        let result = try unsafe { alloc.alloc(f64, array.len) };
         let i: usize = 0;
         while (i < array.len) {
             result[i] = array[i] * constant;
@@ -118,7 +118,7 @@ pub struct Matrix {
     /// Subtract two 1D vectors: result[i] = array1[i] - array2[i]
     pub static fn minusOp(alloc: std.mem.Allocator, array1: []const f64, array2: []const f64): []f64! {
         if (array1.len != array2.len) return LayoutError.InvalidMatrixDimensions;
-        let result = try alloc.alloc(f64, array1.len);
+        let result = try unsafe { alloc.alloc(f64, array1.len) };
         let i: usize = 0;
         while (i < array1.len) {
             result[i] = array1[i] - array2[i];
@@ -146,7 +146,7 @@ pub struct Matrix {
 
     /// Normalize a 1D vector to unit length
     pub static fn normalize(alloc: std.mem.Allocator, array: []const f64): []f64! {
-        let result = try alloc.alloc(f64, array.len);
+        let result = try unsafe { alloc.alloc(f64, array.len) };
         const magnitude = Matrix.mag(array);
         let i: usize = 0;
         while (i < array.len) {
@@ -158,7 +158,7 @@ pub struct Matrix {
 
     /// Multiply a 1D vector by the centering matrix Gamma (subtract mean)
     pub static fn multGamma(alloc: std.mem.Allocator, array: []const f64): []f64! {
-        let result = try alloc.alloc(f64, array.len);
+        let result = try unsafe { alloc.alloc(f64, array.len) };
         if (array.len == 0) return result;
         let sum: f64 = 0.0;
         let i: usize = 0;
@@ -187,11 +187,11 @@ pub struct Matrix {
             return LayoutError.InvalidMatrixDimensions;
         }
 
-        let temp1 = try alloc.alloc(f64, c_mat.cols);
-        defer alloc.free(temp1);
-        let temp2 = try alloc.alloc(f64, inv_mat.rows);
-        defer alloc.free(temp2);
-        let result = try alloc.alloc(f64, c_mat.rows);
+        let temp1 = try unsafe { alloc.alloc(f64, c_mat.cols) };
+        defer { unsafe { alloc.free(temp1); } }
+        let temp2 = try unsafe { alloc.alloc(f64, inv_mat.rows) };
+        defer { unsafe { alloc.free(temp2); } }
+        let result = try unsafe { alloc.alloc(f64, c_mat.rows) };
 
         // Multiply by -0.5 * C^T
         let i: usize = 0;
@@ -248,7 +248,7 @@ pub struct SVDResult {
         _.u.deinit(alloc);
         _.v.deinit(alloc);
         if (_.s.len > 0) {
-            alloc.free(_.s);
+            unsafe { alloc.free(_.s); }
             _.s = &.{};
         }
     }
@@ -319,9 +319,9 @@ pub struct SVD {
         const nu = @min(m, n);
         const s_len = @min(m + 1, n);
 
-        let s = try alloc.alloc(f64, s_len);
+        let s = try unsafe { alloc.alloc(f64, s_len) };
         @memset(s, 0.0);
-        errdefer alloc.free(s);
+        errdefer { unsafe { alloc.free(s); } }
 
         let u = try Matrix2D.zeros(alloc, m, nu);
         errdefer u.deinit(alloc);
@@ -329,12 +329,12 @@ pub struct SVD {
         let v = try Matrix2D.zeros(alloc, n, n);
         errdefer v.deinit(alloc);
 
-        let e = try alloc.alloc(f64, n);
-        defer alloc.free(e);
+        let e = try unsafe { alloc.alloc(f64, n) };
+        defer { unsafe { alloc.free(e); } }
         @memset(e, 0.0);
 
-        let work = try alloc.alloc(f64, m);
-        defer alloc.free(work);
+        let work = try unsafe { alloc.alloc(f64, m) };
+        defer { unsafe { alloc.free(work); } }
         @memset(work, 0.0);
 
         const wantu = true;

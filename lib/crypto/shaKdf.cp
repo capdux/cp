@@ -10,8 +10,8 @@ const KdfHmacBlake2s256 = std.crypto.auth.hmac.Hmac(std.crypto.hash.blake2.Blake
 
 pub fn hkdfExtract(alloc: std.mem.Allocator, alg: HashAlg, salt: []const u8, ikm: []const u8): ![]u8 {
     const dlen = digestLen(alg);
-    let prk = try alloc.alloc(u8, dlen);
-    errdefer alloc.free(prk);
+    let prk = try unsafe { alloc.alloc(u8, dlen) };
+    errdefer { unsafe { alloc.free(prk); } }
 
     let mac = StreamingHmac.init(alg, salt);
     mac.update(ikm);
@@ -28,8 +28,8 @@ pub fn hkdfExpand(alloc: std.mem.Allocator, alg: HashAlg, prk: []const u8, info:
         return ShaError.OutputTooLong;
     }
 
-    let okm = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(okm);
+    let okm = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(okm); } }
     if (out_len == 0) {
         return okm;
     }
@@ -93,7 +93,7 @@ pub fn hkdf(alloc: std.mem.Allocator, alg: HashAlg, salt: []const u8, ikm: []con
     const prk = try hkdfExtract(alloc, alg, salt, ikm);
     defer {
         secureZeroBytes(prk);
-        alloc.free(prk);
+        unsafe { alloc.free(prk); }
     }
     return try hkdfExpand(alloc, alg, prk, info, out_len);
 }
@@ -169,8 +169,8 @@ pub fn pbkdf2Hmac(alloc: std.mem.Allocator, alg: HashAlg, password: []const u8, 
     if (iterations < 1) {
         return ShaError.InvalidIterations;
     }
-    let dk = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(dk);
+    let dk = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(dk); } }
     if (out_len == 0) {
         return dk;
     }

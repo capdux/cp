@@ -41,28 +41,28 @@ pub struct PatternArena {
 
     pub static fn init(alloc: std.mem.Allocator): LalrpopError!PatternArena {
         let cap: usize = 32;
-        let nodes = alloc.alloc(PatternNode, cap) catch return LalrpopError.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(PatternNode, cap) } catch return LalrpopError.OutOfMemory;
         return PatternArena { nodes: nodes, len: 0, cap: cap };
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.len) {
-            alloc.free(_.nodes[i].children);
+            unsafe { alloc.free(_.nodes[i].children); }
             i += 1;
         }
-        alloc.free(_.nodes);
+        unsafe { alloc.free(_.nodes); }
     }
 
     fn push(*_, alloc: std.mem.Allocator, node: PatternNode): LalrpopError!usize {
         if (_.len >= _.cap) {
-            let next = alloc.alloc(PatternNode, _.cap * 2) catch return LalrpopError.OutOfMemory;
+            let next = unsafe { alloc.alloc(PatternNode, _.cap * 2) } catch return LalrpopError.OutOfMemory;
             let i: usize = 0;
             while (i < _.len) {
                 next[i] = _.nodes[i];
                 i += 1;
             }
-            alloc.free(_.nodes);
+            unsafe { alloc.free(_.nodes); }
             _.nodes = next;
             _.cap *= 2;
         }
@@ -73,7 +73,7 @@ pub struct PatternArena {
     }
 
     pub fn wildcard(*_, alloc: std.mem.Allocator, span: Span): LalrpopError!usize {
-        let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
         return try _.push(alloc, PatternNode {
             span: span,
             kind: PatternKind.Wildcard,
@@ -84,7 +84,7 @@ pub struct PatternArena {
     }
 
     pub fn choose(*_, alloc: std.mem.Allocator, span: Span, name: []const u8): LalrpopError!usize {
-        let empty = alloc.alloc(usize, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(usize, 0) } catch return LalrpopError.OutOfMemory;
         return try _.push(alloc, PatternNode {
             span: span,
             kind: PatternKind.Choose,
@@ -95,7 +95,7 @@ pub struct PatternArena {
     }
 
     pub fn tuple(*_, alloc: std.mem.Allocator, span: Span, elems: []const usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, elems.len) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, elems.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < elems.len) {
             kids[i] = elems[i];
@@ -111,7 +111,7 @@ pub struct PatternArena {
     }
 
     pub fn enumVariant(*_, alloc: std.mem.Allocator, span: Span, path: []const u8, args: []const usize): LalrpopError!usize {
-        let kids = alloc.alloc(usize, args.len) catch return LalrpopError.OutOfMemory;
+        let kids = unsafe { alloc.alloc(usize, args.len) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < args.len) {
             kids[i] = args[i];
@@ -194,19 +194,19 @@ pub struct FreeVariables {
     type_params: [][]const u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.lifetimes);
-        alloc.free(_.type_params);
+        unsafe { alloc.free(_.lifetimes); }
+        unsafe { alloc.free(_.type_params); }
     }
 }
 
 pub fn collectFreeVariables(alloc: std.mem.Allocator, type_str: []const u8): LalrpopError!FreeVariables {
     let lt_cap: usize = 8;
-    let lts = alloc.alloc([]const u8, lt_cap) catch return LalrpopError.OutOfMemory;
+    let lts = unsafe { alloc.alloc([]const u8, lt_cap) } catch return LalrpopError.OutOfMemory;
     let lt_len: usize = 0;
 
     let tp_cap: usize = 8;
-    let tps = alloc.alloc([]const u8, tp_cap) catch {
-        alloc.free(lts);
+    let tps = unsafe { alloc.alloc([]const u8, tp_cap) } catch {
+        unsafe { alloc.free(lts); }
         return LalrpopError.OutOfMemory;
     };
     let tp_len: usize = 0;
@@ -248,16 +248,16 @@ pub fn collectFreeVariables(alloc: std.mem.Allocator, type_str: []const u8): Lal
         i += 1;
     }
 
-    let lt_out = alloc.alloc([]const u8, lt_len) catch return LalrpopError.OutOfMemory;
+    let lt_out = unsafe { alloc.alloc([]const u8, lt_len) } catch return LalrpopError.OutOfMemory;
     let k: usize = 0;
     while (k < lt_len) {
         lt_out[k] = lts[k];
         k += 1;
     }
-    alloc.free(lts);
+    unsafe { alloc.free(lts); }
 
-    let tp_out = alloc.alloc([]const u8, tp_len) catch {
-        alloc.free(lt_out);
+    let tp_out = unsafe { alloc.alloc([]const u8, tp_len) } catch {
+        unsafe { alloc.free(lt_out); }
         return LalrpopError.OutOfMemory;
     };
     k = 0;
@@ -265,7 +265,7 @@ pub fn collectFreeVariables(alloc: std.mem.Allocator, type_str: []const u8): Lal
         tp_out[k] = tps[k];
         k += 1;
     }
-    alloc.free(tps);
+    unsafe { alloc.free(tps); }
 
     return FreeVariables { lifetimes: lt_out, type_params: tp_out };
 }
@@ -307,7 +307,7 @@ pub fn generateActionFunctions(
     while (p_idx < grammar.productions.len) {
         let p = grammar.productions[p_idx];
         let ret_ty = try types.formatNonterminalType(alloc, p.lhs);
-        defer alloc.free(ret_ty);
+        defer { unsafe { alloc.free(ret_ty); } }
 
         try w.writeIndent(alloc);
         try w.writeRaw(alloc, "pub fn __action");
@@ -333,7 +333,7 @@ pub fn generateActionFunctions(
                 try w.writeRaw(alloc, "&'input str");
             } else {
                 let st = try types.formatNonterminalType(alloc, p.rhs[s].id);
-                defer alloc.free(st);
+                defer { unsafe { alloc.free(st); } }
                 try w.writeRaw(alloc, st);
             }
             s += 1;

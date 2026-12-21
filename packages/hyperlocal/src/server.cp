@@ -97,7 +97,7 @@ fn serveConnection(alloc: std.mem.Allocator, stream: *UnixStream, handler: Reque
         "HTTP/1.1 {d} {s}\r\nConnection: close\r\nContent-Length: {d}\r\n\r\n{s}",
         .{ resp.status, resp.reason, resp.body.len, resp.body },
     );
-    defer alloc.free(wire);
+    defer { unsafe { alloc.free(wire); } }
     try stream.writeAll(wire);
 }
 

@@ -74,7 +74,7 @@ pub struct HMAC {
 
     /// Computes the lowercase hexadecimal HMAC-SHA256 tag as an allocated slice.
     pub static fn macHexAlloc(alloc: std.mem.Allocator, input: []const u8, k: []const u8): ![]u8 {
-        let buf = try alloc.alloc(u8, SHA256_HEX_SIZE);
+        let buf = try unsafe { alloc.alloc(u8, SHA256_HEX_SIZE) };
         let hex_arr: [64]u8 = undefined;
         HMAC.macHex(input, k, &hex_arr);
         @memcpy(buf, &hex_arr);

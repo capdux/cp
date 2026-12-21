@@ -44,14 +44,14 @@ pub struct NanBuffer {
     pub owned: bool,
 
     pub static fn alloc(allocator: std.mem.Allocator, size: usize): !NanBuffer {
-        let mem = try allocator.alloc(u8, size);
+        let mem = try unsafe { allocator.alloc(u8, size) };
         @memset(mem, 0);
         return NanBuffer{ data: mem, owned: true };
     }
 
     /// `Nan::CopyBuffer(const char* data, uint32_t size)`
     pub static fn copyFrom(allocator: std.mem.Allocator, src: []const u8): !NanBuffer {
-        let mem = try allocator.dupe(u8, src);
+        let mem = try unsafe { allocator.dupe(u8, src) };
         return NanBuffer{ data: mem, owned: true };
     }
 
@@ -62,7 +62,7 @@ pub struct NanBuffer {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned and _.data.len > 0) {
-            allocator.free(_.data);
+            unsafe { allocator.free(_.data); }
             _.data = "";
             _.owned = false;
         }
@@ -163,14 +163,14 @@ pub fn nanEncode(allocator: std.mem.Allocator, bytes: []const u8, enc: NanEncodi
         .hex => encodeHexLower(allocator, bytes),
         .base64 => encodeBase64Std(allocator, bytes),
         .ascii => blk: {
-            let out = try allocator.alloc(u8, bytes.len);
+            let out = try unsafe { allocator.alloc(u8, bytes.len) };
             let i: usize = 0;
             while (i < bytes.len) : (i += 1) {
                 out[i] = bytes[i] & 0x7F;
             }
             break :blk out;
         },
-        else => try allocator.dupe(u8, bytes),
+        else => try unsafe { allocator.dupe(u8, bytes) },
     };
 }
 
@@ -179,13 +179,13 @@ pub fn nanDecode(allocator: std.mem.Allocator, text: []const u8, enc: NanEncodin
     return switch (enc) {
         .hex => decodeHex(allocator, text),
         .base64 => decodeBase64Std(allocator, text),
-        else => try allocator.dupe(u8, text),
+        else => try unsafe { allocator.dupe(u8, text) },
     };
 }
 
 fn encodeHexLower(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
     let digits = "0123456789abcdef";
-    let out = try allocator.alloc(u8, bytes.len * 2);
+    let out = try unsafe { allocator.alloc(u8, bytes.len * 2) };
     let i: usize = 0;
     while (i < bytes.len) : (i += 1) {
         out[i * 2] = digits[(bytes[i] >> 4) & 0xF];
@@ -203,8 +203,8 @@ fn hexNibble(c: u8): u8? {
 
 fn decodeHex(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
     let pairs = text.len / 2;
-    let out = try allocator.alloc(u8, pairs);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, pairs) };
+    errdefer { unsafe { allocator.free(out); } }
     let i: usize = 0;
     while (i < pairs) : (i += 1) {
         let hi = hexNibble(text[i * 2]) orelse return error.InvalidHex;
@@ -216,7 +216,7 @@ fn decodeHex(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
 
 fn encodeBase64Std(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
     let enc = std.base64.standard.Encoder;
-    let out = try allocator.alloc(u8, enc.calcSize(bytes.len));
+    let out = try unsafe { allocator.alloc(u8, enc.calcSize(bytes.len)) };
     * = enc.encode(out, bytes);
     return out;
 }
@@ -224,8 +224,8 @@ fn encodeBase64Std(allocator: std.mem.Allocator, bytes: []const u8): ![]u8 {
 fn decodeBase64Std(allocator: std.mem.Allocator, text: []const u8): ![]u8 {
     let dec_mod = std.base64.standard.Decoder;
     let max_len = try dec_mod.calcSizeForSlice(text);
-    let out = try allocator.alloc(u8, max_len);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(u8, max_len) };
+    errdefer { unsafe { allocator.free(out); } }
     try dec_mod.decode(out, text);
     return out;
 }

@@ -22,7 +22,7 @@ pub struct CliOptions {
     input_files: [][]const u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.input_files);
+        unsafe { alloc.free(_.input_files); }
     }
 }
 
@@ -32,7 +32,7 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): Lalrpop
     let show_help = false;
     let show_version = false;
 
-    let files = alloc.alloc([]const u8, argv.len) catch return LalrpopError.OutOfMemory;
+    let files = unsafe { alloc.alloc([]const u8, argv.len) } catch return LalrpopError.OutOfMemory;
     let f_len: usize = 0;
 
     let i: usize = 0;
@@ -72,8 +72,8 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): Lalrpop
         i += 1;
     }
 
-    let out_files = alloc.alloc([]const u8, f_len) catch {
-        alloc.free(files);
+    let out_files = unsafe { alloc.alloc([]const u8, f_len) } catch {
+        unsafe { alloc.free(files); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -81,7 +81,7 @@ pub fn parseCliArgs(alloc: std.mem.Allocator, argv: []const []const u8): Lalrpop
         out_files[i] = files[i];
         i += 1;
     }
-    alloc.free(files);
+    unsafe { alloc.free(files); }
 
     return CliOptions {
         config: cfg,

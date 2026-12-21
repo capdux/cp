@@ -68,10 +68,10 @@ pub fn generateCompressedRustParser(
     defer types.deinit(alloc);
 
     let lexer_code = try generateInternLexerCode(alloc, grammar, dfa);
-    defer alloc.free(lexer_code);
+    defer { unsafe { alloc.free(lexer_code); } }
 
     let action_code = try generateActionFunctions(alloc, grammar, &types);
-    defer alloc.free(action_code);
+    defer { unsafe { alloc.free(action_code); } }
 
     let w = try RustWrite.init(alloc);
     defer w.deinit(alloc);

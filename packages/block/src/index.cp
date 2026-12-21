@@ -158,7 +158,7 @@ pub fn RcBlock(comptime Ctx: type, comptime Arg: type, comptime Ret: type): type
         pub inner: *Inner,
 
         pub static fn fromConcrete(allocator: std.mem.Allocator, block: ConcreteBlock(Ctx, Arg, Ret)): !Self {
-            let box = try allocator.create(Inner);
+            let box = try unsafe { allocator.create(Inner) };
             box.block = block;
             box.block.header.isa = mallocBlockIsa();
             box.block.header.flags |= BLOCK_NEEDS_FREE | 2;
@@ -176,7 +176,7 @@ pub fn RcBlock(comptime Ctx: type, comptime Arg: type, comptime Ret: type): type
             const prev = _.inner.refs.fetchSub(1, .acq_rel);
             if (prev == 1) {
                 const alloc = _.inner.allocator;
-                alloc.destroy(_.inner);
+                unsafe { alloc.destroy(_.inner); }
             }
         }
 

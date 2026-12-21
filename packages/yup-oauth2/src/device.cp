@@ -38,30 +38,30 @@ pub struct DeviceFlow {
     max_poll_attempts: usize = 64,
 
     static fn init(alloc: std.mem.Allocator, app_secret: ApplicationSecret): DeviceFlow! {
-        const durl = alloc.dupe(u8, GOOGLE_DEVICE_CODE_URL)?;
-        errdefer alloc.free(durl);
-        return DeviceFlow{ app_secret: app_secret, device_code_url: durl, grant_type: alloc.dupe(u8, GOOGLE_GRANT_TYPE)? };
+        const durl = unsafe { alloc.dupe(u8, GOOGLE_DEVICE_CODE_URL) }?;
+        errdefer { unsafe { alloc.free(durl); } }
+        return DeviceFlow{ app_secret: app_secret, device_code_url: durl, grant_type: unsafe { alloc.dupe(u8, GOOGLE_GRANT_TYPE) }? };
     }
 
     fn setDeviceCodeUrl(*_, alloc: std.mem.Allocator, url: []const u8): ! {
-        if (_.device_code_url.len > 0) alloc.free(_.device_code_url);
-        _.device_code_url = alloc.dupe(u8, url)?;
+        if (_.device_code_url.len > 0) unsafe { alloc.free(_.device_code_url); }
+        _.device_code_url = unsafe { alloc.dupe(u8, url) }?;
     }
 
     fn setGrantType(*_, alloc: std.mem.Allocator, grant_type: []const u8): ! {
-        if (_.grant_type.len > 0) alloc.free(_.grant_type);
-        _.grant_type = alloc.dupe(u8, grant_type)?;
+        if (_.grant_type.len > 0) unsafe { alloc.free(_.grant_type); }
+        _.grant_type = unsafe { alloc.dupe(u8, grant_type) }?;
     }
 
     fn buildDeviceCodeRequest(alloc: std.mem.Allocator, scopes: []const ([]const u8)): HttpRequest! {
         const scope_str = joinStrings(alloc, scopes, " ")?;
-        defer alloc.free(scope_str);
+        defer { unsafe { alloc.free(scope_str); } }
         const pairs: [2]FormPair = [
             FormPair{ key: "client_id", value: _.app_secret.client_id },
             FormPair{ key: "scope", value: scope_str },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, _.device_code_url, body);
     }
 
@@ -73,7 +73,7 @@ pub struct DeviceFlow {
             FormPair{ key: "grant_type", value: _.grant_type },
         ];
         const body = formUrlEncodePairs(alloc, &pairs)?;
-        defer alloc.free(body);
+        defer { unsafe { alloc.free(body); } }
         return HttpRequest.postForm(alloc, _.app_secret.token_uri, body);
     }
 
@@ -154,8 +154,8 @@ pub struct DeviceFlow {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         _.app_secret.deinit(alloc);
-        if (_.device_code_url.len > 0) alloc.free(_.device_code_url);
-        if (_.grant_type.len > 0) alloc.free(_.grant_type);
+        if (_.device_code_url.len > 0) unsafe { alloc.free(_.device_code_url); }
+        if (_.grant_type.len > 0) unsafe { alloc.free(_.grant_type); }
         _.device_code_url = [];
         _.grant_type = [];
         _.flow_delegate.deinit(alloc);

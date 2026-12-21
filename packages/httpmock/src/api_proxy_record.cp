@@ -171,7 +171,7 @@ pub struct RecordingRuleBuilder {
 
     /// Specify a request header name to include in recorded mock definitions.
     pub fn recordRequestHeader(*_, header_name: []const u8): (*RecordingRuleBuilder)! {
-        try _.config.record_headers.append(_.alloc, try _.alloc.dupe(u8, header_name));
+        try _.config.record_headers.append(_.alloc, try unsafe { _.alloc.dupe(u8, header_name) });
         return _;
     }
 

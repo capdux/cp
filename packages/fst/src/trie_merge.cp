@@ -191,16 +191,16 @@ pub fn stripPrefixMap(alloc: std.mem.Allocator, src: FstMap, prefix: []const u8)
 
 /// Builds a `FstSet` from an unsorted slice of byte strings (sorts and deduplicates automatically).
 pub fn setFromUnsorted(alloc: std.mem.Allocator, keys: []const []const u8): !FstSet {
-    let sorted = try alloc.dupe([]const u8, keys);
-    defer alloc.free(sorted);
+    let sorted = try unsafe { alloc.dupe([]const u8, keys) };
+    defer { unsafe { alloc.free(sorted); } }
     sortByteSlices(sorted);
     return FstSet.fromSlice(alloc, sorted);
 }
 
 /// Builds a `FstMap` from an unsorted slice of `MapEntry` pairs (sorts by key; keeps last on duplicate).
 pub fn mapFromUnsorted(alloc: std.mem.Allocator, entries: []const MapEntry): !FstMap {
-    let sorted = try alloc.dupe(MapEntry, entries);
-    defer alloc.free(sorted);
+    let sorted = try unsafe { alloc.dupe(MapEntry, entries) };
+    defer { unsafe { alloc.free(sorted); } }
     sortMapEntries(sorted);
 
     let builder = try MapBuilder.memory(alloc);

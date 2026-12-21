@@ -41,11 +41,11 @@ pub struct PkcePair {
     /// Frees owned `code_verifier` and `code_challenge` buffers.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.code_verifier.len > 0) {
-            alloc.free(_.code_verifier);
+            unsafe { alloc.free(_.code_verifier); }
             _.code_verifier = [];
         }
         if (_.code_challenge.len > 0) {
-            alloc.free(_.code_challenge);
+            unsafe { alloc.free(_.code_challenge); }
             _.code_challenge = [];
         }
     }
@@ -80,23 +80,23 @@ pub struct CallbackResult {
     /// Frees all heap-allocated fields owned by this callback result.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (v := _.code) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.code = null;
         }
         if (v := _.state) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.state = null;
         }
         if (v := _.error_code) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.error_code = null;
         }
         if (v := _.error_description) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.error_description = null;
         }
         if (v := _.error_uri) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.error_uri = null;
         }
     }
@@ -131,35 +131,35 @@ pub struct TokenResponse {
     /// Frees all heap-allocated fields owned by this token response.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.access_token.len > 0) {
-            alloc.free(_.access_token);
+            unsafe { alloc.free(_.access_token); }
             _.access_token = [];
         }
         if (_.token_type.len > 0) {
-            alloc.free(_.token_type);
+            unsafe { alloc.free(_.token_type); }
             _.token_type = [];
         }
         if (v := _.refresh_token) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.refresh_token = null;
         }
         if (v := _.scope) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.scope = null;
         }
         if (v := _.id_token) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.id_token = null;
         }
         if (v := _.oauth_error) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.oauth_error = null;
         }
         if (v := _.error_description) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.error_description = null;
         }
         if (v := _.error_uri) {
-            alloc.free(v);
+            unsafe { alloc.free(v); }
             _.error_uri = null;
         }
     }
@@ -261,7 +261,7 @@ pub fn writePercentEncoded(dest: []u8, input: []const u8): usize {
 /// Allocates and returns the RFC 3986 percent-encoded representation of `input`.
 pub fn percentEncode(alloc: std.mem.Allocator, input: []const u8): ([]u8) ! OAuth2Error {
     const out_len = percentEncodedLen(input);
-    let out = alloc.alloc(u8, out_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return OAuth2Error.OutOfMemory;
     let * = writePercentEncoded(out, input);
     return out;
 }
@@ -275,8 +275,8 @@ fn hexDigitVal(c: u8): u8? {
 
 /// Decodes a percent-encoded string; when `plus_as_space` is true, '+' is decoded as ' '.
 pub fn percentDecode(alloc: std.mem.Allocator, input: []const u8, plus_as_space: bool): ([]u8) ! OAuth2Error {
-    let out = alloc.alloc(u8, input.len) catch return OAuth2Error.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, input.len) } catch return OAuth2Error.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
     let in_pos: usize = 0;
     let out_pos: usize = 0;
@@ -305,14 +305,14 @@ pub fn percentDecode(alloc: std.mem.Allocator, input: []const u8, plus_as_space:
     if (out_pos == out.len) {
         return out;
     }
-    const shrunk = alloc.realloc(out, out_pos) catch return OAuth2Error.OutOfMemory;
+    const shrunk = unsafe { alloc.realloc(out, out_pos) } catch return OAuth2Error.OutOfMemory;
     return shrunk;
 }
 
 /// Joins scope slices with single ASCII space into an owned buffer.
 pub fn joinScopes(alloc: std.mem.Allocator, scopes: []const ([]const u8)): ([]u8) ! OAuth2Error {
     if (scopes.len == 0) {
-        return alloc.alloc(u8, 0) catch return OAuth2Error.OutOfMemory;
+        return unsafe { alloc.alloc(u8, 0) } catch return OAuth2Error.OutOfMemory;
     }
     let total_len: usize = 0;
     let i: usize = 0;
@@ -321,7 +321,7 @@ pub fn joinScopes(alloc: std.mem.Allocator, scopes: []const ([]const u8)): ([]u8
         total_len += scopes[i].len;
         i += 1;
     }
-    let out = alloc.alloc(u8, total_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return OAuth2Error.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < scopes.len) {

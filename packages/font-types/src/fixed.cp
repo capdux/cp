@@ -52,11 +52,11 @@ pub fn formatFixedShortest(allocator: std.mem.Allocator, raw: i64, fractBits: u7
                 pos -= 1;
                 buf[pos] = '-';
             }
-            return allocator.dupe(u8, buf[pos..]);
+            return unsafe { allocator.dupe(u8, buf[pos..]) };
         }
         places += 1;
     }
-    return allocator.dupe(u8, "0");
+    return unsafe { allocator.dupe(u8, "0") };
 }
 
 fn wrappingAbsI16(v: i16): i16 {

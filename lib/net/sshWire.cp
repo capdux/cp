@@ -1,6 +1,7 @@
 // Reference-hardened against RustCrypto/SSH (MIT/Apache-2.0)
 // Source: cp/lib/ssh_wire/wire.cp (RFC 4251 SSH-2 Wire Codec & 16-lane SIMD byte ops)
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 type NameSlice = []const u8;
 type SshVec16u8 = @Vector(16, u8);
 
@@ -193,18 +194,17 @@ pub struct SshReader {
     fn readNameList(*_, alloc: std.mem.Allocator): SshError![][]const u8 {
         const raw = try _.readString();
         if (raw.len == 0) {
-            let empty_list = std.ArrayList(NameSlice).empty;
-            return empty_list.toOwnedSlice(alloc) catch return SshError.OutOfMemory;
+            return unsafe { alloc.alloc(NameSlice, 0) catch return SshError.OutOfMemory };
         }
-        let list = std.ArrayList(NameSlice).empty;
-        errdefer list.deinit(alloc);
+        let list = ManagedVec<NameSlice>.init(alloc);
+        defer list.deinit();
 
         let it = std.mem.splitScalar(u8, raw, ',');
         while (item := it.next()) {
             if (item.len == 0) {
                 return SshError.InvalidFormat;
             }
-            if (list.items.len >= SSH_MAX_NAME_LIST_COUNT) {
+            if (list.length() >= SSH_MAX_NAME_LIST_COUNT) {
                 return SshError.PayloadTooLarge;
             }
             for (ch of item) {
@@ -212,46 +212,46 @@ pub struct SshReader {
                     return SshError.InvalidFormat;
                 }
             }
-            list.append(alloc, item) catch return SshError.OutOfMemory;
+            list.push(item) catch return SshError.OutOfMemory;
         }
-        return list.toOwnedSlice(alloc) catch return SshError.OutOfMemory;
+        let out = unsafe { alloc.alloc(NameSlice, list.length()) catch return SshError.OutOfMemory };
+        @memcpy(out, list.asSlice());
+        return out;
     }
 }
 
 pub struct SshWriter {
-    buf: std.ArrayList(u8) = .empty;
+    buf: OwnedBytes;
     alloc: std.mem.Allocator;
 
     static fn init(alloc: std.mem.Allocator): SshWriter {
         return SshWriter{
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(alloc),
             alloc: alloc,
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn items(): []const u8 {
-        return _.buf.items;
+        return _.buf.asSlice();
     }
 
     fn toOwnedSlice(*_): SshError![]u8 {
-        return _.buf.toOwnedSlice(_.alloc) catch return SshError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return SshError.OutOfMemory;
     }
 
     fn writeByte(*_, b: u8): SshError!void {
-        _.buf.append(_.alloc, b) catch return SshError.OutOfMemory;
+        _.buf.appendByte(b) catch return SshError.OutOfMemory;
     }
 
     fn writeRaw(*_, data: []const u8): SshError!void {
         if (data.len == 0) {
             return;
         }
-        const old_len = _.buf.items.len;
-        _.buf.resize(_.alloc, old_len + data.len) catch return SshError.OutOfMemory;
-        simdSshCopyBytes(_.buf.items[old_len .. old_len + data.len], data);
+        _.buf.appendSlice(data) catch return SshError.OutOfMemory;
     }
 
     fn writeU32(*_, val: u32): SshError!void {

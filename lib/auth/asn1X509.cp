@@ -3,6 +3,7 @@
 // UTCTime/GeneralizedTime validity window, BasicConstraints CA, and SHA-256 fingerprint inspector.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Asn1Error,
     DerElement,
@@ -54,7 +55,7 @@ pub struct X509CertInfo {
         if (owned := _.owned_arena) {
             owned.deinit();
             if (p := _.parent_alloc) {
-                p.destroy(owned);
+                unsafe { p.destroy(owned); }
             }
             _.owned_arena = null;
             _.parent_alloc = null;
@@ -72,7 +73,7 @@ pub struct X509CertInfo {
 
 /// Formats `bytes` into lowercase hexadecimal using `alloc`.
 fn encodeHexLower(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! Asn1Error {
-    let out = alloc.alloc(u8, bytes.len * 2) catch return Asn1Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, bytes.len * 2) } catch return Asn1Error.OutOfMemory;
     let i: usize = 0;
     while (i < bytes.len) : (i += 1) {
         const b = bytes[i];
@@ -179,7 +180,7 @@ fn parseAlgorithmOid(alloc: std.mem.Allocator, reader: *DerReader): ([]u8) ! Asn
 fn parseExtensions(
     alloc: std.mem.Allocator,
     ext_wrapper: *DerReader,
-    san_list: *std.ArrayList(string),
+    san_list: *ManagedVec<string>,
     is_ca: *bool,
 ): void ! Asn1Error {
     let ext_seq = ext_wrapper.readSequence()?;
@@ -213,8 +214,8 @@ fn parseExtensions(
                 const gn = gn_seq.readElement()?;
                 // [2] IMPLICIT dNSName IA5String -> tag 0x82
                 if (gn.tag == 0x82) {
-                    const duped = alloc.dupe(u8, gn.content) catch return Asn1Error.OutOfMemory;
-                    san_list.append(alloc, duped) catch return Asn1Error.OutOfMemory;
+                    const duped = unsafe { alloc.dupe(u8, gn.content) } catch return Asn1Error.OutOfMemory;
+                    san_list.push(duped) catch return Asn1Error.OutOfMemory;
                 }
             }
         } else if (std.mem.eql(u8, ext_oid, "2.5.29.19")) {
@@ -286,7 +287,7 @@ pub static class X509Inspector {
             return Asn1Error.UnexpectedEof;
         }
 
-        let arena_ptr = alloc.create(std.heap.ArenaAllocator) catch return Asn1Error.OutOfMemory;
+        let arena_ptr = unsafe { alloc.create(std.heap.ArenaAllocator) } catch return Asn1Error.OutOfMemory;
         unsafe {
             arena_ptr.* = std.heap.ArenaAllocator.init(alloc);
         }
@@ -381,13 +382,20 @@ pub static class X509Inspector {
         }
 
         // 1.9 Optional [3] EXPLICIT extensions (0xA3)
-        let san_list: std.ArrayList(string) = .empty;
+        let san_list = ManagedVec<string>.init(arena_alloc);
+        defer san_list.deinit();
         let is_ca_flag = false;
         if (tbs.hasContextExplicit(3)) {
             let ext_reader = tbs.readContextExplicit(3)?;
             parseExtensions(arena_alloc, &ext_reader, &san_list, &is_ca_flag)?;
         }
-        info.san_dns = san_list.toOwnedSlice(arena_alloc) catch return Asn1Error.OutOfMemory;
+        if (san_list.length() > 0) {
+            const san_slice = unsafe { arena_alloc.alloc(string, san_list.length()) } catch return Asn1Error.OutOfMemory;
+            @memcpy(san_slice, san_list.asSlice());
+            info.san_dns = san_slice;
+        } else {
+            info.san_dns = [];
+        }
         info.is_ca = is_ca_flag;
 
         if (tbs.hasNext()) {

@@ -20,7 +20,7 @@ pub fn RingBuffer(comptime T: type): type {
 
         pub static fn init(alloc: std.mem.Allocator, cap_size: usize): !Self {
             if (cap_size == 0) { return RingError.InvalidCapacity; }
-            const buf = try alloc.alloc(T, cap_size);
+            const buf = try unsafe { alloc.alloc(T, cap_size) };
             return Self{
                 .buf = buf,
                 .head = 0,
@@ -31,7 +31,7 @@ pub fn RingBuffer(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
             _.count = 0;
         }
 
@@ -112,7 +112,7 @@ pub fn RingBuffer(comptime T: type): type {
         }
 
         pub fn toOwnedSlice(alloc: std.mem.Allocator): ![]T {
-            let out = try alloc.alloc(T, _.count);
+            let out = try unsafe { alloc.alloc(T, _.count) };
             let i: usize = 0;
             while (i < _.count) : (i += 1) {
                 out[i] = _.buf[(_.head + i) % _.buf.len];

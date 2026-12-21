@@ -54,7 +54,7 @@ pub fn setLock(alloc: std.mem.Allocator, git_dir: []const u8, reason: ([]const u
         return error.GitDirMissing;
     }
     const lock_path = try std.fmt.allocPrint(alloc, "{s}/locked", .{git_dir});
-    defer alloc.free(lock_path);
+    defer { unsafe { alloc.free(lock_path); } }
 
     if (r := reason) {
         if (isSymlinkPath(lock_path) || (exists(lock_path) && isDirectory(lock_path))) {
@@ -64,7 +64,7 @@ pub fn setLock(alloc: std.mem.Allocator, git_dir: []const u8, reason: ([]const u
             writeFileSync(lock_path, r);
         } else {
             const with_nl = try std.fmt.allocPrint(alloc, "{s}\n", .{r});
-            defer alloc.free(with_nl);
+            defer { unsafe { alloc.free(with_nl); } }
             writeFileSync(lock_path, with_nl);
         }
     } else {
@@ -77,14 +77,14 @@ pub fn setLock(alloc: std.mem.Allocator, git_dir: []const u8, reason: ([]const u
 /// Return true if `<git_dir>/locked` exists as a regular file.
 pub fn isLocked(alloc: std.mem.Allocator, git_dir: []const u8): !bool {
     const lock_path = try std.fmt.allocPrint(alloc, "{s}/locked", .{git_dir});
-    defer alloc.free(lock_path);
+    defer { unsafe { alloc.free(lock_path); } }
     return exists(lock_path) && !isDirectory(lock_path) && !isSymlinkPath(lock_path);
 }
 
 /// Read the trimmed lock reason from `<git_dir>/locked`, or `null` if unlocked.
 pub fn lockReason(alloc: std.mem.Allocator, git_dir: []const u8): !([]u8)? {
     const lock_path = try std.fmt.allocPrint(alloc, "{s}/locked", .{git_dir});
-    defer alloc.free(lock_path);
+    defer { unsafe { alloc.free(lock_path); } }
     if (!exists(lock_path) || isDirectory(lock_path) || isSymlinkPath(lock_path)) {
         return null;
     }
@@ -93,5 +93,5 @@ pub fn lockReason(alloc: std.mem.Allocator, git_dir: []const u8): !([]u8)? {
     while (end > 0 && (raw[end - 1] == '\n' || raw[end - 1] == '\r')) {
         end -= 1;
     }
-    return try alloc.dupe(u8, raw[0..end]);
+    return try unsafe { alloc.dupe(u8, raw[0..end]) };
 }

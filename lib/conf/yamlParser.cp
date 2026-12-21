@@ -13,6 +13,7 @@
 // - Recursive ConfValue AST & Bidirectional YAML Serialization
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Simd } from "cap:simd";
 import { ConfTag, ConfField, ConfValue } from "./value";
 
@@ -68,18 +69,25 @@ struct NodeProps {
     tag: YamlTagOverride = YamlTagOverride.None;
 }
 
-type YamlValueList = std.ArrayListUnmanaged(ConfValue);
-type YamlFieldList = std.ArrayListUnmanaged(ConfField);
-type YamlByteList = std.ArrayListUnmanaged(u8);
-type YamlStrList = std.ArrayListUnmanaged(string);
-type YamlAnchorList = std.ArrayListUnmanaged(YamlAnchor);
+type YamlValueList = ManagedVec<ConfValue>;
+type YamlFieldList = ManagedVec<ConfField>;
+type YamlByteList = OwnedBytes;
+type YamlStrList = ManagedVec<string>;
+type YamlAnchorList = ManagedVec<YamlAnchor>;
+
+fn vecToOwnedSlice<T>(alloc: std.mem.Allocator, vec: *ManagedVec<T>): ([]T)! {
+    const out = try unsafe { alloc.alloc(T, vec.len) };
+    if (vec.len > 0) @memcpy(out, vec.items);
+    return out;
+}
+
 
 pub struct YamlParser {
     src: []const u8 = "",
     pos: usize = 0,
     allocator: std.mem.Allocator = undefined,
-    anchors: YamlAnchorList = YamlAnchorList.empty,
-    active_anchors: YamlStrList = YamlStrList.empty,
+    anchors: YamlAnchorList = YamlAnchorList.init(std.heap.page_allocator),
+    active_anchors: YamlStrList = YamlStrList.init(std.heap.page_allocator),
     depth: usize = 0,
     alias_expansions: usize = 0,
     expanded_nodes: usize = 0,
@@ -89,8 +97,8 @@ pub struct YamlParser {
             src: src,
             pos: 0,
             allocator: allocator,
-            anchors: YamlAnchorList.empty,
-            active_anchors: YamlStrList.empty,
+            anchors: YamlAnchorList.init(allocator),
+            active_anchors: YamlStrList.init(allocator),
             depth: 0,
             alias_expansions: 0,
             expanded_nodes: 0,
@@ -98,8 +106,8 @@ pub struct YamlParser {
     }
 
     pub fn deinit(*_) {
-        _.anchors.deinit(_.allocator);
-        _.active_anchors.deinit(_.allocator);
+        _.anchors.deinit();
+        _.active_anchors.deinit();
     }
 
     pub static fn parse(allocator: std.mem.Allocator, src: []const u8): ConfValue! {
@@ -243,7 +251,7 @@ pub struct YamlParser {
                 return;
             }
         }
-        try _.anchors.append(_.allocator, YamlAnchor{ name: name, value: val });
+        try _.anchors.push(YamlAnchor{ name: name, value: val });
     }
 
     fn lookupAnchor(name: []const u8): ConfValue? {
@@ -390,7 +398,7 @@ pub struct YamlParser {
     // ========================================================================
 
     fn runStream(*_): YamlStream! {
-        let docs = YamlValueList.empty;
+        let docs = YamlValueList.init(_.allocator);
 
         // Strip UTF-8 BOM if present
         if (_.src.len >= 3 && _.src[0] == 0xEF && _.src[1] == 0xBB && _.src[2] == 0xBF) {
@@ -426,20 +434,20 @@ pub struct YamlParser {
             _.skipBlankAndCommentLines();
             if (_.pos >= _.src.len) {
                 if (had_explicit_start) {
-                    try docs.append(_.allocator, ConfValue.makeNull());
+                    try docs.push(ConfValue.makeNull());
                 }
                 break;
             }
             if (_.isDocEndAtLine()) {
                 if (had_explicit_start) {
-                    try docs.append(_.allocator, ConfValue.makeNull());
+                    try docs.push(ConfValue.makeNull());
                 }
                 _.skipToNextLine();
                 continue;
             }
             if (_.isDocStartAtLine()) {
                 if (had_explicit_start) {
-                    try docs.append(_.allocator, ConfValue.makeNull());
+                    try docs.push(ConfValue.makeNull());
                 }
                 continue;
             }
@@ -450,7 +458,7 @@ pub struct YamlParser {
 
             const pos_before = _.pos;
             const doc_val = try _.parseNode(0, false, false);
-            try docs.append(_.allocator, doc_val);
+            try docs.push(doc_val);
 
             // Prevent infinite loop on malformed unconsumed input
             if (_.pos == pos_before) {
@@ -472,7 +480,7 @@ pub struct YamlParser {
         }
 
         return YamlStream{
-            docs: try docs.toOwnedSlice(_.allocator),
+            docs: try vecToOwnedSlice(ConfValue, _.allocator, &docs),
         };
     }
 
@@ -588,7 +596,7 @@ pub struct YamlParser {
         const props = try _.parseProperties();
         let pushed_active_anchor = false;
         if (aname := props.anchor) {
-            try _.active_anchors.append(_.allocator, aname);
+            try _.active_anchors.push(aname);
             pushed_active_anchor = true;
         }
         defer {
@@ -732,7 +740,7 @@ pub struct YamlParser {
         _.depth += 1;
         defer _.depth -= 1;
 
-        let items = YamlValueList.empty;
+        let items = YamlValueList.init(_.allocator);
 
         while (true) {
             _.skipBlankAndCommentLines();
@@ -761,33 +769,33 @@ pub struct YamlParser {
                     const next_ind = try _.checkBlockLineIndent();
                     if (next_ind > seq_indent) {
                         const child = try _.parseBlockFromCurrent(next_ind);
-                        try items.append(_.allocator, child);
+                        try items.push(child);
                     } else {
-                        try items.append(_.allocator, ConfValue.makeNull());
+                        try items.push(ConfValue.makeNull());
                     }
                 } else {
-                    try items.append(_.allocator, ConfValue.makeNull());
+                    try items.push(ConfValue.makeNull());
                 }
             } else if (isSeqMarker(_.src, _.pos)) {
                 // Compact nested sequence: `- - item`
                 const nested_col = _.currentColumn();
                 const child = try _.parseBlockSequence(nested_col);
-                try items.append(_.allocator, child);
+                try items.push(child);
             } else if (_.looksLikeBlockMappingLine()) {
                 // Compact block mapping inside sequence: `- key: val`
                 const map_col = _.currentColumn();
                 const child = try _.parseBlockMapping(map_col);
-                try items.append(_.allocator, child);
+                try items.push(child);
             } else {
                 const elem = try _.parseNode(seq_indent, false, true);
-                try items.append(_.allocator, elem);
+                try items.push(elem);
                 if (_.pos < _.src.len && _.currentColumn() > 0) {
                     try _.expectLineEndOrComment();
                 }
             }
         }
 
-        return ConfValue.makeArray(try items.toOwnedSlice(_.allocator));
+        return ConfValue.makeArray(try vecToOwnedSlice(ConfValue, _.allocator, &items));
     }
 
     fn mergeObjectInto(*_, fields: *YamlFieldList, src_obj: ConfValue): ! {
@@ -802,8 +810,8 @@ pub struct YamlParser {
             }
             if (!exists) {
                 try _.chargeExpansionBudget(sf.value);
-                try fields.append(_.allocator, ConfField{
-                    key: try _.allocator.dupe(u8, sf.key),
+                try fields.push(ConfField{
+                    key: try unsafe { _.allocator.dupe(u8, sf.key) },
                     value: try sf.value.clone(_.allocator),
                 });
             }
@@ -836,7 +844,7 @@ pub struct YamlParser {
                 return;
             }
         }
-        try fields.append(allocator, ConfField{ key: key, value: val });
+        try fields.push(ConfField{ key: key, value: val });
     }
 
     fn parseBlockMapping(*_, map_indent: usize): ConfValue! {
@@ -844,8 +852,8 @@ pub struct YamlParser {
         _.depth += 1;
         defer _.depth -= 1;
 
-        let fields = YamlFieldList.empty;
-        let merge_sources = YamlValueList.empty;
+        let fields = YamlFieldList.init(_.allocator);
+        let merge_sources = YamlValueList.init(_.allocator);
 
         while (true) {
             _.skipBlankAndCommentLines();
@@ -894,11 +902,11 @@ pub struct YamlParser {
 
             if (std.mem.eql(u8, key, "<<")) {
                 if (val.tag == ConfTag.Object) {
-                    try merge_sources.append(_.allocator, val);
+                    try merge_sources.push(val);
                 } else if (val.tag == ConfTag.Array) {
                     for (item of val.arr_val) {
                         if (item.tag == ConfTag.Object) {
-                            try merge_sources.append(_.allocator, item);
+                            try merge_sources.push(item);
                         }
                     }
                 }
@@ -911,9 +919,9 @@ pub struct YamlParser {
         for (ms of merge_sources.items) {
             try _.mergeObjectInto(&fields, ms);
         }
-        merge_sources.deinit(_.allocator);
+        merge_sources.deinit();
 
-        return ConfValue.makeObject(try fields.toOwnedSlice(_.allocator));
+        return ConfValue.makeObject(try vecToOwnedSlice(ConfField, _.allocator, &fields));
     }
 
     // ========================================================================
@@ -981,7 +989,7 @@ pub struct YamlParser {
                     while (consumed < leading_blank_count && _.pos < _.src.len) : (consumed += 1) {
                         _.skipToNextLine();
                     }
-                    let buf = try _.allocator.alloc(u8, leading_blank_count);
+                    let buf = try unsafe { _.allocator.alloc(u8, leading_blank_count) };
                     let k: usize = 0;
                     while (k < leading_blank_count) : (k += 1) buf[k] = '\n';
                     return ConfValue.makeString(buf);
@@ -990,8 +998,7 @@ pub struct YamlParser {
             }
         }
 
-        let lines = YamlStrList.empty;
-        defer lines.deinit(_.allocator);
+        let lines = YamlStrList.init(_.allocator);
         let trailing_blanks: usize = 0;
 
         while (_.pos < _.src.len) {
@@ -1007,11 +1014,11 @@ pub struct YamlParser {
 
             if (is_blank) {
                 const extra = if (sp > content_indent) _.src[_.pos + content_indent .. line_end] else "";
-                try lines.append(_.allocator, extra);
+                try lines.push(extra);
                 trailing_blanks += 1;
             } else {
                 trailing_blanks = 0;
-                try lines.append(_.allocator, _.src[_.pos + content_indent .. line_end]);
+                try lines.push(_.src[_.pos + content_indent .. line_end]);
             }
 
             _.pos = line_end;
@@ -1022,7 +1029,7 @@ pub struct YamlParser {
         const content_line_count = lines.items.len - trailing_blanks;
         if (content_line_count == 0) {
             if (chomp == 2 && trailing_blanks > 0) {
-                let buf = try _.allocator.alloc(u8, trailing_blanks);
+                let buf = try unsafe { _.allocator.alloc(u8, trailing_blanks) };
                 let k: usize = 0;
                 while (k < trailing_blanks) : (k += 1) buf[k] = '\n';
                 return ConfValue.makeString(buf);
@@ -1030,12 +1037,12 @@ pub struct YamlParser {
             return ConfValue.makeString("");
         }
 
-        let out = YamlByteList.empty;
+        let out = YamlByteList.init(_.allocator);
         if (style == '|') {
             let i: usize = 0;
             while (i < content_line_count) : (i += 1) {
-                if (i > 0) try out.append(_.allocator, '\n');
-                try out.appendSlice(_.allocator, lines.items[i]);
+                if (i > 0) try out.appendByte('\n');
+                try out.appendSlice(lines.items[i]);
             }
         } else {
             // YAML 1.2 Folded '>' (Spec 8.1.3):
@@ -1052,12 +1059,12 @@ pub struct YamlParser {
                 if (is_empty) {
                     if (had_non_empty) {
                         if (prev_was_indented) {
-                            try out.append(_.allocator, '\n');
+                            try out.appendByte('\n');
                             prev_was_indented = false;
                         }
-                        try out.append(_.allocator, '\n');
+                        try out.appendByte('\n');
                     } else {
-                        try out.append(_.allocator, '\n');
+                        try out.appendByte('\n');
                     }
                     continue;
                 }
@@ -1065,29 +1072,29 @@ pub struct YamlParser {
                     const prev_empty = (lines.items[i - 1].len == 0);
                     if (!prev_empty) {
                         if (is_indented || prev_was_indented) {
-                            try out.append(_.allocator, '\n');
+                            try out.appendByte('\n');
                         } else {
-                            try out.append(_.allocator, ' ');
+                            try out.appendByte(' ');
                         }
                     }
                 }
-                try out.appendSlice(_.allocator, ln);
+                try out.appendSlice(ln);
                 had_non_empty = true;
                 prev_was_indented = is_indented;
             }
         }
 
         if (chomp == 0) {
-            try out.append(_.allocator, '\n');
+            try out.appendByte('\n');
         } else if (chomp == 2) {
-            try out.append(_.allocator, '\n');
+            try out.appendByte('\n');
             let k: usize = 0;
             while (k < trailing_blanks) : (k += 1) {
-                try out.append(_.allocator, '\n');
+                try out.appendByte('\n');
             }
         }
 
-        return ConfValue.makeString(try out.toOwnedSlice(_.allocator));
+        return ConfValue.makeString(try out.toOwnedSlice());
     }
 
     // ========================================================================
@@ -1112,7 +1119,7 @@ pub struct YamlParser {
         defer _.depth -= 1;
 
         _.pos += 1; // '['
-        let items = YamlValueList.empty;
+        let items = YamlValueList.init(_.allocator);
         while (true) {
             _.skipFlowWs();
             if (_.pos >= _.src.len) return error.UnexpectedEof;
@@ -1124,7 +1131,7 @@ pub struct YamlParser {
                 return error.SyntaxError;
             }
             const elem = try _.parseNode(0, true, false);
-            try items.append(_.allocator, elem);
+            try items.push(elem);
             _.skipFlowWs();
             if (_.pos < _.src.len && _.src[_.pos] == ',') {
                 _.pos += 1;
@@ -1136,7 +1143,7 @@ pub struct YamlParser {
             }
             return error.SyntaxError;
         }
-        return ConfValue.makeArray(try items.toOwnedSlice(_.allocator));
+        return ConfValue.makeArray(try vecToOwnedSlice(ConfValue, _.allocator, &items));
     }
 
     fn parseFlowMap(*_): ConfValue! {
@@ -1145,8 +1152,8 @@ pub struct YamlParser {
         defer _.depth -= 1;
 
         _.pos += 1; // '{'
-        let fields = YamlFieldList.empty;
-        let merge_sources = YamlValueList.empty;
+        let fields = YamlFieldList.init(_.allocator);
+        let merge_sources = YamlValueList.init(_.allocator);
 
         while (true) {
             _.skipFlowWs();
@@ -1185,10 +1192,10 @@ pub struct YamlParser {
 
             if (std.mem.eql(u8, key, "<<")) {
                 if (val.tag == ConfTag.Object) {
-                    try merge_sources.append(_.allocator, val);
+                    try merge_sources.push(val);
                 } else if (val.tag == ConfTag.Array) {
                     for (item of val.arr_val) {
-                        if (item.tag == ConfTag.Object) try merge_sources.append(_.allocator, item);
+                        if (item.tag == ConfTag.Object) try merge_sources.push(item);
                     }
                 }
             } else {
@@ -1210,8 +1217,8 @@ pub struct YamlParser {
         for (ms of merge_sources.items) {
             try _.mergeObjectInto(&fields, ms);
         }
-        merge_sources.deinit(_.allocator);
-        return ConfValue.makeObject(try fields.toOwnedSlice(_.allocator));
+        merge_sources.deinit();
+        return ConfValue.makeObject(try vecToOwnedSlice(ConfField, _.allocator, &fields));
     }
 
     // ========================================================================
@@ -1220,29 +1227,29 @@ pub struct YamlParser {
 
     fn parseSingleQuoted(*_): ([]const u8)! {
         _.pos += 1; // opening '\''
-        let out = YamlByteList.empty;
+        let out = YamlByteList.init(_.allocator);
         while (_.pos < _.src.len) {
             const rest = _.src[_.pos..];
             const stop = YamlParser.scanSingleQuotedStopSimd(rest) orelse return error.UnexpectedEof;
             if (stop > 0) {
-                try out.appendSlice(_.allocator, rest[0..stop]);
+                try out.appendSlice(rest[0..stop]);
                 _.pos += stop;
             }
             const c = _.src[_.pos];
             if (c == '\'') {
                 if (_.pos + 1 < _.src.len && _.src[_.pos + 1] == '\'') {
-                    try out.append(_.allocator, '\'');
+                    try out.appendByte('\'');
                     _.pos += 2;
                     continue;
                 }
                 _.pos += 1;
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             }
             if (c == '\r' || c == '\n') {
                 if (c == '\r' && _.pos + 1 < _.src.len && _.src[_.pos + 1] == '\n') _.pos += 1;
                 _.pos += 1;
                 _.skipHorizontalWs();
-                try out.append(_.allocator, ' ');
+                try out.appendByte(' ');
                 continue;
             }
         }
@@ -1270,23 +1277,23 @@ pub struct YamlParser {
         if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return error.InvalidEscape;
         let buf: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(@intCast(cp), &buf) catch return error.InvalidEscape;
-        try out.appendSlice(allocator, buf[0..n]);
+        try out.appendSlice(buf[0..n]);
     }
 
     fn parseDoubleQuoted(*_): ([]const u8)! {
         _.pos += 1; // opening '"'
-        let out = YamlByteList.empty;
+        let out = YamlByteList.init(_.allocator);
         while (_.pos < _.src.len) {
             const rest = _.src[_.pos..];
             const stop = YamlParser.scanDoubleQuotedStopSimd(rest) orelse return error.UnexpectedEof;
             if (stop > 0) {
-                try out.appendSlice(_.allocator, rest[0..stop]);
+                try out.appendSlice(rest[0..stop]);
                 _.pos += stop;
             }
             const c = _.src[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return try out.toOwnedSlice(_.allocator);
+                return try out.toOwnedSlice();
             }
             if (c == '\\') {
                 _.pos += 1;
@@ -1294,19 +1301,19 @@ pub struct YamlParser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '0' => try out.append(_.allocator, 0),
-                    'a' => try out.append(_.allocator, 0x07),
-                    'b' => try out.append(_.allocator, 0x08),
-                    't', '\t' => try out.append(_.allocator, '\t'),
-                    'n' => try out.append(_.allocator, '\n'),
-                    'v' => try out.append(_.allocator, 0x0B),
-                    'f' => try out.append(_.allocator, 0x0C),
-                    'r' => try out.append(_.allocator, '\r'),
-                    'e' => try out.append(_.allocator, 0x1B),
-                    ' ' => try out.append(_.allocator, ' '),
-                    '"' => try out.append(_.allocator, '"'),
-                    '/' => try out.append(_.allocator, '/'),
-                    '\\' => try out.append(_.allocator, '\\'),
+                    '0' => try out.appendByte(0),
+                    'a' => try out.appendByte(0x07),
+                    'b' => try out.appendByte(0x08),
+                    't', '\t' => try out.appendByte('\t'),
+                    'n' => try out.appendByte('\n'),
+                    'v' => try out.appendByte(0x0B),
+                    'f' => try out.appendByte(0x0C),
+                    'r' => try out.appendByte('\r'),
+                    'e' => try out.appendByte(0x1B),
+                    ' ' => try out.appendByte(' '),
+                    '"' => try out.appendByte('"'),
+                    '/' => try out.appendByte('/'),
+                    '\\' => try out.appendByte('\\'),
                     'N' => try YamlParser.appendUtf8(&out, _.allocator, 0x0085),
                     '_' => try YamlParser.appendUtf8(&out, _.allocator, 0x00A0),
                     'L' => try YamlParser.appendUtf8(&out, _.allocator, 0x2028),
@@ -1344,7 +1351,7 @@ pub struct YamlParser {
                 if (c == '\r' && _.pos + 1 < _.src.len && _.src[_.pos + 1] == '\n') _.pos += 1;
                 _.pos += 1;
                 _.skipHorizontalWs();
-                try out.append(_.allocator, ' ');
+                try out.appendByte(' ');
                 continue;
             }
         }
@@ -1383,27 +1390,27 @@ pub struct YamlParser {
     // ========================================================================
 
     pub static fn stringify(allocator: std.mem.Allocator, val: ConfValue): ([]const u8)! {
-        let out = YamlByteList.empty;
+        let out = YamlByteList.init(allocator);
         try YamlParser.writeValue(&out, allocator, val, 0);
-        try out.append(allocator, '\n');
-        return try out.toOwnedSlice(allocator);
+        try out.appendByte('\n');
+        return try out.toOwnedSlice();
     }
 
     pub static fn stringifyStream(allocator: std.mem.Allocator, docs: []const ConfValue): ([]const u8)! {
-        let out = YamlByteList.empty;
+        let out = YamlByteList.init(allocator);
         let i: usize = 0;
         while (i < docs.len) : (i += 1) {
-            try out.appendSlice(allocator, "---\n");
+            try out.appendSlice("---\n");
             try YamlParser.writeValue(&out, allocator, docs[i], 0);
-            try out.append(allocator, '\n');
+            try out.appendByte('\n');
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     static fn writeIndent(out: *YamlByteList, allocator: std.mem.Allocator, indent: usize): ! {
         let k: usize = 0;
         while (k < indent) : (k += 1) {
-            try out.append(allocator, ' ');
+            try out.appendByte(' ');
         }
     }
 
@@ -1428,77 +1435,77 @@ pub struct YamlParser {
 
     static fn writeYamlString(out: *YamlByteList, allocator: std.mem.Allocator, s: []const u8): ! {
         if (!YamlParser.needsQuotes(s)) {
-            try out.appendSlice(allocator, s);
+            try out.appendSlice(s);
             return;
         }
-        try out.append(allocator, '"');
+        try out.appendByte('"');
         for (c of s) {
             switch (c) {
-                0x00 => try out.appendSlice(allocator, "\\0"),
-                '"' => try out.appendSlice(allocator, "\\\""),
-                '\\' => try out.appendSlice(allocator, "\\\\"),
-                '\n' => try out.appendSlice(allocator, "\\n"),
-                '\r' => try out.appendSlice(allocator, "\\r"),
-                '\t' => try out.appendSlice(allocator, "\\t"),
-                else => try out.append(allocator, c),
+                0x00 => try out.appendSlice("\\0"),
+                '"' => try out.appendSlice("\\\""),
+                '\\' => try out.appendSlice("\\\\"),
+                '\n' => try out.appendSlice("\\n"),
+                '\r' => try out.appendSlice("\\r"),
+                '\t' => try out.appendSlice("\\t"),
+                else => try out.appendByte(c),
             }
         }
-        try out.append(allocator, '"');
+        try out.appendByte('"');
     }
 
     static fn writeValue(out: *YamlByteList, allocator: std.mem.Allocator, val: ConfValue, indent: usize): ! {
         switch (val.tag) {
-            .Null => try out.appendSlice(allocator, "null"),
-            .Bool => try out.appendSlice(allocator, if (val.bool_val) "true" else "false"),
+            .Null => try out.appendSlice("null"),
+            .Bool => try out.appendSlice(if (val.bool_val) "true" else "false"),
             .Int => {
                 const s = try std.fmt.allocPrint(allocator, "{d}", .{val.int_val});
-                defer allocator.free(s);
-                try out.appendSlice(allocator, s);
+                defer { unsafe { allocator.free(s); } }
+                try out.appendSlice(s);
             },
             .Float => {
                 if (std.math.isNan(val.float_val)) {
-                    try out.appendSlice(allocator, ".nan");
+                    try out.appendSlice(".nan");
                 } else if (std.math.isInf(val.float_val)) {
-                    try out.appendSlice(allocator, if (val.float_val < 0) "-.inf" else ".inf");
+                    try out.appendSlice(if (val.float_val < 0) "-.inf" else ".inf");
                 } else {
                     const s = try std.fmt.allocPrint(allocator, "{d}", .{val.float_val});
-                    defer allocator.free(s);
-                    try out.appendSlice(allocator, s);
+                    defer { unsafe { allocator.free(s); } }
+                    try out.appendSlice(s);
                 }
             },
             .String => try YamlParser.writeYamlString(out, allocator, val.str_val),
-            .DateTime => try out.appendSlice(allocator, val.dt_val.raw),
+            .DateTime => try out.appendSlice(val.dt_val.raw),
             .Array => {
                 if (val.arr_val.len == 0) {
-                    try out.appendSlice(allocator, "[]");
+                    try out.appendSlice("[]");
                     return;
                 }
                 let i: usize = 0;
                 while (i < val.arr_val.len) : (i += 1) {
                     if (i > 0) {
-                        try out.append(allocator, '\n');
+                        try out.appendByte('\n');
                         try YamlParser.writeIndent(out, allocator, indent);
                     }
                     const item = val.arr_val[i];
                     if ((item.tag == ConfTag.Array && item.arr_val.len > 0) || (item.tag == ConfTag.Object && item.obj_val.len > 0)) {
-                        try out.appendSlice(allocator, "-\n");
+                        try out.appendSlice("-\n");
                         try YamlParser.writeIndent(out, allocator, indent + 2);
                         try YamlParser.writeValue(out, allocator, item, indent + 2);
                     } else {
-                        try out.appendSlice(allocator, "- ");
+                        try out.appendSlice("- ");
                         try YamlParser.writeValue(out, allocator, item, indent + 2);
                     }
                 }
             },
             .Object => {
                 if (val.obj_val.len == 0) {
-                    try out.appendSlice(allocator, "{}");
+                    try out.appendSlice("{}");
                     return;
                 }
                 let i: usize = 0;
                 while (i < val.obj_val.len) : (i += 1) {
                     if (i > 0) {
-                        try out.append(allocator, '\n');
+                        try out.appendByte('\n');
                         try YamlParser.writeIndent(out, allocator, indent);
                     }
                     const f = val.obj_val[i];
@@ -1506,11 +1513,11 @@ pub struct YamlParser {
                     if ((f.value.tag == ConfTag.Array && f.value.arr_val.len > 0) ||
                         (f.value.tag == ConfTag.Object && f.value.obj_val.len > 0))
                     {
-                        try out.appendSlice(allocator, ":\n");
+                        try out.appendSlice(":\n");
                         try YamlParser.writeIndent(out, allocator, indent + 2);
                         try YamlParser.writeValue(out, allocator, f.value, indent + 2);
                     } else {
-                        try out.appendSlice(allocator, ": ");
+                        try out.appendSlice(": ");
                         try YamlParser.writeValue(out, allocator, f.value, indent + 2);
                     }
                 }

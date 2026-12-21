@@ -183,7 +183,7 @@ pub struct StmtCache {
 
     pub static fn create(): (*StmtCache)! {
         const allocator = std.heap.page_allocator;
-        let ptr = allocator.create(StmtCache) catch return SqliteError.OutOfMemory;
+        let ptr = unsafe { allocator.create(StmtCache) } catch return SqliteError.OutOfMemory;
         ptr.tick = 0;
         ptr.hits = 0;
         ptr.misses = 0;
@@ -218,7 +218,7 @@ pub struct StmtCache {
                 _.slots[i].stmt = null;
             }
             if (_.slots[i].sql_buf.len > 0) {
-                allocator.free(_.slots[i].sql_buf);
+                unsafe { allocator.free(_.slots[i].sql_buf); }
                 _.slots[i].sql_buf = "";
             }
             _.slots[i].sql_hash = 0;
@@ -230,7 +230,7 @@ pub struct StmtCache {
     pub fn destroy(*_) {
         _.clearAll();
         const allocator = std.heap.page_allocator;
-        allocator.destroy(_);
+        unsafe { allocator.destroy(_); }
     }
 }
 
@@ -283,8 +283,8 @@ pub struct Statement {
                 return SqliteError.ParameterNotFound;
             }
             const allocator = std.heap.page_allocator;
-            let buf = allocator.alloc(u8, name.len + 1) catch return SqliteError.OutOfMemory;
-            defer allocator.free(buf);
+            let buf = unsafe { allocator.alloc(u8, name.len + 1) } catch return SqliteError.OutOfMemory;
+            defer { unsafe { allocator.free(buf); } }
             @memcpy(buf[0..name.len], name);
             buf[name.len] = 0;
             const idx = sqlite3_bind_parameter_index(s, buf.ptr);
@@ -614,8 +614,8 @@ pub struct Database {
             rc = sqlite3_open_v2(&stack_path, &raw_db, flags, null);
         } else {
             const allocator = std.heap.page_allocator;
-            let path_z = allocator.alloc(u8, path.len + 1) catch return SqliteError.OutOfMemory;
-            defer allocator.free(path_z);
+            let path_z = unsafe { allocator.alloc(u8, path.len + 1) } catch return SqliteError.OutOfMemory;
+            defer { unsafe { allocator.free(path_z); } }
             @memcpy(path_z[0..path.len], path);
             path_z[path.len] = 0;
             rc = sqlite3_open_v2(path_z.ptr, &raw_db, flags, null);
@@ -685,8 +685,8 @@ pub struct Database {
                 return;
             }
             const allocator = std.heap.page_allocator;
-            let sql_z = allocator.alloc(u8, sql.len + 1) catch return SqliteError.OutOfMemory;
-            defer allocator.free(sql_z);
+            let sql_z = unsafe { allocator.alloc(u8, sql.len + 1) } catch return SqliteError.OutOfMemory;
+            defer { unsafe { allocator.free(sql_z); } }
             @memcpy(sql_z[0..sql.len], sql);
             sql_z[sql.len] = 0;
             if (sqlite3_exec(d, sql_z.ptr, null, null, null) != SQLITE_OK) {
@@ -775,7 +775,7 @@ pub struct Database {
                 if (victim >= 0) {
                     const idx: usize = @intCast(victim);
                     const allocator = std.heap.page_allocator;
-                    let sql_copy = allocator.alloc(u8, sql.len) catch {
+                    let sql_copy = unsafe { allocator.alloc(u8, sql.len) } catch {
                         return Statement {
                             stmt_ptr: raw_stmt,
                             db_ptr: d,
@@ -790,7 +790,7 @@ pub struct Database {
                         * = sqlite3_finalize(old_stmt);
                     }
                     if (c.slots[idx].sql_buf.len > 0) {
-                        allocator.free(c.slots[idx].sql_buf);
+                        unsafe { allocator.free(c.slots[idx].sql_buf); }
                     }
                     c.slots[idx] = StmtCacheSlot {
                         sql_hash: h,
@@ -842,7 +842,7 @@ pub struct Database {
         if (stmt.step()?) {
             const text = stmt.columnText(0);
             const allocator = std.heap.page_allocator;
-            let result = allocator.alloc(u8, text.len) catch return SqliteError.OutOfMemory;
+            let result = unsafe { allocator.alloc(u8, text.len) } catch return SqliteError.OutOfMemory;
             if (text.len > 0) {
                 @memcpy(result, text);
             }
@@ -975,7 +975,7 @@ pub struct Database {
                 }
                 const n: usize = @intCast(sz);
                 const allocator = std.heap.page_allocator;
-                let out = allocator.alloc(u8, n) catch return SqliteError.OutOfMemory;
+                let out = unsafe { allocator.alloc(u8, n) } catch return SqliteError.OutOfMemory;
                 unsafe {
                     @memcpy(out, raw_ptr[0..n]);
                 }
@@ -989,7 +989,7 @@ pub struct Database {
     pub static fn freeSerialized(buf: []u8) {
         if (buf.len > 0) {
             const allocator = std.heap.page_allocator;
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
         }
     }
 

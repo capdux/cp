@@ -181,7 +181,7 @@ pub struct ProofError {
         return ProofError{
             proof: proof,
             kind: kind,
-            detail: alloc.dupe(u8, detail)?,
+            detail: unsafe { alloc.dupe(u8, detail) }?,
         };
     }
 
@@ -191,7 +191,7 @@ pub struct ProofError {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) { alloc.free(_.detail); _.detail = []; }
+        if (_.detail.len > 0) { unsafe { alloc.free(_.detail); } _.detail = []; }
     }
 
     pub fn getProof(): Proof { return _.proof; }
@@ -290,7 +290,7 @@ pub struct NetError {
     pub static fn init(alloc: std.mem.Allocator, kind: NetErrorKind, msg: []const u8): !NetError {
         return NetError{
             kind: kind,
-            message: alloc.dupe(u8, msg)?,
+            message: unsafe { alloc.dupe(u8, msg) }?,
         };
     }
 
@@ -313,7 +313,7 @@ pub struct NetError {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) { alloc.free(_.message); _.message = []; }
+        if (_.message.len > 0) { unsafe { alloc.free(_.message); } _.message = []; }
     }
 
     pub fn isNxDomain(): bool { return _.kind == .NxDomain; }

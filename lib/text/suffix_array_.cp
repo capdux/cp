@@ -10,11 +10,11 @@ pub class SuffixArray {
 
     pub static fn init(alloc: std.mem.Allocator, text: []const u8) -> !SuffixArray {
         const n = text.len;
-        let sa = try alloc.alloc(usize, n);
-        errdefer alloc.free(sa);
+        let sa = try unsafe { alloc.alloc(usize, n) };
+        errdefer { unsafe { alloc.free(sa); } }
 
-        let lcp = try alloc.alloc(usize, n);
-        errdefer alloc.free(lcp);
+        let lcp = try unsafe { alloc.alloc(usize, n) };
+        errdefer { unsafe { alloc.free(lcp); } }
 
         if (n == 0) {
             return SuffixArray{
@@ -37,14 +37,14 @@ pub class SuffixArray {
         }
 
         let m: usize = if (n > 256) n else 256;
-        let rank = try alloc.alloc(usize, n);
-        defer alloc.free(rank);
-        let tmp_rank = try alloc.alloc(usize, n);
-        defer alloc.free(tmp_rank);
-        let id = try alloc.alloc(usize, n);
-        defer alloc.free(id);
-        let cnt = try alloc.alloc(usize, m);
-        defer alloc.free(cnt);
+        let rank = try unsafe { alloc.alloc(usize, n) };
+        defer { unsafe { alloc.free(rank); } }
+        let tmp_rank = try unsafe { alloc.alloc(usize, n) };
+        defer { unsafe { alloc.free(tmp_rank); } }
+        let id = try unsafe { alloc.alloc(usize, n) };
+        defer { unsafe { alloc.free(id); } }
+        let cnt = try unsafe { alloc.alloc(usize, m) };
+        defer { unsafe { alloc.free(cnt); } }
 
         // Initial counting sort by first byte
         let ci: usize = 0;
@@ -191,8 +191,8 @@ pub class SuffixArray {
     }
 
     pub fn deinit() {
-        _.alloc.free(_.sa);
-        _.alloc.free(_.lcp);
+        unsafe { _.alloc.free(_.sa); }
+        unsafe { _.alloc.free(_.lcp); }
     }
 
     pub fn len() -> usize {
@@ -279,15 +279,15 @@ pub class SuffixArray {
 
     pub fn searchAll(alloc: std.mem.Allocator, pattern: []const u8) -> ![]usize {
         if (pattern.len == 0 or _.sa.len == 0) {
-            return alloc.alloc(usize, 0);
+            return unsafe { alloc.alloc(usize, 0) };
         }
         const lo = _.lowerBound(pattern);
         const hi = _.upperBound(pattern);
         if (hi <= lo) {
-            return alloc.alloc(usize, 0);
+            return unsafe { alloc.alloc(usize, 0) };
         }
         const count = hi - lo;
-        let results = try alloc.alloc(usize, count);
+        let results = try unsafe { alloc.alloc(usize, count) };
         let i: usize = 0;
         while (i < count) {
             results[i] = _.sa[lo + i];

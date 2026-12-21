@@ -32,14 +32,14 @@ pub struct DeviceAuthResponse {
         const expires_in = jsonGetI64(root, "expires_in") ?? return OAuthErr.JsonError;
         const interval_secs: u64 = if (iv := jsonGetI64(root, "interval")) (if (iv > 0) @intCast(iv) else DEFAULT_DEVICE_POLL_INTERVAL_SECS) else DEFAULT_DEVICE_POLL_INTERVAL_SECS;
 
-        const dc = alloc.dupe(u8, device_code)?;
-        errdefer alloc.free(dc);
-        const uc = alloc.dupe(u8, user_code)?;
-        errdefer alloc.free(uc);
+        const dc = unsafe { alloc.dupe(u8, device_code) }?;
+        errdefer { unsafe { alloc.free(dc); } }
+        const uc = unsafe { alloc.dupe(u8, user_code) }?;
+        errdefer { unsafe { alloc.free(uc); } }
         return DeviceAuthResponse{
             device_code: dc,
             user_code: uc,
-            verification_uri: alloc.dupe(u8, ver_uri)?,
+            verification_uri: unsafe { alloc.dupe(u8, ver_uri) }?,
             expires_at: now_unix_sec + expires_in,
             interval_secs: interval_secs,
         };
@@ -57,9 +57,9 @@ pub struct DeviceAuthResponse {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.device_code.len > 0) alloc.free(_.device_code);
-        if (_.user_code.len > 0) alloc.free(_.user_code);
-        if (_.verification_uri.len > 0) alloc.free(_.verification_uri);
+        if (_.device_code.len > 0) unsafe { alloc.free(_.device_code); }
+        if (_.user_code.len > 0) unsafe { alloc.free(_.user_code); }
+        if (_.verification_uri.len > 0) unsafe { alloc.free(_.verification_uri); }
         _.device_code = [];
         _.user_code = [];
         _.verification_uri = [];
@@ -89,21 +89,21 @@ pub struct DeviceFlowDelegate {
     static fn initVerbose(): DeviceFlowDelegate { return DeviceFlowDelegate{ silent: false }; }
 
     fn presentUserCode(*_, alloc: std.mem.Allocator, resp: DeviceAuthResponse): ! {
-        if (c := _.last_presented_code) alloc.free(c);
-        if (u := _.last_presented_uri) alloc.free(u);
-        _.last_presented_code = alloc.dupe(u8, resp.user_code)?;
-        _.last_presented_uri = alloc.dupe(u8, resp.verification_uri)?;
+        if (c := _.last_presented_code) unsafe { alloc.free(c); }
+        if (u := _.last_presented_uri) unsafe { alloc.free(u); }
+        _.last_presented_code = unsafe { alloc.dupe(u8, resp.user_code) }?;
+        _.last_presented_uri = unsafe { alloc.dupe(u8, resp.verification_uri) }?;
         _.present_count += 1;
         if (!_.silent) {
             const msg = resp.formatInstructions(alloc)?;
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             std.debug.print("{s}\n", .{msg});
         }
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (c := _.last_presented_code) alloc.free(c);
-        if (u := _.last_presented_uri) alloc.free(u);
+        if (c := _.last_presented_code) unsafe { alloc.free(c); }
+        if (u := _.last_presented_uri) unsafe { alloc.free(u); }
         _.last_presented_code = null;
         _.last_presented_uri = null;
     }
@@ -119,11 +119,11 @@ pub struct DefaultInstalledFlowDelegateWithRedirectUri {
     uri: []u8 = [],
 
     static fn init(alloc: std.mem.Allocator, uri: []const u8): DefaultInstalledFlowDelegateWithRedirectUri! {
-        return DefaultInstalledFlowDelegateWithRedirectUri{ uri: alloc.dupe(u8, uri)? };
+        return DefaultInstalledFlowDelegateWithRedirectUri{ uri: unsafe { alloc.dupe(u8, uri) }? };
     }
 
     fn redirectUri(): ([]const u8)? { return if (_.uri.len > 0) _.uri else null; }
-    fn deinit(*_, alloc: std.mem.Allocator) { if (_.uri.len > 0) alloc.free(_.uri); _.uri = []; }
+    fn deinit(*_, alloc: std.mem.Allocator) { if (_.uri.len > 0) unsafe { alloc.free(_.uri); } _.uri = []; }
 }
 
 pub struct InstalledFlowDelegate {
@@ -137,11 +137,11 @@ pub struct InstalledFlowDelegate {
     static fn initDefault(): InstalledFlowDelegate { return InstalledFlowDelegate{}; }
 
     static fn withRedirectUri(alloc: std.mem.Allocator, uri: []const u8): InstalledFlowDelegate! {
-        return InstalledFlowDelegate{ custom_redirect_uri: alloc.dupe(u8, uri)? };
+        return InstalledFlowDelegate{ custom_redirect_uri: unsafe { alloc.dupe(u8, uri) }? };
     }
 
     static fn withInteractiveCode(alloc: std.mem.Allocator, code: []const u8): InstalledFlowDelegate! {
-        return InstalledFlowDelegate{ canned_auth_code: alloc.dupe(u8, code)? };
+        return InstalledFlowDelegate{ canned_auth_code: unsafe { alloc.dupe(u8, code) }? };
     }
 
     fn redirectUri(): ([]const u8)? {
@@ -150,32 +150,32 @@ pub struct InstalledFlowDelegate {
     }
 
     fn setCustomRedirectUri(*_, alloc: std.mem.Allocator, uri: []const u8): ! {
-        if (old := _.custom_redirect_uri) alloc.free(old);
-        _.custom_redirect_uri = alloc.dupe(u8, uri)?;
+        if (old := _.custom_redirect_uri) unsafe { alloc.free(old); }
+        _.custom_redirect_uri = unsafe { alloc.dupe(u8, uri) }?;
     }
 
     fn setCannedAuthCode(*_, alloc: std.mem.Allocator, code: []const u8): ! {
-        if (old := _.canned_auth_code) alloc.free(old);
-        _.canned_auth_code = alloc.dupe(u8, code)?;
+        if (old := _.canned_auth_code) unsafe { alloc.free(old); }
+        _.canned_auth_code = unsafe { alloc.dupe(u8, code) }?;
     }
 
     fn presentUserUrl(*_, alloc: std.mem.Allocator, url: []const u8, need_code: bool): ([]u8)! {
-        if (old := _.last_presented_url) alloc.free(old);
-        _.last_presented_url = alloc.dupe(u8, url)?;
+        if (old := _.last_presented_url) unsafe { alloc.free(old); }
+        _.last_presented_url = unsafe { alloc.dupe(u8, url) }?;
         _.last_needed_code = need_code;
         _.present_count += 1;
         if (!_.silent) std.debug.print("Please direct your browser to {s}\n", .{url});
         if (need_code) {
-            if (code := _.canned_auth_code) return alloc.dupe(u8, code);
+            if (code := _.canned_auth_code) return unsafe { alloc.dupe(u8, code) };
             return OAuthErr.UserError;
         }
-        return alloc.alloc(u8, 0);
+        return unsafe { alloc.alloc(u8, 0) };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (u := _.custom_redirect_uri) alloc.free(u);
-        if (c := _.canned_auth_code) alloc.free(c);
-        if (p := _.last_presented_url) alloc.free(p);
+        if (u := _.custom_redirect_uri) unsafe { alloc.free(u); }
+        if (c := _.canned_auth_code) unsafe { alloc.free(c); }
+        if (p := _.last_presented_url) unsafe { alloc.free(p); }
         _.custom_redirect_uri = null;
         _.canned_auth_code = null;
         _.last_presented_url = null;

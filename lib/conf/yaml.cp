@@ -127,7 +127,7 @@ pub struct YamlDoc {
             if (f.value.tag == ConfTag.Object) {
                 let next_sec = f.key;
                 if (prefix.len > 0) {
-                    let comb = std.heap.page_allocator.alloc(u8, prefix.len + 1 + f.key.len) catch continue;
+                    let comb = unsafe { std.heap.page_allocator.alloc(u8, prefix.len + 1 + f.key.len) } catch continue;
                     @memcpy(comb[0..prefix.len], prefix);
                     comb[prefix.len] = '.';
                     @memcpy(comb[prefix.len + 1 ..], f.key);

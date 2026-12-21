@@ -15,7 +15,7 @@ pub class StreamBuffer {
     pub tail: usize = 0;
 
     pub static fn create(): *StreamBuffer {
-        let ptr = std.heap.page_allocator.create(StreamBuffer) catch unreachable;
+        let ptr = unsafe { std.heap.page_allocator.create(StreamBuffer) catch unreachable };
         ptr.head = 0;
         ptr.tail = 0;
         return ptr;
@@ -58,7 +58,7 @@ pub class StreamBuffer {
     }
 
     pub fn destroy(*_) {
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }
 
@@ -72,7 +72,7 @@ pub class TcpStream {
     pub recv_len: usize = 0;
 
     pub static fn init(fd: i32, local_addr: SocketAddress, remote_addr: SocketAddress): *TcpStream {
-        let ptr = std.heap.page_allocator.create(TcpStream) catch unreachable;
+        let ptr = unsafe { std.heap.page_allocator.create(TcpStream) catch unreachable };
         ptr.sock = SafeSocket.create(fd, SocketKind.established_tcp);
         ptr.local_addr = local_addr;
         ptr.remote_addr = remote_addr;
@@ -180,6 +180,6 @@ pub class TcpStream {
         _.close();
         _.send_buf.destroy();
         _.sock.~init();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }

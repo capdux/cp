@@ -85,26 +85,26 @@ pub fn nanToInteger(val: NanValue): NanMaybeI64 {
 /// Convert any `NanValue` to a newly allocated JS string representation (`Nan::To<v8::String>`).
 pub fn nanToString(allocator: std.mem.Allocator, val: NanValue): ![]u8 {
     return switch (val.kind) {
-        .undefined_val => try allocator.dupe(u8, "undefined"),
-        .null_val => try allocator.dupe(u8, "null"),
-        .boolean_val => try allocator.dupe(u8, if (val.bool_val) "true" else "false"),
+        .undefined_val => try unsafe { allocator.dupe(u8, "undefined") },
+        .null_val => try unsafe { allocator.dupe(u8, "null") },
+        .boolean_val => try unsafe { allocator.dupe(u8, if (val.bool_val) "true" else "false") },
         .int32_val => try std.fmt.allocPrint(allocator, "{d}", .{val.i32_val}),
         .uint32_val => try std.fmt.allocPrint(allocator, "{d}", .{val.u32_val}),
         .number_val => blk: {
-            if (std.math.isNan(val.f64_val)) break :blk try allocator.dupe(u8, "NaN");
-            if (std.math.isPositiveInf(val.f64_val)) break :blk try allocator.dupe(u8, "Infinity");
-            if (std.math.isNegativeInf(val.f64_val)) break :blk try allocator.dupe(u8, "-Infinity");
+            if (std.math.isNan(val.f64_val)) break :blk try unsafe { allocator.dupe(u8, "NaN") };
+            if (std.math.isPositiveInf(val.f64_val)) break :blk try unsafe { allocator.dupe(u8, "Infinity") };
+            if (std.math.isNegativeInf(val.f64_val)) break :blk try unsafe { allocator.dupe(u8, "-Infinity") };
             break :blk try std.fmt.allocPrint(allocator, "{d}", .{val.f64_val});
         },
-        .string_val => try allocator.dupe(u8, val.str_val),
-        .array_val => try allocator.dupe(u8, "[Array]"),
-        .function_val => try allocator.dupe(u8, "[Function]"),
-        .buffer_val => try allocator.dupe(u8, "[Buffer]"),
+        .string_val => try unsafe { allocator.dupe(u8, val.str_val) },
+        .array_val => try unsafe { allocator.dupe(u8, "[Array]") },
+        .function_val => try unsafe { allocator.dupe(u8, "[Function]") },
+        .buffer_val => try unsafe { allocator.dupe(u8, "[Buffer]") },
         .date_val => try std.fmt.allocPrint(allocator, "Date({d})", .{val.f64_val}),
-        .regexp_val => try allocator.dupe(u8, val.str_val),
+        .regexp_val => try unsafe { allocator.dupe(u8, val.str_val) },
         .symbol_val => try std.fmt.allocPrint(allocator, "Symbol({s})", .{val.str_val}),
-        .error_val => try allocator.dupe(u8, val.str_val),
-        else => try allocator.dupe(u8, "[object Object]"),
+        .error_val => try unsafe { allocator.dupe(u8, val.str_val) },
+        else => try unsafe { allocator.dupe(u8, "[object Object]") },
     };
 }
 

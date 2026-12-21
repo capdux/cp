@@ -329,7 +329,7 @@ pub fn parseMailmapBytes(allocator: std.mem.Allocator, data: []const u8) -> Mail
             // Form 1: `Proper Name <commit@email>`
             if (name1.len == 0) continue;
             const pn = dupBytes(allocator, name1) orelse continue;
-            const ce = dupBytes(allocator, email1) orelse { allocator.free(pn); continue; };
+            const ce = dupBytes(allocator, email1) orelse { unsafe { allocator.free(pn); } continue; };
             * = mm.entries.append(allocator, MailmapEntry{
                 proper_name: pn,
                 proper_email: null,
@@ -389,12 +389,12 @@ pub fn repoOpenMailmap(repo: *const Repository) -> Mailmap {
 
     if (wd := repo.work_dir) {
         if (mm_path := gixJoinPath(alloc, wd, ".mailmap")) {
-            defer alloc.free(mm_path);
+            defer { unsafe { alloc.free(mm_path); } }
             if (fsExists(mm_path)) {
                 if (bytes := fsReadFileSync(alloc, mm_path) catch null) {
                     * = combined.appendSlice(alloc, bytes);
                     * = combined.append(alloc, '\n');
-                    alloc.free(bytes);
+                    unsafe { alloc.free(bytes); }
                 }
             }
         }
@@ -405,7 +405,7 @@ pub fn repoOpenMailmap(repo: *const Repository) -> Mailmap {
             if (bytes := fsReadFileSync(alloc, cfg_mm) catch null) {
                 * = combined.appendSlice(alloc, bytes);
                 * = combined.append(alloc, '\n');
-                alloc.free(bytes);
+                unsafe { alloc.free(bytes); }
             }
         }
     }

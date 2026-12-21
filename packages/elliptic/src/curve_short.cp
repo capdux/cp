@@ -188,7 +188,7 @@ pub struct ShortCurve {
 
     pub fn decodePointHex(alloc: std.mem.Allocator, hex_str: string): ShortPoint! {
         const bytes = try toArray(alloc, hex_str, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return _.decodePoint(bytes);
     }
 
@@ -659,12 +659,12 @@ pub struct ShortPoint {
 
     pub fn inspect(alloc: std.mem.Allocator): ([]u8)! {
         if (_.inf) {
-            return alloc.dupe(u8, "<EC Point Infinity>");
+            return unsafe { alloc.dupe(u8, "<EC Point Infinity>") };
         }
         const xh = try _.x.toHexAlloc(alloc, 1);
-        defer alloc.free(xh);
+        defer { unsafe { alloc.free(xh); } }
         const yh = try _.y.toHexAlloc(alloc, 1);
-        defer alloc.free(yh);
+        defer { unsafe { alloc.free(yh); } }
         return std.fmt.allocPrint(alloc, "<EC Point x: {s} y: {s}>", .{ xh, yh });
     }
 }

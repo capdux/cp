@@ -185,7 +185,7 @@ pub struct Money {
         if (n == 0) return MoneyError.InvalidShares;
         const total_minor = _.toMinorUnits()?;
 
-        let out = alloc.alloc(Money, n) catch return DecimalError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Money, n) } catch return DecimalError.OutOfMemory;
         const n_i128 = n as i128;
         const q = @divTrunc(total_minor, n_i128);
         const r = @rem(total_minor, n_i128);
@@ -221,14 +221,14 @@ pub struct Money {
         const is_neg = total_minor < 0;
         const abs_total = absU128Money(total_minor);
 
-        let out = alloc.alloc(Money, ratios.len) catch return DecimalError.OutOfMemory;
-        errdefer alloc.free(out);
+        let out = unsafe { alloc.alloc(Money, ratios.len) } catch return DecimalError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out); } }
 
-        let base_shares = alloc.alloc(u128, ratios.len) catch return DecimalError.OutOfMemory;
-        defer alloc.free(base_shares);
+        let base_shares = unsafe { alloc.alloc(u128, ratios.len) } catch return DecimalError.OutOfMemory;
+        defer { unsafe { alloc.free(base_shares); } }
 
-        let rems = alloc.alloc(ShareRem, ratios.len) catch return DecimalError.OutOfMemory;
-        defer alloc.free(rems);
+        let rems = unsafe { alloc.alloc(ShareRem, ratios.len) } catch return DecimalError.OutOfMemory;
+        defer { unsafe { alloc.free(rems); } }
 
         let allocated_sum: u128 = 0;
         for (i of 0..ratios.len) {
@@ -263,7 +263,7 @@ pub struct Money {
     fn format(alloc: std.mem.Allocator): ([]u8) ! DecimalError {
         let amt_buf: [80]u8 = undefined;
         const amt_str = _.amount.formatBuf(&amt_buf)?;
-        let out = alloc.alloc(u8, 4 + amt_str.len) catch return DecimalError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, 4 + amt_str.len) } catch return DecimalError.OutOfMemory;
         out[0] = _.currency[0];
         out[1] = _.currency[1];
         out[2] = _.currency[2];

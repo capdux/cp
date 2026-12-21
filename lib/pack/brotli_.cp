@@ -3,6 +3,7 @@
 // Zero external C dependency implementation using pure CP and std.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Error set for Brotli framing, compression, and decompression.
 pub err BrotliError {
@@ -102,20 +103,20 @@ struct BitReader {
 }
 
 struct BitWriter {
-    buf: std.ArrayList(u8),
+    buf: OwnedBytes,
     cur_byte: u8,
     bit_count: u4,
 
-    static fn init(): BitWriter {
+    static fn init(alloc: std.mem.Allocator): BitWriter {
         return BitWriter{
-            buf: std.ArrayList(u8).empty,
+            buf: OwnedBytes.init(alloc),
             cur_byte: 0,
             bit_count: 0,
         };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        _.buf.deinit();
     }
 
     fn writeBit(*_, alloc: std.mem.Allocator, bit: u32): void ! BrotliError {
@@ -123,7 +124,7 @@ struct BitWriter {
             _.cur_byte |= ((1 as u8) << (_.bit_count as u3));
         }
         if (_.bit_count == 7) {
-            _.buf.append(alloc, _.cur_byte) catch return BrotliError.OutOfMemory;
+            _.buf.appendByte(_.cur_byte) catch return BrotliError.OutOfMemory;
             _.cur_byte = 0;
             _.bit_count = 0;
         } else {
@@ -141,19 +142,19 @@ struct BitWriter {
 
     fn alignToByte(*_, alloc: std.mem.Allocator): void ! BrotliError {
         if (_.bit_count != 0) {
-            _.buf.append(alloc, _.cur_byte) catch return BrotliError.OutOfMemory;
+            _.buf.appendByte(_.cur_byte) catch return BrotliError.OutOfMemory;
             _.cur_byte = 0;
             _.bit_count = 0;
         }
     }
 
     fn writeRawBytes(*_, alloc: std.mem.Allocator, bytes: []const u8): void ! BrotliError {
-        _.buf.appendSlice(alloc, bytes) catch return BrotliError.OutOfMemory;
+        _.buf.appendSlice(bytes) catch return BrotliError.OutOfMemory;
     }
 
     fn finish(*_, alloc: std.mem.Allocator): []u8 ! BrotliError {
         _.alignToByte(alloc)?;
-        return _.buf.toOwnedSlice(alloc) catch return BrotliError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return BrotliError.OutOfMemory;
     }
 }
 
@@ -224,7 +225,7 @@ pub fn compressUncompressed(allocator: std.mem.Allocator, input: []const u8, win
         return BrotliError.InvalidWindowBits;
     }
 
-    let bw = BitWriter.init();
+    let bw = BitWriter.init(allocator);
     defer bw.deinit(allocator);
 
     encodeWindowBits(&bw, allocator, window_bits)?;
@@ -289,7 +290,7 @@ struct HuffmanTree {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.symbols.len > 0) {
-            alloc.free(_.symbols);
+            unsafe { alloc.free(_.symbols); }
         }
     }
 
@@ -315,8 +316,8 @@ struct HuffmanTree {
             return BrotliError.InvalidHuffmanCode;
         }
 
-        let symbols = alloc.alloc(u16, nonzero_count) catch return BrotliError.OutOfMemory;
-        errdefer alloc.free(symbols);
+        let symbols = unsafe { alloc.alloc(u16, nonzero_count) } catch return BrotliError.OutOfMemory;
+        errdefer { unsafe { alloc.free(symbols); } }
 
         if (nonzero_count == 1) {
             // Single-symbol tree: 0-bit code
@@ -425,8 +426,8 @@ fn readCodeLengthCode(br: *BitReader): u8 ! BrotliError {
 }
 
 fn readPrefixCode(alloc: std.mem.Allocator, br: *BitReader, alphabet_size: usize): HuffmanTree ! BrotliError {
-    let lengths = alloc.alloc(u8, alphabet_size) catch return BrotliError.OutOfMemory;
-    defer alloc.free(lengths);
+    let lengths = unsafe { alloc.alloc(u8, alphabet_size) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(lengths); } }
     @memset(lengths, 0);
 
     const hskip = br.readBits(2)?;
@@ -616,8 +617,8 @@ fn decodeContextMap(
     map_size: usize,
 ): ContextMapResult ! BrotliError {
     const num_trees = decodeVarUint8(br)? + 1;
-    let map = alloc.alloc(u8, map_size) catch return BrotliError.OutOfMemory;
-    errdefer alloc.free(map);
+    let map = unsafe { alloc.alloc(u8, map_size) } catch return BrotliError.OutOfMemory;
+    errdefer { unsafe { alloc.free(map); } }
 
     if (num_trees == 1) {
         @memset(map, 0);
@@ -731,13 +732,13 @@ fn freeTreeSlice(alloc: std.mem.Allocator, trees: []HuffmanTree) {
     while (i < trees.len) : (i += 1) {
         trees[i].deinit(alloc);
     }
-    alloc.free(trees);
+    unsafe { alloc.free(trees); }
 }
 
 fn decodeCompressedMetaBlock(
     alloc: std.mem.Allocator,
     br: *BitReader,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
     mlen: usize,
     max_window_size: usize,
     dist_rb: *[4]usize,
@@ -801,8 +802,8 @@ fn decodeCompressedMetaBlock(
     const num_dist_syms = 16 + (ndirect as usize) + (@as(usize, 48) << (npostfix as u5));
 
     // 3. Context modes for literal block types
-    let context_modes = alloc.alloc(u8, nbltypes_l) catch return BrotliError.OutOfMemory;
-    defer alloc.free(context_modes);
+    let context_modes = unsafe { alloc.alloc(u8, nbltypes_l) } catch return BrotliError.OutOfMemory;
+    defer { unsafe { alloc.free(context_modes); } }
     let cm_i: usize = 0;
     while (cm_i < nbltypes_l) : (cm_i += 1) {
         context_modes[cm_i] = br.readBits(2)? as u8;
@@ -810,13 +811,13 @@ fn decodeCompressedMetaBlock(
 
     // 4. Context maps for Literals and Distances
     const lit_cmap = decodeContextMap(alloc, br, nbltypes_l * 64)?;
-    defer alloc.free(lit_cmap.map);
+    defer { unsafe { alloc.free(lit_cmap.map); } }
 
     const dist_cmap = decodeContextMap(alloc, br, nbltypes_d * 4)?;
-    defer alloc.free(dist_cmap.map);
+    defer { unsafe { alloc.free(dist_cmap.map); } }
 
     // 5. Prefix Code Trees
-    let lit_trees = alloc.alloc(HuffmanTree, lit_cmap.num_trees) catch return BrotliError.OutOfMemory;
+    let lit_trees = unsafe { alloc.alloc(HuffmanTree, lit_cmap.num_trees) } catch return BrotliError.OutOfMemory;
     let lit_built: usize = 0;
     errdefer freeTreeSlice(alloc, lit_trees[0..lit_built]);
     while (lit_built < lit_cmap.num_trees) : (lit_built += 1) {
@@ -824,7 +825,7 @@ fn decodeCompressedMetaBlock(
     }
     defer freeTreeSlice(alloc, lit_trees);
 
-    let iac_trees = alloc.alloc(HuffmanTree, nbltypes_i) catch return BrotliError.OutOfMemory;
+    let iac_trees = unsafe { alloc.alloc(HuffmanTree, nbltypes_i) } catch return BrotliError.OutOfMemory;
     let iac_built: usize = 0;
     errdefer freeTreeSlice(alloc, iac_trees[0..iac_built]);
     while (iac_built < nbltypes_i) : (iac_built += 1) {
@@ -832,7 +833,7 @@ fn decodeCompressedMetaBlock(
     }
     defer freeTreeSlice(alloc, iac_trees);
 
-    let dist_trees = alloc.alloc(HuffmanTree, dist_cmap.num_trees) catch return BrotliError.OutOfMemory;
+    let dist_trees = unsafe { alloc.alloc(HuffmanTree, dist_cmap.num_trees) } catch return BrotliError.OutOfMemory;
     let dist_built: usize = 0;
     errdefer freeTreeSlice(alloc, dist_trees[0..dist_built]);
     while (dist_built < dist_cmap.num_trees) : (dist_built += 1) {
@@ -882,7 +883,7 @@ fn decodeCompressedMetaBlock(
             const ctx = literalContext(context_modes[l_type], prev1, prev2);
             const tree_idx = lit_cmap.map[l_type * 64 + ctx] as usize;
             const lit = lit_trees[tree_idx].decode(br)? as u8;
-            out.append(alloc, lit) catch return BrotliError.OutOfMemory;
+            out.appendByte(lit) catch return BrotliError.OutOfMemory;
         }
 
         if (out.items.len >= target_out_len) {
@@ -965,7 +966,7 @@ fn decodeCompressedMetaBlock(
         let c: usize = 0;
         while (c < copy_len) : (c += 1) {
             const b = out.items[out.items.len - dist];
-            out.append(alloc, b) catch return BrotliError.OutOfMemory;
+            out.appendByte(b) catch return BrotliError.OutOfMemory;
         }
     }
 }
@@ -987,8 +988,7 @@ pub fn decompressWithLimits(
         return BrotliError.WindowTooLarge;
     }
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let dist_rb: [4]usize = [16, 15, 11, 4];
     let dist_rb_idx: usize = 0;
@@ -1045,7 +1045,7 @@ pub fn decompressWithLimits(
         if (is_uncompressed != 0) {
             br.alignToByte();
             const raw = br.readBytes(mlen)?;
-            out.appendSlice(allocator, raw) catch return BrotliError.OutOfMemory;
+            out.appendSlice(raw) catch return BrotliError.OutOfMemory;
         } else {
             decodeCompressedMetaBlock(
                 allocator,
@@ -1063,7 +1063,7 @@ pub fn decompressWithLimits(
         }
     }
 
-    return out.toOwnedSlice(allocator) catch return BrotliError.OutOfMemory;
+    return out.toOwnedSlice() catch return BrotliError.OutOfMemory;
 }
 
 /// Decompresses RFC 7932 Brotli data using default safety limits.

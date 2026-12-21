@@ -142,7 +142,7 @@ pub fn Connection(comptime I: type, comptime S: type): type {
                 }
 
                 if (batch := _.protocol.popOutgoing()) {
-                    defer _.allocator.free(batch.messages);
+                    defer { unsafe { _.allocator.free(batch.messages); } }
                     let i: usize = 0;
                     while (i < batch.messages.len) {
                         let msg = batch.messages[i];

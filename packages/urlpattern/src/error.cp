@@ -148,7 +148,7 @@ pub struct PatternErrorDetail {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.detail);
+            unsafe { allocator.free(_.detail); }
             _.detail = &.{};
             _.owned = false;
         }

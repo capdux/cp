@@ -119,8 +119,8 @@ pub fn encodeBigIntUnsigned(allocator: std.mem.Allocator, bytes: []const u8): ![
     }
     const trimmed = if (bytes.len == 0) "\x00" else bytes[start..];
     if ((trimmed[0] & 0x80) != 0) {
-        let body = try allocator.alloc(u8, trimmed.len + 1);
-        defer allocator.free(body);
+        let body = try unsafe { allocator.alloc(u8, trimmed.len + 1) };
+        defer { unsafe { allocator.free(body); } }
         body[0] = 0x00;
         @memcpy(body[1..], trimmed);
         return try encodeComposite(allocator, 0x02, true, TagClass.Universal, body);
@@ -131,8 +131,8 @@ pub fn encodeBigIntUnsigned(allocator: std.mem.Allocator, bytes: []const u8): ![
 /// Encode ASN.1 BIT STRING (`unused` bits `0..7` followed by payload bytes).
 pub fn encodeBitStr(allocator: std.mem.Allocator, unused: u8, data: []const u8): ![]u8 {
     if (unused > 7) { return Asn1Error.InvalidBitString; }
-    let body = try allocator.alloc(u8, 1 + data.len);
-    defer allocator.free(body);
+    let body = try unsafe { allocator.alloc(u8, 1 + data.len) };
+    defer { unsafe { allocator.free(body); } }
     body[0] = unused;
     @memcpy(body[1..], data);
     return try encodeComposite(allocator, 0x03, true, TagClass.Universal, body);
@@ -218,7 +218,7 @@ pub fn encodeTime(allocator: std.mem.Allocator, t: Asn1Time): ![]u8 {
             "{d:0>2}{d:0>2}{d:0>2}{d:0>2}{d:0>2}{d:0>2}Z",
             .{ yy, t.month, t.day, t.hour, t.minute, t.second },
         );
-        defer allocator.free(s);
+        defer { unsafe { allocator.free(s); } }
         return try encodeComposite(allocator, 0x17, true, TagClass.Universal, s);
     }
     const s = try std.fmt.allocPrint(
@@ -226,7 +226,7 @@ pub fn encodeTime(allocator: std.mem.Allocator, t: Asn1Time): ![]u8 {
         "{d:0>4}{d:0>2}{d:0>2}{d:0>2}{d:0>2}{d:0>2}Z",
         .{ t.year, t.month, t.day, t.hour, t.minute, t.second },
     );
-    defer allocator.free(s);
+    defer { unsafe { allocator.free(s); } }
     return try encodeComposite(allocator, 0x18, true, TagClass.Universal, s);
 }
 
@@ -273,7 +273,7 @@ pub fn encodeDerValue(allocator: std.mem.Allocator, val: *const Asn1Value): ![]u
             let i: usize = 0;
             while (i < val.children.len) {
                 const child_der = try encodeDerValue(allocator, &val.children[i]);
-                defer allocator.free(child_der);
+                defer { unsafe { allocator.free(child_der); } }
                 try eb.appendSlice(child_der);
                 i += 1;
             }
@@ -292,7 +292,7 @@ pub fn encodeDerValue(allocator: std.mem.Allocator, val: *const Asn1Value): ![]u
                 let i: usize = 0;
                 while (i < val.children.len) {
                     const child_der = try encodeDerValue(allocator, &val.children[i]);
-                    defer allocator.free(child_der);
+                    defer { unsafe { allocator.free(child_der); } }
                     try eb.appendSlice(child_der);
                     i += 1;
                 }

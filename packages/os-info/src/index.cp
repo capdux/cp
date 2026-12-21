@@ -117,7 +117,7 @@ pub fn get(alloc: std.mem.Allocator): !Info {
         .macos => {
             const plist_opt = try readFileSmall(alloc, "/System/Library/CoreServices/SystemVersion.plist", 65536);
             if (plist := plist_opt) {
-                defer alloc.free(plist);
+                defer { unsafe { alloc.free(plist); } }
                 const ver = parseMacosSystemVersionPlist(plist);
                 return macosInfoFromParts(alloc, ver, arch);
             }
@@ -128,22 +128,22 @@ pub fn get(alloc: std.mem.Allocator): !Info {
         },
         .freebsd => {
             const rel = try unameField(alloc, .Release);
-            defer if (r := rel) alloc.free(r);
+            defer if (r := rel) unsafe { alloc.free(r); }
             return simplePlatformInfo(alloc, .FreeBSD, rel, arch, getBitness());
         },
         .openbsd => {
             const rel = try unameField(alloc, .Release);
-            defer if (r := rel) alloc.free(r);
+            defer if (r := rel) unsafe { alloc.free(r); }
             return simplePlatformInfo(alloc, .OpenBSD, rel, arch, getBitness());
         },
         .netbsd => {
             const rel = try unameField(alloc, .Release);
-            defer if (r := rel) alloc.free(r);
+            defer if (r := rel) unsafe { alloc.free(r); }
             return simplePlatformInfo(alloc, .NetBSD, rel, arch, getBitness());
         },
         .dragonfly => {
             const rel = try unameField(alloc, .Release);
-            defer if (r := rel) alloc.free(r);
+            defer if (r := rel) unsafe { alloc.free(r); }
             return simplePlatformInfo(alloc, .DragonFly, rel, arch, getBitness());
         },
         .illumos => return simplePlatformInfo(alloc, .Illumos, null, arch, getBitness()),

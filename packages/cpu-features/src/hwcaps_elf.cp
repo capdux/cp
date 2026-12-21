@@ -126,7 +126,7 @@ fn applyAuxvEntry(caps: *HardwareCapabilities, a_type: u64, a_val: u64) {
 /// Encode a list of `ElfAuxvEntry` items into a 64-bit auxv byte buffer (with trailing `AT_NULL`).
 pub fn encodeAuxv64(allocator: std.mem.Allocator, entries: []const ElfAuxvEntry, little_endian: bool): ![]u8 {
     let endian: std.builtin.Endian = if (little_endian) .little else .big;
-    let out = try allocator.alloc(u8, (entries.len + 1) * 16);
+    let out = try unsafe { allocator.alloc(u8, (entries.len + 1) * 16) };
     let i: usize = 0;
     while (i < entries.len) : (i += 1) {
         let base = i * 16;

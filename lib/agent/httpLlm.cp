@@ -4,6 +4,7 @@
 // without ever buffering the entire raw SSE stream in RAM.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { SseEvent, SseStreamParser } from "./sse.cp";
 import { LlmProviderWire, LlmDeltaKind, LlmDeltaEvent, LlmDeltaParser } from "./llmStream.cp";
 import { TlsDynSession, TlsDynOptions } from "cap:crypto";
@@ -154,18 +155,18 @@ pub fn providerWire(provider: LlmProviderKind): LlmProviderWire {
 // Internal Helpers: JSON Escaping, URL Parsing, Bounded Buffer Appends
 // ============================================================================
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0C => try out.appendSlice(alloc, "\\f"),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            0x08 => try out.appendSlice("\\b"),
+            0x0C => try out.appendSlice("\\f"),
             else => {
                 if (c < 0x20) {
                     let esc: [6]u8 = undefined;
@@ -176,9 +177,9 @@ fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
                     esc[3] = '0';
                     esc[4] = hex[(c >> 4) & 0x0F];
                     esc[5] = hex[c & 0x0F];
-                    try out.appendSlice(alloc, esc[0..6]);
+                    try out.appendSlice(esc[0..6]);
                 } else {
-                    try out.append(alloc, c);
+                    try out.appendByte(c);
                 }
             }
         }
@@ -505,17 +506,16 @@ fn decodeJsonStringInto(raw_str: string, out_buf: []u8, cursor: *usize, truncate
 /// `{"type":"function","name":...,"description":...,"parameters":...}`.
 /// Already-flat tools and non-function tools are preserved verbatim.
 fn appendNormalizedResponsesTools(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     tools_json: string,
 ): void! {
     const t = trimAscii(tools_json);
     if (t.len < 2 || t[0] != '[' || t[t.len - 1] != ']') {
-        try out.appendSlice(alloc, t);
+        try out.appendSlice(t);
         return;
     }
 
-    try out.append(alloc, '[');
+    try out.appendByte('[');
     let i: usize = 1;
     const end = t.len - 1;
     let count: usize = 0;
@@ -526,7 +526,7 @@ fn appendNormalizedResponsesTools(
         const elem_end_opt = skipJsonValueEnd(t, i);
         if (elem_end_opt == null) {
             // Fallback on unexpected syntax: append remaining verbatim
-            try out.appendSlice(alloc, t[i..end]);
+            try out.appendSlice(t[i..end]);
             break;
         }
         const elem_end = elem_end_opt.?;
@@ -534,7 +534,7 @@ fn appendNormalizedResponsesTools(
         i = elem_end;
 
         if (count > 0) {
-            try out.append(alloc, ',');
+            try out.appendByte(',');
         }
         count += 1;
 
@@ -544,29 +544,29 @@ fn appendNormalizedResponsesTools(
         const top_name_raw = findJsonFieldRaw(elem, "name");
         if (type_raw != null && jsonRawStringEquals(type_raw.?, "function") && fn_raw != null && top_name_raw == null) {
             const fn_obj = fn_raw.?;
-            try out.appendSlice(alloc, "{\"type\":\"function\"");
+            try out.appendSlice("{\"type\":\"function\"");
             if (name_raw := findJsonFieldRaw(fn_obj, "name")) {
-                try out.appendSlice(alloc, ",\"name\":");
-                try out.appendSlice(alloc, name_raw);
+                try out.appendSlice(",\"name\":");
+                try out.appendSlice(name_raw);
             }
             if (desc_raw := findJsonFieldRaw(fn_obj, "description")) {
-                try out.appendSlice(alloc, ",\"description\":");
-                try out.appendSlice(alloc, desc_raw);
+                try out.appendSlice(",\"description\":");
+                try out.appendSlice(desc_raw);
             }
             if (params_raw := findJsonFieldRaw(fn_obj, "parameters")) {
-                try out.appendSlice(alloc, ",\"parameters\":");
-                try out.appendSlice(alloc, params_raw);
+                try out.appendSlice(",\"parameters\":");
+                try out.appendSlice(params_raw);
             }
             if (strict_raw := findJsonFieldRaw(fn_obj, "strict")) {
-                try out.appendSlice(alloc, ",\"strict\":");
-                try out.appendSlice(alloc, strict_raw);
+                try out.appendSlice(",\"strict\":");
+                try out.appendSlice(strict_raw);
             }
-            try out.append(alloc, '}');
+            try out.appendByte('}');
         } else {
-            try out.appendSlice(alloc, elem);
+            try out.appendSlice(elem);
         }
     }
-    try out.append(alloc, ']');
+    try out.appendByte(']');
 }
 
 /// Builds an OpenAI Responses API (`POST /v1/responses`) JSON request body.
@@ -578,65 +578,65 @@ pub fn buildOpenAIResponsesRequestBody(
     alloc: std.mem.Allocator,
     req: OpenAIResponsesRequest,
 ): ([]u8)! {
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    defer body.deinit();
 
     let num_buf: [64]u8 = undefined;
 
-    try body.appendSlice(alloc, "{\"model\":\"");
-    try appendJsonEscaped(alloc, *body, req.model);
-    try body.append(alloc, '"');
+    try body.appendSlice("{\"model\":\"");
+    try appendJsonEscaped(*body, req.model);
+    try body.appendByte('"');
 
     if (req.instructions.len > 0) {
-        try body.appendSlice(alloc, ",\"instructions\":\"");
-        try appendJsonEscaped(alloc, *body, req.instructions);
-        try body.append(alloc, '"');
+        try body.appendSlice(",\"instructions\":\"");
+        try appendJsonEscaped(*body, req.instructions);
+        try body.appendByte('"');
     }
 
     const trimmed_input = trimAscii(req.input_json);
     const effective_input = if (trimmed_input.len > 0) trimmed_input else "[]";
-    try body.appendSlice(alloc, ",\"input\":");
-    try body.appendSlice(alloc, effective_input);
+    try body.appendSlice(",\"input\":");
+    try body.appendSlice(effective_input);
 
     if (hasNonEmptyToolsJson(req.tools_json)) {
-        try body.appendSlice(alloc, ",\"tools\":");
-        try appendNormalizedResponsesTools(alloc, *body, req.tools_json);
+        try body.appendSlice(",\"tools\":");
+        try appendNormalizedResponsesTools(*body, req.tools_json);
     }
 
     if (req.stream) {
-        try body.appendSlice(alloc, ",\"stream\":true");
+        try body.appendSlice(",\"stream\":true");
     } else {
-        try body.appendSlice(alloc, ",\"stream\":false");
+        try body.appendSlice(",\"stream\":false");
     }
 
     if (req.max_output_tokens > 0) {
-        try body.appendSlice(alloc, ",\"max_output_tokens\":");
+        try body.appendSlice(",\"max_output_tokens\":");
         const max_tok_s = std.fmt.bufPrint(&num_buf, "{d}", .{req.max_output_tokens}) catch return HttpLlmError.OutOfMemory;
-        try body.appendSlice(alloc, max_tok_s);
+        try body.appendSlice(max_tok_s);
     }
 
     if (req.has_temperature && req.reasoning_effort.len == 0) {
         const temp_whole: u16 = req.temperature_x100 / 100;
         const temp_frac: u16 = req.temperature_x100 % 100;
-        try body.appendSlice(alloc, ",\"temperature\":");
+        try body.appendSlice(",\"temperature\":");
         const temp_s = std.fmt.bufPrint(&num_buf, "{d}.{d:0>2}", .{ temp_whole, temp_frac }) catch return HttpLlmError.OutOfMemory;
-        try body.appendSlice(alloc, temp_s);
+        try body.appendSlice(temp_s);
     }
 
     if (req.reasoning_effort.len > 0) {
-        try body.appendSlice(alloc, ",\"reasoning\":{\"effort\":\"");
-        try appendJsonEscaped(alloc, *body, req.reasoning_effort);
-        try body.appendSlice(alloc, "\"}");
+        try body.appendSlice(",\"reasoning\":{\"effort\":\"");
+        try appendJsonEscaped(*body, req.reasoning_effort);
+        try body.appendSlice("\"}");
     }
 
     if (req.previous_response_id.len > 0) {
-        try body.appendSlice(alloc, ",\"previous_response_id\":\"");
-        try appendJsonEscaped(alloc, *body, req.previous_response_id);
-        try body.append(alloc, '"');
+        try body.appendSlice(",\"previous_response_id\":\"");
+        try appendJsonEscaped(*body, req.previous_response_id);
+        try body.appendByte('"');
     }
 
-    try body.append(alloc, '}');
-    return body.toOwnedSlice(alloc);
+    try body.appendByte('}');
+    return body.toOwnedSlice();
 }
 
 /// Parses a single OpenAI Responses API (`/v1/responses`) SSE event into `out_delta`.
@@ -847,8 +847,8 @@ pub fn buildProviderRequestJson(
         });
     }
 
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    defer body.deinit();
 
     const msgs = trimAscii(messages_json);
     const effective_msgs = if (msgs.len > 0) msgs else "[]";
@@ -858,49 +858,49 @@ pub fn buildProviderRequestJson(
     let num_buf: [64]u8 = undefined;
 
     if (cfg.provider == LlmProviderKind.Gemini) {
-        try body.appendSlice(alloc, "{\"contents\":");
-        try body.appendSlice(alloc, effective_msgs);
-        try body.appendSlice(alloc, ",\"generationConfig\":{\"maxOutputTokens\":");
+        try body.appendSlice("{\"contents\":");
+        try body.appendSlice(effective_msgs);
+        try body.appendSlice(",\"generationConfig\":{\"maxOutputTokens\":");
         const max_tok_s = std.fmt.bufPrint(&num_buf, "{d}", .{cfg.max_tokens}) catch return HttpLlmError.OutOfMemory;
-        try body.appendSlice(alloc, max_tok_s);
-        try body.appendSlice(alloc, ",\"temperature\":");
+        try body.appendSlice(max_tok_s);
+        try body.appendSlice(",\"temperature\":");
         const temp_s = std.fmt.bufPrint(&num_buf, "{d}.{d:0>2}", .{ temp_whole, temp_frac }) catch return HttpLlmError.OutOfMemory;
-        try body.appendSlice(alloc, temp_s);
-        try body.append(alloc, '}');
+        try body.appendSlice(temp_s);
+        try body.appendByte('}');
         if (hasNonEmptyToolsJson(tools_json)) {
-            try body.appendSlice(alloc, ",\"tools\":");
-            try body.appendSlice(alloc, trimAscii(tools_json));
+            try body.appendSlice(",\"tools\":");
+            try body.appendSlice(trimAscii(tools_json));
         }
-        try body.append(alloc, '}');
-        return body.toOwnedSlice(alloc);
+        try body.appendByte('}');
+        return body.toOwnedSlice();
     }
 
-    try body.appendSlice(alloc, "{\"model\":\"");
-    try appendJsonEscaped(alloc, *body, cfg.model);
-    try body.appendSlice(alloc, "\",\"max_tokens\":");
+    try body.appendSlice("{\"model\":\"");
+    try appendJsonEscaped(*body, cfg.model);
+    try body.appendSlice("\",\"max_tokens\":");
     const max_tok_s = std.fmt.bufPrint(&num_buf, "{d}", .{cfg.max_tokens}) catch return HttpLlmError.OutOfMemory;
-    try body.appendSlice(alloc, max_tok_s);
+    try body.appendSlice(max_tok_s);
 
-    try body.appendSlice(alloc, ",\"temperature\":");
+    try body.appendSlice(",\"temperature\":");
     const temp_s = std.fmt.bufPrint(&num_buf, "{d}.{d:0>2}", .{ temp_whole, temp_frac }) catch return HttpLlmError.OutOfMemory;
-    try body.appendSlice(alloc, temp_s);
+    try body.appendSlice(temp_s);
 
-    try body.appendSlice(alloc, ",\"stream\":true");
+    try body.appendSlice(",\"stream\":true");
 
     if (cfg.provider == LlmProviderKind.OpenAiCompat || cfg.provider == LlmProviderKind.DeepSeek) {
-        try body.appendSlice(alloc, ",\"stream_options\":{\"include_usage\":true}");
+        try body.appendSlice(",\"stream_options\":{\"include_usage\":true}");
     }
 
-    try body.appendSlice(alloc, ",\"messages\":");
-    try body.appendSlice(alloc, effective_msgs);
+    try body.appendSlice(",\"messages\":");
+    try body.appendSlice(effective_msgs);
 
     if (hasNonEmptyToolsJson(tools_json)) {
-        try body.appendSlice(alloc, ",\"tools\":");
-        try body.appendSlice(alloc, trimAscii(tools_json));
+        try body.appendSlice(",\"tools\":");
+        try body.appendSlice(trimAscii(tools_json));
     }
 
-    try body.append(alloc, '}');
-    return body.toOwnedSlice(alloc);
+    try body.appendByte('}');
+    return body.toOwnedSlice();
 }
 
 // ============================================================================
@@ -1475,8 +1475,8 @@ fn headerBlockIsChunked(hdr_block: []const u8): bool {
 }
 
 fn connectTcpSocket(alloc: std.mem.Allocator, host: string, port: u16, timeout_ms: u32): i32! {
-    let host_z = alloc.allocSentinel(u8, host.len, 0) catch return HttpLlmError.OutOfMemory;
-    defer alloc.free(host_z);
+    let host_z = unsafe { alloc.allocSentinel(u8, host.len, 0) } catch return HttpLlmError.OutOfMemory;
+    defer { unsafe { alloc.free(host_z); } }
     @memcpy(host_z[0..host.len], host);
 
     let port_buf: [16]u8 = undefined;
@@ -1560,45 +1560,45 @@ pub fn streamChatCompletion(
     const req_path = try resolveEndpointPath(ep.base_path, cfg.provider, cfg.model, path_buf[0..]);
 
     const body_json = try buildProviderRequestJson(alloc, cfg, messages_json, tools_json);
-    defer alloc.free(body_json);
+    defer { unsafe { alloc.free(body_json); } }
 
     // Build HTTP/1.1 request headers
-    let req_hdrs: std.ArrayListUnmanaged(u8) = .empty;
-    defer req_hdrs.deinit(alloc);
+    let req_hdrs = OwnedBytes.init(alloc);
+    defer req_hdrs.deinit();
 
-    try req_hdrs.appendSlice(alloc, "POST ");
-    try req_hdrs.appendSlice(alloc, req_path);
-    try req_hdrs.appendSlice(alloc, " HTTP/1.1\r\nHost: ");
-    try req_hdrs.appendSlice(alloc, ep.host);
+    try req_hdrs.appendSlice("POST ");
+    try req_hdrs.appendSlice(req_path);
+    try req_hdrs.appendSlice(" HTTP/1.1\r\nHost: ");
+    try req_hdrs.appendSlice(ep.host);
     if ((ep.is_ssl && ep.port != 443) || (!ep.is_ssl && ep.port != 80)) {
         let pbuf: [16]u8 = undefined;
         const ps = std.fmt.bufPrint(&pbuf, ":{d}", .{ep.port}) catch return HttpLlmError.OutOfMemory;
-        try req_hdrs.appendSlice(alloc, ps);
+        try req_hdrs.appendSlice(ps);
     }
-    try req_hdrs.appendSlice(alloc, "\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n");
+    try req_hdrs.appendSlice("\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\n");
 
     if (cfg.provider == LlmProviderKind.Anthropic) {
-        try req_hdrs.appendSlice(alloc, "anthropic-version: 2023-06-01\r\n");
+        try req_hdrs.appendSlice("anthropic-version: 2023-06-01\r\n");
         if (cfg.api_key.len > 0) {
-            try req_hdrs.appendSlice(alloc, "x-api-key: ");
-            try req_hdrs.appendSlice(alloc, cfg.api_key);
-            try req_hdrs.appendSlice(alloc, "\r\n");
+            try req_hdrs.appendSlice("x-api-key: ");
+            try req_hdrs.appendSlice(cfg.api_key);
+            try req_hdrs.appendSlice("\r\n");
         }
     } else if (cfg.provider == LlmProviderKind.Gemini) {
         if (cfg.api_key.len > 0) {
-            try req_hdrs.appendSlice(alloc, "x-goog-api-key: ");
-            try req_hdrs.appendSlice(alloc, cfg.api_key);
-            try req_hdrs.appendSlice(alloc, "\r\n");
+            try req_hdrs.appendSlice("x-goog-api-key: ");
+            try req_hdrs.appendSlice(cfg.api_key);
+            try req_hdrs.appendSlice("\r\n");
         }
     } else if (cfg.api_key.len > 0) {
-        try req_hdrs.appendSlice(alloc, "Authorization: Bearer ");
-        try req_hdrs.appendSlice(alloc, cfg.api_key);
-        try req_hdrs.appendSlice(alloc, "\r\n");
+        try req_hdrs.appendSlice("Authorization: Bearer ");
+        try req_hdrs.appendSlice(cfg.api_key);
+        try req_hdrs.appendSlice("\r\n");
     }
 
     let cl_buf: [64]u8 = undefined;
     const cl_line = std.fmt.bufPrint(&cl_buf, "Content-Length: {d}\r\n\r\n", .{body_json.len}) catch return HttpLlmError.OutOfMemory;
-    try req_hdrs.appendSlice(alloc, cl_line);
+    try req_hdrs.appendSlice(cl_line);
 
     const fd = try connectTcpSocket(alloc, ep.host, ep.port, cfg.timeout_ms);
     defer { * = std.c.close(fd); }
@@ -1613,10 +1613,10 @@ pub fn streamChatCompletion(
     if (ep.is_ssl) {
         const sess = TlsDynSession.connect(fd, ep.host, TlsDynOptions{}) catch return HttpLlmError.TlsHandshakeFailed;
         tls_opt = sess;
-        tls_opt.?.writeAll(req_hdrs.items) catch return HttpLlmError.WriteFailed;
+        tls_opt.?.writeAll(req_hdrs.asSlice()) catch return HttpLlmError.WriteFailed;
         tls_opt.?.writeAll(body_json) catch return HttpLlmError.WriteFailed;
     } else {
-        try writeRawSocketAll(fd, req_hdrs.items);
+        try writeRawSocketAll(fd, req_hdrs.asSlice());
         try writeRawSocketAll(fd, body_json);
     }
 

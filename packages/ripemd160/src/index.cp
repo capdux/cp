@@ -142,19 +142,19 @@ pub struct RIPEMD160 {
 
     pub fn digestAlloc(*_, alloc: std.mem.Allocator, encoding: DigestEncoding): ![]u8 {
         if (encoding == DigestEncoding.raw) {
-            const buf = try alloc.alloc(u8, DIGEST_LEN);
-            errdefer alloc.free(buf);
+            const buf = try unsafe { alloc.alloc(u8, DIGEST_LEN) };
+            errdefer { unsafe { alloc.free(buf); } }
             * = try _.digest(buf);
             return buf;
         }
         if (encoding == DigestEncoding.hex) {
-            const buf = try alloc.alloc(u8, HEX_LEN);
-            errdefer alloc.free(buf);
+            const buf = try unsafe { alloc.alloc(u8, HEX_LEN) };
+            errdefer { unsafe { alloc.free(buf); } }
             * = try _.digestHex(buf);
             return buf;
         }
-        const buf = try alloc.alloc(u8, BASE64_LEN);
-        errdefer alloc.free(buf);
+        const buf = try unsafe { alloc.alloc(u8, BASE64_LEN) };
+        errdefer { unsafe { alloc.free(buf); } }
         * = try _.digestBase64(buf);
         return buf;
     }

@@ -34,8 +34,8 @@ pub fn base58Encode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     }
 
     const size = ((input.len - zeros) * 138 / 100) + 1;
-    let b58 = try alloc.alloc(u8, size);
-    defer alloc.free(b58);
+    let b58 = try unsafe { alloc.alloc(u8, size) };
+    defer { unsafe { alloc.free(b58); } }
     @memset(b58, 0);
 
     let length: usize = 0;
@@ -59,7 +59,7 @@ pub fn base58Encode(alloc: std.mem.Allocator, input: []const u8): ![]u8 {
     }
 
     const out_len = zeros + (size - start);
-    let out = try alloc.alloc(u8, out_len);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
     for (i of 0..zeros) {
         out[i] = '1';
     }
@@ -77,8 +77,8 @@ pub fn base58Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     }
 
     const size = ((encoded.len - zeros) * 733 / 1000) + 1;
-    let b256 = try alloc.alloc(u8, size);
-    defer alloc.free(b256);
+    let b256 = try unsafe { alloc.alloc(u8, size) };
+    defer { unsafe { alloc.free(b256); } }
     @memset(b256, 0);
 
     let length: usize = 0;
@@ -102,7 +102,7 @@ pub fn base58Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     }
 
     const out_len = zeros + (size - start);
-    let out = try alloc.alloc(u8, out_len);
+    let out = try unsafe { alloc.alloc(u8, out_len) };
     for (i of 0..zeros) {
         out[i] = 0;
     }
@@ -115,8 +115,8 @@ pub fn base58Decode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
 /// Encodes `payload` using Bitcoin Base58Check: `Base58(payload || SHA256d(payload)[0..4])`.
 pub fn base58CheckEncode(alloc: std.mem.Allocator, payload: []const u8): ![]u8 {
     const checksum = Sha256dHash.hash(payload);
-    let buf = try alloc.alloc(u8, payload.len + 4);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, payload.len + 4) };
+    defer { unsafe { alloc.free(buf); } }
     @memcpy(buf[0..payload.len], payload);
     @memcpy(buf[payload.len .. payload.len + 4], checksum.bytes[0..4]);
     return base58Encode(alloc, buf);
@@ -125,7 +125,7 @@ pub fn base58CheckEncode(alloc: std.mem.Allocator, payload: []const u8): ![]u8 {
 /// Decodes and verifies a Bitcoin Base58Check string, returning the payload without the 4-byte checksum.
 pub fn base58CheckDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     const raw = try base58Decode(alloc, encoded);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
     if (raw.len < 4) return EncodingError.InvalidLength;
 
     const payload_len = raw.len - 4;
@@ -135,7 +135,7 @@ pub fn base58CheckDecode(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
     if (!fixedTimeEq(given_ck, expected.bytes[0..4])) {
         return EncodingError.InvalidChecksum;
     }
-    return alloc.dupe(u8, payload);
+    return unsafe { alloc.dupe(u8, payload) };
 }
 
 /// Encodes a Bitcoin P2PKH address (`version_byte || HASH160(pubkey)` -> Base58Check).
@@ -172,7 +172,7 @@ pub fn bech32Polymod(values: []const u8): u32 {
 
 /// Expands a Bech32 human-readable part (HRP, e.g. `"bc"`, `"tb"`) into 5-bit values for polymod.
 pub fn bech32HrpExpand(alloc: std.mem.Allocator, hrp: []const u8): ![]u8 {
-    let out = try alloc.alloc(u8, hrp.len * 2 + 1);
+    let out = try unsafe { alloc.alloc(u8, hrp.len * 2 + 1) };
     for (i of 0..hrp.len) {
         out[i] = hrp[i] >> 5;
     }
@@ -192,10 +192,10 @@ pub fn bech32CreateChecksum(
     spec_const: u32,
 ): ![6]u8 {
     const exp = try bech32HrpExpand(alloc, hrp);
-    defer alloc.free(exp);
+    defer { unsafe { alloc.free(exp); } }
 
-    let combined = try alloc.alloc(u8, exp.len + data_5bit.len + 6);
-    defer alloc.free(combined);
+    let combined = try unsafe { alloc.alloc(u8, exp.len + data_5bit.len + 6) };
+    defer { unsafe { alloc.free(combined); } }
     @memcpy(combined[0..exp.len], exp);
     @memcpy(combined[exp.len .. exp.len + data_5bit.len], data_5bit);
     @memset(combined[exp.len + data_5bit.len ..], 0);
@@ -217,10 +217,10 @@ pub fn bech32VerifyChecksum(
     spec_const: u32,
 ): !bool {
     const exp = try bech32HrpExpand(alloc, hrp);
-    defer alloc.free(exp);
+    defer { unsafe { alloc.free(exp); } }
 
-    let combined = try alloc.alloc(u8, exp.len + data_with_checksum.len);
-    defer alloc.free(combined);
+    let combined = try unsafe { alloc.alloc(u8, exp.len + data_with_checksum.len) };
+    defer { unsafe { alloc.free(combined); } }
     @memcpy(combined[0..exp.len], exp);
     @memcpy(combined[exp.len..], data_with_checksum);
     return bech32Polymod(combined) == spec_const;

@@ -18,7 +18,7 @@ pub struct DuplicateProductionPair {
 /// Detect all duplicate productions (same LHS and identical RHS symbol sequence).
 pub fn findDuplicateProductions(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError![]DuplicateProductionPair {
     let cap: usize = 8;
-    let buf = alloc.alloc(DuplicateProductionPair, cap) catch return LalrpopError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(DuplicateProductionPair, cap) } catch return LalrpopError.OutOfMemory;
     let len: usize = 0;
 
     let i: usize = 0;
@@ -27,8 +27,8 @@ pub fn findDuplicateProductions(alloc: std.mem.Allocator, grammar: *const NormGr
         while (j < grammar.productions.len) {
             if (productionsStructurallyEqual(grammar.productions[i], grammar.productions[j])) {
                 if (len >= cap) {
-                    let next = alloc.alloc(DuplicateProductionPair, cap * 2) catch {
-                        alloc.free(buf);
+                    let next = unsafe { alloc.alloc(DuplicateProductionPair, cap * 2) } catch {
+                        unsafe { alloc.free(buf); }
                         return LalrpopError.OutOfMemory;
                     };
                     let k: usize = 0;
@@ -36,7 +36,7 @@ pub fn findDuplicateProductions(alloc: std.mem.Allocator, grammar: *const NormGr
                         next[k] = buf[k];
                         k += 1;
                     }
-                    alloc.free(buf);
+                    unsafe { alloc.free(buf); }
                     buf = next;
                     cap *= 2;
                 }
@@ -48,8 +48,8 @@ pub fn findDuplicateProductions(alloc: std.mem.Allocator, grammar: *const NormGr
         i += 1;
     }
 
-    let out = alloc.alloc(DuplicateProductionPair, len) catch {
-        alloc.free(buf);
+    let out = unsafe { alloc.alloc(DuplicateProductionPair, len) } catch {
+        unsafe { alloc.free(buf); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -57,7 +57,7 @@ pub fn findDuplicateProductions(alloc: std.mem.Allocator, grammar: *const NormGr
         out[i] = buf[i];
         i += 1;
     }
-    alloc.free(buf);
+    unsafe { alloc.free(buf); }
     return out;
 }
 
@@ -82,7 +82,7 @@ pub struct CommonPrefixOpportunity {
 /// Find all pairs of productions of the same nonterminal sharing a non-empty common RHS prefix.
 pub fn findCommonPrefixes(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError![]CommonPrefixOpportunity {
     let cap: usize = 16;
-    let buf = alloc.alloc(CommonPrefixOpportunity, cap) catch return LalrpopError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(CommonPrefixOpportunity, cap) } catch return LalrpopError.OutOfMemory;
     let len: usize = 0;
 
     let i: usize = 0;
@@ -99,8 +99,8 @@ pub fn findCommonPrefixes(alloc: std.mem.Allocator, grammar: *const NormGrammar)
                 }
                 if (pref > 0) {
                     if (len >= cap) {
-                        let next = alloc.alloc(CommonPrefixOpportunity, cap * 2) catch {
-                            alloc.free(buf);
+                        let next = unsafe { alloc.alloc(CommonPrefixOpportunity, cap * 2) } catch {
+                            unsafe { alloc.free(buf); }
                             return LalrpopError.OutOfMemory;
                         };
                         let k: usize = 0;
@@ -108,7 +108,7 @@ pub fn findCommonPrefixes(alloc: std.mem.Allocator, grammar: *const NormGrammar)
                             next[k] = buf[k];
                             k += 1;
                         }
-                        alloc.free(buf);
+                        unsafe { alloc.free(buf); }
                         buf = next;
                         cap *= 2;
                     }
@@ -126,8 +126,8 @@ pub fn findCommonPrefixes(alloc: std.mem.Allocator, grammar: *const NormGrammar)
         i += 1;
     }
 
-    let out = alloc.alloc(CommonPrefixOpportunity, len) catch {
-        alloc.free(buf);
+    let out = unsafe { alloc.alloc(CommonPrefixOpportunity, len) } catch {
+        unsafe { alloc.free(buf); }
         return LalrpopError.OutOfMemory;
     };
     i = 0;
@@ -135,7 +135,7 @@ pub fn findCommonPrefixes(alloc: std.mem.Allocator, grammar: *const NormGrammar)
         out[i] = buf[i];
         i += 1;
     }
-    alloc.free(buf);
+    unsafe { alloc.free(buf); }
     return out;
 }
 
@@ -148,7 +148,7 @@ pub struct UnitClosureTable {
 
     pub static fn compute(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError!UnitClosureTable {
         let n = grammar.numNonterminals();
-        let mat = alloc.alloc(bool, n * n) catch return LalrpopError.OutOfMemory;
+        let mat = unsafe { alloc.alloc(bool, n * n) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < n * n) {
             mat[i] = false;
@@ -199,7 +199,7 @@ pub struct UnitClosureTable {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.derives);
+        unsafe { alloc.free(_.derives); }
     }
 
     pub fn canUnitDerive(a: usize, b: usize): bool {
@@ -215,14 +215,14 @@ pub struct SymbolUsageStats {
     nonterminal_prods: []usize;
 
     pub static fn compute(alloc: std.mem.Allocator, grammar: *const NormGrammar): LalrpopError!SymbolUsageStats {
-        let t_u = alloc.alloc(usize, grammar.numTerminals()) catch return LalrpopError.OutOfMemory;
-        let nt_u = alloc.alloc(usize, grammar.numNonterminals()) catch {
-            alloc.free(t_u);
+        let t_u = unsafe { alloc.alloc(usize, grammar.numTerminals()) } catch return LalrpopError.OutOfMemory;
+        let nt_u = unsafe { alloc.alloc(usize, grammar.numNonterminals()) } catch {
+            unsafe { alloc.free(t_u); }
             return LalrpopError.OutOfMemory;
         };
-        let nt_p = alloc.alloc(usize, grammar.numNonterminals()) catch {
-            alloc.free(t_u);
-            alloc.free(nt_u);
+        let nt_p = unsafe { alloc.alloc(usize, grammar.numNonterminals()) } catch {
+            unsafe { alloc.free(t_u); }
+            unsafe { alloc.free(nt_u); }
             return LalrpopError.OutOfMemory;
         };
 
@@ -261,9 +261,9 @@ pub struct SymbolUsageStats {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.terminal_uses);
-        alloc.free(_.nonterminal_uses);
-        alloc.free(_.nonterminal_prods);
+        unsafe { alloc.free(_.terminal_uses); }
+        unsafe { alloc.free(_.nonterminal_uses); }
+        unsafe { alloc.free(_.nonterminal_prods); }
     }
 
     pub fn countUnusedTerminals(grammar: *const NormGrammar): usize {

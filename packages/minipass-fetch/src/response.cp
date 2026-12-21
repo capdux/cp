@@ -75,7 +75,7 @@ pub fn responseNew(allocator: std.mem.Allocator, bodyBytes: string?, init: Respo
         }
     }
 
-    const urlCopy = try allocator.dupe(u8, init.url);
+    const urlCopy = try unsafe { allocator.dupe(u8, init.url) };
     return Response {
         url: urlCopy,
         ownedUrl: true,
@@ -98,7 +98,7 @@ pub fn responseFromText(allocator: std.mem.Allocator, text: string, init: Respon
         try headersAppend(&headers, allocator, "Content-Type", "text/plain;charset=UTF-8");
     }
 
-    const urlCopy = try allocator.dupe(u8, init.url);
+    const urlCopy = try unsafe { allocator.dupe(u8, init.url) };
     return Response {
         url: urlCopy,
         ownedUrl: true,
@@ -112,7 +112,7 @@ pub fn responseFromText(allocator: std.mem.Allocator, text: string, init: Respon
 }
 
 pub fn responseDeinit(res: *Response, allocator: std.mem.Allocator) {
-    if (res.ownedUrl) allocator.free(res.url);
+    if (res.ownedUrl) unsafe { allocator.free(res.url); }
     headersDeinit(&res.headers, allocator);
     headersDeinit(&res.trailer, allocator);
     bodyDeinit(&res.body, allocator);
@@ -133,7 +133,7 @@ pub fn responseClone(allocator: std.mem.Allocator, res: *const Response): !Respo
     errdefer headersDeinit(&headers, allocator);
     let trailer = try headersClone(&res.trailer, allocator);
     errdefer headersDeinit(&trailer, allocator);
-    const urlCopy = try allocator.dupe(u8, res.url);
+    const urlCopy = try unsafe { allocator.dupe(u8, res.url) };
     return Response {
         url: urlCopy,
         ownedUrl: true,

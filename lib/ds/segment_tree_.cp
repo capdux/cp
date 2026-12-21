@@ -25,8 +25,8 @@ pub fn SegmentTree(comptime T: type): type {
 
         pub static fn init(alloc: std.mem.Allocator, values: []const T): !Self {
             if (values.len == 0) { return SegError.EmptyTree; }
-            const nodes = try alloc.alloc(Node, 4 * values.len);
-            errdefer alloc.free(nodes);
+            const nodes = try unsafe { alloc.alloc(Node, 4 * values.len) };
+            errdefer { unsafe { alloc.free(nodes); } }
             let st = Self{
                 .nodes = nodes,
                 .n = values.len,
@@ -37,7 +37,7 @@ pub fn SegmentTree(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            _.alloc.free(_.nodes);
+            unsafe { _.alloc.free(_.nodes); }
         }
 
         pub fn len(): usize {

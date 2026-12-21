@@ -2,6 +2,7 @@
 // packages/http-cache/src/range.cp — Byte-range parser, satisfiability check, 206/416 synthesis, and partial-range merging.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     CacheError,
     HeaderPair,
@@ -62,8 +63,7 @@ pub fn parseByteRangeHeader(
     const rest = trimAscii(s[6..s.len]);
     if (rest.len == 0) return null;
 
-    let specs: std.ArrayListUnmanaged(ByteRangeSpec) = .empty;
-    errdefer specs.deinit(alloc);
+    let specs = ManagedVec<ByteRangeSpec>.init(alloc);
 
     let start: usize = 0;
     let pos: usize = 0;
@@ -71,7 +71,6 @@ pub fn parseByteRangeHeader(
         if (pos == rest.len || rest[pos] == ',') {
             const item = trimAscii(rest[start..pos]);
             if (item.len == 0) {
-                specs.deinit(alloc);
                 return null;
             }
             let dash_idx: usize? = null;
@@ -84,13 +83,11 @@ pub fn parseByteRangeHeader(
                 k += 1;
             }
             if (dash_idx == null) {
-                specs.deinit(alloc);
                 return null;
             }
             const lhs = trimAscii(item[0..dash_idx.?]);
             const rhs = trimAscii(item[dash_idx.? + 1 .. item.len]);
             if (lhs.len == 0 && rhs.len == 0) {
-                specs.deinit(alloc);
                 return null;
             }
 
@@ -98,10 +95,9 @@ pub fn parseByteRangeHeader(
                 // Suffix range: -N
                 const suffix_opt = parseU64Strict(rhs);
                 if (suffix_opt == null) {
-                    specs.deinit(alloc);
                     return null;
                 }
-                specs.append(alloc, ByteRangeSpec{
+                specs.push(ByteRangeSpec{
                     has_start: false,
                     start: 0,
                     has_end: true,
@@ -111,10 +107,9 @@ pub fn parseByteRangeHeader(
                 // Open-ended range: start-
                 const first_opt = parseU64Strict(lhs);
                 if (first_opt == null) {
-                    specs.deinit(alloc);
                     return null;
                 }
-                specs.append(alloc, ByteRangeSpec{
+                specs.push(ByteRangeSpec{
                     has_start: true,
                     start: first_opt.?,
                     has_end: false,
@@ -125,16 +120,14 @@ pub fn parseByteRangeHeader(
                 const first_opt = parseU64Strict(lhs);
                 const last_opt = parseU64Strict(rhs);
                 if (first_opt == null || last_opt == null) {
-                    specs.deinit(alloc);
                     return null;
                 }
                 const first = first_opt.?;
                 const last = last_opt.?;
                 if (first > last) {
-                    specs.deinit(alloc);
                     return null;
                 }
-                specs.append(alloc, ByteRangeSpec{
+                specs.push(ByteRangeSpec{
                     has_start: true,
                     start: first,
                     has_end: true,
@@ -148,10 +141,9 @@ pub fn parseByteRangeHeader(
     }
 
     if (specs.items.len == 0) {
-        specs.deinit(alloc);
         return null;
     }
-    const owned = specs.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    const owned = unsafe { alloc.dupe(ByteRangeSpec, specs.asSlice()) } catch return CacheError.OutOfMemory;
     return owned;
 }
 
@@ -231,8 +223,9 @@ pub fn synthesizeRangeResponse(
     if (specs_opt == null) {
         // Malformed Range header: per RFC 9110 §14.2, ignore Range and return full 200.
         let hdrs = try cloneHeadersReplacing(alloc, cached_headers, null, cached_body.len, null);
-        const body_copy = alloc.dupe(u8, cached_body) catch {
+        const body_copy = unsafe { alloc.dupe(u8, cached_body) } catch {
             freeRangeHeaders(alloc, hdrs);
+            unsafe { alloc.free(hdrs); }
             return CacheError.OutOfMemory;
         };
         return RangeResponse{
@@ -244,19 +237,18 @@ pub fn synthesizeRangeResponse(
         };
     }
     const specs = specs_opt.?;
-    defer alloc.free(specs);
+    defer unsafe { alloc.free(specs); }
 
     const total_len: u64 = @intCast(cached_body.len);
 
     // Resolve all satisfiable ranges
-    let resolved: std.ArrayListUnmanaged(ResolvedByteRange) = .empty;
-    defer resolved.deinit(alloc);
+    let resolved = ManagedVec<ResolvedByteRange>.init(alloc);
 
     let i: usize = 0;
     while (i < specs.len) {
         const r_opt = resolveByteRange(specs[i], total_len);
         if (r_opt != null) {
-            resolved.append(alloc, r_opt.?) catch return CacheError.OutOfMemory;
+            resolved.push(r_opt.?) catch return CacheError.OutOfMemory;
         }
         i += 1;
     }
@@ -264,10 +256,11 @@ pub fn synthesizeRangeResponse(
     if (resolved.items.len == 0) {
         // 416 Range Not Satisfiable
         const cr = try formatContentRange(alloc, null, total_len);
-        errdefer alloc.free(cr);
+        errdefer unsafe { alloc.free(cr); }
         const hdrs = try cloneHeadersReplacing(alloc, cached_headers, cr, 0, null);
-        const empty_body = alloc.alloc(u8, 0) catch {
+        const empty_body = unsafe { alloc.alloc(u8, 0) } catch {
             freeRangeHeaders(alloc, hdrs);
+            unsafe { alloc.free(hdrs); }
             return CacheError.OutOfMemory;
         };
         return RangeResponse{
@@ -286,10 +279,11 @@ pub fn synthesizeRangeResponse(
         const last_usize: usize = @intCast(r.last);
         const slice = cached_body[first_usize .. last_usize + 1];
         const cr = try formatContentRange(alloc, r, total_len);
-        errdefer alloc.free(cr);
+        errdefer unsafe { alloc.free(cr); }
         const hdrs = try cloneHeadersReplacing(alloc, cached_headers, cr, slice.len, null);
-        const body_copy = alloc.dupe(u8, slice) catch {
+        const body_copy = unsafe { alloc.dupe(u8, slice) } catch {
             freeRangeHeaders(alloc, hdrs);
+            unsafe { alloc.free(hdrs); }
             return CacheError.OutOfMemory;
         };
         return RangeResponse{
@@ -313,36 +307,35 @@ pub fn synthesizeRangeResponse(
         h_idx += 1;
     }
 
-    let body_buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer body_buf.deinit(alloc);
+    let body_buf = OwnedBytes.init(alloc);
 
     let r_idx: usize = 0;
     while (r_idx < resolved.items.len) {
         const r = resolved.items[r_idx];
         const cr_line = try formatContentRange(alloc, r, total_len);
-        defer alloc.free(cr_line);
+        defer unsafe { alloc.free(cr_line); }
         const part_hdr = std.fmt.allocPrint(
             alloc,
             "--{s}\r\nContent-Type: {s}\r\nContent-Range: {s}\r\n\r\n",
             .{ boundary, orig_ct, cr_line },
         ) catch return CacheError.OutOfMemory;
-        defer alloc.free(part_hdr);
-        body_buf.appendSlice(alloc, part_hdr) catch return CacheError.OutOfMemory;
+        defer unsafe { alloc.free(part_hdr); }
+        body_buf.appendSlice(part_hdr) catch return CacheError.OutOfMemory;
         const first_usize: usize = @intCast(r.first);
         const last_usize: usize = @intCast(r.last);
-        body_buf.appendSlice(alloc, cached_body[first_usize .. last_usize + 1]) catch return CacheError.OutOfMemory;
-        body_buf.appendSlice(alloc, "\r\n") catch return CacheError.OutOfMemory;
+        body_buf.appendSlice(cached_body[first_usize .. last_usize + 1]) catch return CacheError.OutOfMemory;
+        body_buf.appendSlice("\r\n") catch return CacheError.OutOfMemory;
         r_idx += 1;
     }
     const closing = std.fmt.allocPrint(alloc, "--{s}--\r\n", .{boundary}) catch return CacheError.OutOfMemory;
-    defer alloc.free(closing);
-    body_buf.appendSlice(alloc, closing) catch return CacheError.OutOfMemory;
+    defer unsafe { alloc.free(closing); }
+    body_buf.appendSlice(closing) catch return CacheError.OutOfMemory;
 
     const multipart_ct = std.fmt.allocPrint(alloc, "multipart/byteranges; boundary={s}", .{boundary}) catch return CacheError.OutOfMemory;
-    defer alloc.free(multipart_ct);
+    defer unsafe { alloc.free(multipart_ct); }
 
-    const body_owned = body_buf.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
-    errdefer alloc.free(body_owned);
+    const body_owned = body_buf.toOwnedSlice() catch return CacheError.OutOfMemory;
+    errdefer unsafe { alloc.free(body_owned); }
 
     const hdrs = try cloneHeadersReplacing(alloc, cached_headers, null, body_owned.len, multipart_ct);
     return RangeResponse{
@@ -361,7 +354,7 @@ fn cloneHeadersReplacing(
     content_length: usize,
     override_content_type: string?,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
+    let out = ManagedVec<HeaderPair>.init(alloc);
     errdefer freeRangeHeaders(alloc, out.items);
 
     let i: usize = 0;
@@ -378,12 +371,14 @@ fn cloneHeadersReplacing(
         }
         const n = try dupeStr(alloc, src[i].name);
         const v = dupeStr(alloc, src[i].value) catch |e| {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             return e;
         };
-        out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-            alloc.free(n);
-            alloc.free(v);
+        out.push(HeaderPair{ name: n, value: v }) catch {
+            unsafe {
+                alloc.free(n);
+                alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
         i += 1;
@@ -392,12 +387,14 @@ fn cloneHeadersReplacing(
     if (override_content_type != null) {
         const n = try dupeStr(alloc, "Content-Type");
         const v = dupeStr(alloc, override_content_type.?) catch |e| {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             return e;
         };
-        out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-            alloc.free(n);
-            alloc.free(v);
+        out.push(HeaderPair{ name: n, value: v }) catch {
+            unsafe {
+                alloc.free(n);
+                alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
     }
@@ -405,42 +402,50 @@ fn cloneHeadersReplacing(
     if (content_range != null) {
         const n = try dupeStr(alloc, "Content-Range");
         const v = dupeStr(alloc, content_range.?) catch |e| {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             return e;
         };
-        out.append(alloc, HeaderPair{ name: n, value: v }) catch {
-            alloc.free(n);
-            alloc.free(v);
+        out.push(HeaderPair{ name: n, value: v }) catch {
+            unsafe {
+                alloc.free(n);
+                alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
     }
 
     const cl_name = try dupeStr(alloc, "Content-Length");
     const cl_val = std.fmt.allocPrint(alloc, "{d}", .{content_length}) catch {
-        alloc.free(cl_name);
+        unsafe { alloc.free(cl_name); }
         return CacheError.OutOfMemory;
     };
-    out.append(alloc, HeaderPair{ name: cl_name, value: cl_val }) catch {
-        alloc.free(cl_name);
-        alloc.free(cl_val);
+    out.push(HeaderPair{ name: cl_name, value: cl_val }) catch {
+        unsafe {
+            alloc.free(cl_name);
+            alloc.free(cl_val);
+        }
         return CacheError.OutOfMemory;
     };
 
-    return out.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    return unsafe { alloc.dupe(HeaderPair, out.asSlice()) } catch return CacheError.OutOfMemory;
 }
 
 fn freeRangeHeaders(alloc: std.mem.Allocator, hdrs: []const HeaderPair) {
-    let i: usize = 0;
-    while (i < hdrs.len) {
-        alloc.free(hdrs[i].name);
-        alloc.free(hdrs[i].value);
-        i += 1;
+    unsafe {
+        let i: usize = 0;
+        while (i < hdrs.len) {
+            alloc.free(hdrs[i].name);
+            alloc.free(hdrs[i].value);
+            i += 1;
+        }
     }
 }
 
 pub fn freeRangeResponse(alloc: std.mem.Allocator, resp: RangeResponse) {
-    if (resp.content_range != null) alloc.free(resp.content_range.?);
-    freeRangeHeaders(alloc, resp.headers);
-    alloc.free(resp.headers);
-    alloc.free(resp.body);
+    unsafe {
+        if (resp.content_range != null) alloc.free(resp.content_range.?);
+        freeRangeHeaders(alloc, resp.headers);
+        alloc.free(resp.headers);
+        alloc.free(resp.body);
+    }
 }

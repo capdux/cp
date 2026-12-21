@@ -32,7 +32,7 @@ fn allocFilterHeader(alloc: std.mem.Allocator, key_count: usize, bits_per_key: u
     }
     out_k.* = k;
 
-    let out = try alloc.alloc(u8, bytes_len + 1);
+    let out = try unsafe { alloc.alloc(u8, bytes_len + 1) };
     @memset(out, 0);
     out[bytes_len] = @as(u8, @intCast(k));
     return out;

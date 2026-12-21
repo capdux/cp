@@ -154,7 +154,7 @@ pub struct FormatStep {
             .printf => {
                 if (pf := _.printf_fn) {
                     const out = try pf(alloc, info);
-                    defer alloc.free(out);
+                    defer { unsafe { alloc.free(out); } }
                     try info.setRendered(alloc, out);
                 }
             },

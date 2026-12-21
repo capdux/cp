@@ -20,16 +20,16 @@ pub struct FftPlan {
         let n = domain.domainSize();
         let half = n >> 1;
         if (half == 0) {
-            let e1 = alloc.alloc(Fp, 0) catch return PolyError.OutOfMemory;
-            let e2 = alloc.alloc(Fp, 0) catch {
-                alloc.free(e1);
+            let e1 = unsafe { alloc.alloc(Fp, 0) } catch return PolyError.OutOfMemory;
+            let e2 = unsafe { alloc.alloc(Fp, 0) } catch {
+                unsafe { alloc.free(e1); }
                 return PolyError.OutOfMemory;
             };
             return FftPlan { domain: domain, twiddles_fwd: e1, twiddles_inv: e2 };
         }
-        let fwd = alloc.alloc(Fp, half) catch return PolyError.OutOfMemory;
-        let inv = alloc.alloc(Fp, half) catch {
-            alloc.free(fwd);
+        let fwd = unsafe { alloc.alloc(Fp, half) } catch return PolyError.OutOfMemory;
+        let inv = unsafe { alloc.alloc(Fp, half) } catch {
+            unsafe { alloc.free(fwd); }
             return PolyError.OutOfMemory;
         };
         let cur_f = Fp.one(domain.fp);
@@ -46,8 +46,8 @@ pub struct FftPlan {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.twiddles_fwd);
-        alloc.free(_.twiddles_inv);
+        unsafe { alloc.free(_.twiddles_fwd); }
+        unsafe { alloc.free(_.twiddles_inv); }
     }
 
     fn executeWithTwiddles(a: []Fp, twiddles: []const Fp) {
@@ -108,7 +108,7 @@ pub fn lowDegreeExtend(
 ): PolyError![]Fp {
     if (dst_domain.domainSize() < src_domain.domainSize()) return PolyError.InvalidDomainSize;
     let coeffs = try src_domain.ifft(alloc, src_evals);
-    defer alloc.free(coeffs);
+    defer { unsafe { alloc.free(coeffs); } }
     return try dst_domain.fft(alloc, coeffs);
 }
 
@@ -123,8 +123,8 @@ pub fn divideByVanishingOnCoset(
     let n = coset_domain.domainSize();
     if (poly_evals_on_coset.len != n) return PolyError.IncompatibleDomains;
 
-    let z_vals = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
-    defer alloc.free(z_vals);
+    let z_vals = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
+    defer { unsafe { alloc.free(z_vals); } }
 
     let cur = coset_domain.offset;
     let i: usize = 0;
@@ -137,7 +137,7 @@ pub fn divideByVanishingOnCoset(
     }
     batchInversion(alloc, z_vals) catch return PolyError.FieldFailure;
 
-    let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
     i = 0;
     while (i < n) {
         out[i] = poly_evals_on_coset[i].mul(z_vals[i]);
@@ -157,16 +157,16 @@ pub fn mulEvaluationsExtended(
     if (a_evals.len != n || b_evals.len != n) return PolyError.IncompatibleDomains;
     let ext_domain = try Radix2EvaluationDomain.new(domain.fp, n * 2);
     let a_ext = try lowDegreeExtend(alloc, a_evals, domain, ext_domain);
-    defer alloc.free(a_ext);
+    defer { unsafe { alloc.free(a_ext); } }
     let b_ext = try lowDegreeExtend(alloc, b_evals, domain, ext_domain);
-    defer alloc.free(b_ext);
+    defer { unsafe { alloc.free(b_ext); } }
     let i: usize = 0;
     while (i < a_ext.len) {
         a_ext[i] = a_ext[i].mul(b_ext[i]);
         i += 1;
     }
     let coeffs = try ext_domain.ifft(alloc, a_ext);
-    defer alloc.free(coeffs);
+    defer { unsafe { alloc.free(coeffs); } }
     return try DensePolynomial.fromCoefficientsSlice(alloc, domain.fp, coeffs);
 }
 
@@ -177,10 +177,10 @@ pub fn batchLinearCombinationEvals(
     alpha: Fp,
 ): PolyError![]Fp {
     if (eval_slices.len == 0) {
-        return alloc.alloc(Fp, 0) catch return PolyError.OutOfMemory;
+        return unsafe { alloc.alloc(Fp, 0) } catch return PolyError.OutOfMemory;
     }
     let n = eval_slices[0].len;
-    let out = alloc.alloc(Fp, n) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, n) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < n) {
         out[i] = Fp.zero(alpha.cfg);
@@ -190,7 +190,7 @@ pub fn batchLinearCombinationEvals(
     let k: usize = 0;
     while (k < eval_slices.len) {
         if (eval_slices[k].len != n) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return PolyError.IncompatibleDomains;
         }
         i = 0;
@@ -212,7 +212,7 @@ pub fn checkLowDegree(
     max_degree: usize,
 ): PolyError!bool {
     let coeffs = try domain.ifft(alloc, evals);
-    defer alloc.free(coeffs);
+    defer { unsafe { alloc.free(coeffs); } }
     let i: usize = max_degree;
     while (i < coeffs.len) {
         if (!coeffs[i].isZero()) return false;
@@ -229,6 +229,6 @@ pub fn shiftCosetEvaluations(
     target_domain: Radix2EvaluationDomain,
 ): PolyError![]Fp {
     let coeffs = try coset_domain.ifft(alloc, coset_evals);
-    defer alloc.free(coeffs);
+    defer { unsafe { alloc.free(coeffs); } }
     return try target_domain.fft(alloc, coeffs);
 }

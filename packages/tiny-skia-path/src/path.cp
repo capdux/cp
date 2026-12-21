@@ -86,7 +86,7 @@ fn GrowBuf(comptime T: type): type {
             if (cap == 0) {
                 return Self.init(alloc);
             }
-            const buf = alloc.alloc(T, cap) catch return Self.init(alloc);
+            const buf = unsafe { alloc.alloc(T, cap) } catch return Self.init(alloc);
             return Self {
                 items_ptr: buf.ptr,
                 len_val: 0,
@@ -104,12 +104,12 @@ fn GrowBuf(comptime T: type): type {
             while (new_cap < need) {
                 new_cap *= 2;
             }
-            const new_buf = _.alloc.alloc(T, new_cap) catch @panic("tiny-skia-path: out of memory");
+            const new_buf = unsafe { _.alloc.alloc(T, new_cap) } catch @panic("tiny-skia-path: out of memory");
             if (_.cap_val > 0) {
                 if (_.len_val > 0) {
                     @memcpy(new_buf[0.._.len_val], _.items_ptr[0.._.len_val]);
                 }
-                _.alloc.free(_.items_ptr[0.._.cap_val]);
+                unsafe { _.alloc.free(_.items_ptr[0.._.cap_val]); }
             }
             _.items_ptr = new_buf.ptr;
             _.cap_val = new_cap;
@@ -160,7 +160,7 @@ fn GrowBuf(comptime T: type): type {
 
         pub fn deinit(*_) {
             if (_.cap_val > 0) {
-                _.alloc.free(_.items_ptr[0.._.cap_val]);
+                unsafe { _.alloc.free(_.items_ptr[0.._.cap_val]); }
             }
             _.len_val = 0;
             _.cap_val = 0;

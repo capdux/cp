@@ -3,6 +3,7 @@
 // Zero-C-dependency IPv4/IPv6 address, CIDR block, subnetting, summarization, and LPM routing engine.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Unified error set returned by `cap:cidr` parsing, subnetting, and routing operations.
 pub err CidrError {
@@ -161,7 +162,7 @@ pub struct Ipv4Addr {
         pos += 1;
         pos += writeDecU8(tmp[0..], pos, (_.addr & 0xFF) as u8);
 
-        const out = allocator.alloc(u8, pos) catch return CidrError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, pos) } catch return CidrError.OutOfMemory;
         @memcpy(out, tmp[0..pos]);
         return out;
     }
@@ -356,7 +357,7 @@ pub struct Ipv6Addr {
             idx += 1;
         }
 
-        const out = allocator.alloc(u8, pos) catch return CidrError.OutOfMemory;
+        const out = unsafe { allocator.alloc(u8, pos) } catch return CidrError.OutOfMemory;
         @memcpy(out, tmp[0..pos]);
         return out;
     }
@@ -469,7 +470,7 @@ pub struct Cidr4 {
             return CidrError.OutOfMemory;
         }
         const count: usize = count_u64 as usize;
-        let out = allocator.alloc(Cidr4, count) catch return CidrError.OutOfMemory;
+        let out = unsafe { allocator.alloc(Cidr4, count) } catch return CidrError.OutOfMemory;
         const base = _.network().addr;
         const host_shift: u5 = (32 - new_prefix_len) as u5;
         let i: usize = 0;
@@ -488,23 +489,21 @@ pub struct Cidr4 {
     /// Caller owns the returned slice.
     pub static fn summarize(allocator: std.mem.Allocator, cidrs: []const Cidr4): []Cidr4 ! CidrError {
         if (cidrs.len == 0) {
-            return allocator.alloc(Cidr4, 0) catch return CidrError.OutOfMemory;
+            return unsafe { allocator.alloc(Cidr4, 0) } catch return CidrError.OutOfMemory;
         }
 
-        let work = allocator.alloc(Cidr4, cidrs.len) catch return CidrError.OutOfMemory;
-        let work_freed = false;
-        defer if (!work_freed) allocator.free(work);
+        let work = ManagedVec<Cidr4>.init(allocator);
+        work.reserve(cidrs.len) catch return CidrError.OutOfMemory;
 
         let i: usize = 0;
         while (i < cidrs.len) : (i += 1) {
             const m = mask4(cidrs[i].prefix_len);
-            work[i] = Cidr4{
+            work.push(Cidr4{
                 addr: Ipv4Addr{ addr: cidrs[i].addr.addr & m },
                 prefix_len: cidrs[i].prefix_len,
-            };
+            }) catch return CidrError.OutOfMemory;
         }
 
-        // Insertion / Shell-style or std.mem.sort: simple in-place sort by (addr ASC, prefix_len ASC)
         // Use std.sort.pdq with contextless comparator
         const Ctx = struct {
             static fn lessThan(_: void, a: Cidr4, b: Cidr4): bool {
@@ -512,42 +511,41 @@ pub struct Cidr4 {
                 return a.prefix_len < b.prefix_len;
             }
         };
-        std.sort.pdq(Cidr4, work, {}, Ctx.lessThan);
+        std.sort.pdq(Cidr4, work.asMutSlice(), {}, Ctx.lessThan);
 
         // Stack-based deduplication, containment pruning, and sibling supernet merging
-        let stack = allocator.alloc(Cidr4, cidrs.len) catch return CidrError.OutOfMemory;
-        defer allocator.free(stack);
-        let sp: usize = 0;
+        let stack = ManagedVec<Cidr4>.init(allocator);
+        stack.reserve(cidrs.len) catch return CidrError.OutOfMemory;
 
         i = 0;
-        while (i < work.len) : (i += 1) {
-            const cur = work[i];
-            if (sp > 0 && stack[sp - 1].contains(cur.addr)) {
+        while (i < work.length()) : (i += 1) {
+            const cur = work.items[i];
+            if (stack.length() > 0 && stack.items[stack.length() - 1].contains(cur.addr)) {
                 // Contained by an already-kept broader or equal prefix
                 continue;
             }
-            stack[sp] = cur;
-            sp += 1;
+            stack.push(cur) catch return CidrError.OutOfMemory;
 
-            while (sp >= 2) {
-                const b = stack[sp - 1];
-                const a = stack[sp - 2];
+            while (stack.length() >= 2) {
+                const sp = stack.length();
+                const b = stack.items[sp - 1];
+                const a = stack.items[sp - 2];
                 if (a.prefix_len != b.prefix_len || a.prefix_len == 0) break;
                 const parent_len = a.prefix_len - 1;
                 const pm = mask4(parent_len);
                 if ((a.addr.addr & pm) != (b.addr.addr & pm)) break;
 
                 // Adjacent siblings under the same parent -> merge
-                stack[sp - 2] = Cidr4{
+                stack.items[sp - 2] = Cidr4{
                     addr: Ipv4Addr{ addr: a.addr.addr & pm },
                     prefix_len: parent_len,
                 };
-                sp -= 1;
+                * = stack.pop();
             }
         }
 
-        const out = allocator.alloc(Cidr4, sp) catch return CidrError.OutOfMemory;
-        @memcpy(out, stack[0..sp]);
+        const out = unsafe { allocator.alloc(Cidr4, stack.length()) } catch return CidrError.OutOfMemory;
+        @memcpy(out, stack.asSlice());
         return out;
     }
 }
@@ -624,30 +622,30 @@ fn LpmNode(comptime V: type): type {
 /// Supports `/0` default routes through `/32` host routes with O(32) lookup.
 pub struct LpmTable4<V> {
     allocator: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(LpmNode(V)),
+    nodes: ManagedVec<LpmNode(V)>,
 
     /// Initializes an empty `LpmTable4<V>`.
     pub static fn init(allocator: std.mem.Allocator): LpmTable4<V> {
         return LpmTable4<V>{
             allocator: allocator,
-            nodes: .empty,
+            nodes: ManagedVec<LpmNode(V)>.init(allocator),
         };
     }
 
     /// Frees all internal trie nodes.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
     }
 
     fn allocNode(*_): usize ! CidrError {
-        const idx = _.nodes.items.len;
+        const idx = _.nodes.length();
         const empty_children: [2]usize = [NULL_NODE, NULL_NODE];
         const node: LpmNode(V) = {
             children: empty_children,
             has_value: false,
             value: undefined,
         };
-        _.nodes.append(_.allocator, node) catch return CidrError.OutOfMemory;
+        _.nodes.push(node) catch return CidrError.OutOfMemory;
         return idx;
     }
 

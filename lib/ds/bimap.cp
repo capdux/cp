@@ -112,8 +112,8 @@ pub struct StringBiMap {
     pub fn deinit(*_) {
         let it = _.left_to_right.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.left_to_right.deinit();
         _.right_to_left.deinit();
@@ -126,10 +126,10 @@ pub struct StringBiMap {
         if (_.right_to_left.contains(right)) {
             return BiMapError.DuplicateRight;
         }
-        const left_copy = try _.alloc.dupe(u8, left);
-        errdefer _.alloc.free(left_copy);
-        const right_copy = try _.alloc.dupe(u8, right);
-        errdefer _.alloc.free(right_copy);
+        const left_copy = try unsafe { _.alloc.dupe(u8, left) };
+        errdefer { unsafe { _.alloc.free(left_copy); } }
+        const right_copy = try unsafe { _.alloc.dupe(u8, right) };
+        errdefer { unsafe { _.alloc.free(right_copy); } }
 
         try _.left_to_right.put(left_copy, right_copy);
         errdefer * = _.left_to_right.remove(left_copy);
@@ -137,10 +137,10 @@ pub struct StringBiMap {
     }
 
     pub fn forceInsert(*_, left: []const u8, right: []const u8): !void {
-        const left_copy = try _.alloc.dupe(u8, left);
-        errdefer _.alloc.free(left_copy);
-        const right_copy = try _.alloc.dupe(u8, right);
-        errdefer _.alloc.free(right_copy);
+        const left_copy = try unsafe { _.alloc.dupe(u8, left) };
+        errdefer { unsafe { _.alloc.free(left_copy); } }
+        const right_copy = try unsafe { _.alloc.dupe(u8, right) };
+        errdefer { unsafe { _.alloc.free(right_copy); } }
 
         * = _.removeByLeft(left);
         * = _.removeByRight(right);
@@ -161,8 +161,8 @@ pub struct StringBiMap {
     pub fn removeByLeft(*_, left: []const u8): bool {
         if (kv := _.left_to_right.fetchRemove(left)) {
             * = _.right_to_left.remove(kv.value);
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value);
+            unsafe { _.alloc.free(kv.key); }
+            unsafe { _.alloc.free(kv.value); }
             return true;
         }
         return false;
@@ -171,8 +171,8 @@ pub struct StringBiMap {
     pub fn removeByRight(*_, right: []const u8): bool {
         if (kv := _.right_to_left.fetchRemove(right)) {
             * = _.left_to_right.remove(kv.value);
-            _.alloc.free(kv.key);
-            _.alloc.free(kv.value);
+            unsafe { _.alloc.free(kv.key); }
+            unsafe { _.alloc.free(kv.value); }
             return true;
         }
         return false;
@@ -193,8 +193,8 @@ pub struct StringBiMap {
     pub fn clear(*_) {
         let it = _.left_to_right.iterator();
         while (entry := it.next()) {
-            _.alloc.free(entry.key_ptr.*);
-            _.alloc.free(entry.value_ptr.*);
+            unsafe { _.alloc.free(entry.key_ptr.*); }
+            unsafe { _.alloc.free(entry.value_ptr.*); }
         }
         _.left_to_right.clearRetainingCapacity();
         _.right_to_left.clearRetainingCapacity();

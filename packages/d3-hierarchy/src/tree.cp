@@ -44,7 +44,7 @@ pub struct ClusterLayout {
 
     pub fn layout(alloc: std.mem.Allocator, h: *Hierarchy): !void {
         const post = try h.postOrder(alloc, h.root);
-        defer alloc.free(post);
+        defer { unsafe { alloc.free(post); } }
 
         let prev_leaf: usize? = null;
         let x: f64 = 0.0;
@@ -210,8 +210,8 @@ pub struct TreeLayout {
         if (n == 0) return;
 
         // Build BFS-ordered auxiliary tree so siblings are contiguous
-        let aux = try alloc.alloc(TreeAux, n);
-        defer alloc.free(aux);
+        let aux = try unsafe { alloc.alloc(TreeAux, n) };
+        defer { unsafe { alloc.free(aux); } }
         aux[0] = TreeAux { node_idx: h.root, a: 0 };
         let count: usize = 1;
         let head: usize = 0;

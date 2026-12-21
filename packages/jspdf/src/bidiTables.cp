@@ -201,12 +201,12 @@ pub fn getUax9Mirror(cp: u21): u21 {
 /// Resolve UAX #9 embedding levels for an array of code points (Weak W1-W7, Neutral N1-N2, Implicit I1-I2).
 pub fn resolveUax9Levels(alloc: std.mem.Allocator, cps: []const u21, base_rtl: bool): ![]u8 {
     const n = cps.len;
-    let levels = try alloc.alloc(u8, n);
-    errdefer alloc.free(levels);
+    let levels = try unsafe { alloc.alloc(u8, n) };
+    errdefer { unsafe { alloc.free(levels); } }
     if (n == 0) return levels;
 
-    let types = try alloc.alloc(Uax9Type, n);
-    defer alloc.free(types);
+    let types = try unsafe { alloc.alloc(Uax9Type, n) };
+    defer { unsafe { alloc.free(types); } }
 
     const base_level: u8 = if (base_rtl) 1 else 0;
     const sor: Uax9Type = if (base_rtl) .R else .L;
@@ -356,10 +356,10 @@ pub fn resolveUax9Levels(alloc: std.mem.Allocator, cps: []const u21, base_rtl: b
 /// Apply UAX #9 L2 level-run reversal to produce visual code point ordering.
 pub fn reorderUax9Visual(alloc: std.mem.Allocator, cps: []const u21, base_rtl: bool, mirror: bool): ![]u21 {
     const levels = try resolveUax9Levels(alloc, cps, base_rtl);
-    defer alloc.free(levels);
+    defer { unsafe { alloc.free(levels); } }
 
-    let out = try alloc.dupe(u21, cps);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.dupe(u21, cps) };
+    errdefer { unsafe { alloc.free(out); } }
 
     let max_level: u8 = 0;
     let i: usize = 0;

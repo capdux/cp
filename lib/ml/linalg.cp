@@ -58,7 +58,7 @@ pub struct Matrix {
     static fn zeros(alloc: std.mem.Allocator, rows: usize, cols: usize): Matrix ! LinalgError {
         if (rows == 0 || cols == 0) return LinalgError.InvalidDimensions;
         const total = std.math.mul(usize, rows, cols) catch return LinalgError.InvalidDimensions;
-        const buf = alloc.alloc(f64, total) catch return LinalgError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(f64, total) } catch return LinalgError.OutOfMemory;
         @memset(buf, 0.0);
         return Matrix {
             rows: rows,
@@ -84,7 +84,7 @@ pub struct Matrix {
         if (rows == 0 || cols == 0) return LinalgError.InvalidDimensions;
         const total = std.math.mul(usize, rows, cols) catch return LinalgError.InvalidDimensions;
         if (slice.len != total) return LinalgError.DimensionMismatch;
-        const buf = alloc.alloc(f64, total) catch return LinalgError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(f64, total) } catch return LinalgError.OutOfMemory;
         @memcpy(buf, slice);
         return Matrix {
             rows: rows,
@@ -96,7 +96,7 @@ pub struct Matrix {
 
     /// Returns a deep copy of the matrix allocated with `alloc`.
     fn clone(alloc: std.mem.Allocator): Matrix ! LinalgError {
-        const buf = alloc.alloc(f64, _.data.len) catch return LinalgError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(f64, _.data.len) } catch return LinalgError.OutOfMemory;
         @memcpy(buf, _.data);
         return Matrix {
             rows: _.rows,
@@ -109,7 +109,7 @@ pub struct Matrix {
     /// Frees the underlying matrix storage.
     fn deinit(*_) {
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
             _.data = [];
         }
         _.rows = 0;
@@ -239,7 +239,7 @@ pub struct Matrix {
     /// Matrix-vector product `A * x`.
     fn mulVec(alloc: std.mem.Allocator, x: []const f64): []f64 ! LinalgError {
         if (_.cols != x.len) return LinalgError.DimensionMismatch;
-        let y = alloc.alloc(f64, _.rows) catch return LinalgError.OutOfMemory;
+        let y = unsafe { alloc.alloc(f64, _.rows) } catch return LinalgError.OutOfMemory;
         let i: usize = 0;
         while (i < _.rows) {
             let sum: f64 = 0.0;
@@ -334,10 +334,10 @@ pub struct Matrix {
     fn determinant(alloc: std.mem.Allocator): f64 ! LinalgError {
         if (_.rows != _.cols) return LinalgError.NotSquare;
         const n = _.rows;
-        let lu = alloc.alloc(f64, n * n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(lu);
-        let piv = alloc.alloc(usize, n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(piv);
+        let lu = unsafe { alloc.alloc(f64, n * n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(lu); } }
+        let piv = unsafe { alloc.alloc(usize, n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(piv); } }
 
         const swaps = _.luFactor(alloc, lu, piv) catch e => {
             if (e == LinalgError.SingularMatrix) return 0.0;
@@ -359,15 +359,15 @@ pub struct Matrix {
         const n = _.rows;
         if (b.len != n) return LinalgError.DimensionMismatch;
 
-        let lu = alloc.alloc(f64, n * n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(lu);
-        let piv = alloc.alloc(usize, n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(piv);
+        let lu = unsafe { alloc.alloc(f64, n * n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(lu); } }
+        let piv = unsafe { alloc.alloc(usize, n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(piv); } }
 
         * = _.luFactor(alloc, lu, piv)?;
 
-        let x = alloc.alloc(f64, n) catch return LinalgError.OutOfMemory;
-        errdefer alloc.free(x);
+        let x = unsafe { alloc.alloc(f64, n) } catch return LinalgError.OutOfMemory;
+        errdefer { unsafe { alloc.free(x); } }
 
         // Permute b: x = P * b
         let pi: usize = 0;
@@ -414,18 +414,18 @@ pub struct Matrix {
         if (_.rows != _.cols) return LinalgError.NotSquare;
         const n = _.rows;
 
-        let lu = alloc.alloc(f64, n * n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(lu);
-        let piv = alloc.alloc(usize, n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(piv);
+        let lu = unsafe { alloc.alloc(f64, n * n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(lu); } }
+        let piv = unsafe { alloc.alloc(usize, n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(piv); } }
 
         * = _.luFactor(alloc, lu, piv)?;
 
         let inv = Matrix.zeros(alloc, n, n)?;
         errdefer inv.deinit();
 
-        let col = alloc.alloc(f64, n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(col);
+        let col = unsafe { alloc.alloc(f64, n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(col); } }
 
         let c: usize = 0;
         while (c < n) {
@@ -483,16 +483,16 @@ pub struct Matrix {
         if (m < n) return LinalgError.DimensionMismatch;
         if (b.len != m) return LinalgError.DimensionMismatch;
 
-        let r = alloc.alloc(f64, m * n) catch return LinalgError.OutOfMemory;
-        defer alloc.free(r);
+        let r = unsafe { alloc.alloc(f64, m * n) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(r); } }
         @memcpy(r, A.data);
 
-        let qty = alloc.alloc(f64, m) catch return LinalgError.OutOfMemory;
-        defer alloc.free(qty);
+        let qty = unsafe { alloc.alloc(f64, m) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(qty); } }
         @memcpy(qty, b);
 
-        let v = alloc.alloc(f64, m) catch return LinalgError.OutOfMemory;
-        defer alloc.free(v);
+        let v = unsafe { alloc.alloc(f64, m) } catch return LinalgError.OutOfMemory;
+        defer { unsafe { alloc.free(v); } }
 
         let k: usize = 0;
         while (k < n) {
@@ -553,8 +553,8 @@ pub struct Matrix {
             k += 1;
         }
 
-        let x = alloc.alloc(f64, n) catch return LinalgError.OutOfMemory;
-        errdefer alloc.free(x);
+        let x = unsafe { alloc.alloc(f64, n) } catch return LinalgError.OutOfMemory;
+        errdefer { unsafe { alloc.free(x); } }
 
         let i_rev: usize = n;
         while (i_rev > 0) {

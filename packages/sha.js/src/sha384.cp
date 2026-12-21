@@ -40,7 +40,7 @@ pub struct Sha384 {
 
     pub fn updateEncoded(*_, alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (*Sha384)! {
         const decoded = try decodeInput(alloc, data, enc);
-        defer alloc.free(decoded);
+        defer { unsafe { alloc.free(decoded); } }
         return _.update(decoded);
     }
 
@@ -78,7 +78,7 @@ pub fn sha384Raw(data: []const u8): [48]u8 {
 
 pub fn sha384Hex(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     const raw = sha384Raw(data);
-    const out = try alloc.alloc(u8, 96);
+    const out = try unsafe { alloc.alloc(u8, 96) };
     * = writeHex(raw[0..], out);
     return out;
 }
@@ -91,7 +91,7 @@ pub fn hmacSha384Raw(key: []const u8, data: []const u8): [48]u8 {
 
 pub fn hmacSha384Hex(alloc: std.mem.Allocator, key: []const u8, data: []const u8): ([]u8)! {
     const raw = hmacSha384Raw(key, data);
-    const out = try alloc.alloc(u8, 96);
+    const out = try unsafe { alloc.alloc(u8, 96) };
     * = writeHex(raw[0..], out);
     return out;
 }

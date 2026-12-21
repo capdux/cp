@@ -48,8 +48,8 @@ pub fn generateCodeVerifier(alloc: std.mem.Allocator, len_43_to_128: usize): ([]
         return OAuth2Error.InvalidVerifier;
     }
 
-    let out = alloc.alloc(u8, len_43_to_128) catch return OAuth2Error.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, len_43_to_128) } catch return OAuth2Error.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
     // Rejection sampling over 66-character unreserved alphabet to eliminate modulo bias (66 * 3 = 198).
     let rand_buf: [64]u8 = [0; 64];
@@ -80,7 +80,7 @@ pub fn deriveCodeChallengeS256(alloc: std.mem.Allocator, verifier: []const u8): 
 
     const encoder = std.base64.url_safe_no_pad.Encoder;
     const enc_len = encoder.calcSize(32);
-    let out = alloc.alloc(u8, enc_len) catch return OAuth2Error.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, enc_len) } catch return OAuth2Error.OutOfMemory;
     let * = encoder.encode(out, &digest);
     return out;
 }
@@ -88,11 +88,11 @@ pub fn deriveCodeChallengeS256(alloc: std.mem.Allocator, verifier: []const u8): 
 /// Generates a complete `PkcePair` (`code_verifier`, `code_challenge`, `method`).
 pub fn generatePkcePair(alloc: std.mem.Allocator, method: PkceMethod, len_43_to_128: usize): PkcePair ! OAuth2Error {
     const verifier = generateCodeVerifier(alloc, len_43_to_128)?;
-    errdefer alloc.free(verifier);
+    errdefer { unsafe { alloc.free(verifier); } }
 
     const challenge = switch (method) {
         .S256 => deriveCodeChallengeS256(alloc, verifier)?,
-        .Plain => alloc.dupe(u8, verifier) catch return OAuth2Error.OutOfMemory,
+        .Plain => unsafe { alloc.dupe(u8, verifier) } catch return OAuth2Error.OutOfMemory,
     };
 
     return PkcePair{

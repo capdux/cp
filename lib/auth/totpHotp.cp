@@ -2,6 +2,7 @@
 // Source: native-cp-stdlib (RFC 4226 / RFC 6238 TOTP & HOTP)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 type StrSlice = []const u8;
 type ByteSlice = []u8;
@@ -40,10 +41,12 @@ pub struct OtpAuthUri {
     counter: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.label.len > 0) alloc.free(_.label);
-        if (_.issuer.len > 0) alloc.free(_.issuer);
-        if (_.account.len > 0) alloc.free(_.account);
-        if (_.secret.len > 0) alloc.free(_.secret);
+        unsafe {
+            if (_.label.len > 0) alloc.free(_.label);
+            if (_.issuer.len > 0) alloc.free(_.issuer);
+            if (_.account.len > 0) alloc.free(_.account);
+            if (_.secret.len > 0) alloc.free(_.secret);
+        }
         _.label = "";
         _.issuer = "";
         _.account = "";
@@ -299,11 +302,11 @@ pub fn verifyTotp(
 const B32_ALPHABET: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 pub fn base32Encode(alloc: std.mem.Allocator, data: []const u8, pad: bool): ByteSlice? {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     if (data.len == 0) {
-        return out.toOwnedSlice(alloc) catch return null;
+        return out.toOwnedSlice() catch return null;
     }
 
     let buffer: u32 = 0;
@@ -315,10 +318,7 @@ pub fn base32Encode(alloc: std.mem.Allocator, data: []const u8, pad: bool): Byte
         while (bits_left >= 5) {
             const shift: u5 = bits_left - 5;
             const idx: usize = @intCast((buffer >> shift) & 0x1f);
-            out.append(alloc, B32_ALPHABET[idx]) catch {
-                out.deinit(alloc);
-                return null;
-            };
+            out.appendByte(B32_ALPHABET[idx]) catch return null;
             bits_left = bits_left - 5;
         }
     }
@@ -326,25 +326,16 @@ pub fn base32Encode(alloc: std.mem.Allocator, data: []const u8, pad: bool): Byte
     if (bits_left > 0) {
         const shift: u5 = 5 - bits_left;
         const idx: usize = @intCast((buffer << shift) & 0x1f);
-        out.append(alloc, B32_ALPHABET[idx]) catch {
-            out.deinit(alloc);
-            return null;
-        };
+        out.appendByte(B32_ALPHABET[idx]) catch return null;
     }
 
     if (pad) {
-        while (out.items.len % 8 != 0) {
-            out.append(alloc, '=') catch {
-                out.deinit(alloc);
-                return null;
-            };
+        while (out.length() % 8 != 0) {
+            out.appendByte('=') catch return null;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    return out.toOwnedSlice() catch return null;
 }
 
 fn base32CharVal(ch: u8): u8? {
@@ -355,7 +346,11 @@ fn base32CharVal(ch: u8): u8? {
 }
 
 pub fn base32Decode(alloc: std.mem.Allocator, input: []const u8): ByteSlice? {
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(alloc);
+    defer {
+        if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
+        out.deinit();
+    }
     let buffer: u32 = 0;
     let bits_left: u5 = 0;
     let saw_pad: bool = false;
@@ -369,34 +364,20 @@ pub fn base32Decode(alloc: std.mem.Allocator, input: []const u8): ByteSlice? {
             continue;
         }
         if (saw_pad) {
-            if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-            out.deinit(alloc);
             return null;
         }
-        const val = base32CharVal(ch) orelse {
-            if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-            out.deinit(alloc);
-            return null;
-        };
+        const val = base32CharVal(ch) orelse return null;
         buffer = (buffer << 5) | @as(u32, val);
         bits_left = bits_left + 5;
         if (bits_left >= 8) {
             const shift: u5 = bits_left - 8;
             const byte_val: u8 = @intCast((buffer >> shift) & 0xff);
-            out.append(alloc, byte_val) catch {
-                if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-                out.deinit(alloc);
-                return null;
-            };
+            out.appendByte(byte_val) catch return null;
             bits_left = bits_left - 8;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch {
-        if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-        out.deinit(alloc);
-        return null;
-    };
+    return out.toOwnedSlice() catch return null;
 }
 
 /// Strict RFC 4648 Base32 decoder: rejects empty input, invalid characters, misplaced/invalid padding,
@@ -437,7 +418,11 @@ pub fn base32DecodeStrict(alloc: std.mem.Allocator, input: []const u8): ([]u8) !
         if (pad_count != expected_pad) return OtpError.InvalidBase32;
     }
 
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(alloc);
+    defer {
+        if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
+        out.deinit();
+    }
     let buffer: u32 = 0;
     let bits_left: u5 = 0;
     let j: usize = 0;
@@ -448,11 +433,7 @@ pub fn base32DecodeStrict(alloc: std.mem.Allocator, input: []const u8): ([]u8) !
         if (bits_left >= 8) {
             const shift: u5 = bits_left - 8;
             const byte_val: u8 = @intCast((buffer >> shift) & 0xff);
-            out.append(alloc, byte_val) catch {
-                if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-                out.deinit(alloc);
-                return OtpError.OutOfMemory;
-            };
+            out.appendByte(byte_val) catch return OtpError.OutOfMemory;
             bits_left = bits_left - 8;
         }
         j = j + 1;
@@ -461,24 +442,18 @@ pub fn base32DecodeStrict(alloc: std.mem.Allocator, input: []const u8): ([]u8) !
     if (bits_left > 0) {
         const mask: u32 = (@as(u32, 1) << bits_left) - 1;
         if ((buffer & mask) != 0) {
-            if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-            out.deinit(alloc);
             return OtpError.InvalidBase32;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch {
-        if (out.items.len > 0) std.crypto.secureZero(u8, out.items);
-        out.deinit(alloc);
-        return OtpError.OutOfMemory;
-    };
+    return out.toOwnedSlice() catch return OtpError.OutOfMemory;
 }
 
 pub fn generateSecret(alloc: std.mem.Allocator, num_bytes: usize): ByteSlice? {
     let threaded = std.Io.Threaded.init(alloc, .{});
     defer threaded.deinit();
     const io = threaded.io();
-    const buf = alloc.alloc(u8, num_bytes) catch return null;
+    const buf = unsafe { alloc.alloc(u8, num_bytes) } catch return null;
     io.random(buf);
     return buf;
 }
@@ -501,37 +476,35 @@ fn fromHexDigit(c: u8): u8? {
     return null;
 }
 
-fn urlEncode(alloc: std.mem.Allocator, input: []const u8): ByteSlice? {
-    let out = std.ArrayList(u8).empty;
+fn urlEncode(alloc: std.mem.Allocator, input: []const u8): OwnedBytes? {
+    let out = OwnedBytes.init(alloc);
     for (c of input) {
         if (isUnreservedUriChar(c)) {
-            out.append(alloc, c) catch {
-                out.deinit(alloc);
+            out.appendByte(c) catch {
+                out.deinit();
                 return null;
             };
         } else {
-            out.append(alloc, '%') catch {
-                out.deinit(alloc);
+            out.appendByte('%') catch {
+                out.deinit();
                 return null;
             };
-            out.append(alloc, hexDigit(c >> 4)) catch {
-                out.deinit(alloc);
+            out.appendByte(hexDigit(c >> 4)) catch {
+                out.deinit();
                 return null;
             };
-            out.append(alloc, hexDigit(c & 0x0f)) catch {
-                out.deinit(alloc);
+            out.appendByte(hexDigit(c & 0x0f)) catch {
+                out.deinit();
                 return null;
             };
         }
     }
-    return out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    return out;
 }
 
 fn urlDecode(alloc: std.mem.Allocator, input: []const u8): ByteSlice? {
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
     let i: usize = 0;
     while (i < input.len) {
         if (input[i] == '%' and i + 2 < input.len) {
@@ -539,31 +512,19 @@ fn urlDecode(alloc: std.mem.Allocator, input: []const u8): ByteSlice? {
             const lo = fromHexDigit(input[i + 2]);
             if (hi != null and lo != null) {
                 const byte_val: u8 = (hi.? << 4) | lo.?;
-                out.append(alloc, byte_val) catch {
-                    out.deinit(alloc);
-                    return null;
-                };
+                out.appendByte(byte_val) catch return null;
                 i = i + 3;
                 continue;
             }
         } else if (input[i] == '+') {
-            out.append(alloc, ' ') catch {
-                out.deinit(alloc);
-                return null;
-            };
+            out.appendByte(' ') catch return null;
             i = i + 1;
             continue;
         }
-        out.append(alloc, input[i]) catch {
-            out.deinit(alloc);
-            return null;
-        };
+        out.appendByte(input[i]) catch return null;
         i = i + 1;
     }
-    return out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    return out.toOwnedSlice() catch return null;
 }
 
 fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
@@ -596,118 +557,53 @@ fn algToStr(alg: HashAlg): []const u8 {
 }
 
 pub fn buildOtpAuthUri(alloc: std.mem.Allocator, uri: OtpAuthUri): ByteSlice? {
-    let out = std.ArrayList(u8).empty;
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     const type_str: []const u8 = if (uri.otp_type == OtpType.Totp) "totp" else "hotp";
-    out.appendSlice(alloc, "otpauth://") catch {
-        out.deinit(alloc);
-        return null;
-    };
-    out.appendSlice(alloc, type_str) catch {
-        out.deinit(alloc);
-        return null;
-    };
-    out.append(alloc, '/') catch {
-        out.deinit(alloc);
-        return null;
-    };
+    out.appendSlice("otpauth://") catch return null;
+    out.appendSlice(type_str) catch return null;
+    out.appendByte('/') catch return null;
 
     if (uri.issuer.len > 0) {
-        const enc_issuer = urlEncode(alloc, uri.issuer) orelse {
-            out.deinit(alloc);
-            return null;
-        };
-        defer alloc.free(enc_issuer);
-        out.appendSlice(alloc, enc_issuer) catch {
-            out.deinit(alloc);
-            return null;
-        };
-        out.append(alloc, ':') catch {
-            out.deinit(alloc);
-            return null;
-        };
+        let enc_issuer = urlEncode(alloc, uri.issuer) orelse return null;
+        defer enc_issuer.deinit();
+        out.appendSlice(enc_issuer.asSlice()) catch return null;
+        out.appendByte(':') catch return null;
     }
 
-    const enc_account = urlEncode(alloc, uri.account) orelse {
-        out.deinit(alloc);
-        return null;
-    };
-    defer alloc.free(enc_account);
-    out.appendSlice(alloc, enc_account) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    let enc_account = urlEncode(alloc, uri.account) orelse return null;
+    defer enc_account.deinit();
+    out.appendSlice(enc_account.asSlice()) catch return null;
 
-    out.appendSlice(alloc, "?secret=") catch {
-        out.deinit(alloc);
-        return null;
-    };
-    out.appendSlice(alloc, uri.secret) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    out.appendSlice("?secret=") catch return null;
+    out.appendSlice(uri.secret) catch return null;
 
     if (uri.issuer.len > 0) {
-        const enc_issuer2 = urlEncode(alloc, uri.issuer) orelse {
-            out.deinit(alloc);
-            return null;
-        };
-        defer alloc.free(enc_issuer2);
-        out.appendSlice(alloc, "&issuer=") catch {
-            out.deinit(alloc);
-            return null;
-        };
-        out.appendSlice(alloc, enc_issuer2) catch {
-            out.deinit(alloc);
-            return null;
-        };
+        let enc_issuer2 = urlEncode(alloc, uri.issuer) orelse return null;
+        defer enc_issuer2.deinit();
+        out.appendSlice("&issuer=") catch return null;
+        out.appendSlice(enc_issuer2.asSlice()) catch return null;
     }
 
-    out.appendSlice(alloc, "&algorithm=") catch {
-        out.deinit(alloc);
-        return null;
-    };
-    out.appendSlice(alloc, algToStr(uri.algorithm)) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    out.appendSlice("&algorithm=") catch return null;
+    out.appendSlice(algToStr(uri.algorithm)) catch return null;
 
     let num_buf: [32]u8 = undefined;
     const digits_val: u8 = if (uri.digits >= 6 and uri.digits <= 8) uri.digits else 6;
-    const digits_str = std.fmt.bufPrint(&num_buf, "&digits={d}", .{digits_val}) catch {
-        out.deinit(alloc);
-        return null;
-    };
-    out.appendSlice(alloc, digits_str) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    const digits_str = std.fmt.bufPrint(&num_buf, "&digits={d}", .{digits_val}) catch return null;
+    out.appendSlice(digits_str) catch return null;
 
     if (uri.otp_type == OtpType.Totp) {
         const period_val: u64 = if (uri.period == 0) 30 else uri.period;
-        const period_str = std.fmt.bufPrint(&num_buf, "&period={d}", .{period_val}) catch {
-            out.deinit(alloc);
-            return null;
-        };
-        out.appendSlice(alloc, period_str) catch {
-            out.deinit(alloc);
-            return null;
-        };
+        const period_str = std.fmt.bufPrint(&num_buf, "&period={d}", .{period_val}) catch return null;
+        out.appendSlice(period_str) catch return null;
     } else {
-        const counter_str = std.fmt.bufPrint(&num_buf, "&counter={d}", .{uri.counter}) catch {
-            out.deinit(alloc);
-            return null;
-        };
-        out.appendSlice(alloc, counter_str) catch {
-            out.deinit(alloc);
-            return null;
-        };
+        const counter_str = std.fmt.bufPrint(&num_buf, "&counter={d}", .{uri.counter}) catch return null;
+        out.appendSlice(counter_str) catch return null;
     }
 
-    return out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    return out.toOwnedSlice() catch return null;
 }
 
 pub fn parseOtpAuthUri(alloc: std.mem.Allocator, uri_str: []const u8): OtpAuthUri? {
@@ -758,46 +654,50 @@ pub fn parseOtpAuthUri(alloc: std.mem.Allocator, uri_str: []const u8): OtpAuthUr
         const key = param[0..eq_idx];
         const raw_val = param[(eq_idx + 1)..];
         const val = urlDecode(alloc, raw_val) orelse {
-            if (secret_owned.len > 0) alloc.free(secret_owned);
-            if (issuer_param.len > 0) alloc.free(issuer_param);
-            alloc.free(decoded_label);
+            unsafe {
+                if (secret_owned.len > 0) alloc.free(secret_owned);
+                if (issuer_param.len > 0) alloc.free(issuer_param);
+                alloc.free(decoded_label);
+            }
             return null;
         };
 
         if (asciiEqlIgnoreCase(key, "secret")) {
-            if (secret_owned.len > 0) alloc.free(secret_owned);
+            if (secret_owned.len > 0) { unsafe { alloc.free(secret_owned); } }
             secret_owned = val;
         } else if (asciiEqlIgnoreCase(key, "issuer")) {
-            if (issuer_param.len > 0) alloc.free(issuer_param);
+            if (issuer_param.len > 0) { unsafe { alloc.free(issuer_param); } }
             issuer_param = val;
         } else if (asciiEqlIgnoreCase(key, "algorithm")) {
             if (parsed_alg := parseAlg(val)) {
                 alg = parsed_alg;
             }
-            alloc.free(val);
+            unsafe { alloc.free(val); }
         } else if (asciiEqlIgnoreCase(key, "digits")) {
             const parsed_d = std.fmt.parseInt(u8, val, 10) catch 6;
             if (parsed_d >= 6 and parsed_d <= 8) {
                 digits = parsed_d;
             }
-            alloc.free(val);
+            unsafe { alloc.free(val); }
         } else if (asciiEqlIgnoreCase(key, "period")) {
             const parsed_p = std.fmt.parseInt(u64, val, 10) catch 30;
             if (parsed_p > 0) {
                 period = parsed_p;
             }
-            alloc.free(val);
+            unsafe { alloc.free(val); }
         } else if (asciiEqlIgnoreCase(key, "counter")) {
             counter = std.fmt.parseInt(u64, val, 10) catch 0;
-            alloc.free(val);
+            unsafe { alloc.free(val); }
         } else {
-            alloc.free(val);
+            unsafe { alloc.free(val); }
         }
     }
 
     if (secret_owned.len == 0) {
-        if (issuer_param.len > 0) alloc.free(issuer_param);
-        alloc.free(decoded_label);
+        unsafe {
+            if (issuer_param.len > 0) alloc.free(issuer_param);
+            alloc.free(decoded_label);
+        }
         return null;
     }
 
@@ -805,17 +705,21 @@ pub fn parseOtpAuthUri(alloc: std.mem.Allocator, uri_str: []const u8): OtpAuthUr
     if (issuer_param.len > 0) {
         final_issuer = issuer_param;
     } else if (label_issuer.len > 0) {
-        final_issuer = alloc.dupe(u8, label_issuer) catch {
-            alloc.free(secret_owned);
-            alloc.free(decoded_label);
+        final_issuer = unsafe { alloc.dupe(u8, label_issuer) } catch {
+            unsafe {
+                alloc.free(secret_owned);
+                alloc.free(decoded_label);
+            }
             return null;
         };
     }
 
-    const final_account = alloc.dupe(u8, label_account) catch {
-        if (final_issuer.len > 0) alloc.free(final_issuer);
-        alloc.free(secret_owned);
-        alloc.free(decoded_label);
+    const final_account = unsafe { alloc.dupe(u8, label_account) } catch {
+        unsafe {
+            if (final_issuer.len > 0) alloc.free(final_issuer);
+            alloc.free(secret_owned);
+            alloc.free(decoded_label);
+        }
         return null;
     };
 

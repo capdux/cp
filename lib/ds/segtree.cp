@@ -39,9 +39,9 @@ pub struct FenwickTree {
                 size: 0,
             };
         }
-        let tree = alloc.alloc(i64, n + 1) catch return SegTreeError.OutOfMemory;
-        errdefer alloc.free(tree);
-        const raw = alloc.alloc(i64, n) catch return SegTreeError.OutOfMemory;
+        let tree = unsafe { alloc.alloc(i64, n + 1) } catch return SegTreeError.OutOfMemory;
+        errdefer { unsafe { alloc.free(tree); } }
+        const raw = unsafe { alloc.alloc(i64, n) } catch return SegTreeError.OutOfMemory;
         @memset(tree, 0);
         @memset(raw, 0);
         return FenwickTree{
@@ -63,9 +63,9 @@ pub struct FenwickTree {
                 size: 0,
             };
         }
-        let tree = alloc.alloc(i64, n + 1) catch return SegTreeError.OutOfMemory;
-        errdefer alloc.free(tree);
-        const raw = alloc.alloc(i64, n) catch return SegTreeError.OutOfMemory;
+        let tree = unsafe { alloc.alloc(i64, n + 1) } catch return SegTreeError.OutOfMemory;
+        errdefer { unsafe { alloc.free(tree); } }
+        const raw = unsafe { alloc.alloc(i64, n) } catch return SegTreeError.OutOfMemory;
 
         @memset(tree, 0);
         @memcpy(raw, values);
@@ -91,8 +91,8 @@ pub struct FenwickTree {
     /// Free backing buffers.
     pub fn deinit(*_) {
         if (_.size > 0) {
-            _.alloc.free(_.tree);
-            _.alloc.free(_.raw);
+            unsafe { _.alloc.free(_.tree); }
+            unsafe { _.alloc.free(_.raw); }
             _.tree = [];
             _.raw = [];
             _.size = 0;
@@ -226,7 +226,7 @@ pub struct LazySegmentTree {
                 size: 0,
             };
         }
-        let nodes = alloc.alloc(SegNode, n * 4) catch return SegTreeError.OutOfMemory;
+        let nodes = unsafe { alloc.alloc(SegNode, n * 4) } catch return SegTreeError.OutOfMemory;
         for (i of 0..nodes.len) {
             nodes[i] = SegNode{
                 sum: 0,
@@ -250,7 +250,7 @@ pub struct LazySegmentTree {
     /// Free backing segment tree nodes.
     pub fn deinit(*_) {
         if (_.size > 0) {
-            _.alloc.free(_.nodes);
+            unsafe { _.alloc.free(_.nodes); }
             _.nodes = [];
             _.size = 0;
         }

@@ -46,7 +46,7 @@ pub struct Base32 {
 
     static fn encodeImpl(alloc: std.mem.Allocator, data: []const u8, pad: bool): ([]u8)! {
         if (data.len == 0) {
-            return alloc.alloc(u8, 0)?;
+            return unsafe { alloc.alloc(u8, 0) }?;
         }
 
         const full_groups = data.len / 5;
@@ -67,7 +67,7 @@ pub struct Base32 {
             }
         }
 
-        let out = alloc.alloc(u8, out_len)?;
+        let out = unsafe { alloc.alloc(u8, out_len) }?;
         let idx: usize = 0;
         let out_pos: usize = 0;
         let buffer: u32 = 0;
@@ -129,7 +129,7 @@ pub struct Base32 {
 
         if (data_chars == 0) {
             if (pad_chars > 0) return err.InvalidBase32Padding;
-            return alloc.alloc(u8, 0)?;
+            return unsafe { alloc.alloc(u8, 0) }?;
         }
 
         const rem = data_chars % 8;
@@ -152,7 +152,7 @@ pub struct Base32 {
         }
 
         const out_len = (data_chars * 5) / 8;
-        let out = alloc.alloc(u8, out_len)?;
+        let out = unsafe { alloc.alloc(u8, out_len) }?;
         let out_pos: usize = 0;
         let buffer: u32 = 0;
         let bits: u5 = 0;
@@ -393,7 +393,11 @@ pub struct Totp {
         if (!isValidBase32Token(secret_b32)) return err.InvalidBase32Secret;
 
         const enc_account = PercentEncoding.encodeComponent(account, alloc)?;
-        defer alloc.free(enc_account);
+        defer {
+            unsafe {
+                alloc.free(enc_account);
+            }
+        }
 
         let enc_issuer: []const u8 = "";
         let owns_issuer = false;
@@ -402,7 +406,11 @@ pub struct Totp {
             owns_issuer = true;
         }
         defer {
-            if (owns_issuer) alloc.free(enc_issuer);
+            if (owns_issuer) {
+                unsafe {
+                    alloc.free(enc_issuer);
+                }
+            }
         }
 
         let digits_buf: [4]u8 = undefined;
@@ -431,7 +439,7 @@ pub struct Totp {
             + "&period=".len
             + period_str.len;
 
-        let out = alloc.alloc(u8, total_len)?;
+        let out = unsafe { alloc.alloc(u8, total_len) }?;
         let pos: usize = 0;
 
         @memcpy(out[pos .. pos + prefix.len], prefix);

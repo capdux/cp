@@ -141,13 +141,13 @@ pub fn parse_ip(payload: []const u8): IpAddr! {
 /// Parses a UTF-8 string from a Netlink attribute payload, stripping a single trailing NUL byte if present.
 pub fn parseString(allocator: std.mem.Allocator, payload: []const u8): ([]u8)! {
     if (payload.len == 0) {
-        return allocator.alloc(u8, 0);
+        return unsafe { allocator.alloc(u8, 0) };
     }
     const slice = if (payload[payload.len - 1] == 0) payload[0..(payload.len - 1)] else payload;
     if (!std.unicode.utf8ValidateSlice(slice)) {
         return NetlinkDecodeErr.InvalidUtf8;
     }
-    return allocator.dupe(u8, slice);
+    return unsafe { allocator.dupe(u8, slice) };
 }
 
 pub fn parse_string(allocator: std.mem.Allocator, payload: []const u8): ([]u8)! {

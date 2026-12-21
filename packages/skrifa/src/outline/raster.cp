@@ -23,7 +23,7 @@ pub struct AlphaMask {
     allocator: std.mem.Allocator,
 
     pub fn deinit(*_) {
-        _.allocator.free(_.pixels);
+        unsafe { _.allocator.free(_.pixels); }
     }
 
     /// Returns the coverage byte `[0..255]` at `(x, y)` (top-down row order).
@@ -66,7 +66,7 @@ pub struct Rasterizer {
     pub static fn init(allocator: std.mem.Allocator, width: usize, height: usize): Rasterizer! {
         const w = @max(width, 1);
         const h = @max(height, 1);
-        let buf = try allocator.alloc(f32, w * h + 1);
+        let buf = try unsafe { allocator.alloc(f32, w * h + 1) };
         @memset(buf, 0.0);
         return Rasterizer {
             .allocator = allocator,
@@ -77,7 +77,7 @@ pub struct Rasterizer {
     }
 
     pub fn deinit(*_) {
-        _.allocator.free(_.accum);
+        unsafe { _.allocator.free(_.accum); }
     }
 
     pub fn reset(*_) {
@@ -234,7 +234,7 @@ pub struct Rasterizer {
             }
         }
 
-        let pixels = try allocator.alloc(u8, w * h);
+        let pixels = try unsafe { allocator.alloc(u8, w * h) };
         rast.finishToPixels(pixels);
         return AlphaMask {
             .width = @intCast(w),

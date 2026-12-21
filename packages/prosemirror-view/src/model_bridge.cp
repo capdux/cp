@@ -70,13 +70,13 @@ pub fn applyModelAttrsToDom(dom: *DomTree, domId: u32, attrs: *const Attrs, allo
             },
             .int => |n| {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{n});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try dom.setAttr(domId, entry.key, s);
                 applied += 1;
             },
             .float => |f| {
                 const s = try std.fmt.allocPrint(alloc, "{d}", .{f});
-                defer alloc.free(s);
+                defer { unsafe { alloc.free(s); } }
                 try dom.setAttr(domId, entry.key, s);
                 applied += 1;
             },

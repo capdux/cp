@@ -72,41 +72,41 @@ pub fn applyJsonConfig(allocator: std.mem.Allocator, opts: *PrettyOptions, jsonT
             opts.translateTime = v.bool;
         } else if (v == .string) {
             opts.translateTime = true;
-            opts.translateTimeFormat = try allocator.dupe(u8, v.string);
+            opts.translateTimeFormat = try unsafe { allocator.dupe(u8, v.string) };
         }
     }
     if (v := obj.get("messageKey")) {
-        if (v == .string) opts.messageKey = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.messageKey = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("levelKey")) {
-        if (v == .string) opts.levelKey = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.levelKey = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("timestampKey")) {
-        if (v == .string) opts.timestampKey = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.timestampKey = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("ignore")) {
-        if (v == .string) opts.ignore = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.ignore = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("include")) {
-        if (v == .string) opts.include = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.include = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("minimumLevel")) {
-        if (v == .string) opts.minimumLevel = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.minimumLevel = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("messageFormat")) {
-        if (v == .string) opts.messageFormat = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.messageFormat = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("customLevels")) {
-        if (v == .string) opts.customLevels = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.customLevels = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("customColors")) {
-        if (v == .string) opts.customColors = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.customColors = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("errorLikeObjectKeys")) {
-        if (v == .string) opts.errorLikeObjectKeys = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.errorLikeObjectKeys = try unsafe { allocator.dupe(u8, v.string) };
     }
     if (v := obj.get("errorProps")) {
-        if (v == .string) opts.errorProps = try allocator.dupe(u8, v.string);
+        if (v == .string) opts.errorProps = try unsafe { allocator.dupe(u8, v.string) };
     }
 }
 

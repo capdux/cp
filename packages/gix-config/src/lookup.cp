@@ -227,7 +227,7 @@ pub struct Metadata {
                 err: LookupError.ioError("The configuration file could not be inspected"),
             };
         }
-        const owned = alloc.dupe(u8, path) catch {
+        const owned = unsafe { alloc.dupe(u8, path) } catch {
             return MetadataResult { err: LookupError.outOfMemory() };
         };
         return MetadataResult {
@@ -265,7 +265,7 @@ pub struct Metadata {
 
     /// Return a copy of this metadata with `path` cloned using `alloc`.
     pub fn atOwned(alloc: std.mem.Allocator, path: []const u8): Metadata? {
-        const owned = alloc.dupe(u8, path) catch return null;
+        const owned = unsafe { alloc.dupe(u8, path) } catch return null;
         return Metadata {
             path: owned,
             path_owned: true,
@@ -278,7 +278,7 @@ pub struct Metadata {
     /// Deep-clone this `Metadata` so its owned path is independent.
     pub fn clone(alloc: std.mem.Allocator): Metadata? {
         if (p := _.path) {
-            const owned = alloc.dupe(u8, p) catch return null;
+            const owned = unsafe { alloc.dupe(u8, p) } catch return null;
             return Metadata {
                 path: owned,
                 path_owned: true,
@@ -300,7 +300,7 @@ pub struct Metadata {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path_owned) {
             if (p := _.path) {
-                alloc.free(p);
+                unsafe { alloc.free(p); }
             }
         }
         _.path = null;

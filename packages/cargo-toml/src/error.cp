@@ -40,7 +40,7 @@ pub struct Error {
     }
 
     pub static fn parseOwned(alloc: std.mem.Allocator, msg: []const u8): !Error {
-        return Error { kind: .Parse, message: try alloc.dupe(u8, msg), owned_message: true };
+        return Error { kind: .Parse, message: try unsafe { alloc.dupe(u8, msg) }, owned_message: true };
     }
 
     pub static fn io(msg: []const u8): Error {
@@ -48,10 +48,10 @@ pub struct Error {
     }
 
     pub static fn workspace(alloc: std.mem.Allocator, msg: []const u8, ws_path: ([]const u8)?): !Error {
-        const msg_dup = try alloc.dupe(u8, msg);
-        errdefer alloc.free(msg_dup);
+        const msg_dup = try unsafe { alloc.dupe(u8, msg) };
+        errdefer { unsafe { alloc.free(msg_dup); } }
         let path_dup: ([]const u8)? = null;
-        if (p := ws_path) { path_dup = try alloc.dupe(u8, p); }
+        if (p := ws_path) { path_dup = try unsafe { alloc.dupe(u8, p) }; }
         return Error {
             kind: .Workspace,
             message: msg_dup,
@@ -86,8 +86,8 @@ pub struct Error {
 
     pub fn formatTo(alloc: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
-            .Parse | .Io | .Other | .WorkspaceIntegrity => try alloc.dupe(u8, _.message),
-            .InheritedUnknownValue => try alloc.dupe(u8, "value from workspace hasn't been set"),
+            .Parse | .Io | .Other | .WorkspaceIntegrity => try unsafe { alloc.dupe(u8, _.message) },
+            .InheritedUnknownValue => try unsafe { alloc.dupe(u8, "value from workspace hasn't been set") },
             .Workspace => {
                 if (p := _.path) {
                     return try std.fmt.allocPrint(alloc, "can't load root workspace at {s}: {s}", .{ p, _.message });
@@ -98,10 +98,10 @@ pub struct Error {
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Error {
-        const msg_dup = try alloc.dupe(u8, _.message);
-        errdefer alloc.free(msg_dup);
+        const msg_dup = try unsafe { alloc.dupe(u8, _.message) };
+        errdefer { unsafe { alloc.free(msg_dup); } }
         let path_dup: ([]const u8)? = null;
-        if (p := _.path) { path_dup = try alloc.dupe(u8, p); }
+        if (p := _.path) { path_dup = try unsafe { alloc.dupe(u8, p) }; }
         return Error {
             kind: _.kind,
             message: msg_dup,
@@ -112,10 +112,10 @@ pub struct Error {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.owned_message && _.message.len > 0) alloc.free(_.message);
+        if (_.owned_message && _.message.len > 0) unsafe { alloc.free(_.message); }
         if (_.owned_path) {
             if (p := _.path) {
-                if (p.len > 0) alloc.free(p);
+                if (p.len > 0) unsafe { alloc.free(p); }
             }
         }
         _.message = "";

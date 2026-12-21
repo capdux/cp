@@ -4,7 +4,7 @@
 
 pub fn bytesToHex(bytes: []const u8): string {
     const charset = "0123456789abcdef";
-    let result = std.heap.page_allocator.alloc(u8, bytes.len * 2) catch unreachable;
+    let result = unsafe { std.heap.page_allocator.alloc(u8, bytes.len * 2) } catch unreachable;
     for (i of 0..bytes.len) {
         const b = bytes[i];
         result[i * 2 + 0] = charset[b >> 4];
@@ -19,13 +19,13 @@ pub fn pbkdf2Into(out: []u8, password: string, salt: string, iterations: u32): b
 }
 
 pub fn pbkdf2Sync(password: string, salt: string, iterations: u32, keylen: usize): string {
-    const key_buf = std.heap.page_allocator.alloc(u8, keylen) catch unreachable;
+    const key_buf = unsafe { std.heap.page_allocator.alloc(u8, keylen) } catch unreachable;
     std.crypto.pwhash.pbkdf2(key_buf, password, salt, iterations, std.crypto.auth.hmac.sha2.HmacSha256) catch unreachable;
     return bytesToHex(key_buf);
 }
 
 pub fn pbkdf2Raw(password: string, salt: string, iterations: u32, keylen: usize): []u8 {
-    const key_buf = std.heap.page_allocator.alloc(u8, keylen) catch unreachable;
+    const key_buf = unsafe { std.heap.page_allocator.alloc(u8, keylen) } catch unreachable;
     std.crypto.pwhash.pbkdf2(key_buf, password, salt, iterations, std.crypto.auth.hmac.sha2.HmacSha256) catch unreachable;
     return key_buf;
 }

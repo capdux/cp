@@ -105,7 +105,7 @@ pub fn decimalFromFloat64(alloc: std.mem.Allocator, val: f64): !Decimal128 {
     if (std.math.isNan(val)) return Decimal128.nan();
     if (std.math.isInf(val)) return Decimal128.infinity(val < 0.0);
     const s = try std.fmt.allocPrint(alloc, "{d}", .{ val });
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     return try Decimal128.fromStringWithRounding(s);
 }
 
@@ -114,7 +114,7 @@ pub fn decimalToFloat64(alloc: std.mem.Allocator, d: Decimal128): !f64 {
     if (d.isNaN()) return std.math.nan(f64);
     if (d.isInfinity()) return if (d.isNegative()) -std.math.inf(f64) else std.math.inf(f64);
     const s = try d.toString(alloc);
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     return std.fmt.parseFloat(f64, s) catch std.math.nan(f64);
 }
 

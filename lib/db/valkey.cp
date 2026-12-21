@@ -2,6 +2,7 @@
 // Zero-C-dependency RESP2/RESP3 serializer, command encoder, inline parser, and incremental stream parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Default maximum nesting depth for recursive RESP collections (Array, Map, Set, Push, Attribute).
 pub const DEFAULT_MAX_DEPTH: usize = 32;
@@ -90,10 +91,10 @@ pub struct VerbatimString {
     /// Frees owned `format` and `content` slices.
     pub fn deinit(alloc: std.mem.Allocator) {
         if (_.format.len > 0) {
-            alloc.free(_.format);
+            unsafe { alloc.free(_.format); }
         }
         if (_.content.len > 0) {
-            alloc.free(_.content);
+            unsafe { alloc.free(_.content); }
         }
     }
 
@@ -141,14 +142,14 @@ pub enum RespValue {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .SimpleString s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .SimpleError s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .Integer _ => {},
             .BulkString s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .Null => {},
             .Array items => {
@@ -156,15 +157,15 @@ pub enum RespValue {
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                if (items.len > 0) alloc.free(items);
+                if (items.len > 0) { unsafe { alloc.free(items); } }
             },
             .Boolean _ => {},
             .Double _ => {},
             .BigNumber s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .BulkError s => {
-                if (s.len > 0) alloc.free(s);
+                if (s.len > 0) { unsafe { alloc.free(s); } }
             },
             .VerbatimString v => {
                 v.deinit(alloc);
@@ -174,21 +175,21 @@ pub enum RespValue {
                 while (i < entries.len) : (i += 1) {
                     entries[i].deinit(alloc);
                 }
-                if (entries.len > 0) alloc.free(entries);
+                if (entries.len > 0) { unsafe { alloc.free(entries); } }
             },
             .Set items => {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                if (items.len > 0) alloc.free(items);
+                if (items.len > 0) { unsafe { alloc.free(items); } }
             },
             .Push items => {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                if (items.len > 0) alloc.free(items);
+                if (items.len > 0) { unsafe { alloc.free(items); } }
             },
         }
     }
@@ -354,7 +355,7 @@ fn isValidBigNumber(s: []const u8): bool {
 
 fn dupeOwned(alloc: std.mem.Allocator, s: []const u8): []const u8 ! ProtocolError {
     if (s.len == 0) return "";
-    return alloc.dupe(u8, s) catch return ProtocolError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return ProtocolError.OutOfMemory;
 }
 
 struct Cursor {
@@ -489,7 +490,7 @@ fn parseValueDepth(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, d
             if (payload[3] != ':') return ProtocolError.InvalidVerbatimString;
             const fmt = dupeOwned(alloc, payload[0..3])?;
             errdefer {
-                if (fmt.len > 0) alloc.free(fmt);
+                if (fmt.len > 0) { unsafe { alloc.free(fmt); } }
             }
             const content = dupeOwned(alloc, payload[4..])?;
             return RespValue{ VerbatimString: VerbatimString{
@@ -555,7 +556,7 @@ fn parseValueDepth(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, d
             while (k < attrs.len) : (k += 1) {
                 attrs[k].deinit(alloc);
             }
-            if (attrs.len > 0) alloc.free(attrs);
+            if (attrs.len > 0) { unsafe { alloc.free(attrs); } }
             return parseValueDepth(alloc, cur, limits, depth + 1);
         },
     };
@@ -563,16 +564,16 @@ fn parseValueDepth(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, d
 
 fn parseValueArray(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, next_depth: usize, ulen: usize): []RespValue ! ProtocolError {
     if (ulen == 0) {
-        return alloc.alloc(RespValue, 0) catch return ProtocolError.OutOfMemory;
+        return unsafe { alloc.alloc(RespValue, 0) } catch return ProtocolError.OutOfMemory;
     }
-    let items = alloc.alloc(RespValue, ulen) catch return ProtocolError.OutOfMemory;
+    let items = unsafe { alloc.alloc(RespValue, ulen) } catch return ProtocolError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) : (j += 1) {
             items[j].deinit(alloc);
         }
-        alloc.free(items);
+        unsafe { alloc.free(items); }
     }
     while (i < ulen) : (i += 1) {
         items[i] = parseValueDepth(alloc, cur, limits, next_depth)?;
@@ -582,16 +583,16 @@ fn parseValueArray(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, n
 
 fn parseMapEntries(alloc: std.mem.Allocator, cur: *Cursor, limits: RespLimits, next_depth: usize, ulen: usize): []MapEntry ! ProtocolError {
     if (ulen == 0) {
-        return alloc.alloc(MapEntry, 0) catch return ProtocolError.OutOfMemory;
+        return unsafe { alloc.alloc(MapEntry, 0) } catch return ProtocolError.OutOfMemory;
     }
-    let entries = alloc.alloc(MapEntry, ulen) catch return ProtocolError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(MapEntry, ulen) } catch return ProtocolError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) : (j += 1) {
             entries[j].deinit(alloc);
         }
-        alloc.free(entries);
+        unsafe { alloc.free(entries); }
     }
     while (i < ulen) : (i += 1) {
         const key = parseValueDepth(alloc, cur, limits, next_depth)?;
@@ -637,13 +638,12 @@ pub fn parseInlineCommand(alloc: std.mem.Allocator, data: []const u8): ParseResu
     if (!found) return ProtocolError.Incomplete;
 
     const line = data[0..end_idx];
-    let args: std.ArrayListUnmanaged(RespValue) = .empty;
+    let args = ManagedVec<RespValue>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < args.items.len) : (j += 1) {
             args.items[j].deinit(alloc);
         }
-        args.deinit(alloc);
     }
 
     let pos: usize = 0;
@@ -653,12 +653,12 @@ pub fn parseInlineCommand(alloc: std.mem.Allocator, data: []const u8): ParseResu
         const start = pos;
         while (pos < line.len && line[pos] != ' ' && line[pos] != '\t') : (pos += 1) {}
         const owned = dupeOwned(alloc, line[start..pos])?;
-        args.append(alloc, RespValue{ BulkString: owned }) catch return ProtocolError.OutOfMemory;
+        args.push(RespValue{ BulkString: owned }) catch return ProtocolError.OutOfMemory;
     }
 
     if (args.items.len == 0) return ProtocolError.InvalidInlineCommand;
 
-    const slice = args.toOwnedSlice(alloc) catch return ProtocolError.OutOfMemory;
+    const slice = unsafe { alloc.dupe(RespValue, args.asSlice()) } catch return ProtocolError.OutOfMemory;
     return ParseResult{
         value: RespValue{ Array: slice },
         consumed: consumed,
@@ -669,7 +669,7 @@ pub fn parseInlineCommand(alloc: std.mem.Allocator, data: []const u8): ParseResu
 /// Handles arbitrary chunk boundaries (1..N byte half-packets and sticky multi-frame packets).
 pub struct RespStreamParser {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     pos: usize = 0,
     limits: RespLimits = RespLimits{},
     allow_inline: bool = false,
@@ -678,7 +678,7 @@ pub struct RespStreamParser {
     pub static fn init(alloc: std.mem.Allocator): RespStreamParser {
         return RespStreamParser{
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
@@ -686,14 +686,14 @@ pub struct RespStreamParser {
     pub static fn initWithLimits(alloc: std.mem.Allocator, limits: RespLimits): RespStreamParser {
         return RespStreamParser{
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
             limits: limits,
         };
     }
 
     /// Releases all internal buffer memory.
     pub fn deinit(*_) {
-        this.buf.deinit(this.alloc);
+        this.buf.deinit();
     }
 
     /// Enables or disables inline command fallback when a frame does not start with a RESP type byte.
@@ -716,7 +716,7 @@ pub struct RespStreamParser {
     pub fn feed(*_, data: []const u8): void ! ProtocolError {
         if (data.len == 0) return;
         this.compactIfNeeded();
-        this.buf.appendSlice(this.alloc, data) catch return ProtocolError.OutOfMemory;
+        this.buf.appendSlice(data) catch return ProtocolError.OutOfMemory;
     }
 
     fn compactIfNeeded(*_) {
@@ -729,7 +729,8 @@ pub struct RespStreamParser {
         if (this.pos >= 4096) {
             const rem = this.buf.items.len - this.pos;
             std.mem.copyForwards(u8, this.buf.items[0..rem], this.buf.items[this.pos..]);
-            this.buf.items.len = rem;
+            this.buf.len = rem;
+            this.buf.items = if (rem == 0) this.buf.buf[0..0] else this.buf.buf[0..rem];
             this.pos = 0;
         }
     }
@@ -761,75 +762,75 @@ pub struct RespStreamParser {
     }
 }
 
-fn appendInt(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void ! ProtocolError {
+fn appendInt(out: *OwnedBytes, val: i64): void ! ProtocolError {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
+    out.appendSlice(s) catch return ProtocolError.OutOfMemory;
 }
 
-fn appendUsize(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: usize): void ! ProtocolError {
+fn appendUsize(out: *OwnedBytes, val: usize): void ! ProtocolError {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
+    out.appendSlice(s) catch return ProtocolError.OutOfMemory;
 }
 
-fn appendDouble(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: f64): void ! ProtocolError {
+fn appendDouble(out: *OwnedBytes, val: f64): void ! ProtocolError {
     if (std.math.isNan(val)) {
-        out.appendSlice(alloc, "nan") catch return ProtocolError.OutOfMemory;
+        out.appendSlice("nan") catch return ProtocolError.OutOfMemory;
         return;
     }
     if (std.math.isInf(val)) {
         if (val < 0) {
-            out.appendSlice(alloc, "-inf") catch return ProtocolError.OutOfMemory;
+            out.appendSlice("-inf") catch return ProtocolError.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "inf") catch return ProtocolError.OutOfMemory;
+            out.appendSlice("inf") catch return ProtocolError.OutOfMemory;
         }
         return;
     }
     let tmp: [64]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
+    out.appendSlice(s) catch return ProtocolError.OutOfMemory;
 }
 
-fn appendBulk(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, prefix: u8, data: []const u8): void ! ProtocolError {
-    out.append(alloc, prefix) catch return ProtocolError.OutOfMemory;
-    appendUsize(out, alloc, data.len)?;
-    out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
-    out.appendSlice(alloc, data) catch return ProtocolError.OutOfMemory;
-    out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+fn appendBulk(out: *OwnedBytes, prefix: u8, data: []const u8): void ! ProtocolError {
+    out.appendByte(prefix) catch return ProtocolError.OutOfMemory;
+    appendUsize(out, data.len)?;
+    out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
+    out.appendSlice(data) catch return ProtocolError.OutOfMemory;
+    out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
 }
 
-fn encodeValueInto(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: RespValue, resp3: bool): void ! ProtocolError {
+fn encodeValueInto(out: *OwnedBytes, alloc: std.mem.Allocator, val: RespValue, resp3: bool): void ! ProtocolError {
     switch (val) {
         .SimpleString s => {
-            out.append(alloc, '+') catch return ProtocolError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte('+') catch return ProtocolError.OutOfMemory;
+            out.appendSlice(s) catch return ProtocolError.OutOfMemory;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
         },
         .SimpleError s => {
-            out.append(alloc, '-') catch return ProtocolError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte('-') catch return ProtocolError.OutOfMemory;
+            out.appendSlice(s) catch return ProtocolError.OutOfMemory;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
         },
         .Integer n => {
-            out.append(alloc, ':') catch return ProtocolError.OutOfMemory;
-            appendInt(out, alloc, n)?;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte(':') catch return ProtocolError.OutOfMemory;
+            appendInt(out, n)?;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
         },
         .BulkString s => {
-            appendBulk(out, alloc, '$', s)?;
+            appendBulk(out, '$', s)?;
         },
         .Null => {
             if (resp3) {
-                out.appendSlice(alloc, "_\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendSlice("_\r\n") catch return ProtocolError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "$-1\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendSlice("$-1\r\n") catch return ProtocolError.OutOfMemory;
             }
         },
         .Array items => {
-            out.append(alloc, '*') catch return ProtocolError.OutOfMemory;
-            appendUsize(out, alloc, items.len)?;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte('*') catch return ProtocolError.OutOfMemory;
+            appendUsize(out, items.len)?;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 encodeValueInto(out, alloc, items[i], resp3)?;
@@ -837,69 +838,68 @@ fn encodeValueInto(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v
         },
         .Boolean b => {
             if (resp3) {
-                out.appendSlice(alloc, if (b) "#t\r\n" else "#f\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendSlice(if (b) "#t\r\n" else "#f\r\n") catch return ProtocolError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, if (b) ":1\r\n" else ":0\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendSlice(if (b) ":1\r\n" else ":0\r\n") catch return ProtocolError.OutOfMemory;
             }
         },
         .Double d => {
             if (resp3) {
-                out.append(alloc, ',') catch return ProtocolError.OutOfMemory;
-                appendDouble(out, alloc, d)?;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte(',') catch return ProtocolError.OutOfMemory;
+                appendDouble(out, d)?;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             } else {
-                let tmp: std.ArrayListUnmanaged(u8) = .empty;
-                defer tmp.deinit(alloc);
-                appendDouble(&tmp, alloc, d)?;
-                appendBulk(out, alloc, '$', tmp.items)?;
+                let tmp = OwnedBytes.init(alloc);
+                appendDouble(&tmp, d)?;
+                appendBulk(out, '$', tmp.items)?;
             }
         },
         .BigNumber s => {
             if (resp3) {
-                out.append(alloc, '(') catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte('(') catch return ProtocolError.OutOfMemory;
+                out.appendSlice(s) catch return ProtocolError.OutOfMemory;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             } else {
-                appendBulk(out, alloc, '$', s)?;
+                appendBulk(out, '$', s)?;
             }
         },
         .BulkError s => {
             if (resp3) {
-                appendBulk(out, alloc, '!', s)?;
+                appendBulk(out, '!', s)?;
             } else {
-                out.append(alloc, '-') catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte('-') catch return ProtocolError.OutOfMemory;
+                out.appendSlice(s) catch return ProtocolError.OutOfMemory;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             }
         },
         .VerbatimString v => {
             if (v.format.len != 3) return ProtocolError.InvalidVerbatimString;
             if (resp3) {
-                out.append(alloc, '=') catch return ProtocolError.OutOfMemory;
-                appendUsize(out, alloc, 4 + v.content.len)?;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, v.format) catch return ProtocolError.OutOfMemory;
-                out.append(alloc, ':') catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, v.content) catch return ProtocolError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte('=') catch return ProtocolError.OutOfMemory;
+                appendUsize(out, 4 + v.content.len)?;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendSlice(v.format) catch return ProtocolError.OutOfMemory;
+                out.appendByte(':') catch return ProtocolError.OutOfMemory;
+                out.appendSlice(v.content) catch return ProtocolError.OutOfMemory;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             } else {
-                appendBulk(out, alloc, '$', v.content)?;
+                appendBulk(out, '$', v.content)?;
             }
         },
         .Map entries => {
             if (resp3) {
-                out.append(alloc, '%') catch return ProtocolError.OutOfMemory;
-                appendUsize(out, alloc, entries.len)?;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte('%') catch return ProtocolError.OutOfMemory;
+                appendUsize(out, entries.len)?;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
                     encodeValueInto(out, alloc, entries[i].key, resp3)?;
                     encodeValueInto(out, alloc, entries[i].value, resp3)?;
                 }
             } else {
-                out.append(alloc, '*') catch return ProtocolError.OutOfMemory;
-                appendUsize(out, alloc, entries.len * 2)?;
-                out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+                out.appendByte('*') catch return ProtocolError.OutOfMemory;
+                appendUsize(out, entries.len * 2)?;
+                out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
                     encodeValueInto(out, alloc, entries[i].key, resp3)?;
@@ -908,18 +908,18 @@ fn encodeValueInto(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v
             }
         },
         .Set items => {
-            out.append(alloc, if (resp3) '~' else '*') catch return ProtocolError.OutOfMemory;
-            appendUsize(out, alloc, items.len)?;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte(if (resp3) '~' else '*') catch return ProtocolError.OutOfMemory;
+            appendUsize(out, items.len)?;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 encodeValueInto(out, alloc, items[i], resp3)?;
             }
         },
         .Push items => {
-            out.append(alloc, if (resp3) '>' else '*') catch return ProtocolError.OutOfMemory;
-            appendUsize(out, alloc, items.len)?;
-            out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+            out.appendByte(if (resp3) '>' else '*') catch return ProtocolError.OutOfMemory;
+            appendUsize(out, items.len)?;
+            out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 encodeValueInto(out, alloc, items[i], resp3)?;
@@ -930,38 +930,35 @@ fn encodeValueInto(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v
 
 /// Encodes a `RespValue` into wire bytes in RESP3 (`resp3 == true`) or RESP2 (`resp3 == false`) format.
 pub fn encodeValue(alloc: std.mem.Allocator, val: RespValue, resp3: bool): []u8 ! ProtocolError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     encodeValueInto(&out, alloc, val, resp3)?;
-    return out.toOwnedSlice(alloc) catch return ProtocolError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProtocolError.OutOfMemory;
 }
 
 /// Encodes a Redis/Valkey command argument list into a standard RESP2 Array (`*N\r\n$len\r\narg\r\n`).
 pub fn encodeCommand(alloc: std.mem.Allocator, args: []const []const u8): []u8 ! ProtocolError {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.append(alloc, '*') catch return ProtocolError.OutOfMemory;
-    appendUsize(&out, alloc, args.len)?;
-    out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    out.appendByte('*') catch return ProtocolError.OutOfMemory;
+    appendUsize(&out, args.len)?;
+    out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
     let i: usize = 0;
     while (i < args.len) : (i += 1) {
-        appendBulk(&out, alloc, '$', args[i])?;
+        appendBulk(&out, '$', args[i])?;
     }
-    return out.toOwnedSlice(alloc) catch return ProtocolError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProtocolError.OutOfMemory;
 }
 
 /// Encodes a Redis/Valkey command argument list into an inline command line (`arg0 arg1 ...\r\n`).
 pub fn encodeInlineCommand(alloc: std.mem.Allocator, args: []const []const u8): []u8 ! ProtocolError {
     if (args.len == 0) return ProtocolError.InvalidInlineCommand;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     let i: usize = 0;
     while (i < args.len) : (i += 1) {
         if (i > 0) {
-            out.append(alloc, ' ') catch return ProtocolError.OutOfMemory;
+            out.appendByte(' ') catch return ProtocolError.OutOfMemory;
         }
-        out.appendSlice(alloc, args[i]) catch return ProtocolError.OutOfMemory;
+        out.appendSlice(args[i]) catch return ProtocolError.OutOfMemory;
     }
-    out.appendSlice(alloc, "\r\n") catch return ProtocolError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return ProtocolError.OutOfMemory;
+    out.appendSlice("\r\n") catch return ProtocolError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProtocolError.OutOfMemory;
 }

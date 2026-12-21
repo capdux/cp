@@ -235,7 +235,7 @@ pub fn purge(
 // cap:task TaskPlugin Adapter (scans sibling HTML/JS/TS files in VinylPipeline)
 // ============================================================================
 
-fn purgeBundleHook(alloc: std.mem.Allocator, files: *std.ArrayList(VinylFile)): anyerror!void {
+fn purgeBundleHook(alloc: std.mem.Allocator, files: *ManagedVec<VinylFile>): anyerror!void {
     // Collect all non-CSS files in the pipeline as content sources
     let docs = ManagedVec<[]const u8>.init(alloc);
     for (f of files.items) {

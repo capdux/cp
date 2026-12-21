@@ -1,6 +1,7 @@
 // Reference Only: Functional overlap with lib/time/interval.cp | Kept for comparison/analysis
 // Source: cp/lib/union_interval/interval_set.cp (Pure CP Merged Disjoint Interval Set)
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub const RangeError = error{
     InvalidRange,
@@ -18,20 +19,20 @@ pub fn IntervalSet(comptime T: type): type {
     const Span = Range(T);
 
     return struct {
-        ranges: std.ArrayList(Span),
+        ranges: ManagedVec<Span>,
         alloc: std.mem.Allocator,
 
         const Self = @This();
 
         pub static fn init(alloc: std.mem.Allocator): Self {
             return Self{
-                .ranges = std.ArrayList(Span).empty,
+                .ranges = ManagedVec<Span>.init(alloc),
                 .alloc = alloc,
             };
         }
 
         pub fn deinit(*_) {
-            _.ranges.deinit(_.alloc);
+            _.ranges.deinit();
         }
 
         pub fn count(): usize {
@@ -51,8 +52,7 @@ pub fn IntervalSet(comptime T: type): type {
             if (start > end) { return RangeError.InvalidRange; }
             if (start == end) { return; }
 
-            let next = std.ArrayList(Span).empty;
-            errdefer next.deinit(_.alloc);
+            let next = ManagedVec<Span>.init(_.alloc);
 
             let new_start = start;
             let new_end = end;
@@ -60,23 +60,23 @@ pub fn IntervalSet(comptime T: type): type {
 
             for (r of _.ranges.items) {
                 if (r.end < new_start) {
-                    try next.append(_.alloc, r);
+                    try next.push(r);
                 } else if (new_end < r.start) {
                     if (!inserted) {
-                        try next.append(_.alloc, Span{ .start = new_start, .end = new_end });
+                        try next.push(Span{ .start = new_start, .end = new_end });
                         inserted = true;
                     }
-                    try next.append(_.alloc, r);
+                    try next.push(r);
                 } else {
                     new_start = @min(new_start, r.start);
                     new_end = @max(new_end, r.end);
                 }
             }
             if (!inserted) {
-                try next.append(_.alloc, Span{ .start = new_start, .end = new_end });
+                try next.push(Span{ .start = new_start, .end = new_end });
             }
 
-            _.ranges.deinit(_.alloc);
+            _.ranges.deinit();
             _.ranges = next;
         }
 
@@ -85,23 +85,22 @@ pub fn IntervalSet(comptime T: type): type {
             if (start > end) { return RangeError.InvalidRange; }
             if (start == end) { return; }
 
-            let next = std.ArrayList(Span).empty;
-            errdefer next.deinit(_.alloc);
+            let next = ManagedVec<Span>.init(_.alloc);
 
             for (r of _.ranges.items) {
                 if (r.end <= start or r.start >= end) {
-                    try next.append(_.alloc, r);
+                    try next.push(r);
                 } else {
                     if (r.start < start) {
-                        try next.append(_.alloc, Span{ .start = r.start, .end = start });
+                        try next.push(Span{ .start = r.start, .end = start });
                     }
                     if (end < r.end) {
-                        try next.append(_.alloc, Span{ .start = end, .end = r.end });
+                        try next.push(Span{ .start = end, .end = r.end });
                     }
                 }
             }
 
-            _.ranges.deinit(_.alloc);
+            _.ranges.deinit();
             _.ranges = next;
         }
 

@@ -54,15 +54,15 @@ struct PeelPlan {
 
     fn deinit(*_) {
         if (_.unique_hashes.len > 0) {
-            _.alloc.free(_.unique_hashes);
+            unsafe { _.alloc.free(_.unique_hashes); }
             _.unique_hashes = [];
         }
         if (_.reverse_order.len > 0) {
-            _.alloc.free(_.reverse_order);
+            unsafe { _.alloc.free(_.reverse_order); }
             _.reverse_order = [];
         }
         if (_.reverse_h.len > 0) {
-            _.alloc.free(_.reverse_h);
+            unsafe { _.alloc.free(_.reverse_h); }
             _.reverse_h = [];
         }
     }
@@ -138,7 +138,7 @@ fn sortAndDedupHashes(allocator: std.mem.Allocator, hashes: []const u64): DedupR
     if (hashes.len == 0) {
         return DedupResult{ buf: [], unique_len: 0 };
     }
-    let buf = allocator.alloc(u64, hashes.len) catch return XorFilterError.OutOfMemory;
+    let buf = unsafe { allocator.alloc(u64, hashes.len) } catch return XorFilterError.OutOfMemory;
     @memcpy(buf, hashes);
     sortU64(buf);
 
@@ -183,22 +183,22 @@ fn peelHashes(allocator: std.mem.Allocator, raw_hashes: []const u64): PeelPlan !
     const dedup = sortAndDedupHashes(allocator, raw_hashes) catch |e| return e;
     const unique_hashes = dedup.buf;
     const unique_len = dedup.unique_len;
-    errdefer allocator.free(unique_hashes);
+    errdefer { unsafe { allocator.free(unique_hashes); } }
 
     const block_length = computeBlockLength(unique_len) catch |e| return e;
     const array_length = block_length * 3;
 
-    let sets = allocator.alloc(T2Set, array_length) catch return XorFilterError.OutOfMemory;
-    defer allocator.free(sets);
+    let sets = unsafe { allocator.alloc(T2Set, array_length) } catch return XorFilterError.OutOfMemory;
+    defer { unsafe { allocator.free(sets); } }
 
-    let alone = allocator.alloc(usize, array_length) catch return XorFilterError.OutOfMemory;
-    defer allocator.free(alone);
+    let alone = unsafe { allocator.alloc(usize, array_length) } catch return XorFilterError.OutOfMemory;
+    defer { unsafe { allocator.free(alone); } }
 
-    let reverse_order = allocator.alloc(u64, unique_len) catch return XorFilterError.OutOfMemory;
-    errdefer allocator.free(reverse_order);
+    let reverse_order = unsafe { allocator.alloc(u64, unique_len) } catch return XorFilterError.OutOfMemory;
+    errdefer { unsafe { allocator.free(reverse_order); } }
 
-    let reverse_h = allocator.alloc(u8, unique_len) catch return XorFilterError.OutOfMemory;
-    errdefer allocator.free(reverse_h);
+    let reverse_h = unsafe { allocator.alloc(u8, unique_len) } catch return XorFilterError.OutOfMemory;
+    errdefer { unsafe { allocator.free(reverse_h); } }
 
     let seed: u64 = INITIAL_SEED;
     let retry: usize = 0;
@@ -394,8 +394,8 @@ pub struct Xor8Filter {
                 fingerprints: [],
             };
         }
-        let hashes = allocator.alloc(u64, keys.len) catch return XorFilterError.OutOfMemory;
-        defer allocator.free(hashes);
+        let hashes = unsafe { allocator.alloc(u64, keys.len) } catch return XorFilterError.OutOfMemory;
+        defer { unsafe { allocator.free(hashes); } }
 
         let i: usize = 0;
         while (i < keys.len) : (i += 1) {
@@ -420,7 +420,7 @@ pub struct Xor8Filter {
         defer plan.deinit();
 
         const array_length = plan.block_length * 3;
-        let fps = allocator.alloc(u8, array_length) catch return XorFilterError.OutOfMemory;
+        let fps = unsafe { allocator.alloc(u8, array_length) } catch return XorFilterError.OutOfMemory;
         @memset(fps, 0);
 
         let i = plan.unique_len;
@@ -466,7 +466,7 @@ pub struct Xor8Filter {
     /// Serialize this filter into a self-contained binary buffer with magic & version header.
     pub fn serialize(allocator: std.mem.Allocator): []u8 ! XorFilterError {
         const total = HEADER_SIZE + _.fingerprints.len;
-        let out = allocator.alloc(u8, total) catch return XorFilterError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, total) } catch return XorFilterError.OutOfMemory;
         writeHeader(out, XOR8_MAGIC, _.seed, _.block_length, _.item_count);
         if (_.fingerprints.len > 0) {
             @memcpy(out[HEADER_SIZE..total], _.fingerprints);
@@ -486,7 +486,7 @@ pub struct Xor8Filter {
                 fingerprints: [],
             };
         }
-        let fps = allocator.alloc(u8, hdr.array_length) catch return XorFilterError.OutOfMemory;
+        let fps = unsafe { allocator.alloc(u8, hdr.array_length) } catch return XorFilterError.OutOfMemory;
         @memcpy(fps, data[HEADER_SIZE..data.len]);
         return Xor8Filter{
             alloc: allocator,
@@ -516,7 +516,7 @@ pub struct Xor8Filter {
     /// Release backing fingerprint storage.
     pub fn deinit(*_) {
         if (_.fingerprints.len > 0) {
-            _.alloc.free(_.fingerprints);
+            unsafe { _.alloc.free(_.fingerprints); }
             _.fingerprints = [];
         }
         _.block_length = 0;
@@ -543,8 +543,8 @@ pub struct Xor16Filter {
                 fingerprints: [],
             };
         }
-        let hashes = allocator.alloc(u64, keys.len) catch return XorFilterError.OutOfMemory;
-        defer allocator.free(hashes);
+        let hashes = unsafe { allocator.alloc(u64, keys.len) } catch return XorFilterError.OutOfMemory;
+        defer { unsafe { allocator.free(hashes); } }
 
         let i: usize = 0;
         while (i < keys.len) : (i += 1) {
@@ -569,7 +569,7 @@ pub struct Xor16Filter {
         defer plan.deinit();
 
         const array_length = plan.block_length * 3;
-        let fps = allocator.alloc(u16, array_length) catch return XorFilterError.OutOfMemory;
+        let fps = unsafe { allocator.alloc(u16, array_length) } catch return XorFilterError.OutOfMemory;
         @memset(fps, 0);
 
         let i = plan.unique_len;
@@ -616,7 +616,7 @@ pub struct Xor16Filter {
     pub fn serialize(allocator: std.mem.Allocator): []u8 ! XorFilterError {
         const payload_bytes = _.fingerprints.len * 2;
         const total = HEADER_SIZE + payload_bytes;
-        let out = allocator.alloc(u8, total) catch return XorFilterError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, total) } catch return XorFilterError.OutOfMemory;
         writeHeader(out, XOR16_MAGIC, _.seed, _.block_length, _.item_count);
         let i: usize = 0;
         while (i < _.fingerprints.len) : (i += 1) {
@@ -640,7 +640,7 @@ pub struct Xor16Filter {
                 fingerprints: [],
             };
         }
-        let fps = allocator.alloc(u16, hdr.array_length) catch return XorFilterError.OutOfMemory;
+        let fps = unsafe { allocator.alloc(u16, hdr.array_length) } catch return XorFilterError.OutOfMemory;
         let i: usize = 0;
         while (i < hdr.array_length) : (i += 1) {
             const off = HEADER_SIZE + i * 2;
@@ -674,7 +674,7 @@ pub struct Xor16Filter {
     /// Release backing fingerprint storage.
     pub fn deinit(*_) {
         if (_.fingerprints.len > 0) {
-            _.alloc.free(_.fingerprints);
+            unsafe { _.alloc.free(_.fingerprints); }
             _.fingerprints = [];
         }
         _.block_length = 0;

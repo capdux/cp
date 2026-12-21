@@ -63,7 +63,7 @@ pub const AttestedCredData = struct {
     credential_public_key: CoseKey,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.credential_id);
+        unsafe { alloc.free(_.credential_id); }
         _.credential_public_key.deinit(alloc);
     }
 };
@@ -81,7 +81,7 @@ pub const AuthenticatorData = struct {
             _.attested_credential_data = null;
         }
         if (ext := _.extensions) {
-            alloc.free(ext);
+            unsafe { alloc.free(ext); }
             _.extensions = null;
         }
     }
@@ -94,9 +94,9 @@ pub const ClientData = struct {
     cross_origin: bool? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.type_str);
-        alloc.free(_.challenge);
-        alloc.free(_.origin);
+        unsafe { alloc.free(_.type_str); }
+        unsafe { alloc.free(_.challenge); }
+        unsafe { alloc.free(_.origin); }
     }
 };
 
@@ -116,7 +116,7 @@ pub const RegistrationResult = struct {
     credential_public_key: CoseKey,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.credential_id);
+        unsafe { alloc.free(_.credential_id); }
         _.credential_public_key.deinit(alloc);
     }
 };

@@ -155,7 +155,7 @@ pub struct MontCurve {
 
     pub fn decodePointHex(alloc: std.mem.Allocator, hex_str: string): MontPoint! {
         const bytes = try toArray(alloc, hex_str, .Hex);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return _.decodePoint(bytes);
     }
 
@@ -166,7 +166,7 @@ pub struct MontCurve {
 
     pub fn encodePointHex(alloc: std.mem.Allocator, pt: MontPoint): ([]u8)! {
         const raw = try _.encodePoint(alloc, pt);
-        defer alloc.free(raw);
+        defer { unsafe { alloc.free(raw); } }
         return toHex(alloc, raw);
     }
 
@@ -258,12 +258,12 @@ pub struct MontPoint {
 
     pub fn inspect(alloc: std.mem.Allocator): ([]u8)! {
         if (_.isInfinity()) {
-            return alloc.dupe(u8, "<EC Point Infinity>");
+            return unsafe { alloc.dupe(u8, "<EC Point Infinity>") };
         }
         const xh = try _.x.toHexAlloc(alloc, 1);
-        defer alloc.free(xh);
+        defer { unsafe { alloc.free(xh); } }
         const zh = try _.z.toHexAlloc(alloc, 1);
-        defer alloc.free(zh);
+        defer { unsafe { alloc.free(zh); } }
         return std.fmt.allocPrint(alloc, "<EC Point x: {s} z: {s}>", .{ xh, zh });
     }
 }

@@ -112,7 +112,7 @@ pub fn chirpZTransform(
     offset: Fp,
     ratio: Fp,
 ): PolyError![]Fp {
-    let out = alloc.alloc(Fp, m) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, m) } catch return PolyError.OutOfMemory;
     if (m == 0) return out;
     if (coeffs.len == 0) {
         let i: usize = 0;
@@ -160,7 +160,7 @@ pub fn chirpZTransform(
         return out;
     };
     let w_half_inv = w_half.inverse() catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.FieldFailure;
     };
 
@@ -168,16 +168,16 @@ pub fn chirpZTransform(
     // A[j] = coeffs[j] * offset^j * w_half^{j^2}
     // B[idx] = w_half_inv^{(idx - (n - 1))^2}
     let conv_len = n + m - 1;
-    let a_buf = alloc.alloc(Fp, n) catch {
-        alloc.free(out);
+    let a_buf = unsafe { alloc.alloc(Fp, n) } catch {
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
-    defer alloc.free(a_buf);
-    let b_buf = alloc.alloc(Fp, conv_len) catch {
-        alloc.free(out);
+    defer { unsafe { alloc.free(a_buf); } }
+    let b_buf = unsafe { alloc.alloc(Fp, conv_len) } catch {
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
-    defer alloc.free(b_buf);
+    defer { unsafe { alloc.free(b_buf); } }
 
     let off_pow = Fp.one(fp);
     let j: usize = 0;
@@ -197,18 +197,18 @@ pub fn chirpZTransform(
     }
 
     let pa = DensePolynomial.fromCoefficientsSlice(alloc, fp, a_buf) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer pa.deinit(alloc);
     let pb = DensePolynomial.fromCoefficientsSlice(alloc, fp, b_buf) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer pb.deinit(alloc);
 
     let prod = pa.mul(alloc, pb) catch {
-        alloc.free(out);
+        unsafe { alloc.free(out); }
         return PolyError.OutOfMemory;
     };
     defer prod.deinit(alloc);
@@ -324,7 +324,7 @@ pub fn findRootsInDomain(
     domain: Radix2EvaluationDomain,
 ): PolyError![]Fp {
     let evals = try domain.fft(alloc, f.coeffs);
-    defer alloc.free(evals);
+    defer { unsafe { alloc.free(evals); } }
 
     let count: usize = 0;
     let i: usize = 0;
@@ -332,7 +332,7 @@ pub fn findRootsInDomain(
         if (evals[i].isZero()) count += 1;
         i += 1;
     }
-    let roots = alloc.alloc(Fp, count) catch return PolyError.OutOfMemory;
+    let roots = unsafe { alloc.alloc(Fp, count) } catch return PolyError.OutOfMemory;
     let pos: usize = 0;
     let cur = domain.offset;
     i = 0;
@@ -357,7 +357,7 @@ pub fn xPowModPoly(alloc: std.mem.Allocator, fp: *const FpConfig, k: u64, mod_po
 
 /// Evaluate a polynomial at `n` consecutive integers [0, 1, 2, ..., n-1] in F_p.
 pub fn evaluateOnRange(alloc: std.mem.Allocator, f: DensePolynomial, count: usize): PolyError![]Fp {
-    let out = alloc.alloc(Fp, count) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, count) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < count) {
         out[i] = f.evaluate(Fp.fromU64(f.fp, @intCast(i)));

@@ -212,7 +212,7 @@ pub fn boolToStr(b: bool): []const u8 {
 pub fn uintToStrRadix(allocator: std.mem.Allocator, val: u128, radix: u8, uppercase: bool): ([]u8)! {
     const digits: []const u8 = if (uppercase) "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" else "0123456789abcdefghijklmnopqrstuvwxyz";
     const r: u128 = if (radix >= 2 and radix <= 36) radix else 10;
-    if (val == 0) return allocator.dupe(u8, "0");
+    if (val == 0) return unsafe { allocator.dupe(u8, "0") };
 
     let tmp: [128]u8 = undefined;
     let pos: usize = tmp.len;
@@ -222,7 +222,7 @@ pub fn uintToStrRadix(allocator: std.mem.Allocator, val: u128, radix: u8, upperc
         tmp[pos] = digits[@as(usize, @intCast(n % r))];
         n /= r;
     }
-    return allocator.dupe(u8, tmp[pos..]);
+    return unsafe { allocator.dupe(u8, tmp[pos..]) };
 }
 
 /// Formats a signed 128-bit integer in base `radix` (2..36).
@@ -230,8 +230,8 @@ pub fn intToStrRadix(allocator: std.mem.Allocator, val: i128, radix: u8, upperca
     if (val >= 0) return uintToStrRadix(allocator, @intCast(val), radix, uppercase);
     const mag: u128 = @intCast(-(val + 1));
     const body = try uintToStrRadix(allocator, mag + 1, radix, uppercase);
-    defer allocator.free(body);
-    let out = try allocator.alloc(u8, body.len + 1);
+    defer { unsafe { allocator.free(body); } }
+    let out = try unsafe { allocator.alloc(u8, body.len + 1) };
     out[0] = '-';
     @memcpy(out[1..], body);
     return out;
@@ -250,8 +250,8 @@ pub fn uintToStr(allocator: std.mem.Allocator, val: u128): ([]u8)! {
 /// Formats a Unicode scalar as an owned UTF-8 string.
 pub fn charToUtf8Str(allocator: std.mem.Allocator, cp: u21): ([]u8)! {
     let tmp: [4]u8 = undefined;
-    const n = encodeUtf8Char(cp, &tmp) catch return allocator.dupe(u8, "");
-    return allocator.dupe(u8, tmp[0..n]);
+    const n = encodeUtf8Char(cp, &tmp) catch return unsafe { allocator.dupe(u8, "") };
+    return unsafe { allocator.dupe(u8, tmp[0..n]) };
 }
 
 /// Formats a float to string.

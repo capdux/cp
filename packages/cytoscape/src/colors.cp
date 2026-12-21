@@ -393,7 +393,7 @@ pub fn parseColor(allocator: std.mem.Allocator, raw: []const u8): RgbaColor? {
         const fnName = trimAscii(s[0..openIdx]);
         const argsStr = trimAscii(s[openIdx + 1..s.len - 1]);
         const parts = splitComma(allocator, argsStr) catch return null;
-        defer allocator.free(parts);
+        defer { unsafe { allocator.free(parts); } }
 
         if (eqlIgnoreCase(fnName, "rgb") && parts.len == 3) {
             const r = parseRgbChannel(parts[0]) orelse return null;

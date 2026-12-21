@@ -22,13 +22,13 @@ pub enum AdcSourceKind {
 /// Base64URL encode without trailing `=` padding (RFC 7515 / JWT).
 pub fn base64UrlEncode(alloc: std.mem.Allocator, input: []const u8): []u8! {
     const stdB64 = try Base64.encodeAlloc(alloc, input);
-    defer alloc.free(stdB64);
+    defer { unsafe { alloc.free(stdB64); } }
 
     let len = stdB64.len;
     while (len > 0 && stdB64[len - 1] == '=') {
         len -= 1;
     }
-    let out = try alloc.alloc(u8, len);
+    let out = try unsafe { alloc.alloc(u8, len) };
     let i: usize = 0;
     while (i < len) {
         const ch = stdB64[i];
@@ -48,8 +48,8 @@ pub fn base64UrlEncode(alloc: std.mem.Allocator, input: []const u8): []u8! {
 pub fn base64UrlDecode(alloc: std.mem.Allocator, input: string): []u8! {
     const rem = input.len % 4;
     const padLen: usize = if (rem == 0) 0 else (4 - rem);
-    let buf = try alloc.alloc(u8, input.len + padLen);
-    defer alloc.free(buf);
+    let buf = try unsafe { alloc.alloc(u8, input.len + padLen) };
+    defer { unsafe { alloc.free(buf); } }
     let i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
@@ -98,8 +98,8 @@ pub fn buildJwtSigningInput(
     const headerJson = if (keyId.len > 0)
         try std.fmt.allocPrint(alloc, "{{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"{s}\"}}", .{ keyId })
     else
-        try alloc.dupe(u8, "{\"alg\":\"RS256\",\"typ\":\"JWT\"}");
-    defer alloc.free(headerJson);
+        try unsafe { alloc.dupe(u8, "{\"alg\":\"RS256\",\"typ\":\"JWT\"}") };
+    defer { unsafe { alloc.free(headerJson); } }
 
     const claimsJson = if (claims.scope.len > 0)
         try std.fmt.allocPrint(
@@ -113,12 +113,12 @@ pub fn buildJwtSigningInput(
             "{{\"iss\":\"{s}\",\"sub\":\"{s}\",\"aud\":\"{s}\",\"iat\":{d},\"exp\":{d}}}",
             .{ claims.iss, claims.sub, claims.aud, claims.iat, claims.exp },
         );
-    defer alloc.free(claimsJson);
+    defer { unsafe { alloc.free(claimsJson); } }
 
     const h64 = try base64UrlEncode(alloc, headerJson);
-    defer alloc.free(h64);
+    defer { unsafe { alloc.free(h64); } }
     const c64 = try base64UrlEncode(alloc, claimsJson);
-    defer alloc.free(c64);
+    defer { unsafe { alloc.free(c64); } }
 
     return std.fmt.allocPrint(alloc, "{s}.{s}", .{ h64, c64 });
 }

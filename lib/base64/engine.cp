@@ -582,7 +582,7 @@ pub struct Naive {
     pub fn encodeAlloc(alloc: std.mem.Allocator, input: []const u8): EngineEncodeErr![]u8 {
         let maybe_len = engineEncodedLen(input.len, _.config.encode_padding);
         let encoded_size = maybe_len orelse return err.LengthOverflow;
-        let buf = alloc.alloc(u8, encoded_size) catch return err.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, encoded_size) } catch return err.OutOfMemory;
         let written = _.internalEncode(input, buf);
         if (_.config.encode_padding) {
             * = addPadding(written, buf[written..]);
@@ -595,10 +595,10 @@ pub struct Naive {
     pub fn decodeAlloc(alloc: std.mem.Allocator, input: []const u8): EngineDecodeErr![]u8 {
         let est = NaiveEstimate.new(input.len);
         let cap = est.decodedLenEstimate();
-        let buf = alloc.alloc(u8, cap) catch return err.OutOfMemory;
+        let buf = unsafe { alloc.alloc(u8, cap) } catch return err.OutOfMemory;
         let outcome = _.internalDecode(input, buf);
         if (!outcome.ok) {
-            alloc.free(buf);
+            unsafe { alloc.free(buf); }
             * = outcome.toResult()?;
             return err.InvalidPadding;
         }
@@ -606,7 +606,7 @@ pub struct Naive {
         if (exact == cap) {
             return buf;
         }
-        let shrunk = alloc.realloc(buf, exact) catch {
+        let shrunk = unsafe { alloc.realloc(buf, exact) } catch {
             return buf[0..exact];
         };
         return shrunk;

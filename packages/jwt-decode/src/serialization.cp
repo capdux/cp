@@ -90,7 +90,7 @@ pub fn b64_encode_part(alloc: std.mem.Allocator, input: JsonValue): JwtResult<[]
     const json_bytes = JsonSerializer.stringify(alloc, input) catch {
         return JwtResult<[]u8>.fail(JwtError.from_json("failed to serialize JWT part to JSON"));
     };
-    defer alloc.free(json_bytes);
+    defer { unsafe { alloc.free(json_bytes); } }
     return b64_encode(alloc, json_bytes);
 }
 
@@ -216,7 +216,7 @@ pub struct DecodedJwtPartClaims {
     /// Releases the decoded byte buffer using the provided allocator.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.b64_decoded.len > 0) {
-            alloc.free(_.b64_decoded);
+            unsafe { alloc.free(_.b64_decoded); }
             _.b64_decoded = _.b64_decoded[0..0];
         }
     }

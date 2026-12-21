@@ -90,14 +90,14 @@ pub struct CompiledParseTables {
         let nt = sm.num_terminals;
         let nnt = sm.num_nonterminals;
 
-        let actions = alloc.alloc(i64, ns * nt) catch return LalrpopError.OutOfMemory;
-        let eof_acts = alloc.alloc(i64, ns) catch {
-            alloc.free(actions);
+        let actions = unsafe { alloc.alloc(i64, ns * nt) } catch return LalrpopError.OutOfMemory;
+        let eof_acts = unsafe { alloc.alloc(i64, ns) } catch {
+            unsafe { alloc.free(actions); }
             return LalrpopError.OutOfMemory;
         };
-        let gotos = alloc.alloc(i64, ns * nnt) catch {
-            alloc.free(actions);
-            alloc.free(eof_acts);
+        let gotos = unsafe { alloc.alloc(i64, ns * nnt) } catch {
+            unsafe { alloc.free(actions); }
+            unsafe { alloc.free(eof_acts); }
             return LalrpopError.OutOfMemory;
         };
 
@@ -132,9 +132,9 @@ pub struct CompiledParseTables {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.action_table);
-        alloc.free(_.eof_action_table);
-        alloc.free(_.goto_table);
+        unsafe { alloc.free(_.action_table); }
+        unsafe { alloc.free(_.eof_action_table); }
+        unsafe { alloc.free(_.goto_table); }
     }
 }
 

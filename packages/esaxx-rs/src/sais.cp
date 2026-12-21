@@ -174,10 +174,10 @@ fn suffixSort(
     let pidx: usize = 0;
     let c0: usize = 0;
 
-    let counts = allocator.alloc(usize, k) catch return error.OutOfMemory;
-    defer allocator.free(counts);
-    let buckets = allocator.alloc(usize, k) catch return error.OutOfMemory;
-    defer allocator.free(buckets);
+    let counts = unsafe { allocator.alloc(usize, k) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(counts); } }
+    let buckets = unsafe { allocator.alloc(usize, k) } catch return error.OutOfMemory;
+    defer { unsafe { allocator.free(buckets); } }
 
     getCounts(seq[0..n], counts);
     getBuckets(counts, buckets, k, true);
@@ -300,8 +300,8 @@ fn suffixSort(
             }
         }
 
-        let ra = allocator.alloc(u32, m) catch return error.OutOfMemory;
-        defer allocator.free(ra);
+        let ra = unsafe { allocator.alloc(u32, m) } catch return error.OutOfMemory;
+        defer { unsafe { allocator.free(ra); } }
         let ridx: usize = 0;
         while (ridx < m) {
             ra[ridx] = u32(suffix_array[ra_index + ridx]);

@@ -11,16 +11,16 @@ pub fn osTmpdir(allocator: std.mem.Allocator): ![]u8 {
 
 pub fn resolveRealpath(allocator: std.mem.Allocator, path: []const u8): ![]u8 {
     const path_z = try allocator.dupeSentinel(u8, path, 0);
-    defer allocator.free(path_z);
+    defer { unsafe { allocator.free(path_z); } }
     if (resolved := realpath(path_z.ptr, null)) {
         defer unsafe { free(@ptrCast(resolved)); }
-        return try allocator.dupe(u8, std.mem.span(resolved));
+        return try unsafe { allocator.dupe(u8, std.mem.span(resolved)) };
     }
-    return try allocator.dupe(u8, path);
+    return try unsafe { allocator.dupe(u8, path) };
 }
 
 pub fn temporaryDirectory(allocator: std.mem.Allocator): ![]u8 {
     const raw = try osTmpdir(allocator);
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     return try resolveRealpath(allocator, raw);
 }

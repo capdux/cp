@@ -104,7 +104,7 @@ pub fn setSharedRepositoryPermissions(alloc: std.mem.Allocator, path: string, po
     const adjusted = adjustSharedRepositoryPermissions(cur_mode, policy);
     if (adjusted != cur_mode) {
         const zpath = alloc.dupeSentinel(u8, path, 0) catch return FsErrorKind.Other;
-        defer alloc.free(zpath);
+        defer { unsafe { alloc.free(zpath); } }
         const crc = std.posix.system.chmod(zpath.ptr, @intCast(adjusted & 0o7777));
         if (crc != 0) {
             return mapErrno(std.posix.errno(crc));
@@ -147,8 +147,8 @@ pub fn mapErrno(e: std.posix.E): FsErrorKind {
 
 /// Join `dir` and `child` with `/` (normalizing trailing slash on `dir`).
 pub fn joinPath(alloc: std.mem.Allocator, dir: string, child: string): string {
-    if (dir.len == 0) return alloc.dupe(u8, child) catch "";
-    if (child.len == 0) return alloc.dupe(u8, dir) catch "";
+    if (dir.len == 0) return unsafe { alloc.dupe(u8, child) } catch "";
+    if (child.len == 0) return unsafe { alloc.dupe(u8, dir) } catch "";
     if (dir[dir.len - 1] == '/') {
         return std.fmt.allocPrint(alloc, "{s}{s}", .{ dir, child }) catch "";
     }

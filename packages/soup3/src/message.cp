@@ -73,7 +73,7 @@ pub struct SoupMessage {
     ): !SoupMessage {
         let msg = try SoupMessage.init(allocator, method, uri_str);
         const encoded = try form.encode(allocator);
-        defer allocator.free(encoded);
+        defer { unsafe { allocator.free(encoded); } }
         try msg.request_headers.setHeader("Content-Type", FORM_MIME_TYPE_URLENCODED);
         try msg.request_body.append(encoded);
         msg.request_headers.setContentLength(@intCast(encoded.len));
@@ -88,7 +88,7 @@ pub struct SoupMessage {
     ): !SoupMessage {
         let msg = try SoupMessage.init(allocator, "POST", uri_str);
         const payload = try mp.serialize(allocator);
-        defer allocator.free(payload);
+        defer { unsafe { allocator.free(payload); } }
         const ct = std.fmt.bufPrint(ct_buf, "{s}; boundary={s}", .{ mp.mime_type, mp.boundary }) catch "multipart/form-data";
         try msg.request_headers.setHeader("Content-Type", ct);
         try msg.request_body.append(payload);
@@ -170,7 +170,7 @@ pub struct SoupMessage {
         if (_.request_body.len > 0) {
             try out.append(_.request_body.flatten());
         }
-        let res = try allocator.alloc(u8, out.len);
+        let res = try unsafe { allocator.alloc(u8, out.len) };
         @memcpy(res, out.flatten());
         out.deinit();
         return res;

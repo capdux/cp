@@ -133,7 +133,7 @@ pub struct WebsocketFrame {
 
     pub fn deinit(*_) {
         if (_.payload.len > 0) {
-            _.allocator.free(_.payload);
+            unsafe { _.allocator.free(_.payload); }
         }
         _.payload = &.{};
     }
@@ -154,7 +154,7 @@ pub struct WebsocketFrame {
         }
         if (masked) { hdr_len = hdr_len + 4; }
 
-        let out = try allocator.alloc(u8, hdr_len + payload.len);
+        let out = try unsafe { allocator.alloc(u8, hdr_len + payload.len) };
         const b0: u8 = (if (fin) @as(u8, 0x80) else @as(u8, 0)) | @as(u8, @intFromEnum(opcode));
         out[0] = b0;
 
@@ -225,7 +225,7 @@ pub struct WebsocketFrame {
         }
         const plen: usize = @intCast(payload_len);
         if (raw.len < pos + plen) { return SoupErr.InvalidWebsocketFrame; }
-        let buf = try allocator.alloc(u8, plen);
+        let buf = try unsafe { allocator.alloc(u8, plen) };
         let i: usize = 0;
         while (i < plen) {
             if (masked) {

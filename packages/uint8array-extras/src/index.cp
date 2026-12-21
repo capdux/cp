@@ -53,7 +53,7 @@ pub fn toUint8Array(value: ByteSource) -> ![]const u8 {
 }
 
 pub fn concatUint8Arrays(allocator: std.mem.Allocator, arrays: []const []const u8, totalLength: usize?) -> ![]u8 {
-    if (arrays.len == 0) return allocator.alloc(u8, 0)?;
+    if (arrays.len == 0) return unsafe { allocator.alloc(u8, 0) }?;
 
     let targetLen: usize = 0;
     if (explicitLen := totalLength) {
@@ -62,7 +62,7 @@ pub fn concatUint8Arrays(allocator: std.mem.Allocator, arrays: []const []const u
         for (chunk of arrays) targetLen += chunk.len;
     }
 
-    let out = allocator.alloc(u8, targetLen)?;
+    let out = unsafe { allocator.alloc(u8, targetLen) }?;
     @memset(out, 0);
 
     let offset: usize = 0;
@@ -87,11 +87,11 @@ pub fn compareUint8Arrays(a: []const u8, b: []const u8) -> i8 {
 }
 
 pub fn uint8ArrayToString(allocator: std.mem.Allocator, array: []const u8) -> ![]u8 {
-    return allocator.dupe(u8, array);
+    return unsafe { allocator.dupe(u8, array) };
 }
 
 pub fn stringToUint8Array(allocator: std.mem.Allocator, str: []const u8) -> ![]u8 {
-    return allocator.dupe(u8, str);
+    return unsafe { allocator.dupe(u8, str) };
 }
 
 const BASE64_STD_ALPHA: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -112,7 +112,7 @@ fn buildBase64DecLut() -> [256]u8 {
 const BASE64_DEC_LUT: [256]u8 = buildBase64DecLut();
 
 pub fn uint8ArrayToBase64(allocator: std.mem.Allocator, array: []const u8, options: Base64Options) -> ![]u8 {
-    if (array.len == 0) return allocator.alloc(u8, 0)?;
+    if (array.len == 0) return unsafe { allocator.alloc(u8, 0) }?;
 
     const alpha = if (options.urlSafe) BASE64_URL_ALPHA else BASE64_STD_ALPHA;
     const rem = array.len % 3;
@@ -121,7 +121,7 @@ pub fn uint8ArrayToBase64(allocator: std.mem.Allocator, array: []const u8, optio
         outLen += if (options.urlSafe) rem + 1 else 4;
     }
 
-    let out = allocator.alloc(u8, outLen)?;
+    let out = unsafe { allocator.alloc(u8, outLen) }?;
     let i: usize = 0;
     let w: usize = 0;
     while (i + 3 <= array.len) {
@@ -158,7 +158,7 @@ pub fn base64ToUint8Array(allocator: std.mem.Allocator, base64String: []const u8
     while (effectiveLen > 0 && base64String[effectiveLen - 1] == '=') {
         effectiveLen -= 1;
     }
-    if (effectiveLen == 0) return allocator.alloc(u8, 0)?;
+    if (effectiveLen == 0) return unsafe { allocator.alloc(u8, 0) }?;
 
     const rem = effectiveLen % 4;
     if (rem == 1) return error.InvalidBase64Length;
@@ -166,8 +166,8 @@ pub fn base64ToUint8Array(allocator: std.mem.Allocator, base64String: []const u8
     let outLen = (effectiveLen / 4) * 3;
     if (rem == 2) outLen += 1 else if (rem == 3) outLen += 2;
 
-    let out = allocator.alloc(u8, outLen)?;
-    errdefer allocator.free(out);
+    let out = unsafe { allocator.alloc(u8, outLen) }?;
+    errdefer { unsafe { allocator.free(out); } }
     let i: usize = 0;
     let w: usize = 0;
 
@@ -241,7 +241,7 @@ pub const byteToHexLookupTable: [256][2]u8 = buildByteToHexLut();
 pub const hexToDecimalLookupTable: [256]u8 = buildHexToDecLut();
 
 pub fn uint8ArrayToHex(allocator: std.mem.Allocator, array: []const u8) -> ![]u8 {
-    let out = allocator.alloc(u8, array.len * 2)?;
+    let out = unsafe { allocator.alloc(u8, array.len * 2) }?;
     let i: usize = 0;
     while (i < array.len) : (i += 1) {
         const pair = byteToHexLookupTable[array[i] as usize];
@@ -254,8 +254,8 @@ pub fn uint8ArrayToHex(allocator: std.mem.Allocator, array: []const u8) -> ![]u8
 pub fn hexToUint8Array(allocator: std.mem.Allocator, hexString: []const u8) -> ![]u8 {
     if (hexString.len % 2 != 0) return error.InvalidHexLength;
     const resultLength = hexString.len / 2;
-    let bytes = allocator.alloc(u8, resultLength)?;
-    errdefer allocator.free(bytes);
+    let bytes = unsafe { allocator.alloc(u8, resultLength) }?;
+    errdefer { unsafe { allocator.free(bytes); } }
 
     let i: usize = 0;
     while (i < resultLength) : (i += 1) {

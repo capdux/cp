@@ -85,7 +85,7 @@ pub fn mleHadamardProduct(
     h: DenseMultilinearExtension,
 ): PolyError!DenseMultilinearExtension {
     if (f.num_vars != h.num_vars) return PolyError.InvalidNumVars;
-    let out = alloc.alloc(Fp, f.evaluations.len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, f.evaluations.len) } catch return PolyError.OutOfMemory;
     let i: usize = 0;
     while (i < f.evaluations.len) {
         out[i] = f.evaluations[i].mul(h.evaluations[i]);
@@ -103,7 +103,7 @@ pub fn mleTensorProduct(
     let total_vars = f.num_vars + h.num_vars;
     if (total_vars > 24) return PolyError.InvalidNumVars;
     let total_len = f.evaluations.len * h.evaluations.len;
-    let out = alloc.alloc(Fp, total_len) catch return PolyError.OutOfMemory;
+    let out = unsafe { alloc.alloc(Fp, total_len) } catch return PolyError.OutOfMemory;
     let j: usize = 0;
     while (j < h.evaluations.len) {
         let i: usize = 0;
@@ -124,7 +124,7 @@ pub fn denseMleToSparse(alloc: std.mem.Allocator, dense: DenseMultilinearExtensi
         if (!dense.evaluations[i].isZero()) nnz += 1;
         i += 1;
     }
-    let entries = alloc.alloc(SparseMleEntry, nnz) catch return PolyError.OutOfMemory;
+    let entries = unsafe { alloc.alloc(SparseMleEntry, nnz) } catch return PolyError.OutOfMemory;
     let pos: usize = 0;
     i = 0;
     while (i < dense.evaluations.len) {
@@ -145,20 +145,20 @@ pub fn mvFixVariable(
     val: Fp,
 ): PolyError!SparsePolynomialMV {
     if (poly.isZero()) return try SparsePolynomialMV.zero(alloc, poly.fp, poly.num_vars);
-    let raw = alloc.alloc(MVTerm, poly.terms.len) catch return PolyError.OutOfMemory;
+    let raw = unsafe { alloc.alloc(MVTerm, poly.terms.len) } catch return PolyError.OutOfMemory;
     let built: usize = 0;
 
     let i: usize = 0;
     while (i < poly.terms.len) {
         let t = poly.terms[i].term;
         let factor = Fp.one(poly.fp);
-        let vp_buf = alloc.alloc(VarPower, t.vars.len) catch {
+        let vp_buf = unsafe { alloc.alloc(VarPower, t.vars.len) } catch {
             let c: usize = 0;
             while (c < built) {
                 raw[c].term.deinit(alloc);
                 c += 1;
             }
-            alloc.free(raw);
+            unsafe { alloc.free(raw); }
             return PolyError.OutOfMemory;
         };
         let keep: usize = 0;
@@ -173,16 +173,16 @@ pub fn mvFixVariable(
             k += 1;
         }
         let new_term = SparseTermMV.fromSlice(alloc, vp_buf[0..keep]) catch {
-            alloc.free(vp_buf);
+            unsafe { alloc.free(vp_buf); }
             let c: usize = 0;
             while (c < built) {
                 raw[c].term.deinit(alloc);
                 c += 1;
             }
-            alloc.free(raw);
+            unsafe { alloc.free(raw); }
             return PolyError.OutOfMemory;
         };
-        alloc.free(vp_buf);
+        unsafe { alloc.free(vp_buf); }
         raw[built] = MVTerm {
             coeff: poly.terms[i].coeff.mul(factor),
             term: new_term,
@@ -197,7 +197,7 @@ pub fn mvFixVariable(
             raw[c].term.deinit(alloc);
             c += 1;
         }
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
         return PolyError.OutOfMemory;
     };
     let c: usize = 0;
@@ -205,7 +205,7 @@ pub fn mvFixVariable(
         raw[c].term.deinit(alloc);
         c += 1;
     }
-    alloc.free(raw);
+    unsafe { alloc.free(raw); }
     return res;
 }
 
@@ -217,7 +217,7 @@ pub fn mvFromUnivariate(
     var_idx: usize,
 ): PolyError!SparsePolynomialMV {
     if (uni.isZero()) return try SparsePolynomialMV.zero(alloc, uni.fp, num_vars);
-    let raw = alloc.alloc(MVTerm, uni.coeffs.len) catch return PolyError.OutOfMemory;
+    let raw = unsafe { alloc.alloc(MVTerm, uni.coeffs.len) } catch return PolyError.OutOfMemory;
     let built: usize = 0;
     let i: usize = 0;
     while (i < uni.coeffs.len) {
@@ -229,7 +229,7 @@ pub fn mvFromUnivariate(
                         raw[c].term.deinit(alloc);
                         c += 1;
                     }
-                    alloc.free(raw);
+                    unsafe { alloc.free(raw); }
                     return PolyError.OutOfMemory;
                 }
             else blk: {
@@ -240,7 +240,7 @@ pub fn mvFromUnivariate(
                         raw[c].term.deinit(alloc);
                         c += 1;
                     }
-                    alloc.free(raw);
+                    unsafe { alloc.free(raw); }
                     return PolyError.OutOfMemory;
                 };
             };
@@ -255,7 +255,7 @@ pub fn mvFromUnivariate(
             raw[c].term.deinit(alloc);
             c += 1;
         }
-        alloc.free(raw);
+        unsafe { alloc.free(raw); }
         return PolyError.OutOfMemory;
     };
     let c: usize = 0;
@@ -263,7 +263,7 @@ pub fn mvFromUnivariate(
         raw[c].term.deinit(alloc);
         c += 1;
     }
-    alloc.free(raw);
+    unsafe { alloc.free(raw); }
     return res;
 }
 

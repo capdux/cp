@@ -149,7 +149,7 @@ pub struct Extractor {
             try _.validateEntryPath(entry.name);
 
             const dest = std.fs.path.join(_.alloc, &.{ _.canonical_dir, entry.name }) catch return ExtractError.OutOfMemory;
-            defer _.alloc.free(dest);
+            defer { unsafe { _.alloc.free(dest); } }
 
             const unix_mode = extractUnixMode(external_attr);
             const symlink = isSymlinkMode(unix_mode);
@@ -161,7 +161,7 @@ pub struct Extractor {
             const rel_dir = if (is_dir) entry.name else (std.fs.path.dirname(entry.name) orelse "");
             if (rel_dir.len > 0) {
                 const full_dir = std.fs.path.join(_.alloc, &.{ _.canonical_dir, rel_dir }) catch return ExtractError.OutOfMemory;
-                defer _.alloc.free(full_dir);
+                defer { unsafe { _.alloc.free(full_dir); } }
                 std.Io.Dir.cwd().createDirPath(io, full_dir) catch return ExtractError.IoError;
             }
 
@@ -171,7 +171,7 @@ pub struct Extractor {
             }
 
             const payload = archive.extractEntryWithLimit(entry, _.opts.max_entry_size) catch return ExtractError.EntryExtractionFailed;
-            defer std.heap.page_allocator.free(payload);
+            defer { unsafe { std.heap.page_allocator.free(payload); } }
 
             if (symlink) {
                 std.Io.Dir.cwd().symLink(io, payload, dest, .{}) catch return ExtractError.IoError;
@@ -194,7 +194,7 @@ pub fn extractFromBytes(alloc: std.mem.Allocator, zip_bytes: []const u8, opts: E
     const io = std.Io.Threaded.global_single_threaded.io();
     std.Io.Dir.cwd().createDirPath(io, opts.dir) catch return ExtractError.IoError;
     const canonical = std.Io.Dir.cwd().realPathFileAlloc(io, opts.dir, alloc) catch return ExtractError.IoError;
-    defer alloc.free(canonical);
+    defer { unsafe { alloc.free(canonical); } }
 
     let extractor = Extractor.init(alloc, opts, canonical);
     return extractor.extractFromBytes(zip_bytes);
@@ -203,6 +203,6 @@ pub fn extractFromBytes(alloc: std.mem.Allocator, zip_bytes: []const u8, opts: E
 pub fn extract(alloc: std.mem.Allocator, zip_path: []const u8, opts: ExtractOptions): ExtractResult!ExtractError {
     const io = std.Io.Threaded.global_single_threaded.io();
     const zip_bytes = std.Io.Dir.cwd().readFileAlloc(io, zip_path, alloc, @enumFromInt(opts.max_entry_size)) catch return ExtractError.IoError;
-    defer alloc.free(zip_bytes);
+    defer { unsafe { alloc.free(zip_bytes); } }
     return extractFromBytes(alloc, zip_bytes, opts);
 }

@@ -90,10 +90,10 @@ pub struct BufferSerializer {
 
     pub fn serializeStr(*_, s: []const u8): !void {
         if (_.has_output) {
-            _.alloc.free(_.output);
+            unsafe { _.alloc.free(_.output); }
             _.has_output = false;
         }
-        const buf = try _.alloc.alloc(u8, s.len);
+        const buf = try unsafe { _.alloc.alloc(u8, s.len) };
         @memcpy(buf, s);
         _.output = buf;
         _.has_output = true;
@@ -101,10 +101,10 @@ pub struct BufferSerializer {
 
     pub fn serializeBytes(*_, bytes: []const u8): !void {
         if (_.has_output) {
-            _.alloc.free(_.output);
+            unsafe { _.alloc.free(_.output); }
             _.has_output = false;
         }
-        const buf = try _.alloc.alloc(u8, bytes.len);
+        const buf = try unsafe { _.alloc.alloc(u8, bytes.len) };
         @memcpy(buf, bytes);
         _.output = buf;
         _.has_output = true;
@@ -131,7 +131,7 @@ pub struct BufferSerializer {
 
     pub fn deinit(*_) {
         if (_.has_output) {
-            _.alloc.free(_.output);
+            unsafe { _.alloc.free(_.output); }
             _.output = &.{};
             _.has_output = false;
         }
@@ -203,10 +203,10 @@ pub fn serializeHex(comptime UPPERCASE: bool, value: []const u8, serializer: any
         zeroizeBytes(stack_buf[0..need]);
         return;
     }
-    let dyn_buf = try std.heap.page_allocator.alloc(u8, need);
+    let dyn_buf = try unsafe { std.heap.page_allocator.alloc(u8, need) };
     defer {
         zeroizeBytes(dyn_buf);
-        std.heap.page_allocator.free(dyn_buf);
+        unsafe { std.heap.page_allocator.free(dyn_buf); }
     }
     const hex = try encodeHexBuf(UPPERCASE, value, dyn_buf);
     try serializer.serializeStr(hex);
@@ -291,8 +291,8 @@ pub fn visitStrIntoAlloc(alloc: std.mem.Allocator, hex_str: []const u8): ![]u8 {
         return SerdeCtError.InvalidLength;
     }
     const decoded_len = hex_str.len / 2;
-    const out = try alloc.alloc(u8, decoded_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, decoded_len) };
+    errdefer { unsafe { alloc.free(out); } }
     if (decoded_len == 0) {
         return out;
     }
@@ -446,7 +446,7 @@ pub fn sliceDeserializeHexOrBinVec(alloc: std.mem.Allocator, deserializer: anyty
         return try visitStrIntoAlloc(alloc, s);
     }
     const b = try deserializer.deserializeBytes();
-    const out = try alloc.alloc(u8, b.len);
+    const out = try unsafe { alloc.alloc(u8, b.len) };
     if (b.len > 0) {
         @memcpy(out, b);
     }
@@ -472,7 +472,7 @@ pub fn SliceHexOrBin(comptime UPPERCASE: bool): type {
             if (data.len == 0) {
                 return Self.default(alloc);
             }
-            const buf = try alloc.alloc(u8, data.len);
+            const buf = try unsafe { alloc.alloc(u8, data.len) };
             @memcpy(buf, data);
             return Self { bytes: buf, alloc: alloc, owned: true };
         }
@@ -519,7 +519,7 @@ pub fn SliceHexOrBin(comptime UPPERCASE: bool): type {
         pub fn deinit(*_) {
             if (_.owned) {
                 zeroizeBytes(_.bytes);
-                _.alloc.free(_.bytes);
+                unsafe { _.alloc.free(_.bytes); }
                 _.bytes = &.{};
                 _.owned = false;
             }

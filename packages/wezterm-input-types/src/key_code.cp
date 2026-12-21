@@ -419,11 +419,11 @@ pub struct KeyCode {
                 const n = encodeCodepoint(_.char_val, &buf);
                 break :blk try std.fmt.allocPrint(alloc, "mapped:{s}", .{buf[0..n]});
             },
-            KeyCodeKind.Physical => try alloc.dupe(u8, _.phys_val.toStr()),
-            KeyCodeKind.Composed => try alloc.dupe(u8, _.composed_val),
+            KeyCodeKind.Physical => try unsafe { alloc.dupe(u8, _.phys_val.toStr()) },
+            KeyCodeKind.Composed => try unsafe { alloc.dupe(u8, _.composed_val) },
             KeyCodeKind.Numpad => try std.fmt.allocPrint(alloc, "Numpad{d}", .{_.num_val}),
             KeyCodeKind.Function => try std.fmt.allocPrint(alloc, "F{d}", .{_.num_val}),
-            else => try alloc.dupe(u8, @tagName(_.kind)),
+            else => try unsafe { alloc.dupe(u8, @tagName(_.kind)) },
         };
     }
 }

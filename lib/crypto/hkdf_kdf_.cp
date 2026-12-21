@@ -73,8 +73,8 @@ pub fn deriveSha384(salt: []const u8, ikm: []const u8, info: []const u8, out: []
 
 pub fn deriveAlloc(alloc: std.mem.Allocator, alg: HkdfHash, salt: []const u8, ikm: []const u8, info: []const u8, out_len: usize): ![]u8 {
     if (out_len > alg.maxOutputLen()) { return HkdfError.OutputTooLong; }
-    const out = try alloc.alloc(u8, out_len);
-    errdefer alloc.free(out);
+    const out = try unsafe { alloc.alloc(u8, out_len) };
+    errdefer { unsafe { alloc.free(out); } }
     switch (alg) {
         .Sha256 => try deriveSha256(salt, ikm, info, out),
         .Sha384 => try deriveSha384(salt, ikm, info, out),

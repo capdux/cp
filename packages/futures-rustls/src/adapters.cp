@@ -133,11 +133,11 @@ pub fn driveDuplexHandshake(
     while (round < max_rounds) {
         if (connect.stream != null and accept.stream != null) {
             const c_out = try connect.stream.?.io.takeOutgoing(allocator);
-            defer allocator.free(c_out);
+            defer { unsafe { allocator.free(c_out); } }
             if (c_out.len > 0) try accept.stream.?.io.pushIncoming(allocator, c_out);
 
             const s_out = try accept.stream.?.io.takeOutgoing(allocator);
-            defer allocator.free(s_out);
+            defer { unsafe { allocator.free(s_out); } }
             if (s_out.len > 0) try connect.stream.?.io.pushIncoming(allocator, s_out);
         }
         if (connect.completed and accept.completed) return true;

@@ -43,13 +43,13 @@ pub fn buildOuterExampleDef(alloc: std.mem.Allocator): !ErrorChainDef {
 pub struct MockError {
     pub static fn ioNotFound(alloc: std.mem.Allocator, path: []const u8): !ChainError {
         const msg = try std.fmt.allocPrint(alloc, "entity not found: {s}", .{path});
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return ChainError.fromForeign(alloc, "Io", "std::io::Error", msg, 2);
     }
 
     pub static fn ioPermissionDenied(alloc: std.mem.Allocator, path: []const u8): !ChainError {
         const msg = try std.fmt.allocPrint(alloc, "permission denied: {s}", .{path});
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return ChainError.fromForeign(alloc, "Io", "std::io::Error", msg, 13);
     }
 

@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedAutoMap } from "cap:col";
 import { Hash } from "cap:hash";
 
 pub type PackageID = u32;
@@ -278,20 +279,30 @@ pub struct SlicedString {
 
 /// Contiguous byte arena & string deduplication pool for compact lockfile/manifest storage.
 pub struct StringBuf {
-    bytes: std.ArrayListUnmanaged(u8) = .empty,
-    pool: std.AutoHashMapUnmanaged(u64, SemverString) = .empty,
+    bytes: OwnedBytes? = null,
+    pool: ManagedAutoMap<u64, SemverString>? = null,
 
     pub static fn init(): StringBuf {
         return StringBuf{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.bytes.deinit(allocator);
-        _.pool.deinit(allocator);
+        * = allocator;
+        if (_.bytes != null) {
+            _.bytes.?.deinit();
+            _.bytes = null;
+        }
+        if (_.pool != null) {
+            _.pool.?.deinit();
+            _.pool = null;
+        }
     }
 
     pub fn items(): []const u8 {
-        return _.bytes.items;
+        if (b := _.bytes) {
+            return b.items;
+        }
+        return &.{};
     }
 
     pub fn slice(s: SemverString): []const u8 {
@@ -304,24 +315,31 @@ pub struct StringBuf {
         const p = s.pointer();
         const start = p.off as usize;
         const end = start + (p.len as usize);
-        if (end > _.bytes.items.len) return "";
-        return _.bytes.items[start..end];
+        const buf = _.items();
+        if (end > buf.len) return "";
+        return buf[start..end];
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, s: []const u8): SemverString! {
         if (SemverString.canInline(s)) {
             return SemverString.initInline(s);
         }
+        if (_.bytes == null) {
+            _.bytes = OwnedBytes.init(allocator);
+        }
+        if (_.pool == null) {
+            _.pool = ManagedAutoMap<u64, SemverString>.init(allocator);
+        }
         const h = Hash.wyhash(s, 0);
-        if (existing := _.pool.get(h)) {
-            if (std.mem.eql(u8, SemverString.sliceOf(&existing, _.bytes.items), s)) {
+        if (existing := _.pool.?.get(h)) {
+            if (std.mem.eql(u8, SemverString.sliceOf(&existing, _.bytes.?.items), s)) {
                 return existing;
             }
         }
-        const off = _.bytes.items.len as u32;
-        try _.bytes.appendSlice(allocator, s);
+        const off = _.bytes.?.items.len as u32;
+        try _.bytes.?.appendSlice(s);
         const str_ref = SemverString.initExternal(off, s.len as u32);
-        try _.pool.put(allocator, h, str_ref);
+        try _.pool.?.put(h, str_ref);
         return str_ref;
     }
 

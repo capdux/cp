@@ -146,7 +146,7 @@ pub fn buildDiscoveryRequest(
         }
     }
     const url = try buildDiscoveryUrl(allocator, issuer, options.algorithm, options.allow_insecure);
-    errdefer allocator.free(url);
+    errdefer { unsafe { allocator.free(url); } }
     let req = HttpRequest{ method: "GET", url: url };
     errdefer req.deinit(allocator);
     try req.setHeader(allocator, "Accept", "application/json");

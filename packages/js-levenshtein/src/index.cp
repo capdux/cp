@@ -48,8 +48,8 @@ pub fn levenshtein(alloc: std.mem.Allocator, a_in: []const u8, b_in: []const u8)
         return lb;
     }
 
-    let vector = try alloc.alloc(usize, la * 2);
-    defer alloc.free(vector);
+    let vector = try unsafe { alloc.alloc(usize, la * 2) };
+    defer { unsafe { alloc.free(vector); } }
 
     for (y of 0..la) {
         vector[y * 2] = y + 1;

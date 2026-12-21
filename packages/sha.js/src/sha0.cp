@@ -118,7 +118,7 @@ pub struct Sha0 {
 
     pub fn updateEncoded(*_, alloc: std.mem.Allocator, data: []const u8, enc: Encoding): (*Sha0)! {
         const decoded = try decodeInput(alloc, data, enc);
-        defer alloc.free(decoded);
+        defer { unsafe { alloc.free(decoded); } }
         return _.update(decoded);
     }
 

@@ -30,9 +30,9 @@ pub struct ByteBuffer {
         if (needed <= _.data.len) return;
         let new_cap: usize = if (_.data.len == 0) 256 else _.data.len * 2;
         while (new_cap < needed) new_cap *= 2;
-        let new_buf = _.alloc.alloc(u8, new_cap) catch return TinyHttpError.OutOfMemory;
+        let new_buf = unsafe { _.alloc.alloc(u8, new_cap) } catch return TinyHttpError.OutOfMemory;
         if (_.len > 0) @memcpy(new_buf[0.._.len], _.data[0.._.len]);
-        if (_.data.len > 0) _.alloc.free(_.data);
+        if (_.data.len > 0) unsafe { _.alloc.free(_.data); }
         _.data = new_buf;
     }
 
@@ -68,7 +68,7 @@ pub struct ByteBuffer {
     }
 
     pub fn toOwnedSlice(*_): ![]u8 {
-        const out = _.alloc.alloc(u8, _.len) catch return TinyHttpError.OutOfMemory;
+        const out = unsafe { _.alloc.alloc(u8, _.len) } catch return TinyHttpError.OutOfMemory;
         if (_.len > 0) @memcpy(out, _.data[0.._.len]);
         _.deinit();
         return out;
@@ -76,7 +76,7 @@ pub struct ByteBuffer {
 
     pub fn deinit(*_) {
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
             let empty: [0]u8 = [];
             _.data = empty[0..0];
         }
@@ -269,7 +269,7 @@ pub fn encodeChunked(
         const rem = payload.len - pos;
         const n = if (rem < step) rem else step;
         const hdr = std.fmt.allocPrint(alloc, "{x}\r\n", .{n}) catch return TinyHttpError.OutOfMemory;
-        defer alloc.free(hdr);
+        defer { unsafe { alloc.free(hdr); } }
         try dst.appendSlice(hdr);
         try dst.appendSlice(payload[pos..(pos + n)]);
         try dst.appendSlice("\r\n");

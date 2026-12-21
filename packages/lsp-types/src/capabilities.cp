@@ -371,7 +371,7 @@ pub struct InitializeParams {
             try b.put("trace", tr.toJson());
         }
         if (wfs := _.workspace_folders) {
-            let arr = try allocator.alloc(JsonValue, wfs.len);
+            let arr = try unsafe { allocator.alloc(JsonValue, wfs.len) };
             let i: usize = 0;
             while (i < wfs.len) {
                 arr[i] = try wfs[i].toJson(allocator);
@@ -720,7 +720,7 @@ pub union(enum) GotoDefinitionResponse {
         return switch (_) {
             .Scalar loc => loc.toJson(allocator),
             .Array locs => {
-                let arr = try allocator.alloc(JsonValue, locs.len);
+                let arr = try unsafe { allocator.alloc(JsonValue, locs.len) };
                 let i: usize = 0;
                 while (i < locs.len) {
                     arr[i] = try locs[i].toJson(allocator);
@@ -729,7 +729,7 @@ pub union(enum) GotoDefinitionResponse {
                 return jsonArray(arr);
             },
             .Link links => {
-                let arr = try allocator.alloc(JsonValue, links.len);
+                let arr = try unsafe { allocator.alloc(JsonValue, links.len) };
                 let i: usize = 0;
                 while (i < links.len) {
                     arr[i] = try links[i].toJson(allocator);
@@ -754,7 +754,7 @@ pub struct ExecuteCommandParams {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.putStr("command", _.command);
-        let arr = try allocator.alloc(JsonValue, _.arguments.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.arguments.len) };
         let i: usize = 0;
         while (i < _.arguments.len) {
             arr[i] = _.arguments[i];

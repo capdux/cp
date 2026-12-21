@@ -312,7 +312,7 @@ pub struct OptimizeResult {
     pub passes: usize = 1,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.data);
+        unsafe { alloc.free(_.data); }
     }
 }
 
@@ -337,8 +337,8 @@ pub fn getBuiltinPlugin(name: []const u8): BuiltinPluginInfo? {
 pub fn optimize(alloc: std.mem.Allocator, input: []const u8, config: OptimizeConfig): OptimizeResult! {
     const max_passes: usize = if (config.multipass) 10 else 1;
     let prev_size: usize = std.math.maxInt(usize);
-    let current = try alloc.dupe(u8, input);
-    errdefer alloc.free(current);
+    let current = try unsafe { alloc.dupe(u8, input) };
+    errdefer { unsafe { alloc.free(current); } }
 
     let gparams = config.plugin_params;
     if (fp := config.float_precision) {
@@ -362,15 +362,15 @@ pub fn optimize(alloc: std.mem.Allocator, input: []const u8, config: OptimizeCon
 
         const next_out = try stringifySvg(alloc, &doc, config.js2svg);
         if (next_out.len < prev_size) {
-            alloc.free(current);
+            unsafe { alloc.free(current); }
             current = next_out;
             prev_size = current.len;
         } else {
             if (pass == 0) {
-                alloc.free(current);
+                unsafe { alloc.free(current); }
                 current = next_out;
             } else {
-                alloc.free(next_out);
+                unsafe { alloc.free(next_out); }
             }
             break;
         }
@@ -378,7 +378,7 @@ pub fn optimize(alloc: std.mem.Allocator, input: []const u8, config: OptimizeCon
 
     if (config.datauri != .None) {
         const encoded = try encodeSVGDatauri(alloc, current, config.datauri);
-        alloc.free(current);
+        unsafe { alloc.free(current); }
         current = encoded;
     }
 

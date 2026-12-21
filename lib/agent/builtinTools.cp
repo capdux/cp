@@ -9,6 +9,7 @@
 //   6. ToolRegistry      (unified dispatcher for built-in + custom QuickJS/WAMR/MCP tool hooks)
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Pipe } from "cap:io";
 import {
     FD,
@@ -109,8 +110,8 @@ pub fn toolReadFile(
     let f = File.openReadOnly(path) catch return ToolError.FileOpenFailed;
     defer f.close();
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    defer out.deinit();
 
     let chunk: [8192]u8 = undefined;
     let cur_line: usize = 1;
@@ -124,11 +125,11 @@ pub fn toolReadFile(
         while (i < n) : (i += 1) {
             const b = chunk[i];
             if (cur_line >= eff_start && (end_line == 0 || cur_line <= end_line)) {
-                if (out.items.len >= cap_bytes) {
+                if (out.length() >= cap_bytes) {
                     done = true;
                     break;
                 }
-                out.append(alloc, b) catch return ToolError.OutOfMemory;
+                out.appendByte(b) catch return ToolError.OutOfMemory;
             }
             if (b == '\n') {
                 cur_line += 1;
@@ -140,7 +141,7 @@ pub fn toolReadFile(
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return ToolError.OutOfMemory;
+    return out.toOwnedSlice() catch return ToolError.OutOfMemory;
 }
 
 // ============================================================================
@@ -173,8 +174,8 @@ pub fn toolApplyPatch(
     if (search_block.len == 0) return ToolError.EmptySearchBlock;
 
     let f = File.openReadOnly(path) catch return ToolError.FileOpenFailed;
-    let raw: std.ArrayListUnmanaged(u8) = .empty;
-    defer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
+    defer raw.deinit();
 
     {
         defer f.close();
@@ -182,14 +183,14 @@ pub fn toolApplyPatch(
         while (true) {
             const n = f.read(chunk[0..]) catch return ToolError.FileReadFailed;
             if (n == 0) break;
-            if (raw.items.len + n > MAX_PATCH_FILE_BYTES) {
+            if (raw.length() + n > MAX_PATCH_FILE_BYTES) {
                 return ToolError.FileTooLarge;
             }
-            raw.appendSlice(alloc, chunk[0..n]) catch return ToolError.OutOfMemory;
+            raw.appendSlice(chunk[0..n]) catch return ToolError.OutOfMemory;
         }
     }
 
-    const content = raw.items;
+    const content = raw.asSlice();
     const first_pos = std.mem.indexOf(u8, content, search_block) ?? return ToolError.PatchTargetNotFound;
 
     // Ensure target is unambiguous (no second occurrence)
@@ -199,23 +200,20 @@ pub fn toolApplyPatch(
         }
     }
 
-    const new_len = content.len - search_block.len + replace_block.len;
-    let patched = alloc.alloc(u8, new_len) catch return ToolError.OutOfMemory;
-    defer alloc.free(patched);
-
+    let patched = OwnedBytes.init(alloc);
+    defer patched.deinit();
     if (first_pos > 0) {
-        @memcpy(patched[0..first_pos], content[0..first_pos]);
+        patched.appendSlice(content[0..first_pos]) catch return ToolError.OutOfMemory;
     }
     if (replace_block.len > 0) {
-        @memcpy(patched[first_pos .. first_pos + replace_block.len], replace_block);
+        patched.appendSlice(replace_block) catch return ToolError.OutOfMemory;
     }
     const tail_start = first_pos + search_block.len;
-    const tail_len = content.len - tail_start;
-    if (tail_len > 0) {
-        @memcpy(patched[first_pos + replace_block.len .. new_len], content[tail_start..content.len]);
+    if (tail_start < content.len) {
+        patched.appendSlice(content[tail_start..content.len]) catch return ToolError.OutOfMemory;
     }
 
-    try toolWriteFile(path, patched);
+    try toolWriteFile(path, patched.asSlice());
 }
 
 // ============================================================================
@@ -232,15 +230,14 @@ fn shouldSkipDir(name: []const u8): bool {
 }
 
 struct GrepState {
-    alloc: std.mem.Allocator,
     pattern: string,
     max_matches: usize,
     max_bytes: usize,
     match_count: usize = 0,
-    out: std.ArrayListUnmanaged(u8) = .empty,
+    out: OwnedBytes,
 
     fn isFull(): bool {
-        return _.match_count >= _.max_matches || _.out.items.len >= _.max_bytes;
+        return _.match_count >= _.max_matches || _.out.length() >= _.max_bytes;
     }
 
     fn appendMatch(*_, file_path: []const u8, line_num: usize, line_text: []const u8) {
@@ -254,20 +251,20 @@ struct GrepState {
             clean_line = clean_line[0 .. clean_line.len - 1];
         }
 
-        const rem = _.max_bytes - _.out.items.len;
+        const rem = _.max_bytes - _.out.length();
         const needed = file_path.len + num_s.len + clean_line.len + 1;
         if (needed <= rem) {
-            _.out.appendSlice(_.alloc, file_path) catch return;
-            _.out.appendSlice(_.alloc, num_s) catch return;
-            _.out.appendSlice(_.alloc, clean_line) catch return;
-            _.out.append(_.alloc, '\n') catch return;
+            _.out.appendSlice(file_path) catch return;
+            _.out.appendSlice(num_s) catch return;
+            _.out.appendSlice(clean_line) catch return;
+            _.out.appendByte('\n') catch return;
             _.match_count += 1;
         } else if (rem > file_path.len + num_s.len + 1) {
             const take_line = rem - file_path.len - num_s.len - 1;
-            _.out.appendSlice(_.alloc, file_path) catch return;
-            _.out.appendSlice(_.alloc, num_s) catch return;
-            _.out.appendSlice(_.alloc, clean_line[0..take_line]) catch return;
-            _.out.append(_.alloc, '\n') catch return;
+            _.out.appendSlice(file_path) catch return;
+            _.out.appendSlice(num_s) catch return;
+            _.out.appendSlice(clean_line[0..take_line]) catch return;
+            _.out.appendByte('\n') catch return;
             _.match_count += 1;
         } else {
             // Fill remaining budget signal so caller stops immediately
@@ -381,12 +378,12 @@ pub fn toolGrepSearch(
     const eff_bytes = if (max_bytes == 0) DEFAULT_MAX_TOOL_OUTPUT_BYTES else max_bytes;
 
     let st = GrepState{
-        alloc: alloc,
         pattern: pattern,
         max_matches: eff_matches,
         max_bytes: eff_bytes,
+        out: OwnedBytes.init(alloc),
     };
-    errdefer st.out.deinit(alloc);
+    defer st.out.deinit();
 
     // Check if root_dir is a directory; if not, try searching it as a single file.
     let is_dir = false;
@@ -403,7 +400,7 @@ pub fn toolGrepSearch(
         grepSingleFile(*st, root_dir);
     }
 
-    return st.out.toOwnedSlice(alloc) catch return ToolError.OutOfMemory;
+    return st.out.toOwnedSlice() catch return ToolError.OutOfMemory;
 }
 
 // ============================================================================
@@ -445,8 +442,8 @@ pub fn toolExecShell(
     out_pipe.writer.close();
     * = out_pipe.reader.setNonblocking(true) catch {};
 
-    let out_buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out_buf.deinit(alloc);
+    let out_buf = OwnedBytes.init(alloc);
+    defer out_buf.deinit();
 
     const start_ns = monotonicNs();
     const deadline_ns = start_ns + (eff_timeout_ms * 1_000_000);
@@ -477,11 +474,11 @@ pub fn toolExecShell(
                 const r_rc = std.c.read(out_pipe.reader.getFd(), &rbuf, rbuf.len);
                 if (r_rc > 0) {
                     const got: usize = @intCast(r_rc);
-                    if (out_buf.items.len < eff_max_bytes) {
-                        const avail = eff_max_bytes - out_buf.items.len;
+                    if (out_buf.length() < eff_max_bytes) {
+                        const avail = eff_max_bytes - out_buf.length();
                         const take = if (got <= avail) got else avail;
                         if (take < got) truncated = true;
-                        out_buf.appendSlice(alloc, rbuf[0..take]) catch return ToolError.OutOfMemory;
+                        out_buf.appendSlice(rbuf[0..take]) catch return ToolError.OutOfMemory;
                     } else {
                         truncated = true;
                     }
@@ -501,7 +498,7 @@ pub fn toolExecShell(
                 if (wr.pid == pid) {
                     out_pipe.reader.close();
                     pipe_closed = true;
-                    const owned = out_buf.toOwnedSlice(alloc) catch return ToolError.OutOfMemory;
+                    const owned = out_buf.toOwnedSlice() catch return ToolError.OutOfMemory;
                     return ShellExecResult{
                         output: owned,
                         exit_code: if (wr.exited()) @as(i32, wr.exitCode()) else -1,
@@ -525,7 +522,7 @@ pub fn toolExecShell(
         }
     }
 
-    const owned = out_buf.toOwnedSlice(alloc) catch return ToolError.OutOfMemory;
+    const owned = out_buf.toOwnedSlice() catch return ToolError.OutOfMemory;
     return ShellExecResult{
         output: owned,
         exit_code: exit_code,
@@ -637,7 +634,7 @@ fn findJsonFieldRaw(obj: string, key: string): string? {
     return null;
 }
 
-fn decodeJsonStrIntoList(alloc: std.mem.Allocator, raw: string, out: *std.ArrayListUnmanaged(u8)): bool {
+fn decodeJsonStrIntoList(raw: string, out: *OwnedBytes): bool {
     if (raw.len < 2 || raw[0] != '"' || raw[raw.len - 1] != '"') return false;
     let i: usize = 1;
     const end = raw.len - 1;
@@ -656,14 +653,14 @@ fn decodeJsonStrIntoList(alloc: std.mem.Allocator, raw: string, out: *std.ArrayL
                 const cp: u16 = (d0 << 12) | (d1 << 8) | (d2 << 4) | d3;
                 i += 5;
                 if (cp < 0x80) {
-                    out.append(alloc, cp as u8) catch return false;
+                    out.appendByte(cp as u8) catch return false;
                 } else if (cp < 0x800) {
-                    out.append(alloc, (0xC0 | (cp >> 6)) as u8) catch return false;
-                    out.append(alloc, (0x80 | (cp & 0x3F)) as u8) catch return false;
+                    out.appendByte((0xC0 | (cp >> 6)) as u8) catch return false;
+                    out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return false;
                 } else {
-                    out.append(alloc, (0xE0 | (cp >> 12)) as u8) catch return false;
-                    out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8) catch return false;
-                    out.append(alloc, (0x80 | (cp & 0x3F)) as u8) catch return false;
+                    out.appendByte((0xE0 | (cp >> 12)) as u8) catch return false;
+                    out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8) catch return false;
+                    out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return false;
                 }
                 continue;
             }
@@ -678,31 +675,28 @@ fn decodeJsonStrIntoList(alloc: std.mem.Allocator, raw: string, out: *std.ArrayL
                 'f' => 0x0C,
                 else => return false,
             };
-            out.append(alloc, decoded_byte) catch return false;
+            out.appendByte(decoded_byte) catch return false;
             i += 1;
         } else {
-            out.append(alloc, c) catch return false;
+            out.appendByte(c) catch return false;
             i += 1;
         }
     }
     return true;
 }
 
-fn decodeJsonStrAlloc(alloc: std.mem.Allocator, raw: string): ([]u8)? {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    if (!decodeJsonStrIntoList(alloc, raw, *out)) {
-        out.deinit(alloc);
+fn decodeJsonStrOwned(alloc: std.mem.Allocator, raw: string): OwnedBytes? {
+    let out = OwnedBytes.init(alloc);
+    if (!decodeJsonStrIntoList(raw, *out)) {
+        out.deinit();
         return null;
     }
-    return out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
-        return null;
-    };
+    return out;
 }
 
-fn jsonArgStringAlloc(alloc: std.mem.Allocator, args_json: string, key: string): ([]u8)? {
+fn jsonArgStringOwned(alloc: std.mem.Allocator, args_json: string, key: string): OwnedBytes? {
     const raw = findJsonFieldRaw(args_json, key) ?? return null;
-    return decodeJsonStrAlloc(alloc, raw);
+    return decodeJsonStrOwned(alloc, raw);
 }
 
 fn jsonArgUsize(args_json: string, key: string, default_val: usize): usize {
@@ -799,69 +793,69 @@ pub struct ToolRegistry {
 
         // 2. Built-in tools
         if (std.mem.eql(u8, name, "read_file")) {
-            const path = jsonArgStringAlloc(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
-            defer alloc.free(path);
+            let path = jsonArgStringOwned(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
+            defer path.deinit();
             const start_line = jsonArgUsize(args_json, "start_line", 1);
             const end_line = jsonArgUsize(args_json, "end_line", 0);
             const req_max = jsonArgUsize(args_json, "max_bytes", DEFAULT_MAX_TOOL_OUTPUT_BYTES);
             const eff_max = if (out_buf.len < req_max) out_buf.len else req_max;
-            const data = try toolReadFile(alloc, path, start_line, end_line, eff_max);
-            defer alloc.free(data);
+            const data = try toolReadFile(alloc, path.asSlice(), start_line, end_line, eff_max);
+            defer { unsafe { alloc.free(data); } }
             return copyIntoOutBuf(out_buf, data);
         }
 
         if (std.mem.eql(u8, name, "write_file")) {
-            const path = jsonArgStringAlloc(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
-            defer alloc.free(path);
-            const content = jsonArgStringAlloc(alloc, args_json, "content") ?? return ToolError.InvalidArgument;
-            defer alloc.free(content);
-            try toolWriteFile(path, content);
+            let path = jsonArgStringOwned(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
+            defer path.deinit();
+            let content = jsonArgStringOwned(alloc, args_json, "content") ?? return ToolError.InvalidArgument;
+            defer content.deinit();
+            try toolWriteFile(path.asSlice(), content.asSlice());
             return copyIntoOutBuf(out_buf, "ok");
         }
 
         if (std.mem.eql(u8, name, "apply_patch")) {
-            const path = jsonArgStringAlloc(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
-            defer alloc.free(path);
-            const search_opt = jsonArgStringAlloc(alloc, args_json, "search_block") ?? jsonArgStringAlloc(alloc, args_json, "search");
-            const search = search_opt ?? return ToolError.InvalidArgument;
-            defer alloc.free(search);
-            const replace_opt = jsonArgStringAlloc(alloc, args_json, "replace_block") ?? jsonArgStringAlloc(alloc, args_json, "replace");
-            const replace = replace_opt ?? return ToolError.InvalidArgument;
-            defer alloc.free(replace);
-            try toolApplyPatch(alloc, path, search, replace);
+            let path = jsonArgStringOwned(alloc, args_json, "path") ?? return ToolError.InvalidArgument;
+            defer path.deinit();
+            const search_opt = jsonArgStringOwned(alloc, args_json, "search_block") ?? jsonArgStringOwned(alloc, args_json, "search");
+            let search = search_opt ?? return ToolError.InvalidArgument;
+            defer search.deinit();
+            const replace_opt = jsonArgStringOwned(alloc, args_json, "replace_block") ?? jsonArgStringOwned(alloc, args_json, "replace");
+            let replace = replace_opt ?? return ToolError.InvalidArgument;
+            defer replace.deinit();
+            try toolApplyPatch(alloc, path.asSlice(), search.asSlice(), replace.asSlice());
             return copyIntoOutBuf(out_buf, "ok");
         }
 
         if (std.mem.eql(u8, name, "grep_search")) {
-            const root_opt = jsonArgStringAlloc(alloc, args_json, "root_dir") ?? jsonArgStringAlloc(alloc, args_json, "path");
-            const root_dir = root_opt ?? return ToolError.InvalidArgument;
-            defer alloc.free(root_dir);
-            const pattern = jsonArgStringAlloc(alloc, args_json, "pattern") ?? return ToolError.InvalidArgument;
-            defer alloc.free(pattern);
+            const root_opt = jsonArgStringOwned(alloc, args_json, "root_dir") ?? jsonArgStringOwned(alloc, args_json, "path");
+            let root_dir = root_opt ?? return ToolError.InvalidArgument;
+            defer root_dir.deinit();
+            let pattern = jsonArgStringOwned(alloc, args_json, "pattern") ?? return ToolError.InvalidArgument;
+            defer pattern.deinit();
             const max_matches = jsonArgUsize(args_json, "max_matches", DEFAULT_MAX_GREP_MATCHES);
             const req_max = jsonArgUsize(args_json, "max_bytes", DEFAULT_MAX_TOOL_OUTPUT_BYTES);
             const eff_max = if (out_buf.len < req_max) out_buf.len else req_max;
-            const data = try toolGrepSearch(alloc, root_dir, pattern, max_matches, eff_max);
-            defer alloc.free(data);
+            const data = try toolGrepSearch(alloc, root_dir.asSlice(), pattern.asSlice(), max_matches, eff_max);
+            defer { unsafe { alloc.free(data); } }
             return copyIntoOutBuf(out_buf, data);
         }
 
         if (std.mem.eql(u8, name, "exec_shell")) {
-            const cmd_opt = jsonArgStringAlloc(alloc, args_json, "cmd") ?? jsonArgStringAlloc(alloc, args_json, "command");
-            const cmd = cmd_opt ?? return ToolError.InvalidArgument;
-            defer alloc.free(cmd);
-            const cwd_opt = jsonArgStringAlloc(alloc, args_json, "cwd");
+            const cmd_opt = jsonArgStringOwned(alloc, args_json, "cmd") ?? jsonArgStringOwned(alloc, args_json, "command");
+            let cmd = cmd_opt ?? return ToolError.InvalidArgument;
+            defer cmd.deinit();
+            let cwd_opt = jsonArgStringOwned(alloc, args_json, "cwd");
             defer {
-                if (c := cwd_opt) alloc.free(c);
+                if (cwd_opt != null) cwd_opt.?.deinit();
             }
-            const cwd: string = cwd_opt ?? "";
+            const cwd: string = if (cwd_opt != null) cwd_opt.?.asSlice() else "";
             const timeout_ms_sz = jsonArgUsize(args_json, "timeout_ms", DEFAULT_SHELL_TIMEOUT_MS);
             const timeout_ms: u32 = if (timeout_ms_sz > 0xFFFFFFFF) 0xFFFFFFFF else @intCast(timeout_ms_sz);
             const req_max = jsonArgUsize(args_json, "max_output_bytes", DEFAULT_MAX_TOOL_OUTPUT_BYTES);
             const eff_max = if (out_buf.len < req_max) out_buf.len else req_max;
 
-            const res = try toolExecShell(alloc, cmd, cwd, timeout_ms, eff_max);
-            defer alloc.free(res.output);
+            const res = try toolExecShell(alloc, cmd.asSlice(), cwd, timeout_ms, eff_max);
+            defer { unsafe { alloc.free(res.output); } }
             return copyIntoOutBuf(out_buf, res.output);
         }
 

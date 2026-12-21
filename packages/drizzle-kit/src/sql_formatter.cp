@@ -74,7 +74,7 @@ pub fn stripSqlComments(allocator: std.mem.Allocator, sql: []const u8): ![]u8 {
 /// Minifies SQL by stripping comments and collapsing consecutive whitespace outside quotes.
 pub fn minifySql(allocator: std.mem.Allocator, sql: []const u8): ![]u8 {
     const no_comments = try stripSqlComments(allocator, sql);
-    defer allocator.free(no_comments);
+    defer { unsafe { allocator.free(no_comments); } }
 
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
@@ -125,9 +125,9 @@ pub fn minifySql(allocator: std.mem.Allocator, sql: []const u8): ![]u8 {
     }
 
     const res = try sb.toOwnedSlice(allocator);
-    defer allocator.free(res);
+    defer { unsafe { allocator.free(res); } }
     const trimmed = trimSpaces(res);
-    return try allocator.dupe(u8, trimmed);
+    return try unsafe { allocator.dupe(u8, trimmed) };
 }
 
 /// Validates that parentheses and quotes are balanced across a SQL script.

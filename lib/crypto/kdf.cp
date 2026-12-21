@@ -29,7 +29,7 @@ pub fn hkdfDerive(out: []u8, ikm: string, salt: string, info: string): bool {
 
 pub fn hkdfDeriveAlloc(ikm: string, salt: string, info: string, length: usize): ([]u8)? {
     if (length > 32 * 255) return null;
-    const out = std.heap.page_allocator.alloc(u8, length) catch return null;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, length) } catch return null;
     const prk = std.crypto.kdf.hkdf.HkdfSha256.extract(salt, ikm);
     std.crypto.kdf.hkdf.HkdfSha256.expand(out, info, prk);
     return out;
@@ -70,9 +70,9 @@ pub fn scryptDerive(out: []u8, password: string, salt: string, log2_n: u6, r: u3
 }
 
 pub fn scryptDeriveAlloc(password: string, salt: string, keylen: usize, log2_n: u6, r: u30, p: u30): ([]u8)? {
-    const out = std.heap.page_allocator.alloc(u8, keylen) catch return null;
+    const out = unsafe { std.heap.page_allocator.alloc(u8, keylen) } catch return null;
     if (!scryptDerive(out, password, salt, log2_n, r, p)) {
-        std.heap.page_allocator.free(out);
+        unsafe { std.heap.page_allocator.free(out); }
         return null;
     }
     return out;
@@ -96,11 +96,13 @@ pub fn argon2idDerive(out: []u8, password: string, salt: string, t: u32, m: u32,
 }
 
 pub fn argon2idHash(password: string, t: u32, m: u32, p: u24): string? {
+    let buf: [256]u8 = undefined;
+    let res_len: usize = 0;
+    let ok: bool = false;
     zig {
         var threaded: std.Io.Threaded = .init(std.heap.page_allocator, .{});
         defer threaded.deinit();
-        var buf: [256]u8 = undefined;
-        const res = std.crypto.pwhash.argon2.strHash(
+        if (std.crypto.pwhash.argon2.strHash(
             password,
             .{
                 .allocator = std.heap.page_allocator,
@@ -110,11 +112,15 @@ pub fn argon2idHash(password: string, t: u32, m: u32, p: u24): string? {
             },
             &buf,
             threaded.io(),
-        ) catch return null;
-        const owned = std.heap.page_allocator.alloc(u8, res.len) catch return null;
-        @memcpy(owned, res);
-        return owned;
+        )) |res| {
+            res_len = res.len;
+            ok = true;
+        } else |_| {}
     }
+    if (!ok) return null;
+    const owned = unsafe { std.heap.page_allocator.alloc(u8, res_len) } catch return null;
+    @memcpy(owned, buf[0..res_len]);
+    return owned;
 }
 
 pub fn argon2idVerify(encoded_hash: string, password: string): bool {
@@ -139,7 +145,7 @@ pub class Blake3Stream {
     pub hasher: std.crypto.hash.Blake3 = undefined;
 
     pub static fn init(): *Blake3Stream {
-        let s = std.heap.page_allocator.create(Blake3Stream) catch unreachable;
+        let s = unsafe { std.heap.page_allocator.create(Blake3Stream) } catch unreachable;
         s.* = Blake3Stream{};
         zig {
             s.hasher = std.crypto.hash.Blake3.init(.{});
@@ -151,7 +157,7 @@ pub class Blake3Stream {
         if (key.len != 32) return null;
         let k: [32]u8 = undefined;
         @memcpy(&k, key[0..32]);
-        let s = std.heap.page_allocator.create(Blake3Stream) catch unreachable;
+        let s = unsafe { std.heap.page_allocator.create(Blake3Stream) } catch unreachable;
         s.* = Blake3Stream{};
         zig {
             s.hasher = std.crypto.hash.Blake3.init(.{ .key = k });
@@ -236,7 +242,7 @@ pub class Sha384 {
     }
 
     pub static fn init(): *Sha384 {
-        let h = std.heap.page_allocator.create(Sha384) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(Sha384) } catch unreachable;
         h.* = Sha384{};
         zig {
             h.hasher = std.crypto.hash.sha2.Sha384.init(.{});
@@ -277,7 +283,7 @@ pub class Sha3_256 {
     }
 
     pub static fn init(): *Sha3_256 {
-        let h = std.heap.page_allocator.create(Sha3_256) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(Sha3_256) } catch unreachable;
         h.* = Sha3_256{};
         zig {
             h.hasher = std.crypto.hash.sha3.Sha3_256.init(.{});
@@ -318,7 +324,7 @@ pub class Sha3_512 {
     }
 
     pub static fn init(): *Sha3_512 {
-        let h = std.heap.page_allocator.create(Sha3_512) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(Sha3_512) } catch unreachable;
         h.* = Sha3_512{};
         zig {
             h.hasher = std.crypto.hash.sha3.Sha3_512.init(.{});
@@ -385,7 +391,7 @@ pub class HmacSha384 {
     }
 
     pub static fn init(key: string): *HmacSha384 {
-        let h = std.heap.page_allocator.create(HmacSha384) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(HmacSha384) } catch unreachable;
         h.* = HmacSha384{};
         h.ctx = std.crypto.auth.hmac.sha2.HmacSha384.init(key);
         return h;
@@ -422,7 +428,7 @@ pub class HmacSha512 {
     }
 
     pub static fn init(key: string): *HmacSha512 {
-        let h = std.heap.page_allocator.create(HmacSha512) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(HmacSha512) } catch unreachable;
         h.* = HmacSha512{};
         h.ctx = std.crypto.auth.hmac.sha2.HmacSha512.init(key);
         return h;

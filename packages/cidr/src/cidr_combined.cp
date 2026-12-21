@@ -216,7 +216,7 @@ pub const IpCidr = union(enum) {
     pub fn toString(alloc: std.mem.Allocator) -> CidrError![]u8 {
         let buf: [64]u8 = undefined;
         const s = _.formatBuf(&buf);
-        return alloc.dupe(u8, s) catch return CidrError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, s) } catch return CidrError.OutOfMemory;
     }
 
     /// Encode into caller buffer (5 bytes for V4, 17 bytes for V6).

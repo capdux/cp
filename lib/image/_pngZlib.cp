@@ -255,8 +255,8 @@ pub fn pngZlibDecompress(
     if ((((cmf as u16) << 8) | (flg as u16)) % 31 != 0) return PngZlibError.InvalidHeader;
     if ((flg & 0x20) != 0) return PngZlibError.PresetDictUnsupported;
 
-    let out_buf = allocator.alloc(u8, max_output_bytes) catch return PngZlibError.OutOfMemory;
-    errdefer allocator.free(out_buf);
+    let out_buf = unsafe { allocator.alloc(u8, max_output_bytes) } catch return PngZlibError.OutOfMemory;
+    errdefer { unsafe { allocator.free(out_buf); } }
 
     let reader = PngBitReader{ data: zlib_bytes[2 .. zlib_bytes.len - 4] };
     let out_pos: usize = 0;
@@ -360,12 +360,12 @@ pub fn pngZlibDecompress(
     if (out_pos == max_output_bytes) {
         return out_buf;
     }
-    let exact = allocator.alloc(u8, out_pos) catch return PngZlibError.OutOfMemory;
+    let exact = unsafe { allocator.alloc(u8, out_pos) } catch return PngZlibError.OutOfMemory;
     let cp_i: usize = 0;
     while (cp_i < out_pos) : (cp_i += 1) {
         exact[cp_i] = out_buf[cp_i];
     }
-    allocator.free(out_buf);
+    unsafe { allocator.free(out_buf); }
     return exact;
 }
 
@@ -375,7 +375,7 @@ pub fn pngZlibCompress(allocator: std.mem.Allocator, input: []const u8): ([]u8) 
     let num_blocks: usize = if (input.len == 0) 1 else ((input.len + max_blk - 1) / max_blk);
     let total_len: usize = (2 as usize) + input.len + num_blocks * 5 + 4;
 
-    let out = allocator.alloc(u8, total_len) catch return PngZlibError.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total_len) } catch return PngZlibError.OutOfMemory;
     let pos: usize = 0;
 
     // Zlib header: CMF=0x78 (deflate, 32K window), FLG=0x01 (FCHECK valid: 0x7801 % 31 == 0)

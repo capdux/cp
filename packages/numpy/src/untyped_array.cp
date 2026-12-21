@@ -19,7 +19,7 @@ pub struct UntypedArray {
     pub static fn zeros(allocator: std.mem.Allocator, shape: Shape, dt: DType, order: NpyOrder): !UntypedArray {
         const total_elems = shape.size();
         const total_bytes = total_elems * dt.itemsize;
-        let buf = try allocator.alloc(u8, total_bytes);
+        let buf = try unsafe { allocator.alloc(u8, total_bytes) };
         @memset(buf, 0);
         const strides = shape.stridesForOrder(dt.itemsize, order);
         const flags = if (order == NpyOrder.FortranOrder) PyArrayFlags.defaultF() else PyArrayFlags.defaultC();
@@ -44,7 +44,7 @@ pub struct UntypedArray {
         if (raw.len != expected) {
             return NumpyErr.ShapeMismatch;
         }
-        let buf = try allocator.alloc(u8, expected);
+        let buf = try unsafe { allocator.alloc(u8, expected) };
         @memcpy(buf, raw);
         return UntypedArray {
             data: buf,
@@ -59,7 +59,7 @@ pub struct UntypedArray {
 
     pub fn deinit(*_) {
         if (_.owns_data && _.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
         }
         _.data = &.{};
         _.owns_data = false;

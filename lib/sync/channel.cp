@@ -22,7 +22,7 @@ pub fn Channel(comptime T: type): type {
 
         pub static fn init(allocator: std.mem.Allocator, capacity: usize): !Self {
             const cap = if (capacity == 0) 1 else capacity;
-            const buf = try allocator.alloc(T, cap);
+            const buf = try unsafe { allocator.alloc(T, cap) };
             return Self{
                 .mutex = .{},
                 .not_empty = .{},
@@ -40,7 +40,7 @@ pub fn Channel(comptime T: type): type {
         pub fn deinit(*_) {
             _.close();
             if (_.capacity > 0) {
-                _.allocator.free(_.buf);
+                unsafe { _.allocator.free(_.buf); }
                 _.buf = [];
                 _.capacity = 0;
             }

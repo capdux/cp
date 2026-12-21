@@ -30,15 +30,15 @@ pub struct Sse {
     /// Release all owned field buffers allocated with `alloc`.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.event != null) {
-            alloc.free(_.event.?);
+            unsafe { alloc.free(_.event.?); }
             _.event = null;
         }
         if (_.data != null) {
-            alloc.free(_.data.?);
+            unsafe { alloc.free(_.data.?); }
             _.data = null;
         }
         if (_.id != null) {
-            alloc.free(_.id.?);
+            unsafe { alloc.free(_.id.?); }
             _.id = null;
         }
         _.retry = null;
@@ -49,13 +49,13 @@ pub struct Sse {
         let out = Sse.default();
         errdefer out.deinit(alloc);
         if (_.event != null) {
-            out.event = try alloc.dupe(u8, _.event.?);
+            out.event = try unsafe { alloc.dupe(u8, _.event.?) };
         }
         if (_.data != null) {
-            out.data = try alloc.dupe(u8, _.data.?);
+            out.data = try unsafe { alloc.dupe(u8, _.data.?) };
         }
         if (_.id != null) {
-            out.id = try alloc.dupe(u8, _.id.?);
+            out.id = try unsafe { alloc.dupe(u8, _.id.?) };
         }
         out.retry = _.retry;
         return out;
@@ -70,29 +70,29 @@ pub struct Sse {
     /// Set the explicit event type (copies `value` into `alloc`).
     pub fn withEvent(*_, alloc: std.mem.Allocator, value: []const u8) -> anyerror!void {
         if (_.event != null) {
-            alloc.free(_.event.?);
+            unsafe { alloc.free(_.event.?); }
             _.event = null;
         }
-        _.event = try alloc.dupe(u8, value);
+        _.event = try unsafe { alloc.dupe(u8, value) };
     }
 
     /// Set the data payload (copies `value` into `alloc`).
     /// Encoding normalizes CRLF and CR to LF, preserving empty lines.
     pub fn withData(*_, alloc: std.mem.Allocator, value: []const u8) -> anyerror!void {
         if (_.data != null) {
-            alloc.free(_.data.?);
+            unsafe { alloc.free(_.data.?); }
             _.data = null;
         }
-        _.data = try alloc.dupe(u8, value);
+        _.data = try unsafe { alloc.dupe(u8, value) };
     }
 
     /// Set the explicit id (copies `value` into `alloc`).
     pub fn withId(*_, alloc: std.mem.Allocator, value: []const u8) -> anyerror!void {
         if (_.id != null) {
-            alloc.free(_.id.?);
+            unsafe { alloc.free(_.id.?); }
             _.id = null;
         }
-        _.id = try alloc.dupe(u8, value);
+        _.id = try unsafe { alloc.dupe(u8, value) };
     }
 
     /// Set the reconnection delay in milliseconds.

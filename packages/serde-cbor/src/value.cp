@@ -71,12 +71,12 @@ export union(enum) Value {
     }
 
     pub static fn fromBytes(alloc: std.mem.Allocator, data: []const u8) -> !Value {
-        const copy = alloc.dupe(u8, data) catch return CborError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(u8, data) } catch return CborError.OutOfMemory;
         return Value { Bytes: copy };
     }
 
     pub static fn fromText(alloc: std.mem.Allocator, text: []const u8) -> !Value {
-        const copy = alloc.dupe(u8, text) catch return CborError.OutOfMemory;
+        const copy = unsafe { alloc.dupe(u8, text) } catch return CborError.OutOfMemory;
         return Value { Text: copy };
     }
 
@@ -89,7 +89,7 @@ export union(enum) Value {
     }
 
     pub static fn fromTag(alloc: std.mem.Allocator, tag_num: u64, inner: Value) -> !Value {
-        let entry = alloc.create(TagEntry) catch return CborError.OutOfMemory;
+        let entry = unsafe { alloc.create(TagEntry) } catch return CborError.OutOfMemory;
         entry.* = TagEntry { tag: tag_num, value: inner };
         return Value { Tag: entry };
     }
@@ -102,23 +102,23 @@ export union(enum) Value {
     pub fn deinit(alloc: std.mem.Allocator) {
         switch (_) {
             .Null, .Bool, .Integer, .Float => {},
-            .Bytes => |b| alloc.free(b),
-            .Text => |t| alloc.free(t),
+            .Bytes => |b| unsafe { alloc.free(b) },
+            .Text => |t| unsafe { alloc.free(t) },
             .Array => |arr| {
                 for (i of 0..arr.len) {
                     arr[i].deinit(alloc);
                 }
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
             },
             .Map => |entries| {
                 for (i of 0..entries.len) {
                     entries[i].deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
             .Tag => |entry| {
                 entry.value.deinit(alloc);
-                alloc.destroy(entry);
+                unsafe { alloc.destroy(entry); }
             },
         }
     }
@@ -133,11 +133,11 @@ export union(enum) Value {
             .Bytes => |b| return try Value.fromBytes(alloc, b),
             .Text => |t| return try Value.fromText(alloc, t),
             .Array => |arr| {
-                let out = alloc.alloc(Value, arr.len) catch return CborError.OutOfMemory;
+                let out = unsafe { alloc.alloc(Value, arr.len) } catch return CborError.OutOfMemory;
                 let done: usize = 0;
                 errdefer {
                     for (i of 0..done) out[i].deinit(alloc);
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..arr.len) {
                     out[i] = try arr[i].clone(alloc);
@@ -146,11 +146,11 @@ export union(enum) Value {
                 return Value { Array: out };
             },
             .Map => |entries| {
-                let out = alloc.alloc(MapEntry, entries.len) catch return CborError.OutOfMemory;
+                let out = unsafe { alloc.alloc(MapEntry, entries.len) } catch return CborError.OutOfMemory;
                 let done: usize = 0;
                 errdefer {
                     for (i of 0..done) out[i].deinit(alloc);
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 for (i of 0..entries.len) {
                     out[i] = try entries[i].clone(alloc);
@@ -440,11 +440,11 @@ export fn toValue(alloc: std.mem.Allocator, val: anytype) -> !Value {
                     }
                     return try Value.fromBytes(alloc, val);
                 }
-                let arr = alloc.alloc(Value, val.len) catch return CborError.OutOfMemory;
+                let arr = unsafe { alloc.alloc(Value, val.len) } catch return CborError.OutOfMemory;
                 let done: usize = 0;
                 errdefer {
                     for (i of 0..done) arr[i].deinit(alloc);
-                    alloc.free(arr);
+                    unsafe { alloc.free(arr); }
                 }
                 for (i of 0..val.len) {
                     arr[i] = try toValue(alloc, val[i]);
@@ -466,11 +466,11 @@ export fn toValue(alloc: std.mem.Allocator, val: anytype) -> !Value {
             if (arr_info.child == u8) {
                 return try Value.fromBytes(alloc, val[0..]);
             }
-            let arr = alloc.alloc(Value, arr_info.len) catch return CborError.OutOfMemory;
+            let arr = unsafe { alloc.alloc(Value, arr_info.len) } catch return CborError.OutOfMemory;
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) arr[i].deinit(alloc);
-                alloc.free(arr);
+                unsafe { alloc.free(arr); }
             }
             for (i of 0..arr_info.len) {
                 arr[i] = try toValue(alloc, val[i]);
@@ -487,11 +487,11 @@ export fn toValue(alloc: std.mem.Allocator, val: anytype) -> !Value {
                 }
                 return inner_val;
             }
-            let entries = alloc.alloc(MapEntry, st.field_names.len) catch return CborError.OutOfMemory;
+            let entries = unsafe { alloc.alloc(MapEntry, st.field_names.len) } catch return CborError.OutOfMemory;
             let done: usize = 0;
             errdefer {
                 for (i of 0..done) entries[i].deinit(alloc);
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             }
             inline for (idx of 0..st.field_names.len) {
                 const fname = st.field_names[idx];
@@ -556,19 +556,19 @@ export fn fromValue(comptime T: type, alloc: std.mem.Allocator, val: *const Valu
         .pointer => |ptr| {
             if (ptr.size == .slice and ptr.child == u8) {
                 if (txt := val.asText()) {
-                    const copy = alloc.dupe(u8, txt) catch return CborError.OutOfMemory;
+                    const copy = unsafe { alloc.dupe(u8, txt) } catch return CborError.OutOfMemory;
                     return copy;
                 }
                 if (bytes := val.asBytes()) {
-                    const copy = alloc.dupe(u8, bytes) catch return CborError.OutOfMemory;
+                    const copy = unsafe { alloc.dupe(u8, bytes) } catch return CborError.OutOfMemory;
                     return copy;
                 }
                 return CborError.TypeMismatch;
             }
             if (ptr.size == .slice) {
                 const arr = val.asArray() orelse return CborError.TypeMismatch;
-                let out = alloc.alloc(ptr.child, arr.len) catch return CborError.OutOfMemory;
-                errdefer alloc.free(out);
+                let out = unsafe { alloc.alloc(ptr.child, arr.len) } catch return CborError.OutOfMemory;
+                errdefer { unsafe { alloc.free(out); } }
                 for (i of 0..arr.len) {
                     out[i] = try fromValue(ptr.child, alloc, &arr[i]);
                 }

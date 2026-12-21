@@ -194,12 +194,12 @@ pub const GgufValue = union(enum) {
 
     pub fn deinit(*_, alloc: Allocator) {
         switch (_.*) {
-            .string_val => |s| alloc.free(s),
+            .string_val => |s| unsafe { alloc.free(s) },
             .array_val => |arr| {
                 for (*item of arr.items) {
                     item.deinit(alloc);
                 }
-                alloc.free(arr.items);
+                unsafe { alloc.free(arr.items); }
             },
             else => {},
         }
@@ -219,18 +219,18 @@ pub const GgufValue = union(enum) {
             .i64_val => |v| GgufValue{ .i64_val = v },
             .f64_val => |v| GgufValue{ .f64_val = v },
             .string_val => |s| {
-                const dup = alloc.dupe(u8, s) catch return GgufError.OutOfMemory;
+                const dup = unsafe { alloc.dupe(u8, s) } catch return GgufError.OutOfMemory;
                 return GgufValue{ .string_val = dup };
             },
             .array_val => |arr| {
-                let cloned = alloc.alloc(GgufValue, arr.items.len) catch return GgufError.OutOfMemory;
+                let cloned = unsafe { alloc.alloc(GgufValue, arr.items.len) } catch return GgufError.OutOfMemory;
                 let initialized: usize = 0;
                 errdefer {
                     let i: usize = 0;
                     while (i < initialized) : (i += 1) {
                         cloned[i].deinit(alloc);
                     }
-                    alloc.free(cloned);
+                    unsafe { alloc.free(cloned); }
                 }
                 for (*item of arr.items) {
                     cloned[initialized] = try item.clone(alloc);
@@ -287,15 +287,15 @@ pub const GgufFile = struct {
 
     pub fn deinit(*_, alloc: Allocator) {
         for (*kv of _.kvs) {
-            alloc.free(kv.key);
+            unsafe { alloc.free(kv.key); }
             kv.value.deinit(alloc);
         }
-        alloc.free(_.kvs);
+        unsafe { alloc.free(_.kvs); }
 
         for (t of _.tensors) {
-            alloc.free(t.name);
+            unsafe { alloc.free(t.name); }
         }
-        alloc.free(_.tensors);
+        unsafe { alloc.free(_.tensors); }
     }
 
     pub fn getKv(key: []const u8): (*const GgufValue)? {

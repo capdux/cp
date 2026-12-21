@@ -304,11 +304,11 @@ pub struct HexToBytesIter {
     /// Writes all remaining bytes yielded by this iterator into a newly allocated byte slice.
     pub fn drainToVec(*_, alloc: std.mem.Allocator): !DrainVecResult {
         const total = _.len();
-        let out = try alloc.alloc(u8, total);
+        let out = try unsafe { alloc.alloc(u8, total) };
         let idx: usize = 0;
         while (item := _.next()) {
             if (!item.is_ok) {
-                alloc.free(out);
+                unsafe { alloc.free(out); }
                 return DrainVecResult {
                     data: "",
                     invalid_err: item.invalid_err,

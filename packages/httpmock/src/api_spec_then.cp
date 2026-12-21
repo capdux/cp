@@ -99,7 +99,7 @@ pub struct Then {
     /// Set a `Set-Cookie` header.
     pub fn cookie(*_, name: []const u8, value: []const u8): (*Then)! {
         const pair = try std.fmt.allocPrint(_.alloc, "{s}={s}", .{ name, value });
-        defer _.alloc.free(pair);
+        defer { unsafe { _.alloc.free(pair); } }
         return try _.header("set-cookie", pair);
     }
 
@@ -146,7 +146,7 @@ pub struct Then {
     /// Set JSON response body from a `JsonValue` and `content-type: application/json`.
     pub fn jsonBody(*_, val: *const JsonValue): (*Then)! {
         const serialized = try val.stringify(_.alloc);
-        defer _.alloc.free(serialized);
+        defer { unsafe { _.alloc.free(serialized); } }
         * = try _.contentType("application/json");
         return try _.body(serialized);
     }

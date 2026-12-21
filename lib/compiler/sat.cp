@@ -41,7 +41,7 @@ pub struct SatSolution {
     /// Releases the assignment array allocated during solving.
     fn deinit(*_) {
         if (_.assignment.len > 0) {
-            _.alloc.free(_.assignment);
+            unsafe { _.alloc.free(_.assignment); }
             _.assignment = [];
         }
     }
@@ -67,14 +67,14 @@ pub struct NamedSolution {
     /// Releases all owned variable names and value arrays.
     fn deinit(*_) {
         for (i of 0.._.names.len) {
-            _.alloc.free(_.names[i]);
+            unsafe { _.alloc.free(_.names[i]); }
         }
         if (_.names.len > 0) {
-            _.alloc.free(_.names);
+            unsafe { _.alloc.free(_.names); }
             _.names = [];
         }
         if (_.values.len > 0) {
-            _.alloc.free(_.values);
+            unsafe { _.alloc.free(_.values); }
             _.values = [];
         }
     }
@@ -462,10 +462,10 @@ pub struct SatSolver {
     /// Releases all clauses owned by this solver.
     pub fn deinit(*_) {
         for (i of 0.._.clauses_len) {
-            _.alloc.free(_.clauses[i]);
+            unsafe { _.alloc.free(_.clauses[i]); }
         }
         if (_.clauses.len > 0) {
-            _.alloc.free(_.clauses);
+            unsafe { _.alloc.free(_.clauses); }
             _.clauses = [];
         }
         _.clauses_len = 0;
@@ -528,16 +528,16 @@ pub struct SatSolver {
             }
         }
 
-        const copy = _.alloc.alloc(i32, lits.len) catch return SatError.OutOfMemory;
+        const copy = unsafe { _.alloc.alloc(i32, lits.len) } catch return SatError.OutOfMemory;
         @memcpy(copy, lits);
-        errdefer _.alloc.free(copy);
+        errdefer { unsafe { _.alloc.free(copy); } }
 
         if (_.clauses_len == _.clauses.len) {
             const new_cap: usize = if (_.clauses.len == 0) 8 else _.clauses.len * 2;
-            const new_buf = _.alloc.alloc([]i32, new_cap) catch return SatError.OutOfMemory;
+            const new_buf = unsafe { _.alloc.alloc([]i32, new_cap) } catch return SatError.OutOfMemory;
             if (_.clauses_len > 0) {
                 @memcpy(new_buf[0.._.clauses_len], _.clauses[0.._.clauses_len]);
-                _.alloc.free(_.clauses);
+                unsafe { _.alloc.free(_.clauses); }
             }
             _.clauses = new_buf;
         }
@@ -558,7 +558,7 @@ pub struct SatSolver {
 
         let cur_lits: []i32 = [];
         let cur_len: usize = 0;
-        defer if (cur_lits.len > 0) alloc.free(cur_lits);
+        defer if (cur_lits.len > 0) unsafe { alloc.free(cur_lits); }
 
         let pos: usize = 0;
         let at_line_start = true;
@@ -644,10 +644,10 @@ pub struct SatSolver {
             } else {
                 if (cur_len == cur_lits.len) {
                     const new_cap: usize = if (cur_lits.len == 0) 8 else cur_lits.len * 2;
-                    const new_buf = alloc.alloc(i32, new_cap) catch return SatError.OutOfMemory;
+                    const new_buf = unsafe { alloc.alloc(i32, new_cap) } catch return SatError.OutOfMemory;
                     if (cur_len > 0) {
                         @memcpy(new_buf[0..cur_len], cur_lits[0..cur_len]);
-                        alloc.free(cur_lits);
+                        unsafe { alloc.free(cur_lits); }
                     }
                     cur_lits = new_buf;
                 }
@@ -682,8 +682,8 @@ pub struct SatSolver {
         const nvars = usize(_.num_vars);
         const assign_len = nvars + 1;
 
-        let assignment = _.alloc.alloc(bool, assign_len) catch return SatError.OutOfMemory;
-        errdefer _.alloc.free(assignment);
+        let assignment = unsafe { _.alloc.alloc(bool, assign_len) } catch return SatError.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(assignment); } }
         @memset(assignment, false);
 
         if (_.has_empty_clause) {
@@ -706,18 +706,18 @@ pub struct SatSolver {
             };
         }
 
-        const vals = _.alloc.alloc(i8, assign_len) catch return SatError.OutOfMemory;
-        defer _.alloc.free(vals);
+        const vals = unsafe { _.alloc.alloc(i8, assign_len) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(vals); } }
         @memset(vals, 0);
 
-        const trail = _.alloc.alloc(i32, assign_len) catch return SatError.OutOfMemory;
-        defer _.alloc.free(trail);
+        const trail = unsafe { _.alloc.alloc(i32, assign_len) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(trail); } }
 
-        const pos_cnt = _.alloc.alloc(u32, assign_len) catch return SatError.OutOfMemory;
-        defer _.alloc.free(pos_cnt);
+        const pos_cnt = unsafe { _.alloc.alloc(u32, assign_len) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(pos_cnt); } }
 
-        const neg_cnt = _.alloc.alloc(u32, assign_len) catch return SatError.OutOfMemory;
-        defer _.alloc.free(neg_cnt);
+        const neg_cnt = unsafe { _.alloc.alloc(u32, assign_len) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(neg_cnt); } }
 
         let state = DpllState{
             clauses: _.clauses[0.._.clauses_len],
@@ -794,10 +794,10 @@ pub struct ConstraintModel {
     fn deinit(*_) {
         _.solver.deinit();
         for (i of 0.._.names_len) {
-            _.alloc.free(_.names[i]);
+            unsafe { _.alloc.free(_.names[i]); }
         }
         if (_.names.len > 0) {
-            _.alloc.free(_.names);
+            unsafe { _.alloc.free(_.names); }
             _.names = [];
         }
         _.names_len = 0;
@@ -811,16 +811,16 @@ pub struct ConstraintModel {
             }
         }
 
-        const name_copy = _.alloc.alloc(u8, name.len) catch return SatError.OutOfMemory;
+        const name_copy = unsafe { _.alloc.alloc(u8, name.len) } catch return SatError.OutOfMemory;
         @memcpy(name_copy, name);
-        errdefer _.alloc.free(name_copy);
+        errdefer { unsafe { _.alloc.free(name_copy); } }
 
         if (_.names_len == _.names.len) {
             const new_cap: usize = if (_.names.len == 0) 8 else _.names.len * 2;
-            const new_buf = _.alloc.alloc([]u8, new_cap) catch return SatError.OutOfMemory;
+            const new_buf = unsafe { _.alloc.alloc([]u8, new_cap) } catch return SatError.OutOfMemory;
             if (_.names_len > 0) {
                 @memcpy(new_buf[0.._.names_len], _.names[0.._.names_len]);
-                _.alloc.free(_.names);
+                unsafe { _.alloc.free(_.names); }
             }
             _.names = new_buf;
         }
@@ -856,8 +856,8 @@ pub struct ConstraintModel {
     /// Constrains `a => (choices[0] | choices[1] | ...)`.
     fn impliesAny(*_, a: string, choices: []const string): void ! SatError {
         const va = _.declare(a) catch |e| return e;
-        let buf = _.alloc.alloc(i32, choices.len + 1) catch return SatError.OutOfMemory;
-        defer _.alloc.free(buf);
+        let buf = unsafe { _.alloc.alloc(i32, choices.len + 1) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(buf); } }
         buf[0] = -va;
         for (i of 0..choices.len) {
             buf[i + 1] = _.declare(choices[i]) catch |e| return e;
@@ -883,8 +883,8 @@ pub struct ConstraintModel {
     /// Constrains that at least one variable in `names` must be `true`.
     fn anyOf(*_, names: []const string): void ! SatError {
         if (names.len == 0) return SatError.EmptyClause;
-        let buf = _.alloc.alloc(i32, names.len) catch return SatError.OutOfMemory;
-        defer _.alloc.free(buf);
+        let buf = unsafe { _.alloc.alloc(i32, names.len) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(buf); } }
         for (i of 0..names.len) {
             buf[i] = _.declare(names[i]) catch |e| return e;
         }
@@ -911,8 +911,8 @@ pub struct ConstraintModel {
 
     /// Constrains `(conds[0] & ... & conds[k-1]) => target` (`!conds[0] | ... | !conds[k-1] | target`).
     fn requireIfAll(*_, conds: []const string, target: string): void ! SatError {
-        let buf = _.alloc.alloc(i32, conds.len + 1) catch return SatError.OutOfMemory;
-        defer _.alloc.free(buf);
+        let buf = unsafe { _.alloc.alloc(i32, conds.len + 1) } catch return SatError.OutOfMemory;
+        defer { unsafe { _.alloc.free(buf); } }
         for (i of 0..conds.len) {
             const vc = _.declare(conds[i]) catch |e| return e;
             buf[i] = -vc;
@@ -930,21 +930,21 @@ pub struct ConstraintModel {
             return null;
         }
 
-        let out_names = alloc.alloc([]u8, _.names_len) catch return SatError.OutOfMemory;
+        let out_names = unsafe { alloc.alloc([]u8, _.names_len) } catch return SatError.OutOfMemory;
         let copied_count: usize = 0;
         errdefer {
             for (k of 0..copied_count) {
-                alloc.free(out_names[k]);
+                unsafe { alloc.free(out_names[k]); }
             }
-            alloc.free(out_names);
+            unsafe { alloc.free(out_names); }
         }
 
-        let out_vals = alloc.alloc(bool, _.names_len) catch return SatError.OutOfMemory;
-        errdefer alloc.free(out_vals);
+        let out_vals = unsafe { alloc.alloc(bool, _.names_len) } catch return SatError.OutOfMemory;
+        errdefer { unsafe { alloc.free(out_vals); } }
 
         for (i of 0.._.names_len) {
             const src = _.names[i];
-            const dup = alloc.alloc(u8, src.len) catch return SatError.OutOfMemory;
+            const dup = unsafe { alloc.alloc(u8, src.len) } catch return SatError.OutOfMemory;
             @memcpy(dup, src);
             out_names[i] = dup;
             copied_count += 1;

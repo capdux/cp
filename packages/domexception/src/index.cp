@@ -451,10 +451,10 @@ pub struct DOMException {
     /// matching `Error.prototype.toString()` behavior.
     pub fn toString(alloc: std.mem.Allocator): ([]u8) ! anyerror {
         if (_.message.len == 0) {
-            return try alloc.dupe(u8, _.name);
+            return try unsafe { alloc.dupe(u8, _.name) };
         }
         if (_.name.len == 0) {
-            return try alloc.dupe(u8, _.message);
+            return try unsafe { alloc.dupe(u8, _.message) };
         }
         return try std.fmt.allocPrint(alloc, "{s}: {s}", .{ _.name, _.message });
     }

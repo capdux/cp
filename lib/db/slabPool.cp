@@ -41,7 +41,7 @@ pub fn SlabPool(comptime T: type): type {
             if (cap_limit == 0 || cap_limit >= INVALID_INDEX) {
                 return SlabError.InvalidCapacity;
             }
-            let buf = alloc.alloc(Slot, cap_limit) catch return SlabError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(Slot, cap_limit) } catch return SlabError.OutOfMemory;
             let i: usize = 0;
             while (i < cap_limit) {
                 buf[i].generation = 1;
@@ -64,7 +64,7 @@ pub fn SlabPool(comptime T: type): type {
         }
 
         pub fn deinit(*_) {
-            _.allocator.free(_.slots);
+            unsafe { _.allocator.free(_.slots); }
             _.slots = &.{};
             _.free_head = INVALID_INDEX;
             _.active_count = 0;

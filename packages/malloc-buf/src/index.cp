@@ -31,7 +31,7 @@ pub struct Malloc<T> {
     }
     /// Constructs a new `Malloc` allocated with `allocator`.
     pub static fn fromAlloc(allocator: std.mem.Allocator, value: T): Malloc<T>! {
-        let ptr = try allocator.create(T);
+        let ptr = try unsafe { allocator.create(T) };
         ptr.* = value;
         return Malloc<T> { ptr: ptr, free_fn: null, alloc: allocator };
     }
@@ -42,7 +42,7 @@ pub struct Malloc<T> {
         let addr: usize = 0;
         unsafe { addr = _.ptr as usize; }
         if (addr == DUMMY_PTR_ADDR || addr == @alignOf(T)) { return; }
-        if (allocator := _.alloc) { allocator.destroy(_.ptr); _.alloc = null; }
+        if (allocator := _.alloc) { unsafe { allocator.destroy(_.ptr); } _.alloc = null; }
         else if (f := _.free_fn) { unsafe { f.*(_.ptr as *!?); } _.free_fn = null; }
     }
 }
@@ -65,7 +65,7 @@ pub struct MallocSlice<T> {
     }
     pub static fn fromSliceAlloc(allocator: std.mem.Allocator, items: []const T): MallocSlice<T>! {
         if (items.len == 0) { return MallocSlice<T>.fromArray(null, 0, null); }
-        const buf = try allocator.alloc(T, items.len);
+        const buf = try unsafe { allocator.alloc(T, items.len) };
         @memcpy(buf, items);
         return MallocSlice<T> { ptr: buf.ptr, length: buf.len, is_dummy: false, free_fn: null, alloc: allocator };
     }
@@ -105,7 +105,7 @@ pub struct MallocStr {
         let n: usize = 0;
         while (n < c_bytes.len && c_bytes[n] != 0) { n += 1; }
         if (!std.unicode.utf8ValidateSlice(c_bytes[0..n])) { return Utf8Error.InvalidUtf8; }
-        let buf = try allocator.alloc(u8, n + 1);
+        let buf = try unsafe { allocator.alloc(u8, n + 1) };
         if (n > 0) { @memcpy(buf[0..n], c_bytes[0..n]); }
         buf[n] = 0;
         return MallocStr { ptr: buf.ptr, length: n, alloc_len: n + 1, is_dummy: false, free_fn: null, alloc: allocator };

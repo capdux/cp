@@ -38,7 +38,7 @@ pub const HyperLogLog = struct {
         }
         const shift: u6 = precision;
         const m: usize = @as(usize, 1) << shift;
-        const regs = try alloc.alloc(u8, m);
+        const regs = try unsafe { alloc.alloc(u8, m) };
         @memset(regs, 0);
         return HyperLogLog{
             .precision = precision,
@@ -48,7 +48,7 @@ pub const HyperLogLog = struct {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.registers);
+        unsafe { alloc.free(_.registers); }
     }
 
     pub fn addBytes(*_, data: []const u8) {
@@ -107,7 +107,7 @@ pub const HyperLogLog = struct {
     }
 
     pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
-        let out = try alloc.alloc(u8, 1 + _.m);
+        let out = try unsafe { alloc.alloc(u8, 1 + _.m) };
         out[0] = @intCast(_.precision);
         @memcpy(out[1..], _.registers);
         return out;
@@ -120,7 +120,7 @@ pub const HyperLogLog = struct {
         const p: u6 = @intCast(p_raw);
         const m: usize = @as(usize, 1) << p;
         if (data.len != 1 + m) { return HllError.InvalidSerializedData; }
-        const regs = try alloc.alloc(u8, m);
+        const regs = try unsafe { alloc.alloc(u8, m) };
         @memcpy(regs, data[1..]);
         return HyperLogLog{ .precision = p, .m = m, .registers = regs };
     }

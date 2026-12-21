@@ -89,7 +89,7 @@ pub struct Deserializer {
     }
 
     pub fn deserializeString(alloc: std.mem.Allocator): SerdePlainError![]u8 {
-        return alloc.dupe(u8, _.input);
+        return unsafe { alloc.dupe(u8, _.input) };
     }
 
     pub fn deserializeBytes(): SerdePlainError![]const u8 {
@@ -177,7 +177,7 @@ pub fn fromStr(comptime T: type, s: []const u8): SerdePlainError!T {
 /// Deserializes a value of type `T` from a plain string, allocating if `T == []u8`.
 pub fn fromStrAlloc(comptime T: type, alloc: std.mem.Allocator, s: []const u8): SerdePlainError!T {
     if (T == []u8) {
-        return alloc.dupe(u8, s);
+        return unsafe { alloc.dupe(u8, s) };
     }
     return fromStr(T, s);
 }

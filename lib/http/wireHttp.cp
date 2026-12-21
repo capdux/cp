@@ -8,6 +8,7 @@
 // - Connection pool & RedirectPolicy lifecycle integration
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { Method } from "./method";
 import { Headers, HeaderEntry } from "./headers";
 import { Encoding, ContentEncodingNegotiator } from "./encoding";
@@ -171,7 +172,9 @@ pub struct ParsedHttpResponse {
     pub fn deinit(*_) {
         _.headers.deinit();
         if (_.owns_body && _.body.len > 0) {
-            _.allocator.free(_.body);
+            unsafe {
+                _.allocator.free(_.body);
+            }
             _.body = "";
             _.owns_body = false;
         }
@@ -268,7 +271,7 @@ pub struct HttpResponseParser {
                         }
                     } else {
                         if (has_cur) {
-                            const v_copy = try allocator.dupe(u8, cur_val_buf[0..cur_val_len]);
+                            const v_copy = try (unsafe { allocator.dupe(u8, cur_val_buf[0..cur_val_len]) });
                             headers.append(cur_name, v_copy);
                             has_cur = false;
                             cur_val_len = 0;
@@ -288,7 +291,7 @@ pub struct HttpResponseParser {
                     hdr_pos = next_crlf + 2;
                 }
                 if (has_cur) {
-                    const v_copy = try allocator.dupe(u8, cur_val_buf[0..cur_val_len]);
+                    const v_copy = try (unsafe { allocator.dupe(u8, cur_val_buf[0..cur_val_len]) });
                     headers.append(cur_name, v_copy);
                 }
             }
@@ -347,28 +350,28 @@ pub struct HttpResponseParser {
             }
 
             if (is_chunked) {
-                let dec_buf = try allocator.alloc(u8, remaining_body.len + 64);
+                let dec_buf = OwnedBytes.init(allocator);
+                defer dec_buf.deinit();
+                const dec_cap = remaining_body.len + 64;
+                dec_buf.reserve(dec_cap) catch return error.OutOfMemory;
                 let cdec = ChunkedDecoder.init(true);
-                const cres = cdec.feed(remaining_body, dec_buf) catch |e| {
-                    allocator.free(dec_buf);
+                const cres = cdec.feed(remaining_body, dec_buf.buf[0..dec_cap]) catch |e| {
                     return e;
                 };
                 if (!cres.is_done) {
-                    allocator.free(dec_buf);
                     return error.IncompleteChunkedBody;
                 }
                 let ti: usize = 0;
                 while (ti < cdec.trailer_count && ti < MAX_CHUNK_TRAILERS) : (ti += 1) {
                     if (tr := cdec.trailerAt(ti)) {
                         resp.trailers[ti] = ChunkTrailer{
-                            name: try allocator.dupe(u8, tr.name),
-                            value: try allocator.dupe(u8, tr.value),
+                            name: try (unsafe { allocator.dupe(u8, tr.name) }),
+                            value: try (unsafe { allocator.dupe(u8, tr.value) }),
                         };
                     }
                 }
                 resp.trailer_count = cdec.trailer_count;
-                const final_chunked = try allocator.dupe(u8, dec_buf[0..cres.bytes_written]);
-                allocator.free(dec_buf);
+                const final_chunked = try (unsafe { allocator.dupe(u8, dec_buf.buf[0..cres.bytes_written]) });
                 resp.body = final_chunked;
                 resp.owns_body = true;
             } else if (cl_val := content_len) {
@@ -383,7 +386,9 @@ pub struct HttpResponseParser {
                 let decomp = Decompressor.init(content_enc);
                 const plain = try decomp.decompressStrict(resp.body, allocator);
                 if (resp.owns_body) {
-                    allocator.free(resp.body);
+                    unsafe {
+                        allocator.free(resp.body);
+                    }
                 }
                 resp.body = plain;
                 resp.owns_body = true;

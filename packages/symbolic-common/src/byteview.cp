@@ -71,7 +71,7 @@ pub struct ByteView {
 
     /// Construct a `ByteView` by cloning `slice` into heap memory.
     pub static fn copyFromSlice(alloc: std.mem.Allocator, slice: []const u8): !ByteView {
-        const buf = try alloc.dupe(u8, slice);
+        const buf = try unsafe { alloc.dupe(u8, slice) };
         return ByteView.fromOwned(buf);
     }
 
@@ -115,8 +115,8 @@ pub struct ByteView {
             return ByteView.empty();
         }
 
-        let buf = try alloc.alloc(u8, file_size);
-        errdefer alloc.free(buf);
+        let buf = try unsafe { alloc.alloc(u8, file_size) };
+        errdefer { unsafe { alloc.free(buf); } }
         let total: usize = 0;
         while (total < file_size) {
             const n_rc = std.os.linux.read(fd, buf[total..].ptr, file_size - total);
@@ -134,8 +134,8 @@ pub struct ByteView {
         }
 
         if (total < file_size) {
-            const trimmed = try alloc.dupe(u8, buf[0..total]);
-            alloc.free(buf);
+            const trimmed = try unsafe { alloc.dupe(u8, buf[0..total]) };
+            unsafe { alloc.free(buf); }
             return ByteView.fromOwned(trimmed);
         }
         return ByteView.fromOwned(buf);
@@ -205,7 +205,7 @@ pub struct ByteView {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.backing == ByteViewBacking.owned) {
             if (ob := _.owned_buf) {
-                alloc.free(ob);
+                unsafe { alloc.free(ob); }
             }
             _.owned_buf = null;
         }

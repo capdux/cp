@@ -99,12 +99,12 @@ pub union(enum) RaftAction {
         switch (_) {
             .SendAppendEntries => |act| {
                 for (entry of act.entries) {
-                    allocator.free(entry.command);
+                    unsafe { allocator.free(entry.command); }
                 }
-                allocator.free(act.entries);
+                unsafe { allocator.free(act.entries); }
             },
             .ApplyEntry => |act| {
-                allocator.free(act.command);
+                unsafe { allocator.free(act.command); }
             },
             else => {},
         }
@@ -133,5 +133,5 @@ pub fn deinitActions(allocator: std.mem.Allocator, actions: []RaftAction) {
     for (act of actions) {
         act.deinit(allocator);
     }
-    allocator.free(actions);
+    unsafe { allocator.free(actions); }
 }

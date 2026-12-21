@@ -3,6 +3,7 @@
 // OIDC/OAuth token JSON response parser, and RFC 6750 / RFC 7617 Authorization header codec.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { JSON, JsonValue } from "cap:json";
 import { OAuthError, Pkce, PkceChallenge } from "./oauthPkce.cp";
 
@@ -37,40 +38,38 @@ fn isRfc3986Unreserved(ch: u8): bool {
     return ch == '-' || ch == '.' || ch == '_' || ch == '~';
 }
 
-fn appendPercentEncoded(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, input: string): void ! OAuthError {
+fn appendPercentEncoded(buf: *OwnedBytes, input: string): void ! OAuthError {
     let i: usize = 0;
     while (i < input.len) : (i += 1) {
         const ch = input[i];
         if (isRfc3986Unreserved(ch)) {
-            buf.append(alloc, ch) catch return OAuthError.OutOfMemory;
+            buf.appendByte(ch) catch return OAuthError.OutOfMemory;
         } else {
-            buf.append(alloc, '%') catch return OAuthError.OutOfMemory;
-            buf.append(alloc, HEX_UPPER[(ch >> 4) & 0x0F]) catch return OAuthError.OutOfMemory;
-            buf.append(alloc, HEX_UPPER[ch & 0x0F]) catch return OAuthError.OutOfMemory;
+            buf.appendByte('%') catch return OAuthError.OutOfMemory;
+            buf.appendByte(HEX_UPPER[(ch >> 4) & 0x0F]) catch return OAuthError.OutOfMemory;
+            buf.appendByte(HEX_UPPER[ch & 0x0F]) catch return OAuthError.OutOfMemory;
         }
     }
 }
 
 fn appendQueryPair(
-    buf: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     need_amp: *bool,
     key: string,
     val: string,
 ) : void ! OAuthError {
     if (need_amp.*) {
-        buf.append(alloc, '&') catch return OAuthError.OutOfMemory;
+        buf.appendByte('&') catch return OAuthError.OutOfMemory;
     } else {
         need_amp.* = true;
     }
-    appendPercentEncoded(buf, alloc, key)?;
-    buf.append(alloc, '=') catch return OAuthError.OutOfMemory;
-    appendPercentEncoded(buf, alloc, val)?;
+    appendPercentEncoded(buf, key)?;
+    buf.appendByte('=') catch return OAuthError.OutOfMemory;
+    appendPercentEncoded(buf, val)?;
 }
 
 fn appendEncodedScopes(
-    buf: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     need_amp: *bool,
     scopes: []const string,
 ) : void ! OAuthError {
@@ -86,20 +85,20 @@ fn appendEncodedScopes(
         }
         if (has_any) {
             if (need_amp.*) {
-                buf.append(alloc, '&') catch return OAuthError.OutOfMemory;
+                buf.appendByte('&') catch return OAuthError.OutOfMemory;
             } else {
                 need_amp.* = true;
             }
-            buf.appendSlice(alloc, "scope=") catch return OAuthError.OutOfMemory;
+            buf.appendSlice("scope=") catch return OAuthError.OutOfMemory;
 
             let first = true;
             for (s of scopes) {
                 if (s.len == 0) continue;
                 if (!first) {
-                    buf.appendSlice(alloc, "%20") catch return OAuthError.OutOfMemory;
+                    buf.appendSlice("%20") catch return OAuthError.OutOfMemory;
                 }
                 first = false;
-                appendPercentEncoded(buf, alloc, s)?;
+                appendPercentEncoded(buf, s)?;
             }
         }
     }
@@ -152,40 +151,40 @@ pub static struct OAuthFlow {
             return OAuthError.InvalidConfig;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
-        out.appendSlice(alloc, cfg.authorize_url) catch return OAuthError.OutOfMemory;
+        out.appendSlice(cfg.authorize_url) catch return OAuthError.OutOfMemory;
 
         const has_query = (std.mem.indexOfScalar(u8, cfg.authorize_url, '?') != null);
         const last_ch = cfg.authorize_url[cfg.authorize_url.len - 1];
         let need_amp = false;
         if (!has_query) {
-            out.append(alloc, '?') catch return OAuthError.OutOfMemory;
+            out.appendByte('?') catch return OAuthError.OutOfMemory;
         } else if (last_ch != '?' && last_ch != '&') {
-            out.append(alloc, '&') catch return OAuthError.OutOfMemory;
+            out.appendByte('&') catch return OAuthError.OutOfMemory;
         }
 
-        appendQueryPair(&out, alloc, &need_amp, "response_type", "code")?;
-        appendQueryPair(&out, alloc, &need_amp, "client_id", cfg.client_id)?;
+        appendQueryPair(&out, &need_amp, "response_type", "code")?;
+        appendQueryPair(&out, &need_amp, "client_id", cfg.client_id)?;
 
         if (cfg.redirect_uri.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "redirect_uri", cfg.redirect_uri)?;
+            appendQueryPair(&out, &need_amp, "redirect_uri", cfg.redirect_uri)?;
         }
-        appendEncodedScopes(&out, alloc, &need_amp, cfg.scopes)?;
+        appendEncodedScopes(&out, &need_amp, cfg.scopes)?;
         if (state.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "state", state)?;
+            appendQueryPair(&out, &need_amp, "state", state)?;
         }
         if (pkce != null) {
             const p = pkce.?;
             if (p.challenge.len == 0 || p.method.len == 0 || containsControlOrNull(p.challenge) || containsControlOrNull(p.method)) {
                 return OAuthError.InvalidVerifier;
             }
-            appendQueryPair(&out, alloc, &need_amp, "code_challenge", p.challenge)?;
-            appendQueryPair(&out, alloc, &need_amp, "code_challenge_method", p.method)?;
+            appendQueryPair(&out, &need_amp, "code_challenge", p.challenge)?;
+            appendQueryPair(&out, &need_amp, "code_challenge_method", p.method)?;
         }
 
-        return out.toOwnedSlice(alloc) catch return OAuthError.OutOfMemory;
+        return out.toOwnedSlice() catch return OAuthError.OutOfMemory;
     }
 
     /// Encodes an `application/x-www-form-urlencoded` body for RFC 6749 §4.1.3 `authorization_code` exchange.
@@ -200,29 +199,29 @@ pub static struct OAuthFlow {
             return OAuthError.InvalidConfig;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let need_amp = false;
-        appendQueryPair(&out, alloc, &need_amp, "grant_type", "authorization_code")?;
-        appendQueryPair(&out, alloc, &need_amp, "code", code)?;
-        appendQueryPair(&out, alloc, &need_amp, "client_id", cfg.client_id)?;
+        appendQueryPair(&out, &need_amp, "grant_type", "authorization_code")?;
+        appendQueryPair(&out, &need_amp, "code", code)?;
+        appendQueryPair(&out, &need_amp, "client_id", cfg.client_id)?;
 
         if (cfg.redirect_uri.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "redirect_uri", cfg.redirect_uri)?;
+            appendQueryPair(&out, &need_amp, "redirect_uri", cfg.redirect_uri)?;
         }
         if (cfg.client_secret != null && cfg.client_secret.?.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "client_secret", cfg.client_secret.?)?;
+            appendQueryPair(&out, &need_amp, "client_secret", cfg.client_secret.?)?;
         }
         if (pkce_verifier != null) {
             const verifier = pkce_verifier.?;
             if (!Pkce.isValidVerifier(verifier)) {
                 return OAuthError.InvalidVerifier;
             }
-            appendQueryPair(&out, alloc, &need_amp, "code_verifier", verifier)?;
+            appendQueryPair(&out, &need_amp, "code_verifier", verifier)?;
         }
 
-        return out.toOwnedSlice(alloc) catch return OAuthError.OutOfMemory;
+        return out.toOwnedSlice() catch return OAuthError.OutOfMemory;
     }
 
     /// Encodes an `application/x-www-form-urlencoded` body for RFC 6749 §6 `refresh_token` grant.
@@ -236,20 +235,20 @@ pub static struct OAuthFlow {
             return OAuthError.InvalidConfig;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let need_amp = false;
-        appendQueryPair(&out, alloc, &need_amp, "grant_type", "refresh_token")?;
-        appendQueryPair(&out, alloc, &need_amp, "refresh_token", refresh_token)?;
-        appendQueryPair(&out, alloc, &need_amp, "client_id", cfg.client_id)?;
+        appendQueryPair(&out, &need_amp, "grant_type", "refresh_token")?;
+        appendQueryPair(&out, &need_amp, "refresh_token", refresh_token)?;
+        appendQueryPair(&out, &need_amp, "client_id", cfg.client_id)?;
 
         if (cfg.client_secret != null && cfg.client_secret.?.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "client_secret", cfg.client_secret.?)?;
+            appendQueryPair(&out, &need_amp, "client_secret", cfg.client_secret.?)?;
         }
-        appendEncodedScopes(&out, alloc, &need_amp, cfg.scopes)?;
+        appendEncodedScopes(&out, &need_amp, cfg.scopes)?;
 
-        return out.toOwnedSlice(alloc) catch return OAuthError.OutOfMemory;
+        return out.toOwnedSlice() catch return OAuthError.OutOfMemory;
     }
 
     /// Encodes an `application/x-www-form-urlencoded` body for RFC 6749 §4.4 `client_credentials` grant.
@@ -259,19 +258,19 @@ pub static struct OAuthFlow {
     ): ([]u8) ! OAuthError {
         validateClientConfig(cfg)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
 
         let need_amp = false;
-        appendQueryPair(&out, alloc, &need_amp, "grant_type", "client_credentials")?;
-        appendQueryPair(&out, alloc, &need_amp, "client_id", cfg.client_id)?;
+        appendQueryPair(&out, &need_amp, "grant_type", "client_credentials")?;
+        appendQueryPair(&out, &need_amp, "client_id", cfg.client_id)?;
 
         if (cfg.client_secret != null && cfg.client_secret.?.len > 0) {
-            appendQueryPair(&out, alloc, &need_amp, "client_secret", cfg.client_secret.?)?;
+            appendQueryPair(&out, &need_amp, "client_secret", cfg.client_secret.?)?;
         }
-        appendEncodedScopes(&out, alloc, &need_amp, cfg.scopes)?;
+        appendEncodedScopes(&out, &need_amp, cfg.scopes)?;
 
-        return out.toOwnedSlice(alloc) catch return OAuthError.OutOfMemory;
+        return out.toOwnedSlice() catch return OAuthError.OutOfMemory;
     }
 }
 
@@ -287,7 +286,7 @@ fn extractOptionalString(alloc: std.mem.Allocator, root: JsonValue, key: string)
     if (val.isNull()) return OptStr{ has_value: false, value: "" };
     const s_opt = val.asString();
     if (s_opt == null) return OAuthError.InvalidTokenResponse;
-    const duped = alloc.dupe(u8, s_opt.?) catch return OAuthError.OutOfMemory;
+    const duped = unsafe { alloc.dupe(u8, s_opt.?) } catch return OAuthError.OutOfMemory;
     return OptStr{ has_value: true, value: duped };
 }
 
@@ -304,25 +303,27 @@ pub struct OAuthTokenResponse {
 
     /// Releases all owned string fields allocated during `parseJson`.
     pub fn deinit(*_) {
-        if (_.access_token.len > 0) {
-            _.alloc.free(_.access_token);
-            _.access_token = "";
-        }
-        if (_.token_type.len > 0) {
-            _.alloc.free(_.token_type);
-            _.token_type = "";
-        }
-        if (_.refresh_token != null) {
-            _.alloc.free(_.refresh_token.?);
-            _.refresh_token = null;
-        }
-        if (_.scope != null) {
-            _.alloc.free(_.scope.?);
-            _.scope = null;
-        }
-        if (_.id_token != null) {
-            _.alloc.free(_.id_token.?);
-            _.id_token = null;
+        unsafe {
+            if (_.access_token.len > 0) {
+                _.alloc.free(_.access_token);
+                _.access_token = "";
+            }
+            if (_.token_type.len > 0) {
+                _.alloc.free(_.token_type);
+                _.token_type = "";
+            }
+            if (_.refresh_token != null) {
+                _.alloc.free(_.refresh_token.?);
+                _.refresh_token = null;
+            }
+            if (_.scope != null) {
+                _.alloc.free(_.scope.?);
+                _.scope = null;
+            }
+            if (_.id_token != null) {
+                _.alloc.free(_.id_token.?);
+                _.id_token = null;
+            }
         }
     }
 
@@ -374,15 +375,17 @@ pub struct OAuthTokenResponse {
         let scope: string? = null;
         let id_token: string? = null;
         errdefer {
-            if (access_token.len > 0) alloc.free(access_token);
-            if (token_type.len > 0) alloc.free(token_type);
-            if (refresh_token != null) alloc.free(refresh_token.?);
-            if (scope != null) alloc.free(scope.?);
-            if (id_token != null) alloc.free(id_token.?);
+            unsafe {
+                if (access_token.len > 0) alloc.free(access_token);
+                if (token_type.len > 0) alloc.free(token_type);
+                if (refresh_token != null) alloc.free(refresh_token.?);
+                if (scope != null) alloc.free(scope.?);
+                if (id_token != null) alloc.free(id_token.?);
+            }
         }
 
-        access_token = alloc.dupe(u8, at_raw) catch return OAuthError.OutOfMemory;
-        token_type = alloc.dupe(u8, tt_raw) catch return OAuthError.OutOfMemory;
+        access_token = unsafe { alloc.dupe(u8, at_raw) } catch return OAuthError.OutOfMemory;
+        token_type = unsafe { alloc.dupe(u8, tt_raw) } catch return OAuthError.OutOfMemory;
         const rt_res = extractOptionalString(alloc, root, "refresh_token")?;
         if (rt_res.has_value) refresh_token = rt_res.value;
         const sc_res = extractOptionalString(alloc, root, "scope")?;
@@ -434,7 +437,7 @@ pub struct BasicCredentials {
     /// Releases the underlying decoded buffer.
     pub fn deinit(*_) {
         if (_.raw_decoded.len > 0) {
-            _.alloc.free(_.raw_decoded);
+            unsafe { _.alloc.free(_.raw_decoded); }
             _.raw_decoded = "";
         }
         _.username = "";
@@ -475,8 +478,8 @@ pub static struct AuthHeader {
         }
 
         const raw_len = user.len + 1 + pass.len;
-        let raw = alloc.alloc(u8, raw_len) catch return OAuthError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(u8, raw_len) } catch return OAuthError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
 
         @memcpy(raw[0..user.len], user);
         raw[user.len] = ':';
@@ -484,8 +487,8 @@ pub static struct AuthHeader {
 
         const encoder = std.base64.standard.Encoder;
         const b64_len = encoder.calcSize(raw_len);
-        let b64 = alloc.alloc(u8, b64_len) catch return OAuthError.OutOfMemory;
-        defer alloc.free(b64);
+        let b64 = unsafe { alloc.alloc(u8, b64_len) } catch return OAuthError.OutOfMemory;
+        defer { unsafe { alloc.free(b64); } }
         * = encoder.encode(b64, raw);
 
         return std.fmt.allocPrint(alloc, "Basic {s}", .{ b64 }) catch return OAuthError.OutOfMemory;
@@ -511,8 +514,8 @@ pub static struct AuthHeader {
 
         const decoder = std.base64.standard.Decoder;
         const dec_len = decoder.calcSizeForSlice(b64_part) catch return OAuthError.InvalidAuthHeader;
-        let decoded = alloc.alloc(u8, dec_len) catch return OAuthError.OutOfMemory;
-        errdefer alloc.free(decoded);
+        let decoded = unsafe { alloc.alloc(u8, dec_len) } catch return OAuthError.OutOfMemory;
+        errdefer { unsafe { alloc.free(decoded); } }
 
         decoder.decode(decoded, b64_part) catch return OAuthError.InvalidAuthHeader;
         if (containsControlOrNull(decoded)) {

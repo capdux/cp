@@ -32,9 +32,9 @@ pub struct SpectralEmbedding {
     pub lambda3: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.nodeIds.len > 0) allocator.free(_.nodeIds);
-        if (_.xCoords.len > 0) allocator.free(_.xCoords);
-        if (_.yCoords.len > 0) allocator.free(_.yCoords);
+        if (_.nodeIds.len > 0) unsafe { allocator.free(_.nodeIds); }
+        if (_.xCoords.len > 0) unsafe { allocator.free(_.xCoords); }
+        if (_.yCoords.len > 0) unsafe { allocator.free(_.yCoords); }
     }
 }
 
@@ -48,12 +48,12 @@ pub fn computeSpectralEmbedding2D(
     defer lap.deinit(allocator);
     const n = lap.n;
 
-    let nodeIds = try allocator.dupe(usize, lap.nodeIds);
-    errdefer allocator.free(nodeIds);
-    let v2 = try allocator.alloc(f64, n);
-    errdefer allocator.free(v2);
-    let v3 = try allocator.alloc(f64, n);
-    errdefer allocator.free(v3);
+    let nodeIds = try unsafe { allocator.dupe(usize, lap.nodeIds) };
+    errdefer { unsafe { allocator.free(nodeIds); } }
+    let v2 = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(v2); } }
+    let v3 = try unsafe { allocator.alloc(f64, n) };
+    errdefer { unsafe { allocator.free(v3); } }
     @memset(v2, 0.0);
     @memset(v3, 0.0);
 
@@ -69,8 +69,8 @@ pub fn computeSpectralEmbedding2D(
     }
     const shift = maxDiag * 2.0 + 1.0;
 
-    let tmp = try allocator.alloc(f64, n);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(tmp); } }
 
     // 1. Compute Fiedler vector v2 (orthogonal to constant vector 1)
     i = 0;
@@ -181,8 +181,8 @@ pub fn runSpectralLayout(
     const n = emb.nodeIds.len;
     if (n == 0) return LayoutRunStats{};
 
-    let positions = try allocator.alloc(Point, n);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, n) };
+    defer { unsafe { allocator.free(positions); } }
     let i: usize = 0;
     while (i < n) {
         positions[i] = Point{ x: emb.xCoords[i], y: emb.yCoords[i] };
@@ -210,10 +210,10 @@ pub fn graphDirichletEnergy(
     const n = lap.n;
     if (n == 0) return 0.0;
 
-    let x = try allocator.alloc(f64, n);
-    defer allocator.free(x);
-    let lx = try allocator.alloc(f64, n);
-    defer allocator.free(lx);
+    let x = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(x); } }
+    let lx = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(lx); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -238,17 +238,17 @@ pub fn graphLowPassFilter(
     defer lap.deinit(allocator);
 
     const total = store.elements.items.len;
-    let out = try allocator.alloc(f64, total);
-    errdefer allocator.free(out);
+    let out = try unsafe { allocator.alloc(f64, total) };
+    errdefer { unsafe { allocator.free(out); } }
     @memset(out, 0.0);
 
     const n = lap.n;
     if (n == 0) return out;
 
-    let x = try allocator.alloc(f64, n);
-    defer allocator.free(x);
-    let lx = try allocator.alloc(f64, n);
-    defer allocator.free(lx);
+    let x = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(x); } }
+    let lx = try unsafe { allocator.alloc(f64, n) };
+    defer { unsafe { allocator.free(lx); } }
 
     let i: usize = 0;
     while (i < n) {

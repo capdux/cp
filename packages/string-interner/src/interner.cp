@@ -93,7 +93,7 @@ pub fn StringInterner(comptime B: type): type {
         /// Release all memory owned by this interner.
         pub fn deinit(*_, alloc: std.mem.Allocator) {
             if (_.slots.len > 0) {
-                alloc.free(_.slots);
+                unsafe { alloc.free(_.slots); }
                 _.slots = &.{};
             }
             _.count = 0;
@@ -106,7 +106,7 @@ pub fn StringInterner(comptime B: type): type {
             errdefer backend_clone.deinit(alloc);
             let slots_clone: []Slot = &.{};
             if (_.slots.len > 0) {
-                slots_clone = alloc.dupe(Slot, _.slots) catch return InternerError.OutOfMemory;
+                slots_clone = unsafe { alloc.dupe(Slot, _.slots) } catch return InternerError.OutOfMemory;
             }
             return Self {
                 slots: slots_clone,
@@ -214,7 +214,7 @@ pub fn StringInterner(comptime B: type): type {
                 new_slots[idx] = slot;
             }
             if (_.slots.len > 0) {
-                alloc.free(_.slots);
+                unsafe { alloc.free(_.slots); }
             }
             _.slots = new_slots;
         }
@@ -288,7 +288,7 @@ pub fn StringInterner(comptime B: type): type {
 
         /// Collect all currently interned strings into a freshly allocated slice of slices.
         pub fn toStrings(alloc: std.mem.Allocator) -> InternerError![][]const u8 {
-            let out = alloc.alloc([]const u8, _.count) catch return InternerError.OutOfMemory;
+            let out = unsafe { alloc.alloc([]const u8, _.count) } catch return InternerError.OutOfMemory;
             let it = _.iter();
             let i: usize = 0;
             while (entry := it.next()) {
@@ -306,7 +306,7 @@ pub fn StringInterner(comptime B: type): type {
         }
 
         static fn allocEmptySlots(alloc: std.mem.Allocator, cap: usize) -> InternerError![]Slot {
-            let buf = alloc.alloc(Slot, cap) catch return InternerError.OutOfMemory;
+            let buf = unsafe { alloc.alloc(Slot, cap) } catch return InternerError.OutOfMemory;
             for (i of 0..cap) {
                 buf[i] = Slot {
                     occupied: false,

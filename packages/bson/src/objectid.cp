@@ -90,7 +90,7 @@ pub struct ObjectId {
     /// Create an ObjectId from a Base64 string encoding 12 bytes.
     pub static fn createFromBase64(alloc: std.mem.Allocator, b64: []const u8): !ObjectId {
         const bytes = try fromBase64(alloc, b64);
-        defer alloc.free(bytes);
+        defer { unsafe { alloc.free(bytes); } }
         return try ObjectId.fromBytes(bytes);
     }
 

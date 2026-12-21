@@ -319,9 +319,9 @@ pub struct RingBufferDrain {
 
     pub static fn init(alloc: std.mem.Allocator, cap_limit: usize): !RingBufferDrain {
         const cap_val = if (cap_limit == 0) 1 else cap_limit;
-        let slots = try alloc.alloc(CapturedRecord, cap_val);
-        errdefer alloc.free(slots);
-        let occupied = try alloc.alloc(bool, cap_val);
+        let slots = try unsafe { alloc.alloc(CapturedRecord, cap_val) };
+        errdefer { unsafe { alloc.free(slots); } }
+        let occupied = try unsafe { alloc.alloc(bool, cap_val) };
         for (i of 0..cap_val) {
             occupied[i] = false;
         }
@@ -342,8 +342,8 @@ pub struct RingBufferDrain {
                 _.occupied[i] = false;
             }
         }
-        alloc.free(_.slots);
-        alloc.free(_.occupied);
+        unsafe { alloc.free(_.slots); }
+        unsafe { alloc.free(_.occupied); }
         _.count = 0;
     }
 
@@ -373,9 +373,9 @@ pub struct RingBufferDrain {
     }
 
     pub fn log(*_, alloc: std.mem.Allocator, rec: Record, kvs: OwnedKVList): !void {
-        const m_dup = alloc.dupe(u8, rec.msg()) catch return SlogError.OutOfMemory;
-        const t_dup = alloc.dupe(u8, rec.tag()) catch {
-            alloc.free(m_dup);
+        const m_dup = unsafe { alloc.dupe(u8, rec.msg()) } catch return SlogError.OutOfMemory;
+        const t_dup = unsafe { alloc.dupe(u8, rec.tag()) } catch {
+            unsafe { alloc.free(m_dup); }
             return SlogError.OutOfMemory;
         };
         if (_.occupied[_.head]) {

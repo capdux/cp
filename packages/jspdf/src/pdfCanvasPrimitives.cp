@@ -94,7 +94,7 @@ pub fn flattenCubicBezier(
     steps: usize,
 ): ![]Point2D {
     const n = @max(steps, 1);
-    let pts = try alloc.alloc(Point2D, n + 1);
+    let pts = try unsafe { alloc.alloc(Point2D, n + 1) };
     let i: usize = 0;
     while (i <= n) {
         const t = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(n));
@@ -151,8 +151,8 @@ pub fn drawRegularPolygon(
     style: PaintStyle,
 ): !void {
     if (sides < 3 or r <= 0.0) return JsPdfError.InvalidArgument;
-    let pts = try doc.alloc.alloc(Point2D, sides);
-    defer doc.alloc.free(pts);
+    let pts = try unsafe { doc.alloc.alloc(Point2D, sides) };
+    defer { unsafe { doc.alloc.free(pts); } }
 
     const base_rad = start_angle_deg * std.math.pi / 180.0;
     const step = 2.0 * std.math.pi / @as(f64, @floatFromInt(sides));
@@ -178,8 +178,8 @@ pub fn drawStar(
 ): !void {
     if (points < 3 or outer_r <= 0.0 or inner_r <= 0.0) return JsPdfError.InvalidArgument;
     const total = points * 2;
-    let pts = try doc.alloc.alloc(Point2D, total);
-    defer doc.alloc.free(pts);
+    let pts = try unsafe { doc.alloc.alloc(Point2D, total) };
+    defer { unsafe { doc.alloc.free(pts); } }
 
     const base_rad = start_angle_deg * std.math.pi / 180.0;
     const step = std.math.pi / @as(f64, @floatFromInt(points));
@@ -331,8 +331,8 @@ pub fn drawMultiColumnText(
 
     const lines = try doc.splitTextToSize(content, col_w);
     defer {
-        for (l of lines) doc.alloc.free(l);
-        doc.alloc.free(lines);
+        for (l of lines) unsafe { doc.alloc.free(l); }
+        unsafe { doc.alloc.free(lines); }
     }
 
     const lh = doc.getLineHeight() / doc.scale_factor;

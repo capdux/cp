@@ -181,7 +181,7 @@ pub struct OnConflictBuilder {
     }
 
     fn column(col_name: string): OnConflictBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, 1);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, 1) };
         cols[0] = ColumnNode.create(col_name);
         let next = @as(@This(), _);
         next.node.columns = cols;
@@ -189,7 +189,7 @@ pub struct OnConflictBuilder {
     }
 
     fn columns(col_names: []const string): OnConflictBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, col_names.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, col_names.len) };
         let i: usize = 0;
         while (i < col_names.len) : (i += 1) {
             cols[i] = ColumnNode.create(col_names[i]);
@@ -228,7 +228,7 @@ pub struct OnConflictBuilder {
     }
 
     fn doUpdateSet(fields: []const SqlField): OnConflictBuilder! {
-        let upds = try _.allocator.alloc(ColumnUpdateNode, fields.len);
+        let upds = try unsafe { _.allocator.alloc(ColumnUpdateNode, fields.len) };
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             const col_n = try CoreNode.allocColumn(_.allocator, ColumnNode.create(fields[i].key));
@@ -242,7 +242,7 @@ pub struct OnConflictBuilder {
     }
 
     fn doUpdateSetExprs(pairs: []const ColumnExprPair): OnConflictBuilder! {
-        let upds = try _.allocator.alloc(ColumnUpdateNode, pairs.len);
+        let upds = try unsafe { _.allocator.alloc(ColumnUpdateNode, pairs.len) };
         let i: usize = 0;
         while (i < pairs.len) : (i += 1) {
             const col_n = try CoreNode.allocColumn(_.allocator, ColumnNode.create(pairs[i].column));
@@ -255,7 +255,7 @@ pub struct OnConflictBuilder {
     }
 
     fn doUpdateSetExcluded(col_names: []const string): OnConflictBuilder! {
-        let upds = try _.allocator.alloc(ColumnUpdateNode, col_names.len);
+        let upds = try unsafe { _.allocator.alloc(ColumnUpdateNode, col_names.len) };
         let i: usize = 0;
         while (i < col_names.len) : (i += 1) {
             const col_n = try CoreNode.allocColumn(_.allocator, ColumnNode.create(col_names[i]));
@@ -310,7 +310,7 @@ pub struct InsertQueryBuilder {
     }
 
     fn columns(col_names: []const string): InsertQueryBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, col_names.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, col_names.len) };
         let i: usize = 0;
         while (i < col_names.len) : (i += 1) {
             cols[i] = ColumnNode.create(col_names[i]);
@@ -321,14 +321,14 @@ pub struct InsertQueryBuilder {
     }
 
     fn values(fields: []const SqlField): InsertQueryBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, fields.len);
-        let vals = try _.allocator.alloc(SqlValue, fields.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, fields.len) };
+        let vals = try unsafe { _.allocator.alloc(SqlValue, fields.len) };
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             cols[i] = ColumnNode.create(fields[i].key);
             vals[i] = fields[i].value;
         }
-        let rows = try _.allocator.alloc(CoreNodePtr, 1);
+        let rows = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         rows[0] = try CoreNode.allocPrimitiveValueList(_.allocator, vals);
         let next = @as(@This(), _);
         next.node.columns = cols;
@@ -340,15 +340,15 @@ pub struct InsertQueryBuilder {
     fn valuesRows(row_fields: []const []const SqlField): InsertQueryBuilder! {
         if (row_fields.len == 0) return _.*;
         const first_row = row_fields[0];
-        let cols = try _.allocator.alloc(ColumnNode, first_row.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, first_row.len) };
         let c: usize = 0;
         while (c < first_row.len) : (c += 1) {
             cols[c] = ColumnNode.create(first_row[c].key);
         }
-        let rows = try _.allocator.alloc(CoreNodePtr, row_fields.len);
+        let rows = try unsafe { _.allocator.alloc(CoreNodePtr, row_fields.len) };
         let r: usize = 0;
         while (r < row_fields.len) : (r += 1) {
-            let vals = try _.allocator.alloc(SqlValue, row_fields[r].len);
+            let vals = try unsafe { _.allocator.alloc(SqlValue, row_fields[r].len) };
             let k: usize = 0;
             while (k < row_fields[r].len) : (k += 1) {
                 vals[k] = row_fields[r][k].value;
@@ -363,14 +363,14 @@ pub struct InsertQueryBuilder {
     }
 
     fn valuesExprs(pairs: []const ColumnExprPair): InsertQueryBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, pairs.len);
-        let exprs = try _.allocator.alloc(CoreNodePtr, pairs.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, pairs.len) };
+        let exprs = try unsafe { _.allocator.alloc(CoreNodePtr, pairs.len) };
         let i: usize = 0;
         while (i < pairs.len) : (i += 1) {
             cols[i] = ColumnNode.create(pairs[i].column);
             exprs[i] = pairs[i].expr;
         }
-        let rows = try _.allocator.alloc(CoreNodePtr, 1);
+        let rows = try unsafe { _.allocator.alloc(CoreNodePtr, 1) };
         rows[0] = try CoreNode.allocValueList(_.allocator, exprs);
         let next = @as(@This(), _);
         next.node.columns = cols;
@@ -429,7 +429,7 @@ pub struct InsertQueryBuilder {
     }
 
     fn onDuplicateKeyUpdate(fields: []const SqlField): InsertQueryBuilder! {
-        let upds = try _.allocator.alloc(ColumnUpdateNode, fields.len);
+        let upds = try unsafe { _.allocator.alloc(ColumnUpdateNode, fields.len) };
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             const col_n = try CoreNode.allocColumn(_.allocator, ColumnNode.create(fields[i].key));
@@ -496,7 +496,7 @@ pub struct InsertQueryBuilder {
         if (w := _.node.with_node) {
             next.node.with_node = try w.withExpression(_.allocator, cte, false);
         } else {
-            let arr = try _.allocator.alloc(CommonTableExpressionNode, 1);
+            let arr = try unsafe { _.allocator.alloc(CommonTableExpressionNode, 1) };
             arr[0] = cte;
             next.node.with_node = WithNode.create(arr, false);
         }
@@ -542,7 +542,7 @@ pub struct UpdateQueryBuilder {
     }
 
     fn set(fields: []const SqlField): UpdateQueryBuilder! {
-        let out = try _.allocator.alloc(ColumnUpdateNode, _.node.updates.len + fields.len);
+        let out = try unsafe { _.allocator.alloc(ColumnUpdateNode, _.node.updates.len + fields.len) };
         let i: usize = 0;
         while (i < _.node.updates.len) : (i += 1) {
             out[i] = _.node.updates[i];
@@ -564,7 +564,7 @@ pub struct UpdateQueryBuilder {
     }
 
     fn setColumnExpr(col_name: string, expr: CoreNodePtr): UpdateQueryBuilder! {
-        let out = try _.allocator.alloc(ColumnUpdateNode, _.node.updates.len + 1);
+        let out = try unsafe { _.allocator.alloc(ColumnUpdateNode, _.node.updates.len + 1) };
         let i: usize = 0;
         while (i < _.node.updates.len) : (i += 1) {
             out[i] = _.node.updates[i];
@@ -737,7 +737,7 @@ pub struct DeleteQueryBuilder {
     node: DeleteQueryNode,
 
     static fn create(allocator: std.mem.Allocator, dialect: Dialect, table: string): DeleteQueryBuilder! {
-        let froms = try allocator.alloc(CoreNodePtr, 1);
+        let froms = try unsafe { allocator.alloc(CoreNodePtr, 1) };
         froms[0] = try parseTableExpression(allocator, table);
         return DeleteQueryBuilder{
             allocator: allocator,
@@ -926,7 +926,7 @@ pub struct MergeQueryBuilder {
     }
 
     fn appendWhen(clause: MergeWhenClause): MergeQueryBuilder! {
-        let out = try _.allocator.alloc(MergeWhenClause, _.node.whens.len + 1);
+        let out = try unsafe { _.allocator.alloc(MergeWhenClause, _.node.whens.len + 1) };
         let i: usize = 0;
         while (i < _.node.whens.len) : (i += 1) {
             out[i] = _.node.whens[i];
@@ -946,7 +946,7 @@ pub struct MergeQueryBuilder {
     }
 
     fn whenMatchedThenUpdateSet(fields: []const SqlField): MergeQueryBuilder! {
-        let upds = try _.allocator.alloc(ColumnUpdateNode, fields.len);
+        let upds = try unsafe { _.allocator.alloc(ColumnUpdateNode, fields.len) };
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             const col_n = try CoreNode.allocColumn(_.allocator, ColumnNode.create(fields[i].key));
@@ -959,8 +959,8 @@ pub struct MergeQueryBuilder {
     }
 
     fn whenNotMatchedThenInsertValues(fields: []const SqlField): MergeQueryBuilder! {
-        let cols = try _.allocator.alloc(ColumnNode, fields.len);
-        let vals = try _.allocator.alloc(CoreNodePtr, fields.len);
+        let cols = try unsafe { _.allocator.alloc(ColumnNode, fields.len) };
+        let vals = try unsafe { _.allocator.alloc(CoreNodePtr, fields.len) };
         let i: usize = 0;
         while (i < fields.len) : (i += 1) {
             cols[i] = ColumnNode.create(fields[i].key);

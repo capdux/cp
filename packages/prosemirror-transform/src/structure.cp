@@ -143,7 +143,7 @@ pub fn findWrapping(
         idx += 1;
     }
     if (!m.validEnd()) return null;
-    let res = try allocator.alloc(WrapperSpec, 1);
+    let res = try unsafe { allocator.alloc(WrapperSpec, 1) };
     res[0] = WrapperSpec{ type_name: node_type_name, attrs: attrs };
     return res;
 }

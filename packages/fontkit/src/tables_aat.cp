@@ -34,7 +34,7 @@ pub struct FeatTable {
         const version = try s.readI32();
         const count = @as(usize, try s.readU16());
         s.skip(6); // reserved
-        let feats = try allocator.alloc(AATFeatureName, count);
+        let feats = try unsafe { allocator.alloc(AATFeatureName, count) };
         let i: usize = 0;
         while (i < count) {
             const feature = try s.readU16();
@@ -42,7 +42,7 @@ pub struct FeatTable {
             const settingOff = try s.readU32();
             const flags = try s.readU16();
             const nameIdx = try s.readI16();
-            let settings = try allocator.alloc(AATFeatureSetting, @as(usize, nSettings));
+            let settings = try unsafe { allocator.alloc(AATFeatureSetting, @as(usize, nSettings)) };
             if (@as(usize, settingOff) + @as(usize, nSettings) * 4 <= data.len) {
                 let ss = DecodeStream.initAt(data, @as(usize, settingOff));
                 let j: usize = 0;
@@ -74,10 +74,10 @@ pub struct FeatTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.featureNames.len) {
-            _.allocator.free(_.featureNames[i].settings);
+            unsafe { _.allocator.free(_.featureNames[i].settings); }
             i += 1;
         }
-        _.allocator.free(_.featureNames);
+        unsafe { _.allocator.free(_.featureNames); }
     }
 }
 
@@ -114,7 +114,7 @@ pub struct MorxTable {
         const version = try s.readU16();
         s.skip(2); // unused
         const nChains = @as(usize, try s.readU32());
-        let chains = try allocator.alloc(MorxChain, nChains);
+        let chains = try unsafe { allocator.alloc(MorxChain, nChains) };
         let c: usize = 0;
         while (c < nChains and s.remaining() >= 16) {
             const chainStart = s.pos;
@@ -123,7 +123,7 @@ pub struct MorxTable {
             const nFeatureEntries = @as(usize, try s.readU32());
             const nSubtables = @as(usize, try s.readU32());
 
-            let feats = try allocator.alloc(MorxFeatureEntry, nFeatureEntries);
+            let feats = try unsafe { allocator.alloc(MorxFeatureEntry, nFeatureEntries) };
             let f: usize = 0;
             while (f < nFeatureEntries and s.remaining() >= 12) {
                 feats[f] = MorxFeatureEntry {
@@ -135,7 +135,7 @@ pub struct MorxTable {
                 f += 1;
             }
 
-            let subs = try allocator.alloc(MorxSubtableHeader, nSubtables);
+            let subs = try unsafe { allocator.alloc(MorxSubtableHeader, nSubtables) };
             let st: usize = 0;
             while (st < nSubtables and s.remaining() >= 12) {
                 const subStart = s.pos;
@@ -178,11 +178,11 @@ pub struct MorxTable {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.chains.len) {
-            _.allocator.free(_.chains[i].features);
-            _.allocator.free(_.chains[i].subtables);
+            unsafe { _.allocator.free(_.chains[i].features); }
+            unsafe { _.allocator.free(_.chains[i].subtables); }
             i += 1;
         }
-        _.allocator.free(_.chains);
+        unsafe { _.allocator.free(_.chains); }
     }
 }
 

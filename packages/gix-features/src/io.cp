@@ -30,7 +30,7 @@ pub struct BoundedPipe {
 
     pub static fn init(alloc: std.mem.Allocator, cap_in: usize): !BoundedPipe {
         const cap = if (cap_in == 0) 4096 else cap_in;
-        const mem = try alloc.alloc(u8, cap);
+        const mem = try unsafe { alloc.alloc(u8, cap) };
         return BoundedPipe {
             alloc: alloc,
             buf: mem,
@@ -44,7 +44,7 @@ pub struct BoundedPipe {
 
     pub fn deinit(*_) {
         if (_.buf.len > 0) {
-            _.alloc.free(_.buf);
+            unsafe { _.alloc.free(_.buf); }
             _.buf = _.buf[0..0];
         }
     }

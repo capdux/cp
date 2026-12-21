@@ -575,7 +575,7 @@ pub struct Utf16 {
     // Allocates an exact-sized UTF-16LE buffer and encodes UTF-8 input into it
     pub static fn encodeUtf8ToUtf16LeAlloc(allocator: std.mem.Allocator, input: []const u8): ![]u16 {
         const needed = Utf16.utf16LengthFromUtf8(input);
-        const buf = try allocator.alloc(u16, needed);
+        const buf = try unsafe { allocator.alloc(u16, needed) };
         const written = Utf16.encodeUtf8ToUtf16Le(input, buf);
         return buf[0..written];
     }
@@ -583,7 +583,7 @@ pub struct Utf16 {
     // Allocates an exact-sized UTF-8 buffer and decodes UTF-16LE input into it
     pub static fn decodeUtf16LeToUtf8Alloc(allocator: std.mem.Allocator, input: []const u16): ![]u8 {
         const needed = Utf16.utf8LengthFromUtf16Le(input);
-        const buf = try allocator.alloc(u8, needed);
+        const buf = try unsafe { allocator.alloc(u8, needed) };
         const written = Utf16.decodeUtf16LeToUtf8(input, buf);
         return buf[0..written];
     }

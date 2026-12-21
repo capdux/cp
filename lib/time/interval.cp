@@ -3,6 +3,7 @@
 // IntervalSet with O(M+N) set operations, and AVL-balanced generic IntervalTree<V>.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 const NULL_IDX: usize = std.math.maxInt(usize);
 
@@ -84,19 +85,19 @@ pub struct Interval {
 /// Canonical normalized set of disjoint, non-touching, strictly sorted half-open intervals.
 pub struct IntervalSet {
     allocator: std.mem.Allocator,
-    intervals: std.ArrayListUnmanaged(Interval),
+    intervals: ManagedVec<Interval>,
 
     /// Initializes an empty `IntervalSet`.
     pub static fn init(allocator: std.mem.Allocator): IntervalSet {
         return IntervalSet{
             allocator: allocator,
-            intervals: .empty,
+            intervals: ManagedVec<Interval>.init(allocator),
         };
     }
 
     /// Releases all backing memory.
     pub fn deinit(*_) {
-        _.intervals.deinit(_.allocator);
+        _.intervals.deinit();
     }
 
     /// Clears all intervals while retaining allocated capacity.
@@ -113,7 +114,10 @@ pub struct IntervalSet {
     pub fn clone(allocator: std.mem.Allocator): IntervalSet ! IntervalError {
         let copy = IntervalSet.init(allocator);
         errdefer copy.deinit();
-        copy.intervals.appendSlice(allocator, _.intervals.items) catch return IntervalError.OutOfMemory;
+        copy.intervals.reserve(_.intervals.items.len) catch return IntervalError.OutOfMemory;
+        for (iv of _.intervals.items) {
+            copy.intervals.appendAssumeCapacity(iv);
+        }
         return copy;
     }
 
@@ -154,7 +158,7 @@ pub struct IntervalSet {
 
         const merged = Interval{ start: new_start, end: new_end };
         if (lo == merge_end) {
-            _.intervals.insert(_.allocator, lo, merged) catch return IntervalError.OutOfMemory;
+            _.intervals.insert(lo, merged) catch return IntervalError.OutOfMemory;
             return;
         }
 
@@ -168,7 +172,8 @@ pub struct IntervalSet {
                 dst += 1;
                 src += 1;
             }
-            _.intervals.items.len -= remove_count;
+            _.intervals.len -= remove_count;
+            _.intervals.items = _.intervals.buf[0.._.intervals.len];
         }
     }
 
@@ -204,7 +209,7 @@ pub struct IntervalSet {
             const left = Interval{ start: list[lo].start, end: start };
             const right = Interval{ start: end, end: list[lo].end };
             _.intervals.items[lo] = left;
-            _.intervals.insert(_.allocator, lo + 1, right) catch return IntervalError.OutOfMemory;
+            _.intervals.insert(lo + 1, right) catch return IntervalError.OutOfMemory;
             return;
         }
 
@@ -246,7 +251,8 @@ pub struct IntervalSet {
                 dst += 1;
                 src += 1;
             }
-            _.intervals.items.len -= remove_count;
+            _.intervals.len -= remove_count;
+            _.intervals.items = _.intervals.buf[0.._.intervals.len];
         }
     }
 
@@ -303,9 +309,9 @@ pub struct IntervalSet {
     pub fn gaps(allocator: std.mem.Allocator): []Interval ! IntervalError {
         const list = _.intervals.items;
         if (list.len <= 1) {
-            return allocator.alloc(Interval, 0) catch return IntervalError.OutOfMemory;
+            return unsafe { allocator.alloc(Interval, 0) } catch return IntervalError.OutOfMemory;
         }
-        let out = allocator.alloc(Interval, list.len - 1) catch return IntervalError.OutOfMemory;
+        let out = unsafe { allocator.alloc(Interval, list.len - 1) } catch return IntervalError.OutOfMemory;
         let i: usize = 0;
         while (i + 1 < list.len) : (i += 1) {
             out[i] = Interval{ start: list[i].end, end: list[i + 1].start };
@@ -339,7 +345,7 @@ pub struct IntervalSet {
                     res.intervals.items[rlen - 1].end = next.end;
                 }
             } else {
-                res.intervals.append(allocator, next) catch return IntervalError.OutOfMemory;
+                res.intervals.push(next) catch return IntervalError.OutOfMemory;
             }
         }
         return res;
@@ -359,7 +365,7 @@ pub struct IntervalSet {
             const s = if (a[i].start > b[j].start) a[i].start else b[j].start;
             const e = if (a[i].end < b[j].end) a[i].end else b[j].end;
             if (s < e) {
-                res.intervals.append(allocator, Interval{ start: s, end: e }) catch return IntervalError.OutOfMemory;
+                res.intervals.push(Interval{ start: s, end: e }) catch return IntervalError.OutOfMemory;
             }
             if (a[i].end < b[j].end) {
                 i += 1;
@@ -388,7 +394,7 @@ pub struct IntervalSet {
 
             while (j < b.len && b[j].start < cur_end) {
                 if (b[j].start > cur_start) {
-                    res.intervals.append(allocator, Interval{ start: cur_start, end: b[j].start }) catch return IntervalError.OutOfMemory;
+                    res.intervals.push(Interval{ start: cur_start, end: b[j].start }) catch return IntervalError.OutOfMemory;
                 }
                 if (b[j].end >= cur_end) {
                     cur_start = cur_end;
@@ -399,7 +405,7 @@ pub struct IntervalSet {
             }
 
             if (cur_start < cur_end) {
-                res.intervals.append(allocator, Interval{ start: cur_start, end: cur_end }) catch return IntervalError.OutOfMemory;
+                res.intervals.push(Interval{ start: cur_start, end: cur_end }) catch return IntervalError.OutOfMemory;
             }
         }
         return res;
@@ -427,7 +433,7 @@ struct IntervalNode<V> {
 /// and subtree `max_end` pruning for point and range overlap queries.
 pub struct IntervalTree<V> {
     allocator: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(IntervalNode(V)),
+    nodes: ManagedVec(IntervalNode(V)),
     root: usize,
     len_count: usize,
 
@@ -435,7 +441,7 @@ pub struct IntervalTree<V> {
     pub static fn init(allocator: std.mem.Allocator): IntervalTree<V> {
         return IntervalTree<V>{
             allocator: allocator,
-            nodes: .empty,
+            nodes: ManagedVec(IntervalNode(V)).init(allocator),
             root: NULL_IDX,
             len_count: 0,
         };
@@ -443,7 +449,7 @@ pub struct IntervalTree<V> {
 
     /// Releases all tree nodes.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.root = NULL_IDX;
         _.len_count = 0;
     }
@@ -559,7 +565,7 @@ pub struct IntervalTree<V> {
         }
 
         const new_idx = _.nodes.items.len;
-        _.nodes.append(_.allocator, IntervalNode<V>{
+        _.nodes.push(IntervalNode<V>{
             start: start,
             end: end,
             max_end: end,
@@ -576,16 +582,14 @@ pub struct IntervalTree<V> {
     /// Queries all intervals containing point `p` (`start <= p < end`) using `max_end` subtree pruning.
     /// Caller owns the returned slice and must free it with `allocator.free(res)`.
     pub fn queryPoint(allocator: std.mem.Allocator, p: i64): []IntervalEntry<V> ! IntervalError {
-        let results = std.ArrayListUnmanaged(IntervalEntry(V)).empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec(IntervalEntry(V)).init(allocator);
 
         if (_.root == NULL_IDX || _.nodes.items[_.root].max_end <= p) {
-            return results.toOwnedSlice(allocator) catch return IntervalError.OutOfMemory;
+            return unsafe { allocator.alloc(IntervalEntry(V), 0) } catch return IntervalError.OutOfMemory;
         }
 
-        let stack = std.ArrayListUnmanaged(usize).empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return IntervalError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        stack.push(_.root) catch return IntervalError.OutOfMemory;
 
         while (stack.items.len > 0) {
             const idx = stack.pop().?;
@@ -594,21 +598,23 @@ pub struct IntervalTree<V> {
                 continue;
             }
             if (node.right != NULL_IDX && node.start <= p && _.nodes.items[node.right].max_end > p) {
-                stack.append(allocator, node.right) catch return IntervalError.OutOfMemory;
+                stack.push(node.right) catch return IntervalError.OutOfMemory;
             }
             if (node.start <= p && p < node.end) {
-                results.append(allocator, IntervalEntry<V>{
+                results.push(IntervalEntry<V>{
                     start: node.start,
                     end: node.end,
                     value: node.value,
                 }) catch return IntervalError.OutOfMemory;
             }
             if (node.left != NULL_IDX && _.nodes.items[node.left].max_end > p) {
-                stack.append(allocator, node.left) catch return IntervalError.OutOfMemory;
+                stack.push(node.left) catch return IntervalError.OutOfMemory;
             }
         }
 
-        return results.toOwnedSlice(allocator) catch return IntervalError.OutOfMemory;
+        const out = unsafe { allocator.alloc(IntervalEntry(V), results.len) } catch return IntervalError.OutOfMemory;
+        if (results.len > 0) @memcpy(out, results.items);
+        return out;
     }
 
     /// Queries all intervals overlapping `[start, end)` using `max_end` subtree pruning.
@@ -619,16 +625,14 @@ pub struct IntervalTree<V> {
             return IntervalError.InvalidInterval;
         }
 
-        let results = std.ArrayListUnmanaged(IntervalEntry(V)).empty;
-        errdefer results.deinit(allocator);
+        let results = ManagedVec(IntervalEntry(V)).init(allocator);
 
         if (start == end || _.root == NULL_IDX || _.nodes.items[_.root].max_end <= start) {
-            return results.toOwnedSlice(allocator) catch return IntervalError.OutOfMemory;
+            return unsafe { allocator.alloc(IntervalEntry(V), 0) } catch return IntervalError.OutOfMemory;
         }
 
-        let stack = std.ArrayListUnmanaged(usize).empty;
-        defer stack.deinit(allocator);
-        stack.append(allocator, _.root) catch return IntervalError.OutOfMemory;
+        let stack = ManagedVec<usize>.init(allocator);
+        stack.push(_.root) catch return IntervalError.OutOfMemory;
 
         while (stack.items.len > 0) {
             const idx = stack.pop().?;
@@ -637,20 +641,22 @@ pub struct IntervalTree<V> {
                 continue;
             }
             if (node.right != NULL_IDX && node.start < end && _.nodes.items[node.right].max_end > start) {
-                stack.append(allocator, node.right) catch return IntervalError.OutOfMemory;
+                stack.push(node.right) catch return IntervalError.OutOfMemory;
             }
             if (node.start < end && start < node.end) {
-                results.append(allocator, IntervalEntry<V>{
+                results.push(IntervalEntry<V>{
                     start: node.start,
                     end: node.end,
                     value: node.value,
                 }) catch return IntervalError.OutOfMemory;
             }
             if (node.left != NULL_IDX && _.nodes.items[node.left].max_end > start) {
-                stack.append(allocator, node.left) catch return IntervalError.OutOfMemory;
+                stack.push(node.left) catch return IntervalError.OutOfMemory;
             }
         }
 
-        return results.toOwnedSlice(allocator) catch return IntervalError.OutOfMemory;
+        const out = unsafe { allocator.alloc(IntervalEntry(V), results.len) } catch return IntervalError.OutOfMemory;
+        if (results.len > 0) @memcpy(out, results.items);
+        return out;
     }
 }

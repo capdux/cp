@@ -32,11 +32,11 @@ pub struct ForeignErrorInfo {
         message: []const u8,
         errno_code: i32?,
     ): !ForeignErrorInfo {
-        const ln = try alloc.dupe(u8, link_name);
-        errdefer alloc.free(ln);
-        const st = try alloc.dupe(u8, source_type);
-        errdefer alloc.free(st);
-        const msg = try alloc.dupe(u8, message);
+        const ln = try unsafe { alloc.dupe(u8, link_name) };
+        errdefer { unsafe { alloc.free(ln); } }
+        const st = try unsafe { alloc.dupe(u8, source_type) };
+        errdefer { unsafe { alloc.free(st); } }
+        const msg = try unsafe { alloc.dupe(u8, message) };
         return ForeignErrorInfo {
             link_name: ln,
             source_type: st,
@@ -50,9 +50,9 @@ pub struct ForeignErrorInfo {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.link_name.len > 0) alloc.free(_.link_name);
-        if (_.source_type.len > 0) alloc.free(_.source_type);
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.link_name.len > 0) unsafe { alloc.free(_.link_name); }
+        if (_.source_type.len > 0) unsafe { alloc.free(_.source_type); }
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.link_name = "";
         _.source_type = "";
         _.message = "";
@@ -73,11 +73,11 @@ pub struct CustomErrorVariant {
         display_str: []const u8,
         code: u32,
     ): !CustomErrorVariant {
-        const vn = try alloc.dupe(u8, variant_name);
-        errdefer alloc.free(vn);
-        const ds = try alloc.dupe(u8, description_str);
-        errdefer alloc.free(ds);
-        const disp = try alloc.dupe(u8, display_str);
+        const vn = try unsafe { alloc.dupe(u8, variant_name) };
+        errdefer { unsafe { alloc.free(vn); } }
+        const ds = try unsafe { alloc.dupe(u8, description_str) };
+        errdefer { unsafe { alloc.free(ds); } }
+        const disp = try unsafe { alloc.dupe(u8, display_str) };
         return CustomErrorVariant {
             variant_name: vn,
             description_str: ds,
@@ -91,9 +91,9 @@ pub struct CustomErrorVariant {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.variant_name.len > 0) alloc.free(_.variant_name);
-        if (_.description_str.len > 0) alloc.free(_.description_str);
-        if (_.display_str.len > 0) alloc.free(_.display_str);
+        if (_.variant_name.len > 0) unsafe { alloc.free(_.variant_name); }
+        if (_.description_str.len > 0) unsafe { alloc.free(_.description_str); }
+        if (_.display_str.len > 0) unsafe { alloc.free(_.display_str); }
         _.variant_name = "";
         _.description_str = "";
         _.display_str = "";
@@ -112,7 +112,7 @@ pub struct ErrorKind {
     pub static fn msg(alloc: std.mem.Allocator, text: []const u8): !ErrorKind {
         return ErrorKind {
             tag: ErrorKindTag.Msg,
-            msg_text: try alloc.dupe(u8, text),
+            msg_text: try unsafe { alloc.dupe(u8, text) },
             foreign: null,
             custom: null,
             link_name: "",
@@ -139,9 +139,9 @@ pub struct ErrorKind {
 
     /// Construct a `links` variant bridging another `error_chain!` crate's error.
     pub static fn linked(alloc: std.mem.Allocator, link_name: []const u8, inner_desc: []const u8): !ErrorKind {
-        const ln = try alloc.dupe(u8, link_name);
-        errdefer alloc.free(ln);
-        const mt = try alloc.dupe(u8, inner_desc);
+        const ln = try unsafe { alloc.dupe(u8, link_name) };
+        errdefer { unsafe { alloc.free(ln); } }
+        const mt = try unsafe { alloc.dupe(u8, inner_desc) };
         return ErrorKind {
             tag: ErrorKindTag.Linked,
             msg_text: mt,
@@ -205,10 +205,10 @@ pub struct ErrorKind {
     pub fn isCustom(): bool { return _.tag == ErrorKindTag.Custom; }
 
     pub fn clone(alloc: std.mem.Allocator): !ErrorKind {
-        const mt = if (_.msg_text.len > 0) try alloc.dupe(u8, _.msg_text) else "";
-        errdefer if (mt.len > 0) alloc.free(mt);
-        const ln = if (_.link_name.len > 0) try alloc.dupe(u8, _.link_name) else "";
-        errdefer if (ln.len > 0) alloc.free(ln);
+        const mt = if (_.msg_text.len > 0) try unsafe { alloc.dupe(u8, _.msg_text) } else "";
+        errdefer if (mt.len > 0) unsafe { alloc.free(mt); }
+        const ln = if (_.link_name.len > 0) try unsafe { alloc.dupe(u8, _.link_name) } else "";
+        errdefer if (ln.len > 0) unsafe { alloc.free(ln); }
         let f_copy: ForeignErrorInfo? = null;
         if (f := _.foreign) {
             f_copy = try f.clone(alloc);
@@ -228,8 +228,8 @@ pub struct ErrorKind {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.msg_text.len > 0) alloc.free(_.msg_text);
-        if (_.link_name.len > 0) alloc.free(_.link_name);
+        if (_.msg_text.len > 0) unsafe { alloc.free(_.msg_text); }
+        if (_.link_name.len > 0) unsafe { alloc.free(_.link_name); }
         if (_.foreign != null) _.foreign.?.deinit(alloc);
         if (_.custom != null) _.custom.?.deinit(alloc);
         _.msg_text = "";

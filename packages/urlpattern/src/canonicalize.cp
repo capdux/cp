@@ -41,14 +41,14 @@ pub struct ProcessedInit {
     hash: ([]u8)? = null;
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (v := _.protocol) allocator.free(v);
-        if (v := _.username) allocator.free(v);
-        if (v := _.password) allocator.free(v);
-        if (v := _.hostname) allocator.free(v);
-        if (v := _.port) allocator.free(v);
-        if (v := _.pathname) allocator.free(v);
-        if (v := _.search) allocator.free(v);
-        if (v := _.hash) allocator.free(v);
+        if (v := _.protocol) unsafe { allocator.free(v); }
+        if (v := _.username) unsafe { allocator.free(v); }
+        if (v := _.password) unsafe { allocator.free(v); }
+        if (v := _.hostname) unsafe { allocator.free(v); }
+        if (v := _.port) unsafe { allocator.free(v); }
+        if (v := _.pathname) unsafe { allocator.free(v); }
+        if (v := _.search) unsafe { allocator.free(v); }
+        if (v := _.hash) unsafe { allocator.free(v); }
     }
 }
 
@@ -74,51 +74,51 @@ pub fn processUrlPatternInit(
     // 1. Protocol
     if (p := init.protocol) {
         const stripped = stripTrailingColon(p);
-        result.protocol = if (is_pattern) try allocator.dupe(u8, stripped) else try canonicalizeProtocol(allocator, stripped);
+        result.protocol = if (is_pattern) try unsafe { allocator.dupe(u8, stripped) } else try canonicalizeProtocol(allocator, stripped);
     } else if (has_base) {
         result.protocol = try processBaseUrlString(allocator, base.protocol, is_pattern);
     } else if (!is_pattern) {
-        result.protocol = try allocator.alloc(u8, 0);
+        result.protocol = try unsafe { allocator.alloc(u8, 0) };
     }
 
     const inherit_after_protocol = init.protocol == null;
 
     // 2. Username
     if (u := init.username) {
-        result.username = if (is_pattern) try allocator.dupe(u8, u) else try canonicalizeUsername(allocator, u);
+        result.username = if (is_pattern) try unsafe { allocator.dupe(u8, u) } else try canonicalizeUsername(allocator, u);
     } else if (has_base and inherit_after_protocol and init.hostname == null and init.port == null and init.pathname == null and init.search == null and init.hash == null) {
         result.username = try processBaseUrlString(allocator, base.username, is_pattern);
     } else if (!is_pattern) {
-        result.username = try allocator.alloc(u8, 0);
+        result.username = try unsafe { allocator.alloc(u8, 0) };
     }
 
     // 3. Password
     if (pw := init.password) {
-        result.password = if (is_pattern) try allocator.dupe(u8, pw) else try canonicalizePassword(allocator, pw);
+        result.password = if (is_pattern) try unsafe { allocator.dupe(u8, pw) } else try canonicalizePassword(allocator, pw);
     } else if (has_base and inherit_after_protocol and init.username == null and init.hostname == null and init.port == null and init.pathname == null and init.search == null and init.hash == null) {
         result.password = try processBaseUrlString(allocator, base.password, is_pattern);
     } else if (!is_pattern) {
-        result.password = try allocator.alloc(u8, 0);
+        result.password = try unsafe { allocator.alloc(u8, 0) };
     }
 
     // 4. Hostname
     if (h := init.hostname) {
-        result.hostname = if (is_pattern) try allocator.dupe(u8, h) else try canonicalizeHostname(allocator, h);
+        result.hostname = if (is_pattern) try unsafe { allocator.dupe(u8, h) } else try canonicalizeHostname(allocator, h);
     } else if (has_base and inherit_after_protocol) {
         result.hostname = try processBaseUrlString(allocator, base.hostname, is_pattern);
     } else if (!is_pattern) {
-        result.hostname = try allocator.alloc(u8, 0);
+        result.hostname = try unsafe { allocator.alloc(u8, 0) };
     }
 
     const inherit_after_host = inherit_after_protocol and init.hostname == null;
 
     // 5. Port
     if (pt := init.port) {
-        result.port = if (is_pattern) try allocator.dupe(u8, pt) else try canonicalizePort(allocator, pt, result.protocol);
+        result.port = if (is_pattern) try unsafe { allocator.dupe(u8, pt) } else try canonicalizePort(allocator, pt, result.protocol);
     } else if (has_base and inherit_after_host) {
         result.port = try processBaseUrlString(allocator, base.port, is_pattern);
     } else if (!is_pattern) {
-        result.port = try allocator.alloc(u8, 0);
+        result.port = try unsafe { allocator.alloc(u8, 0) };
     }
 
     const inherit_after_port = inherit_after_host and init.port == null;
@@ -128,15 +128,15 @@ pub fn processUrlPatternInit(
     if (pn := init.pathname) {
         if (has_base and inherit_after_port and !isAbsolutePathname(pn, is_special)) {
             const base_path = try processBaseUrlString(allocator, base.pathname, is_pattern);
-            defer allocator.free(base_path);
+            defer { unsafe { allocator.free(base_path); } }
             const slash = std.mem.lastIndexOfScalar(u8, base_path, '/');
             const dir = if (sp := slash) base_path[0..(sp + 1)] else "/";
             const combined = try std.fmt.allocPrint(allocator, "{s}{s}", .{ dir, pn });
-            defer allocator.free(combined);
-            result.pathname = if (is_pattern) try allocator.dupe(u8, combined) else try canonicalizePathname(allocator, combined);
+            defer { unsafe { allocator.free(combined); } }
+            result.pathname = if (is_pattern) try unsafe { allocator.dupe(u8, combined) } else try canonicalizePathname(allocator, combined);
         } else {
             if (is_pattern) {
-                result.pathname = try allocator.dupe(u8, pn);
+                result.pathname = try unsafe { allocator.dupe(u8, pn) };
             } else {
                 result.pathname = if (is_special) try canonicalizePathname(allocator, pn) else try canonicalizeOpaquePathname(allocator, pn);
             }
@@ -144,7 +144,7 @@ pub fn processUrlPatternInit(
     } else if (has_base and inherit_after_port) {
         result.pathname = try processBaseUrlString(allocator, base.pathname, is_pattern);
     } else if (!is_pattern) {
-        result.pathname = try allocator.alloc(u8, 0);
+        result.pathname = try unsafe { allocator.alloc(u8, 0) };
     }
 
     const inherit_after_path = inherit_after_port and init.pathname == null;
@@ -152,11 +152,11 @@ pub fn processUrlPatternInit(
     // 7. Search
     if (s := init.search) {
         const stripped = stripLeadingQuestion(s);
-        result.search = if (is_pattern) try allocator.dupe(u8, stripped) else try canonicalizeSearch(allocator, stripped);
+        result.search = if (is_pattern) try unsafe { allocator.dupe(u8, stripped) } else try canonicalizeSearch(allocator, stripped);
     } else if (has_base and inherit_after_path) {
         result.search = try processBaseUrlString(allocator, base.search, is_pattern);
     } else if (!is_pattern) {
-        result.search = try allocator.alloc(u8, 0);
+        result.search = try unsafe { allocator.alloc(u8, 0) };
     }
 
     const inherit_after_search = inherit_after_path and init.search == null;
@@ -164,11 +164,11 @@ pub fn processUrlPatternInit(
     // 8. Hash
     if (hs := init.hash) {
         const stripped = stripLeadingHash(hs);
-        result.hash = if (is_pattern) try allocator.dupe(u8, stripped) else try canonicalizeHash(allocator, stripped);
+        result.hash = if (is_pattern) try unsafe { allocator.dupe(u8, stripped) } else try canonicalizeHash(allocator, stripped);
     } else if (has_base and inherit_after_search) {
         result.hash = try processBaseUrlString(allocator, base.hash, is_pattern);
     } else if (!is_pattern) {
-        result.hash = try allocator.alloc(u8, 0);
+        result.hash = try unsafe { allocator.alloc(u8, 0) };
     }
 
     return result;

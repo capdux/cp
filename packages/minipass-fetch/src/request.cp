@@ -31,13 +31,13 @@ pub fn parseUrl(allocator: std.mem.Allocator, rawUrl: string): !ParsedUrl {
         const pathname = if (q := qPos) rest[0..q] else rest;
         const search = if (q := qPos) rest[q..] else "";
         return ParsedUrl {
-            href: try allocator.dupe(u8, rawUrl),
-            protocol: try allocator.dupe(u8, "data:"),
-            hostname: try allocator.alloc(u8, 0),
+            href: try unsafe { allocator.dupe(u8, rawUrl) },
+            protocol: try unsafe { allocator.dupe(u8, "data:") },
+            hostname: try unsafe { allocator.alloc(u8, 0) },
             port: null,
-            pathname: try allocator.dupe(u8, pathname),
-            search: try allocator.dupe(u8, search),
-            origin: try allocator.dupe(u8, "null"),
+            pathname: try unsafe { allocator.dupe(u8, pathname) },
+            search: try unsafe { allocator.dupe(u8, search) },
+            origin: try unsafe { allocator.dupe(u8, "null") },
         };
     }
 
@@ -72,23 +72,23 @@ pub fn parseUrl(allocator: std.mem.Allocator, rawUrl: string): !ParsedUrl {
     const origin = try std.fmt.allocPrint(allocator, "{s}//{s}", .{ protocol, hostPort });
 
     return ParsedUrl {
-        href: try allocator.dupe(u8, rawUrl),
-        protocol: try allocator.dupe(u8, protocol),
-        hostname: try allocator.dupe(u8, host),
+        href: try unsafe { allocator.dupe(u8, rawUrl) },
+        protocol: try unsafe { allocator.dupe(u8, protocol) },
+        hostname: try unsafe { allocator.dupe(u8, host) },
         port: port,
-        pathname: try allocator.dupe(u8, pathPart),
-        search: try allocator.dupe(u8, searchPart),
+        pathname: try unsafe { allocator.dupe(u8, pathPart) },
+        search: try unsafe { allocator.dupe(u8, searchPart) },
         origin: origin,
     };
 }
 
 pub fn parsedUrlDeinit(u: *ParsedUrl, allocator: std.mem.Allocator) {
-    allocator.free(u.href);
-    allocator.free(u.protocol);
-    allocator.free(u.hostname);
-    allocator.free(u.pathname);
-    allocator.free(u.search);
-    allocator.free(u.origin);
+    unsafe { allocator.free(u.href); }
+    unsafe { allocator.free(u.protocol); }
+    unsafe { allocator.free(u.hostname); }
+    unsafe { allocator.free(u.pathname); }
+    unsafe { allocator.free(u.search); }
+    unsafe { allocator.free(u.origin); }
 }
 
 pub struct RequestInit {
@@ -129,7 +129,7 @@ pub struct NodeRequestOptions {
 }
 
 fn toUpperMethod(allocator: std.mem.Allocator, method: string): !string {
-    let out = try allocator.alloc(u8, method.len);
+    let out = try unsafe { allocator.alloc(u8, method.len) };
     let i: usize = 0;
     while (i < method.len) {
         const ch = method[i];
@@ -144,7 +144,7 @@ pub fn requestNew(allocator: std.mem.Allocator, urlStr: string, init: RequestIni
     errdefer parsedUrlDeinit(&parsed, allocator);
 
     const method = try toUpperMethod(allocator, init.method);
-    errdefer allocator.free(method);
+    errdefer { unsafe { allocator.free(method); } }
 
     const isGetHead = std.mem.eql(u8, method, "GET") || std.mem.eql(u8, method, "HEAD");
     if (isGetHead && init.bodyText != null) {
@@ -182,7 +182,7 @@ pub fn requestNew(allocator: std.mem.Allocator, urlStr: string, init: RequestIni
 
 pub fn requestDeinit(req: *Request, allocator: std.mem.Allocator) {
     parsedUrlDeinit(&req.url, allocator);
-    allocator.free(req.method);
+    unsafe { allocator.free(req.method); }
     headersDeinit(&req.headers, allocator);
     bodyDeinit(&req.body, allocator);
 }
@@ -190,8 +190,8 @@ pub fn requestDeinit(req: *Request, allocator: std.mem.Allocator) {
 pub fn requestClone(allocator: std.mem.Allocator, req: *const Request): !Request {
     let parsed = try parseUrl(allocator, req.url.href);
     errdefer parsedUrlDeinit(&parsed, allocator);
-    const method = try allocator.dupe(u8, req.method);
-    errdefer allocator.free(method);
+    const method = try unsafe { allocator.dupe(u8, req.method) };
+    errdefer { unsafe { allocator.free(method); } }
     let headers = try headersClone(&req.headers, allocator);
     errdefer headersDeinit(&headers, allocator);
     let body = try bodyClone(allocator, &req.body);
@@ -233,7 +233,7 @@ pub fn getNodeRequestOptions(allocator: std.mem.Allocator, req: *const Request):
         if (total := bodyGetTotalBytes(&req.body)) {
             if (total > 0 || std.mem.eql(u8, req.method, "POST") || std.mem.eql(u8, req.method, "PUT")) {
                 const lenStr = try std.fmt.allocPrint(allocator, "{d}", .{total});
-                defer allocator.free(lenStr);
+                defer { unsafe { allocator.free(lenStr); } }
                 try headersSet(&headers, allocator, "Content-Length", lenStr);
             }
         }
@@ -252,6 +252,6 @@ pub fn getNodeRequestOptions(allocator: std.mem.Allocator, req: *const Request):
 }
 
 pub fn nodeRequestOptionsDeinit(opts: *NodeRequestOptions, allocator: std.mem.Allocator) {
-    allocator.free(opts.path);
+    unsafe { allocator.free(opts.path); }
     headersDeinit(&opts.headers, allocator);
 }

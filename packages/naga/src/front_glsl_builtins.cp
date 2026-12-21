@@ -980,7 +980,7 @@ fn lowerMatrixCompMult(
     switch (t0) {
         .Matrix { columns, rows, scalar } => {
             const col_count = columns.asUsize();
-            let comps = try allocator.alloc(Handle(Expression), col_count);
+            let comps = try unsafe { allocator.alloc(Handle(Expression), col_count) };
             let i: usize = 0;
             while (i < col_count) {
                 const c0 = try ctx.addExpression(allocator, .AccessIndex { base: a0, index: u32(i) }, span, body);

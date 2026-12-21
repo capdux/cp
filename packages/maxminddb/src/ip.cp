@@ -446,7 +446,7 @@ pub const IpAddr = union(enum) {
             .v4 => |a| blk: {
                 let buf: [15]u8 = undefined;
                 const s = a.formatBuf(&buf);
-                const dup = try alloc.dupe(u8, s);
+                const dup = try unsafe { alloc.dupe(u8, s) };
                 break :blk dup;
             },
             .v6 => |a| try a.formatAlloc(alloc),
@@ -645,7 +645,7 @@ pub const IpNet = union(enum) {
 
     pub fn formatAlloc(alloc: std.mem.Allocator): ![]u8 {
         const ip_str = try _.network().formatAlloc(alloc);
-        defer alloc.free(ip_str);
+        defer { unsafe { alloc.free(ip_str); } }
         return try std.fmt.allocPrint(alloc, "{s}/{d}", .{ ip_str, _.prefixLen() });
     }
 };

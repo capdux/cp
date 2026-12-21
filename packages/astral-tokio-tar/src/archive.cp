@@ -238,7 +238,7 @@ pub const Entries = struct {
 
     pub fn deinit(*_) {
         if (gb := _.global_pax_buf) {
-            _.allocator.free(gb);
+            unsafe { _.allocator.free(gb); }
             _.global_pax_buf = null;
         }
     }
@@ -253,8 +253,8 @@ pub const Entries = struct {
             const et = raw_entry.header.entryType();
 
             if (et.isPaxGlobalExtensions()) {
-                const copy = _.allocator.dupe(u8, raw_entry.payload)?;
-                if (old := _.global_pax_buf) _.allocator.free(old);
+                const copy = unsafe { _.allocator.dupe(u8, raw_entry.payload) }?;
+                if (old := _.global_pax_buf) unsafe { _.allocator.free(old); }
                 _.global_pax_buf = copy;
                 _.global_overrides.applyRaw(copy)?;
                 continue;

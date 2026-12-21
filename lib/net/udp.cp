@@ -27,7 +27,7 @@ pub class UdpSocket {
     pub bytes_received: u64 = 0;
 
     pub static fn bind(addr: SocketAddress): *UdpSocket {
-        let ptr = std.heap.page_allocator.create(UdpSocket) catch unreachable;
+        let ptr = unsafe { std.heap.page_allocator.create(UdpSocket) catch unreachable };
         ptr.fd = 200 + ((addr.port % 1000) as i32);
         ptr.local_addr = addr;
         ptr.connected_peer = SocketAddress {};
@@ -129,6 +129,6 @@ pub class UdpSocket {
 
     ~init() {
         _.close();
-        std.heap.page_allocator.destroy(_);
+        unsafe { std.heap.page_allocator.destroy(_); }
     }
 }

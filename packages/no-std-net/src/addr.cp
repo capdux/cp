@@ -65,7 +65,7 @@ pub struct SocketAddrV4 {
 
     fn toString(alloc: std.mem.Allocator): ![]u8 {
         let tmp: [32]u8 = undefined;
-        return alloc.dupe(u8, _.format(&tmp));
+        return unsafe { alloc.dupe(u8, _.format(&tmp)) };
     }
 }
 
@@ -167,7 +167,7 @@ pub struct SocketAddrV6 {
 
     fn toString(alloc: std.mem.Allocator): ![]u8 {
         let tmp: [72]u8 = undefined;
-        return alloc.dupe(u8, _.format(&tmp));
+        return unsafe { alloc.dupe(u8, _.format(&tmp)) };
     }
 }
 

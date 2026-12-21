@@ -94,7 +94,7 @@ pub struct DoneMessage {
     owned: bool = false;
 
     pub static fn init(allocator: std.mem.Allocator, err_code: i32, ack_bytes: []const u8): DoneMessage! {
-        const copy = try allocator.dupe(u8, ack_bytes);
+        const copy = try unsafe { allocator.dupe(u8, ack_bytes) };
         return .{ .code = err_code, .extended_ack = copy, .owned = true };
     }
 
@@ -121,7 +121,7 @@ pub struct DoneMessage {
 
     pub static fn parse(allocator: std.mem.Allocator, db: DoneBuffer): DoneMessage! {
         const ack = db.extendedAck();
-        const copy = try allocator.dupe(u8, ack);
+        const copy = try unsafe { allocator.dupe(u8, ack) };
         return .{
             .code = db.code(),
             .extended_ack = copy,
@@ -144,13 +144,13 @@ pub struct DoneMessage {
     }
 
     pub fn clone(allocator: std.mem.Allocator): DoneMessage! {
-        const copy = try allocator.dupe(u8, _.extended_ack);
+        const copy = try unsafe { allocator.dupe(u8, _.extended_ack) };
         return .{ .code = _.code, .extended_ack = copy, .owned = true };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.owned) {
-            allocator.free(_.extended_ack);
+            unsafe { allocator.free(_.extended_ack); }
             _.extended_ack = &.{};
             _.owned = false;
         }

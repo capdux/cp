@@ -9,7 +9,7 @@ pub struct NanArrayBuffer {
     pub shared: bool,
 
     pub static fn alloc(allocator: std.mem.Allocator, byte_length: usize): !NanArrayBuffer {
-        let mem = try allocator.alloc(u8, byte_length);
+        let mem = try unsafe { allocator.alloc(u8, byte_length) };
         @memset(mem, 0);
         return NanArrayBuffer{
             bytes: mem,
@@ -19,7 +19,7 @@ pub struct NanArrayBuffer {
     }
 
     pub static fn allocShared(allocator: std.mem.Allocator, byte_length: usize): !NanArrayBuffer {
-        let mem = try allocator.alloc(u8, byte_length);
+        let mem = try unsafe { allocator.alloc(u8, byte_length) };
         @memset(mem, 0);
         return NanArrayBuffer{
             bytes: mem,
@@ -30,7 +30,7 @@ pub struct NanArrayBuffer {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (!_.detached and _.bytes.len > 0) {
-            allocator.free(_.bytes);
+            unsafe { allocator.free(_.bytes); }
             _.bytes = "";
             _.detached = true;
         }
@@ -47,7 +47,7 @@ pub struct NanArrayBuffer {
 
     pub fn detach(*_, allocator: std.mem.Allocator) {
         if (!_.detached and !_.shared) {
-            if (_.bytes.len > 0) allocator.free(_.bytes);
+            if (_.bytes.len > 0) unsafe { allocator.free(_.bytes); }
             _.bytes = "";
             _.detached = true;
         }

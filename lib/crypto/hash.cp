@@ -38,7 +38,7 @@ pub fn sha256(data: string): string {
     let out: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(data, &out, .{});
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 64) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 64) } catch unreachable;
     @memcpy(res, hex[0..64]);
     return res;
 }
@@ -51,7 +51,7 @@ pub fn sha512(data: string): string {
     let out: [64]u8 = undefined;
     std.crypto.hash.sha2.Sha512.hash(data, &out, .{});
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 128) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 128) } catch unreachable;
     @memcpy(res, hex[0..128]);
     return res;
 }
@@ -60,7 +60,7 @@ pub fn sha1(data: string): string {
     let out: [20]u8 = undefined;
     std.crypto.hash.Sha1.hash(data, &out, .{});
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 40) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 40) } catch unreachable;
     @memcpy(res, hex[0..40]);
     return res;
 }
@@ -69,7 +69,7 @@ pub fn md5(data: string): string {
     let out: [16]u8 = undefined;
     std.crypto.hash.Md5.hash(data, &out, .{});
     const hex = std.fmt.bytesToHex(out, .lower);
-    const res = std.heap.page_allocator.alloc(u8, 32) catch unreachable;
+    const res = unsafe { std.heap.page_allocator.alloc(u8, 32) } catch unreachable;
     @memcpy(res, hex[0..32]);
     return res;
 }
@@ -82,7 +82,7 @@ pub class Hash {
     hmd5: std.crypto.hash.Md5 = undefined;
 
     pub static fn init(algo: HashAlgorithm): *Hash {
-        let h = std.heap.page_allocator.create(Hash) catch unreachable;
+        let h = unsafe { std.heap.page_allocator.create(Hash) } catch unreachable;
         h.* = Hash{};
         h.algo = algo;
         switch (algo) {
@@ -110,7 +110,7 @@ pub class Hash {
                 let out: [32]u8 = undefined;
                 _.h256.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 64) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 64) } catch unreachable;
                 @memcpy(res, hex[0..64]);
                 return res;
             },
@@ -118,7 +118,7 @@ pub class Hash {
                 let out: [64]u8 = undefined;
                 _.h512.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 128) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 128) } catch unreachable;
                 @memcpy(res, hex[0..128]);
                 return res;
             },
@@ -126,7 +126,7 @@ pub class Hash {
                 let out: [20]u8 = undefined;
                 _.h1.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 40) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 40) } catch unreachable;
                 @memcpy(res, hex[0..40]);
                 return res;
             },
@@ -134,7 +134,7 @@ pub class Hash {
                 let out: [16]u8 = undefined;
                 _.hmd5.final(&out);
                 const hex = std.fmt.bytesToHex(out, .lower);
-                const res = std.heap.page_allocator.alloc(u8, 32) catch unreachable;
+                const res = unsafe { std.heap.page_allocator.alloc(u8, 32) } catch unreachable;
                 @memcpy(res, hex[0..32]);
                 return res;
             },

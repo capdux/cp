@@ -8,11 +8,11 @@ pub struct SerializerError {
     message: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, msg: []const u8): !SerializerError {
-        return SerializerError { message: try alloc.dupe(u8, msg) };
+        return SerializerError { message: try unsafe { alloc.dupe(u8, msg) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = "";
     }
 }
@@ -21,11 +21,11 @@ pub struct DeserializerError {
     message: []u8,
 
     pub static fn init(alloc: std.mem.Allocator, msg: []const u8): !DeserializerError {
-        return DeserializerError { message: try alloc.dupe(u8, msg) };
+        return DeserializerError { message: try unsafe { alloc.dupe(u8, msg) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.message.len > 0) alloc.free(_.message);
+        if (_.message.len > 0) unsafe { alloc.free(_.message); }
         _.message = "";
     }
 }

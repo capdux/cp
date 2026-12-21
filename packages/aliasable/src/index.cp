@@ -139,7 +139,7 @@ pub fn UniqueBox(comptime T: type): type {
 
         /// Allocate and initialize a new `UniqueBox` (`Box::new`).
         pub static fn init(alloc: std.mem.Allocator, value: T): !Self {
-            let p = try alloc.create(T);
+            let p = try unsafe { alloc.create(T) };
             p.* = value;
             return Self { ptr: p, alloc: alloc };
         }
@@ -172,7 +172,7 @@ pub fn UniqueBox(comptime T: type): type {
 
         /// Free the heap allocation (`Drop`).
         pub fn deinit(*_) {
-            _.alloc.destroy(_.ptr);
+            unsafe { _.alloc.destroy(_.ptr); }
         }
     };
 }
@@ -282,7 +282,7 @@ pub fn UniqueVec(comptime T: type): type {
             if (slice.len == 0) {
                 return Self.init(alloc);
             }
-            const buf = try alloc.alloc(T, slice.len);
+            const buf = try unsafe { alloc.alloc(T, slice.len) };
             @memcpy(buf, slice);
             return Self {
                 items_ptr: buf.ptr,
@@ -306,10 +306,10 @@ pub fn UniqueVec(comptime T: type): type {
         pub fn push(*_, value: T): !void {
             if (_.len_val == _.cap_val) {
                 const new_cap: usize = if (_.cap_val == 0) 4 else _.cap_val * 2;
-                const new_buf = try _.alloc.alloc(T, new_cap);
+                const new_buf = try unsafe { _.alloc.alloc(T, new_cap) };
                 if (_.cap_val > 0) {
                     @memcpy(new_buf[0.._.len_val], _.items_ptr[0.._.len_val]);
-                    _.alloc.free(_.items_ptr[0.._.cap_val]);
+                    unsafe { _.alloc.free(_.items_ptr[0.._.cap_val]); }
                 }
                 _.items_ptr = new_buf.ptr;
                 _.cap_val = new_cap;
@@ -339,7 +339,7 @@ pub fn UniqueVec(comptime T: type): type {
         /// Free the backing buffer (`Drop`).
         pub fn deinit(*_) {
             if (_.cap_val > 0) {
-                _.alloc.free(_.items_ptr[0.._.cap_val]);
+                unsafe { _.alloc.free(_.items_ptr[0.._.cap_val]); }
             }
             _.len_val = 0;
             _.cap_val = 0;

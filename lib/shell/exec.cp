@@ -8,6 +8,7 @@
 // Control Flow, Subshell Isolation, Redirections & PosixSpawn Engine for CP Shell (cap:shell)
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { StringJoiner } from "cap:string";
 import {
     FD,
@@ -183,7 +184,7 @@ fn sortMatches(items: [][]const u8) {
     }
 }
 
-fn expandGlobPattern(allocator: std.mem.Allocator, pattern: []const u8, out: *std.ArrayListUnmanaged(string)): bool {
+fn expandGlobPattern(allocator: std.mem.Allocator, pattern: []const u8, out: *ManagedVec<string>): bool {
     // Find split between fixed directory prefix and glob pattern part
     // e.g., "/tmp/dir/*.cp" -> base="/tmp/dir", rel="*.cp"
     //       "sub/*.cp" -> base="sub", rel="*.cp"
@@ -243,8 +244,8 @@ fn expandGlobPattern(allocator: std.mem.Allocator, pattern: []const u8, out: *st
 
     const matches = GlobWalker.scanSync(allocator, rel_pattern, base_dir, opts) catch return false;
     defer {
-        for (m of matches) allocator.free(m);
-        allocator.free(matches);
+        for (m of matches) { unsafe { allocator.free(m); } }
+        unsafe { allocator.free(matches); }
     }
 
     if (matches.len == 0) return false;
@@ -253,10 +254,10 @@ fn expandGlobPattern(allocator: std.mem.Allocator, pattern: []const u8, out: *st
     for (m of matches) {
         if (prefix_to_prepend.len > 0) {
             const full = std.fmt.allocPrint(allocator, "{s}{s}", .{ prefix_to_prepend, m }) catch continue;
-            out.append(allocator, full) catch {};
+            out.push(full) catch {};
         } else {
-            const dup = allocator.dupe(u8, m) catch continue;
-            out.append(allocator, dup) catch {};
+            const dup = unsafe { allocator.dupe(u8, m) } catch continue;
+            out.push(dup) catch {};
         }
     }
     return true;
@@ -315,7 +316,7 @@ pub struct ShellSession {
         let i: usize = 0;
         while (i < MAX_POS_ARGS) {
             if (i < _.pos_args_len && _.pos_args[i].len > 0) {
-                copy.pos_args[i] = alloc.dupe(u8, _.pos_args[i]) catch "";
+                copy.pos_args[i] = unsafe { alloc.dupe(u8, _.pos_args[i]) } catch "";
             } else {
                 copy.pos_args[i] = "";
             }
@@ -331,7 +332,7 @@ pub struct ShellSession {
         let i: usize = 0;
         while (i < count) {
             if (args[i].len > 0) {
-                next_args[i] = alloc.dupe(u8, args[i]) catch "";
+                next_args[i] = unsafe { alloc.dupe(u8, args[i]) } catch "";
             } else {
                 next_args[i] = "";
             }
@@ -340,7 +341,7 @@ pub struct ShellSession {
         let old_i: usize = 0;
         while (old_i < _.pos_args_len) {
             if (_.pos_args[old_i].len > 0) {
-                alloc.free(_.pos_args[old_i]);
+                unsafe { alloc.free(_.pos_args[old_i]); }
             }
             _.pos_args[old_i] = "";
             old_i += 1;
@@ -374,7 +375,7 @@ pub struct ShellSession {
         let script_ptr = parser.parseScriptHeap();
         defer {
             script_ptr.destroy();
-            std.heap.page_allocator.destroy(script_ptr);
+            unsafe { std.heap.page_allocator.destroy(script_ptr); }
         }
         return Executor.executeScriptPtrWithSession(script_ptr, _);
     }
@@ -391,7 +392,7 @@ pub struct ShellSession {
         let i: usize = 0;
         while (i < _.pos_args_len) {
             if (_.pos_args[i].len > 0) {
-                alloc.free(_.pos_args[i]);
+                unsafe { alloc.free(_.pos_args[i]); }
             }
             _.pos_args[i] = "";
             i += 1;
@@ -788,11 +789,11 @@ fn expandWordToArgList(
     has_raw: bool,
     literal: []const u8,
     session: *ShellSession,
-    out_args: *std.ArrayListUnmanaged(string),
+    out_args: *ManagedVec<string>,
 ) {
     if (!has_raw) {
-        const dup = allocator.dupe(u8, literal) catch return;
-        out_args.append(allocator, dup) catch {};
+        const dup = unsafe { allocator.dupe(u8, literal) } catch return;
+        out_args.push(dup) catch {};
         return;
     }
 
@@ -812,8 +813,8 @@ fn expandWordToArgList(
 
         if (expanded.len == 0) {
             if (quoted) {
-                const empty_dup = allocator.dupe(u8, "") catch continue;
-                out_args.append(allocator, empty_dup) catch {};
+                const empty_dup = unsafe { allocator.dupe(u8, "") } catch continue;
+                out_args.push(empty_dup) catch {};
             }
             continue;
         }
@@ -824,12 +825,12 @@ fn expandWordToArgList(
             while (tok := iter.next()) {
                 if (hasUnquotedGlobMagic(tok)) {
                     if (!expandGlobPattern(allocator, tok, out_args)) {
-                        const dup = allocator.dupe(u8, tok) catch continue;
-                        out_args.append(allocator, dup) catch {};
+                        const dup = unsafe { allocator.dupe(u8, tok) } catch continue;
+                        out_args.push(dup) catch {};
                     }
                 } else {
-                    const dup = allocator.dupe(u8, tok) catch continue;
-                    out_args.append(allocator, dup) catch {};
+                    const dup = unsafe { allocator.dupe(u8, tok) } catch continue;
+                    out_args.push(dup) catch {};
                 }
             }
             continue;
@@ -842,8 +843,8 @@ fn expandWordToArgList(
             }
         }
 
-        const dup = allocator.dupe(u8, expanded) catch continue;
-        out_args.append(allocator, dup) catch {};
+        const dup = unsafe { allocator.dupe(u8, expanded) } catch continue;
+        out_args.push(dup) catch {};
     }
 }
 
@@ -1053,7 +1054,7 @@ fn executeSessionBuiltin(argv: []const []const u8, stdout_joiner: *StringJoiner,
         let fi: usize = 0;
         while (fi < n) {
             if (session.pos_args[fi].len > 0) {
-                alloc.free(session.pos_args[fi]);
+                unsafe { alloc.free(session.pos_args[fi]); }
             }
             fi += 1;
         }
@@ -1319,10 +1320,10 @@ pub struct Executor {
             if (cmd.compound_id < pool.for_nodes.items.len) {
                 const alloc = std.heap.page_allocator;
                 const for_node = pool.for_nodes.items[cmd.compound_id];
-                let items: std.ArrayListUnmanaged(string) = .empty;
+                let items = ManagedVec<string>.init(alloc);
                 defer {
-                    for (it of items.items) alloc.free(it);
-                    items.deinit(alloc);
+                    for (it of items.items) { unsafe { alloc.free(it); } }
+                    items.deinit();
                 }
                 if (for_node.has_in) {
                     for (w of for_node.words.items) {
@@ -1331,8 +1332,8 @@ pub struct Executor {
                 } else {
                     let pi: usize = 0;
                     while (pi < session.pos_args_len) {
-                        const dup = alloc.dupe(u8, session.pos_args[pi]) catch continue;
-                        items.append(alloc, dup) catch {};
+                        const dup = unsafe { alloc.dupe(u8, session.pos_args[pi]) } catch continue;
+                        items.push(dup) catch {};
                         pi += 1;
                     }
                 }
@@ -1469,10 +1470,10 @@ pub struct Executor {
 
         // 3. Expand command arguments (with brace, tilde, var, arith, cmd_subst, word-split, glob)
         const alloc = std.heap.page_allocator;
-        let expanded_list: std.ArrayListUnmanaged(string) = .empty;
+        let expanded_list = ManagedVec<string>.init(alloc);
         defer {
-            for (arg_item of expanded_list.items) alloc.free(arg_item);
-            expanded_list.deinit(alloc);
+            for (arg_item of expanded_list.items) { unsafe { alloc.free(arg_item); } }
+            expanded_list.deinit();
         }
 
         let i: usize = 0;
@@ -1491,23 +1492,23 @@ pub struct Executor {
         // Alias expansion on first argument if matched
         if (expanded_list.items.len > 0) {
             if (alias_val := session.aliases.get(expanded_list.items[0])) {
-                let alias_args: std.ArrayListUnmanaged(string) = .empty;
+                let alias_args = ManagedVec<string>.init(alloc);
                 let a_iter = std.mem.tokenizeAny(u8, alias_val, " \t");
                 while (atok := a_iter.next()) {
-                    const dup = alloc.dupe(u8, atok) catch continue;
-                    alias_args.append(alloc, dup) catch {};
+                    const dup = unsafe { alloc.dupe(u8, atok) } catch continue;
+                    alias_args.push(dup) catch {};
                 }
                 if (alias_args.items.len > 0) {
-                    alloc.free(expanded_list.items[0]);
+                    unsafe { alloc.free(expanded_list.items[0]); }
                     let k: usize = 1;
                     while (k < expanded_list.items.len) {
-                        alias_args.append(alloc, expanded_list.items[k]) catch {};
+                        alias_args.push(expanded_list.items[k]) catch {};
                         k += 1;
                     }
-                    expanded_list.deinit(alloc);
-                    expanded_list = alias_args;
-                } else {
-                    alias_args.deinit(alloc);
+                    expanded_list.clear();
+                    for (a of alias_args.items) {
+                        expanded_list.push(a) catch {};
+                    }
                 }
             }
         }

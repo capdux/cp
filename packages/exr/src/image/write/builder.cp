@@ -134,7 +134,7 @@ pub struct WriteBuilder {
         pixels: []const RgbaF32,
     ): void ! ExrError {
         const bytes = _.rgbaToBuffer(allocator, resolution, pixels) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return writeFileBytes(path, bytes);
     }
 
@@ -146,7 +146,7 @@ pub struct WriteBuilder {
         pixels: []const RgbF32,
     ): void ! ExrError {
         const bytes = _.rgbToBuffer(allocator, resolution, pixels) catch |e| return e;
-        defer allocator.free(bytes);
+        defer { unsafe { allocator.free(bytes); } }
         return writeFileBytes(path, bytes);
     }
 }
@@ -167,12 +167,12 @@ pub fn writeMultiLevelLayerToBuffer(
     if (layer.channels.len == 0) return ExrError.InvalidChannelList;
 
     // Build sorted channel descriptions and index mapping
-    let descs = allocator.alloc(ChannelDescription, layer.channels.len) catch return ExrError.OutOfMemory;
+    let descs = unsafe { allocator.alloc(ChannelDescription, layer.channels.len) } catch return ExrError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) : (j += 1) descs[j].deinit(allocator);
-        allocator.free(descs);
+        unsafe { allocator.free(descs); }
     }
 
     while (built < layer.channels.len) : (built += 1) {
@@ -196,7 +196,7 @@ pub fn writeMultiLevelLayerToBuffer(
     defer bw.deinit();
 
     const geoms = meta.enumerateBlockGeometries(allocator) catch |e| return e;
-    defer allocator.free(geoms);
+    defer { unsafe { allocator.free(geoms); } }
 
     for (g of geoms) {
         const hdr = meta.headers[0];
@@ -209,14 +209,14 @@ pub fn writeMultiLevelLayerToBuffer(
         const bounds = idx.toAbsoluteBounds(hdr.own_attributes.layer_position);
         const byte_len = expectedBlockByteSize(hdr.channels, bounds) catch |e| return e;
 
-        let buf = allocator.alloc(u8, byte_len) catch return ExrError.OutOfMemory;
+        let buf = unsafe { allocator.alloc(u8, byte_len) } catch return ExrError.OutOfMemory;
         @memset(buf, 0);
 
         let block = UncompressedBlock { index: idx, data: buf };
         defer block.deinit(allocator);
 
         const lines = block.enumerateLines(allocator, hdr) catch |e| return e;
-        defer allocator.free(lines);
+        defer { unsafe { allocator.free(lines); } }
 
         for (lr of lines) {
             const hdr_ch_name = hdr.channels.list[lr.location.channel].name.slice();

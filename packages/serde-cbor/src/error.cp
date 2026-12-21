@@ -234,7 +234,7 @@ export struct ErrorDetail {
     pub fn formatAlloc(alloc: std.mem.Allocator) -> ![]u8 {
         const text = _.msg orelse _.code.description();
         if (_.offset == 0) {
-            return try alloc.dupe(u8, text);
+            return try unsafe { alloc.dupe(u8, text) };
         }
         return try std.fmt.allocPrint(alloc, "{s} at offset {d}", .{ text, _.offset });
     }

@@ -64,10 +64,10 @@ pub struct DevlinkPortInfo {
     netdev_name: ([]u8)?;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.bus_name);
-        _.allocator.free(_.dev_name);
+        unsafe { _.allocator.free(_.bus_name); }
+        unsafe { _.allocator.free(_.dev_name); }
         if (n := _.netdev_name) {
-            _.allocator.free(n);
+            unsafe { _.allocator.free(n); }
             _.netdev_name = null;
         }
     }
@@ -76,14 +76,14 @@ pub struct DevlinkPortInfo {
         let genl = try Genlmsghdr.deserialize(allocator, genl_payload);
         defer genl.deinit();
 
-        const bus = try allocator.dupe(u8, genl.attrs.getString(DevlinkAttr.BUS_NAME) orelse "");
-        errdefer allocator.free(bus);
-        const dev = try allocator.dupe(u8, genl.attrs.getString(DevlinkAttr.DEV_NAME) orelse "");
-        errdefer allocator.free(dev);
+        const bus = try unsafe { allocator.dupe(u8, genl.attrs.getString(DevlinkAttr.BUS_NAME) orelse "") };
+        errdefer { unsafe { allocator.free(bus); } }
+        const dev = try unsafe { allocator.dupe(u8, genl.attrs.getString(DevlinkAttr.DEV_NAME) orelse "") };
+        errdefer { unsafe { allocator.free(dev); } }
 
         let nd_name: ([]u8)? = null;
         if (s := genl.attrs.getString(DevlinkAttr.PORT_NETDEV_NAME)) {
-            nd_name = try allocator.dupe(u8, s);
+            nd_name = try unsafe { allocator.dupe(u8, s) };
         }
 
         return .{

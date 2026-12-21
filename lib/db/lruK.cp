@@ -1,5 +1,6 @@
 // Source: native-cp-stdlib (Scan-Resistant LRU-K Cache)
 const std = @import("std");
+import { ManagedVec, ManagedAutoMap } from "cap:col";
 
 pub const LruKError = error{
     InvalidCapacity,
@@ -23,9 +24,9 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
         capacity: usize,
         history_capacity: usize,
         k_threshold: usize,
-        map: std.AutoHashMap(K, usize),
-        nodes: std.ArrayList(Node),
-        free_list: std.ArrayList(usize),
+        map: ManagedAutoMap<K, usize>,
+        nodes: ManagedVec<Node>,
+        free_list: ManagedVec<usize>,
         cache_head: usize?,
         cache_tail: usize?,
         history_head: usize?,
@@ -52,9 +53,9 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
                 capacity: capacity,
                 history_capacity: history_capacity,
                 k_threshold: k_threshold,
-                map: std.AutoHashMap(K, usize).init(alloc),
-                nodes: std.ArrayList(Node).empty,
-                free_list: std.ArrayList(usize).empty,
+                map: ManagedAutoMap<K, usize>.init(alloc),
+                nodes: ManagedVec<Node>.init(alloc),
+                free_list: ManagedVec<usize>.init(alloc),
                 cache_head: null,
                 cache_tail: null,
                 history_head: null,
@@ -68,8 +69,8 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
 
         pub fn deinit(*_) {
             _.map.deinit();
-            _.nodes.deinit(_.alloc);
-            _.free_list.deinit(_.alloc);
+            _.nodes.deinit();
+            _.free_list.deinit();
         }
 
         fn allocNode(*_, key: K, value: V, in_cache: bool) -> !usize {
@@ -86,19 +87,19 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
                 return idx;
             }
             const idx = _.nodes.items.len;
-            try _.nodes.append(_.alloc, Node{
+            _.nodes.push(Node{
                 key: key,
                 value: value,
                 access_count: 1,
                 in_cache: in_cache,
                 prev: null,
                 next: null,
-            });
+            }) catch return error.OutOfMemory;
             return idx;
         }
 
         fn releaseNode(*_, idx: usize) {
-            _.free_list.append(_.alloc, idx) catch {};
+            _.free_list.push(idx) catch {};
         }
 
         fn attachCacheHead(*_, idx: usize) {
@@ -229,7 +230,7 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
                     _.evictCacheTail();
                 }
                 const idx = try _.allocNode(key, value, true);
-                try _.map.put(key, idx);
+                _.map.put(key, idx) catch return error.OutOfMemory;
                 _.attachCacheHead(idx);
                 return;
             }
@@ -238,7 +239,7 @@ pub fn LruKCache(comptime K: type, comptime V: type): type {
                 _.evictHistoryTail();
             }
             const idx = try _.allocNode(key, value, false);
-            try _.map.put(key, idx);
+            _.map.put(key, idx) catch return error.OutOfMemory;
             _.attachHistoryHead(idx);
         }
 

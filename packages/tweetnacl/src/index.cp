@@ -137,7 +137,7 @@ export fn cleanup(buf: []u8) {
 
 /// Returns `n` cryptographically secure random bytes.
 export fn randomBytes(allocator: std.mem.Allocator, n: usize): ![]u8 {
-    let out = try allocator.alloc(u8, n);
+    let out = try unsafe { allocator.alloc(u8, n) };
     fillPrng(out);
     return out;
 }
@@ -151,20 +151,20 @@ export fn randomBytesInto(buf: []u8) {
 export fn secretbox(allocator: std.mem.Allocator, msg: []const u8, nonce: []const u8, key: []const u8): ![]u8 {
     try checkKeyAndNonce(key, nonce);
     const padded_len = SECRETBOX_ZERO_BYTES + msg.len;
-    let m = try allocator.alloc(u8, padded_len);
+    let m = try unsafe { allocator.alloc(u8, padded_len) };
     defer {
         cleanup(m);
-        allocator.free(m);
+        unsafe { allocator.free(m); }
     }
     @memset(m[0..SECRETBOX_ZERO_BYTES], 0);
     @memcpy(m[SECRETBOX_ZERO_BYTES..], msg);
 
-    let c = try allocator.alloc(u8, padded_len);
-    defer allocator.free(c);
+    let c = try unsafe { allocator.alloc(u8, padded_len) };
+    defer { unsafe { allocator.free(c); } }
     @memset(c, 0);
 
     * = crypto_secretbox(c, m, padded_len, nonce, key);
-    return try allocator.dupe(u8, c[SECRETBOX_OVERHEAD_LENGTH..]);
+    return try unsafe { allocator.dupe(u8, c[SECRETBOX_OVERHEAD_LENGTH..]) };
 }
 
 /// Authenticates and decrypts `box_data` using XSalsa20-Poly1305 (`nacl.secretbox.open`).
@@ -174,22 +174,22 @@ export fn secretboxOpen(allocator: std.mem.Allocator, box_data: []const u8, nonc
     const padded_len = SECRETBOX_OVERHEAD_LENGTH + box_data.len;
     if (padded_len < 32) return null;
 
-    let c = try allocator.alloc(u8, padded_len);
-    defer allocator.free(c);
+    let c = try unsafe { allocator.alloc(u8, padded_len) };
+    defer { unsafe { allocator.free(c); } }
     @memset(c[0..SECRETBOX_OVERHEAD_LENGTH], 0);
     @memcpy(c[SECRETBOX_OVERHEAD_LENGTH..], box_data);
 
-    let m = try allocator.alloc(u8, padded_len);
+    let m = try unsafe { allocator.alloc(u8, padded_len) };
     defer {
         cleanup(m);
-        allocator.free(m);
+        unsafe { allocator.free(m); }
     }
     @memset(m, 0);
 
     if (crypto_secretbox_open(m, c, padded_len, nonce, key) != 0) {
         return null;
     }
-    return try allocator.dupe(u8, m[SECRETBOX_ZERO_BYTES..]);
+    return try unsafe { allocator.dupe(u8, m[SECRETBOX_ZERO_BYTES..]) };
 }
 
 /// Curve25519 scalar multiplication `n * p` (`nacl.scalarMult`).
@@ -266,7 +266,7 @@ export fn boxKeyPairFromSecretKey(secret_key: []const u8): !BoxKeyPair {
 /// Signs `msg` with Ed25519 and returns `[signature || msg]` (`nacl.sign`).
 export fn sign(allocator: std.mem.Allocator, msg: []const u8, secret_key: []const u8): ![]u8 {
     if (secret_key.len != SIGN_SECRET_KEY_LENGTH) return NaclError.BadSecretKeySize;
-    let signed_msg = try allocator.alloc(u8, SIGN_SIGNATURE_LENGTH + msg.len);
+    let signed_msg = try unsafe { allocator.alloc(u8, SIGN_SIGNATURE_LENGTH + msg.len) };
     * = crypto_sign(signed_msg, msg, secret_key);
     return signed_msg;
 }
@@ -274,18 +274,18 @@ export fn sign(allocator: std.mem.Allocator, msg: []const u8, secret_key: []cons
 /// Verifies `signed_msg` and returns the original message, or `null` if invalid (`nacl.sign.open`).
 export fn signOpen(allocator: std.mem.Allocator, signed_msg: []const u8, public_key: []const u8): !([]u8)? {
     if (public_key.len != SIGN_PUBLIC_KEY_LENGTH) return NaclError.BadPublicKeySize;
-    let tmp = try allocator.alloc(u8, signed_msg.len);
-    defer allocator.free(tmp);
+    let tmp = try unsafe { allocator.alloc(u8, signed_msg.len) };
+    defer { unsafe { allocator.free(tmp); } }
     const mlen = crypto_sign_open(tmp, signed_msg, public_key);
     if (mlen < 0) return null;
     const out_len: usize = @intCast(mlen);
-    return try allocator.dupe(u8, tmp[0..out_len]);
+    return try unsafe { allocator.dupe(u8, tmp[0..out_len]) };
 }
 
 /// Computes a 64-byte detached Ed25519 signature (`nacl.sign.detached`).
 export fn signDetached(allocator: std.mem.Allocator, msg: []const u8, secret_key: []const u8): ![64]u8 {
     const signed_msg = try sign(allocator, msg, secret_key);
-    defer allocator.free(signed_msg);
+    defer { unsafe { allocator.free(signed_msg); } }
     let sig: [64]u8 = [0; 64];
     @memcpy(&sig, signed_msg[0..64]);
     return sig;
@@ -296,10 +296,10 @@ export fn signDetachedVerify(allocator: std.mem.Allocator, msg: []const u8, sig:
     if (sig.len != SIGN_SIGNATURE_LENGTH) return NaclError.BadSignatureSize;
     if (public_key.len != SIGN_PUBLIC_KEY_LENGTH) return NaclError.BadPublicKeySize;
     const total = SIGN_SIGNATURE_LENGTH + msg.len;
-    let sm = try allocator.alloc(u8, total);
-    defer allocator.free(sm);
-    let m = try allocator.alloc(u8, total);
-    defer allocator.free(m);
+    let sm = try unsafe { allocator.alloc(u8, total) };
+    defer { unsafe { allocator.free(sm); } }
+    let m = try unsafe { allocator.alloc(u8, total) };
+    defer { unsafe { allocator.free(m); } }
     @memcpy(sm[0..64], sig);
     @memcpy(sm[64..], msg);
     return crypto_sign_open(m, sm, public_key) >= 0;

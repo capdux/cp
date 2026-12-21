@@ -3,6 +3,7 @@
 // transferable payloads, and error types.
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 
 pub err StructuredCloneError {
     OutOfMemory,
@@ -167,23 +168,36 @@ pub struct CloneNode {
     pub byte_offset: usize = 0,
     pub byte_length: usize = 0,
     // Container fields
-    pub list_items: std.ArrayList(u32) = .empty,
-    pub obj_props: std.ArrayList(ObjectProperty) = .empty,
-    pub map_entries: std.ArrayList(MapEntry) = .empty,
+    pub list_items: ManagedVec<u32> = undefined,
+    pub obj_props: ManagedVec<ObjectProperty> = undefined,
+    pub map_entries: ManagedVec<MapEntry> = undefined,
+
+    pub static fn init(alloc: std.mem.Allocator, kind: CloneValueKind): CloneNode {
+        return CloneNode {
+            kind: kind,
+            list_items: ManagedVec<u32>.init(alloc),
+            obj_props: ManagedVec<ObjectProperty>.init(alloc),
+            map_entries: ManagedVec<MapEntry>.init(alloc),
+        };
+    }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.bytes.len > 0) alloc.free(_.bytes);
-        if (_.aux_bytes.len > 0) alloc.free(_.aux_bytes);
-        if (_.extra_bytes.len > 0) alloc.free(_.extra_bytes);
-        _.list_items.deinit(alloc);
+        unsafe {
+            if (_.bytes.len > 0) alloc.free(_.bytes);
+            if (_.aux_bytes.len > 0) alloc.free(_.aux_bytes);
+            if (_.extra_bytes.len > 0) alloc.free(_.extra_bytes);
+        }
+        _.list_items.deinit();
         let i: usize = 0;
         while (i < _.obj_props.items.len) : (i += 1) {
             if (_.obj_props.items[i].key.len > 0) {
-                alloc.free(_.obj_props.items[i].key);
+                unsafe {
+                    alloc.free(_.obj_props.items[i].key);
+                }
             }
         }
-        _.obj_props.deinit(alloc);
-        _.map_entries.deinit(alloc);
+        _.obj_props.deinit();
+        _.map_entries.deinit();
     }
 
     pub fn getProperty(key: []const u8): u32? {
@@ -216,12 +230,12 @@ pub struct CloneNode {
 /// Supports arbitrary cyclic references, shared references, and transferable ArrayBuffers.
 pub struct CloneGraph {
     pub alloc: std.mem.Allocator,
-    pub nodes: std.ArrayList(CloneNode) = .empty,
+    pub nodes: ManagedVec<CloneNode> = undefined,
 
     pub static fn init(alloc: std.mem.Allocator): CloneGraph {
         return CloneGraph {
             alloc: alloc,
-            nodes: .empty,
+            nodes: ManagedVec<CloneNode>.init(alloc),
         };
     }
 
@@ -230,18 +244,18 @@ pub struct CloneGraph {
         while (i < _.nodes.items.len) : (i += 1) {
             _.nodes.items[i].deinit(_.alloc);
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     fn pushNode(*_, node: CloneNode): u32! {
         const id: u32 = @intCast(_.nodes.items.len);
-        _.nodes.append(_.alloc, node) catch return StructuredCloneError.OutOfMemory;
+        _.nodes.push(node) catch return StructuredCloneError.OutOfMemory;
         return id;
     }
 
     fn dupeBytes(*_, src: []const u8): []u8! {
         if (src.len == 0) return "";
-        return _.alloc.dupe(u8, src) catch return StructuredCloneError.OutOfMemory;
+        return unsafe { _.alloc.dupe(u8, src) } catch return StructuredCloneError.OutOfMemory;
     }
 
     pub fn getNode(id: u32): (*const CloneNode)! {
@@ -256,32 +270,37 @@ pub struct CloneGraph {
     }
 
     pub fn addUndefined(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Undefined });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Undefined));
     }
 
     pub fn addNull(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Null });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Null));
     }
 
     pub fn addBool(*_, v: bool): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Bool, bool_val: v });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Bool);
+        node.bool_val = v;
+        return _.pushNode(node);
     }
 
     pub fn addInt32(*_, v: i32): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Int32, i32_val: v });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Int32);
+        node.i32_val = v;
+        return _.pushNode(node);
     }
 
     pub fn addFloat64(*_, v: f64): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Float64, f64_val: v });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Float64);
+        node.f64_val = v;
+        return _.pushNode(node);
     }
 
     pub fn addBigInt(*_, negative: bool, magnitude_le: []const u8): u32! {
         const dup = _.dupeBytes(magnitude_le)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.BigInt,
-            bigint_negative: negative && dup.len > 0,
-            bytes: dup,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.BigInt);
+        node.bigint_negative = negative && dup.len > 0;
+        node.bytes = dup;
+        return _.pushNode(node);
     }
 
     pub fn addBigIntI64(*_, v: i64): u32! {
@@ -302,38 +321,40 @@ pub struct CloneGraph {
 
     pub fn addString(*_, s: []const u8): u32! {
         const dup = _.dupeBytes(s)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.String,
-            bytes: dup,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.String);
+        node.bytes = dup;
+        return _.pushNode(node);
     }
 
     pub fn addDate(*_, epoch_ms: f64): u32! {
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.Date,
-            f64_val: epoch_ms,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Date);
+        node.f64_val = epoch_ms;
+        return _.pushNode(node);
     }
 
     pub fn addRegExp(*_, pattern: []const u8, flags: []const u8): u32! {
         const p = _.dupeBytes(pattern)?;
-        errdefer if (p.len > 0) _.alloc.free(p);
+        errdefer {
+            if (p.len > 0) {
+                unsafe {
+                    _.alloc.free(p);
+                }
+            }
+        }
         const f = _.dupeBytes(flags)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.RegExp,
-            bytes: p,
-            aux_bytes: f,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.RegExp);
+        node.bytes = p;
+        node.aux_bytes = f;
+        return _.pushNode(node);
     }
 
     pub fn addArrayBuffer(*_, data: []const u8): u32! {
         const dup = _.dupeBytes(data)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.ArrayBuffer,
-            bytes: dup,
-            byte_length: dup.len,
-            detached: false,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.ArrayBuffer);
+        node.bytes = dup;
+        node.byte_length = dup.len;
+        node.detached = false;
+        return _.pushNode(node);
     }
 
     pub fn detachArrayBuffer(*_, id: u32): void! {
@@ -342,7 +363,9 @@ pub struct CloneGraph {
             return StructuredCloneError.DataCloneError;
         }
         if (node.bytes.len > 0) {
-            _.alloc.free(node.bytes);
+            unsafe {
+                _.alloc.free(node.bytes);
+            }
             node.bytes = "";
         }
         node.byte_length = 0;
@@ -373,13 +396,12 @@ pub struct CloneGraph {
         if (!buf.detached && (byte_offset > buf.bytes.len || byte_length > buf.bytes.len - byte_offset)) {
             return StructuredCloneError.InvalidBounds;
         }
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.TypedArray,
-            typed_array_kind: kind,
-            buffer_node: buffer_node,
-            byte_offset: byte_offset,
-            byte_length: byte_length,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.TypedArray);
+        node.typed_array_kind = kind;
+        node.buffer_node = buffer_node;
+        node.byte_offset = byte_offset;
+        node.byte_length = byte_length;
+        return _.pushNode(node);
     }
 
     pub fn addDataView(*_, buffer_node: u32, byte_offset: usize, byte_length: usize): u32! {
@@ -390,26 +412,25 @@ pub struct CloneGraph {
         if (!buf.detached && (byte_offset > buf.bytes.len || byte_length > buf.bytes.len - byte_offset)) {
             return StructuredCloneError.InvalidBounds;
         }
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.DataView,
-            buffer_node: buffer_node,
-            byte_offset: byte_offset,
-            byte_length: byte_length,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.DataView);
+        node.buffer_node = buffer_node;
+        node.byte_offset = byte_offset;
+        node.byte_length = byte_length;
+        return _.pushNode(node);
     }
 
     pub fn addArray(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Array });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Array));
     }
 
     pub fn arrayPush(*_, arr_id: u32, elem_id: u32): void! {
         let node = _.getNodeMut(arr_id)?;
         if (node.kind != CloneValueKind.Array) return StructuredCloneError.DataCloneError;
-        node.list_items.append(_.alloc, elem_id) catch return StructuredCloneError.OutOfMemory;
+        node.list_items.push(elem_id) catch return StructuredCloneError.OutOfMemory;
     }
 
     pub fn addObject(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Object });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Object));
     }
 
     pub fn objectSet(*_, obj_id: u32, key: []const u8, val_id: u32): void! {
@@ -423,86 +444,116 @@ pub struct CloneGraph {
             }
         }
         const k = _.dupeBytes(key)?;
-        node.obj_props.append(_.alloc, ObjectProperty {
+        node.obj_props.push(ObjectProperty {
             key: k,
             value_node: val_id,
         }) catch {
-            if (k.len > 0) _.alloc.free(k);
+            if (k.len > 0) {
+                unsafe {
+                    _.alloc.free(k);
+                }
+            }
             return StructuredCloneError.OutOfMemory;
         };
     }
 
     pub fn addMap(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Map });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Map));
     }
 
     pub fn mapSet(*_, map_id: u32, key_id: u32, val_id: u32): void! {
         let node = _.getNodeMut(map_id)?;
         if (node.kind != CloneValueKind.Map) return StructuredCloneError.DataCloneError;
-        node.map_entries.append(_.alloc, MapEntry {
+        node.map_entries.push(MapEntry {
             key_node: key_id,
             value_node: val_id,
         }) catch return StructuredCloneError.OutOfMemory;
     }
 
     pub fn addSet(*_): u32! {
-        return _.pushNode(CloneNode { kind: CloneValueKind.Set });
+        return _.pushNode(CloneNode.init(_.alloc, CloneValueKind.Set));
     }
 
     pub fn setAdd(*_, set_id: u32, elem_id: u32): void! {
         let node = _.getNodeMut(set_id)?;
         if (node.kind != CloneValueKind.Set) return StructuredCloneError.DataCloneError;
-        node.list_items.append(_.alloc, elem_id) catch return StructuredCloneError.OutOfMemory;
+        node.list_items.push(elem_id) catch return StructuredCloneError.OutOfMemory;
     }
 
     pub fn addError(*_, name: []const u8, message: []const u8, stack: []const u8): u32! {
         const n = _.dupeBytes(name)?;
-        errdefer if (n.len > 0) _.alloc.free(n);
+        errdefer {
+            if (n.len > 0) {
+                unsafe {
+                    _.alloc.free(n);
+                }
+            }
+        }
         const m = _.dupeBytes(message)?;
-        errdefer if (m.len > 0) _.alloc.free(m);
+        errdefer {
+            if (m.len > 0) {
+                unsafe {
+                    _.alloc.free(m);
+                }
+            }
+        }
         const s = _.dupeBytes(stack)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.Error,
-            bytes: n,
-            aux_bytes: m,
-            extra_bytes: s,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Error);
+        node.bytes = n;
+        node.aux_bytes = m;
+        node.extra_bytes = s;
+        return _.pushNode(node);
     }
 
     pub fn addBlob(*_, mime_type: []const u8, logical_size: u64, data: []const u8): u32! {
         const d = _.dupeBytes(data)?;
-        errdefer if (d.len > 0) _.alloc.free(d);
+        errdefer {
+            if (d.len > 0) {
+                unsafe {
+                    _.alloc.free(d);
+                }
+            }
+        }
         const mime = _.dupeBytes(mime_type)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.Blob,
-            bytes: d,
-            aux_bytes: mime,
-            logical_size: logical_size,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.Blob);
+        node.bytes = d;
+        node.aux_bytes = mime;
+        node.logical_size = logical_size;
+        return _.pushNode(node);
     }
 
     pub fn addFile(*_, name: []const u8, mime_type: []const u8, logical_size: u64, last_modified: i64, data: []const u8): u32! {
         const d = _.dupeBytes(data)?;
-        errdefer if (d.len > 0) _.alloc.free(d);
+        errdefer {
+            if (d.len > 0) {
+                unsafe {
+                    _.alloc.free(d);
+                }
+            }
+        }
         const mime = _.dupeBytes(mime_type)?;
-        errdefer if (mime.len > 0) _.alloc.free(mime);
+        errdefer {
+            if (mime.len > 0) {
+                unsafe {
+                    _.alloc.free(mime);
+                }
+            }
+        }
         const fname = _.dupeBytes(name)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.File,
-            bytes: d,
-            aux_bytes: mime,
-            extra_bytes: fname,
-            logical_size: logical_size,
-            timestamp_ms: last_modified,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.File);
+        node.bytes = d;
+        node.aux_bytes = mime;
+        node.extra_bytes = fname;
+        node.logical_size = logical_size;
+        node.timestamp_ms = last_modified;
+        return _.pushNode(node);
     }
 
     pub fn addNonCloneable(*_, label: []const u8): u32! {
         const dup = _.dupeBytes(label)?;
-        return _.pushNode(CloneNode {
-            kind: CloneValueKind.NonCloneable,
-            bytes: dup,
-        });
+        let node = CloneNode.init(_.alloc, CloneValueKind.NonCloneable);
+        node.bytes = dup;
+        return _.pushNode(node);
     }
 }
 
@@ -512,7 +563,11 @@ pub struct TransferredArrayBuffer {
     pub bytes: []u8 = "",
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.bytes.len > 0) alloc.free(_.bytes);
+        if (_.bytes.len > 0) {
+            unsafe {
+                alloc.free(_.bytes);
+            }
+        }
         _.bytes = "";
     }
 }
@@ -521,29 +576,31 @@ pub struct TransferredArrayBuffer {
 pub struct StructuredCloneBytes {
     pub alloc: std.mem.Allocator,
     pub wire_bytes: []u8 = "",
-    pub transferred_array_buffers: std.ArrayList(TransferredArrayBuffer) = .empty,
-    pub transferred_message_ports: std.ArrayList(u64) = .empty,
+    pub transferred_array_buffers: ManagedVec<TransferredArrayBuffer> = undefined,
+    pub transferred_message_ports: ManagedVec<u64> = undefined,
 
     pub static fn initEmpty(alloc: std.mem.Allocator): StructuredCloneBytes {
         return StructuredCloneBytes {
             alloc: alloc,
             wire_bytes: "",
-            transferred_array_buffers: .empty,
-            transferred_message_ports: .empty,
+            transferred_array_buffers: ManagedVec<TransferredArrayBuffer>.init(alloc),
+            transferred_message_ports: ManagedVec<u64>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         if (_.wire_bytes.len > 0) {
-            _.alloc.free(_.wire_bytes);
+            unsafe {
+                _.alloc.free(_.wire_bytes);
+            }
             _.wire_bytes = "";
         }
         let i: usize = 0;
         while (i < _.transferred_array_buffers.items.len) : (i += 1) {
             _.transferred_array_buffers.items[i].deinit(_.alloc);
         }
-        _.transferred_array_buffers.deinit(_.alloc);
-        _.transferred_message_ports.deinit(_.alloc);
+        _.transferred_array_buffers.deinit();
+        _.transferred_message_ports.deinit();
     }
 }
 

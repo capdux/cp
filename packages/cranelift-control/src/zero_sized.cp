@@ -42,7 +42,7 @@ pub struct ZeroSizedControlPlane {
     /// Returns a copy of the items in unchanged order when chaos mode is disabled.
     pub fn shuffled(*_, comptime T: type, alloc: std.mem.Allocator, items: []const T): ![]T {
         * = _;
-        return alloc.dupe(T, items);
+        return unsafe { alloc.dupe(T, items) };
     }
 
     /// No-op cleanup for API parity with `ChaosControlPlane`.

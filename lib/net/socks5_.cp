@@ -273,7 +273,7 @@ pub fn encodeGreeting(allocator: std.mem.Allocator, methods: []const AuthMethod)
     if (methods.len == 0 || methods.len > 255) {
         return Socks5Error.InvalidMethodCount;
     }
-    let out = allocator.alloc(u8, 2 + methods.len) catch return Socks5Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, 2 + methods.len) catch return Socks5Error.OutOfMemory };
     out[0] = SOCKS_VERSION;
     out[1] = methods.len as u8;
     let i: usize = 0;
@@ -334,7 +334,7 @@ pub fn encodeUserPassAuth(allocator: std.mem.Allocator, user: []const u8, pass: 
         return Socks5Error.CredentialsTooLong;
     }
     const total: usize = @as(usize, 3) + user.len + pass.len;
-    let out = allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory };
     out[0] = USERPASS_AUTH_VERSION;
     out[1] = user.len as u8;
     let i: usize = 0;
@@ -405,7 +405,7 @@ pub fn decodeAuthStatus(bytes: []const u8): u8 ! Socks5Error {
 pub fn encodeRequest(allocator: std.mem.Allocator, req: SocksRequest): []u8 ! Socks5Error {
     const addr_len = encodedAddrLen(req.addr)?;
     const total: usize = @as(usize, 3) + addr_len + 2;
-    let out = allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory };
     out[0] = SOCKS_VERSION;
     out[1] = req.cmd as u8;
     out[2] = SOCKS_RSV;
@@ -437,7 +437,7 @@ pub fn decodeRequest(bytes: []const u8): SocksRequest ! Socks5Error {
 pub fn encodeReply(allocator: std.mem.Allocator, rep: SocksReply): []u8 ! Socks5Error {
     const addr_len = encodedAddrLen(rep.addr)?;
     const total: usize = @as(usize, 3) + addr_len + 2;
-    let out = allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory };
     out[0] = SOCKS_VERSION;
     out[1] = rep.reply as u8;
     out[2] = SOCKS_RSV;
@@ -469,7 +469,7 @@ pub fn decodeReply(bytes: []const u8): SocksReply ! Socks5Error {
 pub fn encodeUdpPacket(allocator: std.mem.Allocator, pkt: SocksUdpPacket): []u8 ! Socks5Error {
     const addr_len = encodedAddrLen(pkt.addr)?;
     const total: usize = @as(usize, 3) + addr_len + 2 + pkt.payload.len;
-    let out = allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory;
+    let out = unsafe { allocator.alloc(u8, total) catch return Socks5Error.OutOfMemory };
     out[0] = SOCKS_RSV;
     out[1] = SOCKS_RSV;
     out[2] = pkt.frag;

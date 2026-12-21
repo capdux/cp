@@ -3,6 +3,7 @@
 // and Top-K suggestion ranking (frequency descending, lexicographical ascending).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Error set for search, indexing, and query parsing operations.
 pub err SearchError {
@@ -25,7 +26,7 @@ struct TrieEdge {
 }
 
 struct TrieNode {
-    edges: std.ArrayList(TrieEdge) = .empty;
+    edges: ManagedVec<TrieEdge>;
     freq: u32 = 0;
     term: []u8 = [];
 }
@@ -79,29 +80,29 @@ fn sortSuggestionsDesc(items: []PrefixSuggestion) {
 /// Pure CP prefix trie for fast case-insensitive term autocomplete.
 pub struct PrefixTrie {
     alloc: std.mem.Allocator = undefined;
-    nodes: std.ArrayList(TrieNode) = .empty;
+    nodes: ManagedVec<TrieNode>;
     unique_terms: usize = 0;
 
     /// Initializes an empty `PrefixTrie` with a root node.
     pub static fn init(alloc: std.mem.Allocator): PrefixTrie {
         let trie = PrefixTrie{
             alloc: alloc,
-            nodes: .empty,
+            nodes: ManagedVec<TrieNode>.init(alloc),
             unique_terms: 0,
         };
-        trie.nodes.append(alloc, TrieNode{}) catch {};
+        trie.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(alloc) }) catch {};
         return trie;
     }
 
     /// Releases all nodes, edge lists, and stored term buffers owned by the trie.
     pub fn deinit(*_) {
         for (*node of _.nodes.items) {
-            node.edges.deinit(_.alloc);
+            node.edges.deinit();
             if (node.term.len > 0) {
-                _.alloc.free(node.term);
+                unsafe { _.alloc.free(node.term); }
             }
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
         _.unique_terms = 0;
     }
 
@@ -112,7 +113,7 @@ pub struct PrefixTrie {
 
     fn ensureRoot(*_): ! {
         if (_.nodes.items.len == 0) {
-            _.nodes.append(_.alloc, TrieNode{})?;
+            _.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(_.alloc) }) catch return error.OutOfMemory;
         }
     }
 
@@ -143,8 +144,8 @@ pub struct PrefixTrie {
         if (term.len == 0) return;
         _.ensureRoot()?;
 
-        let lower_buf = _.alloc.alloc(u8, term.len)?;
-        defer _.alloc.free(lower_buf);
+        let lower_buf = unsafe { _.alloc.alloc(u8, term.len) }?;
+        defer { unsafe { _.alloc.free(lower_buf); } }
         for (i of 0..term.len) {
             lower_buf[i] = toLowerAscii(term[i]);
         }
@@ -155,17 +156,17 @@ pub struct PrefixTrie {
                 cur = next;
             } else {
                 const new_idx = _.nodes.items.len;
-                _.nodes.append(_.alloc, TrieNode{})?;
-                _.nodes.items[cur].edges.append(_.alloc, TrieEdge{
+                _.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(_.alloc) }) catch return error.OutOfMemory;
+                _.nodes.items[cur].edges.push(TrieEdge{
                     ch: ch,
                     child: new_idx,
-                })?;
+                }) catch return error.OutOfMemory;
                 cur = new_idx;
             }
         }
 
         if (_.nodes.items[cur].term.len == 0) {
-            _.nodes.items[cur].term = _.alloc.dupe(u8, lower_buf)?;
+            _.nodes.items[cur].term = unsafe { _.alloc.dupe(u8, lower_buf) }?;
         }
 
         const prev_freq = _.nodes.items[cur].freq;
@@ -213,24 +214,22 @@ pub struct PrefixTrie {
         if (start_opt == null) return [];
         const start_idx = start_opt.?;
 
-        let collected: std.ArrayList(PrefixSuggestion) = .empty;
-        defer collected.deinit(alloc);
+        let collected = ManagedVec<PrefixSuggestion>.init(alloc);
 
-        let stack: std.ArrayList(usize) = .empty;
-        defer stack.deinit(alloc);
-        stack.append(alloc, start_idx)?;
+        let stack = ManagedVec<usize>.init(alloc);
+        stack.push(start_idx) catch return error.OutOfMemory;
 
         while (stack.items.len > 0) {
             const node_idx = stack.pop().?;
             const node = _.nodes.items[node_idx];
             if (node.freq > 0 && node.term.len > 0) {
-                collected.append(alloc, PrefixSuggestion{
+                collected.push(PrefixSuggestion{
                     term: node.term,
                     freq: node.freq,
-                })?;
+                }) catch return error.OutOfMemory;
             }
             for (edge of node.edges.items) {
-                stack.append(alloc, edge.child)?;
+                stack.push(edge.child) catch return error.OutOfMemory;
             }
         }
 
@@ -238,7 +237,7 @@ pub struct PrefixTrie {
         sortSuggestionsDesc(collected.items);
 
         const out_len = @min(limit, collected.items.len);
-        const out = alloc.alloc(PrefixSuggestion, out_len)?;
+        const out = unsafe { alloc.alloc(PrefixSuggestion, out_len) }?;
         @memcpy(out, collected.items[0..out_len]);
         return out;
     }

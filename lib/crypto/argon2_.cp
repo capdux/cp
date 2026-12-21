@@ -85,8 +85,8 @@ pub struct PhcParsed {
     hash: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.salt);
-        alloc.free(_.hash);
+        unsafe { alloc.free(_.salt); }
+        unsafe { alloc.free(_.hash); }
     }
 }
 
@@ -106,8 +106,8 @@ pub fn hashRaw(
 ): Argon2Error![]u8 {
     try params.validate(salt.len);
 
-    const out = alloc.alloc(u8, params.out_len) catch return Argon2Error.OutOfMemory;
-    errdefer alloc.free(out);
+    const out = unsafe { alloc.alloc(u8, params.out_len) } catch return Argon2Error.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
 
     zig {
         var threaded: std.Io.Threaded = .init(alloc, .{});
@@ -147,21 +147,21 @@ pub fn hashPhc(
     params: Argon2Params,
 ): Argon2Error![]u8 {
     const raw = try hashRaw(alloc, password, salt, params);
-    defer alloc.free(raw);
+    defer { unsafe { alloc.free(raw); } }
 
     const b64_enc = std.base64.standard_no_pad.Encoder;
     const salt_b64_len = b64_enc.calcSize(salt.len);
     const hash_b64_len = b64_enc.calcSize(raw.len);
 
-    const salt_b64 = alloc.alloc(u8, salt_b64_len) catch return Argon2Error.OutOfMemory;
-    defer alloc.free(salt_b64);
+    const salt_b64 = unsafe { alloc.alloc(u8, salt_b64_len) } catch return Argon2Error.OutOfMemory;
+    defer { unsafe { alloc.free(salt_b64); } }
     * = b64_enc.encode(salt_b64, salt);
 
-    const hash_b64 = alloc.alloc(u8, hash_b64_len) catch return Argon2Error.OutOfMemory;
-    defer alloc.free(hash_b64);
+    const hash_b64 = unsafe { alloc.alloc(u8, hash_b64_len) } catch return Argon2Error.OutOfMemory;
+    defer { unsafe { alloc.free(hash_b64); } }
     * = b64_enc.encode(hash_b64, raw);
 
-    return std.fmt.allocPrint(
+    return unsafe { std.fmt.allocPrint(
         alloc,
         "${s}$v={d}$m={d},t={d},p={d}${s}${s}",
         .{
@@ -173,7 +173,7 @@ pub fn hashPhc(
             salt_b64,
             hash_b64,
         },
-    ) catch return Argon2Error.OutOfMemory;
+    ) } catch return Argon2Error.OutOfMemory;
 }
 
 pub fn hashPhcRandom(
@@ -194,8 +194,8 @@ fn decodeB64Alloc(alloc: std.mem.Allocator, encoded: []const u8): Argon2Error![]
     if (encoded.len == 0) return Argon2Error.InvalidPhcFormat;
     const b64_dec = std.base64.standard_no_pad.Decoder;
     const decoded_len = b64_dec.calcSizeForSlice(encoded) catch return Argon2Error.InvalidPhcFormat;
-    const out = alloc.alloc(u8, decoded_len) catch return Argon2Error.OutOfMemory;
-    errdefer alloc.free(out);
+    const out = unsafe { alloc.alloc(u8, decoded_len) } catch return Argon2Error.OutOfMemory;
+    errdefer { unsafe { alloc.free(out); } }
     b64_dec.decode(out, encoded) catch return Argon2Error.InvalidPhcFormat;
     return out;
 }
@@ -260,13 +260,13 @@ pub fn parsePhc(
     }
 
     const salt = try decodeB64Alloc(alloc, salt_part);
-    errdefer alloc.free(salt);
+    errdefer { unsafe { alloc.free(salt); } }
     if (salt.len < 8) {
         return Argon2Error.InvalidSalt;
     }
 
     const hash = try decodeB64Alloc(alloc, hash_part);
-    errdefer alloc.free(hash);
+    errdefer { unsafe { alloc.free(hash); } }
     if (hash.len < 4) {
         return Argon2Error.OutputTooShort;
     }
@@ -301,7 +301,7 @@ pub fn verifyPhcWithLimit(
     };
 
     const computed = try hashRaw(alloc, password, parsed.salt, params);
-    defer alloc.free(computed);
+    defer { unsafe { alloc.free(computed); } }
 
     if (computed.len != parsed.hash.len) {
         return false;

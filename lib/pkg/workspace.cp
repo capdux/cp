@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { JSON, JsonValue, JsonTag } from "cap:json";
 import { Matcher, GlobMatchOptions, GlobWalker, GlobWalkerOptions } from "cap:glob";
 import { SemverRange } from "cap:semver";
@@ -40,42 +41,48 @@ pub struct CatalogEntry {
 
 /// Default (`catalog:`) and named (`catalog:<name>`) dependency version catalogs.
 pub struct CatalogMap {
-    entries: std.ArrayListUnmanaged(CatalogEntry) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    entries: ManagedVec<CatalogEntry>? = null,
+    owned_strings: ManagedVec<[]u8>? = null,
 
     pub static fn init(): CatalogMap {
         return CatalogMap{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
-        for (s of _.owned_strings.items) {
-            allocator.free(s);
+        if (_.entries != null) { _.entries.?.deinit(); _.entries = null; }
+        if (_.owned_strings != null) {
+            for (s of _.owned_strings.?.items) {
+                unsafe { allocator.free(s); }
+            }
+            _.owned_strings.?.deinit();
+            _.owned_strings = null;
         }
-        _.owned_strings.deinit(allocator);
     }
 
     fn internStr(*_, allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
-        try _.owned_strings.append(allocator, copy);
+        if (_.owned_strings == null) _.owned_strings = ManagedVec<[]u8>.init(allocator);
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
+        try _.owned_strings.?.push(copy);
         return copy;
     }
 
     pub fn count(): usize {
-        return _.entries.items.len;
+        if (e := _.entries) return e.items.len;
+        return 0;
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, catalog_name: []const u8, pkg_name: []const u8, spec: []const u8): ! {
+        if (_.entries == null) _.entries = ManagedVec<CatalogEntry>.init(allocator);
         const owned_spec = try _.internStr(allocator, spec);
-        for (*e of _.entries.items) {
+        for (*e of _.entries.?.items) {
             if (std.mem.eql(u8, e.catalog_name, catalog_name) && std.mem.eql(u8, e.pkg_name, pkg_name)) {
                 e.spec = owned_spec;
                 return;
             }
         }
-        try _.entries.append(allocator, CatalogEntry{
+        try _.entries.?.push(CatalogEntry{
             catalog_name: try _.internStr(allocator, catalog_name),
             pkg_name: try _.internStr(allocator, pkg_name),
             spec: owned_spec,
@@ -83,9 +90,11 @@ pub struct CatalogMap {
     }
 
     pub fn get(catalog_name: []const u8, pkg_name: []const u8): ([]const u8)? {
-        for (e of _.entries.items) {
-            if (std.mem.eql(u8, e.catalog_name, catalog_name) && std.mem.eql(u8, e.pkg_name, pkg_name)) {
-                return e.spec;
+        if (es := _.entries) {
+            for (e of es.items) {
+                if (std.mem.eql(u8, e.catalog_name, catalog_name) && std.mem.eql(u8, e.pkg_name, pkg_name)) {
+                    return e.spec;
+                }
             }
         }
         return null;
@@ -186,12 +195,20 @@ pub struct WorkspaceMember {
     abs_path: []const u8 = "",
     manifest_kind: WorkspaceManifestKind = .PackageJson,
     dependencies: DependencyList = DependencyList.init(),
-    edges: std.ArrayListUnmanaged(WorkspaceDepEdge) = .empty,
+    edges: ManagedVec<WorkspaceDepEdge>? = null,
     has_scripts: bool = false,
+
+    pub fn edgeSlice(): []const WorkspaceDepEdge {
+        if (e := _.edges) return e.items;
+        return &.{};
+    }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         _.dependencies.deinit(allocator);
-        _.edges.deinit(allocator);
+        if (_.edges != null) {
+            _.edges.?.deinit();
+            _.edges = null;
+        }
     }
 }
 
@@ -201,10 +218,10 @@ pub struct WorkspaceGraph {
     root_dir: []const u8 = ".",
     root_name: []const u8 = "",
     root_version: []const u8 = "0.0.0",
-    patterns: std.ArrayListUnmanaged(WorkspacePattern) = .empty,
+    patterns: ManagedVec<WorkspacePattern>? = null,
     catalogs: CatalogMap = CatalogMap.init(),
-    members: std.ArrayListUnmanaged(WorkspaceMember) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    members: ManagedVec<WorkspaceMember>? = null,
+    owned_strings: ManagedVec<[]u8>? = null,
 
     pub static fn init(root_dir: []const u8): WorkspaceGraph {
         return WorkspaceGraph{
@@ -213,23 +230,30 @@ pub struct WorkspaceGraph {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.patterns.deinit(allocator);
+        if (_.patterns != null) { _.patterns.?.deinit(); _.patterns = null; }
         _.catalogs.deinit(allocator);
-        for (*m of _.members.items) {
-            m.deinit(allocator);
+        if (_.members != null) {
+            for (*m of _.members.?.items) {
+                m.deinit(allocator);
+            }
+            _.members.?.deinit();
+            _.members = null;
         }
-        _.members.deinit(allocator);
-        for (s of _.owned_strings.items) {
-            allocator.free(s);
+        if (_.owned_strings != null) {
+            for (s of _.owned_strings.?.items) {
+                unsafe { allocator.free(s); }
+            }
+            _.owned_strings.?.deinit();
+            _.owned_strings = null;
         }
-        _.owned_strings.deinit(allocator);
     }
 
     fn internStr(*_, allocator: std.mem.Allocator, s: []const u8): ([]const u8)! {
         if (s.len == 0) return "";
-        const copy = try allocator.dupe(u8, s);
-        errdefer allocator.free(copy);
-        try _.owned_strings.append(allocator, copy);
+        if (_.owned_strings == null) _.owned_strings = ManagedVec<[]u8>.init(allocator);
+        const copy = try unsafe { allocator.dupe(u8, s) };
+        errdefer { unsafe { allocator.free(copy); } }
+        try _.owned_strings.?.push(copy);
         return copy;
     }
 
@@ -241,13 +265,13 @@ pub struct WorkspaceGraph {
     ): ([]u8)! {
         const trimmed = std.mem.trim(u8, raw_spec, " \t\r\n");
         if (!std.mem.startsWith(u8, trimmed, "workspace:")) {
-            return allocator.dupe(u8, trimmed);
+            return unsafe { allocator.dupe(u8, trimmed) };
         }
         const tail = std.mem.trim(u8, trimmed[10..], " \t\r\n");
         const ver = if (member_version.len > 0) member_version else "0.0.0";
 
         if (tail.len == 0 || std.mem.eql(u8, tail, "*")) {
-            return allocator.dupe(u8, ver);
+            return unsafe { allocator.dupe(u8, ver) };
         }
         if (std.mem.eql(u8, tail, "^")) {
             return std.fmt.allocPrint(allocator, "^{s}", .{ver});
@@ -262,7 +286,7 @@ pub struct WorkspaceGraph {
             const search_from: usize = if (tail[0] == '@') 1 else 0;
             if (at_idx := std.mem.indexOfScalarPos(u8, tail, search_from, '@')) {
                 const sub = tail[at_idx + 1 ..];
-                if (std.mem.eql(u8, sub, "*")) return allocator.dupe(u8, ver);
+                if (std.mem.eql(u8, sub, "*")) return unsafe { allocator.dupe(u8, ver) };
                 if (std.mem.eql(u8, sub, "^")) return std.fmt.allocPrint(allocator, "^{s}", .{ver});
                 if (std.mem.eql(u8, sub, "~")) return std.fmt.allocPrint(allocator, "~{s}", .{ver});
                 range_part = sub;
@@ -274,35 +298,39 @@ pub struct WorkspaceGraph {
                 return error.WorkspaceVersionMismatch;
             }
         }
-        return allocator.dupe(u8, range_part);
+        return unsafe { allocator.dupe(u8, range_part) };
     }
 
     pub fn matchesMemberPath(rel_path: []const u8): bool {
-        let matched = false;
-        for (pat of _.patterns.items) {
-            if (!pat.is_exclude) {
-                if (pat.matchesPath(rel_path)) {
-                    matched = true;
+        if (pats := _.patterns) {
+            let matched = false;
+            for (pat of pats.items) {
+                if (!pat.is_exclude) {
+                    if (pat.matchesPath(rel_path)) {
+                        matched = true;
+                    }
                 }
             }
-        }
-        if (!matched) return false;
-        for (pat of _.patterns.items) {
-            if (pat.is_exclude) {
-                if (pat.matchesPath(rel_path)) {
-                    return false;
+            if (!matched) return false;
+            for (pat of pats.items) {
+                if (pat.is_exclude) {
+                    if (pat.matchesPath(rel_path)) {
+                        return false;
+                    }
                 }
             }
+            return true;
         }
-        return true;
+        return false;
     }
 
     fn parseWorkspacesField(*_, allocator: std.mem.Allocator, ws_val: JsonValue): ! {
+        if (_.patterns == null) _.patterns = ManagedVec<WorkspacePattern>.init(allocator);
         if (ws_val.tag == .Array) {
             for (elem of ws_val.arr_val) {
                 if (s := elem.asString()) {
                     const owned = try _.internStr(allocator, s);
-                    try _.patterns.append(allocator, WorkspacePattern.parse(owned));
+                    try _.patterns.?.push(WorkspacePattern.parse(owned));
                 }
             }
             return;
@@ -313,7 +341,7 @@ pub struct WorkspaceGraph {
                     for (elem of pkgs_arr.arr_val) {
                         if (s := elem.asString()) {
                             const owned = try _.internStr(allocator, s);
-                            try _.patterns.append(allocator, WorkspacePattern.parse(owned));
+                            try _.patterns.?.push(WorkspacePattern.parse(owned));
                         }
                     }
                 }
@@ -327,14 +355,14 @@ pub struct WorkspaceGraph {
         allocator: std.mem.Allocator,
         cur_rel: []const u8,
         depth: usize,
-        out_dirs: *std.ArrayListUnmanaged([]u8),
+        out_dirs: *ManagedVec<[]u8>,
     ): ! {
         if (depth > 8) return;
         const abs_dir = if (cur_rel.len == 0)
-            try allocator.dupe(u8, _.root_dir)
+            try unsafe { allocator.dupe(u8, _.root_dir) }
         else
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.root_dir, cur_rel });
-        defer allocator.free(abs_dir);
+        defer { unsafe { allocator.free(abs_dir); } }
 
         let iter = DirIterator.open(abs_dir) catch return;
         defer iter.close();
@@ -345,16 +373,16 @@ pub struct WorkspaceGraph {
             if (std.mem.eql(u8, entry.name, "node_modules")) continue;
 
             const next_rel = if (cur_rel.len == 0)
-                try allocator.dupe(u8, entry.name)
+                try unsafe { allocator.dupe(u8, entry.name) }
             else
                 try std.fmt.allocPrint(allocator, "{s}/{s}", .{ cur_rel, entry.name });
 
             if (_.matchesMemberPath(next_rel)) {
-                try out_dirs.append(allocator, next_rel);
+                try out_dirs.push(next_rel);
             } else {
                 // Continue descending if any include pattern could match deeper paths
                 try _.collectCandidateDirs(allocator, next_rel, depth + 1, out_dirs);
-                allocator.free(next_rel);
+                unsafe { allocator.free(next_rel); }
                 continue;
             }
             // Also check deeper subdirectories in case patterns contain `**`
@@ -362,24 +390,26 @@ pub struct WorkspaceGraph {
         }
     }
 
-    fn scanWithGlobAndFs(*_, allocator: std.mem.Allocator, out_dirs: *std.ArrayListUnmanaged([]u8)): ! {
+    fn scanWithGlobAndFs(*_, allocator: std.mem.Allocator, out_dirs: *ManagedVec<[]u8>): ! {
         // First use cap:glob GlobWalker for shallow/explicit patterns when available,
         // and fallback/complement with recursive directory traversal skipping node_modules/.git.
-        for (pat of _.patterns.items) {
-            if (pat.is_exclude || pat.pattern.len == 0) continue;
-            if (!Matcher.hasMagic(pat.pattern)) {
-                const candidate = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.root_dir, pat.pattern });
-                defer allocator.free(candidate);
-                if (exists(candidate) && _.matchesMemberPath(pat.pattern)) {
-                    let dup = false;
-                    for (existing of out_dirs.items) {
-                        if (std.mem.eql(u8, existing, pat.pattern)) {
-                            dup = true;
-                            break;
+        if (pats := _.patterns) {
+            for (pat of pats.items) {
+                if (pat.is_exclude || pat.pattern.len == 0) continue;
+                if (!Matcher.hasMagic(pat.pattern)) {
+                    const candidate = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ _.root_dir, pat.pattern });
+                    defer { unsafe { allocator.free(candidate); } }
+                    if (exists(candidate) && _.matchesMemberPath(pat.pattern)) {
+                        let dup = false;
+                        for (existing of out_dirs.items) {
+                            if (std.mem.eql(u8, existing, pat.pattern)) {
+                                dup = true;
+                                break;
+                            }
                         }
-                    }
-                    if (!dup) {
-                        try out_dirs.append(allocator, try allocator.dupe(u8, pat.pattern));
+                        if (!dup) {
+                            try out_dirs.push(try unsafe { allocator.dupe(u8, pat.pattern) });
+                        }
                     }
                 }
             }
@@ -392,15 +422,17 @@ pub struct WorkspaceGraph {
             max_depth: 1,
         });
         const top_entries = gw.walk(allocator) catch [];
-        for (e of top_entries) {
-            allocator.free(e);
+        unsafe {
+            for (e of top_entries) {
+                allocator.free(e);
+            }
+            if (top_entries.len > 0) allocator.free(top_entries);
         }
-        if (top_entries.len > 0) allocator.free(top_entries);
 
-        let walked_dirs: std.ArrayListUnmanaged([]u8) = .empty;
+        let walked_dirs = ManagedVec<[]u8>.init(allocator);
         defer {
-            for (d of walked_dirs.items) allocator.free(d);
-            walked_dirs.deinit(allocator);
+            for (d of walked_dirs.items) { unsafe { allocator.free(d); } }
+            walked_dirs.deinit();
         }
         try _.collectCandidateDirs(allocator, "", 0, &walked_dirs);
 
@@ -413,7 +445,7 @@ pub struct WorkspaceGraph {
                 }
             }
             if (!dup) {
-                try out_dirs.append(allocator, try allocator.dupe(u8, d));
+                try out_dirs.push(try unsafe { allocator.dupe(u8, d) });
             }
         }
 
@@ -439,17 +471,18 @@ pub struct WorkspaceGraph {
         let graph = WorkspaceGraph.init(root_dir);
         errdefer graph.deinit(allocator);
         graph.root_dir = try graph.internStr(allocator, std.mem.trimEnd(u8, root_dir, "/"));
+        graph.members = ManagedVec<WorkspaceMember>.init(allocator);
 
         const pj_path = try std.fmt.allocPrint(allocator, "{s}/package.json", .{graph.root_dir});
-        defer allocator.free(pj_path);
+        defer { unsafe { allocator.free(pj_path); } }
         const cj_path = try std.fmt.allocPrint(allocator, "{s}/cap.json", .{graph.root_dir});
-        defer allocator.free(cj_path);
+        defer { unsafe { allocator.free(cj_path); } }
 
         let loaded_any = false;
         if (exists(pj_path)) {
             const bytes = try readFile(allocator, pj_path);
             const owned_json = try graph.internStr(allocator, bytes);
-            allocator.free(bytes);
+            unsafe { allocator.free(bytes); }
             const root_json = JSON.parse(allocator, owned_json) catch return error.InvalidWorkspaceConfig;
             if (root_json.tag == .Object) {
                 loaded_any = true;
@@ -464,7 +497,7 @@ pub struct WorkspaceGraph {
         if (exists(cj_path)) {
             const bytes = try readFile(allocator, cj_path);
             const owned_json = try graph.internStr(allocator, bytes);
-            allocator.free(bytes);
+            unsafe { allocator.free(bytes); }
             const cap_json = JSON.parse(allocator, owned_json) catch return error.InvalidWorkspaceConfig;
             if (cap_json.tag == .Object) {
                 loaded_any = true;
@@ -486,10 +519,10 @@ pub struct WorkspaceGraph {
         }
         if (!loaded_any) return error.WorkspaceNotFound;
 
-        let cand_dirs: std.ArrayListUnmanaged([]u8) = .empty;
+        let cand_dirs = ManagedVec<[]u8>.init(allocator);
         defer {
-            for (d of cand_dirs.items) allocator.free(d);
-            cand_dirs.deinit(allocator);
+            for (d of cand_dirs.items) { unsafe { allocator.free(d); } }
+            cand_dirs.deinit();
         }
         try graph.scanWithGlobAndFs(allocator, &cand_dirs);
 
@@ -497,13 +530,13 @@ pub struct WorkspaceGraph {
         for (rel_dir of cand_dirs.items) {
             const mem_abs = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ graph.root_dir, rel_dir });
             const owned_abs = try graph.internStr(allocator, mem_abs);
-            allocator.free(mem_abs);
+            unsafe { allocator.free(mem_abs); }
             const owned_rel = try graph.internStr(allocator, rel_dir);
 
             const m_pj = try std.fmt.allocPrint(allocator, "{s}/package.json", .{owned_abs});
-            defer allocator.free(m_pj);
+            defer { unsafe { allocator.free(m_pj); } }
             const m_cj = try std.fmt.allocPrint(allocator, "{s}/cap.json", .{owned_abs});
-            defer allocator.free(m_cj);
+            defer { unsafe { allocator.free(m_cj); } }
 
             let manifest_path: []const u8 = "";
             let manifest_kind = WorkspaceManifestKind.PackageJson;
@@ -519,7 +552,7 @@ pub struct WorkspaceGraph {
 
             const m_bytes = try readFile(allocator, manifest_path);
             const m_owned = try graph.internStr(allocator, m_bytes);
-            allocator.free(m_bytes);
+            unsafe { allocator.free(m_bytes); }
             const m_json = JSON.parse(allocator, m_owned) catch continue;
             if (m_json.tag != .Object) continue;
 
@@ -539,7 +572,7 @@ pub struct WorkspaceGraph {
             if (m_ver.len == 0) m_ver = "0.0.0";
 
             let member = WorkspaceMember{
-                index: graph.members.items.len,
+                index: graph.members.?.items.len,
                 name: m_name,
                 version: m_ver,
                 rel_path: owned_rel,
@@ -553,11 +586,11 @@ pub struct WorkspaceGraph {
             }
             try member.dependencies.addFromPackageJsonRoot(allocator, m_json, features);
             member.dependencies.sort();
-            try graph.members.append(allocator, member);
+            try graph.members.?.push(member);
         }
 
         // Second pass: resolve `catalog:` & `workspace:*`/`^`/`~` and build internal DAG edges
-        for (*member of graph.members.items) {
+        for (*member of graph.members.?.items) {
             for (dep of member.dependencies.slice()) {
                 const raw_spec = dep.version.literal;
                 let resolved_spec = raw_spec;
@@ -577,7 +610,7 @@ pub struct WorkspaceGraph {
                     target_idx = target_member.index;
                     const proto_res = try WorkspaceGraph.resolveWorkspaceProtocol(allocator, resolved_spec, target_member.version);
                     resolved_spec = try graph.internStr(allocator, proto_res);
-                    allocator.free(proto_res);
+                    unsafe { allocator.free(proto_res); }
                 } else if (target_member := graph.findMemberByName(dep.name)) {
                     // Implicit workspace match if version satisfies local member
                     if (dep.version.tag == .Npm && SemverRange.satisfiesStr(target_member.version, resolved_spec)) {
@@ -585,7 +618,8 @@ pub struct WorkspaceGraph {
                     }
                 }
 
-                try member.edges.append(allocator, WorkspaceDepEdge{
+                if (member.edges == null) member.edges = ManagedVec<WorkspaceDepEdge>.init(allocator);
+                try member.edges.?.push(WorkspaceDepEdge{
                     name: dep.name,
                     raw_spec: raw_spec,
                     resolved_spec: resolved_spec,
@@ -601,26 +635,31 @@ pub struct WorkspaceGraph {
     }
 
     pub fn memberCount(): usize {
-        return _.members.items.len;
+        if (ms := _.members) return ms.items.len;
+        return 0;
     }
 
     pub fn findMemberByName(name: []const u8): WorkspaceMember? {
-        for (m of _.members.items) {
-            if (std.mem.eql(u8, m.name, name)) return m;
+        if (ms := _.members) {
+            for (m of ms.items) {
+                if (std.mem.eql(u8, m.name, name)) return m;
+            }
         }
         return null;
     }
 
     pub fn findMemberByPath(rel_path: []const u8): WorkspaceMember? {
-        for (m of _.members.items) {
-            if (std.mem.eql(u8, m.rel_path, rel_path)) return m;
+        if (ms := _.members) {
+            for (m of ms.items) {
+                if (std.mem.eql(u8, m.rel_path, rel_path)) return m;
+            }
         }
         return null;
     }
 
     static fn dfsCycle(members: []const WorkspaceMember, idx: usize, state: []u8): bool {
         state[idx] = 1;
-        for (edge of members[idx].edges.items) {
+        for (edge of members[idx].edgeSlice()) {
             if (t := edge.resolved_member_idx) {
                 if (t >= members.len) continue;
                 if (state[t] == 1) return true;
@@ -632,16 +671,17 @@ pub struct WorkspaceGraph {
     }
 
     pub fn hasCycle(allocator: std.mem.Allocator): bool! {
-        const n = _.members.items.len;
+        const ms = _.members ?? return false;
+        const n = ms.items.len;
         if (n == 0) return false;
-        const state = try allocator.alloc(u8, n);
-        defer allocator.free(state);
+        const state = try unsafe { allocator.alloc(u8, n) };
+        defer { unsafe { allocator.free(state); } }
         @memset(state, 0);
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
             if (state[i] == 0) {
-                if (WorkspaceGraph.dfsCycle(_.members.items, i, state)) return true;
+                if (WorkspaceGraph.dfsCycle(ms.items, i, state)) return true;
             }
         }
         return false;
@@ -651,49 +691,54 @@ pub struct WorkspaceGraph {
         members: []const WorkspaceMember,
         idx: usize,
         state: []u8,
-        out: *std.ArrayListUnmanaged(usize),
-        allocator: std.mem.Allocator,
+        out: *ManagedVec<usize>,
     ): ! {
         state[idx] = 1;
-        for (edge of members[idx].edges.items) {
+        for (edge of members[idx].edgeSlice()) {
             if (t := edge.resolved_member_idx) {
                 if (t >= members.len) continue;
                 if (state[t] == 1) return error.CyclicWorkspaceDependency;
                 if (state[t] == 0) {
-                    try WorkspaceGraph.dfsTopo(members, t, state, out, allocator);
+                    try WorkspaceGraph.dfsTopo(members, t, state, out);
                 }
             }
         }
         state[idx] = 2;
-        try out.append(allocator, idx);
+        try out.push(idx);
     }
 
     /// Post-order topological sort of workspace members (dependencies appear before dependents).
     pub fn topoSortMembers(allocator: std.mem.Allocator): ([]usize)! {
-        const n = _.members.items.len;
-        let out: std.ArrayListUnmanaged(usize) = .empty;
-        errdefer out.deinit(allocator);
-        if (n == 0) return out.toOwnedSlice(allocator);
+        const ms_opt = _.members;
+        const n: usize = if (ms := ms_opt) ms.items.len else 0;
+        if (n == 0) return try unsafe { allocator.alloc(usize, 0) };
+        const ms = ms_opt.?;
 
-        const state = try allocator.alloc(u8, n);
-        defer allocator.free(state);
+        let out = ManagedVec<usize>.init(allocator);
+        defer out.deinit();
+
+        const state = try unsafe { allocator.alloc(u8, n) };
+        defer { unsafe { allocator.free(state); } }
         @memset(state, 0);
 
         let i: usize = 0;
         while (i < n) : (i += 1) {
             if (state[i] == 0) {
-                try WorkspaceGraph.dfsTopo(_.members.items, i, state, &out, allocator);
+                try WorkspaceGraph.dfsTopo(ms.items, i, state, &out);
             }
         }
-        return out.toOwnedSlice(allocator);
+        const res = try unsafe { allocator.alloc(usize, out.length()) };
+        if (out.length() > 0) @memcpy(res, out.asSlice());
+        return res;
     }
 
     /// Materializes discovered workspaces and internal edges into a `Lockfile`.
     pub fn applyToLockfile(allocator: std.mem.Allocator, lf: *Lockfile): ! {
-        let member_pkg_ids: std.ArrayListUnmanaged(u32) = .empty;
-        defer member_pkg_ids.deinit(allocator);
+        const ms = _.members ?? return;
+        let member_pkg_ids = ManagedVec<u32>.init(allocator);
+        defer member_pkg_ids.deinit();
 
-        for (m of _.members.items) {
+        for (m of ms.items) {
             try lf.addWorkspace(allocator, m.name, m.rel_path, m.version);
             const pid = try lf.addPackage(
                 allocator,
@@ -702,14 +747,14 @@ pub struct WorkspaceGraph {
                 Resolution.initWorkspace(m.rel_path),
                 PackageMeta{ origin: .Workspace, has_install_script: m.has_scripts },
             );
-            try member_pkg_ids.append(allocator, pid);
+            try member_pkg_ids.push(pid);
         }
 
         let mi: usize = 0;
-        while (mi < _.members.items.len) : (mi += 1) {
-            const m = _.members.items[mi];
+        while (mi < ms.items.len) : (mi += 1) {
+            const m = ms.items[mi];
             const from_id = member_pkg_ids.items[mi];
-            for (edge of m.edges.items) {
+            for (edge of m.edgeSlice()) {
                 let target_id: u32 = std.math.maxInt(u32);
                 if (t_idx := edge.resolved_member_idx) {
                     if (t_idx < member_pkg_ids.items.len) {

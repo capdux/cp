@@ -19,7 +19,7 @@ pub struct StateTrace {
     steps: []TraceStep;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.steps);
+        unsafe { alloc.free(_.steps); }
     }
 
     /// Format the symbol sequence leading to the target state (e.g. `Expr "+" Expr`).
@@ -44,18 +44,18 @@ pub fn traceShortestPath(
 ): LalrpopError!StateTrace {
     let n = sm.numStates();
     if (target_state == 0 || target_state >= n) {
-        let empty = alloc.alloc(TraceStep, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(TraceStep, 0) } catch return LalrpopError.OutOfMemory;
         return StateTrace { steps: empty };
     }
 
-    let visited = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(visited);
-    let parent_state = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(parent_state);
-    let parent_sym = alloc.alloc(NormSymbol, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(parent_sym);
-    let queue = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(queue);
+    let visited = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(visited); } }
+    let parent_state = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(parent_state); } }
+    let parent_sym = unsafe { alloc.alloc(NormSymbol, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(parent_sym); } }
+    let queue = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(queue); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -117,7 +117,7 @@ pub fn traceShortestPath(
     }
 
     if (!found) {
-        let empty = alloc.alloc(TraceStep, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(TraceStep, 0) } catch return LalrpopError.OutOfMemory;
         return StateTrace { steps: empty };
     }
 
@@ -129,7 +129,7 @@ pub fn traceShortestPath(
         cur = parent_state[cur];
     }
 
-    let steps = alloc.alloc(TraceStep, count) catch return LalrpopError.OutOfMemory;
+    let steps = unsafe { alloc.alloc(TraceStep, count) } catch return LalrpopError.OutOfMemory;
     let pos = count;
     cur = target_state;
     while (cur != 0) {
@@ -197,7 +197,7 @@ pub fn formatConflictReport(
         let trace = try traceShortestPath(alloc, sm, c.state);
         defer trace.deinit(alloc);
         let prefix = try trace.formatPrefix(alloc, grammar);
-        defer alloc.free(prefix);
+        defer { unsafe { alloc.free(prefix); } }
         try sb.pushStr(alloc, "  Example prefix: ");
         try sb.pushStr(alloc, prefix);
         try sb.pushStr(alloc, " . ");

@@ -115,7 +115,7 @@ pub struct WindowsClipboard {
         defer _.raw.close() catch {};
         let doc = _.raw.getHtml(allocator) catch return ArboardError.ContentNotAvailable;
         defer doc.deinit(allocator);
-        return try allocator.dupe(u8, doc.fragmentSlice());
+        return try unsafe { allocator.dupe(u8, doc.fragmentSlice()) };
     }
 
     pub fn setImage(*_, allocator: std.mem.Allocator, img: ImageData, opts: WindowsSetOptions): !void {

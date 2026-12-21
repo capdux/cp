@@ -20,7 +20,7 @@ pub struct BitSet {
     /// Allocate a zero-initialized BitSet of `length` bits.
     pub static fn init(allocator: std.mem.Allocator, length: usize): BitSet! {
         const num_words = (length + 31) / 32;
-        let words = try allocator.alloc(u32, num_words);
+        let words = try unsafe { allocator.alloc(u32, num_words) };
         @memset(words, 0);
         return BitSet{
             words: words,
@@ -31,7 +31,7 @@ pub struct BitSet {
 
     /// Clone an existing BitSet.
     pub fn clone(allocator: std.mem.Allocator): BitSet! {
-        let words = try allocator.alloc(u32, _.words.len);
+        let words = try unsafe { allocator.alloc(u32, _.words.len) };
         if (_.words.len > 0) {
             @memcpy(words, _.words);
         }
@@ -45,7 +45,7 @@ pub struct BitSet {
     /// Free the backing word array.
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.allocator.free(_.words);
+            unsafe { _.allocator.free(_.words); }
         }
         _.words = [];
         _.length = 0;
@@ -313,7 +313,7 @@ pub struct BitSet {
 
     /// Render the bitset as a `'0'`/`'1'` ASCII string (index 0 first).
     pub fn toString(allocator: std.mem.Allocator): ([]u8)! {
-        let out = try allocator.alloc(u8, _.length);
+        let out = try unsafe { allocator.alloc(u8, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = if (_.get(i) == 1) '1' else '0';
@@ -338,7 +338,7 @@ pub struct BitVector {
     /// Create an empty BitVector with initial bit capacity (rounded up to multiple of 32).
     pub static fn init(allocator: std.mem.Allocator, initial_bits: usize = 64): BitVector! {
         const cap_words = if (initial_bits == 0) 2 else (initial_bits + 31) / 32;
-        let words = try allocator.alloc(u32, cap_words);
+        let words = try unsafe { allocator.alloc(u32, cap_words) };
         @memset(words, 0);
         return BitVector{
             words: words,
@@ -351,7 +351,7 @@ pub struct BitVector {
     /// Free the backing word array.
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.allocator.free(_.words);
+            unsafe { _.allocator.free(_.words); }
         }
         _.words = [];
         _.length = 0;
@@ -386,11 +386,11 @@ pub struct BitVector {
         while (new_words < needed_words) {
             new_words *= 2;
         }
-        let buf = try _.allocator.alloc(u32, new_words);
+        let buf = try unsafe { _.allocator.alloc(u32, new_words) };
         @memset(buf, 0);
         if (_.words.len > 0) {
             @memcpy(buf[0.._.words.len], _.words);
-            _.allocator.free(_.words);
+            unsafe { _.allocator.free(_.words); }
         }
         _.words = buf;
         _.capacity_bits = new_words * 32;
@@ -567,7 +567,7 @@ pub struct BitVector {
 
     /// Render the bit vector as a `'0'`/`'1'` ASCII string.
     pub fn toString(allocator: std.mem.Allocator): ([]u8)! {
-        let out = try allocator.alloc(u8, _.length);
+        let out = try unsafe { allocator.alloc(u8, _.length) };
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             out[i] = if (_.get(i) == 1) '1' else '0';

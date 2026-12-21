@@ -70,15 +70,15 @@ pub struct DataTypeNode {
     fn clone(allocator: std.mem.Allocator): DataTypeNode! {
         let pcopy: ([]const string)? = null;
         if (ps := _.params) {
-            let out = try allocator.alloc(string, ps.len);
+            let out = try unsafe { allocator.alloc(string, ps.len) };
             let i: usize = 0;
             while (i < ps.len) : (i += 1) {
-                out[i] = try allocator.dupe(u8, ps[i]);
+                out[i] = try unsafe { allocator.dupe(u8, ps[i]) };
             }
             pcopy = out;
         }
         return DataTypeNode{
-            data_type: try allocator.dupe(u8, _.data_type),
+            data_type: try unsafe { allocator.dupe(u8, _.data_type) },
             params: pcopy,
         };
     }
@@ -172,7 +172,7 @@ pub struct ReferencesNode {
     }
 
     fn clone(allocator: std.mem.Allocator): ReferencesNode! {
-        let cols = try allocator.alloc(ColumnNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
@@ -208,7 +208,7 @@ pub struct PrimaryKeyConstraintNode {
     }
 
     fn clone(allocator: std.mem.Allocator): PrimaryKeyConstraintNode! {
-        let cols = try allocator.alloc(ColumnNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
@@ -241,7 +241,7 @@ pub struct UniqueConstraintNode {
     }
 
     fn clone(allocator: std.mem.Allocator): UniqueConstraintNode! {
-        let cols = try allocator.alloc(ColumnNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
@@ -282,7 +282,7 @@ pub struct ForeignKeyConstraintNode {
     }
 
     fn clone(allocator: std.mem.Allocator): ForeignKeyConstraintNode! {
-        let cols = try allocator.alloc(ColumnNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
@@ -412,8 +412,8 @@ pub struct ColumnDefinitionNode {
             check: if (c := _.check) try c.clone(allocator) else null,
             generated: if (g := _.generated) try g.clone(allocator) else null,
             nulls_not_distinct: _.nulls_not_distinct,
-            front_modifiers: try allocator.dupe(RawNode, _.front_modifiers),
-            end_modifiers: try allocator.dupe(RawNode, _.end_modifiers),
+            front_modifiers: try unsafe { allocator.dupe(RawNode, _.front_modifiers) },
+            end_modifiers: try unsafe { allocator.dupe(RawNode, _.end_modifiers) },
         };
     }
 }
@@ -443,7 +443,7 @@ pub struct CreateTableNode {
 
     fn cloneWithColumn(allocator: std.mem.Allocator, col: ColumnDefinitionNode): CreateTableNode! {
         let next = _.*;
-        let out = try allocator.alloc(ColumnDefinitionNode, _.columns.len + 1);
+        let out = try unsafe { allocator.alloc(ColumnDefinitionNode, _.columns.len + 1) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             out[i] = _.columns[i];
@@ -455,7 +455,7 @@ pub struct CreateTableNode {
 
     fn cloneWithConstraint(allocator: std.mem.Allocator, c: ConstraintNode): CreateTableNode! {
         let next = _.*;
-        let out = try allocator.alloc(ConstraintNode, _.constraints.len + 1);
+        let out = try unsafe { allocator.alloc(ConstraintNode, _.constraints.len + 1) };
         let i: usize = 0;
         while (i < _.constraints.len) : (i += 1) {
             out[i] = _.constraints[i];
@@ -466,12 +466,12 @@ pub struct CreateTableNode {
     }
 
     fn clone(allocator: std.mem.Allocator): CreateTableNode! {
-        let cols = try allocator.alloc(ColumnDefinitionNode, _.columns.len);
+        let cols = try unsafe { allocator.alloc(ColumnDefinitionNode, _.columns.len) };
         let i: usize = 0;
         while (i < _.columns.len) : (i += 1) {
             cols[i] = try _.columns[i].clone(allocator);
         }
-        let cons = try allocator.alloc(ConstraintNode, _.constraints.len);
+        let cons = try unsafe { allocator.alloc(ConstraintNode, _.constraints.len) };
         let j: usize = 0;
         while (j < _.constraints.len) : (j += 1) {
             cons[j] = try _.constraints[j].clone(allocator);
@@ -482,10 +482,10 @@ pub struct CreateTableNode {
             constraints: cons,
             temporary: _.temporary,
             if_not_exists: _.if_not_exists,
-            on_commit: if (oc := _.on_commit) try allocator.dupe(u8, oc) else null,
-            front_modifiers: try allocator.dupe(RawNode, _.front_modifiers),
-            end_modifiers: try allocator.dupe(RawNode, _.end_modifiers),
-            select_query_sql: if (sq := _.select_query_sql) try allocator.dupe(u8, sq) else null,
+            on_commit: if (oc := _.on_commit) try unsafe { allocator.dupe(u8, oc) } else null,
+            front_modifiers: try unsafe { allocator.dupe(RawNode, _.front_modifiers) },
+            end_modifiers: try unsafe { allocator.dupe(RawNode, _.end_modifiers) },
+            select_query_sql: if (sq := _.select_query_sql) try unsafe { allocator.dupe(u8, sq) } else null,
         };
     }
 }
@@ -759,7 +759,7 @@ pub struct AlterTableNode {
 
     fn cloneWithAlteration(allocator: std.mem.Allocator, alt: AlterTableAlteration): AlterTableNode! {
         let next = _.*;
-        let out = try allocator.alloc(AlterTableAlteration, _.column_alterations.len + 1);
+        let out = try unsafe { allocator.alloc(AlterTableAlteration, _.column_alterations.len + 1) };
         let i: usize = 0;
         while (i < _.column_alterations.len) : (i += 1) {
             out[i] = _.column_alterations[i];
@@ -770,7 +770,7 @@ pub struct AlterTableNode {
     }
 
     fn clone(allocator: std.mem.Allocator): AlterTableNode! {
-        let alts = try allocator.alloc(AlterTableAlteration, _.column_alterations.len);
+        let alts = try unsafe { allocator.alloc(AlterTableAlteration, _.column_alterations.len) };
         let i: usize = 0;
         while (i < _.column_alterations.len) : (i += 1) {
             alts[i] = try _.column_alterations[i].clone(allocator);
@@ -908,7 +908,7 @@ pub struct CreateViewNode {
     fn clone(allocator: std.mem.Allocator): CreateViewNode! {
         let cols: ([]const ColumnNode)? = null;
         if (cs := _.columns) {
-            let out = try allocator.alloc(ColumnNode, cs.len);
+            let out = try unsafe { allocator.alloc(ColumnNode, cs.len) };
             let i: usize = 0;
             while (i < cs.len) : (i += 1) {
                 out[i] = try cs[i].clone(allocator);
@@ -922,7 +922,7 @@ pub struct CreateViewNode {
             if_not_exists: _.if_not_exists,
             materialized: _.materialized,
             columns: cols,
-            as_query_sql: if (sq := _.as_query_sql) try allocator.dupe(u8, sq) else null,
+            as_query_sql: if (sq := _.as_query_sql) try unsafe { allocator.dupe(u8, sq) } else null,
         };
     }
 }
@@ -988,10 +988,10 @@ pub struct CreateTypeNode {
     fn clone(allocator: std.mem.Allocator): CreateTypeNode! {
         let vals: ([]const string)? = null;
         if (vs := _.enum_values) {
-            let out = try allocator.alloc(string, vs.len);
+            let out = try unsafe { allocator.alloc(string, vs.len) };
             let i: usize = 0;
             while (i < vs.len) : (i += 1) {
-                out[i] = try allocator.dupe(u8, vs[i]);
+                out[i] = try unsafe { allocator.dupe(u8, vs[i]) };
             }
             vals = out;
         }

@@ -171,7 +171,7 @@ pub fn Fallible(comptime T: type): type {
                 .ok => |v| return ContextResult(T).fromOk(v),
                 .err => |*e| {
                     const ctx_msg = try f(alloc, e);
-                    defer alloc.free(ctx_msg);
+                    defer { unsafe { alloc.free(ctx_msg); } }
                     const ctx = try e.context(alloc, ctx_msg);
                     e.deinit(alloc);
                     return ContextResult(T).fromErr(ctx);

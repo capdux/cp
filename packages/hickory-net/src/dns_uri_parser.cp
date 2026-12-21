@@ -38,16 +38,16 @@ pub struct ParsedDnsServerUri {
             port = std.fmt.parseInt(u16, hostport[colon + 1 ..], 10) catch return DnsNetErr.InvalidSocketAddr;
         }
 
-        const h = alloc.dupe(u8, host_slice)?;
-        errdefer alloc.free(h);
+        const h = unsafe { alloc.dupe(u8, host_slice) }?;
+        errdefer { unsafe { alloc.free(h); } }
         let p_dup: []u8 = [];
-        if (path_part.len > 0) p_dup = alloc.dupe(u8, path_part)?;
+        if (path_part.len > 0) p_dup = unsafe { alloc.dupe(u8, path_part) }?;
         return ParsedDnsServerUri{ protocol: proto, host: h, port: port, path: p_dup };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.host.len > 0) alloc.free(_.host);
-        if (_.path.len > 0) alloc.free(_.path);
+        if (_.host.len > 0) unsafe { alloc.free(_.host); }
+        if (_.path.len > 0) unsafe { alloc.free(_.path); }
     }
 
     pub fn format(alloc: std.mem.Allocator): ([]u8)! {

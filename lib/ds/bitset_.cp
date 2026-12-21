@@ -40,7 +40,7 @@ pub struct BitSet {
             return BitSet.init(alloc);
         }
         const word_count = (bit_capacity + 63) / 64;
-        const words = alloc.alloc(u64, word_count) catch return BitSetError.OutOfMemory;
+        const words = unsafe { alloc.alloc(u64, word_count) } catch return BitSetError.OutOfMemory;
         @memset(words, 0);
         return BitSet{
             alloc: alloc,
@@ -51,7 +51,7 @@ pub struct BitSet {
     /// Release backing word slice.
     pub fn deinit(*_) {
         if (_.words.len > 0) {
-            _.alloc.free(_.words);
+            unsafe { _.alloc.free(_.words); }
             _.words = [];
         }
     }
@@ -62,7 +62,7 @@ pub struct BitSet {
         if (active == 0) {
             return BitSet.init(alloc);
         }
-        const new_words = alloc.alloc(u64, active) catch return BitSetError.OutOfMemory;
+        const new_words = unsafe { alloc.alloc(u64, active) } catch return BitSetError.OutOfMemory;
         @memcpy(new_words, _.words[0..active]);
         return BitSet{
             alloc: alloc,
@@ -76,11 +76,11 @@ pub struct BitSet {
         if (new_cap < needed) {
             new_cap = needed;
         }
-        const new_words = _.alloc.alloc(u64, new_cap) catch return BitSetError.OutOfMemory;
+        const new_words = unsafe { _.alloc.alloc(u64, new_cap) } catch return BitSetError.OutOfMemory;
         if (_.words.len > 0) {
             @memcpy(new_words[0.._.words.len], _.words);
             @memset(new_words[_.words.len..new_cap], 0);
-            _.alloc.free(_.words);
+            unsafe { _.alloc.free(_.words); }
         } else {
             @memset(new_words, 0);
         }
@@ -245,7 +245,7 @@ pub struct BitSet {
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn toIndices(alloc: std.mem.Allocator): []usize ! BitSetError {
         const total = _.count();
-        let out = alloc.alloc(usize, total) catch return BitSetError.OutOfMemory;
+        let out = unsafe { alloc.alloc(usize, total) } catch return BitSetError.OutOfMemory;
         if (total == 0) return out;
 
         let pos: usize = 0;
@@ -366,7 +366,7 @@ pub struct BitSet {
     pub fn toHex(alloc: std.mem.Allocator): []u8 ! BitSetError {
         const active = _.activeWordCount();
         if (active == 0) {
-            return alloc.alloc(u8, 0) catch return BitSetError.OutOfMemory;
+            return unsafe { alloc.alloc(u8, 0) } catch return BitSetError.OutOfMemory;
         }
         const top_word = _.words[active - 1];
         let top_bytes: usize = 8;
@@ -376,7 +376,7 @@ pub struct BitSet {
             top_bytes -= 1;
         }
         const total_bytes = (active - 1) * 8 + top_bytes;
-        let out = alloc.alloc(u8, total_bytes * 2) catch return BitSetError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_bytes * 2) } catch return BitSetError.OutOfMemory;
 
         let b_idx: usize = 0;
         while (b_idx < total_bytes) : (b_idx += 1) {
@@ -405,7 +405,7 @@ pub struct BitSet {
             }
         }
 
-        let words = alloc.alloc(u64, num_words) catch return BitSetError.OutOfMemory;
+        let words = unsafe { alloc.alloc(u64, num_words) } catch return BitSetError.OutOfMemory;
         @memset(words, 0);
 
         let b_idx: usize = 0;

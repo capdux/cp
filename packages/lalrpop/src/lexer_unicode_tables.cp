@@ -166,7 +166,7 @@ fn parseRepeatSpec(spec: []const u8): RepeatSpec {
 /// Full regex preprocessor: expands POSIX classes and bounded repetitions.
 pub fn expandRegexShorthands(alloc: std.mem.Allocator, pattern: []const u8): LalrpopError![]u8 {
     let step1 = try expandPosixClasses(alloc, pattern);
-    defer alloc.free(step1);
+    defer { unsafe { alloc.free(step1); } }
     return try expandBoundedRepeats(alloc, step1);
 }
 
@@ -178,7 +178,7 @@ pub fn expandRegexShorthands(alloc: std.mem.Allocator, pattern: []const u8): Lal
 pub fn completeDfa(alloc: std.mem.Allocator, dfa: *const LexerDfa): LalrpopError!LexerDfa {
     let n = dfa.numStates();
     let sink_id = n;
-    let out = alloc.alloc(DfaState, n + 1) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(DfaState, n + 1) } catch return LalrpopError.OutOfMemory;
     let s: usize = 0;
     while (s < n) {
         let trans: [128]i32 = undefined;
@@ -248,7 +248,7 @@ pub fn productDfa(
     let n1 = c1.numStates();
     let n2 = c2.numStates();
     let total = n1 * n2;
-    let out = alloc.alloc(DfaState, total) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(DfaState, total) } catch return LalrpopError.OutOfMemory;
 
     let s1: usize = 0;
     while (s1 < n1) {
@@ -290,7 +290,7 @@ pub struct ShortestStringResult {
     text: []u8;
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.text);
+        unsafe { alloc.free(_.text); }
     }
 }
 
@@ -298,22 +298,22 @@ pub struct ShortestStringResult {
 pub fn findShortestAcceptedString(alloc: std.mem.Allocator, dfa: *const LexerDfa): LalrpopError!ShortestStringResult {
     let n = dfa.numStates();
     if (n == 0) {
-        let empty = alloc.alloc(u8, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(u8, 0) } catch return LalrpopError.OutOfMemory;
         return ShortestStringResult { found: false, text: empty };
     }
     if (dfa.states[0].accept_token != null) {
-        let empty = alloc.alloc(u8, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(u8, 0) } catch return LalrpopError.OutOfMemory;
         return ShortestStringResult { found: true, text: empty };
     }
 
-    let visited = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(visited);
-    let parent = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(parent);
-    let edge_c = alloc.alloc(u8, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(edge_c);
-    let queue = alloc.alloc(usize, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(queue);
+    let visited = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(visited); } }
+    let parent = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(parent); } }
+    let edge_c = unsafe { alloc.alloc(u8, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(edge_c); } }
+    let queue = unsafe { alloc.alloc(usize, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(queue); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -355,7 +355,7 @@ pub fn findShortestAcceptedString(alloc: std.mem.Allocator, dfa: *const LexerDfa
     }
 
     if (target == null) {
-        let empty = alloc.alloc(u8, 0) catch return LalrpopError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(u8, 0) } catch return LalrpopError.OutOfMemory;
         return ShortestStringResult { found: false, text: empty };
     }
 
@@ -365,7 +365,7 @@ pub fn findShortestAcceptedString(alloc: std.mem.Allocator, dfa: *const LexerDfa
         len += 1;
         cur = parent[cur];
     }
-    let out = alloc.alloc(u8, len) catch return LalrpopError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, len) } catch return LalrpopError.OutOfMemory;
     let pos = len;
     cur = target.?;
     while (cur != 0) {
@@ -428,10 +428,10 @@ pub fn isDfaLanguageInfinite(alloc: std.mem.Allocator, dfa: *const LexerDfa): La
     if (n == 0) return false;
 
     // Step 1: Forward reachability from state 0
-    let reach = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(reach);
-    let co_acc = alloc.alloc(bool, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(co_acc);
+    let reach = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(reach); } }
+    let co_acc = unsafe { alloc.alloc(bool, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(co_acc); } }
 
     let i: usize = 0;
     while (i < n) {
@@ -489,8 +489,8 @@ pub fn isDfaLanguageInfinite(alloc: std.mem.Allocator, dfa: *const LexerDfa): La
     }
 
     // Step 3: DFS cycle detection restricted to live (reach && co_acc) states
-    let color = alloc.alloc(u8, n) catch return LalrpopError.OutOfMemory;
-    defer alloc.free(color);
+    let color = unsafe { alloc.alloc(u8, n) } catch return LalrpopError.OutOfMemory;
+    defer { unsafe { alloc.free(color); } }
     i = 0;
     while (i < n) {
         color[i] = 0;

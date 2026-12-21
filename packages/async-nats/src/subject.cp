@@ -110,11 +110,11 @@ pub struct Subject {
         if (!isValidSubscribeSubject(s)) {
             return NatsErr.InvalidSubject;
         }
-        return Subject{ raw: alloc.dupe(u8, s)? };
+        return Subject{ raw: unsafe { alloc.dupe(u8, s) }? };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.raw.len > 0) { alloc.free(_.raw); }
+        if (_.raw.len > 0) { unsafe { alloc.free(_.raw); } }
         _.raw = &.{};
     }
 
@@ -174,7 +174,7 @@ pub struct Nuid {
 
     pub fn newInbox(*_, alloc: std.mem.Allocator, prefix: string): ![]u8 {
         const id = _.next();
-        let out = alloc.alloc(u8, prefix.len + 1 + NUID_TOTAL_LEN)?;
+        let out = unsafe { alloc.alloc(u8, prefix.len + 1 + NUID_TOTAL_LEN) }?;
         @memcpy(out[0..prefix.len], prefix);
         out[prefix.len] = '.';
         @memcpy(out[(prefix.len + 1)..], &id);

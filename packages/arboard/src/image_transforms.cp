@@ -50,7 +50,7 @@ pub struct ImageRect {
 pub fn cropImage(allocator: std.mem.Allocator, img: ImageData, rect: ImageRect): !ImageData {
     if (!rect.fitsIn(img.width, img.height)) return ArboardError.InvalidImageData;
     const row_bytes = rect.width * 4;
-    let out = try allocator.alloc(u8, rect.height * row_bytes);
+    let out = try unsafe { allocator.alloc(u8, rect.height * row_bytes) };
     let y: usize = 0;
     while (y < rect.height) : (y += 1) {
         const src_off = ((rect.y + y) * img.width + rect.x) * 4;
@@ -63,7 +63,7 @@ pub fn cropImage(allocator: std.mem.Allocator, img: ImageData, rect: ImageRect):
 /// Resize an `ImageData` using nearest-neighbor sampling.
 pub fn resizeNearest(allocator: std.mem.Allocator, img: ImageData, new_w: usize, new_h: usize): !ImageData {
     if (new_w == 0 or new_h == 0 or img.width == 0 or img.height == 0) return ArboardError.InvalidImageData;
-    let out = try allocator.alloc(u8, new_w * new_h * 4);
+    let out = try unsafe { allocator.alloc(u8, new_w * new_h * 4) };
     let y: usize = 0;
     while (y < new_h) : (y += 1) {
         const sy = (y * img.height) / new_h;
@@ -85,7 +85,7 @@ pub fn resizeNearest(allocator: std.mem.Allocator, img: ImageData, new_w: usize,
 pub fn imageFromRgb24(allocator: std.mem.Allocator, width: usize, height: usize, rgb: []const u8): !ImageData {
     const pixels = width * height;
     if (width == 0 or height == 0 or rgb.len != pixels * 3) return ArboardError.InvalidImageData;
-    let out = try allocator.alloc(u8, pixels * 4);
+    let out = try unsafe { allocator.alloc(u8, pixels * 4) };
     let i: usize = 0;
     while (i < pixels) : (i += 1) {
         out[i * 4 + 0] = rgb[i * 3 + 0];
@@ -99,7 +99,7 @@ pub fn imageFromRgb24(allocator: std.mem.Allocator, width: usize, height: usize,
 /// Convert an RGBA8888 `ImageData` into packed 24-bit RGB888 (dropping alpha).
 pub fn imageToRgb24(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
     const pixels = img.pixelCount();
-    let out = try allocator.alloc(u8, pixels * 3);
+    let out = try unsafe { allocator.alloc(u8, pixels * 3) };
     let i: usize = 0;
     while (i < pixels) : (i += 1) {
         out[i * 3 + 0] = img.bytes[i * 4 + 0];
@@ -112,7 +112,7 @@ pub fn imageToRgb24(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
 /// Convert an RGBA8888 `ImageData` to 8-bit luma grayscale using BT.709 integer weights.
 pub fn imageToGrayscale(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
     const pixels = img.pixelCount();
-    let out = try allocator.alloc(u8, pixels);
+    let out = try unsafe { allocator.alloc(u8, pixels) };
     let i: usize = 0;
     while (i < pixels) : (i += 1) {
         const r = @as(u32, img.bytes[i * 4 + 0]);
@@ -125,7 +125,7 @@ pub fn imageToGrayscale(allocator: std.mem.Allocator, img: ImageData): ![]u8 {
 
 /// Composite an RGBA8888 `ImageData` over a solid background RGB color (flattening alpha).
 pub fn flattenOverBackground(allocator: std.mem.Allocator, img: ImageData, bg_r: u8, bg_g: u8, bg_b: u8): !ImageData {
-    let out = try allocator.alloc(u8, img.bytes.len);
+    let out = try unsafe { allocator.alloc(u8, img.bytes.len) };
     let i: usize = 0;
     while (i + 3 < img.bytes.len) : (i += 4) {
         const a = @as(u32, img.bytes[i + 3]);

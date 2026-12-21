@@ -58,7 +58,7 @@ pub fn systemConfig(): ([]const u8)? {
 pub fn rawEnvVar(alloc: std.mem.Allocator, name: string): ([]const u8)? {
     if (name.len == 0) return null;
     const zname = alloc.dupeSentinel(u8, name, 0) catch return null;
-    defer alloc.free(zname);
+    defer { unsafe { alloc.free(zname); } }
     const raw = std.c.getenv(zname) orelse return null;
     return std.mem.span(raw);
 }
@@ -66,10 +66,10 @@ pub fn rawEnvVar(alloc: std.mem.Allocator, name: string): ([]const u8)? {
 /// Return `$HOME` first, falling back to platform `env-home` (`gix_path::env::home_dir`).
 pub fn homeDir(alloc: std.mem.Allocator): ([]const u8)? {
     if (h := rawEnvVar(alloc, "HOME")) {
-        if (h.len > 0) return alloc.dupe(u8, h) catch null;
+        if (h.len > 0) return unsafe { alloc.dupe(u8, h) } catch null;
     }
     if (eh := envHomeDir()) {
-        return alloc.dupe(u8, eh) catch null;
+        return unsafe { alloc.dupe(u8, eh) } catch null;
     }
     return null;
 }
@@ -80,7 +80,7 @@ pub fn envVar(alloc: std.mem.Allocator, name: string): ([]const u8)? {
         return homeDir(alloc);
     }
     if (v := rawEnvVar(alloc, name)) {
-        return alloc.dupe(u8, v) catch null;
+        return unsafe { alloc.dupe(u8, v) } catch null;
     }
     return null;
 }
@@ -120,7 +120,7 @@ pub fn xdgConfigWith(
 pub fn xdgConfig(alloc: std.mem.Allocator, file: string): ([]const u8)? {
     const xdg = rawEnvVar(alloc, "XDG_CONFIG_HOME");
     const home = homeDir(alloc);
-    defer if (h := home) alloc.free(h);
+    defer if (h := home) unsafe { alloc.free(h); }
     return xdgConfigWith(alloc, file, xdg, home);
 }
 
@@ -145,7 +145,7 @@ pub fn coreDirProgramIn(alloc: std.mem.Allocator, core_dir_path: string, name: s
     if (!isBareProgramName(name)) return null;
     const suffix = if (builtin.os.tag == .windows) ".exe" else "";
     const full_name = std.fmt.allocPrint(alloc, "{s}{s}", .{ name, suffix }) catch return null;
-    defer alloc.free(full_name);
+    defer { unsafe { alloc.free(full_name); } }
     let cand = joinBstrUnixPathsep(alloc, core_dir_path, full_name);
     if (!cand.isOk()) return null;
     if (exists(cand.bytes) and !isDirectory(cand.bytes)) {
@@ -168,7 +168,7 @@ pub fn interpolatePath(
     }
     if (input.len == 1 and input[0] == '~') {
         const h = home orelse return CowPath.fail(PathErrorKind.Validation);
-        const dup = alloc.dupe(u8, h) catch return CowPath.fail(PathErrorKind.Io);
+        const dup = unsafe { alloc.dupe(u8, h) } catch return CowPath.fail(PathErrorKind.Io);
         return CowPath.fromOwned(alloc, dup);
     }
     if (std.mem.startsWith(u8, input, "~/")) {

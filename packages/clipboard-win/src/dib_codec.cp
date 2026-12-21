@@ -161,7 +161,7 @@ pub fn buildBgra32DibFromRgba(allocator: std.mem.Allocator, width: u32, height: 
     };
 
     const hdr_bytes = hdr.toBytes();
-    let out = try allocator.alloc(u8, BITMAP_INFO_HEADER_MIN_SIZE + pixel_count * 4);
+    let out = try unsafe { allocator.alloc(u8, BITMAP_INFO_HEADER_MIN_SIZE + pixel_count * 4) };
     @memcpy(out[0..BITMAP_INFO_HEADER_MIN_SIZE], &hdr_bytes);
 
     let i: usize = 0;
@@ -179,10 +179,10 @@ pub fn buildBgra32DibFromRgba(allocator: std.mem.Allocator, width: u32, height: 
 /// Build a full `.bmp` file buffer (14-byte `BITMAPFILEHEADER` + `CF_DIB`) from RGBA8888 pixels.
 pub fn buildBmpFromRgba(allocator: std.mem.Allocator, width: u32, height: u32, rgba: []const u8): ![]u8 {
     const dib = try buildBgra32DibFromRgba(allocator, width, height, rgba);
-    defer allocator.free(dib);
+    defer { unsafe { allocator.free(dib); } }
 
     const total = BITMAP_FILE_HEADER_SIZE + dib.len;
-    let out = try allocator.alloc(u8, total);
+    let out = try unsafe { allocator.alloc(u8, total) };
     out[0] = 'B';
     out[1] = 'M';
     std.mem.writeInt(u32, out[2..6], @intCast(total), .little);

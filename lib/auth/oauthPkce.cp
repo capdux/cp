@@ -124,11 +124,11 @@ pub struct PkceChallenge {
     /// Releases `verifier` and `challenge` buffers allocated by `Pkce.generate` or `Pkce.fromVerifier`.
     pub fn deinit(*_) {
         if (_.verifier.len > 0) {
-            _.alloc.free(_.verifier);
+            unsafe { _.alloc.free(_.verifier); }
             _.verifier = "";
         }
         if (_.challenge.len > 0) {
-            _.alloc.free(_.challenge);
+            unsafe { _.alloc.free(_.challenge); }
             _.challenge = "";
         }
     }
@@ -152,7 +152,7 @@ pub static struct Pkce {
 
         const encoder = std.base64.url_safe_no_pad.Encoder;
         const enc_len = encoder.calcSize(32);
-        let out = alloc.alloc(u8, enc_len) catch return OAuthError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, enc_len) } catch return OAuthError.OutOfMemory;
         let * = encoder.encode(out, &digest);
         return out;
     }
@@ -165,8 +165,8 @@ pub static struct Pkce {
 
         const encoder = std.base64.url_safe_no_pad.Encoder;
         const ver_len = encoder.calcSize(32);
-        let verifier = alloc.alloc(u8, ver_len) catch return OAuthError.OutOfMemory;
-        errdefer alloc.free(verifier);
+        let verifier = unsafe { alloc.alloc(u8, ver_len) } catch return OAuthError.OutOfMemory;
+        errdefer { unsafe { alloc.free(verifier); } }
         * = encoder.encode(verifier, &entropy);
 
         const challenge = Pkce.computeS256Challenge(alloc, verifier)?;
@@ -183,8 +183,8 @@ pub static struct Pkce {
         if (!simdIsValidPkceVerifier(verifier)) {
             return OAuthError.InvalidVerifier;
         }
-        const owned_verifier = alloc.dupe(u8, verifier) catch return OAuthError.OutOfMemory;
-        errdefer alloc.free(owned_verifier);
+        const owned_verifier = unsafe { alloc.dupe(u8, verifier) } catch return OAuthError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned_verifier); } }
 
         const challenge = Pkce.computeS256Challenge(alloc, owned_verifier)?;
         return PkceChallenge{
@@ -241,7 +241,7 @@ pub static struct Pkce {
 
         const encoder = std.base64.url_safe_no_pad.Encoder;
         const enc_len = encoder.calcSize(32);
-        let out = alloc.alloc(u8, enc_len) catch return OAuthError.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, enc_len) } catch return OAuthError.OutOfMemory;
         let * = encoder.encode(out, &entropy);
         return out;
     }

@@ -170,12 +170,12 @@ pub fn pixelmatch(
     // branchlessly with `& 1`.
     let mask_opt: ([]u8)? = null;
     if (options.window_size != null) {
-        let m = try allocator.alloc(u8, len);
+        let m = try unsafe { allocator.alloc(u8, len) };
         @memset(m, 0);
         mask_opt = m;
     }
     defer {
-        if (m := mask_opt) allocator.free(m);
+        if (m := mask_opt) unsafe { allocator.free(m); }
     }
 
     // first/last row containing a counted diff, to bound the windowed post-pass
@@ -260,8 +260,8 @@ fn maxWindowDiff(
     // col_sum[x] counts diff pixels in column x over the last n rows; maintained incrementally (add
     // entering row, subtract leaving row), which is why the full mask has to be kept around. diff
     // pixels are odd (`& 1`), AA/same even.
-    let col_sum = try allocator.alloc(usize, width);
-    defer allocator.free(col_sum);
+    let col_sum = try unsafe { allocator.alloc(usize, width) };
+    defer { unsafe { allocator.free(col_sum); } }
     @memset(col_sum, 0);
 
     let max_count: usize = 0;

@@ -194,7 +194,7 @@ pub fn getShortImportSymbols(buf: []const u8, ctx: *anyopaque, visit: SymbolVisi
     const is_ec = machine == IMAGE_FILE_MACHINE_ARM64EC;
     const alloc = std.heap.page_allocator;
     let demangled_owned: ([]u8)? = null;
-    defer if (d := demangled_owned) alloc.free(d);
+    defer if (d := demangled_owned) unsafe { alloc.free(d); }
     let demangled: []const u8 = name;
     if (is_ec) {
         if (d := try getArm64ecDemangledFunctionName(alloc, name)) {
@@ -205,7 +205,7 @@ pub fn getShortImportSymbols(buf: []const u8, ctx: *anyopaque, visit: SymbolVisi
 
     // 1. __imp_<demangled>
     const imp_sym = try std.fmt.allocPrint(alloc, "__imp_{s}", .{demangled});
-    defer alloc.free(imp_sym);
+    defer { unsafe { alloc.free(imp_sym); } }
     try visit(ctx, imp_sym);
 
     // For data imports, only __imp_ is emitted.
@@ -219,7 +219,7 @@ pub fn getShortImportSymbols(buf: []const u8, ctx: *anyopaque, visit: SymbolVisi
     // 3. For ARM64EC, also emit __imp_aux_<demangled> and mangled name
     if (is_ec) {
         const aux_sym = try std.fmt.allocPrint(alloc, "__imp_aux_{s}", .{demangled});
-        defer alloc.free(aux_sym);
+        defer { unsafe { alloc.free(aux_sym); } }
         try visit(ctx, aux_sym);
         try visit(ctx, name);
     }

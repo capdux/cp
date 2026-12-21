@@ -117,11 +117,11 @@ pub fn resolvePerStoreTtl(scalar_ttl: u64?, per_store: PerStoreTtl?): PerStoreTt
 pub fn hash(alloc: std.mem.Allocator, data: []const u8, alg: HashAlgorithm): CacheableError![]u8 {
     if (alg == HashAlgorithm.SHA256) {
         const digest = sha256(data);
-        return alloc.dupe(u8, digest) catch return CacheableError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, digest) } catch return CacheableError.OutOfMemory;
     }
     if (alg == HashAlgorithm.SHA512) {
         const digest = sha512(data);
-        return alloc.dupe(u8, digest) catch return CacheableError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, digest) } catch return CacheableError.OutOfMemory;
     }
     if (alg == HashAlgorithm.DJB2) {
         let h: u32 = 5381;

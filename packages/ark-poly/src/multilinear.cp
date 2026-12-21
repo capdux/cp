@@ -18,7 +18,7 @@ pub struct DenseMultilinearExtension {
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig, num_vars: usize): PolyError!DenseMultilinearExtension {
         if (num_vars > 24) return PolyError.InvalidNumVars;
         let len: usize = @as(usize, 1) << @intCast(num_vars);
-        let evals = alloc.alloc(Fp, len) catch return PolyError.OutOfMemory;
+        let evals = unsafe { alloc.alloc(Fp, len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < len) {
             evals[i] = Fp.zero(fp);
@@ -36,7 +36,7 @@ pub struct DenseMultilinearExtension {
         if (num_vars > 24) return PolyError.InvalidNumVars;
         let expected: usize = @as(usize, 1) << @intCast(num_vars);
         if (evals.len > expected) return PolyError.InvalidPointLength;
-        let buf = alloc.alloc(Fp, expected) catch return PolyError.OutOfMemory;
+        let buf = unsafe { alloc.alloc(Fp, expected) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < expected) {
             buf[i] = if (i < evals.len) evals[i] else Fp.zero(fp);
@@ -46,7 +46,7 @@ pub struct DenseMultilinearExtension {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.evaluations);
+        unsafe { alloc.free(_.evaluations); }
     }
 
     pub fn clone(alloc: std.mem.Allocator): PolyError!DenseMultilinearExtension {
@@ -77,7 +77,7 @@ pub struct DenseMultilinearExtension {
     pub fn fixVariables(alloc: std.mem.Allocator, partial_point: []const Fp): PolyError!DenseMultilinearExtension {
         if (partial_point.len > _.num_vars) return PolyError.InvalidPointLength;
         let cur_len = _.evaluations.len;
-        let work = alloc.alloc(Fp, cur_len) catch return PolyError.OutOfMemory;
+        let work = unsafe { alloc.alloc(Fp, cur_len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < cur_len) {
             work[i] = _.evaluations[i];
@@ -100,8 +100,8 @@ pub struct DenseMultilinearExtension {
             k += 1;
         }
 
-        let out = alloc.alloc(Fp, cur_len) catch {
-            alloc.free(work);
+        let out = unsafe { alloc.alloc(Fp, cur_len) } catch {
+            unsafe { alloc.free(work); }
             return PolyError.OutOfMemory;
         };
         i = 0;
@@ -109,7 +109,7 @@ pub struct DenseMultilinearExtension {
             out[i] = work[i];
             i += 1;
         }
-        alloc.free(work);
+        unsafe { alloc.free(work); }
         return DenseMultilinearExtension {
             fp: _.fp,
             num_vars: _.num_vars - partial_point.len,
@@ -130,7 +130,7 @@ pub struct DenseMultilinearExtension {
         let n = r.len;
         if (n > 24) return PolyError.InvalidNumVars;
         let size: usize = @as(usize, 1) << @intCast(n);
-        let evals = alloc.alloc(Fp, size) catch return PolyError.OutOfMemory;
+        let evals = unsafe { alloc.alloc(Fp, size) } catch return PolyError.OutOfMemory;
         let one = Fp.one(fp);
         evals[0] = one;
         let cur_len: usize = 1;
@@ -153,7 +153,7 @@ pub struct DenseMultilinearExtension {
 
     pub fn add(alloc: std.mem.Allocator, other: DenseMultilinearExtension): PolyError!DenseMultilinearExtension {
         if (_.num_vars != other.num_vars) return PolyError.InvalidNumVars;
-        let out = alloc.alloc(Fp, _.evaluations.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, _.evaluations.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evaluations.len) {
             out[i] = _.evaluations[i].add(other.evaluations[i]);
@@ -164,7 +164,7 @@ pub struct DenseMultilinearExtension {
 
     pub fn sub(alloc: std.mem.Allocator, other: DenseMultilinearExtension): PolyError!DenseMultilinearExtension {
         if (_.num_vars != other.num_vars) return PolyError.InvalidNumVars;
-        let out = alloc.alloc(Fp, _.evaluations.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, _.evaluations.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evaluations.len) {
             out[i] = _.evaluations[i].sub(other.evaluations[i]);
@@ -174,7 +174,7 @@ pub struct DenseMultilinearExtension {
     }
 
     pub fn neg(alloc: std.mem.Allocator): PolyError!DenseMultilinearExtension {
-        let out = alloc.alloc(Fp, _.evaluations.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, _.evaluations.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evaluations.len) {
             out[i] = _.evaluations[i].neg();
@@ -184,7 +184,7 @@ pub struct DenseMultilinearExtension {
     }
 
     pub fn scale(alloc: std.mem.Allocator, s: Fp): PolyError!DenseMultilinearExtension {
-        let out = alloc.alloc(Fp, _.evaluations.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, _.evaluations.len) } catch return PolyError.OutOfMemory;
         let i: usize = 0;
         while (i < _.evaluations.len) {
             out[i] = _.evaluations[i].mul(s);
@@ -196,7 +196,7 @@ pub struct DenseMultilinearExtension {
     /// Relabel variables by swapping slices [a..a+k) and [b..b+k) in the hypercube bit representation.
     pub fn relabel(alloc: std.mem.Allocator, a: usize, b: usize, k: usize): PolyError!DenseMultilinearExtension {
         if (a + k > _.num_vars || b + k > _.num_vars) return PolyError.IndexOutOfBounds;
-        let out = alloc.alloc(Fp, _.evaluations.len) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(Fp, _.evaluations.len) } catch return PolyError.OutOfMemory;
         let mask: usize = (@as(usize, 1) << @intCast(k)) - 1;
         let idx: usize = 0;
         while (idx < _.evaluations.len) {
@@ -238,7 +238,7 @@ pub struct SparseMultilinearExtension {
     entries: []SparseMleEntry;
 
     pub static fn zero(alloc: std.mem.Allocator, fp: *const FpConfig, num_vars: usize): PolyError!SparseMultilinearExtension {
-        let empty = alloc.alloc(SparseMleEntry, 0) catch return PolyError.OutOfMemory;
+        let empty = unsafe { alloc.alloc(SparseMleEntry, 0) } catch return PolyError.OutOfMemory;
         return SparseMultilinearExtension { fp: fp, num_vars: num_vars, entries: empty };
     }
 
@@ -249,8 +249,8 @@ pub struct SparseMultilinearExtension {
         raw: []const SparseMleEntry,
     ): PolyError!SparseMultilinearExtension {
         if (raw.len == 0) return try SparseMultilinearExtension.zero(alloc, fp, num_vars);
-        let copy = alloc.alloc(SparseMleEntry, raw.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(copy);
+        let copy = unsafe { alloc.alloc(SparseMleEntry, raw.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(copy); } }
         let i: usize = 0;
         while (i < raw.len) {
             copy[i] = raw[i];
@@ -269,8 +269,8 @@ pub struct SparseMultilinearExtension {
             i += 1;
         }
         // Merge duplicate indices and drop zeros
-        let merged = alloc.alloc(SparseMleEntry, copy.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(merged);
+        let merged = unsafe { alloc.alloc(SparseMleEntry, copy.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(merged); } }
         let count: usize = 0;
         i = 0;
         while (i < copy.len) {
@@ -286,7 +286,7 @@ pub struct SparseMultilinearExtension {
                 count += 1;
             }
         }
-        let out = alloc.alloc(SparseMleEntry, count) catch return PolyError.OutOfMemory;
+        let out = unsafe { alloc.alloc(SparseMleEntry, count) } catch return PolyError.OutOfMemory;
         i = 0;
         while (i < count) {
             out[i] = merged[i];
@@ -296,7 +296,7 @@ pub struct SparseMultilinearExtension {
     }
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        alloc.free(_.entries);
+        unsafe { alloc.free(_.entries); }
     }
 
     pub fn isZero(): bool {
@@ -342,8 +342,8 @@ pub struct SparseMultilinearExtension {
 
     pub fn add(alloc: std.mem.Allocator, other: SparseMultilinearExtension): PolyError!SparseMultilinearExtension {
         if (_.num_vars != other.num_vars) return PolyError.InvalidNumVars;
-        let combined = alloc.alloc(SparseMleEntry, _.entries.len + other.entries.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(combined);
+        let combined = unsafe { alloc.alloc(SparseMleEntry, _.entries.len + other.entries.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(combined); } }
         let i: usize = 0;
         while (i < _.entries.len) {
             combined[i] = _.entries[i];
@@ -365,8 +365,8 @@ pub struct SparseMultilinearExtension {
             return try SparseMultilinearExtension.fromEvaluations(alloc, _.fp, _.num_vars, _.entries);
         }
         let one = Fp.one(_.fp);
-        let raw = alloc.alloc(SparseMleEntry, _.entries.len) catch return PolyError.OutOfMemory;
-        defer alloc.free(raw);
+        let raw = unsafe { alloc.alloc(SparseMleEntry, _.entries.len) } catch return PolyError.OutOfMemory;
+        defer { unsafe { alloc.free(raw); } }
         let i: usize = 0;
         while (i < _.entries.len) {
             let idx = _.entries[i].index;

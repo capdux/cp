@@ -2,6 +2,7 @@
 // Pure CP RFC 6901 JSON Pointer & RFC 6902 JSON Patch Atomic Engine built on std.json.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err JsonPatchError {
     InvalidJson,
@@ -46,24 +47,22 @@ pub enum PatchOpKind {
 
 /// Escapes a single RFC 6901 reference token (`~` -> `~0`, `/` -> `~1`).
 pub fn escapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8) ! JsonPatchError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     for (c of segment) {
         if (c == '~') {
-            out.appendSlice(allocator, "~0") catch return JsonPatchError.OutOfMemory;
+            out.appendSlice("~0") catch return JsonPatchError.OutOfMemory;
         } else if (c == '/') {
-            out.appendSlice(allocator, "~1") catch return JsonPatchError.OutOfMemory;
+            out.appendSlice("~1") catch return JsonPatchError.OutOfMemory;
         } else {
-            out.append(allocator, c) catch return JsonPatchError.OutOfMemory;
+            out.appendByte(c) catch return JsonPatchError.OutOfMemory;
         }
     }
-    return out.toOwnedSlice(allocator) catch return JsonPatchError.OutOfMemory;
+    return out.toOwnedSlice() catch return JsonPatchError.OutOfMemory;
 }
 
 /// Unescapes a single RFC 6901 reference token (`~1` -> `/`, `~0` -> `~` in one pass).
 pub fn unescapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8) ! JsonPatchError {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
     let i: usize = 0;
     while (i < segment.len) {
         const c = segment[i];
@@ -71,19 +70,19 @@ pub fn unescapeSegment(allocator: std.mem.Allocator, segment: []const u8): ([]u8
             if (i + 1 >= segment.len) return JsonPatchError.InvalidPointer;
             const nxt = segment[i + 1];
             if (nxt == '0') {
-                out.append(allocator, '~') catch return JsonPatchError.OutOfMemory;
+                out.appendByte('~') catch return JsonPatchError.OutOfMemory;
             } else if (nxt == '1') {
-                out.append(allocator, '/') catch return JsonPatchError.OutOfMemory;
+                out.appendByte('/') catch return JsonPatchError.OutOfMemory;
             } else {
                 return JsonPatchError.InvalidPointer;
             }
             i += 2;
         } else {
-            out.append(allocator, c) catch return JsonPatchError.OutOfMemory;
+            out.appendByte(c) catch return JsonPatchError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(allocator) catch return JsonPatchError.OutOfMemory;
+    return out.toOwnedSlice() catch return JsonPatchError.OutOfMemory;
 }
 
 /// Validates an escaped RFC 6901 segment without allocating.
@@ -203,13 +202,11 @@ pub fn resolvePointer(doc_val: std.json.Value, pointer: []const u8): std.json.Va
 /// Parses an RFC 6901 JSON Pointer into unescaped reference tokens.
 fn parsePointerTokens(allocator: std.mem.Allocator, pointer: []const u8): ([][]const u8) ! JsonPatchError {
     if (pointer.len == 0) {
-        let empty_tokens: std.ArrayList(string) = .empty;
-        return empty_tokens.toOwnedSlice(allocator) catch return JsonPatchError.OutOfMemory;
+        return unsafe { allocator.alloc(string, 0) } catch return JsonPatchError.OutOfMemory;
     }
     if (pointer[0] != '/') return JsonPatchError.InvalidPointer;
 
-    let tokens: std.ArrayList(string) = .empty;
-    errdefer tokens.deinit(allocator);
+    let tokens = ManagedVec<string>.init(allocator);
 
     let pos: usize = 1;
     while (true) {
@@ -219,11 +216,13 @@ fn parsePointerTokens(allocator: std.mem.Allocator, pointer: []const u8): ([][]c
         }
         const raw_seg = pointer[pos..next_slash];
         const decoded = unescapeSegment(allocator, raw_seg)?;
-        tokens.append(allocator, decoded) catch return JsonPatchError.OutOfMemory;
+        tokens.push(decoded) catch return JsonPatchError.OutOfMemory;
         if (next_slash >= pointer.len) break;
         pos = next_slash + 1;
     }
-    return tokens.toOwnedSlice(allocator) catch return JsonPatchError.OutOfMemory;
+    const out = unsafe { allocator.alloc(string, tokens.len) } catch return JsonPatchError.OutOfMemory;
+    if (tokens.len > 0) @memcpy(out, tokens.items);
+    return out;
 }
 
 /// Deep clones a `std.json.Value` onto the given arena/allocator.
@@ -234,11 +233,11 @@ fn cloneValue(allocator: std.mem.Allocator, val: std.json.Value): std.json.Value
         .integer => |i| return std.json.Value{ .integer = i },
         .float => |f| return std.json.Value{ .float = f },
         .number_string => |s| {
-            const dup = allocator.dupe(u8, s) catch return JsonPatchError.OutOfMemory;
+            const dup = unsafe { allocator.dupe(u8, s) } catch return JsonPatchError.OutOfMemory;
             return std.json.Value{ .number_string = dup };
         },
         .string => |s| {
-            const dup = allocator.dupe(u8, s) catch return JsonPatchError.OutOfMemory;
+            const dup = unsafe { allocator.dupe(u8, s) } catch return JsonPatchError.OutOfMemory;
             return std.json.Value{ .string = dup };
         },
         .array => |arr| {
@@ -255,7 +254,7 @@ fn cloneValue(allocator: std.mem.Allocator, val: std.json.Value): std.json.Value
             new_obj.ensureTotalCapacity(allocator, obj.count() as u32) catch return JsonPatchError.OutOfMemory;
             let it = obj.iterator();
             while (entry := it.next()) {
-                const k_dup = allocator.dupe(u8, entry.key_ptr.*) catch return JsonPatchError.OutOfMemory;
+                const k_dup = unsafe { allocator.dupe(u8, entry.key_ptr.*) } catch return JsonPatchError.OutOfMemory;
                 const v_dup = cloneValue(allocator, entry.value_ptr.*)?;
                 new_obj.put(allocator, k_dup, v_dup) catch return JsonPatchError.OutOfMemory;
             }
@@ -431,7 +430,7 @@ fn execAdd(allocator: std.mem.Allocator, root: *std.json.Value, tokens: []const 
     const last = tokens[tokens.len - 1];
     switch (parent.*) {
         .object => |*obj| {
-            const k_dup = allocator.dupe(u8, last) catch return JsonPatchError.OutOfMemory;
+            const k_dup = unsafe { allocator.dupe(u8, last) } catch return JsonPatchError.OutOfMemory;
             obj.put(allocator, k_dup, cloned) catch return JsonPatchError.OutOfMemory;
         },
         .array => |*arr| {

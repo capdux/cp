@@ -59,7 +59,7 @@ pub struct Error {
     }
 
     pub static fn parseOwned(alloc: std.mem.Allocator, ty: []const u8, msg: []const u8): std.mem.Allocator.Error!Error {
-        const duped = try alloc.dupe(u8, msg);
+        const duped = try unsafe { alloc.dupe(u8, msg) };
         return Error {
             kind: ErrorKind.Parse,
             type_name: ty,
@@ -78,7 +78,7 @@ pub struct Error {
     }
 
     pub static fn customOwned(alloc: std.mem.Allocator, msg: []const u8): std.mem.Allocator.Error!Error {
-        const duped = try alloc.dupe(u8, msg);
+        const duped = try unsafe { alloc.dupe(u8, msg) };
         return Error {
             kind: ErrorKind.Custom,
             type_name: "",
@@ -89,7 +89,7 @@ pub struct Error {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.owned_detail && _.detail.len > 0) {
-            alloc.free(_.detail);
+            unsafe { alloc.free(_.detail); }
             _.detail = "";
             _.owned_detail = false;
         }
@@ -113,7 +113,7 @@ pub struct Error {
                 "cannot parse {s}: {s}",
                 .{ _.type_name, _.detail },
             ),
-            ErrorKind.Custom => alloc.dupe(u8, _.detail),
+            ErrorKind.Custom => unsafe { alloc.dupe(u8, _.detail) },
         };
     }
 

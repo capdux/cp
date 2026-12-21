@@ -110,7 +110,7 @@ pub struct ProxyWriter {
         switch (target_type) {
             EntryType.File => {
                 const payload = try _.collector.drainAllData(_.allocator);
-                defer _.allocator.free(payload);
+                defer { unsafe { _.allocator.free(payload); } }
                 let fw = FileWriter.init(_.props);
                 defer fw.deinit();
                 try fw.end(payload);
@@ -181,7 +181,7 @@ pub fn pipeFile(allocator: std.mem.Allocator, src_path: []const u8, dst_path: []
     while (true) {
         const maybe_chunk = try reader.readChunk(allocator);
         if (chunk := maybe_chunk) {
-            defer allocator.free(chunk);
+            defer { unsafe { allocator.free(chunk); } }
             * = try writer.write(chunk);
         } else {
             break;
@@ -225,7 +225,7 @@ pub fn pipeDirectory(
             },
             EntryType.File => {
                 const full_dst = try std.fs.path.join(allocator, &.{ dst_dir, rec.rel_path });
-                defer allocator.free(full_dst);
+                defer { unsafe { allocator.free(full_dst); } }
                 const n = try pipeFile(allocator, rec.path, full_dst, 65536);
                 stats.files_copied += 1;
                 stats.bytes_copied += n;

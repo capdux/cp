@@ -175,7 +175,7 @@ pub struct HyperLogLog {
             return HllError.InvalidPrecision;
         }
         const m: usize = @as(usize, 1) << @as(u6, @intCast(precision_val));
-        const regs = allocator.alloc(u8, m) catch return HllError.OutOfMemory;
+        const regs = unsafe { allocator.alloc(u8, m) } catch return HllError.OutOfMemory;
         @memset(regs, 0);
         return HyperLogLog{
             alloc: allocator,
@@ -188,7 +188,7 @@ pub struct HyperLogLog {
     /// Release backing register memory.
     pub fn deinit(*_) {
         if (_.regs.len > 0) {
-            _.alloc.free(_.regs);
+            unsafe { _.alloc.free(_.regs); }
             _.regs = [];
         }
     }
@@ -291,7 +291,7 @@ pub struct HyperLogLog {
 
     /// Serialize sketch into compact binary format: `"HLL1"` (4B) + `precision` (1B) + `regs` (`m` B).
     pub fn serialize(allocator: std.mem.Allocator): []u8 ! HllError {
-        let out = allocator.alloc(u8, HLL_SERIAL_HEADER_LEN + _.m) catch return HllError.OutOfMemory;
+        let out = unsafe { allocator.alloc(u8, HLL_SERIAL_HEADER_LEN + _.m) } catch return HllError.OutOfMemory;
         out[0] = 'H';
         out[1] = 'L';
         out[2] = 'L';
@@ -306,7 +306,7 @@ pub struct HyperLogLog {
         try validateHllSerialized(bytes);
         const p_val = bytes[4];
         const m: usize = @as(usize, 1) << @as(u6, @intCast(p_val));
-        const regs = allocator.alloc(u8, m) catch return HllError.OutOfMemory;
+        const regs = unsafe { allocator.alloc(u8, m) } catch return HllError.OutOfMemory;
         @memcpy(regs, bytes[HLL_SERIAL_HEADER_LEN..]);
         return HyperLogLog{
             alloc: allocator,

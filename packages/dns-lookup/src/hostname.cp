@@ -29,5 +29,5 @@ pub fn getHostnameBuf(buf: []u8): ![]const u8 {
 pub fn getHostname(alloc: std.mem.Allocator): ![]u8 {
     let raw: [256]u8 = undefined;
     const slice = try getHostnameBuf(raw[0..]);
-    return alloc.dupe(u8, slice);
+    return unsafe { alloc.dupe(u8, slice) };
 }

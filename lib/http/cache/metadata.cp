@@ -2,6 +2,7 @@
 // packages/http-cache/src/metadata.cp — Deterministic metadata serialization, atomic disk persistence, and touch helpers.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { readFileSync, writeFileSync, exists, rename, remove } from "cap:fs";
 import {
     HTTP_CACHE_FORMAT_VERSION,
@@ -27,16 +28,15 @@ pub enum ReadMetadataStatus {
 
 /// Escapes arbitrary byte string into hex for lossless, injection-proof line serialization.
 fn appendHexEncoded(
-    alloc: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     data: string,
 ): void ! CacheError {
     const hex_chars = "0123456789abcdef";
     let i: usize = 0;
     while (i < data.len) {
         const b = data[i];
-        buf.append(alloc, hex_chars[@as(usize, b >> 4)]) catch return CacheError.OutOfMemory;
-        buf.append(alloc, hex_chars[@as(usize, b & 0x0F)]) catch return CacheError.OutOfMemory;
+        buf.appendByte(hex_chars[@as(usize, b >> 4)]) catch return CacheError.OutOfMemory;
+        buf.appendByte(hex_chars[@as(usize, b & 0x0F)]) catch return CacheError.OutOfMemory;
         i += 1;
     }
 }
@@ -51,13 +51,13 @@ fn hexNibble(c: u8): u8? {
 fn decodeHexAlloc(alloc: std.mem.Allocator, hex: string): ([]u8)? ! CacheError {
     if (hex.len % 2 != 0) return null;
     const out_len = hex.len / 2;
-    let out = alloc.alloc(u8, out_len) catch return CacheError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return CacheError.OutOfMemory;
     let i: usize = 0;
     while (i < out_len) {
         const hi = hexNibble(hex[i * 2]);
         const lo = hexNibble(hex[i * 2 + 1]);
         if (hi == null || lo == null) {
-            alloc.free(out);
+            unsafe { alloc.free(out); }
             return null;
         }
         out[i] = (hi.? << 4) | lo.?;
@@ -67,25 +67,23 @@ fn decodeHexAlloc(alloc: std.mem.Allocator, hex: string): ([]u8)? ! CacheError {
 }
 
 fn appendLine(
-    alloc: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     prefix: string,
     val: string,
 ): void ! CacheError {
-    buf.appendSlice(alloc, prefix) catch return CacheError.OutOfMemory;
-    buf.appendSlice(alloc, val) catch return CacheError.OutOfMemory;
-    buf.append(alloc, '\n') catch return CacheError.OutOfMemory;
+    buf.appendSlice(prefix) catch return CacheError.OutOfMemory;
+    buf.appendSlice(val) catch return CacheError.OutOfMemory;
+    buf.appendByte('\n') catch return CacheError.OutOfMemory;
 }
 
 fn appendHexLine(
-    alloc: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     prefix: string,
     val: string,
 ): void ! CacheError {
-    buf.appendSlice(alloc, prefix) catch return CacheError.OutOfMemory;
-    try appendHexEncoded(alloc, buf, val);
-    buf.append(alloc, '\n') catch return CacheError.OutOfMemory;
+    buf.appendSlice(prefix) catch return CacheError.OutOfMemory;
+    try appendHexEncoded(buf, val);
+    buf.appendByte('\n') catch return CacheError.OutOfMemory;
 }
 
 /// Serializes `HttpCacheEntryMetadata` into a deterministic, lossless on-disk format (v4).
@@ -93,79 +91,78 @@ pub fn serializeMetadata(
     alloc: std.mem.Allocator,
     meta: HttpCacheEntryMetadata,
 ): ([]u8) ! CacheError {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
 
     const ver_str = std.fmt.allocPrint(alloc, "{d}", .{meta.version}) catch return CacheError.OutOfMemory;
-    defer alloc.free(ver_str);
-    try appendLine(alloc, &buf, "V:", ver_str);
+    defer unsafe { alloc.free(ver_str); }
+    try appendLine(&buf, "V:", ver_str);
 
-    try appendHexLine(alloc, &buf, "REQ:", meta.request_url);
-    try appendHexLine(alloc, &buf, "FIN:", meta.final_url);
+    try appendHexLine(&buf, "REQ:", meta.request_url);
+    try appendHexLine(&buf, "FIN:", meta.final_url);
 
     const status_str = std.fmt.allocPrint(alloc, "{d}", .{meta.status}) catch return CacheError.OutOfMemory;
-    defer alloc.free(status_str);
-    try appendLine(alloc, &buf, "ST:", status_str);
+    defer unsafe { alloc.free(status_str); }
+    try appendLine(&buf, "ST:", status_str);
 
     if (meta.status_text != null) {
-        try appendHexLine(alloc, &buf, "STT:", meta.status_text.?);
+        try appendHexLine(&buf, "STT:", meta.status_text.?);
     } else {
-        try appendLine(alloc, &buf, "STT:", "-");
+        try appendLine(&buf, "STT:", "-");
     }
 
     const stored_str = std.fmt.allocPrint(alloc, "{d}", .{meta.stored_at_unix_ms}) catch return CacheError.OutOfMemory;
-    defer alloc.free(stored_str);
-    try appendLine(alloc, &buf, "SAT:", stored_str);
+    defer unsafe { alloc.free(stored_str); }
+    try appendLine(&buf, "SAT:", stored_str);
 
     const used_str = std.fmt.allocPrint(alloc, "{d}", .{meta.last_used_at_unix_ms}) catch return CacheError.OutOfMemory;
-    defer alloc.free(used_str);
-    try appendLine(alloc, &buf, "LUT:", used_str);
+    defer unsafe { alloc.free(used_str); }
+    try appendLine(&buf, "LUT:", used_str);
 
     if (meta.expires_at_unix_ms != null) {
         const exp_str = std.fmt.allocPrint(alloc, "{d}", .{meta.expires_at_unix_ms.?}) catch return CacheError.OutOfMemory;
-        defer alloc.free(exp_str);
-        try appendLine(alloc, &buf, "EXP:", exp_str);
+        defer unsafe { alloc.free(exp_str); }
+        try appendLine(&buf, "EXP:", exp_str);
     } else {
-        try appendLine(alloc, &buf, "EXP:", "-");
+        try appendLine(&buf, "EXP:", "-");
     }
 
-    try appendHexLine(alloc, &buf, "BODY:", meta.body_file);
+    try appendHexLine(&buf, "BODY:", meta.body_file);
 
     const hdr_count = std.fmt.allocPrint(alloc, "{d}", .{meta.headers.len}) catch return CacheError.OutOfMemory;
-    defer alloc.free(hdr_count);
-    try appendLine(alloc, &buf, "HC:", hdr_count);
+    defer unsafe { alloc.free(hdr_count); }
+    try appendLine(&buf, "HC:", hdr_count);
 
     let i: usize = 0;
     while (i < meta.headers.len) {
-        buf.appendSlice(alloc, "H:") catch return CacheError.OutOfMemory;
-        try appendHexEncoded(alloc, &buf, meta.headers[i].name);
-        buf.append(alloc, ':') catch return CacheError.OutOfMemory;
-        try appendHexEncoded(alloc, &buf, meta.headers[i].value);
-        buf.append(alloc, '\n') catch return CacheError.OutOfMemory;
+        buf.appendSlice("H:") catch return CacheError.OutOfMemory;
+        try appendHexEncoded(&buf, meta.headers[i].name);
+        buf.appendByte(':') catch return CacheError.OutOfMemory;
+        try appendHexEncoded(&buf, meta.headers[i].value);
+        buf.appendByte('\n') catch return CacheError.OutOfMemory;
         i += 1;
     }
 
     const vary_count = std.fmt.allocPrint(alloc, "{d}", .{meta.vary_headers.len}) catch return CacheError.OutOfMemory;
-    defer alloc.free(vary_count);
-    try appendLine(alloc, &buf, "VC:", vary_count);
+    defer unsafe { alloc.free(vary_count); }
+    try appendLine(&buf, "VC:", vary_count);
 
     let j: usize = 0;
     while (j < meta.vary_headers.len) {
-        buf.appendSlice(alloc, "Y:") catch return CacheError.OutOfMemory;
-        try appendHexEncoded(alloc, &buf, meta.vary_headers[j].name);
-        buf.append(alloc, ':') catch return CacheError.OutOfMemory;
+        buf.appendSlice("Y:") catch return CacheError.OutOfMemory;
+        try appendHexEncoded(&buf, meta.vary_headers[j].name);
+        buf.appendByte(':') catch return CacheError.OutOfMemory;
         if (meta.vary_headers[j].value != null) {
-            buf.append(alloc, '1') catch return CacheError.OutOfMemory;
-            buf.append(alloc, ':') catch return CacheError.OutOfMemory;
-            try appendHexEncoded(alloc, &buf, meta.vary_headers[j].value.?);
+            buf.appendByte('1') catch return CacheError.OutOfMemory;
+            buf.appendByte(':') catch return CacheError.OutOfMemory;
+            try appendHexEncoded(&buf, meta.vary_headers[j].value.?);
         } else {
-            buf.append(alloc, '0') catch return CacheError.OutOfMemory;
+            buf.appendByte('0') catch return CacheError.OutOfMemory;
         }
-        buf.append(alloc, '\n') catch return CacheError.OutOfMemory;
+        buf.appendByte('\n') catch return CacheError.OutOfMemory;
         j += 1;
     }
 
-    return buf.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    return buf.toOwnedSlice() catch return CacheError.OutOfMemory;
 }
 
 /// Deserializes an `HttpCacheEntryMetadata` from raw bytes.
@@ -185,28 +182,28 @@ pub fn deserializeMetadata(
     let last_used: u64 = 0;
     let expires_at: u64? = null;
     let body_file: ([]u8)? = null;
-    let headers: std.ArrayListUnmanaged(HeaderPair) = .empty;
-    let vary_headers: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .empty;
+    let headers = ManagedVec<HeaderPair>.init(alloc);
+    let vary_headers = ManagedVec<HttpCacheVaryHeader>.init(alloc);
 
     errdefer {
-        if (request_url != null) alloc.free(request_url.?);
-        if (final_url != null) alloc.free(final_url.?);
-        if (status_text != null) alloc.free(status_text.?);
-        if (body_file != null) alloc.free(body_file.?);
-        let hi: usize = 0;
-        while (hi < headers.items.len) {
-            alloc.free(headers.items[hi].name);
-            alloc.free(headers.items[hi].value);
-            hi += 1;
+        unsafe {
+            if (request_url != null) alloc.free(request_url.?);
+            if (final_url != null) alloc.free(final_url.?);
+            if (status_text != null) alloc.free(status_text.?);
+            if (body_file != null) alloc.free(body_file.?);
+            let hi: usize = 0;
+            while (hi < headers.items.len) {
+                alloc.free(headers.items[hi].name);
+                alloc.free(headers.items[hi].value);
+                hi += 1;
+            }
+            let vi: usize = 0;
+            while (vi < vary_headers.items.len) {
+                alloc.free(vary_headers.items[vi].name);
+                if (vary_headers.items[vi].value != null) alloc.free(vary_headers.items[vi].value.?);
+                vi += 1;
+            }
         }
-        headers.deinit(alloc);
-        let vi: usize = 0;
-        while (vi < vary_headers.items.len) {
-            alloc.free(vary_headers.items[vi].name);
-            if (vary_headers.items[vi].value != null) alloc.free(vary_headers.items[vi].value.?);
-            vi += 1;
-        }
-        vary_headers.deinit(alloc);
     }
 
     let line_start: usize = 0;
@@ -226,12 +223,12 @@ pub fn deserializeMetadata(
                 } else if (line.len >= 4 && strEq(line[0..4], "REQ:")) {
                     const dec_buf = decodeHexAlloc(alloc, line[4..line.len]) catch |e| return e;
                     if (dec_buf == null) return CacheError.InvalidMetadata;
-                    if (request_url != null) alloc.free(request_url.?);
+                    if (request_url != null) unsafe { alloc.free(request_url.?); }
                     request_url = dec_buf.?;
                 } else if (line.len >= 4 && strEq(line[0..4], "FIN:")) {
                     const dec_buf = decodeHexAlloc(alloc, line[4..line.len]) catch |e| return e;
                     if (dec_buf == null) return CacheError.InvalidMetadata;
-                    if (final_url != null) alloc.free(final_url.?);
+                    if (final_url != null) unsafe { alloc.free(final_url.?); }
                     final_url = dec_buf.?;
                 } else if (line.len >= 3 && strEq(line[0..3], "ST:")) {
                     const st_opt = parseU64Strict(line[3..line.len]);
@@ -243,7 +240,7 @@ pub fn deserializeMetadata(
                     if (!strEq(rest, "-")) {
                         const dec_buf = decodeHexAlloc(alloc, rest) catch |e| return e;
                         if (dec_buf == null) return CacheError.InvalidMetadata;
-                        if (status_text != null) alloc.free(status_text.?);
+                        if (status_text != null) unsafe { alloc.free(status_text.?); }
                         status_text = dec_buf.?;
                     }
                 } else if (line.len >= 4 && strEq(line[0..4], "SAT:")) {
@@ -266,7 +263,7 @@ pub fn deserializeMetadata(
                 } else if (line.len >= 5 && strEq(line[0..5], "BODY:")) {
                     const dec_buf = decodeHexAlloc(alloc, line[5..line.len]) catch |e| return e;
                     if (dec_buf == null) return CacheError.InvalidMetadata;
-                    if (body_file != null) alloc.free(body_file.?);
+                    if (body_file != null) unsafe { alloc.free(body_file.?); }
                     body_file = dec_buf.?;
                 } else if (line.len >= 2 && line[0] == 'H' && line[1] == ':') {
                     const rest = line[2..line.len];
@@ -283,19 +280,21 @@ pub fn deserializeMetadata(
                     const name_dec = decodeHexAlloc(alloc, rest[0..sep.?]) catch |e| return e;
                     if (name_dec == null) return CacheError.InvalidMetadata;
                     const val_dec = decodeHexAlloc(alloc, rest[sep.? + 1 .. rest.len]) catch |e| {
-                        alloc.free(name_dec.?);
+                        unsafe { alloc.free(name_dec.?); }
                         return e;
                     };
                     if (val_dec == null) {
-                        alloc.free(name_dec.?);
+                        unsafe { alloc.free(name_dec.?); }
                         return CacheError.InvalidMetadata;
                     }
-                    headers.append(alloc, HeaderPair{
+                    headers.push(HeaderPair{
                         name: name_dec.?,
                         value: val_dec.?,
                     }) catch {
-                        alloc.free(name_dec.?);
-                        alloc.free(val_dec.?);
+                        unsafe {
+                            alloc.free(name_dec.?);
+                            alloc.free(val_dec.?);
+                        }
                         return CacheError.OutOfMemory;
                     };
                 } else if (line.len >= 2 && line[0] == 'Y' && line[1] == ':') {
@@ -316,28 +315,30 @@ pub fn deserializeMetadata(
                     let val_opt: string? = null;
                     if (flag == '1') {
                         if (sep1.? + 2 >= rest.len || rest[sep1.? + 2] != ':') {
-                            alloc.free(name_dec.?);
+                            unsafe { alloc.free(name_dec.?); }
                             return CacheError.InvalidMetadata;
                         }
                         const val_dec = decodeHexAlloc(alloc, rest[sep1.? + 3 .. rest.len]) catch |e| {
-                            alloc.free(name_dec.?);
+                            unsafe { alloc.free(name_dec.?); }
                             return e;
                         };
                         if (val_dec == null) {
-                            alloc.free(name_dec.?);
+                            unsafe { alloc.free(name_dec.?); }
                             return CacheError.InvalidMetadata;
                         }
                         val_opt = val_dec.?;
                     } else if (flag != '0') {
-                        alloc.free(name_dec.?);
+                        unsafe { alloc.free(name_dec.?); }
                         return CacheError.InvalidMetadata;
                     }
-                    vary_headers.append(alloc, HttpCacheVaryHeader{
+                    vary_headers.push(HttpCacheVaryHeader{
                         name: name_dec.?,
                         value: val_opt,
                     }) catch {
-                        alloc.free(name_dec.?);
-                        if (val_opt != null) alloc.free(val_opt.?);
+                        unsafe {
+                            alloc.free(name_dec.?);
+                            if (val_opt != null) alloc.free(val_opt.?);
+                        }
                         return CacheError.OutOfMemory;
                     };
                 }
@@ -353,15 +354,9 @@ pub fn deserializeMetadata(
         return CacheError.InvalidMetadata;
     }
 
-    const owned_hdrs = headers.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
-    const owned_vary = vary_headers.toOwnedSlice(alloc) catch {
-        let hi: usize = 0;
-        while (hi < owned_hdrs.len) {
-            alloc.free(owned_hdrs[hi].name);
-            alloc.free(owned_hdrs[hi].value);
-            hi += 1;
-        }
-        alloc.free(owned_hdrs);
+    const owned_hdrs = unsafe { alloc.dupe(HeaderPair, headers.asSlice()) } catch return CacheError.OutOfMemory;
+    const owned_vary = unsafe { alloc.dupe(HttpCacheVaryHeader, vary_headers.asSlice()) } catch {
+        unsafe { alloc.free(owned_hdrs); }
         return CacheError.OutOfMemory;
     };
 
@@ -386,53 +381,57 @@ pub fn cloneMetadata(
     meta: HttpCacheEntryMetadata,
 ): HttpCacheEntryMetadata ! CacheError {
     const req_url = try dupeStr(alloc, meta.request_url);
-    errdefer alloc.free(req_url);
+    errdefer unsafe { alloc.free(req_url); }
     const fin_url = try dupeStr(alloc, meta.final_url);
-    errdefer alloc.free(fin_url);
+    errdefer unsafe { alloc.free(fin_url); }
     let st_text: string? = null;
     if (meta.status_text != null) {
         st_text = try dupeStr(alloc, meta.status_text.?);
     }
     errdefer {
-        if (st_text != null) alloc.free(st_text.?);
+        if (st_text != null) unsafe { alloc.free(st_text.?); }
     }
     const body_f = try dupeStr(alloc, meta.body_file);
-    errdefer alloc.free(body_f);
+    errdefer unsafe { alloc.free(body_f); }
 
-    let hdrs: std.ArrayListUnmanaged(HeaderPair) = .empty;
+    let hdrs = ManagedVec<HeaderPair>.init(alloc);
     errdefer {
-        let i: usize = 0;
-        while (i < hdrs.items.len) {
-            alloc.free(hdrs.items[i].name);
-            alloc.free(hdrs.items[i].value);
-            i += 1;
+        unsafe {
+            let i: usize = 0;
+            while (i < hdrs.items.len) {
+                alloc.free(hdrs.items[i].name);
+                alloc.free(hdrs.items[i].value);
+                i += 1;
+            }
         }
-        hdrs.deinit(alloc);
     }
     let i: usize = 0;
     while (i < meta.headers.len) {
         const n = try dupeStr(alloc, meta.headers[i].name);
         const v = dupeStr(alloc, meta.headers[i].value) catch |e| {
-            alloc.free(n);
+            unsafe { alloc.free(n); }
             return e;
         };
-        hdrs.append(alloc, HeaderPair{ name: n, value: v }) catch {
-            alloc.free(n);
-            alloc.free(v);
+        hdrs.push(HeaderPair{ name: n, value: v }) catch {
+            unsafe {
+                alloc.free(n);
+                alloc.free(v);
+            }
             return CacheError.OutOfMemory;
         };
         i += 1;
     }
 
-    let vary: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .empty;
+    let vary = ManagedVec<HttpCacheVaryHeader>.init(alloc);
     errdefer {
-        let k: usize = 0;
-        while (k < vary.items.len) {
-            alloc.free(vary.items[k].name);
-            if (vary.items[k].value != null) alloc.free(vary.items[k].value.?);
-            k += 1;
+        unsafe {
+            let k: usize = 0;
+            while (k < vary.items.len) {
+                alloc.free(vary.items[k].name);
+                if (vary.items[k].value != null) alloc.free(vary.items[k].value.?);
+                k += 1;
+            }
         }
-        vary.deinit(alloc);
     }
     let j: usize = 0;
     while (j < meta.vary_headers.len) {
@@ -440,20 +439,25 @@ pub fn cloneMetadata(
         let v_opt: string? = null;
         if (meta.vary_headers[j].value != null) {
             v_opt = dupeStr(alloc, meta.vary_headers[j].value.?) catch |e| {
-                alloc.free(n);
+                unsafe { alloc.free(n); }
                 return e;
             };
         }
-        vary.append(alloc, HttpCacheVaryHeader{ name: n, value: v_opt }) catch {
-            alloc.free(n);
-            if (v_opt != null) alloc.free(v_opt.?);
+        vary.push(HttpCacheVaryHeader{ name: n, value: v_opt }) catch {
+            unsafe {
+                alloc.free(n);
+                if (v_opt != null) alloc.free(v_opt.?);
+            }
             return CacheError.OutOfMemory;
         };
         j += 1;
     }
 
-    const owned_hdrs = hdrs.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
-    const owned_vary = vary.toOwnedSlice(alloc) catch return CacheError.OutOfMemory;
+    const owned_hdrs = unsafe { alloc.dupe(HeaderPair, hdrs.asSlice()) } catch return CacheError.OutOfMemory;
+    const owned_vary = unsafe { alloc.dupe(HttpCacheVaryHeader, vary.asSlice()) } catch {
+        unsafe { alloc.free(owned_hdrs); }
+        return CacheError.OutOfMemory;
+    };
 
     return HttpCacheEntryMetadata{
         version: meta.version,
@@ -472,24 +476,26 @@ pub fn cloneMetadata(
 
 /// Frees all heap-owned fields inside an `HttpCacheEntryMetadata`.
 pub fn freeMetadata(alloc: std.mem.Allocator, meta: HttpCacheEntryMetadata) {
-    alloc.free(meta.request_url);
-    alloc.free(meta.final_url);
-    if (meta.status_text != null) alloc.free(meta.status_text.?);
-    alloc.free(meta.body_file);
-    let i: usize = 0;
-    while (i < meta.headers.len) {
-        alloc.free(meta.headers[i].name);
-        alloc.free(meta.headers[i].value);
-        i += 1;
+    unsafe {
+        alloc.free(meta.request_url);
+        alloc.free(meta.final_url);
+        if (meta.status_text != null) alloc.free(meta.status_text.?);
+        alloc.free(meta.body_file);
+        let i: usize = 0;
+        while (i < meta.headers.len) {
+            alloc.free(meta.headers[i].name);
+            alloc.free(meta.headers[i].value);
+            i += 1;
+        }
+        alloc.free(meta.headers);
+        let j: usize = 0;
+        while (j < meta.vary_headers.len) {
+            alloc.free(meta.vary_headers[j].name);
+            if (meta.vary_headers[j].value != null) alloc.free(meta.vary_headers[j].value.?);
+            j += 1;
+        }
+        alloc.free(meta.vary_headers);
     }
-    alloc.free(meta.headers);
-    let j: usize = 0;
-    while (j < meta.vary_headers.len) {
-        alloc.free(meta.vary_headers[j].name);
-        if (meta.vary_headers[j].value != null) alloc.free(meta.vary_headers[j].value.?);
-        j += 1;
-    }
-    alloc.free(meta.vary_headers);
 }
 
 /// Atomically writes metadata to `<entry_dir>/meta.json` via temp file + rename.
@@ -499,16 +505,16 @@ pub fn writeMetadataFile(
     meta: HttpCacheEntryMetadata,
 ): u64 ! CacheError {
     const serialized = try serializeMetadata(alloc, meta);
-    defer alloc.free(serialized);
+    defer unsafe { alloc.free(serialized); }
 
     const suffix = try uniqueSuffixAlloc(alloc);
-    defer alloc.free(suffix);
+    defer unsafe { alloc.free(suffix); }
 
     const tmp_path = std.fmt.allocPrint(alloc, "{s}/meta.{s}.tmp", .{ entry_dir, suffix }) catch return CacheError.OutOfMemory;
-    defer alloc.free(tmp_path);
+    defer unsafe { alloc.free(tmp_path); }
 
     const meta_path = std.fmt.allocPrint(alloc, "{s}/{s}", .{ entry_dir, META_FILE_NAME }) catch return CacheError.OutOfMemory;
-    defer alloc.free(meta_path);
+    defer unsafe { alloc.free(meta_path); }
 
     writeFileSync(tmp_path, serialized);
     rename(tmp_path, meta_path);
@@ -521,7 +527,7 @@ pub fn readMetadataFile(
     entry_dir: string,
 ): HttpCacheEntryMetadata? ! CacheError {
     const meta_path = std.fmt.allocPrint(alloc, "{s}/{s}", .{ entry_dir, META_FILE_NAME }) catch return CacheError.OutOfMemory;
-    defer alloc.free(meta_path);
+    defer unsafe { alloc.free(meta_path); }
 
     if (!exists(meta_path)) return null;
     const raw = readFileSync(meta_path);

@@ -149,7 +149,7 @@ pub struct HWND {
     pub static fn create(allocator: std.mem.Allocator, raw: usize, title: []const u8, rect: RECT, style: u32): !HWND {
         return HWND {
             raw: raw,
-            title: try allocator.dupe(u8, title),
+            title: try unsafe { allocator.dupe(u8, title) },
             rect: rect,
             style: style,
             ex_style: 0,
@@ -161,7 +161,7 @@ pub struct HWND {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (t := _.title) {
-            allocator.free(t);
+            unsafe { allocator.free(t); }
             _.title = null;
         }
     }
@@ -175,8 +175,8 @@ pub struct HWND {
     }
 
     pub fn setWindowText(*_, allocator: std.mem.Allocator, text: []const u8): !void {
-        const dup = try allocator.dupe(u8, text);
-        if (old := _.title) allocator.free(old);
+        const dup = try unsafe { allocator.dupe(u8, text) };
+        if (old := _.title) unsafe { allocator.free(old); }
         _.title = dup;
     }
 

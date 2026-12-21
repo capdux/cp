@@ -136,7 +136,7 @@ pub struct DidChangeTextDocumentParams {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("textDocument", try _.text_document.toJson(allocator));
-        let arr = try allocator.alloc(JsonValue, _.content_changes.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.content_changes.len) };
         let i: usize = 0;
         while (i < _.content_changes.len) {
             arr[i] = try _.content_changes[i].toJson(allocator);
@@ -242,7 +242,7 @@ pub struct PublishDiagnosticsParams {
     pub fn toJson(allocator: std.mem.Allocator): JsonValue! {
         let b = JsonObjectBuilder.init(allocator);
         try b.put("uri", _.uri.toJson());
-        let arr = try allocator.alloc(JsonValue, _.diagnostics.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.diagnostics.len) };
         let i: usize = 0;
         while (i < _.diagnostics.len) {
             arr[i] = try _.diagnostics[i].toJson(allocator);
@@ -257,7 +257,7 @@ pub struct PublishDiagnosticsParams {
         const uv = val.get("uri") ?? return error.MissingField;
         const dv = val.get("diagnostics") ?? return error.MissingField;
         const arr = dv.asArray() ?? return error.ExpectedArray;
-        let diags = try allocator.alloc(Diagnostic, arr.len);
+        let diags = try unsafe { allocator.alloc(Diagnostic, arr.len) };
         let i: usize = 0;
         while (i < arr.len) {
             diags[i] = try Diagnostic.fromJson(allocator, arr[i]);

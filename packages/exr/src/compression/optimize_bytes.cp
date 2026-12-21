@@ -37,8 +37,8 @@ pub fn samplesToDifferences(buffer: []u8) {
 /// OpenEXR stores `[b0, b2, b4, ..., b1, b3, b5, ...]` to improve RLE/ZIP compression.
 pub fn interleaveByteBlocks(allocator: std.mem.Allocator, buffer: []u8): void ! ExrError {
     if (buffer.len <= 1) return;
-    let temp = allocator.alloc(u8, buffer.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(temp);
+    let temp = unsafe { allocator.alloc(u8, buffer.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(temp); } }
 
     const first_half_len = (buffer.len + 1) / 2;
     let t1: usize = 0;
@@ -62,8 +62,8 @@ pub fn interleaveByteBlocks(allocator: std.mem.Allocator, buffer: []u8): void ! 
 /// Inverse of `interleaveByteBlocks`.
 pub fn separateBytesFragments(allocator: std.mem.Allocator, buffer: []u8): void ! ExrError {
     if (buffer.len <= 1) return;
-    let temp = allocator.alloc(u8, buffer.len) catch return ExrError.OutOfMemory;
-    defer allocator.free(temp);
+    let temp = unsafe { allocator.alloc(u8, buffer.len) } catch return ExrError.OutOfMemory;
+    defer { unsafe { allocator.free(temp); } }
 
     const first_half_len = (buffer.len + 1) / 2;
     let t1: usize = 0;

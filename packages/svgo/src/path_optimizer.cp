@@ -467,7 +467,7 @@ fn canConvertCubicToQuad(x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, x
 fn measureItemLen(alloc: std.mem.Allocator, item: PathItem, opts: StringifyPathOptions): usize! {
     let single: [1]PathItem = [ item ];
     const s = try stringifyPathData(alloc, single[0..1], opts);
-    defer alloc.free(s);
+    defer { unsafe { alloc.free(s); } }
     return s.len;
 }
 
@@ -766,7 +766,7 @@ pub fn optimizePathData(
 /// Runs the `convertPathData` plugin across all path elements in `doc`.
 pub fn runConvertPathData(alloc: std.mem.Allocator, doc: *XastDoc, params: ConvertPathDataParams): void! {
     const elems = try doc.collectElements(alloc, doc.root_id);
-    defer alloc.free(elems);
+    defer { unsafe { alloc.free(elems); } }
 
     const str_opts = StringifyPathOptions{
         float_precision: params.float_precision,
@@ -795,7 +795,7 @@ pub fn runConvertPathData(alloc: std.mem.Allocator, doc: *XastDoc, params: Conve
         defer optimized.deinit(alloc);
 
         const out_d = try stringifyPathData(alloc, optimized.items.items, str_opts);
-        defer alloc.free(out_d);
+        defer { unsafe { alloc.free(out_d); } }
 
         try doc.setAttr(nid, "d", out_d);
     }

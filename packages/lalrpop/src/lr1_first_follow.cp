@@ -21,9 +21,9 @@ pub struct FirstSets {
         let nt_n = grammar.numNonterminals();
         let t_n = grammar.numTerminals();
 
-        let first_nt = alloc.alloc(BitSet, nt_n) catch return LalrpopError.OutOfMemory;
-        let nullable_nt = alloc.alloc(bool, nt_n) catch {
-            alloc.free(first_nt);
+        let first_nt = unsafe { alloc.alloc(BitSet, nt_n) } catch return LalrpopError.OutOfMemory;
+        let nullable_nt = unsafe { alloc.alloc(bool, nt_n) } catch {
+            unsafe { alloc.free(first_nt); }
             return LalrpopError.OutOfMemory;
         };
         let i: usize = 0;
@@ -34,8 +34,8 @@ pub struct FirstSets {
                     first_nt[k].deinit(alloc);
                     k += 1;
                 }
-                alloc.free(first_nt);
-                alloc.free(nullable_nt);
+                unsafe { alloc.free(first_nt); }
+                unsafe { alloc.free(nullable_nt); }
                 return LalrpopError.OutOfMemory;
             };
             nullable_nt[i] = false;
@@ -91,8 +91,8 @@ pub struct FirstSets {
             _.first_nt[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.first_nt);
-        alloc.free(_.nullable_nt);
+        unsafe { alloc.free(_.first_nt); }
+        unsafe { alloc.free(_.nullable_nt); }
     }
 
     pub fn isNullable(nt: usize): bool {
@@ -152,7 +152,7 @@ pub struct FollowSets {
     ): LalrpopError!FollowSets {
         let nt_n = grammar.numNonterminals();
         let t_n = grammar.numTerminals();
-        let follow = alloc.alloc(BitSet, nt_n) catch return LalrpopError.OutOfMemory;
+        let follow = unsafe { alloc.alloc(BitSet, nt_n) } catch return LalrpopError.OutOfMemory;
         let i: usize = 0;
         while (i < nt_n) {
             follow[i] = BitSet.init(alloc, t_n) catch {
@@ -161,7 +161,7 @@ pub struct FollowSets {
                     follow[k].deinit(alloc);
                     k += 1;
                 }
-                alloc.free(follow);
+                unsafe { alloc.free(follow); }
                 return LalrpopError.OutOfMemory;
             };
             i += 1;
@@ -218,7 +218,7 @@ pub struct FollowSets {
             _.follow_nt[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.follow_nt);
+        unsafe { alloc.free(_.follow_nt); }
     }
 }
 
@@ -341,9 +341,9 @@ pub struct LRState {
             _.items[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.items);
-        alloc.free(_.actions);
-        alloc.free(_.gotos);
+        unsafe { alloc.free(_.items); }
+        unsafe { alloc.free(_.actions); }
+        unsafe { alloc.free(_.gotos); }
     }
 }
 
@@ -362,8 +362,8 @@ pub struct LRStateMachine {
             _.states[i].deinit(alloc);
             i += 1;
         }
-        alloc.free(_.states);
-        alloc.free(_.conflicts);
+        unsafe { alloc.free(_.states); }
+        unsafe { alloc.free(_.conflicts); }
     }
 
     pub fn numStates(): usize {

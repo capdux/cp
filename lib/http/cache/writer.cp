@@ -2,6 +2,7 @@
 // packages/http-cache/src/writer.cp — Streaming body writer with size-cap enforcement and safe abort/commit lifecycle.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { writeFileSync, remove, exists } from "cap:fs";
 import { CacheError, StorageMode, satAddU64, dupeStr } from "./types.cp";
 import { uniqueSuffixAlloc } from "./time.cp";
@@ -21,7 +22,7 @@ pub struct HttpCacheBodyWriter {
     pub body_bytes_written: u64,
     pub finished: bool,
     pub aborted: bool,
-    buffer: std.ArrayListUnmanaged(u8),
+    buffer: OwnedBytes,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -32,23 +33,23 @@ pub struct HttpCacheBodyWriter {
         max_bytes: u64?,
     ): HttpCacheBodyWriter ! CacheError {
         const key_copy = try dupeStr(alloc, key);
-        errdefer alloc.free(key_copy);
+        errdefer unsafe { alloc.free(key_copy); }
 
         const var_copy = try dupeStr(alloc, variant_id);
-        errdefer alloc.free(var_copy);
+        errdefer unsafe { alloc.free(var_copy); }
 
         const suffix = try uniqueSuffixAlloc(alloc);
-        defer alloc.free(suffix);
+        defer unsafe { alloc.free(suffix); }
 
         const bname = std.fmt.allocPrint(alloc, "body.{s}.bin", .{suffix}) catch return CacheError.OutOfMemory;
-        errdefer alloc.free(bname);
+        errdefer unsafe { alloc.free(bname); }
 
         let dir_copy: string? = null;
         let bpath: string? = null;
         if (entry_dir != null) {
             dir_copy = try dupeStr(alloc, entry_dir.?);
             bpath = std.fmt.allocPrint(alloc, "{s}/{s}", .{ entry_dir.?, bname }) catch {
-                alloc.free(dir_copy.?);
+                unsafe { alloc.free(dir_copy.?); }
                 return CacheError.OutOfMemory;
             };
         }
@@ -65,7 +66,7 @@ pub struct HttpCacheBodyWriter {
             body_bytes_written: 0,
             finished: false,
             aborted: false,
-            buffer: .empty,
+            buffer: OwnedBytes.init(alloc),
         };
     }
 
@@ -77,19 +78,19 @@ pub struct HttpCacheBodyWriter {
                 return CacheError.ExceedsMaxBytes;
             }
         }
-        _.buffer.appendSlice(_.alloc, bytes) catch return CacheError.OutOfMemory;
+        _.buffer.appendSlice(bytes) catch return CacheError.OutOfMemory;
         _.body_bytes_written = satAddU64(_.body_bytes_written, @intCast(bytes.len));
     }
 
     /// Returns the accumulated body bytes slice.
     pub fn writtenBytes(): []const u8 {
-        return _.buffer.items;
+        return _.buffer.asSlice();
     }
 
     /// Flushes body bytes to disk if in Disk mode (called during commit before publishing metadata).
     pub fn flushToDisk(): void ! CacheError {
         if (_.mode == StorageMode.Disk && _.body_path != null) {
-            writeFileSync(_.body_path.?, _.buffer.items);
+            writeFileSync(_.body_path.?, _.buffer.asSlice());
         }
     }
 
@@ -109,11 +110,13 @@ pub struct HttpCacheBodyWriter {
         if (!_.finished && !_.aborted) {
             _.abort();
         }
-        _.alloc.free(_.key);
-        _.alloc.free(_.variant_id);
-        _.alloc.free(_.body_name);
-        if (_.entry_dir != null) _.alloc.free(_.entry_dir.?);
-        if (_.body_path != null) _.alloc.free(_.body_path.?);
-        _.buffer.deinit(_.alloc);
+        unsafe {
+            _.alloc.free(_.key);
+            _.alloc.free(_.variant_id);
+            _.alloc.free(_.body_name);
+            if (_.entry_dir != null) _.alloc.free(_.entry_dir.?);
+            if (_.body_path != null) _.alloc.free(_.body_path.?);
+        }
+        _.buffer.deinit();
     }
 }

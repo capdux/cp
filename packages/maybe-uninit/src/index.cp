@@ -253,12 +253,12 @@ pub fn initArrayWith(
 
 /// Allocate an uninitialized heap slice `[]MaybeUninit(T)` of length `len`.
 pub fn allocUninitSlice(comptime T: type, allocator: std.mem.Allocator, len: usize): ![]MaybeUninit(T) {
-    return allocator.alloc(MaybeUninit(T), len);
+    return unsafe { allocator.alloc(MaybeUninit(T), len) };
 }
 
 /// Allocate a zero-initialized heap slice `[]MaybeUninit(T)` of length `len`.
 pub fn allocZeroedSlice(comptime T: type, allocator: std.mem.Allocator, len: usize): ![]MaybeUninit(T) {
-    let s = try allocator.alloc(MaybeUninit(T), len);
+    let s = try unsafe { allocator.alloc(MaybeUninit(T), len) };
     let i: usize = 0;
     while (i < len) {
         s[i] = MaybeUninit(T).zeroed();
@@ -430,14 +430,14 @@ pub fn cloneSliceViaUninit(comptime T: type, allocator: std.mem.Allocator, src: 
 
 /// Convenience helper: initialize a single heap-allocated `T` via `MaybeUninit(T)`.
 pub fn boxInit(comptime T: type, allocator: std.mem.Allocator, val: T): !(*T) {
-    let slot = try allocator.create(T);
+    let slot = try unsafe { allocator.create(T) };
     slot.* = val;
     return slot;
 }
 
 /// Convenience helper: zero-initialize a single heap-allocated `T` via `MaybeUninit(T)`.
 pub fn boxZeroed(comptime T: type, allocator: std.mem.Allocator): !(*T) {
-    let slot = try allocator.create(T);
+    let slot = try unsafe { allocator.create(T) };
     slot.* = std.mem.zeroes(T);
     return slot;
 }

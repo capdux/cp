@@ -87,8 +87,8 @@ pub fn sealXAlloc(
     plaintext: []const u8,
 ): ![]u8 {
     const total = XNONCE_LEN + plaintext.len + TAG_LEN;
-    let out = try alloc.alloc(u8, total);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, total) };
+    errdefer { unsafe { alloc.free(out); } }
 
     let threaded = std.Io.Threaded.init(alloc, .{});
     defer threaded.deinit();
@@ -117,8 +117,8 @@ pub fn openXAlloc(
     let tag: [16]u8 = undefined;
     @memcpy(&tag, sealed[XNONCE_LEN + ct_len .. sealed.len]);
 
-    const pt = try alloc.alloc(u8, ct_len);
-    errdefer alloc.free(pt);
+    const pt = try unsafe { alloc.alloc(u8, ct_len) };
+    errdefer { unsafe { alloc.free(pt); } }
     aead.XChaCha20Poly1305.decrypt(pt, sealed[XNONCE_LEN .. XNONCE_LEN + ct_len], tag, aad, nonce, key) catch {
         return ChaChaError.AuthenticationFailed;
     };

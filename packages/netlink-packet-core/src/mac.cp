@@ -236,7 +236,7 @@ pub struct EthernetProtocol {
 
     pub fn formatAlloc(allocator: std.mem.Allocator): ([]u8)! {
         if (n := _.name()) {
-            return allocator.dupe(u8, n);
+            return unsafe { allocator.dupe(u8, n) };
         }
         return std.fmt.allocPrint(allocator, "0x{x}", .{_.code});
     }

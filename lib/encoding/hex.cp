@@ -87,7 +87,7 @@ pub struct Hex {
     /// Dynamically allocates and encodes `src` into lowercase hexadecimal characters.
     pub static fn encodeAlloc(allocator: std.mem.Allocator, src: []const u8): []u8! {
         const needed = src.len * 2;
-        let out = allocator.alloc(u8, needed)?;
+        let out = unsafe { allocator.alloc(u8, needed) }?;
         * = Hex.encodeLower(src, out);
         return out;
     }
@@ -95,7 +95,7 @@ pub struct Hex {
     /// Dynamically allocates and encodes `src` into uppercase hexadecimal characters.
     pub static fn encodeUpperAlloc(allocator: std.mem.Allocator, src: []const u8): []u8! {
         const needed = src.len * 2;
-        let out = allocator.alloc(u8, needed)?;
+        let out = unsafe { allocator.alloc(u8, needed) }?;
         * = Hex.encodeUpper(src, out);
         return out;
     }
@@ -147,8 +147,8 @@ pub struct Hex {
             return err.InvalidHexLength;
         }
         const out_len = hex_str.len / 2;
-        let out = allocator.alloc(u8, out_len)?;
-        errdefer allocator.free(out);
+        let out = unsafe { allocator.alloc(u8, out_len) }?;
+        errdefer { unsafe { allocator.free(out); } }
         * = Hex.decode(hex_str, out)?;
         return out;
     }

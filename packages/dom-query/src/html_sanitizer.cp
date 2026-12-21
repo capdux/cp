@@ -229,7 +229,7 @@ fn hasMediaDescendant(tree: *const Tree, id: NodeId): bool {
 /// Resolve a relative URL (`href` or `src`) against a `base_url` (e.g. `"https://example.com/docs/page.html"`).
 pub fn resolveUrl(alloc: std.mem.Allocator, base_url: []const u8, rel: []const u8): ![]u8 {
     const trimmed = trimHtmlWhitespace(rel);
-    if (trimmed.len == 0) return try alloc.dupe(u8, base_url);
+    if (trimmed.len == 0) return try unsafe { alloc.dupe(u8, base_url) };
 
     // Already absolute or special scheme
     if (std.mem.startsWith(u8, trimmed, "http://") ||
@@ -238,11 +238,11 @@ pub fn resolveUrl(alloc: std.mem.Allocator, base_url: []const u8, rel: []const u
         std.mem.startsWith(u8, trimmed, "data:") ||
         std.mem.startsWith(u8, trimmed, "#"))
     {
-        return try alloc.dupe(u8, trimmed);
+        return try unsafe { alloc.dupe(u8, trimmed) };
     }
 
     // Extract scheme + origin from base_url
-    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return try alloc.dupe(u8, trimmed);
+    const scheme_end = std.mem.indexOf(u8, base_url, "://") orelse return try unsafe { alloc.dupe(u8, trimmed) };
     const scheme = base_url[0..scheme_end];
 
     if (std.mem.startsWith(u8, trimmed, "//")) {
@@ -285,7 +285,7 @@ pub fn resolveRelativeUrlsInTree(alloc: std.mem.Allocator, tree: *Tree, root_id:
         const node = tree.get(nid) orelse continue;
         if (href := node.getAttr("href")) {
             const abs = try resolveUrl(alloc, base_url, href);
-            defer alloc.free(abs);
+            defer { unsafe { alloc.free(abs); } }
             if (!std.mem.eql(u8, abs, href)) {
                 try tree.getMut(nid).?.setAttr(tree.alloc, "href", abs);
                 rewritten += 1;
@@ -293,7 +293,7 @@ pub fn resolveRelativeUrlsInTree(alloc: std.mem.Allocator, tree: *Tree, root_id:
         }
         if (src := node.getAttr("src")) {
             const abs = try resolveUrl(alloc, base_url, src);
-            defer alloc.free(abs);
+            defer { unsafe { alloc.free(abs); } }
             if (!std.mem.eql(u8, abs, src)) {
                 try tree.getMut(nid).?.setAttr(tree.alloc, "src", abs);
                 rewritten += 1;

@@ -102,7 +102,7 @@ pub fn writeDerivedStructOperators(alloc: std.mem.Allocator, out: *OutFile, st: 
     if (has_hash) {
         out.includes.functional = true;
         const qual = try st.name.toFullyQualifiedCppAlloc(alloc);
-        defer alloc.free(qual);
+        defer { unsafe { alloc.free(qual); } }
 
         try out.body.nextSection(alloc);
         try out.body.writeLine(alloc, "namespace std {");
@@ -131,7 +131,7 @@ pub fn writeDerivedStructOperators(alloc: std.mem.Allocator, out: *OutFile, st: 
 pub fn writeStructLayoutAsserts(alloc: std.mem.Allocator, out: *OutFile, st: StructItem, types: TypesIndex): !void {
     const est = estimateStructLayout(st, types);
     const qual = try st.name.toFullyQualifiedCppAlloc(alloc);
-    defer alloc.free(qual);
+    defer { unsafe { alloc.free(qual); } }
 
     out.includes.type_traits = true;
     try out.body.nextSection(alloc);
@@ -140,7 +140,7 @@ pub fn writeStructLayoutAsserts(alloc: std.mem.Allocator, out: *OutFile, st: Str
         "static_assert(::std::is_standard_layout<{s}>::value, \"shared struct {s} must have standard layout\");",
         .{ qual, st.name.cxx.text },
     );
-    defer alloc.free(line1);
+    defer { unsafe { alloc.free(line1); } }
     try out.body.writeLine(alloc, line1);
 
     if (est.align_bytes > 0) {
@@ -149,7 +149,7 @@ pub fn writeStructLayoutAsserts(alloc: std.mem.Allocator, out: *OutFile, st: Str
             "static_assert(alignof({s}) >= 1, \"alignment check for {s}\");",
             .{ qual, st.name.cxx.text },
         );
-        defer alloc.free(line2);
+        defer { unsafe { alloc.free(line2); } }
         try out.body.writeLine(alloc, line2);
     }
 }
@@ -194,7 +194,7 @@ fn writeUniquePtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::unique_ptr<{s}> *ptr) noexcept {{ ::new (ptr) ::std::unique_ptr<{s}>(); }}",
         .{ sym_null.mangled, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(
@@ -202,7 +202,7 @@ fn writeUniquePtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::unique_ptr<{s}> *ptr, {s} *raw) noexcept {{ ::new (ptr) ::std::unique_ptr<{s}>(raw); }}",
         .{ sym_raw.mangled, k.inner_cpp_name, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(
@@ -210,7 +210,7 @@ fn writeUniquePtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "const {s} *{s}(const ::std::unique_ptr<{s}> &ptr) noexcept {{ return ptr.get(); }}",
         .{ k.inner_cpp_name, sym_get.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     const s4 = try std.fmt.allocPrint(
@@ -218,7 +218,7 @@ fn writeUniquePtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "{s} *{s}(::std::unique_ptr<{s}> &ptr) noexcept {{ return ptr.release(); }}",
         .{ k.inner_cpp_name, sym_rel.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
     try out.body.writeLine(alloc, s4);
 
     const s5 = try std.fmt.allocPrint(
@@ -226,7 +226,7 @@ fn writeUniquePtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::unique_ptr<{s}> *ptr) noexcept {{ ptr->~unique_ptr(); }}",
         .{ sym_drop.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s5);
+    defer { unsafe { alloc.free(s5); } }
     try out.body.writeLine(alloc, s5);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");
@@ -253,7 +253,7 @@ fn writeSharedPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::shared_ptr<{s}> *ptr) noexcept {{ ::new (ptr) ::std::shared_ptr<{s}>(); }}",
         .{ sym_null.mangled, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(
@@ -261,7 +261,7 @@ fn writeSharedPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(const ::std::shared_ptr<{s}> &self, ::std::shared_ptr<{s}> *dst) noexcept {{ ::new (dst) ::std::shared_ptr<{s}>(self); }}",
         .{ sym_clone.mangled, k.inner_cpp_name, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(
@@ -269,7 +269,7 @@ fn writeSharedPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "const {s} *{s}(const ::std::shared_ptr<{s}> &self) noexcept {{ return self.get(); }}",
         .{ k.inner_cpp_name, sym_get.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     const s4 = try std.fmt.allocPrint(
@@ -277,7 +277,7 @@ fn writeSharedPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::shared_ptr<{s}> *ptr) noexcept {{ ptr->~shared_ptr(); }}",
         .{ sym_drop.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
     try out.body.writeLine(alloc, s4);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");
@@ -302,7 +302,7 @@ fn writeWeakPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !void 
         "void {s}(::std::weak_ptr<{s}> *ptr) noexcept {{ ::new (ptr) ::std::weak_ptr<{s}>(); }}",
         .{ sym_null.mangled, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(
@@ -310,7 +310,7 @@ fn writeWeakPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !void 
         "void {s}(const ::std::weak_ptr<{s}> &self, ::std::shared_ptr<{s}> *dst) noexcept {{ ::new (dst) ::std::shared_ptr<{s}>(self.lock()); }}",
         .{ sym_upgrade.mangled, k.inner_cpp_name, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(
@@ -318,7 +318,7 @@ fn writeWeakPtrGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !void 
         "void {s}(::std::weak_ptr<{s}> *ptr) noexcept {{ ptr->~weak_ptr(); }}",
         .{ sym_drop.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");
@@ -347,7 +347,7 @@ fn writeCxxVectorGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "::std::vector<{s}> *{s}() noexcept {{ return new ::std::vector<{s}>(); }}",
         .{ k.inner_cpp_name, sym_new.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(
@@ -355,7 +355,7 @@ fn writeCxxVectorGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "::std::size_t {s}(const ::std::vector<{s}> &v) noexcept {{ return v.size(); }}",
         .{ sym_size.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(
@@ -363,7 +363,7 @@ fn writeCxxVectorGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "const {s} *{s}(const ::std::vector<{s}> &v, ::std::size_t pos) noexcept {{ return &v[pos]; }}",
         .{ k.inner_cpp_name, sym_get.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     const s4 = try std.fmt.allocPrint(
@@ -371,7 +371,7 @@ fn writeCxxVectorGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::vector<{s}> &v, {s} *value) noexcept {{ v.push_back(::std::move(*value)); }}",
         .{ sym_push.mangled, k.inner_cpp_name, k.inner_cpp_name },
     );
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
     try out.body.writeLine(alloc, s4);
 
     const s5 = try std.fmt.allocPrint(
@@ -379,7 +379,7 @@ fn writeCxxVectorGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !voi
         "void {s}(::std::vector<{s}> &v) noexcept {{ v.pop_back(); }}",
         .{ sym_pop.mangled, k.inner_cpp_name },
     );
-    defer alloc.free(s5);
+    defer { unsafe { alloc.free(s5); } }
     try out.body.writeLine(alloc, s5);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");
@@ -397,15 +397,15 @@ fn writeRustBoxGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !void 
     try out.body.writeLine(alloc, "extern \"C\" {");
 
     const s1 = try std.fmt.allocPrint(alloc, "{s} *{s}() noexcept;", .{ k.inner_cpp_name, sym_alloc.mangled });
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(alloc, "void {s}({s} *ptr) noexcept;", .{ sym_dealloc.mangled, k.inner_cpp_name });
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(alloc, "void {s}({s} *ptr) noexcept;", .{ sym_drop.mangled, k.inner_cpp_name });
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");
@@ -431,27 +431,27 @@ fn writeRustVecGlue(alloc: std.mem.Allocator, out: *OutFile, k: ImplKey): !void 
     try out.body.writeLine(alloc, "extern \"C\" {");
 
     const s1 = try std.fmt.allocPrint(alloc, "void {s}(::rust::Vec<{s}> *ptr) noexcept;", .{ sym_new.mangled, k.inner_cpp_name });
-    defer alloc.free(s1);
+    defer { unsafe { alloc.free(s1); } }
     try out.body.writeLine(alloc, s1);
 
     const s2 = try std.fmt.allocPrint(alloc, "void {s}(::rust::Vec<{s}> *ptr) noexcept;", .{ sym_drop.mangled, k.inner_cpp_name });
-    defer alloc.free(s2);
+    defer { unsafe { alloc.free(s2); } }
     try out.body.writeLine(alloc, s2);
 
     const s3 = try std.fmt.allocPrint(alloc, "::std::size_t {s}(const ::rust::Vec<{s}> *ptr) noexcept;", .{ sym_len.mangled, k.inner_cpp_name });
-    defer alloc.free(s3);
+    defer { unsafe { alloc.free(s3); } }
     try out.body.writeLine(alloc, s3);
 
     const s4 = try std.fmt.allocPrint(alloc, "::std::size_t {s}(const ::rust::Vec<{s}> *ptr) noexcept;", .{ sym_cap.mangled, k.inner_cpp_name });
-    defer alloc.free(s4);
+    defer { unsafe { alloc.free(s4); } }
     try out.body.writeLine(alloc, s4);
 
     const s5 = try std.fmt.allocPrint(alloc, "const {s} *{s}(const ::rust::Vec<{s}> *ptr) noexcept;", .{ k.inner_cpp_name, sym_data.mangled, k.inner_cpp_name });
-    defer alloc.free(s5);
+    defer { unsafe { alloc.free(s5); } }
     try out.body.writeLine(alloc, s5);
 
     const s6 = try std.fmt.allocPrint(alloc, "void {s}(::rust::Vec<{s}> *ptr, ::std::size_t new_cap) noexcept;", .{ sym_reserve.mangled, k.inner_cpp_name });
-    defer alloc.free(s6);
+    defer { unsafe { alloc.free(s6); } }
     try out.body.writeLine(alloc, s6);
 
     try out.body.writeLine(alloc, "} // extern \"C\"");

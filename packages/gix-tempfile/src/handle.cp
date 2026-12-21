@@ -56,7 +56,7 @@ pub struct ClosedPersistOutcome {
 }
 
 fn freeCleanup(alloc: std.mem.Allocator, cleanup: AutoRemove) {
-    if (b := cleanup.boundary_directory) alloc.free(b);
+    if (b := cleanup.boundary_directory) unsafe { alloc.free(b); }
 }
 
 fn createAtPath(
@@ -75,18 +75,18 @@ fn createAtPath(
             };
         }
     }
-    const owned_path = alloc.dupe(u8, path) catch {
+    const owned_path = unsafe { alloc.dupe(u8, path) } catch {
         freeCleanup(alloc, cleanup);
         return TempfileError.OutOfMemory;
     };
     const zpath = allocZ(alloc, owned_path) catch {
-        alloc.free(owned_path);
+        unsafe { alloc.free(owned_path); }
         freeCleanup(alloc, cleanup);
         return TempfileError.OutOfMemory;
     };
     const fd = createExclusiveAtZ(zpath, perm_mode) catch (e) {
         freeZ(alloc, zpath, owned_path.len);
-        alloc.free(owned_path);
+        unsafe { alloc.free(owned_path); }
         freeCleanup(alloc, cleanup);
         return e;
     };
@@ -242,7 +242,7 @@ pub struct WritableHandle {
     pub fn pathCopy(alloc: std.mem.Allocator): ![]u8 {
         if (_.id == 0) return TempfileError.HandleUnavailable;
         const tf = unregisterTempfile(_.id) orelse return TempfileError.HandleUnavailable;
-        const duped = alloc.dupe(u8, tf.path) catch {
+        const duped = unsafe { alloc.dupe(u8, tf.path) } catch {
             * = registerTempfile(_.id, tf);
             return TempfileError.OutOfMemory;
         };

@@ -29,14 +29,14 @@ fn bnd(options: Options): []const u8 {
     return if (options.include_boundaries) BOUNDARY else "";
 }
 pub fn ipPattern(allocator: std.mem.Allocator, options: Options): []u8! {
-    if (options.exact) return allocator.dupe(u8, V46_EXACT);
+    if (options.exact) return unsafe { allocator.dupe(u8, V46_EXACT) };
     return std.fmt.allocPrint(allocator, "(?:{s}{s}{s})|(?:{s}{s}{s})", .{ bnd(options), V4, bnd(options), bnd(options), V6, bnd(options) });
 }
 pub fn v4Pattern(allocator: std.mem.Allocator, options: Options): []u8! {
-    if (options.exact) return allocator.dupe(u8, V4_EXACT);
+    if (options.exact) return unsafe { allocator.dupe(u8, V4_EXACT) };
     return std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ bnd(options), V4, bnd(options) });
 }
 pub fn v6Pattern(allocator: std.mem.Allocator, options: Options): []u8! {
-    if (options.exact) return allocator.dupe(u8, V6_EXACT);
+    if (options.exact) return unsafe { allocator.dupe(u8, V6_EXACT) };
     return std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ bnd(options), V6, bnd(options) });
 }

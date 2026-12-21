@@ -78,7 +78,7 @@ fn wtReadFileTrimmed(allocator: std.mem.Allocator, abs_path: []const u8) -> ([]u
     let f = std.fs.openFileAbsolute(abs_path, .{}) catch return null;
     defer f.close();
     const raw = f.readToEndAlloc(allocator, 64 * 1024) catch return null;
-    defer allocator.free(raw);
+    defer { unsafe { allocator.free(raw); } }
     const trimmed = trimAsciiWhitespace(raw);
     return dupBytes(allocator, trimmed);
 }

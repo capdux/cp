@@ -34,7 +34,7 @@ pub struct ImageResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.images.len > 0) {
-            alloc.free(_.images);
+            unsafe { alloc.free(_.images); }
             _.images = [];
         }
     }

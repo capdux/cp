@@ -74,23 +74,23 @@ pub struct OptSnapshot {
         let pp_v = try eng.read(allocator, "opt.prof_prefix");
         errdefer pp_v.deinit(allocator);
 
-        const dss = try allocator.dupe(u8, try dss_v.asStr());
+        const dss = try unsafe { allocator.dupe(u8, try dss_v.asStr()) };
         dss_v.deinit(allocator);
-        errdefer allocator.free(dss);
+        errdefer { unsafe { allocator.free(dss); } }
 
-        const spo = try allocator.dupe(u8, try spo_v.asStr());
+        const spo = try unsafe { allocator.dupe(u8, try spo_v.asStr()) };
         spo_v.deinit(allocator);
-        errdefer allocator.free(spo);
+        errdefer { unsafe { allocator.free(spo); } }
 
-        const junk = try allocator.dupe(u8, try junk_v.asStr());
+        const junk = try unsafe { allocator.dupe(u8, try junk_v.asStr()) };
         junk_v.deinit(allocator);
-        errdefer allocator.free(junk);
+        errdefer { unsafe { allocator.free(junk); } }
 
-        const thp = try allocator.dupe(u8, try thp_v.asStr());
+        const thp = try unsafe { allocator.dupe(u8, try thp_v.asStr()) };
         thp_v.deinit(allocator);
-        errdefer allocator.free(thp);
+        errdefer { unsafe { allocator.free(thp); } }
 
-        const pp = try allocator.dupe(u8, try pp_v.asStr());
+        const pp = try unsafe { allocator.dupe(u8, try pp_v.asStr()) };
         pp_v.deinit(allocator);
 
         return .{
@@ -129,11 +129,11 @@ pub struct OptSnapshot {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        allocator.free(_.dss);
-        allocator.free(_.stats_print_opts);
-        allocator.free(_.junk);
-        allocator.free(_.thp);
-        allocator.free(_.prof_prefix);
+        unsafe { allocator.free(_.dss); }
+        unsafe { allocator.free(_.stats_print_opts); }
+        unsafe { allocator.free(_.junk); }
+        unsafe { allocator.free(_.thp); }
+        unsafe { allocator.free(_.prof_prefix); }
     }
 }
 
@@ -159,5 +159,5 @@ pub fn writeMaxBackgroundThreads(allocator: std.mem.Allocator, eng: *MallctlEngi
 pub fn readVersion(allocator: std.mem.Allocator, eng: *const MallctlEngine): ![]u8 {
     let v = try eng.read(allocator, "version");
     defer v.deinit(allocator);
-    return try allocator.dupe(u8, try v.asStr());
+    return try unsafe { allocator.dupe(u8, try v.asStr()) };
 }

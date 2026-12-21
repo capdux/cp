@@ -3,6 +3,7 @@
 // with versionchange / onupgradeneeded / blocked state machine and atomic upgrade rollback.
 
 import std from "std";
+import { ManagedVec } from "cap:col";
 import { Database, SQLITE_CONSTRAINT } from "cap:sqlite";
 import {
     IDBError,
@@ -223,10 +224,18 @@ pub struct IDBDatabase {
             }
         }
 
-        const dup_name = alloc.dupe(u8, name) catch return IDBError.OutOfMemory;
-        errdefer alloc.free(dup_name);
-        const dup_path = alloc.dupe(u8, path) catch return IDBError.OutOfMemory;
-        errdefer alloc.free(dup_path);
+        const dup_name = unsafe { alloc.dupe(u8, name) } catch return IDBError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(dup_name);
+            }
+        }
+        const dup_path = unsafe { alloc.dupe(u8, path) } catch return IDBError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(dup_path);
+            }
+        }
         registerConnPath(path);
 
         return IDBDatabase {
@@ -383,10 +392,18 @@ pub struct IDBDatabase {
             }
         }
 
-        const dup_name = alloc.dupe(u8, name) catch return IDBError.OutOfMemory;
-        errdefer alloc.free(dup_name);
-        const dup_path = alloc.dupe(u8, db_path) catch return IDBError.OutOfMemory;
-        errdefer alloc.free(dup_path);
+        const dup_name = unsafe { alloc.dupe(u8, name) } catch return IDBError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(dup_name);
+            }
+        }
+        const dup_path = unsafe { alloc.dupe(u8, db_path) } catch return IDBError.OutOfMemory;
+        errdefer {
+            unsafe {
+                alloc.free(dup_path);
+            }
+        }
         registerConnPath(db_path);
 
         return IDBOpenResult {
@@ -422,32 +439,44 @@ pub struct IDBDatabase {
         let stmt = _.db.prepare("SELECT name FROM _idb_stores ORDER BY name ASC") catch return IDBError.StorageError;
         defer stmt.close();
 
-        let list: std.ArrayListUnmanaged([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) : (i += 1) {
-                alloc.free(list.items[i]);
+                unsafe {
+                    alloc.free(list.items[i]);
+                }
             }
-            list.deinit(alloc);
+            list.deinit();
         }
 
         while (true) {
             const has_row = stmt.step() catch return IDBError.StorageError;
             if (!has_row) break;
-            const s = alloc.dupe(u8, stmt.columnText(0)) catch return IDBError.OutOfMemory;
-            errdefer alloc.free(s);
-            list.append(alloc, s) catch return IDBError.OutOfMemory;
+            const s = unsafe { alloc.dupe(u8, stmt.columnText(0)) } catch return IDBError.OutOfMemory;
+            errdefer {
+                unsafe {
+                    alloc.free(s);
+                }
+            }
+            list.push(s) catch return IDBError.OutOfMemory;
         }
-        return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+        const out = unsafe { alloc.dupe([]u8, list.asSlice()) } catch return IDBError.OutOfMemory;
+        list.deinit();
+        return out;
     }
 
     pub static fn freeNames(alloc: std.mem.Allocator, names: [][]u8) {
         let i: usize = 0;
         while (i < names.len) : (i += 1) {
-            alloc.free(names[i]);
+            unsafe {
+                alloc.free(names[i]);
+            }
         }
         if (names.len > 0) {
-            alloc.free(names);
+            unsafe {
+                alloc.free(names);
+            }
         }
     }
 
@@ -463,7 +492,11 @@ pub struct IDBDatabase {
 
         let owned_kp: ([]u8)? = null;
         defer {
-            if (okp := owned_kp) _.alloc.free(okp);
+            if (okp := owned_kp) {
+                unsafe {
+                    _.alloc.free(okp);
+                }
+            }
         }
         let eff_kp: ([]const u8)? = opts.key_path;
         if (kps := opts.key_paths) {
@@ -553,11 +586,15 @@ pub struct IDBDatabase {
         }
         _.db.close();
         if (_.name.len > 0) {
-            _.alloc.free(_.name);
+            unsafe {
+                _.alloc.free(_.name);
+            }
             _.name = &empty_bytes;
         }
         if (_.path.len > 0) {
-            _.alloc.free(_.path);
+            unsafe {
+                _.alloc.free(_.path);
+            }
             _.path = &empty_bytes;
         }
     }

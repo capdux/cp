@@ -47,7 +47,7 @@ fn getEnvSlice(key: [*:0]const u8): ([]const u8)? {
 /// `USERPROFILE` on Windows).
 pub fn homeDir(allocator: std.mem.Allocator): !([]u8)? {
     if (home := getEnvSlice("HOME")) {
-        return try allocator.dupe(u8, home);
+        return try unsafe { allocator.dupe(u8, home) };
     }
     if (builtin.os.tag == .windows) {
         return try win32HomeDir(allocator);
@@ -58,11 +58,11 @@ pub fn homeDir(allocator: std.mem.Allocator): !([]u8)? {
 /// Resolve home directory using an explicit `HomeEnv` (with optional fallback to OS lookup).
 pub fn homeDirWithEnv(allocator: std.mem.Allocator, env: HomeEnv, allow_os_fallback: bool): !([]u8)? {
     if (home := env.home) {
-        return try allocator.dupe(u8, home);
+        return try unsafe { allocator.dupe(u8, home) };
     }
     if (builtin.os.tag == .windows) {
         if (up := env.userprofile) {
-            return try allocator.dupe(u8, up);
+            return try unsafe { allocator.dupe(u8, up) };
         }
         return null;
     }
@@ -83,14 +83,14 @@ pub fn unixHomeDir(allocator: std.mem.Allocator): !([]u8)? {
         return null;
     }
     const dir_slice = std.mem.span(passwd.pw_dir.?);
-    return try allocator.dupe(u8, dir_slice);
+    return try unsafe { allocator.dupe(u8, dir_slice) };
 }
 
 /// Windows fallback: read `USERPROFILE` environment variable.
 pub fn win32HomeDir(allocator: std.mem.Allocator): !([]u8)? {
     if (up := getEnvSlice("USERPROFILE")) {
         if (up.len > 0) {
-            return try allocator.dupe(u8, up);
+            return try unsafe { allocator.dupe(u8, up) };
         }
     }
     return null;
@@ -98,5 +98,5 @@ pub fn win32HomeDir(allocator: std.mem.Allocator): !([]u8)? {
 
 /// Free a path slice returned by `homeDir`, `homeDirWithEnv`, `unixHomeDir`, or `win32HomeDir`.
 pub fn freeHomeDir(allocator: std.mem.Allocator, path: ([]u8)?) {
-    if (p := path) allocator.free(p);
+    if (p := path) unsafe { allocator.free(p); }
 }

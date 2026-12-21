@@ -1047,7 +1047,7 @@ pub fn cloneKeyBytes(key: []const u8): []u8 ! CacheError {
         let empty: [0]u8 = [];
         return empty[0..0];
     }
-    let buf = std.heap.page_allocator.alloc(u8, key.len) catch return CacheError.OutOfMemory;
+    let buf = unsafe { std.heap.page_allocator.alloc(u8, key.len) } catch return CacheError.OutOfMemory;
     let i: usize = 0;
     while (i < key.len) {
         buf[i] = key[i];
@@ -1059,7 +1059,7 @@ pub fn cloneKeyBytes(key: []const u8): []u8 ! CacheError {
 /// Frees a previously cloned key byte slice.
 pub fn freeKeyBytes(key: []u8) {
     if (key.len > 0) {
-        std.heap.page_allocator.free(key);
+        unsafe { std.heap.page_allocator.free(key); }
     }
 }
 
@@ -1141,7 +1141,7 @@ pub struct CacheVec<T> {
         if (capacity == 0) {
             return CacheVec<T>.new();
         }
-        const buf = std.heap.page_allocator.alloc(T, capacity) catch {
+        const buf = unsafe { std.heap.page_allocator.alloc(T, capacity) } catch {
             return CacheVec<T>.new();
         };
         return CacheVec<T> {
@@ -1153,7 +1153,7 @@ pub struct CacheVec<T> {
 
     pub fn deinit(*_) {
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.ptr);
+            unsafe { std.heap.page_allocator.free(_.ptr); }
         }
         let empty: [0]T = [];
         _.ptr = empty[0..0];
@@ -1186,14 +1186,14 @@ pub struct CacheVec<T> {
         while (new_cap < needed) {
             new_cap *= 2;
         }
-        let new_buf = std.heap.page_allocator.alloc(T, new_cap) catch return false;
+        let new_buf = unsafe { std.heap.page_allocator.alloc(T, new_cap) } catch return false;
         let i: usize = 0;
         while (i < _.len) {
             new_buf[i] = _.ptr[i];
             i += 1;
         }
         if (_.cap > 0) {
-            std.heap.page_allocator.free(_.ptr);
+            unsafe { std.heap.page_allocator.free(_.ptr); }
         }
         _.ptr = new_buf;
         _.cap = new_cap;

@@ -82,7 +82,7 @@ pub struct EthtoolLinkState {
     ext_state: u8? = null;
 
     pub fn deinit(*_) {
-        _.allocator.free(_.dev_name);
+        unsafe { _.allocator.free(_.dev_name); }
     }
 
     pub static fn parse(allocator: std.mem.Allocator, genl_payload: []const u8): EthtoolLinkState! {
@@ -97,8 +97,8 @@ pub struct EthtoolLinkState {
             dev_idx = (try hdr.getU32(EthtoolHeaderAttr.DEV_INDEX)) orelse 0;
             dev_name_slice = hdr.getString(EthtoolHeaderAttr.DEV_NAME) orelse "";
         }
-        const name_dup = try allocator.dupe(u8, dev_name_slice);
-        errdefer allocator.free(name_dup);
+        const name_dup = try unsafe { allocator.dupe(u8, dev_name_slice) };
+        errdefer { unsafe { allocator.free(name_dup); } }
 
         let link_up = false;
         if (la := genl.attrs.find(EthtoolLinkStateAttr.LINK)) {

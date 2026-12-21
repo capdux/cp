@@ -6,13 +6,13 @@ pub struct GlobalPackageDirs { pub npm_packages: []const u8, pub yarn_packages: 
 fn isSep(b: u8): bool { return b == '/' || b == '\\'; }
 fn realpathOrSelf(alloc: std.mem.Allocator, dir: []const u8): ![]u8 {
     const io = std.Io.Threaded.global_single_threaded.io();
-    if (rp := std.Io.Dir.cwd().realPathFileAlloc(io, dir, alloc) catch null) { defer alloc.free(rp); return try alloc.dupe(u8, rp); }
-    return try alloc.dupe(u8, dir);
+    if (rp := std.Io.Dir.cwd().realPathFileAlloc(io, dir, alloc) catch null) { defer unsafe { alloc.free(rp); } return try unsafe { alloc.dupe(u8, rp) }; }
+    return try unsafe { alloc.dupe(u8, dir) };
 }
 pub fn isInsideDir(alloc: std.mem.Allocator, real_dir: []const u8, parent: []const u8): bool {
     const io = std.Io.Threaded.global_single_threaded.io();
     const real_parent = std.Io.Dir.cwd().realPathFileAlloc(io, parent, alloc) catch return false;
-    defer alloc.free(real_parent);
+    defer { unsafe { alloc.free(real_parent); } }
     return isPathInside(real_dir, real_parent);
 }
 fn relFrom(root: []const u8, target: []const u8): ([]const u8)? {
@@ -39,6 +39,6 @@ pub fn isNvmGlobalPath(real_dir: []const u8, nvm_dir: ([]const u8)?, nvm_home: (
 }
 pub fn isInstalledGloballyForDir(alloc: std.mem.Allocator, dir: []const u8, dirs: GlobalPackageDirs, nvm_dir: ([]const u8)?, nvm_home: ([]const u8)?): bool {
     const real_dir = realpathOrSelf(alloc, dir) catch return false;
-    defer alloc.free(real_dir);
+    defer { unsafe { alloc.free(real_dir); } }
     return isInsideDir(alloc, real_dir, dirs.yarn_packages) || isInsideDir(alloc, real_dir, dirs.npm_packages) || isNvmGlobalPath(real_dir, nvm_dir, nvm_home);
 }

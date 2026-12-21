@@ -19,8 +19,8 @@ pub fn runNullLayout(
     let nodes = try collectLayoutNodes(allocator, store, scope, false);
     defer nodes.deinit(allocator);
 
-    let positions = try allocator.alloc(Point, nodes.items.len);
-    defer allocator.free(positions);
+    let positions = try unsafe { allocator.alloc(Point, nodes.items.len) };
+    defer { unsafe { allocator.free(positions); } }
     @memset(positions, opts.origin);
 
     return applyPositions(store, nodes.items, positions);

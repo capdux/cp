@@ -181,7 +181,7 @@ pub struct FileInfo {
     }
 
     pub static fn initOwned(allocator: std.mem.Allocator, name: []const u8): !FileInfo {
-        const dup_name = try allocator.dupe(u8, name);
+        const dup_name = try unsafe { allocator.dupe(u8, name) };
         return FileInfo{
             name: dup_name,
             file_type: FileType.Unknown,
@@ -200,12 +200,12 @@ pub struct FileInfo {
 
     pub fn deinit(*_) {
         if (alloc := _.owned_allocator) {
-            if (_.name.len > 0) alloc.free(_.name);
-            if (_.raw_modified_at.len > 0) alloc.free(_.raw_modified_at);
-            if (l := _.link) alloc.free(l);
-            if (g := _.group) alloc.free(g);
-            if (u := _.user) alloc.free(u);
-            if (uid := _.unique_id) alloc.free(uid);
+            if (_.name.len > 0) unsafe { alloc.free(_.name); }
+            if (_.raw_modified_at.len > 0) unsafe { alloc.free(_.raw_modified_at); }
+            if (l := _.link) unsafe { alloc.free(l); }
+            if (g := _.group) unsafe { alloc.free(g); }
+            if (u := _.user) unsafe { alloc.free(u); }
+            if (uid := _.unique_id) unsafe { alloc.free(uid); }
             _.owned_allocator = null;
         }
     }
@@ -241,36 +241,36 @@ pub struct FileInfo {
 
     pub fn setRawModifiedAt(*_, allocator: std.mem.Allocator, val: []const u8): !void {
         if (_.owned_allocator != null and _.raw_modified_at.len > 0) {
-            allocator.free(_.raw_modified_at);
+            unsafe { allocator.free(_.raw_modified_at); }
         }
-        _.raw_modified_at = try allocator.dupe(u8, val);
+        _.raw_modified_at = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setLink(*_, allocator: std.mem.Allocator, val: []const u8): !void {
         if (_.owned_allocator != null) {
-            if (old := _.link) allocator.free(old);
+            if (old := _.link) unsafe { allocator.free(old); }
         }
-        _.link = try allocator.dupe(u8, val);
+        _.link = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setUser(*_, allocator: std.mem.Allocator, val: []const u8): !void {
         if (_.owned_allocator != null) {
-            if (old := _.user) allocator.free(old);
+            if (old := _.user) unsafe { allocator.free(old); }
         }
-        _.user = try allocator.dupe(u8, val);
+        _.user = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setGroup(*_, allocator: std.mem.Allocator, val: []const u8): !void {
         if (_.owned_allocator != null) {
-            if (old := _.group) allocator.free(old);
+            if (old := _.group) unsafe { allocator.free(old); }
         }
-        _.group = try allocator.dupe(u8, val);
+        _.group = try unsafe { allocator.dupe(u8, val) };
     }
 
     pub fn setUniqueId(*_, allocator: std.mem.Allocator, val: []const u8): !void {
         if (_.owned_allocator != null) {
-            if (old := _.unique_id) allocator.free(old);
+            if (old := _.unique_id) unsafe { allocator.free(old); }
         }
-        _.unique_id = try allocator.dupe(u8, val);
+        _.unique_id = try unsafe { allocator.dupe(u8, val) };
     }
 }

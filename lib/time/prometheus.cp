@@ -2,6 +2,7 @@
 // Zero-C-dependency Prometheus metric registry, cumulative histogram, text exposition serializer & parser.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Unified error set returned by `cap:prometheus` registry, validation, and exposition codec operations.
 pub err PromError {
@@ -57,7 +58,7 @@ struct MetricEntry {
     help: []u8;
     metric_type: MetricType;
     buckets: []f64;
-    series: std.ArrayListUnmanaged(SeriesEntry);
+    series: ManagedVec<SeriesEntry>;
 }
 
 struct MetaRecord {
@@ -181,39 +182,39 @@ fn validateLabels(labels: []const LabelPair): void ! PromError {
 }
 
 fn dupeBytes(allocator: std.mem.Allocator, src: []const u8): []u8 ! PromError {
-    return allocator.dupe(u8, src) catch return PromError.OutOfMemory;
+    return unsafe { allocator.dupe(u8, src) } catch return PromError.OutOfMemory;
 }
 
 fn freeOwnedLabels(allocator: std.mem.Allocator, labels: []OwnedLabel) {
     let i: usize = 0;
     while (i < labels.len) : (i += 1) {
-        allocator.free(labels[i].name);
-        allocator.free(labels[i].value);
+        unsafe { allocator.free(labels[i].name); }
+        unsafe { allocator.free(labels[i].value); }
     }
-    allocator.free(labels);
+    unsafe { allocator.free(labels); }
 }
 
 fn cloneLabels(allocator: std.mem.Allocator, labels: []const LabelPair): []OwnedLabel ! PromError {
-    let out = allocator.alloc(OwnedLabel, labels.len) catch return PromError.OutOfMemory;
+    let out = unsafe { allocator.alloc(OwnedLabel, labels.len) } catch return PromError.OutOfMemory;
     let i: usize = 0;
     while (i < labels.len) : (i += 1) {
-        const k = allocator.dupe(u8, labels[i].name) catch {
+        const k = unsafe { allocator.dupe(u8, labels[i].name) } catch {
             let j: usize = 0;
             while (j < i) : (j += 1) {
-                allocator.free(out[j].name);
-                allocator.free(out[j].value);
+                unsafe { allocator.free(out[j].name); }
+                unsafe { allocator.free(out[j].value); }
             }
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             return PromError.OutOfMemory;
         };
-        const v = allocator.dupe(u8, labels[i].value) catch {
-            allocator.free(k);
+        const v = unsafe { allocator.dupe(u8, labels[i].value) } catch {
+            unsafe { allocator.free(k); }
             let j: usize = 0;
             while (j < i) : (j += 1) {
-                allocator.free(out[j].name);
-                allocator.free(out[j].value);
+                unsafe { allocator.free(out[j].name); }
+                unsafe { allocator.free(out[j].value); }
             }
-            allocator.free(out);
+            unsafe { allocator.free(out); }
             return PromError.OutOfMemory;
         };
         out[i] = OwnedLabel{ name: k, value: v };
@@ -231,7 +232,7 @@ fn labelsMatch(a: []const OwnedLabel, b: []const LabelPair): bool {
     return true;
 }
 
-fn appendEscapedHelp(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): void ! PromError {
+fn appendEscapedHelp(buf: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): void ! PromError {
     const bs_v: PromVec16 = @splat('\\' as u8);
     const nl_v: PromVec16 = @splat('\n' as u8);
     let i: usize = 0;
@@ -246,12 +247,12 @@ fn appendEscapedHelp(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Alloca
         const c = s[i];
         if (c == '\\' || c == '\n') {
             if (i > run_start) {
-                buf.appendSlice(allocator, s[run_start..i]) catch return PromError.OutOfMemory;
+                buf.appendSlice(s[run_start..i]) catch return PromError.OutOfMemory;
             }
             if (c == '\\') {
-                buf.appendSlice(allocator, "\\\\") catch return PromError.OutOfMemory;
+                buf.appendSlice("\\\\") catch return PromError.OutOfMemory;
             } else {
-                buf.appendSlice(allocator, "\\n") catch return PromError.OutOfMemory;
+                buf.appendSlice("\\n") catch return PromError.OutOfMemory;
             }
             i += 1;
             run_start = i;
@@ -260,11 +261,11 @@ fn appendEscapedHelp(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Alloca
         }
     }
     if (run_start < s.len) {
-        buf.appendSlice(allocator, s[run_start..s.len]) catch return PromError.OutOfMemory;
+        buf.appendSlice(s[run_start..s.len]) catch return PromError.OutOfMemory;
     }
 }
 
-fn appendEscapedLabelValue(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, s: []const u8): void ! PromError {
+fn appendEscapedLabelValue(buf: *OwnedBytes, allocator: std.mem.Allocator, s: []const u8): void ! PromError {
     const bs_v: PromVec16 = @splat('\\' as u8);
     const dq_v: PromVec16 = @splat('"' as u8);
     const nl_v: PromVec16 = @splat('\n' as u8);
@@ -280,14 +281,14 @@ fn appendEscapedLabelValue(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.
         const c = s[i];
         if (c == '\\' || c == '"' || c == '\n') {
             if (i > run_start) {
-                buf.appendSlice(allocator, s[run_start..i]) catch return PromError.OutOfMemory;
+                buf.appendSlice(s[run_start..i]) catch return PromError.OutOfMemory;
             }
             if (c == '\\') {
-                buf.appendSlice(allocator, "\\\\") catch return PromError.OutOfMemory;
+                buf.appendSlice("\\\\") catch return PromError.OutOfMemory;
             } else if (c == '"') {
-                buf.appendSlice(allocator, "\\\"") catch return PromError.OutOfMemory;
+                buf.appendSlice("\\\"") catch return PromError.OutOfMemory;
             } else {
-                buf.appendSlice(allocator, "\\n") catch return PromError.OutOfMemory;
+                buf.appendSlice("\\n") catch return PromError.OutOfMemory;
             }
             i += 1;
             run_start = i;
@@ -296,70 +297,70 @@ fn appendEscapedLabelValue(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.
         }
     }
     if (run_start < s.len) {
-        buf.appendSlice(allocator, s[run_start..s.len]) catch return PromError.OutOfMemory;
+        buf.appendSlice(s[run_start..s.len]) catch return PromError.OutOfMemory;
     }
 }
 
-fn appendFloat(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, val: f64): void ! PromError {
+fn appendFloat(buf: *OwnedBytes, allocator: std.mem.Allocator, val: f64): void ! PromError {
     if (std.math.isNan(val)) {
-        buf.appendSlice(allocator, "NaN") catch return PromError.OutOfMemory;
+        buf.appendSlice("NaN") catch return PromError.OutOfMemory;
         return;
     }
     if (std.math.isPositiveInf(val)) {
-        buf.appendSlice(allocator, "+Inf") catch return PromError.OutOfMemory;
+        buf.appendSlice("+Inf") catch return PromError.OutOfMemory;
         return;
     }
     if (std.math.isNegativeInf(val)) {
-        buf.appendSlice(allocator, "-Inf") catch return PromError.OutOfMemory;
+        buf.appendSlice("-Inf") catch return PromError.OutOfMemory;
         return;
     }
     let tmp: [64]u8 = undefined;
     const formatted = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return PromError.OutOfMemory;
-    buf.appendSlice(allocator, formatted) catch return PromError.OutOfMemory;
+    buf.appendSlice(formatted) catch return PromError.OutOfMemory;
 }
 
-fn appendU64(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, val: u64): void ! PromError {
+fn appendU64(buf: *OwnedBytes, allocator: std.mem.Allocator, val: u64): void ! PromError {
     let tmp: [32]u8 = undefined;
     const formatted = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return PromError.OutOfMemory;
-    buf.appendSlice(allocator, formatted) catch return PromError.OutOfMemory;
+    buf.appendSlice(formatted) catch return PromError.OutOfMemory;
 }
 
-fn appendLabels(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, labels: []const OwnedLabel, extra_le: ([]const u8)?): void ! PromError {
+fn appendLabels(buf: *OwnedBytes, allocator: std.mem.Allocator, labels: []const OwnedLabel, extra_le: ([]const u8)?): void ! PromError {
     const has_extra = extra_le != null;
     if (labels.len == 0 && !has_extra) return;
 
-    buf.append(allocator, '{') catch return PromError.OutOfMemory;
+    buf.appendByte('{') catch return PromError.OutOfMemory;
     let i: usize = 0;
     while (i < labels.len) : (i += 1) {
         if (i > 0) {
-            buf.append(allocator, ',') catch return PromError.OutOfMemory;
+            buf.appendByte(',') catch return PromError.OutOfMemory;
         }
-        buf.appendSlice(allocator, labels[i].name) catch return PromError.OutOfMemory;
-        buf.appendSlice(allocator, "=\"") catch return PromError.OutOfMemory;
+        buf.appendSlice(labels[i].name) catch return PromError.OutOfMemory;
+        buf.appendSlice("=\"") catch return PromError.OutOfMemory;
         appendEscapedLabelValue(buf, allocator, labels[i].value)?;
-        buf.append(allocator, '"') catch return PromError.OutOfMemory;
+        buf.appendByte('"') catch return PromError.OutOfMemory;
     }
     if (le_val := extra_le) {
         if (labels.len > 0) {
-            buf.append(allocator, ',') catch return PromError.OutOfMemory;
+            buf.appendByte(',') catch return PromError.OutOfMemory;
         }
-        buf.appendSlice(allocator, "le=\"") catch return PromError.OutOfMemory;
-        buf.appendSlice(allocator, le_val) catch return PromError.OutOfMemory;
-        buf.append(allocator, '"') catch return PromError.OutOfMemory;
+        buf.appendSlice("le=\"") catch return PromError.OutOfMemory;
+        buf.appendSlice(le_val) catch return PromError.OutOfMemory;
+        buf.appendByte('"') catch return PromError.OutOfMemory;
     }
-    buf.append(allocator, '}') catch return PromError.OutOfMemory;
+    buf.appendByte('}') catch return PromError.OutOfMemory;
 }
 
 /// Prometheus metric registry supporting Counter, Gauge, Histogram, and text/plain v0.0.4 exposition.
 pub struct PromRegistry {
     allocator: std.mem.Allocator;
-    metrics: std.ArrayListUnmanaged(MetricEntry);
+    metrics: ManagedVec<MetricEntry>;
 
     /// Initializes an empty Prometheus registry using `allocator`.
     pub static fn init(allocator: std.mem.Allocator): PromRegistry {
         return PromRegistry{
             allocator: allocator,
-            metrics: std.ArrayListUnmanaged(MetricEntry).empty,
+            metrics: ManagedVec<MetricEntry>.init(allocator),
         };
     }
 
@@ -368,18 +369,18 @@ pub struct PromRegistry {
         let m_idx: usize = 0;
         while (m_idx < _.metrics.items.len) : (m_idx += 1) {
             const entry = &_.metrics.items[m_idx];
-            _.allocator.free(entry.name);
-            _.allocator.free(entry.help);
-            _.allocator.free(entry.buckets);
+            unsafe { _.allocator.free(entry.name); }
+            unsafe { _.allocator.free(entry.help); }
+            unsafe { _.allocator.free(entry.buckets); }
             let s_idx: usize = 0;
             while (s_idx < entry.series.items.len) : (s_idx += 1) {
                 const s = &entry.series.items[s_idx];
                 freeOwnedLabels(_.allocator, s.labels);
-                _.allocator.free(s.bucket_counts);
+                unsafe { _.allocator.free(s.bucket_counts); }
             }
-            entry.series.deinit(_.allocator);
+            entry.series.deinit();
         }
-        _.metrics.deinit(_.allocator);
+        _.metrics.deinit();
     }
 
     fn findMetric(*_, name: []const u8): (*MetricEntry)? {
@@ -404,14 +405,14 @@ pub struct PromRegistry {
         if (entry.metric_type == MetricType.Histogram) {
             b_len = entry.buckets.len + 1;
         }
-        const bucket_counts = _.allocator.alloc(u64, b_len) catch {
+        const bucket_counts = unsafe { _.allocator.alloc(u64, b_len) } catch {
             freeOwnedLabels(_.allocator, owned_labels);
             return PromError.OutOfMemory;
         };
         if (b_len > 0) {
             @memset(bucket_counts, 0);
         }
-        entry.series.append(_.allocator, SeriesEntry{
+        entry.series.push(SeriesEntry{
             labels: owned_labels,
             value: 0.0,
             bucket_counts: bucket_counts,
@@ -419,7 +420,7 @@ pub struct PromRegistry {
             hist_count: 0,
         }) catch {
             freeOwnedLabels(_.allocator, owned_labels);
-            _.allocator.free(bucket_counts);
+            unsafe { _.allocator.free(bucket_counts); }
             return PromError.OutOfMemory;
         };
         return &entry.series.items[entry.series.items.len - 1];
@@ -431,25 +432,25 @@ pub struct PromRegistry {
         if (_.findMetric(name) != null) return PromError.DuplicateMetric;
 
         const owned_name = dupeBytes(_.allocator, name)?;
-        const owned_help = _.allocator.dupe(u8, help) catch {
-            _.allocator.free(owned_name);
+        const owned_help = unsafe { _.allocator.dupe(u8, help) } catch {
+            unsafe { _.allocator.free(owned_name); }
             return PromError.OutOfMemory;
         };
-        const empty_buckets = _.allocator.alloc(f64, 0) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
+        const empty_buckets = unsafe { _.allocator.alloc(f64, 0) } catch {
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
             return PromError.OutOfMemory;
         };
-        _.metrics.append(_.allocator, MetricEntry{
+        _.metrics.push(MetricEntry{
             name: owned_name,
             help: owned_help,
             metric_type: MetricType.Counter,
             buckets: empty_buckets,
-            series: std.ArrayListUnmanaged(SeriesEntry).empty,
+            series: ManagedVec<SeriesEntry>.init(_.allocator),
         }) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
-            _.allocator.free(empty_buckets);
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
+            unsafe { _.allocator.free(empty_buckets); }
             return PromError.OutOfMemory;
         };
     }
@@ -470,25 +471,25 @@ pub struct PromRegistry {
         if (_.findMetric(name) != null) return PromError.DuplicateMetric;
 
         const owned_name = dupeBytes(_.allocator, name)?;
-        const owned_help = _.allocator.dupe(u8, help) catch {
-            _.allocator.free(owned_name);
+        const owned_help = unsafe { _.allocator.dupe(u8, help) } catch {
+            unsafe { _.allocator.free(owned_name); }
             return PromError.OutOfMemory;
         };
-        const empty_buckets = _.allocator.alloc(f64, 0) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
+        const empty_buckets = unsafe { _.allocator.alloc(f64, 0) } catch {
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
             return PromError.OutOfMemory;
         };
-        _.metrics.append(_.allocator, MetricEntry{
+        _.metrics.push(MetricEntry{
             name: owned_name,
             help: owned_help,
             metric_type: MetricType.Gauge,
             buckets: empty_buckets,
-            series: std.ArrayListUnmanaged(SeriesEntry).empty,
+            series: ManagedVec<SeriesEntry>.init(_.allocator),
         }) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
-            _.allocator.free(empty_buckets);
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
+            unsafe { _.allocator.free(empty_buckets); }
             return PromError.OutOfMemory;
         };
     }
@@ -527,26 +528,26 @@ pub struct PromRegistry {
         }
 
         const owned_name = dupeBytes(_.allocator, name)?;
-        const owned_help = _.allocator.dupe(u8, help) catch {
-            _.allocator.free(owned_name);
+        const owned_help = unsafe { _.allocator.dupe(u8, help) } catch {
+            unsafe { _.allocator.free(owned_name); }
             return PromError.OutOfMemory;
         };
-        const owned_buckets = _.allocator.dupe(f64, buckets) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
+        const owned_buckets = unsafe { _.allocator.dupe(f64, buckets) } catch {
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
             return PromError.OutOfMemory;
         };
 
-        _.metrics.append(_.allocator, MetricEntry{
+        _.metrics.push(MetricEntry{
             name: owned_name,
             help: owned_help,
             metric_type: MetricType.Histogram,
             buckets: owned_buckets,
-            series: std.ArrayListUnmanaged(SeriesEntry).empty,
+            series: ManagedVec<SeriesEntry>.init(_.allocator),
         }) catch {
-            _.allocator.free(owned_name);
-            _.allocator.free(owned_help);
-            _.allocator.free(owned_buckets);
+            unsafe { _.allocator.free(owned_name); }
+            unsafe { _.allocator.free(owned_help); }
+            unsafe { _.allocator.free(owned_buckets); }
             return PromError.OutOfMemory;
         };
     }
@@ -571,26 +572,25 @@ pub struct PromRegistry {
 
     /// Serializes all registered metrics into Prometheus `text/plain; version=0.0.4` format.
     pub fn exportText(*_, allocator: std.mem.Allocator): []u8 ! PromError {
-        let buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer buf.deinit(allocator);
+        let buf = OwnedBytes.init(allocator);
 
         let m_idx: usize = 0;
         while (m_idx < _.metrics.items.len) : (m_idx += 1) {
             const entry = &_.metrics.items[m_idx];
-            buf.appendSlice(allocator, "# HELP ") catch return PromError.OutOfMemory;
-            buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
-            buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+            buf.appendSlice("# HELP ") catch return PromError.OutOfMemory;
+            buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
+            buf.appendByte(' ') catch return PromError.OutOfMemory;
             appendEscapedHelp(&buf, allocator, entry.help)?;
-            buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+            buf.appendByte('\n') catch return PromError.OutOfMemory;
 
-            buf.appendSlice(allocator, "# TYPE ") catch return PromError.OutOfMemory;
-            buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
+            buf.appendSlice("# TYPE ") catch return PromError.OutOfMemory;
+            buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
             if (entry.metric_type == MetricType.Counter) {
-                buf.appendSlice(allocator, " counter\n") catch return PromError.OutOfMemory;
+                buf.appendSlice(" counter\n") catch return PromError.OutOfMemory;
             } else if (entry.metric_type == MetricType.Gauge) {
-                buf.appendSlice(allocator, " gauge\n") catch return PromError.OutOfMemory;
+                buf.appendSlice(" gauge\n") catch return PromError.OutOfMemory;
             } else {
-                buf.appendSlice(allocator, " histogram\n") catch return PromError.OutOfMemory;
+                buf.appendSlice(" histogram\n") catch return PromError.OutOfMemory;
             }
 
             let s_idx: usize = 0;
@@ -601,47 +601,47 @@ pub struct PromRegistry {
                     let le_buf: [64]u8 = undefined;
                     while (b_idx < entry.buckets.len) : (b_idx += 1) {
                         const le_str = std.fmt.bufPrint(&le_buf, "{d}", .{entry.buckets[b_idx]}) catch return PromError.OutOfMemory;
-                        buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
-                        buf.appendSlice(allocator, "_bucket") catch return PromError.OutOfMemory;
+                        buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
+                        buf.appendSlice("_bucket") catch return PromError.OutOfMemory;
                         appendLabels(&buf, allocator, s.labels, le_str)?;
-                        buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+                        buf.appendByte(' ') catch return PromError.OutOfMemory;
                         appendU64(&buf, allocator, s.bucket_counts[b_idx])?;
-                        buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                        buf.appendByte('\n') catch return PromError.OutOfMemory;
                     }
                     // +Inf bucket
-                    buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
-                    buf.appendSlice(allocator, "_bucket") catch return PromError.OutOfMemory;
+                    buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
+                    buf.appendSlice("_bucket") catch return PromError.OutOfMemory;
                     appendLabels(&buf, allocator, s.labels, "+Inf")?;
-                    buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+                    buf.appendByte(' ') catch return PromError.OutOfMemory;
                     appendU64(&buf, allocator, s.bucket_counts[entry.buckets.len])?;
-                    buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                    buf.appendByte('\n') catch return PromError.OutOfMemory;
 
                     // _sum
-                    buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
-                    buf.appendSlice(allocator, "_sum") catch return PromError.OutOfMemory;
+                    buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
+                    buf.appendSlice("_sum") catch return PromError.OutOfMemory;
                     appendLabels(&buf, allocator, s.labels, null)?;
-                    buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+                    buf.appendByte(' ') catch return PromError.OutOfMemory;
                     appendFloat(&buf, allocator, s.hist_sum)?;
-                    buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                    buf.appendByte('\n') catch return PromError.OutOfMemory;
 
                     // _count
-                    buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
-                    buf.appendSlice(allocator, "_count") catch return PromError.OutOfMemory;
+                    buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
+                    buf.appendSlice("_count") catch return PromError.OutOfMemory;
                     appendLabels(&buf, allocator, s.labels, null)?;
-                    buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+                    buf.appendByte(' ') catch return PromError.OutOfMemory;
                     appendU64(&buf, allocator, s.hist_count)?;
-                    buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                    buf.appendByte('\n') catch return PromError.OutOfMemory;
                 } else {
-                    buf.appendSlice(allocator, entry.name) catch return PromError.OutOfMemory;
+                    buf.appendSlice(entry.name) catch return PromError.OutOfMemory;
                     appendLabels(&buf, allocator, s.labels, null)?;
-                    buf.append(allocator, ' ') catch return PromError.OutOfMemory;
+                    buf.appendByte(' ') catch return PromError.OutOfMemory;
                     appendFloat(&buf, allocator, s.value)?;
-                    buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                    buf.appendByte('\n') catch return PromError.OutOfMemory;
                 }
             }
         }
 
-        return buf.toOwnedSlice(allocator) catch return PromError.OutOfMemory;
+        return buf.toOwnedSlice() catch return PromError.OutOfMemory;
     }
 }
 
@@ -675,8 +675,7 @@ fn readWord(s: []const u8, start: usize): WordRead {
 }
 
 fn unescapeHelpText(allocator: std.mem.Allocator, raw: []const u8): []u8 ! PromError {
-    let buf = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(allocator);
+    let buf = OwnedBytes.init(allocator);
     const bs_v: PromVec16 = @splat('\\' as u8);
     let i: usize = 0;
     let run_start: usize = 0;
@@ -691,9 +690,9 @@ fn unescapeHelpText(allocator: std.mem.Allocator, raw: []const u8): []u8 ! PromE
             const nxt = raw[i + 1];
             if (nxt == '\\' || nxt == 'n') {
                 if (i > run_start) {
-                    buf.appendSlice(allocator, raw[run_start..i]) catch return PromError.OutOfMemory;
+                    buf.appendSlice(raw[run_start..i]) catch return PromError.OutOfMemory;
                 }
-                buf.append(allocator, if (nxt == '\\') '\\' else '\n') catch return PromError.OutOfMemory;
+                buf.appendByte(if (nxt == '\\') '\\' else '\n') catch return PromError.OutOfMemory;
                 i += 2;
                 run_start = i;
                 continue;
@@ -702,19 +701,19 @@ fn unescapeHelpText(allocator: std.mem.Allocator, raw: []const u8): []u8 ! PromE
         i += 1;
     }
     if (run_start < raw.len) {
-        buf.appendSlice(allocator, raw[run_start..raw.len]) catch return PromError.OutOfMemory;
+        buf.appendSlice(raw[run_start..raw.len]) catch return PromError.OutOfMemory;
     }
-    return buf.toOwnedSlice(allocator) catch return PromError.OutOfMemory;
+    return buf.toOwnedSlice() catch return PromError.OutOfMemory;
 }
 
-fn findOrCreateMeta(allocator: std.mem.Allocator, metas: *std.ArrayListUnmanaged(MetaRecord), name: []const u8): *MetaRecord ! PromError {
+fn findOrCreateMeta(allocator: std.mem.Allocator, metas: *ManagedVec<MetaRecord>, name: []const u8): *MetaRecord ! PromError {
     let i: usize = 0;
     while (i < metas.items.len) : (i += 1) {
         if (std.mem.eql(u8, metas.items[i].name, name)) {
             return &metas.items[i];
         }
     }
-    metas.append(allocator, MetaRecord{
+    metas.push(MetaRecord{
         name: name,
         help: null,
         metric_type: null,
@@ -764,14 +763,14 @@ fn parsePromFloat(s: []const u8): f64 ! PromError {
 }
 
 fn parseLabelList(allocator: std.mem.Allocator, s: []const u8, start: usize): LabelParseResult ! PromError {
-    let out = std.ArrayListUnmanaged(LabelPair).empty;
+    let out = ManagedVec<LabelPair>.init(allocator);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) : (k += 1) {
-            allocator.free(out.items[k].name);
-            allocator.free(out.items[k].value);
+            unsafe { allocator.free(out.items[k].name); }
+            unsafe { allocator.free(out.items[k].value); }
         }
-        out.deinit(allocator);
+        
     }
 
     let pos = skipSpaces(s, start + 1); // skip '{'
@@ -780,7 +779,9 @@ fn parseLabelList(allocator: std.mem.Allocator, s: []const u8, start: usize): La
         if (pos >= s.len) return PromError.ParseError;
         if (s[pos] == '}') {
             pos += 1;
-            const slice = out.toOwnedSlice(allocator) catch return PromError.OutOfMemory;
+            const slice = unsafe { allocator.alloc(LabelPair, out.len) } catch return PromError.OutOfMemory;
+            if (out.len > 0) @memcpy(slice, out.items);
+            out.clear();
             return LabelParseResult{ labels: slice, next: pos };
         }
 
@@ -796,8 +797,7 @@ fn parseLabelList(allocator: std.mem.Allocator, s: []const u8, start: usize): La
         if (pos >= s.len || s[pos] != '"') return PromError.ParseError;
         pos += 1; // skip opening '"'
 
-        let val_buf = std.ArrayListUnmanaged(u8).empty;
-        errdefer val_buf.deinit(allocator);
+        let val_buf = OwnedBytes.init(allocator);
         let closed = false;
         while (pos < s.len) {
             const c = s[pos];
@@ -811,30 +811,30 @@ fn parseLabelList(allocator: std.mem.Allocator, s: []const u8, start: usize): La
                 if (pos >= s.len) return PromError.ParseError;
                 const esc = s[pos];
                 if (esc == '\\') {
-                    val_buf.append(allocator, '\\') catch return PromError.OutOfMemory;
+                    val_buf.appendByte('\\') catch return PromError.OutOfMemory;
                 } else if (esc == '"') {
-                    val_buf.append(allocator, '"') catch return PromError.OutOfMemory;
+                    val_buf.appendByte('"') catch return PromError.OutOfMemory;
                 } else if (esc == 'n') {
-                    val_buf.append(allocator, '\n') catch return PromError.OutOfMemory;
+                    val_buf.appendByte('\n') catch return PromError.OutOfMemory;
                 } else {
                     return PromError.ParseError;
                 }
                 pos += 1;
             } else {
-                val_buf.append(allocator, c) catch return PromError.OutOfMemory;
+                val_buf.appendByte(c) catch return PromError.OutOfMemory;
                 pos += 1;
             }
         }
         if (!closed) return PromError.ParseError;
 
-        const owned_val = val_buf.toOwnedSlice(allocator) catch return PromError.OutOfMemory;
-        const owned_key = allocator.dupe(u8, key_slice) catch {
-            allocator.free(owned_val);
+        const owned_val = val_buf.toOwnedSlice() catch return PromError.OutOfMemory;
+        const owned_key = unsafe { allocator.dupe(u8, key_slice) } catch {
+            unsafe { allocator.free(owned_val); }
             return PromError.OutOfMemory;
         };
-        out.append(allocator, LabelPair{ name: owned_key, value: owned_val }) catch {
-            allocator.free(owned_key);
-            allocator.free(owned_val);
+        out.push(LabelPair{ name: owned_key, value: owned_val }) catch {
+            unsafe { allocator.free(owned_key); }
+            unsafe { allocator.free(owned_val); }
             return PromError.OutOfMemory;
         };
 
@@ -853,33 +853,33 @@ fn parseLabelList(allocator: std.mem.Allocator, s: []const u8, start: usize): La
 /// Parses Prometheus `text/plain; version=0.0.4` exposition text into an owned slice of `ParsedSample`.
 /// Caller must release the returned slice using `freeParsedSamples`.
 pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []ParsedSample ! PromError {
-    let metas = std.ArrayListUnmanaged(MetaRecord).empty;
+    let metas = ManagedVec<MetaRecord>.init(allocator);
     defer {
         let i: usize = 0;
         while (i < metas.items.len) : (i += 1) {
             if (h := metas.items[i].help) {
-                allocator.free(h);
+                unsafe { allocator.free(h); }
             }
         }
-        metas.deinit(allocator);
+        metas.deinit();
     }
 
-    let samples = std.ArrayListUnmanaged(ParsedSample).empty;
+    let samples = ManagedVec<ParsedSample>.init(allocator);
     errdefer {
         let i: usize = 0;
         while (i < samples.items.len) : (i += 1) {
-            allocator.free(samples.items[i].name);
+            unsafe { allocator.free(samples.items[i].name); }
             let j: usize = 0;
             while (j < samples.items[i].labels.len) : (j += 1) {
-                allocator.free(samples.items[i].labels[j].name);
-                allocator.free(samples.items[i].labels[j].value);
+                unsafe { allocator.free(samples.items[i].labels[j].name); }
+                unsafe { allocator.free(samples.items[i].labels[j].value); }
             }
-            allocator.free(samples.items[i].labels);
+            unsafe { allocator.free(samples.items[i].labels); }
             if (h := samples.items[i].help) {
-                allocator.free(h);
+                unsafe { allocator.free(h); }
             }
         }
-        samples.deinit(allocator);
+        
     }
 
     let iter = std.mem.splitScalar(u8, text, '\n');
@@ -896,7 +896,7 @@ pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []Parsed
                     const help_start = skipSpaces(line, second.next);
                     const unescaped = unescapeHelpText(allocator, line[help_start..])?;
                     if (old_h := m.help) {
-                        allocator.free(old_h);
+                        unsafe { allocator.free(old_h); }
                     }
                     m.help = unescaped;
                 }
@@ -930,7 +930,7 @@ pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []Parsed
             labels = parsed_lbl.labels;
             pos = parsed_lbl.next;
         } else {
-            labels = allocator.alloc(LabelPair, 0) catch return PromError.OutOfMemory;
+            labels = unsafe { allocator.alloc(LabelPair, 0) } catch return PromError.OutOfMemory;
         }
 
         let clean_labels = true;
@@ -938,10 +938,10 @@ pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []Parsed
             if (clean_labels) {
                 let k: usize = 0;
                 while (k < labels.len) : (k += 1) {
-                    allocator.free(labels[k].name);
-                    allocator.free(labels[k].value);
+                    unsafe { allocator.free(labels[k].name); }
+                    unsafe { allocator.free(labels[k].value); }
                 }
-                allocator.free(labels);
+                unsafe { allocator.free(labels); }
             }
         }
 
@@ -956,19 +956,19 @@ pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []Parsed
             if (extra_tok.word.len > 0) return PromError.ParseError;
         }
 
-        const owned_name = allocator.dupe(u8, metric_name) catch return PromError.OutOfMemory;
-        errdefer allocator.free(owned_name);
+        const owned_name = unsafe { allocator.dupe(u8, metric_name) } catch return PromError.OutOfMemory;
+        errdefer { unsafe { allocator.free(owned_name); } }
 
         let help_copy: ([]const u8)? = null;
         let m_type: MetricType? = null;
         if (meta_rec := lookupMeta(metas.items, metric_name)) {
             m_type = meta_rec.metric_type;
             if (h := meta_rec.help) {
-                help_copy = allocator.dupe(u8, h) catch return PromError.OutOfMemory;
+                help_copy = unsafe { allocator.dupe(u8, h) } catch return PromError.OutOfMemory;
             }
         }
 
-        samples.append(allocator, ParsedSample{
+        samples.push(ParsedSample{
             name: owned_name,
             labels: labels,
             value: val,
@@ -976,30 +976,33 @@ pub fn parseExposition(allocator: std.mem.Allocator, text: []const u8): []Parsed
             metric_type: m_type,
         }) catch {
             if (hc := help_copy) {
-                allocator.free(hc);
+                unsafe { allocator.free(hc); }
             }
             return PromError.OutOfMemory;
         };
         clean_labels = false;
     }
 
-    return samples.toOwnedSlice(allocator) catch return PromError.OutOfMemory;
+    const out_samples = unsafe { allocator.alloc(ParsedSample, samples.len) } catch return PromError.OutOfMemory;
+    if (samples.len > 0) @memcpy(out_samples, samples.items);
+    samples.clear();
+    return out_samples;
 }
 
 /// Frees all memory owned by a `ParsedSample` slice returned from `parseExposition`.
 pub fn freeParsedSamples(allocator: std.mem.Allocator, samples: []ParsedSample) {
     let i: usize = 0;
     while (i < samples.len) : (i += 1) {
-        allocator.free(samples[i].name);
+        unsafe { allocator.free(samples[i].name); }
         let j: usize = 0;
         while (j < samples[i].labels.len) : (j += 1) {
-            allocator.free(samples[i].labels[j].name);
-            allocator.free(samples[i].labels[j].value);
+            unsafe { allocator.free(samples[i].labels[j].name); }
+            unsafe { allocator.free(samples[i].labels[j].value); }
         }
-        allocator.free(samples[i].labels);
+        unsafe { allocator.free(samples[i].labels); }
         if (h := samples[i].help) {
-            allocator.free(h);
+            unsafe { allocator.free(h); }
         }
     }
-    allocator.free(samples);
+    unsafe { allocator.free(samples); }
 }

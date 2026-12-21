@@ -59,7 +59,7 @@ pub struct FullDocumentDiagnosticReport {
         let b = JsonObjectBuilder.init(allocator);
         try b.putStr("kind", "full");
         try b.putOptStr("resultId", _.result_id);
-        let arr = try allocator.alloc(JsonValue, _.items.len);
+        let arr = try unsafe { allocator.alloc(JsonValue, _.items.len) };
         let i: usize = 0;
         while (i < _.items.len) {
             arr[i] = try _.items[i].toJson(allocator);

@@ -115,7 +115,7 @@ pub struct StreamingHasher {
 
 pub fn digestHex(alloc: std.mem.Allocator, digest: []const u8): ![]u8 {
     const hex_chars = "0123456789abcdef";
-    let out = try alloc.alloc(u8, digest.len * 2);
+    let out = try unsafe { alloc.alloc(u8, digest.len * 2) };
     let i: usize = 0;
     while (i < digest.len) {
         const b = digest[i];
@@ -128,8 +128,8 @@ pub fn digestHex(alloc: std.mem.Allocator, digest: []const u8): ![]u8 {
 
 pub fn hashOneshot(alloc: std.mem.Allocator, alg: HashAlg, data: []const u8): ![]u8 {
     const dlen = digestLen(alg);
-    let out = try alloc.alloc(u8, dlen);
-    errdefer alloc.free(out);
+    let out = try unsafe { alloc.alloc(u8, dlen) };
+    errdefer { unsafe { alloc.free(out); } }
     let hasher = StreamingHasher.init(alg);
     hasher.update(data);
     * = try hasher.final(out);

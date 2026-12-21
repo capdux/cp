@@ -3,6 +3,7 @@
 // backed by binary min-heaps for O(log N) scheduling of AI Agent background workloads.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     QueueError,
     JobPriority,
@@ -31,10 +32,10 @@ struct LeaseEntry {
 
 /// Binary min-heap of job indices ordered by `(priority DESC, id ASC)` for O(log N) ready dispatch.
 struct ReadyHeap {
-    items: std.ArrayList(usize) = .empty,
+    items: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     static fn lessThan(jobs: []const Job, a_idx: usize, b_idx: usize): bool {
@@ -49,7 +50,7 @@ struct ReadyHeap {
     }
 
     fn push(*_, alloc: std.mem.Allocator, jobs: []const Job, idx: usize): ! {
-        _.items.append(alloc, idx) catch return QueueError.OutOfMemory;
+        _.items.push(idx) catch return QueueError.OutOfMemory;
         let child: usize = _.items.items.len - 1;
         while (child > 0) {
             const parent = (child - 1) / 2;
@@ -70,7 +71,8 @@ struct ReadyHeap {
         }
         const top = _.items.items[0];
         const last = _.items.items[len - 1];
-        _.items.items.len = len - 1;
+        _.items.len = len - 1;
+        _.items.items = _.items.buf[0.._.items.len];
         if (_.items.items.len > 0) {
             _.items.items[0] = last;
             let curr: usize = 0;
@@ -103,10 +105,10 @@ struct ReadyHeap {
 
 /// Binary min-heap of delayed job indices ordered by `(run_at_ms ASC, id ASC)`.
 struct DelayedHeap {
-    items: std.ArrayList(usize) = .empty,
+    items: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     static fn lessThan(jobs: []const Job, a_idx: usize, b_idx: usize): bool {
@@ -119,7 +121,7 @@ struct DelayedHeap {
     }
 
     fn push(*_, alloc: std.mem.Allocator, jobs: []const Job, idx: usize): ! {
-        _.items.append(alloc, idx) catch return QueueError.OutOfMemory;
+        _.items.push(idx) catch return QueueError.OutOfMemory;
         let child: usize = _.items.items.len - 1;
         while (child > 0) {
             const parent = (child - 1) / 2;
@@ -147,7 +149,8 @@ struct DelayedHeap {
         }
         const top = _.items.items[0];
         const last = _.items.items[len - 1];
-        _.items.items.len = len - 1;
+        _.items.len = len - 1;
+        _.items.items = _.items.buf[0.._.items.len];
         if (_.items.items.len > 0) {
             _.items.items[0] = last;
             let curr: usize = 0;
@@ -180,10 +183,10 @@ struct DelayedHeap {
 
 /// Binary min-heap of active leases ordered by `(lease_until_ms ASC, idx ASC)`.
 struct LeaseHeap {
-    items: std.ArrayList(LeaseEntry) = .empty,
+    items: ManagedVec<LeaseEntry> = ManagedVec<LeaseEntry>.init(std.heap.page_allocator),
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     static fn lessThan(a: LeaseEntry, b: LeaseEntry): bool {
@@ -194,7 +197,7 @@ struct LeaseHeap {
     }
 
     fn push(*_, alloc: std.mem.Allocator, entry: LeaseEntry): ! {
-        _.items.append(alloc, entry) catch return QueueError.OutOfMemory;
+        _.items.push(entry) catch return QueueError.OutOfMemory;
         let child: usize = _.items.items.len - 1;
         while (child > 0) {
             const parent = (child - 1) / 2;
@@ -222,7 +225,8 @@ struct LeaseHeap {
         }
         const top = _.items.items[0];
         const last = _.items.items[len - 1];
-        _.items.items.len = len - 1;
+        _.items.len = len - 1;
+        _.items.items = _.items.buf[0.._.items.len];
         if (_.items.items.len > 0) {
             _.items.items[0] = last;
             let curr: usize = 0;
@@ -260,11 +264,11 @@ pub struct JobQueue {
     lease_timeout_ms: i64 = 30000,
     max_active_jobs: usize = 0,
     next_id: u64 = 1,
-    jobs: std.ArrayList(Job) = .empty,
+    jobs: ManagedVec<Job> = ManagedVec<Job>.init(std.heap.page_allocator),
     ready_heap: ReadyHeap = ReadyHeap{},
     delayed_heap: DelayedHeap = DelayedHeap{},
     lease_heap: LeaseHeap = LeaseHeap{},
-    dead_letter_indices: std.ArrayList(usize) = .empty,
+    dead_letter_indices: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     pending_count: usize = 0,
     delayed_count: usize = 0,
     running_count: usize = 0,
@@ -285,11 +289,11 @@ pub struct JobQueue {
             lease_timeout_ms: lease_timeout_ms,
             max_active_jobs: 0,
             next_id: 1,
-            jobs: .empty,
-            ready_heap: ReadyHeap{},
-            delayed_heap: DelayedHeap{},
-            lease_heap: LeaseHeap{},
-            dead_letter_indices: .empty,
+            jobs: ManagedVec<Job>.init(alloc),
+            ready_heap: ReadyHeap{ items: ManagedVec<usize>.init(alloc) },
+            delayed_heap: DelayedHeap{ items: ManagedVec<usize>.init(alloc) },
+            lease_heap: LeaseHeap{ items: ManagedVec<LeaseEntry>.init(alloc) },
+            dead_letter_indices: ManagedVec<usize>.init(alloc),
             pending_count: 0,
             delayed_count: 0,
             running_count: 0,
@@ -317,20 +321,20 @@ pub struct JobQueue {
     pub fn deinit(*_) {
         for (job of _.jobs.items) {
             if (job.topic.len > 0) {
-                _.allocator.free(job.topic);
+                unsafe { _.allocator.free(job.topic); }
             }
             if (job.payload.len > 0) {
-                _.allocator.free(job.payload);
+                unsafe { _.allocator.free(job.payload); }
             }
             if (job.last_error.len > 0) {
-                _.allocator.free(job.last_error);
+                unsafe { _.allocator.free(job.last_error); }
             }
         }
-        _.jobs.deinit(_.allocator);
+        _.jobs.deinit();
         _.ready_heap.deinit(_.allocator);
         _.delayed_heap.deinit(_.allocator);
         _.lease_heap.deinit(_.allocator);
-        _.dead_letter_indices.deinit(_.allocator);
+        _.dead_letter_indices.deinit();
         _.pending_count = 0;
         _.delayed_count = 0;
         _.running_count = 0;
@@ -342,12 +346,12 @@ pub struct JobQueue {
         if (src.len == 0) {
             return "";
         }
-        return alloc.dupe(u8, src) catch return QueueError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, src) } catch return QueueError.OutOfMemory;
     }
 
     static fn freeOwned(alloc: std.mem.Allocator, s: string) {
         if (s.len > 0) {
-            alloc.free(s);
+            unsafe { alloc.free(s); }
         }
     }
 
@@ -378,7 +382,7 @@ pub struct JobQueue {
         const run_at = if (is_delayed) (now_ms + delay_ms) else now_ms;
         const init_state: JobState = if (is_delayed) .Delayed else .Pending;
 
-        _.jobs.append(_.allocator, Job{
+        _.jobs.push(Job{
             id: job_id,
             topic: owned_topic,
             payload: owned_payload,
@@ -394,13 +398,15 @@ pub struct JobQueue {
 
         if (is_delayed) {
             _.delayed_heap.push(_.allocator, _.jobs.items, idx) catch |e| {
-                _.jobs.items.len -= 1;
+                _.jobs.len -= 1;
+                _.jobs.items = _.jobs.buf[0.._.jobs.len];
                 return e;
             };
             _.delayed_count += 1;
         } else {
             _.ready_heap.push(_.allocator, _.jobs.items, idx) catch |e| {
-                _.jobs.items.len -= 1;
+                _.jobs.len -= 1;
+                _.jobs.items = _.jobs.buf[0.._.jobs.len];
                 return e;
             };
             _.pending_count += 1;
@@ -533,12 +539,12 @@ pub struct JobQueue {
         const will_dlq = next_attempts >= _.jobs.items[idx].max_attempts;
 
         if (will_dlq) {
-            _.dead_letter_indices.ensureUnusedCapacity(_.allocator, 1) catch {
+            _.dead_letter_indices.ensureUnusedCapacity(1) catch {
                 JobQueue.freeOwned(_.allocator, owned_err);
                 return QueueError.OutOfMemory;
             };
         } else {
-            _.delayed_heap.items.ensureUnusedCapacity(_.allocator, 1) catch {
+            _.delayed_heap.items.ensureUnusedCapacity(1) catch {
                 JobQueue.freeOwned(_.allocator, owned_err);
                 return QueueError.OutOfMemory;
             };
@@ -569,16 +575,17 @@ pub struct JobQueue {
     /// Returns a caller-owned slice of all jobs currently in `DeadLetter` state.
     /// Caller must free the returned slice with `alloc.free(list)`.
     pub fn deadLetters(alloc: std.mem.Allocator): ([]Job)! {
-        let out: std.ArrayList(Job) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Job>.init(alloc);
 
         for (idx of _.dead_letter_indices.items) {
             const job = _.jobs.items[idx];
             if (job.state == .DeadLetter) {
-                out.append(alloc, job) catch return QueueError.OutOfMemory;
+                out.push(job) catch return QueueError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return QueueError.OutOfMemory;
+        const slice = unsafe { alloc.alloc(Job, out.len) } catch return QueueError.OutOfMemory;
+        if (out.len > 0) @memcpy(slice, out.items);
+        return slice;
     }
 
     /// Replays a `DeadLetter` job back into `Pending` state with `attempts` reset to `0`.
@@ -588,7 +595,7 @@ pub struct JobQueue {
             return QueueError.InvalidState;
         }
 
-        _.ready_heap.items.ensureUnusedCapacity(_.allocator, 1) catch return QueueError.OutOfMemory;
+        _.ready_heap.items.ensureUnusedCapacity(1) catch return QueueError.OutOfMemory;
 
         JobQueue.freeOwned(_.allocator, _.jobs.items[idx].last_error);
         _.jobs.items[idx].last_error = "";

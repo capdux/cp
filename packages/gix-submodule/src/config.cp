@@ -58,7 +58,7 @@ pub union(enum) Branch {
     name: []u8,
 
     pub static fn defaultBranch(alloc: std.mem.Allocator): !Branch {
-        return Branch { .name = try alloc.dupe(u8, "HEAD") };
+        return Branch { .name = try unsafe { alloc.dupe(u8, "HEAD") } };
     }
 
     pub static fn parse(alloc: std.mem.Allocator, value: []const u8): !Branch {
@@ -84,12 +84,12 @@ pub union(enum) Branch {
                 return error.InvalidBranch;
             }
         }
-        return Branch { .name = try alloc.dupe(u8, src) };
+        return Branch { .name = try unsafe { alloc.dupe(u8, src) } };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .name => |n| alloc.free(n),
+            .name => |n| unsafe { alloc.free(n) },
             .current_in_superproject => {},
         }
     }
@@ -127,7 +127,7 @@ pub union(enum) Update {
         if (std.mem.eql(u8, value, "merge")) return Update.merge;
         if (std.mem.eql(u8, value, "none")) return Update.none;
         if (value.len > 0 && value[0] == '!') {
-            return Update { .command = try alloc.dupe(u8, value[1..]) };
+            return Update { .command = try unsafe { alloc.dupe(u8, value[1..]) } };
         }
         return error.InvalidUpdate;
     }
@@ -141,7 +141,7 @@ pub union(enum) Update {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         switch (_.*) {
-            .command => |c| alloc.free(c),
+            .command => |c| unsafe { alloc.free(c) },
             else => {},
         }
     }

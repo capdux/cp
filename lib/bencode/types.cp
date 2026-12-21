@@ -170,18 +170,18 @@ pub enum BencodeValue {
         return switch (_) {
             .Int v => BencodeValue.Int(v),
             .Bytes b => {
-                const duped = alloc.dupe(u8, b) catch return BencodeError.OutOfMemory;
+                const duped = unsafe { alloc.dupe(u8, b) } catch return BencodeError.OutOfMemory;
                 return BencodeValue.Bytes(duped);
             },
             .List items => {
-                let out = alloc.alloc(BencodeValue, items.len) catch return BencodeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(BencodeValue, items.len) } catch return BencodeError.OutOfMemory;
                 let count: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < count) : (j += 1) {
                         out[j].deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (count < items.len) : (count += 1) {
                     out[count] = items[count].clone(alloc)?;
@@ -189,19 +189,19 @@ pub enum BencodeValue {
                 return BencodeValue.List(out);
             },
             .Dict entries => {
-                let out = alloc.alloc(BencodeDictEntry, entries.len) catch return BencodeError.OutOfMemory;
+                let out = unsafe { alloc.alloc(BencodeDictEntry, entries.len) } catch return BencodeError.OutOfMemory;
                 let count: usize = 0;
                 errdefer {
                     let j: usize = 0;
                     while (j < count) : (j += 1) {
-                        alloc.free(out[j].key);
+                        unsafe { alloc.free(out[j].key); }
                         out[j].value.deinit(alloc);
                     }
-                    alloc.free(out);
+                    unsafe { alloc.free(out); }
                 }
                 while (count < entries.len) : (count += 1) {
-                    const k_dup = alloc.dupe(u8, entries[count].key) catch return BencodeError.OutOfMemory;
-                    errdefer alloc.free(k_dup);
+                    const k_dup = unsafe { alloc.dupe(u8, entries[count].key) } catch return BencodeError.OutOfMemory;
+                    errdefer { unsafe { alloc.free(k_dup); } }
                     const v_dup = entries[count].value.clone(alloc)?;
                     out[count] = BencodeDictEntry{ key: k_dup, value: v_dup };
                 }
@@ -214,22 +214,22 @@ pub enum BencodeValue {
         switch (_.*) {
             .Int => {},
             .Bytes b => {
-                alloc.free(b);
+                unsafe { alloc.free(b); }
             },
             .List items => {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
                     items[i].deinit(alloc);
                 }
-                alloc.free(items);
+                unsafe { alloc.free(items); }
             },
             .Dict entries => {
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
-                    alloc.free(entries[i].key);
+                    unsafe { alloc.free(entries[i].key); }
                     entries[i].value.deinit(alloc);
                 }
-                alloc.free(entries);
+                unsafe { alloc.free(entries); }
             },
         }
         _.* = BencodeValue.Int(0);

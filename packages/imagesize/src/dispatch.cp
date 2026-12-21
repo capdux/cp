@@ -227,6 +227,6 @@ pub fn size(alloc: std.mem.Allocator, path: []const u8): ImageSizeResult {
     const data = std.fs.cwd().readFileAlloc(alloc, path, 64 * 1024 * 1024) catch {
         return ImageSizeResult { err: ImageError.IoError };
     };
-    defer alloc.free(data);
+    defer { unsafe { alloc.free(data); } }
     return blobSize(data);
 }

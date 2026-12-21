@@ -4,6 +4,7 @@
 // automatic flush, multi-way rangeScan, and full multi-way Compaction.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_KEY_LEN: usize = 65535;
 const SST_MAGIC: [4]u8 = ['C', 'P', 'S', '1'];
@@ -105,16 +106,16 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
     return std.mem.readInt(u64, &arr, .little);
 }
 
-fn appendU32LE(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u32): void ! LsmError {
+fn appendU32LE(list: *OwnedBytes, val: u32): void ! LsmError {
     let arr: [4]u8 = undefined;
     std.mem.writeInt(u32, &arr, val, .little);
-    list.appendSlice(alloc, arr[0..]) catch return LsmError.OutOfMemory;
+    list.appendSlice(arr[0..]) catch return LsmError.OutOfMemory;
 }
 
-fn appendU64LE(list: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void ! LsmError {
+fn appendU64LE(list: *OwnedBytes, val: u64): void ! LsmError {
     let arr: [8]u8 = undefined;
     std.mem.writeInt(u64, &arr, val, .little);
-    list.appendSlice(alloc, arr[0..]) catch return LsmError.OutOfMemory;
+    list.appendSlice(arr[0..]) catch return LsmError.OutOfMemory;
 }
 
 fn decodeRecordAt(data: []const u8, offset: usize, limit: usize): DecodedRecord ! LsmError {
@@ -148,7 +149,7 @@ fn decodeRecordAt(data: []const u8, offset: usize, limit: usize): DecodedRecord 
 pub struct SsTable {
     alloc: std.mem.Allocator;
     data: []u8 = &.{};
-    index_entries: std.ArrayList(SparseIndexEntry) = .empty;
+    index_entries: ManagedVec<SparseIndexEntry>;
     min_key_offset: usize = 0;
     min_key_len: usize = 0;
     max_key_offset: usize = 0;
@@ -165,14 +166,12 @@ pub struct SsTable {
         level: u8,
         id: u64,
     ): SsTable ! LsmError {
-        let buf: std.ArrayList(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        let sparse: std.ArrayList(TempSparseEntry) = .empty;
-        defer sparse.deinit(alloc);
+        let sparse = ManagedVec<TempSparseEntry>.init(alloc);
 
         const count: u32 = u32(entries.len);
-        appendU32LE(&buf, alloc, count)?;
+        appendU32LE(&buf, count)?;
 
         let idx: usize = 0;
         for (rec of entries) {
@@ -180,41 +179,41 @@ pub struct SsTable {
                 return LsmError.KeyTooLarge;
             }
             if (idx % SPARSE_STRIDE == 0) {
-                sparse.append(alloc, TempSparseEntry{
+                sparse.push(TempSparseEntry{
                     key: rec.key,
                     data_offset: buf.items.len,
                 }) catch return LsmError.OutOfMemory;
             }
             const effective_val_len: u32 = if (rec.is_tombstone) 0 else u32(rec.value.len);
-            appendU32LE(&buf, alloc, u32(rec.key.len))?;
-            appendU32LE(&buf, alloc, effective_val_len)?;
-            appendU64LE(&buf, alloc, rec.seq)?;
+            appendU32LE(&buf, u32(rec.key.len))?;
+            appendU32LE(&buf, effective_val_len)?;
+            appendU64LE(&buf, rec.seq)?;
             const tomb_u8: u8 = if (rec.is_tombstone) 1 else 0;
-            buf.append(alloc, tomb_u8) catch return LsmError.OutOfMemory;
-            buf.appendSlice(alloc, rec.key) catch return LsmError.OutOfMemory;
+            buf.appendByte(tomb_u8) catch return LsmError.OutOfMemory;
+            buf.appendSlice(rec.key) catch return LsmError.OutOfMemory;
             if (!rec.is_tombstone && rec.value.len > 0) {
-                buf.appendSlice(alloc, rec.value) catch return LsmError.OutOfMemory;
+                buf.appendSlice(rec.value) catch return LsmError.OutOfMemory;
             }
             idx += 1;
         }
 
         const index_offset: u64 = u64(buf.items.len);
-        appendU32LE(&buf, alloc, u32(sparse.items.len))?;
+        appendU32LE(&buf, u32(sparse.items.len))?;
         for (sp of sparse.items) {
-            appendU32LE(&buf, alloc, u32(sp.key.len))?;
-            appendU64LE(&buf, alloc, u64(sp.data_offset))?;
-            buf.appendSlice(alloc, sp.key) catch return LsmError.OutOfMemory;
+            appendU32LE(&buf, u32(sp.key.len))?;
+            appendU64LE(&buf, u64(sp.data_offset))?;
+            buf.appendSlice(sp.key) catch return LsmError.OutOfMemory;
         }
 
         // Footer: [index_offset: u64][entry_count: u32][crc32: u32][magic: 4 bytes]
-        appendU64LE(&buf, alloc, index_offset)?;
-        appendU32LE(&buf, alloc, count)?;
+        appendU64LE(&buf, index_offset)?;
+        appendU32LE(&buf, count)?;
         const crc = std.hash.Crc32.hash(buf.items);
-        appendU32LE(&buf, alloc, crc)?;
-        buf.appendSlice(alloc, SST_MAGIC[0..]) catch return LsmError.OutOfMemory;
+        appendU32LE(&buf, crc)?;
+        buf.appendSlice(SST_MAGIC[0..]) catch return LsmError.OutOfMemory;
 
-        const owned = buf.toOwnedSlice(alloc) catch return LsmError.OutOfMemory;
-        errdefer alloc.free(owned);
+        const owned = buf.toOwnedSlice() catch return LsmError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned); } }
 
         let sst = SsTable.decodeOwned(alloc, owned, level, id)?;
         return sst;
@@ -222,8 +221,8 @@ pub struct SsTable {
 
     /// Decode and verify an `SsTable` from raw serialized bytes (validates `"CPS1"` magic, CRC32, and block bounds).
     pub static fn decodeAndVerify(alloc: std.mem.Allocator, raw_bytes: []const u8): SsTable ! LsmError {
-        const owned = alloc.dupe(u8, raw_bytes) catch return LsmError.OutOfMemory;
-        errdefer alloc.free(owned);
+        const owned = unsafe { alloc.dupe(u8, raw_bytes) } catch return LsmError.OutOfMemory;
+        errdefer { unsafe { alloc.free(owned); } }
         return SsTable.decodeOwned(alloc, owned, 0, 0);
     }
 
@@ -292,8 +291,7 @@ pub struct SsTable {
             return LsmError.CorruptSst;
         }
         const num_index = readU32LE(owned, index_offset);
-        let index_entries: std.ArrayList(SparseIndexEntry) = .empty;
-        errdefer index_entries.deinit(alloc);
+        let index_entries = ManagedVec<SparseIndexEntry>.init(alloc);
 
         let ipos: usize = index_offset + 4;
         let j: u32 = 0;
@@ -310,7 +308,7 @@ pub struct SsTable {
             if (data_off < 4 || data_off >= index_offset) {
                 return LsmError.CorruptSst;
             }
-            index_entries.append(alloc, SparseIndexEntry{
+            index_entries.push(SparseIndexEntry{
                 key_offset: k_off,
                 key_len: klen,
                 data_offset: data_off,
@@ -338,9 +336,9 @@ pub struct SsTable {
 
     /// Release the serialized byte image and sparse index storage.
     pub fn deinit(*_) {
-        _.index_entries.deinit(_.alloc);
+        _.index_entries.deinit();
         if (_.data.len > 0) {
-            _.alloc.free(_.data);
+            unsafe { _.alloc.free(_.data); }
         }
         _.data = &.{};
         _.entry_count = 0;
@@ -518,10 +516,10 @@ pub struct LsmEngine {
     memtable_max_bytes: usize;
     next_seq: u64 = 1;
     next_sst_id: u64 = 1;
-    memtable: std.ArrayList(MemEntry) = .empty;
+    memtable: ManagedVec<MemEntry>;
     memtable_bytes: usize = 0;
-    l0_ssts: std.ArrayList(SsTable) = .empty;
-    l1_ssts: std.ArrayList(SsTable) = .empty;
+    l0_ssts: ManagedVec<SsTable>;
+    l1_ssts: ManagedVec<SsTable>;
     compactions_run: usize = 0;
 
     /// Initialize an empty `LsmEngine` with the given MemTable byte threshold for auto-flush.
@@ -531,10 +529,10 @@ pub struct LsmEngine {
             memtable_max_bytes: memtable_max_bytes,
             next_seq: 1,
             next_sst_id: 1,
-            memtable: .empty,
+            memtable: ManagedVec<MemEntry>.init(alloc),
             memtable_bytes: 0,
-            l0_ssts: .empty,
-            l1_ssts: .empty,
+            l0_ssts: ManagedVec<SsTable>.init(alloc),
+            l1_ssts: ManagedVec<SsTable>.init(alloc),
             compactions_run: 0,
         };
     }
@@ -542,24 +540,24 @@ pub struct LsmEngine {
     /// Release all MemTable entries and all L0/L1 SSTables.
     pub fn deinit(*_) {
         _.clearMemTable();
-        _.memtable.deinit(_.alloc);
+        _.memtable.deinit();
 
         for (*sst of _.l0_ssts.items) {
             sst.deinit();
         }
-        _.l0_ssts.deinit(_.alloc);
+        _.l0_ssts.deinit();
 
         for (*sst of _.l1_ssts.items) {
             sst.deinit();
         }
-        _.l1_ssts.deinit(_.alloc);
+        _.l1_ssts.deinit();
     }
 
     fn clearMemTable(*_) {
         for (e of _.memtable.items) {
-            _.alloc.free(e.key);
+            unsafe { _.alloc.free(e.key); }
             if (e.value.len > 0) {
-                _.alloc.free(e.value);
+                unsafe { _.alloc.free(e.value); }
             }
         }
         _.memtable.clearRetainingCapacity();
@@ -578,27 +576,27 @@ pub struct LsmEngine {
         if (pos.found) {
             let entry = *_.memtable.items[pos.idx];
             const new_val: []u8 = if (value.len > 0)
-                _.alloc.dupe(u8, value) catch return LsmError.OutOfMemory
+                unsafe { _.alloc.dupe(u8, value) } catch return LsmError.OutOfMemory
             else
                 &.{};
             const old_len = entry.value.len;
             if (old_len > 0) {
-                _.alloc.free(entry.value);
+                unsafe { _.alloc.free(entry.value); }
             }
             entry.value = new_val;
             entry.seq = seq;
             entry.is_tombstone = false;
             _.memtable_bytes = _.memtable_bytes - old_len + new_val.len;
         } else {
-            const new_key = _.alloc.dupe(u8, key) catch return LsmError.OutOfMemory;
-            errdefer _.alloc.free(new_key);
+            const new_key = unsafe { _.alloc.dupe(u8, key) } catch return LsmError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(new_key); } }
             const new_val: []u8 = if (value.len > 0)
-                _.alloc.dupe(u8, value) catch return LsmError.OutOfMemory
+                unsafe { _.alloc.dupe(u8, value) } catch return LsmError.OutOfMemory
             else
                 &.{};
-            errdefer if (new_val.len > 0) _.alloc.free(new_val);
+            errdefer if (new_val.len > 0) { unsafe { _.alloc.free(new_val); } }
 
-            _.memtable.insert(_.alloc, pos.idx, MemEntry{
+            _.memtable.insert(pos.idx, MemEntry{
                 key: new_key,
                 value: new_val,
                 seq: seq,
@@ -625,17 +623,17 @@ pub struct LsmEngine {
             let entry = *_.memtable.items[pos.idx];
             const old_len = entry.value.len;
             if (old_len > 0) {
-                _.alloc.free(entry.value);
+                unsafe { _.alloc.free(entry.value); }
             }
             entry.value = &.{};
             entry.seq = seq;
             entry.is_tombstone = true;
             _.memtable_bytes -= old_len;
         } else {
-            const new_key = _.alloc.dupe(u8, key) catch return LsmError.OutOfMemory;
-            errdefer _.alloc.free(new_key);
+            const new_key = unsafe { _.alloc.dupe(u8, key) } catch return LsmError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(new_key); } }
 
-            _.memtable.insert(_.alloc, pos.idx, MemEntry{
+            _.memtable.insert(pos.idx, MemEntry{
                 key: new_key,
                 value: &.{},
                 seq: seq,
@@ -688,11 +686,10 @@ pub struct LsmEngine {
             return;
         }
 
-        let recs: std.ArrayList(SstRecord) = .empty;
-        defer recs.deinit(_.alloc);
+        let recs = ManagedVec<SstRecord>.init(_.alloc);
 
         for (e of _.memtable.items) {
-            recs.append(_.alloc, SstRecord{
+            recs.push(SstRecord{
                 key: e.key,
                 value: e.value,
                 seq: e.seq,
@@ -705,7 +702,7 @@ pub struct LsmEngine {
         let sst = SsTable.encodeFromEntries(_.alloc, recs.items, 0, sst_id)?;
         errdefer sst.deinit();
 
-        _.l0_ssts.append(_.alloc, sst) catch return LsmError.OutOfMemory;
+        _.l0_ssts.push(sst) catch return LsmError.OutOfMemory;
         _.clearMemTable();
     }
 
@@ -720,8 +717,7 @@ pub struct LsmEngine {
             return LsmError.InvalidRange;
         }
 
-        let cursors: std.ArrayList(MergeCursor) = .empty;
-        defer cursors.deinit(alloc);
+        let cursors = ManagedVec<MergeCursor>.init(alloc);
 
         // 1. MemTable cursor
         const mem_pos = searchMemTable(_.memtable.items, start_key);
@@ -731,7 +727,7 @@ pub struct LsmEngine {
         };
         advanceCursor(&mem_c, _.memtable.items, end_key);
         if (mem_c.active) {
-            cursors.append(alloc, mem_c) catch return LsmError.OutOfMemory;
+            cursors.push(mem_c) catch return LsmError.OutOfMemory;
         }
 
         // 2. L0 SSTables
@@ -749,7 +745,7 @@ pub struct LsmEngine {
             };
             advanceCursor(&c, _.memtable.items, end_key);
             if (c.active) {
-                cursors.append(alloc, c) catch return LsmError.OutOfMemory;
+                cursors.push(c) catch return LsmError.OutOfMemory;
             }
         }
 
@@ -768,12 +764,11 @@ pub struct LsmEngine {
             };
             advanceCursor(&c, _.memtable.items, end_key);
             if (c.active) {
-                cursors.append(alloc, c) catch return LsmError.OutOfMemory;
+                cursors.push(c) catch return LsmError.OutOfMemory;
             }
         }
 
-        let out: std.ArrayList(LsmEntry) = .empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<LsmEntry>.init(alloc);
 
         while (true) {
             let min_key_opt: ([]const u8)? = null;
@@ -812,14 +807,14 @@ pub struct LsmEngine {
             }
 
             if (has_best && !best_tombstone) {
-                out.append(alloc, LsmEntry{
+                out.push(LsmEntry{
                     key: min_key,
                     value: best_val,
                 }) catch return LsmError.OutOfMemory;
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return LsmError.OutOfMemory;
+        return unsafe { alloc.dupe(LsmEntry, out.asSlice()) } catch return LsmError.OutOfMemory;
     }
 
     /// Full multi-way compaction across all L0 and L1 SSTables.
@@ -829,8 +824,7 @@ pub struct LsmEngine {
             return;
         }
 
-        let cursors: std.ArrayList(MergeCursor) = .empty;
-        defer cursors.deinit(_.alloc);
+        let cursors = ManagedVec<MergeCursor>.init(_.alloc);
 
         for (*sst of _.l0_ssts.items) {
             if (sst.len() == 0) continue;
@@ -842,7 +836,7 @@ pub struct LsmEngine {
             };
             advanceCursor(&c, _.memtable.items, null);
             if (c.active) {
-                cursors.append(_.alloc, c) catch return LsmError.OutOfMemory;
+                cursors.push(c) catch return LsmError.OutOfMemory;
             }
         }
 
@@ -856,12 +850,11 @@ pub struct LsmEngine {
             };
             advanceCursor(&c, _.memtable.items, null);
             if (c.active) {
-                cursors.append(_.alloc, c) catch return LsmError.OutOfMemory;
+                cursors.push(c) catch return LsmError.OutOfMemory;
             }
         }
 
-        let merged: std.ArrayList(SstRecord) = .empty;
-        defer merged.deinit(_.alloc);
+        let merged = ManagedVec<SstRecord>.init(_.alloc);
 
         while (true) {
             let min_key_opt: ([]const u8)? = null;
@@ -900,7 +893,7 @@ pub struct LsmEngine {
             }
 
             if (has_best && !best_tombstone) {
-                merged.append(_.alloc, SstRecord{
+                merged.push(SstRecord{
                     key: min_key,
                     value: best_val,
                     seq: best_seq,
@@ -909,10 +902,9 @@ pub struct LsmEngine {
             }
         }
 
-        let new_l1: std.ArrayList(SsTable) = .empty;
+        let new_l1 = ManagedVec<SsTable>.init(_.alloc);
         errdefer {
             for (*s of new_l1.items) s.deinit();
-            new_l1.deinit(_.alloc);
         }
 
         if (merged.items.len > 0) {
@@ -920,7 +912,7 @@ pub struct LsmEngine {
             _.next_sst_id += 1;
             let compacted = SsTable.encodeFromEntries(_.alloc, merged.items, 1, sst_id)?;
             errdefer compacted.deinit();
-            new_l1.append(_.alloc, compacted) catch return LsmError.OutOfMemory;
+            new_l1.push(compacted) catch return LsmError.OutOfMemory;
         }
 
         for (*sst of _.l0_ssts.items) {
@@ -931,7 +923,7 @@ pub struct LsmEngine {
         for (*sst of _.l1_ssts.items) {
             sst.deinit();
         }
-        _.l1_ssts.deinit(_.alloc);
+        _.l1_ssts.deinit();
         _.l1_ssts = new_l1;
         _.compactions_run += 1;
     }

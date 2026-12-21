@@ -17,7 +17,7 @@ pub struct SmolStr {
     ~init() {
         if (buf := _.heap_buf) {
             if (alloc := _.allocator) {
-                alloc.free(buf);
+                unsafe { alloc.free(buf); }
             }
             _.heap_buf = null;
             _.heap_len = 0;
@@ -61,7 +61,7 @@ pub struct SmolStr {
             return s;
         }
 
-        const buf = allocator.alloc(u8, src.len)?;
+        const buf = unsafe { allocator.alloc(u8, src.len) }?;
         @memcpy(buf[0..src.len], src);
         return SmolStr{
             allocator: allocator,
@@ -170,7 +170,7 @@ pub struct SmolStr {
         }
 
         const init_cap = if (total < 32) @as(usize, 32) else total;
-        const new_buf = allocator.alloc(u8, init_cap)?;
+        const new_buf = unsafe { allocator.alloc(u8, init_cap) }?;
         if (cur_len > 0) {
             @memcpy(new_buf[0..cur_len], _.inline_buf[0..cur_len]);
         }

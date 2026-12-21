@@ -85,7 +85,7 @@ pub fn writeFileWithTemp(
 ): !void {
     const file_exists = attemptExists(filePath);
     const temp_path = try temp_mgr.get(filePath, options.tmpPurge);
-    defer allocator.free(temp_path);
+    defer { unsafe { allocator.free(temp_path); } }
 
     let temp_active = true;
     defer {
@@ -108,7 +108,7 @@ pub fn writeFileWithTemp(
     }
 
     const final_path = try truncate(allocator, filePath);
-    defer allocator.free(final_path);
+    defer { unsafe { allocator.free(final_path); } }
 
     const policy = RetryPolicy{ max_retries: 3 };
     * = policy;

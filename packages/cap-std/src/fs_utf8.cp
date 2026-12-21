@@ -256,7 +256,7 @@ pub struct Utf8Dir {
     pub fn readLink(path: []const u8): ([]u8)! {
         try validateUtf8Path(path);
         const target = try _.inner.readLink(path);
-        errdefer _.inner.allocator.free(target);
+        errdefer { unsafe { _.inner.allocator.free(target); } }
         if (!std.unicode.utf8ValidateSlice(target)) {
             return CapIoError.InvalidData;
         }
@@ -266,7 +266,7 @@ pub struct Utf8Dir {
     pub fn canonicalize(path: []const u8): ([]u8)! {
         try validateUtf8Path(path);
         const canon = try _.inner.canonicalize(path);
-        errdefer _.inner.allocator.free(canon);
+        errdefer { unsafe { _.inner.allocator.free(canon); } }
         if (!std.unicode.utf8ValidateSlice(canon)) {
             return CapIoError.InvalidData;
         }

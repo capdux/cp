@@ -134,7 +134,7 @@ pub struct Tokenizer {
     pub fn nextIdentIfEq(*_, alloc: std.mem.Allocator, word: []const u8): !bool {
         const list: [1][]const u8 = [word];
         if (matched := try _.nextIdentIfIn(alloc, &list)) {
-            alloc.free(matched);
+            unsafe { alloc.free(matched); }
             return true;
         }
         return false;

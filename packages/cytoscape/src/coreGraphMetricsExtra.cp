@@ -11,7 +11,7 @@ pub struct DegreeDistribution {
     pub shannonEntropy: f64 = 0.0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.counts.len > 0) allocator.free(_.counts);
+        if (_.counts.len > 0) unsafe { allocator.free(_.counts); }
     }
 }
 
@@ -27,7 +27,7 @@ pub fn computeDegreeDistribution(allocator: std.mem.Allocator, store: *const Gra
         }
     }
 
-    let counts = try allocator.alloc(usize, maxDeg + 1);
+    let counts = try unsafe { allocator.alloc(usize, maxDeg + 1) };
     @memset(counts, 0);
     for (idx of scope.ids.items) {
         if (idx < store.elements.items.len && !store.elements.items[idx].removed && store.elements.items[idx].isNode()) {
