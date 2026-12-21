@@ -183,7 +183,7 @@ pub struct JsonDoc {
         }
         if (ptr := c_buf) {
             defer { unsafe { cp_yyjson_free_str(@ptrCast(ptr)); } }
-            const owned = allocator.alloc(u8, out_len) catch return YyjsonError.OutOfMemory;
+            const owned = unsafe { allocator.alloc(u8, out_len) } catch return YyjsonError.OutOfMemory;
             @memcpy(owned, ptr[0..out_len]);
             return owned;
         }

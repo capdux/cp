@@ -84,9 +84,9 @@ pub fn bundle(
     }
 
     if (jp := out_json_ptr) {
-        return alloc.dupe(u8, jp[0..out_json_len]) catch return RolldownError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return RolldownError.OutOfMemory;
     }
-    return alloc.dupe(u8, "{}") catch return RolldownError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "{}") } catch return RolldownError.OutOfMemory;
 }
 
 /// Convenience helper: bundle `input` inside `cwd` into `out_dir` (ESM format).
@@ -103,6 +103,6 @@ pub fn bundleEntry(
         "{{\"cwd\":\"{s}\",\"input\":\"{s}\",\"dir\":\"{s}\",\"format\":\"esm\",\"minify\":{s}}}",
         .{ cwd, input, out_dir, min_str },
     ) catch return RolldownError.OutOfMemory;
-    defer alloc.free(cfg);
+    defer { unsafe { alloc.free(cfg); } }
     return bundle(alloc, cfg);
 }

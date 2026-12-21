@@ -34,6 +34,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const EVL_MAGIC: []const u8 = "EVL1";
 pub const EVL_VERSION: u8 = 1;
@@ -170,7 +171,7 @@ pub struct CaseEvalSummary {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.case_id.len > 0) {
-            alloc.free(_.case_id);
+            unsafe { alloc.free(_.case_id); }
             _.case_id = &.{};
         }
     }
@@ -196,17 +197,19 @@ pub struct EvalRunReport {
     pub case_summaries: []CaseEvalSummary,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.run_id.len > 0) alloc.free(_.run_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.suite_id.len > 0) alloc.free(_.suite_id);
-        if (_.model_id.len > 0) alloc.free(_.model_id);
-        if (_.prompt_version.len > 0) alloc.free(_.prompt_version);
+        unsafe {
+            if (_.run_id.len > 0) alloc.free(_.run_id);
+            if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+            if (_.suite_id.len > 0) alloc.free(_.suite_id);
+            if (_.model_id.len > 0) alloc.free(_.model_id);
+            if (_.prompt_version.len > 0) alloc.free(_.prompt_version);
+        }
         let i: usize = 0;
         while (i < _.case_summaries.len) {
             _.case_summaries[i].deinit(alloc);
             i += 1;
         }
-        if (_.case_summaries.len > 0) alloc.free(_.case_summaries);
+        if (_.case_summaries.len > 0) unsafe { alloc.free(_.case_summaries); }
         _.run_id = &.{};
         _.tenant_id = &.{};
         _.suite_id = &.{};
@@ -237,7 +240,7 @@ pub struct RegressedCase {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.case_id.len > 0) {
-            alloc.free(_.case_id);
+            unsafe { alloc.free(_.case_id); }
             _.case_id = &.{};
         }
     }
@@ -260,14 +263,16 @@ pub struct RegressionReport {
     pub regressed_cases: []RegressedCase,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.baseline_run_id.len > 0) alloc.free(_.baseline_run_id);
-        if (_.candidate_run_id.len > 0) alloc.free(_.candidate_run_id);
+        unsafe {
+            if (_.baseline_run_id.len > 0) alloc.free(_.baseline_run_id);
+            if (_.candidate_run_id.len > 0) alloc.free(_.candidate_run_id);
+        }
         let i: usize = 0;
         while (i < _.regressed_cases.len) {
             _.regressed_cases[i].deinit(alloc);
             i += 1;
         }
-        if (_.regressed_cases.len > 0) alloc.free(_.regressed_cases);
+        if (_.regressed_cases.len > 0) unsafe { alloc.free(_.regressed_cases); }
         _.baseline_run_id = &.{};
         _.candidate_run_id = &.{};
         _.regressed_cases = &.{};
@@ -298,7 +303,7 @@ pub struct EvalArchive {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
             _.bytes = &.{};
         }
     }
@@ -372,12 +377,12 @@ struct StoredAssertion {
     kind: AssertionKind,
     weight_bps: u32,
     expected_text: []u8,
-    expected_tools: std.ArrayListUnmanaged([]u8),
+    expected_tools: ManagedVec<[]u8>,
     max_value: u64,
     required: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.expected_text.len > 0) alloc.free(_.expected_text);
+        if (_.expected_text.len > 0) unsafe { alloc.free(_.expected_text); }
         freeStringList(alloc, &_.expected_tools);
         _.expected_text = &.{};
     }
@@ -388,19 +393,20 @@ struct StoredEvalCase {
     input_prompt: []u8,
     category: []u8,
     pass_threshold_bps: u32,
-    assertions: std.ArrayListUnmanaged(StoredAssertion),
+    assertions: ManagedVec<StoredAssertion>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.case_id.len > 0) alloc.free(_.case_id);
-        if (_.input_prompt.len > 0) alloc.free(_.input_prompt);
-        if (_.category.len > 0) alloc.free(_.category);
+        unsafe {
+            if (_.case_id.len > 0) alloc.free(_.case_id);
+            if (_.input_prompt.len > 0) alloc.free(_.input_prompt);
+            if (_.category.len > 0) alloc.free(_.category);
+        }
         let i: usize = 0;
         while (i < _.assertions.items.len) {
             _.assertions.items[i].deinit(alloc);
             i += 1;
         }
-        _.assertions.deinit(alloc);
-        _.assertions = .empty;
+        _.assertions.deinit();
         _.case_id = &.{};
         _.input_prompt = &.{};
         _.category = &.{};
@@ -412,28 +418,24 @@ struct StoredEvalSuite {
     owner_tenant_id: []u8,
     title: []u8,
     description: []u8,
-    cases: std.ArrayListUnmanaged(StoredEvalCase),
-    case_index: std.StringHashMapUnmanaged(usize),
+    cases: ManagedVec<StoredEvalCase>,
+    case_index: ManagedStringMap<usize>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.suite_id.len > 0) alloc.free(_.suite_id);
-        if (_.owner_tenant_id.len > 0) alloc.free(_.owner_tenant_id);
-        if (_.title.len > 0) alloc.free(_.title);
-        if (_.description.len > 0) alloc.free(_.description);
-        let it = _.case_index.keyIterator();
-        while (k_ptr := it.next()) {
-            alloc.free(k_ptr.*);
+        unsafe {
+            if (_.suite_id.len > 0) alloc.free(_.suite_id);
+            if (_.owner_tenant_id.len > 0) alloc.free(_.owner_tenant_id);
+            if (_.title.len > 0) alloc.free(_.title);
+            if (_.description.len > 0) alloc.free(_.description);
         }
-        _.case_index.deinit(alloc);
-        _.case_index = .empty;
+        _.case_index.deinit();
 
         let i: usize = 0;
         while (i < _.cases.items.len) {
             _.cases.items[i].deinit(alloc);
             i += 1;
         }
-        _.cases.deinit(alloc);
-        _.cases = .empty;
+        _.cases.deinit();
 
         _.suite_id = &.{};
         _.owner_tenant_id = &.{};
@@ -450,7 +452,7 @@ struct StoredTrial {
     case_id: []u8,
     trial_index: u32,
     output_text: []u8,
-    tool_calls: std.ArrayListUnmanaged([]u8),
+    tool_calls: ManagedVec<[]u8>,
     latency_ms: u64,
     prompt_tokens: u64,
     completion_tokens: u64,
@@ -460,8 +462,10 @@ struct StoredTrial {
     total_assertions: u32,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.case_id.len > 0) alloc.free(_.case_id);
-        if (_.output_text.len > 0) alloc.free(_.output_text);
+        unsafe {
+            if (_.case_id.len > 0) alloc.free(_.case_id);
+            if (_.output_text.len > 0) alloc.free(_.output_text);
+        }
         freeStringList(alloc, &_.tool_calls);
         _.case_id = &.{};
         _.output_text = &.{};
@@ -476,22 +480,23 @@ struct StoredRun {
     model_id: []u8,
     prompt_version: []u8,
     created_at_ms: i64,
-    trials: std.ArrayListUnmanaged(StoredTrial),
+    trials: ManagedVec<StoredTrial>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.run_id.len > 0) alloc.free(_.run_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.suite_id.len > 0) alloc.free(_.suite_id);
-        if (_.suite_key.len > 0) alloc.free(_.suite_key);
-        if (_.model_id.len > 0) alloc.free(_.model_id);
-        if (_.prompt_version.len > 0) alloc.free(_.prompt_version);
+        unsafe {
+            if (_.run_id.len > 0) alloc.free(_.run_id);
+            if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+            if (_.suite_id.len > 0) alloc.free(_.suite_id);
+            if (_.suite_key.len > 0) alloc.free(_.suite_key);
+            if (_.model_id.len > 0) alloc.free(_.model_id);
+            if (_.prompt_version.len > 0) alloc.free(_.prompt_version);
+        }
         let i: usize = 0;
         while (i < _.trials.items.len) {
             _.trials.items[i].deinit(alloc);
             i += 1;
         }
-        _.trials.deinit(alloc);
-        _.trials = .empty;
+        _.trials.deinit();
         _.run_id = &.{};
         _.tenant_id = &.{};
         _.suite_id = &.{};
@@ -530,29 +535,28 @@ fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
     if (s.len == 0) {
         return &.{};
     }
-    return alloc.dupe(u8, s) catch return EvalError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return EvalError.OutOfMemory;
 }
 
-fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
         if (list.items[i].len > 0) {
-            alloc.free(list.items[i]);
+            unsafe { alloc.free(list.items[i]); }
         }
         i += 1;
     }
-    list.deinit(alloc);
-    list.* = .empty;
+    list.deinit();
 }
 
-fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): std.ArrayListUnmanaged([]u8)! {
-    let out: std.ArrayListUnmanaged([]u8) = .empty;
+fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): ManagedVec<[]u8>! {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer freeStringList(alloc, &out);
     let i: usize = 0;
     while (i < items.len) {
         const copy = dupSlice(alloc, items[i])?;
-        out.append(alloc, copy) catch {
-            if (copy.len > 0) alloc.free(copy);
+        out.push(copy) catch {
+            if (copy.len > 0) unsafe { alloc.free(copy); }
             return EvalError.OutOfMemory;
         };
         i += 1;
@@ -561,12 +565,12 @@ fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): std.Arr
 }
 
 fn makeScopedKey(alloc: std.mem.Allocator, tenant_id: []const u8, id: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, tenant_id) catch return EvalError.OutOfMemory;
-    out.append(alloc, 0x1F) catch return EvalError.OutOfMemory;
-    out.appendSlice(alloc, id) catch return EvalError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return EvalError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice(tenant_id) catch return EvalError.OutOfMemory;
+    out.appendByte(0x1F) catch return EvalError.OutOfMemory;
+    out.appendSlice(id) catch return EvalError.OutOfMemory;
+    return out.toOwnedSlice() catch return EvalError.OutOfMemory;
 }
 
 fn writeU32LE(buf: []u8, offset: usize, v: u32) {
@@ -613,31 +617,31 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    out.append(alloc, v) catch return EvalError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return EvalError.OutOfMemory;
 }
 
-fn appendU32LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return EvalError.OutOfMemory;
+    out.appendSlice(&tmp) catch return EvalError.OutOfMemory;
 }
 
-fn appendU64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return EvalError.OutOfMemory;
+    out.appendSlice(&tmp) catch return EvalError.OutOfMemory;
 }
 
-fn appendI64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
-    appendU64LE(out, alloc, @bitCast(v))?;
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
+    appendU64LE(out, @bitCast(v))?;
 }
 
-fn appendStr(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) return EvalError.InvalidArchive;
-    appendU32LE(out, alloc, s.len as u32)?;
+    appendU32LE(out, s.len as u32)?;
     if (s.len > 0) {
-        out.appendSlice(alloc, s) catch return EvalError.OutOfMemory;
+        out.appendSlice(s) catch return EvalError.OutOfMemory;
     }
 }
 
@@ -847,12 +851,10 @@ pub fn inspectArchiveHeader(archive_bytes: []const u8): EvalArchiveHeader! {
     };
 }
 
-fn appendBpsPercent(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, bps: u32): void! {
+fn appendBpsPercent(out: *OwnedBytes, bps: u32): void! {
     const whole = bps / 100;
     const frac = bps % 100;
-    const s = std.fmt.allocPrint(alloc, "{d}.{d:0>2}%", .{ whole, frac }) catch return EvalError.OutOfMemory;
-    defer alloc.free(s);
-    out.appendSlice(alloc, s) catch return EvalError.OutOfMemory;
+    out.appendFmt("{d}.{d:0>2}%", .{ whole, frac }) catch return EvalError.OutOfMemory;
 }
 
 /// Renders a human- and CI-friendly Markdown scorecard for an `EvalRunReport`.
@@ -860,11 +862,10 @@ pub fn exportMarkdownScorecard(
     report: *const EvalRunReport,
     alloc: std.mem.Allocator,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    const header = std.fmt.allocPrint(
-        alloc,
+    out.appendFmt(
         "# Agent Evaluation Scorecard: `{s}`\n\n- **Tenant**: `{s}`\n- **Suite**: `{s}`\n- **Model**: `{s}`\n- **Prompt Version**: `{s}`\n- **Cases / Trials**: {d} cases / {d} trials\n\n## Summary Metrics\n\n| Metric | Value |\n| --- | --- |\n| Pass@1 | ",
         .{
             report.run_id,
@@ -876,23 +877,16 @@ pub fn exportMarkdownScorecard(
             report.total_trials,
         },
     ) catch return EvalError.OutOfMemory;
-    defer alloc.free(header);
-    out.appendSlice(alloc, header) catch return EvalError.OutOfMemory;
 
-    appendBpsPercent(&out, alloc, report.pass_at_1_bps)?;
-    const p1_tail = std.fmt.allocPrint(alloc, " ({d} bps) |\n| Pass@{d} | ", .{ report.pass_at_1_bps, report.k }) catch return EvalError.OutOfMemory;
-    defer alloc.free(p1_tail);
-    out.appendSlice(alloc, p1_tail) catch return EvalError.OutOfMemory;
+    appendBpsPercent(&out, report.pass_at_1_bps)?;
+    out.appendFmt(" ({d} bps) |\n| Pass@{d} | ", .{ report.pass_at_1_bps, report.k }) catch return EvalError.OutOfMemory;
 
-    appendBpsPercent(&out, alloc, report.pass_at_k_bps)?;
-    const pk_tail = std.fmt.allocPrint(alloc, " ({d} bps) |\n| Avg Score | ", .{report.pass_at_k_bps}) catch return EvalError.OutOfMemory;
-    defer alloc.free(pk_tail);
-    out.appendSlice(alloc, pk_tail) catch return EvalError.OutOfMemory;
+    appendBpsPercent(&out, report.pass_at_k_bps)?;
+    out.appendFmt(" ({d} bps) |\n| Avg Score | ", .{report.pass_at_k_bps}) catch return EvalError.OutOfMemory;
 
-    appendBpsPercent(&out, alloc, report.avg_score_bps)?;
+    appendBpsPercent(&out, report.avg_score_bps)?;
     const avg_tokens_int = @round(report.avg_tokens) as u64;
-    const lat_block = std.fmt.allocPrint(
-        alloc,
+    out.appendFmt(
         " ({d} bps) |\n| P50 Latency | {d} ms |\n| P95 Latency | {d} ms |\n| Avg Tokens | {d} |\n\n## Per-Case Breakdown\n\n| Case ID | Passed / Trials | Pass@1 | Pass@{d} | Avg Score | Avg Latency (ms) | Avg Tokens |\n| --- | --- | --- | --- | --- | --- | --- |\n",
         .{
             report.avg_score_bps,
@@ -902,29 +896,23 @@ pub fn exportMarkdownScorecard(
             report.k,
         },
     ) catch return EvalError.OutOfMemory;
-    defer alloc.free(lat_block);
-    out.appendSlice(alloc, lat_block) catch return EvalError.OutOfMemory;
 
     let i: usize = 0;
     while (i < report.case_summaries.len) {
         const cs = &report.case_summaries[i];
-        const row_prefix = std.fmt.allocPrint(alloc, "| `{s}` | {d}/{d} | ", .{ cs.case_id, cs.passed_c, cs.trials_n }) catch return EvalError.OutOfMemory;
-        defer alloc.free(row_prefix);
-        out.appendSlice(alloc, row_prefix) catch return EvalError.OutOfMemory;
+        out.appendFmt("| `{s}` | {d}/{d} | ", .{ cs.case_id, cs.passed_c, cs.trials_n }) catch return EvalError.OutOfMemory;
 
-        appendBpsPercent(&out, alloc, cs.pass_at_1_bps)?;
-        out.appendSlice(alloc, " | ") catch return EvalError.OutOfMemory;
-        appendBpsPercent(&out, alloc, cs.pass_at_k_bps)?;
-        out.appendSlice(alloc, " | ") catch return EvalError.OutOfMemory;
-        appendBpsPercent(&out, alloc, cs.avg_score_bps)?;
+        appendBpsPercent(&out, cs.pass_at_1_bps)?;
+        out.appendSlice(" | ") catch return EvalError.OutOfMemory;
+        appendBpsPercent(&out, cs.pass_at_k_bps)?;
+        out.appendSlice(" | ") catch return EvalError.OutOfMemory;
+        appendBpsPercent(&out, cs.avg_score_bps)?;
 
-        const row_suffix = std.fmt.allocPrint(alloc, " | {d} | {d} |\n", .{ cs.avg_latency_ms, cs.avg_tokens }) catch return EvalError.OutOfMemory;
-        defer alloc.free(row_suffix);
-        out.appendSlice(alloc, row_suffix) catch return EvalError.OutOfMemory;
+        out.appendFmt(" | {d} | {d} |\n", .{ cs.avg_latency_ms, cs.avg_tokens }) catch return EvalError.OutOfMemory;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return EvalError.OutOfMemory;
+    return out.toOwnedSlice() catch return EvalError.OutOfMemory;
 }
 
 // ============================================================================
@@ -935,20 +923,20 @@ pub struct EvalSuiteHub {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    suites: std.ArrayListUnmanaged(StoredEvalSuite),
-    suite_index: std.StringHashMapUnmanaged(usize),
-    runs: std.ArrayListUnmanaged(StoredRun),
-    run_index: std.StringHashMapUnmanaged(usize),
+    suites: ManagedVec<StoredEvalSuite>,
+    suite_index: ManagedStringMap<usize>,
+    runs: ManagedVec<StoredRun>,
+    run_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): EvalSuiteHub {
         return EvalSuiteHub {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            suites: .empty,
-            suite_index: .empty,
-            runs: .empty,
-            run_index: .empty,
+            suites: ManagedVec<StoredEvalSuite>.init(alloc),
+            suite_index: ManagedStringMap<usize>.init(alloc),
+            runs: ManagedVec<StoredRun>.init(alloc),
+            run_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -973,35 +961,23 @@ pub struct EvalSuiteHub {
     }
 
     fn releaseAll(*_) {
-        let sit = _.suite_index.keyIterator();
-        while (k_ptr := sit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.suite_index.deinit(_.alloc);
-        _.suite_index = .empty;
+        _.suite_index.deinit();
 
         let i: usize = 0;
         while (i < _.suites.items.len) {
             _.suites.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.suites.deinit(_.alloc);
-        _.suites = .empty;
+        _.suites.deinit();
 
-        let rit = _.run_index.keyIterator();
-        while (k_ptr := rit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.run_index.deinit(_.alloc);
-        _.run_index = .empty;
+        _.run_index.deinit();
 
         let r: usize = 0;
         while (r < _.runs.items.len) {
             _.runs.items[r].deinit(_.alloc);
             r += 1;
         }
-        _.runs.deinit(_.alloc);
-        _.runs = .empty;
+        _.runs.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -1012,35 +988,35 @@ pub struct EvalSuiteHub {
         if (spec.suite_id.len == 0) return EvalError.EmptySuiteId;
 
         const key = makeScopedKey(_.alloc, spec.owner_tenant_id, spec.suite_id)?;
-        errdefer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
 
         if (_.suite_index.contains(key)) {
             return EvalError.DuplicateSuite;
         }
 
         const suite_id_copy = dupSlice(_.alloc, spec.suite_id)?;
-        errdefer if (suite_id_copy.len > 0) _.alloc.free(suite_id_copy);
+        errdefer if (suite_id_copy.len > 0) unsafe { _.alloc.free(suite_id_copy); }
 
         const owner_copy = dupSlice(_.alloc, spec.owner_tenant_id)?;
-        errdefer if (owner_copy.len > 0) _.alloc.free(owner_copy);
+        errdefer if (owner_copy.len > 0) unsafe { _.alloc.free(owner_copy); }
 
         const title_copy = dupSlice(_.alloc, spec.title)?;
-        errdefer if (title_copy.len > 0) _.alloc.free(title_copy);
+        errdefer if (title_copy.len > 0) unsafe { _.alloc.free(title_copy); }
 
         const desc_copy = dupSlice(_.alloc, spec.description)?;
-        errdefer if (desc_copy.len > 0) _.alloc.free(desc_copy);
+        errdefer if (desc_copy.len > 0) unsafe { _.alloc.free(desc_copy); }
 
         const new_idx = _.suites.items.len;
-        _.suites.append(_.alloc, StoredEvalSuite {
+        _.suites.push(StoredEvalSuite {
             suite_id: suite_id_copy,
             owner_tenant_id: owner_copy,
             title: title_copy,
             description: desc_copy,
-            cases: .empty,
-            case_index: .empty,
+            cases: ManagedVec<StoredEvalCase>.init(_.alloc),
+            case_index: ManagedStringMap<usize>.init(_.alloc),
         }) catch return EvalError.OutOfMemory;
 
-        _.suite_index.put(_.alloc, key, new_idx) catch {
+        _.suite_index.put(key, new_idx) catch {
             let popped = _.suites.pop().?;
             popped.deinit(_.alloc);
             return EvalError.OutOfMemory;
@@ -1073,7 +1049,7 @@ pub struct EvalSuiteHub {
     fn resolveWritableSuiteIdx(caller_tenant_id: []const u8, suite_id: []const u8): usize! {
         if (suite_id.len == 0) return EvalError.EmptySuiteId;
         const key = makeScopedKey(_.alloc, caller_tenant_id, suite_id)?;
-        defer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
 
         if (idx := _.suite_index.get(key)) {
             return idx;
@@ -1082,7 +1058,7 @@ pub struct EvalSuiteHub {
         // If a tenant attempts to mutate a global suite or another tenant's suite, deny access.
         if (caller_tenant_id.len > 0) {
             const global_key = makeScopedKey(_.alloc, "", suite_id)?;
-            defer _.alloc.free(global_key);
+            defer unsafe { _.alloc.free(global_key); }
             if (_.suite_index.contains(global_key)) {
                 return EvalError.TenantAccessDenied;
             }
@@ -1103,14 +1079,14 @@ pub struct EvalSuiteHub {
 
         // 1. Prefer tenant's own private suite
         const priv_key = makeScopedKey(_.alloc, tenant_id, suite_id)?;
-        defer _.alloc.free(priv_key);
+        defer unsafe { _.alloc.free(priv_key); }
         if (idx := _.suite_index.get(priv_key)) {
             return idx;
         }
 
         // 2. Fallback to shared global read-only suite
         const glob_key = makeScopedKey(_.alloc, "", suite_id)?;
-        defer _.alloc.free(glob_key);
+        defer unsafe { _.alloc.free(glob_key); }
         if (idx := _.suite_index.get(glob_key)) {
             return idx;
         }
@@ -1138,14 +1114,14 @@ pub struct EvalSuiteHub {
             return EvalError.DuplicateCase;
         }
 
-        let stored_assertions: std.ArrayListUnmanaged(StoredAssertion) = .empty;
+        let stored_assertions = ManagedVec<StoredAssertion>.init(_.alloc);
         errdefer {
             let ai: usize = 0;
             while (ai < stored_assertions.items.len) {
                 stored_assertions.items[ai].deinit(_.alloc);
                 ai += 1;
             }
-            stored_assertions.deinit(_.alloc);
+            stored_assertions.deinit();
         }
 
         let total_weight: u64 = 0;
@@ -1159,12 +1135,12 @@ pub struct EvalSuiteHub {
             total_weight += rule.weight_bps as u64;
 
             const text_copy = dupSlice(_.alloc, rule.expected_text)?;
-            errdefer if (text_copy.len > 0) _.alloc.free(text_copy);
+            errdefer if (text_copy.len > 0) unsafe { _.alloc.free(text_copy); }
 
             let tools_copy = cloneStringList(_.alloc, rule.expected_tools)?;
             errdefer freeStringList(_.alloc, &tools_copy);
 
-            stored_assertions.append(_.alloc, StoredAssertion {
+            stored_assertions.push(StoredAssertion {
                 kind: rule.kind,
                 weight_bps: rule.weight_bps,
                 expected_text: text_copy,
@@ -1177,19 +1153,16 @@ pub struct EvalSuiteHub {
         if (total_weight == 0) return EvalError.InvalidWeight;
 
         const case_id_copy = dupSlice(_.alloc, spec.case_id)?;
-        errdefer if (case_id_copy.len > 0) _.alloc.free(case_id_copy);
+        errdefer if (case_id_copy.len > 0) unsafe { _.alloc.free(case_id_copy); }
 
         const prompt_copy = dupSlice(_.alloc, spec.input_prompt)?;
-        errdefer if (prompt_copy.len > 0) _.alloc.free(prompt_copy);
+        errdefer if (prompt_copy.len > 0) unsafe { _.alloc.free(prompt_copy); }
 
         const cat_copy = dupSlice(_.alloc, spec.category)?;
-        errdefer if (cat_copy.len > 0) _.alloc.free(cat_copy);
-
-        const key_copy = dupSlice(_.alloc, spec.case_id)?;
-        errdefer if (key_copy.len > 0) _.alloc.free(key_copy);
+        errdefer if (cat_copy.len > 0) unsafe { _.alloc.free(cat_copy); }
 
         const new_c_idx = suite.cases.items.len;
-        suite.cases.append(_.alloc, StoredEvalCase {
+        suite.cases.push(StoredEvalCase {
             case_id: case_id_copy,
             input_prompt: prompt_copy,
             category: cat_copy,
@@ -1197,7 +1170,7 @@ pub struct EvalSuiteHub {
             assertions: stored_assertions,
         }) catch return EvalError.OutOfMemory;
 
-        suite.case_index.put(_.alloc, key_copy, new_c_idx) catch {
+        suite.case_index.put(spec.case_id, new_c_idx) catch {
             let popped = suite.cases.pop().?;
             popped.deinit(_.alloc);
             return EvalError.OutOfMemory;
@@ -1222,31 +1195,31 @@ pub struct EvalSuiteHub {
         if (suite.cases.items.len == 0) return EvalError.NoCasesInSuite;
 
         const run_key = makeScopedKey(_.alloc, spec.tenant_id, spec.run_id)?;
-        errdefer _.alloc.free(run_key);
+        defer unsafe { _.alloc.free(run_key); }
         if (_.run_index.contains(run_key)) {
             return EvalError.DuplicateRun;
         }
 
         const suite_key = makeScopedKey(_.alloc, suite.owner_tenant_id, suite.suite_id)?;
-        errdefer _.alloc.free(suite_key);
+        errdefer unsafe { _.alloc.free(suite_key); }
 
         const run_id_copy = dupSlice(_.alloc, spec.run_id)?;
-        errdefer if (run_id_copy.len > 0) _.alloc.free(run_id_copy);
+        errdefer if (run_id_copy.len > 0) unsafe { _.alloc.free(run_id_copy); }
 
         const tenant_id_copy = dupSlice(_.alloc, spec.tenant_id)?;
-        errdefer if (tenant_id_copy.len > 0) _.alloc.free(tenant_id_copy);
+        errdefer if (tenant_id_copy.len > 0) unsafe { _.alloc.free(tenant_id_copy); }
 
         const suite_id_copy = dupSlice(_.alloc, spec.suite_id)?;
-        errdefer if (suite_id_copy.len > 0) _.alloc.free(suite_id_copy);
+        errdefer if (suite_id_copy.len > 0) unsafe { _.alloc.free(suite_id_copy); }
 
         const model_id_copy = dupSlice(_.alloc, spec.model_id)?;
-        errdefer if (model_id_copy.len > 0) _.alloc.free(model_id_copy);
+        errdefer if (model_id_copy.len > 0) unsafe { _.alloc.free(model_id_copy); }
 
         const pv_copy = dupSlice(_.alloc, spec.prompt_version)?;
-        errdefer if (pv_copy.len > 0) _.alloc.free(pv_copy);
+        errdefer if (pv_copy.len > 0) unsafe { _.alloc.free(pv_copy); }
 
         const new_r_idx = _.runs.items.len;
-        _.runs.append(_.alloc, StoredRun {
+        _.runs.push(StoredRun {
             run_id: run_id_copy,
             tenant_id: tenant_id_copy,
             suite_id: suite_id_copy,
@@ -1254,10 +1227,10 @@ pub struct EvalSuiteHub {
             model_id: model_id_copy,
             prompt_version: pv_copy,
             created_at_ms: spec.created_at_ms,
-            trials: .empty,
+            trials: ManagedVec<StoredTrial>.init(_.alloc),
         }) catch return EvalError.OutOfMemory;
 
-        _.run_index.put(_.alloc, run_key, new_r_idx) catch {
+        _.run_index.put(run_key, new_r_idx) catch {
             let popped = _.runs.pop().?;
             popped.deinit(_.alloc);
             return EvalError.OutOfMemory;
@@ -1271,7 +1244,7 @@ pub struct EvalSuiteHub {
         if (run_id.len == 0) return EvalError.EmptyRunId;
 
         const key = makeScopedKey(_.alloc, tenant_id, run_id)?;
-        defer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
         if (idx := _.run_index.get(key)) {
             return idx;
         }
@@ -1303,15 +1276,15 @@ pub struct EvalSuiteHub {
         const res = evaluateCaseAssertions(eval_case, input);
 
         const case_id_copy = dupSlice(_.alloc, input.case_id)?;
-        errdefer if (case_id_copy.len > 0) _.alloc.free(case_id_copy);
+        errdefer if (case_id_copy.len > 0) unsafe { _.alloc.free(case_id_copy); }
 
         const out_copy = dupSlice(_.alloc, input.output_text)?;
-        errdefer if (out_copy.len > 0) _.alloc.free(out_copy);
+        errdefer if (out_copy.len > 0) unsafe { _.alloc.free(out_copy); }
 
         let tools_copy = cloneStringList(_.alloc, input.tool_calls)?;
         errdefer freeStringList(_.alloc, &tools_copy);
 
-        _.runs.items[r_idx].trials.append(_.alloc, StoredTrial {
+        _.runs.items[r_idx].trials.push(StoredTrial {
             case_id: case_id_copy,
             trial_index: input.trial_index,
             output_text: out_copy,
@@ -1346,16 +1319,16 @@ pub struct EvalSuiteHub {
         const num_cases = suite.cases.items.len;
         if (num_cases == 0) return EvalError.NoCasesInSuite;
 
-        let case_trials_n = _.alloc.alloc(u32, num_cases) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(case_trials_n);
-        let case_passed_c = _.alloc.alloc(u32, num_cases) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(case_passed_c);
-        let case_score_sum = _.alloc.alloc(u64, num_cases) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(case_score_sum);
-        let case_latency_sum = _.alloc.alloc(u64, num_cases) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(case_latency_sum);
-        let case_tokens_sum = _.alloc.alloc(u64, num_cases) catch return EvalError.OutOfMemory;
-        defer _.alloc.free(case_tokens_sum);
+        let case_trials_n = unsafe { _.alloc.alloc(u32, num_cases) } catch return EvalError.OutOfMemory;
+        defer unsafe { _.alloc.free(case_trials_n); }
+        let case_passed_c = unsafe { _.alloc.alloc(u32, num_cases) } catch return EvalError.OutOfMemory;
+        defer unsafe { _.alloc.free(case_passed_c); }
+        let case_score_sum = unsafe { _.alloc.alloc(u64, num_cases) } catch return EvalError.OutOfMemory;
+        defer unsafe { _.alloc.free(case_score_sum); }
+        let case_latency_sum = unsafe { _.alloc.alloc(u64, num_cases) } catch return EvalError.OutOfMemory;
+        defer unsafe { _.alloc.free(case_latency_sum); }
+        let case_tokens_sum = unsafe { _.alloc.alloc(u64, num_cases) } catch return EvalError.OutOfMemory;
+        defer unsafe { _.alloc.free(case_tokens_sum); }
 
         @memset(case_trials_n, 0);
         @memset(case_passed_c, 0);
@@ -1363,8 +1336,8 @@ pub struct EvalSuiteHub {
         @memset(case_latency_sum, 0);
         @memset(case_tokens_sum, 0);
 
-        let all_latencies: std.ArrayListUnmanaged(u64) = .empty;
-        defer all_latencies.deinit(_.alloc);
+        let all_latencies = ManagedVec<u64>.init(_.alloc);
+        defer all_latencies.deinit();
 
         let total_tokens_all: u64 = 0;
         let total_score_all: u64 = 0;
@@ -1384,7 +1357,7 @@ pub struct EvalSuiteHub {
 
             total_tokens_all += tr_tokens;
             total_score_all += tr.score_bps as u64;
-            all_latencies.append(_.alloc, tr.latency_ms) catch return EvalError.OutOfMemory;
+            all_latencies.push(tr.latency_ms) catch return EvalError.OutOfMemory;
             t += 1;
         }
 
@@ -1392,7 +1365,7 @@ pub struct EvalSuiteHub {
         const p50_lat = computePercentileU64(all_latencies.items, 50, 100);
         const p95_lat = computePercentileU64(all_latencies.items, 95, 100);
 
-        let summaries = out_alloc.alloc(CaseEvalSummary, num_cases) catch return EvalError.OutOfMemory;
+        let summaries = unsafe { out_alloc.alloc(CaseEvalSummary, num_cases) } catch return EvalError.OutOfMemory;
         let built_summaries: usize = 0;
         errdefer {
             let bi: usize = 0;
@@ -1400,7 +1373,7 @@ pub struct EvalSuiteHub {
                 summaries[bi].deinit(out_alloc);
                 bi += 1;
             }
-            out_alloc.free(summaries);
+            unsafe { out_alloc.free(summaries); }
         }
 
         let sum_pass_at_1: f64 = 0.0;
@@ -1452,15 +1425,15 @@ pub struct EvalSuiteHub {
             (total_tokens_all as f64) / (total_trials as f64);
 
         const run_id_out = dupSlice(out_alloc, run.run_id)?;
-        errdefer if (run_id_out.len > 0) out_alloc.free(run_id_out);
+        errdefer if (run_id_out.len > 0) unsafe { out_alloc.free(run_id_out); }
         const tenant_id_out = dupSlice(out_alloc, run.tenant_id)?;
-        errdefer if (tenant_id_out.len > 0) out_alloc.free(tenant_id_out);
+        errdefer if (tenant_id_out.len > 0) unsafe { out_alloc.free(tenant_id_out); }
         const suite_id_out = dupSlice(out_alloc, run.suite_id)?;
-        errdefer if (suite_id_out.len > 0) out_alloc.free(suite_id_out);
+        errdefer if (suite_id_out.len > 0) unsafe { out_alloc.free(suite_id_out); }
         const model_id_out = dupSlice(out_alloc, run.model_id)?;
-        errdefer if (model_id_out.len > 0) out_alloc.free(model_id_out);
+        errdefer if (model_id_out.len > 0) unsafe { out_alloc.free(model_id_out); }
         const pv_out = dupSlice(out_alloc, run.prompt_version)?;
-        errdefer if (pv_out.len > 0) out_alloc.free(pv_out);
+        errdefer if (pv_out.len > 0) unsafe { out_alloc.free(pv_out); }
 
         return EvalRunReport {
             run_id: run_id_out,
@@ -1537,14 +1510,14 @@ pub struct EvalSuiteHub {
         }
 
         // Collect per-case regressions
-        let regressed: std.ArrayListUnmanaged(RegressedCase) = .empty;
+        let regressed = ManagedVec<RegressedCase>.init(out_alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < regressed.items.len) {
                 regressed.items[ri].deinit(out_alloc);
                 ri += 1;
             }
-            regressed.deinit(out_alloc);
+            regressed.deinit();
         }
 
         let i: usize = 0;
@@ -1555,7 +1528,7 @@ pub struct EvalSuiteHub {
             const c_score_drop: u32 = if (b.avg_score_bps > c.avg_score_bps) b.avg_score_bps - c.avg_score_bps else 0;
             if (c_pass_drop > 0 || c_score_drop > 0) {
                 const cid_copy = dupSlice(out_alloc, b.case_id)?;
-                regressed.append(out_alloc, RegressedCase {
+                regressed.push(RegressedCase {
                     case_id: cid_copy,
                     baseline_pass_at_k_bps: b.pass_at_k_bps,
                     candidate_pass_at_k_bps: c.pass_at_k_bps,
@@ -1564,7 +1537,7 @@ pub struct EvalSuiteHub {
                     candidate_score_bps: c.avg_score_bps,
                     score_drop_bps: c_score_drop,
                 }) catch {
-                    if (cid_copy.len > 0) out_alloc.free(cid_copy);
+                    if (cid_copy.len > 0) unsafe { out_alloc.free(cid_copy); }
                     return EvalError.OutOfMemory;
                 };
             }
@@ -1572,11 +1545,15 @@ pub struct EvalSuiteHub {
         }
 
         const base_id_out = dupSlice(out_alloc, baseline_run_id)?;
-        errdefer if (base_id_out.len > 0) out_alloc.free(base_id_out);
+        errdefer if (base_id_out.len > 0) unsafe { out_alloc.free(base_id_out); }
         const cand_id_out = dupSlice(out_alloc, candidate_run_id)?;
-        errdefer if (cand_id_out.len > 0) out_alloc.free(cand_id_out);
+        errdefer if (cand_id_out.len > 0) unsafe { out_alloc.free(cand_id_out); }
 
-        const regressed_slice = regressed.toOwnedSlice(out_alloc) catch return EvalError.OutOfMemory;
+        const regressed_slice = unsafe { out_alloc.alloc(RegressedCase, regressed.len) } catch return EvalError.OutOfMemory;
+        if (regressed.len > 0) {
+            @memcpy(regressed_slice, regressed.items);
+        }
+        regressed.deinit();
 
         return RegressionReport {
             baseline_run_id: base_id_out,
@@ -1600,34 +1577,34 @@ pub struct EvalSuiteHub {
     // 6.5 RFC 8878 Zstd ("EVL1") Tenant Archive & Cross-Instance Restore
     // ------------------------------------------------------------------------
 
-    fn serializeSuite(out: *std.ArrayListUnmanaged(u8), suite: *const StoredEvalSuite): void! {
-        appendStr(out, _.alloc, suite.suite_id)?;
-        appendStr(out, _.alloc, suite.owner_tenant_id)?;
-        appendStr(out, _.alloc, suite.title)?;
-        appendStr(out, _.alloc, suite.description)?;
-        appendU32LE(out, _.alloc, suite.cases.items.len as u32)?;
+    fn serializeSuite(out: *OwnedBytes, suite: *const StoredEvalSuite): void! {
+        appendStr(out, suite.suite_id)?;
+        appendStr(out, suite.owner_tenant_id)?;
+        appendStr(out, suite.title)?;
+        appendStr(out, suite.description)?;
+        appendU32LE(out, suite.cases.items.len as u32)?;
 
         let c: usize = 0;
         while (c < suite.cases.items.len) {
             const ec = &suite.cases.items[c];
-            appendStr(out, _.alloc, ec.case_id)?;
-            appendStr(out, _.alloc, ec.input_prompt)?;
-            appendStr(out, _.alloc, ec.category)?;
-            appendU32LE(out, _.alloc, ec.pass_threshold_bps)?;
-            appendU32LE(out, _.alloc, ec.assertions.items.len as u32)?;
+            appendStr(out, ec.case_id)?;
+            appendStr(out, ec.input_prompt)?;
+            appendStr(out, ec.category)?;
+            appendU32LE(out, ec.pass_threshold_bps)?;
+            appendU32LE(out, ec.assertions.items.len as u32)?;
 
             let a: usize = 0;
             while (a < ec.assertions.items.len) {
                 const rule = &ec.assertions.items[a];
-                appendU8(out, _.alloc, @intFromEnum(rule.kind))?;
-                appendU32LE(out, _.alloc, rule.weight_bps)?;
-                appendStr(out, _.alloc, rule.expected_text)?;
-                appendU64LE(out, _.alloc, rule.max_value)?;
-                appendU8(out, _.alloc, if (rule.required) 1 else 0)?;
-                appendU32LE(out, _.alloc, rule.expected_tools.items.len as u32)?;
+                appendU8(out, @intFromEnum(rule.kind))?;
+                appendU32LE(out, rule.weight_bps)?;
+                appendStr(out, rule.expected_text)?;
+                appendU64LE(out, rule.max_value)?;
+                appendU8(out, if (rule.required) 1 else 0)?;
+                appendU32LE(out, rule.expected_tools.items.len as u32)?;
                 let ti: usize = 0;
                 while (ti < rule.expected_tools.items.len) {
-                    appendStr(out, _.alloc, rule.expected_tools.items[ti])?;
+                    appendStr(out, rule.expected_tools.items[ti])?;
                     ti += 1;
                 }
                 a += 1;
@@ -1645,28 +1622,28 @@ pub struct EvalSuiteHub {
     ): EvalArchive! {
         if (tenant_id.len == 0) return EvalError.EmptyTenantId;
 
-        let suite_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer suite_indices.deinit(_.alloc);
+        let suite_indices = ManagedVec<usize>.init(_.alloc);
+        defer suite_indices.deinit();
 
         // 1. Collect all private suites owned by tenant_id
         let si: usize = 0;
         while (si < _.suites.items.len) {
             if (std.mem.eql(u8, _.suites.items[si].owner_tenant_id, tenant_id)) {
-                suite_indices.append(_.alloc, si) catch return EvalError.OutOfMemory;
+                suite_indices.push(si) catch return EvalError.OutOfMemory;
             }
             si += 1;
         }
 
         // 2. Collect all runs belonging to tenant_id and any referenced global suites
-        let run_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer run_indices.deinit(_.alloc);
+        let run_indices = ManagedVec<usize>.init(_.alloc);
+        defer run_indices.deinit();
         let total_trials: usize = 0;
 
         let ri: usize = 0;
         while (ri < _.runs.items.len) {
             const r = &_.runs.items[ri];
             if (std.mem.eql(u8, r.tenant_id, tenant_id)) {
-                run_indices.append(_.alloc, ri) catch return EvalError.OutOfMemory;
+                run_indices.push(ri) catch return EvalError.OutOfMemory;
                 total_trials += r.trials.items.len;
                 if (ref_s_idx := _.suite_index.get(r.suite_key)) {
                     let exists = false;
@@ -1679,7 +1656,7 @@ pub struct EvalSuiteHub {
                         k += 1;
                     }
                     if (!exists) {
-                        suite_indices.append(_.alloc, ref_s_idx) catch return EvalError.OutOfMemory;
+                        suite_indices.push(ref_s_idx) catch return EvalError.OutOfMemory;
                     }
                 }
             }
@@ -1690,14 +1667,14 @@ pub struct EvalSuiteHub {
             return EvalError.TenantNotFound;
         }
 
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(_.alloc);
+        let raw = OwnedBytes.init(_.alloc);
+        defer raw.deinit();
 
         // Header of inner payload: tenant_id
-        appendStr(&raw, _.alloc, tenant_id)?;
+        appendStr(&raw, tenant_id)?;
 
         // Suites section
-        appendU32LE(&raw, _.alloc, suite_indices.items.len as u32)?;
+        appendU32LE(&raw, suite_indices.items.len as u32)?;
         let s: usize = 0;
         while (s < suite_indices.items.len) {
             _.serializeSuite(&raw, &_.suites.items[suite_indices.items[s]])?;
@@ -1705,35 +1682,35 @@ pub struct EvalSuiteHub {
         }
 
         // Runs section
-        appendU32LE(&raw, _.alloc, run_indices.items.len as u32)?;
+        appendU32LE(&raw, run_indices.items.len as u32)?;
         let r_i: usize = 0;
         while (r_i < run_indices.items.len) {
             const run = &_.runs.items[run_indices.items[r_i]];
-            appendStr(&raw, _.alloc, run.run_id)?;
-            appendStr(&raw, _.alloc, run.suite_id)?;
-            appendStr(&raw, _.alloc, run.suite_key)?;
-            appendStr(&raw, _.alloc, run.model_id)?;
-            appendStr(&raw, _.alloc, run.prompt_version)?;
-            appendI64LE(&raw, _.alloc, run.created_at_ms)?;
-            appendU32LE(&raw, _.alloc, run.trials.items.len as u32)?;
+            appendStr(&raw, run.run_id)?;
+            appendStr(&raw, run.suite_id)?;
+            appendStr(&raw, run.suite_key)?;
+            appendStr(&raw, run.model_id)?;
+            appendStr(&raw, run.prompt_version)?;
+            appendI64LE(&raw, run.created_at_ms)?;
+            appendU32LE(&raw, run.trials.items.len as u32)?;
 
             let t: usize = 0;
             while (t < run.trials.items.len) {
                 const tr = &run.trials.items[t];
-                appendStr(&raw, _.alloc, tr.case_id)?;
-                appendU32LE(&raw, _.alloc, tr.trial_index)?;
-                appendStr(&raw, _.alloc, tr.output_text)?;
-                appendU64LE(&raw, _.alloc, tr.latency_ms)?;
-                appendU64LE(&raw, _.alloc, tr.prompt_tokens)?;
-                appendU64LE(&raw, _.alloc, tr.completion_tokens)?;
-                appendU8(&raw, _.alloc, if (tr.passed) 1 else 0)?;
-                appendU32LE(&raw, _.alloc, tr.score_bps)?;
-                appendU32LE(&raw, _.alloc, tr.passed_assertions)?;
-                appendU32LE(&raw, _.alloc, tr.total_assertions)?;
-                appendU32LE(&raw, _.alloc, tr.tool_calls.items.len as u32)?;
+                appendStr(&raw, tr.case_id)?;
+                appendU32LE(&raw, tr.trial_index)?;
+                appendStr(&raw, tr.output_text)?;
+                appendU64LE(&raw, tr.latency_ms)?;
+                appendU64LE(&raw, tr.prompt_tokens)?;
+                appendU64LE(&raw, tr.completion_tokens)?;
+                appendU8(&raw, if (tr.passed) 1 else 0)?;
+                appendU32LE(&raw, tr.score_bps)?;
+                appendU32LE(&raw, tr.passed_assertions)?;
+                appendU32LE(&raw, tr.total_assertions)?;
+                appendU32LE(&raw, tr.tool_calls.items.len as u32)?;
                 let tc: usize = 0;
                 while (tc < tr.tool_calls.items.len) {
-                    appendStr(&raw, _.alloc, tr.tool_calls.items[tc])?;
+                    appendStr(&raw, tr.tool_calls.items[tc])?;
                     tc += 1;
                 }
                 t += 1;
@@ -1747,15 +1724,15 @@ pub struct EvalSuiteHub {
 
         const raw_checksum = fnv1a64(raw.items);
         const compressed = zstdCompressWithLevel(_.alloc, raw.items, _.zstd_level, true) catch return EvalError.CompressionFailed;
-        defer _.alloc.free(compressed);
+        defer unsafe { _.alloc.free(compressed); }
 
         if (compressed.len > 0xFFFF_FFFF) {
             return EvalError.CompressionFailed;
         }
 
         const frame_len = EVL_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, frame_len) catch return EvalError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, frame_len) } catch return EvalError.OutOfMemory;
+        errdefer unsafe { out_alloc.free(frame); }
 
         @memcpy(frame[0..4], EVL_MAGIC);
         frame[4] = EVL_VERSION;
@@ -1801,8 +1778,8 @@ pub struct EvalSuiteHub {
             owner_tenant_id: dupSlice(_.alloc, owner_tenant_id)?,
             title: dupSlice(_.alloc, title)?,
             description: dupSlice(_.alloc, description)?,
-            cases: .empty,
-            case_index: .empty,
+            cases: ManagedVec<StoredEvalCase>.init(_.alloc),
+            case_index: ManagedStringMap<usize>.init(_.alloc),
         };
         errdefer suite.deinit(_.alloc);
 
@@ -1824,7 +1801,7 @@ pub struct EvalSuiteHub {
                 input_prompt: dupSlice(_.alloc, input_prompt)?,
                 category: dupSlice(_.alloc, category)?,
                 pass_threshold_bps: pass_threshold_bps,
-                assertions: .empty,
+                assertions: ManagedVec<StoredAssertion>.init(_.alloc),
             };
             errdefer eval_case.deinit(_.alloc);
 
@@ -1837,21 +1814,21 @@ pub struct EvalSuiteHub {
                 const required_u8 = reader.readU8()?;
                 const tool_count = (reader.readU32()?) as usize;
 
-                let tools: std.ArrayListUnmanaged([]u8) = .empty;
+                let tools = ManagedVec<[]u8>.init(_.alloc);
                 errdefer freeStringList(_.alloc, &tools);
                 let ti: usize = 0;
                 while (ti < tool_count) {
                     const tool_name = reader.readSlice()?;
                     const t_copy = dupSlice(_.alloc, tool_name)?;
-                    tools.append(_.alloc, t_copy) catch {
-                        if (t_copy.len > 0) _.alloc.free(t_copy);
+                    tools.push(t_copy) catch {
+                        if (t_copy.len > 0) unsafe { _.alloc.free(t_copy); }
                         return EvalError.OutOfMemory;
                     };
                     ti += 1;
                 }
 
                 const exp_copy = dupSlice(_.alloc, expected_text)?;
-                eval_case.assertions.append(_.alloc, StoredAssertion {
+                eval_case.assertions.push(StoredAssertion {
                     kind: kind,
                     weight_bps: weight_bps,
                     expected_text: exp_copy,
@@ -1859,17 +1836,15 @@ pub struct EvalSuiteHub {
                     max_value: max_value,
                     required: required_u8 != 0,
                 }) catch {
-                    if (exp_copy.len > 0) _.alloc.free(exp_copy);
+                    if (exp_copy.len > 0) unsafe { _.alloc.free(exp_copy); }
                     return EvalError.OutOfMemory;
                 };
                 a += 1;
             }
 
-            const key_copy = dupSlice(_.alloc, case_id)?;
-            errdefer if (key_copy.len > 0) _.alloc.free(key_copy);
             const new_c_idx = suite.cases.items.len;
-            suite.cases.append(_.alloc, eval_case) catch return EvalError.OutOfMemory;
-            suite.case_index.put(_.alloc, key_copy, new_c_idx) catch {
+            suite.cases.push(eval_case) catch return EvalError.OutOfMemory;
+            suite.case_index.put(case_id, new_c_idx) catch {
                 let popped = suite.cases.pop().?;
                 popped.deinit(_.alloc);
                 return EvalError.OutOfMemory;
@@ -1894,7 +1869,7 @@ pub struct EvalSuiteHub {
         }
 
         const raw = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_archive_bytes) catch return EvalError.DecompressionFailed;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return EvalError.InvalidArchive;
@@ -1910,14 +1885,14 @@ pub struct EvalSuiteHub {
         }
 
         // Stage decoded suites & runs before committing so any error leaves hub untouched
-        let staged_suites: std.ArrayListUnmanaged(StoredEvalSuite) = .empty;
+        let staged_suites = ManagedVec<StoredEvalSuite>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_suites.items.len) {
                 staged_suites.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_suites.deinit(_.alloc);
+            staged_suites.deinit();
         }
 
         const suite_count = (reader.readU32()?) as usize;
@@ -1929,21 +1904,21 @@ pub struct EvalSuiteHub {
                 decoded.deinit(_.alloc);
                 return EvalError.TenantMismatch;
             }
-            staged_suites.append(_.alloc, decoded) catch {
+            staged_suites.push(decoded) catch {
                 decoded.deinit(_.alloc);
                 return EvalError.OutOfMemory;
             };
             s += 1;
         }
 
-        let staged_runs: std.ArrayListUnmanaged(StoredRun) = .empty;
+        let staged_runs = ManagedVec<StoredRun>.init(_.alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < staged_runs.items.len) {
                 staged_runs.items[ri].deinit(_.alloc);
                 ri += 1;
             }
-            staged_runs.deinit(_.alloc);
+            staged_runs.deinit();
         }
 
         const run_count = (reader.readU32()?) as usize;
@@ -1968,7 +1943,7 @@ pub struct EvalSuiteHub {
                 model_id: dupSlice(_.alloc, model_id)?,
                 prompt_version: dupSlice(_.alloc, prompt_version)?,
                 created_at_ms: created_at_ms,
-                trials: .empty,
+                trials: ManagedVec<StoredTrial>.init(_.alloc),
             };
             errdefer run.deinit(_.alloc);
 
@@ -1986,25 +1961,25 @@ pub struct EvalSuiteHub {
                 const total_assertions = reader.readU32()?;
                 const tool_count = (reader.readU32()?) as usize;
 
-                let tools: std.ArrayListUnmanaged([]u8) = .empty;
+                let tools = ManagedVec<[]u8>.init(_.alloc);
                 errdefer freeStringList(_.alloc, &tools);
                 let tc: usize = 0;
                 while (tc < tool_count) {
                     const tool_name = reader.readSlice()?;
                     const t_copy = dupSlice(_.alloc, tool_name)?;
-                    tools.append(_.alloc, t_copy) catch {
-                        if (t_copy.len > 0) _.alloc.free(t_copy);
+                    tools.push(t_copy) catch {
+                        if (t_copy.len > 0) unsafe { _.alloc.free(t_copy); }
                         return EvalError.OutOfMemory;
                     };
                     tc += 1;
                 }
 
                 const cid_copy = dupSlice(_.alloc, case_id)?;
-                errdefer if (cid_copy.len > 0) _.alloc.free(cid_copy);
+                errdefer if (cid_copy.len > 0) unsafe { _.alloc.free(cid_copy); }
                 const out_copy = dupSlice(_.alloc, output_text)?;
-                errdefer if (out_copy.len > 0) _.alloc.free(out_copy);
+                errdefer if (out_copy.len > 0) unsafe { _.alloc.free(out_copy); }
 
-                run.trials.append(_.alloc, StoredTrial {
+                run.trials.push(StoredTrial {
                     case_id: cid_copy,
                     trial_index: trial_index,
                     output_text: out_copy,
@@ -2021,7 +1996,7 @@ pub struct EvalSuiteHub {
                 t += 1;
             }
 
-            staged_runs.append(_.alloc, run) catch {
+            staged_runs.push(run) catch {
                 run.deinit(_.alloc);
                 return EvalError.OutOfMemory;
             };
@@ -2042,13 +2017,13 @@ pub struct EvalSuiteHub {
                 owner_tenant_id: &.{},
                 title: &.{},
                 description: &.{},
-                cases: .empty,
-                case_index: .empty,
+                cases: ManagedVec<StoredEvalCase>.init(_.alloc),
+                case_index: ManagedStringMap<usize>.init(_.alloc),
             };
 
             const s_key = makeScopedKey(_.alloc, st_suite.owner_tenant_id, st_suite.suite_id)?;
+            defer unsafe { _.alloc.free(s_key); }
             if (existing_idx := _.suite_index.get(s_key)) {
-                _.alloc.free(s_key);
                 if (st_suite.isGlobal()) {
                     // Global benchmark already registered; keep existing immutable copy
                     st_suite.deinit(_.alloc);
@@ -2058,13 +2033,11 @@ pub struct EvalSuiteHub {
                 }
             } else {
                 const new_idx = _.suites.items.len;
-                _.suites.append(_.alloc, st_suite) catch {
-                    _.alloc.free(s_key);
+                _.suites.push(st_suite) catch {
                     st_suite.deinit(_.alloc);
                     return EvalError.OutOfMemory;
                 };
-                _.suite_index.put(_.alloc, s_key, new_idx) catch {
-                    _.alloc.free(s_key);
+                _.suite_index.put(s_key, new_idx) catch {
                     let popped = _.suites.pop().?;
                     popped.deinit(_.alloc);
                     return EvalError.OutOfMemory;
@@ -2072,7 +2045,7 @@ pub struct EvalSuiteHub {
             }
             cs += 1;
         }
-        staged_suites.deinit(_.alloc);
+        staged_suites.deinit();
 
         // Commit runs (upsert by tenant+run_id)
         let cr: usize = 0;
@@ -2086,23 +2059,21 @@ pub struct EvalSuiteHub {
                 model_id: &.{},
                 prompt_version: &.{},
                 created_at_ms: 0,
-                trials: .empty,
+                trials: ManagedVec<StoredTrial>.init(_.alloc),
             };
 
             const r_key = makeScopedKey(_.alloc, st_run.tenant_id, st_run.run_id)?;
+            defer unsafe { _.alloc.free(r_key); }
             if (existing_idx := _.run_index.get(r_key)) {
-                _.alloc.free(r_key);
                 _.runs.items[existing_idx].deinit(_.alloc);
                 _.runs.items[existing_idx] = st_run;
             } else {
                 const new_idx = _.runs.items.len;
-                _.runs.append(_.alloc, st_run) catch {
-                    _.alloc.free(r_key);
+                _.runs.push(st_run) catch {
                     st_run.deinit(_.alloc);
                     return EvalError.OutOfMemory;
                 };
-                _.run_index.put(_.alloc, r_key, new_idx) catch {
-                    _.alloc.free(r_key);
+                _.run_index.put(r_key, new_idx) catch {
                     let popped = _.runs.pop().?;
                     popped.deinit(_.alloc);
                     return EvalError.OutOfMemory;
@@ -2110,7 +2081,7 @@ pub struct EvalSuiteHub {
             }
             cr += 1;
         }
-        staged_runs.deinit(_.alloc);
+        staged_runs.deinit();
 
         return RestoreReport {
             suites_restored: suite_count,

@@ -14,6 +14,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DEFAULT_ZSTD_LEVEL: i32 = 3;
 pub const DEFAULT_MAX_CHECKPOINT_BYTES: usize = 32 * 1024 * 1024;
@@ -522,10 +523,10 @@ pub struct ScheduleJob {
     last_run_sec: i64 = 0,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.job_id.len > 0) alloc.free(_.job_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.actor_key.len > 0) alloc.free(_.actor_key);
-        if (_.payload.len > 0) alloc.free(_.payload);
+        freeOrEmpty(alloc, _.job_id);
+        freeOrEmpty(alloc, _.tenant_id);
+        freeOrEmpty(alloc, _.actor_key);
+        freeOrEmpty(alloc, _.payload);
         _.job_id = &.{};
         _.tenant_id = &.{};
         _.actor_key = &.{};
@@ -547,14 +548,24 @@ pub struct DueTrigger {
 pub fn freeDueTriggers(alloc: std.mem.Allocator, triggers: []DueTrigger) {
     let i: usize = 0;
     while (i < triggers.len) {
-        if (triggers[i].job_id.len > 0) alloc.free(triggers[i].job_id);
-        if (triggers[i].tenant_id.len > 0) alloc.free(triggers[i].tenant_id);
-        if (triggers[i].actor_key.len > 0) alloc.free(triggers[i].actor_key);
-        if (triggers[i].payload.len > 0) alloc.free(triggers[i].payload);
+        freeOrEmpty(alloc, triggers[i].job_id);
+        freeOrEmpty(alloc, triggers[i].tenant_id);
+        freeOrEmpty(alloc, triggers[i].actor_key);
+        freeOrEmpty(alloc, triggers[i].payload);
         i += 1;
     }
     if (triggers.len > 0) {
-        alloc.free(triggers);
+        unsafe {
+            alloc.free(triggers);
+        }
+    }
+}
+
+fn freeOrEmpty(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
@@ -562,32 +573,32 @@ fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return &.{};
     }
-    return alloc.dupe(u8, src) catch return SchedulerError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return SchedulerError.OutOfMemory;
 }
 
 // Binary wire helpers for Zstd hibernation checkpoint
-fn writeU16Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u16): void! {
+fn writeU16Le(buf: *OwnedBytes, val: u16): void! {
     let bytes: [2]u8 = undefined;
     std.mem.writeInt(u16, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return SchedulerError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return SchedulerError.OutOfMemory;
 }
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, val: u32): void! {
     let bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return SchedulerError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return SchedulerError.OutOfMemory;
 }
 
-fn writeU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void! {
+fn writeU64Le(buf: *OwnedBytes, val: u64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return SchedulerError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return SchedulerError.OutOfMemory;
 }
 
-fn writeI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn writeI64Le(buf: *OwnedBytes, val: i64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(i64, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return SchedulerError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return SchedulerError.OutOfMemory;
 }
 
 fn readU16Le(src: []const u8, pos: *usize): u16! {
@@ -628,14 +639,14 @@ fn readLenSlice(src: []const u8, pos: *usize): []const u8! {
 
 pub struct AgentScheduler {
     alloc: std.mem.Allocator,
-    jobs: std.ArrayListUnmanaged(ScheduleJob) = .empty,
+    jobs: ManagedVec<ScheduleJob>,
     zstd_level: i32 = DEFAULT_ZSTD_LEVEL,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): AgentScheduler {
         return AgentScheduler {
             alloc: alloc,
-            jobs: .empty,
+            jobs: ManagedVec<ScheduleJob>.init(alloc),
             zstd_level: DEFAULT_ZSTD_LEVEL,
             active: true,
         };
@@ -648,7 +659,7 @@ pub struct AgentScheduler {
                 _.jobs.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.jobs.deinit(_.alloc);
+            _.jobs.deinit();
             _.active = false;
         }
     }
@@ -713,15 +724,15 @@ pub struct AgentScheduler {
         }
 
         const owned_tid = dupeOrEmpty(_.alloc, tenant_id)?;
-        errdefer if (owned_tid.len > 0) _.alloc.free(owned_tid);
+        errdefer freeOrEmpty(_.alloc, owned_tid);
         const owned_jid = dupeOrEmpty(_.alloc, job_id)?;
-        errdefer if (owned_jid.len > 0) _.alloc.free(owned_jid);
+        errdefer freeOrEmpty(_.alloc, owned_jid);
         const owned_actor = dupeOrEmpty(_.alloc, actor_key)?;
-        errdefer if (owned_actor.len > 0) _.alloc.free(owned_actor);
+        errdefer freeOrEmpty(_.alloc, owned_actor);
         const owned_payload = dupeOrEmpty(_.alloc, payload)?;
-        errdefer if (owned_payload.len > 0) _.alloc.free(owned_payload);
+        errdefer freeOrEmpty(_.alloc, owned_payload);
 
-        _.jobs.append(_.alloc, ScheduleJob {
+        _.jobs.push(ScheduleJob {
             job_id: owned_jid,
             tenant_id: owned_tid,
             actor_key: owned_actor,
@@ -854,7 +865,8 @@ pub struct AgentScheduler {
             }
             read_idx += 1;
         }
-        _.jobs.items.len = write_idx;
+        _.jobs.len = write_idx;
+        _.jobs.items = if (write_idx == 0) _.jobs.buf[0..0] else _.jobs.buf[0..write_idx];
         return removed;
     }
 
@@ -881,13 +893,13 @@ pub struct AgentScheduler {
         }
 
         // 1. Collect indices of all currently due jobs
-        let due_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer due_indices.deinit(alloc);
+        let due_indices = ManagedVec<usize>.init(alloc);
+        defer due_indices.deinit();
 
         let i: usize = 0;
         while (i < _.jobs.items.len) {
             if (!_.jobs.items[i].paused && _.jobs.items[i].next_run_sec <= now_sec) {
-                due_indices.append(alloc, i) catch return SchedulerError.OutOfMemory;
+                due_indices.push(i) catch return SchedulerError.OutOfMemory;
             }
             i += 1;
         }
@@ -912,32 +924,32 @@ pub struct AgentScheduler {
         const take_n: usize = if (due_indices.items.len < max_batch) due_indices.items.len else max_batch;
 
         // 3. Build DueTrigger list before mutating job state (atomic on OOM)
-        let out: std.ArrayListUnmanaged(DueTrigger) = .empty;
+        let out = ManagedVec<DueTrigger>.init(alloc);
         errdefer {
             let oi: usize = 0;
             while (oi < out.items.len) {
-                if (out.items[oi].job_id.len > 0) alloc.free(out.items[oi].job_id);
-                if (out.items[oi].tenant_id.len > 0) alloc.free(out.items[oi].tenant_id);
-                if (out.items[oi].actor_key.len > 0) alloc.free(out.items[oi].actor_key);
-                if (out.items[oi].payload.len > 0) alloc.free(out.items[oi].payload);
+                freeOrEmpty(alloc, out.items[oi].job_id);
+                freeOrEmpty(alloc, out.items[oi].tenant_id);
+                freeOrEmpty(alloc, out.items[oi].actor_key);
+                freeOrEmpty(alloc, out.items[oi].payload);
                 oi += 1;
             }
-            out.deinit(alloc);
+            out.deinit();
         }
 
         let t: usize = 0;
         while (t < take_n) {
             const job = _.jobs.items[due_indices.items[t]];
             const trig_jid = dupeOrEmpty(alloc, job.job_id)?;
-            errdefer if (trig_jid.len > 0) alloc.free(trig_jid);
+            errdefer freeOrEmpty(alloc, trig_jid);
             const trig_tid = dupeOrEmpty(alloc, job.tenant_id)?;
-            errdefer if (trig_tid.len > 0) alloc.free(trig_tid);
+            errdefer freeOrEmpty(alloc, trig_tid);
             const trig_actor = dupeOrEmpty(alloc, job.actor_key)?;
-            errdefer if (trig_actor.len > 0) alloc.free(trig_actor);
+            errdefer freeOrEmpty(alloc, trig_actor);
             const trig_payload = dupeOrEmpty(alloc, job.payload)?;
-            errdefer if (trig_payload.len > 0) alloc.free(trig_payload);
+            errdefer freeOrEmpty(alloc, trig_payload);
 
-            out.append(alloc, DueTrigger {
+            out.push(DueTrigger {
                 job_id: trig_jid,
                 tenant_id: trig_tid,
                 actor_key: trig_actor,
@@ -949,7 +961,10 @@ pub struct AgentScheduler {
             t += 1;
         }
 
-        const result = out.toOwnedSlice(alloc) catch return SchedulerError.OutOfMemory;
+        const result = unsafe { alloc.alloc(DueTrigger, out.items.len) } catch return SchedulerError.OutOfMemory;
+        @memcpy(result, out.items);
+        out.clear();
+        out.deinit();
 
         // 4. Advance fired jobs infallibly
         let u: usize = 0;
@@ -1009,42 +1024,42 @@ pub struct AgentScheduler {
     /// Serializes all jobs to a compact binary frame and compresses with Zstd (level 3) via `cap:pack`.
     /// Caller owns returned slice and must free it with `alloc.free(...)`.
     pub fn exportCheckpoint(alloc: std.mem.Allocator): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(alloc);
+        let raw = OwnedBytes.init(alloc);
+        defer raw.deinit();
 
-        raw.ensureTotalCapacity(alloc, _.rawCheckpointSize()) catch return SchedulerError.OutOfMemory;
-        raw.appendSlice(alloc, CHECKPOINT_MAGIC) catch return SchedulerError.OutOfMemory;
-        writeU32Le(&raw, alloc, _.jobs.items.len as u32)?;
+        raw.reserve(_.rawCheckpointSize()) catch return SchedulerError.OutOfMemory;
+        raw.appendSlice(CHECKPOINT_MAGIC) catch return SchedulerError.OutOfMemory;
+        writeU32Le(&raw, _.jobs.items.len as u32)?;
 
         let i: usize = 0;
         while (i < _.jobs.items.len) {
             const job = _.jobs.items[i];
-            raw.append(alloc, @intFromEnum(job.kind)) catch return SchedulerError.OutOfMemory;
+            raw.appendByte(@intFromEnum(job.kind)) catch return SchedulerError.OutOfMemory;
             const flags: u8 = (if (job.coalesce_missed) 1 as u8 else 0 as u8) |
                 (if (job.paused) 2 as u8 else 0 as u8);
-            raw.append(alloc, flags) catch return SchedulerError.OutOfMemory;
-            writeU32Le(&raw, alloc, job.jitter_max_sec)?;
-            writeI64Le(&raw, alloc, job.interval_sec)?;
-            writeI64Le(&raw, alloc, job.next_run_sec)?;
-            writeU64Le(&raw, alloc, job.run_count)?;
-            writeI64Le(&raw, alloc, job.last_run_sec)?;
+            raw.appendByte(flags) catch return SchedulerError.OutOfMemory;
+            writeU32Le(&raw, job.jitter_max_sec)?;
+            writeI64Le(&raw, job.interval_sec)?;
+            writeI64Le(&raw, job.next_run_sec)?;
+            writeU64Le(&raw, job.run_count)?;
+            writeI64Le(&raw, job.last_run_sec)?;
 
             // Compiled 5-field CronExpr bitmasks
-            writeU64Le(&raw, alloc, job.cron_expr.minutes)?;
-            writeU32Le(&raw, alloc, job.cron_expr.hours)?;
-            writeU32Le(&raw, alloc, job.cron_expr.dom)?;
-            writeU16Le(&raw, alloc, job.cron_expr.month)?;
-            raw.append(alloc, job.cron_expr.dow) catch return SchedulerError.OutOfMemory;
+            writeU64Le(&raw, job.cron_expr.minutes)?;
+            writeU32Le(&raw, job.cron_expr.hours)?;
+            writeU32Le(&raw, job.cron_expr.dom)?;
+            writeU16Le(&raw, job.cron_expr.month)?;
+            raw.appendByte(job.cron_expr.dow) catch return SchedulerError.OutOfMemory;
 
             // Length-prefixed strings
-            writeU32Le(&raw, alloc, job.tenant_id.len as u32)?;
-            raw.appendSlice(alloc, job.tenant_id) catch return SchedulerError.OutOfMemory;
-            writeU32Le(&raw, alloc, job.job_id.len as u32)?;
-            raw.appendSlice(alloc, job.job_id) catch return SchedulerError.OutOfMemory;
-            writeU32Le(&raw, alloc, job.actor_key.len as u32)?;
-            raw.appendSlice(alloc, job.actor_key) catch return SchedulerError.OutOfMemory;
-            writeU32Le(&raw, alloc, job.payload.len as u32)?;
-            raw.appendSlice(alloc, job.payload) catch return SchedulerError.OutOfMemory;
+            writeU32Le(&raw, job.tenant_id.len as u32)?;
+            raw.appendSlice(job.tenant_id) catch return SchedulerError.OutOfMemory;
+            writeU32Le(&raw, job.job_id.len as u32)?;
+            raw.appendSlice(job.job_id) catch return SchedulerError.OutOfMemory;
+            writeU32Le(&raw, job.actor_key.len as u32)?;
+            raw.appendSlice(job.actor_key) catch return SchedulerError.OutOfMemory;
+            writeU32Le(&raw, job.payload.len as u32)?;
+            raw.appendSlice(job.payload) catch return SchedulerError.OutOfMemory;
             i += 1;
         }
 
@@ -1060,7 +1075,11 @@ pub struct AgentScheduler {
         const raw = zstdDecompress(_.alloc, compressed, DEFAULT_MAX_CHECKPOINT_BYTES) catch {
             return SchedulerError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len < 8 || !std.mem.eql(u8, raw[0..4], CHECKPOINT_MAGIC)) {
             return SchedulerError.InvalidCheckpoint;
@@ -1069,14 +1088,14 @@ pub struct AgentScheduler {
         let pos: usize = 4;
         const count = readU32Le(raw, &pos)? as usize;
 
-        let restored: std.ArrayListUnmanaged(ScheduleJob) = .empty;
+        let restored = ManagedVec<ScheduleJob>.init(_.alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < restored.items.len) {
                 restored.items[ri].deinit(_.alloc);
                 ri += 1;
             }
-            restored.deinit(_.alloc);
+            restored.deinit();
         }
 
         let i: usize = 0;
@@ -1110,15 +1129,15 @@ pub struct AgentScheduler {
             }
 
             const owned_tid = dupeOrEmpty(_.alloc, tid_slice)?;
-            errdefer if (owned_tid.len > 0) _.alloc.free(owned_tid);
+            errdefer freeOrEmpty(_.alloc, owned_tid);
             const owned_jid = dupeOrEmpty(_.alloc, jid_slice)?;
-            errdefer if (owned_jid.len > 0) _.alloc.free(owned_jid);
+            errdefer freeOrEmpty(_.alloc, owned_jid);
             const owned_actor = dupeOrEmpty(_.alloc, actor_slice)?;
-            errdefer if (owned_actor.len > 0) _.alloc.free(owned_actor);
+            errdefer freeOrEmpty(_.alloc, owned_actor);
             const owned_payload = dupeOrEmpty(_.alloc, payload_slice)?;
-            errdefer if (owned_payload.len > 0) _.alloc.free(owned_payload);
+            errdefer freeOrEmpty(_.alloc, owned_payload);
 
-            restored.append(_.alloc, ScheduleJob {
+            restored.push(ScheduleJob {
                 job_id: owned_jid,
                 tenant_id: owned_tid,
                 actor_key: owned_actor,
@@ -1152,7 +1171,7 @@ pub struct AgentScheduler {
             _.jobs.items[old_i].deinit(_.alloc);
             old_i += 1;
         }
-        _.jobs.deinit(_.alloc);
+        _.jobs.deinit();
         _.jobs = restored;
 
         return count;

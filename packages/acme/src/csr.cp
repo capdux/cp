@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { EcdsaP256KeyPair } from "cap:crypto";
+import { OwnedBytes } from "cap:col";
 
 pub err CsrError {
     OutOfMemory,
@@ -27,55 +28,52 @@ const OID_ECDSA_WITH_SHA256: [10]u8 = [0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D,
 const DER_VERSION_0: [3]u8 = [0x02, 0x01, 0x00];
 const DER_VERSION_1: [3]u8 = [0x02, 0x01, 0x01];
 
-fn appendDerLength(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, len: usize): CsrError!void {
+fn appendDerLength(out: *OwnedBytes, len: usize): CsrError!void {
     if (len < 128) {
-        out.append(alloc, len as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(len as u8) catch return CsrError.OutOfMemory;
     } else if (len <= 0xFF) {
-        out.append(alloc, 0x81) catch return CsrError.OutOfMemory;
-        out.append(alloc, len as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(0x81) catch return CsrError.OutOfMemory;
+        out.appendByte(len as u8) catch return CsrError.OutOfMemory;
     } else if (len <= 0xFFFF) {
-        out.append(alloc, 0x82) catch return CsrError.OutOfMemory;
-        out.append(alloc, (len >> 8) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, (len & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(0x82) catch return CsrError.OutOfMemory;
+        out.appendByte((len >> 8) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte((len & 0xFF) as u8) catch return CsrError.OutOfMemory;
     } else if (len <= 0xFFFFFF) {
-        out.append(alloc, 0x83) catch return CsrError.OutOfMemory;
-        out.append(alloc, (len >> 16) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, ((len >> 8) & 0xFF) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, (len & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(0x83) catch return CsrError.OutOfMemory;
+        out.appendByte((len >> 16) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(((len >> 8) & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte((len & 0xFF) as u8) catch return CsrError.OutOfMemory;
     } else {
-        out.append(alloc, 0x84) catch return CsrError.OutOfMemory;
-        out.append(alloc, ((len >> 24) & 0xFF) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, ((len >> 16) & 0xFF) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, ((len >> 8) & 0xFF) as u8) catch return CsrError.OutOfMemory;
-        out.append(alloc, (len & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(0x84) catch return CsrError.OutOfMemory;
+        out.appendByte(((len >> 24) & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(((len >> 16) & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte(((len >> 8) & 0xFF) as u8) catch return CsrError.OutOfMemory;
+        out.appendByte((len & 0xFF) as u8) catch return CsrError.OutOfMemory;
     }
 }
 
 fn appendDerTlv(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     tag: u8,
     content: []const u8,
 ): CsrError!void {
-    out.append(alloc, tag) catch return CsrError.OutOfMemory;
-    appendDerLength(out, alloc, content.len)?;
-    out.appendSlice(alloc, content) catch return CsrError.OutOfMemory;
+    out.appendByte(tag) catch return CsrError.OutOfMemory;
+    appendDerLength(out, content.len)?;
+    out.appendSlice(content) catch return CsrError.OutOfMemory;
 }
 
 fn appendDerBitString(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     bytes: []const u8,
 ): CsrError!void {
-    out.append(alloc, 0x03) catch return CsrError.OutOfMemory;
-    appendDerLength(out, alloc, bytes.len + 1)?;
-    out.append(alloc, 0x00) catch return CsrError.OutOfMemory;
-    out.appendSlice(alloc, bytes) catch return CsrError.OutOfMemory;
+    out.appendByte(0x03) catch return CsrError.OutOfMemory;
+    appendDerLength(out, bytes.len + 1)?;
+    out.appendByte(0x00) catch return CsrError.OutOfMemory;
+    out.appendSlice(bytes) catch return CsrError.OutOfMemory;
 }
 
 fn appendDerPositiveInteger(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     raw: []const u8,
 ): CsrError!void {
     let start: usize = 0;
@@ -86,28 +84,25 @@ fn appendDerPositiveInteger(
     const needs_pad = trimmed.len > 0 && (trimmed[0] & 0x80) != 0;
     const total_len = trimmed.len + (if (needs_pad) 1 as usize else 0 as usize);
 
-    out.append(alloc, 0x02) catch return CsrError.OutOfMemory;
-    appendDerLength(out, alloc, total_len)?;
+    out.appendByte(0x02) catch return CsrError.OutOfMemory;
+    appendDerLength(out, total_len)?;
     if (needs_pad) {
-        out.append(alloc, 0x00) catch return CsrError.OutOfMemory;
+        out.appendByte(0x00) catch return CsrError.OutOfMemory;
     }
-    out.appendSlice(alloc, trimmed) catch return CsrError.OutOfMemory;
+    out.appendSlice(trimmed) catch return CsrError.OutOfMemory;
 }
 
 fn encodeEcdsaSigDer(
     alloc: std.mem.Allocator,
     sig_raw: [64]u8,
 ): CsrError![]u8 {
-    let body: std.ArrayListUnmanaged(u8) = .empty;
-    defer body.deinit(alloc);
+    let body = OwnedBytes.init(alloc);
+    appendDerPositiveInteger(&body, sig_raw[0..32])?;
+    appendDerPositiveInteger(&body, sig_raw[32..64])?;
 
-    appendDerPositiveInteger(&body, alloc, sig_raw[0..32])?;
-    appendDerPositiveInteger(&body, alloc, sig_raw[32..64])?;
-
-    let seq: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer seq.deinit(alloc);
-    appendDerTlv(&seq, alloc, 0x30, body.items)?;
-    return seq.toOwnedSlice(alloc) catch return CsrError.OutOfMemory;
+    let seq = OwnedBytes.init(alloc);
+    appendDerTlv(&seq, 0x30, body.asSlice())?;
+    return seq.toOwnedSlice() catch return CsrError.OutOfMemory;
 }
 
 /// Validates an RFC 8555 ACME DNS domain identifier.
@@ -164,16 +159,13 @@ pub fn isValidAcmeDomain(domain: []const u8): bool {
 }
 
 fn buildEcAlgIdDer(alloc: std.mem.Allocator): CsrError![]u8 {
-    let inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer inner.deinit(alloc);
+    let inner = OwnedBytes.init(alloc);
+    inner.appendSlice(OID_EC_PUBLIC_KEY[0..]) catch return CsrError.OutOfMemory;
+    inner.appendSlice(OID_PRIME256V1[0..]) catch return CsrError.OutOfMemory;
 
-    inner.appendSlice(alloc, OID_EC_PUBLIC_KEY[0..]) catch return CsrError.OutOfMemory;
-    inner.appendSlice(alloc, OID_PRIME256V1[0..]) catch return CsrError.OutOfMemory;
-
-    let seq: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer seq.deinit(alloc);
-    appendDerTlv(&seq, alloc, 0x30, inner.items)?;
-    return seq.toOwnedSlice(alloc) catch return CsrError.OutOfMemory;
+    let seq = OwnedBytes.init(alloc);
+    appendDerTlv(&seq, 0x30, inner.asSlice())?;
+    return seq.toOwnedSlice() catch return CsrError.OutOfMemory;
 }
 
 /// Builds an RFC 2986 PKCS#10 ASN.1 DER CertificationRequest for an ECDSA P-256 key
@@ -201,112 +193,92 @@ pub fn buildP256CsrDer(
     }
 
     // 1. Subject: SEQUENCE { SET { SEQUENCE { OID(2.5.4.3), UTF8String(domains[0]) } } }
-    let atv_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer atv_inner.deinit(alloc);
-    atv_inner.appendSlice(alloc, OID_COMMON_NAME[0..]) catch return CsrError.OutOfMemory;
-    appendDerTlv(&atv_inner, alloc, 0x0C, domains[0])?;
+    let atv_inner = OwnedBytes.init(alloc);
+    atv_inner.appendSlice(OID_COMMON_NAME[0..]) catch return CsrError.OutOfMemory;
+    appendDerTlv(&atv_inner, 0x0C, domains[0])?;
 
-    let atv_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer atv_seq.deinit(alloc);
-    appendDerTlv(&atv_seq, alloc, 0x30, atv_inner.items)?;
+    let atv_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&atv_seq, 0x30, atv_inner.asSlice())?;
 
-    let rdn_set: std.ArrayListUnmanaged(u8) = .empty;
-    defer rdn_set.deinit(alloc);
-    appendDerTlv(&rdn_set, alloc, 0x31, atv_seq.items)?;
+    let rdn_set = OwnedBytes.init(alloc);
+    appendDerTlv(&rdn_set, 0x31, atv_seq.asSlice())?;
 
-    let subject_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer subject_seq.deinit(alloc);
-    appendDerTlv(&subject_seq, alloc, 0x30, rdn_set.items)?;
+    let subject_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&subject_seq, 0x30, rdn_set.asSlice())?;
 
     // 2. SubjectPublicKeyInfo: SEQUENCE { AlgorithmIdentifier(EC, P-256), BIT STRING(uncompressed_pubkey) }
     const ec_alg_id = buildEcAlgIdDer(alloc)?;
-    defer alloc.free(ec_alg_id);
+    defer { unsafe { alloc.free(ec_alg_id); } }
 
-    let spki_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer spki_inner.deinit(alloc);
-    spki_inner.appendSlice(alloc, ec_alg_id) catch return CsrError.OutOfMemory;
-    appendDerBitString(&spki_inner, alloc, kp.uncompressed_public_key[0..])?;
+    let spki_inner = OwnedBytes.init(alloc);
+    spki_inner.appendSlice(ec_alg_id) catch return CsrError.OutOfMemory;
+    appendDerBitString(&spki_inner, kp.uncompressed_public_key[0..])?;
 
-    let spki_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer spki_seq.deinit(alloc);
-    appendDerTlv(&spki_seq, alloc, 0x30, spki_inner.items)?;
+    let spki_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&spki_seq, 0x30, spki_inner.asSlice())?;
 
     // 3. Attributes [0] -> extensionRequest -> subjectAltName -> SEQUENCE OF [2] dNSName
-    let general_names_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer general_names_inner.deinit(alloc);
+    let general_names_inner = OwnedBytes.init(alloc);
     let san_idx: usize = 0;
     while (san_idx < domains.len) {
-        appendDerTlv(&general_names_inner, alloc, 0x82, domains[san_idx])?;
+        appendDerTlv(&general_names_inner, 0x82, domains[san_idx])?;
         san_idx += 1;
     }
 
-    let general_names_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer general_names_seq.deinit(alloc);
-    appendDerTlv(&general_names_seq, alloc, 0x30, general_names_inner.items)?;
+    let general_names_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&general_names_seq, 0x30, general_names_inner.asSlice())?;
 
-    let ext_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer ext_inner.deinit(alloc);
-    ext_inner.appendSlice(alloc, OID_SUBJECT_ALT_NAME[0..]) catch return CsrError.OutOfMemory;
-    appendDerTlv(&ext_inner, alloc, 0x04, general_names_seq.items)?;
+    let ext_inner = OwnedBytes.init(alloc);
+    ext_inner.appendSlice(OID_SUBJECT_ALT_NAME[0..]) catch return CsrError.OutOfMemory;
+    appendDerTlv(&ext_inner, 0x04, general_names_seq.asSlice())?;
 
-    let ext_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer ext_seq.deinit(alloc);
-    appendDerTlv(&ext_seq, alloc, 0x30, ext_inner.items)?;
+    let ext_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&ext_seq, 0x30, ext_inner.asSlice())?;
 
-    let extensions_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer extensions_seq.deinit(alloc);
-    appendDerTlv(&extensions_seq, alloc, 0x30, ext_seq.items)?;
+    let extensions_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&extensions_seq, 0x30, ext_seq.asSlice())?;
 
-    let attr_values_set: std.ArrayListUnmanaged(u8) = .empty;
-    defer attr_values_set.deinit(alloc);
-    appendDerTlv(&attr_values_set, alloc, 0x31, extensions_seq.items)?;
+    let attr_values_set = OwnedBytes.init(alloc);
+    appendDerTlv(&attr_values_set, 0x31, extensions_seq.asSlice())?;
 
-    let attr_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer attr_inner.deinit(alloc);
-    attr_inner.appendSlice(alloc, OID_EXTENSION_REQUEST[0..]) catch return CsrError.OutOfMemory;
-    attr_inner.appendSlice(alloc, attr_values_set.items) catch return CsrError.OutOfMemory;
+    let attr_inner = OwnedBytes.init(alloc);
+    attr_inner.appendSlice(OID_EXTENSION_REQUEST[0..]) catch return CsrError.OutOfMemory;
+    attr_inner.appendSlice(attr_values_set.asSlice()) catch return CsrError.OutOfMemory;
 
-    let attr_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer attr_seq.deinit(alloc);
-    appendDerTlv(&attr_seq, alloc, 0x30, attr_inner.items)?;
+    let attr_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&attr_seq, 0x30, attr_inner.asSlice())?;
 
-    let attrs_ctx: std.ArrayListUnmanaged(u8) = .empty;
-    defer attrs_ctx.deinit(alloc);
-    appendDerTlv(&attrs_ctx, alloc, 0xA0, attr_seq.items)?;
+    let attrs_ctx = OwnedBytes.init(alloc);
+    appendDerTlv(&attrs_ctx, 0xA0, attr_seq.asSlice())?;
 
     // 4. CertificationRequestInfo ::= SEQUENCE { version(0), subject, spki, attributes[0] }
-    let cri_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer cri_inner.deinit(alloc);
-    cri_inner.appendSlice(alloc, DER_VERSION_0[0..]) catch return CsrError.OutOfMemory;
-    cri_inner.appendSlice(alloc, subject_seq.items) catch return CsrError.OutOfMemory;
-    cri_inner.appendSlice(alloc, spki_seq.items) catch return CsrError.OutOfMemory;
-    cri_inner.appendSlice(alloc, attrs_ctx.items) catch return CsrError.OutOfMemory;
+    let cri_inner = OwnedBytes.init(alloc);
+    cri_inner.appendSlice(DER_VERSION_0[0..]) catch return CsrError.OutOfMemory;
+    cri_inner.appendSlice(subject_seq.asSlice()) catch return CsrError.OutOfMemory;
+    cri_inner.appendSlice(spki_seq.asSlice()) catch return CsrError.OutOfMemory;
+    cri_inner.appendSlice(attrs_ctx.asSlice()) catch return CsrError.OutOfMemory;
 
-    let cri_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer cri_seq.deinit(alloc);
-    appendDerTlv(&cri_seq, alloc, 0x30, cri_inner.items)?;
+    let cri_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&cri_seq, 0x30, cri_inner.asSlice())?;
 
     // 5. Sign CertificationRequestInfo and wrap DER ECDSA signature
-    const raw_sig = kp.sign(cri_seq.items);
+    const raw_sig = kp.sign(cri_seq.asSlice());
     const sig_der = encodeEcdsaSigDer(alloc, raw_sig)?;
-    defer alloc.free(sig_der);
+    defer { unsafe { alloc.free(sig_der); } }
 
-    let sig_alg_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer sig_alg_seq.deinit(alloc);
-    appendDerTlv(&sig_alg_seq, alloc, 0x30, OID_ECDSA_WITH_SHA256[0..])?;
+    let sig_alg_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&sig_alg_seq, 0x30, OID_ECDSA_WITH_SHA256[0..])?;
 
     // 6. CertificationRequest ::= SEQUENCE { cri, sigAlg, BIT STRING(sig_der) }
-    let csr_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer csr_inner.deinit(alloc);
-    csr_inner.appendSlice(alloc, cri_seq.items) catch return CsrError.OutOfMemory;
-    csr_inner.appendSlice(alloc, sig_alg_seq.items) catch return CsrError.OutOfMemory;
-    appendDerBitString(&csr_inner, alloc, sig_der)?;
+    let csr_inner = OwnedBytes.init(alloc);
+    csr_inner.appendSlice(cri_seq.asSlice()) catch return CsrError.OutOfMemory;
+    csr_inner.appendSlice(sig_alg_seq.asSlice()) catch return CsrError.OutOfMemory;
+    appendDerBitString(&csr_inner, sig_der)?;
 
-    let csr_seq: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer csr_seq.deinit(alloc);
-    appendDerTlv(&csr_seq, alloc, 0x30, csr_inner.items)?;
+    let csr_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&csr_seq, 0x30, csr_inner.asSlice())?;
 
-    return csr_seq.toOwnedSlice(alloc) catch return CsrError.OutOfMemory;
+    return csr_seq.toOwnedSlice() catch return CsrError.OutOfMemory;
 }
 
 /// Encodes DER bytes into standard 64-char-wrapped RFC 7468 PEM format:
@@ -317,31 +289,29 @@ pub fn encodePem(
     der: []const u8,
 ): CsrError![]u8 {
     const b64_len = B64_STD_ENCODER.calcSize(der.len);
-    const b64_buf = alloc.alloc(u8, b64_len) catch return CsrError.OutOfMemory;
-    defer alloc.free(b64_buf);
+    const b64_buf = unsafe { alloc.alloc(u8, b64_len) } catch return CsrError.OutOfMemory;
+    defer { unsafe { alloc.free(b64_buf); } }
     * = B64_STD_ENCODER.encode(b64_buf, der);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-
-    out.appendSlice(alloc, "-----BEGIN ") catch return CsrError.OutOfMemory;
-    out.appendSlice(alloc, label) catch return CsrError.OutOfMemory;
-    out.appendSlice(alloc, "-----\n") catch return CsrError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("-----BEGIN ") catch return CsrError.OutOfMemory;
+    out.appendSlice(label) catch return CsrError.OutOfMemory;
+    out.appendSlice("-----\n") catch return CsrError.OutOfMemory;
 
     let offset: usize = 0;
     while (offset < b64_buf.len) {
         const remaining = b64_buf.len - offset;
         const line_len = if (remaining > 64) 64 as usize else remaining;
-        out.appendSlice(alloc, b64_buf[offset..offset + line_len]) catch return CsrError.OutOfMemory;
-        out.append(alloc, '\n') catch return CsrError.OutOfMemory;
+        out.appendSlice(b64_buf[offset..offset + line_len]) catch return CsrError.OutOfMemory;
+        out.appendByte('\n') catch return CsrError.OutOfMemory;
         offset += line_len;
     }
 
-    out.appendSlice(alloc, "-----END ") catch return CsrError.OutOfMemory;
-    out.appendSlice(alloc, label) catch return CsrError.OutOfMemory;
-    out.appendSlice(alloc, "-----\n") catch return CsrError.OutOfMemory;
+    out.appendSlice("-----END ") catch return CsrError.OutOfMemory;
+    out.appendSlice(label) catch return CsrError.OutOfMemory;
+    out.appendSlice("-----\n") catch return CsrError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return CsrError.OutOfMemory;
+    return out.toOwnedSlice() catch return CsrError.OutOfMemory;
 }
 
 /// Builds an RFC 5958 PKCS#8 `PRIVATE KEY` PEM wrapping an RFC 5915 `ECPrivateKey`
@@ -355,37 +325,31 @@ pub fn buildP256PrivateKeyPem(
     }
 
     // ECPrivateKey ::= SEQUENCE { version(1), privateKey OCTET STRING(32), [1] EXPLICIT BIT STRING(pubkey) }
-    let pub_bit_str: std.ArrayListUnmanaged(u8) = .empty;
-    defer pub_bit_str.deinit(alloc);
-    appendDerBitString(&pub_bit_str, alloc, kp.uncompressed_public_key[0..])?;
+    let pub_bit_str = OwnedBytes.init(alloc);
+    appendDerBitString(&pub_bit_str, kp.uncompressed_public_key[0..])?;
 
-    let pub_ctx: std.ArrayListUnmanaged(u8) = .empty;
-    defer pub_ctx.deinit(alloc);
-    appendDerTlv(&pub_ctx, alloc, 0xA1, pub_bit_str.items)?;
+    let pub_ctx = OwnedBytes.init(alloc);
+    appendDerTlv(&pub_ctx, 0xA1, pub_bit_str.asSlice())?;
 
-    let ec_priv_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer ec_priv_inner.deinit(alloc);
-    ec_priv_inner.appendSlice(alloc, DER_VERSION_1[0..]) catch return CsrError.OutOfMemory;
-    appendDerTlv(&ec_priv_inner, alloc, 0x04, kp.secret_key[0..])?;
-    ec_priv_inner.appendSlice(alloc, pub_ctx.items) catch return CsrError.OutOfMemory;
+    let ec_priv_inner = OwnedBytes.init(alloc);
+    ec_priv_inner.appendSlice(DER_VERSION_1[0..]) catch return CsrError.OutOfMemory;
+    appendDerTlv(&ec_priv_inner, 0x04, kp.secret_key[0..])?;
+    ec_priv_inner.appendSlice(pub_ctx.asSlice()) catch return CsrError.OutOfMemory;
 
-    let ec_priv_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer ec_priv_seq.deinit(alloc);
-    appendDerTlv(&ec_priv_seq, alloc, 0x30, ec_priv_inner.items)?;
+    let ec_priv_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&ec_priv_seq, 0x30, ec_priv_inner.asSlice())?;
 
     // PrivateKeyInfo ::= SEQUENCE { version(0), AlgorithmIdentifier(EC, P-256), OCTET STRING(ECPrivateKey) }
     const ec_alg_id = buildEcAlgIdDer(alloc)?;
-    defer alloc.free(ec_alg_id);
+    defer { unsafe { alloc.free(ec_alg_id); } }
 
-    let pkcs8_inner: std.ArrayListUnmanaged(u8) = .empty;
-    defer pkcs8_inner.deinit(alloc);
-    pkcs8_inner.appendSlice(alloc, DER_VERSION_0[0..]) catch return CsrError.OutOfMemory;
-    pkcs8_inner.appendSlice(alloc, ec_alg_id) catch return CsrError.OutOfMemory;
-    appendDerTlv(&pkcs8_inner, alloc, 0x04, ec_priv_seq.items)?;
+    let pkcs8_inner = OwnedBytes.init(alloc);
+    pkcs8_inner.appendSlice(DER_VERSION_0[0..]) catch return CsrError.OutOfMemory;
+    pkcs8_inner.appendSlice(ec_alg_id) catch return CsrError.OutOfMemory;
+    appendDerTlv(&pkcs8_inner, 0x04, ec_priv_seq.asSlice())?;
 
-    let pkcs8_seq: std.ArrayListUnmanaged(u8) = .empty;
-    defer pkcs8_seq.deinit(alloc);
-    appendDerTlv(&pkcs8_seq, alloc, 0x30, pkcs8_inner.items)?;
+    let pkcs8_seq = OwnedBytes.init(alloc);
+    appendDerTlv(&pkcs8_seq, 0x30, pkcs8_inner.asSlice())?;
 
-    return encodePem(alloc, "PRIVATE KEY", pkcs8_seq.items);
+    return encodePem(alloc, "PRIVATE KEY", pkcs8_seq.asSlice());
 }

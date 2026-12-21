@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { sha256Raw } from "cap:crypto";
+import { OwnedBytes } from "cap:col";
 
 pub const DEFAULT_VOICE: []const u8 = "zh-CN-XiaoxiaoNeural";
 pub const DEFAULT_RATE: []const u8 = "+0%";
@@ -43,12 +44,33 @@ pub struct EdgeBinaryFrame {
 // Internal Helpers
 // ============================================================================
 
-fn appendSlice(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.appendSlice(alloc, s) catch return EdgeTtsError.OutOfMemory;
+fn appendSlice(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendSlice(s) catch return EdgeTtsError.OutOfMemory;
 }
 
-fn appendByte(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, b: u8): void! {
-    buf.append(alloc, b) catch return EdgeTtsError.OutOfMemory;
+fn appendByte(buf: *OwnedBytes, b: u8): void! {
+    buf.appendByte(b) catch return EdgeTtsError.OutOfMemory;
+}
+
+fn appendEscapedXml(buf: *OwnedBytes, text: []const u8): void! {
+    let i: usize = 0;
+    while (i < text.len) {
+        let c = text[i];
+        if (c == '&') {
+            appendSlice(buf, "&amp;")?;
+        } else if (c == '<') {
+            appendSlice(buf, "&lt;")?;
+        } else if (c == '>') {
+            appendSlice(buf, "&gt;")?;
+        } else if (c == '"') {
+            appendSlice(buf, "&quot;")?;
+        } else if (c == '\'') {
+            appendSlice(buf, "&apos;")?;
+        } else {
+            appendByte(buf, c)?;
+        }
+        i += 1;
+    }
 }
 
 fn hasCrlfOrControl(s: []const u8): bool {
@@ -133,29 +155,12 @@ fn trimAsciiWs(s: []const u8): []const u8 {
 /// Escape XML special characters (`&`, `<`, `>`, `"`, `'`) for safe SSML embedding.
 /// Caller owns the returned `[]u8` slice.
 pub fn escapeXml(alloc: std.mem.Allocator, text: []const u8): ([]u8)! {
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    let i: usize = 0;
-    while (i < text.len) {
-        let c = text[i];
-        if (c == '&') {
-            appendSlice(&buf, alloc, "&amp;")?;
-        } else if (c == '<') {
-            appendSlice(&buf, alloc, "&lt;")?;
-        } else if (c == '>') {
-            appendSlice(&buf, alloc, "&gt;")?;
-        } else if (c == '"') {
-            appendSlice(&buf, alloc, "&quot;")?;
-        } else if (c == '\'') {
-            appendSlice(&buf, alloc, "&apos;")?;
-        } else {
-            appendByte(&buf, alloc, c)?;
-        }
-        i += 1;
-    }
+    appendEscapedXml(&buf, text)?;
 
-    return buf.toOwnedSlice(alloc) catch return EdgeTtsError.OutOfMemory;
+    return buf.toOwnedSlice() catch return EdgeTtsError.OutOfMemory;
 }
 
 /// Build a standard Microsoft Edge Neural TTS SSML document:
@@ -175,29 +180,26 @@ pub fn buildSsml(alloc: std.mem.Allocator, text: []const u8, cfg: EdgeTtsConfig)
         return EdgeTtsError.InvalidVoice;
     }
 
-    let escaped = escapeXml(alloc, text)?;
-    defer alloc.free(escaped);
-
     let lang = extractVoiceLang(cfg.voice);
 
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    appendSlice(&buf, alloc, "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='")?;
-    appendSlice(&buf, alloc, lang)?;
-    appendSlice(&buf, alloc, "'><voice name='")?;
-    appendSlice(&buf, alloc, cfg.voice)?;
-    appendSlice(&buf, alloc, "'><prosody pitch='")?;
-    appendSlice(&buf, alloc, pitch)?;
-    appendSlice(&buf, alloc, "' rate='")?;
-    appendSlice(&buf, alloc, rate)?;
-    appendSlice(&buf, alloc, "' volume='")?;
-    appendSlice(&buf, alloc, volume)?;
-    appendSlice(&buf, alloc, "'>")?;
-    appendSlice(&buf, alloc, escaped)?;
-    appendSlice(&buf, alloc, "</prosody></voice></speak>")?;
+    appendSlice(&buf, "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='")?;
+    appendSlice(&buf, lang)?;
+    appendSlice(&buf, "'><voice name='")?;
+    appendSlice(&buf, cfg.voice)?;
+    appendSlice(&buf, "'><prosody pitch='")?;
+    appendSlice(&buf, pitch)?;
+    appendSlice(&buf, "' rate='")?;
+    appendSlice(&buf, rate)?;
+    appendSlice(&buf, "' volume='")?;
+    appendSlice(&buf, volume)?;
+    appendSlice(&buf, "'>")?;
+    appendEscapedXml(&buf, text)?;
+    appendSlice(&buf, "</prosody></voice></speak>")?;
 
-    return buf.toOwnedSlice(alloc) catch return EdgeTtsError.OutOfMemory;
+    return buf.toOwnedSlice() catch return EdgeTtsError.OutOfMemory;
 }
 
 // ============================================================================
@@ -216,21 +218,21 @@ pub fn buildSpeechConfigFrame(
         return EdgeTtsError.MalformedFrame;
     }
 
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     if (timestamp_iso.len > 0) {
-        appendSlice(&buf, alloc, "X-Timestamp:")?;
-        appendSlice(&buf, alloc, timestamp_iso)?;
-        appendSlice(&buf, alloc, "\r\n")?;
+        appendSlice(&buf, "X-Timestamp:")?;
+        appendSlice(&buf, timestamp_iso)?;
+        appendSlice(&buf, "\r\n")?;
     }
-    appendSlice(&buf, alloc, "Content-Type:application/json; charset=utf-8\r\n")?;
-    appendSlice(&buf, alloc, "Path:speech.config\r\n\r\n")?;
-    appendSlice(&buf, alloc, "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"")?;
-    appendSlice(&buf, alloc, fmt)?;
-    appendSlice(&buf, alloc, "\"}}}}")?;
+    appendSlice(&buf, "Content-Type:application/json; charset=utf-8\r\n")?;
+    appendSlice(&buf, "Path:speech.config\r\n\r\n")?;
+    appendSlice(&buf, "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"")?;
+    appendSlice(&buf, fmt)?;
+    appendSlice(&buf, "\"}}}}")?;
 
-    return buf.toOwnedSlice(alloc) catch return EdgeTtsError.OutOfMemory;
+    return buf.toOwnedSlice() catch return EdgeTtsError.OutOfMemory;
 }
 
 /// Build the Edge TTS `Path:ssml` CRLF-delimited WebSocket text frame.
@@ -248,21 +250,21 @@ pub fn buildSsmlRequestFrame(
         return EdgeTtsError.EmptyText;
     }
 
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    appendSlice(&buf, alloc, "X-RequestId:")?;
-    appendSlice(&buf, alloc, request_id)?;
-    appendSlice(&buf, alloc, "\r\nContent-Type:application/ssml+xml\r\n")?;
+    appendSlice(&buf, "X-RequestId:")?;
+    appendSlice(&buf, request_id)?;
+    appendSlice(&buf, "\r\nContent-Type:application/ssml+xml\r\n")?;
     if (timestamp_iso.len > 0) {
-        appendSlice(&buf, alloc, "X-Timestamp:")?;
-        appendSlice(&buf, alloc, timestamp_iso)?;
-        appendSlice(&buf, alloc, "\r\n")?;
+        appendSlice(&buf, "X-Timestamp:")?;
+        appendSlice(&buf, timestamp_iso)?;
+        appendSlice(&buf, "\r\n")?;
     }
-    appendSlice(&buf, alloc, "Path:ssml\r\n\r\n")?;
-    appendSlice(&buf, alloc, ssml)?;
+    appendSlice(&buf, "Path:ssml\r\n\r\n")?;
+    appendSlice(&buf, ssml)?;
 
-    return buf.toOwnedSlice(alloc) catch return EdgeTtsError.OutOfMemory;
+    return buf.toOwnedSlice() catch return EdgeTtsError.OutOfMemory;
 }
 
 // ============================================================================

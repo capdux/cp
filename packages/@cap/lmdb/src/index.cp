@@ -152,7 +152,7 @@ pub struct LmdbEnv {
             unsafe { mdb_env_close(env); }
             return LmdbError.OutOfMemory;
         };
-        defer alloc.free(path_z);
+        defer { unsafe { alloc.free(path_z); } }
         @memcpy(path_z[0..path.len], path);
 
         unsafe { rc = mdb_env_open(env, path_z.ptr, flags, 0o644); }

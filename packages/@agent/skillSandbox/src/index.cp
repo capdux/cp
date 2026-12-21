@@ -33,6 +33,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const SKL_MAGIC: []const u8 = "SKL1";
 pub const SKL_VERSION: u8 = 1;
@@ -119,47 +120,47 @@ pub struct SkillPerm {
     }
 
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (_.mask == 0) {
-            out.appendSlice(alloc, "NONE") catch return SkillError.OutOfMemory;
-            return out.toOwnedSlice(alloc) catch return SkillError.OutOfMemory;
+            out.appendSlice("NONE") catch return SkillError.OutOfMemory;
+            return out.toOwnedSlice() catch return SkillError.OutOfMemory;
         }
 
         let first = true;
         if ((_.mask & PERM_WORKSPACE_READ) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "WORKSPACE_READ") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("WORKSPACE_READ") catch return SkillError.OutOfMemory;
             first = false;
         }
         if ((_.mask & PERM_WORKSPACE_WRITE) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "WORKSPACE_WRITE") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("WORKSPACE_WRITE") catch return SkillError.OutOfMemory;
             first = false;
         }
         if ((_.mask & PERM_NETWORK_EGRESS) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "NETWORK_EGRESS") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("NETWORK_EGRESS") catch return SkillError.OutOfMemory;
             first = false;
         }
         if ((_.mask & PERM_VAULT_READ) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "VAULT_READ") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("VAULT_READ") catch return SkillError.OutOfMemory;
             first = false;
         }
         if ((_.mask & PERM_MCP_INVOKE) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "MCP_INVOKE") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("MCP_INVOKE") catch return SkillError.OutOfMemory;
             first = false;
         }
         if ((_.mask & PERM_SCHEDULER) != 0) {
-            if (!first) out.append(alloc, '|') catch return SkillError.OutOfMemory;
-            out.appendSlice(alloc, "SCHEDULER") catch return SkillError.OutOfMemory;
+            if (!first) out.appendByte('|') catch return SkillError.OutOfMemory;
+            out.appendSlice("SCHEDULER") catch return SkillError.OutOfMemory;
             first = false;
         }
 
-        return out.toOwnedSlice(alloc) catch return SkillError.OutOfMemory;
+        return out.toOwnedSlice() catch return SkillError.OutOfMemory;
     }
 }
 
@@ -243,7 +244,9 @@ pub struct InstallOrder {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.items.len > 0) {
-            alloc.free(_.items);
+            unsafe {
+                alloc.free(_.items);
+            }
             _.items = &.{};
         }
     }
@@ -271,7 +274,9 @@ pub struct TenantStateArchive {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe {
+                alloc.free(_.bytes);
+            }
             _.bytes = "";
         }
     }
@@ -293,31 +298,32 @@ pub struct SandboxStats {
 // 2. Internal Storage Structures
 // ============================================================================
 
-fn freeStringList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]const u8)) {
+fn freeStringList(alloc: std.mem.Allocator, list: *ManagedVec<[]const u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
         if (list.items[i].len > 0) {
-            alloc.free(list.items[i]);
+            unsafe {
+                alloc.free(list.items[i]);
+            }
         }
         i += 1;
     }
-    list.deinit(alloc);
-    list.* = .empty;
+    list.deinit();
 }
 
-fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let out: std.ArrayListUnmanaged([]const u8) = .empty;
+fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): ManagedVec<[]const u8>! {
+    let out = ManagedVec<[]const u8>.init(alloc);
     errdefer freeStringList(alloc, &out);
     if (items.len == 0) {
         return out;
     }
-    out.ensureTotalCapacity(alloc, items.len) catch return SkillError.OutOfMemory;
+    out.reserve(items.len) catch return SkillError.OutOfMemory;
     let i: usize = 0;
     while (i < items.len) {
         if (items[i].len == 0) {
             out.appendAssumeCapacity("");
         } else {
-            const dup = alloc.dupe(u8, items[i]) catch return SkillError.OutOfMemory;
+            const dup = unsafe { alloc.dupe(u8, items[i]) } catch return SkillError.OutOfMemory;
             out.appendAssumeCapacity(dup);
         }
         i += 1;
@@ -325,20 +331,20 @@ fn cloneStringList(alloc: std.mem.Allocator, items: []const []const u8): std.Arr
     return out;
 }
 
-fn cloneNormalizedDomainList(alloc: std.mem.Allocator, items: []const []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let out: std.ArrayListUnmanaged([]const u8) = .empty;
+fn cloneNormalizedDomainList(alloc: std.mem.Allocator, items: []const []const u8): ManagedVec<[]const u8>! {
+    let out = ManagedVec<[]const u8>.init(alloc);
     errdefer freeStringList(alloc, &out);
     if (items.len == 0) {
         return out;
     }
-    out.ensureTotalCapacity(alloc, items.len) catch return SkillError.OutOfMemory;
+    out.reserve(items.len) catch return SkillError.OutOfMemory;
     let i: usize = 0;
     while (i < items.len) {
         const trimmed = trimAscii(items[i]);
         if (!isValidDomainPattern(trimmed)) {
             return SkillError.InvalidDomainPattern;
         }
-        let lower_buf = alloc.alloc(u8, trimmed.len) catch return SkillError.OutOfMemory;
+        let lower_buf = unsafe { alloc.alloc(u8, trimmed.len) } catch return SkillError.OutOfMemory;
         let k: usize = 0;
         while (k < trimmed.len) {
             lower_buf[k] = toLowerAscii(trimmed[k]);
@@ -355,8 +361,8 @@ struct StoredSkillManifest {
     version: []u8,
     sha256_hex: [64]u8,
     requested_perms: u32,
-    allowed_domains: std.ArrayListUnmanaged([]const u8),
-    deps: std.ArrayListUnmanaged([]const u8),
+    allowed_domains: ManagedVec<[]const u8>,
+    deps: ManagedVec<[]const u8>,
 
     fn asView(): SkillManifest {
         return SkillManifest {
@@ -370,8 +376,8 @@ struct StoredSkillManifest {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.skill_id.len > 0) alloc.free(_.skill_id);
-        if (_.version.len > 0) alloc.free(_.version);
+        freeSlice(alloc, _.skill_id);
+        freeSlice(alloc, _.version);
         _.skill_id = "";
         _.version = "";
         freeStringList(alloc, &_.allowed_domains);
@@ -382,7 +388,7 @@ struct StoredSkillManifest {
 struct TenantSkillInstall {
     manifest_index: usize,
     allowed_perms: u32,
-    allowed_domains: std.ArrayListUnmanaged([]const u8),
+    allowed_domains: ManagedVec<[]const u8>,
     enabled: bool,
     installed_at_ms: i64,
 
@@ -394,29 +400,22 @@ struct TenantSkillInstall {
 struct TenantState {
     tenant_id: []u8,
     max_allowed_perms: u32,
-    global_allowed_domains: std.ArrayListUnmanaged([]const u8),
-    installs: std.ArrayListUnmanaged(TenantSkillInstall),
-    install_index: std.StringHashMapUnmanaged(usize),
+    global_allowed_domains: ManagedVec<[]const u8>,
+    installs: ManagedVec<TenantSkillInstall>,
+    install_index: ManagedStringMap<usize>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         _.tenant_id = "";
         freeStringList(alloc, &_.global_allowed_domains);
-
-        let it = _.install_index.keyIterator();
-        while (k_ptr := it.next()) {
-            alloc.free(k_ptr.*);
-        }
-        _.install_index.deinit(alloc);
-        _.install_index = .empty;
+        _.install_index.deinit();
 
         let i: usize = 0;
         while (i < _.installs.items.len) {
             _.installs.items[i].deinit(alloc);
             i += 1;
         }
-        _.installs.deinit(alloc);
-        _.installs = .empty;
+        _.installs.deinit();
     }
 }
 
@@ -424,11 +423,19 @@ struct TenantState {
 // 3. Hashing, Domain Matching & Binary Helpers
 // ============================================================================
 
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
+}
+
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
     if (s.len == 0) {
         return "";
     }
-    return alloc.dupe(u8, s) catch return SkillError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return SkillError.OutOfMemory;
 }
 
 fn validateZstdLevel(level: i32): void! {
@@ -617,33 +624,33 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    out.append(alloc, v) catch return SkillError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return SkillError.OutOfMemory;
 }
 
-fn appendU32LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return SkillError.OutOfMemory;
+    out.appendSlice(&tmp) catch return SkillError.OutOfMemory;
 }
 
-fn appendU64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return SkillError.OutOfMemory;
+    out.appendSlice(&tmp) catch return SkillError.OutOfMemory;
 }
 
-fn appendI64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
-    appendU64LE(out, alloc, @bitCast(v))?;
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
+    appendU64LE(out, @bitCast(v))?;
 }
 
-fn appendStr(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) {
         return SkillError.InvalidArchive;
     }
-    appendU32LE(out, alloc, s.len as u32)?;
+    appendU32LE(out, s.len as u32)?;
     if (s.len > 0) {
-        out.appendSlice(alloc, s) catch return SkillError.OutOfMemory;
+        out.appendSlice(s) catch return SkillError.OutOfMemory;
     }
 }
 
@@ -686,12 +693,13 @@ struct BinReader {
     }
 }
 
-fn makeSkillKey(alloc: std.mem.Allocator, skill_id: []const u8, version: []const u8): []u8! {
-    const total = skill_id.len + 1 + version.len;
-    let buf = alloc.alloc(u8, total) catch return SkillError.OutOfMemory;
-    @memcpy(buf[0..skill_id.len], skill_id);
-    buf[skill_id.len] = 0;
-    @memcpy(buf[(skill_id.len + 1)..total], version);
+fn makeSkillKey(alloc: std.mem.Allocator, skill_id: []const u8, version: []const u8): OwnedBytes! {
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.reserve(skill_id.len + 1 + version.len) catch return SkillError.OutOfMemory;
+    buf.appendSlice(skill_id) catch return SkillError.OutOfMemory;
+    buf.appendByte(0) catch return SkillError.OutOfMemory;
+    buf.appendSlice(version) catch return SkillError.OutOfMemory;
     return buf;
 }
 
@@ -764,20 +772,20 @@ pub struct SkillSandbox {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    global_skills: std.ArrayListUnmanaged(StoredSkillManifest),
-    global_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantState),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    global_skills: ManagedVec<StoredSkillManifest>,
+    global_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantState>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): SkillSandbox {
         return SkillSandbox {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            global_skills: .empty,
-            global_index: .empty,
-            tenants: .empty,
-            tenant_index: .empty,
+            global_skills: ManagedVec<StoredSkillManifest>.init(alloc),
+            global_index: ManagedStringMap<usize>.init(alloc),
+            tenants: ManagedVec<TenantState>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -802,35 +810,23 @@ pub struct SkillSandbox {
     }
 
     fn releaseAll(*_) {
-        let git = _.global_index.keyIterator();
-        while (k_ptr := git.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.global_index.deinit(_.alloc);
-        _.global_index = .empty;
+        _.global_index.deinit();
 
         let i: usize = 0;
         while (i < _.global_skills.items.len) {
             _.global_skills.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.global_skills.deinit(_.alloc);
-        _.global_skills = .empty;
+        _.global_skills.deinit();
 
-        let tit = _.tenant_index.keyIterator();
-        while (k_ptr := tit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenant_index.deinit();
 
         let j: usize = 0;
         while (j < _.tenants.items.len) {
             _.tenants.items[j].deinit(_.alloc);
             j += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -847,9 +843,9 @@ pub struct SkillSandbox {
             @memcpy(stack_buf[(skill_id.len + 1)..total], version);
             return _.global_index.get(stack_buf[0..total]);
         }
-        const heap_key = makeSkillKey(_.alloc, skill_id, version) catch return null;
-        defer _.alloc.free(heap_key);
-        return _.global_index.get(heap_key);
+        let heap_key = makeSkillKey(_.alloc, skill_id, version) catch return null;
+        defer heap_key.deinit();
+        return _.global_index.get(heap_key.asSlice());
     }
 
     pub fn registerSkill(*_, spec: SkillManifestSpec): usize! {
@@ -872,10 +868,10 @@ pub struct SkillSandbox {
         }
 
         let skill_id_owned = dupSlice(_.alloc, spec.skill_id)?;
-        errdefer _.alloc.free(skill_id_owned);
+        errdefer freeSlice(_.alloc, skill_id_owned);
 
         let version_owned = dupSlice(_.alloc, spec.version)?;
-        errdefer _.alloc.free(version_owned);
+        errdefer freeSlice(_.alloc, version_owned);
 
         let domains_owned = cloneNormalizedDomainList(_.alloc, spec.allowed_domains)?;
         errdefer freeStringList(_.alloc, &domains_owned);
@@ -883,11 +879,11 @@ pub struct SkillSandbox {
         let deps_owned = cloneStringList(_.alloc, spec.deps)?;
         errdefer freeStringList(_.alloc, &deps_owned);
 
-        const key_owned = makeSkillKey(_.alloc, spec.skill_id, spec.version)?;
-        errdefer _.alloc.free(key_owned);
+        let key_owned = makeSkillKey(_.alloc, spec.skill_id, spec.version)?;
+        defer key_owned.deinit();
 
         const idx = _.global_skills.items.len;
-        _.global_skills.append(_.alloc, StoredSkillManifest {
+        _.global_skills.push(StoredSkillManifest {
             skill_id: skill_id_owned,
             version: version_owned,
             sha256_hex: parsed_sha,
@@ -896,9 +892,11 @@ pub struct SkillSandbox {
             deps: deps_owned,
         }) catch return SkillError.OutOfMemory;
 
-        _.global_index.put(_.alloc, key_owned, idx) catch {
-            let popped = _.global_skills.pop().?;
-            popped.deinit(_.alloc);
+        _.global_index.put(key_owned.asSlice(), idx) catch {
+            if (popped := _.global_skills.pop()) {
+                let mut_pop = popped;
+                mut_pop.deinit(_.alloc);
+            }
             return SkillError.OutOfMemory;
         };
 
@@ -922,24 +920,23 @@ pub struct SkillSandbox {
         if (tenant_id.len == 0) return SkillError.EmptyTenantId;
         if (_.tenant_index.contains(tenant_id)) return SkillError.DuplicateTenant;
 
-        const key_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(key_copy);
-
         const id_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(id_copy);
+        errdefer freeSlice(_.alloc, id_copy);
 
         const idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, TenantState {
+        _.tenants.push(TenantState {
             tenant_id: id_copy,
             max_allowed_perms: PERM_ALL,
-            global_allowed_domains: .empty,
-            installs: .empty,
-            install_index: .empty,
+            global_allowed_domains: ManagedVec<[]const u8>.init(_.alloc),
+            installs: ManagedVec<TenantSkillInstall>.init(_.alloc),
+            install_index: ManagedStringMap<usize>.init(_.alloc),
         }) catch return SkillError.OutOfMemory;
 
-        _.tenant_index.put(_.alloc, key_copy, idx) catch {
-            let popped = _.tenants.pop().?;
-            popped.deinit(_.alloc);
+        _.tenant_index.put(tenant_id, idx) catch {
+            if (popped := _.tenants.pop()) {
+                let mut_pop = popped;
+                mut_pop.deinit(_.alloc);
+            }
             return SkillError.OutOfMemory;
         };
     }
@@ -950,9 +947,7 @@ pub struct SkillSandbox {
 
     pub fn deleteTenant(*_, tenant_id: []const u8): bool {
         const idx = _.tenant_index.get(tenant_id) orelse return false;
-        if (kv := _.tenant_index.fetchRemove(tenant_id)) {
-            _.alloc.free(kv.key);
-        }
+        * = _.tenant_index.remove(tenant_id);
         _.tenants.items[idx].deinit(_.alloc);
         const last_idx = _.tenants.items.len - 1;
         if (idx != last_idx) {
@@ -1030,11 +1025,8 @@ pub struct SkillSandbox {
             };
         }
 
-        const key_copy = dupSlice(_.alloc, skill_id)?;
-        errdefer _.alloc.free(key_copy);
-
         const new_idx = tenant.installs.items.len;
-        tenant.installs.append(_.alloc, TenantSkillInstall {
+        tenant.installs.push(TenantSkillInstall {
             manifest_index: manifest_idx,
             allowed_perms: policy.allowed_perms,
             allowed_domains: domains_owned,
@@ -1042,9 +1034,11 @@ pub struct SkillSandbox {
             installed_at_ms: policy.installed_at_ms,
         }) catch return SkillError.OutOfMemory;
 
-        tenant.install_index.put(_.alloc, key_copy, new_idx) catch {
-            let popped = tenant.installs.pop().?;
-            popped.deinit(_.alloc);
+        tenant.install_index.put(skill_id, new_idx) catch {
+            if (popped := tenant.installs.pop()) {
+                let mut_pop = popped;
+                mut_pop.deinit(_.alloc);
+            }
             return SkillError.OutOfMemory;
         };
 
@@ -1059,9 +1053,7 @@ pub struct SkillSandbox {
     pub fn uninstallForTenant(*_, tenant_id: []const u8, skill_id: []const u8): bool! {
         const tenant = _.getTenantMut(tenant_id)?;
         const idx = tenant.install_index.get(skill_id) orelse return false;
-        if (kv := tenant.install_index.fetchRemove(skill_id)) {
-            _.alloc.free(kv.key);
-        }
+        * = tenant.install_index.remove(skill_id);
         tenant.installs.items[idx].deinit(_.alloc);
         const last_idx = tenant.installs.items.len - 1;
         if (idx != last_idx) {
@@ -1180,27 +1172,28 @@ pub struct SkillSandbox {
 
         // Build in-degree and reverse adjacency lists over [0..n).
         // Edge `dep -> node` means `dep` must be loaded before `node`.
-        let in_degree = _.alloc.alloc(usize, n) catch return SkillError.OutOfMemory;
-        defer _.alloc.free(in_degree);
+        let in_degree = ManagedVec<usize>.init(_.alloc);
+        defer in_degree.deinit();
 
-        let visited = _.alloc.alloc(bool, n) catch return SkillError.OutOfMemory;
-        defer _.alloc.free(visited);
+        let visited = ManagedVec<bool>.init(_.alloc);
+        defer visited.deinit();
 
-        let dependents = _.alloc.alloc(std.ArrayListUnmanaged(usize), n) catch return SkillError.OutOfMemory;
-        let dep_init_i: usize = 0;
-        while (dep_init_i < n) {
-            in_degree[dep_init_i] = 0;
-            visited[dep_init_i] = false;
-            dependents[dep_init_i] = .empty;
-            dep_init_i += 1;
-        }
+        let dependents = ManagedVec<ManagedVec<usize>>.init(_.alloc);
         defer {
             let di: usize = 0;
-            while (di < n) {
-                dependents[di].deinit(_.alloc);
+            while (di < dependents.items.len) {
+                dependents.items[di].deinit();
                 di += 1;
             }
-            _.alloc.free(dependents);
+            dependents.deinit();
+        }
+
+        let dep_init_i: usize = 0;
+        while (dep_init_i < n) {
+            in_degree.push(0) catch return SkillError.OutOfMemory;
+            visited.push(false) catch return SkillError.OutOfMemory;
+            dependents.push(ManagedVec<usize>.init(_.alloc)) catch return SkillError.OutOfMemory;
+            dep_init_i += 1;
         }
 
         // Populate edges and detect missing dependencies
@@ -1219,16 +1212,16 @@ pub struct SkillSandbox {
                 // Deduplicate repeated dep declarations on the same skill
                 let already_linked = false;
                 let e: usize = 0;
-                while (e < dependents[dep_node_idx].items.len) {
-                    if (dependents[dep_node_idx].items[e] == i) {
+                while (e < dependents.items[dep_node_idx].items.len) {
+                    if (dependents.items[dep_node_idx].items[e] == i) {
                         already_linked = true;
                         break;
                     }
                     e += 1;
                 }
                 if (!already_linked) {
-                    dependents[dep_node_idx].append(_.alloc, i) catch return SkillError.OutOfMemory;
-                    in_degree[i] += 1;
+                    dependents.items[dep_node_idx].push(i) catch return SkillError.OutOfMemory;
+                    in_degree.items[i] += 1;
                 }
                 d += 1;
             }
@@ -1237,8 +1230,12 @@ pub struct SkillSandbox {
 
         // Deterministic Kahn algorithm: at each step pick the unvisited node with
         // in_degree == 0 and lexicographically smallest `skill_id`.
-        let result = out_alloc.alloc(OrderedSkill, n) catch return SkillError.OutOfMemory;
-        errdefer out_alloc.free(result);
+        let result = unsafe { out_alloc.alloc(OrderedSkill, n) } catch return SkillError.OutOfMemory;
+        errdefer {
+            unsafe {
+                out_alloc.free(result);
+            }
+        }
 
         let emitted: usize = 0;
         while (emitted < n) {
@@ -1247,7 +1244,7 @@ pub struct SkillSandbox {
 
             let cand: usize = 0;
             while (cand < n) {
-                if (!visited[cand] && in_degree[cand] == 0) {
+                if (!visited.items[cand] && in_degree.items[cand] == 0) {
                     const cand_id = _.global_skills.items[tenant.installs.items[cand].manifest_index].skill_id;
                     if (best_idx == null || lessThanAscii(cand_id, best_id)) {
                         best_idx = cand;
@@ -1262,7 +1259,7 @@ pub struct SkillSandbox {
             }
 
             const chosen = best_idx.?;
-            visited[chosen] = true;
+            visited.items[chosen] = true;
             const chosen_m_idx = tenant.installs.items[chosen].manifest_index;
             const chosen_manifest = &_.global_skills.items[chosen_m_idx];
             result[emitted] = OrderedSkill {
@@ -1273,9 +1270,9 @@ pub struct SkillSandbox {
             emitted += 1;
 
             let k: usize = 0;
-            while (k < dependents[chosen].items.len) {
-                const next_node = dependents[chosen].items[k];
-                in_degree[next_node] -= 1;
+            while (k < dependents.items[chosen].items.len) {
+                const next_node = dependents.items[chosen].items[k];
+                in_degree.items[next_node] -= 1;
                 k += 1;
             }
         }
@@ -1294,34 +1291,34 @@ pub struct SkillSandbox {
         const t_idx = _.findTenantIdx(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
 
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(_.alloc);
+        let raw = OwnedBytes.init(_.alloc);
+        defer raw.deinit();
 
         // 1. Tenant ID & global policy
-        appendStr(&raw, _.alloc, tenant.tenant_id)?;
-        appendU32LE(&raw, _.alloc, tenant.max_allowed_perms)?;
-        appendU32LE(&raw, _.alloc, tenant.global_allowed_domains.items.len as u32)?;
+        appendStr(&raw, tenant.tenant_id)?;
+        appendU32LE(&raw, tenant.max_allowed_perms)?;
+        appendU32LE(&raw, tenant.global_allowed_domains.items.len as u32)?;
         let gd: usize = 0;
         while (gd < tenant.global_allowed_domains.items.len) {
-            appendStr(&raw, _.alloc, tenant.global_allowed_domains.items[gd])?;
+            appendStr(&raw, tenant.global_allowed_domains.items[gd])?;
             gd += 1;
         }
 
         // 2. Installed skills
-        appendU32LE(&raw, _.alloc, tenant.installs.items.len as u32)?;
+        appendU32LE(&raw, tenant.installs.items.len as u32)?;
         let i: usize = 0;
         while (i < tenant.installs.items.len) {
             const inst = &tenant.installs.items[i];
             const manifest = &_.global_skills.items[inst.manifest_index];
-            appendStr(&raw, _.alloc, manifest.skill_id)?;
-            appendStr(&raw, _.alloc, manifest.version)?;
-            appendU32LE(&raw, _.alloc, inst.allowed_perms)?;
-            appendU8(&raw, _.alloc, if (inst.enabled) 1 else 0)?;
-            appendI64LE(&raw, _.alloc, inst.installed_at_ms)?;
-            appendU32LE(&raw, _.alloc, inst.allowed_domains.items.len as u32)?;
+            appendStr(&raw, manifest.skill_id)?;
+            appendStr(&raw, manifest.version)?;
+            appendU32LE(&raw, inst.allowed_perms)?;
+            appendU8(&raw, if (inst.enabled) 1 else 0)?;
+            appendI64LE(&raw, inst.installed_at_ms)?;
+            appendU32LE(&raw, inst.allowed_domains.items.len as u32)?;
             let d: usize = 0;
             while (d < inst.allowed_domains.items.len) {
-                appendStr(&raw, _.alloc, inst.allowed_domains.items[d])?;
+                appendStr(&raw, inst.allowed_domains.items[d])?;
                 d += 1;
             }
             i += 1;
@@ -1333,15 +1330,23 @@ pub struct SkillSandbox {
 
         const raw_checksum = fnv1a64(raw.items);
         const compressed = zstdCompressWithLevel(_.alloc, raw.items, _.zstd_level, true) catch return SkillError.CompressionFailed;
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         if (compressed.len > 0xFFFF_FFFF) {
             return SkillError.CompressionFailed;
         }
 
         const frame_len = SKL_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, frame_len) catch return SkillError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, frame_len) } catch return SkillError.OutOfMemory;
+        errdefer {
+            unsafe {
+                out_alloc.free(frame);
+            }
+        }
 
         @memcpy(frame[0..4], SKL_MAGIC);
         frame[4] = SKL_VERSION;
@@ -1386,7 +1391,11 @@ pub struct SkillSandbox {
         }
 
         const raw = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_archive_bytes) catch return SkillError.DecompressionFailed;
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return SkillError.InvalidArchive;
@@ -1407,12 +1416,12 @@ pub struct SkillSandbox {
         }
 
         const gd_count = (reader.readU32()?) as usize;
-        let global_domains_tmp: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer global_domains_tmp.deinit(_.alloc);
+        let global_domains_tmp = ManagedVec<[]const u8>.init(_.alloc);
+        defer global_domains_tmp.deinit();
         let gd: usize = 0;
         while (gd < gd_count) {
             const dom = reader.readSlice()?;
-            global_domains_tmp.append(_.alloc, dom) catch return SkillError.OutOfMemory;
+            global_domains_tmp.push(dom) catch return SkillError.OutOfMemory;
             gd += 1;
         }
 
@@ -1424,9 +1433,9 @@ pub struct SkillSandbox {
         let staged = TenantState {
             tenant_id: tenant_id_copy,
             max_allowed_perms: max_allowed_perms,
-            global_allowed_domains: .empty,
-            installs: .empty,
-            install_index: .empty,
+            global_allowed_domains: ManagedVec<[]const u8>.init(_.alloc),
+            installs: ManagedVec<TenantSkillInstall>.init(_.alloc),
+            install_index: ManagedStringMap<usize>.init(_.alloc),
         };
         errdefer staged.deinit(_.alloc);
 
@@ -1446,12 +1455,12 @@ pub struct SkillSandbox {
             }
             const manifest_idx = _.lookupGlobalSkillIndex(skill_id, version) orelse return SkillError.SkillNotFound;
 
-            let dom_slice_tmp: std.ArrayListUnmanaged([]const u8) = .empty;
-            defer dom_slice_tmp.deinit(_.alloc);
+            let dom_slice_tmp = ManagedVec<[]const u8>.init(_.alloc);
+            defer dom_slice_tmp.deinit();
             let d: usize = 0;
             while (d < dom_count) {
                 const dom = reader.readSlice()?;
-                dom_slice_tmp.append(_.alloc, dom) catch return SkillError.OutOfMemory;
+                dom_slice_tmp.push(dom) catch return SkillError.OutOfMemory;
                 d += 1;
             }
 
@@ -1462,11 +1471,8 @@ pub struct SkillSandbox {
             let domains_owned = cloneNormalizedDomainList(_.alloc, dom_slice_tmp.items)?;
             errdefer freeStringList(_.alloc, &domains_owned);
 
-            const key_copy = dupSlice(_.alloc, skill_id)?;
-            errdefer _.alloc.free(key_copy);
-
             const new_idx = staged.installs.items.len;
-            staged.installs.append(_.alloc, TenantSkillInstall {
+            staged.installs.push(TenantSkillInstall {
                 manifest_index: manifest_idx,
                 allowed_perms: allowed_perms,
                 allowed_domains: domains_owned,
@@ -1474,9 +1480,11 @@ pub struct SkillSandbox {
                 installed_at_ms: installed_at_ms,
             }) catch return SkillError.OutOfMemory;
 
-            staged.install_index.put(_.alloc, key_copy, new_idx) catch {
-                let popped = staged.installs.pop().?;
-                popped.deinit(_.alloc);
+            staged.install_index.put(skill_id, new_idx) catch {
+                if (popped := staged.installs.pop()) {
+                    let mut_pop = popped;
+                    mut_pop.deinit(_.alloc);
+                }
                 return SkillError.OutOfMemory;
             };
 
@@ -1492,13 +1500,13 @@ pub struct SkillSandbox {
             _.tenants.items[existing_idx].deinit(_.alloc);
             _.tenants.items[existing_idx] = staged;
         } else {
-            const idx_key = dupSlice(_.alloc, expected_tenant_id)?;
-            errdefer _.alloc.free(idx_key);
             const new_idx = _.tenants.items.len;
-            _.tenants.append(_.alloc, staged) catch return SkillError.OutOfMemory;
-            _.tenant_index.put(_.alloc, idx_key, new_idx) catch {
-                let popped = _.tenants.pop().?;
-                popped.deinit(_.alloc);
+            _.tenants.push(staged) catch return SkillError.OutOfMemory;
+            _.tenant_index.put(expected_tenant_id, new_idx) catch {
+                if (popped := _.tenants.pop()) {
+                    let mut_pop = popped;
+                    mut_pop.deinit(_.alloc);
+                }
                 return SkillError.OutOfMemory;
             };
         }

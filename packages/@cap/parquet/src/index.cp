@@ -65,9 +65,9 @@ pub fn inspectFile(
     }
 
     if (jp := out_json_ptr) {
-        return alloc.dupe(u8, jp[0..out_json_len]) catch return ParquetError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return ParquetError.OutOfMemory;
     }
-    return alloc.dupe(u8, "{}") catch return ParquetError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "{}") } catch return ParquetError.OutOfMemory;
 }
 
 /// Read rows from a Parquet file as a JSON array byte slice.
@@ -110,9 +110,9 @@ pub fn readRowsJson(
     }
 
     if (jp := out_json_ptr) {
-        return alloc.dupe(u8, jp[0..out_json_len]) catch return ParquetError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return ParquetError.OutOfMemory;
     }
-    return alloc.dupe(u8, "[]") catch return ParquetError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "[]") } catch return ParquetError.OutOfMemory;
 }
 
 /// Write a sample 3-row Parquet file (id: INT64, name: UTF8, score: DOUBLE) at `path`.

@@ -67,9 +67,9 @@ pub fn parseSql(
     }
 
     if (jp := out_json_ptr) {
-        return alloc.dupe(u8, jp[0..out_json_len]) catch return SqlParserError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return SqlParserError.OutOfMemory;
     }
-    return alloc.dupe(u8, "[]") catch return SqlParserError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "[]") } catch return SqlParserError.OutOfMemory;
 }
 
 /// Parse and format SQL source string into canonical SQL for the given dialect.
@@ -112,9 +112,9 @@ pub fn formatSql(
     }
 
     if (sp := out_sql_ptr) {
-        return alloc.dupe(u8, sp[0..out_sql_len]) catch return SqlParserError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sp[0..out_sql_len]) } catch return SqlParserError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SqlParserError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SqlParserError.OutOfMemory;
 }
 
 /// Returns true if `sql` parses cleanly under `dialect`, false otherwise.

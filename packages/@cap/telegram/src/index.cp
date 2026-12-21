@@ -4,6 +4,7 @@
 // token-bucket rate limiter.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub err TelegramError {
     InvalidToken,
@@ -765,12 +766,12 @@ pub struct TelegramRateLimiter {
 // JSON Payload & Bot API URL Builders
 // ============================================================================
 
-fn appendU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void! {
+fn appendU64(out: *OwnedBytes, val: u64): void! {
     let buf: [24]u8 = undefined;
     let n: usize = 0;
     let v = val;
     if (v == 0) {
-        out.append(alloc, '0') catch return TelegramError.OutOfMemory;
+        out.appendByte('0') catch return TelegramError.OutOfMemory;
         return;
     }
     while (v > 0) {
@@ -781,46 +782,46 @@ fn appendU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void!
     let i: usize = n;
     while (i > 0) {
         i -= 1;
-        out.append(alloc, buf[i]) catch return TelegramError.OutOfMemory;
+        out.appendByte(buf[i]) catch return TelegramError.OutOfMemory;
     }
 }
 
-fn appendI64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn appendI64(out: *OwnedBytes, val: i64): void! {
     if (val < 0) {
-        out.append(alloc, '-') catch return TelegramError.OutOfMemory;
+        out.appendByte('-') catch return TelegramError.OutOfMemory;
         if (val == -9223372036854775808) {
-            out.appendSlice(alloc, "9223372036854775808") catch return TelegramError.OutOfMemory;
+            out.appendSlice("9223372036854775808") catch return TelegramError.OutOfMemory;
             return;
         }
-        appendU64(out, alloc, (-val) as u64)?;
+        appendU64(out, (-val) as u64)?;
         return;
     }
-    appendU64(out, alloc, val as u64)?;
+    appendU64(out, val as u64)?;
 }
 
 fn hexCharLower(nibble: u8): u8 {
     return if (nibble < 10) ('0' + nibble) else ('a' + (nibble - 10));
 }
 
-fn appendJsonEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return TelegramError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return TelegramError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\\"") catch return TelegramError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\\\") catch return TelegramError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\b") catch return TelegramError.OutOfMemory;
         } else if (c == 0x0c) {
-            out.appendSlice(alloc, "\\f") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\f") catch return TelegramError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\n") catch return TelegramError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\r") catch return TelegramError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return TelegramError.OutOfMemory;
+            out.appendSlice("\\t") catch return TelegramError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = undefined;
             esc[0] = '\\';
@@ -829,14 +830,14 @@ fn appendJsonEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s:
             esc[3] = '0';
             esc[4] = hexCharLower((c >> 4) & 0x0f);
             esc[5] = hexCharLower(c & 0x0f);
-            out.appendSlice(alloc, esc[0..6]) catch return TelegramError.OutOfMemory;
+            out.appendSlice(esc[0..6]) catch return TelegramError.OutOfMemory;
         } else {
             // Standard ASCII and multi-byte UTF-8 pass through verbatim
-            out.append(alloc, c) catch return TelegramError.OutOfMemory;
+            out.appendByte(c) catch return TelegramError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return TelegramError.OutOfMemory;
+    out.appendByte('"') catch return TelegramError.OutOfMemory;
 }
 
 /// Build a JSON request body for Telegram Bot API `sendMessage`.
@@ -849,27 +850,26 @@ pub fn buildSendMessageJson(
     parse_mode: TelegramParseMode,
     reply_to_msg_id: i64,
 ): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "{\"chat_id\":") catch return TelegramError.OutOfMemory;
-    appendI64(&out, alloc, chat_id)?;
-    out.appendSlice(alloc, ",\"text\":") catch return TelegramError.OutOfMemory;
-    appendJsonEscapedString(&out, alloc, text)?;
+    out.appendSlice("{\"chat_id\":") catch return TelegramError.OutOfMemory;
+    appendI64(&out, chat_id)?;
+    out.appendSlice(",\"text\":") catch return TelegramError.OutOfMemory;
+    appendJsonEscapedString(&out, text)?;
 
     if (parse_mode == TelegramParseMode.MarkdownV2) {
-        out.appendSlice(alloc, ",\"parse_mode\":\"MarkdownV2\"") catch return TelegramError.OutOfMemory;
+        out.appendSlice(",\"parse_mode\":\"MarkdownV2\"") catch return TelegramError.OutOfMemory;
     } else if (parse_mode == TelegramParseMode.Html) {
-        out.appendSlice(alloc, ",\"parse_mode\":\"HTML\"") catch return TelegramError.OutOfMemory;
+        out.appendSlice(",\"parse_mode\":\"HTML\"") catch return TelegramError.OutOfMemory;
     }
 
     if (reply_to_msg_id > 0) {
-        out.appendSlice(alloc, ",\"reply_to_message_id\":") catch return TelegramError.OutOfMemory;
-        appendI64(&out, alloc, reply_to_msg_id)?;
+        out.appendSlice(",\"reply_to_message_id\":") catch return TelegramError.OutOfMemory;
+        appendI64(&out, reply_to_msg_id)?;
     }
 
-    out.append(alloc, '}') catch return TelegramError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return TelegramError.OutOfMemory;
+    out.appendByte('}') catch return TelegramError.OutOfMemory;
+    return out.toOwnedSlice() catch return TelegramError.OutOfMemory;
 }
 
 /// Build a Telegram Bot API `getUpdates` long-polling URL.
@@ -883,17 +883,16 @@ pub fn buildGetUpdatesUrl(
     if (!validateBotToken(token)) {
         return TelegramError.InvalidToken;
     }
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "https://api.telegram.org/bot") catch return TelegramError.OutOfMemory;
-    out.appendSlice(alloc, token) catch return TelegramError.OutOfMemory;
-    out.appendSlice(alloc, "/getUpdates?offset=") catch return TelegramError.OutOfMemory;
-    appendI64(&out, alloc, offset)?;
-    out.appendSlice(alloc, "&timeout=") catch return TelegramError.OutOfMemory;
-    appendU64(&out, alloc, timeout_sec as u64)?;
+    out.appendSlice("https://api.telegram.org/bot") catch return TelegramError.OutOfMemory;
+    out.appendSlice(token) catch return TelegramError.OutOfMemory;
+    out.appendSlice("/getUpdates?offset=") catch return TelegramError.OutOfMemory;
+    appendI64(&out, offset)?;
+    out.appendSlice("&timeout=") catch return TelegramError.OutOfMemory;
+    appendU64(&out, timeout_sec as u64)?;
 
-    return out.toOwnedSlice(alloc) catch return TelegramError.OutOfMemory;
+    return out.toOwnedSlice() catch return TelegramError.OutOfMemory;
 }
 
 // ============================================================================
@@ -948,18 +947,17 @@ pub struct TelegramBotClient {
         if (!isValidMethodName(method)) {
             return TelegramError.ApiError;
         }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, _.base_url) catch return TelegramError.OutOfMemory;
+        out.appendSlice(_.base_url) catch return TelegramError.OutOfMemory;
         if (_.base_url[_.base_url.len - 1] != '/') {
-            out.append(alloc, '/') catch return TelegramError.OutOfMemory;
+            out.appendByte('/') catch return TelegramError.OutOfMemory;
         }
-        out.appendSlice(alloc, "bot") catch return TelegramError.OutOfMemory;
-        out.appendSlice(alloc, _.token) catch return TelegramError.OutOfMemory;
-        out.append(alloc, '/') catch return TelegramError.OutOfMemory;
-        out.appendSlice(alloc, method) catch return TelegramError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return TelegramError.OutOfMemory;
+        out.appendSlice("bot") catch return TelegramError.OutOfMemory;
+        out.appendSlice(_.token) catch return TelegramError.OutOfMemory;
+        out.appendByte('/') catch return TelegramError.OutOfMemory;
+        out.appendSlice(method) catch return TelegramError.OutOfMemory;
+        return out.toOwnedSlice() catch return TelegramError.OutOfMemory;
     }
 
     /// Check and acquire rate-limit quota for sending to `chat_id` at timestamp `now_ms`.
@@ -986,16 +984,15 @@ pub struct TelegramBotClient {
     /// Convenience helper to construct a `getUpdates` URL using this client's `base_url` and `token`.
     pub fn buildGetUpdates(alloc: std.mem.Allocator, offset: i64, timeout_sec: u32): ([]u8)! {
         let base = _.buildApiUrl(alloc, "getUpdates")?;
-        defer alloc.free(base);
+        defer { unsafe { alloc.free(base); } }
 
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        out.appendSlice(alloc, base) catch return TelegramError.OutOfMemory;
-        out.appendSlice(alloc, "?offset=") catch return TelegramError.OutOfMemory;
-        appendI64(&out, alloc, offset)?;
-        out.appendSlice(alloc, "&timeout=") catch return TelegramError.OutOfMemory;
-        appendU64(&out, alloc, timeout_sec as u64)?;
-        return out.toOwnedSlice(alloc) catch return TelegramError.OutOfMemory;
+        out.appendSlice(base) catch return TelegramError.OutOfMemory;
+        out.appendSlice("?offset=") catch return TelegramError.OutOfMemory;
+        appendI64(&out, offset)?;
+        out.appendSlice("&timeout=") catch return TelegramError.OutOfMemory;
+        appendU64(&out, timeout_sec as u64)?;
+        return out.toOwnedSlice() catch return TelegramError.OutOfMemory;
     }
 }

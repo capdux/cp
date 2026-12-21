@@ -224,7 +224,8 @@ impl Codegen {
                 if !fields.is_empty() && fields.iter().all(|f| f.key.is_none() && !f.is_spread) {
                     let mut s = String::from(".{ ");
                     for (idx, f) in fields.iter().enumerate() {
-                        s.push_str(&self.generate_expr(&f.val));
+                        let fv = self.generate_expr(&f.val);
+                        s.push_str(&self.wrap_raii_move_expr(&f.val, fv));
                         if idx + 1 < fields.len() {
                             s.push_str(", ");
                         }
@@ -262,7 +263,8 @@ impl Codegen {
                             }
                         }
                     } else if let Some(key) = &field.key {
-                        let val_code = self.generate_expr(&field.val);
+                        let raw_val = self.generate_expr(&field.val);
+                        let val_code = self.wrap_raii_move_expr(&field.val, raw_val);
                         if let Some(pos) = prop_map.iter().position(|(k, _)| k == &key.sym) {
                             prop_map[pos] = (key.sym.clone(), val_code);
                         } else {
@@ -357,7 +359,8 @@ impl Codegen {
                 let mut s = String::from(".{ ");
                 let mut first_elem_code = String::new();
                 for (idx, item) in items.iter().enumerate() {
-                    let elem_code = self.generate_expr(item);
+                    let raw_elem = self.generate_expr(item);
+                    let elem_code = self.wrap_raii_move_expr(item, raw_elem);
                     if idx == 0 {
                         first_elem_code = elem_code.clone();
                     }
@@ -688,6 +691,42 @@ impl Codegen {
             }
             _ => "0".to_string(),
         }
+    }
+
+    pub(crate) fn is_container_sink_method(name: &str) -> bool {
+        matches!(
+            name,
+            "push"
+                | "append"
+                | "appendAssumeCapacity"
+                | "insert"
+                | "put"
+                | "pushBack"
+                | "pushFront"
+                | "enqueue"
+                | "add"
+        )
+    }
+
+    pub(crate) fn wrap_raii_move_expr(&mut self, expr: &Expr, val_code: String) -> String {
+        if !self.is_state_machine {
+            if let Expr::Ident(id) = expr {
+                let is_borrow = self.var_borrow_sources.contains_key(&id.sym)
+                    || self.mut_borrow_loop_vars.contains(&id.sym)
+                    || (self.current_fn_params.contains(&id.sym)
+                        && !self.move_fn_params.contains(&id.sym));
+                if !is_borrow && self.drop_flag_vars.contains(&id.sym) {
+                    self.moved_vars.insert(id.sym.clone());
+                    let lbl_id = self.tmp_counter;
+                    self.tmp_counter += 1;
+                    return format!(
+                        "(blk_mv_{}: {{ __{}_moved = true; break :blk_mv_{} {}; }})",
+                        lbl_id, id.sym, lbl_id, val_code
+                    );
+                }
+            }
+        }
+        val_code
     }
 
     pub(crate) fn wrap_receiver_if_needed(expr: &Expr, raw: String) -> String {

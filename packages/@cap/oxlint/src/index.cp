@@ -20,7 +20,7 @@ pub struct LintResult {
     pub report_json: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.report_json.len > 0) alloc.free(_.report_json);
+        if (_.report_json.len > 0) unsafe { alloc.free(_.report_json); }
         _.report_json = &.{};
         _.count = 0;
     }
@@ -81,9 +81,9 @@ pub fn lint(
     }
 
     let json_copy: []u8 = if (jp := out_json_ptr)
-        (alloc.dupe(u8, jp[0..out_json_len]) catch return OxlintError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return OxlintError.OutOfMemory)
     else
-        (alloc.dupe(u8, "{}") catch return OxlintError.OutOfMemory);
+        (unsafe { alloc.dupe(u8, "{}") } catch return OxlintError.OutOfMemory);
 
     return LintResult{
         .count = @intCast(rc),

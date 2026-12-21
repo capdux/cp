@@ -360,3 +360,68 @@ test("7. FailingAllocator OOM sweep (0..96) on ManagedStringMap & ManagedAutoMap
     const leak_status = gpa.deinit();
     expect(leak_status == .ok).toBe(true);
 });
+
+struct RaiiVecHolder {
+    vec: ManagedVec<u32>,
+
+    pub fn deinit(*_) {
+        _.vec.deinit();
+    }
+}
+
+fn makeRaiiVecHolder(alloc: std.mem.Allocator): RaiiVecHolder! {
+    let v = ManagedVec<u32>.init(alloc);
+    v.push(42)?;
+    v.push(84)?;
+    // Moving `v` into struct literal field must set `__v_moved = true` (0 UAF!).
+    return RaiiVecHolder{ vec: v };
+}
+
+test("8. RAII move-flag transfer on struct-literal field, field assign & container push (0 UAF, 0 leaks)", () => {
+    let gpa = std.heap.DebugAllocator(.{}){};
+    const alloc = gpa.allocator();
+
+    // 1) Struct literal field move
+    {
+        let h = makeRaiiVecHolder(alloc) catch @panic("oom");
+        defer h.deinit();
+        expect_eq(h.vec.length(), 2 as usize);
+        expect_eq(h.vec.get(0).?, 42 as u32);
+        expect_eq(h.vec.get(1).?, 84 as u32);
+    }
+
+    // 2) Field assignment move
+    {
+        let holder = RaiiVecHolder{ vec: ManagedVec<u32>.init(alloc) };
+        defer holder.deinit();
+        {
+            let tmp = ManagedVec<u32>.init(alloc);
+            tmp.push(99) catch @panic("oom");
+            holder.vec = tmp;
+        }
+        expect_eq(holder.vec.length(), 1 as usize);
+        expect_eq(holder.vec.get(0).?, 99 as u32);
+    }
+
+    // 3) Container sink pass-by-value push
+    {
+        let outer = ManagedVec<RaiiVecHolder>.init(alloc);
+        defer {
+            let i: usize = 0;
+            while (i < outer.items.len) : (i += 1) {
+                outer.items[i].deinit();
+            }
+        }
+        {
+            let inner = ManagedVec<u32>.init(alloc);
+            inner.push(777) catch @panic("oom");
+            let item = RaiiVecHolder{ vec: inner };
+            outer.push(item) catch @panic("oom");
+        }
+        expect_eq(outer.length(), 1 as usize);
+        expect_eq(outer.items[0].vec.get(0).?, 777 as u32);
+    }
+
+    const leak_status = gpa.deinit();
+    expect(leak_status == .ok).toBe(true);
+});

@@ -33,6 +33,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const FFL_MAGIC: []const u8 = "FFL1";
 pub const FFL_VERSION: u8 = 1;
@@ -405,10 +406,10 @@ pub struct EvalDecision {
         if (_.freed) {
             return;
         }
-        _.alloc.free(_.flag_key);
-        _.alloc.free(_.variant_key);
-        _.alloc.free(_.payload);
-        _.alloc.free(_.matched_rule_id);
+        unsafe { _.alloc.free(_.flag_key); }
+        unsafe { _.alloc.free(_.variant_key); }
+        unsafe { _.alloc.free(_.payload); }
+        unsafe { _.alloc.free(_.matched_rule_id); }
         _.freed = true;
     }
 
@@ -429,10 +430,10 @@ pub struct ExposureEventView {
     pub flag_version: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.user_id);
-        alloc.free(_.flag_key);
-        alloc.free(_.variant_key);
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.user_id); }
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.variant_key); }
     }
 }
 
@@ -454,7 +455,7 @@ pub struct ExposureEventList {
             _.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.freed = true;
     }
 
@@ -472,9 +473,9 @@ pub struct KillSwitchEventView {
     pub reason: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.flag_key);
-        alloc.free(_.tenant_id);
-        alloc.free(_.reason);
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.reason); }
     }
 }
 
@@ -496,7 +497,7 @@ pub struct KillSwitchEventList {
             _.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.freed = true;
     }
 
@@ -511,7 +512,7 @@ pub struct VariantStatView {
     pub exposure_count: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
+        unsafe { alloc.free(_.key); }
     }
 }
 
@@ -536,13 +537,13 @@ pub struct FlagStatsView {
         if (_.freed) {
             return;
         }
-        _.alloc.free(_.flag_key);
+        unsafe { _.alloc.free(_.flag_key); }
         let i: usize = 0;
         while (i < _.variants.len) {
             _.variants[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.variants);
+        unsafe { _.alloc.free(_.variants); }
         _.freed = true;
     }
 
@@ -744,7 +745,7 @@ pub fn evaluateCondition(ctx: EvalContext, attr_key: []const u8, op: MatchOp, ex
 }
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
 }
 
 // ============================================================================
@@ -759,9 +760,9 @@ struct VariantRecord {
     exposure_count: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.payload);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.description); }
     }
 }
 
@@ -771,8 +772,8 @@ struct RuleConditionRecord {
     value: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.attr_key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.attr_key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -780,19 +781,19 @@ struct TargetingRuleRecord {
     rule_id: []u8,
     priority: i32,
     enabled: bool,
-    conditions: std.ArrayListUnmanaged(RuleConditionRecord),
+    conditions: ManagedVec<RuleConditionRecord>,
     serve_variant_key: []u8,
     rollout_bps: u32,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rule_id);
+        unsafe { alloc.free(_.rule_id); }
         let i: usize = 0;
         while (i < _.conditions.items.len) {
             _.conditions.items[i].deinit(alloc);
             i += 1;
         }
-        _.conditions.deinit(alloc);
-        alloc.free(_.serve_variant_key);
+        _.conditions.deinit();
+        unsafe { alloc.free(_.serve_variant_key); }
     }
 }
 
@@ -804,9 +805,9 @@ struct TenantOverrideRecord {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.variant_key);
-        alloc.free(_.reason);
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.variant_key); }
+        unsafe { alloc.free(_.reason); }
     }
 }
 
@@ -816,8 +817,8 @@ struct TenantKillRecord {
     killed_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.reason);
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.reason); }
     }
 }
 
@@ -826,8 +827,8 @@ struct PrerequisiteRecord {
     required_variant_key: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.flag_key);
-        alloc.free(_.required_variant_key);
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.required_variant_key); }
     }
 }
 
@@ -843,10 +844,10 @@ struct ExposureEventRecord {
     flag_version: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.user_id);
-        alloc.free(_.flag_key);
-        alloc.free(_.variant_key);
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.user_id); }
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.variant_key); }
     }
 }
 
@@ -859,9 +860,9 @@ struct KillSwitchEventRecord {
     reason: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.flag_key);
-        alloc.free(_.tenant_id);
-        alloc.free(_.reason);
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.reason); }
     }
 }
 
@@ -879,11 +880,11 @@ struct FlagRecord {
     default_variant_key: []u8,
     fallback_variant_key: []u8,
     rollout_bps: u32,
-    variants: std.ArrayListUnmanaged(VariantRecord),
-    rules: std.ArrayListUnmanaged(TargetingRuleRecord),
-    overrides: std.ArrayListUnmanaged(TenantOverrideRecord),
-    tenant_kills: std.ArrayListUnmanaged(TenantKillRecord),
-    prerequisites: std.ArrayListUnmanaged(PrerequisiteRecord),
+    variants: ManagedVec<VariantRecord>,
+    rules: ManagedVec<TargetingRuleRecord>,
+    overrides: ManagedVec<TenantOverrideRecord>,
+    tenant_kills: ManagedVec<TenantKillRecord>,
+    prerequisites: ManagedVec<PrerequisiteRecord>,
     total_evaluations: u64,
     kill_switch_hits: u64,
     prereq_failures: u64,
@@ -893,47 +894,47 @@ struct FlagRecord {
     fallback_hits: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.flag_key);
-        alloc.free(_.description);
-        alloc.free(_.salt);
-        alloc.free(_.kill_reason);
-        alloc.free(_.default_variant_key);
-        alloc.free(_.fallback_variant_key);
+        unsafe { alloc.free(_.flag_key); }
+        unsafe { alloc.free(_.description); }
+        unsafe { alloc.free(_.salt); }
+        unsafe { alloc.free(_.kill_reason); }
+        unsafe { alloc.free(_.default_variant_key); }
+        unsafe { alloc.free(_.fallback_variant_key); }
 
         let i: usize = 0;
         while (i < _.variants.items.len) {
             _.variants.items[i].deinit(alloc);
             i += 1;
         }
-        _.variants.deinit(alloc);
+        _.variants.deinit();
 
         let r: usize = 0;
         while (r < _.rules.items.len) {
             _.rules.items[r].deinit(alloc);
             r += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
 
         let o: usize = 0;
         while (o < _.overrides.items.len) {
             _.overrides.items[o].deinit(alloc);
             o += 1;
         }
-        _.overrides.deinit(alloc);
+        _.overrides.deinit();
 
         let k: usize = 0;
         while (k < _.tenant_kills.items.len) {
             _.tenant_kills.items[k].deinit(alloc);
             k += 1;
         }
-        _.tenant_kills.deinit(alloc);
+        _.tenant_kills.deinit();
 
         let p: usize = 0;
         while (p < _.prerequisites.items.len) {
             _.prerequisites.items[p].deinit(alloc);
             p += 1;
         }
-        _.prerequisites.deinit(alloc);
+        _.prerequisites.deinit();
     }
 
     fn findVariantIndex(variant_key: []const u8): usize? {
@@ -1012,53 +1013,53 @@ struct FlagRecord {
 // 5. Binary Serialization & "FFL1" Frame Verification Helpers
 // ============================================================================
 
-fn appendU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch return error.OutOfMemory;
+fn appendU8(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u8): void! {
+    buf.appendByte(v) catch return error.OutOfMemory;
 }
 
-fn appendU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendI32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i32): void! {
+fn appendI32Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: i32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(i32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn appendI64Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: i64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(i64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendStr(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendStr(buf: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): void! {
     appendU32Le(buf, alloc, @as(u32, @intCast(s.len)))?;
     if (s.len > 0) {
-        buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+        buf.appendSlice(s) catch return error.OutOfMemory;
     }
 }
 
-fn appendU64Dec(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Dec(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void! {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
-fn appendBpsPercent(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, bps: u32): void! {
+fn appendBpsPercent(buf: *OwnedBytes, alloc: std.mem.Allocator, bps: u32): void! {
     const whole = bps / 100;
     const frac = bps % 100;
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}.{d:0>2}%", .{ whole, frac }) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
 struct BinReader {
@@ -1181,7 +1182,7 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 }
 
 fn serializeFlagRecord(
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     alloc: std.mem.Allocator,
     flag: *const FlagRecord,
     tenant_filter: ([]const u8)?,
@@ -1315,42 +1316,42 @@ fn deserializeFlagRecord(
     config: EngineConfig,
 ): FlagRecord! {
     const flag_key = reader.readStrDup(alloc)?;
-    errdefer alloc.free(flag_key);
+    errdefer unsafe { alloc.free(flag_key); }
     if (flag_key.len == 0) {
         return error.CorruptArchive;
     }
     const description = reader.readStrDup(alloc)?;
-    errdefer alloc.free(description);
+    errdefer unsafe { alloc.free(description); }
     const salt = reader.readStrDup(alloc)?;
-    errdefer alloc.free(salt);
+    errdefer unsafe { alloc.free(salt); }
     if (salt.len == 0) {
         return error.CorruptArchive;
     }
     const status = FlagStatus.fromU8(reader.readU8()?)?;
     const previous_status = FlagStatus.fromU8(reader.readU8()?)?;
     const kill_reason = reader.readStrDup(alloc)?;
-    errdefer alloc.free(kill_reason);
+    errdefer unsafe { alloc.free(kill_reason); }
     const killed_at_ms = reader.readI64Le()?;
     const version = reader.readU64Le()?;
     const created_at_ms = reader.readI64Le()?;
     const updated_at_ms = reader.readI64Le()?;
     const default_variant_key = reader.readStrDup(alloc)?;
-    errdefer alloc.free(default_variant_key);
+    errdefer unsafe { alloc.free(default_variant_key); }
     const fallback_variant_key = reader.readStrDup(alloc)?;
-    errdefer alloc.free(fallback_variant_key);
+    errdefer unsafe { alloc.free(fallback_variant_key); }
     const rollout_bps = reader.readU32Le()?;
     if (rollout_bps > BPS_SCALE) {
         return error.CorruptArchive;
     }
 
-    let variants: std.ArrayListUnmanaged(VariantRecord) = .empty;
+    let variants = ManagedVec<VariantRecord>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < variants.items.len) {
             variants.items[k].deinit(alloc);
             k += 1;
         }
-        variants.deinit(alloc);
+        variants.deinit();
     }
     const var_cnt = @as(usize, reader.readU32Le()?);
     if (var_cnt == 0 or var_cnt > config.max_variants_per_flag) {
@@ -1359,14 +1360,14 @@ fn deserializeFlagRecord(
     let vi: usize = 0;
     while (vi < var_cnt) {
         const vk = reader.readStrDup(alloc)?;
-        errdefer alloc.free(vk);
+        errdefer unsafe { alloc.free(vk); }
         const vp = reader.readStrDup(alloc)?;
-        errdefer alloc.free(vp);
+        errdefer unsafe { alloc.free(vp); }
         const vw = reader.readU32Le()?;
         const vd = reader.readStrDup(alloc)?;
-        errdefer alloc.free(vd);
+        errdefer unsafe { alloc.free(vd); }
         const ve = reader.readU64Le()?;
-        variants.append(alloc, VariantRecord {
+        variants.push(VariantRecord {
             key: vk,
             payload: vp,
             weight_bps: vw,
@@ -1376,14 +1377,14 @@ fn deserializeFlagRecord(
         vi += 1;
     }
 
-    let rules: std.ArrayListUnmanaged(TargetingRuleRecord) = .empty;
+    let rules = ManagedVec<TargetingRuleRecord>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < rules.items.len) {
             rules.items[k].deinit(alloc);
             k += 1;
         }
-        rules.deinit(alloc);
+        rules.deinit();
     }
     const rule_cnt = @as(usize, reader.readU32Le()?);
     if (rule_cnt > config.max_rules_per_flag) {
@@ -1392,14 +1393,14 @@ fn deserializeFlagRecord(
     let ri: usize = 0;
     while (ri < rule_cnt) {
         const rid = reader.readStrDup(alloc)?;
-        errdefer alloc.free(rid);
+        errdefer unsafe { alloc.free(rid); }
         const prio = reader.readI32Le()?;
         const en_byte = reader.readU8()?;
         if (en_byte > 1) {
             return error.CorruptArchive;
         }
         const serve_vk = reader.readStrDup(alloc)?;
-        errdefer alloc.free(serve_vk);
+        errdefer unsafe { alloc.free(serve_vk); }
         const r_bps = reader.readU32Le()?;
         if (r_bps > BPS_SCALE) {
             return error.CorruptArchive;
@@ -1408,30 +1409,30 @@ fn deserializeFlagRecord(
         if (cond_cnt > config.max_conditions_per_rule) {
             return error.CorruptArchive;
         }
-        let conds: std.ArrayListUnmanaged(RuleConditionRecord) = .empty;
+        let conds = ManagedVec<RuleConditionRecord>.init(alloc);
         errdefer {
             let ck: usize = 0;
             while (ck < conds.items.len) {
                 conds.items[ck].deinit(alloc);
                 ck += 1;
             }
-            conds.deinit(alloc);
+            conds.deinit();
         }
         let ci: usize = 0;
         while (ci < cond_cnt) {
             const ak = reader.readStrDup(alloc)?;
-            errdefer alloc.free(ak);
+            errdefer unsafe { alloc.free(ak); }
             const op = MatchOp.fromU8(reader.readU8()?)?;
             const cv = reader.readStrDup(alloc)?;
-            errdefer alloc.free(cv);
-            conds.append(alloc, RuleConditionRecord {
+            errdefer unsafe { alloc.free(cv); }
+            conds.push(RuleConditionRecord {
                 attr_key: ak,
                 op: op,
                 value: cv,
             }) catch return error.OutOfMemory;
             ci += 1;
         }
-        rules.append(alloc, TargetingRuleRecord {
+        rules.push(TargetingRuleRecord {
             rule_id: rid,
             priority: prio,
             enabled: en_byte == 1,
@@ -1442,14 +1443,14 @@ fn deserializeFlagRecord(
         ri += 1;
     }
 
-    let overrides: std.ArrayListUnmanaged(TenantOverrideRecord) = .empty;
+    let overrides = ManagedVec<TenantOverrideRecord>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < overrides.items.len) {
             overrides.items[k].deinit(alloc);
             k += 1;
         }
-        overrides.deinit(alloc);
+        overrides.deinit();
     }
     const ov_cnt = @as(usize, reader.readU32Le()?);
     if (ov_cnt > config.max_overrides_per_flag) {
@@ -1458,14 +1459,14 @@ fn deserializeFlagRecord(
     let oi: usize = 0;
     while (oi < ov_cnt) {
         const tid = reader.readStrDup(alloc)?;
-        errdefer alloc.free(tid);
+        errdefer unsafe { alloc.free(tid); }
         const kind = OverrideKind.fromU8(reader.readU8()?)?;
         const vk = reader.readStrDup(alloc)?;
-        errdefer alloc.free(vk);
+        errdefer unsafe { alloc.free(vk); }
         const rsn = reader.readStrDup(alloc)?;
-        errdefer alloc.free(rsn);
+        errdefer unsafe { alloc.free(rsn); }
         const upd = reader.readI64Le()?;
-        overrides.append(alloc, TenantOverrideRecord {
+        overrides.push(TenantOverrideRecord {
             tenant_id: tid,
             kind: kind,
             variant_key: vk,
@@ -1475,14 +1476,14 @@ fn deserializeFlagRecord(
         oi += 1;
     }
 
-    let tenant_kills: std.ArrayListUnmanaged(TenantKillRecord) = .empty;
+    let tenant_kills = ManagedVec<TenantKillRecord>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < tenant_kills.items.len) {
             tenant_kills.items[k].deinit(alloc);
             k += 1;
         }
-        tenant_kills.deinit(alloc);
+        tenant_kills.deinit();
     }
     const tk_cnt = @as(usize, reader.readU32Le()?);
     if (tk_cnt > config.max_overrides_per_flag) {
@@ -1491,11 +1492,11 @@ fn deserializeFlagRecord(
     let ki: usize = 0;
     while (ki < tk_cnt) {
         const tid = reader.readStrDup(alloc)?;
-        errdefer alloc.free(tid);
+        errdefer unsafe { alloc.free(tid); }
         const rsn = reader.readStrDup(alloc)?;
-        errdefer alloc.free(rsn);
+        errdefer unsafe { alloc.free(rsn); }
         const kat = reader.readI64Le()?;
-        tenant_kills.append(alloc, TenantKillRecord {
+        tenant_kills.push(TenantKillRecord {
             tenant_id: tid,
             reason: rsn,
             killed_at_ms: kat,
@@ -1503,14 +1504,14 @@ fn deserializeFlagRecord(
         ki += 1;
     }
 
-    let prerequisites: std.ArrayListUnmanaged(PrerequisiteRecord) = .empty;
+    let prerequisites = ManagedVec<PrerequisiteRecord>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < prerequisites.items.len) {
             prerequisites.items[k].deinit(alloc);
             k += 1;
         }
-        prerequisites.deinit(alloc);
+        prerequisites.deinit();
     }
     const pr_cnt = @as(usize, reader.readU32Le()?);
     if (pr_cnt > config.max_prerequisites_per_flag) {
@@ -1519,10 +1520,10 @@ fn deserializeFlagRecord(
     let pi: usize = 0;
     while (pi < pr_cnt) {
         const pfk = reader.readStrDup(alloc)?;
-        errdefer alloc.free(pfk);
+        errdefer unsafe { alloc.free(pfk); }
         const pvk = reader.readStrDup(alloc)?;
-        errdefer alloc.free(pvk);
-        prerequisites.append(alloc, PrerequisiteRecord {
+        errdefer unsafe { alloc.free(pvk); }
+        prerequisites.push(PrerequisiteRecord {
             flag_key: pfk,
             required_variant_key: pvk,
         }) catch return error.OutOfMemory;
@@ -1581,9 +1582,9 @@ struct InternalEvalHit {
 pub struct FeatureFlagEngine {
     alloc: std.mem.Allocator,
     config: EngineConfig,
-    flags: std.ArrayListUnmanaged(FlagRecord),
-    exposure_log: std.ArrayListUnmanaged(ExposureEventRecord),
-    kill_log: std.ArrayListUnmanaged(KillSwitchEventRecord),
+    flags: ManagedVec<FlagRecord>,
+    exposure_log: ManagedVec<ExposureEventRecord>,
+    kill_log: ManagedVec<KillSwitchEventRecord>,
     next_exposure_seq: u64,
     next_kill_seq: u64,
     freed: bool,
@@ -1597,9 +1598,9 @@ pub struct FeatureFlagEngine {
         return FeatureFlagEngine {
             alloc: alloc,
             config: config,
-            flags: .empty,
-            exposure_log: .empty,
-            kill_log: .empty,
+            flags: ManagedVec<FlagRecord>.init(alloc),
+            exposure_log: ManagedVec<ExposureEventRecord>.init(alloc),
+            kill_log: ManagedVec<KillSwitchEventRecord>.init(alloc),
             next_exposure_seq: 1,
             next_kill_seq: 1,
             freed: false,
@@ -1615,21 +1616,21 @@ pub struct FeatureFlagEngine {
             _.flags.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.flags.deinit(_.alloc);
+        _.flags.deinit();
 
         let e: usize = 0;
         while (e < _.exposure_log.items.len) {
             _.exposure_log.items[e].deinit(_.alloc);
             e += 1;
         }
-        _.exposure_log.deinit(_.alloc);
+        _.exposure_log.deinit();
 
         let k: usize = 0;
         while (k < _.kill_log.items.len) {
             _.kill_log.items[k].deinit(_.alloc);
             k += 1;
         }
-        _.kill_log.deinit(_.alloc);
+        _.kill_log.deinit();
 
         _.freed = true;
     }
@@ -1724,38 +1725,38 @@ pub struct FeatureFlagEngine {
 
         // Allocate owned strings & variant list
         const fkey_dup = dupSlice(_.alloc, input.flag_key)?;
-        errdefer _.alloc.free(fkey_dup);
+        errdefer unsafe { _.alloc.free(fkey_dup); }
         const desc_dup = dupSlice(_.alloc, input.description)?;
-        errdefer _.alloc.free(desc_dup);
+        errdefer unsafe { _.alloc.free(desc_dup); }
         const salt_dup = dupSlice(_.alloc, input.salt)?;
-        errdefer _.alloc.free(salt_dup);
+        errdefer unsafe { _.alloc.free(salt_dup); }
         const kill_reason_dup = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(kill_reason_dup);
+        errdefer unsafe { _.alloc.free(kill_reason_dup); }
         const def_vk_dup = dupSlice(_.alloc, input.default_variant_key)?;
-        errdefer _.alloc.free(def_vk_dup);
+        errdefer unsafe { _.alloc.free(def_vk_dup); }
         const fb_vk_dup = dupSlice(_.alloc, fb_key)?;
-        errdefer _.alloc.free(fb_vk_dup);
+        errdefer unsafe { _.alloc.free(fb_vk_dup); }
 
-        let variants_list: std.ArrayListUnmanaged(VariantRecord) = .empty;
+        let variants_list = ManagedVec<VariantRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < variants_list.items.len) {
                 variants_list.items[k].deinit(_.alloc);
                 k += 1;
             }
-            variants_list.deinit(_.alloc);
+            variants_list.deinit();
         }
 
         vi = 0;
         while (vi < input.variants.len) {
             const v = input.variants[vi];
             const vk = dupSlice(_.alloc, v.key)?;
-            errdefer _.alloc.free(vk);
+            errdefer unsafe { _.alloc.free(vk); }
             const vp = dupSlice(_.alloc, v.payload)?;
-            errdefer _.alloc.free(vp);
+            errdefer unsafe { _.alloc.free(vp); }
             const vd = dupSlice(_.alloc, v.description)?;
-            errdefer _.alloc.free(vd);
-            variants_list.append(_.alloc, VariantRecord {
+            errdefer unsafe { _.alloc.free(vd); }
+            variants_list.push(VariantRecord {
                 key: vk,
                 payload: vp,
                 weight_bps: v.weight_bps,
@@ -1765,7 +1766,7 @@ pub struct FeatureFlagEngine {
             vi += 1;
         }
 
-        _.flags.append(_.alloc, FlagRecord {
+        _.flags.push(FlagRecord {
             flag_key: fkey_dup,
             description: desc_dup,
             salt: salt_dup,
@@ -1780,10 +1781,10 @@ pub struct FeatureFlagEngine {
             fallback_variant_key: fb_vk_dup,
             rollout_bps: input.rollout_bps,
             variants: variants_list,
-            rules: .empty,
-            overrides: .empty,
-            tenant_kills: .empty,
-            prerequisites: .empty,
+            rules: ManagedVec<TargetingRuleRecord>.init(_.alloc),
+            overrides: ManagedVec<TenantOverrideRecord>.init(_.alloc),
+            tenant_kills: ManagedVec<TenantKillRecord>.init(_.alloc),
+            prerequisites: ManagedVec<PrerequisiteRecord>.init(_.alloc),
             total_evaluations: 0,
             kill_switch_hits: 0,
             prereq_failures: 0,
@@ -1798,7 +1799,7 @@ pub struct FeatureFlagEngine {
 
     pub fn deleteFlag(*_, flag_key: []const u8): void! {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
-        let removed = _.flags.orderedRemove(idx);
+        let removed = _.flags.orderedRemove(idx).?;
         removed.deinit(_.alloc);
     }
 
@@ -1876,7 +1877,7 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const dup_salt = dupSlice(_.alloc, new_salt)?;
-        _.alloc.free(f.salt);
+        unsafe { _.alloc.free(f.salt); }
         f.salt = dup_salt;
         f.version += 1;
         f.updated_at_ms = now_ms;
@@ -1919,28 +1920,28 @@ pub struct FeatureFlagEngine {
         }
 
         const rid_dup = dupSlice(_.alloc, rule.rule_id)?;
-        errdefer _.alloc.free(rid_dup);
+        errdefer unsafe { _.alloc.free(rid_dup); }
         const serve_dup = dupSlice(_.alloc, rule.serve_variant_key)?;
-        errdefer _.alloc.free(serve_dup);
+        errdefer unsafe { _.alloc.free(serve_dup); }
 
-        let cond_list: std.ArrayListUnmanaged(RuleConditionRecord) = .empty;
+        let cond_list = ManagedVec<RuleConditionRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < cond_list.items.len) {
                 cond_list.items[k].deinit(_.alloc);
                 k += 1;
             }
-            cond_list.deinit(_.alloc);
+            cond_list.deinit();
         }
 
         ci = 0;
         while (ci < rule.conditions.len) {
             const c = rule.conditions[ci];
             const ak = dupSlice(_.alloc, c.attr_key)?;
-            errdefer _.alloc.free(ak);
+            errdefer unsafe { _.alloc.free(ak); }
             const cv = dupSlice(_.alloc, c.value)?;
-            errdefer _.alloc.free(cv);
-            cond_list.append(_.alloc, RuleConditionRecord {
+            errdefer unsafe { _.alloc.free(cv); }
+            cond_list.push(RuleConditionRecord {
                 attr_key: ak,
                 op: c.op,
                 value: cv,
@@ -1977,7 +1978,7 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const ridx = f.findRuleIndex(rule_id) orelse return error.RuleNotFound;
-        let removed = f.rules.orderedRemove(ridx);
+        let removed = f.rules.orderedRemove(ridx).?;
         removed.deinit(_.alloc);
         f.version += 1;
         f.updated_at_ms = now_ms;
@@ -2015,16 +2016,16 @@ pub struct FeatureFlagEngine {
         }
 
         const vk_dup = dupSlice(_.alloc, if (input.kind == OverrideKind.AllowVariant) input.variant_key else "")?;
-        errdefer _.alloc.free(vk_dup);
+        errdefer unsafe { _.alloc.free(vk_dup); }
         const rsn_dup = dupSlice(_.alloc, input.reason)?;
-        errdefer _.alloc.free(rsn_dup);
+        errdefer unsafe { _.alloc.free(rsn_dup); }
 
         if (oidx := f.findOverrideIndex(input.tenant_id)) {
             let ov = &f.overrides.items[oidx];
             ov.kind = input.kind;
-            _.alloc.free(ov.variant_key);
+            unsafe { _.alloc.free(ov.variant_key); }
             ov.variant_key = vk_dup;
-            _.alloc.free(ov.reason);
+            unsafe { _.alloc.free(ov.reason); }
             ov.reason = rsn_dup;
             ov.updated_at_ms = input.updated_at_ms;
         } else {
@@ -2032,8 +2033,8 @@ pub struct FeatureFlagEngine {
                 return error.OverrideCapacityExceeded;
             }
             const tid_dup = dupSlice(_.alloc, input.tenant_id)?;
-            errdefer _.alloc.free(tid_dup);
-            f.overrides.append(_.alloc, TenantOverrideRecord {
+            errdefer unsafe { _.alloc.free(tid_dup); }
+            f.overrides.push(TenantOverrideRecord {
                 tenant_id: tid_dup,
                 kind: input.kind,
                 variant_key: vk_dup,
@@ -2051,7 +2052,7 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const oidx = f.findOverrideIndex(tenant_id) orelse return false;
-        let removed = f.overrides.orderedRemove(oidx);
+        let removed = f.overrides.orderedRemove(oidx).?;
         removed.deinit(_.alloc);
         f.version += 1;
         f.updated_at_ms = now_ms;
@@ -2110,11 +2111,11 @@ pub struct FeatureFlagEngine {
         }
 
         const pfk_dup = dupSlice(_.alloc, prereq.flag_key)?;
-        errdefer _.alloc.free(pfk_dup);
+        errdefer unsafe { _.alloc.free(pfk_dup); }
         const pvk_dup = dupSlice(_.alloc, prereq.required_variant_key)?;
-        errdefer _.alloc.free(pvk_dup);
+        errdefer unsafe { _.alloc.free(pvk_dup); }
 
-        f.prerequisites.append(_.alloc, PrerequisiteRecord {
+        f.prerequisites.push(PrerequisiteRecord {
             flag_key: pfk_dup,
             required_variant_key: pvk_dup,
         }) catch return error.OutOfMemory;
@@ -2128,7 +2129,7 @@ pub struct FeatureFlagEngine {
         const fidx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[fidx];
         const pidx = f.findPrereqIndex(prereq_flag_key) orelse return false;
-        let removed = f.prerequisites.orderedRemove(pidx);
+        let removed = f.prerequisites.orderedRemove(pidx).?;
         removed.deinit(_.alloc);
         f.version += 1;
         f.updated_at_ms = now_ms;
@@ -2151,21 +2152,21 @@ pub struct FeatureFlagEngine {
             return;
         }
         const fkd = dupSlice(_.alloc, flag_key)?;
-        errdefer _.alloc.free(fkd);
+        errdefer unsafe { _.alloc.free(fkd); }
         const tid = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
+        errdefer unsafe { _.alloc.free(tid); }
         const rsn = dupSlice(_.alloc, reason)?;
-        errdefer _.alloc.free(rsn);
+        errdefer unsafe { _.alloc.free(rsn); }
 
         if (_.kill_log.items.len >= _.config.max_kill_log) {
-            let oldest = _.kill_log.orderedRemove(0);
+            let oldest = _.kill_log.orderedRemove(0).?;
             oldest.deinit(_.alloc);
         }
 
         const seq = _.next_kill_seq;
         _.next_kill_seq += 1;
 
-        _.kill_log.append(_.alloc, KillSwitchEventRecord {
+        _.kill_log.push(KillSwitchEventRecord {
             seq: seq,
             timestamp_ms: now_ms,
             action: action,
@@ -2179,13 +2180,13 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const rsn_dup = dupSlice(_.alloc, reason)?;
-        errdefer _.alloc.free(rsn_dup);
+        errdefer unsafe { _.alloc.free(rsn_dup); }
 
         if (f.status != FlagStatus.Killed) {
             f.previous_status = f.status;
         }
         f.status = FlagStatus.Killed;
-        _.alloc.free(f.kill_reason);
+        unsafe { _.alloc.free(f.kill_reason); }
         f.kill_reason = rsn_dup;
         f.killed_at_ms = now_ms;
         f.version += 1;
@@ -2199,11 +2200,11 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const empty_rsn = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(empty_rsn);
+        errdefer unsafe { _.alloc.free(empty_rsn); }
 
         const target_status = if (f.previous_status == FlagStatus.Killed) FlagStatus.Active else f.previous_status;
         f.status = target_status;
-        _.alloc.free(f.kill_reason);
+        unsafe { _.alloc.free(f.kill_reason); }
         f.kill_reason = empty_rsn;
         f.killed_at_ms = 0;
         f.version += 1;
@@ -2226,11 +2227,11 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const rsn_dup = dupSlice(_.alloc, reason)?;
-        errdefer _.alloc.free(rsn_dup);
+        errdefer unsafe { _.alloc.free(rsn_dup); }
 
         if (kidx := f.findTenantKillIndex(tenant_id)) {
             let tk = &f.tenant_kills.items[kidx];
-            _.alloc.free(tk.reason);
+            unsafe { _.alloc.free(tk.reason); }
             tk.reason = rsn_dup;
             tk.killed_at_ms = now_ms;
         } else {
@@ -2238,8 +2239,8 @@ pub struct FeatureFlagEngine {
                 return error.OverrideCapacityExceeded;
             }
             const tid_dup = dupSlice(_.alloc, tenant_id)?;
-            errdefer _.alloc.free(tid_dup);
-            f.tenant_kills.append(_.alloc, TenantKillRecord {
+            errdefer unsafe { _.alloc.free(tid_dup); }
+            f.tenant_kills.push(TenantKillRecord {
                 tenant_id: tid_dup,
                 reason: rsn_dup,
                 killed_at_ms: now_ms,
@@ -2256,7 +2257,7 @@ pub struct FeatureFlagEngine {
         const idx = _.findFlagIndex(flag_key) orelse return error.FlagNotFound;
         let f = &_.flags.items[idx];
         const kidx = f.findTenantKillIndex(tenant_id) orelse return false;
-        let removed = f.tenant_kills.orderedRemove(kidx);
+        let removed = f.tenant_kills.orderedRemove(kidx).?;
         removed.deinit(_.alloc);
         f.version += 1;
         f.updated_at_ms = now_ms;
@@ -2273,7 +2274,7 @@ pub struct FeatureFlagEngine {
                 const rsn_dup = dupSlice(_.alloc, reason)?;
                 f.previous_status = f.status;
                 f.status = FlagStatus.Killed;
-                _.alloc.free(f.kill_reason);
+                unsafe { _.alloc.free(f.kill_reason); }
                 f.kill_reason = rsn_dup;
                 f.killed_at_ms = now_ms;
                 f.version += 1;
@@ -2293,7 +2294,7 @@ pub struct FeatureFlagEngine {
     fn evaluateFlagInternal(
         flag_idx: usize,
         ctx: EvalContext,
-        visited: *std.ArrayListUnmanaged(usize),
+        visited: *ManagedVec<usize>,
         depth: usize,
     ): InternalEvalHit! {
         if (depth > _.config.max_prereq_depth) {
@@ -2348,7 +2349,7 @@ pub struct FeatureFlagEngine {
 
         // Precedence 4: Prerequisite Flag Chain
         if (f.prerequisites.items.len > 0) {
-            visited.append(_.alloc, flag_idx) catch return error.OutOfMemory;
+            visited.push(flag_idx) catch return error.OutOfMemory;
             defer {
                 * = visited.pop();
             }
@@ -2474,23 +2475,23 @@ pub struct FeatureFlagEngine {
             return;
         }
         const tid = dupSlice(_.alloc, ctx.tenant_id)?;
-        errdefer _.alloc.free(tid);
+        errdefer unsafe { _.alloc.free(tid); }
         const uid = dupSlice(_.alloc, ctx.user_id)?;
-        errdefer _.alloc.free(uid);
+        errdefer unsafe { _.alloc.free(uid); }
         const fkd = dupSlice(_.alloc, flag_key)?;
-        errdefer _.alloc.free(fkd);
+        errdefer unsafe { _.alloc.free(fkd); }
         const vkd = dupSlice(_.alloc, variant_key)?;
-        errdefer _.alloc.free(vkd);
+        errdefer unsafe { _.alloc.free(vkd); }
 
         if (_.exposure_log.items.len >= _.config.max_exposure_log) {
-            let oldest = _.exposure_log.orderedRemove(0);
+            let oldest = _.exposure_log.orderedRemove(0).?;
             oldest.deinit(_.alloc);
         }
 
         const seq = _.next_exposure_seq;
         _.next_exposure_seq += 1;
 
-        _.exposure_log.append(_.alloc, ExposureEventRecord {
+        _.exposure_log.push(ExposureEventRecord {
             seq: seq,
             timestamp_ms: ctx.now_ms,
             tenant_id: tid,
@@ -2509,11 +2510,11 @@ pub struct FeatureFlagEngine {
         }
         const fidx = _.findFlagIndex(flag_key) orelse {
             const fkd = dupSlice(out_alloc, flag_key)?;
-            errdefer out_alloc.free(fkd);
+            errdefer unsafe { out_alloc.free(fkd); }
             const vkd = dupSlice(out_alloc, "")?;
-            errdefer out_alloc.free(vkd);
+            errdefer unsafe { out_alloc.free(vkd); }
             const pld = dupSlice(out_alloc, "")?;
-            errdefer out_alloc.free(pld);
+            errdefer unsafe { out_alloc.free(pld); }
             const rid = dupSlice(out_alloc, "")?;
             return EvalDecision {
                 alloc: out_alloc,
@@ -2530,8 +2531,8 @@ pub struct FeatureFlagEngine {
             };
         };
 
-        let visited: std.ArrayListUnmanaged(usize) = .empty;
-        defer visited.deinit(_.alloc);
+        let visited = ManagedVec<usize>.init(_.alloc);
+        defer visited.deinit();
 
         const hit = _.evaluateFlagInternal(fidx, ctx, &visited, 0)?;
 
@@ -2566,11 +2567,11 @@ pub struct FeatureFlagEngine {
         }
 
         const fkd = dupSlice(out_alloc, f.flag_key)?;
-        errdefer out_alloc.free(fkd);
+        errdefer unsafe { out_alloc.free(fkd); }
         const vkd = dupSlice(out_alloc, v.key)?;
-        errdefer out_alloc.free(vkd);
+        errdefer unsafe { out_alloc.free(vkd); }
         const pld = dupSlice(out_alloc, v.payload)?;
-        errdefer out_alloc.free(pld);
+        errdefer unsafe { out_alloc.free(pld); }
         const rid = dupSlice(out_alloc, hit.matched_rule_id)?;
 
         return EvalDecision {
@@ -2597,9 +2598,9 @@ pub struct FeatureFlagEngine {
         const f = &_.flags.items[fidx];
 
         const fkd = dupSlice(out_alloc, f.flag_key)?;
-        errdefer out_alloc.free(fkd);
+        errdefer unsafe { out_alloc.free(fkd); }
 
-        let vlist = out_alloc.alloc(VariantStatView, f.variants.items.len) catch return error.OutOfMemory;
+        let vlist = unsafe { out_alloc.alloc(VariantStatView, f.variants.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2607,7 +2608,7 @@ pub struct FeatureFlagEngine {
                 vlist[k].deinit(out_alloc);
                 k += 1;
             }
-            out_alloc.free(vlist);
+            unsafe { out_alloc.free(vlist); }
         }
 
         let i: usize = 0;
@@ -2663,7 +2664,7 @@ pub struct FeatureFlagEngine {
             i += 1;
         }
 
-        let items = out_alloc.alloc(ExposureEventView, matched) catch return error.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(ExposureEventView, matched) } catch return error.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2671,7 +2672,7 @@ pub struct FeatureFlagEngine {
                 items[k].deinit(out_alloc);
                 k += 1;
             }
-            out_alloc.free(items);
+            unsafe { out_alloc.free(items); }
         }
 
         i = 0;
@@ -2681,11 +2682,11 @@ pub struct FeatureFlagEngine {
             const ok_t = if (tf := tenant_filter) std.mem.eql(u8, ev.tenant_id, tf) else true;
             if (ok_f and ok_t) {
                 const tid = dupSlice(out_alloc, ev.tenant_id)?;
-                errdefer out_alloc.free(tid);
+                errdefer unsafe { out_alloc.free(tid); }
                 const uid = dupSlice(out_alloc, ev.user_id)?;
-                errdefer out_alloc.free(uid);
+                errdefer unsafe { out_alloc.free(uid); }
                 const fkd = dupSlice(out_alloc, ev.flag_key)?;
-                errdefer out_alloc.free(fkd);
+                errdefer unsafe { out_alloc.free(fkd); }
                 const vkd = dupSlice(out_alloc, ev.variant_key)?;
                 items[filled] = ExposureEventView {
                     seq: ev.seq,
@@ -2714,7 +2715,7 @@ pub struct FeatureFlagEngine {
         const count = if (limit > 0 and limit < _.kill_log.items.len) limit else _.kill_log.items.len;
         const start = _.kill_log.items.len - count;
 
-        let items = out_alloc.alloc(KillSwitchEventView, count) catch return error.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(KillSwitchEventView, count) } catch return error.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2722,16 +2723,16 @@ pub struct FeatureFlagEngine {
                 items[k].deinit(out_alloc);
                 k += 1;
             }
-            out_alloc.free(items);
+            unsafe { out_alloc.free(items); }
         }
 
         let i: usize = start;
         while (i < _.kill_log.items.len) {
             const ev = &_.kill_log.items[i];
             const fkd = dupSlice(out_alloc, ev.flag_key)?;
-            errdefer out_alloc.free(fkd);
+            errdefer unsafe { out_alloc.free(fkd); }
             const tid = dupSlice(out_alloc, ev.tenant_id)?;
-            errdefer out_alloc.free(tid);
+            errdefer unsafe { out_alloc.free(tid); }
             const rsn = dupSlice(out_alloc, ev.reason)?;
             items[filled] = KillSwitchEventView {
                 seq: ev.seq,
@@ -2794,88 +2795,88 @@ pub struct FeatureFlagEngine {
     }
 
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         const m = _.getMetrics();
-        buf.appendSlice(out_alloc, "# Agent Feature Flags & Experimentation Report\n\n") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "- **Total Flags**: ") catch return error.OutOfMemory;
+        buf.appendSlice("# Agent Feature Flags & Experimentation Report\n\n") catch return error.OutOfMemory;
+        buf.appendSlice("- **Total Flags**: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.flag_count))?;
-        buf.appendSlice(out_alloc, " (active: ") catch return error.OutOfMemory;
+        buf.appendSlice(" (active: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.active_flag_count))?;
-        buf.appendSlice(out_alloc, ", killed: ") catch return error.OutOfMemory;
+        buf.appendSlice(", killed: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.killed_flag_count))?;
-        buf.appendSlice(out_alloc, ", disabled: ") catch return error.OutOfMemory;
+        buf.appendSlice(", disabled: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.disabled_flag_count))?;
-        buf.appendSlice(out_alloc, ")\n") catch return error.OutOfMemory;
+        buf.appendSlice(")\n") catch return error.OutOfMemory;
 
-        buf.appendSlice(out_alloc, "- **Total Evaluations**: ") catch return error.OutOfMemory;
+        buf.appendSlice("- **Total Evaluations**: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.total_evaluations)?;
-        buf.appendSlice(out_alloc, " | **Kill-Switch Hits**: ") catch return error.OutOfMemory;
+        buf.appendSlice(" | **Kill-Switch Hits**: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.total_kill_switch_hits)?;
-        buf.appendSlice(out_alloc, " | **Exposures Logged**: ") catch return error.OutOfMemory;
+        buf.appendSlice(" | **Exposures Logged**: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.exposure_log_len))?;
-        buf.appendSlice(out_alloc, "\n\n") catch return error.OutOfMemory;
+        buf.appendSlice("\n\n") catch return error.OutOfMemory;
 
-        buf.appendSlice(out_alloc, "## Flag Inventory & Exposure Breakdown\n\n") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "| Flag | Status | Ver | Rollout | Evals | Kills | Variants (Exposures) |\n") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "| --- | --- | --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
+        buf.appendSlice("## Flag Inventory & Exposure Breakdown\n\n") catch return error.OutOfMemory;
+        buf.appendSlice("| Flag | Status | Ver | Rollout | Evals | Kills | Variants (Exposures) |\n") catch return error.OutOfMemory;
+        buf.appendSlice("| --- | --- | --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.flags.items.len) {
             const f = &_.flags.items[i];
-            buf.appendSlice(out_alloc, "| `") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, f.flag_key) catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, "` | ") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, f.status.asStr()) catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, " | v") catch return error.OutOfMemory;
+            buf.appendSlice("| `") catch return error.OutOfMemory;
+            buf.appendSlice(f.flag_key) catch return error.OutOfMemory;
+            buf.appendSlice("` | ") catch return error.OutOfMemory;
+            buf.appendSlice(f.status.asStr()) catch return error.OutOfMemory;
+            buf.appendSlice(" | v") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, f.version)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendBpsPercent(&buf, out_alloc, f.rollout_bps)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, f.total_evaluations)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, f.kill_switch_hits)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
 
             let vi: usize = 0;
             while (vi < f.variants.items.len) {
                 if (vi > 0) {
-                    buf.appendSlice(out_alloc, ", ") catch return error.OutOfMemory;
+                    buf.appendSlice(", ") catch return error.OutOfMemory;
                 }
                 const v = &f.variants.items[vi];
-                buf.appendSlice(out_alloc, v.key) catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, "=") catch return error.OutOfMemory;
+                buf.appendSlice(v.key) catch return error.OutOfMemory;
+                buf.appendSlice("=") catch return error.OutOfMemory;
                 appendU64Dec(&buf, out_alloc, v.exposure_count)?;
                 vi += 1;
             }
-            buf.appendSlice(out_alloc, " |\n") catch return error.OutOfMemory;
+            buf.appendSlice(" |\n") catch return error.OutOfMemory;
             i += 1;
         }
 
         if (_.kill_log.items.len > 0) {
-            buf.appendSlice(out_alloc, "\n## Recent Kill-Switch Audit Events\n\n") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, "| Seq | Action | Flag | Tenant | Reason |\n") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, "| --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
+            buf.appendSlice("\n## Recent Kill-Switch Audit Events\n\n") catch return error.OutOfMemory;
+            buf.appendSlice("| Seq | Action | Flag | Tenant | Reason |\n") catch return error.OutOfMemory;
+            buf.appendSlice("| --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
             let ki: usize = 0;
             while (ki < _.kill_log.items.len) {
                 const ke = &_.kill_log.items[ki];
-                buf.appendSlice(out_alloc, "| ") catch return error.OutOfMemory;
+                buf.appendSlice("| ") catch return error.OutOfMemory;
                 appendU64Dec(&buf, out_alloc, ke.seq)?;
-                buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, ke.action.asStr()) catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, " | `") catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, ke.flag_key) catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, "` | ") catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, if (ke.tenant_id.len > 0) ke.tenant_id else "*") catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, ke.reason) catch return error.OutOfMemory;
-                buf.appendSlice(out_alloc, " |\n") catch return error.OutOfMemory;
+                buf.appendSlice(" | ") catch return error.OutOfMemory;
+                buf.appendSlice(ke.action.asStr()) catch return error.OutOfMemory;
+                buf.appendSlice(" | `") catch return error.OutOfMemory;
+                buf.appendSlice(ke.flag_key) catch return error.OutOfMemory;
+                buf.appendSlice("` | ") catch return error.OutOfMemory;
+                buf.appendSlice(if (ke.tenant_id.len > 0) ke.tenant_id else "*") catch return error.OutOfMemory;
+                buf.appendSlice(" | ") catch return error.OutOfMemory;
+                buf.appendSlice(ke.reason) catch return error.OutOfMemory;
+                buf.appendSlice(" |\n") catch return error.OutOfMemory;
                 ki += 1;
             }
         }
 
-        return buf.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+        return buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -2890,15 +2891,15 @@ pub struct FeatureFlagEngine {
     ): []u8! {
         const raw_checksum = computeFnv1a64(raw);
         const compressed = zstdCompressWithLevel(out_alloc, raw, level, true) catch return error.ZstdError;
-        defer out_alloc.free(compressed);
+        defer unsafe { out_alloc.free(compressed); }
 
         const total_len = FFL_HEADER_SIZE + compressed.len;
         if (total_len > _.config.max_archive_bytes) {
             return error.ArchiveTooLarge;
         }
 
-        let frame = out_alloc.alloc(u8, total_len) catch return error.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
+        errdefer unsafe { out_alloc.free(frame); }
 
         @memcpy(frame[0..4], FFL_MAGIC);
         frame[4] = FFL_VERSION;
@@ -2920,7 +2921,7 @@ pub struct FeatureFlagEngine {
     }
 
     fn serializeEngineState(
-        buf: *std.ArrayListUnmanaged(u8),
+        buf: *OwnedBytes,
         alloc: std.mem.Allocator,
         tenant_filter: ([]const u8)?,
     ): void! {
@@ -3005,8 +3006,8 @@ pub struct FeatureFlagEngine {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, level: i32): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
         _.serializeEngineState(&raw, out_alloc, null)?;
         return _.encodeRawToFfl1Frame(out_alloc, raw.items, @as(u32, @intCast(_.flags.items.len)), level);
     }
@@ -3019,8 +3020,8 @@ pub struct FeatureFlagEngine {
         if (tenant_id.len == 0) {
             return error.EmptyTenantId;
         }
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
         _.serializeEngineState(&raw, out_alloc, tenant_id)?;
         return _.encodeRawToFfl1Frame(out_alloc, raw.items, @as(u32, @intCast(_.flags.items.len)), level);
     }
@@ -3036,7 +3037,7 @@ pub struct FeatureFlagEngine {
 
         const comp_payload = archive[FFL_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (@as(u64, raw.len) != hdr.raw_len) {
             return error.CorruptArchive;
@@ -3056,14 +3057,14 @@ pub struct FeatureFlagEngine {
             return error.FlagCapacityExceeded;
         }
 
-        let staged_flags: std.ArrayListUnmanaged(FlagRecord) = .empty;
+        let staged_flags = ManagedVec<FlagRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_flags.items.len) {
                 staged_flags.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_flags.deinit(_.alloc);
+            staged_flags.deinit();
         }
 
         let total_rules: usize = 0;
@@ -3076,7 +3077,7 @@ pub struct FeatureFlagEngine {
             total_rules += frec.rules.items.len;
             total_overrides += frec.overrides.items.len;
             total_prereqs += frec.prerequisites.items.len;
-            staged_flags.append(_.alloc, frec) catch {
+            staged_flags.push(frec) catch {
                 frec.deinit(_.alloc);
                 return error.OutOfMemory;
             };
@@ -3087,31 +3088,31 @@ pub struct FeatureFlagEngine {
         if (exp_cnt > _.config.max_exposure_log) {
             return error.CorruptArchive;
         }
-        let staged_exposures: std.ArrayListUnmanaged(ExposureEventRecord) = .empty;
+        let staged_exposures = ManagedVec<ExposureEventRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_exposures.items.len) {
                 staged_exposures.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_exposures.deinit(_.alloc);
+            staged_exposures.deinit();
         }
         let ei: usize = 0;
         while (ei < exp_cnt) {
             const seq = reader.readU64Le()?;
             const ts = reader.readI64Le()?;
             const tid = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(tid);
+            errdefer unsafe { _.alloc.free(tid); }
             const uid = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(uid);
+            errdefer unsafe { _.alloc.free(uid); }
             const fkd = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(fkd);
+            errdefer unsafe { _.alloc.free(fkd); }
             const vkd = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(vkd);
+            errdefer unsafe { _.alloc.free(vkd); }
             const rsn = EvalReason.fromU8(reader.readU8()?)?;
             const bkt = reader.readU32Le()?;
             const fver = reader.readU64Le()?;
-            staged_exposures.append(_.alloc, ExposureEventRecord {
+            staged_exposures.push(ExposureEventRecord {
                 seq: seq,
                 timestamp_ms: ts,
                 tenant_id: tid,
@@ -3129,14 +3130,14 @@ pub struct FeatureFlagEngine {
         if (kill_cnt > _.config.max_kill_log) {
             return error.CorruptArchive;
         }
-        let staged_kills: std.ArrayListUnmanaged(KillSwitchEventRecord) = .empty;
+        let staged_kills = ManagedVec<KillSwitchEventRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_kills.items.len) {
                 staged_kills.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_kills.deinit(_.alloc);
+            staged_kills.deinit();
         }
         let ki: usize = 0;
         while (ki < kill_cnt) {
@@ -3144,12 +3145,12 @@ pub struct FeatureFlagEngine {
             const ts = reader.readI64Le()?;
             const act = KillActionKind.fromU8(reader.readU8()?)?;
             const fkd = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(fkd);
+            errdefer unsafe { _.alloc.free(fkd); }
             const tid = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(tid);
+            errdefer unsafe { _.alloc.free(tid); }
             const rsn = reader.readStrDup(_.alloc)?;
-            errdefer _.alloc.free(rsn);
-            staged_kills.append(_.alloc, KillSwitchEventRecord {
+            errdefer unsafe { _.alloc.free(rsn); }
+            staged_kills.push(KillSwitchEventRecord {
                 seq: seq,
                 timestamp_ms: ts,
                 action: act,
@@ -3170,7 +3171,7 @@ pub struct FeatureFlagEngine {
             _.flags.items[old_fi].deinit(_.alloc);
             old_fi += 1;
         }
-        _.flags.deinit(_.alloc);
+        _.flags.deinit();
         _.flags = staged_flags;
 
         let old_ei: usize = 0;
@@ -3178,7 +3179,7 @@ pub struct FeatureFlagEngine {
             _.exposure_log.items[old_ei].deinit(_.alloc);
             old_ei += 1;
         }
-        _.exposure_log.deinit(_.alloc);
+        _.exposure_log.deinit();
         _.exposure_log = staged_exposures;
 
         let old_ki: usize = 0;
@@ -3186,7 +3187,7 @@ pub struct FeatureFlagEngine {
             _.kill_log.items[old_ki].deinit(_.alloc);
             old_ki += 1;
         }
-        _.kill_log.deinit(_.alloc);
+        _.kill_log.deinit();
         _.kill_log = staged_kills;
 
         _.next_exposure_seq = next_exp_seq;

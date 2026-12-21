@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const BROWSER_USE_VERSION: []const u8 = "1.0.0";
 const MAX_JSON_DEPTH: usize = 64;
@@ -72,25 +73,25 @@ fn isJsonWhitespace(c: u8): bool {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
-fn appendU32(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn appendU32(out: *OwnedBytes, v: u32): void! {
     let tmp: [16]u8 = [0; 16];
     const s = std.fmt.bufPrint(tmp[0..], "{d}", .{v}) catch return BrowserUseError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return BrowserUseError.OutOfMemory;
+    out.appendSlice(s) catch return BrowserUseError.OutOfMemory;
 }
 
-fn appendI32(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i32): void! {
+fn appendI32(out: *OwnedBytes, v: i32): void! {
     let tmp: [16]u8 = [0; 16];
     const s = std.fmt.bufPrint(tmp[0..], "{d}", .{v}) catch return BrowserUseError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return BrowserUseError.OutOfMemory;
+    out.appendSlice(s) catch return BrowserUseError.OutOfMemory;
 }
 
-fn appendHexU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendHexU64(out: *OwnedBytes, v: u64): void! {
     let tmp: [16]u8 = [0; 16];
     const s = std.fmt.bufPrint(tmp[0..], "{x:0>16}", .{v}) catch return BrowserUseError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return BrowserUseError.OutOfMemory;
+    out.appendSlice(s) catch return BrowserUseError.OutOfMemory;
 }
 
-fn appendCompactText(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), raw: []const u8): void! {
+fn appendCompactText(out: *OwnedBytes, raw: []const u8): void! {
     let i: usize = 0;
     let pending_space = false;
     let emitted = false;
@@ -102,62 +103,62 @@ fn appendCompactText(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
             }
         } else {
             if (pending_space) {
-                out.append(alloc, ' ') catch return BrowserUseError.OutOfMemory;
+                out.appendByte(' ') catch return BrowserUseError.OutOfMemory;
                 pending_space = false;
             }
-            out.append(alloc, c) catch return BrowserUseError.OutOfMemory;
+            out.appendByte(c) catch return BrowserUseError.OutOfMemory;
             emitted = true;
         }
         i += 1;
     }
 }
 
-fn appendAttrQuoted(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return BrowserUseError.OutOfMemory;
+fn appendAttrQuoted(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return BrowserUseError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\\"") catch return BrowserUseError.OutOfMemory;
         } else if (c == '\r' || c == '\n' || c == '\t') {
-            out.append(alloc, ' ') catch return BrowserUseError.OutOfMemory;
+            out.appendByte(' ') catch return BrowserUseError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return BrowserUseError.OutOfMemory;
+            out.appendByte(c) catch return BrowserUseError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return BrowserUseError.OutOfMemory;
+    out.appendByte('"') catch return BrowserUseError.OutOfMemory;
 }
 
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendJsonString(out: *OwnedBytes, s: []const u8): void! {
     const hex_chars = "0123456789abcdef";
-    out.append(alloc, '"') catch return BrowserUseError.OutOfMemory;
+    out.appendByte('"') catch return BrowserUseError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\\"") catch return BrowserUseError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\\\") catch return BrowserUseError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\n") catch return BrowserUseError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\r") catch return BrowserUseError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\t") catch return BrowserUseError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\b") catch return BrowserUseError.OutOfMemory;
         } else if (c == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice("\\f") catch return BrowserUseError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = ['\\', 'u', '0', '0', hex_chars[(c >> 4) & 0x0F], hex_chars[c & 0x0F]];
-            out.appendSlice(alloc, esc[0..]) catch return BrowserUseError.OutOfMemory;
+            out.appendSlice(esc[0..]) catch return BrowserUseError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return BrowserUseError.OutOfMemory;
+            out.appendByte(c) catch return BrowserUseError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return BrowserUseError.OutOfMemory;
+    out.appendByte('"') catch return BrowserUseError.OutOfMemory;
 }
 
 fn hexVal(c: u8): u16? {
@@ -176,15 +177,17 @@ fn parseHex4(s: []const u8): u16? {
     return (h0 << 12) | (h1 << 8) | (h2 << 4) | h3;
 }
 
-fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cp: u21): void! {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u21): void! {
     let buf: [4]u8 = [0; 4];
     const n = std.unicode.utf8Encode(cp, buf[0..]) catch return BrowserUseError.InvalidJson;
-    out.appendSlice(alloc, buf[0..n]) catch return BrowserUseError.OutOfMemory;
+    out.appendSlice(buf[0..n]) catch return BrowserUseError.OutOfMemory;
 }
 
 fn freeOwnedStr(alloc: std.mem.Allocator, s: []const u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
@@ -299,8 +302,8 @@ pub struct PageObservation {
 /// Filters invisible elements from `raw_elements` and assigns deterministic 1-based
 /// indices (`[1]`, `[2]`, ...) to visible elements. Caller owns the returned slice.
 pub fn buildElementMap(alloc: std.mem.Allocator, raw_elements: []const DomElement): ([]DomElement)! {
-    let out: std.ArrayListUnmanaged(DomElement) = .empty;
-    errdefer out.deinit(alloc);
+    let out = ManagedVec<DomElement>.init(alloc);
+    defer out.deinit();
 
     let next_idx: u32 = 1;
     let i: usize = 0;
@@ -310,12 +313,12 @@ pub fn buildElementMap(alloc: std.mem.Allocator, raw_elements: []const DomElemen
             let indexed = src;
             indexed.index = next_idx;
             next_idx += 1;
-            out.append(alloc, indexed) catch return BrowserUseError.OutOfMemory;
+            out.push(indexed) catch return BrowserUseError.OutOfMemory;
         }
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return BrowserUseError.OutOfMemory;
+    return unsafe { alloc.dupe(DomElement, out.asSlice()) } catch return BrowserUseError.OutOfMemory;
 }
 
 /// Renders a compact, token-budgeted interactive page map for LLM prompts:
@@ -332,29 +335,30 @@ pub fn formatObservationForLlm(
     max_chars: usize,
 ): ([]u8)! {
     if (max_chars == 0) {
-        return alloc.alloc(u8, 0) catch return BrowserUseError.OutOfMemory;
+        let empty = OwnedBytes.init(alloc);
+        return empty.toOwnedSlice() catch return BrowserUseError.OutOfMemory;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     // Header: URL & Title
-    out.appendSlice(alloc, "URL: ") catch return BrowserUseError.OutOfMemory;
-    out.appendSlice(alloc, obs.url) catch return BrowserUseError.OutOfMemory;
-    out.append(alloc, '\n') catch return BrowserUseError.OutOfMemory;
+    out.appendSlice("URL: ") catch return BrowserUseError.OutOfMemory;
+    out.appendSlice(obs.url) catch return BrowserUseError.OutOfMemory;
+    out.appendByte('\n') catch return BrowserUseError.OutOfMemory;
 
-    out.appendSlice(alloc, "Title: ") catch return BrowserUseError.OutOfMemory;
-    appendCompactText(alloc, &out, obs.title)?;
-    out.append(alloc, '\n') catch return BrowserUseError.OutOfMemory;
+    out.appendSlice("Title: ") catch return BrowserUseError.OutOfMemory;
+    appendCompactText(&out, obs.title)?;
+    out.appendByte('\n') catch return BrowserUseError.OutOfMemory;
 
     if (obs.doc_h > 0 || obs.viewport_h > 0) {
-        out.appendSlice(alloc, "Scroll: ") catch return BrowserUseError.OutOfMemory;
-        appendI32(alloc, &out, obs.scroll_y)?;
-        out.append(alloc, '/') catch return BrowserUseError.OutOfMemory;
-        appendU32(alloc, &out, obs.doc_h)?;
-        out.appendSlice(alloc, " (vh=") catch return BrowserUseError.OutOfMemory;
-        appendU32(alloc, &out, obs.viewport_h)?;
-        out.appendSlice(alloc, ")\n") catch return BrowserUseError.OutOfMemory;
+        out.appendSlice("Scroll: ") catch return BrowserUseError.OutOfMemory;
+        appendI32(&out, obs.scroll_y)?;
+        out.appendByte('/') catch return BrowserUseError.OutOfMemory;
+        appendU32(&out, obs.doc_h)?;
+        out.appendSlice(" (vh=") catch return BrowserUseError.OutOfMemory;
+        appendU32(&out, obs.viewport_h)?;
+        out.appendSlice(")\n") catch return BrowserUseError.OutOfMemory;
     }
 
     // Visible interactive elements
@@ -369,73 +373,76 @@ pub fn formatObservationForLlm(
         const display_idx = if (el.index > 0) el.index else fallback_idx;
         fallback_idx += 1;
 
-        out.append(alloc, '[') catch return BrowserUseError.OutOfMemory;
-        appendU32(alloc, &out, display_idx)?;
-        out.appendSlice(alloc, "] <") catch return BrowserUseError.OutOfMemory;
+        out.appendByte('[') catch return BrowserUseError.OutOfMemory;
+        appendU32(&out, display_idx)?;
+        out.appendSlice("] <") catch return BrowserUseError.OutOfMemory;
 
         const tag_name = if (el.tag.len > 0) el.tag else domRoleName(el.role);
-        out.appendSlice(alloc, tag_name) catch return BrowserUseError.OutOfMemory;
+        out.appendSlice(tag_name) catch return BrowserUseError.OutOfMemory;
 
         if (el.placeholder.len > 0) {
-            out.appendSlice(alloc, " placeholder=") catch return BrowserUseError.OutOfMemory;
-            appendAttrQuoted(alloc, &out, el.placeholder)?;
+            out.appendSlice(" placeholder=") catch return BrowserUseError.OutOfMemory;
+            appendAttrQuoted(&out, el.placeholder)?;
         }
         if (el.aria_label.len > 0 && !std.mem.eql(u8, el.aria_label, el.text)) {
-            out.appendSlice(alloc, " aria=") catch return BrowserUseError.OutOfMemory;
-            appendAttrQuoted(alloc, &out, el.aria_label)?;
+            out.appendSlice(" aria=") catch return BrowserUseError.OutOfMemory;
+            appendAttrQuoted(&out, el.aria_label)?;
         }
         if (el.href.len > 0) {
-            out.appendSlice(alloc, " href=") catch return BrowserUseError.OutOfMemory;
-            appendAttrQuoted(alloc, &out, el.href)?;
+            out.appendSlice(" href=") catch return BrowserUseError.OutOfMemory;
+            appendAttrQuoted(&out, el.href)?;
         }
         if (!el.enabled) {
-            out.appendSlice(alloc, " disabled") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice(" disabled") catch return BrowserUseError.OutOfMemory;
         }
 
-        out.append(alloc, '>') catch return BrowserUseError.OutOfMemory;
+        out.appendByte('>') catch return BrowserUseError.OutOfMemory;
 
         if (el.text.len > 0) {
-            out.append(alloc, ' ') catch return BrowserUseError.OutOfMemory;
-            appendCompactText(alloc, &out, el.text)?;
+            out.appendByte(' ') catch return BrowserUseError.OutOfMemory;
+            appendCompactText(&out, el.text)?;
         }
-        out.append(alloc, '\n') catch return BrowserUseError.OutOfMemory;
+        out.appendByte('\n') catch return BrowserUseError.OutOfMemory;
 
         // Early stop once we already exceeded max_chars so huge DOMs stay fast
-        if (out.items.len > max_chars + 16) {
+        if (out.len > max_chars + 16) {
             break;
         }
     }
 
-    if (obs.text_excerpt.len > 0 && out.items.len < max_chars) {
-        out.appendSlice(alloc, "Excerpt: ") catch return BrowserUseError.OutOfMemory;
-        appendCompactText(alloc, &out, obs.text_excerpt)?;
-        out.append(alloc, '\n') catch return BrowserUseError.OutOfMemory;
+    if (obs.text_excerpt.len > 0 && out.len < max_chars) {
+        out.appendSlice("Excerpt: ") catch return BrowserUseError.OutOfMemory;
+        appendCompactText(&out, obs.text_excerpt)?;
+        out.appendByte('\n') catch return BrowserUseError.OutOfMemory;
     }
 
     // Trim trailing newline when not truncated
-    if (out.items.len > 0 && out.items.len <= max_chars && out.items[out.items.len - 1] == '\n') {
-        out.items.len -= 1;
+    if (out.len > 0 && out.len <= max_chars && out.items[out.len - 1] == '\n') {
+        out.len -= 1;
+        out.items = out.buf[0..out.len];
     }
 
     // Strict max_chars truncation (preserving UTF-8 codepoint boundaries)
-    if (out.items.len > max_chars) {
+    if (out.len > max_chars) {
         if (max_chars >= 3) {
             let cut = max_chars - 3;
             while (cut > 0 && (out.items[cut] & 0xC0) == 0x80) {
                 cut -= 1;
             }
-            out.items.len = cut;
-            out.appendSlice(alloc, "...") catch return BrowserUseError.OutOfMemory;
+            out.len = cut;
+            out.items = out.buf[0..out.len];
+            out.appendSlice("...") catch return BrowserUseError.OutOfMemory;
         } else {
             let cut = max_chars;
             while (cut > 0 && (out.items[cut] & 0xC0) == 0x80) {
                 cut -= 1;
             }
-            out.items.len = cut;
+            out.len = cut;
+            out.items = out.buf[0..out.len];
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return BrowserUseError.OutOfMemory;
+    return out.toOwnedSlice() catch return BrowserUseError.OutOfMemory;
 }
 
 // ============================================================================
@@ -615,56 +622,60 @@ pub fn validateActionAgainstObservation(obs: *const PageObservation, action: *co
     }
 }
 
-/// Serializes `action` to strict RFC 8259 JSON. Caller owns the returned slice.
-pub fn actionToJson(alloc: std.mem.Allocator, action: *const BrowserAction): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-
-    out.appendSlice(alloc, "{\"action\":") catch return BrowserUseError.OutOfMemory;
-    appendJsonString(alloc, &out, browserActionKindName(action.kind))?;
+fn appendActionJson(out: *OwnedBytes, action: *const BrowserAction): void! {
+    out.appendSlice("{\"action\":") catch return BrowserUseError.OutOfMemory;
+    appendJsonString(out, browserActionKindName(action.kind))?;
 
     switch (action.kind) {
         BrowserActionKind.Navigate => {
-            out.appendSlice(alloc, ",\"url\":") catch return BrowserUseError.OutOfMemory;
-            appendJsonString(alloc, &out, action.url)?;
+            out.appendSlice(",\"url\":") catch return BrowserUseError.OutOfMemory;
+            appendJsonString(out, action.url)?;
         },
         BrowserActionKind.Click => {
-            out.appendSlice(alloc, ",\"element_index\":") catch return BrowserUseError.OutOfMemory;
-            appendU32(alloc, &out, action.element_index)?;
+            out.appendSlice(",\"element_index\":") catch return BrowserUseError.OutOfMemory;
+            appendU32(out, action.element_index)?;
         },
         BrowserActionKind.Type => {
-            out.appendSlice(alloc, ",\"element_index\":") catch return BrowserUseError.OutOfMemory;
-            appendU32(alloc, &out, action.element_index)?;
-            out.appendSlice(alloc, ",\"text\":") catch return BrowserUseError.OutOfMemory;
-            appendJsonString(alloc, &out, action.text)?;
-            out.appendSlice(alloc, ",\"submit\":") catch return BrowserUseError.OutOfMemory;
+            out.appendSlice(",\"element_index\":") catch return BrowserUseError.OutOfMemory;
+            appendU32(out, action.element_index)?;
+            out.appendSlice(",\"text\":") catch return BrowserUseError.OutOfMemory;
+            appendJsonString(out, action.text)?;
+            out.appendSlice(",\"submit\":") catch return BrowserUseError.OutOfMemory;
             if (action.submit) {
-                out.appendSlice(alloc, "true") catch return BrowserUseError.OutOfMemory;
+                out.appendSlice("true") catch return BrowserUseError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "false") catch return BrowserUseError.OutOfMemory;
+                out.appendSlice("false") catch return BrowserUseError.OutOfMemory;
             }
         },
         BrowserActionKind.Scroll => {
-            out.appendSlice(alloc, ",\"delta_y\":") catch return BrowserUseError.OutOfMemory;
-            appendI32(alloc, &out, action.delta_y)?;
+            out.appendSlice(",\"delta_y\":") catch return BrowserUseError.OutOfMemory;
+            appendI32(out, action.delta_y)?;
         },
         BrowserActionKind.Wait => {
-            out.appendSlice(alloc, ",\"ms\":") catch return BrowserUseError.OutOfMemory;
-            appendU32(alloc, &out, action.wait_ms)?;
+            out.appendSlice(",\"ms\":") catch return BrowserUseError.OutOfMemory;
+            appendU32(out, action.wait_ms)?;
         },
         BrowserActionKind.Back => {},
         BrowserActionKind.Extract => {
-            out.appendSlice(alloc, ",\"query\":") catch return BrowserUseError.OutOfMemory;
-            appendJsonString(alloc, &out, action.query)?;
+            out.appendSlice(",\"query\":") catch return BrowserUseError.OutOfMemory;
+            appendJsonString(out, action.query)?;
         },
         BrowserActionKind.Done => {
-            out.appendSlice(alloc, ",\"answer\":") catch return BrowserUseError.OutOfMemory;
-            appendJsonString(alloc, &out, action.answer)?;
+            out.appendSlice(",\"answer\":") catch return BrowserUseError.OutOfMemory;
+            appendJsonString(out, action.answer)?;
         },
     }
 
-    out.append(alloc, '}') catch return BrowserUseError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return BrowserUseError.OutOfMemory;
+    out.appendByte('}') catch return BrowserUseError.OutOfMemory;
+}
+
+/// Serializes `action` to strict RFC 8259 JSON. Caller owns the returned slice.
+pub fn actionToJson(alloc: std.mem.Allocator, action: *const BrowserAction): ([]u8)! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+
+    appendActionJson(&out, action)?;
+    return out.toOwnedSlice() catch return BrowserUseError.OutOfMemory;
 }
 
 // --- Strict RFC 8259 JSON Cursor ---
@@ -699,14 +710,14 @@ struct JsonCursor {
         }
         _.pos += 1;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             if (c == '"') {
                 _.pos += 1;
-                return out.toOwnedSlice(alloc) catch return BrowserUseError.OutOfMemory;
+                return out.toOwnedSlice() catch return BrowserUseError.OutOfMemory;
             }
             if (c < 0x20) {
                 return BrowserUseError.InvalidJson;
@@ -717,21 +728,21 @@ struct JsonCursor {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 if (esc == '"') {
-                    out.append(alloc, '"') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('"') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == '\\') {
-                    out.append(alloc, '\\') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('\\') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == '/') {
-                    out.append(alloc, '/') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('/') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 'b') {
-                    out.append(alloc, 0x08) catch return BrowserUseError.OutOfMemory;
+                    out.appendByte(0x08) catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 'f') {
-                    out.append(alloc, 0x0C) catch return BrowserUseError.OutOfMemory;
+                    out.appendByte(0x0C) catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 'n') {
-                    out.append(alloc, '\n') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('\n') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 'r') {
-                    out.append(alloc, '\r') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('\r') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 't') {
-                    out.append(alloc, '\t') catch return BrowserUseError.OutOfMemory;
+                    out.appendByte('\t') catch return BrowserUseError.OutOfMemory;
                 } else if (esc == 'u') {
                     if (_.pos + 4 > _.src.len) return BrowserUseError.InvalidJson;
                     const cu1 = parseHex4(_.src[_.pos .. _.pos + 4]) ?? return BrowserUseError.InvalidJson;
@@ -748,18 +759,18 @@ struct JsonCursor {
                             return BrowserUseError.InvalidJson;
                         }
                         const cp: u21 = 0x10000 + ((((cu1 - 0xD800) as u21) << 10) | ((cu2 - 0xDC00) as u21));
-                        appendUtf8Codepoint(alloc, &out, cp)?;
+                        appendUtf8Codepoint(&out, cp)?;
                     } else if (cu1 >= 0xDC00 && cu1 <= 0xDFFF) {
                         // Unpaired low surrogate is invalid JSON
                         return BrowserUseError.InvalidJson;
                     } else {
-                        appendUtf8Codepoint(alloc, &out, cu1 as u21)?;
+                        appendUtf8Codepoint(&out, cu1 as u21)?;
                     }
                 } else {
                     return BrowserUseError.InvalidJson;
                 }
             } else {
-                out.append(alloc, c) catch return BrowserUseError.OutOfMemory;
+                out.appendByte(c) catch return BrowserUseError.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -1189,18 +1200,16 @@ pub fn formatHarnessActionKey(
     action: *const BrowserAction,
 ): ([]u8)! {
     const state_fp = fingerprintObservation(obs);
-    const json = actionToJson(alloc, action)?;
-    defer alloc.free(json);
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "fp=") catch return BrowserUseError.OutOfMemory;
-    appendHexU64(alloc, &out, state_fp)?;
-    out.append(alloc, '|') catch return BrowserUseError.OutOfMemory;
-    out.appendSlice(alloc, json) catch return BrowserUseError.OutOfMemory;
+    out.appendSlice("fp=") catch return BrowserUseError.OutOfMemory;
+    appendHexU64(&out, state_fp)?;
+    out.appendByte('|') catch return BrowserUseError.OutOfMemory;
+    appendActionJson(&out, action)?;
 
-    return out.toOwnedSlice(alloc) catch return BrowserUseError.OutOfMemory;
+    return out.toOwnedSlice() catch return BrowserUseError.OutOfMemory;
 }
 
 pub enum LoopCheckResult {

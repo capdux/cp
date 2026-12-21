@@ -37,6 +37,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const AVT_MAGIC: []const u8 = "AVT1";
@@ -198,9 +199,7 @@ pub struct TenantUsageReport {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tenant_id.len > 0) {
-            _.alloc.free(_.tenant_id);
-        }
+        freeSlice(_.alloc, _.tenant_id);
         _.tenant_id = &.{};
     }
 
@@ -248,17 +247,12 @@ pub struct ArtifactMetaView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.artifact_id.len > 0) _.alloc.free(_.artifact_id);
-        if (_.filename.len > 0) _.alloc.free(_.filename);
-        if (_.content_type.len > 0) _.alloc.free(_.content_type);
-        if (_.metadata_json.len > 0) _.alloc.free(_.metadata_json);
-        let i: usize = 0;
-        while (i < _.tags.len) {
-            if (_.tags[i].len > 0) _.alloc.free(_.tags[i]);
-            i += 1;
-        }
-        if (_.tags.len > 0) _.alloc.free(_.tags);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.artifact_id);
+        freeSlice(_.alloc, _.filename);
+        freeSlice(_.alloc, _.content_type);
+        freeSlice(_.alloc, _.metadata_json);
+        freeOwnedTags(_.alloc, _.tags);
         _.tenant_id = &.{};
         _.artifact_id = &.{};
         _.filename = &.{};
@@ -285,7 +279,11 @@ pub struct ArtifactMetaList {
             _.items[i].deinit();
             i += 1;
         }
-        if (_.items.len > 0) _.alloc.free(_.items);
+        if (_.items.len > 0) {
+            unsafe {
+                _.alloc.free(_.items);
+            }
+        }
         _.items = &.{};
     }
 
@@ -304,7 +302,7 @@ pub struct ArtifactPayload {
         if (_.freed) return;
         _.freed = true;
         _.meta.deinit();
-        if (_.data.len > 0) _.alloc.free(_.data);
+        freeSlice(_.alloc, _.data);
         _.data = &.{};
     }
 
@@ -327,9 +325,9 @@ pub struct ByteRangeResult {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.artifact_id.len > 0) _.alloc.free(_.artifact_id);
-        if (_.data.len > 0) _.alloc.free(_.data);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.artifact_id);
+        freeSlice(_.alloc, _.data);
         _.tenant_id = &.{};
         _.artifact_id = &.{};
         _.data = &.{};
@@ -391,9 +389,9 @@ pub struct MultipartSessionView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.upload_id.len > 0) _.alloc.free(_.upload_id);
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.artifact_id.len > 0) _.alloc.free(_.artifact_id);
+        freeSlice(_.alloc, _.upload_id);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.artifact_id);
         _.upload_id = &.{};
         _.tenant_id = &.{};
         _.artifact_id = &.{};
@@ -432,8 +430,8 @@ pub struct AccessTokenClaims {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.artifact_id.len > 0) _.alloc.free(_.artifact_id);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.artifact_id);
         _.tenant_id = &.{};
         _.artifact_id = &.{};
     }
@@ -583,35 +581,46 @@ fn hexNibble(c: u8): u8! {
 }
 
 fn encodeHexAlloc(alloc: std.mem.Allocator, data: []const u8): []u8! {
-    let out = alloc.alloc(u8, data.len * 2) catch return ArtifactVaultError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(data.len * 2) catch return ArtifactVaultError.OutOfMemory;
     let i: usize = 0;
     while (i < data.len) {
         const b = data[i];
-        out[i * 2] = HEX_LOWER[b >> 4];
-        out[i * 2 + 1] = HEX_LOWER[b & 0x0f];
+        out.appendByte(HEX_LOWER[b >> 4]) catch return ArtifactVaultError.OutOfMemory;
+        out.appendByte(HEX_LOWER[b & 0x0f]) catch return ArtifactVaultError.OutOfMemory;
         i += 1;
     }
-    return out;
+    return out.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
 }
 
 fn decodeHexAlloc(alloc: std.mem.Allocator, hex_str: []const u8): []u8! {
     if ((hex_str.len & 1) != 0) return ArtifactVaultError.InvalidTokenFormat;
     const n = hex_str.len / 2;
-    let out = alloc.alloc(u8, n) catch return ArtifactVaultError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(n) catch return ArtifactVaultError.OutOfMemory;
     let i: usize = 0;
     while (i < n) {
         const hi = hexNibble(hex_str[i * 2])?;
         const lo = hexNibble(hex_str[i * 2 + 1])?;
-        out[i] = (hi << 4) | lo;
+        out.appendByte((hi << 4) | lo) catch return ArtifactVaultError.OutOfMemory;
         i += 1;
     }
-    return out;
+    return out.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return ArtifactVaultError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return ArtifactVaultError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
@@ -619,15 +628,17 @@ fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
 fn dupTags(alloc: std.mem.Allocator, src: []const []const u8, max_tags: usize): [][]u8! {
     if (src.len > max_tags) return ArtifactVaultError.TooManyTags;
     if (src.len == 0) return &.{};
-    let out = alloc.alloc([]u8, src.len) catch return ArtifactVaultError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ArtifactVaultError.OutOfMemory;
     let copied: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < copied) {
-            if (out[j].len > 0) alloc.free(out[j]);
+            freeSlice(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        unsafe {
+            alloc.free(out);
+        }
     }
     while (copied < src.len) {
         if (src[copied].len == 0) return ArtifactVaultError.EmptyTag;
@@ -639,15 +650,17 @@ fn dupTags(alloc: std.mem.Allocator, src: []const []const u8, max_tags: usize): 
 
 fn cloneOwnedTags(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
     if (src.len == 0) return &.{};
-    let out = alloc.alloc([]u8, src.len) catch return ArtifactVaultError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ArtifactVaultError.OutOfMemory;
     let copied: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < copied) {
-            if (out[j].len > 0) alloc.free(out[j]);
+            freeSlice(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        unsafe {
+            alloc.free(out);
+        }
     }
     while (copied < src.len) {
         out[copied] = dupSlice(alloc, src[copied])?;
@@ -659,34 +672,38 @@ fn cloneOwnedTags(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
 fn freeOwnedTags(alloc: std.mem.Allocator, tags: [][]u8) {
     let i: usize = 0;
     while (i < tags.len) {
-        if (tags[i].len > 0) alloc.free(tags[i]);
+        freeSlice(alloc, tags[i]);
         i += 1;
     }
-    if (tags.len > 0) alloc.free(tags);
+    if (tags.len > 0) {
+        unsafe {
+            alloc.free(tags);
+        }
+    }
 }
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return ArtifactVaultError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return ArtifactVaultError.OutOfMemory;
 }
 
-fn writeU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn writeU64Le(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return ArtifactVaultError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return ArtifactVaultError.OutOfMemory;
 }
 
-fn writeI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn writeI64Le(buf: *OwnedBytes, v: i64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(i64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return ArtifactVaultError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return ArtifactVaultError.OutOfMemory;
 }
 
-fn writeBytesLp(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: []const u8): void! {
-    writeU32Le(buf, alloc, @intCast(data.len))?;
+fn writeBytesLp(buf: *OwnedBytes, data: []const u8): void! {
+    writeU32Le(buf, @intCast(data.len))?;
     if (data.len > 0) {
-        buf.appendSlice(alloc, data) catch return ArtifactVaultError.OutOfMemory;
+        buf.appendSlice(data) catch return ArtifactVaultError.OutOfMemory;
     }
 }
 
@@ -824,10 +841,8 @@ struct BlobRecord {
     data: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) {
-            alloc.free(_.data);
-            _.data = &.{};
-        }
+        freeSlice(alloc, _.data);
+        _.data = &.{};
     }
 }
 
@@ -846,10 +861,10 @@ struct ArtifactRecord {
     expires_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.artifact_id.len > 0) alloc.free(_.artifact_id);
-        if (_.filename.len > 0) alloc.free(_.filename);
-        if (_.content_type.len > 0) alloc.free(_.content_type);
-        if (_.metadata_json.len > 0) alloc.free(_.metadata_json);
+        freeSlice(alloc, _.artifact_id);
+        freeSlice(alloc, _.filename);
+        freeSlice(alloc, _.content_type);
+        freeSlice(alloc, _.metadata_json);
         freeOwnedTags(alloc, _.tags);
         _.artifact_id = &.{};
         _.filename = &.{};
@@ -877,7 +892,7 @@ struct TenantState {
     max_bytes: u64,
     max_objects: usize,
     used_logical_bytes: u64 = 0,
-    artifacts: std.ArrayListUnmanaged(ArtifactRecord),
+    artifacts: ManagedVec<ArtifactRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -885,11 +900,9 @@ struct TenantState {
             _.artifacts.items[i].deinit(alloc);
             i += 1;
         }
-        _.artifacts.deinit(alloc);
-        if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
-            _.tenant_id = &.{};
-        }
+        _.artifacts.deinit();
+        freeSlice(alloc, _.tenant_id);
+        _.tenant_id = &.{};
     }
 }
 
@@ -899,10 +912,8 @@ struct UploadPart {
     data: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) {
-            alloc.free(_.data);
-            _.data = &.{};
-        }
+        freeSlice(alloc, _.data);
+        _.data = &.{};
     }
 }
 
@@ -921,7 +932,7 @@ struct MultipartUpload {
     created_at_ms: i64,
     updated_at_ms: i64,
     staged_bytes: u64 = 0,
-    parts: std.ArrayListUnmanaged(UploadPart),
+    parts: ManagedVec<UploadPart>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -929,13 +940,13 @@ struct MultipartUpload {
             _.parts.items[i].deinit(alloc);
             i += 1;
         }
-        _.parts.deinit(alloc);
-        if (_.upload_id.len > 0) alloc.free(_.upload_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.artifact_id.len > 0) alloc.free(_.artifact_id);
-        if (_.filename.len > 0) alloc.free(_.filename);
-        if (_.content_type.len > 0) alloc.free(_.content_type);
-        if (_.metadata_json.len > 0) alloc.free(_.metadata_json);
+        _.parts.deinit();
+        freeSlice(alloc, _.upload_id);
+        freeSlice(alloc, _.tenant_id);
+        freeSlice(alloc, _.artifact_id);
+        freeSlice(alloc, _.filename);
+        freeSlice(alloc, _.content_type);
+        freeSlice(alloc, _.metadata_json);
         freeOwnedTags(alloc, _.tags);
         _.upload_id = &.{};
         _.tenant_id = &.{};
@@ -956,9 +967,9 @@ pub struct ArtifactVault {
     config: VaultConfig,
     signing_secret: []u8,
 
-    blobs: std.ArrayListUnmanaged(BlobRecord),
-    tenants: std.ArrayListUnmanaged(TenantState),
-    uploads: std.ArrayListUnmanaged(MultipartUpload),
+    blobs: ManagedVec<BlobRecord>,
+    tenants: ManagedVec<TenantState>,
+    uploads: ManagedVec<MultipartUpload>,
 
     next_artifact_seq: u64 = 1,
     next_upload_seq: u64 = 1,
@@ -991,9 +1002,9 @@ pub struct ArtifactVault {
             alloc: alloc,
             config: config,
             signing_secret: secret_copy,
-            blobs: .empty,
-            tenants: .empty,
-            uploads: .empty,
+            blobs: ManagedVec<BlobRecord>.init(alloc),
+            tenants: ManagedVec<TenantState>.init(alloc),
+            uploads: ManagedVec<MultipartUpload>.init(alloc),
             freed: false,
         };
     }
@@ -1002,12 +1013,12 @@ pub struct ArtifactVault {
         if (_.freed) return;
         _.freed = true;
         _.clearAllInternal();
-        _.blobs.deinit(_.alloc);
-        _.tenants.deinit(_.alloc);
-        _.uploads.deinit(_.alloc);
+        _.blobs.deinit();
+        _.tenants.deinit();
+        _.uploads.deinit();
         if (_.signing_secret.len > 0) {
             std.crypto.secureZero(u8, _.signing_secret);
-            _.alloc.free(_.signing_secret);
+            freeSlice(_.alloc, _.signing_secret);
             _.signing_secret = &.{};
         }
     }
@@ -1044,7 +1055,7 @@ pub struct ArtifactVault {
         const copy = dupSlice(_.alloc, new_secret)?;
         if (_.signing_secret.len > 0) {
             std.crypto.secureZero(u8, _.signing_secret);
-            _.alloc.free(_.signing_secret);
+            freeSlice(_.alloc, _.signing_secret);
         }
         _.signing_secret = copy;
     }
@@ -1073,13 +1084,13 @@ pub struct ArtifactVault {
             return ArtifactVaultError.TenantCapacityExceeded;
         }
         const id_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(id_copy);
-        _.tenants.append(_.alloc, TenantState {
+        errdefer freeSlice(_.alloc, id_copy);
+        _.tenants.push(TenantState {
             tenant_id: id_copy,
             max_bytes: _.config.default_max_tenant_bytes,
             max_objects: _.config.default_max_tenant_objects,
             used_logical_bytes: 0,
-            artifacts: .empty,
+            artifacts: ManagedVec<ArtifactRecord>.init(_.alloc),
         }) catch return ArtifactVaultError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
@@ -1124,8 +1135,10 @@ pub struct ArtifactVault {
                 _.blobs.items[bidx].ref_count -= 1;
             }
             if (_.config.auto_gc && _.blobs.items[bidx].ref_count == 0) {
-                let removed = _.blobs.swapRemove(bidx);
-                removed.deinit(_.alloc);
+                if (removed := _.blobs.swapRemove(bidx)) {
+                    let mut_removed = removed;
+                    mut_removed.deinit(_.alloc);
+                }
                 _.gc_blobs_reclaimed += 1;
             }
         }
@@ -1196,7 +1209,7 @@ pub struct ArtifactVault {
         }
 
         let stored_encoding: StorageEncoding = .Raw;
-        let stored_buf = _.alloc.alloc(u8, 0) catch return ArtifactVaultError.OutOfMemory;
+        let stored_buf = unsafe { _.alloc.alloc(u8, 0) } catch return ArtifactVaultError.OutOfMemory;
 
         const should_try_zstd = switch (mode) {
             .Disabled => false,
@@ -1216,7 +1229,7 @@ pub struct ArtifactVault {
                     stored_encoding = .Zstd;
                     stored_buf = comp;
                 } else {
-                    _.alloc.free(comp);
+                    freeSlice(_.alloc, comp);
                 }
             } else {
                 if (mode == .AlwaysZstd) {
@@ -1228,12 +1241,10 @@ pub struct ArtifactVault {
         if (stored_encoding == .Raw && payload.len > 0) {
             stored_buf = dupSlice(_.alloc, payload)?;
         }
-        errdefer {
-            if (stored_buf.len > 0) _.alloc.free(stored_buf);
-        }
+        errdefer freeSlice(_.alloc, stored_buf);
 
         const stored_len: u64 = @intCast(stored_buf.len);
-        _.blobs.append(_.alloc, BlobRecord {
+        _.blobs.push(BlobRecord {
             sha256_hex: sha_hex,
             raw_size: @intCast(payload.len),
             stored_size: stored_len,
@@ -1258,9 +1269,7 @@ pub struct ArtifactVault {
                 return ArtifactVaultError.DecompressionFailed;
             };
         }
-        errdefer {
-            if (raw_buf.len > 0) out_alloc.free(raw_buf);
-        }
+        errdefer freeSlice(out_alloc, raw_buf);
 
         const actual_sha = computeSha256Hex(raw_buf);
         if (!constantTimeEql(&actual_sha, &blob.sha256_hex)) {
@@ -1276,15 +1285,15 @@ pub struct ArtifactVault {
         deduplicated: bool,
     ): ArtifactMetaView! {
         const tid = dupSlice(out_alloc, tenant_id)?;
-        errdefer if (tid.len > 0) out_alloc.free(tid);
+        errdefer freeSlice(out_alloc, tid);
         const aid = dupSlice(out_alloc, rec.artifact_id)?;
-        errdefer if (aid.len > 0) out_alloc.free(aid);
+        errdefer freeSlice(out_alloc, aid);
         const fname = dupSlice(out_alloc, rec.filename)?;
-        errdefer if (fname.len > 0) out_alloc.free(fname);
+        errdefer freeSlice(out_alloc, fname);
         const ctype = dupSlice(out_alloc, rec.content_type)?;
-        errdefer if (ctype.len > 0) out_alloc.free(ctype);
+        errdefer freeSlice(out_alloc, ctype);
         const mjson = dupSlice(out_alloc, rec.metadata_json)?;
-        errdefer if (mjson.len > 0) out_alloc.free(mjson);
+        errdefer freeSlice(out_alloc, mjson);
         const tags_copy = cloneOwnedTags(out_alloc, rec.tags)?;
 
         return ArtifactMetaView {
@@ -1344,7 +1353,7 @@ pub struct ArtifactVault {
         } else {
             owned_aid = _.generateArtifactId(&pre_sha)?;
         }
-        errdefer if (owned_aid.len > 0) _.alloc.free(owned_aid);
+        errdefer freeSlice(_.alloc, owned_aid);
 
         const existing_opt = _.findArtifactIndex(tidx, owned_aid);
         let old_size: u64 = 0;
@@ -1377,11 +1386,11 @@ pub struct ArtifactVault {
 
         // Clone metadata fields upfront so no partial state on OOM
         const fname_copy = dupSlice(_.alloc, input.filename)?;
-        errdefer if (fname_copy.len > 0) _.alloc.free(fname_copy);
+        errdefer freeSlice(_.alloc, fname_copy);
         const ctype_copy = dupSlice(_.alloc, input.content_type)?;
-        errdefer if (ctype_copy.len > 0) _.alloc.free(ctype_copy);
+        errdefer freeSlice(_.alloc, ctype_copy);
         const mjson_copy = dupSlice(_.alloc, input.metadata_json)?;
-        errdefer if (mjson_copy.len > 0) _.alloc.free(mjson_copy);
+        errdefer freeSlice(_.alloc, mjson_copy);
         const tags_copy = dupTags(_.alloc, input.tags, _.config.max_tags_per_artifact)?;
         errdefer freeOwnedTags(_.alloc, tags_copy);
 
@@ -1414,7 +1423,7 @@ pub struct ArtifactVault {
             _.decrementBlobRef(&old_sha);
             stored_rec_idx = eidx;
         } else {
-            _.tenants.items[tidx].artifacts.append(_.alloc, new_rec) catch {
+            _.tenants.items[tidx].artifacts.push(new_rec) catch {
                 // Rollback blob ref_count on append OOM
                 _.decrementBlobRef(&blob_sha);
                 return ArtifactVaultError.OutOfMemory;
@@ -1468,7 +1477,7 @@ pub struct ArtifactVault {
         const blob = &_.blobs.items[bidx];
 
         const data = _.materializeBlobPayload(out_alloc, blob)?;
-        errdefer if (data.len > 0) out_alloc.free(data);
+        errdefer freeSlice(out_alloc, data);
         _.get_count += 1;
 
         return ArtifactPayload {
@@ -1503,21 +1512,21 @@ pub struct ArtifactVault {
         const avail = total - start;
         const actual_len = if (len > avail) avail else len;
 
-        let slice_copy = out_alloc.alloc(u8, 0) catch return ArtifactVaultError.OutOfMemory;
+        let slice_copy = unsafe { out_alloc.alloc(u8, 0) } catch return ArtifactVaultError.OutOfMemory;
         if (actual_len > 0) {
             if (blob.encoding == .Raw) {
                 // Zero-whole-object allocation: slice directly from Raw blob storage
                 slice_copy = dupSlice(out_alloc, blob.data[start .. start + actual_len])?;
             } else {
                 const full = _.materializeBlobPayload(_.alloc, blob)?;
-                defer if (full.len > 0) _.alloc.free(full);
+                defer freeSlice(_.alloc, full);
                 slice_copy = dupSlice(out_alloc, full[start .. start + actual_len])?;
             }
         }
-        errdefer if (slice_copy.len > 0) out_alloc.free(slice_copy);
+        errdefer freeSlice(out_alloc, slice_copy);
 
         const tid_copy = dupSlice(out_alloc, tenant_id)?;
-        errdefer if (tid_copy.len > 0) out_alloc.free(tid_copy);
+        errdefer freeSlice(out_alloc, tid_copy);
         const aid_copy = dupSlice(out_alloc, artifact_id)?;
 
         _.range_read_count += 1;
@@ -1562,8 +1571,10 @@ pub struct ArtifactVault {
         }
         const sha_copy = rec.sha256_hex;
         const raw_sz = rec.raw_size;
-        let removed = _.tenants.items[tidx].artifacts.swapRemove(aidx);
-        removed.deinit(_.alloc);
+        if (removed := _.tenants.items[tidx].artifacts.swapRemove(aidx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
         _.tenants.items[tidx].used_logical_bytes -= raw_sz;
         _.decrementBlobRef(&sha_copy);
         _.delete_count += 1;
@@ -1583,14 +1594,14 @@ pub struct ArtifactVault {
             };
         };
 
-        let results: std.ArrayListUnmanaged(ArtifactMetaView) = .empty;
+        let results = ManagedVec<ArtifactMetaView>.init(out_alloc);
         errdefer {
             let k: usize = 0;
             while (k < results.items.len) {
                 results.items[k].deinit();
                 k += 1;
             }
-            results.deinit(out_alloc);
+            results.deinit();
         }
 
         const list = _.tenants.items[tidx].artifacts.items;
@@ -1600,14 +1611,19 @@ pub struct ArtifactVault {
             if (!rec.isExpired(now_ms)) {
                 if (tag_filter.len == 0 || rec.hasTag(tag_filter)) {
                     const bidx = _.findBlobIndex(&rec.sha256_hex) orelse return ArtifactVaultError.BlobNotFound;
-                    results.ensureUnusedCapacity(out_alloc, 1) catch return ArtifactVaultError.OutOfMemory;
+                    results.ensureUnusedCapacity(1) catch return ArtifactVaultError.OutOfMemory;
                     results.appendAssumeCapacity(_.buildMetaView(out_alloc, tenant_id, rec, &_.blobs.items[bidx], false)?);
                 }
             }
             i += 1;
         }
 
-        const owned = results.toOwnedSlice(out_alloc) catch return ArtifactVaultError.OutOfMemory;
+        const owned = unsafe { out_alloc.alloc(ArtifactMetaView, results.items.len) } catch return ArtifactVaultError.OutOfMemory;
+        if (results.items.len > 0) {
+            @memcpy(owned, results.items);
+            results.clear();
+        }
+        results.deinit();
         return ArtifactMetaList {
             alloc: out_alloc,
             items: owned,
@@ -1633,8 +1649,10 @@ pub struct ArtifactVault {
                     } else {
                         const sha_copy = rec.sha256_hex;
                         const sz = rec.raw_size;
-                        let removed = _.tenants.items[t].artifacts.swapRemove(i);
-                        removed.deinit(_.alloc);
+                        if (removed := _.tenants.items[t].artifacts.swapRemove(i)) {
+                            let mut_removed = removed;
+                            mut_removed.deinit(_.alloc);
+                        }
                         _.tenants.items[t].used_logical_bytes -= sz;
                         _.decrementBlobRef(&sha_copy);
                         res.expired_artifacts += 1;
@@ -1658,8 +1676,10 @@ pub struct ArtifactVault {
                 res.reclaimed_blobs += 1;
                 res.reclaimed_stored_bytes += _.blobs.items[i].stored_size;
                 res.reclaimed_raw_bytes += _.blobs.items[i].raw_size;
-                let removed = _.blobs.swapRemove(i);
-                removed.deinit(_.alloc);
+                if (removed := _.blobs.swapRemove(i)) {
+                    let mut_removed = removed;
+                    mut_removed.deinit(_.alloc);
+                }
                 _.gc_blobs_reclaimed += 1;
             } else {
                 res.live_blobs += 1;
@@ -1688,28 +1708,29 @@ pub struct ArtifactVault {
 
         const seq = _.next_upload_seq;
         _.next_upload_seq += 1;
-        const uid = std.fmt.allocPrint(_.alloc, "mpu_{d}_{d}", .{ seq, input.now_ms }) catch {
-            return ArtifactVaultError.OutOfMemory;
-        };
-        errdefer _.alloc.free(uid);
+        let uid_buf = OwnedBytes.init(_.alloc);
+        errdefer uid_buf.deinit();
+        uid_buf.appendFmt("mpu_{d}_{d}", .{ seq, input.now_ms }) catch return ArtifactVaultError.OutOfMemory;
+        const uid = uid_buf.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
+        errdefer freeSlice(_.alloc, uid);
 
         const tid = dupSlice(_.alloc, input.tenant_id)?;
-        errdefer if (tid.len > 0) _.alloc.free(tid);
+        errdefer freeSlice(_.alloc, tid);
         const aid = dupSlice(_.alloc, input.artifact_id)?;
-        errdefer if (aid.len > 0) _.alloc.free(aid);
+        errdefer freeSlice(_.alloc, aid);
         const fname = dupSlice(_.alloc, input.filename)?;
-        errdefer if (fname.len > 0) _.alloc.free(fname);
+        errdefer freeSlice(_.alloc, fname);
         const ctype = dupSlice(_.alloc, input.content_type)?;
-        errdefer if (ctype.len > 0) _.alloc.free(ctype);
+        errdefer freeSlice(_.alloc, ctype);
         const mjson = dupSlice(_.alloc, input.metadata_json)?;
-        errdefer if (mjson.len > 0) _.alloc.free(mjson);
+        errdefer freeSlice(_.alloc, mjson);
         const tags_copy = dupTags(_.alloc, input.tags, _.config.max_tags_per_artifact)?;
         errdefer freeOwnedTags(_.alloc, tags_copy);
 
         const uid_ret = dupSlice(out_alloc, uid)?;
-        errdefer if (uid_ret.len > 0) out_alloc.free(uid_ret);
+        errdefer freeSlice(out_alloc, uid_ret);
 
-        _.uploads.append(_.alloc, MultipartUpload {
+        _.uploads.push(MultipartUpload {
             upload_id: uid,
             tenant_id: tid,
             artifact_id: aid,
@@ -1724,7 +1745,7 @@ pub struct ArtifactVault {
             created_at_ms: input.now_ms,
             updated_at_ms: input.now_ms,
             staged_bytes: 0,
-            parts: .empty,
+            parts: ManagedVec<UploadPart>.init(_.alloc),
         }) catch return ArtifactVaultError.OutOfMemory;
 
         return uid_ret;
@@ -1764,7 +1785,7 @@ pub struct ArtifactVault {
 
         const part_sha = computeSha256Hex(input.data);
         const data_copy = dupSlice(_.alloc, input.data)?;
-        errdefer if (data_copy.len > 0) _.alloc.free(data_copy);
+        errdefer freeSlice(_.alloc, data_copy);
 
         let replaced = false;
         if (idx := existing_idx) {
@@ -1776,7 +1797,7 @@ pub struct ArtifactVault {
             };
             replaced = true;
         } else {
-            up.parts.append(_.alloc, UploadPart {
+            up.parts.push(UploadPart {
                 part_number: input.part_number,
                 sha256_hex: part_sha,
                 data: data_copy,
@@ -1808,9 +1829,9 @@ pub struct ArtifactVault {
             return ArtifactVaultError.UploadTenantMismatch;
         }
         const uid_copy = dupSlice(out_alloc, up.upload_id)?;
-        errdefer if (uid_copy.len > 0) out_alloc.free(uid_copy);
+        errdefer freeSlice(out_alloc, uid_copy);
         const tid_copy = dupSlice(out_alloc, up.tenant_id)?;
-        errdefer if (tid_copy.len > 0) out_alloc.free(tid_copy);
+        errdefer freeSlice(out_alloc, tid_copy);
         const aid_copy = dupSlice(out_alloc, up.artifact_id)?;
 
         return MultipartSessionView {
@@ -1858,26 +1879,26 @@ pub struct ArtifactVault {
 
         // Assemble contiguous buffer
         const total_len: usize = @intCast(up.staged_bytes);
-        const assembled = _.alloc.alloc(u8, total_len) catch return ArtifactVaultError.OutOfMemory;
-        defer if (assembled.len > 0) _.alloc.free(assembled);
+        let assembled = OwnedBytes.init(_.alloc);
+        defer assembled.deinit();
+        assembled.reserve(total_len) catch return ArtifactVaultError.OutOfMemory;
 
-        let pos: usize = 0;
         i = 0;
         while (i < up.parts.items.len) {
             const p = up.parts.items[i].data;
             if (p.len > 0) {
-                @memcpy(assembled[pos .. pos + p.len], p);
-                pos += p.len;
+                assembled.appendSlice(p) catch return ArtifactVaultError.OutOfMemory;
             }
             i += 1;
         }
 
         // Build borrowed tag slice for putArtifact
-        let tag_views = _.alloc.alloc([]const u8, up.tags.len) catch return ArtifactVaultError.OutOfMemory;
-        defer if (tag_views.len > 0) _.alloc.free(tag_views);
+        let tag_views = ManagedVec<[]const u8>.init(_.alloc);
+        defer tag_views.deinit();
+        tag_views.reserve(up.tags.len) catch return ArtifactVaultError.OutOfMemory;
         i = 0;
         while (i < up.tags.len) {
-            tag_views[i] = up.tags[i];
+            tag_views.appendAssumeCapacity(up.tags[i]);
             i += 1;
         }
 
@@ -1887,8 +1908,8 @@ pub struct ArtifactVault {
             artifact_id: up.artifact_id,
             filename: up.filename,
             content_type: up.content_type,
-            payload: assembled,
-            tags: tag_views,
+            payload: assembled.asSlice(),
+            tags: tag_views.asSlice(),
             metadata_json: up.metadata_json,
             ttl_ms: up.ttl_ms,
             immutable: up.immutable,
@@ -1899,8 +1920,10 @@ pub struct ArtifactVault {
 
         // Re-locate upload by id (in case arrays shifted) and remove cleanly
         if (rm_idx := _.findUploadIndex(input.upload_id)) {
-            let removed = _.uploads.swapRemove(rm_idx);
-            removed.deinit(_.alloc);
+            if (removed := _.uploads.swapRemove(rm_idx)) {
+                let mut_removed = removed;
+                mut_removed.deinit(_.alloc);
+            }
         }
         _.multipart_completed += 1;
         return meta;
@@ -1913,8 +1936,10 @@ pub struct ArtifactVault {
         if (!std.mem.eql(u8, _.uploads.items[uidx].tenant_id, tenant_id)) {
             return ArtifactVaultError.UploadTenantMismatch;
         }
-        let removed = _.uploads.swapRemove(uidx);
-        removed.deinit(_.alloc);
+        if (removed := _.uploads.swapRemove(uidx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
         _.multipart_aborted += 1;
     }
 
@@ -1934,28 +1959,30 @@ pub struct ArtifactVault {
         }
 
         const tenant_hex = encodeHexAlloc(_.alloc, input.tenant_id)?;
-        defer if (tenant_hex.len > 0) _.alloc.free(tenant_hex);
+        defer freeSlice(_.alloc, tenant_hex);
         const artifact_hex = encodeHexAlloc(_.alloc, input.artifact_id)?;
-        defer if (artifact_hex.len > 0) _.alloc.free(artifact_hex);
+        defer freeSlice(_.alloc, artifact_hex);
 
         const perm_u8: u8 = @intFromEnum(input.permission);
         const expires_at_ms = input.now_ms + input.ttl_ms;
         const nonce = _.next_token_nonce;
         _.next_token_nonce += 1;
 
-        const body = std.fmt.allocPrint(
-            _.alloc,
+        let body = OwnedBytes.init(_.alloc);
+        defer body.deinit();
+        body.appendFmt(
             "{s}.{s}.{s}.{d}.{d}.{x}",
             .{ TOKEN_PREFIX, tenant_hex, artifact_hex, perm_u8, expires_at_ms, nonce },
         ) catch return ArtifactVaultError.OutOfMemory;
-        defer _.alloc.free(body);
 
-        const sig_hex = computeHmacSha256Hex(_.signing_secret, body);
-        const token = std.fmt.allocPrint(
-            out_alloc,
+        const sig_hex = computeHmacSha256Hex(_.signing_secret, body.asSlice());
+        let token_buf = OwnedBytes.init(out_alloc);
+        errdefer token_buf.deinit();
+        token_buf.appendFmt(
             "{s}.{s}",
-            .{ body, sig_hex[0..64] },
+            .{ body.asSlice(), sig_hex[0..64] },
         ) catch return ArtifactVaultError.OutOfMemory;
+        const token = token_buf.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
 
         _.tokens_issued += 1;
         return token;
@@ -2053,13 +2080,13 @@ pub struct ArtifactVault {
             _.tokens_rejected += 1;
             return ArtifactVaultError.InvalidTokenFormat;
         };
-        errdefer if (tenant_id.len > 0) out_alloc.free(tenant_id);
+        errdefer freeSlice(out_alloc, tenant_id);
 
         const artifact_id = decodeHexAlloc(out_alloc, artifact_hex) catch {
             _.tokens_rejected += 1;
             return ArtifactVaultError.InvalidTokenFormat;
         };
-        errdefer if (artifact_id.len > 0) out_alloc.free(artifact_id);
+        errdefer freeSlice(out_alloc, artifact_id);
 
         if (input.expected_tenant_id.len > 0 && !std.mem.eql(u8, tenant_id, input.expected_tenant_id)) {
             _.tokens_rejected += 1;
@@ -2162,11 +2189,10 @@ pub struct ArtifactVault {
 
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator): []u8! {
         const s = _.stats();
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
-        const header = std.fmt.allocPrint(
-            out_alloc,
+        buf.appendFmt(
             "# Agent Artifact Vault Report\n\n- Tenants: {d}\n- Artifacts: {d}\n- Live Blobs: {d} (Unreferenced: {d})\n- Active Multipart Uploads: {d}\n- Logical Bytes: {d}\n- Unique Raw Bytes: {d}\n- Stored Bytes (Post-CAS + Zstd): {d}\n- Dedup Saved Bytes: {d} (Hits: {d})\n- Compression Saved Bytes: {d}\n- Total Saved Bytes: {d}\n- Tokens Issued/Verified/Rejected: {d}/{d}/{d}\n\n| Tenant | Objects | Logical Bytes | Quota Bytes |\n|---|---:|---:|---:|\n",
             .{
                 s.total_tenants,
@@ -2186,23 +2212,18 @@ pub struct ArtifactVault {
                 s.tokens_rejected,
             },
         ) catch return ArtifactVaultError.OutOfMemory;
-        defer out_alloc.free(header);
-        buf.appendSlice(out_alloc, header) catch return ArtifactVaultError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.tenants.items.len) {
             const t = &_.tenants.items[i];
-            const row = std.fmt.allocPrint(
-                out_alloc,
+            buf.appendFmt(
                 "| {s} | {d} | {d} | {d} |\n",
                 .{ t.tenant_id, t.artifacts.items.len, t.used_logical_bytes, t.max_bytes },
             ) catch return ArtifactVaultError.OutOfMemory;
-            defer out_alloc.free(row);
-            buf.appendSlice(out_alloc, row) catch return ArtifactVaultError.OutOfMemory;
             i += 1;
         }
 
-        return buf.toOwnedSlice(out_alloc) catch return ArtifactVaultError.OutOfMemory;
+        return buf.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -2211,28 +2232,28 @@ pub struct ArtifactVault {
 
     fn serializeVaultPayload(out_alloc: std.mem.Allocator,
         tenant_filter: []const u8,
-    ): struct { raw: []u8, artifact_count: u32 }! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+    ): struct { raw: OwnedBytes, artifact_count: u32 }! {
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         // Determine which tenants to include
-        let tenant_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer tenant_indices.deinit(out_alloc);
+        let tenant_indices = ManagedVec<usize>.init(out_alloc);
+        defer tenant_indices.deinit();
 
         if (tenant_filter.len > 0) {
             const tidx = _.findTenantIndex(tenant_filter) orelse return ArtifactVaultError.TenantNotFound;
-            tenant_indices.append(out_alloc, tidx) catch return ArtifactVaultError.OutOfMemory;
+            tenant_indices.push(tidx) catch return ArtifactVaultError.OutOfMemory;
         } else {
             let ti: usize = 0;
             while (ti < _.tenants.items.len) {
-                tenant_indices.append(out_alloc, ti) catch return ArtifactVaultError.OutOfMemory;
+                tenant_indices.push(ti) catch return ArtifactVaultError.OutOfMemory;
                 ti += 1;
             }
         }
 
         // Collect unique blob indices referenced by selected tenants
-        let blob_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer blob_indices.deinit(out_alloc);
+        let blob_indices = ManagedVec<usize>.init(out_alloc);
+        defer blob_indices.deinit();
 
         let total_artifacts: u32 = 0;
         let k: usize = 0;
@@ -2253,7 +2274,7 @@ pub struct ArtifactVault {
                         bi += 1;
                     }
                     if (!already) {
-                        blob_indices.append(out_alloc, bidx) catch return ArtifactVaultError.OutOfMemory;
+                        blob_indices.push(bidx) catch return ArtifactVaultError.OutOfMemory;
                     }
                 }
                 ai += 1;
@@ -2262,45 +2283,45 @@ pub struct ArtifactVault {
         }
 
         // Section 1: Blobs
-        writeU32Le(&buf, out_alloc, @intCast(blob_indices.items.len))?;
+        writeU32Le(&buf, @intCast(blob_indices.items.len))?;
         k = 0;
         while (k < blob_indices.items.len) {
             const b = &_.blobs.items[blob_indices.items[k]];
-            buf.appendSlice(out_alloc, &b.sha256_hex) catch return ArtifactVaultError.OutOfMemory;
-            writeU64Le(&buf, out_alloc, b.raw_size)?;
-            buf.append(out_alloc, @intFromEnum(b.encoding)) catch return ArtifactVaultError.OutOfMemory;
-            writeBytesLp(&buf, out_alloc, b.data)?;
+            buf.appendSlice(&b.sha256_hex) catch return ArtifactVaultError.OutOfMemory;
+            writeU64Le(&buf, b.raw_size)?;
+            buf.appendByte(@intFromEnum(b.encoding)) catch return ArtifactVaultError.OutOfMemory;
+            writeBytesLp(&buf, b.data)?;
             k += 1;
         }
 
         // Section 2: Tenants & Artifacts
-        writeU32Le(&buf, out_alloc, @intCast(tenant_indices.items.len))?;
+        writeU32Le(&buf, @intCast(tenant_indices.items.len))?;
         k = 0;
         while (k < tenant_indices.items.len) {
             const t = &_.tenants.items[tenant_indices.items[k]];
-            writeBytesLp(&buf, out_alloc, t.tenant_id)?;
-            writeU64Le(&buf, out_alloc, t.max_bytes)?;
-            writeU32Le(&buf, out_alloc, @intCast(t.max_objects))?;
-            writeU32Le(&buf, out_alloc, @intCast(t.artifacts.items.len))?;
+            writeBytesLp(&buf, t.tenant_id)?;
+            writeU64Le(&buf, t.max_bytes)?;
+            writeU32Le(&buf, @intCast(t.max_objects))?;
+            writeU32Le(&buf, @intCast(t.artifacts.items.len))?;
 
             let ai: usize = 0;
             while (ai < t.artifacts.items.len) {
                 const a = &t.artifacts.items[ai];
-                writeBytesLp(&buf, out_alloc, a.artifact_id)?;
-                buf.appendSlice(out_alloc, &a.sha256_hex) catch return ArtifactVaultError.OutOfMemory;
-                writeBytesLp(&buf, out_alloc, a.filename)?;
-                writeBytesLp(&buf, out_alloc, a.content_type)?;
-                writeBytesLp(&buf, out_alloc, a.metadata_json)?;
-                writeU64Le(&buf, out_alloc, a.raw_size)?;
-                writeU32Le(&buf, out_alloc, a.version)?;
-                buf.append(out_alloc, if (a.immutable) 1 else 0) catch return ArtifactVaultError.OutOfMemory;
-                writeI64Le(&buf, out_alloc, a.created_at_ms)?;
-                writeI64Le(&buf, out_alloc, a.updated_at_ms)?;
-                writeI64Le(&buf, out_alloc, a.expires_at_ms)?;
-                writeU32Le(&buf, out_alloc, @intCast(a.tags.len))?;
+                writeBytesLp(&buf, a.artifact_id)?;
+                buf.appendSlice(&a.sha256_hex) catch return ArtifactVaultError.OutOfMemory;
+                writeBytesLp(&buf, a.filename)?;
+                writeBytesLp(&buf, a.content_type)?;
+                writeBytesLp(&buf, a.metadata_json)?;
+                writeU64Le(&buf, a.raw_size)?;
+                writeU32Le(&buf, a.version)?;
+                buf.appendByte(if (a.immutable) 1 else 0) catch return ArtifactVaultError.OutOfMemory;
+                writeI64Le(&buf, a.created_at_ms)?;
+                writeI64Le(&buf, a.updated_at_ms)?;
+                writeI64Le(&buf, a.expires_at_ms)?;
+                writeU32Le(&buf, @intCast(a.tags.len))?;
                 let ti: usize = 0;
                 while (ti < a.tags.len) {
-                    writeBytesLp(&buf, out_alloc, a.tags[ti])?;
+                    writeBytesLp(&buf, a.tags[ti])?;
                     ti += 1;
                 }
                 ai += 1;
@@ -2308,47 +2329,52 @@ pub struct ArtifactVault {
             k += 1;
         }
 
-        const owned = buf.toOwnedSlice(out_alloc) catch return ArtifactVaultError.OutOfMemory;
-        return .{ .raw = owned, .artifact_count = total_artifacts };
+        return .{ .raw = buf, .artifact_count = total_artifacts };
     }
 
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, tenant_filter: []const u8): []u8! {
-        const ser = _.serializeVaultPayload(_.alloc, tenant_filter)?;
-        defer if (ser.raw.len > 0) _.alloc.free(ser.raw);
+        let ser = _.serializeVaultPayload(_.alloc, tenant_filter)?;
+        defer ser.raw.deinit();
+        const raw_slice = ser.raw.asSlice();
 
-        if (ser.raw.len > _.config.max_archive_bytes) {
+        if (raw_slice.len > _.config.max_archive_bytes) {
             return ArtifactVaultError.ArchiveTooLarge;
         }
 
-        const raw_checksum = computeFnv1a64(ser.raw);
-        const comp = zstdCompressWithLevel(_.alloc, ser.raw, _.config.zstd_level, true) catch {
+        const raw_checksum = computeFnv1a64(raw_slice);
+        const comp = zstdCompressWithLevel(_.alloc, raw_slice, _.config.zstd_level, true) catch {
             return ArtifactVaultError.CompressionFailed;
         };
-        defer if (comp.len > 0) _.alloc.free(comp);
+        defer freeSlice(_.alloc, comp);
 
         const total_len = AVT_HEADER_SIZE + comp.len;
         if (total_len > _.config.max_archive_bytes) {
             return ArtifactVaultError.ArchiveTooLarge;
         }
 
-        let frame = out_alloc.alloc(u8, total_len) catch return ArtifactVaultError.OutOfMemory;
-        @memset(frame[0..AVT_HEADER_SIZE], 0);
-        @memcpy(frame[0..4], AVT_MAGIC);
-        frame[4] = AVT_VERSION;
-        frame[5] = AVT_FLAG_ZSTD;
-        writeU32LeAt(frame, 8, @intCast(ser.raw.len));
-        writeU32LeAt(frame, 12, @intCast(comp.len));
-        writeU64LeAt(frame, 16, raw_checksum);
+        let hdr_buf: [AVT_HEADER_SIZE]u8 = undefined;
+        @memset(&hdr_buf, 0);
+        @memcpy(hdr_buf[0..4], AVT_MAGIC);
+        hdr_buf[4] = AVT_VERSION;
+        hdr_buf[5] = AVT_FLAG_ZSTD;
+        writeU32LeAt(&hdr_buf, 8, @intCast(raw_slice.len));
+        writeU32LeAt(&hdr_buf, 12, @intCast(comp.len));
+        writeU64LeAt(&hdr_buf, 16, raw_checksum);
         // Zero frame_checksum slot [24..32] while computing whole-frame FNV-1a64
-        writeU64LeAt(frame, 24, 0);
-        writeU32LeAt(frame, 32, ser.artifact_count);
+        writeU64LeAt(&hdr_buf, 24, 0);
+        writeU32LeAt(&hdr_buf, 32, ser.artifact_count);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(total_len) catch return ArtifactVaultError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return ArtifactVaultError.OutOfMemory;
         if (comp.len > 0) {
-            @memcpy(frame[AVT_HEADER_SIZE..], comp);
+            frame_buf.appendSlice(comp) catch return ArtifactVaultError.OutOfMemory;
         }
 
-        const frame_checksum = computeFnv1a64(frame);
-        writeU64LeAt(frame, 24, frame_checksum);
-        return frame;
+        const frame_checksum = computeFnv1a64(frame_buf.asSlice());
+        writeU64LeAt(frame_buf.asMutSlice(), 24, frame_checksum);
+        return frame_buf.toOwnedSlice() catch return ArtifactVaultError.OutOfMemory;
     }
 
     pub fn exportArchive(out_alloc: std.mem.Allocator): []u8! {
@@ -2375,11 +2401,10 @@ pub struct ArtifactVault {
         }
 
         // Verify whole-frame FNV-1a64 checksum (with slot [24..32] zeroed)
-        const verify_buf = _.alloc.alloc(u8, archive.len) catch return ArtifactVaultError.OutOfMemory;
-        defer _.alloc.free(verify_buf);
-        @memcpy(verify_buf, archive);
-        @memset(verify_buf[24..32], 0);
-        const actual_frame_ck = computeFnv1a64(verify_buf);
+        let verify_buf = OwnedBytes.fromSlice(_.alloc, archive) catch return ArtifactVaultError.OutOfMemory;
+        defer verify_buf.deinit();
+        @memset(verify_buf.asMutSlice()[24..32], 0);
+        const actual_frame_ck = computeFnv1a64(verify_buf.asSlice());
         if (actual_frame_ck != hdr.frame_checksum) {
             return ArtifactVaultError.ChecksumMismatch;
         }
@@ -2389,7 +2414,7 @@ pub struct ArtifactVault {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return ArtifactVaultError.DecompressionFailed;
         };
-        defer if (raw.len > 0) _.alloc.free(raw);
+        defer freeSlice(_.alloc, raw);
 
         if (raw.len != @as(usize, @intCast(hdr.raw_len))) {
             return ArtifactVaultError.CorruptedArchive;
@@ -2402,14 +2427,14 @@ pub struct ArtifactVault {
         let reader = BinaryReader { data: raw, pos: 0 };
 
         const blob_count: usize = @intCast(reader.readU32Le()?);
-        let staged_blobs: std.ArrayListUnmanaged(BlobRecord) = .empty;
+        let staged_blobs = ManagedVec<BlobRecord>.init(_.alloc);
         errdefer {
             let i: usize = 0;
             while (i < staged_blobs.items.len) {
                 staged_blobs.items[i].deinit(_.alloc);
                 i += 1;
             }
-            staged_blobs.deinit(_.alloc);
+            staged_blobs.deinit();
         }
 
         let bi: usize = 0;
@@ -2419,8 +2444,8 @@ pub struct ArtifactVault {
             const enc = encodingFromU8(reader.readU8()?)?;
             const data_slice = reader.readSliceLp()?;
             const data_copy = dupSlice(_.alloc, data_slice)?;
-            errdefer if (data_copy.len > 0) _.alloc.free(data_copy);
-            staged_blobs.append(_.alloc, BlobRecord {
+            errdefer freeSlice(_.alloc, data_copy);
+            staged_blobs.push(BlobRecord {
                 sha256_hex: sha,
                 raw_size: raw_sz,
                 stored_size: @intCast(data_copy.len),
@@ -2432,14 +2457,14 @@ pub struct ArtifactVault {
         }
 
         const tenant_count: usize = @intCast(reader.readU32Le()?);
-        let staged_tenants: std.ArrayListUnmanaged(TenantState) = .empty;
+        let staged_tenants = ManagedVec<TenantState>.init(_.alloc);
         errdefer {
             let i: usize = 0;
             while (i < staged_tenants.items.len) {
                 staged_tenants.items[i].deinit(_.alloc);
                 i += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let ti: usize = 0;
@@ -2456,7 +2481,7 @@ pub struct ArtifactVault {
                 max_bytes: max_bytes,
                 max_objects: max_objects,
                 used_logical_bytes: 0,
-                artifacts: .empty,
+                artifacts: ManagedVec<ArtifactRecord>.init(_.alloc),
             };
             errdefer ts.deinit(_.alloc);
 
@@ -2476,24 +2501,26 @@ pub struct ArtifactVault {
                 const tag_cnt: usize = @intCast(reader.readU32Le()?);
 
                 const aid_c = dupSlice(_.alloc, aid_s)?;
-                errdefer if (aid_c.len > 0) _.alloc.free(aid_c);
+                errdefer freeSlice(_.alloc, aid_c);
                 const fn_c = dupSlice(_.alloc, fn_s)?;
-                errdefer if (fn_c.len > 0) _.alloc.free(fn_c);
+                errdefer freeSlice(_.alloc, fn_c);
                 const ct_c = dupSlice(_.alloc, ct_s)?;
-                errdefer if (ct_c.len > 0) _.alloc.free(ct_c);
+                errdefer freeSlice(_.alloc, ct_c);
                 const mj_c = dupSlice(_.alloc, mj_s)?;
-                errdefer if (mj_c.len > 0) _.alloc.free(mj_c);
+                errdefer freeSlice(_.alloc, mj_c);
 
-                let tags_arr = _.alloc.alloc([]u8, tag_cnt) catch return ArtifactVaultError.OutOfMemory;
+                let tags_arr = unsafe { _.alloc.alloc([]u8, tag_cnt) } catch return ArtifactVaultError.OutOfMemory;
                 if (tag_cnt > 0) {
                     let tc: usize = 0;
                     errdefer {
                         let k: usize = 0;
                         while (k < tc) {
-                            if (tags_arr[k].len > 0) _.alloc.free(tags_arr[k]);
+                            freeSlice(_.alloc, tags_arr[k]);
                             k += 1;
                         }
-                        _.alloc.free(tags_arr);
+                        unsafe {
+                            _.alloc.free(tags_arr);
+                        }
                     }
                     while (tc < tag_cnt) {
                         const t_s = reader.readSliceLp()?;
@@ -2503,7 +2530,7 @@ pub struct ArtifactVault {
                 }
                 errdefer freeOwnedTags(_.alloc, tags_arr);
 
-                ts.artifacts.append(_.alloc, ArtifactRecord {
+                ts.artifacts.push(ArtifactRecord {
                     artifact_id: aid_c,
                     sha256_hex: sha,
                     filename: fn_c,
@@ -2521,7 +2548,7 @@ pub struct ArtifactVault {
                 ai += 1;
             }
 
-            staged_tenants.append(_.alloc, ts) catch return ArtifactVaultError.OutOfMemory;
+            staged_tenants.push(ts) catch return ArtifactVaultError.OutOfMemory;
             ti += 1;
         }
 
@@ -2537,7 +2564,7 @@ pub struct ArtifactVault {
             if (_.findBlobIndex(&b.sha256_hex) != null) {
                 b.deinit(_.alloc);
             } else {
-                _.blobs.append(_.alloc, b) catch {
+                _.blobs.push(b) catch {
                     b.deinit(_.alloc);
                     return ArtifactVaultError.OutOfMemory;
                 };
@@ -2545,7 +2572,7 @@ pub struct ArtifactVault {
             }
             si += 1;
         }
-        staged_blobs.deinit(_.alloc);
+        staged_blobs.deinit();
 
         // Merge staged tenants & artifacts and increment blob ref_counts accurately
         ti = 0;
@@ -2570,7 +2597,7 @@ pub struct ArtifactVault {
                     _.tenants.items[tidx].used_logical_bytes = (_.tenants.items[tidx].used_logical_bytes - old_sz) + art_sz;
                     _.decrementBlobRef(&old_sha);
                 } else {
-                    _.tenants.items[tidx].artifacts.append(_.alloc, art) catch {
+                    _.tenants.items[tidx].artifacts.push(art) catch {
                         art.deinit(_.alloc);
                         return ArtifactVaultError.OutOfMemory;
                     };
@@ -2583,11 +2610,11 @@ pub struct ArtifactVault {
                 report.artifacts_imported += 1;
                 ai += 1;
             }
-            st.artifacts.deinit(_.alloc);
-            if (st.tenant_id.len > 0) _.alloc.free(st.tenant_id);
+            st.artifacts.deinit();
+            freeSlice(_.alloc, st.tenant_id);
             ti += 1;
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return report;
     }

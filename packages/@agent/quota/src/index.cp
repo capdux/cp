@@ -26,6 +26,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 pub const QTA_MAGIC: []const u8 = "QTA1";
 pub const QTA_VERSION: u8 = 1;
@@ -343,7 +344,7 @@ fn utcDayFromMs(now_ms: u64): u64 {
 }
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
-    let out = alloc.alloc(u8, src.len) catch return QuotaError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, src.len) } catch return QuotaError.OutOfMemory;
     if (src.len > 0) {
         @memcpy(out, src);
     }
@@ -352,40 +353,39 @@ fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return QuotaError.OutOfMemory;
+        _.buf.appendByte(v) catch return QuotaError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return QuotaError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return QuotaError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return QuotaError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return QuotaError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return QuotaError.OutOfMemory;
+            _.buf.appendSlice(s) catch return QuotaError.OutOfMemory;
         }
     }
 }
@@ -457,8 +457,8 @@ struct TenantRecord {
     total_leases_expired: u64,
     total_rejections: u64,
 
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
-    rpm_timestamps: std.ArrayListUnmanaged(u64),
+    active_leases: ManagedVec<ActiveLease>,
+    rpm_timestamps: ManagedVec<u64>,
     rpm_head: usize,
 
     static fn init(
@@ -468,7 +468,11 @@ struct TenantRecord {
         limits: QuotaLimits,
     ): TenantRecord! {
         const id_copy = dupSlice(alloc, tenant_id)?;
-        errdefer alloc.free(id_copy);
+        errdefer {
+            unsafe {
+                alloc.free(id_copy);
+            }
+        }
         const reason_copy = dupSlice(alloc, "")?;
         return TenantRecord {
             tenant_id: id_copy,
@@ -483,32 +487,36 @@ struct TenantRecord {
             total_leases_granted: 0,
             total_leases_expired: 0,
             total_rejections: 0,
-            active_leases: .empty,
-            rpm_timestamps: .empty,
+            active_leases: ManagedVec<ActiveLease>.init(alloc),
+            rpm_timestamps: ManagedVec<u64>.init(alloc),
             rpm_head: 0,
         };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
+            unsafe {
+                alloc.free(_.tenant_id);
+            }
         }
         if (_.suspend_reason.len > 0) {
-            alloc.free(_.suspend_reason);
+            unsafe {
+                alloc.free(_.suspend_reason);
+            }
         }
         _.tenant_id = &.{};
         _.suspend_reason = &.{};
-        _.active_leases.deinit(alloc);
-        _.active_leases = .empty;
-        _.rpm_timestamps.deinit(alloc);
-        _.rpm_timestamps = .empty;
+        _.active_leases.deinit();
+        _.rpm_timestamps.deinit();
         _.rpm_head = 0;
     }
 
     fn setSuspendReason(*_, alloc: std.mem.Allocator, reason: []const u8): void! {
         const new_reason = dupSlice(alloc, reason)?;
         if (_.suspend_reason.len > 0) {
-            alloc.free(_.suspend_reason);
+            unsafe {
+                alloc.free(_.suspend_reason);
+            }
         }
         _.suspend_reason = new_reason;
     }
@@ -537,7 +545,8 @@ struct TenantRecord {
         } else if (_.rpm_head >= 64 && _.rpm_head * 2 >= _.rpm_timestamps.items.len) {
             const rem = _.rpm_timestamps.items.len - _.rpm_head;
             std.mem.copyForwards(u64, _.rpm_timestamps.items[0..rem], _.rpm_timestamps.items[_.rpm_head..]);
-            _.rpm_timestamps.items.len = rem;
+            _.rpm_timestamps.len = rem;
+            _.rpm_timestamps.items = _.rpm_timestamps.buf[0..rem];
             _.rpm_head = 0;
         }
     }
@@ -551,7 +560,8 @@ struct TenantRecord {
     }
 
     fn recordRpmHit(*_, alloc: std.mem.Allocator, now_ms: u64): void! {
-        _.rpm_timestamps.append(alloc, now_ms) catch return QuotaError.OutOfMemory;
+        * = alloc;
+        _.rpm_timestamps.push(now_ms) catch return QuotaError.OutOfMemory;
     }
 
     fn removeLeaseById(*_, lease_id: u64): bool {
@@ -648,9 +658,9 @@ pub struct TenantQuotaHub {
     total_memory_bytes: u64,
     total_cluster_rejections: u64,
 
-    tenants: std.ArrayListUnmanaged(TenantRecord),
-    tenant_index: std.StringHashMapUnmanaged(usize),
-    lease_owner: std.AutoHashMapUnmanaged(u64, usize),
+    tenants: ManagedVec<TenantRecord>,
+    tenant_index: ManagedStringMap<usize>,
+    lease_owner: ManagedAutoMap<u64, usize>,
 
     pub static fn init(alloc: std.mem.Allocator): TenantQuotaHub {
         return TenantQuotaHub {
@@ -662,9 +672,9 @@ pub struct TenantQuotaHub {
             total_active_runs: 0,
             total_memory_bytes: 0,
             total_cluster_rejections: 0,
-            tenants: .empty,
-            tenant_index: .empty,
-            lease_owner: .empty,
+            tenants: ManagedVec<TenantRecord>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
+            lease_owner: ManagedAutoMap<u64, usize>.init(alloc),
         };
     }
 
@@ -684,9 +694,9 @@ pub struct TenantQuotaHub {
             total_active_runs: 0,
             total_memory_bytes: 0,
             total_cluster_rejections: 0,
-            tenants: .empty,
-            tenant_index: .empty,
-            lease_owner: .empty,
+            tenants: ManagedVec<TenantRecord>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
+            lease_owner: ManagedAutoMap<u64, usize>.init(alloc),
         };
     }
 
@@ -700,14 +710,11 @@ pub struct TenantQuotaHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
 
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenant_index.deinit();
 
-        _.lease_owner.deinit(_.alloc);
-        _.lease_owner = .empty;
+        _.lease_owner.deinit();
 
         _.total_active_runs = 0;
         _.total_memory_bytes = 0;
@@ -755,8 +762,8 @@ pub struct TenantQuotaHub {
         errdefer rec.deinit(_.alloc);
 
         const new_idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, rec) catch return QuotaError.OutOfMemory;
-        _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
+        _.tenants.push(rec) catch return QuotaError.OutOfMemory;
+        _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
             let popped = _.tenants.pop().?;
             popped.deinit(_.alloc);
             return QuotaError.OutOfMemory;
@@ -796,10 +803,10 @@ pub struct TenantQuotaHub {
 
             // Re-index swapped tenant and its active leases
             const moved = &_.tenants.items[idx];
-            _.tenant_index.put(_.alloc, moved.tenant_id, idx) catch {};
+            _.tenant_index.put(moved.tenant_id, idx) catch {};
             let mi: usize = 0;
             while (mi < moved.active_leases.items.len) {
-                _.lease_owner.put(_.alloc, moved.active_leases.items[mi].lease_id, idx) catch {};
+                _.lease_owner.put(moved.active_leases.items[mi].lease_id, idx) catch {};
                 mi += 1;
             }
         } else {
@@ -1044,7 +1051,7 @@ pub struct TenantQuotaHub {
         const expires_at_ms = now_ms +| ttl_ms;
 
         let t = &_.tenants.items[idx];
-        t.active_leases.append(_.alloc, ActiveLease {
+        t.active_leases.push(ActiveLease {
             lease_id: lease_id,
             acquired_at_ms: now_ms,
             expires_at_ms: expires_at_ms,
@@ -1055,7 +1062,7 @@ pub struct TenantQuotaHub {
             return QuotaError.OutOfMemory;
         };
 
-        _.lease_owner.put(_.alloc, lease_id, idx) catch {
+        _.lease_owner.put(lease_id, idx) catch {
             * = t.active_leases.pop();
             * = t.rpm_timestamps.pop();
             return QuotaError.OutOfMemory;
@@ -1190,15 +1197,15 @@ pub struct TenantQuotaHub {
     }
 
     // Returns tenants whose peak utilization across all 5 dimensions is >= min_util_bps,
-    // sorted descending by peak_util_bps (caller owns returned ArrayListUnmanaged).
+    // sorted descending by peak_util_bps (caller owns returned ManagedVec).
     pub fn listHotTenants(
         *_,
         min_util_bps: u32,
         now_ms: u64,
         out_alloc: std.mem.Allocator,
-    ): std.ArrayListUnmanaged(HotTenantEntry)! {
-        let out: std.ArrayListUnmanaged(HotTenantEntry) = .empty;
-        errdefer out.deinit(out_alloc);
+    ): ManagedVec<HotTenantEntry>! {
+        let out = ManagedVec<HotTenantEntry>.init(out_alloc);
+        errdefer out.deinit();
 
         let i: usize = 0;
         while (i < _.tenants.items.len) {
@@ -1206,7 +1213,7 @@ pub struct TenantQuotaHub {
             const snap = _.tenants.items[i].snapshotAt(now_ms);
             const peak = snap.peakUtilBps();
             if (peak >= min_util_bps) {
-                out.append(out_alloc, HotTenantEntry {
+                out.push(HotTenantEntry {
                     tenant_id: _.tenants.items[i].tenant_id,
                     tier: snap.tier,
                     suspended: snap.suspended,
@@ -1341,10 +1348,14 @@ pub struct TenantQuotaHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return QuotaError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         const comp_hash = fnv1a64(compressed);
-        let frame = out_alloc.alloc(u8, QTA_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, QTA_HEADER_SIZE + compressed.len) } catch {
             return QuotaError.OutOfMemory;
         };
 
@@ -1372,7 +1383,11 @@ pub struct TenantQuotaHub {
         const raw = zstdDecompress(_.alloc, archive[QTA_HEADER_SIZE..], _.max_archive_bytes) catch {
             return QuotaError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return QuotaError.InvalidArchive;
@@ -1403,18 +1418,18 @@ pub struct TenantQuotaHub {
         }
 
         // Stage restored records before mutating hub state so failure leaves hub intact
-        let staged_tenants: std.ArrayListUnmanaged(TenantRecord) = .empty;
+        let staged_tenants = ManagedVec<TenantRecord>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
-        let staged_index: std.StringHashMapUnmanaged(usize) = .empty;
-        errdefer staged_index.deinit(_.alloc);
+        let staged_index = ManagedStringMap<usize>.init(_.alloc);
+        errdefer staged_index.deinit();
 
         let staged_total_mem: u64 = 0;
         let suspended_count: usize = 0;
@@ -1460,8 +1475,8 @@ pub struct TenantQuotaHub {
             rec.total_rejections = rejected;
 
             const new_idx = staged_tenants.items.len;
-            staged_tenants.append(_.alloc, rec) catch return QuotaError.OutOfMemory;
-            staged_index.put(_.alloc, staged_tenants.items[new_idx].tenant_id, new_idx) catch {
+            staged_tenants.push(rec) catch return QuotaError.OutOfMemory;
+            staged_index.put(staged_tenants.items[new_idx].tenant_id, new_idx) catch {
                 let popped = staged_tenants.pop().?;
                 popped.deinit(_.alloc);
                 return QuotaError.OutOfMemory;
@@ -1480,12 +1495,14 @@ pub struct TenantQuotaHub {
             _.tenants.items[old_i].deinit(_.alloc);
             old_i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenant_index.deinit(_.alloc);
+        _.tenants.deinit();
+        _.tenant_index.deinit();
         _.lease_owner.clearRetainingCapacity();
 
         _.tenants = staged_tenants;
+        staged_tenants = ManagedVec<TenantRecord>.init(_.alloc);
         _.tenant_index = staged_index;
+        staged_index = ManagedStringMap<usize>.init(_.alloc);
         _.cluster_policy = policy;
         _.next_lease_id = if (next_lease_id == 0) 1 else next_lease_id;
         _.total_active_runs = 0;

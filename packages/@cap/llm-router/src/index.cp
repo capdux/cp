@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedStr, ManagedVec } from "cap:col";
 
 pub const DEFAULT_BASE_BACKOFF_MS: i64 = 1_000;
 pub const DEFAULT_MAX_BACKOFF_MS: i64 = 60_000;
@@ -189,9 +190,9 @@ pub struct FailureOutcome {
 }
 
 struct StoredRoute {
-    id: []u8,
-    provider_name: []u8,
-    model: []u8,
+    id: OwnedStr,
+    provider_name: OwnedStr,
+    model: OwnedStr,
     priority: u16,
     weight: u16,
     max_failures: u32,
@@ -216,17 +217,17 @@ struct StoredRoute {
     last_failure_kind: FailureKind? = null,
     last_http_status: u16 = 0,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.provider_name);
-        alloc.free(_.model);
+    fn deinit(*_) {
+        _.id.deinit();
+        _.provider_name.deinit();
+        _.model.deinit();
     }
 
     fn asView(): ProviderRoute {
         return ProviderRoute {
-            id: _.id,
-            provider_name: _.provider_name,
-            model: _.model,
+            id: _.id.asSlice(),
+            provider_name: _.provider_name.asSlice(),
+            model: _.model.asSlice(),
             priority: _.priority,
             weight: _.weight,
             max_failures: _.max_failures,
@@ -262,7 +263,7 @@ struct StoredRoute {
 /// `Retry-After` / capped exponential backoff, latency EWMA, and cost accounting.
 pub struct LlmRouter {
     alloc: std.mem.Allocator,
-    routes: std.ArrayListUnmanaged(StoredRoute) = .empty,
+    routes: ManagedVec<StoredRoute>,
     base_backoff_ms: i64 = DEFAULT_BASE_BACKOFF_MS,
     max_backoff_ms: i64 = DEFAULT_MAX_BACKOFF_MS,
     ewma_alpha: f64 = DEFAULT_EWMA_ALPHA,
@@ -271,7 +272,7 @@ pub struct LlmRouter {
     pub static fn init(alloc: std.mem.Allocator): LlmRouter {
         return LlmRouter {
             alloc: alloc,
-            routes: .empty,
+            routes: ManagedVec<StoredRoute>.init(alloc),
             base_backoff_ms: DEFAULT_BASE_BACKOFF_MS,
             max_backoff_ms: DEFAULT_MAX_BACKOFF_MS,
             ewma_alpha: DEFAULT_EWMA_ALPHA,
@@ -288,7 +289,7 @@ pub struct LlmRouter {
         const safe_max: i64 = if (max_backoff_ms >= safe_base) max_backoff_ms else safe_base;
         return LlmRouter {
             alloc: alloc,
-            routes: .empty,
+            routes: ManagedVec<StoredRoute>.init(alloc),
             base_backoff_ms: safe_base,
             max_backoff_ms: safe_max,
             ewma_alpha: DEFAULT_EWMA_ALPHA,
@@ -300,10 +301,10 @@ pub struct LlmRouter {
         if (_.active) {
             let i: usize = 0;
             while (i < _.routes.items.len) {
-                _.routes.items[i].deinit(_.alloc);
+                _.routes.items[i].deinit();
                 i += 1;
             }
-            _.routes.deinit(_.alloc);
+            _.routes.deinit();
             _.active = false;
         }
     }
@@ -324,26 +325,26 @@ pub struct LlmRouter {
         }
         let i: usize = 0;
         while (i < _.routes.items.len) {
-            if (std.mem.eql(u8, _.routes.items[i].id, route.id)) {
+            if (std.mem.eql(u8, _.routes.items[i].id.asSlice(), route.id)) {
                 return LlmRouterError.DuplicateRouteId;
             }
             i += 1;
         }
 
-        const id_copy = _.alloc.dupe(u8, route.id) catch {
+        let id_copy = OwnedStr.fromSlice(_.alloc, route.id) catch {
             return LlmRouterError.OutOfMemory;
         };
-        errdefer _.alloc.free(id_copy);
+        errdefer id_copy.deinit();
 
-        const prov_copy = _.alloc.dupe(u8, route.provider_name) catch {
+        let prov_copy = OwnedStr.fromSlice(_.alloc, route.provider_name) catch {
             return LlmRouterError.OutOfMemory;
         };
-        errdefer _.alloc.free(prov_copy);
+        errdefer prov_copy.deinit();
 
-        const model_copy = _.alloc.dupe(u8, route.model) catch {
+        let model_copy = OwnedStr.fromSlice(_.alloc, route.model) catch {
             return LlmRouterError.OutOfMemory;
         };
-        errdefer _.alloc.free(model_copy);
+        errdefer model_copy.deinit();
 
         const stored = StoredRoute {
             id: id_copy,
@@ -358,7 +359,7 @@ pub struct LlmRouter {
             enabled: route.enabled,
         };
 
-        _.routes.append(_.alloc, stored) catch {
+        _.routes.push(stored) catch {
             return LlmRouterError.OutOfMemory;
         };
         return _.routes.items.len - 1;
@@ -646,7 +647,7 @@ pub struct TenantUsageSnapshot {
 }
 
 struct StoredTenant {
-    tenant_id: []u8,
+    tenant_id: OwnedStr,
     config: TenantQuotaConfig,
     tokens: f64,
     last_refill_ms: i64,
@@ -656,8 +657,8 @@ struct StoredTenant {
     rate_limited_count: u64 = 0,
     budget_exceeded_count: u64 = 0,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+    fn deinit(*_) {
+        _.tenant_id.deinit();
     }
 
     fn effectiveBurst(): f64 {
@@ -709,13 +710,13 @@ struct StoredTenant {
 /// and deterministic `~init()` / `deinit()` RAII.
 pub struct TenantQuotaGuard {
     alloc: std.mem.Allocator,
-    tenants: std.ArrayListUnmanaged(StoredTenant) = .empty,
+    tenants: ManagedVec<StoredTenant>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): TenantQuotaGuard {
         return TenantQuotaGuard {
             alloc: alloc,
-            tenants: .empty,
+            tenants: ManagedVec<StoredTenant>.init(alloc),
             active: true,
         };
     }
@@ -724,10 +725,10 @@ pub struct TenantQuotaGuard {
         if (_.active) {
             let i: usize = 0;
             while (i < _.tenants.items.len) {
-                _.tenants.items[i].deinit(_.alloc);
+                _.tenants.items[i].deinit();
                 i += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.active = false;
         }
     }
@@ -743,7 +744,7 @@ pub struct TenantQuotaGuard {
     fn findTenantIndex(tenant_id: []const u8): usize? {
         let i: usize = 0;
         while (i < _.tenants.items.len) {
-            if (std.mem.eql(u8, _.tenants.items[i].tenant_id, tenant_id)) {
+            if (std.mem.eql(u8, _.tenants.items[i].tenant_id.asSlice(), tenant_id)) {
                 return i;
             }
             i += 1;
@@ -775,10 +776,10 @@ pub struct TenantQuotaGuard {
             return;
         }
 
-        const id_copy = _.alloc.dupe(u8, tenant_id) catch {
+        let id_copy = OwnedStr.fromSlice(_.alloc, tenant_id) catch {
             return LlmRouterError.OutOfMemory;
         };
-        errdefer _.alloc.free(id_copy);
+        errdefer id_copy.deinit();
 
         const initial_cap: u32 = if (config.burst_capacity > 0) config.burst_capacity else config.rpm_limit;
         const entry = StoredTenant {
@@ -790,7 +791,7 @@ pub struct TenantQuotaGuard {
             window_start_ms: now_ms,
         };
 
-        _.tenants.append(_.alloc, entry) catch {
+        _.tenants.push(entry) catch {
             return LlmRouterError.OutOfMemory;
         };
     }

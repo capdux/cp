@@ -33,6 +33,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const PRM_MAGIC: []const u8 = "PRM1";
 pub const PRM_VERSION: u8 = 1;
@@ -116,7 +117,9 @@ pub struct RenderedPrompt {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.text.len > 0) {
-            alloc.free(_.text);
+            unsafe {
+                alloc.free(_.text);
+            }
             _.text = "";
         }
     }
@@ -208,7 +211,9 @@ pub struct TenantArchive {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe {
+                alloc.free(_.bytes);
+            }
             _.bytes = "";
         }
     }
@@ -244,9 +249,9 @@ struct StoredVersion {
     created_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.template.len > 0) alloc.free(_.template);
-        if (_.author.len > 0) alloc.free(_.author);
-        if (_.commit_message.len > 0) alloc.free(_.commit_message);
+        freeIfNonEmpty(alloc, _.template);
+        freeIfNonEmpty(alloc, _.author);
+        freeIfNonEmpty(alloc, _.commit_message);
         _.template = "";
         _.author = "";
         _.commit_message = "";
@@ -258,7 +263,7 @@ struct GlobalPromptEntry {
     version_data: StoredVersion,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        freeIfNonEmpty(alloc, _.name);
         _.name = "";
         _.version_data.deinit(alloc);
     }
@@ -267,13 +272,12 @@ struct GlobalPromptEntry {
 struct TagBinding {
     tag: []u8,
     current_version: u32,
-    history: std.ArrayListUnmanaged(u32),
+    history: ManagedVec<u32>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tag.len > 0) alloc.free(_.tag);
+        freeIfNonEmpty(alloc, _.tag);
         _.tag = "";
-        _.history.deinit(alloc);
-        _.history = .empty;
+        _.history.deinit();
     }
 }
 
@@ -286,8 +290,8 @@ struct StoredExperiment {
     canary_stats: VariantStats,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.prod_tag.len > 0) alloc.free(_.prod_tag);
-        if (_.canary_tag.len > 0) alloc.free(_.canary_tag);
+        freeIfNonEmpty(alloc, _.prod_tag);
+        freeIfNonEmpty(alloc, _.canary_tag);
         _.prod_tag = "";
         _.canary_tag = "";
     }
@@ -295,29 +299,27 @@ struct StoredExperiment {
 
 struct TenantPromptChain {
     name: []u8,
-    versions: std.ArrayListUnmanaged(StoredVersion),
-    tags: std.ArrayListUnmanaged(TagBinding),
+    versions: ManagedVec<StoredVersion>,
+    tags: ManagedVec<TagBinding>,
     has_experiment: bool,
     experiment: StoredExperiment,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
+        freeIfNonEmpty(alloc, _.name);
         _.name = "";
         let i: usize = 0;
         while (i < _.versions.items.len) {
             _.versions.items[i].deinit(alloc);
             i += 1;
         }
-        _.versions.deinit(alloc);
-        _.versions = .empty;
+        _.versions.deinit();
 
         let j: usize = 0;
         while (j < _.tags.items.len) {
             _.tags.items[j].deinit(alloc);
             j += 1;
         }
-        _.tags.deinit(alloc);
-        _.tags = .empty;
+        _.tags.deinit();
 
         if (_.has_experiment) {
             _.experiment.deinit(alloc);
@@ -328,27 +330,21 @@ struct TenantPromptChain {
 
 struct TenantStore {
     tenant_id: []u8,
-    prompts: std.ArrayListUnmanaged(TenantPromptChain),
-    prompt_index: std.StringHashMapUnmanaged(usize),
+    prompts: ManagedVec<TenantPromptChain>,
+    prompt_index: ManagedStringMap<usize>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeIfNonEmpty(alloc, _.tenant_id);
         _.tenant_id = "";
 
-        let pit = _.prompt_index.keyIterator();
-        while (k_ptr := pit.next()) {
-            alloc.free(k_ptr.*);
-        }
-        _.prompt_index.deinit(alloc);
-        _.prompt_index = .empty;
+        _.prompt_index.deinit();
 
         let i: usize = 0;
         while (i < _.prompts.items.len) {
             _.prompts.items[i].deinit(alloc);
             i += 1;
         }
-        _.prompts.deinit(alloc);
-        _.prompts = .empty;
+        _.prompts.deinit();
     }
 }
 
@@ -360,7 +356,15 @@ fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
     if (s.len == 0) {
         return "";
     }
-    return alloc.dupe(u8, s) catch return PromptError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return PromptError.OutOfMemory;
+}
+
+fn freeIfNonEmpty(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
 fn validateZstdLevel(level: i32): void! {
@@ -453,33 +457,33 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    out.append(alloc, v) catch return PromptError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return PromptError.OutOfMemory;
 }
 
-fn appendU32LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return PromptError.OutOfMemory;
+    out.appendSlice(&tmp) catch return PromptError.OutOfMemory;
 }
 
-fn appendU64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return PromptError.OutOfMemory;
+    out.appendSlice(&tmp) catch return PromptError.OutOfMemory;
 }
 
-fn appendI64LE(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
-    appendU64LE(out, alloc, @bitCast(v))?;
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
+    appendU64LE(out, @bitCast(v))?;
 }
 
-fn appendStr(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) {
         return PromptError.InvalidArchive;
     }
-    appendU32LE(out, alloc, s.len as u32)?;
+    appendU32LE(out, s.len as u32)?;
     if (s.len > 0) {
-        out.appendSlice(alloc, s) catch return PromptError.OutOfMemory;
+        out.appendSlice(s) catch return PromptError.OutOfMemory;
     }
 }
 
@@ -575,8 +579,7 @@ fn findVar(vars: []const PromptVar, name: []const u8): ([]const u8)? {
 }
 
 fn appendEscapedValue(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     value: []const u8,
     escaped_count: *usize,
 ): void! {
@@ -584,51 +587,51 @@ fn appendEscapedValue(
     while (i < value.len) {
         // 1. Triple backticks (code-fence boundary)
         if (i + 3 <= value.len && value[i] == '`' && value[i + 1] == '`' && value[i + 2] == '`') {
-            out.appendSlice(alloc, "\\`\\`\\`") catch return PromptError.OutOfMemory;
+            out.appendSlice("\\`\\`\\`") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 3;
             continue;
         }
         // 2. ChatML / LLM special token boundaries: `<|` and `|>`
         if (i + 2 <= value.len && value[i] == '<' && value[i + 1] == '|') {
-            out.appendSlice(alloc, "&lt;|") catch return PromptError.OutOfMemory;
+            out.appendSlice("&lt;|") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 2;
             continue;
         }
         if (i + 2 <= value.len && value[i] == '|' && value[i + 1] == '>') {
-            out.appendSlice(alloc, "|&gt;") catch return PromptError.OutOfMemory;
+            out.appendSlice("|&gt;") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 2;
             continue;
         }
         // 3. System / instruction XML-style boundary tags (case-insensitive)
         if (startsWithIgnoreCase(value, i, "</system>")) {
-            out.appendSlice(alloc, "&lt;/system&gt;") catch return PromptError.OutOfMemory;
+            out.appendSlice("&lt;/system&gt;") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 9;
             continue;
         }
         if (startsWithIgnoreCase(value, i, "<system>")) {
-            out.appendSlice(alloc, "&lt;system&gt;") catch return PromptError.OutOfMemory;
+            out.appendSlice("&lt;system&gt;") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 8;
             continue;
         }
         if (startsWithIgnoreCase(value, i, "</instructions>")) {
-            out.appendSlice(alloc, "&lt;/instructions&gt;") catch return PromptError.OutOfMemory;
+            out.appendSlice("&lt;/instructions&gt;") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 15;
             continue;
         }
         if (startsWithIgnoreCase(value, i, "<instructions>")) {
-            out.appendSlice(alloc, "&lt;instructions&gt;") catch return PromptError.OutOfMemory;
+            out.appendSlice("&lt;instructions&gt;") catch return PromptError.OutOfMemory;
             escaped_count.* += 1;
             i += 14;
             continue;
         }
 
-        out.append(alloc, value[i]) catch return PromptError.OutOfMemory;
+        out.appendByte(value[i]) catch return PromptError.OutOfMemory;
         i += 1;
     }
 }
@@ -639,8 +642,7 @@ pub fn renderTemplate(
     vars: []const PromptVar,
     opts: RenderOptions,
 ): RenderedPrompt! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let substituted_count: usize = 0;
     let default_fallback_count: usize = 0;
@@ -664,7 +666,7 @@ pub fn renderTemplate(
                 if (opts.strict_syntax) {
                     return PromptError.UnclosedPlaceholder;
                 }
-                out.appendSlice(alloc, template[i..template.len]) catch return PromptError.OutOfMemory;
+                out.appendSlice(template[i..template.len]) catch return PromptError.OutOfMemory;
                 break;
             }
 
@@ -692,17 +694,17 @@ pub fn renderTemplate(
             if (maybe_val != null) {
                 const val = maybe_val.?;
                 if (opts.escape_delimiters) {
-                    appendEscapedValue(&out, alloc, val, &escaped_delimiter_count)?;
+                    appendEscapedValue(&out, val, &escaped_delimiter_count)?;
                 } else {
-                    out.appendSlice(alloc, val) catch return PromptError.OutOfMemory;
+                    out.appendSlice(val) catch return PromptError.OutOfMemory;
                 }
                 substituted_count += 1;
             } else if (pipe_pos != null) {
                 const default_val = inner[(pipe_pos.? + 1)..inner.len];
                 if (opts.escape_delimiters) {
-                    appendEscapedValue(&out, alloc, default_val, &escaped_delimiter_count)?;
+                    appendEscapedValue(&out, default_val, &escaped_delimiter_count)?;
                 } else {
-                    out.appendSlice(alloc, default_val) catch return PromptError.OutOfMemory;
+                    out.appendSlice(default_val) catch return PromptError.OutOfMemory;
                 }
                 default_fallback_count += 1;
             } else {
@@ -711,12 +713,12 @@ pub fn renderTemplate(
 
             i = end_idx + 2;
         } else {
-            out.append(alloc, template[i]) catch return PromptError.OutOfMemory;
+            out.appendByte(template[i]) catch return PromptError.OutOfMemory;
             i += 1;
         }
     }
 
-    const text = out.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+    const text = out.toOwnedSlice() catch return PromptError.OutOfMemory;
     return RenderedPrompt {
         text: text,
         substituted_count: substituted_count,
@@ -784,20 +786,20 @@ pub struct PromptRegistry {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    global_prompts: std.ArrayListUnmanaged(GlobalPromptEntry),
-    global_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantStore),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    global_prompts: ManagedVec<GlobalPromptEntry>,
+    global_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantStore>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): PromptRegistry {
         return PromptRegistry {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            global_prompts: .empty,
-            global_index: .empty,
-            tenants: .empty,
-            tenant_index: .empty,
+            global_prompts: ManagedVec<GlobalPromptEntry>.init(alloc),
+            global_index: ManagedStringMap<usize>.init(alloc),
+            tenants: ManagedVec<TenantStore>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -822,35 +824,23 @@ pub struct PromptRegistry {
     }
 
     fn releaseAll(*_) {
-        let git = _.global_index.keyIterator();
-        while (k_ptr := git.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.global_index.deinit(_.alloc);
-        _.global_index = .empty;
+        _.global_index.deinit();
 
         let gi: usize = 0;
         while (gi < _.global_prompts.items.len) {
             _.global_prompts.items[gi].deinit(_.alloc);
             gi += 1;
         }
-        _.global_prompts.deinit(_.alloc);
-        _.global_prompts = .empty;
+        _.global_prompts.deinit();
 
-        let tit = _.tenant_index.keyIterator();
-        while (k_ptr := tit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenant_index.deinit();
 
         let ti: usize = 0;
         while (ti < _.tenants.items.len) {
             _.tenants.items[ti].deinit(_.alloc);
             ti += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -874,18 +864,16 @@ pub struct PromptRegistry {
         const sha = computeTemplateSha256Hex(template);
 
         const name_copy = dupSlice(_.alloc, prompt_name)?;
-        errdefer _.alloc.free(name_copy);
+        errdefer freeIfNonEmpty(_.alloc, name_copy);
         const tmpl_copy = dupSlice(_.alloc, template)?;
-        errdefer _.alloc.free(tmpl_copy);
+        errdefer freeIfNonEmpty(_.alloc, tmpl_copy);
         const author_copy = dupSlice(_.alloc, author)?;
-        errdefer if (author_copy.len > 0) _.alloc.free(author_copy);
+        errdefer freeIfNonEmpty(_.alloc, author_copy);
         const msg_copy = dupSlice(_.alloc, commit_message)?;
-        errdefer if (msg_copy.len > 0) _.alloc.free(msg_copy);
-        const key_copy = dupSlice(_.alloc, prompt_name)?;
-        errdefer _.alloc.free(key_copy);
+        errdefer freeIfNonEmpty(_.alloc, msg_copy);
 
         const idx = _.global_prompts.items.len;
-        _.global_prompts.append(_.alloc, GlobalPromptEntry {
+        _.global_prompts.push(GlobalPromptEntry {
             name: name_copy,
             version_data: StoredVersion {
                 version: 1,
@@ -897,7 +885,7 @@ pub struct PromptRegistry {
             },
         }) catch return PromptError.OutOfMemory;
 
-        _.global_index.put(_.alloc, key_copy, idx) catch {
+        _.global_index.put(prompt_name, idx) catch {
             let popped = _.global_prompts.pop().?;
             popped.deinit(_.alloc);
             return PromptError.OutOfMemory;
@@ -936,18 +924,16 @@ pub struct PromptRegistry {
         }
 
         const tid_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid_copy);
-        const key_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(key_copy);
+        errdefer freeIfNonEmpty(_.alloc, tid_copy);
 
         const idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, TenantStore {
+        _.tenants.push(TenantStore {
             tenant_id: tid_copy,
-            prompts: .empty,
-            prompt_index: .empty,
+            prompts: ManagedVec<TenantPromptChain>.init(_.alloc),
+            prompt_index: ManagedStringMap<usize>.init(_.alloc),
         }) catch return PromptError.OutOfMemory;
 
-        _.tenant_index.put(_.alloc, key_copy, idx) catch {
+        _.tenant_index.put(tenant_id, idx) catch {
             let popped = _.tenants.pop().?;
             popped.deinit(_.alloc);
             return PromptError.OutOfMemory;
@@ -968,15 +954,13 @@ pub struct PromptRegistry {
             return idx;
         }
         const name_copy = dupSlice(_.alloc, prompt_name)?;
-        errdefer _.alloc.free(name_copy);
-        const key_copy = dupSlice(_.alloc, prompt_name)?;
-        errdefer _.alloc.free(key_copy);
+        errdefer freeIfNonEmpty(_.alloc, name_copy);
 
         const idx = tenant.prompts.items.len;
-        tenant.prompts.append(_.alloc, TenantPromptChain {
+        tenant.prompts.push(TenantPromptChain {
             name: name_copy,
-            versions: .empty,
-            tags: .empty,
+            versions: ManagedVec<StoredVersion>.init(_.alloc),
+            tags: ManagedVec<TagBinding>.init(_.alloc),
             has_experiment: false,
             experiment: StoredExperiment {
                 prod_tag: "",
@@ -988,7 +972,7 @@ pub struct PromptRegistry {
             },
         }) catch return PromptError.OutOfMemory;
 
-        tenant.prompt_index.put(_.alloc, key_copy, idx) catch {
+        tenant.prompt_index.put(prompt_name, idx) catch {
             let popped = tenant.prompts.pop().?;
             popped.deinit(_.alloc);
             return PromptError.OutOfMemory;
@@ -1048,13 +1032,13 @@ pub struct PromptRegistry {
         const sha = computeTemplateSha256Hex(template);
 
         const tmpl_copy = dupSlice(_.alloc, template)?;
-        errdefer _.alloc.free(tmpl_copy);
+        errdefer freeIfNonEmpty(_.alloc, tmpl_copy);
         const author_copy = dupSlice(_.alloc, author)?;
-        errdefer if (author_copy.len > 0) _.alloc.free(author_copy);
+        errdefer freeIfNonEmpty(_.alloc, author_copy);
         const msg_copy = dupSlice(_.alloc, commit_message)?;
-        errdefer if (msg_copy.len > 0) _.alloc.free(msg_copy);
+        errdefer freeIfNonEmpty(_.alloc, msg_copy);
 
-        chain.versions.append(_.alloc, StoredVersion {
+        chain.versions.push(StoredVersion {
             version: next_ver,
             template: tmpl_copy,
             sha256_hex: sha,
@@ -1118,19 +1102,19 @@ pub struct PromptRegistry {
         if (tag_idx := _.findTagIndex(chain, tag)) {
             let binding = &chain.tags.items[tag_idx];
             if (binding.current_version != version) {
-                binding.history.append(_.alloc, binding.current_version) catch return PromptError.OutOfMemory;
+                binding.history.push(binding.current_version) catch return PromptError.OutOfMemory;
                 binding.current_version = version;
             }
             return;
         }
 
         const tag_copy = dupSlice(_.alloc, tag)?;
-        errdefer _.alloc.free(tag_copy);
+        errdefer freeIfNonEmpty(_.alloc, tag_copy);
 
-        chain.tags.append(_.alloc, TagBinding {
+        chain.tags.push(TagBinding {
             tag: tag_copy,
             current_version: version,
-            history: .empty,
+            history: ManagedVec<u32>.init(_.alloc),
         }) catch return PromptError.OutOfMemory;
     }
 
@@ -1199,9 +1183,9 @@ pub struct PromptRegistry {
         }
 
         const prod_copy = dupSlice(_.alloc, spec.prod_tag)?;
-        errdefer _.alloc.free(prod_copy);
+        errdefer freeIfNonEmpty(_.alloc, prod_copy);
         const canary_copy = dupSlice(_.alloc, spec.canary_tag)?;
-        errdefer _.alloc.free(canary_copy);
+        errdefer freeIfNonEmpty(_.alloc, canary_copy);
 
         if (chain.has_experiment) {
             chain.experiment.deinit(_.alloc);
@@ -1381,70 +1365,69 @@ pub struct PromptRegistry {
     // ------------------------------------------------------------------------
 
     static fn serializeTenantPayload(alloc: std.mem.Allocator, tenant: *const TenantStore): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
-        appendStr(&out, alloc, tenant.tenant_id)?;
-        appendU32LE(&out, alloc, tenant.prompts.items.len as u32)?;
+        appendStr(&out, tenant.tenant_id)?;
+        appendU32LE(&out, tenant.prompts.items.len as u32)?;
 
         let i: usize = 0;
         while (i < tenant.prompts.items.len) {
             const chain = &tenant.prompts.items[i];
-            appendStr(&out, alloc, chain.name)?;
+            appendStr(&out, chain.name)?;
 
             // Versions
-            appendU32LE(&out, alloc, chain.versions.items.len as u32)?;
+            appendU32LE(&out, chain.versions.items.len as u32)?;
             let v: usize = 0;
             while (v < chain.versions.items.len) {
                 const ver = &chain.versions.items[v];
-                appendU32LE(&out, alloc, ver.version)?;
-                appendI64LE(&out, alloc, ver.created_at_ms)?;
-                out.appendSlice(alloc, &ver.sha256_hex) catch return PromptError.OutOfMemory;
-                appendStr(&out, alloc, ver.author)?;
-                appendStr(&out, alloc, ver.commit_message)?;
-                appendStr(&out, alloc, ver.template)?;
+                appendU32LE(&out, ver.version)?;
+                appendI64LE(&out, ver.created_at_ms)?;
+                out.appendSlice(&ver.sha256_hex) catch return PromptError.OutOfMemory;
+                appendStr(&out, ver.author)?;
+                appendStr(&out, ver.commit_message)?;
+                appendStr(&out, ver.template)?;
                 v += 1;
             }
 
             // Tags + rollback history
-            appendU32LE(&out, alloc, chain.tags.items.len as u32)?;
+            appendU32LE(&out, chain.tags.items.len as u32)?;
             let t: usize = 0;
             while (t < chain.tags.items.len) {
                 const tb = &chain.tags.items[t];
-                appendStr(&out, alloc, tb.tag)?;
-                appendU32LE(&out, alloc, tb.current_version)?;
-                appendU32LE(&out, alloc, tb.history.items.len as u32)?;
+                appendStr(&out, tb.tag)?;
+                appendU32LE(&out, tb.current_version)?;
+                appendU32LE(&out, tb.history.items.len as u32)?;
                 let h: usize = 0;
                 while (h < tb.history.items.len) {
-                    appendU32LE(&out, alloc, tb.history.items[h])?;
+                    appendU32LE(&out, tb.history.items[h])?;
                     h += 1;
                 }
                 t += 1;
             }
 
             // Experiment config & telemetry
-            appendU8(&out, alloc, if (chain.has_experiment) 1 else 0)?;
+            appendU8(&out, if (chain.has_experiment) 1 else 0)?;
             if (chain.has_experiment) {
                 const exp = &chain.experiment;
-                appendStr(&out, alloc, exp.prod_tag)?;
-                appendStr(&out, alloc, exp.canary_tag)?;
-                appendU32LE(&out, alloc, exp.canary_bps)?;
-                appendU8(&out, alloc, if (exp.enabled) 1 else 0)?;
+                appendStr(&out, exp.prod_tag)?;
+                appendStr(&out, exp.canary_tag)?;
+                appendU32LE(&out, exp.canary_bps)?;
+                appendU8(&out, if (exp.enabled) 1 else 0)?;
 
-                appendU64LE(&out, alloc, exp.prod_stats.calls)?;
-                appendU64LE(&out, alloc, exp.prod_stats.successes)?;
-                appendU64LE(&out, alloc, exp.prod_stats.total_latency_ms)?;
-                appendU64LE(&out, alloc, exp.prod_stats.total_tokens)?;
+                appendU64LE(&out, exp.prod_stats.calls)?;
+                appendU64LE(&out, exp.prod_stats.successes)?;
+                appendU64LE(&out, exp.prod_stats.total_latency_ms)?;
+                appendU64LE(&out, exp.prod_stats.total_tokens)?;
 
-                appendU64LE(&out, alloc, exp.canary_stats.calls)?;
-                appendU64LE(&out, alloc, exp.canary_stats.successes)?;
-                appendU64LE(&out, alloc, exp.canary_stats.total_latency_ms)?;
-                appendU64LE(&out, alloc, exp.canary_stats.total_tokens)?;
+                appendU64LE(&out, exp.canary_stats.calls)?;
+                appendU64LE(&out, exp.canary_stats.successes)?;
+                appendU64LE(&out, exp.canary_stats.total_latency_ms)?;
+                appendU64LE(&out, exp.canary_stats.total_tokens)?;
             }
             i += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return PromptError.OutOfMemory;
+        return out.toOwnedSlice() catch return PromptError.OutOfMemory;
     }
 
     pub fn exportTenantArchive(
@@ -1455,7 +1438,7 @@ pub struct PromptRegistry {
         const tenant = &_.tenants.items[tidx];
 
         const raw = PromptRegistry.serializeTenantPayload(_.alloc, tenant)?;
-        defer _.alloc.free(raw);
+        defer freeIfNonEmpty(_.alloc, raw);
 
         if (raw.len > _.max_archive_bytes || raw.len > 0xFFFF_FFFF) {
             return PromptError.InvalidArchive;
@@ -1465,15 +1448,15 @@ pub struct PromptRegistry {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return PromptError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer freeIfNonEmpty(_.alloc, compressed);
 
         if (compressed.len > 0xFFFF_FFFF) {
             return PromptError.CompressionFailed;
         }
 
         const total_len = PRM_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, total_len) catch return PromptError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return PromptError.OutOfMemory;
+        errdefer freeIfNonEmpty(out_alloc, frame);
 
         @memcpy(frame[0..4], PRM_MAGIC);
         frame[4] = PRM_VERSION;
@@ -1536,7 +1519,7 @@ pub struct PromptRegistry {
         const raw = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_archive_bytes) catch {
             return PromptError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer freeIfNonEmpty(_.alloc, raw);
 
         if (raw.len != (hdr.raw_size as usize)) {
             return PromptError.InvalidArchive;
@@ -1559,8 +1542,8 @@ pub struct PromptRegistry {
         const tid_copy = dupSlice(_.alloc, decoded_tid)?;
         let restored = TenantStore {
             tenant_id: tid_copy,
-            prompts: .empty,
-            prompt_index: .empty,
+            prompts: ManagedVec<TenantPromptChain>.init(_.alloc),
+            prompt_index: ManagedStringMap<usize>.init(_.alloc),
         };
         errdefer restored.deinit(_.alloc);
 
@@ -1577,8 +1560,8 @@ pub struct PromptRegistry {
             const name_copy = dupSlice(_.alloc, p_name)?;
             let chain = TenantPromptChain {
                 name: name_copy,
-                versions: .empty,
-                tags: .empty,
+                versions: ManagedVec<StoredVersion>.init(_.alloc),
+                tags: ManagedVec<TagBinding>.init(_.alloc),
                 has_experiment: false,
                 experiment: StoredExperiment {
                     prod_tag: "",
@@ -1610,13 +1593,13 @@ pub struct PromptRegistry {
                 }
 
                 const tmpl_copy = dupSlice(_.alloc, tmpl)?;
-                errdefer _.alloc.free(tmpl_copy);
+                errdefer freeIfNonEmpty(_.alloc, tmpl_copy);
                 const author_copy = dupSlice(_.alloc, author)?;
-                errdefer if (author_copy.len > 0) _.alloc.free(author_copy);
+                errdefer freeIfNonEmpty(_.alloc, author_copy);
                 const msg_copy = dupSlice(_.alloc, msg)?;
-                errdefer if (msg_copy.len > 0) _.alloc.free(msg_copy);
+                errdefer freeIfNonEmpty(_.alloc, msg_copy);
 
-                chain.versions.append(_.alloc, StoredVersion {
+                chain.versions.push(StoredVersion {
                     version: ver_num,
                     template: tmpl_copy,
                     sha256_hex: stored_sha,
@@ -1641,18 +1624,18 @@ pub struct PromptRegistry {
                 let binding = TagBinding {
                     tag: tag_copy,
                     current_version: cur_ver,
-                    history: .empty,
+                    history: ManagedVec<u32>.init(_.alloc),
                 };
                 errdefer binding.deinit(_.alloc);
 
                 let h: usize = 0;
                 while (h < hist_len) {
                     const hv = reader.readU32()?;
-                    binding.history.append(_.alloc, hv) catch return PromptError.OutOfMemory;
+                    binding.history.push(hv) catch return PromptError.OutOfMemory;
                     h += 1;
                 }
 
-                chain.tags.append(_.alloc, binding) catch return PromptError.OutOfMemory;
+                chain.tags.push(binding) catch return PromptError.OutOfMemory;
                 tag_total += 1;
                 t += 1;
             }
@@ -1677,9 +1660,9 @@ pub struct PromptRegistry {
                 const c_tok = reader.readU64()?;
 
                 const prod_copy = dupSlice(_.alloc, prod_tag)?;
-                errdefer _.alloc.free(prod_copy);
+                errdefer freeIfNonEmpty(_.alloc, prod_copy);
                 const canary_copy = dupSlice(_.alloc, canary_tag)?;
-                errdefer _.alloc.free(canary_copy);
+                errdefer freeIfNonEmpty(_.alloc, canary_copy);
 
                 chain.experiment = StoredExperiment {
                     prod_tag: prod_copy,
@@ -1705,12 +1688,9 @@ pub struct PromptRegistry {
                 return PromptError.InvalidArchive;
             }
 
-            const key_copy = dupSlice(_.alloc, p_name)?;
-            errdefer _.alloc.free(key_copy);
-
             const cidx = restored.prompts.items.len;
-            restored.prompts.append(_.alloc, chain) catch return PromptError.OutOfMemory;
-            restored.prompt_index.put(_.alloc, key_copy, cidx) catch {
+            restored.prompts.push(chain) catch return PromptError.OutOfMemory;
+            restored.prompt_index.put(p_name, cidx) catch {
                 // `chain` is now owned by `restored.prompts`, so `restored.deinit` will free it
                 return PromptError.OutOfMemory;
             };
@@ -1725,11 +1705,9 @@ pub struct PromptRegistry {
             _.tenants.items[eidx].deinit(_.alloc);
             _.tenants.items[eidx] = restored;
         } else {
-            const key_copy = dupSlice(_.alloc, expected_tenant_id)?;
-            errdefer _.alloc.free(key_copy);
             const new_idx = _.tenants.items.len;
-            _.tenants.append(_.alloc, restored) catch return PromptError.OutOfMemory;
-            _.tenant_index.put(_.alloc, key_copy, new_idx) catch {
+            _.tenants.push(restored) catch return PromptError.OutOfMemory;
+            _.tenant_index.put(expected_tenant_id, new_idx) catch {
                 let popped = _.tenants.pop().?;
                 popped.deinit(_.alloc);
                 return PromptError.OutOfMemory;

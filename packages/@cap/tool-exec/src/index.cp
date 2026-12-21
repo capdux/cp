@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { ManagedVec } from "cap:col";
 
 import {
     JsonSchemaError,
@@ -86,6 +87,20 @@ fn emptyBytes(): []u8 {
     return EMPTY_BYTES_BUF[0..0];
 }
 
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    return unsafe { alloc.dupe(u8, s) } catch return ToolExecError.OutOfMemory;
+}
+
+fn allocBytes(alloc: std.mem.Allocator, n: usize): ([]u8)! {
+    return unsafe { alloc.alloc(u8, n) } catch return ToolExecError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
 /// Result returned by a `ToolHandlerFn`.
 /// Non-empty `output` / `error_message` slices must be allocated with the `alloc`
 /// passed into the handler; the dispatcher takes ownership and frees them.
@@ -110,7 +125,7 @@ pub struct ToolHandlerResult {
                 error_message: emptyBytes(),
             };
         }
-        const copy = alloc.dupe(u8, text) catch return ToolExecError.OutOfMemory;
+        const copy = dupeBytes(alloc, text)?;
         return ToolHandlerResult {
             ok: true,
             output: copy,
@@ -142,7 +157,7 @@ pub struct ToolHandlerResult {
                 error_message: emptyBytes(),
             };
         }
-        const copy = alloc.dupe(u8, msg) catch return ToolExecError.OutOfMemory;
+        const copy = dupeBytes(alloc, msg)?;
         return ToolHandlerResult {
             ok: false,
             output: emptyBytes(),
@@ -152,11 +167,11 @@ pub struct ToolHandlerResult {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.output.len > 0) {
-            alloc.free(_.output);
+            freeBytes(alloc, _.output);
             _.output = emptyBytes();
         }
         if (_.error_message.len > 0) {
-            alloc.free(_.error_message);
+            freeBytes(alloc, _.error_message);
             _.error_message = emptyBytes();
         }
     }
@@ -187,9 +202,9 @@ struct RegisteredTool {
     ctx: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.description.len > 0) alloc.free(_.description);
-        if (_.input_schema_json.len > 0) alloc.free(_.input_schema_json);
+        if (_.name.len > 0) freeBytes(alloc, _.name);
+        if (_.description.len > 0) freeBytes(alloc, _.description);
+        if (_.input_schema_json.len > 0) freeBytes(alloc, _.input_schema_json);
     }
 }
 
@@ -208,7 +223,7 @@ pub struct ToolCallTrace {
     truncated: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tool_name.len > 0) alloc.free(_.tool_name);
+        if (_.tool_name.len > 0) freeBytes(alloc, _.tool_name);
     }
 }
 
@@ -226,11 +241,11 @@ pub struct ToolExecOutcome {
     ~init() {
         if (_.active) {
             if (_.output.len > 0) {
-                _.alloc.free(_.output);
+                freeBytes(_.alloc, _.output);
                 _.output = emptyBytes();
             }
             if (_.error_message.len > 0) {
-                _.alloc.free(_.error_message);
+                freeBytes(_.alloc, _.error_message);
                 _.error_message = emptyBytes();
             }
             _.active = false;
@@ -296,7 +311,7 @@ pub fn truncateUtf8MiddleOut(
                 truncated: false,
             };
         }
-        const copy = alloc.dupe(u8, input) catch return ToolExecError.OutOfMemory;
+        const copy = dupeBytes(alloc, input)?;
         return TruncatedOutput {
             bytes: copy,
             raw_bytes: input.len,
@@ -326,7 +341,7 @@ pub fn truncateUtf8MiddleOut(
                 truncated: true,
             };
         }
-        const copy = alloc.dupe(u8, input[0..prefix_len]) catch return ToolExecError.OutOfMemory;
+        const copy = dupeBytes(alloc, input[0..prefix_len])?;
         return TruncatedOutput {
             bytes: copy,
             raw_bytes: input.len,
@@ -352,7 +367,7 @@ pub fn truncateUtf8MiddleOut(
     const tail_len = input.len - tail_start;
     const total_len = head_len + marker.len + tail_len;
 
-    const out = alloc.alloc(u8, total_len) catch return ToolExecError.OutOfMemory;
+    const out = allocBytes(alloc, total_len)?;
     if (head_len > 0) {
         std.mem.copyForwards(u8, out[0..head_len], input[0..head_len]);
     }
@@ -375,9 +390,7 @@ pub fn truncateUtf8MiddleOut(
 fn monotonicNowMs(): u64 {
     if (builtin.os.tag == .linux) {
         let ts: std.os.linux.timespec = .{ .sec = 0, .nsec = 0 };
-        zig {
-            _ = std.os.linux.clock_gettime(.MONOTONIC, &ts);
-        }
+        * = std.os.linux.clock_gettime(.MONOTONIC, &ts);
         if (ts.sec <= 0) return 0;
         const sec_ms: u64 = @intCast(ts.sec);
         const nsec_ms: u64 = @intCast(@divTrunc(ts.nsec, 1000000));
@@ -390,8 +403,8 @@ fn monotonicNowMs(): u64 {
 pub struct ToolExecDispatcher {
     alloc: std.mem.Allocator,
     policy: SandboxPolicy,
-    tools: std.ArrayListUnmanaged(RegisteredTool) = .empty,
-    traces: std.ArrayListUnmanaged(ToolCallTrace) = .empty,
+    tools: ManagedVec<RegisteredTool>,
+    traces: ManagedVec<ToolCallTrace>,
     schema_error_max_chars: usize = DEFAULT_SCHEMA_ERROR_MAX_CHARS,
     active: bool = true,
 
@@ -404,8 +417,8 @@ pub struct ToolExecDispatcher {
         return ToolExecDispatcher {
             alloc: alloc,
             policy: SandboxPolicy.init(alloc, workspace_root, sandbox_mode, approval_mode)?,
-            tools: .empty,
-            traces: .empty,
+            tools: ManagedVec<RegisteredTool>.init(alloc),
+            traces: ManagedVec<ToolCallTrace>.init(alloc),
             schema_error_max_chars: DEFAULT_SCHEMA_ERROR_MAX_CHARS,
             active: true,
         };
@@ -420,14 +433,14 @@ pub struct ToolExecDispatcher {
                 _.tools.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.tools.deinit(_.alloc);
+            _.tools.deinit();
 
             i = 0;
             while (i < _.traces.items.len) {
                 _.traces.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.traces.deinit(_.alloc);
+            _.traces.deinit();
 
             _.active = false;
         }
@@ -494,19 +507,19 @@ pub struct ToolExecDispatcher {
             return ToolExecError.DuplicateToolName;
         }
 
-        const owned_name = _.alloc.dupe(u8, spec.name) catch return ToolExecError.OutOfMemory;
-        errdefer _.alloc.free(owned_name);
+        const owned_name = dupeBytes(_.alloc, spec.name)?;
+        errdefer freeBytes(_.alloc, owned_name);
 
         const owned_desc = if (spec.description.len > 0)
-            (_.alloc.dupe(u8, spec.description) catch return ToolExecError.OutOfMemory)
+            dupeBytes(_.alloc, spec.description)?
         else
             emptyBytes();
-        errdefer if (owned_desc.len > 0) _.alloc.free(owned_desc);
+        errdefer if (owned_desc.len > 0) freeBytes(_.alloc, owned_desc);
 
-        const owned_schema = _.alloc.dupe(u8, spec.input_schema_json) catch return ToolExecError.OutOfMemory;
-        errdefer _.alloc.free(owned_schema);
+        const owned_schema = dupeBytes(_.alloc, spec.input_schema_json)?;
+        errdefer freeBytes(_.alloc, owned_schema);
 
-        _.tools.append(_.alloc, RegisteredTool {
+        _.tools.push(RegisteredTool {
             name: owned_name,
             description: owned_desc,
             input_schema_json: owned_schema,
@@ -528,12 +541,12 @@ pub struct ToolExecDispatcher {
         truncated: bool,
     ): void! {
         const owned_name = if (tool_name.len > 0)
-            (_.alloc.dupe(u8, tool_name) catch return ToolExecError.OutOfMemory)
+            dupeBytes(_.alloc, tool_name)?
         else
             emptyBytes();
-        errdefer if (owned_name.len > 0) _.alloc.free(owned_name);
+        errdefer if (owned_name.len > 0) freeBytes(_.alloc, owned_name);
 
-        _.traces.append(_.alloc, ToolCallTrace {
+        _.traces.push(ToolCallTrace {
             tool_name: owned_name,
             status: status,
             timestamp_ms: timestamp_ms,
@@ -562,7 +575,7 @@ pub struct ToolExecDispatcher {
         const idx_opt = _.findToolIndex(tool_name);
         if (idx_opt == null) {
             const msg = std.fmt.allocPrint(alloc, "tool not found: {s}", .{tool_name}) catch return ToolExecError.OutOfMemory;
-            errdefer alloc.free(msg);
+            errdefer freeBytes(alloc, msg);
             _.recordTrace(tool_name, ToolExecStatus.ToolNotFound, now_ms, 0, 0, 0, false)?;
             return ToolExecOutcome {
                 alloc: alloc,
@@ -589,8 +602,8 @@ pub struct ToolExecDispatcher {
                 "Invalid JSON arguments: maximum nesting depth exceeded."
             else
                 "Invalid tool input schema JSON.";
-            const msg = alloc.dupe(u8, err_text) catch return ToolExecError.OutOfMemory;
-            errdefer alloc.free(msg);
+            const msg = dupeBytes(alloc, err_text)?;
+            errdefer freeBytes(alloc, msg);
             _.recordTrace(spec.name, ToolExecStatus.SchemaInvalid, now_ms, 0, 0, 0, false)?;
             return ToolExecOutcome {
                 alloc: alloc,
@@ -607,7 +620,7 @@ pub struct ToolExecDispatcher {
 
         if (!report.isValid()) {
             const repair_hints = report.formatErrorsForLlm(alloc, _.schema_error_max_chars) catch return ToolExecError.OutOfMemory;
-            errdefer if (repair_hints.len > 0) alloc.free(repair_hints);
+            errdefer if (repair_hints.len > 0) freeBytes(alloc, repair_hints);
             _.recordTrace(spec.name, ToolExecStatus.SchemaInvalid, now_ms, 0, 0, 0, false)?;
             return ToolExecOutcome {
                 alloc: alloc,
@@ -630,8 +643,8 @@ pub struct ToolExecDispatcher {
                     ToolExecStatus.ApprovalRequired
                 else
                     ToolExecStatus.DeniedByPolicy;
-                const msg = alloc.dupe(u8, path_dec.reason) catch return ToolExecError.OutOfMemory;
-                errdefer alloc.free(msg);
+                const msg = dupeBytes(alloc, path_dec.reason)?;
+                errdefer freeBytes(alloc, msg);
                 _.recordTrace(spec.name, status, now_ms, 0, 0, 0, false)?;
                 return ToolExecOutcome {
                     alloc: alloc,
@@ -653,8 +666,8 @@ pub struct ToolExecDispatcher {
                     ToolExecStatus.ApprovalRequired
                 else
                     ToolExecStatus.DeniedByPolicy;
-                const msg = alloc.dupe(u8, cmd_dec.reason) catch return ToolExecError.OutOfMemory;
-                errdefer alloc.free(msg);
+                const msg = dupeBytes(alloc, cmd_dec.reason)?;
+                errdefer freeBytes(alloc, msg);
                 _.recordTrace(spec.name, status, now_ms, 0, 0, 0, false)?;
                 return ToolExecOutcome {
                     alloc: alloc,
@@ -675,8 +688,8 @@ pub struct ToolExecDispatcher {
                     ToolExecStatus.DeniedByPolicy
                 else
                     ToolExecStatus.ApprovalRequired;
-                const msg = alloc.dupe(u8, "network tool execution is disabled by sandbox policy") catch return ToolExecError.OutOfMemory;
-                errdefer alloc.free(msg);
+                const msg = dupeBytes(alloc, "network tool execution is disabled by sandbox policy")?;
+                errdefer freeBytes(alloc, msg);
                 _.recordTrace(spec.name, status, now_ms, 0, 0, 0, false)?;
                 return ToolExecOutcome {
                     alloc: alloc,
@@ -701,7 +714,7 @@ pub struct ToolExecDispatcher {
         if (!handler_res.ok) {
             const raw_err_len = handler_res.error_message.len;
             const capped_err = truncateUtf8MiddleOut(alloc, handler_res.error_message, spec.max_output_bytes)?;
-            errdefer if (capped_err.bytes.len > 0) alloc.free(capped_err.bytes);
+            errdefer if (capped_err.bytes.len > 0) freeBytes(alloc, capped_err.bytes);
 
             _.recordTrace(
                 spec.name,
@@ -727,7 +740,7 @@ pub struct ToolExecDispatcher {
 
         const raw_out_len = handler_res.output.len;
         const capped = truncateUtf8MiddleOut(alloc, handler_res.output, spec.max_output_bytes)?;
-        errdefer if (capped.bytes.len > 0) alloc.free(capped.bytes);
+        errdefer if (capped.bytes.len > 0) freeBytes(alloc, capped.bytes);
 
         _.recordTrace(
             spec.name,

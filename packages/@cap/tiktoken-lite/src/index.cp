@@ -4,6 +4,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MESSAGE_OVERHEAD_TOKENS: usize = 4;
 pub const REPLY_PRIMING_TOKENS: usize = 3;
@@ -477,6 +478,16 @@ fn fitSuffixUtf8(encoding: ModelEncoding, s: []const u8, max_tokens: usize): []c
     return s[best..s.len];
 }
 
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): []u8! {
+    return unsafe { alloc.dupe(u8, s) } catch return TiktokenError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
 /// Formats `head + "\n... [truncated N tokens] ...\n" + tail` fitting strictly within `max_tokens`.
 fn buildMiddleOut(
     alloc: std.mem.Allocator,
@@ -492,7 +503,7 @@ fn buildMiddleOut(
     // If budget is too tight for marker + head + tail, gracefully fall back to TailTrim
     if (max_tokens <= marker_tokens + 2) {
         const pref = fitPrefixUtf8(encoding, content, max_tokens);
-        return alloc.dupe(u8, pref);
+        return dupeBytes(alloc, pref);
     }
 
     let content_budget: usize = max_tokens - marker_tokens;
@@ -515,17 +526,17 @@ fn buildMiddleOut(
         const dropped_tokens: usize = if (orig_tokens > kept_tokens) orig_tokens - kept_tokens else 1;
         const marker = std.fmt.bufPrint(&marker_buf, "\n... [truncated {d} tokens] ...\n", .{dropped_tokens}) catch "\n... [truncated] ...\n";
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, head)?;
-        out.appendSlice(alloc, marker)?;
-        out.appendSlice(alloc, tail)?;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.appendSlice(head) catch return TiktokenError.OutOfMemory;
+        out.appendSlice(marker) catch return TiktokenError.OutOfMemory;
+        out.appendSlice(tail) catch return TiktokenError.OutOfMemory;
 
         if (estimateTokens(encoding, out.items) <= max_tokens) {
-            return out.toOwnedSlice(alloc);
+            return out.toOwnedSlice() catch return TiktokenError.OutOfMemory;
         }
 
-        out.deinit(alloc);
+        out.deinit();
         if (content_budget <= 2) {
             break;
         }
@@ -534,7 +545,7 @@ fn buildMiddleOut(
     }
 
     const fallback = fitPrefixUtf8(encoding, content, max_tokens);
-    return alloc.dupe(u8, fallback);
+    return dupeBytes(alloc, fallback);
 }
 
 // ---------------------------------------------------------------------------
@@ -550,8 +561,8 @@ struct StoredSection {
     insertion_order: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.content);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.content);
     }
 }
 
@@ -568,7 +579,7 @@ pub struct PackedPrompt {
 
     ~init() {
         if (_.active) {
-            _.alloc.free(_.text);
+            freeBytes(_.alloc, _.text);
             _.text = _.text[0..0];
             _.active = false;
         }
@@ -585,7 +596,7 @@ pub struct PromptBudgetPacker {
     alloc: std.mem.Allocator,
     encoding: ModelEncoding,
     separator: []u8,
-    sections: std.ArrayListUnmanaged(StoredSection) = .empty,
+    sections: ManagedVec<StoredSection>,
     next_order: usize = 0,
     active: bool = true,
 
@@ -598,12 +609,12 @@ pub struct PromptBudgetPacker {
         encoding: ModelEncoding,
         separator: []const u8,
     ): PromptBudgetPacker! {
-        const sep_copy = alloc.dupe(u8, separator)?;
+        const sep_copy = dupeBytes(alloc, separator)?;
         return PromptBudgetPacker {
             alloc: alloc,
             encoding: encoding,
             separator: sep_copy,
-            sections: .empty,
+            sections: ManagedVec<StoredSection>.init(alloc),
             next_order: 0,
             active: true,
         };
@@ -616,8 +627,8 @@ pub struct PromptBudgetPacker {
                 _.sections.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.sections.deinit(_.alloc);
-            _.alloc.free(_.separator);
+            _.sections.deinit();
+            freeBytes(_.alloc, _.separator);
             _.separator = _.separator[0..0];
             _.active = false;
         }
@@ -662,19 +673,19 @@ pub struct PromptBudgetPacker {
             i += 1;
         }
 
-        const id_copy = _.alloc.dupe(u8, id)?;
-        errdefer _.alloc.free(id_copy);
-        const content_copy = _.alloc.dupe(u8, content)?;
-        errdefer _.alloc.free(content_copy);
+        const id_copy = dupeBytes(_.alloc, id)?;
+        errdefer freeBytes(_.alloc, id_copy);
+        const content_copy = dupeBytes(_.alloc, content)?;
+        errdefer freeBytes(_.alloc, content_copy);
 
-        _.sections.append(_.alloc, StoredSection {
+        _.sections.push(StoredSection {
             id: id_copy,
             priority: priority,
             content: content_copy,
             mode: mode,
             min_tokens: min_tokens,
             insertion_order: _.next_order,
-        })?;
+        }) catch return TiktokenError.OutOfMemory;
         _.next_order += 1;
     }
 
@@ -692,7 +703,7 @@ pub struct PromptBudgetPacker {
             0;
 
         if (n == 0 || budget == 0) {
-            const empty_text = alloc.dupe(u8, "")?;
+            const empty_text = dupeBytes(alloc, "")?;
             return PackedPrompt {
                 alloc: alloc,
                 text: empty_text,
@@ -705,36 +716,37 @@ pub struct PromptBudgetPacker {
         }
 
         // Build deterministic priority order: ascending (priority, insertion_order)
-        let order = alloc.alloc(usize, n)?;
-        defer alloc.free(order);
+        let order = ManagedVec<usize>.init(alloc);
+        defer order.deinit();
+        order.reserve(n) catch return TiktokenError.OutOfMemory;
         let idx: usize = 0;
         while (idx < n) {
-            order[idx] = idx;
+            order.appendAssumeCapacity(idx);
             idx += 1;
         }
 
         // Insertion sort for stability & zero closure overhead
         let i: usize = 1;
         while (i < n) {
-            const key = order[i];
+            const key = order.items[i];
             const key_sec = _.sections.items[key];
             let j: usize = i;
             while (j > 0) {
-                const prev_sec = _.sections.items[order[j - 1]];
+                const prev_sec = _.sections.items[order.items[j - 1]];
                 const prev_greater = (prev_sec.priority > key_sec.priority) ||
                     (prev_sec.priority == key_sec.priority && prev_sec.insertion_order > key_sec.insertion_order);
                 if (!prev_greater) {
                     break;
                 }
-                order[j] = order[j - 1];
+                order.items[j] = order.items[j - 1];
                 j -= 1;
             }
-            order[j] = key;
+            order.items[j] = key;
             i += 1;
         }
 
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         const sep_tokens = estimateTokens(_.encoding, _.separator);
         let used_tokens: usize = 0;
@@ -744,7 +756,7 @@ pub struct PromptBudgetPacker {
 
         let k: usize = 0;
         while (k < n) {
-            const sec = _.sections.items[order[k]];
+            const sec = _.sections.items[order.items[k]];
             const need_sep = included_count > 0 && _.separator.len > 0;
             const sep_cost: usize = if (need_sep) sep_tokens else 0;
 
@@ -759,9 +771,9 @@ pub struct PromptBudgetPacker {
 
             if (full_tokens <= avail) {
                 if (need_sep) {
-                    out.appendSlice(alloc, _.separator)?;
+                    out.appendSlice(_.separator) catch return TiktokenError.OutOfMemory;
                 }
-                out.appendSlice(alloc, sec.content)?;
+                out.appendSlice(sec.content) catch return TiktokenError.OutOfMemory;
                 used_tokens += sep_cost + full_tokens;
                 included_count += 1;
                 k += 1;
@@ -788,9 +800,9 @@ pub struct PromptBudgetPacker {
                     dropped_count += 1;
                 } else {
                     if (need_sep) {
-                        out.appendSlice(alloc, _.separator)?;
+                        out.appendSlice(_.separator) catch return TiktokenError.OutOfMemory;
                     }
-                    out.appendSlice(alloc, trimmed)?;
+                    out.appendSlice(trimmed) catch return TiktokenError.OutOfMemory;
                     used_tokens += sep_cost + trimmed_toks;
                     included_count += 1;
                     truncated_count += 1;
@@ -802,9 +814,9 @@ pub struct PromptBudgetPacker {
                     dropped_count += 1;
                 } else {
                     if (need_sep) {
-                        out.appendSlice(alloc, _.separator)?;
+                        out.appendSlice(_.separator) catch return TiktokenError.OutOfMemory;
                     }
-                    out.appendSlice(alloc, trimmed)?;
+                    out.appendSlice(trimmed) catch return TiktokenError.OutOfMemory;
                     used_tokens += sep_cost + trimmed_toks;
                     included_count += 1;
                     truncated_count += 1;
@@ -812,15 +824,15 @@ pub struct PromptBudgetPacker {
             } else {
                 // TruncationMode.MiddleOut
                 const mid_owned = buildMiddleOut(alloc, _.encoding, sec.content, full_tokens, avail)?;
-                defer alloc.free(mid_owned);
+                defer freeBytes(alloc, mid_owned);
                 const mid_toks = estimateTokens(_.encoding, mid_owned);
                 if (mid_owned.len == 0 || mid_toks == 0 || mid_toks < sec.min_tokens) {
                     dropped_count += 1;
                 } else {
                     if (need_sep) {
-                        out.appendSlice(alloc, _.separator)?;
+                        out.appendSlice(_.separator) catch return TiktokenError.OutOfMemory;
                     }
-                    out.appendSlice(alloc, mid_owned)?;
+                    out.appendSlice(mid_owned) catch return TiktokenError.OutOfMemory;
                     used_tokens += sep_cost + mid_toks;
                     included_count += 1;
                     truncated_count += 1;
@@ -834,11 +846,11 @@ pub struct PromptBudgetPacker {
         let final_tokens = estimateTokens(_.encoding, out.items);
         if (final_tokens > budget) {
             const fitted = fitPrefixUtf8(_.encoding, out.items, budget);
-            out.shrinkRetainingCapacity(fitted.len);
+            out.items = out.items[0..fitted.len];
             final_tokens = estimateTokens(_.encoding, out.items);
         }
 
-        const owned_text = out.toOwnedSlice(alloc)?;
+        const owned_text = out.toOwnedSlice() catch return TiktokenError.OutOfMemory;
         return PackedPrompt {
             alloc: alloc,
             text: owned_text,

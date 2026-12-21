@@ -19,6 +19,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const HIBERNATE_MAGIC: []const u8 = "CSN1";
@@ -137,35 +138,39 @@ pub enum CapabilityTier: u8 {
 
 fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    return alloc.dupe(u8, src) catch return SessionError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return SessionError.OutOfMemory;
 }
 
 fn freeIfNonEmpty(alloc: std.mem.Allocator, slice: []u8) {
-    if (slice.len > 0) alloc.free(slice);
+    if (slice.len > 0) {
+        unsafe {
+            alloc.free(slice);
+        }
+    }
 }
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, v: u32): void! {
     let bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &bytes, v, .little);
-    buf.appendSlice(alloc, &bytes) catch return SessionError.OutOfMemory;
+    buf.appendSlice(&bytes) catch return SessionError.OutOfMemory;
 }
 
-fn writeU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn writeU64Le(buf: *OwnedBytes, v: u64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, v, .little);
-    buf.appendSlice(alloc, &bytes) catch return SessionError.OutOfMemory;
+    buf.appendSlice(&bytes) catch return SessionError.OutOfMemory;
 }
 
-fn writeI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn writeI64Le(buf: *OwnedBytes, v: i64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(i64, &bytes, v, .little);
-    buf.appendSlice(alloc, &bytes) catch return SessionError.OutOfMemory;
+    buf.appendSlice(&bytes) catch return SessionError.OutOfMemory;
 }
 
-fn writeLenSlice(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: []const u8): void! {
-    writeU32Le(buf, alloc, data.len as u32)?;
+fn writeLenSlice(buf: *OwnedBytes, data: []const u8): void! {
+    writeU32Le(buf, data.len as u32)?;
     if (data.len > 0) {
-        buf.appendSlice(alloc, data) catch return SessionError.OutOfMemory;
+        buf.appendSlice(data) catch return SessionError.OutOfMemory;
     }
 }
 
@@ -213,10 +218,10 @@ pub fn computeContentHash(content: []const u8): u64 {
     return h;
 }
 
-fn appendU32Decimal(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u32): void! {
+fn appendU32Decimal(out: *OwnedBytes, value: u32): void! {
     let tmp: [16]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{value}) catch return SessionError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return SessionError.OutOfMemory;
+    out.appendSlice(s) catch return SessionError.OutOfMemory;
 }
 
 // ============================================================================
@@ -302,7 +307,7 @@ struct SessionRecord {
     next_node_id: u64,
     created_at_ms: i64,
     updated_at_ms: i64,
-    nodes: std.ArrayListUnmanaged(SessionNode) = .empty,
+    nodes: ManagedVec<SessionNode>,
 
     fn findNodeIndex(node_id: u64): usize? {
         if (node_id == 0) return null;
@@ -320,7 +325,7 @@ struct SessionRecord {
             _.nodes.items[i].deinit(alloc);
             i += 1;
         }
-        _.nodes.deinit(alloc);
+        _.nodes.deinit();
         freeIfNonEmpty(alloc, _.tenant_id);
         freeIfNonEmpty(alloc, _.session_id);
         freeIfNonEmpty(alloc, _.title);
@@ -365,7 +370,7 @@ pub struct LinearMessage {
 }
 
 pub struct LinearHistory {
-    messages: std.ArrayListUnmanaged(LinearMessage) = .empty,
+    messages: ManagedVec<LinearMessage>,
     used_tokens: u32 = 0,
     total_branch_nodes: usize = 0,
     dropped_nodes: usize = 0,
@@ -381,7 +386,7 @@ pub struct LinearHistory {
             _.messages.items[i].deinit(alloc);
             i += 1;
         }
-        _.messages.deinit(alloc);
+        _.messages.deinit();
     }
 }
 
@@ -424,7 +429,7 @@ pub struct SessionStore {
     alloc: std.mem.Allocator,
     zstd_level: i32 = DEFAULT_ZSTD_LEVEL,
     next_fork_seq: u64 = 1,
-    sessions: std.ArrayListUnmanaged(SessionRecord) = .empty,
+    sessions: ManagedVec<SessionRecord>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): SessionStore {
@@ -432,7 +437,7 @@ pub struct SessionStore {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             next_fork_seq: 1,
-            sessions: .empty,
+            sessions: ManagedVec<SessionRecord>.init(alloc),
             active: true,
         };
     }
@@ -442,7 +447,7 @@ pub struct SessionStore {
             alloc: alloc,
             zstd_level: zstd_level,
             next_fork_seq: 1,
-            sessions: .empty,
+            sessions: ManagedVec<SessionRecord>.init(alloc),
             active: true,
         };
     }
@@ -454,7 +459,7 @@ pub struct SessionStore {
                 _.sessions.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.sessions.deinit(_.alloc);
+            _.sessions.deinit();
             _.active = false;
         }
     }
@@ -506,9 +511,9 @@ pub struct SessionStore {
             next_node_id: 1,
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
-            nodes: .empty,
+            nodes: ManagedVec<SessionNode>.init(_.alloc),
         };
-        _.sessions.append(_.alloc, rec) catch {
+        _.sessions.push(rec) catch {
             rec.deinit(_.alloc);
             return SessionError.OutOfMemory;
         };
@@ -571,7 +576,7 @@ pub struct SessionStore {
             cost_micros: input.cost_micros,
             timestamp_ms: input.timestamp_ms,
         };
-        rec.nodes.append(_.alloc, node) catch {
+        rec.nodes.push(node) catch {
             node.deinit(_.alloc);
             return SessionError.OutOfMemory;
         };
@@ -615,19 +620,16 @@ pub struct SessionStore {
         const seq = _.next_fork_seq;
         _.next_fork_seq += 1;
 
-        let id_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer id_buf.deinit(alloc);
-        id_buf.appendSlice(alloc, session_id) catch return SessionError.OutOfMemory;
-        id_buf.appendSlice(alloc, "#fork-") catch return SessionError.OutOfMemory;
+        let id_buf = OwnedBytes.init(alloc);
+        defer id_buf.deinit();
+        id_buf.appendSlice(session_id) catch return SessionError.OutOfMemory;
+        id_buf.appendSlice("#fork-") catch return SessionError.OutOfMemory;
         let num_tmp: [24]u8 = undefined;
         const num_s = std.fmt.bufPrint(&num_tmp, "{d}", .{seq}) catch return SessionError.OutOfMemory;
-        id_buf.appendSlice(alloc, num_s) catch return SessionError.OutOfMemory;
+        id_buf.appendSlice(num_s) catch return SessionError.OutOfMemory;
 
-        const generated_id = id_buf.toOwnedSlice(alloc) catch return SessionError.OutOfMemory;
-        errdefer alloc.free(generated_id);
-
-        _.forkSessionWithId(tenant_id, session_id, from_node_id, generated_id, new_title, 0)?;
-        return generated_id;
+        _.forkSessionWithId(tenant_id, session_id, from_node_id, id_buf.asSlice(), new_title, 0)?;
+        return id_buf.toOwnedSlice() catch return SessionError.OutOfMemory;
     }
 
     /// Forks a session from an arbitrary historical node into an explicitly named child session.
@@ -650,8 +652,8 @@ pub struct SessionStore {
         const src = &_.sessions.items[src_idx];
 
         // Collect ancestor chain indices from `from_node_id` back to root
-        let chain_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer chain_indices.deinit(_.alloc);
+        let chain_indices = ManagedVec<usize>.init(_.alloc);
+        defer chain_indices.deinit();
 
         let cursor = from_node_id;
         let guard: usize = 0;
@@ -659,7 +661,7 @@ pub struct SessionStore {
         while (cursor != 0) {
             if (guard > src.nodes.items.len) return SessionError.InvalidSnapshotBlob;
             const nidx = src.findNodeIndex(cursor) orelse return SessionError.NodeNotFound;
-            chain_indices.append(_.alloc, nidx) catch return SessionError.OutOfMemory;
+            chain_indices.push(nidx) catch return SessionError.OutOfMemory;
             const n = &src.nodes.items[nidx];
             if (n.id > max_id) max_id = n.id;
             cursor = n.parent_id;
@@ -686,7 +688,7 @@ pub struct SessionStore {
             next_node_id: max_id + 1,
             created_at_ms: ts,
             updated_at_ms: ts,
-            nodes: .empty,
+            nodes: ManagedVec<SessionNode>.init(_.alloc),
         };
         errdefer forked.deinit(_.alloc);
 
@@ -695,14 +697,14 @@ pub struct SessionStore {
         while (ci > 0) {
             ci -= 1;
             const cloned = src.nodes.items[chain_indices.items[ci]].clone(_.alloc)?;
-            forked.nodes.append(_.alloc, cloned) catch {
+            forked.nodes.push(cloned) catch {
                 let mut_cloned = cloned;
                 mut_cloned.deinit(_.alloc);
                 return SessionError.OutOfMemory;
             };
         }
 
-        _.sessions.append(_.alloc, forked) catch return SessionError.OutOfMemory;
+        _.sessions.push(forked) catch return SessionError.OutOfMemory;
     }
 
     /// Extracts the linear message history along the active branch (`root -> head_node_id`).
@@ -719,34 +721,35 @@ pub struct SessionStore {
         const idx = _.findSessionIndex(tenant_id, session_id) orelse return SessionError.SessionNotFound;
         const rec = &_.sessions.items[idx];
 
-        let rev_chain: std.ArrayListUnmanaged(usize) = .empty;
-        defer rev_chain.deinit(alloc);
+        let rev_chain = ManagedVec<usize>.init(alloc);
+        defer rev_chain.deinit();
 
         let cursor = rec.head_node_id;
         let guard: usize = 0;
         while (cursor != 0) {
             if (guard > rec.nodes.items.len) return SessionError.InvalidSnapshotBlob;
             const nidx = rec.findNodeIndex(cursor) orelse return SessionError.NodeNotFound;
-            rev_chain.append(alloc, nidx) catch return SessionError.OutOfMemory;
+            rev_chain.push(nidx) catch return SessionError.OutOfMemory;
             cursor = rec.nodes.items[nidx].parent_id;
             guard += 1;
         }
 
         // Chronological order (root -> head)
         const total = rev_chain.items.len;
-        let ordered: std.ArrayListUnmanaged(usize) = .empty;
-        defer ordered.deinit(alloc);
+        let ordered = ManagedVec<usize>.init(alloc);
+        defer ordered.deinit();
         let ri = total;
         while (ri > 0) {
             ri -= 1;
-            ordered.append(alloc, rev_chain.items[ri]) catch return SessionError.OutOfMemory;
+            ordered.push(rev_chain.items[ri]) catch return SessionError.OutOfMemory;
         }
 
-        let selected_flags = alloc.alloc(bool, total) catch return SessionError.OutOfMemory;
-        defer alloc.free(selected_flags);
+        let selected_flags = ManagedVec<bool>.init(alloc);
+        defer selected_flags.deinit();
+        selected_flags.reserve(total) catch return SessionError.OutOfMemory;
         let fi: usize = 0;
         while (fi < total) {
-            selected_flags[fi] = false;
+            selected_flags.appendAssumeCapacity(false);
             fi += 1;
         }
 
@@ -754,7 +757,7 @@ pub struct SessionStore {
         if (max_tokens == 0) {
             let i: usize = 0;
             while (i < total) {
-                selected_flags[i] = true;
+                selected_flags.items[i] = true;
                 used_tokens += rec.nodes.items[ordered.items[i]].tokenCostForContext();
                 i += 1;
             }
@@ -766,7 +769,7 @@ pub struct SessionStore {
                 if (n.role != .System) break;
                 const cost = n.tokenCostForContext();
                 if (used_tokens + cost <= max_tokens) {
-                    selected_flags[i] = true;
+                    selected_flags.items[i] = true;
                     used_tokens += cost;
                 }
                 i += 1;
@@ -775,11 +778,11 @@ pub struct SessionStore {
             let j = total;
             while (j > 0) {
                 j -= 1;
-                if (selected_flags[j]) continue;
+                if (selected_flags.items[j]) continue;
                 const n = &rec.nodes.items[ordered.items[j]];
                 const cost = n.tokenCostForContext();
                 if (used_tokens + cost <= max_tokens) {
-                    selected_flags[j] = true;
+                    selected_flags.items[j] = true;
                     used_tokens += cost;
                 } else {
                     break;
@@ -788,7 +791,7 @@ pub struct SessionStore {
         }
 
         let result = LinearHistory {
-            messages: .empty,
+            messages: ManagedVec<LinearMessage>.init(alloc),
             used_tokens: used_tokens,
             total_branch_nodes: total,
             dropped_nodes: 0,
@@ -798,7 +801,7 @@ pub struct SessionStore {
 
         let k: usize = 0;
         while (k < total) {
-            if (!selected_flags[k]) {
+            if (!selected_flags.items[k]) {
                 result.dropped_nodes += 1;
                 k += 1;
                 continue;
@@ -823,7 +826,7 @@ pub struct SessionStore {
                 model_id: model_id_copy,
                 tokens: n.tokenCostForContext(),
             };
-            result.messages.append(alloc, msg) catch {
+            result.messages.push(msg) catch {
                 msg.deinit(alloc);
                 return SessionError.OutOfMemory;
             };
@@ -884,8 +887,10 @@ pub struct SessionStore {
 
     pub fn deleteSession(*_, tenant_id: []const u8, session_id: []const u8): bool {
         const idx = _.findSessionIndex(tenant_id, session_id) orelse return false;
-        let removed = _.sessions.orderedRemove(idx);
-        removed.deinit(_.alloc);
+        if (removed := _.sessions.orderedRemove(idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
         return true;
     }
 
@@ -899,38 +904,38 @@ pub struct SessionStore {
         const idx = _.findSessionIndex(tenant_id, session_id) orelse return SessionError.SessionNotFound;
         const rec = &_.sessions.items[idx];
 
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(alloc);
+        let raw = OwnedBytes.init(alloc);
+        defer raw.deinit();
 
         // Header: magic (4) + version (1)
-        raw.appendSlice(alloc, HIBERNATE_MAGIC) catch return SessionError.OutOfMemory;
-        raw.append(alloc, HIBERNATE_VERSION) catch return SessionError.OutOfMemory;
+        raw.appendSlice(HIBERNATE_MAGIC) catch return SessionError.OutOfMemory;
+        raw.appendByte(HIBERNATE_VERSION) catch return SessionError.OutOfMemory;
 
-        writeLenSlice(&raw, alloc, rec.tenant_id)?;
-        writeLenSlice(&raw, alloc, rec.session_id)?;
-        writeLenSlice(&raw, alloc, rec.title)?;
-        writeLenSlice(&raw, alloc, rec.parent_session_id)?;
-        writeU64Le(&raw, alloc, rec.forked_from_node_id)?;
-        writeU64Le(&raw, alloc, rec.head_node_id)?;
-        writeU64Le(&raw, alloc, rec.next_node_id)?;
-        writeI64Le(&raw, alloc, rec.created_at_ms)?;
-        writeI64Le(&raw, alloc, rec.updated_at_ms)?;
-        writeU32Le(&raw, alloc, rec.nodes.items.len as u32)?;
+        writeLenSlice(&raw, rec.tenant_id)?;
+        writeLenSlice(&raw, rec.session_id)?;
+        writeLenSlice(&raw, rec.title)?;
+        writeLenSlice(&raw, rec.parent_session_id)?;
+        writeU64Le(&raw, rec.forked_from_node_id)?;
+        writeU64Le(&raw, rec.head_node_id)?;
+        writeU64Le(&raw, rec.next_node_id)?;
+        writeI64Le(&raw, rec.created_at_ms)?;
+        writeI64Le(&raw, rec.updated_at_ms)?;
+        writeU32Le(&raw, rec.nodes.items.len as u32)?;
 
         let i: usize = 0;
         while (i < rec.nodes.items.len) {
             const n = &rec.nodes.items[i];
-            writeU64Le(&raw, alloc, n.id)?;
-            writeU64Le(&raw, alloc, n.parent_id)?;
-            raw.append(alloc, @intFromEnum(n.role)) catch return SessionError.OutOfMemory;
-            writeU32Le(&raw, alloc, n.input_tokens)?;
-            writeU32Le(&raw, alloc, n.output_tokens)?;
-            writeU64Le(&raw, alloc, n.cost_micros)?;
-            writeI64Le(&raw, alloc, n.timestamp_ms)?;
-            writeLenSlice(&raw, alloc, n.content)?;
-            writeLenSlice(&raw, alloc, n.tool_name)?;
-            writeLenSlice(&raw, alloc, n.tool_call_id)?;
-            writeLenSlice(&raw, alloc, n.model_id)?;
+            writeU64Le(&raw, n.id)?;
+            writeU64Le(&raw, n.parent_id)?;
+            raw.appendByte(@intFromEnum(n.role)) catch return SessionError.OutOfMemory;
+            writeU32Le(&raw, n.input_tokens)?;
+            writeU32Le(&raw, n.output_tokens)?;
+            writeU64Le(&raw, n.cost_micros)?;
+            writeI64Le(&raw, n.timestamp_ms)?;
+            writeLenSlice(&raw, n.content)?;
+            writeLenSlice(&raw, n.tool_name)?;
+            writeLenSlice(&raw, n.tool_call_id)?;
+            writeLenSlice(&raw, n.model_id)?;
             i += 1;
         }
 
@@ -954,7 +959,11 @@ pub struct SessionStore {
         const raw = zstdDecompress(_.alloc, compressed, DEFAULT_MAX_SNAPSHOT_BYTES) catch {
             return SessionError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len < 65 || !std.mem.eql(u8, raw[0..4], HIBERNATE_MAGIC)) {
             return SessionError.InvalidSnapshotBlob;
@@ -998,7 +1007,7 @@ pub struct SessionStore {
             next_node_id: next_node_id,
             created_at_ms: created_at_ms,
             updated_at_ms: updated_at_ms,
-            nodes: .empty,
+            nodes: ManagedVec<SessionNode>.init(_.alloc),
         };
         errdefer restored.deinit(_.alloc);
 
@@ -1044,7 +1053,7 @@ pub struct SessionStore {
                 cost_micros: cost_micros,
                 timestamp_ms: timestamp_ms,
             };
-            restored.nodes.append(_.alloc, node) catch {
+            restored.nodes.push(node) catch {
                 node.deinit(_.alloc);
                 return SessionError.OutOfMemory;
             };
@@ -1066,7 +1075,7 @@ pub struct SessionStore {
             _.sessions.items[existing_idx].deinit(_.alloc);
             _.sessions.items[existing_idx] = restored;
         } else {
-            _.sessions.append(_.alloc, restored) catch return SessionError.OutOfMemory;
+            _.sessions.push(restored) catch return SessionError.OutOfMemory;
         }
 
         return ThawSummary {
@@ -1117,7 +1126,7 @@ struct FileDiagnosticEntry {
     file_path: []u8,
     content_hash: u64,
     updated_at_ms: i64,
-    items: std.ArrayListUnmanaged(DiagnosticItem) = .empty,
+    items: ManagedVec<DiagnosticItem>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -1125,7 +1134,7 @@ struct FileDiagnosticEntry {
             _.items.items[i].deinit(alloc);
             i += 1;
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
         freeIfNonEmpty(alloc, _.tenant_id);
         freeIfNonEmpty(alloc, _.file_path);
         _.tenant_id = &.{};
@@ -1156,13 +1165,13 @@ struct DiagRef {
 
 pub struct DiagnosticCache {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(FileDiagnosticEntry) = .empty,
+    entries: ManagedVec<FileDiagnosticEntry>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): DiagnosticCache {
         return DiagnosticCache {
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedVec<FileDiagnosticEntry>.init(alloc),
             active: true,
         };
     }
@@ -1174,7 +1183,7 @@ pub struct DiagnosticCache {
                 _.entries.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.entries.deinit(_.alloc);
+            _.entries.deinit();
             _.active = false;
         }
     }
@@ -1217,7 +1226,7 @@ pub struct DiagnosticCache {
             file_path: owned_path,
             content_hash: content_hash,
             updated_at_ms: now_ms,
-            items: .empty,
+            items: ManagedVec<DiagnosticItem>.init(_.alloc),
         };
         errdefer entry.deinit(_.alloc);
 
@@ -1239,7 +1248,7 @@ pub struct DiagnosticCache {
                 message: owned_msg,
                 suggestion: owned_sug,
             };
-            entry.items.append(_.alloc, item) catch {
+            entry.items.push(item) catch {
                 item.deinit(_.alloc);
                 return SessionError.OutOfMemory;
             };
@@ -1250,7 +1259,7 @@ pub struct DiagnosticCache {
             _.entries.items[idx].deinit(_.alloc);
             _.entries.items[idx] = entry;
         } else {
-            _.entries.append(_.alloc, entry) catch return SessionError.OutOfMemory;
+            _.entries.push(entry) catch return SessionError.OutOfMemory;
         }
     }
 
@@ -1265,8 +1274,10 @@ pub struct DiagnosticCache {
     pub fn invalidateIfStale(*_, tenant_id: []const u8, file_path: []const u8, current_content_hash: u64): bool {
         const idx = _.findEntryIndex(tenant_id, file_path) orelse return false;
         if (_.entries.items[idx].content_hash == current_content_hash) return false;
-        let removed = _.entries.orderedRemove(idx);
-        removed.deinit(_.alloc);
+        if (removed := _.entries.orderedRemove(idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
         return true;
     }
 
@@ -1288,8 +1299,10 @@ pub struct DiagnosticCache {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].tenant_id, tenant_id)) {
-                let entry = _.entries.orderedRemove(i);
-                entry.deinit(_.alloc);
+                if (entry := _.entries.orderedRemove(i)) {
+                    let mut_entry = entry;
+                    mut_entry.deinit(_.alloc);
+                }
                 removed += 1;
             } else {
                 i += 1;
@@ -1321,8 +1334,8 @@ pub struct DiagnosticCache {
     ): DiagnosticSummary! {
         if (tenant_id.len == 0) return SessionError.EmptyTenantId;
 
-        let refs: std.ArrayListUnmanaged(DiagRef) = .empty;
-        defer refs.deinit(alloc);
+        let refs = ManagedVec<DiagRef>.init(alloc);
+        defer refs.deinit();
 
         let err_cnt: usize = 0;
         let warn_cnt: usize = 0;
@@ -1335,7 +1348,7 @@ pub struct DiagnosticCache {
             if (std.mem.eql(u8, entry.tenant_id, tenant_id)) {
                 let ii: usize = 0;
                 while (ii < entry.items.items.len) {
-                    refs.append(alloc, DiagRef { entry_idx: ei, item_idx: ii }) catch return SessionError.OutOfMemory;
+                    refs.push(DiagRef { entry_idx: ei, item_idx: ii }) catch return SessionError.OutOfMemory;
                     switch (entry.items.items[ii].severity) {
                         .Error => { err_cnt += 1; },
                         .Warning => { warn_cnt += 1; },
@@ -1361,10 +1374,10 @@ pub struct DiagnosticCache {
             si += 1;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        defer out.deinit(alloc);
-        let line_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer line_buf.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        defer out.deinit();
+        let line_buf = OwnedBytes.init(alloc);
+        defer line_buf.deinit();
 
         let included: usize = 0;
         let truncated = false;
@@ -1376,37 +1389,37 @@ pub struct DiagnosticCache {
             const item = &entry.items.items[r.item_idx];
 
             line_buf.clearRetainingCapacity();
-            line_buf.appendSlice(alloc, "[") catch return SessionError.OutOfMemory;
-            line_buf.appendSlice(alloc, item.severity.asTag()) catch return SessionError.OutOfMemory;
-            line_buf.appendSlice(alloc, "] ") catch return SessionError.OutOfMemory;
-            line_buf.appendSlice(alloc, entry.file_path) catch return SessionError.OutOfMemory;
-            line_buf.append(alloc, ':') catch return SessionError.OutOfMemory;
-            appendU32Decimal(&line_buf, alloc, item.line)?;
-            line_buf.append(alloc, ':') catch return SessionError.OutOfMemory;
-            appendU32Decimal(&line_buf, alloc, item.col)?;
+            line_buf.appendSlice("[") catch return SessionError.OutOfMemory;
+            line_buf.appendSlice(item.severity.asTag()) catch return SessionError.OutOfMemory;
+            line_buf.appendSlice("] ") catch return SessionError.OutOfMemory;
+            line_buf.appendSlice(entry.file_path) catch return SessionError.OutOfMemory;
+            line_buf.appendByte(':') catch return SessionError.OutOfMemory;
+            appendU32Decimal(&line_buf, item.line)?;
+            line_buf.appendByte(':') catch return SessionError.OutOfMemory;
+            appendU32Decimal(&line_buf, item.col)?;
             if (item.code.len > 0) {
-                line_buf.appendSlice(alloc, " (") catch return SessionError.OutOfMemory;
-                line_buf.appendSlice(alloc, item.code) catch return SessionError.OutOfMemory;
-                line_buf.append(alloc, ')') catch return SessionError.OutOfMemory;
+                line_buf.appendSlice(" (") catch return SessionError.OutOfMemory;
+                line_buf.appendSlice(item.code) catch return SessionError.OutOfMemory;
+                line_buf.appendByte(')') catch return SessionError.OutOfMemory;
             }
-            line_buf.appendSlice(alloc, ": ") catch return SessionError.OutOfMemory;
-            line_buf.appendSlice(alloc, item.message) catch return SessionError.OutOfMemory;
+            line_buf.appendSlice(": ") catch return SessionError.OutOfMemory;
+            line_buf.appendSlice(item.message) catch return SessionError.OutOfMemory;
             if (item.suggestion.len > 0) {
-                line_buf.appendSlice(alloc, " | fix: ") catch return SessionError.OutOfMemory;
-                line_buf.appendSlice(alloc, item.suggestion) catch return SessionError.OutOfMemory;
+                line_buf.appendSlice(" | fix: ") catch return SessionError.OutOfMemory;
+                line_buf.appendSlice(item.suggestion) catch return SessionError.OutOfMemory;
             }
-            line_buf.append(alloc, '\n') catch return SessionError.OutOfMemory;
+            line_buf.appendByte('\n') catch return SessionError.OutOfMemory;
 
             if (max_chars > 0 && out.items.len + line_buf.items.len > max_chars) {
                 truncated = true;
                 break;
             }
-            out.appendSlice(alloc, line_buf.items) catch return SessionError.OutOfMemory;
+            out.appendSlice(line_buf.items) catch return SessionError.OutOfMemory;
             included += 1;
             ri += 1;
         }
 
-        const text = out.toOwnedSlice(alloc) catch return SessionError.OutOfMemory;
+        const text = out.toOwnedSlice() catch return SessionError.OutOfMemory;
         return DiagnosticSummary {
             text: text,
             included_count: included,
@@ -1505,7 +1518,7 @@ pub struct ModelRouter {
     alloc: std.mem.Allocator,
     failure_threshold: u32 = DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
     cooldown_ms: i64 = DEFAULT_CIRCUIT_COOLDOWN_MS,
-    models: std.ArrayListUnmanaged(RegisteredModel) = .empty,
+    models: ManagedVec<RegisteredModel>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): ModelRouter {
@@ -1513,7 +1526,7 @@ pub struct ModelRouter {
             alloc: alloc,
             failure_threshold: DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
             cooldown_ms: DEFAULT_CIRCUIT_COOLDOWN_MS,
-            models: .empty,
+            models: ManagedVec<RegisteredModel>.init(alloc),
             active: true,
         };
     }
@@ -1527,7 +1540,7 @@ pub struct ModelRouter {
             alloc: alloc,
             failure_threshold: if (failure_threshold == 0) 1 else failure_threshold,
             cooldown_ms: cooldown_ms,
-            models: .empty,
+            models: ManagedVec<RegisteredModel>.init(alloc),
             active: true,
         };
     }
@@ -1539,7 +1552,7 @@ pub struct ModelRouter {
                 _.models.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.models.deinit(_.alloc);
+            _.models.deinit();
             _.active = false;
         }
     }
@@ -1588,7 +1601,7 @@ pub struct ModelRouter {
             opened_at_ms: 0,
             last_latency_ms: 0,
         };
-        _.models.append(_.alloc, m) catch {
+        _.models.push(m) catch {
             m.deinit(_.alloc);
             return SessionError.OutOfMemory;
         };

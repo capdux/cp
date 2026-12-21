@@ -21,9 +21,9 @@ pub struct CssOutput {
     pub map: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.code.len > 0) alloc.free(_.code);
+        if (_.code.len > 0) unsafe { alloc.free(_.code); }
         if (m := _.map) {
-            if (m.len > 0) alloc.free(m);
+            if (m.len > 0) unsafe { alloc.free(m); }
         }
         _.code = &.{};
         _.map = null;
@@ -94,15 +94,15 @@ pub fn transform(
     }
 
     let code_copy: []u8 = if (cp := out_code_ptr)
-        (alloc.dupe(u8, cp[0..out_code_len]) catch return LightningCssError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return LightningCssError.OutOfMemory)
     else
-        (alloc.dupe(u8, "") catch return LightningCssError.OutOfMemory);
-    errdefer alloc.free(code_copy);
+        (unsafe { alloc.dupe(u8, "") } catch return LightningCssError.OutOfMemory);
+    errdefer { unsafe { alloc.free(code_copy); } }
 
     let map_copy: ([]u8)? = null;
     if (mp := out_map_ptr) {
         if (out_map_len > 0) {
-            map_copy = alloc.dupe(u8, mp[0..out_map_len]) catch return LightningCssError.OutOfMemory;
+            map_copy = unsafe { alloc.dupe(u8, mp[0..out_map_len]) } catch return LightningCssError.OutOfMemory;
         }
     }
 
@@ -156,15 +156,15 @@ pub fn bundle(
     }
 
     let code_copy: []u8 = if (cp := out_code_ptr)
-        (alloc.dupe(u8, cp[0..out_code_len]) catch return LightningCssError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return LightningCssError.OutOfMemory)
     else
-        (alloc.dupe(u8, "") catch return LightningCssError.OutOfMemory);
-    errdefer alloc.free(code_copy);
+        (unsafe { alloc.dupe(u8, "") } catch return LightningCssError.OutOfMemory);
+    errdefer { unsafe { alloc.free(code_copy); } }
 
     let map_copy: ([]u8)? = null;
     if (mp := out_map_ptr) {
         if (out_map_len > 0) {
-            map_copy = alloc.dupe(u8, mp[0..out_map_len]) catch return LightningCssError.OutOfMemory;
+            map_copy = unsafe { alloc.dupe(u8, mp[0..out_map_len]) } catch return LightningCssError.OutOfMemory;
         }
     }
 

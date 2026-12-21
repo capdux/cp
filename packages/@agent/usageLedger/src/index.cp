@@ -7,6 +7,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, OwnedStr, ManagedVec } from "cap:col";
 
 pub const USAGE_LEDGER_SCHEMA_VERSION: u32 = 1;
 pub const DEFAULT_MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024; // 64 MiB
@@ -109,21 +110,18 @@ pub fn computeUsageCostMicroUsd(
 // ============================================================================
 
 struct StoredModelPrice {
-    model: []u8,
+    model: OwnedStr,
     input_micro_usd_per_1k: u64,
     cached_input_micro_usd_per_1k: u64,
     output_micro_usd_per_1k: u64,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.model.len > 0) {
-            alloc.free(_.model);
-        }
-        _.model = "";
+    fn deinit(*_) {
+        _.model.deinit();
     }
 
     fn toView(): ModelPrice {
         return ModelPrice {
-            model: _.model,
+            model: _.model.asSlice(),
             input_micro_usd_per_1k: _.input_micro_usd_per_1k,
             cached_input_micro_usd_per_1k: _.cached_input_micro_usd_per_1k,
             output_micro_usd_per_1k: _.output_micro_usd_per_1k,
@@ -133,36 +131,27 @@ struct StoredModelPrice {
 
 struct StoredUsageEntry {
     id: u64,
-    tenant_id: []u8,
-    agent_id: []u8,
-    model: []u8,
+    tenant_id: OwnedStr,
+    agent_id: OwnedStr,
+    model: OwnedStr,
     input_tokens: u64,
     cached_input_tokens: u64,
     output_tokens: u64,
     cost_micro_usd: u64,
     ts_sec: i64,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
-        }
-        if (_.agent_id.len > 0) {
-            alloc.free(_.agent_id);
-        }
-        if (_.model.len > 0) {
-            alloc.free(_.model);
-        }
-        _.tenant_id = "";
-        _.agent_id = "";
-        _.model = "";
+    fn deinit(*_) {
+        _.tenant_id.deinit();
+        _.agent_id.deinit();
+        _.model.deinit();
     }
 
     fn toView(): UsageEntry {
         return UsageEntry {
             id: _.id,
-            tenant_id: _.tenant_id,
-            agent_id: _.agent_id,
-            model: _.model,
+            tenant_id: _.tenant_id.asSlice(),
+            agent_id: _.agent_id.asSlice(),
+            model: _.model.asSlice(),
             input_tokens: _.input_tokens,
             cached_input_tokens: _.cached_input_tokens,
             output_tokens: _.output_tokens,
@@ -172,58 +161,55 @@ struct StoredUsageEntry {
     }
 }
 
-fn dupString(alloc: std.mem.Allocator, src: []const u8): []u8! {
-    if (src.len == 0) {
-        return "";
-    }
-    return alloc.dupe(u8, src) catch return UsageLedgerError.OutOfMemory;
+fn dupString(alloc: std.mem.Allocator, src: []const u8): OwnedStr! {
+    return OwnedStr.fromSlice(alloc, src) catch return UsageLedgerError.OutOfMemory;
 }
 
-fn appendU64Str(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u64): void! {
+fn appendU64Str(out: *OwnedBytes, val: u64): void! {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(buf[0..], "{d}", .{val}) catch return UsageLedgerError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return UsageLedgerError.OutOfMemory;
+    out.appendSlice(s) catch return UsageLedgerError.OutOfMemory;
 }
 
-fn appendI64Str(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: i64): void! {
+fn appendI64Str(out: *OwnedBytes, val: i64): void! {
     let buf: [32]u8 = [0; 32];
     const s = std.fmt.bufPrint(buf[0..], "{d}", .{val}) catch return UsageLedgerError.OutOfMemory;
-    out.appendSlice(alloc, s) catch return UsageLedgerError.OutOfMemory;
+    out.appendSlice(s) catch return UsageLedgerError.OutOfMemory;
 }
 
-fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return UsageLedgerError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return UsageLedgerError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         if (ch == '"') {
-            out.appendSlice(alloc, "\\\"") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\\"") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\\\") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == '\b') {
-            out.appendSlice(alloc, "\\b") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\b") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\f") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == '\n') {
-            out.appendSlice(alloc, "\\n") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\n") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == '\r') {
-            out.appendSlice(alloc, "\\r") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\r") catch return UsageLedgerError.OutOfMemory;
         } else if (ch == '\t') {
-            out.appendSlice(alloc, "\\t") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\\t") catch return UsageLedgerError.OutOfMemory;
         } else if (ch < 0x20) {
             const hex = "0123456789abcdef";
             let esc: [6]u8 = [ '\\', 'u', '0', '0', hex[(ch >> 4) & 0x0F], hex[ch & 0x0F] ];
-            out.appendSlice(alloc, esc[0..]) catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice(esc[0..]) catch return UsageLedgerError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return UsageLedgerError.OutOfMemory;
+            out.appendByte(ch) catch return UsageLedgerError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return UsageLedgerError.OutOfMemory;
+    out.appendByte('"') catch return UsageLedgerError.OutOfMemory;
 }
 
 /// Appends an RFC 4180 CSV field: quotes and doubles `"` if the field contains `,`, `"`, `\r`, or `\n`.
-fn appendCsvField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), field: []const u8): void! {
+fn appendCsvField(out: *OwnedBytes, field: []const u8): void! {
     let needs_quote = false;
     let i: usize = 0;
     while (i < field.len) {
@@ -236,22 +222,22 @@ fn appendCsvField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fi
     }
 
     if (!needs_quote) {
-        out.appendSlice(alloc, field) catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(field) catch return UsageLedgerError.OutOfMemory;
         return;
     }
 
-    out.append(alloc, '"') catch return UsageLedgerError.OutOfMemory;
+    out.appendByte('"') catch return UsageLedgerError.OutOfMemory;
     i = 0;
     while (i < field.len) {
         const ch = field[i];
         if (ch == '"') {
-            out.appendSlice(alloc, "\"\"") catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("\"\"") catch return UsageLedgerError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return UsageLedgerError.OutOfMemory;
+            out.appendByte(ch) catch return UsageLedgerError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return UsageLedgerError.OutOfMemory;
+    out.appendByte('"') catch return UsageLedgerError.OutOfMemory;
 }
 
 fn sortModelRollups(rollups: []ModelRollup) {
@@ -335,20 +321,16 @@ struct JsonCursor {
         return val;
     }
 
-    fn parseString(*_, alloc: std.mem.Allocator): []u8! {
+    fn parseString(*_, alloc: std.mem.Allocator): OwnedStr! {
         _.expectByte('"')?;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedStr.init(alloc);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                if (out.items.len == 0) {
-                    out.deinit(alloc);
-                    return "";
-                }
-                return out.toOwnedSlice(alloc) catch return UsageLedgerError.OutOfMemory;
+                return out;
             }
             if (c < 0x20) {
                 return UsageLedgerError.InvalidJson;
@@ -360,21 +342,21 @@ struct JsonCursor {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 if (esc == '"') {
-                    out.append(alloc, '"') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('"') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == '\\') {
-                    out.append(alloc, '\\') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('\\') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == '/') {
-                    out.append(alloc, '/') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('/') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 'b') {
-                    out.append(alloc, '\b') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('\b') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 'f') {
-                    out.append(alloc, 0x0C) catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte(0x0C) catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 'n') {
-                    out.append(alloc, '\n') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('\n') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 'r') {
-                    out.append(alloc, '\r') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('\r') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 't') {
-                    out.append(alloc, '\t') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte('\t') catch return UsageLedgerError.OutOfMemory;
                 } else if (esc == 'u') {
                     const cp16 = _.parseHex4()?;
                     let codepoint: u21 = cp16 as u21;
@@ -391,12 +373,12 @@ struct JsonCursor {
                     }
                     let utf8_buf: [4]u8 = [0; 4];
                     const n = std.unicode.utf8Encode(codepoint, utf8_buf[0..]) catch return UsageLedgerError.InvalidJson;
-                    out.appendSlice(alloc, utf8_buf[0..n]) catch return UsageLedgerError.OutOfMemory;
+                    out.appendSlice(utf8_buf[0..n]) catch return UsageLedgerError.OutOfMemory;
                 } else {
                     return UsageLedgerError.InvalidJson;
                 }
             } else {
-                out.append(alloc, c) catch return UsageLedgerError.OutOfMemory;
+                out.appendByte(c) catch return UsageLedgerError.OutOfMemory;
             }
         }
         return UsageLedgerError.InvalidJson;
@@ -535,16 +517,16 @@ struct JsonCursor {
 
 pub struct UsageLedger {
     alloc: std.mem.Allocator,
-    prices: std.ArrayListUnmanaged(StoredModelPrice) = .empty,
-    entries: std.ArrayListUnmanaged(StoredUsageEntry) = .empty,
+    prices: ManagedVec<StoredModelPrice>,
+    entries: ManagedVec<StoredUsageEntry>,
     next_id: u64 = 1,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): UsageLedger {
         return UsageLedger {
             alloc: alloc,
-            prices: .empty,
-            entries: .empty,
+            prices: ManagedVec<StoredModelPrice>.init(alloc),
+            entries: ManagedVec<StoredUsageEntry>.init(alloc),
             next_id: 1,
             active: true,
         };
@@ -554,17 +536,17 @@ pub struct UsageLedger {
         if (_.active) {
             let pi: usize = 0;
             while (pi < _.prices.items.len) {
-                _.prices.items[pi].deinit(_.alloc);
+                _.prices.items[pi].deinit();
                 pi += 1;
             }
-            _.prices.deinit(_.alloc);
+            _.prices.deinit();
 
             let ei: usize = 0;
             while (ei < _.entries.items.len) {
-                _.entries.items[ei].deinit(_.alloc);
+                _.entries.items[ei].deinit();
                 ei += 1;
             }
-            _.entries.deinit(_.alloc);
+            _.entries.deinit();
 
             _.next_id = 1;
             _.active = false;
@@ -587,7 +569,7 @@ pub struct UsageLedger {
         let total: usize = 0;
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].tenant_id, tenant_id)) {
+            if (std.mem.eql(u8, _.entries.items[i].tenant_id.asSlice(), tenant_id)) {
                 total += 1;
             }
             i += 1;
@@ -620,7 +602,7 @@ pub struct UsageLedger {
         }
         let i: usize = 0;
         while (i < _.prices.items.len) {
-            if (std.mem.eql(u8, _.prices.items[i].model, price.model)) {
+            if (std.mem.eql(u8, _.prices.items[i].model.asSlice(), price.model)) {
                 _.prices.items[i].input_micro_usd_per_1k = price.input_micro_usd_per_1k;
                 _.prices.items[i].cached_input_micro_usd_per_1k = price.cached_input_micro_usd_per_1k;
                 _.prices.items[i].output_micro_usd_per_1k = price.output_micro_usd_per_1k;
@@ -629,14 +611,10 @@ pub struct UsageLedger {
             i += 1;
         }
 
-        const owned_model = dupString(_.alloc, price.model)?;
-        errdefer {
-            if (owned_model.len > 0) {
-                _.alloc.free(owned_model);
-            }
-        }
+        let owned_model = dupString(_.alloc, price.model)?;
+        errdefer owned_model.deinit();
 
-        _.prices.append(_.alloc, StoredModelPrice {
+        _.prices.push(StoredModelPrice {
             model: owned_model,
             input_micro_usd_per_1k: price.input_micro_usd_per_1k,
             cached_input_micro_usd_per_1k: price.cached_input_micro_usd_per_1k,
@@ -647,7 +625,7 @@ pub struct UsageLedger {
     pub fn getModelPrice(model: []const u8): ModelPrice? {
         let i: usize = 0;
         while (i < _.prices.items.len) {
-            if (std.mem.eql(u8, _.prices.items[i].model, model)) {
+            if (std.mem.eql(u8, _.prices.items[i].model.asSlice(), model)) {
                 return _.prices.items[i].toView();
             }
             i += 1;
@@ -658,8 +636,8 @@ pub struct UsageLedger {
     pub fn removeModelPrice(*_, model: []const u8): bool {
         let i: usize = 0;
         while (i < _.prices.items.len) {
-            if (std.mem.eql(u8, _.prices.items[i].model, model)) {
-                _.prices.items[i].deinit(_.alloc);
+            if (std.mem.eql(u8, _.prices.items[i].model.asSlice(), model)) {
+                _.prices.items[i].deinit();
                 * = _.prices.orderedRemove(i);
                 return true;
             }
@@ -724,27 +702,15 @@ pub struct UsageLedger {
             return UsageLedgerError.EmptyModel;
         }
 
-        const owned_tenant = dupString(_.alloc, tenant_id)?;
-        errdefer {
-            if (owned_tenant.len > 0) {
-                _.alloc.free(owned_tenant);
-            }
-        }
-        const owned_agent = dupString(_.alloc, agent_id)?;
-        errdefer {
-            if (owned_agent.len > 0) {
-                _.alloc.free(owned_agent);
-            }
-        }
-        const owned_model = dupString(_.alloc, model)?;
-        errdefer {
-            if (owned_model.len > 0) {
-                _.alloc.free(owned_model);
-            }
-        }
+        let owned_tenant = dupString(_.alloc, tenant_id)?;
+        errdefer owned_tenant.deinit();
+        let owned_agent = dupString(_.alloc, agent_id)?;
+        errdefer owned_agent.deinit();
+        let owned_model = dupString(_.alloc, model)?;
+        errdefer owned_model.deinit();
 
         const assigned_id = _.next_id;
-        _.entries.append(_.alloc, StoredUsageEntry {
+        _.entries.push(StoredUsageEntry {
             id: assigned_id,
             tenant_id: owned_tenant,
             agent_id: owned_agent,
@@ -778,7 +744,7 @@ pub struct UsageLedger {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const e = _.entries.items[i];
-            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id, tenant_id)) {
+            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id.asSlice(), tenant_id)) {
                 rollup.total_requests = rollup.total_requests +| 1;
                 rollup.total_input_tokens = rollup.total_input_tokens +| e.input_tokens;
                 rollup.total_cached_tokens = rollup.total_cached_tokens +| e.cached_input_tokens;
@@ -802,17 +768,17 @@ pub struct UsageLedger {
         if (from_ts_sec > to_ts_sec) {
             return UsageLedgerError.InvalidTimeRange;
         }
-        let acc: std.ArrayListUnmanaged(ModelRollup) = .empty;
-        errdefer acc.deinit(alloc);
+        let acc = ManagedVec<ModelRollup>.init(alloc);
+        defer acc.deinit();
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const e = _.entries.items[i];
-            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id, tenant_id)) {
+            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id.asSlice(), tenant_id)) {
                 let found_idx: usize? = null;
                 let j: usize = 0;
                 while (j < acc.items.len) {
-                    if (std.mem.eql(u8, acc.items[j].model, e.model)) {
+                    if (std.mem.eql(u8, acc.items[j].model, e.model.asSlice())) {
                         found_idx = j;
                         break;
                     }
@@ -825,8 +791,8 @@ pub struct UsageLedger {
                     acc.items[idx].total_output_tokens = acc.items[idx].total_output_tokens +| e.output_tokens;
                     acc.items[idx].total_cost_micro_usd = acc.items[idx].total_cost_micro_usd +| e.cost_micro_usd;
                 } else {
-                    acc.append(alloc, ModelRollup {
-                        model: e.model,
+                    acc.push(ModelRollup {
+                        model: e.model.asSlice(),
                         total_requests: 1,
                         total_input_tokens: e.input_tokens,
                         total_cached_tokens: e.cached_input_tokens,
@@ -839,7 +805,11 @@ pub struct UsageLedger {
         }
 
         sortModelRollups(acc.items);
-        return acc.toOwnedSlice(alloc) catch return UsageLedgerError.OutOfMemory;
+        const out_slice = unsafe { alloc.alloc(ModelRollup, acc.items.len) } catch return UsageLedgerError.OutOfMemory;
+        if (acc.items.len > 0) {
+            @memcpy(out_slice, acc.items);
+        }
+        return out_slice;
     }
 
     /// Checks a tenant's cumulative spend since `month_start_sec` against `limit_micro_usd`.
@@ -849,7 +819,7 @@ pub struct UsageLedger {
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const e = _.entries.items[i];
-            if (e.ts_sec >= month_start_sec && std.mem.eql(u8, e.tenant_id, tenant_id)) {
+            if (e.ts_sec >= month_start_sec && std.mem.eql(u8, e.tenant_id.asSlice(), tenant_id)) {
                 used = used +| e.cost_micro_usd;
             }
             i += 1;
@@ -894,41 +864,40 @@ pub struct UsageLedger {
         if (from_ts_sec > to_ts_sec) {
             return UsageLedgerError.InvalidTimeRange;
         }
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         out.appendSlice(
-            alloc,
             "id,tenant_id,agent_id,model,input_tokens,cached_input_tokens,output_tokens,cost_micro_usd,ts_sec\r\n",
         ) catch return UsageLedgerError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
             const e = _.entries.items[i];
-            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id, tenant_id)) {
-                appendU64Str(alloc, *out, e.id)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendCsvField(alloc, *out, e.tenant_id)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendCsvField(alloc, *out, e.agent_id)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendCsvField(alloc, *out, e.model)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.input_tokens)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.cached_input_tokens)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.output_tokens)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.cost_micro_usd)?;
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
-                appendI64Str(alloc, *out, e.ts_sec)?;
-                out.appendSlice(alloc, "\r\n") catch return UsageLedgerError.OutOfMemory;
+            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id.asSlice(), tenant_id)) {
+                appendU64Str(*out, e.id)?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendCsvField(*out, e.tenant_id.asSlice())?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendCsvField(*out, e.agent_id.asSlice())?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendCsvField(*out, e.model.asSlice())?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.input_tokens)?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.cached_input_tokens)?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.output_tokens)?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.cost_micro_usd)?;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
+                appendI64Str(*out, e.ts_sec)?;
+                out.appendSlice("\r\n") catch return UsageLedgerError.OutOfMemory;
             }
             i += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return UsageLedgerError.OutOfMemory;
+        return out.toOwnedSlice() catch return UsageLedgerError.OutOfMemory;
     }
 
     /// Exports a structured RFC 8259 JSON billing summary (tenant totals, per-model breakdown,
@@ -945,92 +914,96 @@ pub struct UsageLedger {
         }
         const rollup = _.rollupTenant(tenant_id, from_ts_sec, to_ts_sec);
         const by_model = _.rollupByModel(alloc, tenant_id, from_ts_sec, to_ts_sec)?;
-        defer alloc.free(by_model);
+        defer {
+            unsafe {
+                alloc.free(by_model);
+            }
+        }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"schema_version\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, USAGE_LEDGER_SCHEMA_VERSION as u64)?;
-        out.appendSlice(alloc, ",\"tenant_id\":") catch return UsageLedgerError.OutOfMemory;
-        appendJsonEscapedString(alloc, *out, tenant_id)?;
-        out.appendSlice(alloc, ",\"from_ts_sec\":") catch return UsageLedgerError.OutOfMemory;
-        appendI64Str(alloc, *out, from_ts_sec)?;
-        out.appendSlice(alloc, ",\"to_ts_sec\":") catch return UsageLedgerError.OutOfMemory;
-        appendI64Str(alloc, *out, to_ts_sec)?;
+        out.appendSlice("{\"schema_version\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, USAGE_LEDGER_SCHEMA_VERSION as u64)?;
+        out.appendSlice(",\"tenant_id\":") catch return UsageLedgerError.OutOfMemory;
+        appendJsonEscapedString(*out, tenant_id)?;
+        out.appendSlice(",\"from_ts_sec\":") catch return UsageLedgerError.OutOfMemory;
+        appendI64Str(*out, from_ts_sec)?;
+        out.appendSlice(",\"to_ts_sec\":") catch return UsageLedgerError.OutOfMemory;
+        appendI64Str(*out, to_ts_sec)?;
 
         // Summary object
-        out.appendSlice(alloc, ",\"summary\":{\"total_requests\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, rollup.total_requests)?;
-        out.appendSlice(alloc, ",\"total_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, rollup.total_input_tokens)?;
-        out.appendSlice(alloc, ",\"total_cached_tokens\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, rollup.total_cached_tokens)?;
-        out.appendSlice(alloc, ",\"total_output_tokens\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, rollup.total_output_tokens)?;
-        out.appendSlice(alloc, ",\"total_cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, rollup.total_cost_micro_usd)?;
-        out.append(alloc, '}') catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(",\"summary\":{\"total_requests\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, rollup.total_requests)?;
+        out.appendSlice(",\"total_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, rollup.total_input_tokens)?;
+        out.appendSlice(",\"total_cached_tokens\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, rollup.total_cached_tokens)?;
+        out.appendSlice(",\"total_output_tokens\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, rollup.total_output_tokens)?;
+        out.appendSlice(",\"total_cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, rollup.total_cost_micro_usd)?;
+        out.appendByte('}') catch return UsageLedgerError.OutOfMemory;
 
         // Per-model breakdown array
-        out.appendSlice(alloc, ",\"by_model\":[") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(",\"by_model\":[") catch return UsageLedgerError.OutOfMemory;
         let mi: usize = 0;
         while (mi < by_model.len) {
             if (mi > 0) {
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
             }
             const m = by_model[mi];
-            out.appendSlice(alloc, "{\"model\":") catch return UsageLedgerError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, m.model)?;
-            out.appendSlice(alloc, ",\"total_requests\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, m.total_requests)?;
-            out.appendSlice(alloc, ",\"total_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, m.total_input_tokens)?;
-            out.appendSlice(alloc, ",\"total_cached_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, m.total_cached_tokens)?;
-            out.appendSlice(alloc, ",\"total_output_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, m.total_output_tokens)?;
-            out.appendSlice(alloc, ",\"total_cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, m.total_cost_micro_usd)?;
-            out.append(alloc, '}') catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("{\"model\":") catch return UsageLedgerError.OutOfMemory;
+            appendJsonEscapedString(*out, m.model)?;
+            out.appendSlice(",\"total_requests\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, m.total_requests)?;
+            out.appendSlice(",\"total_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, m.total_input_tokens)?;
+            out.appendSlice(",\"total_cached_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, m.total_cached_tokens)?;
+            out.appendSlice(",\"total_output_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, m.total_output_tokens)?;
+            out.appendSlice(",\"total_cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, m.total_cost_micro_usd)?;
+            out.appendByte('}') catch return UsageLedgerError.OutOfMemory;
             mi += 1;
         }
-        out.append(alloc, ']') catch return UsageLedgerError.OutOfMemory;
+        out.appendByte(']') catch return UsageLedgerError.OutOfMemory;
 
         // Matching line-item entries
-        out.appendSlice(alloc, ",\"entries\":[") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(",\"entries\":[") catch return UsageLedgerError.OutOfMemory;
         let wrote_entry = false;
         let ei: usize = 0;
         while (ei < _.entries.items.len) {
             const e = _.entries.items[ei];
-            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id, tenant_id)) {
+            if (e.ts_sec >= from_ts_sec && e.ts_sec <= to_ts_sec && std.mem.eql(u8, e.tenant_id.asSlice(), tenant_id)) {
                 if (wrote_entry) {
-                    out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
+                    out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
                 }
                 wrote_entry = true;
-                out.appendSlice(alloc, "{\"id\":") catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.id)?;
-                out.appendSlice(alloc, ",\"agent_id\":") catch return UsageLedgerError.OutOfMemory;
-                appendJsonEscapedString(alloc, *out, e.agent_id)?;
-                out.appendSlice(alloc, ",\"model\":") catch return UsageLedgerError.OutOfMemory;
-                appendJsonEscapedString(alloc, *out, e.model)?;
-                out.appendSlice(alloc, ",\"input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.input_tokens)?;
-                out.appendSlice(alloc, ",\"cached_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.cached_input_tokens)?;
-                out.appendSlice(alloc, ",\"output_tokens\":") catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.output_tokens)?;
-                out.appendSlice(alloc, ",\"cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
-                appendU64Str(alloc, *out, e.cost_micro_usd)?;
-                out.appendSlice(alloc, ",\"ts_sec\":") catch return UsageLedgerError.OutOfMemory;
-                appendI64Str(alloc, *out, e.ts_sec)?;
-                out.append(alloc, '}') catch return UsageLedgerError.OutOfMemory;
+                out.appendSlice("{\"id\":") catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.id)?;
+                out.appendSlice(",\"agent_id\":") catch return UsageLedgerError.OutOfMemory;
+                appendJsonEscapedString(*out, e.agent_id.asSlice())?;
+                out.appendSlice(",\"model\":") catch return UsageLedgerError.OutOfMemory;
+                appendJsonEscapedString(*out, e.model.asSlice())?;
+                out.appendSlice(",\"input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.input_tokens)?;
+                out.appendSlice(",\"cached_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.cached_input_tokens)?;
+                out.appendSlice(",\"output_tokens\":") catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.output_tokens)?;
+                out.appendSlice(",\"cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
+                appendU64Str(*out, e.cost_micro_usd)?;
+                out.appendSlice(",\"ts_sec\":") catch return UsageLedgerError.OutOfMemory;
+                appendI64Str(*out, e.ts_sec)?;
+                out.appendByte('}') catch return UsageLedgerError.OutOfMemory;
             }
             ei += 1;
         }
-        out.appendSlice(alloc, "]}") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice("]}") catch return UsageLedgerError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return UsageLedgerError.OutOfMemory;
+        return out.toOwnedSlice() catch return UsageLedgerError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -1040,102 +1013,96 @@ pub struct UsageLedger {
     /// Serializes the full `UsageLedger` (pricing table + immutable ledger entries) into RFC 8259 JSON.
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"version\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, USAGE_LEDGER_SCHEMA_VERSION as u64)?;
-        out.appendSlice(alloc, ",\"next_id\":") catch return UsageLedgerError.OutOfMemory;
-        appendU64Str(alloc, *out, _.next_id)?;
+        out.appendSlice("{\"version\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, USAGE_LEDGER_SCHEMA_VERSION as u64)?;
+        out.appendSlice(",\"next_id\":") catch return UsageLedgerError.OutOfMemory;
+        appendU64Str(*out, _.next_id)?;
 
         // Prices array
-        out.appendSlice(alloc, ",\"prices\":[") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(",\"prices\":[") catch return UsageLedgerError.OutOfMemory;
         let pi: usize = 0;
         while (pi < _.prices.items.len) {
             if (pi > 0) {
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
             }
             const p = _.prices.items[pi];
-            out.appendSlice(alloc, "{\"model\":") catch return UsageLedgerError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, p.model)?;
-            out.appendSlice(alloc, ",\"input_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, p.input_micro_usd_per_1k)?;
-            out.appendSlice(alloc, ",\"cached_input_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, p.cached_input_micro_usd_per_1k)?;
-            out.appendSlice(alloc, ",\"output_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, p.output_micro_usd_per_1k)?;
-            out.append(alloc, '}') catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("{\"model\":") catch return UsageLedgerError.OutOfMemory;
+            appendJsonEscapedString(*out, p.model.asSlice())?;
+            out.appendSlice(",\"input_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, p.input_micro_usd_per_1k)?;
+            out.appendSlice(",\"cached_input_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, p.cached_input_micro_usd_per_1k)?;
+            out.appendSlice(",\"output_micro_usd_per_1k\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, p.output_micro_usd_per_1k)?;
+            out.appendByte('}') catch return UsageLedgerError.OutOfMemory;
             pi += 1;
         }
-        out.append(alloc, ']') catch return UsageLedgerError.OutOfMemory;
+        out.appendByte(']') catch return UsageLedgerError.OutOfMemory;
 
         // Entries array
-        out.appendSlice(alloc, ",\"entries\":[") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice(",\"entries\":[") catch return UsageLedgerError.OutOfMemory;
         let ei: usize = 0;
         while (ei < _.entries.items.len) {
             if (ei > 0) {
-                out.append(alloc, ',') catch return UsageLedgerError.OutOfMemory;
+                out.appendByte(',') catch return UsageLedgerError.OutOfMemory;
             }
             const e = _.entries.items[ei];
-            out.appendSlice(alloc, "{\"id\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, e.id)?;
-            out.appendSlice(alloc, ",\"tenant_id\":") catch return UsageLedgerError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, e.tenant_id)?;
-            out.appendSlice(alloc, ",\"agent_id\":") catch return UsageLedgerError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, e.agent_id)?;
-            out.appendSlice(alloc, ",\"model\":") catch return UsageLedgerError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, e.model)?;
-            out.appendSlice(alloc, ",\"input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, e.input_tokens)?;
-            out.appendSlice(alloc, ",\"cached_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, e.cached_input_tokens)?;
-            out.appendSlice(alloc, ",\"output_tokens\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, e.output_tokens)?;
-            out.appendSlice(alloc, ",\"cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
-            appendU64Str(alloc, *out, e.cost_micro_usd)?;
-            out.appendSlice(alloc, ",\"ts_sec\":") catch return UsageLedgerError.OutOfMemory;
-            appendI64Str(alloc, *out, e.ts_sec)?;
-            out.append(alloc, '}') catch return UsageLedgerError.OutOfMemory;
+            out.appendSlice("{\"id\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, e.id)?;
+            out.appendSlice(",\"tenant_id\":") catch return UsageLedgerError.OutOfMemory;
+            appendJsonEscapedString(*out, e.tenant_id.asSlice())?;
+            out.appendSlice(",\"agent_id\":") catch return UsageLedgerError.OutOfMemory;
+            appendJsonEscapedString(*out, e.agent_id.asSlice())?;
+            out.appendSlice(",\"model\":") catch return UsageLedgerError.OutOfMemory;
+            appendJsonEscapedString(*out, e.model.asSlice())?;
+            out.appendSlice(",\"input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, e.input_tokens)?;
+            out.appendSlice(",\"cached_input_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, e.cached_input_tokens)?;
+            out.appendSlice(",\"output_tokens\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, e.output_tokens)?;
+            out.appendSlice(",\"cost_micro_usd\":") catch return UsageLedgerError.OutOfMemory;
+            appendU64Str(*out, e.cost_micro_usd)?;
+            out.appendSlice(",\"ts_sec\":") catch return UsageLedgerError.OutOfMemory;
+            appendI64Str(*out, e.ts_sec)?;
+            out.appendByte('}') catch return UsageLedgerError.OutOfMemory;
             ei += 1;
         }
-        out.appendSlice(alloc, "]}") catch return UsageLedgerError.OutOfMemory;
+        out.appendSlice("]}") catch return UsageLedgerError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return UsageLedgerError.OutOfMemory;
+        return out.toOwnedSlice() catch return UsageLedgerError.OutOfMemory;
     }
 
     static fn parsePriceObject(alloc: std.mem.Allocator, cur: *JsonCursor): StoredModelPrice! {
         cur.expectByte('{')?;
         let item = StoredModelPrice {
-            model: "",
+            model: OwnedStr.init(alloc),
             input_micro_usd_per_1k: 0,
             cached_input_micro_usd_per_1k: 0,
             output_micro_usd_per_1k: 0,
         };
-        errdefer item.deinit(alloc);
+        errdefer item.deinit();
 
         let has_model = false;
         if ((cur.peek() orelse return UsageLedgerError.InvalidJson) != '}') {
             while (true) {
-                const key = cur.parseString(alloc)?;
-                defer {
-                    if (key.len > 0) {
-                        alloc.free(key);
-                    }
-                }
+                let key = cur.parseString(alloc)?;
+                defer key.deinit();
                 cur.expectByte(':')?;
 
-                if (std.mem.eql(u8, key, "model")) {
+                if (std.mem.eql(u8, key.asSlice(), "model")) {
                     const v = cur.parseString(alloc)?;
-                    if (item.model.len > 0) {
-                        alloc.free(item.model);
-                    }
+                    item.model.deinit();
                     item.model = v;
                     has_model = true;
-                } else if (std.mem.eql(u8, key, "input_micro_usd_per_1k")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "input_micro_usd_per_1k")) {
                     item.input_micro_usd_per_1k = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "cached_input_micro_usd_per_1k")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "cached_input_micro_usd_per_1k")) {
                     item.cached_input_micro_usd_per_1k = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "output_micro_usd_per_1k")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "output_micro_usd_per_1k")) {
                     item.output_micro_usd_per_1k = cur.parseU64()?;
                 } else {
                     cur.skipValue(0)?;
@@ -1165,60 +1132,50 @@ pub struct UsageLedger {
         cur.expectByte('{')?;
         let item = StoredUsageEntry {
             id: 0,
-            tenant_id: "",
-            agent_id: "",
-            model: "",
+            tenant_id: OwnedStr.init(alloc),
+            agent_id: OwnedStr.init(alloc),
+            model: OwnedStr.init(alloc),
             input_tokens: 0,
             cached_input_tokens: 0,
             output_tokens: 0,
             cost_micro_usd: 0,
             ts_sec: 0,
         };
-        errdefer item.deinit(alloc);
+        errdefer item.deinit();
 
         let has_tenant = false;
         let has_model = false;
         if ((cur.peek() orelse return UsageLedgerError.InvalidJson) != '}') {
             while (true) {
-                const key = cur.parseString(alloc)?;
-                defer {
-                    if (key.len > 0) {
-                        alloc.free(key);
-                    }
-                }
+                let key = cur.parseString(alloc)?;
+                defer key.deinit();
                 cur.expectByte(':')?;
 
-                if (std.mem.eql(u8, key, "id")) {
+                if (std.mem.eql(u8, key.asSlice(), "id")) {
                     item.id = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "tenant_id")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "tenant_id")) {
                     const v = cur.parseString(alloc)?;
-                    if (item.tenant_id.len > 0) {
-                        alloc.free(item.tenant_id);
-                    }
+                    item.tenant_id.deinit();
                     item.tenant_id = v;
                     has_tenant = true;
-                } else if (std.mem.eql(u8, key, "agent_id")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "agent_id")) {
                     const v = cur.parseString(alloc)?;
-                    if (item.agent_id.len > 0) {
-                        alloc.free(item.agent_id);
-                    }
+                    item.agent_id.deinit();
                     item.agent_id = v;
-                } else if (std.mem.eql(u8, key, "model")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "model")) {
                     const v = cur.parseString(alloc)?;
-                    if (item.model.len > 0) {
-                        alloc.free(item.model);
-                    }
+                    item.model.deinit();
                     item.model = v;
                     has_model = true;
-                } else if (std.mem.eql(u8, key, "input_tokens")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "input_tokens")) {
                     item.input_tokens = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "cached_input_tokens")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "cached_input_tokens")) {
                     item.cached_input_tokens = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "output_tokens")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "output_tokens")) {
                     item.output_tokens = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "cost_micro_usd")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "cost_micro_usd")) {
                     item.cost_micro_usd = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "ts_sec")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "ts_sec")) {
                     item.ts_sec = cur.parseI64()?;
                 } else {
                     cur.skipValue(0)?;
@@ -1256,28 +1213,24 @@ pub struct UsageLedger {
 
         if ((cur.peek() orelse return UsageLedgerError.InvalidJson) != '}') {
             while (true) {
-                const key = cur.parseString(alloc)?;
-                defer {
-                    if (key.len > 0) {
-                        alloc.free(key);
-                    }
-                }
+                let key = cur.parseString(alloc)?;
+                defer key.deinit();
                 cur.expectByte(':')?;
 
-                if (std.mem.eql(u8, key, "version")) {
+                if (std.mem.eql(u8, key.asSlice(), "version")) {
                     const ver = cur.parseU64()?;
                     if (ver != (USAGE_LEDGER_SCHEMA_VERSION as u64)) {
                         return UsageLedgerError.InvalidSnapshot;
                     }
-                } else if (std.mem.eql(u8, key, "next_id")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "next_id")) {
                     parsed_next_id = cur.parseU64()?;
-                } else if (std.mem.eql(u8, key, "prices")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "prices")) {
                     cur.expectByte('[')?;
                     if ((cur.peek() orelse return UsageLedgerError.InvalidJson) != ']') {
                         while (true) {
                             let price_item = UsageLedger.parsePriceObject(alloc, *cur)?;
-                            ledger.prices.append(alloc, price_item) catch {
-                                price_item.deinit(alloc);
+                            ledger.prices.push(price_item) catch {
+                                price_item.deinit();
                                 return UsageLedgerError.OutOfMemory;
                             };
                             const next_p = cur.peek() orelse return UsageLedgerError.InvalidJson;
@@ -1293,14 +1246,14 @@ pub struct UsageLedger {
                     } else {
                         cur.pos += 1;
                     }
-                } else if (std.mem.eql(u8, key, "entries")) {
+                } else if (std.mem.eql(u8, key.asSlice(), "entries")) {
                     has_entries = true;
                     cur.expectByte('[')?;
                     if ((cur.peek() orelse return UsageLedgerError.InvalidJson) != ']') {
                         while (true) {
                             let entry_item = UsageLedger.parseEntryObject(alloc, *cur)?;
-                            ledger.entries.append(alloc, entry_item) catch {
-                                entry_item.deinit(alloc);
+                            ledger.entries.push(entry_item) catch {
+                                entry_item.deinit();
                                 return UsageLedgerError.OutOfMemory;
                             };
                             const next_e = cur.peek() orelse return UsageLedgerError.InvalidJson;
@@ -1355,14 +1308,22 @@ pub struct UsageLedger {
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportZstdSnapshot(alloc: std.mem.Allocator, level: i32): []u8! {
         const json = _.exportJson(alloc)?;
-        defer alloc.free(json);
+        defer {
+            unsafe {
+                alloc.free(json);
+            }
+        }
         return zstdCompressWithLevel(alloc, json, level, true) catch return UsageLedgerError.CompressionFailed;
     }
 
     /// Restores a `UsageLedger` from a Zstd-compressed hibernation snapshot.
     pub static fn importZstdSnapshot(alloc: std.mem.Allocator, compressed: []const u8): UsageLedger! {
         const json = zstdDecompress(alloc, compressed, DEFAULT_MAX_SNAPSHOT_BYTES) catch return UsageLedgerError.DecompressionFailed;
-        defer alloc.free(json);
+        defer {
+            unsafe {
+                alloc.free(json);
+            }
+        }
         return UsageLedger.importJson(alloc, json);
     }
 }

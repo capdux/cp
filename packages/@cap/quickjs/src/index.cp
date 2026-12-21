@@ -96,7 +96,7 @@ pub struct JsEngine {
             return QuickJsError.InvalidHandle;
         }
         let cname = toCString(alloc, name)?;
-        defer alloc.free(cname);
+        defer { unsafe { alloc.free(cname); } }
         let rc: i32 = 0;
         unsafe { rc = cp_qjs_add_virtual_module(_.handle, cname.ptr, code.ptr, code.len); }
         if (rc != 0) {
@@ -118,7 +118,7 @@ pub struct JsEngine {
             return QuickJsError.InvalidHandle;
         }
         let ckey = toCString(alloc, key)?;
-        defer alloc.free(ckey);
+        defer { unsafe { alloc.free(ckey); } }
         let rc: i32 = 0;
         unsafe { rc = cp_qjs_set_global_str(_.handle, ckey.ptr, val.ptr, val.len); }
         if (rc != 0) {
@@ -131,7 +131,7 @@ pub struct JsEngine {
             return QuickJsError.InvalidHandle;
         }
         let cfname = toCString(alloc, filename)?;
-        defer alloc.free(cfname);
+        defer { unsafe { alloc.free(cfname); } }
 
         let val_ptr: ([*]u8)? = null;
         let val_len: usize = 0;
@@ -169,9 +169,9 @@ pub struct JsEngine {
             return QuickJsError.EvalFailed;
         }
         if (vp := val_ptr) {
-            return alloc.dupe(u8, vp[0..val_len]) catch return QuickJsError.OutOfMemory;
+            return unsafe { alloc.dupe(u8, vp[0..val_len]) } catch return QuickJsError.OutOfMemory;
         }
-        return alloc.dupe(u8, "") catch return QuickJsError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, "") } catch return QuickJsError.OutOfMemory;
     }
 
     /// Evaluate a classic JS script and drain pending Promise microtasks; returns result as string.

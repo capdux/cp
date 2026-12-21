@@ -18,7 +18,7 @@ pub struct MdxOutput {
     pub code: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.code.len > 0) alloc.free(_.code);
+        if (_.code.len > 0) unsafe { alloc.free(_.code); }
         _.code = &.{};
     }
 }
@@ -76,9 +76,9 @@ pub fn compile(
     }
 
     let code_copy: []u8 = if (cp := out_js_ptr)
-        (alloc.dupe(u8, cp[0..out_js_len]) catch return MdxError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, cp[0..out_js_len]) } catch return MdxError.OutOfMemory)
     else
-        (alloc.dupe(u8, "") catch return MdxError.OutOfMemory);
+        (unsafe { alloc.dupe(u8, "") } catch return MdxError.OutOfMemory);
 
     return MdxOutput{
         .code = code_copy,

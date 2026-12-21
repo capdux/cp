@@ -39,6 +39,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const HNB_MAGIC: []const u8 = "HNB1";
 pub const HNB_VERSION: u8 = 1;
@@ -325,15 +326,15 @@ pub struct AgentView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.role);
+        unsafe { _.alloc.free(_.agent_id); }
+        unsafe { _.alloc.free(_.role); }
         let i: usize = 0;
         while (i < _.capabilities.len) {
-            _.alloc.free(_.capabilities[i]);
+            unsafe { _.alloc.free(_.capabilities[i]); }
             i += 1;
         }
-        _.alloc.free(_.capabilities);
-        _.alloc.free(_.metadata);
+        unsafe { _.alloc.free(_.capabilities); }
+        unsafe { _.alloc.free(_.metadata); }
     }
 
     ~init() {
@@ -354,7 +355,7 @@ pub struct AgentList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -379,11 +380,11 @@ pub struct HandoffReceipt {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.handoff_id);
-        _.alloc.free(_.correlation_id);
-        _.alloc.free(_.from_agent_id);
-        _.alloc.free(_.to_agent_id);
-        _.alloc.free(_.target_capability);
+        unsafe { _.alloc.free(_.handoff_id); }
+        unsafe { _.alloc.free(_.correlation_id); }
+        unsafe { _.alloc.free(_.from_agent_id); }
+        unsafe { _.alloc.free(_.to_agent_id); }
+        unsafe { _.alloc.free(_.target_capability); }
     }
 
     ~init() {
@@ -418,22 +419,22 @@ pub struct HandoffView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.handoff_id);
-        _.alloc.free(_.correlation_id);
-        _.alloc.free(_.parent_handoff_id);
-        _.alloc.free(_.from_agent_id);
-        _.alloc.free(_.to_agent_id);
-        _.alloc.free(_.target_capability);
+        unsafe { _.alloc.free(_.handoff_id); }
+        unsafe { _.alloc.free(_.correlation_id); }
+        unsafe { _.alloc.free(_.parent_handoff_id); }
+        unsafe { _.alloc.free(_.from_agent_id); }
+        unsafe { _.alloc.free(_.to_agent_id); }
+        unsafe { _.alloc.free(_.target_capability); }
         let i: usize = 0;
         while (i < _.hop_chain.len) {
-            _.alloc.free(_.hop_chain[i]);
+            unsafe { _.alloc.free(_.hop_chain[i]); }
             i += 1;
         }
-        _.alloc.free(_.hop_chain);
-        _.alloc.free(_.context_summary);
-        _.alloc.free(_.payload_json);
-        _.alloc.free(_.result_summary);
-        _.alloc.free(_.result_payload);
+        unsafe { _.alloc.free(_.hop_chain); }
+        unsafe { _.alloc.free(_.context_summary); }
+        unsafe { _.alloc.free(_.payload_json); }
+        unsafe { _.alloc.free(_.result_summary); }
+        unsafe { _.alloc.free(_.result_payload); }
     }
 
     ~init() {
@@ -454,7 +455,7 @@ pub struct HandoffList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -473,10 +474,10 @@ pub struct ReclaimReport {
         _.freed = true;
         let i: usize = 0;
         while (i < _.reclaimed_ids.len) {
-            _.alloc.free(_.reclaimed_ids[i]);
+            unsafe { _.alloc.free(_.reclaimed_ids[i]); }
             i += 1;
         }
-        _.alloc.free(_.reclaimed_ids);
+        unsafe { _.alloc.free(_.reclaimed_ids); }
     }
 
     ~init() {
@@ -501,11 +502,11 @@ pub struct BlackboardEntryView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.namespace);
-        _.alloc.free(_.key);
-        _.alloc.free(_.value);
-        _.alloc.free(_.author_agent_id);
-        _.alloc.free(_.metadata);
+        unsafe { _.alloc.free(_.namespace); }
+        unsafe { _.alloc.free(_.key); }
+        unsafe { _.alloc.free(_.value); }
+        unsafe { _.alloc.free(_.author_agent_id); }
+        unsafe { _.alloc.free(_.metadata); }
     }
 
     ~init() {
@@ -526,7 +527,7 @@ pub struct BlackboardEntryList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -551,10 +552,10 @@ pub struct BlackboardHistoryView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.namespace);
-        _.alloc.free(_.key);
-        _.alloc.free(_.author_agent_id);
-        _.alloc.free(_.value);
+        unsafe { _.alloc.free(_.namespace); }
+        unsafe { _.alloc.free(_.key); }
+        unsafe { _.alloc.free(_.author_agent_id); }
+        unsafe { _.alloc.free(_.value); }
     }
 
     ~init() {
@@ -575,7 +576,7 @@ pub struct BlackboardHistoryList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -593,7 +594,7 @@ pub struct OptionTallyView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.option_id);
+        unsafe { _.alloc.free(_.option_id); }
     }
 
     ~init() {
@@ -613,9 +614,9 @@ pub struct ConsensusVoteView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.voter_agent_id);
-        _.alloc.free(_.option_id);
-        _.alloc.free(_.rationale);
+        unsafe { _.alloc.free(_.voter_agent_id); }
+        unsafe { _.alloc.free(_.option_id); }
+        unsafe { _.alloc.free(_.rationale); }
     }
 
     ~init() {
@@ -647,23 +648,23 @@ pub struct ConsensusRoundView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.round_id);
-        _.alloc.free(_.topic);
-        _.alloc.free(_.required_capability);
-        _.alloc.free(_.created_by_agent_id);
-        _.alloc.free(_.winning_option_id);
+        unsafe { _.alloc.free(_.round_id); }
+        unsafe { _.alloc.free(_.topic); }
+        unsafe { _.alloc.free(_.required_capability); }
+        unsafe { _.alloc.free(_.created_by_agent_id); }
+        unsafe { _.alloc.free(_.winning_option_id); }
         let i: usize = 0;
         while (i < _.tallies.len) {
             _.tallies[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.tallies);
+        unsafe { _.alloc.free(_.tallies); }
         let j: usize = 0;
         while (j < _.votes.len) {
             _.votes[j].deinit();
             j += 1;
         }
-        _.alloc.free(_.votes);
+        unsafe { _.alloc.free(_.votes); }
     }
 
     ~init() {
@@ -684,9 +685,9 @@ pub struct AuditEventView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.subject_id);
-        _.alloc.free(_.actor_id);
-        _.alloc.free(_.detail);
+        unsafe { _.alloc.free(_.subject_id); }
+        unsafe { _.alloc.free(_.actor_id); }
+        unsafe { _.alloc.free(_.detail); }
     }
 
     ~init() {
@@ -707,7 +708,7 @@ pub struct AuditEventList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -784,19 +785,19 @@ pub fn computePayloadHash(data: []const u8): u64 {
 }
 
 fn dupStr(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return HandoffBusError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return HandoffBusError.OutOfMemory;
 }
 
 fn dupStrSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return HandoffBusError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return HandoffBusError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) {
-            alloc.free(out[j]);
+            unsafe { alloc.free(out[j]); }
             j += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     while (i < src.len) {
         out[i] = dupStr(alloc, src[i])?;
@@ -806,15 +807,15 @@ fn dupStrSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
 }
 
 fn dupOwnedStrSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return HandoffBusError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return HandoffBusError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) {
-            alloc.free(out[j]);
+            unsafe { alloc.free(out[j]); }
             j += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     while (i < src.len) {
         out[i] = dupStr(alloc, src[i])?;
@@ -829,52 +830,52 @@ fn appendFormatId(alloc: std.mem.Allocator, prefix: []const u8, seq: u64): []u8!
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendByte(v) catch return HandoffBusError.OutOfMemory;
     }
 
     fn writeU16LE(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, tmp[0..2], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..2]) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..2]) catch return HandoffBusError.OutOfMemory;
     }
 
     fn writeU32LE(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, tmp[0..4], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..4]) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..4]) catch return HandoffBusError.OutOfMemory;
     }
 
     fn writeU64LE(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return HandoffBusError.OutOfMemory;
     }
 
     fn writeI64LE(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return HandoffBusError.OutOfMemory;
     }
 
     fn writeStr(*_, s: []const u8): void! {
         if (s.len > std.math.maxInt(u32)) return HandoffBusError.InvalidArchive;
         _.writeU32LE(@intCast(s.len))?;
-        _.buf.appendSlice(_.alloc, s) catch return HandoffBusError.OutOfMemory;
+        _.buf.appendSlice(s) catch return HandoffBusError.OutOfMemory;
     }
 
     fn toOwnedSlice(*_): []u8! {
-        return _.buf.toOwnedSlice(_.alloc) catch return HandoffBusError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return HandoffBusError.OutOfMemory;
     }
 }
 
@@ -978,7 +979,7 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 struct AgentRecord {
     agent_id: []u8,
     role: []u8,
-    capabilities: std.ArrayListUnmanaged([]u8),
+    capabilities: ManagedVec<[]u8>,
     weight: u32,
     max_inflight: u32,
     inflight_count: u32,
@@ -990,15 +991,15 @@ struct AgentRecord {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.agent_id);
-        alloc.free(_.role);
+        unsafe { alloc.free(_.agent_id); }
+        unsafe { alloc.free(_.role); }
         let i: usize = 0;
         while (i < _.capabilities.items.len) {
-            alloc.free(_.capabilities.items[i]);
+            unsafe { alloc.free(_.capabilities.items[i]); }
             i += 1;
         }
-        _.capabilities.deinit(alloc);
-        alloc.free(_.metadata);
+        _.capabilities.deinit();
+        unsafe { alloc.free(_.metadata); }
     }
 
     fn hasCapability(cap_name: []const u8): bool {
@@ -1012,17 +1013,17 @@ struct AgentRecord {
 
     fn toView(out_alloc: std.mem.Allocator): AgentView! {
         const aid = dupStr(out_alloc, _.agent_id)?;
-        errdefer out_alloc.free(aid);
+        errdefer unsafe { out_alloc.free(aid); }
         const role = dupStr(out_alloc, _.role)?;
-        errdefer out_alloc.free(role);
+        errdefer unsafe { out_alloc.free(role); }
         const caps = dupOwnedStrSlice(out_alloc, _.capabilities.items)?;
         errdefer {
             let i: usize = 0;
             while (i < caps.len) {
-                out_alloc.free(caps[i]);
+                unsafe { out_alloc.free(caps[i]); }
                 i += 1;
             }
-            out_alloc.free(caps);
+            unsafe { out_alloc.free(caps); }
         }
         const meta = dupStr(out_alloc, _.metadata)?;
         return AgentView {
@@ -1055,7 +1056,7 @@ struct HandoffRecord {
     status: HandoffStatus,
     hop_count: u16,
     max_hops: u16,
-    hop_chain: std.ArrayListUnmanaged([]u8),
+    hop_chain: ManagedVec<[]u8>,
     context_summary: []u8,
     payload_json: []u8,
     payload_hash: u64,
@@ -1067,22 +1068,22 @@ struct HandoffRecord {
     completed_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.handoff_id);
-        alloc.free(_.correlation_id);
-        alloc.free(_.parent_handoff_id);
-        alloc.free(_.from_agent_id);
-        alloc.free(_.to_agent_id);
-        alloc.free(_.target_capability);
+        unsafe { alloc.free(_.handoff_id); }
+        unsafe { alloc.free(_.correlation_id); }
+        unsafe { alloc.free(_.parent_handoff_id); }
+        unsafe { alloc.free(_.from_agent_id); }
+        unsafe { alloc.free(_.to_agent_id); }
+        unsafe { alloc.free(_.target_capability); }
         let i: usize = 0;
         while (i < _.hop_chain.items.len) {
-            alloc.free(_.hop_chain.items[i]);
+            unsafe { alloc.free(_.hop_chain.items[i]); }
             i += 1;
         }
-        _.hop_chain.deinit(alloc);
-        alloc.free(_.context_summary);
-        alloc.free(_.payload_json);
-        alloc.free(_.result_summary);
-        alloc.free(_.result_payload);
+        _.hop_chain.deinit();
+        unsafe { alloc.free(_.context_summary); }
+        unsafe { alloc.free(_.payload_json); }
+        unsafe { alloc.free(_.result_summary); }
+        unsafe { alloc.free(_.result_payload); }
     }
 
     fn containsInHopChain(agent_id: []const u8): bool {
@@ -1096,13 +1097,13 @@ struct HandoffRecord {
 
     fn toReceipt(out_alloc: std.mem.Allocator): HandoffReceipt! {
         const hid = dupStr(out_alloc, _.handoff_id)?;
-        errdefer out_alloc.free(hid);
+        errdefer unsafe { out_alloc.free(hid); }
         const cid = dupStr(out_alloc, _.correlation_id)?;
-        errdefer out_alloc.free(cid);
+        errdefer unsafe { out_alloc.free(cid); }
         const from_id = dupStr(out_alloc, _.from_agent_id)?;
-        errdefer out_alloc.free(from_id);
+        errdefer unsafe { out_alloc.free(from_id); }
         const to_id = dupStr(out_alloc, _.to_agent_id)?;
-        errdefer out_alloc.free(to_id);
+        errdefer unsafe { out_alloc.free(to_id); }
         const tcap = dupStr(out_alloc, _.target_capability)?;
         return HandoffReceipt {
             alloc: out_alloc,
@@ -1122,32 +1123,32 @@ struct HandoffRecord {
 
     fn toView(out_alloc: std.mem.Allocator): HandoffView! {
         const hid = dupStr(out_alloc, _.handoff_id)?;
-        errdefer out_alloc.free(hid);
+        errdefer unsafe { out_alloc.free(hid); }
         const cid = dupStr(out_alloc, _.correlation_id)?;
-        errdefer out_alloc.free(cid);
+        errdefer unsafe { out_alloc.free(cid); }
         const pid = dupStr(out_alloc, _.parent_handoff_id)?;
-        errdefer out_alloc.free(pid);
+        errdefer unsafe { out_alloc.free(pid); }
         const from_id = dupStr(out_alloc, _.from_agent_id)?;
-        errdefer out_alloc.free(from_id);
+        errdefer unsafe { out_alloc.free(from_id); }
         const to_id = dupStr(out_alloc, _.to_agent_id)?;
-        errdefer out_alloc.free(to_id);
+        errdefer unsafe { out_alloc.free(to_id); }
         const tcap = dupStr(out_alloc, _.target_capability)?;
-        errdefer out_alloc.free(tcap);
+        errdefer unsafe { out_alloc.free(tcap); }
         const chain = dupOwnedStrSlice(out_alloc, _.hop_chain.items)?;
         errdefer {
             let i: usize = 0;
             while (i < chain.len) {
-                out_alloc.free(chain[i]);
+                unsafe { out_alloc.free(chain[i]); }
                 i += 1;
             }
-            out_alloc.free(chain);
+            unsafe { out_alloc.free(chain); }
         }
         const ctx = dupStr(out_alloc, _.context_summary)?;
-        errdefer out_alloc.free(ctx);
+        errdefer unsafe { out_alloc.free(ctx); }
         const payload = dupStr(out_alloc, _.payload_json)?;
-        errdefer out_alloc.free(payload);
+        errdefer unsafe { out_alloc.free(payload); }
         const res_sum = dupStr(out_alloc, _.result_summary)?;
-        errdefer out_alloc.free(res_sum);
+        errdefer unsafe { out_alloc.free(res_sum); }
         const res_pay = dupStr(out_alloc, _.result_payload)?;
         return HandoffView {
             alloc: out_alloc,
@@ -1190,11 +1191,11 @@ struct BlackboardEntryRecord {
     deleted: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.namespace);
-        alloc.free(_.key);
-        alloc.free(_.value);
-        alloc.free(_.author_agent_id);
-        alloc.free(_.metadata);
+        unsafe { alloc.free(_.namespace); }
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
+        unsafe { alloc.free(_.author_agent_id); }
+        unsafe { alloc.free(_.metadata); }
     }
 
     fn isExpiredAt(now_ms: i64): bool {
@@ -1203,13 +1204,13 @@ struct BlackboardEntryRecord {
 
     fn toView(out_alloc: std.mem.Allocator): BlackboardEntryView! {
         const ns = dupStr(out_alloc, _.namespace)?;
-        errdefer out_alloc.free(ns);
+        errdefer unsafe { out_alloc.free(ns); }
         const k = dupStr(out_alloc, _.key)?;
-        errdefer out_alloc.free(k);
+        errdefer unsafe { out_alloc.free(k); }
         const v = dupStr(out_alloc, _.value)?;
-        errdefer out_alloc.free(v);
+        errdefer unsafe { out_alloc.free(v); }
         const auth = dupStr(out_alloc, _.author_agent_id)?;
-        errdefer out_alloc.free(auth);
+        errdefer unsafe { out_alloc.free(auth); }
         const meta = dupStr(out_alloc, _.metadata)?;
         return BlackboardEntryView {
             alloc: out_alloc,
@@ -1241,19 +1242,19 @@ struct BlackboardHistoryRecord {
     expires_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.namespace);
-        alloc.free(_.key);
-        alloc.free(_.author_agent_id);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.namespace); }
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.author_agent_id); }
+        unsafe { alloc.free(_.value); }
     }
 
     fn toView(out_alloc: std.mem.Allocator): BlackboardHistoryView! {
         const ns = dupStr(out_alloc, _.namespace)?;
-        errdefer out_alloc.free(ns);
+        errdefer unsafe { out_alloc.free(ns); }
         const k = dupStr(out_alloc, _.key)?;
-        errdefer out_alloc.free(k);
+        errdefer unsafe { out_alloc.free(k); }
         const auth = dupStr(out_alloc, _.author_agent_id)?;
-        errdefer out_alloc.free(auth);
+        errdefer unsafe { out_alloc.free(auth); }
         const v = dupStr(out_alloc, _.value)?;
         return BlackboardHistoryView {
             alloc: out_alloc,
@@ -1280,16 +1281,16 @@ struct ConsensusVoteRecord {
     voted_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.voter_agent_id);
-        alloc.free(_.option_id);
-        alloc.free(_.rationale);
+        unsafe { alloc.free(_.voter_agent_id); }
+        unsafe { alloc.free(_.option_id); }
+        unsafe { alloc.free(_.rationale); }
     }
 
     fn toView(out_alloc: std.mem.Allocator): ConsensusVoteView! {
         const vid = dupStr(out_alloc, _.voter_agent_id)?;
-        errdefer out_alloc.free(vid);
+        errdefer unsafe { out_alloc.free(vid); }
         const oid = dupStr(out_alloc, _.option_id)?;
-        errdefer out_alloc.free(oid);
+        errdefer unsafe { out_alloc.free(oid); }
         const rat = dupStr(out_alloc, _.rationale)?;
         return ConsensusVoteView {
             alloc: out_alloc,
@@ -1308,43 +1309,43 @@ struct ConsensusRoundRecord {
     topic: []u8,
     policy: ConsensusPolicy,
     status: ConsensusStatus,
-    options: std.ArrayListUnmanaged([]u8),
+    options: ManagedVec<[]u8>,
     required_capability: []u8,
-    eligible_voters: std.ArrayListUnmanaged([]u8),
+    eligible_voters: ManagedVec<[]u8>,
     created_by_agent_id: []u8,
     winning_option_id: []u8,
     quorum_weight: u64,
     total_eligible_weight: u64,
     eligible_voter_count: usize,
-    votes: std.ArrayListUnmanaged(ConsensusVoteRecord),
+    votes: ManagedVec<ConsensusVoteRecord>,
     created_at_ms: i64,
     expires_at_ms: i64,
     decided_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.round_id);
-        alloc.free(_.topic);
+        unsafe { alloc.free(_.round_id); }
+        unsafe { alloc.free(_.topic); }
         let i: usize = 0;
         while (i < _.options.items.len) {
-            alloc.free(_.options.items[i]);
+            unsafe { alloc.free(_.options.items[i]); }
             i += 1;
         }
-        _.options.deinit(alloc);
-        alloc.free(_.required_capability);
+        _.options.deinit();
+        unsafe { alloc.free(_.required_capability); }
         let j: usize = 0;
         while (j < _.eligible_voters.items.len) {
-            alloc.free(_.eligible_voters.items[j]);
+            unsafe { alloc.free(_.eligible_voters.items[j]); }
             j += 1;
         }
-        _.eligible_voters.deinit(alloc);
-        alloc.free(_.created_by_agent_id);
-        alloc.free(_.winning_option_id);
+        _.eligible_voters.deinit();
+        unsafe { alloc.free(_.created_by_agent_id); }
+        unsafe { alloc.free(_.winning_option_id); }
         let k: usize = 0;
         while (k < _.votes.items.len) {
             _.votes.items[k].deinit(alloc);
             k += 1;
         }
-        _.votes.deinit(alloc);
+        _.votes.deinit();
     }
 
     fn hasOption(option_id: []const u8): bool {
@@ -1410,17 +1411,17 @@ struct ConsensusRoundRecord {
 
     fn toView(out_alloc: std.mem.Allocator): ConsensusRoundView! {
         const rid = dupStr(out_alloc, _.round_id)?;
-        errdefer out_alloc.free(rid);
+        errdefer unsafe { out_alloc.free(rid); }
         const topic = dupStr(out_alloc, _.topic)?;
-        errdefer out_alloc.free(topic);
+        errdefer unsafe { out_alloc.free(topic); }
         const req_cap = dupStr(out_alloc, _.required_capability)?;
-        errdefer out_alloc.free(req_cap);
+        errdefer unsafe { out_alloc.free(req_cap); }
         const creator = dupStr(out_alloc, _.created_by_agent_id)?;
-        errdefer out_alloc.free(creator);
+        errdefer unsafe { out_alloc.free(creator); }
         const winner = dupStr(out_alloc, _.winning_option_id)?;
-        errdefer out_alloc.free(winner);
+        errdefer unsafe { out_alloc.free(winner); }
 
-        let tallies = out_alloc.alloc(OptionTallyView, _.options.items.len) catch return HandoffBusError.OutOfMemory;
+        let tallies = unsafe { out_alloc.alloc(OptionTallyView, _.options.items.len) } catch return HandoffBusError.OutOfMemory;
         let ti: usize = 0;
         errdefer {
             let x: usize = 0;
@@ -1428,7 +1429,7 @@ struct ConsensusRoundRecord {
                 tallies[x].deinit();
                 x += 1;
             }
-            out_alloc.free(tallies);
+            unsafe { out_alloc.free(tallies); }
         }
         while (ti < _.options.items.len) {
             const oid = dupStr(out_alloc, _.options.items[ti])?;
@@ -1442,7 +1443,7 @@ struct ConsensusRoundRecord {
             ti += 1;
         }
 
-        let votes_out = out_alloc.alloc(ConsensusVoteView, _.votes.items.len) catch return HandoffBusError.OutOfMemory;
+        let votes_out = unsafe { out_alloc.alloc(ConsensusVoteView, _.votes.items.len) } catch return HandoffBusError.OutOfMemory;
         let vi: usize = 0;
         errdefer {
             let y: usize = 0;
@@ -1450,7 +1451,7 @@ struct ConsensusRoundRecord {
                 votes_out[y].deinit();
                 y += 1;
             }
-            out_alloc.free(votes_out);
+            unsafe { out_alloc.free(votes_out); }
         }
         while (vi < _.votes.items.len) {
             votes_out[vi] = _.votes.items[vi].toView(out_alloc)?;
@@ -1490,16 +1491,16 @@ struct AuditEventRecord {
     timestamp_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.subject_id);
-        alloc.free(_.actor_id);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.subject_id); }
+        unsafe { alloc.free(_.actor_id); }
+        unsafe { alloc.free(_.detail); }
     }
 
     fn toView(out_alloc: std.mem.Allocator): AuditEventView! {
         const sub = dupStr(out_alloc, _.subject_id)?;
-        errdefer out_alloc.free(sub);
+        errdefer unsafe { out_alloc.free(sub); }
         const act = dupStr(out_alloc, _.actor_id)?;
-        errdefer out_alloc.free(act);
+        errdefer unsafe { out_alloc.free(act); }
         const det = dupStr(out_alloc, _.detail)?;
         return AuditEventView {
             alloc: out_alloc,
@@ -1521,56 +1522,56 @@ struct TenantSwarmState {
     next_blackboard_seq: u64,
     next_round_seq: u64,
     next_audit_seq: u64,
-    agents: std.ArrayListUnmanaged(AgentRecord),
-    handoffs: std.ArrayListUnmanaged(HandoffRecord),
-    blackboard: std.ArrayListUnmanaged(BlackboardEntryRecord),
-    blackboard_history: std.ArrayListUnmanaged(BlackboardHistoryRecord),
-    consensus_rounds: std.ArrayListUnmanaged(ConsensusRoundRecord),
-    audit_events: std.ArrayListUnmanaged(AuditEventRecord),
+    agents: ManagedVec<AgentRecord>,
+    handoffs: ManagedVec<HandoffRecord>,
+    blackboard: ManagedVec<BlackboardEntryRecord>,
+    blackboard_history: ManagedVec<BlackboardHistoryRecord>,
+    consensus_rounds: ManagedVec<ConsensusRoundRecord>,
+    audit_events: ManagedVec<AuditEventRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        unsafe { alloc.free(_.tenant_id); }
         let i: usize = 0;
         while (i < _.agents.items.len) {
             _.agents.items[i].deinit(alloc);
             i += 1;
         }
-        _.agents.deinit(alloc);
+        _.agents.deinit();
 
         let j: usize = 0;
         while (j < _.handoffs.items.len) {
             _.handoffs.items[j].deinit(alloc);
             j += 1;
         }
-        _.handoffs.deinit(alloc);
+        _.handoffs.deinit();
 
         let k: usize = 0;
         while (k < _.blackboard.items.len) {
             _.blackboard.items[k].deinit(alloc);
             k += 1;
         }
-        _.blackboard.deinit(alloc);
+        _.blackboard.deinit();
 
         let m: usize = 0;
         while (m < _.blackboard_history.items.len) {
             _.blackboard_history.items[m].deinit(alloc);
             m += 1;
         }
-        _.blackboard_history.deinit(alloc);
+        _.blackboard_history.deinit();
 
         let n: usize = 0;
         while (n < _.consensus_rounds.items.len) {
             _.consensus_rounds.items[n].deinit(alloc);
             n += 1;
         }
-        _.consensus_rounds.deinit(alloc);
+        _.consensus_rounds.deinit();
 
         let p: usize = 0;
         while (p < _.audit_events.items.len) {
             _.audit_events.items[p].deinit(alloc);
             p += 1;
         }
-        _.audit_events.deinit(alloc);
+        _.audit_events.deinit();
     }
 
     fn findAgentIndex(agent_id: []const u8): usize? {
@@ -1626,18 +1627,18 @@ struct TenantSwarmState {
         const seq = _.next_audit_seq;
         _.next_audit_seq += 1;
         const sub = dupStr(alloc, subject_id)?;
-        errdefer alloc.free(sub);
+        errdefer unsafe { alloc.free(sub); }
         const act = dupStr(alloc, actor_id)?;
-        errdefer alloc.free(act);
+        errdefer unsafe { alloc.free(act); }
         const det = dupStr(alloc, detail)?;
-        errdefer alloc.free(det);
+        errdefer unsafe { alloc.free(det); }
 
         if (_.audit_events.items.len >= max_events) {
             _.audit_events.items[0].deinit(alloc);
             * = _.audit_events.orderedRemove(0);
         }
 
-        _.audit_events.append(alloc, AuditEventRecord {
+        _.audit_events.push(AuditEventRecord {
             seq: seq,
             kind: kind,
             subject_id: sub,
@@ -1665,20 +1666,20 @@ struct TenantSwarmState {
         _.next_blackboard_seq += 1;
 
         const ns = dupStr(alloc, namespace)?;
-        errdefer alloc.free(ns);
+        errdefer unsafe { alloc.free(ns); }
         const k = dupStr(alloc, key)?;
-        errdefer alloc.free(k);
+        errdefer unsafe { alloc.free(k); }
         const auth = dupStr(alloc, author_agent_id)?;
-        errdefer alloc.free(auth);
+        errdefer unsafe { alloc.free(auth); }
         const val = dupStr(alloc, value)?;
-        errdefer alloc.free(val);
+        errdefer unsafe { alloc.free(val); }
 
         if (_.blackboard_history.items.len >= max_history) {
             _.blackboard_history.items[0].deinit(alloc);
             * = _.blackboard_history.orderedRemove(0);
         }
 
-        _.blackboard_history.append(alloc, BlackboardHistoryRecord {
+        _.blackboard_history.push(BlackboardHistoryRecord {
             seq: seq,
             namespace: ns,
             key: k,
@@ -1758,14 +1759,14 @@ fn agentStatusLabel(s: AgentStatus): []const u8 {
 pub struct HandoffBusHub {
     alloc: std.mem.Allocator,
     config: HandoffBusConfig,
-    tenants: std.ArrayListUnmanaged(TenantSwarmState),
+    tenants: ManagedVec<TenantSwarmState>,
     freed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): HandoffBusHub {
         return HandoffBusHub {
             alloc: alloc,
             config: HandoffBusConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantSwarmState>.init(alloc),
             freed: false,
         };
     }
@@ -1775,7 +1776,7 @@ pub struct HandoffBusHub {
         return HandoffBusHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantSwarmState>.init(alloc),
             freed: false,
         };
     }
@@ -1788,7 +1789,7 @@ pub struct HandoffBusHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -1813,20 +1814,20 @@ pub struct HandoffBusHub {
             return HandoffBusError.TenantCapacityExceeded;
         }
         const tid = dupStr(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
-        _.tenants.append(_.alloc, TenantSwarmState {
+        errdefer unsafe { _.alloc.free(tid); }
+        _.tenants.push(TenantSwarmState {
             tenant_id: tid,
             next_handoff_seq: 1,
             next_correlation_seq: 1,
             next_blackboard_seq: 1,
             next_round_seq: 1,
             next_audit_seq: 1,
-            agents: .empty,
-            handoffs: .empty,
-            blackboard: .empty,
-            blackboard_history: .empty,
-            consensus_rounds: .empty,
-            audit_events: .empty,
+            agents: ManagedVec<AgentRecord>.init(_.alloc),
+            handoffs: ManagedVec<HandoffRecord>.init(_.alloc),
+            blackboard: ManagedVec<BlackboardEntryRecord>.init(_.alloc),
+            blackboard_history: ManagedVec<BlackboardHistoryRecord>.init(_.alloc),
+            consensus_rounds: ManagedVec<ConsensusRoundRecord>.init(_.alloc),
+            audit_events: ManagedVec<AuditEventRecord>.init(_.alloc),
         }) catch return HandoffBusError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
@@ -1859,14 +1860,14 @@ pub struct HandoffBusHub {
             return HandoffBusError.AgentCapacityExceeded;
         }
 
-        let caps: std.ArrayListUnmanaged([]u8) = .empty;
+        let caps = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let ci: usize = 0;
             while (ci < caps.items.len) {
-                _.alloc.free(caps.items[ci]);
+                unsafe { _.alloc.free(caps.items[ci]); }
                 ci += 1;
             }
-            caps.deinit(_.alloc);
+            caps.deinit();
         }
         let i: usize = 0;
         while (i < input.capabilities.len) {
@@ -1874,20 +1875,20 @@ pub struct HandoffBusHub {
             if (cap_name.len == 0) return HandoffBusError.EmptyCapability;
             if (!containsSliceStr(caps.items, cap_name)) {
                 const c = dupStr(_.alloc, cap_name)?;
-                errdefer _.alloc.free(c);
-                caps.append(_.alloc, c) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(c); }
+                caps.push(c) catch return HandoffBusError.OutOfMemory;
             }
             i += 1;
         }
 
         const aid = dupStr(_.alloc, input.agent_id)?;
-        errdefer _.alloc.free(aid);
+        errdefer unsafe { _.alloc.free(aid); }
         const role = dupStr(_.alloc, input.role)?;
-        errdefer _.alloc.free(role);
+        errdefer unsafe { _.alloc.free(role); }
         const meta = dupStr(_.alloc, input.metadata)?;
-        errdefer _.alloc.free(meta);
+        errdefer unsafe { _.alloc.free(meta); }
 
-        tenant.agents.append(_.alloc, AgentRecord {
+        tenant.agents.push(AgentRecord {
             agent_id: aid,
             role: role,
             capabilities: caps,
@@ -1987,7 +1988,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(AgentView, count) catch return HandoffBusError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(AgentView, count) } catch return HandoffBusError.OutOfMemory;
         let written: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -1995,7 +1996,7 @@ pub struct HandoffBusHub {
                 out[j].deinit();
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe { out_alloc.free(out); }
         }
 
         i = 0;
@@ -2093,14 +2094,14 @@ pub struct HandoffBusHub {
         }
 
         // Build provisional hop chain & derive correlation/hop_count/max_hops
-        let hop_chain: std.ArrayListUnmanaged([]u8) = .empty;
+        let hop_chain = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let hi: usize = 0;
             while (hi < hop_chain.items.len) {
-                _.alloc.free(hop_chain.items[hi]);
+                unsafe { _.alloc.free(hop_chain.items[hi]); }
                 hi += 1;
             }
-            hop_chain.deinit(_.alloc);
+            hop_chain.deinit();
         }
 
         let hop_count: u16 = 1;
@@ -2120,19 +2121,19 @@ pub struct HandoffBusHub {
             let pi: usize = 0;
             while (pi < parent.hop_chain.items.len) {
                 const elem = dupStr(_.alloc, parent.hop_chain.items[pi])?;
-                errdefer _.alloc.free(elem);
-                hop_chain.append(_.alloc, elem) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(elem); }
+                hop_chain.push(elem) catch return HandoffBusError.OutOfMemory;
                 pi += 1;
             }
             if (!containsSliceStr(hop_chain.items, input.from_agent_id)) {
                 const elem = dupStr(_.alloc, input.from_agent_id)?;
-                errdefer _.alloc.free(elem);
-                hop_chain.append(_.alloc, elem) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(elem); }
+                hop_chain.push(elem) catch return HandoffBusError.OutOfMemory;
             }
         } else {
             const origin = dupStr(_.alloc, input.from_agent_id)?;
-            errdefer _.alloc.free(origin);
-            hop_chain.append(_.alloc, origin) catch return HandoffBusError.OutOfMemory;
+            errdefer unsafe { _.alloc.free(origin); }
+            hop_chain.push(origin) catch return HandoffBusError.OutOfMemory;
         }
 
         // Resolve target agent
@@ -2183,8 +2184,8 @@ pub struct HandoffBusHub {
 
         const target_agent_id = tenant.agents.items[target_idx].agent_id;
         const target_hop_dup = dupStr(_.alloc, target_agent_id)?;
-        errdefer _.alloc.free(target_hop_dup);
-        hop_chain.append(_.alloc, target_hop_dup) catch return HandoffBusError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(target_hop_dup); }
+        hop_chain.push(target_hop_dup) catch return HandoffBusError.OutOfMemory;
 
         const lease_ttl_ms = if (input.lease_ttl_ms > 0) input.lease_ttl_ms else _.config.default_lease_ttl_ms;
         if (lease_ttl_ms <= 0) return HandoffBusError.InvalidTtl;
@@ -2201,7 +2202,7 @@ pub struct HandoffBusHub {
             tenant.next_handoff_seq += 1;
             hid_owned = appendFormatId(_.alloc, "hnd", seq)?;
         }
-        errdefer _.alloc.free(hid_owned);
+        errdefer unsafe { _.alloc.free(hid_owned); }
 
         let corr_owned: []u8 = undefined;
         if (inherited_corr.len > 0) {
@@ -2211,29 +2212,29 @@ pub struct HandoffBusHub {
             tenant.next_correlation_seq += 1;
             corr_owned = appendFormatId(_.alloc, "corr", cseq)?;
         }
-        errdefer _.alloc.free(corr_owned);
+        errdefer unsafe { _.alloc.free(corr_owned); }
 
         const parent_owned = dupStr(_.alloc, input.parent_handoff_id)?;
-        errdefer _.alloc.free(parent_owned);
+        errdefer unsafe { _.alloc.free(parent_owned); }
         const from_owned = dupStr(_.alloc, input.from_agent_id)?;
-        errdefer _.alloc.free(from_owned);
+        errdefer unsafe { _.alloc.free(from_owned); }
         const to_owned = dupStr(_.alloc, target_agent_id)?;
-        errdefer _.alloc.free(to_owned);
+        errdefer unsafe { _.alloc.free(to_owned); }
         const tcap_owned = dupStr(_.alloc, input.target_capability)?;
-        errdefer _.alloc.free(tcap_owned);
+        errdefer unsafe { _.alloc.free(tcap_owned); }
         const ctx_owned = dupStr(_.alloc, input.context_summary)?;
-        errdefer _.alloc.free(ctx_owned);
+        errdefer unsafe { _.alloc.free(ctx_owned); }
         const payload_owned = dupStr(_.alloc, input.payload_json)?;
-        errdefer _.alloc.free(payload_owned);
+        errdefer unsafe { _.alloc.free(payload_owned); }
         const res_sum_owned = dupStr(_.alloc, "")?;
-        errdefer _.alloc.free(res_sum_owned);
+        errdefer unsafe { _.alloc.free(res_sum_owned); }
         const res_pay_owned = dupStr(_.alloc, "")?;
-        errdefer _.alloc.free(res_pay_owned);
+        errdefer unsafe { _.alloc.free(res_pay_owned); }
 
         const payload_hash = fnv1a64(input.payload_json);
         const lease_expires_at_ms = input.now_ms + lease_ttl_ms;
 
-        tenant.handoffs.append(_.alloc, HandoffRecord {
+        tenant.handoffs.push(HandoffRecord {
             handoff_id: hid_owned,
             correlation_id: corr_owned,
             parent_handoff_id: parent_owned,
@@ -2341,11 +2342,11 @@ pub struct HandoffBusHub {
         }
 
         const new_sum = dupStr(_.alloc, result_summary)?;
-        errdefer _.alloc.free(new_sum);
+        errdefer unsafe { _.alloc.free(new_sum); }
         const new_pay = dupStr(_.alloc, result_payload)?;
 
-        _.alloc.free(rec.result_summary);
-        _.alloc.free(rec.result_payload);
+        unsafe { _.alloc.free(rec.result_summary); }
+        unsafe { _.alloc.free(rec.result_payload); }
         rec.result_summary = new_sum;
         rec.result_payload = new_pay;
         rec.status = .Completed;
@@ -2403,9 +2404,9 @@ pub struct HandoffBusHub {
         const parent_priority = tenant.handoffs.items[h_idx].priority;
         const parent_max_hops = tenant.handoffs.items[h_idx].max_hops;
         const ctx_copy = dupStr(_.alloc, if (input.context_summary.len > 0) input.context_summary else tenant.handoffs.items[h_idx].context_summary)?;
-        defer _.alloc.free(ctx_copy);
+        defer unsafe { _.alloc.free(ctx_copy); }
         const pay_copy = dupStr(_.alloc, if (input.payload_json.len > 0) input.payload_json else tenant.handoffs.items[h_idx].payload_json)?;
-        defer _.alloc.free(pay_copy);
+        defer unsafe { _.alloc.free(pay_copy); }
 
         // Dispatch child handoff first; if cycle or max_hops fails, parent remains intact!
         let receipt = _.handoff(tenant_id, HandoffRequestInput {
@@ -2428,7 +2429,7 @@ pub struct HandoffBusHub {
         let t_ref = &_.tenants.items[t_idx];
         const p_idx = t_ref.findHandoffIndex(handoff_id).?;
         const new_sum = dupStr(_.alloc, if (input.reason.len > 0) input.reason else "escalated")?;
-        _.alloc.free(t_ref.handoffs.items[p_idx].result_summary);
+        unsafe { _.alloc.free(t_ref.handoffs.items[p_idx].result_summary); }
         t_ref.handoffs.items[p_idx].result_summary = new_sum;
         t_ref.handoffs.items[p_idx].status = .Escalated;
         t_ref.handoffs.items[p_idx].completed_at_ms = input.now_ms;
@@ -2472,7 +2473,7 @@ pub struct HandoffBusHub {
         }
 
         const new_sum = dupStr(_.alloc, reason)?;
-        _.alloc.free(rec.result_summary);
+        unsafe { _.alloc.free(rec.result_summary); }
         rec.result_summary = new_sum;
         rec.status = .Cancelled;
         rec.completed_at_ms = now_ms;
@@ -2507,14 +2508,14 @@ pub struct HandoffBusHub {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         let tenant = &_.tenants.items[t_idx];
 
-        let ids: std.ArrayListUnmanaged([]u8) = .empty;
+        let ids = ManagedVec<[]u8>.init(out_alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < ids.items.len) {
-                out_alloc.free(ids.items[ri]);
+                unsafe { out_alloc.free(ids.items[ri]); }
                 ri += 1;
             }
-            ids.deinit(out_alloc);
+            ids.deinit();
         }
 
         let i: usize = 0;
@@ -2522,11 +2523,11 @@ pub struct HandoffBusHub {
             let rec = &tenant.handoffs.items[i];
             if ((rec.status == .Pending || rec.status == .Accepted) && now_ms >= rec.lease_expires_at_ms) {
                 const id_copy = dupStr(out_alloc, rec.handoff_id)?;
-                errdefer out_alloc.free(id_copy);
-                ids.append(out_alloc, id_copy) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { out_alloc.free(id_copy); }
+                ids.push(id_copy) catch return HandoffBusError.OutOfMemory;
 
                 const new_sum = dupStr(_.alloc, "lease_expired_reclaimed")?;
-                _.alloc.free(rec.result_summary);
+                unsafe { _.alloc.free(rec.result_summary); }
                 rec.result_summary = new_sum;
                 rec.status = .Reclaimed;
                 rec.completed_at_ms = now_ms;
@@ -2553,7 +2554,9 @@ pub struct HandoffBusHub {
         }
 
         const count = ids.items.len;
-        const owned_ids = ids.toOwnedSlice(out_alloc) catch return HandoffBusError.OutOfMemory;
+        const owned_ids = unsafe { out_alloc.alloc([]u8, ids.len) } catch return HandoffBusError.OutOfMemory;
+        if (ids.len > 0) @memcpy(owned_ids, ids.items);
+        ids.deinit();
         return ReclaimReport {
             alloc: out_alloc,
             reclaimed_count: count,
@@ -2589,7 +2592,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(HandoffView, count) catch return HandoffBusError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(HandoffView, count) } catch return HandoffBusError.OutOfMemory;
         let written: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2597,7 +2600,7 @@ pub struct HandoffBusHub {
                 out[j].deinit();
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe { out_alloc.free(out); }
         }
 
         i = 0;
@@ -2645,15 +2648,15 @@ pub struct HandoffBusHub {
             }
 
             const new_val = dupStr(_.alloc, input.value)?;
-            errdefer _.alloc.free(new_val);
+            errdefer unsafe { _.alloc.free(new_val); }
             const new_auth = dupStr(_.alloc, input.author_agent_id)?;
-            errdefer _.alloc.free(new_auth);
+            errdefer unsafe { _.alloc.free(new_auth); }
             const new_meta = dupStr(_.alloc, input.metadata)?;
 
             const next_ver = entry.version + 1;
-            _.alloc.free(entry.value);
-            _.alloc.free(entry.author_agent_id);
-            _.alloc.free(entry.metadata);
+            unsafe { _.alloc.free(entry.value); }
+            unsafe { _.alloc.free(entry.author_agent_id); }
+            unsafe { _.alloc.free(entry.metadata); }
             entry.value = new_val;
             entry.value_hash = value_hash;
             entry.version = next_ver;
@@ -2707,17 +2710,17 @@ pub struct HandoffBusHub {
             }
 
             const ns_owned = dupStr(_.alloc, input.namespace)?;
-            errdefer _.alloc.free(ns_owned);
+            errdefer unsafe { _.alloc.free(ns_owned); }
             const k_owned = dupStr(_.alloc, input.key)?;
-            errdefer _.alloc.free(k_owned);
+            errdefer unsafe { _.alloc.free(k_owned); }
             const v_owned = dupStr(_.alloc, input.value)?;
-            errdefer _.alloc.free(v_owned);
+            errdefer unsafe { _.alloc.free(v_owned); }
             const auth_owned = dupStr(_.alloc, input.author_agent_id)?;
-            errdefer _.alloc.free(auth_owned);
+            errdefer unsafe { _.alloc.free(auth_owned); }
             const meta_owned = dupStr(_.alloc, input.metadata)?;
-            errdefer _.alloc.free(meta_owned);
+            errdefer unsafe { _.alloc.free(meta_owned); }
 
-            tenant.blackboard.append(_.alloc, BlackboardEntryRecord {
+            tenant.blackboard.push(BlackboardEntryRecord {
                 namespace: ns_owned,
                 key: k_owned,
                 value: v_owned,
@@ -2809,12 +2812,12 @@ pub struct HandoffBusHub {
         }
 
         const new_auth = dupStr(_.alloc, author_agent_id)?;
-        errdefer _.alloc.free(new_auth);
+        errdefer unsafe { _.alloc.free(new_auth); }
         const empty_val = dupStr(_.alloc, "")?;
 
         entry.version += 1;
-        _.alloc.free(entry.value);
-        _.alloc.free(entry.author_agent_id);
+        unsafe { _.alloc.free(entry.value); }
+        unsafe { _.alloc.free(entry.author_agent_id); }
         entry.value = empty_val;
         entry.value_hash = fnv1a64("");
         entry.author_agent_id = new_auth;
@@ -2861,7 +2864,7 @@ pub struct HandoffBusHub {
             if (!entry.deleted && entry.isExpiredAt(now_ms)) {
                 const empty_val = dupStr(_.alloc, "")?;
                 entry.version += 1;
-                _.alloc.free(entry.value);
+                unsafe { _.alloc.free(entry.value); }
                 entry.value = empty_val;
                 entry.value_hash = fnv1a64("");
                 entry.updated_at_ms = now_ms;
@@ -2916,7 +2919,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(BlackboardEntryView, count) catch return HandoffBusError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(BlackboardEntryView, count) } catch return HandoffBusError.OutOfMemory;
         let written: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2924,7 +2927,7 @@ pub struct HandoffBusHub {
                 out[j].deinit();
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe { out_alloc.free(out); }
         }
 
         i = 0;
@@ -2964,7 +2967,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(BlackboardHistoryView, count) catch return HandoffBusError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(BlackboardHistoryView, count) } catch return HandoffBusError.OutOfMemory;
         let written: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2972,7 +2975,7 @@ pub struct HandoffBusHub {
                 out[j].deinit();
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe { out_alloc.free(out); }
         }
 
         i = 0;
@@ -3019,36 +3022,36 @@ pub struct HandoffBusHub {
         }
 
         // Deduplicate & validate options
-        let opts: std.ArrayListUnmanaged([]u8) = .empty;
+        let opts = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let oi: usize = 0;
             while (oi < opts.items.len) {
-                _.alloc.free(opts.items[oi]);
+                unsafe { _.alloc.free(opts.items[oi]); }
                 oi += 1;
             }
-            opts.deinit(_.alloc);
+            opts.deinit();
         }
         let i: usize = 0;
         while (i < input.options.len) {
             if (input.options[i].len == 0) return HandoffBusError.EmptyOptionId;
             if (!containsSliceStr(opts.items, input.options[i])) {
                 const o = dupStr(_.alloc, input.options[i])?;
-                errdefer _.alloc.free(o);
-                opts.append(_.alloc, o) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { _.alloc.free(o); }
+                opts.push(o) catch return HandoffBusError.OutOfMemory;
             }
             i += 1;
         }
         if (opts.items.len < 2) return HandoffBusError.InvalidOptions;
 
         // Compute eligible voter snapshot & total weight
-        let explicit_voters: std.ArrayListUnmanaged([]u8) = .empty;
+        let explicit_voters = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let vi: usize = 0;
             while (vi < explicit_voters.items.len) {
-                _.alloc.free(explicit_voters.items[vi]);
+                unsafe { _.alloc.free(explicit_voters.items[vi]); }
                 vi += 1;
             }
-            explicit_voters.deinit(_.alloc);
+            explicit_voters.deinit();
         }
 
         let total_weight: u64 = 0;
@@ -3062,8 +3065,8 @@ pub struct HandoffBusHub {
                 const a_idx = tenant.findAgentIndex(vid) orelse return HandoffBusError.VoterNotRegistered;
                 if (!containsSliceStr(explicit_voters.items, vid)) {
                     const vd = dupStr(_.alloc, vid)?;
-                    errdefer _.alloc.free(vd);
-                    explicit_voters.append(_.alloc, vd) catch return HandoffBusError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(vd); }
+                    explicit_voters.push(vd) catch return HandoffBusError.OutOfMemory;
                     total_weight += (tenant.agents.items[a_idx].weight as u64);
                     eligible_count += 1;
                 }
@@ -3076,8 +3079,8 @@ pub struct HandoffBusHub {
                 const cap_ok = input.required_capability.len == 0 || ag.hasCapability(input.required_capability);
                 if (ag.status != .Offline && cap_ok) {
                     const vd = dupStr(_.alloc, ag.agent_id)?;
-                    errdefer _.alloc.free(vd);
-                    explicit_voters.append(_.alloc, vd) catch return HandoffBusError.OutOfMemory;
+                    errdefer unsafe { _.alloc.free(vd); }
+                    explicit_voters.push(vd) catch return HandoffBusError.OutOfMemory;
                     total_weight += (ag.weight as u64);
                     eligible_count += 1;
                 }
@@ -3106,18 +3109,18 @@ pub struct HandoffBusHub {
             tenant.next_round_seq += 1;
             rid_owned = appendFormatId(_.alloc, "rnd", seq)?;
         }
-        errdefer _.alloc.free(rid_owned);
+        errdefer unsafe { _.alloc.free(rid_owned); }
 
         const topic_owned = dupStr(_.alloc, input.topic)?;
-        errdefer _.alloc.free(topic_owned);
+        errdefer unsafe { _.alloc.free(topic_owned); }
         const req_cap_owned = dupStr(_.alloc, input.required_capability)?;
-        errdefer _.alloc.free(req_cap_owned);
+        errdefer unsafe { _.alloc.free(req_cap_owned); }
         const creator_owned = dupStr(_.alloc, input.created_by_agent_id)?;
-        errdefer _.alloc.free(creator_owned);
+        errdefer unsafe { _.alloc.free(creator_owned); }
         const winner_owned = dupStr(_.alloc, "")?;
-        errdefer _.alloc.free(winner_owned);
+        errdefer unsafe { _.alloc.free(winner_owned); }
 
-        tenant.consensus_rounds.append(_.alloc, ConsensusRoundRecord {
+        tenant.consensus_rounds.push(ConsensusRoundRecord {
             round_id: rid_owned,
             topic: topic_owned,
             policy: input.policy,
@@ -3130,7 +3133,7 @@ pub struct HandoffBusHub {
             quorum_weight: input.quorum_weight,
             total_eligible_weight: total_weight,
             eligible_voter_count: eligible_count,
-            votes: .empty,
+            votes: ManagedVec<ConsensusVoteRecord>.init(_.alloc),
             created_at_ms: input.now_ms,
             expires_at_ms: input.now_ms + ttl_ms,
             decided_at_ms: 0,
@@ -3219,13 +3222,13 @@ pub struct HandoffBusHub {
         }
 
         const vid = dupStr(_.alloc, input.voter_agent_id)?;
-        errdefer _.alloc.free(vid);
+        errdefer unsafe { _.alloc.free(vid); }
         const oid = dupStr(_.alloc, input.option_id)?;
-        errdefer _.alloc.free(oid);
+        errdefer unsafe { _.alloc.free(oid); }
         const rat = dupStr(_.alloc, input.rationale)?;
-        errdefer _.alloc.free(rat);
+        errdefer unsafe { _.alloc.free(rat); }
 
-        round.votes.append(_.alloc, ConsensusVoteRecord {
+        round.votes.push(ConsensusVoteRecord {
             voter_agent_id: vid,
             option_id: oid,
             weight: voter_weight,
@@ -3248,7 +3251,7 @@ pub struct HandoffBusHub {
 
         if (_.optionMeetsPolicy(round, opt_w, cast_w)) {
             const win_dup = dupStr(_.alloc, input.option_id)?;
-            _.alloc.free(round.winning_option_id);
+            unsafe { _.alloc.free(round.winning_option_id); }
             round.winning_option_id = win_dup;
             round.status = .Decided;
             round.decided_at_ms = input.now_ms;
@@ -3338,7 +3341,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(AuditEventView, count) catch return HandoffBusError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(AuditEventView, count) } catch return HandoffBusError.OutOfMemory;
         let written: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -3346,7 +3349,7 @@ pub struct HandoffBusHub {
                 out[j].deinit();
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe { out_alloc.free(out); }
         }
 
         i = 0;
@@ -3453,8 +3456,8 @@ pub struct HandoffBusHub {
         const t = &_.tenants.items[t_idx];
         const ts = _.tenantStats(tenant_id)?;
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         buf.print(out_alloc, "# Swarm Handoff Bus Summary (`{s}`)\n\n", .{ t.tenant_id }) catch return HandoffBusError.OutOfMemory;
         buf.print(out_alloc, "- **Agents**: {d} total ({d} online)\n", .{ ts.agent_count, ts.online_agent_count }) catch return HandoffBusError.OutOfMemory;
@@ -3463,7 +3466,7 @@ pub struct HandoffBusHub {
         buf.print(out_alloc, "- **Consensus Rounds**: {d} total ({d} open)\n", .{ ts.consensus_round_count, ts.open_consensus_count }) catch return HandoffBusError.OutOfMemory;
         buf.print(out_alloc, "- **Snapshot Timestamp**: {d}\n\n", .{ now_ms }) catch return HandoffBusError.OutOfMemory;
 
-        buf.appendSlice(out_alloc, "## Agents\n") catch return HandoffBusError.OutOfMemory;
+        buf.appendSlice("## Agents\n") catch return HandoffBusError.OutOfMemory;
         let i: usize = 0;
         while (i < t.agents.items.len) {
             const ag = &t.agents.items[i];
@@ -3478,7 +3481,7 @@ pub struct HandoffBusHub {
             i += 1;
         }
 
-        buf.appendSlice(out_alloc, "\n## Handoffs\n") catch return HandoffBusError.OutOfMemory;
+        buf.appendSlice("\n## Handoffs\n") catch return HandoffBusError.OutOfMemory;
         let j: usize = 0;
         while (j < t.handoffs.items.len) {
             const h = &t.handoffs.items[j];
@@ -3493,7 +3496,7 @@ pub struct HandoffBusHub {
             j += 1;
         }
 
-        buf.appendSlice(out_alloc, "\n## Consensus Rounds\n") catch return HandoffBusError.OutOfMemory;
+        buf.appendSlice("\n## Consensus Rounds\n") catch return HandoffBusError.OutOfMemory;
         let m: usize = 0;
         while (m < t.consensus_rounds.items.len) {
             const r = &t.consensus_rounds.items[m];
@@ -3509,7 +3512,7 @@ pub struct HandoffBusHub {
             m += 1;
         }
 
-        return buf.toOwnedSlice(out_alloc) catch return HandoffBusError.OutOfMemory;
+        return buf.toOwnedSlice() catch return HandoffBusError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -3712,7 +3715,7 @@ pub struct HandoffBusHub {
         const comp = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return HandoffBusError.CompressionFailed;
         };
-        defer out_alloc.free(comp);
+        defer unsafe { out_alloc.free(comp); }
 
         if (comp.len > std.math.maxInt(u32)) {
             return HandoffBusError.CompressionFailed;
@@ -3721,7 +3724,7 @@ pub struct HandoffBusHub {
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(comp);
 
-        let frame = out_alloc.alloc(u8, HNB_HEADER_SIZE + comp.len) catch return HandoffBusError.OutOfMemory;
+        let frame = unsafe { out_alloc.alloc(u8, HNB_HEADER_SIZE + comp.len) } catch return HandoffBusError.OutOfMemory;
         @memcpy(frame[0..4], HNB_MAGIC);
         frame[4] = HNB_VERSION;
         frame[5] = HNB_FLAG_ZSTD;
@@ -3743,7 +3746,7 @@ pub struct HandoffBusHub {
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
         const raw = _.encodeRawPayload(out_alloc, "")?;
-        defer out_alloc.free(raw);
+        defer unsafe { out_alloc.free(raw); }
         const st = _.stats();
         const h_u16: u16 = if (st.handoff_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(st.handoff_count);
         const r_u16: u16 = if (st.consensus_round_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(st.consensus_round_count);
@@ -3762,7 +3765,7 @@ pub struct HandoffBusHub {
     ): []u8! {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
+        defer unsafe { out_alloc.free(raw); }
         const t = &_.tenants.items[t_idx];
         const h_u16: u16 = if (t.handoffs.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(t.handoffs.items.len);
         const r_u16: u16 = if (t.consensus_rounds.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(t.consensus_rounds.items.len);
@@ -3772,27 +3775,27 @@ pub struct HandoffBusHub {
     static fn decodeTenantState(alloc: std.mem.Allocator, r: *BinReader, report: *RestoreReport): TenantSwarmState! {
         const tid = r.readStrOwned(alloc)?;
         if (tid.len == 0) {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         }
         const next_handoff_seq = r.readU64LE() catch {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         };
         const next_correlation_seq = r.readU64LE() catch {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         };
         const next_blackboard_seq = r.readU64LE() catch {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         };
         const next_round_seq = r.readU64LE() catch {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         };
         const next_audit_seq = r.readU64LE() catch {
-            alloc.free(tid);
+            unsafe { alloc.free(tid); }
             return HandoffBusError.InvalidArchive;
         };
 
@@ -3803,12 +3806,12 @@ pub struct HandoffBusHub {
             next_blackboard_seq: next_blackboard_seq,
             next_round_seq: next_round_seq,
             next_audit_seq: next_audit_seq,
-            agents: .empty,
-            handoffs: .empty,
-            blackboard: .empty,
-            blackboard_history: .empty,
-            consensus_rounds: .empty,
-            audit_events: .empty,
+            agents: ManagedVec<AgentRecord>.init(alloc),
+            handoffs: ManagedVec<HandoffRecord>.init(alloc),
+            blackboard: ManagedVec<BlackboardEntryRecord>.init(alloc),
+            blackboard_history: ManagedVec<BlackboardHistoryRecord>.init(alloc),
+            consensus_rounds: ManagedVec<ConsensusRoundRecord>.init(alloc),
+            audit_events: ManagedVec<AuditEventRecord>.init(alloc),
         };
         errdefer tenant.deinit(alloc);
 
@@ -3817,25 +3820,25 @@ pub struct HandoffBusHub {
         let ai: usize = 0;
         while (ai < agent_cnt) {
             const aid = r.readStrOwned(alloc)?;
-            errdefer alloc.free(aid);
+            errdefer unsafe { alloc.free(aid); }
             const role = r.readStrOwned(alloc)?;
-            errdefer alloc.free(role);
+            errdefer unsafe { alloc.free(role); }
 
             const cap_cnt = (r.readU16LE()?) as usize;
-            let caps: std.ArrayListUnmanaged([]u8) = .empty;
+            let caps = ManagedVec<[]u8>.init(alloc);
             errdefer {
                 let ci: usize = 0;
                 while (ci < caps.items.len) {
-                    alloc.free(caps.items[ci]);
+                    unsafe { alloc.free(caps.items[ci]); }
                     ci += 1;
                 }
-                caps.deinit(alloc);
+                caps.deinit();
             }
             let ci: usize = 0;
             while (ci < cap_cnt) {
                 const c = r.readStrOwned(alloc)?;
-                errdefer alloc.free(c);
-                caps.append(alloc, c) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { alloc.free(c); }
+                caps.push(c) catch return HandoffBusError.OutOfMemory;
                 ci += 1;
             }
 
@@ -3847,11 +3850,11 @@ pub struct HandoffBusHub {
             const status_raw = r.readU8()?;
             const status: AgentStatus = std.enums.fromInt(AgentStatus, status_raw) orelse return HandoffBusError.InvalidArchive;
             const meta = r.readStrOwned(alloc)?;
-            errdefer alloc.free(meta);
+            errdefer unsafe { alloc.free(meta); }
             const reg_ms = r.readI64LE()?;
             const upd_ms = r.readI64LE()?;
 
-            tenant.agents.append(alloc, AgentRecord {
+            tenant.agents.push(AgentRecord {
                 agent_id: aid,
                 role: role,
                 capabilities: caps,
@@ -3874,17 +3877,17 @@ pub struct HandoffBusHub {
         let hi: usize = 0;
         while (hi < handoff_cnt) {
             const hid = r.readStrOwned(alloc)?;
-            errdefer alloc.free(hid);
+            errdefer unsafe { alloc.free(hid); }
             const cid = r.readStrOwned(alloc)?;
-            errdefer alloc.free(cid);
+            errdefer unsafe { alloc.free(cid); }
             const pid = r.readStrOwned(alloc)?;
-            errdefer alloc.free(pid);
+            errdefer unsafe { alloc.free(pid); }
             const from_id = r.readStrOwned(alloc)?;
-            errdefer alloc.free(from_id);
+            errdefer unsafe { alloc.free(from_id); }
             const to_id = r.readStrOwned(alloc)?;
-            errdefer alloc.free(to_id);
+            errdefer unsafe { alloc.free(to_id); }
             const tcap = r.readStrOwned(alloc)?;
-            errdefer alloc.free(tcap);
+            errdefer unsafe { alloc.free(tcap); }
             const prio_raw = r.readU8()?;
             const prio: HandoffPriority = std.enums.fromInt(HandoffPriority, prio_raw) orelse return HandoffBusError.InvalidArchive;
             const st_raw = r.readU8()?;
@@ -3893,38 +3896,38 @@ pub struct HandoffBusHub {
             const max_hops = r.readU16LE()?;
 
             const chain_cnt = (r.readU16LE()?) as usize;
-            let chain: std.ArrayListUnmanaged([]u8) = .empty;
+            let chain = ManagedVec<[]u8>.init(alloc);
             errdefer {
                 let hc: usize = 0;
                 while (hc < chain.items.len) {
-                    alloc.free(chain.items[hc]);
+                    unsafe { alloc.free(chain.items[hc]); }
                     hc += 1;
                 }
-                chain.deinit(alloc);
+                chain.deinit();
             }
             let hc: usize = 0;
             while (hc < chain_cnt) {
                 const node = r.readStrOwned(alloc)?;
-                errdefer alloc.free(node);
-                chain.append(alloc, node) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { alloc.free(node); }
+                chain.push(node) catch return HandoffBusError.OutOfMemory;
                 hc += 1;
             }
 
             const ctx = r.readStrOwned(alloc)?;
-            errdefer alloc.free(ctx);
+            errdefer unsafe { alloc.free(ctx); }
             const pay = r.readStrOwned(alloc)?;
-            errdefer alloc.free(pay);
+            errdefer unsafe { alloc.free(pay); }
             const pay_hash = r.readU64LE()?;
             const res_sum = r.readStrOwned(alloc)?;
-            errdefer alloc.free(res_sum);
+            errdefer unsafe { alloc.free(res_sum); }
             const res_pay = r.readStrOwned(alloc)?;
-            errdefer alloc.free(res_pay);
+            errdefer unsafe { alloc.free(res_pay); }
             const created_ms = r.readI64LE()?;
             const accepted_ms = r.readI64LE()?;
             const lease_exp_ms = r.readI64LE()?;
             const comp_ms = r.readI64LE()?;
 
-            tenant.handoffs.append(alloc, HandoffRecord {
+            tenant.handoffs.push(HandoffRecord {
                 handoff_id: hid,
                 correlation_id: cid,
                 parent_handoff_id: pid,
@@ -3955,23 +3958,23 @@ pub struct HandoffBusHub {
         let bi: usize = 0;
         while (bi < bb_cnt) {
             const ns = r.readStrOwned(alloc)?;
-            errdefer alloc.free(ns);
+            errdefer unsafe { alloc.free(ns); }
             const key = r.readStrOwned(alloc)?;
-            errdefer alloc.free(key);
+            errdefer unsafe { alloc.free(key); }
             const val = r.readStrOwned(alloc)?;
-            errdefer alloc.free(val);
+            errdefer unsafe { alloc.free(val); }
             const val_hash = r.readU64LE()?;
             const ver = r.readU64LE()?;
             const auth = r.readStrOwned(alloc)?;
-            errdefer alloc.free(auth);
+            errdefer unsafe { alloc.free(auth); }
             const meta = r.readStrOwned(alloc)?;
-            errdefer alloc.free(meta);
+            errdefer unsafe { alloc.free(meta); }
             const created_ms = r.readI64LE()?;
             const updated_ms = r.readI64LE()?;
             const exp_ms = r.readI64LE()?;
             const del_b = r.readU8()?;
 
-            tenant.blackboard.append(alloc, BlackboardEntryRecord {
+            tenant.blackboard.push(BlackboardEntryRecord {
                 namespace: ns,
                 key: key,
                 value: val,
@@ -3994,21 +3997,21 @@ pub struct HandoffBusHub {
         while (bhi < bbh_cnt) {
             const seq = r.readU64LE()?;
             const ns = r.readStrOwned(alloc)?;
-            errdefer alloc.free(ns);
+            errdefer unsafe { alloc.free(ns); }
             const key = r.readStrOwned(alloc)?;
-            errdefer alloc.free(key);
+            errdefer unsafe { alloc.free(key); }
             const op_raw = r.readU8()?;
             const op: BlackboardOp = std.enums.fromInt(BlackboardOp, op_raw) orelse return HandoffBusError.InvalidArchive;
             const ver = r.readU64LE()?;
             const auth = r.readStrOwned(alloc)?;
-            errdefer alloc.free(auth);
+            errdefer unsafe { alloc.free(auth); }
             const val = r.readStrOwned(alloc)?;
-            errdefer alloc.free(val);
+            errdefer unsafe { alloc.free(val); }
             const val_hash = r.readU64LE()?;
             const ts_ms = r.readI64LE()?;
             const exp_ms = r.readI64LE()?;
 
-            tenant.blackboard_history.append(alloc, BlackboardHistoryRecord {
+            tenant.blackboard_history.push(BlackboardHistoryRecord {
                 seq: seq,
                 namespace: ns,
                 key: key,
@@ -4029,82 +4032,82 @@ pub struct HandoffBusHub {
         let ri: usize = 0;
         while (ri < rnd_cnt) {
             const rid = r.readStrOwned(alloc)?;
-            errdefer alloc.free(rid);
+            errdefer unsafe { alloc.free(rid); }
             const topic = r.readStrOwned(alloc)?;
-            errdefer alloc.free(topic);
+            errdefer unsafe { alloc.free(topic); }
             const pol_raw = r.readU8()?;
             const pol: ConsensusPolicy = std.enums.fromInt(ConsensusPolicy, pol_raw) orelse return HandoffBusError.InvalidArchive;
             const st_raw = r.readU8()?;
             const st: ConsensusStatus = std.enums.fromInt(ConsensusStatus, st_raw) orelse return HandoffBusError.InvalidArchive;
 
             const opt_cnt = (r.readU16LE()?) as usize;
-            let opts: std.ArrayListUnmanaged([]u8) = .empty;
+            let opts = ManagedVec<[]u8>.init(alloc);
             errdefer {
                 let oi: usize = 0;
                 while (oi < opts.items.len) {
-                    alloc.free(opts.items[oi]);
+                    unsafe { alloc.free(opts.items[oi]); }
                     oi += 1;
                 }
-                opts.deinit(alloc);
+                opts.deinit();
             }
             let oi: usize = 0;
             while (oi < opt_cnt) {
                 const o = r.readStrOwned(alloc)?;
-                errdefer alloc.free(o);
-                opts.append(alloc, o) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { alloc.free(o); }
+                opts.push(o) catch return HandoffBusError.OutOfMemory;
                 oi += 1;
             }
 
             const req_cap = r.readStrOwned(alloc)?;
-            errdefer alloc.free(req_cap);
+            errdefer unsafe { alloc.free(req_cap); }
 
             const ev_cnt = (r.readU16LE()?) as usize;
-            let evs: std.ArrayListUnmanaged([]u8) = .empty;
+            let evs = ManagedVec<[]u8>.init(alloc);
             errdefer {
                 let evi: usize = 0;
                 while (evi < evs.items.len) {
-                    alloc.free(evs.items[evi]);
+                    unsafe { alloc.free(evs.items[evi]); }
                     evi += 1;
                 }
-                evs.deinit(alloc);
+                evs.deinit();
             }
             let evi: usize = 0;
             while (evi < ev_cnt) {
                 const ev_id = r.readStrOwned(alloc)?;
-                errdefer alloc.free(ev_id);
-                evs.append(alloc, ev_id) catch return HandoffBusError.OutOfMemory;
+                errdefer unsafe { alloc.free(ev_id); }
+                evs.push(ev_id) catch return HandoffBusError.OutOfMemory;
                 evi += 1;
             }
 
             const creator = r.readStrOwned(alloc)?;
-            errdefer alloc.free(creator);
+            errdefer unsafe { alloc.free(creator); }
             const winner = r.readStrOwned(alloc)?;
-            errdefer alloc.free(winner);
+            errdefer unsafe { alloc.free(winner); }
             const q_weight = r.readU64LE()?;
             const tot_weight = r.readU64LE()?;
             const elig_cnt = (r.readU32LE()?) as usize;
 
             const vote_cnt = (r.readU16LE()?) as usize;
-            let votes: std.ArrayListUnmanaged(ConsensusVoteRecord) = .empty;
+            let votes = ManagedVec<ConsensusVoteRecord>.init(alloc);
             errdefer {
                 let vi: usize = 0;
                 while (vi < votes.items.len) {
                     votes.items[vi].deinit(alloc);
                     vi += 1;
                 }
-                votes.deinit(alloc);
+                votes.deinit();
             }
             let vi: usize = 0;
             while (vi < vote_cnt) {
                 const vid = r.readStrOwned(alloc)?;
-                errdefer alloc.free(vid);
+                errdefer unsafe { alloc.free(vid); }
                 const oid = r.readStrOwned(alloc)?;
-                errdefer alloc.free(oid);
+                errdefer unsafe { alloc.free(oid); }
                 const weight = r.readU32LE()?;
                 const rat = r.readStrOwned(alloc)?;
-                errdefer alloc.free(rat);
+                errdefer unsafe { alloc.free(rat); }
                 const v_ms = r.readI64LE()?;
-                votes.append(alloc, ConsensusVoteRecord {
+                votes.push(ConsensusVoteRecord {
                     voter_agent_id: vid,
                     option_id: oid,
                     weight: weight,
@@ -4119,7 +4122,7 @@ pub struct HandoffBusHub {
             const exp_ms = r.readI64LE()?;
             const dec_ms = r.readI64LE()?;
 
-            tenant.consensus_rounds.append(alloc, ConsensusRoundRecord {
+            tenant.consensus_rounds.push(ConsensusRoundRecord {
                 round_id: rid,
                 topic: topic,
                 policy: pol,
@@ -4149,14 +4152,14 @@ pub struct HandoffBusHub {
             const kind_raw = r.readU8()?;
             const kind: AuditEventKind = std.enums.fromInt(AuditEventKind, kind_raw) orelse return HandoffBusError.InvalidArchive;
             const sub = r.readStrOwned(alloc)?;
-            errdefer alloc.free(sub);
+            errdefer unsafe { alloc.free(sub); }
             const act = r.readStrOwned(alloc)?;
-            errdefer alloc.free(act);
+            errdefer unsafe { alloc.free(act); }
             const det = r.readStrOwned(alloc)?;
-            errdefer alloc.free(det);
+            errdefer unsafe { alloc.free(det); }
             const ts_ms = r.readI64LE()?;
 
-            tenant.audit_events.append(alloc, AuditEventRecord {
+            tenant.audit_events.push(AuditEventRecord {
                 seq: seq,
                 kind: kind,
                 subject_id: sub,
@@ -4184,7 +4187,7 @@ pub struct HandoffBusHub {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return HandoffBusError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return HandoffBusError.InvalidArchive;
@@ -4193,14 +4196,14 @@ pub struct HandoffBusHub {
             return HandoffBusError.ChecksumMismatch;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantSwarmState) = .empty;
+        let staged_tenants = ManagedVec<TenantSwarmState>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let report = RestoreReport {
@@ -4222,7 +4225,7 @@ pub struct HandoffBusHub {
         let ti: usize = 0;
         while (ti < t_count) {
             const tenant = HandoffBusHub.decodeTenantState(_.alloc, &r, &report)?;
-            staged_tenants.append(_.alloc, tenant) catch return HandoffBusError.OutOfMemory;
+            staged_tenants.push(tenant) catch return HandoffBusError.OutOfMemory;
             report.tenants_restored += 1;
             ti += 1;
         }
@@ -4246,7 +4249,7 @@ pub struct HandoffBusHub {
         _.tenants.ensureUnusedCapacity(_.alloc, new_tenants) catch return HandoffBusError.OutOfMemory;
 
         while (staged_tenants.items.len > 0) {
-            const incoming = staged_tenants.orderedRemove(0);
+            const incoming = staged_tenants.orderedRemove(0).?;
             if (existing_idx := _.findTenantIndex(incoming.tenant_id)) {
                 _.tenants.items[existing_idx].deinit(_.alloc);
                 _.tenants.items[existing_idx] = incoming;
@@ -4254,7 +4257,7 @@ pub struct HandoffBusHub {
                 _.tenants.appendAssumeCapacity(incoming);
             }
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return report;
     }

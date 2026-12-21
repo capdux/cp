@@ -66,7 +66,7 @@ pub struct NormString {
     static fn runOp(input: string, mode: u8): NormString! {
         const alloc = std.heap.page_allocator;
         const z = alloc.allocSentinel(u8, input.len, 0) catch return Utf8ProcError.OutOfMemory;
-        defer alloc.free(z);
+        defer { unsafe { alloc.free(z); } }
         @memcpy(z[0..input.len], input);
 
         let res: [*:0]u8? = null;

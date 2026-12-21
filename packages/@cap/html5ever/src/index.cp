@@ -53,9 +53,9 @@ pub fn parseAndSerialize(alloc: std.mem.Allocator, html: []const u8): ([]u8)! {
     }
 
     if (p := out_ptr) {
-        return alloc.dupe(u8, p[0..out_len]) catch return Html5everError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, p[0..out_len]) } catch return Html5everError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return Html5everError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return Html5everError.OutOfMemory;
 }
 
 /// Parse `index.html` into an HTML5 RcDom, inject or update `<base href>`,
@@ -101,9 +101,9 @@ pub fn rewriteIndexHtml(
     }
 
     if (p := out_ptr) {
-        return alloc.dupe(u8, p[0..out_len]) catch return Html5everError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, p[0..out_len]) } catch return Html5everError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return Html5everError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return Html5everError.OutOfMemory;
 }
 
 /// Parse HTML5 DOM and extract a JSON array of `<script src>`, `<link href>`, and `<img src>` attributes.
@@ -133,7 +133,7 @@ pub fn extractAssetLinks(alloc: std.mem.Allocator, html: []const u8): ([]u8)! {
     }
 
     if (p := out_ptr) {
-        return alloc.dupe(u8, p[0..out_len]) catch return Html5everError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, p[0..out_len]) } catch return Html5everError.OutOfMemory;
     }
-    return alloc.dupe(u8, "[]") catch return Html5everError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "[]") } catch return Html5everError.OutOfMemory;
 }

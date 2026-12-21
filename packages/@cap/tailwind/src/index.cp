@@ -71,9 +71,9 @@ pub fn compile(
     }
 
     if (cp := out_css_ptr) {
-        return alloc.dupe(u8, cp[0..out_css_len]) catch return TailwindError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_css_len]) } catch return TailwindError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return TailwindError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return TailwindError.OutOfMemory;
 }
 
 /// Scan `scan_dir` using native Rust `tailwindcss-oxide` Scanner, extract utility classes,
@@ -119,9 +119,9 @@ pub fn scanAndCompile(
     }
 
     if (cp := out_css_ptr) {
-        return alloc.dupe(u8, cp[0..out_css_len]) catch return TailwindError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_css_len]) } catch return TailwindError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return TailwindError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return TailwindError.OutOfMemory;
 }
 
 // ============================================================================
@@ -139,7 +139,7 @@ fn tailwindVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
 
     const scan_dir = if (file.base.len > 0) file.base else file.dirname();
     const out_css = scanAndCompile(alloc, file.contents, scan_dir, DEFAULT_MINIFY_OPTS)?;
-    defer alloc.free(out_css);
+    defer { unsafe { alloc.free(out_css); } }
 
     file.setContents(alloc, out_css)?;
 }

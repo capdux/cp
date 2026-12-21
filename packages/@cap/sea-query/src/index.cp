@@ -89,9 +89,9 @@ pub fn buildSelect(
     }
 
     if (sp := out_sql_ptr) {
-        return alloc.dupe(u8, sp[0..out_sql_len]) catch return SeaQueryError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sp[0..out_sql_len]) } catch return SeaQueryError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SeaQueryError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SeaQueryError.OutOfMemory;
 }
 
 /// Build an INSERT SQL query for Postgres, MySQL, or SQLite.
@@ -139,9 +139,9 @@ pub fn buildInsert(
     }
 
     if (sp := out_sql_ptr) {
-        return alloc.dupe(u8, sp[0..out_sql_len]) catch return SeaQueryError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sp[0..out_sql_len]) } catch return SeaQueryError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SeaQueryError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SeaQueryError.OutOfMemory;
 }
 
 /// Build a DELETE SQL query for Postgres, MySQL, or SQLite.
@@ -189,7 +189,7 @@ pub fn buildDelete(
     }
 
     if (sp := out_sql_ptr) {
-        return alloc.dupe(u8, sp[0..out_sql_len]) catch return SeaQueryError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sp[0..out_sql_len]) } catch return SeaQueryError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SeaQueryError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SeaQueryError.OutOfMemory;
 }

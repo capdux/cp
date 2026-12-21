@@ -5,6 +5,7 @@
 // and deterministic `~init()` / `deinit()` RAII with `std.crypto.secureZero`.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 // ============================================================================
 // Constants & Errors
@@ -66,14 +67,18 @@ fn fillCsprngBytes(buf: []u8) {
 
 fn freeOwnedSlice(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
 fn zeroAndFreeOwnedSlice(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
         std.crypto.secureZero(u8, s);
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
@@ -81,7 +86,7 @@ fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return "";
     }
-    const buf = alloc.alloc(u8, src.len) catch return OAuthVaultError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, src.len) } catch return OAuthVaultError.OutOfMemory;
     std.mem.copyForwards(u8, buf, src);
     return buf;
 }
@@ -152,44 +157,42 @@ fn decodeHexExact(dst: []u8, hex: []const u8): bool {
     return true;
 }
 
-fn appendPercentEncoded(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, input: []const u8): void! {
+fn appendPercentEncoded(out: *OwnedBytes, input: []const u8): void! {
     let i: usize = 0;
     while (i < input.len) {
         const c = input[i];
         if (isRfc3986Unreserved(c)) {
-            out.append(alloc, c) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(c) catch return OAuthVaultError.OutOfMemory;
         } else {
-            out.append(alloc, '%') catch return OAuthVaultError.OutOfMemory;
-            out.append(alloc, upperHexDigit(c >> 4)) catch return OAuthVaultError.OutOfMemory;
-            out.append(alloc, upperHexDigit(c & 0x0f)) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte('%') catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(upperHexDigit(c >> 4)) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(upperHexDigit(c & 0x0f)) catch return OAuthVaultError.OutOfMemory;
         }
         i += 1;
     }
 }
 
 fn appendFormParam(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     value: []const u8,
 ): void! {
     if (!first.*) {
-        out.append(alloc, '&') catch return OAuthVaultError.OutOfMemory;
+        out.appendByte('&') catch return OAuthVaultError.OutOfMemory;
     } else {
         first.* = false;
     }
-    appendPercentEncoded(out, alloc, key)?;
-    out.append(alloc, '=') catch return OAuthVaultError.OutOfMemory;
-    appendPercentEncoded(out, alloc, value)?;
+    appendPercentEncoded(out, key)?;
+    out.appendByte('=') catch return OAuthVaultError.OutOfMemory;
+    appendPercentEncoded(out, value)?;
 }
 
 /// Strict RFC 3986 §2.3 percent-encoding (uppercase `%XX` for all non-unreserved octets).
 pub fn percentEncodeRfc3986(alloc: std.mem.Allocator, input: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    appendPercentEncoded(&out, alloc, input)?;
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    appendPercentEncoded(&out, input)?;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 fn isAllowedAuthorizeEndpoint(url: []const u8): bool {
@@ -285,7 +288,7 @@ pub fn computeS256ChallengeBuf(code_verifier: []const u8, out: *[PKCE_S256_CHALL
 pub fn computeS256Challenge(alloc: std.mem.Allocator, code_verifier: []const u8): []u8! {
     let stack_out: [PKCE_S256_CHALLENGE_LEN]u8 = undefined;
     computeS256ChallengeBuf(code_verifier, &stack_out)?;
-    const buf = alloc.alloc(u8, PKCE_S256_CHALLENGE_LEN) catch return OAuthVaultError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, PKCE_S256_CHALLENGE_LEN) } catch return OAuthVaultError.OutOfMemory;
     std.mem.copyForwards(u8, buf, stack_out[0..]);
     return buf;
 }
@@ -301,7 +304,7 @@ pub fn generatePkceS256WithBytes(alloc: std.mem.Allocator, random_byte_len: usiz
     fillCsprngBytes(raw[0..random_byte_len]);
 
     const enc_len = std.base64.url_safe_no_pad.Encoder.calcSize(random_byte_len);
-    const verifier_buf = alloc.alloc(u8, enc_len) catch return OAuthVaultError.OutOfMemory;
+    const verifier_buf = unsafe { alloc.alloc(u8, enc_len) } catch return OAuthVaultError.OutOfMemory;
     errdefer zeroAndFreeOwnedSlice(alloc, verifier_buf);
     * = std.base64.url_safe_no_pad.Encoder.encode(verifier_buf, raw[0..random_byte_len]);
 
@@ -325,7 +328,7 @@ pub fn generateStateToken(alloc: std.mem.Allocator): []u8! {
     let raw: [32]u8 = undefined;
     defer std.crypto.secureZero(u8, raw[0..]);
     fillCsprngBytes(raw[0..]);
-    const out = alloc.alloc(u8, 43) catch return OAuthVaultError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, 43) } catch return OAuthVaultError.OutOfMemory;
     * = std.base64.url_safe_no_pad.Encoder.encode(out, raw[0..]);
     return out;
 }
@@ -381,29 +384,28 @@ pub fn buildAuthorizeUrl(alloc: std.mem.Allocator, params: AuthorizeUrlParams): 
         return OAuthVaultError.InvalidParameter;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, params.authorize_endpoint) catch return OAuthVaultError.OutOfMemory;
+    out.appendSlice(params.authorize_endpoint) catch return OAuthVaultError.OutOfMemory;
     const has_query = std.mem.indexOfScalar(u8, params.authorize_endpoint, '?') != null;
-    out.append(alloc, if (has_query) '&' else '?') catch return OAuthVaultError.OutOfMemory;
+    out.appendByte(if (has_query) '&' else '?') catch return OAuthVaultError.OutOfMemory;
 
     let first = true;
-    appendFormParam(&out, alloc, &first, "response_type", "code")?;
-    appendFormParam(&out, alloc, &first, "client_id", params.client_id)?;
-    appendFormParam(&out, alloc, &first, "redirect_uri", params.redirect_uri)?;
+    appendFormParam(&out, &first, "response_type", "code")?;
+    appendFormParam(&out, &first, "client_id", params.client_id)?;
+    appendFormParam(&out, &first, "redirect_uri", params.redirect_uri)?;
     if (params.scope.len > 0) {
-        appendFormParam(&out, alloc, &first, "scope", params.scope)?;
+        appendFormParam(&out, &first, "scope", params.scope)?;
     }
-    appendFormParam(&out, alloc, &first, "state", params.state)?;
-    appendFormParam(&out, alloc, &first, "code_challenge", params.code_challenge)?;
-    appendFormParam(&out, alloc, &first, "code_challenge_method", method)?;
+    appendFormParam(&out, &first, "state", params.state)?;
+    appendFormParam(&out, &first, "code_challenge", params.code_challenge)?;
+    appendFormParam(&out, &first, "code_challenge_method", method)?;
     if (params.extra_query.len > 0) {
-        out.append(alloc, '&') catch return OAuthVaultError.OutOfMemory;
-        out.appendSlice(alloc, params.extra_query) catch return OAuthVaultError.OutOfMemory;
+        out.appendByte('&') catch return OAuthVaultError.OutOfMemory;
+        out.appendSlice(params.extra_query) catch return OAuthVaultError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 // ============================================================================
@@ -530,19 +532,18 @@ pub fn buildTokenExchangeForm(
         return OAuthVaultError.InvalidVerifierChar;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let first = true;
-    appendFormParam(&out, alloc, &first, "grant_type", "authorization_code")?;
-    appendFormParam(&out, alloc, &first, "client_id", client_id)?;
-    appendFormParam(&out, alloc, &first, "code", code)?;
-    appendFormParam(&out, alloc, &first, "redirect_uri", redirect_uri)?;
-    appendFormParam(&out, alloc, &first, "code_verifier", code_verifier)?;
+    appendFormParam(&out, &first, "grant_type", "authorization_code")?;
+    appendFormParam(&out, &first, "client_id", client_id)?;
+    appendFormParam(&out, &first, "code", code)?;
+    appendFormParam(&out, &first, "redirect_uri", redirect_uri)?;
+    appendFormParam(&out, &first, "code_verifier", code_verifier)?;
     if (client_secret.len > 0) {
-        appendFormParam(&out, alloc, &first, "client_secret", client_secret)?;
+        appendFormParam(&out, &first, "client_secret", client_secret)?;
     }
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 /// Builds an RFC 6749 §6 `refresh_token` grant form body.
@@ -557,20 +558,19 @@ pub fn buildRefreshTokenForm(
         return OAuthVaultError.InvalidParameter;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let first = true;
-    appendFormParam(&out, alloc, &first, "grant_type", "refresh_token")?;
-    appendFormParam(&out, alloc, &first, "client_id", client_id)?;
-    appendFormParam(&out, alloc, &first, "refresh_token", refresh_token)?;
+    appendFormParam(&out, &first, "grant_type", "refresh_token")?;
+    appendFormParam(&out, &first, "client_id", client_id)?;
+    appendFormParam(&out, &first, "refresh_token", refresh_token)?;
     if (scope.len > 0) {
-        appendFormParam(&out, alloc, &first, "scope", scope)?;
+        appendFormParam(&out, &first, "scope", scope)?;
     }
     if (client_secret.len > 0) {
-        appendFormParam(&out, alloc, &first, "client_secret", client_secret)?;
+        appendFormParam(&out, &first, "client_secret", client_secret)?;
     }
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 /// Builds an RFC 8628 §3.1 Device Authorization Request form body.
@@ -583,15 +583,14 @@ pub fn buildDeviceCodeForm(
         return OAuthVaultError.InvalidParameter;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let first = true;
-    appendFormParam(&out, alloc, &first, "client_id", client_id)?;
+    appendFormParam(&out, &first, "client_id", client_id)?;
     if (scope.len > 0) {
-        appendFormParam(&out, alloc, &first, "scope", scope)?;
+        appendFormParam(&out, &first, "scope", scope)?;
     }
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 /// Builds an RFC 8628 §3.4 Device Access Token Polling form body.
@@ -605,17 +604,16 @@ pub fn buildDevicePollForm(
         return OAuthVaultError.InvalidParameter;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let first = true;
-    appendFormParam(&out, alloc, &first, "grant_type", DEVICE_CODE_GRANT_TYPE)?;
-    appendFormParam(&out, alloc, &first, "client_id", client_id)?;
-    appendFormParam(&out, alloc, &first, "device_code", device_code)?;
+    appendFormParam(&out, &first, "grant_type", DEVICE_CODE_GRANT_TYPE)?;
+    appendFormParam(&out, &first, "client_id", client_id)?;
+    appendFormParam(&out, &first, "device_code", device_code)?;
     if (client_secret.len > 0) {
-        appendFormParam(&out, alloc, &first, "client_secret", client_secret)?;
+        appendFormParam(&out, &first, "client_secret", client_secret)?;
     }
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
 // ============================================================================
@@ -787,10 +785,9 @@ fn unescapeJsonStringAlloc(alloc: std.mem.Allocator, raw: []const u8): []u8! {
     if (raw.len == 0) {
         return "";
     }
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     errdefer {
         std.crypto.secureZero(u8, out.items);
-        out.deinit(alloc);
     }
 
     let i: usize = 0;
@@ -802,28 +799,28 @@ fn unescapeJsonStringAlloc(alloc: std.mem.Allocator, raw: []const u8): []u8! {
             }
             const esc = raw[i + 1];
             if (esc == '"') {
-                out.append(alloc, '"') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('"') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == '\\') {
-                out.append(alloc, '\\') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('\\') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == '/') {
-                out.append(alloc, '/') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('/') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 'b') {
-                out.append(alloc, 0x08) catch return OAuthVaultError.OutOfMemory;
+                out.appendByte(0x08) catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 'f') {
-                out.append(alloc, 0x0c) catch return OAuthVaultError.OutOfMemory;
+                out.appendByte(0x0c) catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 'n') {
-                out.append(alloc, '\n') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('\n') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 'r') {
-                out.append(alloc, '\r') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('\r') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 't') {
-                out.append(alloc, '\t') catch return OAuthVaultError.OutOfMemory;
+                out.appendByte('\t') catch return OAuthVaultError.OutOfMemory;
                 i += 2;
             } else if (esc == 'u') {
                 if (i + 6 > raw.len) {
@@ -836,50 +833,50 @@ fn unescapeJsonStringAlloc(alloc: std.mem.Allocator, raw: []const u8): []u8! {
                 const cp: u21 = (@as(u21, h0) << 12) | (@as(u21, h1) << 8) | (@as(u21, h2) << 4) | @as(u21, h3);
                 let utf8_buf: [4]u8 = undefined;
                 const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return OAuthVaultError.InvalidJson;
-                out.appendSlice(alloc, utf8_buf[0..n]) catch return OAuthVaultError.OutOfMemory;
+                out.appendSlice(utf8_buf[0..n]) catch return OAuthVaultError.OutOfMemory;
                 i += 6;
             } else {
                 return OAuthVaultError.InvalidJson;
             }
         } else {
-            out.append(alloc, c) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(c) catch return OAuthVaultError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+    return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
 }
 
-fn appendJsonEscapedString(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return OAuthVaultError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return OAuthVaultError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\\"") catch return OAuthVaultError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\\\") catch return OAuthVaultError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\n") catch return OAuthVaultError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\r") catch return OAuthVaultError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\t") catch return OAuthVaultError.OutOfMemory;
         } else if (c < 0x20) {
-            out.appendSlice(alloc, "\\u00") catch return OAuthVaultError.OutOfMemory;
-            out.append(alloc, lowerHexDigit(c >> 4)) catch return OAuthVaultError.OutOfMemory;
-            out.append(alloc, lowerHexDigit(c & 0x0f)) catch return OAuthVaultError.OutOfMemory;
+            out.appendSlice("\\u00") catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(lowerHexDigit(c >> 4)) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(lowerHexDigit(c & 0x0f)) catch return OAuthVaultError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return OAuthVaultError.OutOfMemory;
+            out.appendByte(c) catch return OAuthVaultError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return OAuthVaultError.OutOfMemory;
+    out.appendByte('"') catch return OAuthVaultError.OutOfMemory;
 }
 
-fn appendInt64Decimal(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn appendInt64Decimal(out: *OwnedBytes, val: i64): void! {
     let buf: [32]u8 = undefined;
     const formatted = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return OAuthVaultError.OutOfMemory;
-    out.appendSlice(alloc, formatted) catch return OAuthVaultError.OutOfMemory;
+    out.appendSlice(formatted) catch return OAuthVaultError.OutOfMemory;
 }
 
 /// Owned OAuth 2.0 token set with deterministic `~init()` / `deinit()` RAII.
@@ -958,25 +955,24 @@ pub struct OAuthTokenSet {
 
     /// Serializes the token set into compact canonical JSON for encrypted vault storage.
     pub fn toJsonAlloc(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
+        let out = OwnedBytes.init(alloc);
         errdefer {
             std.crypto.secureZero(u8, out.items);
-            out.deinit(alloc);
         }
 
-        out.appendSlice(alloc, "{\"access_token\":") catch return OAuthVaultError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, _.access_token)?;
-        out.appendSlice(alloc, ",\"refresh_token\":") catch return OAuthVaultError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, _.refresh_token)?;
-        out.appendSlice(alloc, ",\"token_type\":") catch return OAuthVaultError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, if (_.token_type.len > 0) _.token_type else "Bearer")?;
-        out.appendSlice(alloc, ",\"scope\":") catch return OAuthVaultError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, _.scope)?;
-        out.appendSlice(alloc, ",\"expires_at_sec\":") catch return OAuthVaultError.OutOfMemory;
-        appendInt64Decimal(&out, alloc, _.expires_at_sec)?;
-        out.append(alloc, '}') catch return OAuthVaultError.OutOfMemory;
+        out.appendSlice("{\"access_token\":") catch return OAuthVaultError.OutOfMemory;
+        appendJsonEscapedString(&out, _.access_token)?;
+        out.appendSlice(",\"refresh_token\":") catch return OAuthVaultError.OutOfMemory;
+        appendJsonEscapedString(&out, _.refresh_token)?;
+        out.appendSlice(",\"token_type\":") catch return OAuthVaultError.OutOfMemory;
+        appendJsonEscapedString(&out, if (_.token_type.len > 0) _.token_type else "Bearer")?;
+        out.appendSlice(",\"scope\":") catch return OAuthVaultError.OutOfMemory;
+        appendJsonEscapedString(&out, _.scope)?;
+        out.appendSlice(",\"expires_at_sec\":") catch return OAuthVaultError.OutOfMemory;
+        appendInt64Decimal(&out, _.expires_at_sec)?;
+        out.appendByte('}') catch return OAuthVaultError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return OAuthVaultError.OutOfMemory;
+        return out.toOwnedSlice() catch return OAuthVaultError.OutOfMemory;
     }
 }
 
@@ -1121,13 +1117,13 @@ pub fn parseTokenResponseJson(alloc: std.mem.Allocator, json: []const u8, now_se
 // 3. Tenant-Isolated Encrypted Token Vault (HKDF-SHA256 + ChaCha20-Poly1305)
 // ============================================================================
 
-fn buildTenantAad(alloc: std.mem.Allocator, tenant_id: []const u8, provider: []const u8): []u8! {
-    const total = tenant_id.len + 1 + provider.len;
-    let buf = alloc.alloc(u8, total) catch return OAuthVaultError.OutOfMemory;
-    std.mem.copyForwards(u8, buf[0..tenant_id.len], tenant_id);
-    buf[tenant_id.len] = ':';
-    std.mem.copyForwards(u8, buf[tenant_id.len + 1 .. total], provider);
-    return buf;
+fn buildTenantAad(alloc: std.mem.Allocator, tenant_id: []const u8, provider: []const u8): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    out.reserve(tenant_id.len + 1 + provider.len) catch return OAuthVaultError.OutOfMemory;
+    out.appendSlice(tenant_id) catch return OAuthVaultError.OutOfMemory;
+    out.appendByte(':') catch return OAuthVaultError.OutOfMemory;
+    out.appendSlice(provider) catch return OAuthVaultError.OutOfMemory;
+    return out;
 }
 
 /// Derives a cryptographically isolated 32-byte per-tenant, per-provider encryption key
@@ -1228,22 +1224,25 @@ pub struct TenantTokenVault {
         defer std.crypto.secureZero(u8, key[0..]);
 
         const aad = buildTenantAad(alloc, tenant_id, provider)?;
-        defer alloc.free(aad);
 
         const pt = token.toJsonAlloc(alloc)?;
         defer zeroAndFreeOwnedSlice(alloc, pt);
 
-        const ct = alloc.alloc(u8, pt.len) catch return OAuthVaultError.OutOfMemory;
-        defer alloc.free(ct);
+        const ct = unsafe { alloc.alloc(u8, pt.len) } catch return OAuthVaultError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(ct);
+            }
+        }
 
         let tag: [VAULT_TAG_LEN]u8 = undefined;
         defer std.crypto.secureZero(u8, tag[0..]);
 
-        std.crypto.aead.chacha_poly.ChaCha20Poly1305.encrypt(ct, &tag, pt, aad, nonce, key);
+        std.crypto.aead.chacha_poly.ChaCha20Poly1305.encrypt(ct, &tag, pt, aad.asSlice(), nonce, key);
 
         // Format: "v1:" (3) + nonce_hex (24) + ":" (1) + ct_hex (pt.len * 2) + tag_hex (32)
         const total_len = 3 + (VAULT_NONCE_LEN * 2) + 1 + (ct.len * 2) + (VAULT_TAG_LEN * 2);
-        let blob = alloc.alloc(u8, total_len) catch return OAuthVaultError.OutOfMemory;
+        let blob = unsafe { alloc.alloc(u8, total_len) } catch return OAuthVaultError.OutOfMemory;
 
         blob[0] = 'v';
         blob[1] = '1';
@@ -1302,8 +1301,12 @@ pub struct TenantTokenVault {
         const raw_len = payload_hex.len / 2;
         const ct_len = raw_len - VAULT_TAG_LEN;
 
-        const raw_buf = alloc.alloc(u8, raw_len) catch return OAuthVaultError.OutOfMemory;
-        defer alloc.free(raw_buf);
+        const raw_buf = unsafe { alloc.alloc(u8, raw_len) } catch return OAuthVaultError.OutOfMemory;
+        defer {
+            unsafe {
+                alloc.free(raw_buf);
+            }
+        }
 
         if (!decodeHexExact(raw_buf, payload_hex)) {
             return OAuthVaultError.InvalidSealedBlob;
@@ -1316,16 +1319,15 @@ pub struct TenantTokenVault {
         defer std.crypto.secureZero(u8, key[0..]);
 
         const aad = buildTenantAad(alloc, tenant_id, provider)?;
-        defer alloc.free(aad);
 
-        const pt = alloc.alloc(u8, ct_len) catch return OAuthVaultError.OutOfMemory;
+        const pt = unsafe { alloc.alloc(u8, ct_len) } catch return OAuthVaultError.OutOfMemory;
         defer zeroAndFreeOwnedSlice(alloc, pt);
 
         std.crypto.aead.chacha_poly.ChaCha20Poly1305.decrypt(
             pt,
             raw_buf[0..ct_len],
             tag,
-            aad,
+            aad.asSlice(),
             nonce,
             key,
         ) catch return OAuthVaultError.DecryptionFailed;

@@ -12,6 +12,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SLACK_MAX_BYTES: usize = 4000;
 pub const DISCORD_MAX_BYTES: usize = 2000;
@@ -113,12 +114,12 @@ pub fn freeChunks(alloc: std.mem.Allocator, chunks: [][]u8) {
     let i: usize = 0;
     while (i < chunks.len) {
         if (chunks[i].len > 0) {
-            alloc.free(chunks[i]);
+            unsafe { alloc.free(chunks[i]); }
         }
         i += 1;
     }
     if (chunks.len > 0) {
-        alloc.free(chunks);
+        unsafe { alloc.free(chunks); }
     }
 }
 
@@ -126,22 +127,24 @@ pub fn freeChunks(alloc: std.mem.Allocator, chunks: [][]u8) {
 pub fn freeEnvelopes(alloc: std.mem.Allocator, envs: []OutboundEnvelope) {
     let i: usize = 0;
     while (i < envs.len) {
-        if (envs[i].tenant_id.len > 0) {
-            alloc.free(envs[i].tenant_id);
-        }
-        if (envs[i].thread_id.len > 0) {
-            alloc.free(envs[i].thread_id);
-        }
-        if (envs[i].reply_to_id.len > 0) {
-            alloc.free(envs[i].reply_to_id);
-        }
-        if (envs[i].text.len > 0) {
-            alloc.free(envs[i].text);
+        unsafe {
+            if (envs[i].tenant_id.len > 0) {
+                alloc.free(envs[i].tenant_id);
+            }
+            if (envs[i].thread_id.len > 0) {
+                alloc.free(envs[i].thread_id);
+            }
+            if (envs[i].reply_to_id.len > 0) {
+                alloc.free(envs[i].reply_to_id);
+            }
+            if (envs[i].text.len > 0) {
+                alloc.free(envs[i].text);
+            }
         }
         i += 1;
     }
     if (envs.len > 0) {
-        alloc.free(envs);
+        unsafe { alloc.free(envs); }
     }
 }
 
@@ -150,21 +153,24 @@ pub fn freeEnvelopes(alloc: std.mem.Allocator, envs: []OutboundEnvelope) {
 /// Caller owns the returned slice and must release it with `freeChunks(alloc, chunks)`.
 pub fn splitForChannel(alloc: std.mem.Allocator, channel: ChannelKind, text: []const u8): [][]u8! {
     const max_bytes = channel.maxMessageBytes();
-    let chunks: std.ArrayListUnmanaged([]u8) = .empty;
+    let chunks = ManagedVec<[]u8>.init(alloc);
     errdefer {
         let ci: usize = 0;
         while (ci < chunks.items.len) {
             if (chunks.items[ci].len > 0) {
-                alloc.free(chunks.items[ci]);
+                unsafe { alloc.free(chunks.items[ci]); }
             }
             ci += 1;
         }
-        chunks.deinit(alloc);
+        chunks.deinit();
     }
 
     if (text.len == 0) {
-        chunks.append(alloc, "") catch return GatewayError.OutOfMemory;
-        return chunks.toOwnedSlice(alloc) catch return GatewayError.OutOfMemory;
+        chunks.push("") catch return GatewayError.OutOfMemory;
+        const out = unsafe { alloc.alloc([]u8, chunks.len) } catch return GatewayError.OutOfMemory;
+        @memcpy(out, chunks.items);
+        chunks.deinit();
+        return out;
     }
 
     let offset: usize = 0;
@@ -183,15 +189,18 @@ pub fn splitForChannel(alloc: std.mem.Allocator, channel: ChannelKind, text: []c
             }
         }
 
-        const piece = alloc.dupe(u8, text[offset..end]) catch return GatewayError.OutOfMemory;
-        chunks.append(alloc, piece) catch {
-            alloc.free(piece);
+        const piece = unsafe { alloc.dupe(u8, text[offset..end]) } catch return GatewayError.OutOfMemory;
+        chunks.push(piece) catch {
+            unsafe { alloc.free(piece); }
             return GatewayError.OutOfMemory;
         };
         offset = end;
     }
 
-    return chunks.toOwnedSlice(alloc) catch return GatewayError.OutOfMemory;
+    const out = unsafe { alloc.alloc([]u8, chunks.len) } catch return GatewayError.OutOfMemory;
+    @memcpy(out, chunks.items);
+    chunks.deinit();
+    return out;
 }
 
 // ============================================================================
@@ -350,7 +359,7 @@ struct StickySession {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.thread_id.len > 0) {
-            alloc.free(_.thread_id);
+            unsafe { alloc.free(_.thread_id); }
         }
         _.thread_id = "";
     }
@@ -365,8 +374,8 @@ struct TenantState {
     tokens_milli: u64,
     last_refill_ms: i64,
     has_refilled: bool,
-    sessions: std.ArrayListUnmanaged(StickySession),
-    idempotency_ring: std.ArrayListUnmanaged([]u8),
+    sessions: ManagedVec<StickySession>,
+    idempotency_ring: ManagedVec<[]u8>,
     idempotency_cursor: usize,
     idempotency_cap: usize,
     routed_count: u64,
@@ -376,7 +385,7 @@ struct TenantState {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
+            unsafe { alloc.free(_.tenant_id); }
         }
         _.tenant_id = "";
 
@@ -385,16 +394,16 @@ struct TenantState {
             _.sessions.items[si].deinit(alloc);
             si += 1;
         }
-        _.sessions.deinit(alloc);
+        _.sessions.deinit();
 
         let ri: usize = 0;
         while (ri < _.idempotency_ring.items.len) {
             if (_.idempotency_ring.items[ri].len > 0) {
-                alloc.free(_.idempotency_ring.items[ri]);
+                unsafe { alloc.free(_.idempotency_ring.items[ri]); }
             }
             ri += 1;
         }
-        _.idempotency_ring.deinit(alloc);
+        _.idempotency_ring.deinit();
     }
 
     fn refill(*_, now_ms: i64) {
@@ -436,16 +445,16 @@ struct TenantState {
         if (key.len == 0 || _.idempotency_cap == 0) {
             return;
         }
-        const dup_key = alloc.dupe(u8, key) catch return GatewayError.OutOfMemory;
+        const dup_key = unsafe { alloc.dupe(u8, key) } catch return GatewayError.OutOfMemory;
         if (_.idempotency_ring.items.len < _.idempotency_cap) {
-            _.idempotency_ring.append(alloc, dup_key) catch {
-                alloc.free(dup_key);
+            _.idempotency_ring.push(dup_key) catch {
+                unsafe { alloc.free(dup_key); }
                 return GatewayError.OutOfMemory;
             };
         } else {
             const old = _.idempotency_ring.items[_.idempotency_cursor];
             if (old.len > 0) {
-                alloc.free(old);
+                unsafe { alloc.free(old); }
             }
             _.idempotency_ring.items[_.idempotency_cursor] = dup_key;
             _.idempotency_cursor = (_.idempotency_cursor + 1) % _.idempotency_cap;
@@ -455,7 +464,7 @@ struct TenantState {
 
 pub struct GatewayRouter {
     alloc: std.mem.Allocator,
-    tenants: std.ArrayListUnmanaged(TenantState) = .empty,
+    tenants: ManagedVec<TenantState>,
     next_actor_slot_id: u64 = 1,
     idempotency_cap: usize = DEFAULT_IDEMPOTENCY_RING_CAP,
     active: bool = true,
@@ -463,7 +472,7 @@ pub struct GatewayRouter {
     pub static fn init(alloc: std.mem.Allocator): GatewayRouter {
         return GatewayRouter {
             alloc: alloc,
-            tenants: .empty,
+            tenants: ManagedVec<TenantState>.init(alloc),
             next_actor_slot_id: 1,
             idempotency_cap: DEFAULT_IDEMPOTENCY_RING_CAP,
             active: true,
@@ -477,7 +486,7 @@ pub struct GatewayRouter {
                 _.tenants.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.next_actor_slot_id = 1;
             _.active = false;
         }
@@ -520,7 +529,7 @@ pub struct GatewayRouter {
             return GatewayError.TenantAlreadyExists;
         }
 
-        const owned_tid = _.alloc.dupe(u8, tenant_id) catch return GatewayError.OutOfMemory;
+        const owned_tid = unsafe { _.alloc.dupe(u8, tenant_id) } catch return GatewayError.OutOfMemory;
         const st = TenantState {
             tenant_id: owned_tid,
             rate_per_sec: rate_per_sec,
@@ -529,8 +538,8 @@ pub struct GatewayRouter {
             tokens_milli: burst_cap * 1000,
             last_refill_ms: 0,
             has_refilled: false,
-            sessions: .empty,
-            idempotency_ring: .empty,
+            sessions: ManagedVec<StickySession>.init(_.alloc),
+            idempotency_ring: ManagedVec<[]u8>.init(_.alloc),
             idempotency_cursor: 0,
             idempotency_cap: _.idempotency_cap,
             routed_count: 0,
@@ -538,8 +547,8 @@ pub struct GatewayRouter {
             duplicate_count: 0,
             session_rejected_count: 0,
         };
-        _.tenants.append(_.alloc, st) catch {
-            _.alloc.free(owned_tid);
+        _.tenants.push(st) catch {
+            unsafe { _.alloc.free(owned_tid); }
             return GatewayError.OutOfMemory;
         };
     }
@@ -590,15 +599,15 @@ pub struct GatewayRouter {
             return GatewayError.SessionLimitReached;
         }
 
-        const owned_thread = _.alloc.dupe(u8, env.thread_id) catch return GatewayError.OutOfMemory;
+        const owned_thread = unsafe { _.alloc.dupe(u8, env.thread_id) } catch return GatewayError.OutOfMemory;
         const assigned_slot = _.next_actor_slot_id;
-        tenant.sessions.append(_.alloc, StickySession {
+        tenant.sessions.push(StickySession {
             channel: env.channel,
             thread_id: owned_thread,
             actor_slot_id: assigned_slot,
             last_seen_ms: now_ms,
         }) catch {
-            _.alloc.free(owned_thread);
+            unsafe { _.alloc.free(owned_thread); }
             return GatewayError.OutOfMemory;
         };
 
@@ -629,7 +638,7 @@ pub struct GatewayRouter {
             if (tenant.sessions.items[si].channel == channel &&
                 std.mem.eql(u8, tenant.sessions.items[si].thread_id, thread_id))
             {
-                let removed = tenant.sessions.swapRemove(si);
+                let removed = tenant.sessions.swapRemove(si).?;
                 removed.deinit(_.alloc);
                 return true;
             }
@@ -656,10 +665,10 @@ pub struct GatewayRouter {
 // 4. Zstd-Compressed Offline Dead-Letter Queue (`DeadLetterQueue`)
 // ============================================================================
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, val: u32): void! {
     let bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return GatewayError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return GatewayError.OutOfMemory;
 }
 
 fn readU32Le(src: []const u8, pos: *usize): u32! {
@@ -672,20 +681,20 @@ fn readU32Le(src: []const u8, pos: *usize): u32! {
 }
 
 fn encodeOutboundWire(alloc: std.mem.Allocator, env: OutboundEnvelope): []u8! {
-    let raw: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
+    errdefer raw.deinit();
 
-    raw.append(alloc, @intFromEnum(env.channel)) catch return GatewayError.OutOfMemory;
-    writeU32Le(&raw, alloc, env.chunks_total)?;
-    writeU32Le(&raw, alloc, env.chunk_index)?;
-    writeU32Le(&raw, alloc, env.thread_id.len as u32)?;
-    raw.appendSlice(alloc, env.thread_id) catch return GatewayError.OutOfMemory;
-    writeU32Le(&raw, alloc, env.reply_to_id.len as u32)?;
-    raw.appendSlice(alloc, env.reply_to_id) catch return GatewayError.OutOfMemory;
-    writeU32Le(&raw, alloc, env.text.len as u32)?;
-    raw.appendSlice(alloc, env.text) catch return GatewayError.OutOfMemory;
+    raw.appendByte(@intFromEnum(env.channel)) catch return GatewayError.OutOfMemory;
+    writeU32Le(&raw, env.chunks_total)?;
+    writeU32Le(&raw, env.chunk_index)?;
+    writeU32Le(&raw, env.thread_id.len as u32)?;
+    raw.appendSlice(env.thread_id) catch return GatewayError.OutOfMemory;
+    writeU32Le(&raw, env.reply_to_id.len as u32)?;
+    raw.appendSlice(env.reply_to_id) catch return GatewayError.OutOfMemory;
+    writeU32Le(&raw, env.text.len as u32)?;
+    raw.appendSlice(env.text) catch return GatewayError.OutOfMemory;
 
-    return raw.toOwnedSlice(alloc) catch return GatewayError.OutOfMemory;
+    return raw.toOwnedSlice() catch return GatewayError.OutOfMemory;
 }
 
 fn decodeOutboundWire(alloc: std.mem.Allocator, tenant_id: []const u8, raw: []const u8): OutboundEnvelope! {
@@ -713,13 +722,13 @@ fn decodeOutboundWire(alloc: std.mem.Allocator, tenant_id: []const u8, raw: []co
     if (pos + text_len != raw.len) return GatewayError.InvalidPayload;
     const text_slice = raw[pos .. pos + text_len];
 
-    const owned_tid = alloc.dupe(u8, tenant_id) catch return GatewayError.OutOfMemory;
-    errdefer alloc.free(owned_tid);
-    const owned_thread = alloc.dupe(u8, thread_slice) catch return GatewayError.OutOfMemory;
-    errdefer alloc.free(owned_thread);
-    const owned_reply = alloc.dupe(u8, reply_slice) catch return GatewayError.OutOfMemory;
-    errdefer alloc.free(owned_reply);
-    const owned_text = alloc.dupe(u8, text_slice) catch return GatewayError.OutOfMemory;
+    const owned_tid = unsafe { alloc.dupe(u8, tenant_id) } catch return GatewayError.OutOfMemory;
+    errdefer unsafe { alloc.free(owned_tid); }
+    const owned_thread = unsafe { alloc.dupe(u8, thread_slice) } catch return GatewayError.OutOfMemory;
+    errdefer unsafe { alloc.free(owned_thread); }
+    const owned_reply = unsafe { alloc.dupe(u8, reply_slice) } catch return GatewayError.OutOfMemory;
+    errdefer unsafe { alloc.free(owned_reply); }
+    const owned_text = unsafe { alloc.dupe(u8, text_slice) } catch return GatewayError.OutOfMemory;
 
     return OutboundEnvelope {
         tenant_id: owned_tid,
@@ -738,11 +747,13 @@ struct CompressedDlqEntry {
     raw_bytes: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
-        }
-        if (_.compressed_payload.len > 0) {
-            alloc.free(_.compressed_payload);
+        unsafe {
+            if (_.tenant_id.len > 0) {
+                alloc.free(_.tenant_id);
+            }
+            if (_.compressed_payload.len > 0) {
+                alloc.free(_.compressed_payload);
+            }
         }
         _.tenant_id = "";
         _.compressed_payload = "";
@@ -752,7 +763,7 @@ struct CompressedDlqEntry {
 
 pub struct DeadLetterQueue {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(CompressedDlqEntry) = .empty,
+    entries: ManagedVec<CompressedDlqEntry>,
     raw_bytes_total: usize = 0,
     compressed_bytes_total: usize = 0,
     zstd_level: i32 = DEFAULT_DLQ_ZSTD_LEVEL,
@@ -765,7 +776,7 @@ pub struct DeadLetterQueue {
     pub static fn initWithLevel(alloc: std.mem.Allocator, zstd_level: i32): DeadLetterQueue {
         return DeadLetterQueue {
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedVec<CompressedDlqEntry>.init(alloc),
             raw_bytes_total: 0,
             compressed_bytes_total: 0,
             zstd_level: zstd_level,
@@ -780,7 +791,7 @@ pub struct DeadLetterQueue {
                 _.entries.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.entries.deinit(_.alloc);
+            _.entries.deinit();
             _.raw_bytes_total = 0;
             _.compressed_bytes_total = 0;
             _.active = false;
@@ -821,17 +832,17 @@ pub struct DeadLetterQueue {
             return GatewayError.EmptyTenantId;
         }
         const raw = encodeOutboundWire(_.alloc, env)?;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return GatewayError.CompressionFailed;
         };
-        errdefer _.alloc.free(compressed);
+        errdefer unsafe { _.alloc.free(compressed); }
 
-        const owned_tid = _.alloc.dupe(u8, env.tenant_id) catch return GatewayError.OutOfMemory;
-        errdefer _.alloc.free(owned_tid);
+        const owned_tid = unsafe { _.alloc.dupe(u8, env.tenant_id) } catch return GatewayError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(owned_tid); }
 
-        _.entries.append(_.alloc, CompressedDlqEntry {
+        _.entries.push(CompressedDlqEntry {
             tenant_id: owned_tid,
             compressed_payload: compressed,
             raw_bytes: raw.len,
@@ -845,21 +856,23 @@ pub struct DeadLetterQueue {
     /// leaving other tenants' queued messages untouched.
     /// Caller owns returned slice and must release it with `freeEnvelopes(alloc, drained)`.
     pub fn drainTenant(*_, alloc: std.mem.Allocator, tenant_id: []const u8): []OutboundEnvelope! {
-        let out: std.ArrayListUnmanaged(OutboundEnvelope) = .empty;
+        let out = ManagedVec<OutboundEnvelope>.init(alloc);
         errdefer {
             let oi: usize = 0;
             while (oi < out.items.len) {
-                if (out.items[oi].tenant_id.len > 0) alloc.free(out.items[oi].tenant_id);
-                if (out.items[oi].thread_id.len > 0) alloc.free(out.items[oi].thread_id);
-                if (out.items[oi].reply_to_id.len > 0) alloc.free(out.items[oi].reply_to_id);
-                if (out.items[oi].text.len > 0) alloc.free(out.items[oi].text);
+                unsafe {
+                    if (out.items[oi].tenant_id.len > 0) alloc.free(out.items[oi].tenant_id);
+                    if (out.items[oi].thread_id.len > 0) alloc.free(out.items[oi].thread_id);
+                    if (out.items[oi].reply_to_id.len > 0) alloc.free(out.items[oi].reply_to_id);
+                    if (out.items[oi].text.len > 0) alloc.free(out.items[oi].text);
+                }
                 oi += 1;
             }
-            out.deinit(alloc);
+            out.deinit();
         }
 
-        let kept: std.ArrayListUnmanaged(CompressedDlqEntry) = .empty;
-        errdefer kept.deinit(_.alloc);
+        let kept = ManagedVec<CompressedDlqEntry>.init(_.alloc);
+        errdefer kept.deinit();
 
         // Pre-reserve capacity for `kept` so the compaction step below is infallible.
         let kept_count: usize = 0;
@@ -870,7 +883,7 @@ pub struct DeadLetterQueue {
             }
             ki += 1;
         }
-        kept.ensureTotalCapacity(_.alloc, kept_count) catch return GatewayError.OutOfMemory;
+        kept.reserve(kept_count) catch return GatewayError.OutOfMemory;
 
         // First decompress all matching entries without mutating queue state so errors are atomic.
         let i: usize = 0;
@@ -881,14 +894,16 @@ pub struct DeadLetterQueue {
                     _.entries.items[i].compressed_payload,
                     DEFAULT_DLQ_MAX_DECOMPRESS_BYTES,
                 ) catch return GatewayError.DecompressionFailed;
-                defer alloc.free(raw);
+                defer unsafe { alloc.free(raw); }
 
                 const env = decodeOutboundWire(alloc, _.entries.items[i].tenant_id, raw)?;
-                out.append(alloc, env) catch {
-                    if (env.tenant_id.len > 0) alloc.free(env.tenant_id);
-                    if (env.thread_id.len > 0) alloc.free(env.thread_id);
-                    if (env.reply_to_id.len > 0) alloc.free(env.reply_to_id);
-                    if (env.text.len > 0) alloc.free(env.text);
+                out.push(env) catch {
+                    unsafe {
+                        if (env.tenant_id.len > 0) alloc.free(env.tenant_id);
+                        if (env.thread_id.len > 0) alloc.free(env.thread_id);
+                        if (env.reply_to_id.len > 0) alloc.free(env.reply_to_id);
+                        if (env.text.len > 0) alloc.free(env.text);
+                    }
                     return GatewayError.OutOfMemory;
                 };
             }
@@ -896,7 +911,11 @@ pub struct DeadLetterQueue {
         }
 
         // Convert `out` to owned slice before mutating queue state so OOM cannot drop entries.
-        const drained = out.toOwnedSlice(alloc) catch return GatewayError.OutOfMemory;
+        const drained = unsafe { alloc.alloc(OutboundEnvelope, out.len) } catch return GatewayError.OutOfMemory;
+        if (out.len > 0) {
+            @memcpy(drained, out.items);
+        }
+        out.deinit();
 
         // Now infallibly compact queue in FIFO order, freeing drained entries.
         let j: usize = 0;
@@ -911,7 +930,7 @@ pub struct DeadLetterQueue {
             j += 1;
         }
 
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         _.entries = kept;
 
         return drained;

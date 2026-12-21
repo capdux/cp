@@ -5,6 +5,7 @@
 
 const std = @import("std");
 import { VinylFile, TaskPlugin } from "cap:task";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub struct PurgeOptions {
     pub safelist: []const []const u8 = &.{},
@@ -31,12 +32,11 @@ fn collectContentTokens(
     alloc: std.mem.Allocator,
     contents: []const []const u8,
     safelist: []const []const u8,
-): std.StringHashMap(void)! {
-    let set = std.StringHashMap(void).init(alloc);
-    errdefer set.deinit();
+): ManagedStringMap<u8>! {
+    let set = ManagedStringMap<u8>.init(alloc);
 
     for (s of safelist) {
-        try set.put(s, {});
+        try set.put(s, 1);
     }
 
     for (doc of contents) {
@@ -47,11 +47,11 @@ fn collectContentTokens(
             while (i < doc.len and isIdentChar(doc[i])) : (i += 1) {}
             if (i > start) {
                 const tok = doc[start..i];
-                try set.put(tok, {});
+                try set.put(tok, 1);
                 // Also index sub-tokens split by `:` (e.g. hover:bg-blue -> bg-blue)
                 if (colon := std.mem.lastIndexOfScalar(u8, tok, ':')) {
                     if (colon + 1 < tok.len) {
-                        try set.put(tok[colon + 1 ..], {});
+                        try set.put(tok[colon + 1 ..], 1);
                     }
                 }
             }
@@ -62,7 +62,7 @@ fn collectContentTokens(
 
 /// Returns true if a single CSS selector (e.g. `.card > .title:hover`) is used according to `tokens`.
 /// Pure element / `:root` / `*` / attribute-only selectors are always kept.
-fn isSingleSelectorUsed(sel: []const u8, tokens: *const std.StringHashMap(void)): bool {
+fn isSingleSelectorUsed(sel: []const u8, tokens: *const ManagedStringMap<u8>): bool {
     const trimmed = std.mem.trim(u8, sel, " \t\r\n");
     if (trimmed.len == 0) return false;
 
@@ -92,10 +92,9 @@ fn isSingleSelectorUsed(sel: []const u8, tokens: *const std.StringHashMap(void))
 fn filterSelectorList(
     alloc: std.mem.Allocator,
     selector_list: []const u8,
-    tokens: *const std.StringHashMap(void),
+    tokens: *const ManagedStringMap<u8>,
 ): ([]u8)! {
-    let kept: std.ArrayList(u8) = .empty;
-    errdefer kept.deinit(alloc);
+    let kept = OwnedBytes.init(alloc);
 
     let it = std.mem.splitScalar(u8, selector_list, ',');
     let first = true;
@@ -103,12 +102,12 @@ fn filterSelectorList(
         const t = std.mem.trim(u8, part, " \t\r\n");
         if (t.len == 0) continue;
         if (isSingleSelectorUsed(t, tokens)) {
-            if (!first) try kept.appendSlice(alloc, ", ");
-            try kept.appendSlice(alloc, t);
+            if (!first) try kept.appendSlice(", ");
+            try kept.appendSlice(t);
             first = false;
         }
     }
-    return kept.toOwnedSlice(alloc);
+    return kept.toOwnedSlice();
 }
 
 fn findMatchingBrace(css: []const u8, open_idx: usize): usize? {
@@ -129,9 +128,9 @@ fn findMatchingBrace(css: []const u8, open_idx: usize): usize? {
 fn purgeBlock(
     alloc: std.mem.Allocator,
     css: []const u8,
-    tokens: *const std.StringHashMap(void),
+    tokens: *const ManagedStringMap<u8>,
     opts: PurgeOptions,
-    out: *std.ArrayList(u8),
+    out: *OwnedBytes,
 ): void! {
     let i: usize = 0;
     while (i < css.len) {
@@ -166,8 +165,8 @@ fn purgeBlock(
 
         // Statement at-rule (e.g. `@charset`, `@import`, `@layer`)
         if (sp := semi_pos) {
-            try out.appendSlice(alloc, css[i .. sp + 1]);
-            try out.append(alloc, '\n');
+            try out.appendSlice(css[i .. sp + 1]);
+            try out.appendByte('\n');
             i = sp + 1;
             continue;
         }
@@ -183,34 +182,33 @@ fn purgeBlock(
                 std.mem.startsWith(u8, prelude, "@-webkit-keyframes"))
             {
                 if (opts.preserve_keyframes) {
-                    try out.appendSlice(alloc, css[i .. close_pos + 1]);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice(css[i .. close_pos + 1]);
+                    try out.appendByte('\n');
                 }
             } else if (std.mem.startsWith(u8, prelude, "@font-face")) {
                 if (opts.preserve_font_face) {
-                    try out.appendSlice(alloc, css[i .. close_pos + 1]);
-                    try out.append(alloc, '\n');
+                    try out.appendSlice(css[i .. close_pos + 1]);
+                    try out.appendByte('\n');
                 }
             } else {
                 // Nested block at-rule (@media, @supports, @layer): recursively purge inner rules
-                let inner_out: std.ArrayList(u8) = .empty;
-                defer inner_out.deinit(alloc);
+                let inner_out = OwnedBytes.init(alloc);
                 try purgeBlock(alloc, inner, tokens, opts, &inner_out);
-                if (std.mem.trim(u8, inner_out.items, " \t\r\n").len > 0) {
-                    try out.appendSlice(alloc, prelude);
-                    try out.appendSlice(alloc, " {\n");
-                    try out.appendSlice(alloc, inner_out.items);
-                    try out.appendSlice(alloc, "}\n");
+                if (std.mem.trim(u8, inner_out.asSlice(), " \t\r\n").len > 0) {
+                    try out.appendSlice(prelude);
+                    try out.appendSlice(" {\n");
+                    try out.appendSlice(inner_out.asSlice());
+                    try out.appendSlice("}\n");
                 }
             }
         } else {
             const kept_sel = try filterSelectorList(alloc, prelude, tokens);
-            defer alloc.free(kept_sel);
+            defer { unsafe { alloc.free(kept_sel); } }
             if (kept_sel.len > 0) {
-                try out.appendSlice(alloc, kept_sel);
-                try out.appendSlice(alloc, " {");
-                try out.appendSlice(alloc, inner);
-                try out.appendSlice(alloc, "}\n");
+                try out.appendSlice(kept_sel);
+                try out.appendSlice(" {");
+                try out.appendSlice(inner);
+                try out.appendSlice("}\n");
             }
         }
 
@@ -227,12 +225,10 @@ pub fn purge(
     opts: PurgeOptions,
 ): ([]u8)! {
     let tokens = try collectContentTokens(alloc, contents, opts.safelist);
-    defer tokens.deinit();
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try purgeBlock(alloc, css, &tokens, opts, &out);
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 // ============================================================================
@@ -241,15 +237,14 @@ pub fn purge(
 
 fn purgeBundleHook(alloc: std.mem.Allocator, files: *std.ArrayList(VinylFile)): anyerror!void {
     // Collect all non-CSS files in the pipeline as content sources
-    let docs: std.ArrayList([]const u8) = .empty;
-    defer docs.deinit(alloc);
+    let docs = ManagedVec<[]const u8>.init(alloc);
     for (f of files.items) {
         const ext = f.extname();
         if (std.mem.eql(u8, ext, ".html") or std.mem.eql(u8, ext, ".htm") or
             std.mem.eql(u8, ext, ".js") or std.mem.eql(u8, ext, ".ts") or
             std.mem.eql(u8, ext, ".jsx") or std.mem.eql(u8, ext, ".tsx"))
         {
-            try docs.append(alloc, f.contents);
+            try docs.push(f.contents);
         }
     }
     if (docs.items.len == 0) return;
@@ -257,7 +252,7 @@ fn purgeBundleHook(alloc: std.mem.Allocator, files: *std.ArrayList(VinylFile)): 
     for (*f of files.items) {
         if (!std.mem.eql(u8, f.extname(), ".css")) continue;
         const purged = try purge(alloc, f.contents, docs.items, PurgeOptions{});
-        defer alloc.free(purged);
+        defer { unsafe { alloc.free(purged); } }
         try f.setContents(alloc, purged);
     }
 }

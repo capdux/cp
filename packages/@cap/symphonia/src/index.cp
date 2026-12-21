@@ -37,7 +37,7 @@ pub struct AudioInfo {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.codec.len > 0) {
-            alloc.free(_.codec);
+            unsafe { alloc.free(_.codec); }
             _.codec = "";
         }
     }
@@ -66,7 +66,7 @@ pub struct DecodedAudioF32 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.samples.len > 0) {
-            alloc.free(_.samples);
+            unsafe { alloc.free(_.samples); }
         }
     }
 }
@@ -94,7 +94,7 @@ pub struct DecodedAudioI16 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.samples.len > 0) {
-            alloc.free(_.samples);
+            unsafe { alloc.free(_.samples); }
         }
     }
 }
@@ -156,9 +156,9 @@ pub fn probe(alloc: std.mem.Allocator, data: []const u8, hint_ext: []const u8): 
     }
 
     let codec_copy: []u8 = if (cp := codec_ptr)
-        alloc.dupe(u8, cp[0..codec_len]) catch return SymphoniaError.OutOfMemory
+        unsafe { alloc.dupe(u8, cp[0..codec_len]) } catch return SymphoniaError.OutOfMemory
     else
-        alloc.dupe(u8, "unknown") catch return SymphoniaError.OutOfMemory;
+        unsafe { alloc.dupe(u8, "unknown") } catch return SymphoniaError.OutOfMemory;
 
     return AudioInfo {
         sample_rate: sr,
@@ -209,9 +209,9 @@ pub fn decodeF32(alloc: std.mem.Allocator, data: []const u8, hint_ext: []const u
     }
 
     let buf: []f32 = if (sp := out_ptr)
-        alloc.dupe(f32, sp[0..out_len]) catch return SymphoniaError.OutOfMemory
+        unsafe { alloc.dupe(f32, sp[0..out_len]) } catch return SymphoniaError.OutOfMemory
     else
-        alloc.alloc(f32, 0) catch return SymphoniaError.OutOfMemory;
+        unsafe { alloc.alloc(f32, 0) } catch return SymphoniaError.OutOfMemory;
 
     return DecodedAudioF32 {
         samples: buf,
@@ -259,9 +259,9 @@ pub fn decodeI16(alloc: std.mem.Allocator, data: []const u8, hint_ext: []const u
     }
 
     let buf: []i16 = if (sp := out_ptr)
-        alloc.dupe(i16, sp[0..out_len]) catch return SymphoniaError.OutOfMemory
+        unsafe { alloc.dupe(i16, sp[0..out_len]) } catch return SymphoniaError.OutOfMemory
     else
-        alloc.alloc(i16, 0) catch return SymphoniaError.OutOfMemory;
+        unsafe { alloc.alloc(i16, 0) } catch return SymphoniaError.OutOfMemory;
 
     return DecodedAudioI16 {
         samples: buf,
@@ -395,9 +395,9 @@ pub struct AudioDecoder {
             return null;
         }
         if (sp := out_ptr) {
-            return alloc.dupe(f32, sp[0..out_len]) catch return SymphoniaError.OutOfMemory;
+            return unsafe { alloc.dupe(f32, sp[0..out_len]) } catch return SymphoniaError.OutOfMemory;
         }
-        return alloc.alloc(f32, 0) catch return SymphoniaError.OutOfMemory;
+        return unsafe { alloc.alloc(f32, 0) } catch return SymphoniaError.OutOfMemory;
     }
 
     /// Seek to the given timestamp in milliseconds.

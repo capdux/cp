@@ -97,7 +97,7 @@ pub struct TsNode {
         if (ptr := c_str) {
             defer { unsafe { std.c.free(ptr); } }
             const slice = std.mem.span(ptr);
-            const owned = allocator.alloc(u8, slice.len) catch return TreeSitterError.OutOfMemory;
+            const owned = unsafe { allocator.alloc(u8, slice.len) } catch return TreeSitterError.OutOfMemory;
             @memcpy(owned, slice);
             return owned;
         }

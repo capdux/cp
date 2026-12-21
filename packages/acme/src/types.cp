@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ----------------------------------------------------------------------------
 // Standard ACME v2 Directory URLs
@@ -121,12 +122,13 @@ pub fn parseChallengeType(s: []const u8): AcmeChallengeType? {
 
 fn dupeSlice(alloc: std.mem.Allocator, src: []const u8): []u8 ! AcmeError {
     if (src.len == 0) return [];
-    return alloc.dupe(u8, src) catch return AcmeError.OutOfMemory;
+    let ob = OwnedBytes.fromSlice(alloc, src) catch return AcmeError.OutOfMemory;
+    return ob.toOwnedSlice() catch return AcmeError.OutOfMemory;
 }
 
 fn freeOwnedSlice(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
     }
 }
 
@@ -135,7 +137,7 @@ fn freeStringList(alloc: std.mem.Allocator, items: [][]u8) {
         freeOwnedSlice(alloc, item);
     }
     if (items.len > 0) {
-        alloc.free(items);
+        unsafe { alloc.free(items); }
     }
 }
 
@@ -216,14 +218,13 @@ struct ParsedJsonString {
 
 fn decodeJsonStringAlloc(alloc: std.mem.Allocator, src: []const u8, start: usize): ParsedJsonString ! AcmeError {
     if (start >= src.len || src[start] != '"') return AcmeError.InvalidResponse;
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let i = start + 1;
     while (i < src.len) {
         const c = src[i];
         if (c == '"') {
-            const owned = out.toOwnedSlice(alloc) catch return AcmeError.OutOfMemory;
+            const owned = out.toOwnedSlice() catch return AcmeError.OutOfMemory;
             return ParsedJsonString{
                 value: owned,
                 next_pos: i + 1,
@@ -243,10 +244,10 @@ fn decodeJsonStringAlloc(alloc: std.mem.Allocator, src: []const u8, start: usize
                 't' => '\t',
                 else => esc,
             };
-            out.append(alloc, decoded) catch return AcmeError.OutOfMemory;
+            out.appendByte(decoded) catch return AcmeError.OutOfMemory;
             i += 2;
         } else {
-            out.append(alloc, c) catch return AcmeError.OutOfMemory;
+            out.appendByte(c) catch return AcmeError.OutOfMemory;
             i += 1;
         }
     }
@@ -296,12 +297,11 @@ pub fn extractJsonStringArrayAlloc(alloc: std.mem.Allocator, json: []const u8, k
     const val_pos = findTopLevelObjectField(json, key) orelse return [];
     if (val_pos >= json.len || json[val_pos] != '[') return AcmeError.InvalidResponse;
 
-    let list = std.ArrayList([]u8).empty;
+    let list = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (item of list.items) {
             freeOwnedSlice(alloc, item);
         }
-        list.deinit(alloc);
     }
 
     let i = val_pos + 1;
@@ -309,7 +309,10 @@ pub fn extractJsonStringArrayAlloc(alloc: std.mem.Allocator, json: []const u8, k
         i = skipWs(json, i);
         if (i >= json.len) return AcmeError.InvalidResponse;
         if (json[i] == ']') {
-            return list.toOwnedSlice(alloc) catch return AcmeError.OutOfMemory;
+            if (list.length() == 0) return [];
+            const owned = unsafe { alloc.alloc([]u8, list.length()) } catch return AcmeError.OutOfMemory;
+            @memcpy(owned, list.items);
+            return owned;
         }
         if (json[i] == ',') {
             i += 1;
@@ -321,7 +324,7 @@ pub fn extractJsonStringArrayAlloc(alloc: std.mem.Allocator, json: []const u8, k
             continue;
         }
         const parsed = decodeJsonStringAlloc(alloc, json, i)?;
-        list.append(alloc, parsed.value) catch {
+        list.push(parsed.value) catch {
             freeOwnedSlice(alloc, parsed.value);
             return AcmeError.OutOfMemory;
         };

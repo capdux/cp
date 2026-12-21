@@ -64,7 +64,7 @@ pub fn resolve(
     }
 
     if (pp := out_path_ptr) {
-        return alloc.dupe(u8, pp[0..out_path_len]) catch return ResolverError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, pp[0..out_path_len]) } catch return ResolverError.OutOfMemory;
     }
     return ResolverError.ResolveFailed;
 }

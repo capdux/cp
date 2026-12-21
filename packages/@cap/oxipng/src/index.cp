@@ -67,7 +67,7 @@ pub fn optimize(
     }
 
     if (op := out_ptr) {
-        return alloc.dupe(u8, op[0..out_len]) catch return OxipngError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, op[0..out_len]) } catch return OxipngError.OutOfMemory;
     }
     return OxipngError.OptimizeFailed;
 }
@@ -80,7 +80,7 @@ fn oxipngVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
     if (!std.mem.eql(u8, file.extname(), ".png")) return;
 
     const optimized = optimize(alloc, file.contents, DEFAULT_LEVEL)?;
-    defer alloc.free(optimized);
+    defer { unsafe { alloc.free(optimized); } }
 
     file.setContents(alloc, optimized)?;
 }

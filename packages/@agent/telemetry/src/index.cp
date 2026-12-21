@@ -32,7 +32,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
-import { TraceRollup, TraceRollupBuilder } from "./rollup.cp";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const TEL_MAGIC: []const u8 = "TEL1";
 pub const TEL_VERSION: u8 = 1;
@@ -246,12 +246,12 @@ pub struct SpanRecord {
     pub error_msg: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.trace_id.len > 0) alloc.free(_.trace_id);
-        if (_.span_id.len > 0) alloc.free(_.span_id);
-        if (_.parent_span_id.len > 0) alloc.free(_.parent_span_id);
-        if (_.name.len > 0) alloc.free(_.name);
-        if (_.error_msg.len > 0) alloc.free(_.error_msg);
+        freeSlice(alloc, _.tenant_id);
+        freeSlice(alloc, _.trace_id);
+        freeSlice(alloc, _.span_id);
+        freeSlice(alloc, _.parent_span_id);
+        freeSlice(alloc, _.name);
+        freeSlice(alloc, _.error_msg);
         _.tenant_id = &.{};
         _.trace_id = &.{};
         _.span_id = &.{};
@@ -262,15 +262,15 @@ pub struct SpanRecord {
 
     pub fn clone(out_alloc: std.mem.Allocator): SpanRecord! {
         const tid = dupSlice(out_alloc, _.tenant_id)?;
-        errdefer if (tid.len > 0) out_alloc.free(tid);
+        errdefer freeSlice(out_alloc, tid);
         const tr = dupSlice(out_alloc, _.trace_id)?;
-        errdefer if (tr.len > 0) out_alloc.free(tr);
+        errdefer freeSlice(out_alloc, tr);
         const sp = dupSlice(out_alloc, _.span_id)?;
-        errdefer if (sp.len > 0) out_alloc.free(sp);
+        errdefer freeSlice(out_alloc, sp);
         const psp = dupSlice(out_alloc, _.parent_span_id)?;
-        errdefer if (psp.len > 0) out_alloc.free(psp);
+        errdefer freeSlice(out_alloc, psp);
         const nm = dupSlice(out_alloc, _.name)?;
-        errdefer if (nm.len > 0) out_alloc.free(nm);
+        errdefer freeSlice(out_alloc, nm);
         const em = dupSlice(out_alloc, _.error_msg)?;
 
         return SpanRecord {
@@ -302,7 +302,11 @@ pub struct SpanList {
             _.items[i].deinit(alloc);
             i += 1;
         }
-        if (_.items.len > 0) alloc.free(_.items);
+        if (_.items.len > 0) {
+            unsafe {
+                alloc.free(_.items);
+            }
+        }
         _.items = &.{};
     }
 }
@@ -354,9 +358,9 @@ pub struct AlertEvent {
     pub message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.rule_id.len > 0) alloc.free(_.rule_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.message.len > 0) alloc.free(_.message);
+        freeSlice(alloc, _.rule_id);
+        freeSlice(alloc, _.tenant_id);
+        freeSlice(alloc, _.message);
         _.rule_id = &.{};
         _.tenant_id = &.{};
         _.message = &.{};
@@ -372,7 +376,11 @@ pub struct AlertEventList {
             _.items[i].deinit(alloc);
             i += 1;
         }
-        if (_.items.len > 0) alloc.free(_.items);
+        if (_.items.len > 0) {
+            unsafe {
+                alloc.free(_.items);
+            }
+        }
         _.items = &.{};
     }
 }
@@ -431,9 +439,17 @@ fn fnv1a64(data: []const u8): u64 {
     return h;
 }
 
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
+}
+
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const buf = alloc.alloc(u8, src.len) catch return TelemetryError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, src.len) } catch return TelemetryError.OutOfMemory;
     @memcpy(buf, src);
     return buf;
 }
@@ -490,40 +506,39 @@ fn percentileNearestRank(sorted: []const u64, p: u64): u64 {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return TelemetryError.OutOfMemory;
+        _.buf.appendByte(v) catch return TelemetryError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return TelemetryError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return TelemetryError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return TelemetryError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return TelemetryError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return TelemetryError.OutOfMemory;
+            _.buf.appendSlice(s) catch return TelemetryError.OutOfMemory;
         }
     }
 }
@@ -569,21 +584,21 @@ struct BinReader {
     }
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.append(alloc, '"') catch return TelemetryError.OutOfMemory;
+fn appendJsonEscaped(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendByte('"') catch return TelemetryError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            buf.appendSlice(alloc, "\\\"") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("\\\"") catch return TelemetryError.OutOfMemory;
         } else if (c == '\\') {
-            buf.appendSlice(alloc, "\\\\") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("\\\\") catch return TelemetryError.OutOfMemory;
         } else if (c == '\n') {
-            buf.appendSlice(alloc, "\\n") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("\\n") catch return TelemetryError.OutOfMemory;
         } else if (c == '\r') {
-            buf.appendSlice(alloc, "\\r") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("\\r") catch return TelemetryError.OutOfMemory;
         } else if (c == '\t') {
-            buf.appendSlice(alloc, "\\t") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("\\t") catch return TelemetryError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = undefined;
             const hex = "0123456789abcdef";
@@ -593,53 +608,51 @@ fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator,
             esc[3] = '0';
             esc[4] = hex[(c >> 4) & 0x0f];
             esc[5] = hex[c & 0x0f];
-            buf.appendSlice(alloc, &esc) catch return TelemetryError.OutOfMemory;
+            buf.appendSlice(&esc) catch return TelemetryError.OutOfMemory;
         } else {
-            buf.append(alloc, c) catch return TelemetryError.OutOfMemory;
+            buf.appendByte(c) catch return TelemetryError.OutOfMemory;
         }
         i += 1;
     }
-    buf.append(alloc, '"') catch return TelemetryError.OutOfMemory;
+    buf.appendByte('"') catch return TelemetryError.OutOfMemory;
 }
 
-fn appendU64Str(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Str(buf: *OwnedBytes, v: u64): void! {
     let tmp: [24]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return TelemetryError.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return TelemetryError.OutOfMemory;
+    buf.appendSlice(s) catch return TelemetryError.OutOfMemory;
 }
 
 fn appendOtlpStringAttr(
-    buf: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     key: []const u8,
     val: []const u8,
     comma: bool,
 ): void! {
     if (comma) {
-        buf.append(alloc, ',') catch return TelemetryError.OutOfMemory;
+        buf.appendByte(',') catch return TelemetryError.OutOfMemory;
     }
-    buf.appendSlice(alloc, "{\"key\":") catch return TelemetryError.OutOfMemory;
-    appendJsonEscaped(buf, alloc, key)?;
-    buf.appendSlice(alloc, ",\"value\":{\"stringValue\":") catch return TelemetryError.OutOfMemory;
-    appendJsonEscaped(buf, alloc, val)?;
-    buf.appendSlice(alloc, "}}") catch return TelemetryError.OutOfMemory;
+    buf.appendSlice("{\"key\":") catch return TelemetryError.OutOfMemory;
+    appendJsonEscaped(buf, key)?;
+    buf.appendSlice(",\"value\":{\"stringValue\":") catch return TelemetryError.OutOfMemory;
+    appendJsonEscaped(buf, val)?;
+    buf.appendSlice("}}") catch return TelemetryError.OutOfMemory;
 }
 
 fn appendOtlpIntAttr(
-    buf: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    buf: *OwnedBytes,
     key: []const u8,
     val: u64,
     comma: bool,
 ): void! {
     if (comma) {
-        buf.append(alloc, ',') catch return TelemetryError.OutOfMemory;
+        buf.appendByte(',') catch return TelemetryError.OutOfMemory;
     }
-    buf.appendSlice(alloc, "{\"key\":") catch return TelemetryError.OutOfMemory;
-    appendJsonEscaped(buf, alloc, key)?;
-    buf.appendSlice(alloc, ",\"value\":{\"intValue\":\"") catch return TelemetryError.OutOfMemory;
-    appendU64Str(buf, alloc, val)?;
-    buf.appendSlice(alloc, "\"}}") catch return TelemetryError.OutOfMemory;
+    buf.appendSlice("{\"key\":") catch return TelemetryError.OutOfMemory;
+    appendJsonEscaped(buf, key)?;
+    buf.appendSlice(",\"value\":{\"intValue\":\"") catch return TelemetryError.OutOfMemory;
+    appendU64Str(buf, val)?;
+    buf.appendSlice("\"}}") catch return TelemetryError.OutOfMemory;
 }
 
 // ============================================================================
@@ -698,8 +711,8 @@ struct StoredAlertRule {
     enabled: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.rule_id.len > 0) alloc.free(_.rule_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.rule_id);
+        freeSlice(alloc, _.tenant_id);
         _.rule_id = &.{};
         _.tenant_id = &.{};
     }
@@ -714,7 +727,7 @@ struct StoredAlertRule {
         }
 
         const rid = dupSlice(alloc, rule.rule_id)?;
-        errdefer if (rid.len > 0) alloc.free(rid);
+        errdefer freeSlice(alloc, rid);
         const tid = dupSlice(alloc, rule.tenant_id)?;
 
         return StoredAlertRule {
@@ -733,45 +746,43 @@ struct StoredAlertRule {
 
 struct TenantTelemetryBucket {
     tenant_id: []u8,
-    slots: std.ArrayListUnmanaged(SpanRecord),
+    slots: ManagedVec<SpanRecord>,
     head: usize,
     cap: usize,
     next_seq: u64,
     total_recorded: u64,
     evicted_spans: u64,
-    rules: std.ArrayListUnmanaged(StoredAlertRule),
+    rules: ManagedVec<StoredAlertRule>,
 
     static fn init(alloc: std.mem.Allocator, tenant_id: []const u8, cap: usize): TenantTelemetryBucket! {
         const tid = dupSlice(alloc, tenant_id)?;
         return TenantTelemetryBucket {
             tenant_id: tid,
-            slots: .empty,
+            slots: ManagedVec<SpanRecord>.init(alloc),
             head: 0,
             cap: cap,
             next_seq: 1,
             total_recorded: 0,
             evicted_spans: 0,
-            rules: .empty,
+            rules: ManagedVec<StoredAlertRule>.init(alloc),
         };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         let i: usize = 0;
         while (i < _.slots.items.len) {
             _.slots.items[i].deinit(alloc);
             i += 1;
         }
-        _.slots.deinit(alloc);
+        _.slots.deinit();
         let r: usize = 0;
         while (r < _.rules.items.len) {
             _.rules.items[r].deinit(alloc);
             r += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
         _.tenant_id = &.{};
-        _.slots = .empty;
-        _.rules = .empty;
         _.head = 0;
     }
 
@@ -788,7 +799,7 @@ struct TenantTelemetryBucket {
 
     fn pushSpan(*_, alloc: std.mem.Allocator, rec: SpanRecord): void! {
         if (_.slots.items.len < _.cap) {
-            _.slots.append(alloc, rec) catch return TelemetryError.OutOfMemory;
+            _.slots.push(rec) catch return TelemetryError.OutOfMemory;
         } else {
             _.slots.items[_.head].deinit(alloc);
             _.slots.items[_.head] = rec;
@@ -808,7 +819,7 @@ struct TenantTelemetryBucket {
             }
             i += 1;
         }
-        _.rules.append(alloc, stored) catch return TelemetryError.OutOfMemory;
+        _.rules.push(stored) catch return TelemetryError.OutOfMemory;
     }
 
     fn removeRule(*_, alloc: std.mem.Allocator, rule_id: []const u8): bool {
@@ -848,22 +859,22 @@ fn appendSubtreePreOrder(
     alloc: std.mem.Allocator,
     candidates: []const *const SpanRecord,
     visited: []bool,
-    out_order: *std.ArrayListUnmanaged(usize),
+    out_order: *ManagedVec<usize>,
     node_idx: usize,
 ): void! {
     if (visited[node_idx]) return;
     visited[node_idx] = true;
-    out_order.append(alloc, node_idx) catch return TelemetryError.OutOfMemory;
+    out_order.push(node_idx) catch return TelemetryError.OutOfMemory;
 
     const parent_id = candidates[node_idx].span_id;
     // Collect direct children sorted by (start_ms, seq)
-    let children: std.ArrayListUnmanaged(usize) = .empty;
-    defer children.deinit(alloc);
+    let children = ManagedVec<usize>.init(alloc);
+    defer children.deinit();
 
     let i: usize = 0;
     while (i < candidates.len) {
         if (!visited[i] && candidates[i].parent_span_id.len > 0 && std.mem.eql(u8, candidates[i].parent_span_id, parent_id)) {
-            children.append(alloc, i) catch return TelemetryError.OutOfMemory;
+            children.push(i) catch return TelemetryError.OutOfMemory;
         }
         i += 1;
     }
@@ -891,19 +902,23 @@ fn appendSubtreePreOrder(
 fn buildOrderedTraceIndices(
     alloc: std.mem.Allocator,
     candidates: []const *const SpanRecord,
-): []usize! {
-    let visited = alloc.alloc(bool, candidates.len) catch return TelemetryError.OutOfMemory;
-    defer alloc.free(visited);
-    @memset(visited, false);
+): ManagedVec<usize>! {
+    let visited = ManagedVec<bool>.init(alloc);
+    defer visited.deinit();
+    let vi: usize = 0;
+    while (vi < candidates.len) {
+        visited.push(false) catch return TelemetryError.OutOfMemory;
+        vi += 1;
+    }
 
-    let roots: std.ArrayListUnmanaged(usize) = .empty;
-    defer roots.deinit(alloc);
+    let roots = ManagedVec<usize>.init(alloc);
+    defer roots.deinit();
 
     let i: usize = 0;
     while (i < candidates.len) {
         const p_opt = findSpanById(candidates, candidates[i].parent_span_id);
         if (p_opt == null) {
-            roots.append(alloc, i) catch return TelemetryError.OutOfMemory;
+            roots.push(i) catch return TelemetryError.OutOfMemory;
         }
         i += 1;
     }
@@ -921,25 +936,25 @@ fn buildOrderedTraceIndices(
         ri += 1;
     }
 
-    let order: std.ArrayListUnmanaged(usize) = .empty;
-    errdefer order.deinit(alloc);
+    let order = ManagedVec<usize>.init(alloc);
+    errdefer order.deinit();
 
     let r: usize = 0;
     while (r < roots.items.len) {
-        appendSubtreePreOrder(alloc, candidates, visited, &order, roots.items[r])?;
+        appendSubtreePreOrder(alloc, candidates, visited.items, &order, roots.items[r])?;
         r += 1;
     }
 
     // Handle any cyclic or orphan spans defensively
     let u: usize = 0;
     while (u < candidates.len) {
-        if (!visited[u]) {
-            appendSubtreePreOrder(alloc, candidates, visited, &order, u)?;
+        if (!visited.items[u]) {
+            appendSubtreePreOrder(alloc, candidates, visited.items, &order, u)?;
         }
         u += 1;
     }
 
-    return order.toOwnedSlice(alloc) catch return TelemetryError.OutOfMemory;
+    return order;
 }
 
 // ============================================================================
@@ -951,9 +966,9 @@ pub struct TelemetryHub {
     max_spans_per_tenant: usize,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantTelemetryBucket),
-    tenant_index: std.StringHashMapUnmanaged(usize),
-    global_rules: std.ArrayListUnmanaged(StoredAlertRule),
+    tenants: ManagedVec<TenantTelemetryBucket>,
+    tenant_index: ManagedStringMap<usize>,
+    global_rules: ManagedVec<StoredAlertRule>,
 
     pub static fn init(alloc: std.mem.Allocator): TelemetryHub {
         return TelemetryHub {
@@ -961,9 +976,9 @@ pub struct TelemetryHub {
             max_spans_per_tenant: DEFAULT_MAX_SPANS_PER_TENANT,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            tenants: .empty,
-            tenant_index: .empty,
-            global_rules: .empty,
+            tenants: ManagedVec<TenantTelemetryBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
+            global_rules: ManagedVec<StoredAlertRule>.init(alloc),
         };
     }
 
@@ -976,9 +991,9 @@ pub struct TelemetryHub {
             max_spans_per_tenant: cfg.max_spans_per_tenant,
             zstd_level: cfg.zstd_level,
             max_archive_bytes: cfg.max_archive_bytes,
-            tenants: .empty,
-            tenant_index: .empty,
-            global_rules: .empty,
+            tenants: ManagedVec<TenantTelemetryBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
+            global_rules: ManagedVec<StoredAlertRule>.init(alloc),
         };
     }
 
@@ -992,19 +1007,16 @@ pub struct TelemetryHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
 
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenant_index.deinit();
 
         let g: usize = 0;
         while (g < _.global_rules.items.len) {
             _.global_rules.items[g].deinit(_.alloc);
             g += 1;
         }
-        _.global_rules.deinit(_.alloc);
-        _.global_rules = .empty;
+        _.global_rules.deinit();
     }
 
     fn getOrCreateTenantIndex(*_, tenant_id: []const u8): usize! {
@@ -1016,10 +1028,12 @@ pub struct TelemetryHub {
         errdefer bucket.deinit(_.alloc);
 
         const new_idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, bucket) catch return TelemetryError.OutOfMemory;
-        _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
-            let popped = _.tenants.pop().?;
-            popped.deinit(_.alloc);
+        _.tenants.push(bucket) catch return TelemetryError.OutOfMemory;
+        _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
+            if (popped := _.tenants.pop()) {
+                let mut_pop = popped;
+                mut_pop.deinit(_.alloc);
+            }
             return TelemetryError.OutOfMemory;
         };
         return new_idx;
@@ -1051,7 +1065,7 @@ pub struct TelemetryHub {
         const last_idx = _.tenants.items.len - 1;
         if (idx != last_idx) {
             _.tenants.items[idx] = _.tenants.items[last_idx];
-            _.tenant_index.put(_.alloc, _.tenants.items[idx].tenant_id, idx) catch {
+            _.tenant_index.put(_.tenants.items[idx].tenant_id, idx) catch {
                 return TelemetryError.OutOfMemory;
             };
         }
@@ -1073,17 +1087,17 @@ pub struct TelemetryHub {
         let b = &_.tenants.items[tidx];
 
         const tid = dupSlice(_.alloc, input.tenant_id)?;
-        errdefer if (tid.len > 0) _.alloc.free(tid);
+        errdefer freeSlice(_.alloc, tid);
         const tr = dupSlice(_.alloc, input.trace_id)?;
-        errdefer if (tr.len > 0) _.alloc.free(tr);
+        errdefer freeSlice(_.alloc, tr);
         const sp = dupSlice(_.alloc, input.span_id)?;
-        errdefer if (sp.len > 0) _.alloc.free(sp);
+        errdefer freeSlice(_.alloc, sp);
         const psp = dupSlice(_.alloc, input.parent_span_id)?;
-        errdefer if (psp.len > 0) _.alloc.free(psp);
+        errdefer freeSlice(_.alloc, psp);
         const nm = dupSlice(_.alloc, input.name)?;
-        errdefer if (nm.len > 0) _.alloc.free(nm);
+        errdefer freeSlice(_.alloc, nm);
         const em = dupSlice(_.alloc, input.error_msg)?;
-        errdefer if (em.len > 0) _.alloc.free(em);
+        errdefer freeSlice(_.alloc, em);
 
         const seq = b.next_seq;
         b.next_seq += 1;
@@ -1121,15 +1135,15 @@ pub struct TelemetryHub {
         const idx = _.tenant_index.get(tenant_id) orelse return SpanList { items: &.{} };
         const b = &_.tenants.items[idx];
 
-        let cands: std.ArrayListUnmanaged(*const SpanRecord) = .empty;
-        defer cands.deinit(_.alloc);
+        let cands = ManagedVec<*const SpanRecord>.init(_.alloc);
+        defer cands.deinit();
 
         const count = b.len();
         let i: usize = 0;
         while (i < count) {
             const s = &b.slots.items[b.slotIndexAt(i)];
             if (std.mem.eql(u8, s.trace_id, trace_id)) {
-                cands.append(_.alloc, s) catch return TelemetryError.OutOfMemory;
+                cands.push(s) catch return TelemetryError.OutOfMemory;
             }
             i += 1;
         }
@@ -1138,10 +1152,10 @@ pub struct TelemetryHub {
             return SpanList { items: &.{} };
         }
 
-        const order = buildOrderedTraceIndices(_.alloc, cands.items)?;
-        defer _.alloc.free(order);
+        let order = buildOrderedTraceIndices(_.alloc, cands.items)?;
+        defer order.deinit();
 
-        let out = out_alloc.alloc(SpanRecord, order.len) catch return TelemetryError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(SpanRecord, order.items.len) } catch return TelemetryError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -1149,12 +1163,14 @@ pub struct TelemetryHub {
                 out[j].deinit(out_alloc);
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe {
+                out_alloc.free(out);
+            }
         }
 
         let k: usize = 0;
-        while (k < order.len) {
-            out[k] = cands.items[order[k]].clone(out_alloc)?;
+        while (k < order.items.len) {
+            out[k] = cands.items[order.items[k]].clone(out_alloc)?;
             filled += 1;
             k += 1;
         }
@@ -1191,8 +1207,8 @@ pub struct TelemetryHub {
         };
 
         const b = &_.tenants.items[idx];
-        let durs: std.ArrayListUnmanaged(u64) = .empty;
-        defer durs.deinit(_.alloc);
+        let durs = ManagedVec<u64>.init(_.alloc);
+        defer durs.deinit();
 
         let ok_spans: usize = 0;
         let error_spans: usize = 0;
@@ -1215,7 +1231,7 @@ pub struct TelemetryHub {
             }
 
             if (matched) {
-                durs.append(_.alloc, s.duration_ms) catch return TelemetryError.OutOfMemory;
+                durs.push(s.duration_ms) catch return TelemetryError.OutOfMemory;
                 switch (s.status) {
                     .Ok => { ok_spans += 1; },
                     .Error => { error_spans += 1; },
@@ -1296,7 +1312,7 @@ pub struct TelemetryHub {
                 }
                 i += 1;
             }
-            _.global_rules.append(_.alloc, stored) catch return TelemetryError.OutOfMemory;
+            _.global_rules.push(stored) catch return TelemetryError.OutOfMemory;
             return;
         }
 
@@ -1323,7 +1339,7 @@ pub struct TelemetryHub {
     }
 
     fn emitAlertEvent(
-        events: *std.ArrayListUnmanaged(AlertEvent),
+        events: *ManagedVec<AlertEvent>,
         out_alloc: std.mem.Allocator,
         rule: *const StoredAlertRule,
         tenant_id: []const u8,
@@ -1333,9 +1349,9 @@ pub struct TelemetryHub {
         sample_count: usize,
     ): void! {
         const rid = dupSlice(out_alloc, rule.rule_id)?;
-        errdefer if (rid.len > 0) out_alloc.free(rid);
+        errdefer freeSlice(out_alloc, rid);
         const tid = dupSlice(out_alloc, tenant_id)?;
-        errdefer if (tid.len > 0) out_alloc.free(tid);
+        errdefer freeSlice(out_alloc, tid);
 
         let msg_buf: [256]u8 = undefined;
         const msg_slice = std.fmt.bufPrint(
@@ -1352,9 +1368,9 @@ pub struct TelemetryHub {
             },
         ) catch return TelemetryError.OutOfMemory;
         const msg = dupSlice(out_alloc, msg_slice)?;
-        errdefer if (msg.len > 0) out_alloc.free(msg);
+        errdefer freeSlice(out_alloc, msg);
 
-        events.append(out_alloc, AlertEvent {
+        events.push(AlertEvent {
             rule_id: rid,
             tenant_id: tid,
             severity: rule.severity,
@@ -1371,7 +1387,7 @@ pub struct TelemetryHub {
         rules: []const StoredAlertRule,
         from_ms: u64,
         to_ms: u64,
-        events: *std.ArrayListUnmanaged(AlertEvent),
+        events: *ManagedVec<AlertEvent>,
         out_alloc: std.mem.Allocator,
     ): void! {
         let i: usize = 0;
@@ -1442,14 +1458,14 @@ pub struct TelemetryHub {
         if (tenant_id.len == 0) return TelemetryError.EmptyTenantId;
         if (to_ms > 0 && to_ms < from_ms) return TelemetryError.InvalidTimeWindow;
 
-        let events: std.ArrayListUnmanaged(AlertEvent) = .empty;
+        let events = ManagedVec<AlertEvent>.init(out_alloc);
         errdefer {
             let j: usize = 0;
             while (j < events.items.len) {
                 events.items[j].deinit(out_alloc);
                 j += 1;
             }
-            events.deinit(out_alloc);
+            events.deinit();
         }
 
         // Evaluate global rules first
@@ -1467,7 +1483,14 @@ pub struct TelemetryHub {
             )?;
         }
 
-        const owned = events.toOwnedSlice(out_alloc) catch return TelemetryError.OutOfMemory;
+        if (events.items.len == 0) {
+            events.deinit();
+            return AlertEventList { items: &.{} };
+        }
+        const owned = unsafe { out_alloc.alloc(AlertEvent, events.items.len) } catch return TelemetryError.OutOfMemory;
+        @memcpy(owned, events.items);
+        events.clear();
+        events.deinit();
         return AlertEventList { items: owned };
     }
 
@@ -1485,61 +1508,61 @@ pub struct TelemetryHub {
 
         if (spans.items.len == 0) return TelemetryError.TraceNotFound;
 
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
-        buf.appendSlice(out_alloc, "{\"resourceSpans\":[{\"resource\":{\"attributes\":[") catch return TelemetryError.OutOfMemory;
-        appendOtlpStringAttr(&buf, out_alloc, "service.name", "cap-agent", false)?;
-        appendOtlpStringAttr(&buf, out_alloc, "tenant.id", tenant_id, true)?;
-        buf.appendSlice(out_alloc, "]},\"scopeSpans\":[{\"scope\":{\"name\":\"@agent/telemetry\",\"version\":\"0.1.0\"},\"spans\":[") catch return TelemetryError.OutOfMemory;
+        buf.appendSlice("{\"resourceSpans\":[{\"resource\":{\"attributes\":[") catch return TelemetryError.OutOfMemory;
+        appendOtlpStringAttr(&buf, "service.name", "cap-agent", false)?;
+        appendOtlpStringAttr(&buf, "tenant.id", tenant_id, true)?;
+        buf.appendSlice("]},\"scopeSpans\":[{\"scope\":{\"name\":\"@agent/telemetry\",\"version\":\"0.1.0\"},\"spans\":[") catch return TelemetryError.OutOfMemory;
 
         let i: usize = 0;
         while (i < spans.items.len) {
             const s = &spans.items[i];
             if (i > 0) {
-                buf.append(out_alloc, ',') catch return TelemetryError.OutOfMemory;
+                buf.appendByte(',') catch return TelemetryError.OutOfMemory;
             }
-            buf.appendSlice(out_alloc, "{\"traceId\":") catch return TelemetryError.OutOfMemory;
-            appendJsonEscaped(&buf, out_alloc, s.trace_id)?;
-            buf.appendSlice(out_alloc, ",\"spanId\":") catch return TelemetryError.OutOfMemory;
-            appendJsonEscaped(&buf, out_alloc, s.span_id)?;
-            buf.appendSlice(out_alloc, ",\"parentSpanId\":") catch return TelemetryError.OutOfMemory;
-            appendJsonEscaped(&buf, out_alloc, s.parent_span_id)?;
-            buf.appendSlice(out_alloc, ",\"name\":") catch return TelemetryError.OutOfMemory;
-            appendJsonEscaped(&buf, out_alloc, s.name)?;
-            buf.appendSlice(out_alloc, ",\"kind\":") catch return TelemetryError.OutOfMemory;
-            appendU64Str(&buf, out_alloc, s.kind.otlpKindCode() as u64)?;
+            buf.appendSlice("{\"traceId\":") catch return TelemetryError.OutOfMemory;
+            appendJsonEscaped(&buf, s.trace_id)?;
+            buf.appendSlice(",\"spanId\":") catch return TelemetryError.OutOfMemory;
+            appendJsonEscaped(&buf, s.span_id)?;
+            buf.appendSlice(",\"parentSpanId\":") catch return TelemetryError.OutOfMemory;
+            appendJsonEscaped(&buf, s.parent_span_id)?;
+            buf.appendSlice(",\"name\":") catch return TelemetryError.OutOfMemory;
+            appendJsonEscaped(&buf, s.name)?;
+            buf.appendSlice(",\"kind\":") catch return TelemetryError.OutOfMemory;
+            appendU64Str(&buf, s.kind.otlpKindCode() as u64)?;
 
             const start_ns: u64 = s.start_ms * 1000000;
             const end_ns: u64 = (s.start_ms + s.duration_ms) * 1000000;
-            buf.appendSlice(out_alloc, ",\"startTimeUnixNano\":\"") catch return TelemetryError.OutOfMemory;
-            appendU64Str(&buf, out_alloc, start_ns)?;
-            buf.appendSlice(out_alloc, "\",\"endTimeUnixNano\":\"") catch return TelemetryError.OutOfMemory;
-            appendU64Str(&buf, out_alloc, end_ns)?;
-            buf.appendSlice(out_alloc, "\",\"attributes\":[") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice(",\"startTimeUnixNano\":\"") catch return TelemetryError.OutOfMemory;
+            appendU64Str(&buf, start_ns)?;
+            buf.appendSlice("\",\"endTimeUnixNano\":\"") catch return TelemetryError.OutOfMemory;
+            appendU64Str(&buf, end_ns)?;
+            buf.appendSlice("\",\"attributes\":[") catch return TelemetryError.OutOfMemory;
 
-            appendOtlpStringAttr(&buf, out_alloc, "agent.span.kind", s.kind.toString(), false)?;
-            appendOtlpIntAttr(&buf, out_alloc, "agent.duration_ms", s.duration_ms, true)?;
-            appendOtlpIntAttr(&buf, out_alloc, "agent.ttft_ms", s.ttft_ms, true)?;
-            appendOtlpIntAttr(&buf, out_alloc, "gen_ai.usage.input_tokens", s.input_tokens, true)?;
-            appendOtlpIntAttr(&buf, out_alloc, "gen_ai.usage.output_tokens", s.output_tokens, true)?;
-            appendOtlpIntAttr(&buf, out_alloc, "agent.cost_micros", s.cost_micros, true)?;
+            appendOtlpStringAttr(&buf, "agent.span.kind", s.kind.toString(), false)?;
+            appendOtlpIntAttr(&buf, "agent.duration_ms", s.duration_ms, true)?;
+            appendOtlpIntAttr(&buf, "agent.ttft_ms", s.ttft_ms, true)?;
+            appendOtlpIntAttr(&buf, "gen_ai.usage.input_tokens", s.input_tokens, true)?;
+            appendOtlpIntAttr(&buf, "gen_ai.usage.output_tokens", s.output_tokens, true)?;
+            appendOtlpIntAttr(&buf, "agent.cost_micros", s.cost_micros, true)?;
 
-            buf.appendSlice(out_alloc, "],\"status\":{\"code\":") catch return TelemetryError.OutOfMemory;
-            appendU64Str(&buf, out_alloc, s.status.otlpStatusCode() as u64)?;
+            buf.appendSlice("],\"status\":{\"code\":") catch return TelemetryError.OutOfMemory;
+            appendU64Str(&buf, s.status.otlpStatusCode() as u64)?;
             if (s.error_msg.len > 0) {
-                buf.appendSlice(out_alloc, ",\"message\":") catch return TelemetryError.OutOfMemory;
-                appendJsonEscaped(&buf, out_alloc, s.error_msg)?;
+                buf.appendSlice(",\"message\":") catch return TelemetryError.OutOfMemory;
+                appendJsonEscaped(&buf, s.error_msg)?;
             } else {
-                buf.appendSlice(out_alloc, ",\"message\":") catch return TelemetryError.OutOfMemory;
-                appendJsonEscaped(&buf, out_alloc, s.status.toString())?;
+                buf.appendSlice(",\"message\":") catch return TelemetryError.OutOfMemory;
+                appendJsonEscaped(&buf, s.status.toString())?;
             }
-            buf.appendSlice(out_alloc, "}}") catch return TelemetryError.OutOfMemory;
+            buf.appendSlice("}}") catch return TelemetryError.OutOfMemory;
             i += 1;
         }
 
-        buf.appendSlice(out_alloc, "]}]}]}") catch return TelemetryError.OutOfMemory;
-        return buf.toOwnedSlice(out_alloc) catch return TelemetryError.OutOfMemory;
+        buf.appendSlice("]}]}]}") catch return TelemetryError.OutOfMemory;
+        return buf.toOwnedSlice() catch return TelemetryError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -1630,10 +1653,14 @@ pub struct TelemetryHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return TelemetryError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         const comp_hash = fnv1a64(compressed);
-        let frame = out_alloc.alloc(u8, TEL_HEADER_SIZE + compressed.len) catch return TelemetryError.OutOfMemory;
+        let frame = unsafe { out_alloc.alloc(u8, TEL_HEADER_SIZE + compressed.len) } catch return TelemetryError.OutOfMemory;
 
         @memcpy(frame[0..4], TEL_MAGIC);
         frame[4] = TEL_VERSION;
@@ -1659,7 +1686,11 @@ pub struct TelemetryHub {
         const raw = zstdDecompress(_.alloc, archive[TEL_HEADER_SIZE..], _.max_archive_bytes) catch {
             return TelemetryError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) return TelemetryError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a) return TelemetryError.ChecksumMismatch;
@@ -1701,17 +1732,17 @@ pub struct TelemetryHub {
             }
 
             const tid_c = dupSlice(_.alloc, expected_tenant_id)?;
-            errdefer if (tid_c.len > 0) _.alloc.free(tid_c);
+            errdefer freeSlice(_.alloc, tid_c);
             const tr_c = dupSlice(_.alloc, trace_id)?;
-            errdefer if (tr_c.len > 0) _.alloc.free(tr_c);
+            errdefer freeSlice(_.alloc, tr_c);
             const sp_c = dupSlice(_.alloc, span_id)?;
-            errdefer if (sp_c.len > 0) _.alloc.free(sp_c);
+            errdefer freeSlice(_.alloc, sp_c);
             const psp_c = dupSlice(_.alloc, parent_span_id)?;
-            errdefer if (psp_c.len > 0) _.alloc.free(psp_c);
+            errdefer freeSlice(_.alloc, psp_c);
             const nm_c = dupSlice(_.alloc, name)?;
-            errdefer if (nm_c.len > 0) _.alloc.free(nm_c);
+            errdefer freeSlice(_.alloc, nm_c);
             const em_c = dupSlice(_.alloc, error_msg)?;
-            errdefer if (em_c.len > 0) _.alloc.free(em_c);
+            errdefer freeSlice(_.alloc, em_c);
 
             staged.pushSpan(_.alloc, SpanRecord {
                 seq: seq,
@@ -1786,15 +1817,17 @@ pub struct TelemetryHub {
             * = _.tenant_index.remove(_.tenants.items[existing_idx].tenant_id);
             _.tenants.items[existing_idx].deinit(_.alloc);
             _.tenants.items[existing_idx] = staged;
-            _.tenant_index.put(_.alloc, _.tenants.items[existing_idx].tenant_id, existing_idx) catch {
+            _.tenant_index.put(_.tenants.items[existing_idx].tenant_id, existing_idx) catch {
                 return TelemetryError.OutOfMemory;
             };
         } else {
             const new_idx = _.tenants.items.len;
-            _.tenants.append(_.alloc, staged) catch return TelemetryError.OutOfMemory;
-            _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
-                let popped = _.tenants.pop().?;
-                popped.deinit(_.alloc);
+            _.tenants.push(staged) catch return TelemetryError.OutOfMemory;
+            _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
+                if (popped := _.tenants.pop()) {
+                    let mut_pop = popped;
+                    mut_pop.deinit(_.alloc);
+                }
                 return TelemetryError.OutOfMemory;
             };
         }

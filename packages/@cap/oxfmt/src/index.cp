@@ -73,9 +73,9 @@ pub fn format(
     }
 
     if (cp := out_code_ptr) {
-        return alloc.dupe(u8, cp[0..out_code_len]) catch return OxfmtError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return OxfmtError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return OxfmtError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return OxfmtError.OutOfMemory;
 }
 
 /// Returns `true` if `code` is already formatted according to `opts_json` (`oxfmt --check`).
@@ -86,7 +86,7 @@ pub fn check(
     opts_json: []const u8,
 ): bool! {
     const formatted = format(alloc, code, filename, opts_json)?;
-    defer alloc.free(formatted);
+    defer { unsafe { alloc.free(formatted); } }
     return std.mem.eql(u8, code, formatted);
 }
 
@@ -104,7 +104,7 @@ fn oxfmtVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
     if (!is_js_ts) return;
 
     const formatted = format(alloc, file.contents, file.path, DEFAULT_OPTS)?;
-    defer alloc.free(formatted);
+    defer { unsafe { alloc.free(formatted); } }
     file.setContents(alloc, formatted)?;
 }
 

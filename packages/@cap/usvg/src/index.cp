@@ -63,9 +63,9 @@ pub fn simplify(alloc: std.mem.Allocator, svg: []const u8): ([]u8)! {
     }
 
     if (sp := out_svg_ptr) {
-        return alloc.dupe(u8, sp[0..out_svg_len]) catch return UsvgError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, sp[0..out_svg_len]) } catch return UsvgError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return UsvgError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return UsvgError.OutOfMemory;
 }
 
 /// Parse an SVG document and return its resolved viewport width & height.

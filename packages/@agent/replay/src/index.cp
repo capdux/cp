@@ -43,6 +43,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SRP_MAGIC: []const u8 = "SRP1";
 pub const SRP_VERSION: u8 = 1;
@@ -357,7 +358,7 @@ pub struct ReplayStateSnapshot {
     pub last_checkpoint_hash: u64,
     pub has_last_event: bool,
     pub last_event_kind: EventKind,
-    pub tool_summaries: std.ArrayListUnmanaged(ToolCallSummary),
+    pub tool_summaries: ManagedVec<ToolCallSummary>,
 
     ~init() {
         _.deinit();
@@ -367,10 +368,10 @@ pub struct ReplayStateSnapshot {
         if (_.released) return;
         let i: usize = 0;
         while (i < _.tool_summaries.items.len) {
-            _.alloc.free(_.tool_summaries.items[i].tool_name);
+            freeSlice(_.alloc, _.tool_summaries.items[i].tool_name);
             i += 1;
         }
-        _.tool_summaries.deinit(_.alloc);
+        _.tool_summaries.deinit();
         _.released = true;
     }
 
@@ -450,8 +451,8 @@ pub struct TrajectoryDiffReport {
     pub baseline_guardrail_blocks: u32,
     pub candidate_guardrail_blocks: u32,
     pub guardrail_block_delta: i32,
-    pub tool_diffs: std.ArrayListUnmanaged(ToolDiffEntry),
-    pub guardrail_diffs: std.ArrayListUnmanaged(GuardrailDiffEntry),
+    pub tool_diffs: ManagedVec<ToolDiffEntry>,
+    pub guardrail_diffs: ManagedVec<GuardrailDiffEntry>,
 
     ~init() {
         _.deinit();
@@ -459,23 +460,23 @@ pub struct TrajectoryDiffReport {
 
     pub fn deinit(*_) {
         if (_.released) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.baseline_session_id);
-        _.alloc.free(_.candidate_session_id);
-        _.alloc.free(_.divergence_reason);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.baseline_session_id);
+        freeSlice(_.alloc, _.candidate_session_id);
+        freeSlice(_.alloc, _.divergence_reason);
         let i: usize = 0;
         while (i < _.tool_diffs.items.len) {
-            _.alloc.free(_.tool_diffs.items[i].tool_name);
+            freeSlice(_.alloc, _.tool_diffs.items[i].tool_name);
             i += 1;
         }
-        _.tool_diffs.deinit(_.alloc);
+        _.tool_diffs.deinit();
         let j: usize = 0;
         while (j < _.guardrail_diffs.items.len) {
-            _.alloc.free(_.guardrail_diffs.items[j].baseline_rule);
-            _.alloc.free(_.guardrail_diffs.items[j].candidate_rule);
+            freeSlice(_.alloc, _.guardrail_diffs.items[j].baseline_rule);
+            freeSlice(_.alloc, _.guardrail_diffs.items[j].candidate_rule);
             j += 1;
         }
-        _.guardrail_diffs.deinit(_.alloc);
+        _.guardrail_diffs.deinit();
         _.released = true;
     }
 
@@ -574,13 +575,19 @@ fn fnv1a64UpdateU8(seed: u64, v: u8): u64 {
 }
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    const out = alloc.alloc(u8, s.len) catch {
+    const out = unsafe { alloc.alloc(u8, s.len) } catch {
         return ReplayError.OutOfMemory;
     };
     if (s.len > 0) {
         @memcpy(out, s);
     }
     return out;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 fn computeEventHash(
@@ -650,21 +657,21 @@ fn signedDeltaU64(candidate: u64, baseline: u64): i64 {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch {
+        _.buf.appendByte(v) catch {
             return ReplayError.OutOfMemory;
         };
     }
@@ -672,7 +679,7 @@ struct BinWriter {
     fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch {
+        _.buf.appendSlice(&tmp) catch {
             return ReplayError.OutOfMemory;
         };
     }
@@ -680,7 +687,7 @@ struct BinWriter {
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch {
+        _.buf.appendSlice(&tmp) catch {
             return ReplayError.OutOfMemory;
         };
     }
@@ -688,7 +695,7 @@ struct BinWriter {
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch {
+        _.buf.appendSlice(&tmp) catch {
             return ReplayError.OutOfMemory;
         };
     }
@@ -697,7 +704,7 @@ struct BinWriter {
         if (s.len > 0xffff_ffff) return ReplayError.InvalidArchive;
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch {
+            _.buf.appendSlice(s) catch {
                 return ReplayError.OutOfMemory;
             };
         }
@@ -752,13 +759,14 @@ struct BinReader {
     }
 }
 
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch {
+fn appendStr(alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8): void! {
+    * = alloc;
+    out.appendSlice(s) catch {
         return ReplayError.OutOfMemory;
     };
 }
 
-fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendU64(alloc: std.mem.Allocator, out: *OwnedBytes, v: u64): void! {
     let tmp: [32]u8 = undefined;
     let idx: usize = tmp.len;
     let n: u64 = v;
@@ -775,7 +783,7 @@ fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64)
     appendStr(alloc, out, tmp[idx..])?;
 }
 
-fn appendSignedI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
+fn appendSignedI64(alloc: std.mem.Allocator, out: *OwnedBytes, v: i64): void! {
     if (v > 0) {
         appendStr(alloc, out, "+")?;
         appendU64(alloc, out, v as u64)?;
@@ -787,7 +795,7 @@ fn appendSignedI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v
     }
 }
 
-fn appendHexU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendHexU64(alloc: std.mem.Allocator, out: *OwnedBytes, v: u64): void! {
     const hex_chars = "0123456789abcdef";
     let tmp: [18]u8 = undefined;
     tmp[0] = '0';
@@ -827,19 +835,19 @@ struct FlightEvent {
     event_hash: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.model);
-        alloc.free(_.tool_name);
-        alloc.free(_.payload);
-        alloc.free(_.guardrail_rule);
+        freeSlice(alloc, _.model);
+        freeSlice(alloc, _.tool_name);
+        freeSlice(alloc, _.payload);
+        freeSlice(alloc, _.guardrail_rule);
     }
 
     fn clone(alloc: std.mem.Allocator): FlightEvent! {
         const model = dupSlice(alloc, _.model)?;
-        errdefer alloc.free(model);
+        errdefer freeSlice(alloc, model);
         const tool_name = dupSlice(alloc, _.tool_name)?;
-        errdefer alloc.free(tool_name);
+        errdefer freeSlice(alloc, tool_name);
         const payload = dupSlice(alloc, _.payload)?;
-        errdefer alloc.free(payload);
+        errdefer freeSlice(alloc, payload);
         const guardrail_rule = dupSlice(alloc, _.guardrail_rule)?;
         return FlightEvent {
             seq: _.seq,
@@ -910,18 +918,18 @@ struct SessionRecord {
     total_duration_ms: u64,
     last_checkpoint_hash: u64,
     chain_hash: u64,
-    events: std.ArrayListUnmanaged(FlightEvent),
+    events: ManagedVec<FlightEvent>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.session_id);
-        alloc.free(_.parent_session_id);
+        freeSlice(alloc, _.tenant_id);
+        freeSlice(alloc, _.session_id);
+        freeSlice(alloc, _.parent_session_id);
         let i: usize = 0;
         while (i < _.events.items.len) {
             _.events.items[i].deinit(alloc);
             i += 1;
         }
-        _.events.deinit(alloc);
+        _.events.deinit();
     }
 
     fn applyEventCounters(*_, ev: FlightEvent) {
@@ -1081,7 +1089,7 @@ pub struct ReplayCursor {
     released: bool,
     tenant_id: []u8,
     session_id: []u8,
-    events: std.ArrayListUnmanaged(FlightEvent),
+    events: ManagedVec<FlightEvent>,
     // Position: 0 means before first event (rewound); 1..events.len means at that 1-based seq.
     pos: usize,
     cumulative_input_tokens: u64,
@@ -1103,14 +1111,14 @@ pub struct ReplayCursor {
 
     pub fn deinit(*_) {
         if (_.released) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.session_id);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.session_id);
         let i: usize = 0;
         while (i < _.events.items.len) {
             _.events.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.events.deinit(_.alloc);
+        _.events.deinit();
         _.released = true;
     }
 
@@ -1240,14 +1248,14 @@ pub struct ReplayCursor {
     }
 
     pub fn snapshotState(out_alloc: std.mem.Allocator): ReplayStateSnapshot! {
-        let summaries: std.ArrayListUnmanaged(ToolCallSummary) = .empty;
+        let summaries = ManagedVec<ToolCallSummary>.init(out_alloc);
         errdefer {
             let k: usize = 0;
             while (k < summaries.items.len) {
-                out_alloc.free(summaries.items[k].tool_name);
+                freeSlice(out_alloc, summaries.items[k].tool_name);
                 k += 1;
             }
-            summaries.deinit(out_alloc);
+            summaries.deinit();
         }
 
         let i: usize = 0;
@@ -1276,7 +1284,7 @@ pub struct ReplayCursor {
                     }
                 } else {
                     const name_copy = dupSlice(out_alloc, ev.tool_name)?;
-                    errdefer out_alloc.free(name_copy);
+                    errdefer freeSlice(out_alloc, name_copy);
                     let entry = ToolCallSummary {
                         tool_name: name_copy,
                         call_count: if (ev.kind == .ToolCall) 1 else 0,
@@ -1285,7 +1293,7 @@ pub struct ReplayCursor {
                         total_duration_ms: if (ev.kind == .ToolResult) ev.duration_ms else 0,
                         last_args_hash: if (ev.kind == .ToolCall) ev.args_hash else 0,
                     };
-                    summaries.append(out_alloc, entry) catch {
+                    summaries.push(entry) catch {
                         return ReplayError.OutOfMemory;
                     };
                 }
@@ -1296,7 +1304,7 @@ pub struct ReplayCursor {
         const has_last = _.pos > 0;
         const last_kind: EventKind = if (has_last) _.events.items[_.pos - 1].kind else .UserInput;
 
-        return ReplayStateSnapshot {
+        const snap = ReplayStateSnapshot {
             alloc: out_alloc,
             released: false,
             current_seq: _.pos as u64,
@@ -1317,6 +1325,8 @@ pub struct ReplayCursor {
             last_event_kind: last_kind,
             tool_summaries: summaries,
         };
+        summaries = ManagedVec<ToolCallSummary>.init(out_alloc);
+        return snap;
     }
 }
 
@@ -1336,8 +1346,8 @@ struct StubEntry {
     consumed: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tool_name);
-        alloc.free(_.result_payload);
+        freeSlice(alloc, _.tool_name);
+        freeSlice(alloc, _.result_payload);
     }
 }
 
@@ -1345,7 +1355,7 @@ pub struct DeterministicStub {
     alloc: std.mem.Allocator,
     released: bool,
     mode: StubMatchMode,
-    entries: std.ArrayListUnmanaged(StubEntry),
+    entries: ManagedVec<StubEntry>,
     exact_hits: u64,
     relaxed_hits: u64,
     drift_warnings: u64,
@@ -1362,7 +1372,7 @@ pub struct DeterministicStub {
             _.entries.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
         _.released = true;
     }
 
@@ -1496,14 +1506,14 @@ pub struct FlightRecorder {
     alloc: std.mem.Allocator,
     config: ReplayHubConfig,
     released: bool,
-    sessions: std.ArrayListUnmanaged(SessionRecord),
+    sessions: ManagedVec<SessionRecord>,
 
     pub static fn init(alloc: std.mem.Allocator): FlightRecorder {
         return FlightRecorder {
             alloc: alloc,
             config: ReplayHubConfig {},
             released: false,
-            sessions: .empty,
+            sessions: ManagedVec<SessionRecord>.init(alloc),
         };
     }
 
@@ -1513,7 +1523,7 @@ pub struct FlightRecorder {
             alloc: alloc,
             config: cfg,
             released: false,
-            sessions: .empty,
+            sessions: ManagedVec<SessionRecord>.init(alloc),
         };
     }
 
@@ -1524,7 +1534,7 @@ pub struct FlightRecorder {
     pub fn deinit(*_) {
         if (_.released) return;
         _.clearSessions();
-        _.sessions.deinit(_.alloc);
+        _.sessions.deinit();
         _.released = true;
     }
 
@@ -1590,11 +1600,11 @@ pub struct FlightRecorder {
         }
 
         const t_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(t_copy);
+        errdefer freeSlice(_.alloc, t_copy);
         const s_copy = dupSlice(_.alloc, session_id)?;
-        errdefer _.alloc.free(s_copy);
+        errdefer freeSlice(_.alloc, s_copy);
         const p_copy = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(p_copy);
+        errdefer freeSlice(_.alloc, p_copy);
 
         const rec = SessionRecord {
             tenant_id: t_copy,
@@ -1619,10 +1629,10 @@ pub struct FlightRecorder {
             total_duration_ms: 0,
             last_checkpoint_hash: 0,
             chain_hash: FNV_OFFSET_BASIS,
-            events: .empty,
+            events: ManagedVec<FlightEvent>.init(_.alloc),
         };
 
-        _.sessions.append(_.alloc, rec) catch {
+        _.sessions.push(rec) catch {
             return ReplayError.OutOfMemory;
         };
     }
@@ -1664,13 +1674,13 @@ pub struct FlightRecorder {
         }
 
         const model_copy = dupSlice(_.alloc, input.model)?;
-        errdefer _.alloc.free(model_copy);
+        errdefer freeSlice(_.alloc, model_copy);
         const tool_copy = dupSlice(_.alloc, input.tool_name)?;
-        errdefer _.alloc.free(tool_copy);
+        errdefer freeSlice(_.alloc, tool_copy);
         const payload_copy = dupSlice(_.alloc, input.payload)?;
-        errdefer _.alloc.free(payload_copy);
+        errdefer freeSlice(_.alloc, payload_copy);
         const rule_copy = dupSlice(_.alloc, input.guardrail_rule)?;
-        errdefer _.alloc.free(rule_copy);
+        errdefer freeSlice(_.alloc, rule_copy);
 
         const ev_hash = computeEventHash(
             sess.chain_hash,
@@ -1714,7 +1724,7 @@ pub struct FlightRecorder {
             event_hash: ev_hash,
         };
 
-        sess.events.append(_.alloc, ev) catch {
+        sess.events.push(ev) catch {
             return ReplayError.OutOfMemory;
         };
         sess.applyEventCounters(ev);
@@ -1951,31 +1961,31 @@ pub struct FlightRecorder {
         const sess = _.sessions.items[idx];
 
         const t_copy = dupSlice(out_alloc, sess.tenant_id)?;
-        errdefer out_alloc.free(t_copy);
+        errdefer freeSlice(out_alloc, t_copy);
         const s_copy = dupSlice(out_alloc, sess.session_id)?;
-        errdefer out_alloc.free(s_copy);
+        errdefer freeSlice(out_alloc, s_copy);
 
-        let cloned: std.ArrayListUnmanaged(FlightEvent) = .empty;
+        let cloned = ManagedVec<FlightEvent>.init(out_alloc);
         errdefer {
             let k: usize = 0;
             while (k < cloned.items.len) {
                 cloned.items[k].deinit(out_alloc);
                 k += 1;
             }
-            cloned.deinit(out_alloc);
+            cloned.deinit();
         }
 
         let i: usize = 0;
         while (i < sess.events.items.len) {
             let ev_copy = sess.events.items[i].clone(out_alloc)?;
             errdefer ev_copy.deinit(out_alloc);
-            cloned.append(out_alloc, ev_copy) catch {
+            cloned.push(ev_copy) catch {
                 return ReplayError.OutOfMemory;
             };
             i += 1;
         }
 
-        return ReplayCursor {
+        const cur = ReplayCursor {
             alloc: out_alloc,
             released: false,
             tenant_id: t_copy,
@@ -1995,6 +2005,8 @@ pub struct FlightRecorder {
             error_count: 0,
             last_checkpoint_hash: 0,
         };
+        cloned = ManagedVec<FlightEvent>.init(out_alloc);
+        return cur;
     }
 
     pub fn buildDeterministicStub(
@@ -2008,22 +2020,26 @@ pub struct FlightRecorder {
         };
         const sess = _.sessions.items[idx];
 
-        let entries: std.ArrayListUnmanaged(StubEntry) = .empty;
+        let entries = ManagedVec<StubEntry>.init(out_alloc);
         errdefer {
             let k: usize = 0;
             while (k < entries.items.len) {
                 entries.items[k].deinit(out_alloc);
                 k += 1;
             }
-            entries.deinit(out_alloc);
+            entries.deinit();
         }
 
         // Track which ToolResult indices have been paired so sequential fallback never double-pairs.
         const n = sess.events.items.len;
-        let used_results = out_alloc.alloc(bool, n) catch {
+        let used_results = unsafe { out_alloc.alloc(bool, n) } catch {
             return ReplayError.OutOfMemory;
         };
-        defer out_alloc.free(used_results);
+        defer {
+            unsafe {
+                out_alloc.free(used_results);
+            }
+        }
         let z: usize = 0;
         while (z < n) {
             used_results[z] = false;
@@ -2064,9 +2080,9 @@ pub struct FlightRecorder {
                     used_results[res_idx] = true;
                     const res_ev = sess.events.items[res_idx];
                     const name_copy = dupSlice(out_alloc, call_ev.tool_name)?;
-                    errdefer out_alloc.free(name_copy);
+                    errdefer freeSlice(out_alloc, name_copy);
                     const payload_copy = dupSlice(out_alloc, res_ev.payload)?;
-                    errdefer out_alloc.free(payload_copy);
+                    errdefer freeSlice(out_alloc, payload_copy);
 
                     const entry = StubEntry {
                         call_seq: call_ev.seq,
@@ -2079,7 +2095,7 @@ pub struct FlightRecorder {
                         error_code: res_ev.error_code,
                         consumed: false,
                     };
-                    entries.append(out_alloc, entry) catch {
+                    entries.push(entry) catch {
                         return ReplayError.OutOfMemory;
                     };
                 }
@@ -2087,7 +2103,7 @@ pub struct FlightRecorder {
             i += 1;
         }
 
-        return DeterministicStub {
+        const stub = DeterministicStub {
             alloc: out_alloc,
             released: false,
             mode: mode,
@@ -2097,6 +2113,8 @@ pub struct FlightRecorder {
             drift_warnings: 0,
             misses: 0,
         };
+        entries = ManagedVec<StubEntry>.init(out_alloc);
+        return stub;
     }
 
     // ------------------------------------------------------------------------
@@ -2132,11 +2150,11 @@ pub struct FlightRecorder {
         }
 
         const t_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(t_copy);
+        errdefer freeSlice(_.alloc, t_copy);
         const s_copy = dupSlice(_.alloc, new_session_id)?;
-        errdefer _.alloc.free(s_copy);
+        errdefer freeSlice(_.alloc, s_copy);
         const p_copy = dupSlice(_.alloc, source_session_id)?;
-        errdefer _.alloc.free(p_copy);
+        errdefer freeSlice(_.alloc, p_copy);
 
         let rec = SessionRecord {
             tenant_id: t_copy,
@@ -2161,7 +2179,7 @@ pub struct FlightRecorder {
             total_duration_ms: 0,
             last_checkpoint_hash: 0,
             chain_hash: FNV_OFFSET_BASIS,
-            events: .empty,
+            events: ManagedVec<FlightEvent>.init(_.alloc),
         };
         errdefer {
             let k: usize = 0;
@@ -2169,14 +2187,14 @@ pub struct FlightRecorder {
                 rec.events.items[k].deinit(_.alloc);
                 k += 1;
             }
-            rec.events.deinit(_.alloc);
+            rec.events.deinit();
         }
 
         let i: usize = 0;
         while (i < prefix_len) {
             let ev_copy = _.sessions.items[src_idx].events.items[i].clone(_.alloc)?;
             errdefer ev_copy.deinit(_.alloc);
-            rec.events.append(_.alloc, ev_copy) catch {
+            rec.events.push(ev_copy) catch {
                 return ReplayError.OutOfMemory;
             };
             rec.applyEventCounters(ev_copy);
@@ -2185,7 +2203,7 @@ pub struct FlightRecorder {
             i += 1;
         }
 
-        _.sessions.append(_.alloc, rec) catch {
+        _.sessions.push(rec) catch {
             return ReplayError.OutOfMemory;
         };
         return _.sessions.items[_.sessions.items.len - 1].summary();
@@ -2226,11 +2244,9 @@ pub struct FlightRecorder {
         defer w.deinit();
 
         // Collect indices to export and count unique tenants
-        let export_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer export_indices.deinit(_.alloc);
+        let export_indices = ManagedVec<usize>.init(_.alloc);
 
-        let unique_tenants: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer unique_tenants.deinit(_.alloc);
+        let unique_tenants = ManagedVec<[]const u8>.init(_.alloc);
 
         let i: usize = 0;
         while (i < _.sessions.items.len) {
@@ -2240,7 +2256,7 @@ pub struct FlightRecorder {
                 include = std.mem.eql(u8, s.tenant_id, ft);
             }
             if (include) {
-                export_indices.append(_.alloc, i) catch {
+                export_indices.push(i) catch {
                     return ReplayError.OutOfMemory;
                 };
                 let seen = false;
@@ -2253,7 +2269,7 @@ pub struct FlightRecorder {
                     t += 1;
                 }
                 if (!seen) {
-                    unique_tenants.append(_.alloc, s.tenant_id) catch {
+                    unique_tenants.push(s.tenant_id) catch {
                         return ReplayError.OutOfMemory;
                     };
                 }
@@ -2323,12 +2339,12 @@ pub struct FlightRecorder {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.config.zstd_level, true) catch {
             return ReplayError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer freeSlice(_.alloc, compressed);
 
         if (compressed.len > 0xffff_ffff) return ReplayError.CompressionFailed;
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, SRP_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, SRP_HEADER_SIZE + compressed.len) } catch {
             return ReplayError.OutOfMemory;
         };
         @memcpy(frame[0..4], SRP_MAGIC);
@@ -2365,7 +2381,7 @@ pub struct FlightRecorder {
         const raw = zstdDecompress(_.alloc, archive[SRP_HEADER_SIZE..], _.config.max_archive_bytes) catch {
             return ReplayError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer freeSlice(_.alloc, raw);
 
         if (raw.len != (hdr.raw_size as usize)) return ReplayError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a64) return ReplayError.ChecksumMismatch;
@@ -2389,14 +2405,14 @@ pub struct FlightRecorder {
             return ReplayError.InvalidArchive;
         }
 
-        let staged: std.ArrayListUnmanaged(SessionRecord) = .empty;
+        let staged = ManagedVec<SessionRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let total_events_restored: usize = 0;
@@ -2417,11 +2433,11 @@ pub struct FlightRecorder {
             const ev_count = (rd.readU32()?) as usize;
 
             const t_copy = dupSlice(_.alloc, t_slice)?;
-            errdefer _.alloc.free(t_copy);
+            errdefer freeSlice(_.alloc, t_copy);
             const s_copy = dupSlice(_.alloc, s_slice)?;
-            errdefer _.alloc.free(s_copy);
+            errdefer freeSlice(_.alloc, s_copy);
             const p_copy = dupSlice(_.alloc, p_slice)?;
-            errdefer _.alloc.free(p_copy);
+            errdefer freeSlice(_.alloc, p_copy);
 
             let rec = SessionRecord {
                 tenant_id: t_copy,
@@ -2446,7 +2462,7 @@ pub struct FlightRecorder {
                 total_duration_ms: 0,
                 last_checkpoint_hash: 0,
                 chain_hash: FNV_OFFSET_BASIS,
-                events: .empty,
+                events: ManagedVec<FlightEvent>.init(_.alloc),
             };
             errdefer {
                 let e_i: usize = 0;
@@ -2454,7 +2470,7 @@ pub struct FlightRecorder {
                     rec.events.items[e_i].deinit(_.alloc);
                     e_i += 1;
                 }
-                rec.events.deinit(_.alloc);
+                rec.events.deinit();
             }
 
             let ei: usize = 0;
@@ -2479,13 +2495,13 @@ pub struct FlightRecorder {
                 const ev_hash = rd.readU64()?;
 
                 const m_copy = dupSlice(_.alloc, model_s)?;
-                errdefer _.alloc.free(m_copy);
+                errdefer freeSlice(_.alloc, m_copy);
                 const tn_copy = dupSlice(_.alloc, tool_s)?;
-                errdefer _.alloc.free(tn_copy);
+                errdefer freeSlice(_.alloc, tn_copy);
                 const pl_copy = dupSlice(_.alloc, payload_s)?;
-                errdefer _.alloc.free(pl_copy);
+                errdefer freeSlice(_.alloc, pl_copy);
                 const gr_copy = dupSlice(_.alloc, g_rule_s)?;
-                errdefer _.alloc.free(gr_copy);
+                errdefer freeSlice(_.alloc, gr_copy);
 
                 const ev = FlightEvent {
                     seq: seq,
@@ -2507,7 +2523,7 @@ pub struct FlightRecorder {
                     is_error: is_err,
                     event_hash: ev_hash,
                 };
-                rec.events.append(_.alloc, ev) catch {
+                rec.events.push(ev) catch {
                     return ReplayError.OutOfMemory;
                 };
                 rec.applyEventCounters(ev);
@@ -2530,7 +2546,7 @@ pub struct FlightRecorder {
             }
 
             total_events_restored += ev_count;
-            staged.append(_.alloc, rec) catch {
+            staged.push(rec) catch {
                 return ReplayError.OutOfMemory;
             };
             si += 1;
@@ -2540,8 +2556,9 @@ pub struct FlightRecorder {
 
         // Atomic swap
         _.clearSessions();
-        _.sessions.deinit(_.alloc);
+        _.sessions.deinit();
         _.sessions = staged;
+        staged = ManagedVec<SessionRecord>.init(_.alloc);
         _.config = new_cfg;
 
         return RestoreReport {
@@ -2592,15 +2609,14 @@ fn findToolCallDuration(sess: SessionRecord, call_seq: u64, tool_name: []const u
 fn extractToolCalls(
     alloc: std.mem.Allocator,
     sess: SessionRecord,
-): std.ArrayListUnmanaged(ToolCallRef)! {
-    let list: std.ArrayListUnmanaged(ToolCallRef) = .empty;
-    errdefer list.deinit(alloc);
+): ManagedVec<ToolCallRef>! {
+    let list = ManagedVec<ToolCallRef>.init(alloc);
     let i: usize = 0;
     while (i < sess.events.items.len) {
         const ev = sess.events.items[i];
         if (ev.kind == .ToolCall) {
             const dur = findToolCallDuration(sess, ev.seq, ev.tool_name);
-            list.append(alloc, ToolCallRef {
+            list.push(ToolCallRef {
                 seq: ev.seq,
                 tool_name: ev.tool_name,
                 args_hash: ev.args_hash,
@@ -2641,11 +2657,11 @@ fn computeTrajectoryDiff(
     cand: SessionRecord,
 ): TrajectoryDiffReport! {
     const t_copy = dupSlice(out_alloc, base.tenant_id)?;
-    errdefer out_alloc.free(t_copy);
+    errdefer freeSlice(out_alloc, t_copy);
     const b_copy = dupSlice(out_alloc, base.session_id)?;
-    errdefer out_alloc.free(b_copy);
+    errdefer freeSlice(out_alloc, b_copy);
     const c_copy = dupSlice(out_alloc, cand.session_id)?;
-    errdefer out_alloc.free(c_copy);
+    errdefer freeSlice(out_alloc, c_copy);
 
     // 1. Find first divergence step
     let first_div: u64 = NO_DIVERGENCE;
@@ -2668,31 +2684,33 @@ fn computeTrajectoryDiff(
     }
 
     const reason_copy = dupSlice(out_alloc, div_reason_slice)?;
-    errdefer out_alloc.free(reason_copy);
+    errdefer freeSlice(out_alloc, reason_copy);
 
     // 2. Align ToolCall sequences via DP LCS on tool_name to classify Added / Removed / Modified
     let base_tools = extractToolCalls(out_alloc, base)?;
-    defer base_tools.deinit(out_alloc);
     let cand_tools = extractToolCalls(out_alloc, cand)?;
-    defer cand_tools.deinit(out_alloc);
 
-    let tool_diffs: std.ArrayListUnmanaged(ToolDiffEntry) = .empty;
+    let tool_diffs = ManagedVec<ToolDiffEntry>.init(out_alloc);
     errdefer {
         let k: usize = 0;
         while (k < tool_diffs.items.len) {
-            out_alloc.free(tool_diffs.items[k].tool_name);
+            freeSlice(out_alloc, tool_diffs.items[k].tool_name);
             k += 1;
         }
-        tool_diffs.deinit(out_alloc);
+        tool_diffs.deinit();
     }
 
     const m = base_tools.items.len;
     const n = cand_tools.items.len;
     const cols = n + 1;
-    let dp = out_alloc.alloc(u32, (m + 1) * cols) catch {
+    let dp = unsafe { out_alloc.alloc(u32, (m + 1) * cols) } catch {
         return ReplayError.OutOfMemory;
     };
-    defer out_alloc.free(dp);
+    defer {
+        unsafe {
+            out_alloc.free(dp);
+        }
+    }
 
     let r: usize = 0;
     while (r <= m) {
@@ -2730,8 +2748,8 @@ fn computeTrajectoryDiff(
         if (std.mem.eql(u8, bt.tool_name, ct.tool_name)) {
             if (bt.args_hash != ct.args_hash) {
                 const name_copy = dupSlice(out_alloc, bt.tool_name)?;
-                errdefer out_alloc.free(name_copy);
-                tool_diffs.append(out_alloc, ToolDiffEntry {
+                errdefer freeSlice(out_alloc, name_copy);
+                tool_diffs.push(ToolDiffEntry {
                     kind: .Modified,
                     baseline_seq: bt.seq,
                     candidate_seq: ct.seq,
@@ -2748,8 +2766,8 @@ fn computeTrajectoryDiff(
             ci_walk += 1;
         } else if (dp[(bi_walk + 1) * cols + ci_walk] >= dp[bi_walk * cols + (ci_walk + 1)]) {
             const name_copy = dupSlice(out_alloc, bt.tool_name)?;
-            errdefer out_alloc.free(name_copy);
-            tool_diffs.append(out_alloc, ToolDiffEntry {
+            errdefer freeSlice(out_alloc, name_copy);
+            tool_diffs.push(ToolDiffEntry {
                 kind: .Removed,
                 baseline_seq: bt.seq,
                 candidate_seq: 0,
@@ -2764,8 +2782,8 @@ fn computeTrajectoryDiff(
             bi_walk += 1;
         } else {
             const name_copy = dupSlice(out_alloc, ct.tool_name)?;
-            errdefer out_alloc.free(name_copy);
-            tool_diffs.append(out_alloc, ToolDiffEntry {
+            errdefer freeSlice(out_alloc, name_copy);
+            tool_diffs.push(ToolDiffEntry {
                 kind: .Added,
                 baseline_seq: 0,
                 candidate_seq: ct.seq,
@@ -2783,8 +2801,8 @@ fn computeTrajectoryDiff(
     while (bi_walk < m) {
         const bt = base_tools.items[bi_walk];
         const name_copy = dupSlice(out_alloc, bt.tool_name)?;
-        errdefer out_alloc.free(name_copy);
-        tool_diffs.append(out_alloc, ToolDiffEntry {
+        errdefer freeSlice(out_alloc, name_copy);
+        tool_diffs.push(ToolDiffEntry {
             kind: .Removed,
             baseline_seq: bt.seq,
             candidate_seq: 0,
@@ -2801,8 +2819,8 @@ fn computeTrajectoryDiff(
     while (ci_walk < n) {
         const ct = cand_tools.items[ci_walk];
         const name_copy = dupSlice(out_alloc, ct.tool_name)?;
-        errdefer out_alloc.free(name_copy);
-        tool_diffs.append(out_alloc, ToolDiffEntry {
+        errdefer freeSlice(out_alloc, name_copy);
+        tool_diffs.push(ToolDiffEntry {
             kind: .Added,
             baseline_seq: 0,
             candidate_seq: ct.seq,
@@ -2818,15 +2836,15 @@ fn computeTrajectoryDiff(
     }
 
     // 3. Compare GuardrailDecision events step-by-step
-    let guardrail_diffs: std.ArrayListUnmanaged(GuardrailDiffEntry) = .empty;
+    let guardrail_diffs = ManagedVec<GuardrailDiffEntry>.init(out_alloc);
     errdefer {
         let g: usize = 0;
         while (g < guardrail_diffs.items.len) {
-            out_alloc.free(guardrail_diffs.items[g].baseline_rule);
-            out_alloc.free(guardrail_diffs.items[g].candidate_rule);
+            freeSlice(out_alloc, guardrail_diffs.items[g].baseline_rule);
+            freeSlice(out_alloc, guardrail_diffs.items[g].candidate_rule);
             g += 1;
         }
-        guardrail_diffs.deinit(out_alloc);
+        guardrail_diffs.deinit();
     }
 
     const max_len = if (base.events.items.len > cand.events.items.len) base.events.items.len else cand.events.items.len;
@@ -2841,10 +2859,10 @@ fn computeTrajectoryDiff(
             const c_rule: []const u8 = if (has_c) cand.events.items[gi].guardrail_rule else "";
             if (b_act != c_act || !std.mem.eql(u8, b_rule, c_rule)) {
                 const br_copy = dupSlice(out_alloc, b_rule)?;
-                errdefer out_alloc.free(br_copy);
+                errdefer freeSlice(out_alloc, br_copy);
                 const cr_copy = dupSlice(out_alloc, c_rule)?;
-                errdefer out_alloc.free(cr_copy);
-                guardrail_diffs.append(out_alloc, GuardrailDiffEntry {
+                errdefer freeSlice(out_alloc, cr_copy);
+                guardrail_diffs.push(GuardrailDiffEntry {
                     step_index: (gi as u64) + 1,
                     baseline_action: b_act,
                     candidate_action: c_act,
@@ -2861,7 +2879,7 @@ fn computeTrajectoryDiff(
     const base_tokens = base.total_input_tokens + base.total_output_tokens;
     const cand_tokens = cand.total_input_tokens + cand.total_output_tokens;
 
-    return TrajectoryDiffReport {
+    const rep = TrajectoryDiffReport {
         alloc: out_alloc,
         released: false,
         tenant_id: t_copy,
@@ -2887,6 +2905,9 @@ fn computeTrajectoryDiff(
         tool_diffs: tool_diffs,
         guardrail_diffs: guardrail_diffs,
     };
+    tool_diffs = ManagedVec<ToolDiffEntry>.init(out_alloc);
+    guardrail_diffs = ManagedVec<GuardrailDiffEntry>.init(out_alloc);
+    return rep;
 }
 
 pub fn diffTrajectories(
@@ -2905,8 +2926,7 @@ pub fn diffTrajectories(
 }
 
 pub fn renderDiffMarkdown(out_alloc: std.mem.Allocator, report: TrajectoryDiffReport): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(out_alloc);
+    let out = OwnedBytes.init(out_alloc);
 
     appendStr(out_alloc, &out, "# Agent Trajectory Diff Report\n\n")?;
     appendStr(out_alloc, &out, "- **Tenant**: `")?;
@@ -3015,7 +3035,7 @@ pub fn renderDiffMarkdown(out_alloc: std.mem.Allocator, report: TrajectoryDiffRe
         }
     }
 
-    const owned = out.toOwnedSlice(out_alloc) catch {
+    const owned = out.toOwnedSlice() catch {
         return ReplayError.OutOfMemory;
     };
     return owned;

@@ -3,6 +3,7 @@
 // RFC 9110 HTTP CONNECT tunneling (BYO-Proxy Tier 4), and CapClaw User-Edge Relay wire protocol.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub err ProxyError {
     HostNotAllowed,
@@ -340,18 +341,17 @@ pub fn injectLocalSecret(
         return ProxyError.ConnectFormatError;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let replaced_count: usize = 0;
     let i: usize = 0;
     while (i < header_value.len) {
         if (i + placeholder.len <= header_value.len && std.mem.eql(u8, header_value[i .. i + placeholder.len], placeholder)) {
-            out.appendSlice(alloc, real_secret) catch return ProxyError.OutOfMemory;
+            out.appendSlice(real_secret) catch return ProxyError.OutOfMemory;
             i += placeholder.len;
             replaced_count += 1;
         } else {
-            out.append(alloc, header_value[i]) catch return ProxyError.OutOfMemory;
+            out.appendByte(header_value[i]) catch return ProxyError.OutOfMemory;
             i += 1;
         }
     }
@@ -359,19 +359,19 @@ pub fn injectLocalSecret(
     if (replaced_count == 0) {
         return ProxyError.TokenPlaceholderNotFound;
     }
-    return out.toOwnedSlice(alloc) catch return ProxyError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProxyError.OutOfMemory;
 }
 
 // ============================================================================
 // RFC 9110 HTTP CONNECT Tunneling (BYO-Proxy Tier 4)
 // ============================================================================
 
-fn appendU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void! {
+fn appendU64(out: *OwnedBytes, val: u64): void! {
     let buf: [24]u8 = undefined;
     let n: usize = 0;
     let v = val;
     if (v == 0) {
-        out.append(alloc, '0') catch return ProxyError.OutOfMemory;
+        out.appendByte('0') catch return ProxyError.OutOfMemory;
         return;
     }
     while (v > 0) {
@@ -382,7 +382,7 @@ fn appendU64(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): void!
     let i: usize = n;
     while (i > 0) {
         i -= 1;
-        out.append(alloc, buf[i]) catch return ProxyError.OutOfMemory;
+        out.appendByte(buf[i]) catch return ProxyError.OutOfMemory;
     }
 }
 
@@ -410,27 +410,26 @@ pub fn buildHttpConnectRequest(
         k += 1;
     }
 
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "CONNECT ") catch return ProxyError.OutOfMemory;
-    out.appendSlice(alloc, target_host) catch return ProxyError.OutOfMemory;
-    out.append(alloc, ':') catch return ProxyError.OutOfMemory;
-    appendU64(&out, alloc, target_port as u64)?;
-    out.appendSlice(alloc, " HTTP/1.1\r\nHost: ") catch return ProxyError.OutOfMemory;
-    out.appendSlice(alloc, target_host) catch return ProxyError.OutOfMemory;
-    out.append(alloc, ':') catch return ProxyError.OutOfMemory;
-    appendU64(&out, alloc, target_port as u64)?;
-    out.appendSlice(alloc, "\r\nProxy-Connection: Keep-Alive\r\n") catch return ProxyError.OutOfMemory;
+    out.appendSlice("CONNECT ") catch return ProxyError.OutOfMemory;
+    out.appendSlice(target_host) catch return ProxyError.OutOfMemory;
+    out.appendByte(':') catch return ProxyError.OutOfMemory;
+    appendU64(&out, target_port as u64)?;
+    out.appendSlice(" HTTP/1.1\r\nHost: ") catch return ProxyError.OutOfMemory;
+    out.appendSlice(target_host) catch return ProxyError.OutOfMemory;
+    out.appendByte(':') catch return ProxyError.OutOfMemory;
+    appendU64(&out, target_port as u64)?;
+    out.appendSlice("\r\nProxy-Connection: Keep-Alive\r\n") catch return ProxyError.OutOfMemory;
 
     if (proxy_auth_b64.len > 0) {
-        out.appendSlice(alloc, "Proxy-Authorization: Basic ") catch return ProxyError.OutOfMemory;
-        out.appendSlice(alloc, proxy_auth_b64) catch return ProxyError.OutOfMemory;
-        out.appendSlice(alloc, "\r\n") catch return ProxyError.OutOfMemory;
+        out.appendSlice("Proxy-Authorization: Basic ") catch return ProxyError.OutOfMemory;
+        out.appendSlice(proxy_auth_b64) catch return ProxyError.OutOfMemory;
+        out.appendSlice("\r\n") catch return ProxyError.OutOfMemory;
     }
 
-    out.appendSlice(alloc, "\r\n") catch return ProxyError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return ProxyError.OutOfMemory;
+    out.appendSlice("\r\n") catch return ProxyError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProxyError.OutOfMemory;
 }
 
 /// Parse the 3-digit HTTP status code from an HTTP CONNECT proxy response
@@ -548,25 +547,25 @@ fn hexCharLower(nibble: u8): u8 {
     return if (nibble < 10) ('0' + nibble) else ('a' + (nibble - 10));
 }
 
-fn appendJsonEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return ProxyError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return ProxyError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\\"") catch return ProxyError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\\\") catch return ProxyError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\b") catch return ProxyError.OutOfMemory;
         } else if (c == 0x0c) {
-            out.appendSlice(alloc, "\\f") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\f") catch return ProxyError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\n") catch return ProxyError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\r") catch return ProxyError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return ProxyError.OutOfMemory;
+            out.appendSlice("\\t") catch return ProxyError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = undefined;
             esc[0] = '\\';
@@ -575,53 +574,52 @@ fn appendJsonEscapedString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s:
             esc[3] = '0';
             esc[4] = hexCharLower((c >> 4) & 0x0f);
             esc[5] = hexCharLower(c & 0x0f);
-            out.appendSlice(alloc, esc[0..6]) catch return ProxyError.OutOfMemory;
+            out.appendSlice(esc[0..6]) catch return ProxyError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return ProxyError.OutOfMemory;
+            out.appendByte(c) catch return ProxyError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return ProxyError.OutOfMemory;
+    out.appendByte('"') catch return ProxyError.OutOfMemory;
 }
 
 /// Encode a `RelayFrame` into a compact RFC 8259 JSON string for WebSocket transport.
 /// Omits empty optional string fields and zero `status_code` for minimal wire overhead.
 /// Caller owns returned slice (`alloc.free(buf)`).
 pub fn encodeRelayFrameJson(alloc: std.mem.Allocator, frame: RelayFrame): ([]u8)! {
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "{\"kind\":\"") catch return ProxyError.OutOfMemory;
-    out.appendSlice(alloc, relayFrameKindToStr(frame.kind)) catch return ProxyError.OutOfMemory;
-    out.append(alloc, '"') catch return ProxyError.OutOfMemory;
+    out.appendSlice("{\"kind\":\"") catch return ProxyError.OutOfMemory;
+    out.appendSlice(relayFrameKindToStr(frame.kind)) catch return ProxyError.OutOfMemory;
+    out.appendByte('"') catch return ProxyError.OutOfMemory;
 
     if (frame.request_id.len > 0) {
-        out.appendSlice(alloc, ",\"request_id\":") catch return ProxyError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, frame.request_id)?;
+        out.appendSlice(",\"request_id\":") catch return ProxyError.OutOfMemory;
+        appendJsonEscapedString(&out, frame.request_id)?;
     }
     if (frame.tenant_id.len > 0) {
-        out.appendSlice(alloc, ",\"tenant_id\":") catch return ProxyError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, frame.tenant_id)?;
+        out.appendSlice(",\"tenant_id\":") catch return ProxyError.OutOfMemory;
+        appendJsonEscapedString(&out, frame.tenant_id)?;
     }
     if (frame.url.len > 0) {
-        out.appendSlice(alloc, ",\"url\":") catch return ProxyError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, frame.url)?;
+        out.appendSlice(",\"url\":") catch return ProxyError.OutOfMemory;
+        appendJsonEscapedString(&out, frame.url)?;
     }
     if (frame.method.len > 0) {
-        out.appendSlice(alloc, ",\"method\":") catch return ProxyError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, frame.method)?;
+        out.appendSlice(",\"method\":") catch return ProxyError.OutOfMemory;
+        appendJsonEscapedString(&out, frame.method)?;
     }
     if (frame.payload.len > 0) {
-        out.appendSlice(alloc, ",\"payload\":") catch return ProxyError.OutOfMemory;
-        appendJsonEscapedString(&out, alloc, frame.payload)?;
+        out.appendSlice(",\"payload\":") catch return ProxyError.OutOfMemory;
+        appendJsonEscapedString(&out, frame.payload)?;
     }
     if (frame.status_code > 0) {
-        out.appendSlice(alloc, ",\"status_code\":") catch return ProxyError.OutOfMemory;
-        appendU64(&out, alloc, frame.status_code as u64)?;
+        out.appendSlice(",\"status_code\":") catch return ProxyError.OutOfMemory;
+        appendU64(&out, frame.status_code as u64)?;
     }
 
-    out.append(alloc, '}') catch return ProxyError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return ProxyError.OutOfMemory;
+    out.appendByte('}') catch return ProxyError.OutOfMemory;
+    return out.toOwnedSlice() catch return ProxyError.OutOfMemory;
 }
 
 // ============================================================================

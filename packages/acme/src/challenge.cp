@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, OwnedStr, ManagedVec } from "cap:col";
 import { AcmeError } from "./types.cp";
 
 pub const HTTP01_WELL_KNOWN_PREFIX: []const u8 = "/.well-known/acme-challenge/";
@@ -49,8 +50,8 @@ pub fn extractHttp01TokenFromPath(request_path: []const u8): ([]const u8)? {
 }
 
 struct Http01Entry {
-    token: []u8;
-    key_auth: []u8;
+    token: OwnedStr;
+    key_auth: OwnedStr;
     expires_at_unix: u64;
 }
 
@@ -58,21 +59,22 @@ struct Http01Entry {
 /// ready for port-80 responders (`CapTun` / `CapGate` / `cap:http`).
 pub struct Http01ChallengeStore {
     alloc: std.mem.Allocator;
-    entries: std.ArrayList(Http01Entry);
+    entries: ManagedVec<Http01Entry>;
 
     pub static fn init(alloc: std.mem.Allocator): Http01ChallengeStore {
         return Http01ChallengeStore{
             alloc: alloc,
-            entries: std.ArrayList(Http01Entry).empty,
+            entries: ManagedVec<Http01Entry>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        for (entry of _.entries.items) {
-            if (entry.token.len > 0) _.alloc.free(entry.token);
-            if (entry.key_auth.len > 0) _.alloc.free(entry.key_auth);
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            _.entries.items[i].token.deinit();
+            _.entries.items[i].key_auth.deinit();
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     pub fn put(*_, token: []const u8, key_auth: []const u8, expires_at_unix: u64): void ! AcmeError {
@@ -83,11 +85,9 @@ pub struct Http01ChallengeStore {
         // Update existing entry in-place if token already exists.
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].token, token)) {
-                const dup_auth = _.alloc.dupe(u8, key_auth) catch return AcmeError.OutOfMemory;
-                if (_.entries.items[i].key_auth.len > 0) {
-                    _.alloc.free(_.entries.items[i].key_auth);
-                }
+            if (std.mem.eql(u8, _.entries.items[i].token.asSlice(), token)) {
+                let dup_auth = OwnedStr.fromSlice(_.alloc, key_auth) catch return AcmeError.OutOfMemory;
+                _.entries.items[i].key_auth.deinit();
                 _.entries.items[i].key_auth = dup_auth;
                 _.entries.items[i].expires_at_unix = expires_at_unix;
                 return;
@@ -95,13 +95,10 @@ pub struct Http01ChallengeStore {
             i += 1;
         }
 
-        const dup_token = _.alloc.dupe(u8, token) catch return AcmeError.OutOfMemory;
-        errdefer _.alloc.free(dup_token);
+        let dup_token = OwnedStr.fromSlice(_.alloc, token) catch return AcmeError.OutOfMemory;
+        let dup_auth = OwnedStr.fromSlice(_.alloc, key_auth) catch return AcmeError.OutOfMemory;
 
-        const dup_auth = _.alloc.dupe(u8, key_auth) catch return AcmeError.OutOfMemory;
-        errdefer _.alloc.free(dup_auth);
-
-        _.entries.append(_.alloc, Http01Entry{
+        _.entries.push(Http01Entry{
             token: dup_token,
             key_auth: dup_auth,
             expires_at_unix: expires_at_unix,
@@ -113,11 +110,11 @@ pub struct Http01ChallengeStore {
             return null;
         }
         for (entry of _.entries.items) {
-            if (std.mem.eql(u8, entry.token, token)) {
+            if (std.mem.eql(u8, entry.token.asSlice(), token)) {
                 if (entry.expires_at_unix != 0 && now_unix >= entry.expires_at_unix) {
                     return null;
                 }
-                return entry.key_auth;
+                return entry.key_auth.asSlice();
             }
         }
         return null;
@@ -126,10 +123,12 @@ pub struct Http01ChallengeStore {
     pub fn remove(*_, token: []const u8) {
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].token, token)) {
-                const removed = _.entries.swapRemove(i);
-                if (removed.token.len > 0) _.alloc.free(removed.token);
-                if (removed.key_auth.len > 0) _.alloc.free(removed.key_auth);
+            if (std.mem.eql(u8, _.entries.items[i].token.asSlice(), token)) {
+                if (removed := _.entries.swapRemove(i)) {
+                    let r = removed;
+                    r.token.deinit();
+                    r.key_auth.deinit();
+                }
                 return;
             }
             i += 1;
@@ -142,9 +141,11 @@ pub struct Http01ChallengeStore {
         while (i < _.entries.items.len) {
             const exp = _.entries.items[i].expires_at_unix;
             if (exp != 0 && now_unix >= exp) {
-                const removed = _.entries.swapRemove(i);
-                if (removed.token.len > 0) _.alloc.free(removed.token);
-                if (removed.key_auth.len > 0) _.alloc.free(removed.key_auth);
+                if (removed := _.entries.swapRemove(i)) {
+                    let r = removed;
+                    r.token.deinit();
+                    r.key_auth.deinit();
+                }
                 removed_count += 1;
             } else {
                 i += 1;
@@ -207,9 +208,9 @@ pub fn formatDns01RecordName(alloc: std.mem.Allocator, domain: []const u8): []u8
         return AcmeError.InvalidDomain;
     }
 
-    const total_len = DNS01_RECORD_PREFIX.len + base.len;
-    const out = alloc.alloc(u8, total_len) catch return AcmeError.OutOfMemory;
-    @memcpy(out[0..DNS01_RECORD_PREFIX.len], DNS01_RECORD_PREFIX);
-    @memcpy(out[DNS01_RECORD_PREFIX.len..total_len], base);
-    return out;
+    let out = OwnedBytes.init(alloc);
+    out.reserve(DNS01_RECORD_PREFIX.len + base.len) catch return AcmeError.OutOfMemory;
+    out.appendSlice(DNS01_RECORD_PREFIX) catch return AcmeError.OutOfMemory;
+    out.appendSlice(base) catch return AcmeError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcmeError.OutOfMemory;
 }

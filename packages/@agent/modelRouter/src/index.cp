@@ -37,6 +37,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MRT_MAGIC: []const u8 = "MRT1";
 pub const MRT_VERSION: u8 = 1;
@@ -355,53 +356,51 @@ pub fn computeEmaLatencyMs(prev_ema_ms: u32, sample_ms: u32, alpha_bps: u32): u3
     return @as(u32, @intCast(blended));
 }
 
-fn appendDelimited(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), first: *bool, label: []const u8): void! {
+fn appendDelimited(out: *OwnedBytes, first: *bool, label: []const u8): void! {
     if (!first.*) {
-        out.appendSlice(alloc, "|") catch return error.OutOfMemory;
+        out.appendSlice("|") catch return error.OutOfMemory;
     }
-    out.appendSlice(alloc, label) catch return error.OutOfMemory;
+    out.appendSlice(label) catch return error.OutOfMemory;
     first.* = false;
 }
 
 pub fn formatCapabilityMask(alloc: std.mem.Allocator, mask: u32): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (mask == CAP_NONE) {
-        out.appendSlice(alloc, "none") catch return error.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        out.appendSlice("none") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     let first = true;
-    if ((mask & CAP_TOOL_CALL) != 0) appendDelimited(alloc, &out, &first, "tool_call")?;
-    if ((mask & CAP_VISION) != 0) appendDelimited(alloc, &out, &first, "vision")?;
-    if ((mask & CAP_REASONING) != 0) appendDelimited(alloc, &out, &first, "reasoning")?;
-    if ((mask & CAP_JSON_SCHEMA) != 0) appendDelimited(alloc, &out, &first, "json_schema")?;
-    if ((mask & CAP_PROMPT_CACHE) != 0) appendDelimited(alloc, &out, &first, "prompt_cache")?;
-    if ((mask & CAP_STREAMING) != 0) appendDelimited(alloc, &out, &first, "streaming")?;
-    if ((mask & CAP_CODE_EXEC) != 0) appendDelimited(alloc, &out, &first, "code_exec")?;
-    if ((mask & CAP_LONG_CONTEXT) != 0) appendDelimited(alloc, &out, &first, "long_context")?;
+    if ((mask & CAP_TOOL_CALL) != 0) appendDelimited(&out, &first, "tool_call")?;
+    if ((mask & CAP_VISION) != 0) appendDelimited(&out, &first, "vision")?;
+    if ((mask & CAP_REASONING) != 0) appendDelimited(&out, &first, "reasoning")?;
+    if ((mask & CAP_JSON_SCHEMA) != 0) appendDelimited(&out, &first, "json_schema")?;
+    if ((mask & CAP_PROMPT_CACHE) != 0) appendDelimited(&out, &first, "prompt_cache")?;
+    if ((mask & CAP_STREAMING) != 0) appendDelimited(&out, &first, "streaming")?;
+    if ((mask & CAP_CODE_EXEC) != 0) appendDelimited(&out, &first, "code_exec")?;
+    if ((mask & CAP_LONG_CONTEXT) != 0) appendDelimited(&out, &first, "long_context")?;
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 pub fn formatResidencyMask(alloc: std.mem.Allocator, mask: u32): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (mask == 0) {
-        out.appendSlice(alloc, "none") catch return error.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        out.appendSlice("none") catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     let first = true;
-    if (residencyMaskContains(mask, .US)) appendDelimited(alloc, &out, &first, "US")?;
-    if (residencyMaskContains(mask, .EU)) appendDelimited(alloc, &out, &first, "EU")?;
-    if (residencyMaskContains(mask, .CN)) appendDelimited(alloc, &out, &first, "CN")?;
-    if (residencyMaskContains(mask, .APAC)) appendDelimited(alloc, &out, &first, "APAC")?;
-    if (residencyMaskContains(mask, .Local)) appendDelimited(alloc, &out, &first, "Local")?;
+    if (residencyMaskContains(mask, .US)) appendDelimited(&out, &first, "US")?;
+    if (residencyMaskContains(mask, .EU)) appendDelimited(&out, &first, "EU")?;
+    if (residencyMaskContains(mask, .CN)) appendDelimited(&out, &first, "CN")?;
+    if (residencyMaskContains(mask, .APAC)) appendDelimited(&out, &first, "APAC")?;
+    if (residencyMaskContains(mask, .Local)) appendDelimited(&out, &first, "Local")?;
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================
@@ -452,9 +451,9 @@ pub struct ModelProfileView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.model_id);
-        _.alloc.free(_.provider);
-        _.alloc.free(_.display_name);
+        freeStr(_.alloc, _.model_id);
+        freeStr(_.alloc, _.provider);
+        freeStr(_.alloc, _.display_name);
         _.deinitialized = true;
     }
 
@@ -479,7 +478,9 @@ pub struct ModelProfileList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
         _.deinitialized = true;
     }
 
@@ -517,7 +518,7 @@ pub struct TenantPolicyView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        freeStr(_.alloc, _.tenant_id);
         freeStringSlice(_.alloc, _.allowed_models);
         freeStringSlice(_.alloc, _.blocked_models);
         freeStringSlice(_.alloc, _.blocked_providers);
@@ -558,8 +559,8 @@ pub struct RankedCandidate {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.model_id);
-        _.alloc.free(_.provider);
+        freeStr(_.alloc, _.model_id);
+        freeStr(_.alloc, _.provider);
         _.deinitialized = true;
     }
 
@@ -579,8 +580,8 @@ pub struct ExcludedCandidate {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.model_id);
-        _.alloc.free(_.provider);
+        freeStr(_.alloc, _.model_id);
+        freeStr(_.alloc, _.provider);
         _.deinitialized = true;
     }
 
@@ -608,19 +609,23 @@ pub struct RoutePlan {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        freeStr(_.alloc, _.tenant_id);
         let i: usize = 0;
         while (i < _.candidates.len) {
             _.candidates[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.candidates);
+        unsafe {
+            _.alloc.free(_.candidates);
+        }
         let j: usize = 0;
         while (j < _.excluded.len) {
             _.excluded[j].deinit();
             j += 1;
         }
-        _.alloc.free(_.excluded);
+        unsafe {
+            _.alloc.free(_.excluded);
+        }
         _.deinitialized = true;
     }
 
@@ -677,7 +682,7 @@ pub struct TenantRoutingStatsView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        freeStr(_.alloc, _.tenant_id);
         _.deinitialized = true;
     }
 
@@ -716,35 +721,43 @@ pub struct ArchiveImportReport {
 // ============================================================================
 
 fn dupStr(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
+}
+
+fn freeStr(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 fn freeStringSlice(alloc: std.mem.Allocator, list: [][]u8) {
     let i: usize = 0;
     while (i < list.len) {
-        alloc.free(list[i]);
+        freeStr(alloc, list[i]);
         i += 1;
     }
-    alloc.free(list);
+    unsafe {
+        alloc.free(list);
+    }
 }
 
-fn cloneStringArrayList(alloc: std.mem.Allocator, src: []const []const u8): std.ArrayListUnmanaged([]u8)! {
-    let list: std.ArrayListUnmanaged([]u8) = .empty;
+fn cloneStringArrayList(alloc: std.mem.Allocator, src: []const []const u8): ManagedVec<[]u8>! {
+    let list = ManagedVec<[]u8>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < list.items.len) {
-            alloc.free(list.items[k]);
+            freeStr(alloc, list.items[k]);
             k += 1;
         }
-        list.deinit(alloc);
+        list.deinit();
     }
 
     let i: usize = 0;
     while (i < src.len) {
         if (src[i].len > 0) {
             const copy = dupStr(alloc, src[i])?;
-            errdefer alloc.free(copy);
-            list.append(alloc, copy) catch return error.OutOfMemory;
+            errdefer freeStr(alloc, copy);
+            list.push(copy) catch return error.OutOfMemory;
         }
         i += 1;
     }
@@ -752,15 +765,17 @@ fn cloneStringArrayList(alloc: std.mem.Allocator, src: []const []const u8): std.
 }
 
 fn cloneOwnedStringSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return error.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let k: usize = 0;
         while (k < built) {
-            alloc.free(out[k]);
+            freeStr(alloc, out[k]);
             k += 1;
         }
-        alloc.free(out);
+        unsafe {
+            alloc.free(out);
+        }
     }
 
     while (built < src.len) {
@@ -779,13 +794,13 @@ fn containsStr(list: []const []u8, needle: []const u8): bool {
     return false;
 }
 
-fn freeOwnedArrayList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeOwnedArrayList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
-        alloc.free(list.items[i]);
+        freeStr(alloc, list.items[i]);
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 struct ModelEntry {
@@ -814,18 +829,18 @@ struct ModelEntry {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.model_id);
-        alloc.free(_.provider);
-        alloc.free(_.display_name);
+        freeStr(alloc, _.model_id);
+        freeStr(alloc, _.provider);
+        freeStr(alloc, _.display_name);
     }
 
     fn toView(alloc: std.mem.Allocator): ModelProfileView! {
         const mid = dupStr(alloc, _.model_id)?;
-        errdefer alloc.free(mid);
+        errdefer freeStr(alloc, mid);
         const prov = dupStr(alloc, _.provider)?;
-        errdefer alloc.free(prov);
+        errdefer freeStr(alloc, prov);
         const disp = dupStr(alloc, _.display_name)?;
-        errdefer alloc.free(disp);
+        errdefer freeStr(alloc, disp);
 
         return ModelProfileView {
             alloc: alloc,
@@ -861,9 +876,9 @@ struct TenantPolicyEntry {
     default_strategy: RoutingStrategy,
     default_max_cost_micro_usd: u64,
     allow_degraded_fallback: bool,
-    allowed_models: std.ArrayListUnmanaged([]u8),
-    blocked_models: std.ArrayListUnmanaged([]u8),
-    blocked_providers: std.ArrayListUnmanaged([]u8),
+    allowed_models: ManagedVec<[]u8>,
+    blocked_models: ManagedVec<[]u8>,
+    blocked_providers: ManagedVec<[]u8>,
     has_custom_pareto: bool,
     pareto_weights: ParetoWeights,
     route_requests: u64,
@@ -876,7 +891,7 @@ struct TenantPolicyEntry {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        freeStr(alloc, _.tenant_id);
         freeOwnedArrayList(alloc, &_.allowed_models);
         freeOwnedArrayList(alloc, &_.blocked_models);
         freeOwnedArrayList(alloc, &_.blocked_providers);
@@ -884,7 +899,7 @@ struct TenantPolicyEntry {
 
     fn toView(alloc: std.mem.Allocator): TenantPolicyView! {
         const tid = dupStr(alloc, _.tenant_id)?;
-        errdefer alloc.free(tid);
+        errdefer freeStr(alloc, tid);
         const allow = cloneOwnedStringSlice(alloc, _.allowed_models.items)?;
         errdefer freeStringSlice(alloc, allow);
         const block = cloneOwnedStringSlice(alloc, _.blocked_models.items)?;
@@ -943,18 +958,18 @@ struct CandidateScratch {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return error.OutOfMemory;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     fn writeBool(*_, v: bool): void! {
@@ -964,25 +979,25 @@ struct BinWriter {
     fn writeU32Le(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU64Le(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeI64Le(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeBytes(*_, s: []const u8): void! {
         if (s.len > std.math.maxInt(u32)) return error.ArchiveTooLarge;
         _.writeU32Le(@as(u32, @intCast(s.len)))?;
-        _.buf.appendSlice(_.alloc, s) catch return error.OutOfMemory;
+        _.buf.appendSlice(s) catch return error.OutOfMemory;
     }
 
     fn writeStringList(*_, list: []const []u8): void! {
@@ -1056,18 +1071,18 @@ struct BinReader {
         return dupStr(alloc, s);
     }
 
-    fn readStringList(*_, alloc: std.mem.Allocator): std.ArrayListUnmanaged([]u8)! {
+    fn readStringList(*_, alloc: std.mem.Allocator): ManagedVec<[]u8>! {
         const cnt = @as(usize, _.readU32Le()?);
         if (cnt > 4_096) return error.CorruptArchive;
 
-        let list: std.ArrayListUnmanaged([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer freeOwnedArrayList(alloc, &list);
 
         let i: usize = 0;
         while (i < cnt) {
             const s = _.readDupStr(alloc)?;
-            errdefer alloc.free(s);
-            list.append(alloc, s) catch return error.OutOfMemory;
+            errdefer freeStr(alloc, s);
+            list.push(s) catch return error.OutOfMemory;
             i += 1;
         }
         return list;
@@ -1125,8 +1140,8 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 pub struct ModelRouter {
     alloc: std.mem.Allocator,
     config: ModelRouterConfig,
-    models: std.ArrayListUnmanaged(ModelEntry),
-    tenants: std.ArrayListUnmanaged(TenantPolicyEntry),
+    models: ManagedVec<ModelEntry>,
+    tenants: ManagedVec<TenantPolicyEntry>,
     total_route_requests: u64,
     total_route_failures: u64,
     total_residency_blocks: u64,
@@ -1145,8 +1160,8 @@ pub struct ModelRouter {
         return ModelRouter {
             alloc: alloc,
             config: config,
-            models: .empty,
-            tenants: .empty,
+            models: ManagedVec<ModelEntry>.init(alloc),
+            tenants: ManagedVec<TenantPolicyEntry>.init(alloc),
             total_route_requests: 0,
             total_route_failures: 0,
             total_residency_blocks: 0,
@@ -1165,14 +1180,14 @@ pub struct ModelRouter {
             _.models.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.models.deinit(_.alloc);
+        _.models.deinit();
 
         let j: usize = 0;
         while (j < _.tenants.items.len) {
             _.tenants.items[j].deinit(_.alloc);
             j += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.deinitialized = true;
     }
 
@@ -1216,12 +1231,12 @@ pub struct ModelRouter {
         }
 
         const mid = dupStr(_.alloc, input.model_id)?;
-        errdefer _.alloc.free(mid);
+        errdefer freeStr(_.alloc, mid);
         const prov = dupStr(_.alloc, input.provider)?;
-        errdefer _.alloc.free(prov);
+        errdefer freeStr(_.alloc, prov);
         const disp_src = if (input.display_name.len > 0) input.display_name else input.model_id;
         const disp = dupStr(_.alloc, disp_src)?;
-        errdefer _.alloc.free(disp);
+        errdefer freeStr(_.alloc, disp);
 
         const entry = ModelEntry {
             model_id: mid,
@@ -1249,7 +1264,7 @@ pub struct ModelRouter {
             updated_at_ms: input.now_ms,
         };
 
-        _.models.append(_.alloc, entry) catch return error.OutOfMemory;
+        _.models.push(entry) catch return error.OutOfMemory;
     }
 
     pub fn updateModelPricing(
@@ -1280,8 +1295,9 @@ pub struct ModelRouter {
     pub fn removeModel(*_, model_id: []const u8): void! {
         if (model_id.len == 0) return error.EmptyModelId;
         const idx = _.findModelIndex(model_id) orelse return error.ModelNotFound;
-        let removed = _.models.orderedRemove(idx);
-        removed.deinit(_.alloc);
+        if (*removed := _.models.orderedRemove(idx)) {
+            removed.deinit(_.alloc);
+        }
     }
 
     pub fn getModelProfile(alloc: std.mem.Allocator, model_id: []const u8): ModelProfileView! {
@@ -1292,7 +1308,7 @@ pub struct ModelRouter {
 
     pub fn listModels(alloc: std.mem.Allocator): ModelProfileList! {
         const n = _.models.items.len;
-        let out = alloc.alloc(ModelProfileView, n) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(ModelProfileView, n) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1300,7 +1316,9 @@ pub struct ModelRouter {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe {
+                alloc.free(out);
+            }
         }
 
         while (built < n) {
@@ -1367,8 +1385,11 @@ pub struct ModelRouter {
             t.default_max_cost_micro_usd = input.default_max_cost_micro_usd;
             t.allow_degraded_fallback = input.allow_degraded_fallback;
             t.allowed_models = allow;
+            allow = ManagedVec<[]u8>.init(_.alloc);
             t.blocked_models = block;
+            block = ManagedVec<[]u8>.init(_.alloc);
             t.blocked_providers = block_prov;
+            block_prov = ManagedVec<[]u8>.init(_.alloc);
             t.has_custom_pareto = has_custom;
             t.pareto_weights = weights;
             t.updated_at_ms = input.now_ms;
@@ -1380,7 +1401,7 @@ pub struct ModelRouter {
         }
 
         const tid = dupStr(_.alloc, input.tenant_id)?;
-        errdefer _.alloc.free(tid);
+        errdefer freeStr(_.alloc, tid);
 
         const entry = TenantPolicyEntry {
             tenant_id: tid,
@@ -1403,14 +1424,18 @@ pub struct ModelRouter {
             updated_at_ms: input.now_ms,
         };
 
-        _.tenants.append(_.alloc, entry) catch return error.OutOfMemory;
+        _.tenants.push(entry) catch return error.OutOfMemory;
+        allow = ManagedVec<[]u8>.init(_.alloc);
+        block = ManagedVec<[]u8>.init(_.alloc);
+        block_prov = ManagedVec<[]u8>.init(_.alloc);
     }
 
     pub fn removeTenantPolicy(*_, tenant_id: []const u8): void! {
         if (tenant_id.len == 0) return error.EmptyTenantId;
         const idx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
-        let removed = _.tenants.orderedRemove(idx);
-        removed.deinit(_.alloc);
+        if (*removed := _.tenants.orderedRemove(idx)) {
+            removed.deinit(_.alloc);
+        }
     }
 
     pub fn getTenantPolicy(alloc: std.mem.Allocator, tenant_id: []const u8): TenantPolicyView! {
@@ -1536,17 +1561,16 @@ pub struct ModelRouter {
             _.tenants.items[ti].route_requests += 1;
         }
 
-        let qualified: std.ArrayListUnmanaged(CandidateScratch) = .empty;
-        defer qualified.deinit(alloc);
+        let qualified = ManagedVec<CandidateScratch>.init(alloc);
 
-        let excluded: std.ArrayListUnmanaged(ExcludedCandidate) = .empty;
+        let excluded = ManagedVec<ExcludedCandidate>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < excluded.items.len) {
                 excluded.items[k].deinit();
                 k += 1;
             }
-            excluded.deinit(alloc);
+            excluded.deinit();
         }
 
         let residency_block_hits: u64 = 0;
@@ -1619,7 +1643,7 @@ pub struct ModelRouter {
                     if (pp := req.preferred_provider) {
                         pref_match = std.mem.eql(u8, m.provider, pp);
                     }
-                    qualified.append(alloc, CandidateScratch {
+                    qualified.push(CandidateScratch {
                         model_idx: i,
                         effective_health: eff_h,
                         estimated_cost: est_cost,
@@ -1634,10 +1658,10 @@ pub struct ModelRouter {
 
             if (rr := reject_reason) {
                 const emid = dupStr(alloc, m.model_id)?;
-                errdefer alloc.free(emid);
+                errdefer freeStr(alloc, emid);
                 const eprov = dupStr(alloc, m.provider)?;
-                errdefer alloc.free(eprov);
-                excluded.append(alloc, ExcludedCandidate {
+                errdefer freeStr(alloc, eprov);
+                excluded.push(ExcludedCandidate {
                     alloc: alloc,
                     model_id: emid,
                     provider: eprov,
@@ -1729,7 +1753,7 @@ pub struct ModelRouter {
         const max_chain = @min(1 + req.max_fallback_count, _.config.max_fallback_chain);
         const take_n = @min(qualified.items.len, max_chain);
 
-        let ranked = alloc.alloc(RankedCandidate, take_n) catch return error.OutOfMemory;
+        let ranked = unsafe { alloc.alloc(RankedCandidate, take_n) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1737,16 +1761,18 @@ pub struct ModelRouter {
                 ranked[k].deinit();
                 k += 1;
             }
-            alloc.free(ranked);
+            unsafe {
+                alloc.free(ranked);
+            }
         }
 
         while (built < take_n) {
             const cs = &qualified.items[built];
             const m = &_.models.items[cs.model_idx];
             const mid = dupStr(alloc, m.model_id)?;
-            errdefer alloc.free(mid);
+            errdefer freeStr(alloc, mid);
             const prov = dupStr(alloc, m.provider)?;
-            errdefer alloc.free(prov);
+            errdefer freeStr(alloc, prov);
 
             ranked[built] = RankedCandidate {
                 alloc: alloc,
@@ -1765,9 +1791,13 @@ pub struct ModelRouter {
         }
 
         const plan_tid = dupStr(alloc, req.tenant_id)?;
-        errdefer alloc.free(plan_tid);
+        errdefer freeStr(alloc, plan_tid);
 
-        const excluded_slice = excluded.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        const excluded_slice = unsafe { alloc.alloc(ExcludedCandidate, excluded.items.len) } catch return error.OutOfMemory;
+        if (excluded.items.len > 0) {
+            @memcpy(excluded_slice, excluded.items);
+        }
+        excluded.clear();
 
         return RoutePlan {
             alloc: alloc,
@@ -1798,9 +1828,9 @@ pub struct ModelRouter {
 
         const p = plan.primary();
         const mid = dupStr(alloc, p.model_id)?;
-        errdefer alloc.free(mid);
+        errdefer freeStr(alloc, mid);
         const prov = dupStr(alloc, p.provider)?;
-        errdefer alloc.free(prov);
+        errdefer freeStr(alloc, prov);
 
         return RankedCandidate {
             alloc: alloc,
@@ -1946,18 +1976,14 @@ pub struct ModelRouter {
     }
 
     pub fn renderMarkdownReport(alloc: std.mem.Allocator, title: []const u8): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const heading = if (title.len > 0) title else "Agent Model Router Status";
         const metrics = _.getMetrics();
 
-        const header_line = std.fmt.allocPrint(alloc, "# {s}\n\n", .{ heading }) catch return error.OutOfMemory;
-        defer alloc.free(header_line);
-        out.appendSlice(alloc, header_line) catch return error.OutOfMemory;
+        out.appendFmt("# {s}\n\n", .{ heading }) catch return error.OutOfMemory;
 
-        const summary = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "## Global Summary\n\n" ++
             "- **Models**: {d} total ({d} Healthy, {d} Degraded, {d} CircuitOpen, {d} Disabled)\n" ++
             "- **Tenants**: {d}\n" ++
@@ -1980,11 +2006,8 @@ pub struct ModelRouter {
                 metrics.total_actual_cost_micro_usd,
             },
         ) catch return error.OutOfMemory;
-        defer alloc.free(summary);
-        out.appendSlice(alloc, summary) catch return error.OutOfMemory;
 
         out.appendSlice(
-            alloc,
             "## Model Catalog\n\n" ++
             "| Model ID | Provider | Region | Health | EMA (ms) | Quality | In/Out ($/1M micro) | Requests (OK/Err) |\n" ++
             "| --- | --- | --- | --- | ---: | ---: | ---: | ---: |\n",
@@ -1994,8 +2017,7 @@ pub struct ModelRouter {
         while (i < _.models.items.len) {
             const m = &_.models.items[i];
             const status_str = if (!m.enabled) "Disabled" else m.health.asStr();
-            const row = std.fmt.allocPrint(
-                alloc,
+            out.appendFmt(
                 "| `{s}` | {s} | {s} | {s} | {d} | {d} | {d}/{d} | {d} ({d}/{d}) |\n",
                 .{
                     m.model_id,
@@ -2011,13 +2033,10 @@ pub struct ModelRouter {
                     m.total_failures,
                 },
             ) catch return error.OutOfMemory;
-            defer alloc.free(row);
-            out.appendSlice(alloc, row) catch return error.OutOfMemory;
             i += 1;
         }
 
         out.appendSlice(
-            alloc,
             "\n## Tenant Compliance Policies\n\n" ++
             "| Tenant ID | Allowed Regions | Default Strategy | Routes (Fail) | Residency Blocks | Budget Blocks | Actual Cost (micro-USD) |\n" ++
             "| --- | --- | --- | ---: | ---: | ---: | ---: |\n",
@@ -2027,10 +2046,9 @@ pub struct ModelRouter {
         while (j < _.tenants.items.len) {
             const t = &_.tenants.items[j];
             const regions_str = formatResidencyMask(alloc, t.allowed_residency_mask)?;
-            defer alloc.free(regions_str);
+            defer freeStr(alloc, regions_str);
 
-            const trow = std.fmt.allocPrint(
-                alloc,
+            out.appendFmt(
                 "| `{s}` | {s} | {s} | {d} ({d}) | {d} | {d} | {d} |\n",
                 .{
                     t.tenant_id,
@@ -2043,12 +2061,10 @@ pub struct ModelRouter {
                     t.total_actual_cost_micro_usd,
                 },
             ) catch return error.OutOfMemory;
-            defer alloc.free(trow);
-            out.appendSlice(alloc, trow) catch return error.OutOfMemory;
             j += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -2167,12 +2183,12 @@ pub struct ModelRouter {
         if (raw.len > _.config.max_archive_bytes) return error.ArchiveTooLarge;
 
         const compressed = zstdCompressWithLevel(alloc, raw, level, true) catch return error.ZstdError;
-        defer alloc.free(compressed);
+        defer freeStr(alloc, compressed);
 
         const total_len = MRT_HEADER_SIZE + compressed.len;
         if (total_len > _.config.max_archive_bytes) return error.ArchiveTooLarge;
 
-        let out = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         @memcpy(out[0..4], MRT_MAGIC);
         out[4] = MRT_VERSION;
         out[5] = MRT_FLAG_ZSTD;
@@ -2205,15 +2221,15 @@ pub struct ModelRouter {
 
     static fn deserializeModel(alloc: std.mem.Allocator, r: *BinReader): ModelEntry! {
         const mid = r.readDupStr(alloc)?;
-        errdefer alloc.free(mid);
+        errdefer freeStr(alloc, mid);
         if (mid.len == 0) return error.CorruptArchive;
 
         const prov = r.readDupStr(alloc)?;
-        errdefer alloc.free(prov);
+        errdefer freeStr(alloc, prov);
         if (prov.len == 0) return error.CorruptArchive;
 
         const disp = r.readDupStr(alloc)?;
-        errdefer alloc.free(disp);
+        errdefer freeStr(alloc, disp);
 
         const capabilities = r.readU32Le()?;
         const max_context = r.readU32Le()?;
@@ -2270,7 +2286,7 @@ pub struct ModelRouter {
 
     static fn deserializeTenant(alloc: std.mem.Allocator, r: *BinReader): TenantPolicyEntry! {
         const tid = r.readDupStr(alloc)?;
-        errdefer alloc.free(tid);
+        errdefer freeStr(alloc, tid);
         if (tid.len == 0) return error.CorruptArchive;
 
         const mask = r.readU32Le()?;
@@ -2309,7 +2325,7 @@ pub struct ModelRouter {
         const created_ms = r.readI64Le()?;
         const updated_ms = r.readI64Le()?;
 
-        return TenantPolicyEntry {
+        const res = TenantPolicyEntry {
             tenant_id: tid,
             allowed_residency_mask: mask,
             default_strategy: strategy,
@@ -2329,6 +2345,10 @@ pub struct ModelRouter {
             created_at_ms: created_ms,
             updated_at_ms: updated_ms,
         };
+        allowed_models = ManagedVec<[]u8>.init(alloc);
+        blocked_models = ManagedVec<[]u8>.init(alloc);
+        blocked_providers = ManagedVec<[]u8>.init(alloc);
+        return res;
     }
 
     pub fn importArchive(*_, archive: []const u8): ArchiveImportReport! {
@@ -2342,7 +2362,7 @@ pub struct ModelRouter {
 
         const comp_payload = archive[MRT_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer freeStr(_.alloc, raw);
 
         if (raw.len != @as(usize, hdr.raw_len)) {
             return error.CorruptArchive;
@@ -2366,21 +2386,21 @@ pub struct ModelRouter {
         }
 
         // Stage all decoded models and tenants before mutating live state (atomic, 0-leak on error)
-        let staged_models: std.ArrayListUnmanaged(ModelEntry) = .empty;
+        let staged_models = ManagedVec<ModelEntry>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_models.items.len) {
                 staged_models.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_models.deinit(_.alloc);
+            staged_models.deinit();
         }
 
         let mi: usize = 0;
         while (mi < m_cnt) {
             let m = ModelRouter.deserializeModel(_.alloc, &r)?;
             errdefer m.deinit(_.alloc);
-            staged_models.append(_.alloc, m) catch return error.OutOfMemory;
+            staged_models.push(m) catch return error.OutOfMemory;
             mi += 1;
         }
 
@@ -2389,21 +2409,21 @@ pub struct ModelRouter {
             return error.CorruptArchive;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantPolicyEntry) = .empty;
+        let staged_tenants = ManagedVec<TenantPolicyEntry>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_tenants.items.len) {
                 staged_tenants.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let ti: usize = 0;
         while (ti < t_cnt) {
             let t = ModelRouter.deserializeTenant(_.alloc, &r)?;
             errdefer t.deinit(_.alloc);
-            staged_tenants.append(_.alloc, t) catch return error.OutOfMemory;
+            staged_tenants.push(t) catch return error.OutOfMemory;
             ti += 1;
         }
 
@@ -2437,8 +2457,8 @@ pub struct ModelRouter {
         }
 
         // Ensure capacities up front so commit loop is infallible
-        _.models.ensureTotalCapacity(_.alloc, _.models.items.len + new_models) catch return error.OutOfMemory;
-        _.tenants.ensureTotalCapacity(_.alloc, _.tenants.items.len + new_tenants) catch return error.OutOfMemory;
+        _.models.ensureUnusedCapacity(new_models) catch return error.OutOfMemory;
+        _.tenants.ensureUnusedCapacity(new_tenants) catch return error.OutOfMemory;
 
         mi = 0;
         while (mi < staged_models.items.len) {
@@ -2451,7 +2471,7 @@ pub struct ModelRouter {
             }
             mi += 1;
         }
-        staged_models.deinit(_.alloc);
+        staged_models.deinit();
 
         ti = 0;
         while (ti < staged_tenants.items.len) {
@@ -2464,7 +2484,7 @@ pub struct ModelRouter {
             }
             ti += 1;
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         // Restore global counters when importing into a fresh router (or accumulate when merging)
         if (g_route_req > 0 or g_out_rec > 0 or g_trips > 0 or g_cost > 0) {

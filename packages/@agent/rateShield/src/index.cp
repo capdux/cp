@@ -41,6 +41,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const RSH_MAGIC: []const u8 = "RSH1";
 pub const RSH_VERSION: u8 = 1;
@@ -1146,13 +1147,17 @@ pub fn computeBackoffMs(attempt: u32, base_ms: u64, max_ms: u64, jitter_seed: u6
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return RateShieldError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return RateShieldError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
-    if (s.len > 0) alloc.free(s);
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
 fn fnv1a64(data: []const u8): u64 {
@@ -1264,53 +1269,52 @@ struct ActiveLease {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return RateShieldError.OutOfMemory;
+        _.buf.appendByte(v) catch return RateShieldError.OutOfMemory;
     }
 
     fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RateShieldError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RateShieldError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RateShieldError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RateShieldError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RateShieldError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RateShieldError.OutOfMemory;
     }
 
     fn writeU128(*_, v: u128): void! {
         let tmp: [16]u8 = undefined;
         std.mem.writeInt(u128, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RateShieldError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RateShieldError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         if (s.len > 0xffff) return RateShieldError.InvalidArchive;
         _.writeU16(s.len as u16)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return RateShieldError.OutOfMemory;
+            _.buf.appendSlice(s) catch return RateShieldError.OutOfMemory;
         }
     }
 
@@ -1456,9 +1460,9 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 pub struct RateShieldHub {
     alloc: std.mem.Allocator,
     config: RateShieldConfig,
-    keys: std.ArrayListUnmanaged(KeyEntry),
-    tenant_limits: std.ArrayListUnmanaged(TenantLimitEntry),
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
+    keys: ManagedVec<KeyEntry>,
+    tenant_limits: ManagedVec<TenantLimitEntry>,
+    active_leases: ManagedVec<ActiveLease>,
     retry_budget: RetryBudget,
     stats: ShieldStats,
     next_lease_id: u64,
@@ -1468,9 +1472,9 @@ pub struct RateShieldHub {
         return RateShieldHub {
             alloc: alloc,
             config: RateShieldConfig {},
-            keys: .empty,
-            tenant_limits: .empty,
-            active_leases: .empty,
+            keys: ManagedVec<KeyEntry>.init(alloc),
+            tenant_limits: ManagedVec<TenantLimitEntry>.init(alloc),
+            active_leases: ManagedVec<ActiveLease>.init(alloc),
             retry_budget: RetryBudget.init(0),
             stats: ShieldStats {},
             next_lease_id: 1,
@@ -1483,9 +1487,9 @@ pub struct RateShieldHub {
         return RateShieldHub {
             alloc: alloc,
             config: cfg,
-            keys: .empty,
-            tenant_limits: .empty,
-            active_leases: .empty,
+            keys: ManagedVec<KeyEntry>.init(alloc),
+            tenant_limits: ManagedVec<TenantLimitEntry>.init(alloc),
+            active_leases: ManagedVec<ActiveLease>.init(alloc),
             retry_budget: RetryBudget.init(0),
             stats: ShieldStats {},
             next_lease_id: 1,
@@ -1503,19 +1507,16 @@ pub struct RateShieldHub {
             _.keys.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.keys.deinit(_.alloc);
-        _.keys = .empty;
+        _.keys.deinit();
 
         let j: usize = 0;
         while (j < _.tenant_limits.items.len) {
             _.tenant_limits.items[j].deinit(_.alloc);
             j += 1;
         }
-        _.tenant_limits.deinit(_.alloc);
-        _.tenant_limits = .empty;
+        _.tenant_limits.deinit();
 
-        _.active_leases.deinit(_.alloc);
-        _.active_leases = .empty;
+        _.active_leases.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -1586,7 +1587,7 @@ pub struct RateShieldHub {
             stats: KeyStats {},
         };
 
-        _.keys.append(_.alloc, entry) catch {
+        _.keys.push(entry) catch {
             entry.deinit(_.alloc);
             return RateShieldError.OutOfMemory;
         };
@@ -1642,7 +1643,7 @@ pub struct RateShieldHub {
             ),
         };
 
-        _.tenant_limits.append(_.alloc, entry) catch {
+        _.tenant_limits.push(entry) catch {
             entry.deinit(_.alloc);
             return RateShieldError.OutOfMemory;
         };
@@ -1910,7 +1911,7 @@ pub struct RateShieldHub {
 
         // 4. Commit reservations atomically
         const lease_id = _.next_lease_id;
-        _.active_leases.append(_.alloc, ActiveLease {
+        _.active_leases.push(ActiveLease {
             lease_id: lease_id,
             key_index: key_idx,
             tenant_limit_index: tl_idx,
@@ -1967,7 +1968,7 @@ pub struct RateShieldHub {
         now_ms: u64,
     ): ReconcileReport! {
         const l_idx = _.findLeaseIndex(lease_id) orelse return RateShieldError.LeaseNotFound;
-        const lease = _.active_leases.swapRemove(l_idx);
+        const lease = _.active_leases.swapRemove(l_idx) orelse return RateShieldError.LeaseNotFound;
 
         if (lease.key_index >= _.keys.items.len) return RateShieldError.KeyNotFound;
         let k = &_.keys.items[lease.key_index];
@@ -2210,12 +2211,16 @@ pub struct RateShieldHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.config.zstd_level, true) catch {
             return RateShieldError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         if (compressed.len > 0xffff_ffff) return RateShieldError.CompressionFailed;
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, RSH_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, RSH_HEADER_SIZE + compressed.len) } catch {
             return RateShieldError.OutOfMemory;
         };
         @memcpy(frame[0..4], RSH_MAGIC);
@@ -2243,7 +2248,11 @@ pub struct RateShieldHub {
         const raw = zstdDecompress(_.alloc, archive[RSH_HEADER_SIZE..], _.config.max_archive_bytes) catch {
             return RateShieldError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) return RateShieldError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a64) return RateShieldError.ChecksumMismatch;
@@ -2299,14 +2308,14 @@ pub struct RateShieldHub {
         const key_count = (rd.readU16()?) as usize;
         if (key_count != (hdr.key_count as usize)) return RateShieldError.InvalidArchive;
 
-        let staged_keys: std.ArrayListUnmanaged(KeyEntry) = .empty;
+        let staged_keys = ManagedVec<KeyEntry>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_keys.items.len) {
                 staged_keys.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_keys.deinit(_.alloc);
+            staged_keys.deinit();
         }
 
         let ki: usize = 0;
@@ -2387,7 +2396,7 @@ pub struct RateShieldHub {
                 stats: kstats,
             };
 
-            staged_keys.append(_.alloc, entry) catch {
+            staged_keys.push(entry) catch {
                 entry.deinit(_.alloc);
                 return RateShieldError.OutOfMemory;
             };
@@ -2398,14 +2407,14 @@ pub struct RateShieldHub {
         const tenant_count = (rd.readU16()?) as usize;
         if (tenant_count != (hdr.tenant_limit_count as usize)) return RateShieldError.InvalidArchive;
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantLimitEntry) = .empty;
+        let staged_tenants = ManagedVec<TenantLimitEntry>.init(_.alloc);
         errdefer {
             let t: usize = 0;
             while (t < staged_tenants.items.len) {
                 staged_tenants.items[t].deinit(_.alloc);
                 t += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let ti: usize = 0;
@@ -2429,7 +2438,7 @@ pub struct RateShieldHub {
                 limiter: DualRateLimiter { rpm: rpm_b, tpm: tpm_b },
             };
 
-            staged_tenants.append(_.alloc, tl) catch {
+            staged_tenants.push(tl) catch {
                 tl.deinit(_.alloc);
                 return RateShieldError.OutOfMemory;
             };
@@ -2442,8 +2451,10 @@ pub struct RateShieldHub {
         _.deinit();
         _.config = new_cfg;
         _.keys = staged_keys;
+        staged_keys = ManagedVec<KeyEntry>.init(_.alloc);
         _.tenant_limits = staged_tenants;
-        _.active_leases = .empty;
+        staged_tenants = ManagedVec<TenantLimitEntry>.init(_.alloc);
+        _.active_leases = ManagedVec<ActiveLease>.init(_.alloc);
         _.retry_budget = new_rb;
         _.stats = new_stats;
         _.next_lease_id = if (next_lease_id == 0) 1 else next_lease_id;

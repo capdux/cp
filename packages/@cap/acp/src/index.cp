@@ -3,6 +3,7 @@
 // Zero anyopaque, zero C/FFI deps.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 pub const ACP_JSONRPC_VERSION: []const u8 = "2.0";
 pub const ACP_DEFAULT_PROTOCOL_VERSION: u32 = 1;
@@ -597,37 +598,37 @@ pub fn parseAcpFrame(json: []const u8): AcpFrame! {
     return frame;
 }
 
-fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return AcpError.OutOfMemory;
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return AcpError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return AcpError.OutOfMemory;
+            out.appendSlice("\\\"") catch return AcpError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return AcpError.OutOfMemory;
+            out.appendSlice("\\\\") catch return AcpError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return AcpError.OutOfMemory;
+            out.appendSlice("\\n") catch return AcpError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return AcpError.OutOfMemory;
+            out.appendSlice("\\r") catch return AcpError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return AcpError.OutOfMemory;
+            out.appendSlice("\\t") catch return AcpError.OutOfMemory;
         } else if (c < 0x20) {
             const hex = "0123456789abcdef";
             let esc: [6]u8 = ['\\', 'u', '0', '0', hex[(c >> 4) & 0xF], hex[c & 0xF]];
-            out.appendSlice(alloc, esc[0..6]) catch return AcpError.OutOfMemory;
+            out.appendSlice(esc[0..6]) catch return AcpError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return AcpError.OutOfMemory;
+            out.appendByte(c) catch return AcpError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return AcpError.OutOfMemory;
+    out.appendByte('"') catch return AcpError.OutOfMemory;
 }
 
-fn appendInt64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
+fn appendInt64(out: *OwnedBytes, v: i64): void! {
     let tmp: [32]u8 = [0; 32];
     let formatted = std.fmt.bufPrint(tmp[0..32], "{d}", .{v}) catch return AcpError.OutOfMemory;
-    out.appendSlice(alloc, formatted) catch return AcpError.OutOfMemory;
+    out.appendSlice(formatted) catch return AcpError.OutOfMemory;
 }
 
 /// Encode an ACP JSON-RPC 2.0 Request frame.
@@ -638,57 +639,57 @@ pub fn encodeAcpRequest(
     method: AcpMethod,
     params_json: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"") catch return AcpError.OutOfMemory;
-    out.appendSlice(alloc, acpMethodToString(method)) catch return AcpError.OutOfMemory;
-    out.append(alloc, '"') catch return AcpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"method\":\"") catch return AcpError.OutOfMemory;
+    out.appendSlice(acpMethodToString(method)) catch return AcpError.OutOfMemory;
+    out.appendByte('"') catch return AcpError.OutOfMemory;
     if (params_json.len > 0) {
-        out.appendSlice(alloc, ",\"params\":") catch return AcpError.OutOfMemory;
-        out.appendSlice(alloc, params_json) catch return AcpError.OutOfMemory;
+        out.appendSlice(",\"params\":") catch return AcpError.OutOfMemory;
+        out.appendSlice(params_json) catch return AcpError.OutOfMemory;
     }
-    out.append(alloc, '}') catch return AcpError.OutOfMemory;
+    out.appendByte('}') catch return AcpError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcpError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcpError.OutOfMemory;
 }
 
 /// Encode an ACP JSON-RPC 2.0 Success Response frame.
 /// Caller owns the returned slice and must free it with `alloc`.
 pub fn encodeAcpResponse(alloc: std.mem.Allocator, id: i64, result_json: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"result\":") catch return AcpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"result\":") catch return AcpError.OutOfMemory;
     if (result_json.len > 0) {
-        out.appendSlice(alloc, result_json) catch return AcpError.OutOfMemory;
+        out.appendSlice(result_json) catch return AcpError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "{}") catch return AcpError.OutOfMemory;
+        out.appendSlice("{}") catch return AcpError.OutOfMemory;
     }
-    out.append(alloc, '}') catch return AcpError.OutOfMemory;
+    out.appendByte('}') catch return AcpError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcpError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcpError.OutOfMemory;
 }
 
 /// Encode an ACP JSON-RPC 2.0 Error Response frame with full RFC 8259 message escaping.
 /// Caller owns the returned slice and must free it with `alloc`.
 pub fn encodeAcpError(alloc: std.mem.Allocator, id: i64, code: i32, message: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"error\":{\"code\":") catch return AcpError.OutOfMemory;
-    appendInt64(alloc, *out, code as i64)?;
-    out.appendSlice(alloc, ",\"message\":") catch return AcpError.OutOfMemory;
-    appendJsonEscapedString(alloc, *out, message)?;
-    out.appendSlice(alloc, "}}") catch return AcpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return AcpError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"error\":{\"code\":") catch return AcpError.OutOfMemory;
+    appendInt64(*out, code as i64)?;
+    out.appendSlice(",\"message\":") catch return AcpError.OutOfMemory;
+    appendJsonEscapedString(*out, message)?;
+    out.appendSlice("}}") catch return AcpError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcpError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcpError.OutOfMemory;
 }
 
 /// Encode an ACP JSON-RPC 2.0 Notification frame (no `id` field).
@@ -698,19 +699,19 @@ pub fn encodeAcpNotification(
     method: AcpMethod,
     params_json: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"") catch return AcpError.OutOfMemory;
-    out.appendSlice(alloc, acpMethodToString(method)) catch return AcpError.OutOfMemory;
-    out.append(alloc, '"') catch return AcpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":\"") catch return AcpError.OutOfMemory;
+    out.appendSlice(acpMethodToString(method)) catch return AcpError.OutOfMemory;
+    out.appendByte('"') catch return AcpError.OutOfMemory;
     if (params_json.len > 0) {
-        out.appendSlice(alloc, ",\"params\":") catch return AcpError.OutOfMemory;
-        out.appendSlice(alloc, params_json) catch return AcpError.OutOfMemory;
+        out.appendSlice(",\"params\":") catch return AcpError.OutOfMemory;
+        out.appendSlice(params_json) catch return AcpError.OutOfMemory;
     }
-    out.append(alloc, '}') catch return AcpError.OutOfMemory;
+    out.appendByte('}') catch return AcpError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcpError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcpError.OutOfMemory;
 }
 
 // ============================================================================
@@ -884,8 +885,8 @@ pub struct AcpSessionBridge {
             if (frame.kind == AcpMessageKind.Request) {
                 return encodeAcpResponse(alloc, frame.id, "{\"cancelled\":true}");
             }
-            let empty = alloc.alloc(u8, 0) catch return AcpError.OutOfMemory;
-            return empty;
+            let empty = OwnedBytes.init(alloc);
+            return empty.toOwnedSlice() catch return AcpError.OutOfMemory;
         }
 
         if (frame.method == AcpMethod.SessionPrompt) {

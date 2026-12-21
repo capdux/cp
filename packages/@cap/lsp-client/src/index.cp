@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const LSP_JSONRPC_VERSION: []const u8 = "2.0";
 pub const DEFAULT_MAX_FRAME_SIZE: usize = 16 * 1024 * 1024; // 16 MiB frame size limit
@@ -80,47 +81,59 @@ fn parseUsizeStrict(s: []const u8): usize! {
     return acc;
 }
 
-fn appendUsize(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: usize): void! {
-    let tmp: [32]u8 = [0; 32];
-    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return LspError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return LspError.OutOfMemory;
+fn dupeStr(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    return unsafe { alloc.dupe(u8, s) } catch return LspError.OutOfMemory;
 }
 
-fn appendInt64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: i64): void! {
-    let tmp: [32]u8 = [0; 32];
-    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return LspError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return LspError.OutOfMemory;
+fn freeStr(alloc: std.mem.Allocator, s: []const u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendUsize(out: *OwnedBytes, value: usize): void! {
+    let tmp: [32]u8 = [0; 32];
+    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return LspError.OutOfMemory;
+    out.appendSlice(rendered) catch return LspError.OutOfMemory;
+}
+
+fn appendInt64(out: *OwnedBytes, value: i64): void! {
+    let tmp: [32]u8 = [0; 32];
+    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return LspError.OutOfMemory;
+    out.appendSlice(rendered) catch return LspError.OutOfMemory;
+}
+
+fn appendJsonString(out: *OwnedBytes, s: []const u8): void! {
     const hex_chars = "0123456789abcdef";
-    out.append(alloc, '"') catch return LspError.OutOfMemory;
+    out.appendByte('"') catch return LspError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return LspError.OutOfMemory;
+            out.appendSlice("\\\"") catch return LspError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return LspError.OutOfMemory;
+            out.appendSlice("\\\\") catch return LspError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return LspError.OutOfMemory;
+            out.appendSlice("\\n") catch return LspError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return LspError.OutOfMemory;
+            out.appendSlice("\\r") catch return LspError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return LspError.OutOfMemory;
+            out.appendSlice("\\t") catch return LspError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return LspError.OutOfMemory;
+            out.appendSlice("\\b") catch return LspError.OutOfMemory;
         } else if (c == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return LspError.OutOfMemory;
+            out.appendSlice("\\f") catch return LspError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = ['\\', 'u', '0', '0', hex_chars[(c >> 4) & 0x0F], hex_chars[c & 0x0F]];
-            out.appendSlice(alloc, esc[0..]) catch return LspError.OutOfMemory;
+            out.appendSlice(esc[0..]) catch return LspError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return LspError.OutOfMemory;
+            out.appendByte(c) catch return LspError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return LspError.OutOfMemory;
+    out.appendByte('"') catch return LspError.OutOfMemory;
 }
 
 // ============================================================================
@@ -130,16 +143,16 @@ fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
 /// Encode a JSON-RPC payload with the standard LSP `Content-Length: <N>\r\n\r\n` header.
 /// Caller owns the returned slice and must free it with `alloc.free(...)`.
 pub fn encodeFrame(alloc: std.mem.Allocator, json_body: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.ensureTotalCapacity(alloc, 32 + json_body.len) catch return LspError.OutOfMemory;
-    out.appendSlice(alloc, "Content-Length: ") catch return LspError.OutOfMemory;
-    appendUsize(alloc, *out, json_body.len)?;
-    out.appendSlice(alloc, "\r\n\r\n") catch return LspError.OutOfMemory;
-    out.appendSlice(alloc, json_body) catch return LspError.OutOfMemory;
+    out.reserve(32 + json_body.len) catch return LspError.OutOfMemory;
+    out.appendSlice("Content-Length: ") catch return LspError.OutOfMemory;
+    appendUsize(*out, json_body.len)?;
+    out.appendSlice("\r\n\r\n") catch return LspError.OutOfMemory;
+    out.appendSlice(json_body) catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Namespace codec for LSP base-protocol framing helpers.
@@ -153,18 +166,18 @@ pub struct LspFrameCodec {
         json_body: []const u8,
         content_type: []const u8,
     ): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.ensureTotalCapacity(alloc, 64 + content_type.len + json_body.len) catch return LspError.OutOfMemory;
-        out.appendSlice(alloc, "Content-Length: ") catch return LspError.OutOfMemory;
-        appendUsize(alloc, *out, json_body.len)?;
-        out.appendSlice(alloc, "\r\nContent-Type: ") catch return LspError.OutOfMemory;
-        out.appendSlice(alloc, content_type) catch return LspError.OutOfMemory;
-        out.appendSlice(alloc, "\r\n\r\n") catch return LspError.OutOfMemory;
-        out.appendSlice(alloc, json_body) catch return LspError.OutOfMemory;
+        out.reserve(64 + content_type.len + json_body.len) catch return LspError.OutOfMemory;
+        out.appendSlice("Content-Length: ") catch return LspError.OutOfMemory;
+        appendUsize(*out, json_body.len)?;
+        out.appendSlice("\r\nContent-Type: ") catch return LspError.OutOfMemory;
+        out.appendSlice(content_type) catch return LspError.OutOfMemory;
+        out.appendSlice("\r\n\r\n") catch return LspError.OutOfMemory;
+        out.appendSlice(json_body) catch return LspError.OutOfMemory;
 
-        return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+        return out.toOwnedSlice() catch return LspError.OutOfMemory;
     }
 }
 
@@ -174,33 +187,37 @@ pub struct LspFrameCodec {
 /// and strict max-frame-size / max-header-size bounds.
 pub struct LspFrameScanner {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
     read_pos: usize = 0,
     max_frame_size: usize = DEFAULT_MAX_FRAME_SIZE,
     max_header_size: usize = DEFAULT_MAX_HEADER_SIZE,
-    last_content_type: std.ArrayListUnmanaged(u8) = .empty,
+    last_content_type: OwnedBytes,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): LspFrameScanner {
         return LspFrameScanner {
             alloc: alloc,
+            buf: OwnedBytes.init(alloc),
             max_frame_size: DEFAULT_MAX_FRAME_SIZE,
             max_header_size: DEFAULT_MAX_HEADER_SIZE,
+            last_content_type: OwnedBytes.init(alloc),
         };
     }
 
     pub static fn initWithLimit(alloc: std.mem.Allocator, max_frame_size: usize): LspFrameScanner {
         return LspFrameScanner {
             alloc: alloc,
+            buf: OwnedBytes.init(alloc),
             max_frame_size: max_frame_size,
             max_header_size: DEFAULT_MAX_HEADER_SIZE,
+            last_content_type: OwnedBytes.init(alloc),
         };
     }
 
     ~init() {
         if (_.active) {
-            _.buf.deinit(_.alloc);
-            _.last_content_type.deinit(_.alloc);
+            _.buf.deinit();
+            _.last_content_type.deinit();
             _.active = false;
         }
     }
@@ -238,7 +255,8 @@ pub struct LspFrameScanner {
         if (_.read_pos >= 4096) {
             const rem = _.buf.items.len - _.read_pos;
             std.mem.copyForwards(u8, _.buf.items[0..rem], _.buf.items[_.read_pos.._.buf.items.len]);
-            _.buf.items.len = rem;
+            _.buf.len = rem;
+            _.buf.items = _.buf.buf[0..rem];
             _.read_pos = 0;
         }
     }
@@ -249,7 +267,7 @@ pub struct LspFrameScanner {
             return;
         }
         _.compactIfNeeded();
-        _.buf.appendSlice(_.alloc, chunk) catch return LspError.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return LspError.OutOfMemory;
     }
 
     /// Attempt to extract the next complete JSON payload frame from the buffered stream.
@@ -345,17 +363,16 @@ pub struct LspFrameScanner {
         }
 
         const body_slice = available[body_start .. body_start + content_length];
-        const owned = out_alloc.dupe(u8, body_slice) catch return LspError.OutOfMemory;
+        let body_owned = OwnedBytes.fromSlice(out_alloc, body_slice) catch return LspError.OutOfMemory;
+        errdefer body_owned.deinit();
 
         // Record optional Content-Type
         _.last_content_type.clearRetainingCapacity();
         if (content_type_slice.len > 0) {
-            _.last_content_type.appendSlice(_.alloc, content_type_slice) catch {
-                out_alloc.free(owned);
-                return LspError.OutOfMemory;
-            };
+            _.last_content_type.appendSlice(content_type_slice) catch return LspError.OutOfMemory;
         }
 
+        const owned = body_owned.toOwnedSlice() catch return LspError.OutOfMemory;
         _.read_pos += body_start + content_length;
         _.compactIfNeeded();
 
@@ -375,38 +392,39 @@ pub fn buildInitializeRequest(
     root_uri: ([]const u8)?,
     client_name: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"initialize\",\"params\":{\"processId\":") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"method\":\"initialize\",\"params\":{\"processId\":") catch return LspError.OutOfMemory;
     if (process_id != null) {
         const pid = process_id ?? 0;
-        appendInt64(alloc, *out, pid)?;
+        appendInt64(*out, pid)?;
     } else {
-        out.appendSlice(alloc, "null") catch return LspError.OutOfMemory;
+        out.appendSlice("null") catch return LspError.OutOfMemory;
     }
-    out.appendSlice(alloc, ",\"clientInfo\":{\"name\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, client_name)?;
-    out.appendSlice(alloc, ",\"version\":\"1.0.0\"},\"rootUri\":") catch return LspError.OutOfMemory;
+    out.appendSlice(",\"clientInfo\":{\"name\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, client_name)?;
+    out.appendSlice(",\"version\":\"1.0.0\"},\"rootUri\":") catch return LspError.OutOfMemory;
     if (root_uri != null) {
         const uri = root_uri ?? "";
-        appendJsonString(alloc, *out, uri)?;
+        appendJsonString(*out, uri)?;
     } else {
-        out.appendSlice(alloc, "null") catch return LspError.OutOfMemory;
+        out.appendSlice("null") catch return LspError.OutOfMemory;
     }
     out.appendSlice(
-        alloc,
         ",\"capabilities\":{\"textDocument\":{\"synchronization\":{\"dynamicRegistration\":false,\"didSave\":true},\"publishDiagnostics\":{\"relatedInformation\":true},\"hover\":{\"contentFormat\":[\"markdown\",\"plaintext\"]},\"definition\":{\"linkSupport\":true},\"completion\":{\"completionItem\":{\"snippetSupport\":false}}}}}}",
     ) catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `initialized` JSON-RPC notification.
 pub fn buildInitializedNotification(alloc: std.mem.Allocator): ([]u8)! {
-    return alloc.dupe(u8, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}") catch return LspError.OutOfMemory;
+    let out = OwnedBytes.fromSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}") catch return LspError.OutOfMemory;
+    errdefer out.deinit();
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `textDocument/didOpen` JSON-RPC notification.
@@ -417,20 +435,20 @@ pub fn buildDidOpenNotification(
     version: i64,
     text: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, uri)?;
-    out.appendSlice(alloc, ",\"languageId\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, language_id)?;
-    out.appendSlice(alloc, ",\"version\":") catch return LspError.OutOfMemory;
-    appendInt64(alloc, *out, version)?;
-    out.appendSlice(alloc, ",\"text\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, text)?;
-    out.appendSlice(alloc, "}}}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, uri)?;
+    out.appendSlice(",\"languageId\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, language_id)?;
+    out.appendSlice(",\"version\":") catch return LspError.OutOfMemory;
+    appendInt64(*out, version)?;
+    out.appendSlice(",\"text\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, text)?;
+    out.appendSlice("}}}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `textDocument/didChange` full-document sync notification.
@@ -440,18 +458,18 @@ pub fn buildDidChangeFullNotification(
     version: i64,
     text: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, uri)?;
-    out.appendSlice(alloc, ",\"version\":") catch return LspError.OutOfMemory;
-    appendInt64(alloc, *out, version)?;
-    out.appendSlice(alloc, "},\"contentChanges\":[{\"text\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, text)?;
-    out.appendSlice(alloc, "}]}}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, uri)?;
+    out.appendSlice(",\"version\":") catch return LspError.OutOfMemory;
+    appendInt64(*out, version)?;
+    out.appendSlice("},\"contentChanges\":[{\"text\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, text)?;
+    out.appendSlice("}]}}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `textDocument/didSave` notification (with optional full `text`).
@@ -460,20 +478,20 @@ pub fn buildDidSaveNotification(
     uri: []const u8,
     text: ([]const u8)?,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, uri)?;
-    out.appendSlice(alloc, "}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, uri)?;
+    out.appendSlice("}") catch return LspError.OutOfMemory;
     if (text != null) {
         const body = text ?? "";
-        out.appendSlice(alloc, ",\"text\":") catch return LspError.OutOfMemory;
-        appendJsonString(alloc, *out, body)?;
+        out.appendSlice(",\"text\":") catch return LspError.OutOfMemory;
+        appendJsonString(*out, body)?;
     }
-    out.appendSlice(alloc, "}}") catch return LspError.OutOfMemory;
+    out.appendSlice("}}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `textDocument/didClose` notification.
@@ -481,14 +499,14 @@ pub fn buildDidCloseNotification(
     alloc: std.mem.Allocator,
     uri: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, uri)?;
-    out.appendSlice(alloc, "}}}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, uri)?;
+    out.appendSlice("}}}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 textDocument position request (e.g. `textDocument/definition`,
@@ -501,39 +519,41 @@ pub fn buildPositionRequest(
     line: u32,
     character: u32,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"method\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, method)?;
-    out.appendSlice(alloc, ",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
-    appendJsonString(alloc, *out, uri)?;
-    out.appendSlice(alloc, "},\"position\":{\"line\":") catch return LspError.OutOfMemory;
-    appendUsize(alloc, *out, line as usize)?;
-    out.appendSlice(alloc, ",\"character\":") catch return LspError.OutOfMemory;
-    appendUsize(alloc, *out, character as usize)?;
-    out.appendSlice(alloc, "}}}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"method\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, method)?;
+    out.appendSlice(",\"params\":{\"textDocument\":{\"uri\":") catch return LspError.OutOfMemory;
+    appendJsonString(*out, uri)?;
+    out.appendSlice("},\"position\":{\"line\":") catch return LspError.OutOfMemory;
+    appendUsize(*out, line as usize)?;
+    out.appendSlice(",\"character\":") catch return LspError.OutOfMemory;
+    appendUsize(*out, character as usize)?;
+    out.appendSlice("}}}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `shutdown` request.
 pub fn buildShutdownRequest(alloc: std.mem.Allocator, id: i64): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
-    appendInt64(alloc, *out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"shutdown\",\"params\":null}") catch return LspError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return LspError.OutOfMemory;
+    appendInt64(*out, id)?;
+    out.appendSlice(",\"method\":\"shutdown\",\"params\":null}") catch return LspError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 /// Build an LSP 3.17 `exit` notification.
 pub fn buildExitNotification(alloc: std.mem.Allocator): ([]u8)! {
-    return alloc.dupe(u8, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\",\"params\":null}") catch return LspError.OutOfMemory;
+    let out = OwnedBytes.fromSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\",\"params\":null}") catch return LspError.OutOfMemory;
+    errdefer out.deinit();
+    return out.toOwnedSlice() catch return LspError.OutOfMemory;
 }
 
 // ============================================================================
@@ -551,21 +571,21 @@ fn hexVal(c: u8): u16? {
     return null;
 }
 
-fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cp: u32): void! {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u32): void! {
     if (cp <= 0x7F) {
-        out.append(alloc, cp as u8) catch return LspError.OutOfMemory;
+        out.appendByte(cp as u8) catch return LspError.OutOfMemory;
     } else if (cp <= 0x7FF) {
-        out.append(alloc, (0xC0 | ((cp >> 6) & 0x1F)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0xC0 | ((cp >> 6) & 0x1F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
     } else if (cp <= 0xFFFF) {
-        out.append(alloc, (0xE0 | ((cp >> 12) & 0x0F)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0xE0 | ((cp >> 12) & 0x0F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
     } else if (cp <= 0x10FFFF) {
-        out.append(alloc, (0xF0 | ((cp >> 18) & 0x07)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | ((cp >> 12) & 0x3F)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | ((cp >> 6) & 0x3F)) as u8) catch return LspError.OutOfMemory;
-        out.append(alloc, (0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0xF0 | ((cp >> 18) & 0x07)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 12) & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | ((cp >> 6) & 0x3F)) as u8) catch return LspError.OutOfMemory;
+        out.appendByte((0x80 | (cp & 0x3F)) as u8) catch return LspError.OutOfMemory;
     }
 }
 
@@ -642,9 +662,9 @@ struct JsonCursor {
 
     fn parseOwnedString(*_, alloc: std.mem.Allocator): ([]u8)! {
         const raw = _.parseRawStringSlice()?;
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.ensureTotalCapacity(alloc, raw.len) catch return LspError.OutOfMemory;
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
+        out.reserve(raw.len) catch return LspError.OutOfMemory;
 
         let i: usize = 0;
         while (i < raw.len) {
@@ -653,37 +673,37 @@ struct JsonCursor {
                 i += 1;
                 const esc = raw[i];
                 if (esc == '"') {
-                    out.append(alloc, '"') catch return LspError.OutOfMemory;
+                    out.appendByte('"') catch return LspError.OutOfMemory;
                 } else if (esc == '\\') {
-                    out.append(alloc, '\\') catch return LspError.OutOfMemory;
+                    out.appendByte('\\') catch return LspError.OutOfMemory;
                 } else if (esc == '/') {
-                    out.append(alloc, '/') catch return LspError.OutOfMemory;
+                    out.appendByte('/') catch return LspError.OutOfMemory;
                 } else if (esc == 'b') {
-                    out.append(alloc, 0x08) catch return LspError.OutOfMemory;
+                    out.appendByte(0x08) catch return LspError.OutOfMemory;
                 } else if (esc == 'f') {
-                    out.append(alloc, 0x0C) catch return LspError.OutOfMemory;
+                    out.appendByte(0x0C) catch return LspError.OutOfMemory;
                 } else if (esc == 'n') {
-                    out.append(alloc, '\n') catch return LspError.OutOfMemory;
+                    out.appendByte('\n') catch return LspError.OutOfMemory;
                 } else if (esc == 'r') {
-                    out.append(alloc, '\r') catch return LspError.OutOfMemory;
+                    out.appendByte('\r') catch return LspError.OutOfMemory;
                 } else if (esc == 't') {
-                    out.append(alloc, '\t') catch return LspError.OutOfMemory;
+                    out.appendByte('\t') catch return LspError.OutOfMemory;
                 } else if (esc == 'u') {
                     const h0 = hexVal(raw[i + 1]) ?? return LspError.InvalidJson;
                     const h1 = hexVal(raw[i + 2]) ?? return LspError.InvalidJson;
                     const h2 = hexVal(raw[i + 3]) ?? return LspError.InvalidJson;
                     const h3 = hexVal(raw[i + 4]) ?? return LspError.InvalidJson;
                     const cp: u32 = ((h0 as u32) << 12) | ((h1 as u32) << 8) | ((h2 as u32) << 4) | (h3 as u32);
-                    appendUtf8Codepoint(alloc, *out, cp)?;
+                    appendUtf8Codepoint(*out, cp)?;
                     i += 4;
                 }
                 i += 1;
             } else {
-                out.append(alloc, c) catch return LspError.OutOfMemory;
+                out.appendByte(c) catch return LspError.OutOfMemory;
                 i += 1;
             }
         }
-        return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+        return out.toOwnedSlice() catch return LspError.OutOfMemory;
     }
 
     fn parseInt64(*_): i64! {
@@ -898,22 +918,22 @@ pub struct LspDiagnostic {
 
 fn freeDiagnosticStrings(alloc: std.mem.Allocator, diag: *LspDiagnostic) {
     if (diag.code.len > 0) {
-        alloc.free(diag.code);
+        freeStr(alloc, diag.code);
         diag.code = "";
     }
     if (diag.source.len > 0) {
-        alloc.free(diag.source);
+        freeStr(alloc, diag.source);
         diag.source = "";
     }
     if (diag.message.len > 0) {
-        alloc.free(diag.message);
+        freeStr(alloc, diag.message);
         diag.message = "";
     }
 }
 
 struct UriDiagnosticsEntry {
     uri: []const u8 = "",
-    diagnostics: std.ArrayListUnmanaged(LspDiagnostic) = .empty,
+    diagnostics: ManagedVec<LspDiagnostic>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -921,9 +941,9 @@ struct UriDiagnosticsEntry {
             freeDiagnosticStrings(alloc, *_.diagnostics.items[i]);
             i += 1;
         }
-        _.diagnostics.deinit(alloc);
+        _.diagnostics.deinit();
         if (_.uri.len > 0) {
-            alloc.free(_.uri);
+            freeStr(alloc, _.uri);
             _.uri = "";
         }
     }
@@ -1028,7 +1048,7 @@ fn parseDiagnosticObject(alloc: std.mem.Allocator, cur: *JsonCursor): LspDiagnos
             }
         } else if (std.mem.eql(u8, key, "code")) {
             if (diag.code.len > 0) {
-                alloc.free(diag.code);
+                freeStr(alloc, diag.code);
                 diag.code = "";
             }
             if (cur.pos < cur.src.len && cur.src[cur.pos] == '"') {
@@ -1039,11 +1059,11 @@ fn parseDiagnosticObject(alloc: std.mem.Allocator, cur: *JsonCursor): LspDiagnos
                 const code_num = cur.parseInt64()?;
                 let tmp: [32]u8 = [0; 32];
                 const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{code_num}) catch return LspError.OutOfMemory;
-                diag.code = alloc.dupe(u8, rendered) catch return LspError.OutOfMemory;
+                diag.code = dupeStr(alloc, rendered)?;
             }
         } else if (std.mem.eql(u8, key, "source")) {
             if (diag.source.len > 0) {
-                alloc.free(diag.source);
+                freeStr(alloc, diag.source);
                 diag.source = "";
             }
             if (cur.pos < cur.src.len && cur.src[cur.pos] == '"') {
@@ -1053,7 +1073,7 @@ fn parseDiagnosticObject(alloc: std.mem.Allocator, cur: *JsonCursor): LspDiagnos
             }
         } else if (std.mem.eql(u8, key, "message")) {
             if (diag.message.len > 0) {
-                alloc.free(diag.message);
+                freeStr(alloc, diag.message);
                 diag.message = "";
             }
             diag.message = cur.parseOwnedString(alloc)?;
@@ -1108,18 +1128,18 @@ fn matchesUriFilter(uri: []const u8, filter: []const u8): bool {
     return false;
 }
 
-fn appendSingleLineMessage(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), msg: []const u8): void! {
+fn appendSingleLineMessage(out: *OwnedBytes, msg: []const u8): void! {
     let i: usize = 0;
     let prev_space = false;
     while (i < msg.len) {
         const c = msg[i];
         if (c == '\r' || c == '\n' || c == '\t') {
             if (!prev_space) {
-                out.append(alloc, ' ') catch return LspError.OutOfMemory;
+                out.appendByte(' ') catch return LspError.OutOfMemory;
                 prev_space = true;
             }
         } else {
-            out.append(alloc, c) catch return LspError.OutOfMemory;
+            out.appendByte(c) catch return LspError.OutOfMemory;
             prev_space = (c == ' ');
         }
         i += 1;
@@ -1130,19 +1150,20 @@ fn appendSingleLineMessage(alloc: std.mem.Allocator, out: *std.ArrayListUnmanage
 /// and token-budgeted LLM repair-loop formatter.
 pub struct LspDiagnosticStore {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(UriDiagnosticsEntry) = .empty,
+    entries: ManagedVec<UriDiagnosticsEntry>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): LspDiagnosticStore {
         return LspDiagnosticStore {
             alloc: alloc,
+            entries: ManagedVec<UriDiagnosticsEntry>.init(alloc),
         };
     }
 
     ~init() {
         if (_.active) {
             _.clearAll();
-            _.entries.deinit(_.alloc);
+            _.entries.deinit();
             _.active = false;
         }
     }
@@ -1291,7 +1312,7 @@ pub struct LspDiagnosticStore {
 
         let uri_owned: []const u8 = "";
         let has_uri = false;
-        let new_diags: std.ArrayListUnmanaged(LspDiagnostic) = .empty;
+        let new_diags = ManagedVec<LspDiagnostic>.init(store_alloc);
         let has_diags = false;
 
         errdefer {
@@ -1300,10 +1321,8 @@ pub struct LspDiagnosticStore {
                 freeDiagnosticStrings(store_alloc, *new_diags.items[k]);
                 k += 1;
             }
-            new_diags.deinit(store_alloc);
-            if (uri_owned.len > 0) {
-                store_alloc.free(uri_owned);
-            }
+            new_diags.deinit();
+            freeStr(store_alloc, uri_owned);
         }
 
         if (pcur.pos < pcur.src.len && pcur.src[pcur.pos] == '}') {
@@ -1315,7 +1334,7 @@ pub struct LspDiagnosticStore {
             pcur.expectChar(':')?;
             if (std.mem.eql(u8, pkey, "uri")) {
                 if (uri_owned.len > 0) {
-                    store_alloc.free(uri_owned);
+                    freeStr(store_alloc, uri_owned);
                     uri_owned = "";
                 }
                 uri_owned = pcur.parseOwnedString(store_alloc)?;
@@ -1329,7 +1348,7 @@ pub struct LspDiagnosticStore {
                 } else {
                     while (true) {
                         const diag = parseDiagnosticObject(store_alloc, *pcur)?;
-                        new_diags.append(store_alloc, diag) catch {
+                        new_diags.push(diag) catch {
                             let d_mut = diag;
                             freeDiagnosticStrings(store_alloc, *d_mut);
                             return LspError.OutOfMemory;
@@ -1391,10 +1410,8 @@ pub struct LspDiagnosticStore {
                 _.entries.items[fi].deinit(store_alloc);
                 let _r = _.entries.orderedRemove(fi);
             }
-            new_diags.deinit(store_alloc);
-            if (uri_owned.len > 0) {
-                store_alloc.free(uri_owned);
-            }
+            new_diags.deinit();
+            freeStr(store_alloc, uri_owned);
             return 0;
         }
 
@@ -1406,7 +1423,7 @@ pub struct LspDiagnosticStore {
                 diagnostics: new_diags,
             };
         } else {
-            _.entries.append(store_alloc, UriDiagnosticsEntry {
+            _.entries.push(UriDiagnosticsEntry {
                 uri: uri_owned,
                 diagnostics: new_diags,
             }) catch return LspError.OutOfMemory;
@@ -1425,11 +1442,11 @@ pub struct LspDiagnosticStore {
         max_items: usize,
         max_chars: usize,
     ): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (max_items == 0 || max_chars == 0) {
-            return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+            return out.toOwnedSlice() catch return LspError.OutOfMemory;
         }
 
         const filter_str: []const u8 = uri_filter ?? "";
@@ -1440,8 +1457,8 @@ pub struct LspDiagnosticStore {
             LspSeverity.Hint,
         ];
 
-        let line_buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer line_buf.deinit(alloc);
+        let line_buf = OwnedBytes.init(alloc);
+        defer line_buf.deinit();
 
         let emitted: usize = 0;
         let truncated = false;
@@ -1465,50 +1482,50 @@ pub struct LspDiagnosticStore {
 
                             line_buf.clearRetainingCapacity();
                             if (out.items.len > 0) {
-                                line_buf.append(alloc, '\n') catch return LspError.OutOfMemory;
+                                line_buf.appendByte('\n') catch return LspError.OutOfMemory;
                             }
-                            line_buf.appendSlice(alloc, display_path) catch return LspError.OutOfMemory;
-                            line_buf.append(alloc, ':') catch return LspError.OutOfMemory;
-                            appendUsize(alloc, *line_buf, (diag.line as usize) + 1)?;
-                            line_buf.append(alloc, ':') catch return LspError.OutOfMemory;
-                            appendUsize(alloc, *line_buf, (diag.character as usize) + 1)?;
-                            line_buf.appendSlice(alloc, " [") catch return LspError.OutOfMemory;
-                            line_buf.appendSlice(alloc, severityLabel(diag.severity)) catch return LspError.OutOfMemory;
-                            line_buf.append(alloc, ']') catch return LspError.OutOfMemory;
+                            line_buf.appendSlice(display_path) catch return LspError.OutOfMemory;
+                            line_buf.appendByte(':') catch return LspError.OutOfMemory;
+                            appendUsize(*line_buf, (diag.line as usize) + 1)?;
+                            line_buf.appendByte(':') catch return LspError.OutOfMemory;
+                            appendUsize(*line_buf, (diag.character as usize) + 1)?;
+                            line_buf.appendSlice(" [") catch return LspError.OutOfMemory;
+                            line_buf.appendSlice(severityLabel(diag.severity)) catch return LspError.OutOfMemory;
+                            line_buf.appendByte(']') catch return LspError.OutOfMemory;
                             if (diag.source.len > 0 || diag.code.len > 0) {
-                                line_buf.appendSlice(alloc, " (") catch return LspError.OutOfMemory;
+                                line_buf.appendSlice(" (") catch return LspError.OutOfMemory;
                                 if (diag.source.len > 0) {
-                                    line_buf.appendSlice(alloc, diag.source) catch return LspError.OutOfMemory;
+                                    line_buf.appendSlice(diag.source) catch return LspError.OutOfMemory;
                                 }
                                 if (diag.source.len > 0 && diag.code.len > 0) {
-                                    line_buf.append(alloc, ' ') catch return LspError.OutOfMemory;
+                                    line_buf.appendByte(' ') catch return LspError.OutOfMemory;
                                 }
                                 if (diag.code.len > 0) {
-                                    line_buf.appendSlice(alloc, diag.code) catch return LspError.OutOfMemory;
+                                    line_buf.appendSlice(diag.code) catch return LspError.OutOfMemory;
                                 }
-                                line_buf.append(alloc, ')') catch return LspError.OutOfMemory;
+                                line_buf.appendByte(')') catch return LspError.OutOfMemory;
                             }
-                            line_buf.append(alloc, ' ') catch return LspError.OutOfMemory;
-                            appendSingleLineMessage(alloc, *line_buf, diag.message)?;
+                            line_buf.appendByte(' ') catch return LspError.OutOfMemory;
+                            appendSingleLineMessage(*line_buf, diag.message)?;
 
                             if (out.items.len + line_buf.items.len <= max_chars) {
-                                out.appendSlice(alloc, line_buf.items) catch return LspError.OutOfMemory;
+                                out.appendSlice(line_buf.items) catch return LspError.OutOfMemory;
                                 emitted += 1;
                             } else {
                                 // Truncate cleanly within `max_chars`
                                 const remaining = max_chars - out.items.len;
                                 if (remaining >= 4 && line_buf.items.len > 0) {
                                     const take = remaining - 3;
-                                    out.appendSlice(alloc, line_buf.items[0..take]) catch return LspError.OutOfMemory;
-                                    out.appendSlice(alloc, "...") catch return LspError.OutOfMemory;
+                                    out.appendSlice(line_buf.items[0..take]) catch return LspError.OutOfMemory;
+                                    out.appendSlice("...") catch return LspError.OutOfMemory;
                                 } else if (out.items.len >= 3 && max_chars >= 3) {
                                     // Replace trailing bytes with "..." only if we didn't fit anything new
                                     // Keep exact length <= max_chars
                                     if (remaining > 0) {
-                                        out.appendSlice(alloc, line_buf.items[0..remaining]) catch return LspError.OutOfMemory;
+                                        out.appendSlice(line_buf.items[0..remaining]) catch return LspError.OutOfMemory;
                                     }
                                 } else if (remaining > 0) {
-                                    out.appendSlice(alloc, line_buf.items[0..remaining]) catch return LspError.OutOfMemory;
+                                    out.appendSlice(line_buf.items[0..remaining]) catch return LspError.OutOfMemory;
                                 }
                                 truncated = true;
                                 break;
@@ -1522,6 +1539,6 @@ pub struct LspDiagnosticStore {
             s_idx += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return LspError.OutOfMemory;
+        return out.toOwnedSlice() catch return LspError.OutOfMemory;
     }
 }

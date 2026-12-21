@@ -45,9 +45,9 @@ pub struct WasmModule {
         if (rc != 0) return WasmtimeError.CallFailed;
         if (p := out_ptr) {
             defer unsafe { cp_wasmtime_free(p, out_len); }
-            return try alloc.dupe(u8, p[0..out_len]);
+            return try unsafe { alloc.dupe(u8, p[0..out_len]) };
         }
-        return try alloc.dupe(u8, "");
+        return try unsafe { alloc.dupe(u8, "") };
     }
 }
 

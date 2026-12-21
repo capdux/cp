@@ -19,9 +19,9 @@ pub struct LessOutput {
     pub map: ([]u8)? = null,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.css.len > 0) alloc.free(_.css);
+        if (_.css.len > 0) unsafe { alloc.free(_.css); }
         if (m := _.map) {
-            if (m.len > 0) alloc.free(m);
+            if (m.len > 0) unsafe { alloc.free(m); }
         }
         _.css = &.{};
         _.map = null;
@@ -89,15 +89,15 @@ pub fn compile(
     }
 
     let css_copy: []u8 = if (cp := out_css_ptr)
-        (alloc.dupe(u8, cp[0..out_css_len]) catch return LessError.OutOfMemory)
+        (unsafe { alloc.dupe(u8, cp[0..out_css_len]) } catch return LessError.OutOfMemory)
     else
-        (alloc.dupe(u8, "") catch return LessError.OutOfMemory);
-    errdefer alloc.free(css_copy);
+        (unsafe { alloc.dupe(u8, "") } catch return LessError.OutOfMemory);
+    errdefer { unsafe { alloc.free(css_copy); } }
 
     let map_copy: ([]u8)? = null;
     if (mp := out_map_ptr) {
         if (out_map_len > 0) {
-            map_copy = alloc.dupe(u8, mp[0..out_map_len]) catch return LessError.OutOfMemory;
+            map_copy = unsafe { alloc.dupe(u8, mp[0..out_map_len]) } catch return LessError.OutOfMemory;
         }
     }
 

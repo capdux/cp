@@ -102,7 +102,7 @@ pub struct LlamaModel {
         const path_z = alloc.allocSentinel(u8, path.len, 0) catch {
             return LlamaError.OutOfMemory;
         };
-        defer alloc.free(path_z);
+        defer { unsafe { alloc.free(path_z); } }
         @memcpy(path_z[0..path.len], path);
 
         let ptr: *!? = null;

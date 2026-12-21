@@ -66,9 +66,9 @@ pub fn formatJs(
     }
 
     if (cp := out_code_ptr) {
-        return alloc.dupe(u8, cp[0..out_code_len]) catch return BiomeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return BiomeError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return BiomeError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return BiomeError.OutOfMemory;
 }
 
 /// Format JSON source code using native Rust Biome.
@@ -109,9 +109,9 @@ pub fn formatJson(
     }
 
     if (cp := out_code_ptr) {
-        return alloc.dupe(u8, cp[0..out_code_len]) catch return BiomeError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return BiomeError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return BiomeError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return BiomeError.OutOfMemory;
 }
 
 // ============================================================================
@@ -133,11 +133,11 @@ fn biomeFormatVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
     const ext = file.extname();
     if (isJsLikeExt(ext)) {
         const formatted = formatJs(alloc, file.contents, file.path)?;
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         file.setContents(alloc, formatted)?;
     } else if (std.mem.eql(u8, ext, ".json")) {
         const formatted = formatJson(alloc, file.contents)?;
-        defer alloc.free(formatted);
+        defer { unsafe { alloc.free(formatted); } }
         file.setContents(alloc, formatted)?;
     }
 }

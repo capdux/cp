@@ -30,6 +30,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SCG_MAGIC: []const u8 = "SCG1";
 pub const SCG_VERSION: u8 = 1;
@@ -304,10 +305,8 @@ pub struct RepairAction {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.detail.len > 0) {
-            alloc.free(_.detail);
-            _.detail = &.{};
-        }
+        freeSlice(alloc, _.detail);
+        _.detail = &.{};
     }
 }
 
@@ -339,19 +338,15 @@ pub struct RepairResult {
         if (_.freed) {
             return;
         }
-        if (_.repaired_json.len > 0) {
-            _.alloc.free(_.repaired_json);
-            _.repaired_json = &.{};
-        }
+        freeSlice(_.alloc, _.repaired_json);
+        _.repaired_json = &.{};
         let i: usize = 0;
         while (i < _.actions.len) {
             _.actions[i].deinit(_.alloc);
             i += 1;
         }
-        if (_.actions.len > 0) {
-            _.alloc.free(_.actions);
-            _.actions = &.{};
-        }
+        freeActionSlice(_.alloc, _.actions);
+        _.actions = &.{};
         _.freed = true;
     }
 
@@ -427,10 +422,8 @@ pub struct ValidationResult {
             _.violations[i].deinit(_.alloc);
             i += 1;
         }
-        if (_.violations.len > 0) {
-            _.alloc.free(_.violations);
-            _.violations = &.{};
-        }
+        freeViolationSlice(_.alloc, _.violations);
+        _.violations = &.{};
         _.freed = true;
     }
 
@@ -463,19 +456,15 @@ pub struct GuardResult {
             _.repair_actions[i].deinit(_.alloc);
             i += 1;
         }
-        if (_.repair_actions.len > 0) {
-            _.alloc.free(_.repair_actions);
-            _.repair_actions = &.{};
-        }
+        freeActionSlice(_.alloc, _.repair_actions);
+        _.repair_actions = &.{};
         let j: usize = 0;
         while (j < _.violations.len) {
             _.violations[j].deinit(_.alloc);
             j += 1;
         }
-        if (_.violations.len > 0) {
-            _.alloc.free(_.violations);
-            _.violations = &.{};
-        }
+        freeViolationSlice(_.alloc, _.violations);
+        _.violations = &.{};
         freeSlice(_.alloc, _.repair_prompt);
         _.repair_prompt = &.{};
         _.freed = true;
@@ -606,15 +595,57 @@ fn dupBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return &.{};
     }
-    const out = alloc.alloc(u8, src.len) catch return error.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return error.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
+}
+
+fn freeActionSlice(alloc: std.mem.Allocator, s: []RepairAction) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
+}
+
+fn freeViolationSlice(alloc: std.mem.Allocator, s: []SchemaViolation) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
+}
+
+fn actionsToOwnedSlice(alloc: std.mem.Allocator, v: *ManagedVec<RepairAction>): []RepairAction! {
+    if (v.items.len == 0) {
+        v.deinit();
+        return &.{};
+    }
+    const out = unsafe { alloc.alloc(RepairAction, v.items.len) } catch return error.OutOfMemory;
+    @memcpy(out, v.items);
+    v.clear();
+    v.deinit();
+    return out;
+}
+
+fn violationsToOwnedSlice(alloc: std.mem.Allocator, v: *ManagedVec<SchemaViolation>): []SchemaViolation! {
+    if (v.items.len == 0) {
+        v.deinit();
+        return &.{};
+    }
+    const out = unsafe { alloc.alloc(SchemaViolation, v.items.len) } catch return error.OutOfMemory;
+    @memcpy(out, v.items);
+    v.clear();
+    v.deinit();
+    return out;
 }
 
 fn isJsonWs(b: u8): bool {
@@ -639,19 +670,19 @@ fn hexVal(b: u8): u16 {
     return @as(u16, 10 + (b - 'A'));
 }
 
-fn appendEscapedJsonString(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.append(alloc, '"') catch return error.OutOfMemory;
+fn appendEscapedJsonString(buf: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): void! {
+    buf.appendByte('"') catch return error.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         switch (c) {
-            '"' => buf.appendSlice(alloc, "\\\"") catch return error.OutOfMemory,
-            '\\' => buf.appendSlice(alloc, "\\\\") catch return error.OutOfMemory,
-            '\n' => buf.appendSlice(alloc, "\\n") catch return error.OutOfMemory,
-            '\r' => buf.appendSlice(alloc, "\\r") catch return error.OutOfMemory,
-            '\t' => buf.appendSlice(alloc, "\\t") catch return error.OutOfMemory,
-            0x08 => buf.appendSlice(alloc, "\\b") catch return error.OutOfMemory,
-            0x0c => buf.appendSlice(alloc, "\\f") catch return error.OutOfMemory,
+            '"' => buf.appendSlice("\\\"") catch return error.OutOfMemory,
+            '\\' => buf.appendSlice("\\\\") catch return error.OutOfMemory,
+            '\n' => buf.appendSlice("\\n") catch return error.OutOfMemory,
+            '\r' => buf.appendSlice("\\r") catch return error.OutOfMemory,
+            '\t' => buf.appendSlice("\\t") catch return error.OutOfMemory,
+            0x08 => buf.appendSlice("\\b") catch return error.OutOfMemory,
+            0x0c => buf.appendSlice("\\f") catch return error.OutOfMemory,
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
@@ -662,39 +693,39 @@ fn appendEscapedJsonString(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allo
                     esc[3] = '0';
                     esc[4] = hex[(c >> 4) & 0x0f];
                     esc[5] = hex[c & 0x0f];
-                    buf.appendSlice(alloc, &esc) catch return error.OutOfMemory;
+                    buf.appendSlice(&esc) catch return error.OutOfMemory;
                 } else {
-                    buf.append(alloc, c) catch return error.OutOfMemory;
+                    buf.appendByte(c) catch return error.OutOfMemory;
                 }
             },
         }
         i += 1;
     }
-    buf.append(alloc, '"') catch return error.OutOfMemory;
+    buf.appendByte('"') catch return error.OutOfMemory;
 }
 
-fn appendUtf8Codepoint(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, cp: u21): void! {
+fn appendUtf8Codepoint(buf: *OwnedBytes, alloc: std.mem.Allocator, cp: u21): void! {
     let tmp: [4]u8 = undefined;
     const len = std.unicode.utf8Encode(cp, &tmp) catch return error.InvalidJsonSyntax;
-    buf.appendSlice(alloc, tmp[0..len]) catch return error.OutOfMemory;
+    buf.appendSlice(tmp[0..len]) catch return error.OutOfMemory;
 }
 
-fn appendU64Dec(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Dec(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void! {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
-fn appendI64Dec(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn appendI64Dec(buf: *OwnedBytes, alloc: std.mem.Allocator, v: i64): void! {
     let tmp: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
-fn appendF64Dec(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: f64): void! {
+fn appendF64Dec(buf: *OwnedBytes, alloc: std.mem.Allocator, v: f64): void! {
     let tmp: [64]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+    buf.appendSlice(s) catch return error.OutOfMemory;
 }
 
 // ============================================================================
@@ -728,10 +759,10 @@ struct JsonNode {
 
 pub struct JsonDoc {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(JsonNode),
-    entries: std.ArrayListUnmanaged(JsonEntry),
-    elems: std.ArrayListUnmanaged(u32),
-    str_buf: std.ArrayListUnmanaged(u8),
+    nodes: ManagedVec<JsonNode>,
+    entries: ManagedVec<JsonEntry>,
+    elems: ManagedVec<u32>,
+    str_buf: OwnedBytes,
     pub root: u32,
     freed: bool = false,
 
@@ -781,52 +812,52 @@ pub struct JsonDoc {
     }
 
     pub fn toCompactJson(out_alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
         _.writeNodeJson(&out, out_alloc, _.root)?;
-        return out.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
-    fn writeNodeJson(out: *std.ArrayListUnmanaged(u8), out_alloc: std.mem.Allocator, idx: u32): void! {
+    fn writeNodeJson(out: *OwnedBytes, out_alloc: std.mem.Allocator, idx: u32): void! {
         const n = _.nodes.items[idx];
         switch (n.tag) {
-            JsonNodeTag.Null => out.appendSlice(out_alloc, "null") catch return error.OutOfMemory,
+            JsonNodeTag.Null => out.appendSlice("null") catch return error.OutOfMemory,
             JsonNodeTag.Bool => {
                 if (n.bool_val) {
-                    out.appendSlice(out_alloc, "true") catch return error.OutOfMemory;
+                    out.appendSlice("true") catch return error.OutOfMemory;
                 } else {
-                    out.appendSlice(out_alloc, "false") catch return error.OutOfMemory;
+                    out.appendSlice("false") catch return error.OutOfMemory;
                 }
             },
             JsonNodeTag.Int => appendI64Dec(out, out_alloc, n.int_val)?,
             JsonNodeTag.Float => appendF64Dec(out, out_alloc, n.float_val)?,
             JsonNodeTag.Str => appendEscapedJsonString(out, out_alloc, _.nodeStr(idx))?,
             JsonNodeTag.Array => {
-                out.append(out_alloc, '[') catch return error.OutOfMemory;
+                out.appendByte('[') catch return error.OutOfMemory;
                 let i: u32 = 0;
                 while (i < n.len) {
                     if (i > 0) {
-                        out.append(out_alloc, ',') catch return error.OutOfMemory;
+                        out.appendByte(',') catch return error.OutOfMemory;
                     }
                     _.writeNodeJson(out, out_alloc, _.elems.items[n.start + i])?;
                     i += 1;
                 }
-                out.append(out_alloc, ']') catch return error.OutOfMemory;
+                out.appendByte(']') catch return error.OutOfMemory;
             },
             JsonNodeTag.Object => {
-                out.append(out_alloc, '{') catch return error.OutOfMemory;
+                out.appendByte('{') catch return error.OutOfMemory;
                 let i: u32 = 0;
                 while (i < n.len) {
                     if (i > 0) {
-                        out.append(out_alloc, ',') catch return error.OutOfMemory;
+                        out.appendByte(',') catch return error.OutOfMemory;
                     }
                     const e = _.entries.items[n.start + i];
                     appendEscapedJsonString(out, out_alloc, _.entryKey(e))?;
-                    out.append(out_alloc, ':') catch return error.OutOfMemory;
+                    out.appendByte(':') catch return error.OutOfMemory;
                     _.writeNodeJson(out, out_alloc, e.val_idx)?;
                     i += 1;
                 }
-                out.append(out_alloc, '}') catch return error.OutOfMemory;
+                out.appendByte('}') catch return error.OutOfMemory;
             },
         }
     }
@@ -835,10 +866,10 @@ pub struct JsonDoc {
         if (_.freed) {
             return;
         }
-        _.nodes.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
-        _.elems.deinit(_.alloc);
-        _.str_buf.deinit(_.alloc);
+        _.nodes.deinit();
+        _.entries.deinit();
+        _.elems.deinit();
+        _.str_buf.deinit();
         _.freed = true;
     }
 
@@ -889,7 +920,7 @@ struct StrictJsonParser {
         if (ch == '"') {
             const span = _.parseStringSpan()?;
             const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-            _.doc.nodes.append(_.doc.alloc, JsonNode {
+            _.doc.nodes.push(JsonNode {
                 tag: JsonNodeTag.Str,
                 start: span.off,
                 len: span.len,
@@ -900,7 +931,7 @@ struct StrictJsonParser {
             if (_.pos + 4 <= _.src.len and std.mem.eql(u8, _.src[_.pos .. _.pos + 4], "true")) {
                 _.pos += 4;
                 const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-                _.doc.nodes.append(_.doc.alloc, JsonNode {
+                _.doc.nodes.push(JsonNode {
                     tag: JsonNodeTag.Bool,
                     bool_val: true,
                 }) catch return error.OutOfMemory;
@@ -912,7 +943,7 @@ struct StrictJsonParser {
             if (_.pos + 5 <= _.src.len and std.mem.eql(u8, _.src[_.pos .. _.pos + 5], "false")) {
                 _.pos += 5;
                 const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-                _.doc.nodes.append(_.doc.alloc, JsonNode {
+                _.doc.nodes.push(JsonNode {
                     tag: JsonNodeTag.Bool,
                     bool_val: false,
                 }) catch return error.OutOfMemory;
@@ -924,7 +955,7 @@ struct StrictJsonParser {
             if (_.pos + 4 <= _.src.len and std.mem.eql(u8, _.src[_.pos .. _.pos + 4], "null")) {
                 _.pos += 4;
                 const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-                _.doc.nodes.append(_.doc.alloc, JsonNode {
+                _.doc.nodes.push(JsonNode {
                     tag: JsonNodeTag.Null,
                 }) catch return error.OutOfMemory;
                 return idx;
@@ -941,8 +972,8 @@ struct StrictJsonParser {
         _.pos += 1; // '{'
         _.skipWs();
 
-        let local_entries: std.ArrayListUnmanaged(JsonEntry) = .empty;
-        defer local_entries.deinit(_.doc.alloc);
+        let local_entries = ManagedVec<JsonEntry>.init(_.doc.alloc);
+        defer local_entries.deinit();
 
         if (_.pos < _.src.len and _.src[_.pos] == '}') {
             _.pos += 1;
@@ -959,7 +990,7 @@ struct StrictJsonParser {
                 }
                 _.pos += 1;
                 const val_idx = _.parseValue(depth + 1)?;
-                local_entries.append(_.doc.alloc, JsonEntry {
+                local_entries.push(JsonEntry {
                     key_off: key_span.off,
                     key_len: key_span.len,
                     val_idx: val_idx,
@@ -986,7 +1017,7 @@ struct StrictJsonParser {
             _.doc.entries.appendSlice(_.doc.alloc, local_entries.items) catch return error.OutOfMemory;
         }
         const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-        _.doc.nodes.append(_.doc.alloc, JsonNode {
+        _.doc.nodes.push(JsonNode {
             tag: JsonNodeTag.Object,
             start: start,
             len: @as(u32, @intCast(local_entries.items.len)),
@@ -998,15 +1029,15 @@ struct StrictJsonParser {
         _.pos += 1; // '['
         _.skipWs();
 
-        let local_elems: std.ArrayListUnmanaged(u32) = .empty;
-        defer local_elems.deinit(_.doc.alloc);
+        let local_elems = ManagedVec<u32>.init(_.doc.alloc);
+        defer local_elems.deinit();
 
         if (_.pos < _.src.len and _.src[_.pos] == ']') {
             _.pos += 1;
         } else {
             while (true) {
                 const val_idx = _.parseValue(depth + 1)?;
-                local_elems.append(_.doc.alloc, val_idx) catch return error.OutOfMemory;
+                local_elems.push(val_idx) catch return error.OutOfMemory;
                 _.skipWs();
                 if (_.pos >= _.src.len) {
                     return error.InvalidJsonSyntax;
@@ -1028,7 +1059,7 @@ struct StrictJsonParser {
             _.doc.elems.appendSlice(_.doc.alloc, local_elems.items) catch return error.OutOfMemory;
         }
         const idx = @as(u32, @intCast(_.doc.nodes.items.len));
-        _.doc.nodes.append(_.doc.alloc, JsonNode {
+        _.doc.nodes.push(JsonNode {
             tag: JsonNodeTag.Array,
             start: start,
             len: @as(u32, @intCast(local_elems.items.len)),
@@ -1078,14 +1109,14 @@ struct StrictJsonParser {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => _.doc.str_buf.append(_.doc.alloc, '"') catch return error.OutOfMemory,
-                    '\\' => _.doc.str_buf.append(_.doc.alloc, '\\') catch return error.OutOfMemory,
-                    '/' => _.doc.str_buf.append(_.doc.alloc, '/') catch return error.OutOfMemory,
-                    'b' => _.doc.str_buf.append(_.doc.alloc, 0x08) catch return error.OutOfMemory,
-                    'f' => _.doc.str_buf.append(_.doc.alloc, 0x0c) catch return error.OutOfMemory,
-                    'n' => _.doc.str_buf.append(_.doc.alloc, '\n') catch return error.OutOfMemory,
-                    'r' => _.doc.str_buf.append(_.doc.alloc, '\r') catch return error.OutOfMemory,
-                    't' => _.doc.str_buf.append(_.doc.alloc, '\t') catch return error.OutOfMemory,
+                    '"' => _.doc.str_buf.appendByte('"') catch return error.OutOfMemory,
+                    '\\' => _.doc.str_buf.appendByte('\\') catch return error.OutOfMemory,
+                    '/' => _.doc.str_buf.appendByte('/') catch return error.OutOfMemory,
+                    'b' => _.doc.str_buf.appendByte(0x08) catch return error.OutOfMemory,
+                    'f' => _.doc.str_buf.appendByte(0x0c) catch return error.OutOfMemory,
+                    'n' => _.doc.str_buf.appendByte('\n') catch return error.OutOfMemory,
+                    'r' => _.doc.str_buf.appendByte('\r') catch return error.OutOfMemory,
+                    't' => _.doc.str_buf.appendByte('\t') catch return error.OutOfMemory,
                     'u' => {
                         const hi = _.parseHex4()?;
                         if (hi >= 0xd800 and hi <= 0xdbff) {
@@ -1108,7 +1139,7 @@ struct StrictJsonParser {
                     else => return error.InvalidJsonSyntax,
                 }
             } else {
-                _.doc.str_buf.append(_.doc.alloc, c) catch return error.OutOfMemory;
+                _.doc.str_buf.appendByte(c) catch return error.OutOfMemory;
                 _.pos += 1;
             }
         }
@@ -1165,7 +1196,7 @@ struct StrictJsonParser {
         const idx = @as(u32, @intCast(_.doc.nodes.items.len));
         if (!is_float) {
             if (iv := std.fmt.parseInt(i64, slice, 10) catch null) {
-                _.doc.nodes.append(_.doc.alloc, JsonNode {
+                _.doc.nodes.push(JsonNode {
                     tag: JsonNodeTag.Int,
                     int_val: iv,
                 }) catch return error.OutOfMemory;
@@ -1173,7 +1204,7 @@ struct StrictJsonParser {
             } else {
                 // Fall back to f64 for huge integers outside i64 range
                 const fv = std.fmt.parseFloat(f64, slice) catch return error.InvalidJsonSyntax;
-                _.doc.nodes.append(_.doc.alloc, JsonNode {
+                _.doc.nodes.push(JsonNode {
                     tag: JsonNodeTag.Float,
                     float_val: fv,
                 }) catch return error.OutOfMemory;
@@ -1181,7 +1212,7 @@ struct StrictJsonParser {
             }
         }
         const fv = std.fmt.parseFloat(f64, slice) catch return error.InvalidJsonSyntax;
-        _.doc.nodes.append(_.doc.alloc, JsonNode {
+        _.doc.nodes.push(JsonNode {
             tag: JsonNodeTag.Float,
             float_val: fv,
         }) catch return error.OutOfMemory;
@@ -1200,10 +1231,10 @@ pub fn parseStrictJson(alloc: std.mem.Allocator, input: []const u8, max_depth: u
     }
     let doc = JsonDoc {
         alloc: alloc,
-        nodes: .empty,
-        entries: .empty,
-        elems: .empty,
-        str_buf: .empty,
+        nodes: ManagedVec<JsonNode>.init(alloc),
+        entries: ManagedVec<JsonEntry>.init(alloc),
+        elems: ManagedVec<u32>.init(alloc),
+        str_buf: OwnedBytes.init(alloc),
         root: 0,
         freed: false,
     };
@@ -1320,7 +1351,7 @@ struct ExtractSlice {
 }
 
 fn pushRepairAction(
-    actions: *std.ArrayListUnmanaged(RepairAction),
+    actions: *ManagedVec<RepairAction>,
     alloc: std.mem.Allocator,
     max_actions: usize,
     kind: RepairActionKind,
@@ -1331,7 +1362,7 @@ fn pushRepairAction(
         return;
     }
     const d = dupBytes(alloc, detail)?;
-    actions.append(alloc, RepairAction {
+    actions.push(RepairAction {
         kind: kind,
         offset: @as(u32, @intCast(offset)),
         detail: d,
@@ -1592,7 +1623,7 @@ fn findMatchingContainerEnd(src: []const u8): usize {
     return src.len;
 }
 
-fn markValueCompleted(stack: *std.ArrayListUnmanaged(ContainerFrame)) {
+fn markValueCompleted(stack: *ManagedVec<ContainerFrame>) {
     if (stack.items.len == 0) {
         return;
     }
@@ -1607,7 +1638,7 @@ fn markValueCompleted(stack: *std.ArrayListUnmanaged(ContainerFrame)) {
     }
 }
 
-fn isExpectingObjectKey(stack: *const std.ArrayListUnmanaged(ContainerFrame)): bool {
+fn isExpectingObjectKey(stack: *const ManagedVec<ContainerFrame>): bool {
     if (stack.items.len == 0) {
         return false;
     }
@@ -1623,8 +1654,8 @@ fn repairStringToken(
     src: []const u8,
     pos_ptr: *usize,
     base_offset: usize,
-    out: *std.ArrayListUnmanaged(u8),
-    actions: *std.ArrayListUnmanaged(RepairAction),
+    out: *OwnedBytes,
+    actions: *ManagedVec<RepairAction>,
     alloc: std.mem.Allocator,
     opts: RepairOptions,
     was_truncated: *bool,
@@ -1636,7 +1667,7 @@ fn repairStringToken(
         pushRepairAction(actions, alloc, opts.max_actions, RepairActionKind.ConvertedSingleQuotes, base_offset + start_pos, "converted single-quoted string to double quotes")?;
     }
     pos_ptr.* += 1;
-    out.append(alloc, '"') catch return error.OutOfMemory;
+    out.appendByte('"') catch return error.OutOfMemory;
 
     let closed = false;
     while (pos_ptr.* < src.len) {
@@ -1650,13 +1681,13 @@ fn repairStringToken(
             const nxt = src[pos_ptr.* + 1];
             if (is_single and nxt == '\'') {
                 // Unescape \' inside single-quoted string
-                out.append(alloc, '\'') catch return error.OutOfMemory;
+                out.appendByte('\'') catch return error.OutOfMemory;
                 pos_ptr.* += 2;
                 continue;
             }
             if (nxt == '"' or nxt == '\\' or nxt == '/' or nxt == 'b' or nxt == 'f' or nxt == 'n' or nxt == 'r' or nxt == 't') {
-                out.append(alloc, '\\') catch return error.OutOfMemory;
-                out.append(alloc, nxt) catch return error.OutOfMemory;
+                out.appendByte('\\') catch return error.OutOfMemory;
+                out.appendByte(nxt) catch return error.OutOfMemory;
                 pos_ptr.* += 2;
                 continue;
             }
@@ -1664,23 +1695,23 @@ fn repairStringToken(
                 isHexDigit(src[pos_ptr.* + 2]) and isHexDigit(src[pos_ptr.* + 3]) and
                 isHexDigit(src[pos_ptr.* + 4]) and isHexDigit(src[pos_ptr.* + 5]))
             {
-                out.appendSlice(alloc, src[pos_ptr.* .. pos_ptr.* + 6]) catch return error.OutOfMemory;
+                out.appendSlice(src[pos_ptr.* .. pos_ptr.* + 6]) catch return error.OutOfMemory;
                 pos_ptr.* += 6;
                 continue;
             }
             // Invalid escape sequence: escape the backslash itself
-            out.appendSlice(alloc, "\\\\") catch return error.OutOfMemory;
+            out.appendSlice("\\\\") catch return error.OutOfMemory;
             pos_ptr.* += 1;
             continue;
         }
         if (c == quote) {
             pos_ptr.* += 1;
-            out.append(alloc, '"') catch return error.OutOfMemory;
+            out.appendByte('"') catch return error.OutOfMemory;
             closed = true;
             break;
         }
         if (is_single and c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return error.OutOfMemory;
+            out.appendSlice("\\\"") catch return error.OutOfMemory;
             pos_ptr.* += 1;
             continue;
         }
@@ -1690,11 +1721,11 @@ fn repairStringToken(
             }
             pushRepairAction(actions, alloc, opts.max_actions, RepairActionKind.EscapedControlChar, base_offset + pos_ptr.*, "escaped raw control character inside string literal")?;
             switch (c) {
-                '\n' => out.appendSlice(alloc, "\\n") catch return error.OutOfMemory,
-                '\r' => out.appendSlice(alloc, "\\r") catch return error.OutOfMemory,
-                '\t' => out.appendSlice(alloc, "\\t") catch return error.OutOfMemory,
-                0x08 => out.appendSlice(alloc, "\\b") catch return error.OutOfMemory,
-                0x0c => out.appendSlice(alloc, "\\f") catch return error.OutOfMemory,
+                '\n' => out.appendSlice("\\n") catch return error.OutOfMemory,
+                '\r' => out.appendSlice("\\r") catch return error.OutOfMemory,
+                '\t' => out.appendSlice("\\t") catch return error.OutOfMemory,
+                0x08 => out.appendSlice("\\b") catch return error.OutOfMemory,
+                0x0c => out.appendSlice("\\f") catch return error.OutOfMemory,
                 else => {
                     const hex = "0123456789abcdef";
                     let esc: [6]u8 = undefined;
@@ -1704,13 +1735,13 @@ fn repairStringToken(
                     esc[3] = '0';
                     esc[4] = hex[(c >> 4) & 0x0f];
                     esc[5] = hex[c & 0x0f];
-                    out.appendSlice(alloc, &esc) catch return error.OutOfMemory;
+                    out.appendSlice(&esc) catch return error.OutOfMemory;
                 },
             }
             pos_ptr.* += 1;
             continue;
         }
-        out.append(alloc, c) catch return error.OutOfMemory;
+        out.appendByte(c) catch return error.OutOfMemory;
         pos_ptr.* += 1;
     }
 
@@ -1718,7 +1749,7 @@ fn repairStringToken(
         if (!opts.auto_close_truncated) {
             return error.InvalidJsonSyntax;
         }
-        out.append(alloc, '"') catch return error.OutOfMemory;
+        out.appendByte('"') catch return error.OutOfMemory;
         was_truncated.* = true;
         pushRepairAction(actions, alloc, opts.max_actions, RepairActionKind.ClosedTruncatedString, base_offset + pos_ptr.*, "closed truncated string literal at EOF")?;
     }
@@ -1759,14 +1790,14 @@ pub fn extractAndRepairJson(
         };
     }
 
-    let actions: std.ArrayListUnmanaged(RepairAction) = .empty;
+    let actions = ManagedVec<RepairAction>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < actions.items.len) {
             actions.items[k].deinit(alloc);
             k += 1;
         }
-        actions.deinit(alloc);
+        actions.deinit();
     }
 
     const extracted = locateJsonBoundary(raw_input)?;
@@ -1781,11 +1812,11 @@ pub fn extractAndRepairJson(
     }
 
     const src = extracted.slice;
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    let stack: std.ArrayListUnmanaged(ContainerFrame) = .empty;
-    defer stack.deinit(alloc);
+    let stack = ManagedVec<ContainerFrame>.init(alloc);
+    defer stack.deinit();
 
     let pos: usize = 0;
     let was_truncated = false;
@@ -1833,8 +1864,8 @@ pub fn extractAndRepairJson(
             if (stack.items.len >= opts.max_depth) {
                 return error.MaxDepthExceeded;
             }
-            out.append(alloc, '{') catch return error.OutOfMemory;
-            stack.append(alloc, ContainerFrame {
+            out.appendByte('{') catch return error.OutOfMemory;
+            stack.push(ContainerFrame {
                 kind: ContainerKind.Object,
                 expect: ParseExpect.ObjKeyOrEnd,
                 last_comma_out_pos: 0,
@@ -1849,8 +1880,8 @@ pub fn extractAndRepairJson(
             if (stack.items.len >= opts.max_depth) {
                 return error.MaxDepthExceeded;
             }
-            out.append(alloc, '[') catch return error.OutOfMemory;
-            stack.append(alloc, ContainerFrame {
+            out.appendByte('[') catch return error.OutOfMemory;
+            stack.push(ContainerFrame {
                 kind: ContainerKind.Array,
                 expect: ParseExpect.ArrValueOrEnd,
                 last_comma_out_pos: 0,
@@ -1880,7 +1911,7 @@ pub fn extractAndRepairJson(
             if (c != expected_close) {
                 return error.InvalidJsonSyntax;
             }
-            out.append(alloc, expected_close) catch return error.OutOfMemory;
+            out.appendByte(expected_close) catch return error.OutOfMemory;
             * = stack.pop();
             markValueCompleted(&stack);
             pos += 1;
@@ -1889,7 +1920,7 @@ pub fn extractAndRepairJson(
 
         // Colon inside object
         if (c == ':') {
-            out.append(alloc, ':') catch return error.OutOfMemory;
+            out.appendByte(':') catch return error.OutOfMemory;
             if (stack.items.len > 0) {
                 let top = &stack.items[stack.items.len - 1];
                 if (top.kind == ContainerKind.Object) {
@@ -1907,7 +1938,7 @@ pub fn extractAndRepairJson(
             }
             let top = &stack.items[stack.items.len - 1];
             const comma_pos = out.items.len;
-            out.append(alloc, ',') catch return error.OutOfMemory;
+            out.appendByte(',') catch return error.OutOfMemory;
             top.last_comma_out_pos = comma_pos;
             top.has_pending_comma = true;
             if (top.kind == ContainerKind.Object) {
@@ -1975,12 +2006,12 @@ pub fn extractAndRepairJson(
             }
             if (num_slice.len == 0) {
                 if (opts.auto_close_truncated and pos >= src.len) {
-                    out.appendSlice(alloc, "0") catch return error.OutOfMemory;
+                    out.appendSlice("0") catch return error.OutOfMemory;
                 } else {
                     return error.InvalidJsonSyntax;
                 }
             } else {
-                out.appendSlice(alloc, num_slice) catch return error.OutOfMemory;
+                out.appendSlice(num_slice) catch return error.OutOfMemory;
             }
             markValueCompleted(&stack);
             continue;
@@ -2010,26 +2041,26 @@ pub fn extractAndRepairJson(
             }
 
             if (std.mem.eql(u8, ident, "true") or std.mem.eql(u8, ident, "false") or std.mem.eql(u8, ident, "null")) {
-                out.appendSlice(alloc, ident) catch return error.OutOfMemory;
+                out.appendSlice(ident) catch return error.OutOfMemory;
                 markValueCompleted(&stack);
                 continue;
             }
 
             if (opts.allow_python_literals) {
                 if (std.mem.eql(u8, ident, "True")) {
-                    out.appendSlice(alloc, "true") catch return error.OutOfMemory;
+                    out.appendSlice("true") catch return error.OutOfMemory;
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.NormalizedLiteral, extracted.base_offset + id_start, "normalized Python literal True -> true")?;
                     markValueCompleted(&stack);
                     continue;
                 }
                 if (std.mem.eql(u8, ident, "False")) {
-                    out.appendSlice(alloc, "false") catch return error.OutOfMemory;
+                    out.appendSlice("false") catch return error.OutOfMemory;
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.NormalizedLiteral, extracted.base_offset + id_start, "normalized Python literal False -> false")?;
                     markValueCompleted(&stack);
                     continue;
                 }
                 if (std.mem.eql(u8, ident, "None")) {
-                    out.appendSlice(alloc, "null") catch return error.OutOfMemory;
+                    out.appendSlice("null") catch return error.OutOfMemory;
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.NormalizedLiteral, extracted.base_offset + id_start, "normalized Python literal None -> null")?;
                     markValueCompleted(&stack);
                     continue;
@@ -2039,19 +2070,19 @@ pub fn extractAndRepairJson(
             // Truncated literal prefix at EOF (e.g. "tru", "fal", "nul")
             if (opts.auto_close_truncated and pos >= src.len) {
                 if (std.mem.startsWith(u8, "true", ident)) {
-                    out.appendSlice(alloc, "true") catch return error.OutOfMemory;
+                    out.appendSlice("true") catch return error.OutOfMemory;
                     was_truncated = true;
                     markValueCompleted(&stack);
                     continue;
                 }
                 if (std.mem.startsWith(u8, "false", ident)) {
-                    out.appendSlice(alloc, "false") catch return error.OutOfMemory;
+                    out.appendSlice("false") catch return error.OutOfMemory;
                     was_truncated = true;
                     markValueCompleted(&stack);
                     continue;
                 }
                 if (std.mem.startsWith(u8, "null", ident)) {
-                    out.appendSlice(alloc, "null") catch return error.OutOfMemory;
+                    out.appendSlice("null") catch return error.OutOfMemory;
                     was_truncated = true;
                     markValueCompleted(&stack);
                     continue;
@@ -2082,14 +2113,14 @@ pub fn extractAndRepairJson(
                     out.items.len = top.last_comma_out_pos;
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.RemovedTrailingComma, extracted.base_offset + src.len, "removed dangling comma before auto-closing object")?;
                 }
-                out.append(alloc, '}') catch return error.OutOfMemory;
+                out.appendByte('}') catch return error.OutOfMemory;
                 pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.ClosedTruncatedContainer, extracted.base_offset + src.len, "auto-closed truncated JSON object with '}'")?;
             } else {
                 if (top.has_pending_comma and top.last_comma_out_pos <= out.items.len) {
                     out.items.len = top.last_comma_out_pos;
                     pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.RemovedTrailingComma, extracted.base_offset + src.len, "removed dangling comma before auto-closing array")?;
                 }
-                out.append(alloc, ']') catch return error.OutOfMemory;
+                out.appendByte(']') catch return error.OutOfMemory;
                 pushRepairAction(&actions, alloc, opts.max_actions, RepairActionKind.ClosedTruncatedContainer, extracted.base_offset + src.len, "auto-closed truncated JSON array with ']'")?;
             }
             * = stack.pop();
@@ -2100,9 +2131,9 @@ pub fn extractAndRepairJson(
     let verified = parseStrictJson(alloc, out.items, opts.max_depth)?;
     verified.deinit();
 
-    const final_json = out.toOwnedSlice(alloc) catch return error.OutOfMemory;
-    errdefer alloc.free(final_json);
-    const final_actions = actions.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    const final_json = out.toOwnedSlice() catch return error.OutOfMemory;
+    errdefer freeSlice(alloc, final_json);
+    const final_actions = actionsToOwnedSlice(alloc, &actions)?;
 
     return RepairResult {
         alloc: alloc,
@@ -2244,7 +2275,7 @@ struct SchemaValidatorCtx {
     data_doc: *const JsonDoc,
     schema_doc: *const JsonDoc,
     opts: ValidationOptions,
-    violations: std.ArrayListUnmanaged(SchemaViolation),
+    violations: ManagedVec<SchemaViolation>,
     checked_nodes: u32,
 
     fn addViolation(
@@ -2265,7 +2296,7 @@ struct SchemaValidatorCtx {
         const a = dupBytes(_.alloc, actual)?;
         errdefer freeSlice(_.alloc, a);
         const m = dupBytes(_.alloc, message)?;
-        _.violations.append(_.alloc, SchemaViolation {
+        _.violations.push(SchemaViolation {
             kind: kind,
             path: p,
             expected: e,
@@ -2326,16 +2357,16 @@ struct SchemaValidatorCtx {
                 }
             } else if (tn.tag == JsonNodeTag.Array) {
                 let matched = false;
-                let exp_buf: std.ArrayListUnmanaged(u8) = .empty;
-                defer exp_buf.deinit(_.alloc);
+                let exp_buf = OwnedBytes.init(_.alloc);
+                defer exp_buf.deinit();
                 let i: u32 = 0;
                 while (i < tn.len) {
                     const elem_idx = _.schema_doc.elems.items[tn.start + i];
                     const t_str = _.schema_doc.nodeStr(elem_idx);
                     if (i > 0) {
-                        exp_buf.appendSlice(_.alloc, "|") catch return error.OutOfMemory;
+                        exp_buf.appendSlice("|") catch return error.OutOfMemory;
                     }
-                    exp_buf.appendSlice(_.alloc, t_str) catch return error.OutOfMemory;
+                    exp_buf.appendSlice(t_str) catch return error.OutOfMemory;
                     if (exp_t := JsonType.fromStr(t_str)) {
                         if (_.matchesExpectedType(val_idx, exp_t)) {
                             matched = true;
@@ -2367,11 +2398,11 @@ struct SchemaValidatorCtx {
                     i += 1;
                 }
                 if (!found) {
-                    let exp_list: std.ArrayListUnmanaged(u8) = .empty;
-                    defer exp_list.deinit(_.alloc);
+                    let exp_list = OwnedBytes.init(_.alloc);
+                    defer exp_list.deinit();
                     _.schema_doc.writeNodeJson(&exp_list, _.alloc, enum_idx)?;
-                    let act_val: std.ArrayListUnmanaged(u8) = .empty;
-                    defer act_val.deinit(_.alloc);
+                    let act_val = OwnedBytes.init(_.alloc);
+                    defer act_val.deinit();
                     _.data_doc.writeNodeJson(&act_val, _.alloc, val_idx)?;
                     let msg_buf: [512]u8 = undefined;
                     const msg = std.fmt.bufPrint(&msg_buf, "value {s} is not in allowed enum {s}", .{ act_val.items, exp_list.items }) catch "value not in allowed enum";
@@ -2472,12 +2503,12 @@ struct SchemaValidatorCtx {
                     if (_.violations.items.len >= _.opts.max_errors) {
                         break;
                     }
-                    let child_path: std.ArrayListUnmanaged(u8) = .empty;
-                    defer child_path.deinit(_.alloc);
-                    child_path.appendSlice(_.alloc, path) catch return error.OutOfMemory;
-                    child_path.append(_.alloc, '[') catch return error.OutOfMemory;
+                    let child_path = OwnedBytes.init(_.alloc);
+                    defer child_path.deinit();
+                    child_path.appendSlice(path) catch return error.OutOfMemory;
+                    child_path.appendByte('[') catch return error.OutOfMemory;
                     appendU64Dec(&child_path, _.alloc, @as(u64, i))?;
-                    child_path.append(_.alloc, ']') catch return error.OutOfMemory;
+                    child_path.appendByte(']') catch return error.OutOfMemory;
 
                     const elem_val_idx = _.data_doc.elems.items[val_node.start + i];
                     _.validateNode(elem_val_idx, item_schema_idx, child_path.items, depth + 1)?;
@@ -2499,8 +2530,8 @@ struct SchemaValidatorCtx {
                         const req_key_idx = _.schema_doc.elems.items[rn.start + i];
                         const req_key = _.schema_doc.nodeStr(req_key_idx);
                         if (_.data_doc.findObjectField(val_idx, req_key) == null) {
-                            let child_path: std.ArrayListUnmanaged(u8) = .empty;
-                            defer child_path.deinit(_.alloc);
+                            let child_path = OwnedBytes.init(_.alloc);
+                            defer child_path.deinit();
                             appendChildFieldPath(&child_path, _.alloc, path, req_key)?;
                             let msg_buf: [256]u8 = undefined;
                             const msg = std.fmt.bufPrint(&msg_buf, "missing required property '{s}'", .{req_key}) catch "missing required property";
@@ -2532,8 +2563,8 @@ struct SchemaValidatorCtx {
                 const entry = _.data_doc.entries.items[val_node.start + i];
                 const key = _.data_doc.entryKey(entry);
 
-                let child_path: std.ArrayListUnmanaged(u8) = .empty;
-                defer child_path.deinit(_.alloc);
+                let child_path = OwnedBytes.init(_.alloc);
+                defer child_path.deinit();
                 appendChildFieldPath(&child_path, _.alloc, path, key)?;
 
                 let matched_prop_schema: u32? = null;
@@ -2556,8 +2587,8 @@ struct SchemaValidatorCtx {
     }
 }
 
-fn appendChildFieldPath(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, parent: []const u8, key: []const u8): void! {
-    buf.appendSlice(alloc, parent) catch return error.OutOfMemory;
+fn appendChildFieldPath(buf: *OwnedBytes, alloc: std.mem.Allocator, parent: []const u8, key: []const u8): void! {
+    buf.appendSlice(parent) catch return error.OutOfMemory;
     let simple = key.len > 0 and isIdentStart(key[0]);
     let i: usize = 1;
     while (simple and i < key.len) {
@@ -2568,12 +2599,12 @@ fn appendChildFieldPath(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocat
         i += 1;
     }
     if (simple) {
-        buf.append(alloc, '.') catch return error.OutOfMemory;
-        buf.appendSlice(alloc, key) catch return error.OutOfMemory;
+        buf.appendByte('.') catch return error.OutOfMemory;
+        buf.appendSlice(key) catch return error.OutOfMemory;
     } else {
-        buf.appendSlice(alloc, "[\"") catch return error.OutOfMemory;
-        buf.appendSlice(alloc, key) catch return error.OutOfMemory;
-        buf.appendSlice(alloc, "\"]") catch return error.OutOfMemory;
+        buf.appendSlice("[\"") catch return error.OutOfMemory;
+        buf.appendSlice(key) catch return error.OutOfMemory;
+        buf.appendSlice("\"]") catch return error.OutOfMemory;
     }
 }
 
@@ -2596,7 +2627,7 @@ pub fn validateJsonAgainstSchema(
         data_doc: &data_doc,
         schema_doc: &schema_doc,
         opts: opts,
-        violations: .empty,
+        violations: ManagedVec<SchemaViolation>.init(alloc),
         checked_nodes: 0,
     };
     errdefer {
@@ -2605,12 +2636,12 @@ pub fn validateJsonAgainstSchema(
             ctx.violations.items[k].deinit(alloc);
             k += 1;
         }
-        ctx.violations.deinit(alloc);
+        ctx.violations.deinit();
     }
 
     ctx.validateNode(data_doc.root, schema_doc.root, "$", 0)?;
 
-    const final_violations = ctx.violations.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    const final_violations = violationsToOwnedSlice(alloc, &ctx.violations)?;
     return ValidationResult {
         alloc: alloc,
         valid: final_violations.len == 0,
@@ -2627,61 +2658,61 @@ pub fn renderRepairPrompt(
     violations: []const SchemaViolation,
     opts: RepairPromptOptions,
 ): []u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(out_alloc);
+    let buf = OwnedBytes.init(out_alloc);
+    errdefer buf.deinit();
 
-    buf.appendSlice(out_alloc, "Your previous JSON response failed schema validation. Fix ALL errors below and return ONLY a single strictly valid RFC 8259 JSON value with NO markdown code fences and NO explanatory prose.\n\n") catch return error.OutOfMemory;
+    buf.appendSlice("Your previous JSON response failed schema validation. Fix ALL errors below and return ONLY a single strictly valid RFC 8259 JSON value with NO markdown code fences and NO explanatory prose.\n\n") catch return error.OutOfMemory;
 
-    buf.appendSlice(out_alloc, "## Validation Errors (") catch return error.OutOfMemory;
+    buf.appendSlice("## Validation Errors (") catch return error.OutOfMemory;
     appendU64Dec(&buf, out_alloc, @as(u64, violations.len))?;
-    buf.appendSlice(out_alloc, ")\n") catch return error.OutOfMemory;
+    buf.appendSlice(")\n") catch return error.OutOfMemory;
 
     const limit = @min(violations.len, opts.max_errors_in_prompt);
     let i: usize = 0;
     while (i < limit) {
         const v = violations[i];
         appendU64Dec(&buf, out_alloc, @as(u64, i + 1))?;
-        buf.appendSlice(out_alloc, ". Path `") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, v.path) catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "` [") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, v.kind.asStr()) catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "]: ") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, v.message) catch return error.OutOfMemory;
+        buf.appendSlice(". Path `") catch return error.OutOfMemory;
+        buf.appendSlice(v.path) catch return error.OutOfMemory;
+        buf.appendSlice("` [") catch return error.OutOfMemory;
+        buf.appendSlice(v.kind.asStr()) catch return error.OutOfMemory;
+        buf.appendSlice("]: ") catch return error.OutOfMemory;
+        buf.appendSlice(v.message) catch return error.OutOfMemory;
         if (v.expected.len > 0 or v.actual.len > 0) {
-            buf.appendSlice(out_alloc, " (expected: ") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, v.expected) catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, ", actual: ") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, v.actual) catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, ")") catch return error.OutOfMemory;
+            buf.appendSlice(" (expected: ") catch return error.OutOfMemory;
+            buf.appendSlice(v.expected) catch return error.OutOfMemory;
+            buf.appendSlice(", actual: ") catch return error.OutOfMemory;
+            buf.appendSlice(v.actual) catch return error.OutOfMemory;
+            buf.appendSlice(")") catch return error.OutOfMemory;
         }
-        buf.append(out_alloc, '\n') catch return error.OutOfMemory;
+        buf.appendByte('\n') catch return error.OutOfMemory;
         i += 1;
     }
 
     if (violations.len > limit) {
-        buf.appendSlice(out_alloc, "... and ") catch return error.OutOfMemory;
+        buf.appendSlice("... and ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, violations.len - limit))?;
-        buf.appendSlice(out_alloc, " more error(s).\n") catch return error.OutOfMemory;
+        buf.appendSlice(" more error(s).\n") catch return error.OutOfMemory;
     }
 
     if (opts.include_schema and schema_json.len > 0) {
-        buf.appendSlice(out_alloc, "\n## Target JSON Schema\n") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, schema_json) catch return error.OutOfMemory;
-        buf.append(out_alloc, '\n') catch return error.OutOfMemory;
+        buf.appendSlice("\n## Target JSON Schema\n") catch return error.OutOfMemory;
+        buf.appendSlice(schema_json) catch return error.OutOfMemory;
+        buf.appendByte('\n') catch return error.OutOfMemory;
     }
 
     if (opts.include_previous_output and previous_output.len > 0) {
-        buf.appendSlice(out_alloc, "\n## Previous Invalid Output\n") catch return error.OutOfMemory;
+        buf.appendSlice("\n## Previous Invalid Output\n") catch return error.OutOfMemory;
         const preview_len = @min(previous_output.len, opts.max_output_preview_bytes);
-        buf.appendSlice(out_alloc, previous_output[0..preview_len]) catch return error.OutOfMemory;
+        buf.appendSlice(previous_output[0..preview_len]) catch return error.OutOfMemory;
         if (previous_output.len > preview_len) {
-            buf.appendSlice(out_alloc, "\n...[truncated]") catch return error.OutOfMemory;
+            buf.appendSlice("\n...[truncated]") catch return error.OutOfMemory;
         }
-        buf.append(out_alloc, '\n') catch return error.OutOfMemory;
+        buf.appendByte('\n') catch return error.OutOfMemory;
     }
 
-    buf.appendSlice(out_alloc, "\nRespond with ONLY the corrected JSON:") catch return error.OutOfMemory;
-    return buf.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+    buf.appendSlice("\nRespond with ONLY the corrected JSON:") catch return error.OutOfMemory;
+    return buf.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================
@@ -2713,7 +2744,7 @@ struct SchemaVersionEntry {
 
 struct SchemaGroup {
     schema_name: []u8,
-    versions: std.ArrayListUnmanaged(SchemaVersionEntry),
+    versions: ManagedVec<SchemaVersionEntry>,
 
     fn findVersionIndex(version: []const u8): usize? {
         let i: usize = 0;
@@ -2734,13 +2765,13 @@ struct SchemaGroup {
             _.versions.items[i].deinit(alloc);
             i += 1;
         }
-        _.versions.deinit(alloc);
+        _.versions.deinit();
     }
 }
 
 struct TenantBucket {
     tenant_id: []u8,
-    schemas: std.ArrayListUnmanaged(SchemaGroup),
+    schemas: ManagedVec<SchemaGroup>,
 
     fn findSchemaIndex(schema_name: []const u8): usize? {
         let i: usize = 0;
@@ -2771,7 +2802,7 @@ struct TenantBucket {
             _.schemas.items[i].deinit(alloc);
             i += 1;
         }
-        _.schemas.deinit(alloc);
+        _.schemas.deinit();
     }
 }
 
@@ -2821,26 +2852,26 @@ struct BinReader {
     }
 }
 
-fn appendU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch return error.OutOfMemory;
+fn appendU8(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u8): void! {
+    buf.appendByte(v) catch return error.OutOfMemory;
 }
 
-fn appendU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Le(buf: *OwnedBytes, alloc: std.mem.Allocator, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendBytesWithLen(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendBytesWithLen(buf: *OwnedBytes, alloc: std.mem.Allocator, s: []const u8): void! {
     appendU32Le(buf, alloc, @as(u32, @intCast(s.len)))?;
     if (s.len > 0) {
-        buf.appendSlice(alloc, s) catch return error.OutOfMemory;
+        buf.appendSlice(s) catch return error.OutOfMemory;
     }
 }
 
@@ -2896,7 +2927,7 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
     };
 }
 
-fn serializeTenantBucket(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, t: *const TenantBucket): void! {
+fn serializeTenantBucket(buf: *OwnedBytes, alloc: std.mem.Allocator, t: *const TenantBucket): void! {
     appendBytesWithLen(buf, alloc, t.tenant_id)?;
     appendU32Le(buf, alloc, @as(u32, @intCast(t.schemas.items.len)))?;
     let si: usize = 0;
@@ -2927,14 +2958,14 @@ fn serializeTenantBucket(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Alloca
 pub struct SchemaGuardHub {
     alloc: std.mem.Allocator,
     config: HubConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
+    tenants: ManagedVec<TenantBucket>,
     freed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): SchemaGuardHub {
         return SchemaGuardHub {
             alloc: alloc,
             config: HubConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             freed: false,
         };
     }
@@ -2944,7 +2975,7 @@ pub struct SchemaGuardHub {
         return SchemaGuardHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             freed: false,
         };
     }
@@ -2958,7 +2989,7 @@ pub struct SchemaGuardHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.freed = true;
     }
 
@@ -3042,9 +3073,9 @@ pub struct SchemaGuardHub {
                 return error.TenantCapacityExceeded;
             }
             const t_copy = dupBytes(_.alloc, tenant_id)?;
-            _.tenants.append(_.alloc, TenantBucket {
+            _.tenants.push(TenantBucket {
                 tenant_id: t_copy,
-                schemas: .empty,
+                schemas: ManagedVec<SchemaGroup>.init(_.alloc),
             }) catch {
                 freeSlice(_.alloc, t_copy);
                 return error.OutOfMemory;
@@ -3061,9 +3092,9 @@ pub struct SchemaGuardHub {
                 return error.SchemaCapacityExceeded;
             }
             const s_copy = dupBytes(_.alloc, schema_name)?;
-            tenant.schemas.append(_.alloc, SchemaGroup {
+            tenant.schemas.push(SchemaGroup {
                 schema_name: s_copy,
-                versions: .empty,
+                versions: ManagedVec<SchemaVersionEntry>.init(_.alloc),
             }) catch {
                 freeSlice(_.alloc, s_copy);
                 return error.OutOfMemory;
@@ -3086,7 +3117,7 @@ pub struct SchemaGuardHub {
         const j_copy = dupBytes(_.alloc, schema_json)?;
         errdefer freeSlice(_.alloc, j_copy);
 
-        sg.versions.append(_.alloc, SchemaVersionEntry {
+        sg.versions.push(SchemaVersionEntry {
             version: v_copy,
             description: d_copy,
             schema_json: j_copy,
@@ -3231,14 +3262,14 @@ pub struct SchemaGuardHub {
 
             let vres = validateJsonAgainstSchema(out_alloc, candidate, ve.schema_json, val_opts) catch {
                 // Invalid RFC 8259 JSON in strict mode
-                let vlist: std.ArrayListUnmanaged(SchemaViolation) = .empty;
+                let vlist = ManagedVec<SchemaViolation>.init(out_alloc);
                 errdefer {
                     let k: usize = 0;
                     while (k < vlist.items.len) {
                         vlist.items[k].deinit(out_alloc);
                         k += 1;
                     }
-                    vlist.deinit(out_alloc);
+                    vlist.deinit();
                 }
                 const p_s = dupBytes(out_alloc, "$")?;
                 errdefer freeSlice(out_alloc, p_s);
@@ -3247,7 +3278,7 @@ pub struct SchemaGuardHub {
                 const a_s = dupBytes(out_alloc, "malformed or fenced output")?;
                 errdefer freeSlice(out_alloc, a_s);
                 const m_s = dupBytes(out_alloc, "output is not strictly valid RFC 8259 JSON; auto-repair is disabled in Strict mode")?;
-                vlist.append(out_alloc, SchemaViolation {
+                vlist.push(SchemaViolation {
                     kind: ViolationKind.RepairRequiredInStrictMode,
                     path: p_s,
                     expected: e_s,
@@ -3257,14 +3288,14 @@ pub struct SchemaGuardHub {
                     freeSlice(out_alloc, m_s);
                     return error.OutOfMemory;
                 };
-                const viols = vlist.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+                const viols = violationsToOwnedSlice(out_alloc, &vlist)?;
                 errdefer {
                     let k: usize = 0;
                     while (k < viols.len) {
                         viols[k].deinit(out_alloc);
                         k += 1;
                     }
-                    out_alloc.free(viols);
+                    freeViolationSlice(out_alloc, viols);
                 }
                 const prompt = renderRepairPrompt(out_alloc, raw_llm_output, ve.schema_json, viols, RepairPromptOptions {})?;
 
@@ -3315,7 +3346,7 @@ pub struct SchemaGuardHub {
                     k += 1;
                 }
                 if (viols.len > 0) {
-                    out_alloc.free(viols);
+                    freeViolationSlice(out_alloc, viols);
                 }
             }
             const norm = dupBytes(out_alloc, candidate)?;
@@ -3346,14 +3377,14 @@ pub struct SchemaGuardHub {
         };
         let rep = extractAndRepairJson(out_alloc, raw_llm_output, repair_opts) catch {
             // Unrecoverable JSON syntax error even after AutoRepair
-            let vlist: std.ArrayListUnmanaged(SchemaViolation) = .empty;
+            let vlist = ManagedVec<SchemaViolation>.init(out_alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < vlist.items.len) {
                     vlist.items[k].deinit(out_alloc);
                     k += 1;
                 }
-                vlist.deinit(out_alloc);
+                vlist.deinit();
             }
             const p_s = dupBytes(out_alloc, "$")?;
             errdefer freeSlice(out_alloc, p_s);
@@ -3362,7 +3393,7 @@ pub struct SchemaGuardHub {
             const a_s = dupBytes(out_alloc, "unparseable text")?;
             errdefer freeSlice(out_alloc, a_s);
             const m_s = dupBytes(out_alloc, "could not extract or repair a valid JSON value from model output")?;
-            vlist.append(out_alloc, SchemaViolation {
+            vlist.push(SchemaViolation {
                 kind: ViolationKind.JsonSyntaxError,
                 path: p_s,
                 expected: e_s,
@@ -3372,14 +3403,14 @@ pub struct SchemaGuardHub {
                 freeSlice(out_alloc, m_s);
                 return error.OutOfMemory;
             };
-            const viols = vlist.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+            const viols = violationsToOwnedSlice(out_alloc, &vlist)?;
             errdefer {
                 let k: usize = 0;
                 while (k < viols.len) {
                     viols[k].deinit(out_alloc);
                     k += 1;
                 }
-                out_alloc.free(viols);
+                freeViolationSlice(out_alloc, viols);
             }
             const prompt = renderRepairPrompt(out_alloc, raw_llm_output, ve.schema_json, viols, RepairPromptOptions {})?;
 
@@ -3415,7 +3446,7 @@ pub struct SchemaGuardHub {
                 k += 1;
             }
             if (rep_actions.len > 0) {
-                out_alloc.free(rep_actions);
+                freeActionSlice(out_alloc, rep_actions);
             }
         }
 
@@ -3456,7 +3487,7 @@ pub struct SchemaGuardHub {
                 k += 1;
             }
             if (viols.len > 0) {
-                out_alloc.free(viols);
+                freeViolationSlice(out_alloc, viols);
             }
         }
         const prompt = renderRepairPrompt(out_alloc, norm, ve.schema_json, viols, RepairPromptOptions {})?;
@@ -3550,50 +3581,50 @@ pub struct SchemaGuardHub {
     }
 
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
         const m = _.getMetrics();
 
-        buf.appendSlice(out_alloc, "# SchemaGuardHub Report\n\n") catch return error.OutOfMemory;
-        buf.appendSlice(out_alloc, "- Tenants: ") catch return error.OutOfMemory;
+        buf.appendSlice("# SchemaGuardHub Report\n\n") catch return error.OutOfMemory;
+        buf.appendSlice("- Tenants: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.tenant_count))?;
-        buf.appendSlice(out_alloc, "\n- Registered Schemas: ") catch return error.OutOfMemory;
+        buf.appendSlice("\n- Registered Schemas: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.total_schemas))?;
-        buf.appendSlice(out_alloc, " (") catch return error.OutOfMemory;
+        buf.appendSlice(" (") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, @as(u64, m.total_versions))?;
-        buf.appendSlice(out_alloc, " versions)\n- Total Requests: ") catch return error.OutOfMemory;
+        buf.appendSlice(" versions)\n- Total Requests: ") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.total_requests)?;
-        buf.appendSlice(out_alloc, " (clean=") catch return error.OutOfMemory;
+        buf.appendSlice(" (clean=") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.clean_pass_count)?;
-        buf.appendSlice(out_alloc, ", repaired=") catch return error.OutOfMemory;
+        buf.appendSlice(", repaired=") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.repaired_pass_count)?;
-        buf.appendSlice(out_alloc, ", rejected=") catch return error.OutOfMemory;
+        buf.appendSlice(", rejected=") catch return error.OutOfMemory;
         appendU64Dec(&buf, out_alloc, m.rejected_count)?;
-        buf.appendSlice(out_alloc, ")\n\n| Tenant | Schemas | Versions | Requests | Clean | Repaired | Rejected |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n") catch return error.OutOfMemory;
+        buf.appendSlice(")\n\n| Tenant | Schemas | Versions | Requests | Clean | Repaired | Rejected |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n") catch return error.OutOfMemory;
 
         let ti: usize = 0;
         while (ti < _.tenants.items.len) {
             const t = &_.tenants.items[ti];
             const ts = _.getTenantStats(t.tenant_id) catch unreachable;
-            buf.appendSlice(out_alloc, "| ") catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, t.tenant_id) catch return error.OutOfMemory;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice("| ") catch return error.OutOfMemory;
+            buf.appendSlice(t.tenant_id) catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, @as(u64, ts.schema_count))?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, @as(u64, ts.version_count))?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, ts.total_requests)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, ts.clean_pass_count)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, ts.repaired_pass_count)?;
-            buf.appendSlice(out_alloc, " | ") catch return error.OutOfMemory;
+            buf.appendSlice(" | ") catch return error.OutOfMemory;
             appendU64Dec(&buf, out_alloc, ts.rejected_count)?;
-            buf.appendSlice(out_alloc, " |\n") catch return error.OutOfMemory;
+            buf.appendSlice(" |\n") catch return error.OutOfMemory;
             ti += 1;
         }
 
-        return buf.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+        return buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     fn encodeRawToScg1Frame(
@@ -3604,15 +3635,19 @@ pub struct SchemaGuardHub {
     ): []u8! {
         const raw_checksum = computeFnv1a64(raw);
         const compressed = zstdCompressWithLevel(out_alloc, raw, level, true) catch return error.ZstdError;
-        defer out_alloc.free(compressed);
+        defer {
+            unsafe {
+                out_alloc.free(compressed);
+            }
+        }
 
         const total_len = SCG_HEADER_SIZE + compressed.len;
         if (total_len > _.config.max_archive_bytes) {
             return error.ArchiveTooLarge;
         }
 
-        let frame = out_alloc.alloc(u8, total_len) catch return error.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
+        errdefer freeSlice(out_alloc, frame);
 
         @memcpy(frame[0..4], SCG_MAGIC);
         frame[4] = SCG_VERSION;
@@ -3638,8 +3673,8 @@ pub struct SchemaGuardHub {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, level: i32): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
 
         appendU32Le(&raw, out_alloc, @as(u32, @intCast(_.tenants.items.len)))?;
         let total_versions: u32 = 0;
@@ -3658,8 +3693,8 @@ pub struct SchemaGuardHub {
 
     pub fn exportTenantArchiveWithLevel(out_alloc: std.mem.Allocator, tenant_id: []const u8, level: i32): []u8! {
         const tidx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
 
         appendU32Le(&raw, out_alloc, 1)?;
         const t = &_.tenants.items[tidx];
@@ -3678,7 +3713,11 @@ pub struct SchemaGuardHub {
 
         const comp_payload = archive[SCG_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (@as(u64, raw.len) != hdr.raw_len) {
             return error.CorruptArchive;
@@ -3695,14 +3734,14 @@ pub struct SchemaGuardHub {
             return error.TenantCapacityExceeded;
         }
 
-        let staged: std.ArrayListUnmanaged(TenantBucket) = .empty;
+        let staged = ManagedVec<TenantBucket>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let total_schemas: u32 = 0;
@@ -3717,7 +3756,7 @@ pub struct SchemaGuardHub {
             }
             let tb = TenantBucket {
                 tenant_id: tenant_id,
-                schemas: .empty,
+                schemas: ManagedVec<SchemaGroup>.init(_.alloc),
             };
             errdefer tb.deinit(_.alloc);
 
@@ -3735,7 +3774,7 @@ pub struct SchemaGuardHub {
                 }
                 let sg = SchemaGroup {
                     schema_name: schema_name,
-                    versions: .empty,
+                    versions: ManagedVec<SchemaVersionEntry>.init(_.alloc),
                 };
                 errdefer sg.deinit(_.alloc);
 
@@ -3769,7 +3808,7 @@ pub struct SchemaGuardHub {
                         return error.CorruptArchive;
                     }
 
-                    sg.versions.append(_.alloc, SchemaVersionEntry {
+                    sg.versions.push(SchemaVersionEntry {
                         version: ver_str,
                         description: desc_str,
                         schema_json: json_str,
@@ -3786,12 +3825,12 @@ pub struct SchemaGuardHub {
                     vi += 1;
                 }
 
-                tb.schemas.append(_.alloc, sg) catch return error.OutOfMemory;
+                tb.schemas.push(sg) catch return error.OutOfMemory;
                 total_schemas += 1;
                 si += 1;
             }
 
-            staged.append(_.alloc, tb) catch return error.OutOfMemory;
+            staged.push(tb) catch return error.OutOfMemory;
             ti += 1;
         }
 
@@ -3814,22 +3853,22 @@ pub struct SchemaGuardHub {
                         staged.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged.deinit(_.alloc);
+                    staged.deinit();
                     return error.TenantCapacityExceeded;
                 }
-                _.tenants.append(_.alloc, incoming) catch {
+                _.tenants.push(incoming) catch {
                     let rem = mi;
                     while (rem < staged.items.len) {
                         staged.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged.deinit(_.alloc);
+                    staged.deinit();
                     return error.OutOfMemory;
                 };
             }
             mi += 1;
         }
-        staged.deinit(_.alloc);
+        staged.deinit();
 
         return ArchiveImportReport {
             tenants_imported: @as(u32, @intCast(tenant_cnt)),

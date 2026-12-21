@@ -28,7 +28,7 @@ pub fn canonicalize(alloc: std.mem.Allocator, tag: []const u8): ![]u8 {
     if (rc != 0) return IcuLocaleError.InvalidLocale;
     if (p := out_ptr) {
         defer unsafe { cp_icu_locale_free(p, out_len); }
-        return try alloc.dupe(u8, p[0..out_len]);
+        return try unsafe { alloc.dupe(u8, p[0..out_len]) };
     }
     return IcuLocaleError.InvalidLocale;
 }
@@ -40,7 +40,7 @@ pub fn maximize(alloc: std.mem.Allocator, tag: []const u8): ![]u8 {
     if (rc != 0) return IcuLocaleError.InvalidLocale;
     if (p := out_ptr) {
         defer unsafe { cp_icu_locale_free(p, out_len); }
-        return try alloc.dupe(u8, p[0..out_len]);
+        return try unsafe { alloc.dupe(u8, p[0..out_len]) };
     }
     return IcuLocaleError.InvalidLocale;
 }
@@ -52,7 +52,7 @@ pub fn minimize(alloc: std.mem.Allocator, tag: []const u8): ![]u8 {
     if (rc != 0) return IcuLocaleError.InvalidLocale;
     if (p := out_ptr) {
         defer unsafe { cp_icu_locale_free(p, out_len); }
-        return try alloc.dupe(u8, p[0..out_len]);
+        return try unsafe { alloc.dupe(u8, p[0..out_len]) };
     }
     return IcuLocaleError.InvalidLocale;
 }

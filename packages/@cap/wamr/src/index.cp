@@ -102,7 +102,7 @@ pub struct WasmInstance {
             return WamrError.InvalidHandle;
         }
         let cname = toCString(alloc, func_name)?;
-        defer alloc.free(cname);
+        defer { unsafe { alloc.free(cname); } }
 
         let res: i32 = 0;
         let err_buf: [256]u8 = std.mem.zeroes([256]u8);

@@ -33,6 +33,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const AUD_MAGIC: []const u8 = "AUD1";
@@ -143,11 +144,11 @@ pub struct AuditEvent {
 
     pub fn clone(alloc: std.mem.Allocator): AuditEvent! {
         const actor_copy = dupSlice(alloc, _.actor_id)?;
-        errdefer alloc.free(actor_copy);
+        errdefer freeSlice(alloc, actor_copy);
         const action_copy = dupSlice(alloc, _.action)?;
-        errdefer alloc.free(action_copy);
+        errdefer freeSlice(alloc, action_copy);
         const summary_copy = dupSlice(alloc, _.summary)?;
-        errdefer alloc.free(summary_copy);
+        errdefer freeSlice(alloc, summary_copy);
 
         return AuditEvent {
             seq: _.seq,
@@ -163,15 +164,9 @@ pub struct AuditEvent {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.actor_id.len > 0) {
-            alloc.free(_.actor_id);
-        }
-        if (_.action.len > 0) {
-            alloc.free(_.action);
-        }
-        if (_.summary.len > 0) {
-            alloc.free(_.summary);
-        }
+        freeSlice(alloc, _.actor_id);
+        freeSlice(alloc, _.action);
+        freeSlice(alloc, _.summary);
         _.actor_id = &[];
         _.action = &[];
         _.summary = &[];
@@ -206,7 +201,7 @@ pub struct AuditQuery {
 }
 
 pub struct AuditQueryResult {
-    pub events: std.ArrayListUnmanaged(AuditEvent),
+    pub events: ManagedVec<AuditEvent>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
@@ -214,8 +209,7 @@ pub struct AuditQueryResult {
             _.events.items[i].deinit(alloc);
             i += 1;
         }
-        _.events.deinit(alloc);
-        _.events = .empty;
+        _.events.deinit();
     }
 }
 
@@ -224,9 +218,7 @@ pub struct RedactionResult {
     pub redacted_count: u32 = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) {
-            alloc.free(_.text);
-        }
+        freeSlice(alloc, _.text);
         _.text = &[];
         _.redacted_count = 0;
     }
@@ -254,24 +246,20 @@ pub struct AuditArchive {
     pub head_hash: [32]u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
-        }
+        freeSlice(alloc, _.bytes);
         _.bytes = &[];
     }
 }
 
 struct TenantChain {
     tenant_id: []u8,
-    events: std.ArrayListUnmanaged(AuditEvent),
+    events: ManagedVec<AuditEvent>,
     next_seq: u64,
     head_hash: [32]u8,
     total_redacted: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
-        }
+        freeSlice(alloc, _.tenant_id);
         _.tenant_id = &[];
 
         let i: usize = 0;
@@ -279,8 +267,7 @@ struct TenantChain {
             _.events.items[i].deinit(alloc);
             i += 1;
         }
-        _.events.deinit(alloc);
-        _.events = .empty;
+        _.events.deinit();
     }
 }
 
@@ -388,9 +375,17 @@ fn dupSlice(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) {
         return &[];
     }
-    const buf = alloc.alloc(u8, s.len) catch return AuditError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, s.len) } catch return AuditError.OutOfMemory;
     @memcpy(buf, s);
     return buf;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
 fn writeU32LE(buf: []u8, offset: usize, v: u32) {
@@ -439,33 +434,33 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u8): void! {
-    out.append(alloc, v) catch return AuditError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return AuditError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return AuditError.OutOfMemory;
+    out.appendSlice(&tmp) catch return AuditError.OutOfMemory;
 }
 
-fn appendU64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return AuditError.OutOfMemory;
+    out.appendSlice(&tmp) catch return AuditError.OutOfMemory;
 }
 
-fn appendI64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
     const u: u64 = @bitCast(v);
-    appendU64LE(alloc, out, u)?;
+    appendU64LE(out, u)?;
 }
 
-fn appendBytes(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendBytes(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) {
         return AuditError.InvalidArchive;
     }
-    appendU32LE(alloc, out, s.len as u32)?;
-    out.appendSlice(alloc, s) catch return AuditError.OutOfMemory;
+    appendU32LE(out, s.len as u32)?;
+    out.appendSlice(s) catch return AuditError.OutOfMemory;
 }
 
 // ============================================================================
@@ -740,15 +735,15 @@ fn matchKeyValueSecret(s: []const u8, pos: usize): KvSecretMatch? {
 }
 
 pub fn redactSecrets(alloc: std.mem.Allocator, input: []const u8): RedactionResult! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let count: u32 = 0;
     let i: usize = 0;
     while (i < input.len) {
         const bearer_len = matchBearerSecret(input, i);
         if (bearer_len > 0) {
-            out.appendSlice(alloc, REDACTED_MARKER) catch return AuditError.OutOfMemory;
+            out.appendSlice(REDACTED_MARKER) catch return AuditError.OutOfMemory;
             count += 1;
             i += bearer_len;
             continue;
@@ -756,7 +751,7 @@ pub fn redactSecrets(alloc: std.mem.Allocator, input: []const u8): RedactionResu
 
         const pref_len = matchPrefixedSecret(input, i);
         if (pref_len > 0) {
-            out.appendSlice(alloc, REDACTED_MARKER) catch return AuditError.OutOfMemory;
+            out.appendSlice(REDACTED_MARKER) catch return AuditError.OutOfMemory;
             count += 1;
             i += pref_len;
             continue;
@@ -765,18 +760,18 @@ pub fn redactSecrets(alloc: std.mem.Allocator, input: []const u8): RedactionResu
         const kv_opt = matchKeyValueSecret(input, i);
         if (kv_opt != null) {
             const kv = kv_opt.?;
-            out.appendSlice(alloc, input[i..(i + kv.prefix_len)]) catch return AuditError.OutOfMemory;
-            out.appendSlice(alloc, REDACTED_MARKER) catch return AuditError.OutOfMemory;
+            out.appendSlice(input[i..(i + kv.prefix_len)]) catch return AuditError.OutOfMemory;
+            out.appendSlice(REDACTED_MARKER) catch return AuditError.OutOfMemory;
             count += 1;
             i += kv.total_len;
             continue;
         }
 
-        out.append(alloc, input[i]) catch return AuditError.OutOfMemory;
+        out.appendByte(input[i]) catch return AuditError.OutOfMemory;
         i += 1;
     }
 
-    const owned = out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+    const owned = out.toOwnedSlice() catch return AuditError.OutOfMemory;
     return RedactionResult {
         text: owned,
         redacted_count: count,
@@ -787,17 +782,17 @@ pub fn redactSecrets(alloc: std.mem.Allocator, input: []const u8): RedactionResu
 // 4. NDJSON Formatting & Archive Binary Codec ("AUD1")
 // ============================================================================
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return AuditError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return AuditError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         switch (c) {
-            '"' => out.appendSlice(alloc, "\\\"") catch return AuditError.OutOfMemory,
-            '\\' => out.appendSlice(alloc, "\\\\") catch return AuditError.OutOfMemory,
-            '\n' => out.appendSlice(alloc, "\\n") catch return AuditError.OutOfMemory,
-            '\r' => out.appendSlice(alloc, "\\r") catch return AuditError.OutOfMemory,
-            '\t' => out.appendSlice(alloc, "\\t") catch return AuditError.OutOfMemory,
+            '"' => out.appendSlice("\\\"") catch return AuditError.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return AuditError.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return AuditError.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return AuditError.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return AuditError.OutOfMemory,
             else => {
                 if (c < 0x20) {
                     const hex_chars: []const u8 = "0123456789abcdef";
@@ -809,23 +804,23 @@ fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
                         hex_chars[(c >> 4) & 0x0F],
                         hex_chars[c & 0x0F],
                     ];
-                    out.appendSlice(alloc, &esc) catch return AuditError.OutOfMemory;
+                    out.appendSlice(&esc) catch return AuditError.OutOfMemory;
                 } else {
-                    out.append(alloc, c) catch return AuditError.OutOfMemory;
+                    out.appendByte(c) catch return AuditError.OutOfMemory;
                 }
             },
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return AuditError.OutOfMemory;
+    out.appendByte('"') catch return AuditError.OutOfMemory;
 }
 
-fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u64): void! {
+fn appendU64Decimal(out: *OwnedBytes, val: u64): void! {
     let tmp: [24]u8 = undefined;
     let v = val;
     let n: usize = 0;
     if (v == 0) {
-        out.append(alloc, '0') catch return AuditError.OutOfMemory;
+        out.appendByte('0') catch return AuditError.OutOfMemory;
         return;
     }
     while (v > 0) {
@@ -835,50 +830,49 @@ fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
     }
     while (n > 0) {
         n -= 1;
-        out.append(alloc, tmp[n]) catch return AuditError.OutOfMemory;
+        out.appendByte(tmp[n]) catch return AuditError.OutOfMemory;
     }
 }
 
-fn appendI64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: i64): void! {
+fn appendI64Decimal(out: *OwnedBytes, val: i64): void! {
     if (val < 0) {
-        out.append(alloc, '-') catch return AuditError.OutOfMemory;
+        out.appendByte('-') catch return AuditError.OutOfMemory;
         const mag: u64 = @intCast(-(val + 1));
-        appendU64Decimal(alloc, out, mag + 1)?;
+        appendU64Decimal(out, mag + 1)?;
     } else {
-        appendU64Decimal(alloc, out, val as u64)?;
+        appendU64Decimal(out, val as u64)?;
     }
 }
 
 fn appendEventNdjsonLine(
-    alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     tenant_id: []const u8,
     ev: *const AuditEvent,
 ): void! {
-    out.appendSlice(alloc, "{\"tenant_id\":") catch return AuditError.OutOfMemory;
-    appendJsonEscaped(alloc, out, tenant_id)?;
-    out.appendSlice(alloc, ",\"seq\":") catch return AuditError.OutOfMemory;
-    appendU64Decimal(alloc, out, ev.seq)?;
-    out.appendSlice(alloc, ",\"ts_ms\":") catch return AuditError.OutOfMemory;
-    appendI64Decimal(alloc, out, ev.ts_ms)?;
-    out.appendSlice(alloc, ",\"category\":") catch return AuditError.OutOfMemory;
-    appendJsonEscaped(alloc, out, ev.category.asLabel())?;
-    out.appendSlice(alloc, ",\"actor_id\":") catch return AuditError.OutOfMemory;
-    appendJsonEscaped(alloc, out, ev.actor_id)?;
-    out.appendSlice(alloc, ",\"action\":") catch return AuditError.OutOfMemory;
-    appendJsonEscaped(alloc, out, ev.action)?;
-    out.appendSlice(alloc, ",\"summary\":") catch return AuditError.OutOfMemory;
-    appendJsonEscaped(alloc, out, ev.summary)?;
-    out.appendSlice(alloc, ",\"redacted_count\":") catch return AuditError.OutOfMemory;
-    appendU64Decimal(alloc, out, ev.redacted_count as u64)?;
+    out.appendSlice("{\"tenant_id\":") catch return AuditError.OutOfMemory;
+    appendJsonEscaped(out, tenant_id)?;
+    out.appendSlice(",\"seq\":") catch return AuditError.OutOfMemory;
+    appendU64Decimal(out, ev.seq)?;
+    out.appendSlice(",\"ts_ms\":") catch return AuditError.OutOfMemory;
+    appendI64Decimal(out, ev.ts_ms)?;
+    out.appendSlice(",\"category\":") catch return AuditError.OutOfMemory;
+    appendJsonEscaped(out, ev.category.asLabel())?;
+    out.appendSlice(",\"actor_id\":") catch return AuditError.OutOfMemory;
+    appendJsonEscaped(out, ev.actor_id)?;
+    out.appendSlice(",\"action\":") catch return AuditError.OutOfMemory;
+    appendJsonEscaped(out, ev.action)?;
+    out.appendSlice(",\"summary\":") catch return AuditError.OutOfMemory;
+    appendJsonEscaped(out, ev.summary)?;
+    out.appendSlice(",\"redacted_count\":") catch return AuditError.OutOfMemory;
+    appendU64Decimal(out, ev.redacted_count as u64)?;
 
     const prev_hex = hashToHex(ev.prev_hash);
     const entry_hex = hashToHex(ev.entry_hash);
-    out.appendSlice(alloc, ",\"prev_hash\":\"") catch return AuditError.OutOfMemory;
-    out.appendSlice(alloc, &prev_hex) catch return AuditError.OutOfMemory;
-    out.appendSlice(alloc, "\",\"entry_hash\":\"") catch return AuditError.OutOfMemory;
-    out.appendSlice(alloc, &entry_hex) catch return AuditError.OutOfMemory;
-    out.appendSlice(alloc, "\"}\n") catch return AuditError.OutOfMemory;
+    out.appendSlice(",\"prev_hash\":\"") catch return AuditError.OutOfMemory;
+    out.appendSlice(&prev_hex) catch return AuditError.OutOfMemory;
+    out.appendSlice("\",\"entry_hash\":\"") catch return AuditError.OutOfMemory;
+    out.appendSlice(&entry_hex) catch return AuditError.OutOfMemory;
+    out.appendSlice("\"}\n") catch return AuditError.OutOfMemory;
 }
 
 struct BinCursor {
@@ -938,39 +932,39 @@ struct BinCursor {
     }
 }
 
-fn serializeChainPayload(alloc: std.mem.Allocator, chain: *const TenantChain): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+fn serializeChainPayload(alloc: std.mem.Allocator, chain: *const TenantChain): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    appendBytes(alloc, &out, chain.tenant_id)?;
-    appendU64LE(alloc, &out, chain.next_seq)?;
-    appendU64LE(alloc, &out, chain.total_redacted)?;
-    out.appendSlice(alloc, &chain.head_hash) catch return AuditError.OutOfMemory;
-    appendU32LE(alloc, &out, chain.events.items.len as u32)?;
+    appendBytes(&out, chain.tenant_id)?;
+    appendU64LE(&out, chain.next_seq)?;
+    appendU64LE(&out, chain.total_redacted)?;
+    out.appendSlice(&chain.head_hash) catch return AuditError.OutOfMemory;
+    appendU32LE(&out, chain.events.items.len as u32)?;
 
     let i: usize = 0;
     while (i < chain.events.items.len) {
         const ev = &chain.events.items[i];
-        appendU64LE(alloc, &out, ev.seq)?;
-        appendI64LE(alloc, &out, ev.ts_ms)?;
-        appendU8(alloc, &out, @intFromEnum(ev.category))?;
-        appendU32LE(alloc, &out, ev.redacted_count)?;
-        out.appendSlice(alloc, &ev.prev_hash) catch return AuditError.OutOfMemory;
-        out.appendSlice(alloc, &ev.entry_hash) catch return AuditError.OutOfMemory;
-        appendBytes(alloc, &out, ev.actor_id)?;
-        appendBytes(alloc, &out, ev.action)?;
-        appendBytes(alloc, &out, ev.summary)?;
+        appendU64LE(&out, ev.seq)?;
+        appendI64LE(&out, ev.ts_ms)?;
+        appendU8(&out, @intFromEnum(ev.category))?;
+        appendU32LE(&out, ev.redacted_count)?;
+        out.appendSlice(&ev.prev_hash) catch return AuditError.OutOfMemory;
+        out.appendSlice(&ev.entry_hash) catch return AuditError.OutOfMemory;
+        appendBytes(&out, ev.actor_id)?;
+        appendBytes(&out, ev.action)?;
+        appendBytes(&out, ev.summary)?;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return AuditError.OutOfMemory;
+    return out;
 }
 
 fn deserializeChainPayload(alloc: std.mem.Allocator, plain: []const u8): TenantChain! {
     let cur = BinCursor { data: plain };
 
     const tenant_id = cur.readBytesOwned(alloc)?;
-    errdefer alloc.free(tenant_id);
+    errdefer freeSlice(alloc, tenant_id);
     if (tenant_id.len == 0) {
         return AuditError.InvalidArchive;
     }
@@ -982,7 +976,7 @@ fn deserializeChainPayload(alloc: std.mem.Allocator, plain: []const u8): TenantC
 
     let chain = TenantChain {
         tenant_id: tenant_id,
-        events: .empty,
+        events: ManagedVec<AuditEvent>.init(alloc),
         next_seq: next_seq,
         head_hash: head_hash,
         total_redacted: total_redacted,
@@ -1004,11 +998,11 @@ fn deserializeChainPayload(alloc: std.mem.Allocator, plain: []const u8): TenantC
         const prev_hash = cur.readHash()?;
         const entry_hash = cur.readHash()?;
         const actor_id = cur.readBytesOwned(alloc)?;
-        errdefer alloc.free(actor_id);
+        errdefer freeSlice(alloc, actor_id);
         const action = cur.readBytesOwned(alloc)?;
-        errdefer alloc.free(action);
+        errdefer freeSlice(alloc, action);
         const summary = cur.readBytesOwned(alloc)?;
-        errdefer alloc.free(summary);
+        errdefer freeSlice(alloc, summary);
 
         const ev = AuditEvent {
             seq: seq,
@@ -1021,7 +1015,7 @@ fn deserializeChainPayload(alloc: std.mem.Allocator, plain: []const u8): TenantC
             prev_hash: prev_hash,
             entry_hash: entry_hash,
         };
-        chain.events.append(alloc, ev) catch return AuditError.OutOfMemory;
+        chain.events.push(ev) catch return AuditError.OutOfMemory;
         i += 1;
     }
 
@@ -1195,8 +1189,8 @@ pub struct AuditTrailHub {
     auto_redact: bool,
     zstd_level: i32,
     max_archive_bytes: usize,
-    chains: std.ArrayListUnmanaged(TenantChain),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    chains: ManagedVec<TenantChain>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): AuditTrailHub {
         return AuditTrailHub {
@@ -1204,8 +1198,8 @@ pub struct AuditTrailHub {
             auto_redact: true,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            chains: .empty,
-            tenant_index: .empty,
+            chains: ManagedVec<TenantChain>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1232,20 +1226,14 @@ pub struct AuditTrailHub {
     }
 
     fn releaseAll(*_) {
-        let it = _.tenant_index.keyIterator();
-        while (key_ptr := it.next()) {
-            _.alloc.free(key_ptr.*);
-        }
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenant_index.deinit();
 
         let i: usize = 0;
         while (i < _.chains.items.len) {
             _.chains.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.chains.deinit(_.alloc);
-        _.chains = .empty;
+        _.chains.deinit();
     }
 
     pub fn setAutoRedact(*_, enabled: bool) {
@@ -1276,25 +1264,23 @@ pub struct AuditTrailHub {
             return existing.?;
         }
 
-        const key_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(key_copy);
         const chain_tid = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(chain_tid);
+        errdefer freeSlice(_.alloc, chain_tid);
 
         const idx = _.chains.items.len;
         const chain = TenantChain {
             tenant_id: chain_tid,
-            events: .empty,
+            events: ManagedVec<AuditEvent>.init(_.alloc),
             next_seq: 1,
             head_hash: GENESIS_HASH,
             total_redacted: 0,
         };
-        _.chains.append(_.alloc, chain) catch return AuditError.OutOfMemory;
+        _.chains.push(chain) catch return AuditError.OutOfMemory;
         errdefer {
             * = _.chains.pop();
         }
 
-        _.tenant_index.put(_.alloc, key_copy, idx) catch return AuditError.OutOfMemory;
+        _.tenant_index.put(tenant_id, idx) catch return AuditError.OutOfMemory;
         return idx;
     }
 
@@ -1317,7 +1303,7 @@ pub struct AuditTrailHub {
         let chain = &_.chains.items[idx];
 
         const actor_owned = dupSlice(_.alloc, input.actor_id)?;
-        errdefer _.alloc.free(actor_owned);
+        errdefer freeSlice(_.alloc, actor_owned);
 
         let action_owned: []u8 = &[];
         let summary_owned: []u8 = &[];
@@ -1330,7 +1316,7 @@ pub struct AuditTrailHub {
         } else {
             action_owned = dupSlice(_.alloc, input.action)?;
         }
-        errdefer _.alloc.free(action_owned);
+        errdefer freeSlice(_.alloc, action_owned);
 
         if (_.auto_redact) {
             let sum_res = redactSecrets(_.alloc, input.summary)?;
@@ -1339,7 +1325,7 @@ pub struct AuditTrailHub {
         } else {
             summary_owned = dupSlice(_.alloc, input.summary)?;
         }
-        errdefer _.alloc.free(summary_owned);
+        errdefer freeSlice(_.alloc, summary_owned);
 
         const seq = chain.next_seq;
         const prev_hash = chain.head_hash;
@@ -1367,7 +1353,7 @@ pub struct AuditTrailHub {
             entry_hash: entry_hash,
         };
 
-        chain.events.append(_.alloc, ev) catch return AuditError.OutOfMemory;
+        chain.events.push(ev) catch return AuditError.OutOfMemory;
         chain.next_seq = seq + 1;
         chain.head_hash = entry_hash;
         chain.total_redacted += redacted_count as u64;
@@ -1466,23 +1452,17 @@ pub struct AuditTrailHub {
         }
         const rm_idx = idx_opt.?;
 
-        let removed_chain = _.chains.orderedRemove(rm_idx);
-        removed_chain.deinit(_.alloc);
+        if (removed_chain := _.chains.orderedRemove(rm_idx)) {
+            let mut_removed = removed_chain;
+            mut_removed.deinit(_.alloc);
+        }
 
         // Rebuild index cleanly to reflect shifted indices
-        let it = _.tenant_index.keyIterator();
-        while (key_ptr := it.next()) {
-            _.alloc.free(key_ptr.*);
-        }
         _.tenant_index.clearRetainingCapacity();
 
         let i: usize = 0;
         while (i < _.chains.items.len) {
-            const k = dupSlice(_.alloc, _.chains.items[i].tenant_id) catch return true;
-            _.tenant_index.put(_.alloc, k, i) catch {
-                _.alloc.free(k);
-                return true;
-            };
+            _.tenant_index.put(_.chains.items[i].tenant_id, i) catch return true;
             i += 1;
         }
         return true;
@@ -1500,7 +1480,7 @@ pub struct AuditTrailHub {
         const idx = _.requireTenantIndex(tenant_id)?;
         const chain = &_.chains.items[idx];
 
-        let result = AuditQueryResult { events: .empty };
+        let result = AuditQueryResult { events: ManagedVec<AuditEvent>.init(out_alloc) };
         errdefer result.deinit(out_alloc);
 
         let i: usize = 0;
@@ -1508,7 +1488,7 @@ pub struct AuditTrailHub {
             const ev = &chain.events.items[i];
             if (eventMatchesQuery(ev, query)) {
                 const cloned = ev.clone(out_alloc)?;
-                result.events.append(out_alloc, cloned) catch {
+                result.events.push(cloned) catch {
                     let mut_c = cloned;
                     mut_c.deinit(out_alloc);
                     return AuditError.OutOfMemory;
@@ -1531,15 +1511,15 @@ pub struct AuditTrailHub {
         const idx = _.requireTenantIndex(tenant_id)?;
         const chain = &_.chains.items[idx];
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
 
         let emitted: usize = 0;
         let i: usize = 0;
         while (i < chain.events.items.len) {
             const ev = &chain.events.items[i];
             if (eventMatchesQuery(ev, query)) {
-                appendEventNdjsonLine(out_alloc, &out, chain.tenant_id, ev)?;
+                appendEventNdjsonLine(&out, chain.tenant_id, ev)?;
                 emitted += 1;
                 if (query.limit > 0 && emitted >= query.limit) {
                     break;
@@ -1548,7 +1528,7 @@ pub struct AuditTrailHub {
             i += 1;
         }
 
-        return out.toOwnedSlice(out_alloc) catch return AuditError.OutOfMemory;
+        return out.toOwnedSlice() catch return AuditError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -1564,8 +1544,9 @@ pub struct AuditTrailHub {
         const idx = _.requireTenantIndex(tenant_id)?;
         const chain = &_.chains.items[idx];
 
-        const raw = serializeChainPayload(_.alloc, chain)?;
-        defer _.alloc.free(raw);
+        let raw_buf = serializeChainPayload(_.alloc, chain)?;
+        defer raw_buf.deinit();
+        const raw = raw_buf.asSlice();
 
         if (raw.len > _.max_archive_bytes || raw.len > 0xFFFF_FFFF) {
             return AuditError.InvalidArchive;
@@ -1575,32 +1556,39 @@ pub struct AuditTrailHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return AuditError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         if (compressed.len > 0xFFFF_FFFF) {
             return AuditError.CompressionFailed;
         }
 
-        const total_len = AUD_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, total_len) catch return AuditError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let hdr_buf: [AUD_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], AUD_MAGIC);
+        hdr_buf[4] = AUD_VERSION;
+        hdr_buf[5] = AUD_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        writeU32LE(&hdr_buf, 8, raw.len as u32);
+        writeU32LE(&hdr_buf, 12, compressed.len as u32);
+        writeU64LE(&hdr_buf, 16, raw_checksum);
+        writeU64LE(&hdr_buf, 24, 0);
+        writeI32LE(&hdr_buf, 32, _.zstd_level);
 
-        @memcpy(frame[0..4], AUD_MAGIC);
-        frame[4] = AUD_VERSION;
-        frame[5] = AUD_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        writeU32LE(frame, 8, raw.len as u32);
-        writeU32LE(frame, 12, compressed.len as u32);
-        writeU64LE(frame, 16, raw_checksum);
-        writeU64LE(frame, 24, 0);
-        writeI32LE(frame, 32, _.zstd_level);
-        @memcpy(frame[AUD_HEADER_SIZE..total_len], compressed);
-
-        let fhash = fnv1a64Update(FNV_OFFSET_BASIS, frame[0..24]);
-        fhash = fnv1a64Update(fhash, frame[32..AUD_HEADER_SIZE]);
+        let fhash = fnv1a64Update(FNV_OFFSET_BASIS, hdr_buf[0..24]);
+        fhash = fnv1a64Update(fhash, hdr_buf[32..AUD_HEADER_SIZE]);
         fhash = fnv1a64Update(fhash, compressed);
-        writeU64LE(frame, 24, fhash);
+        writeU64LE(&hdr_buf, 24, fhash);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(AUD_HEADER_SIZE + compressed.len) catch return AuditError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return AuditError.OutOfMemory;
+        frame_buf.appendSlice(compressed) catch return AuditError.OutOfMemory;
+        const frame = frame_buf.toOwnedSlice() catch return AuditError.OutOfMemory;
 
         const ratio = if (frame.len > 0) (raw.len as f64) / (frame.len as f64) else 1.0;
 
@@ -1630,7 +1618,11 @@ pub struct AuditTrailHub {
         const plain = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_archive_bytes) catch {
             return AuditError.DecompressionFailed;
         };
-        defer _.alloc.free(plain);
+        defer {
+            unsafe {
+                _.alloc.free(plain);
+            }
+        }
 
         if (plain.len != (hdr.raw_size as usize)) {
             return AuditError.InvalidArchive;
@@ -1666,15 +1658,12 @@ pub struct AuditTrailHub {
             return report;
         }
 
-        const key_copy = dupSlice(_.alloc, chain.tenant_id)?;
-        errdefer _.alloc.free(key_copy);
-
         const idx = _.chains.items.len;
-        _.chains.append(_.alloc, chain) catch return AuditError.OutOfMemory;
+        _.chains.push(chain) catch return AuditError.OutOfMemory;
         errdefer {
             * = _.chains.pop();
         }
-        _.tenant_index.put(_.alloc, key_copy, idx) catch return AuditError.OutOfMemory;
+        _.tenant_index.put(_.chains.items[idx].tenant_id, idx) catch return AuditError.OutOfMemory;
         return report;
     }
 }

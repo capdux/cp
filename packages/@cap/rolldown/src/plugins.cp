@@ -2,9 +2,20 @@
 // License: MIT
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err PluginPipelineError {
     OutOfMemory,
+}
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    return unsafe { alloc.dupe(u8, s) } catch return PluginPipelineError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -43,7 +54,7 @@ pub fn resolveAliasPath(
         }
         // Exact match
         if (std.mem.eql(u8, specifier, entry.find)) {
-            return alloc.dupe(u8, entry.replacement) catch return PluginPipelineError.OutOfMemory;
+            return dupeBytes(alloc, entry.replacement);
         }
         // Directory prefix match: "@openclaw" matches "@openclaw/foo.js"
         if (std.mem.startsWith(u8, specifier, entry.find) &&
@@ -121,27 +132,25 @@ fn fnv1a32(data: []const u8): u32 {
     return h;
 }
 
-fn appendJsonEscaped(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return PluginPipelineError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return PluginPipelineError.OutOfMemory;
     for (b in s) {
         switch (b) {
-            '"' => out.appendSlice(alloc, "\\\"") catch return PluginPipelineError.OutOfMemory,
-            '\\' => out.appendSlice(alloc, "\\\\") catch return PluginPipelineError.OutOfMemory,
-            '\n' => out.appendSlice(alloc, "\\n") catch return PluginPipelineError.OutOfMemory,
-            '\r' => out.appendSlice(alloc, "\\r") catch return PluginPipelineError.OutOfMemory,
-            '\t' => out.appendSlice(alloc, "\\t") catch return PluginPipelineError.OutOfMemory,
+            '"' => out.appendSlice("\\\"") catch return PluginPipelineError.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return PluginPipelineError.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return PluginPipelineError.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return PluginPipelineError.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return PluginPipelineError.OutOfMemory,
             else => {
                 if (b < 0x20) {
-                    const hex = std.fmt.allocPrint(alloc, "\\u{x:0>4}", .{b}) catch return PluginPipelineError.OutOfMemory;
-                    defer alloc.free(hex);
-                    out.appendSlice(alloc, hex) catch return PluginPipelineError.OutOfMemory;
+                    out.appendFmt("\\u{x:0>4}", .{b}) catch return PluginPipelineError.OutOfMemory;
                 } else {
-                    out.append(alloc, b) catch return PluginPipelineError.OutOfMemory;
+                    out.appendByte(b) catch return PluginPipelineError.OutOfMemory;
                 }
             },
         }
     }
-    out.append(alloc, '"') catch return PluginPipelineError.OutOfMemory;
+    out.appendByte('"') catch return PluginPipelineError.OutOfMemory;
 }
 
 /// Transform raw asset bytes into an ES module according to `AssetQueryKind`:
@@ -158,21 +167,21 @@ pub fn transformAssetModule(
 ): ([]u8)! {
     switch (kind) {
         .None => {
-            return alloc.dupe(u8, content) catch return PluginPipelineError.OutOfMemory;
+            return dupeBytes(alloc, content);
         },
         .Raw => {
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
-            out.appendSlice(alloc, "export default ") catch return PluginPipelineError.OutOfMemory;
-            appendJsonEscaped(&out, alloc, content)?;
-            out.appendSlice(alloc, ";\n") catch return PluginPipelineError.OutOfMemory;
-            return out.toOwnedSlice(alloc) catch return PluginPipelineError.OutOfMemory;
+            let out = OwnedBytes.init(alloc);
+            errdefer out.deinit();
+            out.appendSlice("export default ") catch return PluginPipelineError.OutOfMemory;
+            appendJsonEscaped(&out, content)?;
+            out.appendSlice(";\n") catch return PluginPipelineError.OutOfMemory;
+            return out.toOwnedSlice() catch return PluginPipelineError.OutOfMemory;
         },
         .Inline => {
             const mime = guessAssetMimeType(path);
             const enc_len = std.base64.standard.Encoder.calcSize(content.len);
-            const b64_buf = alloc.alloc(u8, enc_len) catch return PluginPipelineError.OutOfMemory;
-            defer alloc.free(b64_buf);
+            const b64_buf = unsafe { alloc.alloc(u8, enc_len) } catch return PluginPipelineError.OutOfMemory;
+            defer freeBytes(alloc, b64_buf);
             const encoded = std.base64.standard.Encoder.encode(b64_buf, content);
             return std.fmt.allocPrint(
                 alloc,
@@ -259,38 +268,38 @@ pub struct CssModuleEntry {
 
 pub struct CssExtractCollector {
     alloc: std.mem.Allocator,
-    entries: std.ArrayList(CssModuleEntry),
+    entries: ManagedVec<CssModuleEntry>,
 
     pub static fn init(alloc: std.mem.Allocator): CssExtractCollector {
         return CssExtractCollector{
             alloc: alloc,
-            entries: .empty,
+            entries: ManagedVec<CssModuleEntry>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
         for (entry in _.entries.items) {
-            _.alloc.free(entry.module_id);
-            _.alloc.free(entry.css);
+            freeBytes(_.alloc, entry.module_id);
+            freeBytes(_.alloc, entry.css);
         }
-        _.entries.deinit(_.alloc);
+        _.entries.deinit();
     }
 
     /// Record or update CSS extracted from a module ID while preserving insertion order.
     pub fn addCss(*_, module_id: []const u8, css: []const u8): void! {
         for (i in 0.._.entries.items.len) {
             if (std.mem.eql(u8, _.entries.items[i].module_id, module_id)) {
-                const new_css = _.alloc.dupe(u8, css) catch return PluginPipelineError.OutOfMemory;
-                _.alloc.free(_.entries.items[i].css);
+                const new_css = dupeBytes(_.alloc, css)?;
+                freeBytes(_.alloc, _.entries.items[i].css);
                 _.entries.items[i].css = new_css;
                 return;
             }
         }
-        const id_copy = _.alloc.dupe(u8, module_id) catch return PluginPipelineError.OutOfMemory;
-        errdefer _.alloc.free(id_copy);
-        const css_copy = _.alloc.dupe(u8, css) catch return PluginPipelineError.OutOfMemory;
-        errdefer _.alloc.free(css_copy);
-        _.entries.append(_.alloc, CssModuleEntry{
+        const id_copy = dupeBytes(_.alloc, module_id)?;
+        errdefer freeBytes(_.alloc, id_copy);
+        const css_copy = dupeBytes(_.alloc, css)?;
+        errdefer freeBytes(_.alloc, css_copy);
+        _.entries.push(CssModuleEntry{
             module_id: id_copy,
             css: css_copy,
         }) catch return PluginPipelineError.OutOfMemory;
@@ -303,22 +312,22 @@ pub struct CssExtractCollector {
     /// Emit all collected CSS modules concatenated into a single bundle stylesheet.
     /// Caller owns the returned slice (`alloc.free(out)`).
     pub fn emitBundleCss(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         for (i in 0.._.entries.items.len) {
             const entry = _.entries.items[i];
             if (i > 0) {
-                out.append(alloc, '\n') catch return PluginPipelineError.OutOfMemory;
+                out.appendByte('\n') catch return PluginPipelineError.OutOfMemory;
             }
-            out.appendSlice(alloc, "/* ") catch return PluginPipelineError.OutOfMemory;
-            out.appendSlice(alloc, entry.module_id) catch return PluginPipelineError.OutOfMemory;
-            out.appendSlice(alloc, " */\n") catch return PluginPipelineError.OutOfMemory;
-            out.appendSlice(alloc, entry.css) catch return PluginPipelineError.OutOfMemory;
+            out.appendSlice("/* ") catch return PluginPipelineError.OutOfMemory;
+            out.appendSlice(entry.module_id) catch return PluginPipelineError.OutOfMemory;
+            out.appendSlice(" */\n") catch return PluginPipelineError.OutOfMemory;
+            out.appendSlice(entry.css) catch return PluginPipelineError.OutOfMemory;
             if (entry.css.len > 0 && entry.css[entry.css.len - 1] != '\n') {
-                out.append(alloc, '\n') catch return PluginPipelineError.OutOfMemory;
+                out.appendByte('\n') catch return PluginPipelineError.OutOfMemory;
             }
         }
-        return out.toOwnedSlice(alloc) catch return PluginPipelineError.OutOfMemory;
+        return out.toOwnedSlice() catch return PluginPipelineError.OutOfMemory;
     }
 }
 
@@ -359,41 +368,41 @@ pub struct RolldownPlugin {
 
 pub struct RolldownPluginPipeline {
     alloc: std.mem.Allocator,
-    plugins: std.ArrayList(RolldownPlugin),
-    aliases: std.ArrayList(AliasEntry),
-    manual_chunks: std.ArrayList(ManualChunkRule),
+    plugins: ManagedVec<RolldownPlugin>,
+    aliases: ManagedVec<AliasEntry>,
+    manual_chunks: ManagedVec<ManualChunkRule>,
     css: CssExtractCollector,
 
     pub static fn init(alloc: std.mem.Allocator): RolldownPluginPipeline {
         return RolldownPluginPipeline{
             alloc: alloc,
-            plugins: .empty,
-            aliases: .empty,
-            manual_chunks: .empty,
+            plugins: ManagedVec<RolldownPlugin>.init(alloc),
+            aliases: ManagedVec<AliasEntry>.init(alloc),
+            manual_chunks: ManagedVec<ManualChunkRule>.init(alloc),
             css: CssExtractCollector.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.plugins.deinit(_.alloc);
-        _.aliases.deinit(_.alloc);
-        _.manual_chunks.deinit(_.alloc);
+        _.plugins.deinit();
+        _.aliases.deinit();
+        _.manual_chunks.deinit();
         _.css.deinit();
     }
 
     pub fn addPlugin(*_, plugin: RolldownPlugin): void! {
-        _.plugins.append(_.alloc, plugin) catch return PluginPipelineError.OutOfMemory;
+        _.plugins.push(plugin) catch return PluginPipelineError.OutOfMemory;
     }
 
     pub fn addAlias(*_, find: []const u8, replacement: []const u8): void! {
-        _.aliases.append(_.alloc, AliasEntry{
+        _.aliases.push(AliasEntry{
             find: find,
             replacement: replacement,
         }) catch return PluginPipelineError.OutOfMemory;
     }
 
     pub fn addManualChunk(*_, chunk_name: []const u8, pattern: []const u8): void! {
-        _.manual_chunks.append(_.alloc, ManualChunkRule{
+        _.manual_chunks.push(ManualChunkRule{
             chunk_name: chunk_name,
             pattern: pattern,
         }) catch return PluginPipelineError.OutOfMemory;
@@ -412,7 +421,7 @@ pub struct RolldownPluginPipeline {
             if (hook := plugin.resolve_id_fn) {
                 if (resolved := hook(alloc, candidate, importer)) {
                     if (owned := candidate_owned) {
-                        alloc.free(owned);
+                        freeBytes(alloc, owned);
                     }
                     return resolved;
                 }
@@ -422,7 +431,7 @@ pub struct RolldownPluginPipeline {
         if (owned := candidate_owned) {
             return owned;
         }
-        return alloc.dupe(u8, source) catch return PluginPipelineError.OutOfMemory;
+        return dupeBytes(alloc, source);
     }
 
     /// Execute plugin `load` hooks in order (first non-null wins).
@@ -441,11 +450,11 @@ pub struct RolldownPluginPipeline {
     /// Execute plugin `transform` hooks sequentially, piping each transformed output into the next.
     /// Caller owns the returned slice (`alloc.free(out)`).
     pub fn runTransform(alloc: std.mem.Allocator, code: []const u8, id: []const u8): ([]u8)! {
-        let current = alloc.dupe(u8, code) catch return PluginPipelineError.OutOfMemory;
+        let current = dupeBytes(alloc, code)?;
         for (plugin in _.plugins.items) {
             if (hook := plugin.transform_fn) {
                 if (next := hook(alloc, current, id)) {
-                    alloc.free(current);
+                    freeBytes(alloc, current);
                     current = next;
                 }
             }
@@ -456,11 +465,11 @@ pub struct RolldownPluginPipeline {
     /// Execute plugin `generateBundle` hooks sequentially on a generated chunk.
     /// Caller owns the returned slice (`alloc.free(out)`).
     pub fn runGenerateBundle(alloc: std.mem.Allocator, chunk_name: []const u8, code: []const u8): ([]u8)! {
-        let current = alloc.dupe(u8, code) catch return PluginPipelineError.OutOfMemory;
+        let current = dupeBytes(alloc, code)?;
         for (plugin in _.plugins.items) {
             if (hook := plugin.generate_bundle_fn) {
                 if (next := hook(alloc, chunk_name, current)) {
-                    alloc.free(current);
+                    freeBytes(alloc, current);
                     current = next;
                 }
             }

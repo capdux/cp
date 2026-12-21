@@ -96,33 +96,33 @@ pub struct Lz4Buffer {
 
     pub static fn compress(allocator: std.mem.Allocator, src: []const u8): Lz4Buffer! {
         const bound = try compressBound(src.len);
-        const buf = allocator.alloc(u8, bound) catch return Lz4Error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, bound) } catch return Lz4Error.OutOfMemory;
         const used = compressInto(src, buf) catch |e| {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return e;
         };
-        const shrunk = allocator.realloc(buf, used.len) catch buf[0..used.len];
+        const shrunk = unsafe { allocator.realloc(buf, used.len) } catch buf[0..used.len];
         return Lz4Buffer{ .data = shrunk, .allocator = allocator };
     }
 
     pub static fn compressHC(allocator: std.mem.Allocator, src: []const u8, level: i32): Lz4Buffer! {
         const bound = try compressBound(src.len);
-        const buf = allocator.alloc(u8, bound) catch return Lz4Error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, bound) } catch return Lz4Error.OutOfMemory;
         const used = compressHCInto(src, buf, level) catch |e| {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return e;
         };
-        const shrunk = allocator.realloc(buf, used.len) catch buf[0..used.len];
+        const shrunk = unsafe { allocator.realloc(buf, used.len) } catch buf[0..used.len];
         return Lz4Buffer{ .data = shrunk, .allocator = allocator };
     }
 
     pub static fn decompress(allocator: std.mem.Allocator, src: []const u8, max_uncompressed: usize): Lz4Buffer! {
-        const buf = allocator.alloc(u8, max_uncompressed) catch return Lz4Error.OutOfMemory;
+        const buf = unsafe { allocator.alloc(u8, max_uncompressed) } catch return Lz4Error.OutOfMemory;
         const used = decompressInto(src, buf) catch |e| {
-            allocator.free(buf);
+            unsafe { allocator.free(buf); }
             return e;
         };
-        const shrunk = allocator.realloc(buf, used.len) catch buf[0..used.len];
+        const shrunk = unsafe { allocator.realloc(buf, used.len) } catch buf[0..used.len];
         return Lz4Buffer{ .data = shrunk, .allocator = allocator };
     }
 
@@ -132,7 +132,7 @@ pub struct Lz4Buffer {
 
     ~init() {
         if (_.data.len > 0) {
-            _.allocator.free(_.data);
+            unsafe { _.allocator.free(_.data); }
             _.data = _.data[0..0];
         }
     }

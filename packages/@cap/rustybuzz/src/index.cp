@@ -73,9 +73,9 @@ pub fn shapeTsv(
     }
 
     if (tp := out_tsv_ptr) {
-        return alloc.dupe(u8, tp[0..out_tsv_len]) catch return RustybuzzError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, tp[0..out_tsv_len]) } catch return RustybuzzError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return RustybuzzError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return RustybuzzError.OutOfMemory;
 }
 
 /// Shape UTF-8 text and return aggregate glyph metrics.

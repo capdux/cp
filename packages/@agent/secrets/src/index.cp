@@ -39,6 +39,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SEC_MAGIC: []const u8 = "SEC1";
 pub const SEC_VERSION: u8 = 1;
@@ -177,7 +178,9 @@ pub struct DecryptedSecret {
     pub fn deinit(*_) {
         if (_.plaintext.len > 0) {
             std.crypto.secureZero(u8, _.plaintext);
-            _.alloc.free(_.plaintext);
+            unsafe {
+                _.alloc.free(_.plaintext);
+            }
             _.plaintext = &.{};
         }
     }
@@ -213,19 +216,27 @@ pub struct IssuedToken {
     pub fn deinit(*_) {
         if (_.token.len > 0) {
             std.crypto.secureZero(u8, _.token);
-            _.alloc.free(_.token);
+            unsafe {
+                _.alloc.free(_.token);
+            }
             _.token = &.{};
         }
         if (_.token_id.len > 0) {
-            _.alloc.free(_.token_id);
+            unsafe {
+                _.alloc.free(_.token_id);
+            }
             _.token_id = &.{};
         }
         if (_.tenant_id.len > 0) {
-            _.alloc.free(_.tenant_id);
+            unsafe {
+                _.alloc.free(_.tenant_id);
+            }
             _.tenant_id = &.{};
         }
         if (_.subject_id.len > 0) {
-            _.alloc.free(_.subject_id);
+            unsafe {
+                _.alloc.free(_.subject_id);
+            }
             _.subject_id = &.{};
         }
     }
@@ -247,15 +258,21 @@ pub struct VerifiedTokenClaims {
 
     pub fn deinit(*_) {
         if (_.token_id.len > 0) {
-            _.alloc.free(_.token_id);
+            unsafe {
+                _.alloc.free(_.token_id);
+            }
             _.token_id = &.{};
         }
         if (_.tenant_id.len > 0) {
-            _.alloc.free(_.tenant_id);
+            unsafe {
+                _.alloc.free(_.tenant_id);
+            }
             _.tenant_id = &.{};
         }
         if (_.subject_id.len > 0) {
-            _.alloc.free(_.subject_id);
+            unsafe {
+                _.alloc.free(_.subject_id);
+            }
             _.subject_id = &.{};
         }
     }
@@ -312,21 +329,25 @@ fn fnv1a64(data: []const u8): u64 {
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return SecretsError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return SecretsError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
-        alloc.free(buf);
+        unsafe {
+            alloc.free(buf);
+        }
     }
 }
 
 fn zeroAndFreeSlice(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
         std.crypto.secureZero(u8, buf);
-        alloc.free(buf);
+        unsafe {
+            alloc.free(buf);
+        }
     }
 }
 
@@ -358,22 +379,18 @@ fn hexNibble(ch: u8): u8? {
     return null;
 }
 
-fn hexDecodeAlloc(alloc: std.mem.Allocator, hex_str: []const u8): []u8! {
+fn hexDecodeAlloc(alloc: std.mem.Allocator, hex_str: []const u8): OwnedBytes! {
     if ((hex_str.len & 1) != 0) return SecretsError.InvalidTokenFormat;
     const out_len = hex_str.len / 2;
-    if (out_len == 0) return &.{};
-    let out = alloc.alloc(u8, out_len) catch return SecretsError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    if (out_len == 0) return out;
+    out.reserve(out_len) catch return SecretsError.OutOfMemory;
     let i: usize = 0;
     while (i < out_len) {
-        const hi = hexNibble(hex_str[i * 2]) orelse {
-            alloc.free(out);
-            return SecretsError.InvalidTokenFormat;
-        };
-        const lo = hexNibble(hex_str[i * 2 + 1]) orelse {
-            alloc.free(out);
-            return SecretsError.InvalidTokenFormat;
-        };
-        out[i] = (hi << 4) | lo;
+        const hi = hexNibble(hex_str[i * 2]) orelse return SecretsError.InvalidTokenFormat;
+        const lo = hexNibble(hex_str[i * 2 + 1]) orelse return SecretsError.InvalidTokenFormat;
+        out.appendByte((hi << 4) | lo) catch return SecretsError.OutOfMemory;
         i += 1;
     }
     return out;
@@ -433,22 +450,18 @@ fn buildAadAlloc(
     tenant_id: []const u8,
     secret_name: []const u8,
     version: u32,
-): []u8! {
+): OwnedBytes! {
     let vbuf: [16]u8 = undefined;
     const vstr = formatU32Dec(&vbuf, version);
     const total = tenant_id.len + 1 + secret_name.len + 2 + vstr.len;
-    let aad = alloc.alloc(u8, total) catch return SecretsError.OutOfMemory;
-    let pos: usize = 0;
-    @memcpy(aad[pos..pos + tenant_id.len], tenant_id);
-    pos += tenant_id.len;
-    aad[pos] = ':';
-    pos += 1;
-    @memcpy(aad[pos..pos + secret_name.len], secret_name);
-    pos += secret_name.len;
-    aad[pos] = ':';
-    aad[pos + 1] = 'v';
-    pos += 2;
-    @memcpy(aad[pos..pos + vstr.len], vstr);
+    let aad = OwnedBytes.init(alloc);
+    errdefer aad.deinit();
+    aad.reserve(total) catch return SecretsError.OutOfMemory;
+    aad.appendSlice(tenant_id) catch return SecretsError.OutOfMemory;
+    aad.appendByte(':') catch return SecretsError.OutOfMemory;
+    aad.appendSlice(secret_name) catch return SecretsError.OutOfMemory;
+    aad.appendSlice(":v") catch return SecretsError.OutOfMemory;
+    aad.appendSlice(vstr) catch return SecretsError.OutOfMemory;
     return aad;
 }
 
@@ -461,14 +474,13 @@ fn deriveInitialTenantSalt(
     let prk: [KEY_LEN]u8 = std.crypto.kdf.hkdf.HkdfSha256.extract(HKDF_SALT_PREFIX, master_key);
     defer std.crypto.secureZero(u8, &prk);
 
-    const info_len = HKDF_SALT_PREFIX.len + tenant_id.len;
-    const info = alloc.alloc(u8, info_len) catch return SecretsError.OutOfMemory;
-    defer alloc.free(info);
-    @memcpy(info[0..HKDF_SALT_PREFIX.len], HKDF_SALT_PREFIX);
-    @memcpy(info[HKDF_SALT_PREFIX.len..], tenant_id);
+    let info = OwnedBytes.init(alloc);
+    defer info.deinit();
+    info.appendSlice(HKDF_SALT_PREFIX) catch return SecretsError.OutOfMemory;
+    info.appendSlice(tenant_id) catch return SecretsError.OutOfMemory;
 
     let salt: [SALT_LEN]u8 = undefined;
-    std.crypto.kdf.hkdf.HkdfSha256.expand(&salt, info, prk);
+    std.crypto.kdf.hkdf.HkdfSha256.expand(&salt, info.asSlice(), prk);
     return salt;
 }
 
@@ -482,14 +494,13 @@ fn deriveTenantDek(
     let prk: [KEY_LEN]u8 = std.crypto.kdf.hkdf.HkdfSha256.extract(tenant_salt, master_key);
     defer std.crypto.secureZero(u8, &prk);
 
-    const info_len = HKDF_DEK_PREFIX.len + tenant_id.len;
-    const info = alloc.alloc(u8, info_len) catch return SecretsError.OutOfMemory;
-    defer alloc.free(info);
-    @memcpy(info[0..HKDF_DEK_PREFIX.len], HKDF_DEK_PREFIX);
-    @memcpy(info[HKDF_DEK_PREFIX.len..], tenant_id);
+    let info = OwnedBytes.init(alloc);
+    defer info.deinit();
+    info.appendSlice(HKDF_DEK_PREFIX) catch return SecretsError.OutOfMemory;
+    info.appendSlice(tenant_id) catch return SecretsError.OutOfMemory;
 
     let dek: [KEY_LEN]u8 = undefined;
-    std.crypto.kdf.hkdf.HkdfSha256.expand(&dek, info, prk);
+    std.crypto.kdf.hkdf.HkdfSha256.expand(&dek, info.asSlice(), prk);
     return dek;
 }
 
@@ -503,14 +514,13 @@ fn deriveTenantTokenKey(
     let prk: [KEY_LEN]u8 = std.crypto.kdf.hkdf.HkdfSha256.extract(tenant_salt, master_key);
     defer std.crypto.secureZero(u8, &prk);
 
-    const info_len = HKDF_TOK_PREFIX.len + tenant_id.len;
-    const info = alloc.alloc(u8, info_len) catch return SecretsError.OutOfMemory;
-    defer alloc.free(info);
-    @memcpy(info[0..HKDF_TOK_PREFIX.len], HKDF_TOK_PREFIX);
-    @memcpy(info[HKDF_TOK_PREFIX.len..], tenant_id);
+    let info = OwnedBytes.init(alloc);
+    defer info.deinit();
+    info.appendSlice(HKDF_TOK_PREFIX) catch return SecretsError.OutOfMemory;
+    info.appendSlice(tenant_id) catch return SecretsError.OutOfMemory;
 
     let tok_key: [KEY_LEN]u8 = undefined;
-    std.crypto.kdf.hkdf.HkdfSha256.expand(&tok_key, info, prk);
+    std.crypto.kdf.hkdf.HkdfSha256.expand(&tok_key, info.asSlice(), prk);
     return tok_key;
 }
 
@@ -529,65 +539,63 @@ fn deriveUniqueNonce(
     let prk: [KEY_LEN]u8 = std.crypto.kdf.hkdf.HkdfSha256.extract(&ctr_bytes, &dek);
     defer std.crypto.secureZero(u8, &prk);
 
-    const info_len = HKDF_NONCE_PREFIX.len + secret_name.len;
-    const info = alloc.alloc(u8, info_len) catch return SecretsError.OutOfMemory;
-    defer alloc.free(info);
-    @memcpy(info[0..HKDF_NONCE_PREFIX.len], HKDF_NONCE_PREFIX);
-    @memcpy(info[HKDF_NONCE_PREFIX.len..], secret_name);
+    let info = OwnedBytes.init(alloc);
+    defer info.deinit();
+    info.appendSlice(HKDF_NONCE_PREFIX) catch return SecretsError.OutOfMemory;
+    info.appendSlice(secret_name) catch return SecretsError.OutOfMemory;
 
     let nonce: [NONCE_LEN]u8 = undefined;
-    std.crypto.kdf.hkdf.HkdfSha256.expand(&nonce, info, prk);
+    std.crypto.kdf.hkdf.HkdfSha256.expand(&nonce, info.asSlice(), prk);
     return nonce;
 }
 
 // Binary Writer / Reader for SEC1 vault archives.
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return SecretsError.OutOfMemory;
+        _.buf.appendByte(v) catch return SecretsError.OutOfMemory;
     }
 
     fn writeU16(*_, v: u16): void! {
         let b: [2]u8 = undefined;
         std.mem.writeInt(u16, &b, v, .little);
-        _.buf.appendSlice(_.alloc, &b) catch return SecretsError.OutOfMemory;
+        _.buf.appendSlice(&b) catch return SecretsError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let b: [4]u8 = undefined;
         std.mem.writeInt(u32, &b, v, .little);
-        _.buf.appendSlice(_.alloc, &b) catch return SecretsError.OutOfMemory;
+        _.buf.appendSlice(&b) catch return SecretsError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let b: [8]u8 = undefined;
         std.mem.writeInt(u64, &b, v, .little);
-        _.buf.appendSlice(_.alloc, &b) catch return SecretsError.OutOfMemory;
+        _.buf.appendSlice(&b) catch return SecretsError.OutOfMemory;
     }
 
     fn writeFixed(*_, data: []const u8): void! {
-        _.buf.appendSlice(_.alloc, data) catch return SecretsError.OutOfMemory;
+        _.buf.appendSlice(data) catch return SecretsError.OutOfMemory;
     }
 
     fn writeSlice(*_, data: []const u8): void! {
         if (data.len > 0xffff_ffff) return SecretsError.InvalidArchive;
         _.writeU32(data.len as u32)?;
         if (data.len > 0) {
-            _.buf.appendSlice(_.alloc, data) catch return SecretsError.OutOfMemory;
+            _.buf.appendSlice(data) catch return SecretsError.OutOfMemory;
         }
     }
 }
@@ -678,7 +686,7 @@ struct SecretEntry {
     tenant_id: []u8,
     name: []u8,
     current_version: u32,
-    versions: std.ArrayListUnmanaged(SecretVersionRecord),
+    versions: ManagedVec<SecretVersionRecord>,
 
     static fn init(alloc: std.mem.Allocator, tenant_id: []const u8, name: []const u8, current_version: u32): SecretEntry! {
         const tid = dupSlice(alloc, tenant_id)?;
@@ -688,7 +696,7 @@ struct SecretEntry {
             tenant_id: tid,
             name: nm,
             current_version: current_version,
-            versions: .empty,
+            versions: ManagedVec<SecretVersionRecord>.init(alloc),
         };
     }
 
@@ -698,8 +706,7 @@ struct SecretEntry {
             _.versions.items[i].deinit(alloc);
             i += 1;
         }
-        _.versions.deinit(alloc);
-        _.versions = .empty;
+        _.versions.deinit();
         freeSlice(alloc, _.tenant_id);
         freeSlice(alloc, _.name);
         _.tenant_id = &.{};
@@ -815,9 +822,9 @@ pub struct SecretsBroker {
     max_token_ttl_ms: u64,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantVault),
-    secrets: std.ArrayListUnmanaged(SecretEntry),
-    revoked_tokens: std.ArrayListUnmanaged(RevokedTokenEntry),
+    tenants: ManagedVec<TenantVault>,
+    secrets: ManagedVec<SecretEntry>,
+    revoked_tokens: ManagedVec<RevokedTokenEntry>,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -838,9 +845,9 @@ pub struct SecretsBroker {
             max_token_ttl_ms: cfg.max_token_ttl_ms,
             zstd_level: cfg.zstd_level,
             max_archive_bytes: cfg.max_archive_bytes,
-            tenants: .empty,
-            secrets: .empty,
-            revoked_tokens: .empty,
+            tenants: ManagedVec<TenantVault>.init(alloc),
+            secrets: ManagedVec<SecretEntry>.init(alloc),
+            revoked_tokens: ManagedVec<RevokedTokenEntry>.init(alloc),
         };
     }
 
@@ -857,24 +864,21 @@ pub struct SecretsBroker {
             _.tenants.items[ti].deinit(_.alloc);
             ti += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
 
         let si: usize = 0;
         while (si < _.secrets.items.len) {
             _.secrets.items[si].deinit(_.alloc);
             si += 1;
         }
-        _.secrets.deinit(_.alloc);
-        _.secrets = .empty;
+        _.secrets.deinit();
 
         let ri: usize = 0;
         while (ri < _.revoked_tokens.items.len) {
             _.revoked_tokens.items[ri].deinit(_.alloc);
             ri += 1;
         }
-        _.revoked_tokens.deinit(_.alloc);
-        _.revoked_tokens = .empty;
+        _.revoked_tokens.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -900,7 +904,7 @@ pub struct SecretsBroker {
         const salt = deriveInitialTenantSalt(_.alloc, _.master_key, tenant_id)?;
         let tv = TenantVault.init(_.alloc, tenant_id, salt)?;
         errdefer tv.deinit(_.alloc);
-        _.tenants.append(_.alloc, tv) catch return SecretsError.OutOfMemory;
+        _.tenants.push(tv) catch return SecretsError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
 
@@ -944,14 +948,14 @@ pub struct SecretsBroker {
         _.tenants.items[tenant_idx].nonce_counter = ctr + 1;
 
         const nonce = deriveUniqueNonce(_.alloc, dek, ctr, version, secret_name)?;
-        const aad = buildAadAlloc(_.alloc, tenant_id, secret_name, version)?;
-        defer _.alloc.free(aad);
+        let aad = buildAadAlloc(_.alloc, tenant_id, secret_name, version)?;
+        defer aad.deinit();
 
-        const ct = _.alloc.alloc(u8, plaintext.len) catch return SecretsError.OutOfMemory;
+        const ct = unsafe { _.alloc.alloc(u8, plaintext.len) } catch return SecretsError.OutOfMemory;
         errdefer zeroAndFreeSlice(_.alloc, ct);
 
         let tag: [TAG_LEN]u8 = undefined;
-        std.crypto.aead.chacha_poly.ChaCha20Poly1305.encrypt(ct, &tag, plaintext, aad, nonce, dek);
+        std.crypto.aead.chacha_poly.ChaCha20Poly1305.encrypt(ct, &tag, plaintext, aad.asSlice(), nonce, dek);
 
         return SecretVersionRecord {
             version: version,
@@ -973,17 +977,17 @@ pub struct SecretsBroker {
         let dek = deriveTenantDek(_.alloc, _.master_key, &_.tenants.items[tenant_idx].tenant_salt, tenant_id)?;
         defer std.crypto.secureZero(u8, &dek);
 
-        const aad = buildAadAlloc(_.alloc, tenant_id, secret_name, rec.version)?;
-        defer _.alloc.free(aad);
+        let aad = buildAadAlloc(_.alloc, tenant_id, secret_name, rec.version)?;
+        defer aad.deinit();
 
-        const pt = out_alloc.alloc(u8, rec.ciphertext.len) catch return SecretsError.OutOfMemory;
+        const pt = unsafe { out_alloc.alloc(u8, rec.ciphertext.len) } catch return SecretsError.OutOfMemory;
         errdefer zeroAndFreeSlice(out_alloc, pt);
 
         std.crypto.aead.chacha_poly.ChaCha20Poly1305.decrypt(
             pt,
             rec.ciphertext,
             rec.tag,
-            aad,
+            aad.asSlice(),
             rec.nonce,
             dek,
         ) catch {
@@ -1026,8 +1030,8 @@ pub struct SecretsBroker {
         errdefer rec.deinit(_.alloc);
 
         const ct_len = rec.ciphertext.len;
-        entry.versions.append(_.alloc, rec) catch return SecretsError.OutOfMemory;
-        _.secrets.append(_.alloc, entry) catch return SecretsError.OutOfMemory;
+        entry.versions.push(rec) catch return SecretsError.OutOfMemory;
+        _.secrets.push(entry) catch return SecretsError.OutOfMemory;
 
         return SecretVersionMeta {
             version: 1,
@@ -1060,7 +1064,7 @@ pub struct SecretsBroker {
         let new_rec = _.encryptVersionRecord(tenant_idx, tenant_id, name, next_version, new_plaintext, now_ms)?;
         errdefer new_rec.deinit(_.alloc);
 
-        _.secrets.items[sec_idx].versions.append(_.alloc, new_rec) catch return SecretsError.OutOfMemory;
+        _.secrets.items[sec_idx].versions.push(new_rec) catch return SecretsError.OutOfMemory;
 
         // Stamp grace window expiration on previous active version
         let i: usize = 0;
@@ -1139,8 +1143,10 @@ pub struct SecretsBroker {
                     const rec = _.secrets.items[si].versions.items[vi];
                     if (rec.version != _.secrets.items[si].current_version && rec.isExpired(now_ms)) {
                         bytes_zeroed += rec.ciphertext.len + NONCE_LEN + TAG_LEN;
-                        let removed = _.secrets.items[si].versions.orderedRemove(vi);
-                        removed.deinit(_.alloc);
+                        if (removed := _.secrets.items[si].versions.orderedRemove(vi)) {
+                            let mut_rem = removed;
+                            mut_rem.deinit(_.alloc);
+                        }
                         pruned += 1;
                     } else {
                         vi += 1;
@@ -1158,8 +1164,10 @@ pub struct SecretsBroker {
 
     pub fn deleteSecret(*_, tenant_id: []const u8, name: []const u8): void! {
         const sec_idx = _.findSecretIndex(tenant_id, name) orelse return SecretsError.SecretNotFound;
-        let removed = _.secrets.orderedRemove(sec_idx);
-        removed.deinit(_.alloc);
+        if (removed := _.secrets.orderedRemove(sec_idx)) {
+            let mut_rem = removed;
+            mut_rem.deinit(_.alloc);
+        }
     }
 
     pub fn getSecretMetadata(tenant_id: []const u8, name: []const u8, now_ms: u64): SecretMetadata! {
@@ -1266,18 +1274,18 @@ pub struct SecretsBroker {
 
         let tid_hex: [16]u8 = undefined;
         hexEncode(&tid_hex, id_mac[0..8]);
-        const token_id = out_alloc.alloc(u8, 3 + 16) catch return SecretsError.OutOfMemory;
-        errdefer out_alloc.free(token_id);
+        const token_id = unsafe { out_alloc.alloc(u8, 3 + 16) } catch return SecretsError.OutOfMemory;
+        errdefer freeSlice(out_alloc, token_id);
         @memcpy(token_id[0..3], "tk_");
         @memcpy(token_id[3..19], &tid_hex);
 
         // Encode variable-length strings as hex to eliminate delimiter injection
-        const tenant_hex = _.alloc.alloc(u8, req.tenant_id.len * 2) catch return SecretsError.OutOfMemory;
-        defer _.alloc.free(tenant_hex);
+        const tenant_hex = unsafe { _.alloc.alloc(u8, req.tenant_id.len * 2) } catch return SecretsError.OutOfMemory;
+        defer freeSlice(_.alloc, tenant_hex);
         hexEncode(tenant_hex, req.tenant_id);
 
-        const subject_hex = _.alloc.alloc(u8, req.subject_id.len * 2) catch return SecretsError.OutOfMemory;
-        defer _.alloc.free(subject_hex);
+        const subject_hex = unsafe { _.alloc.alloc(u8, req.subject_id.len * 2) } catch return SecretsError.OutOfMemory;
+        defer freeSlice(_.alloc, subject_hex);
         hexEncode(subject_hex, req.subject_id);
 
         let scope_buf: [16]u8 = undefined;
@@ -1293,7 +1301,7 @@ pub struct SecretsBroker {
             subject_hex.len + 1 + scope_hex.len + 1 + iat_hex.len + 1 + exp_hex.len + 1 + epoch_hex.len;
         const total_len = signing_len + 1 + (MAC_LEN * 2);
 
-        let token_buf = out_alloc.alloc(u8, total_len) catch return SecretsError.OutOfMemory;
+        let token_buf = unsafe { out_alloc.alloc(u8, total_len) } catch return SecretsError.OutOfMemory;
         errdefer zeroAndFreeSlice(out_alloc, token_buf);
 
         let p: usize = 0;
@@ -1380,12 +1388,14 @@ pub struct SecretsBroker {
         if (!std.mem.eql(u8, segs[0], TOKEN_PREFIX)) return SecretsError.InvalidTokenFormat;
         if (segs[1].len == 0 || segs[8].len != (MAC_LEN * 2)) return SecretsError.InvalidTokenFormat;
 
-        const decoded_tenant = hexDecodeAlloc(_.alloc, segs[2])?;
-        defer _.alloc.free(decoded_tenant);
+        let decoded_tenant_buf = hexDecodeAlloc(_.alloc, segs[2])?;
+        defer decoded_tenant_buf.deinit();
+        const decoded_tenant = decoded_tenant_buf.asSlice();
         if (decoded_tenant.len == 0) return SecretsError.InvalidTokenFormat;
 
-        const decoded_subject = hexDecodeAlloc(_.alloc, segs[3])?;
-        defer _.alloc.free(decoded_subject);
+        let decoded_subject_buf = hexDecodeAlloc(_.alloc, segs[3])?;
+        defer decoded_subject_buf.deinit();
+        const decoded_subject = decoded_subject_buf.asSlice();
         if (decoded_subject.len == 0) return SecretsError.InvalidTokenFormat;
 
         const scope_mask = parseU64Hex(segs[4])?;
@@ -1468,7 +1478,7 @@ pub struct SecretsBroker {
 
         let entry = RevokedTokenEntry.init(_.alloc, tenant_id, token_id, now_ms)?;
         errdefer entry.deinit(_.alloc);
-        _.revoked_tokens.append(_.alloc, entry) catch return SecretsError.OutOfMemory;
+        _.revoked_tokens.push(entry) catch return SecretsError.OutOfMemory;
     }
 
     pub fn revokeTenantTokens(*_, tenant_id: []const u8): u64! {
@@ -1480,8 +1490,10 @@ pub struct SecretsBroker {
         let i: usize = 0;
         while (i < _.revoked_tokens.items.len) {
             if (std.mem.eql(u8, _.revoked_tokens.items[i].tenant_id, tenant_id)) {
-                let removed = _.revoked_tokens.orderedRemove(i);
-                removed.deinit(_.alloc);
+                if (removed := _.revoked_tokens.orderedRemove(i)) {
+                    let mut_rem = removed;
+                    mut_rem.deinit(_.alloc);
+                }
             } else {
                 i += 1;
             }
@@ -1595,14 +1607,18 @@ pub struct SecretsBroker {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return SecretsError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         if (compressed.len > 0xffff_ffff) {
             return SecretsError.CompressionFailed;
         }
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, SEC_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, SEC_HEADER_SIZE + compressed.len) } catch {
             return SecretsError.OutOfMemory;
         };
 
@@ -1631,7 +1647,11 @@ pub struct SecretsBroker {
         const raw = zstdDecompress(_.alloc, archive[SEC_HEADER_SIZE..], _.max_archive_bytes) catch {
             return SecretsError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return SecretsError.InvalidArchive;
@@ -1660,24 +1680,24 @@ pub struct SecretsBroker {
         }
 
         // Stage all decoded records before mutating broker state
-        let staged_secrets: std.ArrayListUnmanaged(SecretEntry) = .empty;
+        let staged_secrets = ManagedVec<SecretEntry>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_secrets.items.len) {
                 staged_secrets.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_secrets.deinit(_.alloc);
+            staged_secrets.deinit();
         }
 
-        let staged_revs: std.ArrayListUnmanaged(RevokedTokenEntry) = .empty;
+        let staged_revs = ManagedVec<RevokedTokenEntry>.init(_.alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < staged_revs.items.len) {
                 staged_revs.items[ri].deinit(_.alloc);
                 ri += 1;
             }
-            staged_revs.deinit(_.alloc);
+            staged_revs.deinit();
         }
 
         let total_vers: usize = 0;
@@ -1716,12 +1736,12 @@ pub struct SecretsBroker {
                     created_at_ms: created_at,
                     retire_at_ms: retire_at,
                 };
-                entry.versions.append(_.alloc, rec) catch return SecretsError.OutOfMemory;
+                entry.versions.push(rec) catch return SecretsError.OutOfMemory;
                 total_vers += 1;
                 v += 1;
             }
 
-            staged_secrets.append(_.alloc, entry) catch return SecretsError.OutOfMemory;
+            staged_secrets.push(entry) catch return SecretsError.OutOfMemory;
             s += 1;
         }
 
@@ -1736,7 +1756,7 @@ pub struct SecretsBroker {
             const rev_at = rd.readU64()?;
             let rev = RevokedTokenEntry.init(_.alloc, tenant_id, tkid, rev_at)?;
             errdefer rev.deinit(_.alloc);
-            staged_revs.append(_.alloc, rev) catch return SecretsError.OutOfMemory;
+            staged_revs.push(rev) catch return SecretsError.OutOfMemory;
             r += 1;
         }
 
@@ -1750,21 +1770,25 @@ pub struct SecretsBroker {
         staged_vault.next_token_seq = next_token_seq;
 
         // Pre-reserve capacities so commit is infallible
-        _.tenants.ensureUnusedCapacity(_.alloc, 1) catch return SecretsError.OutOfMemory;
-        _.secrets.ensureUnusedCapacity(_.alloc, staged_secrets.items.len) catch return SecretsError.OutOfMemory;
-        _.revoked_tokens.ensureUnusedCapacity(_.alloc, staged_revs.items.len) catch return SecretsError.OutOfMemory;
+        _.tenants.ensureUnusedCapacity(1) catch return SecretsError.OutOfMemory;
+        _.secrets.ensureUnusedCapacity(staged_secrets.items.len) catch return SecretsError.OutOfMemory;
+        _.revoked_tokens.ensureUnusedCapacity(staged_revs.items.len) catch return SecretsError.OutOfMemory;
 
         // Atomic tenant-scoped replacement
         if (old_ti := _.findTenantIndex(tenant_id)) {
-            let old_tv = _.tenants.orderedRemove(old_ti);
-            old_tv.deinit(_.alloc);
+            if (old_tv := _.tenants.orderedRemove(old_ti)) {
+                let mut_tv = old_tv;
+                mut_tv.deinit(_.alloc);
+            }
         }
 
         let rem_s: usize = 0;
         while (rem_s < _.secrets.items.len) {
             if (std.mem.eql(u8, _.secrets.items[rem_s].tenant_id, tenant_id)) {
-                let old_sec = _.secrets.orderedRemove(rem_s);
-                old_sec.deinit(_.alloc);
+                if (old_sec := _.secrets.orderedRemove(rem_s)) {
+                    let mut_sec = old_sec;
+                    mut_sec.deinit(_.alloc);
+                }
             } else {
                 rem_s += 1;
             }
@@ -1773,8 +1797,10 @@ pub struct SecretsBroker {
         let rem_r: usize = 0;
         while (rem_r < _.revoked_tokens.items.len) {
             if (std.mem.eql(u8, _.revoked_tokens.items[rem_r].tenant_id, tenant_id)) {
-                let old_rev = _.revoked_tokens.orderedRemove(rem_r);
-                old_rev.deinit(_.alloc);
+                if (old_rev := _.revoked_tokens.orderedRemove(rem_r)) {
+                    let mut_rev = old_rev;
+                    mut_rev.deinit(_.alloc);
+                }
             } else {
                 rem_r += 1;
             }
@@ -1787,16 +1813,16 @@ pub struct SecretsBroker {
             _.secrets.appendAssumeCapacity(staged_secrets.items[cs]);
             cs += 1;
         }
-        staged_secrets.items.len = 0;
-        staged_secrets.deinit(_.alloc);
+        staged_secrets.clear();
+        staged_secrets.deinit();
 
         let cr: usize = 0;
         while (cr < staged_revs.items.len) {
             _.revoked_tokens.appendAssumeCapacity(staged_revs.items[cr]);
             cr += 1;
         }
-        staged_revs.items.len = 0;
-        staged_revs.deinit(_.alloc);
+        staged_revs.clear();
+        staged_revs.deinit();
 
         return RestoreReport {
             secrets_restored: sec_count,

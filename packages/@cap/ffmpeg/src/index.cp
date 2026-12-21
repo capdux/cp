@@ -33,11 +33,11 @@ pub struct MediaInfo {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.video_codec.len > 0) {
-            alloc.free(_.video_codec);
+            unsafe { alloc.free(_.video_codec); }
             _.video_codec = "";
         }
         if (_.audio_codec.len > 0) {
-            alloc.free(_.audio_codec);
+            unsafe { alloc.free(_.audio_codec); }
             _.audio_codec = "";
         }
     }
@@ -50,7 +50,7 @@ pub struct VideoFrameRgba {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.rgba.len > 0) {
-            alloc.free(_.rgba);
+            unsafe { alloc.free(_.rgba); }
         }
     }
 }
@@ -69,7 +69,7 @@ pub struct AudioPcmF32 {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.samples.len > 0) {
-            alloc.free(_.samples);
+            unsafe { alloc.free(_.samples); }
         }
     }
 }
@@ -102,7 +102,7 @@ pub fn version(): []const u8 {
 /// Probe media container metadata (duration, bitrate, video/audio stream info).
 pub fn probeFile(alloc: std.mem.Allocator, path: []const u8): MediaInfo! {
     let cpath = toCString(alloc, path)?;
-    defer alloc.free(cpath);
+    defer { unsafe { alloc.free(cpath); } }
 
     let dur_ms: i64 = 0;
     let bitrate: i64 = 0;
@@ -142,9 +142,9 @@ pub fn probeFile(alloc: std.mem.Allocator, path: []const u8): MediaInfo! {
 
     let vlen = cstrLen(&vcodec_buf);
     let alen = cstrLen(&acodec_buf);
-    let vc = alloc.dupe(u8, vcodec_buf[0..vlen]) catch return FfmpegError.OutOfMemory;
-    let ac = alloc.dupe(u8, acodec_buf[0..alen]) catch {
-        alloc.free(vc);
+    let vc = unsafe { alloc.dupe(u8, vcodec_buf[0..vlen]) } catch return FfmpegError.OutOfMemory;
+    let ac = unsafe { alloc.dupe(u8, acodec_buf[0..alen]) } catch {
+        unsafe { alloc.free(vc); }
         return FfmpegError.OutOfMemory;
     };
 
@@ -164,7 +164,7 @@ pub fn probeFile(alloc: std.mem.Allocator, path: []const u8): MediaInfo! {
 /// Extract a single video frame at `target_ms` as an RGBA pixel buffer.
 pub fn extractFrameRgba(alloc: std.mem.Allocator, path: []const u8, target_ms: i64): VideoFrameRgba! {
     let cpath = toCString(alloc, path)?;
-    defer alloc.free(cpath);
+    defer { unsafe { alloc.free(cpath); } }
 
     let w: i32 = 0;
     let h: i32 = 0;
@@ -198,9 +198,9 @@ pub fn extractFrameRgba(alloc: std.mem.Allocator, path: []const u8, target_ms: i
     }
 
     let copy: []u8 = if (p := ptr)
-        alloc.dupe(u8, p[0..len]) catch return FfmpegError.OutOfMemory
+        unsafe { alloc.dupe(u8, p[0..len]) } catch return FfmpegError.OutOfMemory
     else
-        alloc.alloc(u8, 0) catch return FfmpegError.OutOfMemory;
+        unsafe { alloc.alloc(u8, 0) } catch return FfmpegError.OutOfMemory;
 
     return VideoFrameRgba {
         width: w,
@@ -220,7 +220,7 @@ pub fn encodeFramesRgba(
     num_frames: u32,
 ): void! {
     let cpath = toCString(alloc, out_path)?;
-    defer alloc.free(cpath);
+    defer { unsafe { alloc.free(cpath); } }
 
     let err_buf: [256]u8 = std.mem.zeroes([256]u8);
     let rc: i32 = 0;
@@ -252,7 +252,7 @@ pub fn decodeAudioF32(
     target_channels: i32,
 ): AudioPcmF32! {
     let cpath = toCString(alloc, path)?;
-    defer alloc.free(cpath);
+    defer { unsafe { alloc.free(cpath); } }
 
     let sr: i32 = 0;
     let ch: i32 = 0;
@@ -287,9 +287,9 @@ pub fn decodeAudioF32(
     }
 
     let copy: []f32 = if (p := ptr)
-        alloc.dupe(f32, p[0..len]) catch return FfmpegError.OutOfMemory
+        unsafe { alloc.dupe(f32, p[0..len]) } catch return FfmpegError.OutOfMemory
     else
-        alloc.alloc(f32, 0) catch return FfmpegError.OutOfMemory;
+        unsafe { alloc.alloc(f32, 0) } catch return FfmpegError.OutOfMemory;
 
     return AudioPcmF32 {
         sample_rate: sr,
@@ -301,9 +301,9 @@ pub fn decodeAudioF32(
 /// Fast lossless stream-copy remux (e.g. `.mp4` -> `.mkv` or `.avi` -> `.mp4`).
 pub fn remuxFile(alloc: std.mem.Allocator, in_path: []const u8, out_path: []const u8): void! {
     let cin = toCString(alloc, in_path)?;
-    defer alloc.free(cin);
+    defer { unsafe { alloc.free(cin); } }
     let cout = toCString(alloc, out_path)?;
-    defer alloc.free(cout);
+    defer { unsafe { alloc.free(cout); } }
 
     let err_buf: [256]u8 = std.mem.zeroes([256]u8);
     let rc: i32 = 0;

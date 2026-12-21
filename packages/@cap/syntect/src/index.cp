@@ -69,9 +69,9 @@ pub fn highlightHtml(
     }
 
     if (hp := out_html_ptr) {
-        return alloc.dupe(u8, hp[0..out_html_len]) catch return SyntectError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, hp[0..out_html_len]) } catch return SyntectError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SyntectError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SyntectError.OutOfMemory;
 }
 
 /// Return newline-separated list of built-in syntect theme names.
@@ -90,7 +90,7 @@ pub fn listThemes(alloc: std.mem.Allocator): ([]u8)! {
     }
 
     if (tp := out_ptr) {
-        return alloc.dupe(u8, tp[0..out_len]) catch return SyntectError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, tp[0..out_len]) } catch return SyntectError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return SyntectError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return SyntectError.OutOfMemory;
 }

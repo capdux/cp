@@ -58,9 +58,9 @@ pub fn tokenize(alloc: std.mem.Allocator, xml: []const u8): ([]u8)! {
     }
 
     if (tp := out_ptr) {
-        return alloc.dupe(u8, tp[0..out_len]) catch return Xml5everError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, tp[0..out_len]) } catch return Xml5everError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return Xml5everError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return Xml5everError.OutOfMemory;
 }
 
 /// Extract concatenated text content from an XML5 document.
@@ -97,7 +97,7 @@ pub fn extractText(alloc: std.mem.Allocator, xml: []const u8): ([]u8)! {
     }
 
     if (tp := out_ptr) {
-        return alloc.dupe(u8, tp[0..out_len]) catch return Xml5everError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, tp[0..out_len]) } catch return Xml5everError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return Xml5everError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return Xml5everError.OutOfMemory;
 }

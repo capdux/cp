@@ -31,6 +31,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const WHK_MAGIC: []const u8 = "WHK1";
 pub const WHK_VERSION: u8 = 1;
@@ -269,12 +270,12 @@ pub struct ClaimedDelivery {
 
 pub struct ClaimedDeliveryBatch {
     alloc: std.mem.Allocator,
-    pub items: std.ArrayListUnmanaged(ClaimedDelivery),
+    pub items: ManagedVec<ClaimedDelivery>,
 
     pub static fn init(alloc: std.mem.Allocator): ClaimedDeliveryBatch {
         return ClaimedDeliveryBatch {
             alloc: alloc,
-            items: .empty,
+            items: ManagedVec<ClaimedDelivery>.init(alloc),
         };
     }
 
@@ -288,8 +289,7 @@ pub struct ClaimedDeliveryBatch {
             _.items.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.items.deinit(_.alloc);
-        _.items = .empty;
+        _.items.deinit();
     }
 
     pub fn len(): usize {
@@ -382,14 +382,16 @@ fn fnv1a64(data: []const u8): u64 {
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return WebhookError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return WebhookError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
@@ -456,46 +458,45 @@ fn constantTimeEql64(a: *const [64]u8, b: *const [64]u8): bool {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return WebhookError.OutOfMemory;
+        _.buf.appendByte(v) catch return WebhookError.OutOfMemory;
     }
 
     fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return WebhookError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return WebhookError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return WebhookError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return WebhookError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return WebhookError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return WebhookError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return WebhookError.OutOfMemory;
+            _.buf.appendSlice(s) catch return WebhookError.OutOfMemory;
         }
     }
 }
@@ -1058,7 +1059,7 @@ pub fn signWebhookPayload(
 
     // Format: "t=<ts>,v1=<64-hex>"
     const total_len = 2 + ts_str.len + 4 + 64;
-    let out = alloc.alloc(u8, total_len) catch return WebhookError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return WebhookError.OutOfMemory;
     out[0] = 't';
     out[1] = '=';
     @memcpy(out[2..2 + ts_str.len], ts_str);
@@ -1157,7 +1158,7 @@ struct EndpointRecord {
     tenant_id: []u8,
     url: []u8,
     secret: []u8,
-    event_filters: std.ArrayListUnmanaged([]u8),
+    event_filters: ManagedVec<[]u8>,
     retry_policy: RetryPolicy,
     status: EndpointStatus,
     consecutive_failures: u32,
@@ -1185,21 +1186,21 @@ struct EndpointRecord {
         const sec = dupSlice(alloc, secret)?;
         errdefer freeSlice(alloc, sec);
 
-        let copied_filters: std.ArrayListUnmanaged([]u8) = .empty;
+        let copied_filters = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let fi: usize = 0;
             while (fi < copied_filters.items.len) {
                 freeSlice(alloc, copied_filters.items[fi]);
                 fi += 1;
             }
-            copied_filters.deinit(alloc);
+            copied_filters.deinit();
         }
 
         let i: usize = 0;
         while (i < filters.len) {
             if (filters[i].len > 0) {
                 const fc = dupSlice(alloc, filters[i])?;
-                copied_filters.append(alloc, fc) catch {
+                copied_filters.push(fc) catch {
                     freeSlice(alloc, fc);
                     return WebhookError.OutOfMemory;
                 };
@@ -1234,12 +1235,11 @@ struct EndpointRecord {
             freeSlice(alloc, _.event_filters.items[i]);
             i += 1;
         }
-        _.event_filters.deinit(alloc);
+        _.event_filters.deinit();
         _.endpoint_id = &.{};
         _.tenant_id = &.{};
         _.url = &.{};
         _.secret = &.{};
-        _.event_filters = .empty;
     }
 
     fn matchesEvent(event_type: []const u8): bool {
@@ -1453,9 +1453,9 @@ pub struct WebhookSinkHub {
     next_delivery_id: u64,
     next_dead_letter_id: u64,
 
-    endpoints: std.ArrayListUnmanaged(EndpointRecord),
-    deliveries: std.ArrayListUnmanaged(DeliveryRecord),
-    dead_letters: std.ArrayListUnmanaged(DeadLetterRecord),
+    endpoints: ManagedVec<EndpointRecord>,
+    deliveries: ManagedVec<DeliveryRecord>,
+    dead_letters: ManagedVec<DeadLetterRecord>,
 
     pub static fn init(alloc: std.mem.Allocator): WebhookSinkHub {
         return WebhookSinkHub {
@@ -1466,9 +1466,9 @@ pub struct WebhookSinkHub {
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
             next_delivery_id: 1,
             next_dead_letter_id: 1,
-            endpoints: .empty,
-            deliveries: .empty,
-            dead_letters: .empty,
+            endpoints: ManagedVec<EndpointRecord>.init(alloc),
+            deliveries: ManagedVec<DeliveryRecord>.init(alloc),
+            dead_letters: ManagedVec<DeadLetterRecord>.init(alloc),
         };
     }
 
@@ -1487,9 +1487,9 @@ pub struct WebhookSinkHub {
             max_archive_bytes: cfg.max_archive_bytes,
             next_delivery_id: 1,
             next_dead_letter_id: 1,
-            endpoints: .empty,
-            deliveries: .empty,
-            dead_letters: .empty,
+            endpoints: ManagedVec<EndpointRecord>.init(alloc),
+            deliveries: ManagedVec<DeliveryRecord>.init(alloc),
+            dead_letters: ManagedVec<DeadLetterRecord>.init(alloc),
         };
     }
 
@@ -1503,24 +1503,21 @@ pub struct WebhookSinkHub {
             _.endpoints.items[ei].deinit(_.alloc);
             ei += 1;
         }
-        _.endpoints.deinit(_.alloc);
-        _.endpoints = .empty;
+        _.endpoints.deinit();
 
         let di: usize = 0;
         while (di < _.deliveries.items.len) {
             _.deliveries.items[di].deinit(_.alloc);
             di += 1;
         }
-        _.deliveries.deinit(_.alloc);
-        _.deliveries = .empty;
+        _.deliveries.deinit();
 
         let li: usize = 0;
         while (li < _.dead_letters.items.len) {
             _.dead_letters.items[li].deinit(_.alloc);
             li += 1;
         }
-        _.dead_letters.deinit(_.alloc);
-        _.dead_letters = .empty;
+        _.dead_letters.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -1581,13 +1578,15 @@ pub struct WebhookSinkHub {
         )?;
         errdefer rec.deinit(_.alloc);
 
-        _.endpoints.append(_.alloc, rec) catch return WebhookError.OutOfMemory;
+        _.endpoints.push(rec) catch return WebhookError.OutOfMemory;
     }
 
     pub fn unregisterEndpoint(*_, tenant_id: []const u8, endpoint_id: []const u8): void! {
         const idx = _.findEndpointIndex(tenant_id, endpoint_id) orelse return WebhookError.EndpointNotFound;
-        let removed = _.endpoints.orderedRemove(idx);
-        removed.deinit(_.alloc);
+        if (removed := _.endpoints.orderedRemove(idx)) {
+            let mut_rem = removed;
+            mut_rem.deinit(_.alloc);
+        }
     }
 
     pub fn setEndpointStatus(
@@ -1706,7 +1705,7 @@ pub struct WebhookSinkHub {
                 )?;
                 errdefer rec.deinit(_.alloc);
 
-                _.deliveries.append(_.alloc, rec) catch return WebhookError.OutOfMemory;
+                _.deliveries.push(rec) catch return WebhookError.OutOfMemory;
                 _.next_delivery_id += 1;
                 ep.total_enqueued += 1;
                 fanned_out += 1;
@@ -1762,7 +1761,7 @@ pub struct WebhookSinkHub {
                             max_attempts: ep.retry_policy.max_attempts,
                             scheduled_at_ms: d.next_attempt_at_ms,
                         };
-                        batch.items.append(out_alloc, claimed) catch return WebhookError.OutOfMemory;
+                        batch.items.push(claimed) catch return WebhookError.OutOfMemory;
 
                         d.status = .InFlight;
                         d.attempts = next_attempt;
@@ -1787,8 +1786,10 @@ pub struct WebhookSinkHub {
             ep.total_succeeded += 1;
         }
 
-        let removed = _.deliveries.orderedRemove(d_idx);
-        removed.deinit(_.alloc);
+        if (removed := _.deliveries.orderedRemove(d_idx)) {
+            let mut_rem = removed;
+            mut_rem.deinit(_.alloc);
+        }
     }
 
     pub fn recordDeliveryFailure(
@@ -1842,15 +1843,17 @@ pub struct WebhookSinkHub {
             )?;
             errdefer dl.deinit(_.alloc);
 
-            _.dead_letters.append(_.alloc, dl) catch return WebhookError.OutOfMemory;
+            _.dead_letters.push(dl) catch return WebhookError.OutOfMemory;
             _.next_dead_letter_id += 1;
 
             if (ep_idx := maybe_ep_idx) {
                 _.endpoints.items[ep_idx].total_dead_lettered += 1;
             }
 
-            let removed = _.deliveries.orderedRemove(d_idx);
-            removed.deinit(_.alloc);
+            if (removed := _.deliveries.orderedRemove(d_idx)) {
+                let mut_rem = removed;
+                mut_rem.deinit(_.alloc);
+            }
 
             return DeliveryFailureResult {
                 delivery_id: delivery_id,
@@ -1932,12 +1935,14 @@ pub struct WebhookSinkHub {
                         )?;
                         errdefer rec.deinit(_.alloc);
 
-                        _.deliveries.append(_.alloc, rec) catch return WebhookError.OutOfMemory;
+                        _.deliveries.push(rec) catch return WebhookError.OutOfMemory;
                         _.next_delivery_id += 1;
                         _.endpoints.items[ep_idx].total_enqueued += 1;
 
-                        let removed = _.dead_letters.orderedRemove(i);
-                        removed.deinit(_.alloc);
+                        if (removed := _.dead_letters.orderedRemove(i)) {
+                            let mut_rem = removed;
+                            mut_rem.deinit(_.alloc);
+                        }
                         replayed += 1;
                         continue;
                     }
@@ -2045,10 +2050,14 @@ pub struct WebhookSinkHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return WebhookError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         const comp_hash = fnv1a64(compressed);
-        let frame = out_alloc.alloc(u8, WHK_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, WHK_HEADER_SIZE + compressed.len) } catch {
             return WebhookError.OutOfMemory;
         };
 
@@ -2077,7 +2086,11 @@ pub struct WebhookSinkHub {
         const raw = zstdDecompress(_.alloc, archive[WHK_HEADER_SIZE..], _.max_archive_bytes) catch {
             return WebhookError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return WebhookError.InvalidArchive;
@@ -2097,24 +2110,24 @@ pub struct WebhookSinkHub {
         }
 
         // Stage endpoints and dead letters before mutating hub state
-        let staged_eps: std.ArrayListUnmanaged(EndpointRecord) = .empty;
+        let staged_eps = ManagedVec<EndpointRecord>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_eps.items.len) {
                 staged_eps.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_eps.deinit(_.alloc);
+            staged_eps.deinit();
         }
 
-        let staged_dls: std.ArrayListUnmanaged(DeadLetterRecord) = .empty;
+        let staged_dls = ManagedVec<DeadLetterRecord>.init(_.alloc);
         errdefer {
             let sj: usize = 0;
             while (sj < staged_dls.items.len) {
                 staged_dls.items[sj].deinit(_.alloc);
                 sj += 1;
             }
-            staged_dls.deinit(_.alloc);
+            staged_dls.deinit();
         }
 
         let i: usize = 0;
@@ -2161,7 +2174,7 @@ pub struct WebhookSinkHub {
                 const flt = rd.readSlice()?;
                 if (flt.len > 0) {
                     const fc = dupSlice(_.alloc, flt)?;
-                    rec.event_filters.append(_.alloc, fc) catch {
+                    rec.event_filters.push(fc) catch {
                         freeSlice(_.alloc, fc);
                         return WebhookError.OutOfMemory;
                     };
@@ -2169,7 +2182,7 @@ pub struct WebhookSinkHub {
                 fi += 1;
             }
 
-            staged_eps.append(_.alloc, rec) catch return WebhookError.OutOfMemory;
+            staged_eps.push(rec) catch return WebhookError.OutOfMemory;
             i += 1;
         }
 
@@ -2205,22 +2218,24 @@ pub struct WebhookSinkHub {
             if (dl_id > max_dl_id) max_dl_id = dl_id;
             if (orig_did > max_del_id) max_del_id = orig_did;
 
-            staged_dls.append(_.alloc, dl) catch return WebhookError.OutOfMemory;
+            staged_dls.push(dl) catch return WebhookError.OutOfMemory;
             j += 1;
         }
 
         if (rd.pos != raw.len) return WebhookError.InvalidArchive;
 
         // Pre-reserve capacity so the commit phase is infallible
-        _.endpoints.ensureUnusedCapacity(_.alloc, staged_eps.items.len) catch return WebhookError.OutOfMemory;
-        _.dead_letters.ensureUnusedCapacity(_.alloc, staged_dls.items.len) catch return WebhookError.OutOfMemory;
+        _.endpoints.ensureUnusedCapacity(staged_eps.items.len) catch return WebhookError.OutOfMemory;
+        _.dead_letters.ensureUnusedCapacity(staged_dls.items.len) catch return WebhookError.OutOfMemory;
 
         // Remove existing endpoints & dead letters for this tenant (tenant-scoped atomic replace)
         let rem_e: usize = 0;
         while (rem_e < _.endpoints.items.len) {
             if (std.mem.eql(u8, _.endpoints.items[rem_e].tenant_id, tenant_id)) {
-                let old_ep = _.endpoints.orderedRemove(rem_e);
-                old_ep.deinit(_.alloc);
+                if (old_ep := _.endpoints.orderedRemove(rem_e)) {
+                    let mut_ep = old_ep;
+                    mut_ep.deinit(_.alloc);
+                }
             } else {
                 rem_e += 1;
             }
@@ -2229,8 +2244,10 @@ pub struct WebhookSinkHub {
         let rem_l: usize = 0;
         while (rem_l < _.dead_letters.items.len) {
             if (std.mem.eql(u8, _.dead_letters.items[rem_l].tenant_id, tenant_id)) {
-                let old_dl = _.dead_letters.orderedRemove(rem_l);
-                old_dl.deinit(_.alloc);
+                if (old_dl := _.dead_letters.orderedRemove(rem_l)) {
+                    let mut_dl = old_dl;
+                    mut_dl.deinit(_.alloc);
+                }
             } else {
                 rem_l += 1;
             }
@@ -2242,16 +2259,16 @@ pub struct WebhookSinkHub {
             _.endpoints.appendAssumeCapacity(staged_eps.items[ce]);
             ce += 1;
         }
-        staged_eps.items.len = 0;
-        staged_eps.deinit(_.alloc);
+        staged_eps.clear();
+        staged_eps.deinit();
 
         let cl: usize = 0;
         while (cl < staged_dls.items.len) {
             _.dead_letters.appendAssumeCapacity(staged_dls.items[cl]);
             cl += 1;
         }
-        staged_dls.items.len = 0;
-        staged_dls.deinit(_.alloc);
+        staged_dls.clear();
+        staged_dls.deinit();
 
         if (max_dl_id >= _.next_dead_letter_id) {
             _.next_dead_letter_id = max_dl_id + 1;

@@ -1407,20 +1407,10 @@ impl Codegen {
                                     self.expected_array_elem_type = old_array_elem;
                                     self.expected_fixed_array = old_fixed_array;
                                     self.expected_box_trait = old_box;
-                                    if arg_is_move_param {
-                                        if let Expr::Ident(arg_id) = arg {
-                                            self.moved_vars.insert(arg_id.sym.clone());
-                                            if !self.is_state_machine {
-                                                args.push_str(&format!(
-                                                    "(blk: {{ __{}_moved = true; break :blk {}; }})",
-                                                    arg_id.sym, gen_arg
-                                                ));
-                                            } else {
-                                                args.push_str(&gen_arg);
-                                            }
-                                        } else {
-                                            args.push_str(&gen_arg);
-                                        }
+                                    if arg_is_move_param
+                                        || Self::is_container_sink_method(&mem.prop.sym)
+                                    {
+                                        args.push_str(&self.wrap_raii_move_expr(arg, gen_arg));
                                     } else {
                                         args.push_str(&gen_arg);
                                     }
@@ -1693,20 +1683,10 @@ impl Codegen {
                                     self.expected_array_elem_type = old_array_elem;
                                     self.expected_fixed_array = old_fixed_array;
                                     self.expected_box_trait = old_box;
-                                    if arg_is_move_param {
-                                        if let Expr::Ident(arg_id) = arg {
-                                            self.moved_vars.insert(arg_id.sym.clone());
-                                            if !self.is_state_machine {
-                                                args.push_str(&format!(
-                                                    "(blk: {{ __{}_moved = true; break :blk {}; }})",
-                                                    arg_id.sym, gen_arg
-                                                ));
-                                            } else {
-                                                args.push_str(&gen_arg);
-                                            }
-                                        } else {
-                                            args.push_str(&gen_arg);
-                                        }
+                                    if arg_is_move_param
+                                        || Self::is_container_sink_method(&ident.sym)
+                                    {
+                                        args.push_str(&self.wrap_raii_move_expr(arg, gen_arg));
                                     } else {
                                         args.push_str(&gen_arg);
                                     }
@@ -2252,20 +2232,9 @@ impl Codegen {
                     self.expected_array_elem_type = old_array_elem;
                     self.expected_fixed_array = old_fixed_array;
                     self.expected_box_trait = old_box;
-                    if arg_is_move_param {
-                        if let Expr::Ident(arg_id) = arg {
-                            self.moved_vars.insert(arg_id.sym.clone());
-                            if !self.is_state_machine && self.drop_flag_vars.contains(&arg_id.sym) {
-                                args.push_str(&format!(
-                                    "(blk: {{ __{}_moved = true; break :blk {}; }})",
-                                    arg_id.sym, gen_arg
-                                ));
-                            } else {
-                                args.push_str(&gen_arg);
-                            }
-                        } else {
-                            args.push_str(&gen_arg);
-                        }
+                    let callee_leaf = callee.rsplit('.').next().unwrap_or("");
+                    if arg_is_move_param || Self::is_container_sink_method(callee_leaf) {
+                        args.push_str(&self.wrap_raii_move_expr(arg, gen_arg));
                     } else {
                         args.push_str(&gen_arg);
                     }

@@ -32,6 +32,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MGR_MAGIC: []const u8 = "MGR1";
 pub const MGR_VERSION: u8 = 1;
@@ -180,8 +181,8 @@ pub struct AttrKvOwned {
     value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -205,7 +206,7 @@ pub struct EntityUpsertResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.entity_id);
+        unsafe { _.alloc.free(_.entity_id); }
         _.deinitialized = true;
     }
 
@@ -238,7 +239,7 @@ pub struct RelationAddResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.edge_id);
+        unsafe { _.alloc.free(_.edge_id); }
         _.deinitialized = true;
     }
 
@@ -256,13 +257,13 @@ pub struct FunctionalFactResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.edge_id);
+        unsafe { _.alloc.free(_.edge_id); }
         let i: usize = 0;
         while (i < _.superseded_edge_ids.len) {
-            _.alloc.free(_.superseded_edge_ids[i]);
+            unsafe { _.alloc.free(_.superseded_edge_ids[i]); }
             i += 1;
         }
-        _.alloc.free(_.superseded_edge_ids);
+        unsafe { _.alloc.free(_.superseded_edge_ids); }
         _.deinitialized = true;
     }
 
@@ -294,16 +295,16 @@ pub struct EntityView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.entity_id);
-        _.alloc.free(_.entity_type);
-        _.alloc.free(_.name);
-        _.alloc.free(_.summary);
+        unsafe { _.alloc.free(_.entity_id); }
+        unsafe { _.alloc.free(_.entity_type); }
+        unsafe { _.alloc.free(_.name); }
+        unsafe { _.alloc.free(_.summary); }
         let i: usize = 0;
         while (i < _.attributes.len) {
             _.attributes[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.attributes);
+        unsafe { _.alloc.free(_.attributes); }
         _.deinitialized = true;
     }
 
@@ -328,7 +329,7 @@ pub struct EntityList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -358,20 +359,20 @@ pub struct EdgeView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.edge_id);
-        _.alloc.free(_.source_id);
-        _.alloc.free(_.relation);
-        _.alloc.free(_.target_id);
-        _.alloc.free(_.fact_text);
-        _.alloc.free(_.source_episode_id);
-        _.alloc.free(_.invalidation_reason);
-        _.alloc.free(_.superseded_by_edge_id);
+        unsafe { _.alloc.free(_.edge_id); }
+        unsafe { _.alloc.free(_.source_id); }
+        unsafe { _.alloc.free(_.relation); }
+        unsafe { _.alloc.free(_.target_id); }
+        unsafe { _.alloc.free(_.fact_text); }
+        unsafe { _.alloc.free(_.source_episode_id); }
+        unsafe { _.alloc.free(_.invalidation_reason); }
+        unsafe { _.alloc.free(_.superseded_by_edge_id); }
         let i: usize = 0;
         while (i < _.attributes.len) {
             _.attributes[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.attributes);
+        unsafe { _.alloc.free(_.attributes); }
         _.deinitialized = true;
     }
 
@@ -396,7 +397,7 @@ pub struct EdgeList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -425,10 +426,10 @@ pub struct SubgraphNodeItem {
     depth: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.entity_id);
-        alloc.free(_.entity_type);
-        alloc.free(_.name);
-        alloc.free(_.summary);
+        unsafe { alloc.free(_.entity_id); }
+        unsafe { alloc.free(_.entity_type); }
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.summary); }
     }
 }
 
@@ -446,12 +447,12 @@ pub struct SubgraphEdgeItem {
     hop_depth: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.edge_id);
-        alloc.free(_.source_id);
-        alloc.free(_.relation);
-        alloc.free(_.target_id);
-        alloc.free(_.fact_text);
-        alloc.free(_.superseded_by_edge_id);
+        unsafe { alloc.free(_.edge_id); }
+        unsafe { alloc.free(_.source_id); }
+        unsafe { alloc.free(_.relation); }
+        unsafe { alloc.free(_.target_id); }
+        unsafe { alloc.free(_.fact_text); }
+        unsafe { alloc.free(_.superseded_by_edge_id); }
     }
 }
 
@@ -476,20 +477,20 @@ pub struct SubgraphView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.seed_entity_id);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.seed_entity_id); }
         let i: usize = 0;
         while (i < _.nodes.len) {
             _.nodes[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.nodes);
+        unsafe { _.alloc.free(_.nodes); }
         let j: usize = 0;
         while (j < _.edges.len) {
             _.edges[j].deinit(_.alloc);
             j += 1;
         }
-        _.alloc.free(_.edges);
+        unsafe { _.alloc.free(_.edges); }
         _.deinitialized = true;
     }
 
@@ -517,11 +518,11 @@ pub struct PathStepItem {
     valid_until_ms: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.edge_id);
-        alloc.free(_.from_entity_id);
-        alloc.free(_.relation);
-        alloc.free(_.to_entity_id);
-        alloc.free(_.fact_text);
+        unsafe { alloc.free(_.edge_id); }
+        unsafe { alloc.free(_.from_entity_id); }
+        unsafe { alloc.free(_.relation); }
+        unsafe { alloc.free(_.to_entity_id); }
+        unsafe { alloc.free(_.fact_text); }
     }
 }
 
@@ -539,21 +540,21 @@ pub struct ShortestPathView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.source_id);
-        _.alloc.free(_.target_id);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.source_id); }
+        unsafe { _.alloc.free(_.target_id); }
         let i: usize = 0;
         while (i < _.node_ids.len) {
-            _.alloc.free(_.node_ids[i]);
+            unsafe { _.alloc.free(_.node_ids[i]); }
             i += 1;
         }
-        _.alloc.free(_.node_ids);
+        unsafe { _.alloc.free(_.node_ids); }
         let j: usize = 0;
         while (j < _.steps.len) {
             _.steps[j].deinit(_.alloc);
             j += 1;
         }
-        _.alloc.free(_.steps);
+        unsafe { _.alloc.free(_.steps); }
         _.deinitialized = true;
     }
 
@@ -585,7 +586,7 @@ pub struct TenantGraphStatsView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        unsafe { _.alloc.free(_.tenant_id); }
         _.deinitialized = true;
     }
 
@@ -753,21 +754,21 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return error.OutOfMemory;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     fn writeU16Le(*_, v: u16): void! {
@@ -775,7 +776,7 @@ struct BinWriter {
             @as(u8, @truncate(v)),
             @as(u8, @truncate(v >> 8)),
         };
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU32Le(*_, v: u32): void! {
@@ -785,7 +786,7 @@ struct BinWriter {
             @as(u8, @truncate(v >> 16)),
             @as(u8, @truncate(v >> 24)),
         };
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU64Le(*_, v: u64): void! {
@@ -799,7 +800,7 @@ struct BinWriter {
             @as(u8, @truncate(v >> 48)),
             @as(u8, @truncate(v >> 56)),
         };
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeI64Le(*_, v: i64): void! {
@@ -810,7 +811,7 @@ struct BinWriter {
         if (s.len > 0x7fff_ffff) return error.ArchiveTooLarge;
         _.writeU32Le(@as(u32, @intCast(s.len)))?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return error.OutOfMemory;
+            _.buf.appendSlice(s) catch return error.OutOfMemory;
         }
     }
 }
@@ -855,7 +856,7 @@ struct BinReader {
     fn readStrDup(*_, alloc: std.mem.Allocator): []u8! {
         const n = @as(usize, _.readU32Le()?);
         if (_.pos + n > _.data.len) return error.CorruptArchive;
-        const s = alloc.dupe(u8, _.data[_.pos .. _.pos + n]) catch return error.OutOfMemory;
+        const s = unsafe { alloc.dupe(u8, _.data[_.pos .. _.pos + n]) } catch return error.OutOfMemory;
         _.pos += n;
         return s;
     }
@@ -870,19 +871,19 @@ struct EntityRecord {
     version: u32,
     created_at_ms: i64,
     updated_at_ms: i64,
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    attributes: ManagedVec<AttrKvOwned>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.entity_id);
-        alloc.free(_.entity_type);
-        alloc.free(_.name);
-        alloc.free(_.summary);
+        unsafe { alloc.free(_.entity_id); }
+        unsafe { alloc.free(_.entity_type); }
+        unsafe { alloc.free(_.name); }
+        unsafe { alloc.free(_.summary); }
         let i: usize = 0;
         while (i < _.attributes.items.len) {
             _.attributes.items[i].deinit(alloc);
             i += 1;
         }
-        _.attributes.deinit(alloc);
+        _.attributes.deinit();
     }
 }
 
@@ -901,23 +902,23 @@ struct EdgeRecord {
     invalidation_reason: []u8,
     superseded_by_edge_id: []u8,
     status: EdgeStatus,
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    attributes: ManagedVec<AttrKvOwned>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.edge_id);
-        alloc.free(_.source_id);
-        alloc.free(_.relation);
-        alloc.free(_.target_id);
-        alloc.free(_.fact_text);
-        alloc.free(_.source_episode_id);
-        alloc.free(_.invalidation_reason);
-        alloc.free(_.superseded_by_edge_id);
+        unsafe { alloc.free(_.edge_id); }
+        unsafe { alloc.free(_.source_id); }
+        unsafe { alloc.free(_.relation); }
+        unsafe { alloc.free(_.target_id); }
+        unsafe { alloc.free(_.fact_text); }
+        unsafe { alloc.free(_.source_episode_id); }
+        unsafe { alloc.free(_.invalidation_reason); }
+        unsafe { alloc.free(_.superseded_by_edge_id); }
         let i: usize = 0;
         while (i < _.attributes.items.len) {
             _.attributes.items[i].deinit(alloc);
             i += 1;
         }
-        _.attributes.deinit(alloc);
+        _.attributes.deinit();
     }
 }
 
@@ -926,23 +927,23 @@ struct TenantGraph {
     next_edge_seq: u64,
     functional_conflict_count: u64,
     latest_update_ms: i64,
-    entities: std.ArrayListUnmanaged(EntityRecord),
-    edges: std.ArrayListUnmanaged(EdgeRecord),
+    entities: ManagedVec<EntityRecord>,
+    edges: ManagedVec<EdgeRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        unsafe { alloc.free(_.tenant_id); }
         let i: usize = 0;
         while (i < _.entities.items.len) {
             _.entities.items[i].deinit(alloc);
             i += 1;
         }
-        _.entities.deinit(alloc);
+        _.entities.deinit();
         let j: usize = 0;
         while (j < _.edges.items.len) {
             _.edges.items[j].deinit(alloc);
             j += 1;
         }
-        _.edges.deinit(alloc);
+        _.edges.deinit();
     }
 
     fn findEntityIndex(entity_id: []const u8): usize? {
@@ -972,16 +973,16 @@ fn cloneAttrList(
     alloc: std.mem.Allocator,
     attrs: []const AttrKv,
     max_attrs: usize,
-): std.ArrayListUnmanaged(AttrKvOwned)! {
+): ManagedVec<AttrKvOwned>! {
     if (attrs.len > max_attrs) return error.AttrCapacityExceeded;
-    let out: std.ArrayListUnmanaged(AttrKvOwned) = .empty;
+    let out = ManagedVec<AttrKvOwned>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
             out.items[k].deinit(alloc);
             k += 1;
         }
-        out.deinit(alloc);
+        out.deinit();
     }
     let i: usize = 0;
     while (i < attrs.len) {
@@ -993,11 +994,11 @@ fn cloneAttrList(
             }
             j += 1;
         }
-        const k_dup = alloc.dupe(u8, attrs[i].key) catch return error.OutOfMemory;
-        errdefer alloc.free(k_dup);
-        const v_dup = alloc.dupe(u8, attrs[i].value) catch return error.OutOfMemory;
-        errdefer alloc.free(v_dup);
-        out.append(alloc, AttrKvOwned { key: k_dup, value: v_dup }) catch return error.OutOfMemory;
+        const k_dup = unsafe { alloc.dupe(u8, attrs[i].key) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(k_dup); } }
+        const v_dup = unsafe { alloc.dupe(u8, attrs[i].value) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(v_dup); } }
+        out.push(AttrKvOwned { key: k_dup, value: v_dup }) catch return error.OutOfMemory;
         i += 1;
     }
     return out;
@@ -1007,7 +1008,7 @@ fn cloneOwnedAttrSlice(
     alloc: std.mem.Allocator,
     src: []const AttrKvOwned,
 ): []AttrKvOwned! {
-    let out = alloc.alloc(AttrKvOwned, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(AttrKvOwned, src.len) } catch return error.OutOfMemory;
     let initialized: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -1015,14 +1016,14 @@ fn cloneOwnedAttrSlice(
             out[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     let i: usize = 0;
     while (i < src.len) {
-        const k_dup = alloc.dupe(u8, src[i].key) catch return error.OutOfMemory;
-        errdefer alloc.free(k_dup);
-        const v_dup = alloc.dupe(u8, src[i].value) catch return error.OutOfMemory;
-        errdefer alloc.free(v_dup);
+        const k_dup = unsafe { alloc.dupe(u8, src[i].key) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(k_dup); } }
+        const v_dup = unsafe { alloc.dupe(u8, src[i].value) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(v_dup); } }
         out[i] = AttrKvOwned { key: k_dup, value: v_dup };
         initialized += 1;
         i += 1;
@@ -1053,14 +1054,14 @@ fn asciiContainsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
 }
 
 fn buildEntityView(alloc: std.mem.Allocator, rec: *const EntityRecord): EntityView! {
-    const id_dup = alloc.dupe(u8, rec.entity_id) catch return error.OutOfMemory;
-    errdefer alloc.free(id_dup);
-    const type_dup = alloc.dupe(u8, rec.entity_type) catch return error.OutOfMemory;
-    errdefer alloc.free(type_dup);
-    const name_dup = alloc.dupe(u8, rec.name) catch return error.OutOfMemory;
-    errdefer alloc.free(name_dup);
-    const sum_dup = alloc.dupe(u8, rec.summary) catch return error.OutOfMemory;
-    errdefer alloc.free(sum_dup);
+    const id_dup = unsafe { alloc.dupe(u8, rec.entity_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(id_dup); } }
+    const type_dup = unsafe { alloc.dupe(u8, rec.entity_type) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(type_dup); } }
+    const name_dup = unsafe { alloc.dupe(u8, rec.name) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(name_dup); } }
+    const sum_dup = unsafe { alloc.dupe(u8, rec.summary) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(sum_dup); } }
     const attrs_dup = cloneOwnedAttrSlice(alloc, rec.attributes.items)?;
     return EntityView {
         alloc: alloc,
@@ -1077,22 +1078,22 @@ fn buildEntityView(alloc: std.mem.Allocator, rec: *const EntityRecord): EntityVi
 }
 
 fn buildEdgeView(alloc: std.mem.Allocator, rec: *const EdgeRecord): EdgeView! {
-    const id_dup = alloc.dupe(u8, rec.edge_id) catch return error.OutOfMemory;
-    errdefer alloc.free(id_dup);
-    const src_dup = alloc.dupe(u8, rec.source_id) catch return error.OutOfMemory;
-    errdefer alloc.free(src_dup);
-    const rel_dup = alloc.dupe(u8, rec.relation) catch return error.OutOfMemory;
-    errdefer alloc.free(rel_dup);
-    const tgt_dup = alloc.dupe(u8, rec.target_id) catch return error.OutOfMemory;
-    errdefer alloc.free(tgt_dup);
-    const fact_dup = alloc.dupe(u8, rec.fact_text) catch return error.OutOfMemory;
-    errdefer alloc.free(fact_dup);
-    const ep_dup = alloc.dupe(u8, rec.source_episode_id) catch return error.OutOfMemory;
-    errdefer alloc.free(ep_dup);
-    const reason_dup = alloc.dupe(u8, rec.invalidation_reason) catch return error.OutOfMemory;
-    errdefer alloc.free(reason_dup);
-    const sup_dup = alloc.dupe(u8, rec.superseded_by_edge_id) catch return error.OutOfMemory;
-    errdefer alloc.free(sup_dup);
+    const id_dup = unsafe { alloc.dupe(u8, rec.edge_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(id_dup); } }
+    const src_dup = unsafe { alloc.dupe(u8, rec.source_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(src_dup); } }
+    const rel_dup = unsafe { alloc.dupe(u8, rec.relation) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(rel_dup); } }
+    const tgt_dup = unsafe { alloc.dupe(u8, rec.target_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(tgt_dup); } }
+    const fact_dup = unsafe { alloc.dupe(u8, rec.fact_text) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(fact_dup); } }
+    const ep_dup = unsafe { alloc.dupe(u8, rec.source_episode_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(ep_dup); } }
+    const reason_dup = unsafe { alloc.dupe(u8, rec.invalidation_reason) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(reason_dup); } }
+    const sup_dup = unsafe { alloc.dupe(u8, rec.superseded_by_edge_id) } catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(sup_dup); } }
     const attrs_dup = cloneOwnedAttrSlice(alloc, rec.attributes.items)?;
     return EdgeView {
         alloc: alloc,
@@ -1116,21 +1117,21 @@ fn buildEdgeView(alloc: std.mem.Allocator, rec: *const EdgeRecord): EdgeView! {
 
 fn appendLimited(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     chunk: []const u8,
     max_chars: usize,
 ): bool! {
     if (out.items.len >= max_chars) return false;
     const rem = max_chars - out.items.len;
     if (chunk.len <= rem) {
-        out.appendSlice(alloc, chunk) catch return error.OutOfMemory;
+        out.appendSlice(chunk) catch return error.OutOfMemory;
         return true;
     }
     if (rem > 3) {
-        out.appendSlice(alloc, chunk[0 .. rem - 3]) catch return error.OutOfMemory;
-        out.appendSlice(alloc, "...") catch return error.OutOfMemory;
+        out.appendSlice(chunk[0 .. rem - 3]) catch return error.OutOfMemory;
+        out.appendSlice("...") catch return error.OutOfMemory;
     } else {
-        out.appendSlice(alloc, chunk[0..rem]) catch return error.OutOfMemory;
+        out.appendSlice(chunk[0..rem]) catch return error.OutOfMemory;
     }
     return false;
 }
@@ -1141,8 +1142,7 @@ pub fn renderSubgraphContext(
     subgraph: SubgraphView,
     options: ContextRenderOptions,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     let header_buf: [256]u8 = undefined;
     const header_line = std.fmt.bufPrint(
@@ -1157,11 +1157,11 @@ pub fn renderSubgraphContext(
         },
     ) catch "[MemoryGraph]\n";
     let ok = appendLimited(alloc, &out, header_line, options.max_chars)?;
-    if (!ok) return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    if (!ok) return out.toOwnedSlice() catch return error.OutOfMemory;
 
     if (subgraph.nodes.len > 0) {
         ok = appendLimited(alloc, &out, "Entities:\n", options.max_chars)?;
-        if (!ok) return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        if (!ok) return out.toOwnedSlice() catch return error.OutOfMemory;
 
         let i: usize = 0;
         while (i < subgraph.nodes.len) {
@@ -1191,17 +1191,17 @@ pub fn renderSubgraphContext(
                     "- {s} ({s}) \"{s}\" [hop={d}]\n",
                     .{ n.entity_id, n.entity_type, n.name, n.depth },
                 ) catch return error.OutOfMemory;
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
 
             ok = appendLimited(alloc, &out, line, options.max_chars)?;
-            if (!ok) return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+            if (!ok) return out.toOwnedSlice() catch return error.OutOfMemory;
             i += 1;
         }
     }
 
     if (subgraph.edges.len > 0) {
         ok = appendLimited(alloc, &out, "Relations:\n", options.max_chars)?;
-        if (!ok) return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        if (!ok) return out.toOwnedSlice() catch return error.OutOfMemory;
 
         let j: usize = 0;
         while (j < subgraph.edges.len) {
@@ -1234,15 +1234,15 @@ pub fn renderSubgraphContext(
                     .{ e.source_id, e.relation, e.target_id },
                 ) catch return error.OutOfMemory;
             }
-            defer alloc.free(line);
+            defer { unsafe { alloc.free(line); } }
 
             ok = appendLimited(alloc, &out, line, options.max_chars)?;
-            if (!ok) return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+            if (!ok) return out.toOwnedSlice() catch return error.OutOfMemory;
             j += 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    return out.toOwnedSlice() catch return error.OutOfMemory;
 }
 
 // ============================================================================
@@ -1257,7 +1257,7 @@ struct BfsItem {
 pub struct MemoryGraphHub {
     alloc: std.mem.Allocator,
     config: MemoryGraphConfig,
-    tenants: std.ArrayListUnmanaged(TenantGraph),
+    tenants: ManagedVec<TenantGraph>,
     total_upserts: u64 = 0,
     total_relations_added: u64 = 0,
     total_functional_supersessions: u64 = 0,
@@ -1274,7 +1274,7 @@ pub struct MemoryGraphHub {
         return MemoryGraphHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantGraph>.init(alloc),
         };
     }
 
@@ -1285,7 +1285,7 @@ pub struct MemoryGraphHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.deinitialized = true;
     }
 
@@ -1324,16 +1324,16 @@ pub struct MemoryGraphHub {
         if (_.tenants.items.len >= _.config.max_tenants) {
             return error.TenantCapacityExceeded;
         }
-        const tid_dup = _.alloc.dupe(u8, tenant_id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(tid_dup);
+        const tid_dup = unsafe { _.alloc.dupe(u8, tenant_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(tid_dup); } }
         const idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, TenantGraph {
+        _.tenants.push(TenantGraph {
             tenant_id: tid_dup,
             next_edge_seq: 1,
             functional_conflict_count: 0,
             latest_update_ms: 0,
-            entities: .empty,
-            edges: .empty,
+            entities: ManagedVec<EntityRecord>.init(_.alloc),
+            edges: ManagedVec<EdgeRecord>.init(_.alloc),
         }) catch return error.OutOfMemory;
         return idx;
     }
@@ -1383,28 +1383,28 @@ pub struct MemoryGraphHub {
                 attrs_owned.items[k].deinit(_.alloc);
                 k += 1;
             }
-            attrs_owned.deinit(_.alloc);
+            attrs_owned.deinit();
         }
 
         if (e_idx := tenant.findEntityIndex(input.entity_id)) {
             let existing = &tenant.entities.items[e_idx];
-            const type_dup = _.alloc.dupe(u8, input.entity_type) catch return error.OutOfMemory;
-            errdefer _.alloc.free(type_dup);
-            const name_dup = _.alloc.dupe(u8, input.name) catch return error.OutOfMemory;
-            errdefer _.alloc.free(name_dup);
-            const sum_dup = _.alloc.dupe(u8, input.summary) catch return error.OutOfMemory;
-            errdefer _.alloc.free(sum_dup);
-            const out_id = alloc.dupe(u8, existing.entity_id) catch return error.OutOfMemory;
+            const type_dup = unsafe { _.alloc.dupe(u8, input.entity_type) } catch return error.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(type_dup); } }
+            const name_dup = unsafe { _.alloc.dupe(u8, input.name) } catch return error.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(name_dup); } }
+            const sum_dup = unsafe { _.alloc.dupe(u8, input.summary) } catch return error.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(sum_dup); } }
+            const out_id = unsafe { alloc.dupe(u8, existing.entity_id) } catch return error.OutOfMemory;
 
-            _.alloc.free(existing.entity_type);
-            _.alloc.free(existing.name);
-            _.alloc.free(existing.summary);
+            unsafe { _.alloc.free(existing.entity_type); }
+            unsafe { _.alloc.free(existing.name); }
+            unsafe { _.alloc.free(existing.summary); }
             let old_a: usize = 0;
             while (old_a < existing.attributes.items.len) {
                 existing.attributes.items[old_a].deinit(_.alloc);
                 old_a += 1;
             }
-            existing.attributes.deinit(_.alloc);
+            existing.attributes.deinit();
 
             existing.entity_type = type_dup;
             existing.name = name_dup;
@@ -1413,6 +1413,7 @@ pub struct MemoryGraphHub {
             existing.version += 1;
             existing.updated_at_ms = input.now_ms;
             existing.attributes = attrs_owned;
+            attrs_owned = ManagedVec<AttrKvOwned>.init(_.alloc);
 
             if (input.now_ms > tenant.latest_update_ms) {
                 tenant.latest_update_ms = input.now_ms;
@@ -1431,18 +1432,18 @@ pub struct MemoryGraphHub {
             return error.EntityCapacityExceeded;
         }
 
-        const id_dup = _.alloc.dupe(u8, input.entity_id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(id_dup);
-        const type_dup = _.alloc.dupe(u8, input.entity_type) catch return error.OutOfMemory;
-        errdefer _.alloc.free(type_dup);
-        const name_dup = _.alloc.dupe(u8, input.name) catch return error.OutOfMemory;
-        errdefer _.alloc.free(name_dup);
-        const sum_dup = _.alloc.dupe(u8, input.summary) catch return error.OutOfMemory;
-        errdefer _.alloc.free(sum_dup);
-        const out_id = alloc.dupe(u8, input.entity_id) catch return error.OutOfMemory;
-        errdefer alloc.free(out_id);
+        const id_dup = unsafe { _.alloc.dupe(u8, input.entity_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(id_dup); } }
+        const type_dup = unsafe { _.alloc.dupe(u8, input.entity_type) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(type_dup); } }
+        const name_dup = unsafe { _.alloc.dupe(u8, input.name) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(name_dup); } }
+        const sum_dup = unsafe { _.alloc.dupe(u8, input.summary) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(sum_dup); } }
+        const out_id = unsafe { alloc.dupe(u8, input.entity_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(out_id); } }
 
-        tenant.entities.append(_.alloc, EntityRecord {
+        tenant.entities.push(EntityRecord {
             entity_id: id_dup,
             entity_type: type_dup,
             name: name_dup,
@@ -1453,6 +1454,7 @@ pub struct MemoryGraphHub {
             updated_at_ms: input.now_ms,
             attributes: attrs_owned,
         }) catch return error.OutOfMemory;
+        attrs_owned = ManagedVec<AttrKvOwned>.init(_.alloc);
 
         if (input.now_ms > tenant.latest_update_ms) {
             tenant.latest_update_ms = input.now_ms;
@@ -1522,7 +1524,7 @@ pub struct MemoryGraphHub {
     ): EntityList! {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
-        let out = alloc.alloc(EntityView, tenant.entities.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EntityView, tenant.entities.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1530,7 +1532,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let i: usize = 0;
         while (i < tenant.entities.items.len) {
@@ -1552,18 +1554,18 @@ pub struct MemoryGraphHub {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
 
-        let indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.entities.items.len) {
             if (std.mem.eql(u8, tenant.entities.items[i].entity_type, entity_type)) {
-                indices.append(alloc, i) catch return error.OutOfMemory;
+                indices.push(i) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
-        let out = alloc.alloc(EntityView, indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EntityView, indices.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1571,7 +1573,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let j: usize = 0;
         while (j < indices.items.len) {
@@ -1593,20 +1595,20 @@ pub struct MemoryGraphHub {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
 
-        let indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.entities.items.len) {
             if (asciiContainsIgnoreCase(tenant.entities.items[i].name, name_query) ||
                 asciiContainsIgnoreCase(tenant.entities.items[i].entity_id, name_query))
             {
-                indices.append(alloc, i) catch return error.OutOfMemory;
+                indices.push(i) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
-        let out = alloc.alloc(EntityView, indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EntityView, indices.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1614,7 +1616,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let j: usize = 0;
         while (j < indices.items.len) {
@@ -1659,7 +1661,7 @@ pub struct MemoryGraphHub {
             if (tenant.findEdgeIndex(requested) != null) {
                 return error.EdgeAlreadyExists;
             }
-            return _.alloc.dupe(u8, requested) catch return error.OutOfMemory;
+            return unsafe { _.alloc.dupe(u8, requested) } catch return error.OutOfMemory;
         }
         while (true) {
             const seq = tenant.next_edge_seq;
@@ -1668,7 +1670,7 @@ pub struct MemoryGraphHub {
             if (tenant.findEdgeIndex(candidate) == null) {
                 return candidate;
             }
-            _.alloc.free(candidate);
+            unsafe { _.alloc.free(candidate); }
         }
     }
 
@@ -1685,28 +1687,28 @@ pub struct MemoryGraphHub {
                 attrs_owned.items[k].deinit(_.alloc);
                 k += 1;
             }
-            attrs_owned.deinit(_.alloc);
+            attrs_owned.deinit();
         }
 
-        const src_dup = _.alloc.dupe(u8, input.source_id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(src_dup);
-        const rel_dup = _.alloc.dupe(u8, input.relation) catch return error.OutOfMemory;
-        errdefer _.alloc.free(rel_dup);
-        const tgt_dup = _.alloc.dupe(u8, input.target_id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(tgt_dup);
-        const fact_dup = _.alloc.dupe(u8, input.fact_text) catch return error.OutOfMemory;
-        errdefer _.alloc.free(fact_dup);
-        const ep_dup = _.alloc.dupe(u8, input.source_episode_id) catch return error.OutOfMemory;
-        errdefer _.alloc.free(ep_dup);
-        const reason_dup = _.alloc.dupe(u8, "") catch return error.OutOfMemory;
-        errdefer _.alloc.free(reason_dup);
-        const sup_dup = _.alloc.dupe(u8, "") catch return error.OutOfMemory;
-        errdefer _.alloc.free(sup_dup);
+        const src_dup = unsafe { _.alloc.dupe(u8, input.source_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(src_dup); } }
+        const rel_dup = unsafe { _.alloc.dupe(u8, input.relation) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(rel_dup); } }
+        const tgt_dup = unsafe { _.alloc.dupe(u8, input.target_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(tgt_dup); } }
+        const fact_dup = unsafe { _.alloc.dupe(u8, input.fact_text) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(fact_dup); } }
+        const ep_dup = unsafe { _.alloc.dupe(u8, input.source_episode_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(ep_dup); } }
+        const reason_dup = unsafe { _.alloc.dupe(u8, "") } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(reason_dup); } }
+        const sup_dup = unsafe { _.alloc.dupe(u8, "") } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(sup_dup); } }
 
         const rec_ms = if (input.recorded_at_ms > 0) input.recorded_at_ms else input.valid_from_ms;
         const init_status: EdgeStatus = .Active;
 
-        tenant.edges.append(_.alloc, EdgeRecord {
+        tenant.edges.push(EdgeRecord {
             edge_id: edge_id_owned,
             source_id: src_dup,
             relation: rel_dup,
@@ -1723,6 +1725,7 @@ pub struct MemoryGraphHub {
             status: init_status,
             attributes: attrs_owned,
         }) catch return error.OutOfMemory;
+        attrs_owned = ManagedVec<AttrKvOwned>.init(_.alloc);
 
         if (rec_ms > tenant.latest_update_ms) {
             tenant.latest_update_ms = rec_ms;
@@ -1742,11 +1745,15 @@ pub struct MemoryGraphHub {
         const edge_id_owned = _.allocateEdgeId(tenant, input.edge_id)?;
         let transferred = false;
         errdefer {
-            if (!transferred) _.alloc.free(edge_id_owned);
+            if (!transferred) {
+                unsafe {
+                    _.alloc.free(edge_id_owned);
+                }
+            }
         }
 
-        const out_id = alloc.dupe(u8, edge_id_owned) catch return error.OutOfMemory;
-        errdefer alloc.free(out_id);
+        const out_id = unsafe { alloc.dupe(u8, edge_id_owned) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(out_id); } }
 
         _.appendEdgeRecord(tenant, edge_id_owned, input)?;
         transferred = true;
@@ -1775,15 +1782,19 @@ pub struct MemoryGraphHub {
         const edge_id_owned = _.allocateEdgeId(tenant, input.edge_id)?;
         let transferred = false;
         errdefer {
-            if (!transferred) _.alloc.free(edge_id_owned);
+            if (!transferred) {
+                unsafe {
+                    _.alloc.free(edge_id_owned);
+                }
+            }
         }
 
-        const out_id = alloc.dupe(u8, edge_id_owned) catch return error.OutOfMemory;
-        errdefer alloc.free(out_id);
+        const out_id = unsafe { alloc.dupe(u8, edge_id_owned) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(out_id); } }
 
         // Identify all active overlapping functional edges first before mutating
-        let conflict_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer conflict_indices.deinit(_.alloc);
+        let conflict_indices = ManagedVec<usize>.init(_.alloc);
+        defer conflict_indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.edges.items.len) {
@@ -1798,54 +1809,54 @@ pub struct MemoryGraphHub {
                     if (input.valid_from_ms <= e.valid_from_ms) {
                         return error.InvalidTimeRange;
                     }
-                    conflict_indices.append(_.alloc, i) catch return error.OutOfMemory;
+                    conflict_indices.push(i) catch return error.OutOfMemory;
                 }
             }
             i += 1;
         }
 
         // Pre-allocate caller-visible superseded IDs and internal replacement strings
-        let sup_out = alloc.alloc([]u8, conflict_indices.items.len) catch return error.OutOfMemory;
+        let sup_out = unsafe { alloc.alloc([]u8, conflict_indices.items.len) } catch return error.OutOfMemory;
         let sup_out_init: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < sup_out_init) {
-                alloc.free(sup_out[k]);
+                unsafe { alloc.free(sup_out[k]); }
                 k += 1;
             }
-            alloc.free(sup_out);
+            unsafe { alloc.free(sup_out); }
         }
 
-        let sup_links = _.alloc.alloc([]u8, conflict_indices.items.len) catch return error.OutOfMemory;
+        let sup_links = unsafe { _.alloc.alloc([]u8, conflict_indices.items.len) } catch return error.OutOfMemory;
         let sup_links_init: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < sup_links_init) {
-                _.alloc.free(sup_links[k]);
+                unsafe { _.alloc.free(sup_links[k]); }
                 k += 1;
             }
-            _.alloc.free(sup_links);
+            unsafe { _.alloc.free(sup_links); }
         }
 
-        let sup_reasons = _.alloc.alloc([]u8, conflict_indices.items.len) catch return error.OutOfMemory;
+        let sup_reasons = unsafe { _.alloc.alloc([]u8, conflict_indices.items.len) } catch return error.OutOfMemory;
         let sup_reasons_init: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < sup_reasons_init) {
-                _.alloc.free(sup_reasons[k]);
+                unsafe { _.alloc.free(sup_reasons[k]); }
                 k += 1;
             }
-            _.alloc.free(sup_reasons);
+            unsafe { _.alloc.free(sup_reasons); }
         }
 
         let c: usize = 0;
         while (c < conflict_indices.items.len) {
             const old_edge = &tenant.edges.items[conflict_indices.items[c]];
-            sup_out[c] = alloc.dupe(u8, old_edge.edge_id) catch return error.OutOfMemory;
+            sup_out[c] = unsafe { alloc.dupe(u8, old_edge.edge_id) } catch return error.OutOfMemory;
             sup_out_init += 1;
-            sup_links[c] = _.alloc.dupe(u8, edge_id_owned) catch return error.OutOfMemory;
+            sup_links[c] = unsafe { _.alloc.dupe(u8, edge_id_owned) } catch return error.OutOfMemory;
             sup_links_init += 1;
-            sup_reasons[c] = _.alloc.dupe(u8, "functional_fact_superseded") catch return error.OutOfMemory;
+            sup_reasons[c] = unsafe { _.alloc.dupe(u8, "functional_fact_superseded") } catch return error.OutOfMemory;
             sup_reasons_init += 1;
             c += 1;
         }
@@ -1862,14 +1873,14 @@ pub struct MemoryGraphHub {
             old_edge.valid_until_ms = input.valid_from_ms;
             old_edge.invalidated_at_ms = rec_ms;
             old_edge.status = .Superseded;
-            _.alloc.free(old_edge.superseded_by_edge_id);
+            unsafe { _.alloc.free(old_edge.superseded_by_edge_id); }
             old_edge.superseded_by_edge_id = sup_links[m];
-            _.alloc.free(old_edge.invalidation_reason);
+            unsafe { _.alloc.free(old_edge.invalidation_reason); }
             old_edge.invalidation_reason = sup_reasons[m];
             m += 1;
         }
-        _.alloc.free(sup_links);
-        _.alloc.free(sup_reasons);
+        unsafe { _.alloc.free(sup_links); }
+        unsafe { _.alloc.free(sup_reasons); }
 
         if (conflict_indices.items.len > 0) {
             tenant.functional_conflict_count += @as(u64, @intCast(conflict_indices.items.len));
@@ -1898,12 +1909,12 @@ pub struct MemoryGraphHub {
         if (edge.status != .Active) return error.EdgeAlreadyInvalidated;
         if (input.valid_until_ms <= edge.valid_from_ms) return error.InvalidTimeRange;
 
-        const reason_dup = _.alloc.dupe(u8, input.reason) catch return error.OutOfMemory;
-        errdefer _.alloc.free(reason_dup);
-        const sup_dup = _.alloc.dupe(u8, input.superseded_by_edge_id) catch return error.OutOfMemory;
+        const reason_dup = unsafe { _.alloc.dupe(u8, input.reason) } catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(reason_dup); } }
+        const sup_dup = unsafe { _.alloc.dupe(u8, input.superseded_by_edge_id) } catch return error.OutOfMemory;
 
-        _.alloc.free(edge.invalidation_reason);
-        _.alloc.free(edge.superseded_by_edge_id);
+        unsafe { _.alloc.free(edge.invalidation_reason); }
+        unsafe { _.alloc.free(edge.superseded_by_edge_id); }
         edge.invalidation_reason = reason_dup;
         edge.superseded_by_edge_id = sup_dup;
         edge.valid_until_ms = input.valid_until_ms;
@@ -1934,19 +1945,19 @@ pub struct MemoryGraphHub {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
 
-        let indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.edges.items.len) {
             const e = &tenant.edges.items[i];
             if (isEdgeValidAt(e.valid_from_ms, e.valid_until_ms, e.status, as_of_ms, include_invalidated)) {
-                indices.append(alloc, i) catch return error.OutOfMemory;
+                indices.push(i) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
-        let out = alloc.alloc(EdgeView, indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EdgeView, indices.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1954,7 +1965,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let j: usize = 0;
         while (j < indices.items.len) {
@@ -1981,8 +1992,8 @@ pub struct MemoryGraphHub {
         const tenant = &_.tenants.items[t_idx];
         if (tenant.findEntityIndex(entity_id) == null) return error.EntityNotFound;
 
-        let indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.edges.items.len) {
@@ -1995,12 +2006,12 @@ pub struct MemoryGraphHub {
             if (dir_ok &&
                 isEdgeValidAt(e.valid_from_ms, e.valid_until_ms, e.status, as_of_ms, include_invalidated))
             {
-                indices.append(alloc, i) catch return error.OutOfMemory;
+                indices.push(i) catch return error.OutOfMemory;
             }
             i += 1;
         }
 
-        let out = alloc.alloc(EdgeView, indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EdgeView, indices.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2008,7 +2019,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let j: usize = 0;
         while (j < indices.items.len) {
@@ -2035,8 +2046,8 @@ pub struct MemoryGraphHub {
         const tenant = &_.tenants.items[t_idx];
         if (tenant.findEntityIndex(source_id) == null) return error.EntityNotFound;
 
-        let indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer indices.deinit(alloc);
+        let indices = ManagedVec<usize>.init(alloc);
+        defer indices.deinit();
 
         let i: usize = 0;
         while (i < tenant.edges.items.len) {
@@ -2044,7 +2055,7 @@ pub struct MemoryGraphHub {
             if (std.mem.eql(u8, e.source_id, source_id) &&
                 std.mem.eql(u8, e.relation, relation))
             {
-                indices.append(alloc, i) catch return error.OutOfMemory;
+                indices.push(i) catch return error.OutOfMemory;
             }
             i += 1;
         }
@@ -2071,7 +2082,7 @@ pub struct MemoryGraphHub {
             s += 1;
         }
 
-        let out = alloc.alloc(EdgeView, indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EdgeView, indices.items.len) } catch return error.OutOfMemory;
         let initialized: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2079,7 +2090,7 @@ pub struct MemoryGraphHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
         let j: usize = 0;
@@ -2140,39 +2151,39 @@ pub struct MemoryGraphHub {
         else
             options.max_nodes;
 
-        let visited_nodes = alloc.alloc(bool, entity_count) catch return error.OutOfMemory;
-        defer alloc.free(visited_nodes);
+        let visited_nodes = unsafe { alloc.alloc(bool, entity_count) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(visited_nodes); } }
         @memset(visited_nodes, false);
 
-        let visited_edges = alloc.alloc(bool, edge_count) catch return error.OutOfMemory;
-        defer alloc.free(visited_edges);
+        let visited_edges = unsafe { alloc.alloc(bool, edge_count) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(visited_edges); } }
         @memset(visited_edges, false);
 
-        let queue: std.ArrayListUnmanaged(BfsItem) = .empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<BfsItem>.init(alloc);
+        defer queue.deinit();
 
-        let collected_nodes: std.ArrayListUnmanaged(SubgraphNodeItem) = .empty;
+        let collected_nodes = ManagedVec<SubgraphNodeItem>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < collected_nodes.items.len) {
                 collected_nodes.items[k].deinit(alloc);
                 k += 1;
             }
-            collected_nodes.deinit(alloc);
+            collected_nodes.deinit();
         }
 
-        let collected_edges: std.ArrayListUnmanaged(SubgraphEdgeItem) = .empty;
+        let collected_edges = ManagedVec<SubgraphEdgeItem>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < collected_edges.items.len) {
                 collected_edges.items[k].deinit(alloc);
                 k += 1;
             }
-            collected_edges.deinit(alloc);
+            collected_edges.deinit();
         }
 
         visited_nodes[seed_idx] = true;
-        queue.append(alloc, BfsItem { entity_idx: seed_idx, depth: 0 }) catch return error.OutOfMemory;
+        queue.push(BfsItem { entity_idx: seed_idx, depth: 0 }) catch return error.OutOfMemory;
 
         let truncated = false;
         let head: usize = 0;
@@ -2181,16 +2192,16 @@ pub struct MemoryGraphHub {
             head += 1;
 
             const ent = &tenant.entities.items[cur.entity_idx];
-            const n_id = alloc.dupe(u8, ent.entity_id) catch return error.OutOfMemory;
-            errdefer alloc.free(n_id);
-            const n_type = alloc.dupe(u8, ent.entity_type) catch return error.OutOfMemory;
-            errdefer alloc.free(n_type);
-            const n_name = alloc.dupe(u8, ent.name) catch return error.OutOfMemory;
-            errdefer alloc.free(n_name);
-            const n_sum = alloc.dupe(u8, ent.summary) catch return error.OutOfMemory;
-            errdefer alloc.free(n_sum);
+            const n_id = unsafe { alloc.dupe(u8, ent.entity_id) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(n_id); } }
+            const n_type = unsafe { alloc.dupe(u8, ent.entity_type) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(n_type); } }
+            const n_name = unsafe { alloc.dupe(u8, ent.name) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(n_name); } }
+            const n_sum = unsafe { alloc.dupe(u8, ent.summary) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(n_sum); } }
 
-            collected_nodes.append(alloc, SubgraphNodeItem {
+            collected_nodes.push(SubgraphNodeItem {
                 entity_id: n_id,
                 entity_type: n_type,
                 name: n_name,
@@ -2234,20 +2245,20 @@ pub struct MemoryGraphHub {
                         if (!visited_edges[e_i]) {
                             if (collected_edges.items.len < options.max_edges) {
                                 visited_edges[e_i] = true;
-                                const e_id = alloc.dupe(u8, edge.edge_id) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_id);
-                                const e_src = alloc.dupe(u8, edge.source_id) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_src);
-                                const e_rel = alloc.dupe(u8, edge.relation) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_rel);
-                                const e_tgt = alloc.dupe(u8, edge.target_id) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_tgt);
-                                const e_fact = alloc.dupe(u8, edge.fact_text) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_fact);
-                                const e_sup = alloc.dupe(u8, edge.superseded_by_edge_id) catch return error.OutOfMemory;
-                                errdefer alloc.free(e_sup);
+                                const e_id = unsafe { alloc.dupe(u8, edge.edge_id) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_id); } }
+                                const e_src = unsafe { alloc.dupe(u8, edge.source_id) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_src); } }
+                                const e_rel = unsafe { alloc.dupe(u8, edge.relation) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_rel); } }
+                                const e_tgt = unsafe { alloc.dupe(u8, edge.target_id) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_tgt); } }
+                                const e_fact = unsafe { alloc.dupe(u8, edge.fact_text) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_fact); } }
+                                const e_sup = unsafe { alloc.dupe(u8, edge.superseded_by_edge_id) } catch return error.OutOfMemory;
+                                errdefer { unsafe { alloc.free(e_sup); } }
 
-                                collected_edges.append(alloc, SubgraphEdgeItem {
+                                collected_edges.push(SubgraphEdgeItem {
                                     edge_id: e_id,
                                     source_id: e_src,
                                     relation: e_rel,
@@ -2268,7 +2279,7 @@ pub struct MemoryGraphHub {
                         if (!visited_nodes[nb_idx]) {
                             if (queue.items.len < effective_max_nodes) {
                                 visited_nodes[nb_idx] = true;
-                                queue.append(alloc, BfsItem {
+                                queue.push(BfsItem {
                                     entity_idx: nb_idx,
                                     depth: cur.depth + 1,
                                 }) catch return error.OutOfMemory;
@@ -2282,21 +2293,31 @@ pub struct MemoryGraphHub {
             }
         }
 
-        const tid_dup = alloc.dupe(u8, tenant.tenant_id) catch return error.OutOfMemory;
-        errdefer alloc.free(tid_dup);
-        const seed_dup = alloc.dupe(u8, seed_entity_id) catch return error.OutOfMemory;
-        errdefer alloc.free(seed_dup);
+        const tid_dup = unsafe { alloc.dupe(u8, tenant.tenant_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(tid_dup); } }
+        const seed_dup = unsafe { alloc.dupe(u8, seed_entity_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(seed_dup); } }
 
-        const nodes_owned = collected_nodes.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        const nodes_owned = unsafe { alloc.alloc(SubgraphNodeItem, collected_nodes.items.len) } catch return error.OutOfMemory;
+        if (collected_nodes.items.len > 0) {
+            @memcpy(nodes_owned, collected_nodes.items);
+        }
+        collected_nodes.clear();
         errdefer {
             let k: usize = 0;
             while (k < nodes_owned.len) {
                 nodes_owned[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(nodes_owned);
+            unsafe {
+                unsafe { alloc.free(nodes_owned); }
+            }
         }
-        const edges_owned = collected_edges.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        const edges_owned = unsafe { alloc.alloc(SubgraphEdgeItem, collected_edges.items.len) } catch return error.OutOfMemory;
+        if (collected_edges.items.len > 0) {
+            @memcpy(edges_owned, collected_edges.items);
+        }
+        collected_edges.clear();
 
         _.total_traversals += 1;
 
@@ -2332,18 +2353,18 @@ pub struct MemoryGraphHub {
 
         _.total_shortest_path_queries += 1;
 
-        const tid_dup = alloc.dupe(u8, tenant.tenant_id) catch return error.OutOfMemory;
-        errdefer alloc.free(tid_dup);
-        const src_dup = alloc.dupe(u8, source_id) catch return error.OutOfMemory;
-        errdefer alloc.free(src_dup);
-        const tgt_dup = alloc.dupe(u8, target_id) catch return error.OutOfMemory;
-        errdefer alloc.free(tgt_dup);
+        const tid_dup = unsafe { alloc.dupe(u8, tenant.tenant_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(tid_dup); } }
+        const src_dup = unsafe { alloc.dupe(u8, source_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(src_dup); } }
+        const tgt_dup = unsafe { alloc.dupe(u8, target_id) } catch return error.OutOfMemory;
+        errdefer { unsafe { alloc.free(tgt_dup); } }
 
         if (src_idx == tgt_idx) {
-            let single_node = alloc.alloc([]u8, 1) catch return error.OutOfMemory;
-            errdefer alloc.free(single_node);
-            single_node[0] = alloc.dupe(u8, source_id) catch return error.OutOfMemory;
-            const empty_steps = alloc.alloc(PathStepItem, 0) catch return error.OutOfMemory;
+            let single_node = unsafe { alloc.alloc([]u8, 1) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(single_node); } }
+            single_node[0] = unsafe { alloc.dupe(u8, source_id) } catch return error.OutOfMemory;
+            const empty_steps = unsafe { alloc.alloc(PathStepItem, 0) } catch return error.OutOfMemory;
             return ShortestPathView {
                 alloc: alloc,
                 tenant_id: tid_dup,
@@ -2358,27 +2379,27 @@ pub struct MemoryGraphHub {
         }
 
         const n_entities = tenant.entities.items.len;
-        let visited = alloc.alloc(bool, n_entities) catch return error.OutOfMemory;
-        defer alloc.free(visited);
+        let visited = unsafe { alloc.alloc(bool, n_entities) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(visited); } }
         @memset(visited, false);
 
-        let parent_node = alloc.alloc(usize, n_entities) catch return error.OutOfMemory;
-        defer alloc.free(parent_node);
+        let parent_node = unsafe { alloc.alloc(usize, n_entities) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(parent_node); } }
         @memset(parent_node, 0);
 
-        let parent_edge = alloc.alloc(usize, n_entities) catch return error.OutOfMemory;
-        defer alloc.free(parent_edge);
+        let parent_edge = unsafe { alloc.alloc(usize, n_entities) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(parent_edge); } }
         @memset(parent_edge, 0);
 
-        let depth_arr = alloc.alloc(usize, n_entities) catch return error.OutOfMemory;
-        defer alloc.free(depth_arr);
+        let depth_arr = unsafe { alloc.alloc(usize, n_entities) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(depth_arr); } }
         @memset(depth_arr, 0);
 
-        let queue: std.ArrayListUnmanaged(usize) = .empty;
-        defer queue.deinit(alloc);
+        let queue = ManagedVec<usize>.init(alloc);
+        defer queue.deinit();
 
         visited[src_idx] = true;
-        queue.append(alloc, src_idx) catch return error.OutOfMemory;
+        queue.push(src_idx) catch return error.OutOfMemory;
 
         let found = false;
         let head: usize = 0;
@@ -2426,7 +2447,7 @@ pub struct MemoryGraphHub {
                                 found = true;
                                 break;
                             }
-                            queue.append(alloc, nb_idx) catch return error.OutOfMemory;
+                            queue.push(nb_idx) catch return error.OutOfMemory;
                         }
                     }
                 }
@@ -2435,9 +2456,9 @@ pub struct MemoryGraphHub {
         }
 
         if (!found) {
-            const empty_nodes = alloc.alloc([]u8, 0) catch return error.OutOfMemory;
-            errdefer alloc.free(empty_nodes);
-            const empty_steps = alloc.alloc(PathStepItem, 0) catch return error.OutOfMemory;
+            const empty_nodes = unsafe { alloc.alloc([]u8, 0) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(empty_nodes); } }
+            const empty_steps = unsafe { alloc.alloc(PathStepItem, 0) } catch return error.OutOfMemory;
             return ShortestPathView {
                 alloc: alloc,
                 tenant_id: tid_dup,
@@ -2453,10 +2474,10 @@ pub struct MemoryGraphHub {
 
         // Reconstruct path backwards from tgt_idx to src_idx
         const hops = depth_arr[tgt_idx];
-        let rev_nodes = alloc.alloc(usize, hops + 1) catch return error.OutOfMemory;
-        defer alloc.free(rev_nodes);
-        let rev_edges = alloc.alloc(usize, hops) catch return error.OutOfMemory;
-        defer alloc.free(rev_edges);
+        let rev_nodes = unsafe { alloc.alloc(usize, hops + 1) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(rev_nodes); } }
+        let rev_edges = unsafe { alloc.alloc(usize, hops) } catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(rev_edges); } }
 
         let cur = tgt_idx;
         let step_k = hops;
@@ -2468,25 +2489,25 @@ pub struct MemoryGraphHub {
             rev_nodes[step_k] = cur;
         }
 
-        let out_nodes = alloc.alloc([]u8, hops + 1) catch return error.OutOfMemory;
+        let out_nodes = unsafe { alloc.alloc([]u8, hops + 1) } catch return error.OutOfMemory;
         let out_nodes_init: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < out_nodes_init) {
-                alloc.free(out_nodes[k]);
+                unsafe { alloc.free(out_nodes[k]); }
                 k += 1;
             }
-            alloc.free(out_nodes);
+            unsafe { alloc.free(out_nodes); }
         }
 
         let ni: usize = 0;
         while (ni < hops + 1) {
-            out_nodes[ni] = alloc.dupe(u8, tenant.entities.items[rev_nodes[ni]].entity_id) catch return error.OutOfMemory;
+            out_nodes[ni] = unsafe { alloc.dupe(u8, tenant.entities.items[rev_nodes[ni]].entity_id) } catch return error.OutOfMemory;
             out_nodes_init += 1;
             ni += 1;
         }
 
-        let out_steps = alloc.alloc(PathStepItem, hops) catch return error.OutOfMemory;
+        let out_steps = unsafe { alloc.alloc(PathStepItem, hops) } catch return error.OutOfMemory;
         let out_steps_init: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2494,7 +2515,7 @@ pub struct MemoryGraphHub {
                 out_steps[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(out_steps);
+            unsafe { alloc.free(out_steps); }
         }
 
         let si: usize = 0;
@@ -2503,15 +2524,15 @@ pub struct MemoryGraphHub {
             const from_ent = &tenant.entities.items[rev_nodes[si]];
             const to_ent = &tenant.entities.items[rev_nodes[si + 1]];
 
-            const e_id = alloc.dupe(u8, edge.edge_id) catch return error.OutOfMemory;
-            errdefer alloc.free(e_id);
-            const f_id = alloc.dupe(u8, from_ent.entity_id) catch return error.OutOfMemory;
-            errdefer alloc.free(f_id);
-            const rel = alloc.dupe(u8, edge.relation) catch return error.OutOfMemory;
-            errdefer alloc.free(rel);
-            const t_id = alloc.dupe(u8, to_ent.entity_id) catch return error.OutOfMemory;
-            errdefer alloc.free(t_id);
-            const fact = alloc.dupe(u8, edge.fact_text) catch return error.OutOfMemory;
+            const e_id = unsafe { alloc.dupe(u8, edge.edge_id) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(e_id); } }
+            const f_id = unsafe { alloc.dupe(u8, from_ent.entity_id) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(f_id); } }
+            const rel = unsafe { alloc.dupe(u8, edge.relation) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(rel); } }
+            const t_id = unsafe { alloc.dupe(u8, to_ent.entity_id) } catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(t_id); } }
+            const fact = unsafe { alloc.dupe(u8, edge.fact_text) } catch return error.OutOfMemory;
 
             out_steps[si] = PathStepItem {
                 edge_id: e_id,
@@ -2574,7 +2595,7 @@ pub struct MemoryGraphHub {
         else
             @as(u16, @intCast(conf_sum / @as(u64, @intCast(tenant.edges.items.len))));
 
-        const tid_dup = alloc.dupe(u8, tenant.tenant_id) catch return error.OutOfMemory;
+        const tid_dup = unsafe { alloc.dupe(u8, tenant.tenant_id) } catch return error.OutOfMemory;
         return TenantGraphStatsView {
             alloc: alloc,
             tenant_id: tid_dup,
@@ -2631,8 +2652,7 @@ pub struct MemoryGraphHub {
 
     pub fn renderMarkdownReport(alloc: std.mem.Allocator): []u8! {
         const m = _.getMetrics();
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const header = std.fmt.allocPrint(
             alloc,
@@ -2651,8 +2671,8 @@ pub struct MemoryGraphHub {
                 m.total_shortest_path_queries,
             },
         ) catch return error.OutOfMemory;
-        defer alloc.free(header);
-        out.appendSlice(alloc, header) catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(header); } }
+        out.appendSlice(header) catch return error.OutOfMemory;
 
         let t: usize = 0;
         while (t < _.tenants.items.len) {
@@ -2672,12 +2692,12 @@ pub struct MemoryGraphHub {
                     stats.avg_confidence_bps,
                 },
             ) catch return error.OutOfMemory;
-            defer alloc.free(row);
-            out.appendSlice(alloc, row) catch return error.OutOfMemory;
+            defer { unsafe { alloc.free(row); } }
+            out.appendSlice(row) catch return error.OutOfMemory;
             t += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -2698,25 +2718,25 @@ pub struct MemoryGraphHub {
         r: *BinReader,
         alloc: std.mem.Allocator,
         max_attrs: usize,
-    ): std.ArrayListUnmanaged(AttrKvOwned)! {
+    ): ManagedVec<AttrKvOwned>! {
         const count = @as(usize, r.readU32Le()?);
         if (count > max_attrs) return error.CorruptArchive;
-        let out: std.ArrayListUnmanaged(AttrKvOwned) = .empty;
+        let out = ManagedVec<AttrKvOwned>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) {
                 out.items[k].deinit(alloc);
                 k += 1;
             }
-            out.deinit(alloc);
+            out.deinit();
         }
         let i: usize = 0;
         while (i < count) {
             const k_s = r.readStrDup(alloc)?;
-            errdefer alloc.free(k_s);
+            errdefer { unsafe { alloc.free(k_s); } }
             const v_s = r.readStrDup(alloc)?;
-            errdefer alloc.free(v_s);
-            out.append(alloc, AttrKvOwned { key: k_s, value: v_s }) catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(v_s); } }
+            out.push(AttrKvOwned { key: k_s, value: v_s }) catch return error.OutOfMemory;
             i += 1;
         }
         return out;
@@ -2775,7 +2795,7 @@ pub struct MemoryGraphHub {
         edges_total: *usize,
     ): TenantGraph! {
         const tid = r.readStrDup(alloc)?;
-        errdefer alloc.free(tid);
+        errdefer { unsafe { alloc.free(tid); } }
         if (tid.len == 0) return error.CorruptArchive;
 
         const next_seq = r.readU64Le()?;
@@ -2785,26 +2805,26 @@ pub struct MemoryGraphHub {
         const e_count = @as(usize, r.readU32Le()?);
         if (e_count > config.max_entities_per_tenant) return error.EntityCapacityExceeded;
 
-        let entities: std.ArrayListUnmanaged(EntityRecord) = .empty;
+        let entities = ManagedVec<EntityRecord>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < entities.items.len) {
                 entities.items[k].deinit(alloc);
                 k += 1;
             }
-            entities.deinit(alloc);
+            entities.deinit();
         }
 
         let i: usize = 0;
         while (i < e_count) {
             const eid = r.readStrDup(alloc)?;
-            errdefer alloc.free(eid);
+            errdefer { unsafe { alloc.free(eid); } }
             const etype = r.readStrDup(alloc)?;
-            errdefer alloc.free(etype);
+            errdefer { unsafe { alloc.free(etype); } }
             const ename = r.readStrDup(alloc)?;
-            errdefer alloc.free(ename);
+            errdefer { unsafe { alloc.free(ename); } }
             const esum = r.readStrDup(alloc)?;
-            errdefer alloc.free(esum);
+            errdefer { unsafe { alloc.free(esum); } }
             const conf = r.readU16Le()?;
             const ver = r.readU32Le()?;
             const created = r.readI64Le()?;
@@ -2816,9 +2836,9 @@ pub struct MemoryGraphHub {
                     attrs.items[a].deinit(alloc);
                     a += 1;
                 }
-                attrs.deinit(alloc);
+                attrs.deinit();
             }
-            entities.append(alloc, EntityRecord {
+            entities.push(EntityRecord {
                 entity_id: eid,
                 entity_type: etype,
                 name: ename,
@@ -2829,6 +2849,7 @@ pub struct MemoryGraphHub {
                 updated_at_ms: updated,
                 attributes: attrs,
             }) catch return error.OutOfMemory;
+            attrs = ManagedVec<AttrKvOwned>.init(alloc);
             entities_total.* += 1;
             i += 1;
         }
@@ -2836,39 +2857,39 @@ pub struct MemoryGraphHub {
         const ed_count = @as(usize, r.readU32Le()?);
         if (ed_count > config.max_edges_per_tenant) return error.EdgeCapacityExceeded;
 
-        let edges: std.ArrayListUnmanaged(EdgeRecord) = .empty;
+        let edges = ManagedVec<EdgeRecord>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < edges.items.len) {
                 edges.items[k].deinit(alloc);
                 k += 1;
             }
-            edges.deinit(alloc);
+            edges.deinit();
         }
 
         let j: usize = 0;
         while (j < ed_count) {
             const edge_id = r.readStrDup(alloc)?;
-            errdefer alloc.free(edge_id);
+            errdefer { unsafe { alloc.free(edge_id); } }
             const src_id = r.readStrDup(alloc)?;
-            errdefer alloc.free(src_id);
+            errdefer { unsafe { alloc.free(src_id); } }
             const rel = r.readStrDup(alloc)?;
-            errdefer alloc.free(rel);
+            errdefer { unsafe { alloc.free(rel); } }
             const tgt_id = r.readStrDup(alloc)?;
-            errdefer alloc.free(tgt_id);
+            errdefer { unsafe { alloc.free(tgt_id); } }
             const fact = r.readStrDup(alloc)?;
-            errdefer alloc.free(fact);
+            errdefer { unsafe { alloc.free(fact); } }
             const ep = r.readStrDup(alloc)?;
-            errdefer alloc.free(ep);
+            errdefer { unsafe { alloc.free(ep); } }
             const conf = r.readU16Le()?;
             const vf = r.readI64Le()?;
             const vu = r.readI64Le()?;
             const rec = r.readI64Le()?;
             const inv = r.readI64Le()?;
             const reason = r.readStrDup(alloc)?;
-            errdefer alloc.free(reason);
+            errdefer { unsafe { alloc.free(reason); } }
             const sup_by = r.readStrDup(alloc)?;
-            errdefer alloc.free(sup_by);
+            errdefer { unsafe { alloc.free(sup_by); } }
             const st = EdgeStatus.fromU8(r.readU8()?)?;
             let attrs = MemoryGraphHub.deserializeAttrs(r, alloc, config.max_attrs_per_item)?;
             errdefer {
@@ -2877,10 +2898,10 @@ pub struct MemoryGraphHub {
                     attrs.items[a].deinit(alloc);
                     a += 1;
                 }
-                attrs.deinit(alloc);
+                attrs.deinit();
             }
 
-            edges.append(alloc, EdgeRecord {
+            edges.push(EdgeRecord {
                 edge_id: edge_id,
                 source_id: src_id,
                 relation: rel,
@@ -2897,11 +2918,12 @@ pub struct MemoryGraphHub {
                 status: st,
                 attributes: attrs,
             }) catch return error.OutOfMemory;
+            attrs = ManagedVec<AttrKvOwned>.init(alloc);
             edges_total.* += 1;
             j += 1;
         }
 
-        return TenantGraph {
+        const tg = TenantGraph {
             tenant_id: tid,
             next_edge_seq: next_seq,
             functional_conflict_count: conflict_cnt,
@@ -2909,6 +2931,9 @@ pub struct MemoryGraphHub {
             entities: entities,
             edges: edges,
         };
+        entities = ManagedVec<EntityRecord>.init(alloc);
+        edges = ManagedVec<EdgeRecord>.init(alloc);
+        return tg;
     }
 
     static fn buildArchiveFrame(
@@ -2920,12 +2945,12 @@ pub struct MemoryGraphHub {
     ): []u8! {
         if (raw.len > max_archive_bytes) return error.ArchiveTooLarge;
         const compressed = zstdCompressWithLevel(alloc, raw, level, true) catch return error.ZstdError;
-        defer alloc.free(compressed);
+        defer { unsafe { alloc.free(compressed); } }
 
         const total_len = MGR_HEADER_SIZE + compressed.len;
         if (total_len > max_archive_bytes) return error.ArchiveTooLarge;
 
-        let frame = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        let frame = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         @memcpy(frame[0..4], MGR_MAGIC);
         frame[4] = MGR_VERSION;
         frame[5] = MGR_FLAG_ZSTD;
@@ -3007,7 +3032,7 @@ pub struct MemoryGraphHub {
 
         const comp_payload = archive[MGR_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         if (raw.len != @as(usize, hdr.raw_len)) return error.CorruptArchive;
         if (computeFnv1a64(raw) != hdr.raw_fnv64) return error.ChecksumMismatch;
@@ -3016,14 +3041,14 @@ pub struct MemoryGraphHub {
         const t_count = @as(usize, reader.readU32Le()?);
         if (t_count != @as(usize, hdr.tenant_count)) return error.CorruptArchive;
 
-        let staged: std.ArrayListUnmanaged(TenantGraph) = .empty;
+        let staged = ManagedVec<TenantGraph>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let entities_total: usize = 0;
@@ -3038,7 +3063,7 @@ pub struct MemoryGraphHub {
                 &entities_total,
                 &edges_total,
             )?;
-            staged.append(_.alloc, tg) catch return error.OutOfMemory;
+            staged.push(tg) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -3050,8 +3075,9 @@ pub struct MemoryGraphHub {
                 _.tenants.items[old_i].deinit(_.alloc);
                 old_i += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.tenants = staged;
+            staged = ManagedVec<TenantGraph>.init(_.alloc);
         } else {
             let s_i: usize = 0;
             while (s_i < staged.items.len) {
@@ -3060,19 +3086,19 @@ pub struct MemoryGraphHub {
                     _.tenants.items[existing_idx].deinit(_.alloc);
                     _.tenants.items[existing_idx] = incoming;
                 } else {
-                    _.tenants.append(_.alloc, incoming) catch {
+                    _.tenants.push(incoming) catch {
                         let rem = s_i;
                         while (rem < staged.items.len) {
                             staged.items[rem].deinit(_.alloc);
                             rem += 1;
                         }
-                        staged.deinit(_.alloc);
+                        staged.deinit();
                         return error.OutOfMemory;
                     };
                 }
                 s_i += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         return ArchiveImportReport {

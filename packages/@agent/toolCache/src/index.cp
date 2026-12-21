@@ -42,6 +42,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const TLC_MAGIC: []const u8 = "TLC1";
 pub const TLC_VERSION: u8 = 1;
@@ -307,7 +308,7 @@ pub struct TenantQuotaView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
+        unsafe { _.alloc.free(_.tenant_id); }
     }
 
     ~init() {
@@ -343,7 +344,7 @@ pub struct ToolPolicyView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tool_name);
+        unsafe { _.alloc.free(_.tool_name); }
     }
 
     ~init() {
@@ -416,13 +417,13 @@ pub struct LookupResult {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.tool_name);
-        _.alloc.free(_.payload);
-        _.alloc.free(_.content_type);
-        _.alloc.free(_.error_code);
-        _.alloc.free(_.error_message);
+        unsafe { _.alloc.free(_.cache_key); }
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.tool_name); }
+        unsafe { _.alloc.free(_.payload); }
+        unsafe { _.alloc.free(_.content_type); }
+        unsafe { _.alloc.free(_.error_code); }
+        unsafe { _.alloc.free(_.error_message); }
     }
 
     ~init() {
@@ -445,7 +446,7 @@ pub struct PutReceipt {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
+        unsafe { _.alloc.free(_.cache_key); }
     }
 
     ~init() {
@@ -490,8 +491,8 @@ pub struct InFlightTicket {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
-        _.alloc.free(_.leader_caller_id);
+        unsafe { _.alloc.free(_.cache_key); }
+        unsafe { _.alloc.free(_.leader_caller_id); }
     }
 
     ~init() {
@@ -528,13 +529,13 @@ pub struct InFlightCompleteReceipt {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
+        unsafe { _.alloc.free(_.cache_key); }
         let i: usize = 0;
         while (i < _.waiter_ids.len) {
-            _.alloc.free(_.waiter_ids[i]);
+            unsafe { _.alloc.free(_.waiter_ids[i]); }
             i += 1;
         }
-        _.alloc.free(_.waiter_ids);
+        unsafe { _.alloc.free(_.waiter_ids); }
     }
 
     ~init() {
@@ -554,14 +555,14 @@ pub struct InFlightFailReceipt {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
+        unsafe { _.alloc.free(_.cache_key); }
         let i: usize = 0;
         while (i < _.waiter_ids.len) {
-            _.alloc.free(_.waiter_ids[i]);
+            unsafe { _.alloc.free(_.waiter_ids[i]); }
             i += 1;
         }
-        _.alloc.free(_.waiter_ids);
-        _.alloc.free(_.reason);
+        unsafe { _.alloc.free(_.waiter_ids); }
+        unsafe { _.alloc.free(_.reason); }
     }
 
     ~init() {
@@ -585,10 +586,10 @@ pub struct InFlightView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.tool_name);
-        _.alloc.free(_.leader_caller_id);
+        unsafe { _.alloc.free(_.cache_key); }
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.tool_name); }
+        unsafe { _.alloc.free(_.leader_caller_id); }
     }
 
     ~init() {
@@ -609,7 +610,7 @@ pub struct InFlightList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -637,9 +638,9 @@ pub struct CacheEntrySummary {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.cache_key);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.tool_name);
+        unsafe { _.alloc.free(_.cache_key); }
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.tool_name); }
     }
 
     ~init() {
@@ -660,7 +661,7 @@ pub struct CacheEntryList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -715,7 +716,7 @@ pub struct TenantCacheStats {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
+        unsafe { _.alloc.free(_.tenant_id); }
     }
 
     ~init() {
@@ -737,10 +738,10 @@ pub struct CacheAuditEvent {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.tool_name);
-        _.alloc.free(_.cache_key);
-        _.alloc.free(_.detail);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.tool_name); }
+        unsafe { _.alloc.free(_.cache_key); }
+        unsafe { _.alloc.free(_.detail); }
     }
 
     ~init() {
@@ -761,7 +762,7 @@ pub struct CacheAuditList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
     }
 
     ~init() {
@@ -814,8 +815,8 @@ pub fn computePayloadHash(data: []const u8): u64 {
 /// Strips insignificant JSON whitespace outside quoted string literals so
 /// semantically identical tool argument objects hash to the exact same key.
 pub fn canonicalizeArgs(alloc: std.mem.Allocator, raw_args: []const u8): []u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     let in_string: bool = false;
     let escaped: bool = false;
@@ -823,7 +824,7 @@ pub fn canonicalizeArgs(alloc: std.mem.Allocator, raw_args: []const u8): []u8! {
     while (i < raw_args.len) {
         const ch = raw_args[i];
         if (in_string) {
-            buf.append(alloc, ch) catch return ToolCacheError.OutOfMemory;
+            buf.appendByte(ch) catch return ToolCacheError.OutOfMemory;
             if (escaped) {
                 escaped = false;
             } else if (ch == '\\') {
@@ -839,11 +840,11 @@ pub fn canonicalizeArgs(alloc: std.mem.Allocator, raw_args: []const u8): []u8! {
             if (ch == '"') {
                 in_string = true;
             }
-            buf.append(alloc, ch) catch return ToolCacheError.OutOfMemory;
+            buf.appendByte(ch) catch return ToolCacheError.OutOfMemory;
         }
         i += 1;
     }
-    return buf.toOwnedSlice(alloc) catch return ToolCacheError.OutOfMemory;
+    return buf.toOwnedSlice() catch return ToolCacheError.OutOfMemory;
 }
 
 /// Computes a deterministic FNV-1a64 hash over whitespace-canonicalized tool arguments.
@@ -896,23 +897,38 @@ pub fn buildCanonicalCacheKey(
     }
     const prefix: []const u8 = if (scope == .GlobalReadOnly) "glob" else "priv";
     const bucket: []const u8 = if (scope == .GlobalReadOnly) GLOBAL_TENANT_BUCKET else tenant_id;
-    return std.fmt.allocPrint(alloc, "{s}:{s}:{s}:{x:0>16}", .{ prefix, bucket, tool_name, args_hash }) catch return ToolCacheError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendFmt("{s}:{s}:{s}:{x:0>16}", .{ prefix, bucket, tool_name, args_hash }) catch return ToolCacheError.OutOfMemory;
+    return out.toOwnedSlice() catch return ToolCacheError.OutOfMemory;
 }
 
 fn dupStr(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return ToolCacheError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return ToolCacheError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        unsafe { alloc.free(s); }
+    }
+}
+
+fn freeBytesSlice(alloc: std.mem.Allocator, s: [][]u8) {
+    unsafe {
+        unsafe { alloc.free(s); }
+    }
 }
 
 fn dupStrSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return ToolCacheError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ToolCacheError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) {
-            alloc.free(out[j]);
+            freeBytes(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        freeBytesSlice(alloc, out);
     }
     while (i < src.len) {
         out[i] = dupStr(alloc, src[i])?;
@@ -922,15 +938,15 @@ fn dupStrSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
 }
 
 fn dupOwnedStrSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return ToolCacheError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ToolCacheError.OutOfMemory;
     let i: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < i) {
-            alloc.free(out[j]);
+            freeBytes(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        freeBytesSlice(alloc, out);
     }
     while (i < src.len) {
         out[i] = dupStr(alloc, src[i])?;
@@ -993,18 +1009,18 @@ fn computeOwnedEntryBytes(
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return ToolCacheError.OutOfMemory;
+        _.buf.appendByte(v) catch return ToolCacheError.OutOfMemory;
     }
 
     fn writeBool(*_, v: bool): void! {
@@ -1014,29 +1030,29 @@ struct BinWriter {
     fn writeU32LE(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, tmp[0..4], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..4]) catch return ToolCacheError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..4]) catch return ToolCacheError.OutOfMemory;
     }
 
     fn writeU64LE(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return ToolCacheError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return ToolCacheError.OutOfMemory;
     }
 
     fn writeI64LE(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return ToolCacheError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return ToolCacheError.OutOfMemory;
     }
 
     fn writeStr(*_, s: []const u8): void! {
         if (s.len > std.math.maxInt(u32)) return ToolCacheError.InvalidArchive;
         _.writeU32LE(@intCast(s.len))?;
-        _.buf.appendSlice(_.alloc, s) catch return ToolCacheError.OutOfMemory;
+        _.buf.appendSlice(s) catch return ToolCacheError.OutOfMemory;
     }
 
     fn toOwnedSlice(*_): []u8! {
-        return _.buf.toOwnedSlice(_.alloc) catch return ToolCacheError.OutOfMemory;
+        return _.buf.toOwnedSlice() catch return ToolCacheError.OutOfMemory;
     }
 }
 
@@ -1149,7 +1165,7 @@ struct ToolPolicyRecord {
     estimated_cost_micros: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tool_name);
+        unsafe { alloc.free(_.tool_name); }
     }
 }
 
@@ -1170,7 +1186,7 @@ struct TenantBucketRecord {
     saved_cost_micros: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        unsafe { alloc.free(_.tenant_id); }
     }
 }
 
@@ -1197,19 +1213,19 @@ struct CacheEntryRecord {
     payload_hash: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.cache_key);
-        alloc.free(_.tenant_id);
-        alloc.free(_.tool_name);
-        alloc.free(_.payload);
-        alloc.free(_.content_type);
-        alloc.free(_.error_code);
-        alloc.free(_.error_message);
+        unsafe { alloc.free(_.cache_key); }
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.tool_name); }
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.content_type); }
+        unsafe { alloc.free(_.error_code); }
+        unsafe { alloc.free(_.error_message); }
         let i: usize = 0;
         while (i < _.tags.len) {
-            alloc.free(_.tags[i]);
+            unsafe { alloc.free(_.tags[i]); }
             i += 1;
         }
-        alloc.free(_.tags);
+        unsafe { alloc.free(_.tags); }
     }
 
     fn hasTag(tag: []const u8): bool {
@@ -1230,21 +1246,21 @@ struct InFlightRecord {
     tool_name: []u8,
     args_hash: u64,
     leader_caller_id: []u8,
-    waiters: std.ArrayListUnmanaged([]u8),
+    waiters: ManagedVec<[]u8>,
     started_at_ms: i64,
     lease_expires_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.cache_key);
-        alloc.free(_.tenant_id);
-        alloc.free(_.tool_name);
-        alloc.free(_.leader_caller_id);
+        unsafe { alloc.free(_.cache_key); }
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.tool_name); }
+        unsafe { alloc.free(_.leader_caller_id); }
         let i: usize = 0;
         while (i < _.waiters.items.len) {
-            alloc.free(_.waiters.items[i]);
+            unsafe { alloc.free(_.waiters.items[i]); }
             i += 1;
         }
-        _.waiters.deinit(alloc);
+        _.waiters.deinit();
     }
 }
 
@@ -1258,10 +1274,10 @@ struct AuditEventRecord {
     detail: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.tool_name);
-        alloc.free(_.cache_key);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.tenant_id); }
+        unsafe { alloc.free(_.tool_name); }
+        unsafe { alloc.free(_.cache_key); }
+        unsafe { alloc.free(_.detail); }
     }
 }
 
@@ -1272,11 +1288,11 @@ struct AuditEventRecord {
 pub struct ToolCacheEngine {
     alloc: std.mem.Allocator,
     config: ToolCacheConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucketRecord),
-    policies: std.ArrayListUnmanaged(ToolPolicyRecord),
-    entries: std.ArrayListUnmanaged(CacheEntryRecord),
-    inflights: std.ArrayListUnmanaged(InFlightRecord),
-    audits: std.ArrayListUnmanaged(AuditEventRecord),
+    tenants: ManagedVec<TenantBucketRecord>,
+    policies: ManagedVec<ToolPolicyRecord>,
+    entries: ManagedVec<CacheEntryRecord>,
+    inflights: ManagedVec<InFlightRecord>,
+    audits: ManagedVec<AuditEventRecord>,
 
     used_bytes: usize = 0,
     lru_clock: u64 = 1,
@@ -1304,11 +1320,11 @@ pub struct ToolCacheEngine {
         return ToolCacheEngine {
             alloc: alloc,
             config: ToolCacheConfig {},
-            tenants: .empty,
-            policies: .empty,
-            entries: .empty,
-            inflights: .empty,
-            audits: .empty,
+            tenants: ManagedVec<TenantBucketRecord>.init(alloc),
+            policies: ManagedVec<ToolPolicyRecord>.init(alloc),
+            entries: ManagedVec<CacheEntryRecord>.init(alloc),
+            inflights: ManagedVec<InFlightRecord>.init(alloc),
+            audits: ManagedVec<AuditEventRecord>.init(alloc),
             freed: false,
         };
     }
@@ -1318,11 +1334,11 @@ pub struct ToolCacheEngine {
         return ToolCacheEngine {
             alloc: alloc,
             config: config,
-            tenants: .empty,
-            policies: .empty,
-            entries: .empty,
-            inflights: .empty,
-            audits: .empty,
+            tenants: ManagedVec<TenantBucketRecord>.init(alloc),
+            policies: ManagedVec<ToolPolicyRecord>.init(alloc),
+            entries: ManagedVec<CacheEntryRecord>.init(alloc),
+            inflights: ManagedVec<InFlightRecord>.init(alloc),
+            audits: ManagedVec<AuditEventRecord>.init(alloc),
             freed: false,
         };
     }
@@ -1331,11 +1347,11 @@ pub struct ToolCacheEngine {
         if (_.freed) return;
         _.freed = true;
         _.clearAllInternal();
-        _.tenants.deinit(_.alloc);
-        _.policies.deinit(_.alloc);
-        _.entries.deinit(_.alloc);
-        _.inflights.deinit(_.alloc);
-        _.audits.deinit(_.alloc);
+        _.tenants.deinit();
+        _.policies.deinit();
+        _.entries.deinit();
+        _.inflights.deinit();
+        _.audits.deinit();
     }
 
     ~init() {
@@ -1403,7 +1419,7 @@ pub struct ToolCacheEngine {
             return ToolCacheError.TenantCapacityExceeded;
         }
         const tid = dupStr(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
+        errdefer { unsafe { _.alloc.free(tid); } }
         const default_bytes = if (std.mem.eql(u8, tenant_id, GLOBAL_TENANT_BUCKET))
             _.config.max_global_bytes
         else
@@ -1413,7 +1429,7 @@ pub struct ToolCacheEngine {
         else
             _.config.default_tenant_max_entries;
 
-        _.tenants.append(_.alloc, TenantBucketRecord {
+        _.tenants.push(TenantBucketRecord {
             tenant_id: tid,
             max_bytes: default_bytes,
             max_entries: default_entries,
@@ -1469,20 +1485,20 @@ pub struct ToolCacheEngine {
         detail: []const u8,
     ) {
         if (_.config.max_audit_events == 0) return;
-        const tid = _.alloc.dupe(u8, tenant_id) catch return;
-        const tn = _.alloc.dupe(u8, tool_name) catch {
-            _.alloc.free(tid);
+        const tid = unsafe { _.alloc.dupe(u8, tenant_id) } catch return;
+        const tn = unsafe { _.alloc.dupe(u8, tool_name) } catch {
+            unsafe { _.alloc.free(tid); }
             return;
         };
-        const ck = _.alloc.dupe(u8, cache_key) catch {
-            _.alloc.free(tid);
-            _.alloc.free(tn);
+        const ck = unsafe { _.alloc.dupe(u8, cache_key) } catch {
+            unsafe { _.alloc.free(tid); }
+            unsafe { _.alloc.free(tn); }
             return;
         };
-        const dt = _.alloc.dupe(u8, detail) catch {
-            _.alloc.free(tid);
-            _.alloc.free(tn);
-            _.alloc.free(ck);
+        const dt = unsafe { _.alloc.dupe(u8, detail) } catch {
+            unsafe { _.alloc.free(tid); }
+            unsafe { _.alloc.free(tn); }
+            unsafe { _.alloc.free(ck); }
             return;
         };
 
@@ -1493,7 +1509,7 @@ pub struct ToolCacheEngine {
 
         const seq = _.next_audit_seq;
         _.next_audit_seq += 1;
-        _.audits.append(_.alloc, AuditEventRecord {
+        _.audits.push(AuditEventRecord {
             seq: seq,
             timestamp_ms: timestamp_ms,
             kind: kind,
@@ -1502,10 +1518,10 @@ pub struct ToolCacheEngine {
             cache_key: ck,
             detail: dt,
         }) catch {
-            _.alloc.free(tid);
-            _.alloc.free(tn);
-            _.alloc.free(ck);
-            _.alloc.free(dt);
+            unsafe { _.alloc.free(tid); }
+            unsafe { _.alloc.free(tn); }
+            unsafe { _.alloc.free(ck); }
+            unsafe { _.alloc.free(dt); }
         };
     }
 
@@ -1704,8 +1720,8 @@ pub struct ToolCacheEngine {
         }
 
         const name = dupStr(_.alloc, input.tool_name)?;
-        errdefer _.alloc.free(name);
-        _.policies.append(_.alloc, ToolPolicyRecord {
+        errdefer { unsafe { _.alloc.free(name); } }
+        _.policies.push(ToolPolicyRecord {
             tool_name: name,
             default_scope: input.default_scope,
             ttl_ms: input.ttl_ms,
@@ -1721,7 +1737,7 @@ pub struct ToolCacheEngine {
     pub fn getToolPolicy(out_alloc: std.mem.Allocator, tool_name: []const u8): ToolPolicyView? {
         const idx = _.findPolicyIndex(tool_name) orelse return null;
         const p = &_.policies.items[idx];
-        const name = out_alloc.dupe(u8, p.tool_name) catch return null;
+        const name = unsafe { out_alloc.dupe(u8, p.tool_name) } catch return null;
         return ToolPolicyView {
             alloc: out_alloc,
             tool_name: name,
@@ -1850,27 +1866,27 @@ pub struct ToolCacheEngine {
 
         // Allocate owned record fields
         const ck_owned = dupStr(_.alloc, cache_key)?;
-        errdefer _.alloc.free(ck_owned);
+        errdefer { unsafe { _.alloc.free(ck_owned); } }
         const tid_owned = dupStr(_.alloc, bucket_tenant)?;
-        errdefer _.alloc.free(tid_owned);
+        errdefer { unsafe { _.alloc.free(tid_owned); } }
         const tn_owned = dupStr(_.alloc, tool_name)?;
-        errdefer _.alloc.free(tn_owned);
+        errdefer { unsafe { _.alloc.free(tn_owned); } }
         const pay_owned = dupStr(_.alloc, payload)?;
-        errdefer _.alloc.free(pay_owned);
+        errdefer { unsafe { _.alloc.free(pay_owned); } }
         const ct_owned = dupStr(_.alloc, content_type)?;
-        errdefer _.alloc.free(ct_owned);
+        errdefer { unsafe { _.alloc.free(ct_owned); } }
         const ec_owned = dupStr(_.alloc, error_code)?;
-        errdefer _.alloc.free(ec_owned);
+        errdefer { unsafe { _.alloc.free(ec_owned); } }
         const em_owned = dupStr(_.alloc, error_message)?;
-        errdefer _.alloc.free(em_owned);
+        errdefer { unsafe { _.alloc.free(em_owned); } }
         const tags_owned = dupStrSlice(_.alloc, tags)?;
         errdefer {
             let k: usize = 0;
             while (k < tags_owned.len) {
-                _.alloc.free(tags_owned[k]);
+                unsafe { _.alloc.free(tags_owned[k]); }
                 k += 1;
             }
-            _.alloc.free(tags_owned);
+            unsafe { _.alloc.free(tags_owned); }
         }
 
         const version = _.next_version;
@@ -1881,7 +1897,7 @@ pub struct ToolCacheEngine {
         const stale_until_ms = if (is_negative) fresh_until_ms else (fresh_until_ms + swr_window_ms);
         const payload_hash = fnv1a64(payload);
 
-        _.entries.append(_.alloc, CacheEntryRecord {
+        _.entries.push(CacheEntryRecord {
             cache_key: ck_owned,
             scope: scope,
             tenant_id: tid_owned,
@@ -1944,7 +1960,7 @@ pub struct ToolCacheEngine {
         const bucket_tenant = _.resolveBucketTenant(input.scope, input.tenant_id)?;
         const args_hash = _.resolveArgsHash(input.canonical_args, input.args_hash_override);
         const cache_key = buildCanonicalCacheKey(_.alloc, input.scope, bucket_tenant, input.tool_name, args_hash)?;
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
 
         const timing = _.effectiveTtlAndSwr(input.tool_name, input.ttl_ms_override, input.swr_window_ms_override);
         return _.insertOrReplaceEntry(
@@ -1974,7 +1990,7 @@ pub struct ToolCacheEngine {
         const bucket_tenant = _.resolveBucketTenant(input.scope, input.tenant_id)?;
         const args_hash = _.resolveArgsHash(input.canonical_args, input.args_hash_override);
         const cache_key = buildCanonicalCacheKey(_.alloc, input.scope, bucket_tenant, input.tool_name, args_hash)?;
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
 
         const neg_ttl = _.effectiveNegativeTtl(input.tool_name, input.negative_ttl_ms_override);
         return _.insertOrReplaceEntry(
@@ -2005,7 +2021,7 @@ pub struct ToolCacheEngine {
         const bucket_tenant = _.resolveBucketTenant(key_input.scope, key_input.tenant_id)?;
         const args_hash = _.resolveArgsHash(key_input.canonical_args, key_input.args_hash_override);
         const cache_key = buildCanonicalCacheKey(_.alloc, key_input.scope, bucket_tenant, key_input.tool_name, args_hash)?;
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
 
         const caller_tenant_idx: usize? = if (key_input.tenant_id.len > 0)
             _.findTenantIndex(key_input.tenant_id)
@@ -2079,17 +2095,17 @@ pub struct ToolCacheEngine {
             const rem_stale: i64 = if (e.stale_until_ms > now_ms) (e.stale_until_ms - now_ms) else 0;
 
             const ck_out = dupStr(out_alloc, e.cache_key)?;
-            errdefer out_alloc.free(ck_out);
+            errdefer { unsafe { out_alloc.free(ck_out); } }
             const tid_out = dupStr(out_alloc, e.tenant_id)?;
-            errdefer out_alloc.free(tid_out);
+            errdefer { unsafe { out_alloc.free(tid_out); } }
             const tn_out = dupStr(out_alloc, e.tool_name)?;
-            errdefer out_alloc.free(tn_out);
+            errdefer { unsafe { out_alloc.free(tn_out); } }
             const pay_out = dupStr(out_alloc, e.payload)?;
-            errdefer out_alloc.free(pay_out);
+            errdefer { unsafe { out_alloc.free(pay_out); } }
             const ct_out = dupStr(out_alloc, e.content_type)?;
-            errdefer out_alloc.free(ct_out);
+            errdefer { unsafe { out_alloc.free(ct_out); } }
             const ec_out = dupStr(out_alloc, e.error_code)?;
-            errdefer out_alloc.free(ec_out);
+            errdefer { unsafe { out_alloc.free(ec_out); } }
             const em_out = dupStr(out_alloc, e.error_message)?;
 
             return LookupResult {
@@ -2135,17 +2151,17 @@ pub struct ToolCacheEngine {
         tool_name: []const u8,
     ): LookupResult! {
         const ck_out = dupStr(out_alloc, cache_key)?;
-        errdefer out_alloc.free(ck_out);
+        errdefer { unsafe { out_alloc.free(ck_out); } }
         const tid_out = dupStr(out_alloc, bucket_tenant)?;
-        errdefer out_alloc.free(tid_out);
+        errdefer { unsafe { out_alloc.free(tid_out); } }
         const tn_out = dupStr(out_alloc, tool_name)?;
-        errdefer out_alloc.free(tn_out);
+        errdefer { unsafe { out_alloc.free(tn_out); } }
         const pay_out = dupStr(out_alloc, "")?;
-        errdefer out_alloc.free(pay_out);
+        errdefer { unsafe { out_alloc.free(pay_out); } }
         const ct_out = dupStr(out_alloc, "")?;
-        errdefer out_alloc.free(ct_out);
+        errdefer { unsafe { out_alloc.free(ct_out); } }
         const ec_out = dupStr(out_alloc, "")?;
-        errdefer out_alloc.free(ec_out);
+        errdefer { unsafe { out_alloc.free(ec_out); } }
         const em_out = dupStr(out_alloc, "")?;
 
         return LookupResult {
@@ -2327,7 +2343,7 @@ pub struct ToolCacheEngine {
             }
             i += 1;
         }
-        let items = out_alloc.alloc(CacheEntrySummary, count) catch return ToolCacheError.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(CacheEntrySummary, count) } catch return ToolCacheError.OutOfMemory;
         let out_idx: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2335,16 +2351,16 @@ pub struct ToolCacheEngine {
                 items[j].deinit();
                 j += 1;
             }
-            out_alloc.free(items);
+            unsafe { out_alloc.free(items); }
         }
         i = 0;
         while (i < _.entries.items.len) {
             const e = &_.entries.items[i];
             if (tenant_id.len == 0 || std.mem.eql(u8, e.tenant_id, tenant_id)) {
                 const ck = dupStr(out_alloc, e.cache_key)?;
-                errdefer out_alloc.free(ck);
+                errdefer { unsafe { out_alloc.free(ck); } }
                 const tid = dupStr(out_alloc, e.tenant_id)?;
-                errdefer out_alloc.free(tid);
+                errdefer { unsafe { out_alloc.free(tid); } }
                 const tn = dupStr(out_alloc, e.tool_name)?;
                 items[out_idx] = CacheEntrySummary {
                     alloc: out_alloc,
@@ -2405,7 +2421,7 @@ pub struct ToolCacheEngine {
         const bucket_tenant = _.resolveBucketTenant(input.scope, input.tenant_id)?;
         const args_hash = _.resolveArgsHash(input.canonical_args, input.args_hash_override);
         const cache_key = buildCanonicalCacheKey(_.alloc, input.scope, bucket_tenant, input.tool_name, args_hash)?;
-        defer _.alloc.free(cache_key);
+        defer { unsafe { _.alloc.free(cache_key); } }
 
         // Reclaim any expired lease on this exact key before checking
         if (existing_idx := _.findInFlightIndex(cache_key)) {
@@ -2423,13 +2439,13 @@ pub struct ToolCacheEngine {
                 return ToolCacheError.InFlightWaiterCapacityExceeded;
             }
             const waiter_id = dupStr(_.alloc, input.caller_id)?;
-            errdefer _.alloc.free(waiter_id);
-            rec.waiters.append(_.alloc, waiter_id) catch return ToolCacheError.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(waiter_id); } }
+            rec.waiters.push(waiter_id) catch return ToolCacheError.OutOfMemory;
             _.inflight_coalesced_waiters += 1;
             _.recordAudit(input.now_ms, .InFlightCoalesce, bucket_tenant, input.tool_name, cache_key, input.caller_id);
 
             const ck_out = dupStr(out_alloc, rec.cache_key)?;
-            errdefer out_alloc.free(ck_out);
+            errdefer { unsafe { out_alloc.free(ck_out); } }
             const leader_out = dupStr(out_alloc, rec.leader_caller_id)?;
             return InFlightTicket {
                 alloc: out_alloc,
@@ -2454,15 +2470,15 @@ pub struct ToolCacheEngine {
         _.next_flight_id += 1;
 
         const ck_owned = dupStr(_.alloc, cache_key)?;
-        errdefer _.alloc.free(ck_owned);
+        errdefer { unsafe { _.alloc.free(ck_owned); } }
         const tid_owned = dupStr(_.alloc, bucket_tenant)?;
-        errdefer _.alloc.free(tid_owned);
+        errdefer { unsafe { _.alloc.free(tid_owned); } }
         const tn_owned = dupStr(_.alloc, input.tool_name)?;
-        errdefer _.alloc.free(tn_owned);
+        errdefer { unsafe { _.alloc.free(tn_owned); } }
         const leader_owned = dupStr(_.alloc, input.caller_id)?;
-        errdefer _.alloc.free(leader_owned);
+        errdefer { unsafe { _.alloc.free(leader_owned); } }
 
-        _.inflights.append(_.alloc, InFlightRecord {
+        _.inflights.push(InFlightRecord {
             flight_id: flight_id,
             cache_key: ck_owned,
             scope: input.scope,
@@ -2470,7 +2486,7 @@ pub struct ToolCacheEngine {
             tool_name: tn_owned,
             args_hash: args_hash,
             leader_caller_id: leader_owned,
-            waiters: .empty,
+            waiters: ManagedVec<[]u8>.init(_.alloc),
             started_at_ms: input.now_ms,
             lease_expires_at_ms: input.now_ms + lease_ms,
         }) catch return ToolCacheError.OutOfMemory;
@@ -2479,7 +2495,7 @@ pub struct ToolCacheEngine {
         _.recordAudit(input.now_ms, .InFlightStart, bucket_tenant, input.tool_name, cache_key, input.caller_id);
 
         const ck_out = dupStr(out_alloc, cache_key)?;
-        errdefer out_alloc.free(ck_out);
+        errdefer { unsafe { out_alloc.free(ck_out); } }
         const leader_out = dupStr(out_alloc, input.caller_id)?;
         return InFlightTicket {
             alloc: out_alloc,
@@ -2514,17 +2530,17 @@ pub struct ToolCacheEngine {
         const waiter_count = _.inflights.items[idx].waiters.items.len;
 
         const tid_copy = dupStr(_.alloc, _.inflights.items[idx].tenant_id)?;
-        defer _.alloc.free(tid_copy);
+        defer { unsafe { _.alloc.free(tid_copy); } }
         const tn_copy = dupStr(_.alloc, _.inflights.items[idx].tool_name)?;
-        defer _.alloc.free(tn_copy);
+        defer { unsafe { _.alloc.free(tn_copy); } }
         const waiter_ids = dupOwnedStrSlice(out_alloc, _.inflights.items[idx].waiters.items)?;
         errdefer {
             let j: usize = 0;
             while (j < waiter_ids.len) {
-                out_alloc.free(waiter_ids[j]);
+                unsafe { out_alloc.free(waiter_ids[j]); }
                 j += 1;
             }
-            out_alloc.free(waiter_ids);
+            unsafe { out_alloc.free(waiter_ids); }
         }
 
         // Populate cache entry (positive or negative)
@@ -2627,21 +2643,21 @@ pub struct ToolCacheEngine {
         const flight_id = _.inflights.items[idx].flight_id;
         const waiter_count = _.inflights.items[idx].waiters.items.len;
         const tid_copy = dupStr(_.alloc, _.inflights.items[idx].tenant_id)?;
-        defer _.alloc.free(tid_copy);
+        defer { unsafe { _.alloc.free(tid_copy); } }
         const tn_copy = dupStr(_.alloc, _.inflights.items[idx].tool_name)?;
-        defer _.alloc.free(tn_copy);
+        defer { unsafe { _.alloc.free(tn_copy); } }
 
         const waiter_ids = dupOwnedStrSlice(out_alloc, _.inflights.items[idx].waiters.items)?;
         errdefer {
             let j: usize = 0;
             while (j < waiter_ids.len) {
-                out_alloc.free(waiter_ids[j]);
+                unsafe { out_alloc.free(waiter_ids[j]); }
                 j += 1;
             }
-            out_alloc.free(waiter_ids);
+            unsafe { out_alloc.free(waiter_ids); }
         }
         const ck_out = dupStr(out_alloc, cache_key)?;
-        errdefer out_alloc.free(ck_out);
+        errdefer { unsafe { out_alloc.free(ck_out); } }
         const reason_out = dupStr(out_alloc, reason)?;
 
         _.inflights.items[idx].deinit(_.alloc);
@@ -2662,7 +2678,7 @@ pub struct ToolCacheEngine {
     }
 
     pub fn listInFlight(out_alloc: std.mem.Allocator): InFlightList! {
-        let items = out_alloc.alloc(InFlightView, _.inflights.items.len) catch return ToolCacheError.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(InFlightView, _.inflights.items.len) } catch return ToolCacheError.OutOfMemory;
         let out_idx: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2670,17 +2686,17 @@ pub struct ToolCacheEngine {
                 items[j].deinit();
                 j += 1;
             }
-            out_alloc.free(items);
+            unsafe { out_alloc.free(items); }
         }
         let i: usize = 0;
         while (i < _.inflights.items.len) {
             const f = &_.inflights.items[i];
             const ck = dupStr(out_alloc, f.cache_key)?;
-            errdefer out_alloc.free(ck);
+            errdefer { unsafe { out_alloc.free(ck); } }
             const tid = dupStr(out_alloc, f.tenant_id)?;
-            errdefer out_alloc.free(tid);
+            errdefer { unsafe { out_alloc.free(tid); } }
             const tn = dupStr(out_alloc, f.tool_name)?;
-            errdefer out_alloc.free(tn);
+            errdefer { unsafe { out_alloc.free(tn); } }
             const ld = dupStr(out_alloc, f.leader_caller_id)?;
             items[out_idx] = InFlightView {
                 alloc: out_alloc,
@@ -2780,7 +2796,7 @@ pub struct ToolCacheEngine {
         const take = if (limit == 0 || limit > total) total else limit;
         const start = total - take;
 
-        let items = out_alloc.alloc(CacheAuditEvent, take) catch return ToolCacheError.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(CacheAuditEvent, take) } catch return ToolCacheError.OutOfMemory;
         let out_idx: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2788,18 +2804,18 @@ pub struct ToolCacheEngine {
                 items[j].deinit();
                 j += 1;
             }
-            out_alloc.free(items);
+            unsafe { out_alloc.free(items); }
         }
 
         let i: usize = start;
         while (i < total) {
             const ev = &_.audits.items[i];
             const tid = dupStr(out_alloc, ev.tenant_id)?;
-            errdefer out_alloc.free(tid);
+            errdefer { unsafe { out_alloc.free(tid); } }
             const tn = dupStr(out_alloc, ev.tool_name)?;
-            errdefer out_alloc.free(tn);
+            errdefer { unsafe { out_alloc.free(tn); } }
             const ck = dupStr(out_alloc, ev.cache_key)?;
-            errdefer out_alloc.free(ck);
+            errdefer { unsafe { out_alloc.free(ck); } }
             const dt = dupStr(out_alloc, ev.detail)?;
             items[out_idx] = CacheAuditEvent {
                 alloc: out_alloc,
@@ -2825,8 +2841,8 @@ pub struct ToolCacheEngine {
     /// Renders a human- and AI-readable Markdown operational report covering
     /// byte-budget utilization, hit rates, Singleflight savings, and tenant breakdown.
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator, now_ms: i64): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
         const st = _.stats();
 
         buf.print(out_alloc, "# @agent/toolCache Report\n\n", .{}) catch return ToolCacheError.OutOfMemory;
@@ -2880,7 +2896,7 @@ pub struct ToolCacheEngine {
             }) catch return ToolCacheError.OutOfMemory;
             i += 1;
         }
-        return buf.toOwnedSlice(out_alloc) catch return ToolCacheError.OutOfMemory;
+        return buf.toOwnedSlice() catch return ToolCacheError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -3013,7 +3029,7 @@ pub struct ToolCacheEngine {
         const comp = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return ToolCacheError.CompressionFailed;
         };
-        defer out_alloc.free(comp);
+        defer { unsafe { out_alloc.free(comp); } }
 
         if (comp.len > std.math.maxInt(u32)) {
             return ToolCacheError.CompressionFailed;
@@ -3022,7 +3038,7 @@ pub struct ToolCacheEngine {
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(comp);
 
-        let frame = out_alloc.alloc(u8, TLC_HEADER_SIZE + comp.len) catch return ToolCacheError.OutOfMemory;
+        let frame = unsafe { out_alloc.alloc(u8, TLC_HEADER_SIZE + comp.len) } catch return ToolCacheError.OutOfMemory;
         @memcpy(frame[0..4], TLC_MAGIC);
         frame[4] = TLC_VERSION;
         frame[5] = TLC_FLAG_ZSTD;
@@ -3045,7 +3061,7 @@ pub struct ToolCacheEngine {
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
         const raw = _.encodeRawPayload(out_alloc, "")?;
-        defer out_alloc.free(raw);
+        defer { unsafe { out_alloc.free(raw); } }
         const t_u16: u16 = if (_.tenants.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(_.tenants.items.len);
         const p_u16: u16 = if (_.policies.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(_.policies.items.len);
         const e_u16: u16 = if (_.entries.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(_.entries.items.len);
@@ -3065,7 +3081,7 @@ pub struct ToolCacheEngine {
     ): []u8! {
         const t_idx = _.findTenantIndex(tenant_id) orelse return ToolCacheError.TenantNotFound;
         const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
+        defer { unsafe { out_alloc.free(raw); } }
         const p_u16: u16 = if (_.policies.items.len > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(_.policies.items.len);
         const e_count = _.tenants.items[t_idx].entry_count;
         const e_u16: u16 = if (e_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(e_count);
@@ -3085,7 +3101,7 @@ pub struct ToolCacheEngine {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return ToolCacheError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return ToolCacheError.InvalidArchive;
@@ -3115,19 +3131,19 @@ pub struct ToolCacheEngine {
 
         // Stage decoded policies into temporary list for atomic validation
         const policy_count = (r.readU32LE()?) as usize;
-        let dec_policies: std.ArrayListUnmanaged(ToolPolicyRecord) = .empty;
+        let dec_policies = ManagedVec<ToolPolicyRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < dec_policies.items.len) {
                 dec_policies.items[k].deinit(_.alloc);
                 k += 1;
             }
-            dec_policies.deinit(_.alloc);
+            dec_policies.deinit();
         }
         let i: usize = 0;
         while (i < policy_count) {
             const name = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(name);
+            errdefer { unsafe { _.alloc.free(name); } }
             if (name.len == 0) return ToolCacheError.InvalidArchive;
             const scope = CacheScope.fromU8(r.readU8()?)?;
             const ttl_ms = r.readI64LE()?;
@@ -3137,7 +3153,7 @@ pub struct ToolCacheEngine {
             const allow_sf = r.readBool()?;
             const max_eb = (r.readU64LE()?) as usize;
             const cost_m = r.readU64LE()?;
-            dec_policies.append(_.alloc, ToolPolicyRecord {
+            dec_policies.push(ToolPolicyRecord {
                 tool_name: name,
                 default_scope: scope,
                 ttl_ms: ttl_ms,
@@ -3153,19 +3169,19 @@ pub struct ToolCacheEngine {
 
         // Stage decoded tenant buckets
         const tenant_count = (r.readU32LE()?) as usize;
-        let dec_tenants: std.ArrayListUnmanaged(TenantBucketRecord) = .empty;
+        let dec_tenants = ManagedVec<TenantBucketRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < dec_tenants.items.len) {
                 dec_tenants.items[k].deinit(_.alloc);
                 k += 1;
             }
-            dec_tenants.deinit(_.alloc);
+            dec_tenants.deinit();
         }
         i = 0;
         while (i < tenant_count) {
             const tid = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(tid);
+            errdefer { unsafe { _.alloc.free(tid); } }
             if (tid.len == 0) return ToolCacheError.InvalidArchive;
             const max_b = (r.readU64LE()?) as usize;
             const max_e = (r.readU64LE()?) as usize;
@@ -3177,7 +3193,7 @@ pub struct ToolCacheEngine {
             const inv = r.readU64LE()?;
             const sl = r.readU64LE()?;
             const sc = r.readU64LE()?;
-            dec_tenants.append(_.alloc, TenantBucketRecord {
+            dec_tenants.push(TenantBucketRecord {
                 tenant_id: tid,
                 max_bytes: max_b,
                 max_entries: max_e,
@@ -3198,49 +3214,49 @@ pub struct ToolCacheEngine {
 
         // Stage decoded cache entries
         const entry_count = (r.readU32LE()?) as usize;
-        let dec_entries: std.ArrayListUnmanaged(CacheEntryRecord) = .empty;
+        let dec_entries = ManagedVec<CacheEntryRecord>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < dec_entries.items.len) {
                 dec_entries.items[k].deinit(_.alloc);
                 k += 1;
             }
-            dec_entries.deinit(_.alloc);
+            dec_entries.deinit();
         }
         let skipped_expired: usize = 0;
         i = 0;
         while (i < entry_count) {
             const ck = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(ck);
+            errdefer { unsafe { _.alloc.free(ck); } }
             const scope = CacheScope.fromU8(r.readU8()?)?;
             const tid = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(tid);
+            errdefer { unsafe { _.alloc.free(tid); } }
             const tn = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(tn);
+            errdefer { unsafe { _.alloc.free(tn); } }
             const args_hash = r.readU64LE()?;
             const payload = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(payload);
+            errdefer { unsafe { _.alloc.free(payload); } }
             const ct = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(ct);
+            errdefer { unsafe { _.alloc.free(ct); } }
             const is_neg = r.readBool()?;
             const ec = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(ec);
+            errdefer { unsafe { _.alloc.free(ec); } }
             const em = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(em);
+            errdefer { unsafe { _.alloc.free(em); } }
 
             const tag_count = (r.readU32LE()?) as usize;
             if (tag_count > _.config.max_tags_per_entry) {
                 return ToolCacheError.InvalidArchive;
             }
-            let tags = _.alloc.alloc([]u8, tag_count) catch return ToolCacheError.OutOfMemory;
+            let tags = unsafe { _.alloc.alloc([]u8, tag_count) } catch return ToolCacheError.OutOfMemory;
             let ti: usize = 0;
             errdefer {
                 let tj: usize = 0;
                 while (tj < ti) {
-                    _.alloc.free(tags[tj]);
+                    unsafe { _.alloc.free(tags[tj]); }
                     tj += 1;
                 }
-                _.alloc.free(tags);
+                unsafe { _.alloc.free(tags); }
             }
             while (ti < tag_count) {
                 tags[ti] = r.readStrOwned(_.alloc)?;
@@ -3261,26 +3277,26 @@ pub struct ToolCacheEngine {
             }
 
             if (now_ms > 0 && now_ms >= stale_until_ms) {
-                _.alloc.free(ck);
-                _.alloc.free(tid);
-                _.alloc.free(tn);
-                _.alloc.free(payload);
-                _.alloc.free(ct);
-                _.alloc.free(ec);
-                _.alloc.free(em);
+                unsafe { _.alloc.free(ck); }
+                unsafe { _.alloc.free(tid); }
+                unsafe { _.alloc.free(tn); }
+                unsafe { _.alloc.free(payload); }
+                unsafe { _.alloc.free(ct); }
+                unsafe { _.alloc.free(ec); }
+                unsafe { _.alloc.free(em); }
                 let tj: usize = 0;
                 while (tj < tags.len) {
-                    _.alloc.free(tags[tj]);
+                    unsafe { _.alloc.free(tags[tj]); }
                     tj += 1;
                 }
-                _.alloc.free(tags);
+                unsafe { _.alloc.free(tags); }
                 skipped_expired += 1;
                 i += 1;
                 continue;
             }
 
             const eb = computeOwnedEntryBytes(ck, tid, tn, payload, ct, ec, em, tags);
-            dec_entries.append(_.alloc, CacheEntryRecord {
+            dec_entries.push(CacheEntryRecord {
                 cache_key: ck,
                 scope: scope,
                 tenant_id: tid,
@@ -3336,7 +3352,7 @@ pub struct ToolCacheEngine {
                 _.policies.items[p_idx].deinit(_.alloc);
                 _.policies.items[p_idx] = p;
             } else {
-                _.policies.append(_.alloc, p) catch {
+                _.policies.push(p) catch {
                     let mut_p = p;
                     mut_p.deinit(_.alloc);
                     return ToolCacheError.OutOfMemory;
@@ -3344,7 +3360,7 @@ pub struct ToolCacheEngine {
             }
             policies_restored += 1;
         }
-        dec_policies.deinit(_.alloc);
+        dec_policies.deinit();
 
         // Merge tenant buckets (transfer ownership from dec_tenants)
         let tenants_restored: usize = 0;
@@ -3356,7 +3372,7 @@ pub struct ToolCacheEngine {
                 let mut_tb = tb;
                 mut_tb.deinit(_.alloc);
             } else {
-                _.tenants.append(_.alloc, tb) catch {
+                _.tenants.push(tb) catch {
                     let mut_tb = tb;
                     mut_tb.deinit(_.alloc);
                     return ToolCacheError.OutOfMemory;
@@ -3364,7 +3380,7 @@ pub struct ToolCacheEngine {
             }
             tenants_restored += 1;
         }
-        dec_tenants.deinit(_.alloc);
+        dec_tenants.deinit();
 
         // Merge cache entries (transfer ownership from dec_entries)
         let entries_restored: usize = 0;
@@ -3380,7 +3396,7 @@ pub struct ToolCacheEngine {
             }
             const eb = e.entry_bytes;
             const is_neg = e.is_negative;
-            _.entries.append(_.alloc, e) catch {
+            _.entries.push(e) catch {
                 e.deinit(_.alloc);
                 return ToolCacheError.OutOfMemory;
             };
@@ -3391,7 +3407,7 @@ pub struct ToolCacheEngine {
             entries_restored += 1;
             restored_bytes += eb;
         }
-        dec_entries.deinit(_.alloc);
+        dec_entries.deinit();
 
         _.recordAudit(now_ms, .ArchiveRestore, "*", "*", "", "tlc1-restore");
 

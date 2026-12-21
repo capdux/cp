@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` RAII cleanup.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // Errors, Enums & Decision Types
@@ -186,11 +187,21 @@ fn normalizePathInto(raw_path: []const u8, out_buf: []u8): ([]const u8)! {
     return out_buf[0..pos];
 }
 
+fn allocBytes(alloc: std.mem.Allocator, n: usize): ([]u8)! {
+    return unsafe { alloc.alloc(u8, n) } catch return SandboxPolicyError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
 /// Allocates and returns a lexically normalized copy of `raw_path`.
 pub fn normalizePath(alloc: std.mem.Allocator, raw_path: []const u8): ([]u8)! {
     let tmp: [MAX_PATH_BUF]u8 = undefined;
     const norm = normalizePathInto(raw_path, tmp[0..])?;
-    const copy = alloc.alloc(u8, norm.len) catch return SandboxPolicyError.OutOfMemory;
+    const copy = allocBytes(alloc, norm.len)?;
     std.mem.copyForwards(u8, copy, norm);
     return copy;
 }
@@ -298,10 +309,10 @@ pub struct SandboxPolicy {
     sandbox_mode: SandboxMode,
     approval_mode: ApprovalMode,
     workspace_root: []u8,
-    writable_roots: std.ArrayListUnmanaged([]u8) = .empty,
-    protected_paths: std.ArrayListUnmanaged([]u8) = .empty,
-    allow_prefixes: std.ArrayListUnmanaged([]u8) = .empty,
-    deny_prefixes: std.ArrayListUnmanaged([]u8) = .empty,
+    writable_roots: ManagedVec<[]u8>,
+    protected_paths: ManagedVec<[]u8>,
+    allow_prefixes: ManagedVec<[]u8>,
+    deny_prefixes: ManagedVec<[]u8>,
     allow_network: bool = false,
     active: bool = true,
 
@@ -317,6 +328,10 @@ pub struct SandboxPolicy {
             sandbox_mode: sandbox_mode,
             approval_mode: approval_mode,
             workspace_root: norm_root,
+            writable_roots: ManagedVec<[]u8>.init(alloc),
+            protected_paths: ManagedVec<[]u8>.init(alloc),
+            allow_prefixes: ManagedVec<[]u8>.init(alloc),
+            deny_prefixes: ManagedVec<[]u8>.init(alloc),
         };
         errdefer policy.deinit();
 
@@ -331,35 +346,35 @@ pub struct SandboxPolicy {
 
     ~init() {
         if (_.active) {
-            _.alloc.free(_.workspace_root);
+            freeBytes(_.alloc, _.workspace_root);
 
             let i: usize = 0;
             while (i < _.writable_roots.items.len) {
-                _.alloc.free(_.writable_roots.items[i]);
+                freeBytes(_.alloc, _.writable_roots.items[i]);
                 i += 1;
             }
-            _.writable_roots.deinit(_.alloc);
+            _.writable_roots.deinit();
 
             i = 0;
             while (i < _.protected_paths.items.len) {
-                _.alloc.free(_.protected_paths.items[i]);
+                freeBytes(_.alloc, _.protected_paths.items[i]);
                 i += 1;
             }
-            _.protected_paths.deinit(_.alloc);
+            _.protected_paths.deinit();
 
             i = 0;
             while (i < _.allow_prefixes.items.len) {
-                _.alloc.free(_.allow_prefixes.items[i]);
+                freeBytes(_.alloc, _.allow_prefixes.items[i]);
                 i += 1;
             }
-            _.allow_prefixes.deinit(_.alloc);
+            _.allow_prefixes.deinit();
 
             i = 0;
             while (i < _.deny_prefixes.items.len) {
-                _.alloc.free(_.deny_prefixes.items[i]);
+                freeBytes(_.alloc, _.deny_prefixes.items[i]);
                 i += 1;
             }
-            _.deny_prefixes.deinit(_.alloc);
+            _.deny_prefixes.deinit();
 
             _.active = false;
         }
@@ -371,16 +386,16 @@ pub struct SandboxPolicy {
 
     pub fn addWritableRoot(*_, root: []const u8): void! {
         const norm = normalizePath(_.alloc, root)?;
-        _.writable_roots.append(_.alloc, norm) catch {
-            _.alloc.free(norm);
+        _.writable_roots.push(norm) catch {
+            freeBytes(_.alloc, norm);
             return SandboxPolicyError.OutOfMemory;
         };
     }
 
     pub fn addProtectedPath(*_, path: []const u8): void! {
         const norm = normalizePath(_.alloc, path)?;
-        _.protected_paths.append(_.alloc, norm) catch {
-            _.alloc.free(norm);
+        _.protected_paths.push(norm) catch {
+            freeBytes(_.alloc, norm);
             return SandboxPolicyError.OutOfMemory;
         };
     }
@@ -388,10 +403,10 @@ pub struct SandboxPolicy {
     pub fn addAllowPrefix(*_, prefix: []const u8): void! {
         const trimmed = trimAsciiWhitespace(prefix);
         if (trimmed.len == 0) return SandboxPolicyError.EmptyCommand;
-        const copy = _.alloc.alloc(u8, trimmed.len) catch return SandboxPolicyError.OutOfMemory;
+        const copy = allocBytes(_.alloc, trimmed.len)?;
         std.mem.copyForwards(u8, copy, trimmed);
-        _.allow_prefixes.append(_.alloc, copy) catch {
-            _.alloc.free(copy);
+        _.allow_prefixes.push(copy) catch {
+            freeBytes(_.alloc, copy);
             return SandboxPolicyError.OutOfMemory;
         };
     }
@@ -399,10 +414,10 @@ pub struct SandboxPolicy {
     pub fn addDenyPrefix(*_, prefix: []const u8): void! {
         const trimmed = trimAsciiWhitespace(prefix);
         if (trimmed.len == 0) return SandboxPolicyError.EmptyCommand;
-        const copy = _.alloc.alloc(u8, trimmed.len) catch return SandboxPolicyError.OutOfMemory;
+        const copy = allocBytes(_.alloc, trimmed.len)?;
         std.mem.copyForwards(u8, copy, trimmed);
-        _.deny_prefixes.append(_.alloc, copy) catch {
-            _.alloc.free(copy);
+        _.deny_prefixes.push(copy) catch {
+            freeBytes(_.alloc, copy);
             return SandboxPolicyError.OutOfMemory;
         };
     }

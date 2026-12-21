@@ -45,6 +45,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const CRN_MAGIC: []const u8 = "CRN1";
@@ -440,11 +441,11 @@ pub struct DueRunLease {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.job_id);
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.run_id);
-        _.alloc.free(_.payload);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.job_id);
+        freeSlice(_.alloc, _.agent_id);
+        freeSlice(_.alloc, _.run_id);
+        freeSlice(_.alloc, _.payload);
     }
 }
 
@@ -465,7 +466,9 @@ pub struct DueRunBatch {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
     }
 
     ~init() {
@@ -503,11 +506,11 @@ pub struct JobSnapshot {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.job_id);
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.cron_expr_text);
-        _.alloc.free(_.payload);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.job_id);
+        freeSlice(_.alloc, _.agent_id);
+        freeSlice(_.alloc, _.cron_expr_text);
+        freeSlice(_.alloc, _.payload);
     }
 
     ~init() {
@@ -533,13 +536,13 @@ pub struct DeadLetterItem {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.dlq_id);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.job_id);
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.last_run_id);
-        _.alloc.free(_.payload);
-        _.alloc.free(_.last_error);
+        freeSlice(_.alloc, _.dlq_id);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.job_id);
+        freeSlice(_.alloc, _.agent_id);
+        freeSlice(_.alloc, _.last_run_id);
+        freeSlice(_.alloc, _.payload);
+        freeSlice(_.alloc, _.last_error);
     }
 }
 
@@ -560,7 +563,9 @@ pub struct DeadLetterList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
     }
 
     ~init() {
@@ -1164,7 +1169,7 @@ struct ScheduledJob {
     retry_at_ms: i64,
     retry_attempt: u32,
     retry_scheduled_ms: i64,
-    pending_misfires: std.ArrayListUnmanaged(i64),
+    pending_misfires: ManagedVec<i64>,
     consecutive_failures: u32,
     total_runs: u64,
     total_successes: u64,
@@ -1177,11 +1182,11 @@ struct ScheduledJob {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.job_id);
-        alloc.free(_.agent_id);
-        alloc.free(_.cron_expr_text);
-        alloc.free(_.payload);
-        _.pending_misfires.deinit(alloc);
+        freeSlice(alloc, _.job_id);
+        freeSlice(alloc, _.agent_id);
+        freeSlice(alloc, _.cron_expr_text);
+        freeSlice(alloc, _.payload);
+        _.pending_misfires.deinit();
     }
 
     fn computeNextNominalAfter(after_ms: i64): i64! {
@@ -1225,10 +1230,10 @@ struct ActiveLease {
     is_manual_trigger: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.run_id);
-        alloc.free(_.job_id);
-        alloc.free(_.agent_id);
-        alloc.free(_.payload);
+        freeSlice(alloc, _.run_id);
+        freeSlice(alloc, _.job_id);
+        freeSlice(alloc, _.agent_id);
+        freeSlice(alloc, _.payload);
     }
 }
 
@@ -1245,12 +1250,12 @@ struct DeadLetterEntry {
     attempts: u32,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.dlq_id);
-        alloc.free(_.job_id);
-        alloc.free(_.agent_id);
-        alloc.free(_.last_run_id);
-        alloc.free(_.payload);
-        alloc.free(_.last_error);
+        freeSlice(alloc, _.dlq_id);
+        freeSlice(alloc, _.job_id);
+        freeSlice(alloc, _.agent_id);
+        freeSlice(alloc, _.last_run_id);
+        freeSlice(alloc, _.payload);
+        freeSlice(alloc, _.last_error);
     }
 }
 
@@ -1260,23 +1265,21 @@ struct TenantSchedulerState {
     run_seq: u64,
     dlq_seq: u64,
     lease_token_seq: u64,
-    jobs: std.ArrayListUnmanaged(ScheduledJob),
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
-    dlq: std.ArrayListUnmanaged(DeadLetterEntry),
+    jobs: ManagedVec<ScheduledJob>,
+    active_leases: ManagedVec<ActiveLease>,
+    dlq: ManagedVec<DeadLetterEntry>,
 
     static fn init(alloc: std.mem.Allocator, tenant_id: []const u8, max_concurrency: u32): TenantSchedulerState! {
-        const owned_tid = alloc.dupe(u8, tenant_id) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
+        const owned_tid = dupSlice(alloc, tenant_id)?;
         return TenantSchedulerState {
             tenant_id: owned_tid,
             max_concurrency: max_concurrency,
             run_seq: 0,
             dlq_seq: 0,
             lease_token_seq: 0,
-            jobs: .empty,
-            active_leases: .empty,
-            dlq: .empty,
+            jobs: ManagedVec<ScheduledJob>.init(alloc),
+            active_leases: ManagedVec<ActiveLease>.init(alloc),
+            dlq: ManagedVec<DeadLetterEntry>.init(alloc),
         };
     }
 
@@ -1286,23 +1289,23 @@ struct TenantSchedulerState {
             _.jobs.items[i].deinit(alloc);
             i += 1;
         }
-        _.jobs.deinit(alloc);
+        _.jobs.deinit();
 
         i = 0;
         while (i < _.active_leases.items.len) {
             _.active_leases.items[i].deinit(alloc);
             i += 1;
         }
-        _.active_leases.deinit(alloc);
+        _.active_leases.deinit();
 
         i = 0;
         while (i < _.dlq.items.len) {
             _.dlq.items[i].deinit(alloc);
             i += 1;
         }
-        _.dlq.deinit(alloc);
+        _.dlq.deinit();
 
-        alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
     }
 
     fn findJobIndex(job_id: []const u8): usize? {
@@ -1345,59 +1348,71 @@ struct TenantSchedulerState {
     }
 }
 
+fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
+    return unsafe { alloc.dupe(u8, s) } catch {
+        return CronSchedulerError.OutOfMemory;
+    };
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
 // Binary serialization helpers for `"CRN1"` archive
 
-fn writeU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch {
+fn writeU8(buf: *OwnedBytes, v: u8): void! {
+    buf.appendByte(v) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeU16LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): void! {
+fn writeU16LE(buf: *OwnedBytes, v: u16): void! {
     let tmp: [2]u8 = std.mem.zeroes([2]u8);
     std.mem.writeInt(u16, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeU32LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn writeU32LE(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = std.mem.zeroes([4]u8);
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeI32LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i32): void! {
+fn writeI32LE(buf: *OwnedBytes, v: i32): void! {
     let tmp: [4]u8 = std.mem.zeroes([4]u8);
     std.mem.writeInt(i32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeU64LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn writeU64LE(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = std.mem.zeroes([8]u8);
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeI64LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn writeI64LE(buf: *OwnedBytes, v: i64): void! {
     let tmp: [8]u8 = std.mem.zeroes([8]u8);
     std.mem.writeInt(i64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return CronSchedulerError.OutOfMemory;
     };
 }
 
-fn writeStr(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn writeStr(buf: *OwnedBytes, s: []const u8): void! {
     if (s.len > std.math.maxInt(u32)) return CronSchedulerError.InvalidArchive;
-    writeU32LE(buf, alloc, @intCast(s.len))?;
+    writeU32LE(buf, @intCast(s.len))?;
     if (s.len > 0) {
-        buf.appendSlice(alloc, s) catch {
+        buf.appendSlice(s) catch {
             return CronSchedulerError.OutOfMemory;
         };
     }
@@ -1460,9 +1475,7 @@ struct BinReader {
         _.ensure(len)?;
         const slice = _.data[_.pos .. _.pos + len];
         _.pos += len;
-        return alloc.dupe(u8, slice) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
+        return dupSlice(alloc, slice);
     }
 }
 
@@ -1513,14 +1526,14 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 pub struct CronSchedulerHub {
     alloc: std.mem.Allocator,
     config: CronSchedulerConfig,
-    tenants: std.ArrayListUnmanaged(TenantSchedulerState),
+    tenants: ManagedVec<TenantSchedulerState>,
     freed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): CronSchedulerHub {
         return CronSchedulerHub {
             alloc: alloc,
             config: CronSchedulerConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantSchedulerState>.init(alloc),
             freed: false,
         };
     }
@@ -1530,7 +1543,7 @@ pub struct CronSchedulerHub {
         return CronSchedulerHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantSchedulerState>.init(alloc),
             freed: false,
         };
     }
@@ -1543,7 +1556,7 @@ pub struct CronSchedulerHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -1569,7 +1582,7 @@ pub struct CronSchedulerHub {
         }
         let st = TenantSchedulerState.init(_.alloc, tenant_id, _.config.default_tenant_max_concurrency)?;
         errdefer st.deinit(_.alloc);
-        _.tenants.append(_.alloc, st) catch {
+        _.tenants.push(st) catch {
             return CronSchedulerError.OutOfMemory;
         };
         return _.tenants.items.len - 1;
@@ -1611,14 +1624,14 @@ pub struct CronSchedulerHub {
             return CronSchedulerError.JobCapacityExceeded;
         }
 
-        const owned_jid = _.alloc.dupe(u8, cfg.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_jid);
-        const owned_aid = _.alloc.dupe(u8, cfg.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_aid);
-        const owned_expr = _.alloc.dupe(u8, trimAscii(cfg.cron_expr)) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_expr);
-        const owned_payload = _.alloc.dupe(u8, cfg.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_payload);
+        const owned_jid = dupSlice(_.alloc, cfg.job_id)?;
+        errdefer freeSlice(_.alloc, owned_jid);
+        const owned_aid = dupSlice(_.alloc, cfg.agent_id)?;
+        errdefer freeSlice(_.alloc, owned_aid);
+        const owned_expr = dupSlice(_.alloc, trimAscii(cfg.cron_expr))?;
+        errdefer freeSlice(_.alloc, owned_expr);
+        const owned_payload = dupSlice(_.alloc, cfg.payload)?;
+        errdefer freeSlice(_.alloc, owned_payload);
 
         const grace = if (cfg.misfire_grace_ms >= 0) cfg.misfire_grace_ms else _.config.default_misfire_grace_ms;
         const burst = if (cfg.max_misfire_burst > 0) cfg.max_misfire_burst else _.config.default_max_misfire_burst;
@@ -1654,7 +1667,7 @@ pub struct CronSchedulerHub {
             retry_at_ms: 0,
             retry_attempt: 0,
             retry_scheduled_ms: 0,
-            pending_misfires: .empty,
+            pending_misfires: ManagedVec<i64>.init(_.alloc),
             consecutive_failures: 0,
             total_runs: 0,
             total_successes: 0,
@@ -1668,7 +1681,7 @@ pub struct CronSchedulerHub {
         };
         job.setNextSchedule(tenant.tenant_id, first_nominal);
 
-        tenant.jobs.append(_.alloc, job) catch {
+        tenant.jobs.push(job) catch {
             return CronSchedulerError.OutOfMemory;
         };
     }
@@ -1692,14 +1705,14 @@ pub struct CronSchedulerHub {
             return CronSchedulerError.JobCapacityExceeded;
         }
 
-        const owned_jid = _.alloc.dupe(u8, cfg.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_jid);
-        const owned_aid = _.alloc.dupe(u8, cfg.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_aid);
-        const owned_expr = _.alloc.dupe(u8, "") catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_expr);
-        const owned_payload = _.alloc.dupe(u8, cfg.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_payload);
+        const owned_jid = dupSlice(_.alloc, cfg.job_id)?;
+        errdefer freeSlice(_.alloc, owned_jid);
+        const owned_aid = dupSlice(_.alloc, cfg.agent_id)?;
+        errdefer freeSlice(_.alloc, owned_aid);
+        const owned_expr = dupSlice(_.alloc, "")?;
+        errdefer freeSlice(_.alloc, owned_expr);
+        const owned_payload = dupSlice(_.alloc, cfg.payload)?;
+        errdefer freeSlice(_.alloc, owned_payload);
 
         const first_nominal = if (cfg.start_at_ms > 0) cfg.start_at_ms else cfg.now_ms + cfg.interval_ms;
         const grace = if (cfg.misfire_grace_ms >= 0) cfg.misfire_grace_ms else _.config.default_misfire_grace_ms;
@@ -1744,7 +1757,7 @@ pub struct CronSchedulerHub {
             retry_at_ms: 0,
             retry_attempt: 0,
             retry_scheduled_ms: 0,
-            pending_misfires: .empty,
+            pending_misfires: ManagedVec<i64>.init(_.alloc),
             consecutive_failures: 0,
             total_runs: 0,
             total_successes: 0,
@@ -1758,7 +1771,7 @@ pub struct CronSchedulerHub {
         };
         job.setNextSchedule(tenant.tenant_id, first_nominal);
 
-        tenant.jobs.append(_.alloc, job) catch {
+        tenant.jobs.push(job) catch {
             return CronSchedulerError.OutOfMemory;
         };
     }
@@ -1781,14 +1794,14 @@ pub struct CronSchedulerHub {
             return CronSchedulerError.JobCapacityExceeded;
         }
 
-        const owned_jid = _.alloc.dupe(u8, cfg.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_jid);
-        const owned_aid = _.alloc.dupe(u8, cfg.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_aid);
-        const owned_expr = _.alloc.dupe(u8, "") catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_expr);
-        const owned_payload = _.alloc.dupe(u8, cfg.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(owned_payload);
+        const owned_jid = dupSlice(_.alloc, cfg.job_id)?;
+        errdefer freeSlice(_.alloc, owned_jid);
+        const owned_aid = dupSlice(_.alloc, cfg.agent_id)?;
+        errdefer freeSlice(_.alloc, owned_aid);
+        const owned_expr = dupSlice(_.alloc, "")?;
+        errdefer freeSlice(_.alloc, owned_expr);
+        const owned_payload = dupSlice(_.alloc, cfg.payload)?;
+        errdefer freeSlice(_.alloc, owned_payload);
 
         const grace = if (cfg.misfire_grace_ms >= 0) cfg.misfire_grace_ms else _.config.default_misfire_grace_ms;
         const retries: u32 = if (cfg.max_retries >= 0) @intCast(cfg.max_retries) else _.config.default_max_retries;
@@ -1830,7 +1843,7 @@ pub struct CronSchedulerHub {
             retry_at_ms: 0,
             retry_attempt: 0,
             retry_scheduled_ms: 0,
-            pending_misfires: .empty,
+            pending_misfires: ManagedVec<i64>.init(_.alloc),
             consecutive_failures: 0,
             total_runs: 0,
             total_successes: 0,
@@ -1844,7 +1857,7 @@ pub struct CronSchedulerHub {
         };
         job.setNextSchedule(tenant.tenant_id, cfg.fire_at_ms);
 
-        tenant.jobs.append(_.alloc, job) catch {
+        tenant.jobs.push(job) catch {
             return CronSchedulerError.OutOfMemory;
         };
     }
@@ -1939,35 +1952,36 @@ pub struct CronSchedulerHub {
         tenant.run_seq += 1;
         tenant.lease_token_seq += 1;
 
-        const run_id_internal = std.fmt.allocPrint(_.alloc, "run-{d}", .{tenant.run_seq}) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
-        errdefer _.alloc.free(run_id_internal);
+        let run_id_buf = OwnedBytes.init(_.alloc);
+        errdefer run_id_buf.deinit();
+        run_id_buf.appendFmt("run-{d}", .{tenant.run_seq}) catch return CronSchedulerError.OutOfMemory;
+        const run_id_internal = run_id_buf.toOwnedSlice() catch return CronSchedulerError.OutOfMemory;
+        errdefer freeSlice(_.alloc, run_id_internal);
 
-        const jid_internal = _.alloc.dupe(u8, job.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(jid_internal);
-        const aid_internal = _.alloc.dupe(u8, job.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(aid_internal);
-        const pay_internal = _.alloc.dupe(u8, job.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(pay_internal);
+        const jid_internal = dupSlice(_.alloc, job.job_id)?;
+        errdefer freeSlice(_.alloc, jid_internal);
+        const aid_internal = dupSlice(_.alloc, job.agent_id)?;
+        errdefer freeSlice(_.alloc, aid_internal);
+        const pay_internal = dupSlice(_.alloc, job.payload)?;
+        errdefer freeSlice(_.alloc, pay_internal);
 
         // Allocate caller-owned copy before mutating internal lists so OOM leaves state clean
-        const out_tid = out_alloc.dupe(u8, tenant.tenant_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(out_tid);
-        const out_jid = out_alloc.dupe(u8, job.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(out_jid);
-        const out_aid = out_alloc.dupe(u8, job.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(out_aid);
-        const out_rid = out_alloc.dupe(u8, run_id_internal) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(out_rid);
-        const out_pay = out_alloc.dupe(u8, job.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(out_pay);
+        const out_tid = dupSlice(out_alloc, tenant.tenant_id)?;
+        errdefer freeSlice(out_alloc, out_tid);
+        const out_jid = dupSlice(out_alloc, job.job_id)?;
+        errdefer freeSlice(out_alloc, out_jid);
+        const out_aid = dupSlice(out_alloc, job.agent_id)?;
+        errdefer freeSlice(out_alloc, out_aid);
+        const out_rid = dupSlice(out_alloc, run_id_internal)?;
+        errdefer freeSlice(out_alloc, out_rid);
+        const out_pay = dupSlice(out_alloc, job.payload)?;
+        errdefer freeSlice(out_alloc, out_pay);
 
         const token = splitmix64Mix(fnv1a64(tenant.tenant_id) ^ (tenant.lease_token_seq *% 0x9e3779b97f4a7c15));
         const eff_fire = scheduled_at_ms + jitter_ms;
         const expires_at = now_ms + job.lease_ttl_ms;
 
-        tenant.active_leases.append(_.alloc, ActiveLease {
+        tenant.active_leases.push(ActiveLease {
             run_id: run_id_internal,
             job_id: jid_internal,
             agent_id: aid_internal,
@@ -2046,7 +2060,7 @@ pub struct CronSchedulerHub {
         tenant: *TenantSchedulerState,
         now_ms: i64,
         max_batch: usize,
-        out_list: *std.ArrayListUnmanaged(DueRunLease),
+        out_list: *ManagedVec<DueRunLease>,
     ): void! {
         let ji: usize = 0;
         while (ji < tenant.jobs.items.len && out_list.items.len < max_batch) {
@@ -2074,7 +2088,7 @@ pub struct CronSchedulerHub {
                     job.retry_at_ms = 0;
                     job.retry_attempt = 0;
                     job.retry_scheduled_ms = 0;
-                    out_list.append(out_alloc, lease) catch {
+                    out_list.push(lease) catch {
                         lease.deinit();
                         return CronSchedulerError.OutOfMemory;
                     };
@@ -2089,7 +2103,7 @@ pub struct CronSchedulerHub {
                 {
                     break;
                 }
-                const missed_nom = job.pending_misfires.orderedRemove(0);
+                const missed_nom = job.pending_misfires.orderedRemove(0) orelse break;
                 const jit = computeDeterministicJitterMs(
                     tenant.tenant_id,
                     job.job_id,
@@ -2107,7 +2121,7 @@ pub struct CronSchedulerHub {
                     true,
                     false,
                 )?;
-                out_list.append(out_alloc, lease) catch {
+                out_list.push(lease) catch {
                     lease.deinit();
                     return CronSchedulerError.OutOfMemory;
                 };
@@ -2147,7 +2161,7 @@ pub struct CronSchedulerHub {
                     job.setNextSchedule(tenant.tenant_id, next_nom);
                 }
 
-                out_list.append(out_alloc, lease) catch {
+                out_list.push(lease) catch {
                     lease.deinit();
                     return CronSchedulerError.OutOfMemory;
                 };
@@ -2182,7 +2196,7 @@ pub struct CronSchedulerHub {
                     )?;
                     job.setNextSchedule(tenant.tenant_id, 0);
                     job.status = .Completed;
-                    out_list.append(out_alloc, lease) catch {
+                    out_list.push(lease) catch {
                         lease.deinit();
                         return CronSchedulerError.OutOfMemory;
                     };
@@ -2226,7 +2240,7 @@ pub struct CronSchedulerHub {
                         )?;
                         const next_nom = job.computeNextNominalAfter(fired_nom)?;
                         job.setNextSchedule(tenant.tenant_id, next_nom);
-                        out_list.append(out_alloc, lease) catch {
+                        out_list.push(lease) catch {
                             lease.deinit();
                             return CronSchedulerError.OutOfMemory;
                         };
@@ -2269,22 +2283,22 @@ pub struct CronSchedulerHub {
                         false,
                     )?;
                     job.setNextSchedule(tenant.tenant_id, next_nom);
-                    out_list.append(out_alloc, lease) catch {
+                    out_list.push(lease) catch {
                         lease.deinit();
                         return CronSchedulerError.OutOfMemory;
                     };
                 },
                 .FireAll => {
                     // Collect all due occurrences up to `max_misfire_burst`; excess are counted as skipped
-                    let collected: std.ArrayListUnmanaged(i64) = .empty;
-                    defer collected.deinit(_.alloc);
+                    let collected = ManagedVec<i64>.init(_.alloc);
+                    defer collected.deinit();
 
                     let cur_nom = job.next_scheduled_ms;
                     let cur_jit = job.next_jitter_ms;
                     let steps: usize = 0;
                     while (cur_nom + cur_jit <= now_ms && steps < MAX_MISFIRE_SCAN_STEPS) {
                         if (collected.items.len < (job.max_misfire_burst as usize)) {
-                            collected.append(_.alloc, cur_nom) catch {
+                            collected.push(cur_nom) catch {
                                 return CronSchedulerError.OutOfMemory;
                             };
                         } else {
@@ -2317,13 +2331,13 @@ pub struct CronSchedulerHub {
                                 true,
                                 false,
                             )?;
-                            out_list.append(out_alloc, lease) catch {
+                            out_list.push(lease) catch {
                                 lease.deinit();
                                 return CronSchedulerError.OutOfMemory;
                             };
                         } else {
                             if (job.pending_misfires.items.len < (job.max_misfire_burst as usize)) {
-                                job.pending_misfires.append(_.alloc, nom) catch {
+                                job.pending_misfires.push(nom) catch {
                                     return CronSchedulerError.OutOfMemory;
                                 };
                             } else {
@@ -2339,14 +2353,14 @@ pub struct CronSchedulerHub {
 
     /// Polls all tenants for due runs up to `max_batch` leases.
     pub fn pollDueRuns(*_, out_alloc: std.mem.Allocator, now_ms: i64, max_batch: usize): DueRunBatch! {
-        let out_list: std.ArrayListUnmanaged(DueRunLease) = .empty;
+        let out_list = ManagedVec<DueRunLease>.init(out_alloc);
         errdefer {
             let i: usize = 0;
             while (i < out_list.items.len) {
                 out_list.items[i].deinit();
                 i += 1;
             }
-            out_list.deinit(out_alloc);
+            out_list.deinit();
         }
 
         if (max_batch > 0) {
@@ -2357,9 +2371,14 @@ pub struct CronSchedulerHub {
             }
         }
 
-        const owned = out_list.toOwnedSlice(out_alloc) catch {
+        const owned = unsafe { out_alloc.alloc(DueRunLease, out_list.items.len) } catch {
             return CronSchedulerError.OutOfMemory;
         };
+        if (out_list.items.len > 0) {
+            @memcpy(owned, out_list.items);
+            out_list.clear();
+        }
+        out_list.deinit();
         return DueRunBatch {
             alloc: out_alloc,
             items: owned,
@@ -2378,23 +2397,28 @@ pub struct CronSchedulerHub {
         if (tenant_id.len == 0) return CronSchedulerError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return CronSchedulerError.TenantNotFound;
 
-        let out_list: std.ArrayListUnmanaged(DueRunLease) = .empty;
+        let out_list = ManagedVec<DueRunLease>.init(out_alloc);
         errdefer {
             let i: usize = 0;
             while (i < out_list.items.len) {
                 out_list.items[i].deinit();
                 i += 1;
             }
-            out_list.deinit(out_alloc);
+            out_list.deinit();
         }
 
         if (max_batch > 0) {
             _.pollTenantInternal(out_alloc, &_.tenants.items[t_idx], now_ms, max_batch, &out_list)?;
         }
 
-        const owned = out_list.toOwnedSlice(out_alloc) catch {
+        const owned = unsafe { out_alloc.alloc(DueRunLease, out_list.items.len) } catch {
             return CronSchedulerError.OutOfMemory;
         };
+        if (out_list.items.len > 0) {
+            @memcpy(owned, out_list.items);
+            out_list.clear();
+        }
+        out_list.deinit();
         return DueRunBatch {
             alloc: out_alloc,
             items: owned,
@@ -2470,23 +2494,24 @@ pub struct CronSchedulerHub {
             return CronSchedulerError.DlqCapacityExceeded;
         }
         tenant.dlq_seq += 1;
-        const dlq_id = std.fmt.allocPrint(_.alloc, "dlq-{d}", .{tenant.dlq_seq}) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
-        errdefer _.alloc.free(dlq_id);
+        let dlq_id_buf = OwnedBytes.init(_.alloc);
+        errdefer dlq_id_buf.deinit();
+        dlq_id_buf.appendFmt("dlq-{d}", .{tenant.dlq_seq}) catch return CronSchedulerError.OutOfMemory;
+        const dlq_id = dlq_id_buf.toOwnedSlice() catch return CronSchedulerError.OutOfMemory;
+        errdefer freeSlice(_.alloc, dlq_id);
 
-        const jid = _.alloc.dupe(u8, lease.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(jid);
-        const aid = _.alloc.dupe(u8, lease.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(aid);
-        const rid = _.alloc.dupe(u8, lease.run_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(rid);
-        const pay = _.alloc.dupe(u8, lease.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(pay);
-        const err_s = _.alloc.dupe(u8, error_msg) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer _.alloc.free(err_s);
+        const jid = dupSlice(_.alloc, lease.job_id)?;
+        errdefer freeSlice(_.alloc, jid);
+        const aid = dupSlice(_.alloc, lease.agent_id)?;
+        errdefer freeSlice(_.alloc, aid);
+        const rid = dupSlice(_.alloc, lease.run_id)?;
+        errdefer freeSlice(_.alloc, rid);
+        const pay = dupSlice(_.alloc, lease.payload)?;
+        errdefer freeSlice(_.alloc, pay);
+        const err_s = dupSlice(_.alloc, error_msg)?;
+        errdefer freeSlice(_.alloc, err_s);
 
-        tenant.dlq.append(_.alloc, DeadLetterEntry {
+        tenant.dlq.push(DeadLetterEntry {
             dlq_id: dlq_id,
             job_id: jid,
             agent_id: aid,
@@ -2598,35 +2623,35 @@ pub struct CronSchedulerHub {
         const t_idx = _.findTenantIndex(tenant_id) orelse return CronSchedulerError.TenantNotFound;
         const tenant = _.tenants.items[t_idx];
 
-        let list: std.ArrayListUnmanaged(DeadLetterItem) = .empty;
+        let list = ManagedVec<DeadLetterItem>.init(out_alloc);
         errdefer {
             let i: usize = 0;
             while (i < list.items.len) {
                 list.items[i].deinit();
                 i += 1;
             }
-            list.deinit(out_alloc);
+            list.deinit();
         }
 
         let i: usize = 0;
         while (i < tenant.dlq.items.len) {
             const d = tenant.dlq.items[i];
-            const dlq_id = out_alloc.dupe(u8, d.dlq_id) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(dlq_id);
-            const tid = out_alloc.dupe(u8, tenant.tenant_id) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(tid);
-            const jid = out_alloc.dupe(u8, d.job_id) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(jid);
-            const aid = out_alloc.dupe(u8, d.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(aid);
-            const rid = out_alloc.dupe(u8, d.last_run_id) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(rid);
-            const pay = out_alloc.dupe(u8, d.payload) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(pay);
-            const err_s = out_alloc.dupe(u8, d.last_error) catch { return CronSchedulerError.OutOfMemory; };
-            errdefer out_alloc.free(err_s);
+            const dlq_id = dupSlice(out_alloc, d.dlq_id)?;
+            errdefer freeSlice(out_alloc, dlq_id);
+            const tid = dupSlice(out_alloc, tenant.tenant_id)?;
+            errdefer freeSlice(out_alloc, tid);
+            const jid = dupSlice(out_alloc, d.job_id)?;
+            errdefer freeSlice(out_alloc, jid);
+            const aid = dupSlice(out_alloc, d.agent_id)?;
+            errdefer freeSlice(out_alloc, aid);
+            const rid = dupSlice(out_alloc, d.last_run_id)?;
+            errdefer freeSlice(out_alloc, rid);
+            const pay = dupSlice(out_alloc, d.payload)?;
+            errdefer freeSlice(out_alloc, pay);
+            const err_s = dupSlice(out_alloc, d.last_error)?;
+            errdefer freeSlice(out_alloc, err_s);
 
-            list.append(out_alloc, DeadLetterItem {
+            list.push(DeadLetterItem {
                 alloc: out_alloc,
                 dlq_id: dlq_id,
                 tenant_id: tid,
@@ -2646,9 +2671,14 @@ pub struct CronSchedulerHub {
             i += 1;
         }
 
-        const owned = list.toOwnedSlice(out_alloc) catch {
+        const owned = unsafe { out_alloc.alloc(DeadLetterItem, list.items.len) } catch {
             return CronSchedulerError.OutOfMemory;
         };
+        if (list.items.len > 0) {
+            @memcpy(owned, list.items);
+            list.clear();
+        }
+        list.deinit();
         return DeadLetterList {
             alloc: out_alloc,
             items: owned,
@@ -2737,16 +2767,16 @@ pub struct CronSchedulerHub {
         const j_idx = tenant.findJobIndex(job_id) orelse return CronSchedulerError.JobNotFound;
         const job = tenant.jobs.items[j_idx];
 
-        const tid = out_alloc.dupe(u8, tenant.tenant_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(tid);
-        const jid = out_alloc.dupe(u8, job.job_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(jid);
-        const aid = out_alloc.dupe(u8, job.agent_id) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(aid);
-        const expr_s = out_alloc.dupe(u8, job.cron_expr_text) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(expr_s);
-        const pay = out_alloc.dupe(u8, job.payload) catch { return CronSchedulerError.OutOfMemory; };
-        errdefer out_alloc.free(pay);
+        const tid = dupSlice(out_alloc, tenant.tenant_id)?;
+        errdefer freeSlice(out_alloc, tid);
+        const jid = dupSlice(out_alloc, job.job_id)?;
+        errdefer freeSlice(out_alloc, jid);
+        const aid = dupSlice(out_alloc, job.agent_id)?;
+        errdefer freeSlice(out_alloc, aid);
+        const expr_s = dupSlice(out_alloc, job.cron_expr_text)?;
+        errdefer freeSlice(out_alloc, expr_s);
+        const pay = dupSlice(out_alloc, job.payload)?;
+        errdefer freeSlice(out_alloc, pay);
 
         return JobSnapshot {
             alloc: out_alloc,
@@ -2847,9 +2877,9 @@ pub struct CronSchedulerHub {
     // 6. RFC 8878 Zstd ("CRN1") Schedule Table Archive & Cold Restore
     // ------------------------------------------------------------------------
 
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer raw.deinit(out_alloc);
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): OwnedBytes! {
+        let raw = OwnedBytes.init(out_alloc);
+        errdefer raw.deinit();
 
         let selected_count: usize = 0;
         let ti: usize = 0;
@@ -2859,122 +2889,120 @@ pub struct CronSchedulerHub {
             ti += 1;
         }
         if (selected_count > std.math.maxInt(u16)) return CronSchedulerError.InvalidArchive;
-        writeU16LE(&raw, out_alloc, @intCast(selected_count))?;
+        writeU16LE(&raw, @intCast(selected_count))?;
 
         ti = 0;
         while (ti < _.tenants.items.len) {
             const t = _.tenants.items[ti];
             const is_match = if (ft := filter_tenant) std.mem.eql(u8, t.tenant_id, ft) else true;
             if (is_match) {
-                writeStr(&raw, out_alloc, t.tenant_id)?;
-                writeU32LE(&raw, out_alloc, t.max_concurrency)?;
-                writeU64LE(&raw, out_alloc, t.run_seq)?;
-                writeU64LE(&raw, out_alloc, t.dlq_seq)?;
-                writeU64LE(&raw, out_alloc, t.lease_token_seq)?;
+                writeStr(&raw, t.tenant_id)?;
+                writeU32LE(&raw, t.max_concurrency)?;
+                writeU64LE(&raw, t.run_seq)?;
+                writeU64LE(&raw, t.dlq_seq)?;
+                writeU64LE(&raw, t.lease_token_seq)?;
 
                 // Jobs
-                writeU32LE(&raw, out_alloc, @intCast(t.jobs.items.len))?;
+                writeU32LE(&raw, @intCast(t.jobs.items.len))?;
                 let ji: usize = 0;
                 while (ji < t.jobs.items.len) {
                     const j = t.jobs.items[ji];
-                    writeStr(&raw, out_alloc, j.job_id)?;
-                    writeStr(&raw, out_alloc, j.agent_id)?;
-                    writeStr(&raw, out_alloc, j.cron_expr_text)?;
-                    writeStr(&raw, out_alloc, j.payload)?;
-                    writeU8(&raw, out_alloc, j.schedule_kind.toU8())?;
-                    writeU64LE(&raw, out_alloc, j.cron_expr.minute_mask)?;
-                    writeU32LE(&raw, out_alloc, j.cron_expr.hour_mask)?;
-                    writeU32LE(&raw, out_alloc, j.cron_expr.dom_mask)?;
-                    writeU16LE(&raw, out_alloc, j.cron_expr.month_mask)?;
-                    writeU8(&raw, out_alloc, j.cron_expr.dow_mask)?;
-                    writeU8(&raw, out_alloc, if (j.cron_expr.dom_is_wildcard) 1 else 0)?;
-                    writeU8(&raw, out_alloc, if (j.cron_expr.dow_is_wildcard) 1 else 0)?;
-                    writeI64LE(&raw, out_alloc, j.interval_ms)?;
-                    writeI64LE(&raw, out_alloc, j.one_shot_fire_at_ms)?;
-                    writeI32LE(&raw, out_alloc, j.tz_offset_minutes)?;
-                    writeU32LE(&raw, out_alloc, j.jitter_max_ms)?;
-                    writeU8(&raw, out_alloc, j.misfire_policy.toU8())?;
-                    writeI64LE(&raw, out_alloc, j.misfire_grace_ms)?;
-                    writeU32LE(&raw, out_alloc, j.max_misfire_burst)?;
-                    writeI64LE(&raw, out_alloc, j.lease_ttl_ms)?;
-                    writeU32LE(&raw, out_alloc, j.max_retries)?;
-                    writeI64LE(&raw, out_alloc, j.base_backoff_ms)?;
-                    writeI64LE(&raw, out_alloc, j.max_backoff_ms)?;
-                    writeU32LE(&raw, out_alloc, j.max_concurrent_runs)?;
-                    writeU32LE(&raw, out_alloc, j.circuit_breaker_threshold)?;
-                    writeU8(&raw, out_alloc, j.status.toU8())?;
-                    writeI64LE(&raw, out_alloc, j.next_scheduled_ms)?;
-                    writeI64LE(&raw, out_alloc, j.next_jitter_ms)?;
-                    writeI64LE(&raw, out_alloc, j.next_fire_at_ms)?;
-                    writeI64LE(&raw, out_alloc, j.retry_at_ms)?;
-                    writeU32LE(&raw, out_alloc, j.retry_attempt)?;
-                    writeI64LE(&raw, out_alloc, j.retry_scheduled_ms)?;
+                    writeStr(&raw, j.job_id)?;
+                    writeStr(&raw, j.agent_id)?;
+                    writeStr(&raw, j.cron_expr_text)?;
+                    writeStr(&raw, j.payload)?;
+                    writeU8(&raw, j.schedule_kind.toU8())?;
+                    writeU64LE(&raw, j.cron_expr.minute_mask)?;
+                    writeU32LE(&raw, j.cron_expr.hour_mask)?;
+                    writeU32LE(&raw, j.cron_expr.dom_mask)?;
+                    writeU16LE(&raw, j.cron_expr.month_mask)?;
+                    writeU8(&raw, j.cron_expr.dow_mask)?;
+                    writeU8(&raw, if (j.cron_expr.dom_is_wildcard) 1 else 0)?;
+                    writeU8(&raw, if (j.cron_expr.dow_is_wildcard) 1 else 0)?;
+                    writeI64LE(&raw, j.interval_ms)?;
+                    writeI64LE(&raw, j.one_shot_fire_at_ms)?;
+                    writeI32LE(&raw, j.tz_offset_minutes)?;
+                    writeU32LE(&raw, j.jitter_max_ms)?;
+                    writeU8(&raw, j.misfire_policy.toU8())?;
+                    writeI64LE(&raw, j.misfire_grace_ms)?;
+                    writeU32LE(&raw, j.max_misfire_burst)?;
+                    writeI64LE(&raw, j.lease_ttl_ms)?;
+                    writeU32LE(&raw, j.max_retries)?;
+                    writeI64LE(&raw, j.base_backoff_ms)?;
+                    writeI64LE(&raw, j.max_backoff_ms)?;
+                    writeU32LE(&raw, j.max_concurrent_runs)?;
+                    writeU32LE(&raw, j.circuit_breaker_threshold)?;
+                    writeU8(&raw, j.status.toU8())?;
+                    writeI64LE(&raw, j.next_scheduled_ms)?;
+                    writeI64LE(&raw, j.next_jitter_ms)?;
+                    writeI64LE(&raw, j.next_fire_at_ms)?;
+                    writeI64LE(&raw, j.retry_at_ms)?;
+                    writeU32LE(&raw, j.retry_attempt)?;
+                    writeI64LE(&raw, j.retry_scheduled_ms)?;
 
-                    writeU32LE(&raw, out_alloc, @intCast(j.pending_misfires.items.len))?;
+                    writeU32LE(&raw, @intCast(j.pending_misfires.items.len))?;
                     let mi: usize = 0;
                     while (mi < j.pending_misfires.items.len) {
-                        writeI64LE(&raw, out_alloc, j.pending_misfires.items[mi])?;
+                        writeI64LE(&raw, j.pending_misfires.items[mi])?;
                         mi += 1;
                     }
 
-                    writeU32LE(&raw, out_alloc, j.consecutive_failures)?;
-                    writeU64LE(&raw, out_alloc, j.total_runs)?;
-                    writeU64LE(&raw, out_alloc, j.total_successes)?;
-                    writeU64LE(&raw, out_alloc, j.total_failures)?;
-                    writeU64LE(&raw, out_alloc, j.total_misfires_skipped)?;
-                    writeI64LE(&raw, out_alloc, j.last_run_at_ms)?;
-                    writeI64LE(&raw, out_alloc, j.last_success_at_ms)?;
-                    writeI64LE(&raw, out_alloc, j.last_failure_at_ms)?;
-                    writeI64LE(&raw, out_alloc, j.created_at_ms)?;
-                    writeI64LE(&raw, out_alloc, j.updated_at_ms)?;
+                    writeU32LE(&raw, j.consecutive_failures)?;
+                    writeU64LE(&raw, j.total_runs)?;
+                    writeU64LE(&raw, j.total_successes)?;
+                    writeU64LE(&raw, j.total_failures)?;
+                    writeU64LE(&raw, j.total_misfires_skipped)?;
+                    writeI64LE(&raw, j.last_run_at_ms)?;
+                    writeI64LE(&raw, j.last_success_at_ms)?;
+                    writeI64LE(&raw, j.last_failure_at_ms)?;
+                    writeI64LE(&raw, j.created_at_ms)?;
+                    writeI64LE(&raw, j.updated_at_ms)?;
                     ji += 1;
                 }
 
                 // Active Leases
-                writeU32LE(&raw, out_alloc, @intCast(t.active_leases.items.len))?;
+                writeU32LE(&raw, @intCast(t.active_leases.items.len))?;
                 let li: usize = 0;
                 while (li < t.active_leases.items.len) {
                     const l = t.active_leases.items[li];
-                    writeStr(&raw, out_alloc, l.run_id)?;
-                    writeStr(&raw, out_alloc, l.job_id)?;
-                    writeStr(&raw, out_alloc, l.agent_id)?;
-                    writeStr(&raw, out_alloc, l.payload)?;
-                    writeU64LE(&raw, out_alloc, l.lease_token)?;
-                    writeI64LE(&raw, out_alloc, l.scheduled_at_ms)?;
-                    writeI64LE(&raw, out_alloc, l.jitter_ms)?;
-                    writeI64LE(&raw, out_alloc, l.effective_fire_at_ms)?;
-                    writeI64LE(&raw, out_alloc, l.leased_at_ms)?;
-                    writeI64LE(&raw, out_alloc, l.lease_expires_at_ms)?;
-                    writeU32LE(&raw, out_alloc, l.attempt)?;
-                    writeU8(&raw, out_alloc, if (l.is_misfire_catchup) 1 else 0)?;
-                    writeU8(&raw, out_alloc, if (l.is_manual_trigger) 1 else 0)?;
+                    writeStr(&raw, l.run_id)?;
+                    writeStr(&raw, l.job_id)?;
+                    writeStr(&raw, l.agent_id)?;
+                    writeStr(&raw, l.payload)?;
+                    writeU64LE(&raw, l.lease_token)?;
+                    writeI64LE(&raw, l.scheduled_at_ms)?;
+                    writeI64LE(&raw, l.jitter_ms)?;
+                    writeI64LE(&raw, l.effective_fire_at_ms)?;
+                    writeI64LE(&raw, l.leased_at_ms)?;
+                    writeI64LE(&raw, l.lease_expires_at_ms)?;
+                    writeU32LE(&raw, l.attempt)?;
+                    writeU8(&raw, if (l.is_misfire_catchup) 1 else 0)?;
+                    writeU8(&raw, if (l.is_manual_trigger) 1 else 0)?;
                     li += 1;
                 }
 
                 // DLQ
-                writeU32LE(&raw, out_alloc, @intCast(t.dlq.items.len))?;
+                writeU32LE(&raw, @intCast(t.dlq.items.len))?;
                 let di: usize = 0;
                 while (di < t.dlq.items.len) {
                     const d = t.dlq.items[di];
-                    writeStr(&raw, out_alloc, d.dlq_id)?;
-                    writeStr(&raw, out_alloc, d.job_id)?;
-                    writeStr(&raw, out_alloc, d.agent_id)?;
-                    writeStr(&raw, out_alloc, d.last_run_id)?;
-                    writeStr(&raw, out_alloc, d.payload)?;
-                    writeStr(&raw, out_alloc, d.last_error)?;
-                    writeU8(&raw, out_alloc, d.reason.toU8())?;
-                    writeI64LE(&raw, out_alloc, d.scheduled_at_ms)?;
-                    writeI64LE(&raw, out_alloc, d.failed_at_ms)?;
-                    writeU32LE(&raw, out_alloc, d.attempts)?;
+                    writeStr(&raw, d.dlq_id)?;
+                    writeStr(&raw, d.job_id)?;
+                    writeStr(&raw, d.agent_id)?;
+                    writeStr(&raw, d.last_run_id)?;
+                    writeStr(&raw, d.payload)?;
+                    writeStr(&raw, d.last_error)?;
+                    writeU8(&raw, d.reason.toU8())?;
+                    writeI64LE(&raw, d.scheduled_at_ms)?;
+                    writeI64LE(&raw, d.failed_at_ms)?;
+                    writeU32LE(&raw, d.attempts)?;
                     di += 1;
                 }
             }
             ti += 1;
         }
 
-        return raw.toOwnedSlice(out_alloc) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
+        return raw;
     }
 
     fn buildArchiveFrame(
@@ -2992,31 +3020,34 @@ pub struct CronSchedulerHub {
         const compressed = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return CronSchedulerError.CompressionFailed;
         };
-        defer out_alloc.free(compressed);
+        defer freeSlice(out_alloc, compressed);
 
         if (compressed.len > std.math.maxInt(u32)) return CronSchedulerError.CompressionFailed;
 
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, CRN_HEADER_SIZE + compressed.len) catch {
-            return CronSchedulerError.OutOfMemory;
-        };
-        @memcpy(frame[0..4], CRN_MAGIC);
-        frame[4] = CRN_VERSION;
-        frame[5] = CRN_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        std.mem.writeInt(u32, frame[8..12], @intCast(raw.len), .little);
-        std.mem.writeInt(u32, frame[12..16], @intCast(compressed.len), .little);
-        std.mem.writeInt(u16, frame[16..18], tenant_count, .little);
-        std.mem.writeInt(u16, frame[18..20], job_count, .little);
-        std.mem.writeInt(u64, frame[20..28], raw_hash, .little);
-        std.mem.writeInt(u64, frame[28..36], comp_hash, .little);
+        let hdr_buf: [CRN_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], CRN_MAGIC);
+        hdr_buf[4] = CRN_VERSION;
+        hdr_buf[5] = CRN_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        std.mem.writeInt(u32, hdr_buf[8..12], @intCast(raw.len), .little);
+        std.mem.writeInt(u32, hdr_buf[12..16], @intCast(compressed.len), .little);
+        std.mem.writeInt(u16, hdr_buf[16..18], tenant_count, .little);
+        std.mem.writeInt(u16, hdr_buf[18..20], job_count, .little);
+        std.mem.writeInt(u64, hdr_buf[20..28], raw_hash, .little);
+        std.mem.writeInt(u64, hdr_buf[28..36], comp_hash, .little);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(CRN_HEADER_SIZE + compressed.len) catch return CronSchedulerError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return CronSchedulerError.OutOfMemory;
         if (compressed.len > 0) {
-            @memcpy(frame[CRN_HEADER_SIZE..], compressed);
+            frame_buf.appendSlice(compressed) catch return CronSchedulerError.OutOfMemory;
         }
-        return frame;
+        return frame_buf.toOwnedSlice() catch return CronSchedulerError.OutOfMemory;
     }
 
     pub fn exportArchive(out_alloc: std.mem.Allocator): []u8! {
@@ -3024,11 +3055,11 @@ pub struct CronSchedulerHub {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
-        const raw = _.encodeRawPayload(out_alloc, null)?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, null)?;
+        defer raw_buf.deinit();
         const st = _.stats();
         const jobs_u16: u16 = if (st.job_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(st.job_count);
-        return _.buildArchiveFrame(out_alloc, raw, @intCast(_.tenants.items.len), jobs_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), @intCast(_.tenants.items.len), jobs_u16, zstd_level);
     }
 
     pub fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: []const u8): []u8! {
@@ -3042,11 +3073,11 @@ pub struct CronSchedulerHub {
     ): []u8! {
         if (tenant_id.len == 0) return CronSchedulerError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return CronSchedulerError.TenantNotFound;
-        const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, tenant_id)?;
+        defer raw_buf.deinit();
         const j_cnt = _.tenants.items[t_idx].jobs.items.len;
         const jobs_u16: u16 = if (j_cnt > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(j_cnt);
-        return _.buildArchiveFrame(out_alloc, raw, 1, jobs_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), 1, jobs_u16, zstd_level);
     }
 
     /// Atomically imports a `"CRN1"` Zstd archive into this hub. Matching tenants are
@@ -3062,7 +3093,7 @@ pub struct CronSchedulerHub {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return CronSchedulerError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer freeSlice(_.alloc, raw);
 
         if (raw.len != (hdr.raw_size as usize)) {
             return CronSchedulerError.InvalidArchive;
@@ -3071,14 +3102,14 @@ pub struct CronSchedulerHub {
             return CronSchedulerError.ChecksumMismatch;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantSchedulerState) = .empty;
+        let staged_tenants = ManagedVec<TenantSchedulerState>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let report = RestoreReport {
@@ -3096,7 +3127,7 @@ pub struct CronSchedulerHub {
         let ti: usize = 0;
         while (ti < t_count) {
             const tid = r.readStrOwned(_.alloc)?;
-            defer _.alloc.free(tid);
+            defer freeSlice(_.alloc, tid);
             if (tid.len == 0) return CronSchedulerError.InvalidArchive;
 
             const max_conc = r.readU32LE()?;
@@ -3113,13 +3144,13 @@ pub struct CronSchedulerHub {
             let ji: usize = 0;
             while (ji < j_count) {
                 const jid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(jid);
+                errdefer freeSlice(_.alloc, jid);
                 const aid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(aid);
+                errdefer freeSlice(_.alloc, aid);
                 const expr_s = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(expr_s);
+                errdefer freeSlice(_.alloc, expr_s);
                 const pay = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(pay);
+                errdefer freeSlice(_.alloc, pay);
 
                 const skind = ScheduleKind.fromU8(r.readU8()?)?;
                 const min_m = r.readU64LE()?;
@@ -3150,13 +3181,13 @@ pub struct CronSchedulerHub {
                 const r_att = r.readU32LE()?;
                 const r_sched = r.readI64LE()?;
 
-                let pm: std.ArrayListUnmanaged(i64) = .empty;
-                errdefer pm.deinit(_.alloc);
+                let pm = ManagedVec<i64>.init(_.alloc);
+                errdefer pm.deinit();
                 const pm_cnt = (r.readU32LE()?) as usize;
                 let mi: usize = 0;
                 while (mi < pm_cnt) {
                     const ts = r.readI64LE()?;
-                    pm.append(_.alloc, ts) catch {
+                    pm.push(ts) catch {
                         return CronSchedulerError.OutOfMemory;
                     };
                     mi += 1;
@@ -3173,7 +3204,7 @@ pub struct CronSchedulerHub {
                 const created = r.readI64LE()?;
                 const updated = r.readI64LE()?;
 
-                t.jobs.append(_.alloc, ScheduledJob {
+                t.jobs.push(ScheduledJob {
                     job_id: jid,
                     agent_id: aid,
                     cron_expr_text: expr_s,
@@ -3231,13 +3262,13 @@ pub struct CronSchedulerHub {
             let li: usize = 0;
             while (li < l_count) {
                 const rid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(rid);
+                errdefer freeSlice(_.alloc, rid);
                 const jid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(jid);
+                errdefer freeSlice(_.alloc, jid);
                 const aid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(aid);
+                errdefer freeSlice(_.alloc, aid);
                 const pay = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(pay);
+                errdefer freeSlice(_.alloc, pay);
                 const tok = r.readU64LE()?;
                 const sched = r.readI64LE()?;
                 const jit = r.readI64LE()?;
@@ -3248,7 +3279,7 @@ pub struct CronSchedulerHub {
                 const is_mc = (r.readU8()?) != 0;
                 const is_mt = (r.readU8()?) != 0;
 
-                t.active_leases.append(_.alloc, ActiveLease {
+                t.active_leases.push(ActiveLease {
                     run_id: rid,
                     job_id: jid,
                     agent_id: aid,
@@ -3274,23 +3305,23 @@ pub struct CronSchedulerHub {
             let di: usize = 0;
             while (di < d_count) {
                 const did = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(did);
+                errdefer freeSlice(_.alloc, did);
                 const jid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(jid);
+                errdefer freeSlice(_.alloc, jid);
                 const aid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(aid);
+                errdefer freeSlice(_.alloc, aid);
                 const rid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(rid);
+                errdefer freeSlice(_.alloc, rid);
                 const pay = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(pay);
+                errdefer freeSlice(_.alloc, pay);
                 const err_s = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(err_s);
+                errdefer freeSlice(_.alloc, err_s);
                 const rsn = DeadLetterReason.fromU8(r.readU8()?)?;
                 const sched = r.readI64LE()?;
                 const fail_at = r.readI64LE()?;
                 const att = r.readU32LE()?;
 
-                t.dlq.append(_.alloc, DeadLetterEntry {
+                t.dlq.push(DeadLetterEntry {
                     dlq_id: did,
                     job_id: jid,
                     agent_id: aid,
@@ -3308,7 +3339,7 @@ pub struct CronSchedulerHub {
                 di += 1;
             }
 
-            staged_tenants.append(_.alloc, t) catch {
+            staged_tenants.push(t) catch {
                 return CronSchedulerError.OutOfMemory;
             };
             report.tenants_restored += 1;
@@ -3333,22 +3364,22 @@ pub struct CronSchedulerHub {
                         staged_tenants.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged_tenants.deinit(_.alloc);
+                    staged_tenants.deinit();
                     return CronSchedulerError.TenantCapacityExceeded;
                 }
-                _.tenants.append(_.alloc, incoming) catch {
+                _.tenants.push(incoming) catch {
                     let rem = si;
                     while (rem < staged_tenants.items.len) {
                         staged_tenants.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged_tenants.deinit(_.alloc);
+                    staged_tenants.deinit();
                     return CronSchedulerError.OutOfMemory;
                 };
             }
             si += 1;
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return report;
     }

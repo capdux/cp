@@ -67,7 +67,7 @@ pub fn renderPng(
     }
 
     if (op := out_ptr) {
-        return alloc.dupe(u8, op[0..out_len]) catch return ResvgError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, op[0..out_len]) } catch return ResvgError.OutOfMemory;
     }
     return ResvgError.RenderFailed;
 }
@@ -80,7 +80,7 @@ fn svgToPngVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
     if (!std.mem.eql(u8, file.extname(), ".svg")) return;
 
     const png = renderPng(alloc, file.contents, 0, 0)?;
-    defer alloc.free(png);
+    defer { unsafe { alloc.free(png); } }
 
     file.setContents(alloc, png)?;
     file.setExtname(alloc, ".png")?;

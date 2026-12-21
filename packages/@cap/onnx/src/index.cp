@@ -38,7 +38,7 @@ pub struct OrtEnv {
         const id_z = alloc.allocSentinel(u8, log_id.len, 0) catch {
             return OrtError.OutOfMemory;
         };
-        defer alloc.free(id_z);
+        defer { unsafe { alloc.free(id_z); } }
         @memcpy(id_z[0..log_id.len], log_id);
 
         let ptr: *!? = null;

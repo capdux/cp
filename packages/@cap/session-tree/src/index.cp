@@ -4,6 +4,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const SESSION_TREE_SCHEMA_VERSION: u32 = 1;
 pub const DEFAULT_MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024; // 64 MiB
@@ -108,9 +109,9 @@ struct StoredNode {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.content);
-        alloc.free(_.tool_name);
-        alloc.free(_.tool_call_id);
+        freeBytes(alloc, _.content);
+        freeBytes(alloc, _.tool_name);
+        freeBytes(alloc, _.tool_call_id);
     }
 }
 
@@ -176,51 +177,57 @@ fn fitTextToTokenBudget(text: []const u8, max_tokens: usize): []const u8 {
 }
 
 fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
-    return alloc.dupe(u8, src) catch return SessionTreeError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return SessionTreeError.OutOfMemory;
 }
 
-fn appendUsizeStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: usize): void! {
-    let tmp: [32]u8 = [0; 32];
-    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return SessionTreeError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return SessionTreeError.OutOfMemory;
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
-fn appendU64Str(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: u64): void! {
+fn appendUsizeStr(out: *OwnedBytes, value: usize): void! {
     let tmp: [32]u8 = [0; 32];
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return SessionTreeError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return SessionTreeError.OutOfMemory;
+    out.appendSlice(rendered) catch return SessionTreeError.OutOfMemory;
 }
 
-fn appendI64Str(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: i64): void! {
+fn appendU64Str(out: *OwnedBytes, value: u64): void! {
     let tmp: [32]u8 = [0; 32];
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return SessionTreeError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return SessionTreeError.OutOfMemory;
+    out.appendSlice(rendered) catch return SessionTreeError.OutOfMemory;
+}
+
+fn appendI64Str(out: *OwnedBytes, value: i64): void! {
+    let tmp: [32]u8 = [0; 32];
+    const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return SessionTreeError.OutOfMemory;
+    out.appendSlice(rendered) catch return SessionTreeError.OutOfMemory;
 }
 
 // ============================================================================
 // 2. Strict RFC 8259 JSON Escaping & Parsing Helpers
 // ============================================================================
 
-fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
     const hex_chars = "0123456789abcdef";
-    out.append(alloc, '"') catch return SessionTreeError.OutOfMemory;
+    out.appendByte('"') catch return SessionTreeError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\\"") catch return SessionTreeError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\\\") catch return SessionTreeError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\b") catch return SessionTreeError.OutOfMemory;
         } else if (c == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\f") catch return SessionTreeError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\n") catch return SessionTreeError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\r") catch return SessionTreeError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("\\t") catch return SessionTreeError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = [0; 6];
             esc[0] = '\\';
@@ -229,13 +236,13 @@ fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanage
             esc[3] = '0';
             esc[4] = hex_chars[(c >> 4) & 0x0F];
             esc[5] = hex_chars[c & 0x0F];
-            out.appendSlice(alloc, esc[0..]) catch return SessionTreeError.OutOfMemory;
+            out.appendSlice(esc[0..]) catch return SessionTreeError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return SessionTreeError.OutOfMemory;
+            out.appendByte(c) catch return SessionTreeError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return SessionTreeError.OutOfMemory;
+    out.appendByte('"') catch return SessionTreeError.OutOfMemory;
 }
 
 fn hexDigitValue(c: u8): u16! {
@@ -251,10 +258,10 @@ fn hexDigitValue(c: u8): u16! {
     return SessionTreeError.InvalidJson;
 }
 
-fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cp: u21): void! {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u21): void! {
     let buf: [4]u8 = [0; 4];
     const len = std.unicode.utf8Encode(cp, buf[0..]) catch return SessionTreeError.InvalidJson;
-    out.appendSlice(alloc, buf[0..len]) catch return SessionTreeError.OutOfMemory;
+    out.appendSlice(buf[0..len]) catch return SessionTreeError.OutOfMemory;
 }
 
 struct JsonCursor {
@@ -306,14 +313,14 @@ struct JsonCursor {
         }
         _.pos += 1;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return out.toOwnedSlice(alloc) catch return SessionTreeError.OutOfMemory;
+                return out.toOwnedSlice() catch return SessionTreeError.OutOfMemory;
             }
             if (c < 0x20) {
                 return SessionTreeError.InvalidJson;
@@ -325,21 +332,21 @@ struct JsonCursor {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 if (esc == '"') {
-                    out.append(alloc, '"') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('"') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == '\\') {
-                    out.append(alloc, '\\') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('\\') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == '/') {
-                    out.append(alloc, '/') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('/') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 'b') {
-                    out.append(alloc, 0x08) catch return SessionTreeError.OutOfMemory;
+                    out.appendByte(0x08) catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 'f') {
-                    out.append(alloc, 0x0C) catch return SessionTreeError.OutOfMemory;
+                    out.appendByte(0x0C) catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 'n') {
-                    out.append(alloc, '\n') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('\n') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 'r') {
-                    out.append(alloc, '\r') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('\r') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 't') {
-                    out.append(alloc, '\t') catch return SessionTreeError.OutOfMemory;
+                    out.appendByte('\t') catch return SessionTreeError.OutOfMemory;
                 } else if (esc == 'u') {
                     const unit1 = _.parseHex4()?;
                     if (unit1 >= 0xD800 && unit1 <= 0xDBFF) {
@@ -355,17 +362,17 @@ struct JsonCursor {
                         const high: u32 = (unit1 - 0xD800) as u32;
                         const low: u32 = (unit2 - 0xDC00) as u32;
                         const cp: u21 = (0x10000 + (high << 10) + low) as u21;
-                        appendUtf8Codepoint(alloc, *out, cp)?;
+                        appendUtf8Codepoint(*out, cp)?;
                     } else if (unit1 >= 0xDC00 && unit1 <= 0xDFFF) {
                         return SessionTreeError.InvalidJson;
                     } else {
-                        appendUtf8Codepoint(alloc, *out, unit1 as u21)?;
+                        appendUtf8Codepoint(*out, unit1 as u21)?;
                     }
                 } else {
                     return SessionTreeError.InvalidJson;
                 }
             } else {
-                out.append(alloc, c) catch return SessionTreeError.OutOfMemory;
+                out.appendByte(c) catch return SessionTreeError.OutOfMemory;
             }
         }
         return SessionTreeError.InvalidJson;
@@ -584,7 +591,7 @@ struct JsonCursor {
 
 pub struct SessionTree {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(StoredNode) = .empty,
+    nodes: ManagedVec<StoredNode>,
     active_head_id: u64 = 0,
     next_node_id: u64 = 1,
     active: bool = true,
@@ -592,7 +599,7 @@ pub struct SessionTree {
     pub static fn init(alloc: std.mem.Allocator): SessionTree {
         return SessionTree {
             alloc: alloc,
-            nodes: .empty,
+            nodes: ManagedVec<StoredNode>.init(alloc),
             active_head_id: 0,
             next_node_id: 1,
             active: true,
@@ -606,7 +613,7 @@ pub struct SessionTree {
                 _.nodes.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.nodes.deinit(_.alloc);
+            _.nodes.deinit();
             _.active_head_id = 0;
             _.next_node_id = 1;
             _.active = false;
@@ -652,11 +659,11 @@ pub struct SessionTree {
         ts_ms: i64,
     ): u64! {
         const owned_content = dupeBytes(_.alloc, content)?;
-        errdefer _.alloc.free(owned_content);
+        errdefer freeBytes(_.alloc, owned_content);
         const owned_tool_name = dupeBytes(_.alloc, tool_name)?;
-        errdefer _.alloc.free(owned_tool_name);
+        errdefer freeBytes(_.alloc, owned_tool_name);
         const owned_tool_call_id = dupeBytes(_.alloc, tool_call_id)?;
-        errdefer _.alloc.free(owned_tool_call_id);
+        errdefer freeBytes(_.alloc, owned_tool_call_id);
 
         const id = _.next_node_id;
         const stored = StoredNode {
@@ -670,7 +677,7 @@ pub struct SessionTree {
             est_tokens: tokens,
             created_at_ms: ts_ms,
         };
-        _.nodes.append(_.alloc, stored) catch return SessionTreeError.OutOfMemory;
+        _.nodes.push(stored) catch return SessionTreeError.OutOfMemory;
         _.next_node_id = id + 1;
         _.active_head_id = id;
         return id;
@@ -708,10 +715,10 @@ pub struct SessionTree {
     /// Caller owns the returned slice (`alloc.free`), while string fields borrow from `SessionTree`.
     pub fn linearizePath(alloc: std.mem.Allocator, leaf_id: u64): []SessionNode! {
         if (leaf_id == 0) {
-            return alloc.alloc(SessionNode, 0) catch return SessionTreeError.OutOfMemory;
+            return unsafe { alloc.alloc(SessionNode, 0) } catch return SessionTreeError.OutOfMemory;
         }
-        let rev: std.ArrayListUnmanaged(SessionNode) = .empty;
-        errdefer rev.deinit(alloc);
+        let rev = ManagedVec<SessionNode>.init(alloc);
+        defer rev.deinit();
 
         let curr_id = leaf_id;
         let steps: usize = 0;
@@ -721,7 +728,7 @@ pub struct SessionTree {
             }
             const idx = _.findNodeIndex(curr_id) orelse return SessionTreeError.NodeNotFound;
             const node = _.nodes.items[idx].toPublic();
-            rev.append(alloc, node) catch return SessionTreeError.OutOfMemory;
+            rev.push(node) catch return SessionTreeError.OutOfMemory;
             curr_id = node.parent_id;
             steps += 1;
         }
@@ -737,7 +744,9 @@ pub struct SessionTree {
             right -= 1;
         }
 
-        return rev.toOwnedSlice(alloc) catch return SessionTreeError.OutOfMemory;
+        const out_slice = unsafe { alloc.alloc(SessionNode, rev.items.len) } catch return SessionTreeError.OutOfMemory;
+        std.mem.copyForwards(SessionNode, out_slice, rev.items);
+        return out_slice;
     }
 
     /// Returns an ordered root-to-leaf slice of nodes along the current active branch.
@@ -749,13 +758,14 @@ pub struct SessionTree {
     pub fn listLeaves(alloc: std.mem.Allocator): []u64! {
         const count = _.nodes.items.len;
         if (count == 0) {
-            return alloc.alloc(u64, 0) catch return SessionTreeError.OutOfMemory;
+            return unsafe { alloc.alloc(u64, 0) } catch return SessionTreeError.OutOfMemory;
         }
-        let has_child = alloc.alloc(bool, count) catch return SessionTreeError.OutOfMemory;
-        defer alloc.free(has_child);
+        let has_child = ManagedVec<bool>.init(alloc);
+        defer has_child.deinit();
+        has_child.reserve(count) catch return SessionTreeError.OutOfMemory;
         let i: usize = 0;
         while (i < count) {
-            has_child[i] = false;
+            has_child.appendAssumeCapacity(false);
             i += 1;
         }
 
@@ -764,22 +774,24 @@ pub struct SessionTree {
             const pid = _.nodes.items[i].parent_id;
             if (pid != 0) {
                 if (p_idx := _.findNodeIndex(pid)) {
-                    has_child[p_idx] = true;
+                    has_child.items[p_idx] = true;
                 }
             }
             i += 1;
         }
 
-        let leaves: std.ArrayListUnmanaged(u64) = .empty;
-        errdefer leaves.deinit(alloc);
+        let leaves = ManagedVec<u64>.init(alloc);
+        defer leaves.deinit();
         i = 0;
         while (i < count) {
-            if (!has_child[i]) {
-                leaves.append(alloc, _.nodes.items[i].id) catch return SessionTreeError.OutOfMemory;
+            if (!has_child.items[i]) {
+                leaves.push(_.nodes.items[i].id) catch return SessionTreeError.OutOfMemory;
             }
             i += 1;
         }
-        return leaves.toOwnedSlice(alloc) catch return SessionTreeError.OutOfMemory;
+        const out_slice = unsafe { alloc.alloc(u64, leaves.items.len) } catch return SessionTreeError.OutOfMemory;
+        std.mem.copyForwards(u64, out_slice, leaves.items);
+        return out_slice;
     }
 
     // ========================================================================
@@ -794,33 +806,33 @@ pub struct SessionTree {
         recent_start: usize,
         removed_count: usize,
     ): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
+        errdefer buf.deinit();
 
-        buf.appendSlice(alloc, "[Compacted ") catch return SessionTreeError.OutOfMemory;
-        appendUsizeStr(alloc, *buf, removed_count)?;
-        buf.appendSlice(alloc, " turns]") catch return SessionTreeError.OutOfMemory;
+        buf.appendSlice("[Compacted ") catch return SessionTreeError.OutOfMemory;
+        appendUsizeStr(*buf, removed_count)?;
+        buf.appendSlice(" turns]") catch return SessionTreeError.OutOfMemory;
 
         let i: usize = prefix_len;
         let shown: usize = 0;
         while (i < recent_start && shown < 6) {
             const n = path[i];
             if (!n.pinned) {
-                buf.appendSlice(alloc, " ") catch return SessionTreeError.OutOfMemory;
-                buf.appendSlice(alloc, messageRoleToString(n.role)) catch return SessionTreeError.OutOfMemory;
-                buf.appendSlice(alloc, ":") catch return SessionTreeError.OutOfMemory;
+                buf.appendSlice(" ") catch return SessionTreeError.OutOfMemory;
+                buf.appendSlice(messageRoleToString(n.role)) catch return SessionTreeError.OutOfMemory;
+                buf.appendSlice(":") catch return SessionTreeError.OutOfMemory;
                 const snippet = truncateUtf8(n.content, 40);
-                buf.appendSlice(alloc, snippet) catch return SessionTreeError.OutOfMemory;
+                buf.appendSlice(snippet) catch return SessionTreeError.OutOfMemory;
                 if (n.content.len > snippet.len) {
-                    buf.appendSlice(alloc, "...") catch return SessionTreeError.OutOfMemory;
+                    buf.appendSlice("...") catch return SessionTreeError.OutOfMemory;
                 }
-                buf.appendSlice(alloc, ";") catch return SessionTreeError.OutOfMemory;
+                buf.appendSlice(";") catch return SessionTreeError.OutOfMemory;
                 shown += 1;
             }
             i += 1;
         }
 
-        return buf.toOwnedSlice(alloc) catch return SessionTreeError.OutOfMemory;
+        return buf.toOwnedSlice() catch return SessionTreeError.OutOfMemory;
     }
 
     /// Compacts the active path to fit within `max_tokens` by preserving all `pinned` nodes
@@ -834,7 +846,9 @@ pub struct SessionTree {
         summary_text: []const u8,
     ): CompactionResult! {
         const path = _.linearizeActivePath(alloc)?;
-        defer alloc.free(path);
+        defer unsafe {
+            alloc.free(path);
+        }
 
         let original_tokens: usize = 0;
         let i: usize = 0;
@@ -920,7 +934,7 @@ pub struct SessionTree {
         let auto_summary_buf: ([]u8)? = null;
         defer {
             if (b := auto_summary_buf) {
-                alloc.free(b);
+                freeBytes(alloc, b);
             }
         }
         let raw_summary: []const u8 = summary_text;
@@ -980,7 +994,9 @@ pub struct SessionTree {
 
         // 10. Compute final compacted token total.
         const new_path = _.linearizeActivePath(alloc)?;
-        defer alloc.free(new_path);
+        defer unsafe {
+            alloc.free(new_path);
+        }
         let compacted_tokens: usize = 0;
         i = 0;
         while (i < new_path.len) {
@@ -1005,51 +1021,51 @@ pub struct SessionTree {
     /// Serializes the full branching session DAG to strict RFC 8259 JSON.
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportJson(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"version\":") catch return SessionTreeError.OutOfMemory;
-        appendU64Str(alloc, *out, SESSION_TREE_SCHEMA_VERSION as u64)?;
-        out.appendSlice(alloc, ",\"active_head_id\":") catch return SessionTreeError.OutOfMemory;
-        appendU64Str(alloc, *out, _.active_head_id)?;
-        out.appendSlice(alloc, ",\"next_node_id\":") catch return SessionTreeError.OutOfMemory;
-        appendU64Str(alloc, *out, _.next_node_id)?;
-        out.appendSlice(alloc, ",\"nodes\":[") catch return SessionTreeError.OutOfMemory;
+        out.appendSlice("{\"version\":") catch return SessionTreeError.OutOfMemory;
+        appendU64Str(*out, SESSION_TREE_SCHEMA_VERSION as u64)?;
+        out.appendSlice(",\"active_head_id\":") catch return SessionTreeError.OutOfMemory;
+        appendU64Str(*out, _.active_head_id)?;
+        out.appendSlice(",\"next_node_id\":") catch return SessionTreeError.OutOfMemory;
+        appendU64Str(*out, _.next_node_id)?;
+        out.appendSlice(",\"nodes\":[") catch return SessionTreeError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.nodes.items.len) {
             if (i > 0) {
-                out.append(alloc, ',') catch return SessionTreeError.OutOfMemory;
+                out.appendByte(',') catch return SessionTreeError.OutOfMemory;
             }
             const n = _.nodes.items[i];
-            out.appendSlice(alloc, "{\"id\":") catch return SessionTreeError.OutOfMemory;
-            appendU64Str(alloc, *out, n.id)?;
-            out.appendSlice(alloc, ",\"parent_id\":") catch return SessionTreeError.OutOfMemory;
-            appendU64Str(alloc, *out, n.parent_id)?;
-            out.appendSlice(alloc, ",\"role\":") catch return SessionTreeError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, messageRoleToString(n.role))?;
-            out.appendSlice(alloc, ",\"content\":") catch return SessionTreeError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, n.content)?;
-            out.appendSlice(alloc, ",\"tool_name\":") catch return SessionTreeError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, n.tool_name)?;
-            out.appendSlice(alloc, ",\"tool_call_id\":") catch return SessionTreeError.OutOfMemory;
-            appendJsonEscapedString(alloc, *out, n.tool_call_id)?;
-            out.appendSlice(alloc, ",\"pinned\":") catch return SessionTreeError.OutOfMemory;
+            out.appendSlice("{\"id\":") catch return SessionTreeError.OutOfMemory;
+            appendU64Str(*out, n.id)?;
+            out.appendSlice(",\"parent_id\":") catch return SessionTreeError.OutOfMemory;
+            appendU64Str(*out, n.parent_id)?;
+            out.appendSlice(",\"role\":") catch return SessionTreeError.OutOfMemory;
+            appendJsonEscapedString(*out, messageRoleToString(n.role))?;
+            out.appendSlice(",\"content\":") catch return SessionTreeError.OutOfMemory;
+            appendJsonEscapedString(*out, n.content)?;
+            out.appendSlice(",\"tool_name\":") catch return SessionTreeError.OutOfMemory;
+            appendJsonEscapedString(*out, n.tool_name)?;
+            out.appendSlice(",\"tool_call_id\":") catch return SessionTreeError.OutOfMemory;
+            appendJsonEscapedString(*out, n.tool_call_id)?;
+            out.appendSlice(",\"pinned\":") catch return SessionTreeError.OutOfMemory;
             if (n.pinned) {
-                out.appendSlice(alloc, "true") catch return SessionTreeError.OutOfMemory;
+                out.appendSlice("true") catch return SessionTreeError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "false") catch return SessionTreeError.OutOfMemory;
+                out.appendSlice("false") catch return SessionTreeError.OutOfMemory;
             }
-            out.appendSlice(alloc, ",\"est_tokens\":") catch return SessionTreeError.OutOfMemory;
-            appendUsizeStr(alloc, *out, n.est_tokens)?;
-            out.appendSlice(alloc, ",\"created_at_ms\":") catch return SessionTreeError.OutOfMemory;
-            appendI64Str(alloc, *out, n.created_at_ms)?;
-            out.append(alloc, '}') catch return SessionTreeError.OutOfMemory;
+            out.appendSlice(",\"est_tokens\":") catch return SessionTreeError.OutOfMemory;
+            appendUsizeStr(*out, n.est_tokens)?;
+            out.appendSlice(",\"created_at_ms\":") catch return SessionTreeError.OutOfMemory;
+            appendI64Str(*out, n.created_at_ms)?;
+            out.appendByte('}') catch return SessionTreeError.OutOfMemory;
             i += 1;
         }
 
-        out.appendSlice(alloc, "]}") catch return SessionTreeError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return SessionTreeError.OutOfMemory;
+        out.appendSlice("]}") catch return SessionTreeError.OutOfMemory;
+        return out.toOwnedSlice() catch return SessionTreeError.OutOfMemory;
     }
 
     static fn parseNodeObject(alloc: std.mem.Allocator, cur: *JsonCursor): StoredNode! {
@@ -1066,18 +1082,18 @@ pub struct SessionTree {
         let parent_id: u64 = 0;
         let role: MessageRole = MessageRole.User;
         let content: []u8 = dupeBytes(alloc, "")?;
-        errdefer alloc.free(content);
+        errdefer freeBytes(alloc, content);
         let tool_name: []u8 = dupeBytes(alloc, "")?;
-        errdefer alloc.free(tool_name);
+        errdefer freeBytes(alloc, tool_name);
         let tool_call_id: []u8 = dupeBytes(alloc, "")?;
-        errdefer alloc.free(tool_call_id);
+        errdefer freeBytes(alloc, tool_call_id);
         let pinned = false;
         let tokens: usize = 0;
         let created_at_ms: i64 = 0;
 
         while (true) {
             const key = cur.parseStringAlloc(alloc)?;
-            defer alloc.free(key);
+            defer freeBytes(alloc, key);
             cur.expectByte(':')?;
 
             if (std.mem.eql(u8, key, "id")) {
@@ -1087,20 +1103,20 @@ pub struct SessionTree {
                 parent_id = cur.parseU64()?;
             } else if (std.mem.eql(u8, key, "role")) {
                 const role_str = cur.parseStringAlloc(alloc)?;
-                defer alloc.free(role_str);
+                defer freeBytes(alloc, role_str);
                 role = messageRoleFromString(role_str)?;
                 has_role = true;
             } else if (std.mem.eql(u8, key, "content")) {
                 const next_content = cur.parseStringAlloc(alloc)?;
-                alloc.free(content);
+                freeBytes(alloc, content);
                 content = next_content;
             } else if (std.mem.eql(u8, key, "tool_name")) {
                 const next_tool = cur.parseStringAlloc(alloc)?;
-                alloc.free(tool_name);
+                freeBytes(alloc, tool_name);
                 tool_name = next_tool;
             } else if (std.mem.eql(u8, key, "tool_call_id")) {
                 const next_cid = cur.parseStringAlloc(alloc)?;
-                alloc.free(tool_call_id);
+                freeBytes(alloc, tool_call_id);
                 tool_call_id = next_cid;
             } else if (std.mem.eql(u8, key, "pinned")) {
                 pinned = cur.parseBool()?;
@@ -1167,7 +1183,7 @@ pub struct SessionTree {
         if (cur.src[cur.pos] != '}') {
             while (true) {
                 const key = cur.parseStringAlloc(alloc)?;
-                defer alloc.free(key);
+                defer freeBytes(alloc, key);
                 cur.expectByte(':')?;
 
                 if (std.mem.eql(u8, key, "version")) {
@@ -1188,7 +1204,7 @@ pub struct SessionTree {
                     } else {
                         while (true) {
                             let node = SessionTree.parseNodeObject(alloc, *cur)?;
-                            tree.nodes.append(alloc, node) catch {
+                            tree.nodes.push(node) catch {
                                 node.deinit(alloc);
                                 return SessionTreeError.OutOfMemory;
                             };
@@ -1257,14 +1273,14 @@ pub struct SessionTree {
     /// Caller owns the returned slice (`alloc.free`).
     pub fn exportZstdSnapshot(alloc: std.mem.Allocator, level: i32): []u8! {
         const json = _.exportJson(alloc)?;
-        defer alloc.free(json);
+        defer freeBytes(alloc, json);
         return zstdCompressWithLevel(alloc, json, level, true) catch return SessionTreeError.CompressionFailed;
     }
 
     /// Restores a `SessionTree` from a Zstd-compressed hibernation snapshot.
     pub static fn importZstdSnapshot(alloc: std.mem.Allocator, compressed: []const u8): SessionTree! {
         const json = zstdDecompress(alloc, compressed, DEFAULT_MAX_SNAPSHOT_BYTES) catch return SessionTreeError.DecompressionFailed;
-        defer alloc.free(json);
+        defer freeBytes(alloc, json);
         return SessionTree.importJson(alloc, json);
     }
 }

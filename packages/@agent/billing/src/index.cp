@@ -36,6 +36,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const BLG_MAGIC: []const u8 = "BLG1";
@@ -515,13 +516,19 @@ fn fnvMixSlice(h: u64, data: []const u8): u64 {
 }
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
-    const out = alloc.alloc(u8, src.len) catch {
+    const out = unsafe { alloc.alloc(u8, src.len) } catch {
         return BillingError.OutOfMemory;
     };
     if (src.len > 0) {
         @memcpy(out, src);
     }
     return out;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 fn mulDivRoundHalfUpI128(a: i128, b: i128, denom: i128): i64! {
@@ -611,60 +618,60 @@ fn computeEntryHash(
 }
 
 fn freeEntry(alloc: std.mem.Allocator, e: LedgerEntry) {
-    alloc.free(e.idempotency_key);
-    alloc.free(e.hold_id);
-    alloc.free(e.agent_id);
-    alloc.free(e.model_id);
-    alloc.free(e.tool_name);
-    alloc.free(e.memo);
+    freeSlice(alloc, e.idempotency_key);
+    freeSlice(alloc, e.hold_id);
+    freeSlice(alloc, e.agent_id);
+    freeSlice(alloc, e.model_id);
+    freeSlice(alloc, e.tool_name);
+    freeSlice(alloc, e.memo);
 }
 
 fn freeHold(alloc: std.mem.Allocator, h: HoldRecord) {
-    alloc.free(h.hold_id);
-    alloc.free(h.agent_id);
-    alloc.free(h.model_id);
+    freeSlice(alloc, h.hold_id);
+    freeSlice(alloc, h.agent_id);
+    freeSlice(alloc, h.model_id);
 }
 
 // Binary serialization helpers for BLG1 archive
-fn writeU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u8): void! {
-    out.append(alloc, v) catch {
+fn writeU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn writeU16LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u16): void! {
+fn writeU16LE(out: *OwnedBytes, v: u16): void! {
     let buf: [2]u8 = undefined;
     std.mem.writeInt(u16, &buf, v, .little);
-    out.appendSlice(alloc, &buf) catch {
+    out.appendSlice(&buf) catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn writeU32LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn writeU32LE(out: *OwnedBytes, v: u32): void! {
     let buf: [4]u8 = undefined;
     std.mem.writeInt(u32, &buf, v, .little);
-    out.appendSlice(alloc, &buf) catch {
+    out.appendSlice(&buf) catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn writeU64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn writeU64LE(out: *OwnedBytes, v: u64): void! {
     let buf: [8]u8 = undefined;
     std.mem.writeInt(u64, &buf, v, .little);
-    out.appendSlice(alloc, &buf) catch {
+    out.appendSlice(&buf) catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn writeI64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
-    writeU64LE(alloc, out, @bitCast(v))?;
+fn writeI64LE(out: *OwnedBytes, v: i64): void! {
+    writeU64LE(out, @bitCast(v))?;
 }
 
-fn writeBytes(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), data: []const u8): void! {
+fn writeBytes(out: *OwnedBytes, data: []const u8): void! {
     if (data.len > std.math.maxInt(u32)) return BillingError.InvalidArchive;
-    writeU32LE(alloc, out, @intCast(data.len))?;
+    writeU32LE(out, @intCast(data.len))?;
     if (data.len > 0) {
-        out.appendSlice(alloc, data) catch {
+        out.appendSlice(data) catch {
             return BillingError.OutOfMemory;
         };
     }
@@ -717,46 +724,46 @@ struct BinReader {
 }
 
 // Text & JSON formatting helpers
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch {
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
+    out.appendSlice(s) catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn appendU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendU64(out: *OwnedBytes, v: u64): void! {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch {
         return BillingError.OutOfMemory;
     };
-    appendStr(alloc, out, s)?;
+    appendStr(out, s)?;
 }
 
-fn appendI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
+fn appendI64(out: *OwnedBytes, v: i64): void! {
     let buf: [32]u8 = undefined;
     const s = std.fmt.bufPrint(&buf, "{d}", .{v}) catch {
         return BillingError.OutOfMemory;
     };
-    appendStr(alloc, out, s)?;
+    appendStr(out, s)?;
 }
 
 // Formats signed micro-USD as exact `$12.345678` or `-$0.004250`
 pub fn formatMicroUsd(alloc: std.mem.Allocator, micro_usd: i64): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    appendMicroUsdFormatted(alloc, &out, micro_usd)?;
-    return out.toOwnedSlice(alloc) catch {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    appendMicroUsdFormatted(&out, micro_usd)?;
+    return out.toOwnedSlice() catch {
         return BillingError.OutOfMemory;
     };
 }
 
-fn appendMicroUsdFormatted(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), micro_usd: i64): void! {
+fn appendMicroUsdFormatted(out: *OwnedBytes, micro_usd: i64): void! {
     let abs_val: u64 = 0;
     if (micro_usd < 0) {
-        appendStr(alloc, out, "-$")?;
+        appendStr(out, "-$")?;
         const neg128: i128 = -(micro_usd as i128);
         abs_val = @intCast(neg128);
     } else {
-        appendStr(alloc, out, "$")?;
+        appendStr(out, "$")?;
         abs_val = @intCast(micro_usd);
     }
     const whole: u64 = abs_val / (MICRO_USD_PER_USD as u64);
@@ -765,29 +772,29 @@ fn appendMicroUsdFormatted(alloc: std.mem.Allocator, out: *std.ArrayListUnmanage
     const s = std.fmt.bufPrint(&buf, "{d}.{d:0>6}", .{ whole, frac }) catch {
         return BillingError.OutOfMemory;
     };
-    appendStr(alloc, out, s)?;
+    appendStr(out, s)?;
 }
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    appendStr(alloc, out, "\"")?;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    appendStr(out, "\"")?;
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         switch (ch) {
-            '"' => appendStr(alloc, out, "\\\"")?,
-            '\\' => appendStr(alloc, out, "\\\\")?,
-            '\n' => appendStr(alloc, out, "\\n")?,
-            '\r' => appendStr(alloc, out, "\\r")?,
-            '\t' => appendStr(alloc, out, "\\t")?,
+            '"' => appendStr(out, "\\\"")?,
+            '\\' => appendStr(out, "\\\\")?,
+            '\n' => appendStr(out, "\\n")?,
+            '\r' => appendStr(out, "\\r")?,
+            '\t' => appendStr(out, "\\t")?,
             else => {
                 if (ch < 0x20) {
                     let buf: [8]u8 = undefined;
                     const esc = std.fmt.bufPrint(&buf, "\\u00{x:0>2}", .{ch}) catch {
                         return BillingError.OutOfMemory;
                     };
-                    appendStr(alloc, out, esc)?;
+                    appendStr(out, esc)?;
                 } else {
-                    out.append(alloc, ch) catch {
+                    out.appendByte(ch) catch {
                         return BillingError.OutOfMemory;
                     };
                 }
@@ -795,7 +802,7 @@ fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
         }
         i += 1;
     }
-    appendStr(alloc, out, "\"")?;
+    appendStr(out, "\"")?;
 }
 
 // ============================================================================
@@ -914,15 +921,15 @@ pub fn calculateUsageCostMicroUsd(
 pub struct PricingCatalog {
     alloc: std.mem.Allocator,
     released: bool,
-    models: std.ArrayListUnmanaged(ModelPrice),
-    tools: std.ArrayListUnmanaged(ToolPrice),
+    models: ManagedVec<ModelPrice>,
+    tools: ManagedVec<ToolPrice>,
 
     pub static fn init(alloc: std.mem.Allocator): PricingCatalog {
         return PricingCatalog {
             alloc: alloc,
             released: false,
-            models: .empty,
-            tools: .empty,
+            models: ManagedVec<ModelPrice>.init(alloc),
+            tools: ManagedVec<ToolPrice>.init(alloc),
         };
     }
 
@@ -931,17 +938,17 @@ pub struct PricingCatalog {
         _.released = true;
         let i: usize = 0;
         while (i < _.models.items.len) {
-            _.alloc.free(_.models.items[i].model_id);
+            freeSlice(_.alloc, _.models.items[i].model_id);
             i += 1;
         }
-        _.models.deinit(_.alloc);
+        _.models.deinit();
 
         let j: usize = 0;
         while (j < _.tools.items.len) {
-            _.alloc.free(_.tools.items[j].tool_name);
+            freeSlice(_.alloc, _.tools.items[j].tool_name);
             j += 1;
         }
-        _.tools.deinit(_.alloc);
+        _.tools.deinit();
     }
 
     ~init() {
@@ -951,14 +958,14 @@ pub struct PricingCatalog {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.models.items.len) {
-            _.alloc.free(_.models.items[i].model_id);
+            freeSlice(_.alloc, _.models.items[i].model_id);
             i += 1;
         }
         _.models.clearRetainingCapacity();
 
         let j: usize = 0;
         while (j < _.tools.items.len) {
-            _.alloc.free(_.tools.items[j].tool_name);
+            freeSlice(_.alloc, _.tools.items[j].tool_name);
             j += 1;
         }
         _.tools.clearRetainingCapacity();
@@ -996,8 +1003,8 @@ pub struct PricingCatalog {
         }
 
         const id_copy = dupSlice(_.alloc, input.model_id)?;
-        errdefer _.alloc.free(id_copy);
-        _.models.append(_.alloc, ModelPrice {
+        errdefer freeSlice(_.alloc, id_copy);
+        _.models.push(ModelPrice {
             model_id: id_copy,
             input_per_1m_micro_usd: input.input_per_1m_micro_usd,
             cached_input_per_1m_micro_usd: input.cached_input_per_1m_micro_usd,
@@ -1026,8 +1033,8 @@ pub struct PricingCatalog {
         }
 
         const name_copy = dupSlice(_.alloc, input.tool_name)?;
-        errdefer _.alloc.free(name_copy);
-        _.tools.append(_.alloc, ToolPrice {
+        errdefer freeSlice(_.alloc, name_copy);
+        _.tools.push(ToolPrice {
             tool_name: name_copy,
             per_call_micro_usd: input.per_call_micro_usd,
             per_kb_micro_usd: input.per_kb_micro_usd,
@@ -1075,7 +1082,7 @@ pub struct PricingCatalog {
         let i: usize = 0;
         while (i < _.models.items.len) {
             if (std.mem.eql(u8, _.models.items[i].model_id, model_id)) {
-                _.alloc.free(_.models.items[i].model_id);
+                freeSlice(_.alloc, _.models.items[i].model_id);
                 * = _.models.orderedRemove(i);
                 return true;
             }
@@ -1167,24 +1174,24 @@ struct TenantAccount {
     total_refunded_micro_usd: i64,
     total_cache_savings_micro_usd: i64,
     chain_head_hash: u64,
-    entries: std.ArrayListUnmanaged(LedgerEntry),
-    holds: std.ArrayListUnmanaged(HoldRecord),
+    entries: ManagedVec<LedgerEntry>,
+    holds: ManagedVec<HoldRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         let i: usize = 0;
         while (i < _.entries.items.len) {
             freeEntry(alloc, _.entries.items[i]);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
 
         let j: usize = 0;
         while (j < _.holds.items.len) {
             freeHold(alloc, _.holds.items[j]);
             j += 1;
         }
-        _.holds.deinit(alloc);
+        _.holds.deinit();
     }
 
     fn availableMicroUsd(): i64! {
@@ -1306,17 +1313,17 @@ struct TenantAccount {
         );
 
         const idem_copy = dupSlice(alloc, idempotency_key)?;
-        errdefer alloc.free(idem_copy);
+        errdefer freeSlice(alloc, idem_copy);
         const hold_copy = dupSlice(alloc, hold_id)?;
-        errdefer alloc.free(hold_copy);
+        errdefer freeSlice(alloc, hold_copy);
         const agent_copy = dupSlice(alloc, agent_id)?;
-        errdefer alloc.free(agent_copy);
+        errdefer freeSlice(alloc, agent_copy);
         const model_copy = dupSlice(alloc, model_id)?;
-        errdefer alloc.free(model_copy);
+        errdefer freeSlice(alloc, model_copy);
         const tool_copy = dupSlice(alloc, tool_name)?;
-        errdefer alloc.free(tool_copy);
+        errdefer freeSlice(alloc, tool_copy);
         const memo_copy = dupSlice(alloc, memo)?;
-        errdefer alloc.free(memo_copy);
+        errdefer freeSlice(alloc, memo_copy);
 
         const entry = LedgerEntry {
             seq: seq,
@@ -1343,7 +1350,7 @@ struct TenantAccount {
             entry_hash: entry_hash,
         };
 
-        _.entries.append(alloc, entry) catch {
+        _.entries.push(entry) catch {
             return BillingError.OutOfMemory;
         };
         _.chain_head_hash = entry_hash;
@@ -1481,27 +1488,27 @@ pub struct BillingStatement {
     entry_count: usize,
     rate_bps: i64,
     alert: AlertKind,
-    by_model: std.ArrayListUnmanaged(ModelUsageSummary),
-    by_agent: std.ArrayListUnmanaged(AgentUsageSummary),
+    by_model: ManagedVec<ModelUsageSummary>,
+    by_agent: ManagedVec<AgentUsageSummary>,
 
     pub fn deinit(*_) {
         if (_.released) return;
         _.released = true;
-        _.alloc.free(_.tenant_id);
+        freeSlice(_.alloc, _.tenant_id);
 
         let i: usize = 0;
         while (i < _.by_model.items.len) {
-            _.alloc.free(_.by_model.items[i].model_id);
+            freeSlice(_.alloc, _.by_model.items[i].model_id);
             i += 1;
         }
-        _.by_model.deinit(_.alloc);
+        _.by_model.deinit();
 
         let j: usize = 0;
         while (j < _.by_agent.items.len) {
-            _.alloc.free(_.by_agent.items[j].agent_id);
+            freeSlice(_.alloc, _.by_agent.items[j].agent_id);
             j += 1;
         }
-        _.by_agent.deinit(_.alloc);
+        _.by_agent.deinit();
     }
 
     ~init() {
@@ -1540,259 +1547,259 @@ pub struct BillingStatement {
 }
 
 pub fn renderInvoiceMarkdown(out_alloc: std.mem.Allocator, stmt: BillingStatement): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(out_alloc);
+    let out = OwnedBytes.init(out_alloc);
+    errdefer out.deinit();
 
-    appendStr(out_alloc, &out, "# AI Agent Billing Statement & Invoice\n\n")?;
-    appendStr(out_alloc, &out, "- **Tenant**: `")?;
-    appendStr(out_alloc, &out, stmt.tenant_id)?;
-    appendStr(out_alloc, &out, "`\n- **Billing Period (ms)**: `")?;
-    appendU64(out_alloc, &out, stmt.period_start_ms)?;
-    appendStr(out_alloc, &out, "` .. `")?;
-    appendU64(out_alloc, &out, stmt.period_end_ms)?;
-    appendStr(out_alloc, &out, "`\n- **Generated At (ms)**: `")?;
-    appendU64(out_alloc, &out, stmt.generated_at_ms)?;
-    appendStr(out_alloc, &out, "`\n- **Pricing Rate**: `")?;
-    appendI64(out_alloc, &out, stmt.rate_bps)?;
-    appendStr(out_alloc, &out, " bps`\n- **Account Alert**: `")?;
-    appendStr(out_alloc, &out, stmt.alert.label())?;
-    appendStr(out_alloc, &out, "`\n- **Ledger Entries In Period**: `")?;
-    appendU64(out_alloc, &out, stmt.entry_count as u64)?;
-    appendStr(out_alloc, &out, "`\n\n")?;
+    appendStr(&out, "# AI Agent Billing Statement & Invoice\n\n")?;
+    appendStr(&out, "- **Tenant**: `")?;
+    appendStr(&out, stmt.tenant_id)?;
+    appendStr(&out, "`\n- **Billing Period (ms)**: `")?;
+    appendU64(&out, stmt.period_start_ms)?;
+    appendStr(&out, "` .. `")?;
+    appendU64(&out, stmt.period_end_ms)?;
+    appendStr(&out, "`\n- **Generated At (ms)**: `")?;
+    appendU64(&out, stmt.generated_at_ms)?;
+    appendStr(&out, "`\n- **Pricing Rate**: `")?;
+    appendI64(&out, stmt.rate_bps)?;
+    appendStr(&out, " bps`\n- **Account Alert**: `")?;
+    appendStr(&out, stmt.alert.label())?;
+    appendStr(&out, "`\n- **Ledger Entries In Period**: `")?;
+    appendU64(&out, stmt.entry_count as u64)?;
+    appendStr(&out, "`\n\n")?;
 
-    appendStr(out_alloc, &out, "## Financial Summary\n\n")?;
-    appendStr(out_alloc, &out, "| Line Item | Amount (USD) | Micro-USD |\n")?;
-    appendStr(out_alloc, &out, "| :--- | ---: | ---: |\n")?;
+    appendStr(&out, "## Financial Summary\n\n")?;
+    appendStr(&out, "| Line Item | Amount (USD) | Micro-USD |\n")?;
+    appendStr(&out, "| :--- | ---: | ---: |\n")?;
 
-    appendStr(out_alloc, &out, "| Opening Balance | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.opening_balance_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.opening_balance_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Opening Balance | ")?;
+    appendMicroUsdFormatted(&out, stmt.opening_balance_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.opening_balance_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Total Top-Ups | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.total_topup_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.total_topup_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Total Top-Ups | ")?;
+    appendMicroUsdFormatted(&out, stmt.total_topup_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.total_topup_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Gross Usage Charges | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.total_charge_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.total_charge_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Gross Usage Charges | ")?;
+    appendMicroUsdFormatted(&out, stmt.total_charge_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.total_charge_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Refunds Credited | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.total_refund_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.total_refund_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Refunds Credited | ")?;
+    appendMicroUsdFormatted(&out, stmt.total_refund_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.total_refund_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Adjustments (Net) | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.total_adjustment_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.total_adjustment_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Adjustments (Net) | ")?;
+    appendMicroUsdFormatted(&out, stmt.total_adjustment_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.total_adjustment_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| **Net Spend** | **")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.net_spend_micro_usd)?;
-    appendStr(out_alloc, &out, "** | **")?;
-    appendI64(out_alloc, &out, stmt.net_spend_micro_usd)?;
-    appendStr(out_alloc, &out, "** |\n")?;
+    appendStr(&out, "| **Net Spend** | **")?;
+    appendMicroUsdFormatted(&out, stmt.net_spend_micro_usd)?;
+    appendStr(&out, "** | **")?;
+    appendI64(&out, stmt.net_spend_micro_usd)?;
+    appendStr(&out, "** |\n")?;
 
-    appendStr(out_alloc, &out, "| Prompt Cache Savings | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.total_cache_savings_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.total_cache_savings_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Prompt Cache Savings | ")?;
+    appendMicroUsdFormatted(&out, stmt.total_cache_savings_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.total_cache_savings_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Closing Balance | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.closing_balance_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.closing_balance_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n")?;
+    appendStr(&out, "| Closing Balance | ")?;
+    appendMicroUsdFormatted(&out, stmt.closing_balance_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.closing_balance_micro_usd)?;
+    appendStr(&out, " |\n")?;
 
-    appendStr(out_alloc, &out, "| Active Holds | ")?;
-    appendMicroUsdFormatted(out_alloc, &out, stmt.closing_held_micro_usd)?;
-    appendStr(out_alloc, &out, " | ")?;
-    appendI64(out_alloc, &out, stmt.closing_held_micro_usd)?;
-    appendStr(out_alloc, &out, " |\n\n")?;
+    appendStr(&out, "| Active Holds | ")?;
+    appendMicroUsdFormatted(&out, stmt.closing_held_micro_usd)?;
+    appendStr(&out, " | ")?;
+    appendI64(&out, stmt.closing_held_micro_usd)?;
+    appendStr(&out, " |\n\n")?;
 
-    appendStr(out_alloc, &out, "## Token & Tool Metering\n\n")?;
-    appendStr(out_alloc, &out, "- Input Tokens: `")?;
-    appendU64(out_alloc, &out, stmt.total_input_tokens)?;
-    appendStr(out_alloc, &out, "`\n- Cached Input Tokens: `")?;
-    appendU64(out_alloc, &out, stmt.total_cached_input_tokens)?;
-    appendStr(out_alloc, &out, "`\n- Output Tokens: `")?;
-    appendU64(out_alloc, &out, stmt.total_output_tokens)?;
-    appendStr(out_alloc, &out, "`\n- Reasoning Tokens: `")?;
-    appendU64(out_alloc, &out, stmt.total_reasoning_tokens)?;
-    appendStr(out_alloc, &out, "`\n- Tool Calls: `")?;
-    appendU64(out_alloc, &out, stmt.total_tool_calls)?;
-    appendStr(out_alloc, &out, "`\n\n")?;
+    appendStr(&out, "## Token & Tool Metering\n\n")?;
+    appendStr(&out, "- Input Tokens: `")?;
+    appendU64(&out, stmt.total_input_tokens)?;
+    appendStr(&out, "`\n- Cached Input Tokens: `")?;
+    appendU64(&out, stmt.total_cached_input_tokens)?;
+    appendStr(&out, "`\n- Output Tokens: `")?;
+    appendU64(&out, stmt.total_output_tokens)?;
+    appendStr(&out, "`\n- Reasoning Tokens: `")?;
+    appendU64(&out, stmt.total_reasoning_tokens)?;
+    appendStr(&out, "`\n- Tool Calls: `")?;
+    appendU64(&out, stmt.total_tool_calls)?;
+    appendStr(&out, "`\n\n")?;
 
-    appendStr(out_alloc, &out, "## Breakdown by Model\n\n")?;
+    appendStr(&out, "## Breakdown by Model\n\n")?;
     if (stmt.by_model.items.len == 0) {
-        appendStr(out_alloc, &out, "_No model usage recorded in this period._\n\n")?;
+        appendStr(&out, "_No model usage recorded in this period._\n\n")?;
     } else {
-        appendStr(out_alloc, &out, "| Model | Requests | Input | Cached | Output | Reasoning | Cost (USD) | Cache Savings |\n")?;
-        appendStr(out_alloc, &out, "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")?;
+        appendStr(&out, "| Model | Requests | Input | Cached | Output | Reasoning | Cost (USD) | Cache Savings |\n")?;
+        appendStr(&out, "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")?;
         let i: usize = 0;
         while (i < stmt.by_model.items.len) {
             const m = stmt.by_model.items[i];
-            appendStr(out_alloc, &out, "| `")?;
-            appendStr(out_alloc, &out, m.model_id)?;
-            appendStr(out_alloc, &out, "` | ")?;
-            appendU64(out_alloc, &out, m.request_count)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, m.input_tokens)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, m.cached_input_tokens)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, m.output_tokens)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, m.reasoning_tokens)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendMicroUsdFormatted(out_alloc, &out, m.cost_micro_usd)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendMicroUsdFormatted(out_alloc, &out, m.cache_savings_micro_usd)?;
-            appendStr(out_alloc, &out, " |\n")?;
+            appendStr(&out, "| `")?;
+            appendStr(&out, m.model_id)?;
+            appendStr(&out, "` | ")?;
+            appendU64(&out, m.request_count)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, m.input_tokens)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, m.cached_input_tokens)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, m.output_tokens)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, m.reasoning_tokens)?;
+            appendStr(&out, " | ")?;
+            appendMicroUsdFormatted(&out, m.cost_micro_usd)?;
+            appendStr(&out, " | ")?;
+            appendMicroUsdFormatted(&out, m.cache_savings_micro_usd)?;
+            appendStr(&out, " |\n")?;
             i += 1;
         }
-        appendStr(out_alloc, &out, "\n")?;
+        appendStr(&out, "\n")?;
     }
 
-    appendStr(out_alloc, &out, "## Breakdown by Agent\n\n")?;
+    appendStr(&out, "## Breakdown by Agent\n\n")?;
     if (stmt.by_agent.items.len == 0) {
-        appendStr(out_alloc, &out, "_No agent usage recorded in this period._\n")?;
+        appendStr(&out, "_No agent usage recorded in this period._\n")?;
     } else {
-        appendStr(out_alloc, &out, "| Agent | Requests | Total Tokens | Tool Calls | Cost (USD) | Cache Savings |\n")?;
-        appendStr(out_alloc, &out, "| :--- | ---: | ---: | ---: | ---: | ---: |\n")?;
+        appendStr(&out, "| Agent | Requests | Total Tokens | Tool Calls | Cost (USD) | Cache Savings |\n")?;
+        appendStr(&out, "| :--- | ---: | ---: | ---: | ---: | ---: |\n")?;
         let j: usize = 0;
         while (j < stmt.by_agent.items.len) {
             const a = stmt.by_agent.items[j];
-            appendStr(out_alloc, &out, "| `")?;
-            appendStr(out_alloc, &out, a.agent_id)?;
-            appendStr(out_alloc, &out, "` | ")?;
-            appendU64(out_alloc, &out, a.request_count)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, a.total_tokens)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendU64(out_alloc, &out, a.tool_calls)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendMicroUsdFormatted(out_alloc, &out, a.cost_micro_usd)?;
-            appendStr(out_alloc, &out, " | ")?;
-            appendMicroUsdFormatted(out_alloc, &out, a.cache_savings_micro_usd)?;
-            appendStr(out_alloc, &out, " |\n")?;
+            appendStr(&out, "| `")?;
+            appendStr(&out, a.agent_id)?;
+            appendStr(&out, "` | ")?;
+            appendU64(&out, a.request_count)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, a.total_tokens)?;
+            appendStr(&out, " | ")?;
+            appendU64(&out, a.tool_calls)?;
+            appendStr(&out, " | ")?;
+            appendMicroUsdFormatted(&out, a.cost_micro_usd)?;
+            appendStr(&out, " | ")?;
+            appendMicroUsdFormatted(&out, a.cache_savings_micro_usd)?;
+            appendStr(&out, " |\n")?;
             j += 1;
         }
     }
 
-    return out.toOwnedSlice(out_alloc) catch {
+    return out.toOwnedSlice() catch {
         return BillingError.OutOfMemory;
     };
 }
 
 pub fn exportInvoiceJson(out_alloc: std.mem.Allocator, stmt: BillingStatement): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(out_alloc);
+    let out = OwnedBytes.init(out_alloc);
+    errdefer out.deinit();
 
-    appendStr(out_alloc, &out, "{\"schema\":\"cap.billing.invoice.v1\",\"currency\":\"USD\",\"unit\":\"micro_usd\",\"tenant_id\":")?;
-    appendJsonEscaped(out_alloc, &out, stmt.tenant_id)?;
-    appendStr(out_alloc, &out, ",\"period_start_ms\":")?;
-    appendU64(out_alloc, &out, stmt.period_start_ms)?;
-    appendStr(out_alloc, &out, ",\"period_end_ms\":")?;
-    appendU64(out_alloc, &out, stmt.period_end_ms)?;
-    appendStr(out_alloc, &out, ",\"generated_at_ms\":")?;
-    appendU64(out_alloc, &out, stmt.generated_at_ms)?;
-    appendStr(out_alloc, &out, ",\"rate_bps\":")?;
-    appendI64(out_alloc, &out, stmt.rate_bps)?;
-    appendStr(out_alloc, &out, ",\"alert\":")?;
-    appendJsonEscaped(out_alloc, &out, stmt.alert.label())?;
-    appendStr(out_alloc, &out, ",\"entry_count\":")?;
-    appendU64(out_alloc, &out, stmt.entry_count as u64)?;
+    appendStr(&out, "{\"schema\":\"cap.billing.invoice.v1\",\"currency\":\"USD\",\"unit\":\"micro_usd\",\"tenant_id\":")?;
+    appendJsonEscaped(&out, stmt.tenant_id)?;
+    appendStr(&out, ",\"period_start_ms\":")?;
+    appendU64(&out, stmt.period_start_ms)?;
+    appendStr(&out, ",\"period_end_ms\":")?;
+    appendU64(&out, stmt.period_end_ms)?;
+    appendStr(&out, ",\"generated_at_ms\":")?;
+    appendU64(&out, stmt.generated_at_ms)?;
+    appendStr(&out, ",\"rate_bps\":")?;
+    appendI64(&out, stmt.rate_bps)?;
+    appendStr(&out, ",\"alert\":")?;
+    appendJsonEscaped(&out, stmt.alert.label())?;
+    appendStr(&out, ",\"entry_count\":")?;
+    appendU64(&out, stmt.entry_count as u64)?;
 
-    appendStr(out_alloc, &out, ",\"summary\":{\"opening_balance_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.opening_balance_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"closing_balance_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.closing_balance_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"closing_held_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.closing_held_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"total_topup_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.total_topup_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"total_charge_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.total_charge_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"total_refund_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.total_refund_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"total_adjustment_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.total_adjustment_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"net_spend_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.net_spend_micro_usd)?;
-    appendStr(out_alloc, &out, ",\"total_cache_savings_micro_usd\":")?;
-    appendI64(out_alloc, &out, stmt.total_cache_savings_micro_usd)?;
-    appendStr(out_alloc, &out, "}")?;
+    appendStr(&out, ",\"summary\":{\"opening_balance_micro_usd\":")?;
+    appendI64(&out, stmt.opening_balance_micro_usd)?;
+    appendStr(&out, ",\"closing_balance_micro_usd\":")?;
+    appendI64(&out, stmt.closing_balance_micro_usd)?;
+    appendStr(&out, ",\"closing_held_micro_usd\":")?;
+    appendI64(&out, stmt.closing_held_micro_usd)?;
+    appendStr(&out, ",\"total_topup_micro_usd\":")?;
+    appendI64(&out, stmt.total_topup_micro_usd)?;
+    appendStr(&out, ",\"total_charge_micro_usd\":")?;
+    appendI64(&out, stmt.total_charge_micro_usd)?;
+    appendStr(&out, ",\"total_refund_micro_usd\":")?;
+    appendI64(&out, stmt.total_refund_micro_usd)?;
+    appendStr(&out, ",\"total_adjustment_micro_usd\":")?;
+    appendI64(&out, stmt.total_adjustment_micro_usd)?;
+    appendStr(&out, ",\"net_spend_micro_usd\":")?;
+    appendI64(&out, stmt.net_spend_micro_usd)?;
+    appendStr(&out, ",\"total_cache_savings_micro_usd\":")?;
+    appendI64(&out, stmt.total_cache_savings_micro_usd)?;
+    appendStr(&out, "}")?;
 
-    appendStr(out_alloc, &out, ",\"tokens\":{\"input\":")?;
-    appendU64(out_alloc, &out, stmt.total_input_tokens)?;
-    appendStr(out_alloc, &out, ",\"cached_input\":")?;
-    appendU64(out_alloc, &out, stmt.total_cached_input_tokens)?;
-    appendStr(out_alloc, &out, ",\"output\":")?;
-    appendU64(out_alloc, &out, stmt.total_output_tokens)?;
-    appendStr(out_alloc, &out, ",\"reasoning\":")?;
-    appendU64(out_alloc, &out, stmt.total_reasoning_tokens)?;
-    appendStr(out_alloc, &out, ",\"tool_calls\":")?;
-    appendU64(out_alloc, &out, stmt.total_tool_calls)?;
-    appendStr(out_alloc, &out, "}")?;
+    appendStr(&out, ",\"tokens\":{\"input\":")?;
+    appendU64(&out, stmt.total_input_tokens)?;
+    appendStr(&out, ",\"cached_input\":")?;
+    appendU64(&out, stmt.total_cached_input_tokens)?;
+    appendStr(&out, ",\"output\":")?;
+    appendU64(&out, stmt.total_output_tokens)?;
+    appendStr(&out, ",\"reasoning\":")?;
+    appendU64(&out, stmt.total_reasoning_tokens)?;
+    appendStr(&out, ",\"tool_calls\":")?;
+    appendU64(&out, stmt.total_tool_calls)?;
+    appendStr(&out, "}")?;
 
-    appendStr(out_alloc, &out, ",\"by_model\":[")?;
+    appendStr(&out, ",\"by_model\":[")?;
     let i: usize = 0;
     while (i < stmt.by_model.items.len) {
-        if (i > 0) appendStr(out_alloc, &out, ",")?;
+        if (i > 0) appendStr(&out, ",")?;
         const m = stmt.by_model.items[i];
-        appendStr(out_alloc, &out, "{\"model_id\":")?;
-        appendJsonEscaped(out_alloc, &out, m.model_id)?;
-        appendStr(out_alloc, &out, ",\"request_count\":")?;
-        appendU64(out_alloc, &out, m.request_count)?;
-        appendStr(out_alloc, &out, ",\"input_tokens\":")?;
-        appendU64(out_alloc, &out, m.input_tokens)?;
-        appendStr(out_alloc, &out, ",\"cached_input_tokens\":")?;
-        appendU64(out_alloc, &out, m.cached_input_tokens)?;
-        appendStr(out_alloc, &out, ",\"output_tokens\":")?;
-        appendU64(out_alloc, &out, m.output_tokens)?;
-        appendStr(out_alloc, &out, ",\"reasoning_tokens\":")?;
-        appendU64(out_alloc, &out, m.reasoning_tokens)?;
-        appendStr(out_alloc, &out, ",\"cost_micro_usd\":")?;
-        appendI64(out_alloc, &out, m.cost_micro_usd)?;
-        appendStr(out_alloc, &out, ",\"cache_savings_micro_usd\":")?;
-        appendI64(out_alloc, &out, m.cache_savings_micro_usd)?;
-        appendStr(out_alloc, &out, "}")?;
+        appendStr(&out, "{\"model_id\":")?;
+        appendJsonEscaped(&out, m.model_id)?;
+        appendStr(&out, ",\"request_count\":")?;
+        appendU64(&out, m.request_count)?;
+        appendStr(&out, ",\"input_tokens\":")?;
+        appendU64(&out, m.input_tokens)?;
+        appendStr(&out, ",\"cached_input_tokens\":")?;
+        appendU64(&out, m.cached_input_tokens)?;
+        appendStr(&out, ",\"output_tokens\":")?;
+        appendU64(&out, m.output_tokens)?;
+        appendStr(&out, ",\"reasoning_tokens\":")?;
+        appendU64(&out, m.reasoning_tokens)?;
+        appendStr(&out, ",\"cost_micro_usd\":")?;
+        appendI64(&out, m.cost_micro_usd)?;
+        appendStr(&out, ",\"cache_savings_micro_usd\":")?;
+        appendI64(&out, m.cache_savings_micro_usd)?;
+        appendStr(&out, "}")?;
         i += 1;
     }
-    appendStr(out_alloc, &out, "]")?;
+    appendStr(&out, "]")?;
 
-    appendStr(out_alloc, &out, ",\"by_agent\":[")?;
+    appendStr(&out, ",\"by_agent\":[")?;
     let j: usize = 0;
     while (j < stmt.by_agent.items.len) {
-        if (j > 0) appendStr(out_alloc, &out, ",")?;
+        if (j > 0) appendStr(&out, ",")?;
         const a = stmt.by_agent.items[j];
-        appendStr(out_alloc, &out, "{\"agent_id\":")?;
-        appendJsonEscaped(out_alloc, &out, a.agent_id)?;
-        appendStr(out_alloc, &out, ",\"request_count\":")?;
-        appendU64(out_alloc, &out, a.request_count)?;
-        appendStr(out_alloc, &out, ",\"total_tokens\":")?;
-        appendU64(out_alloc, &out, a.total_tokens)?;
-        appendStr(out_alloc, &out, ",\"tool_calls\":")?;
-        appendU64(out_alloc, &out, a.tool_calls)?;
-        appendStr(out_alloc, &out, ",\"cost_micro_usd\":")?;
-        appendI64(out_alloc, &out, a.cost_micro_usd)?;
-        appendStr(out_alloc, &out, ",\"cache_savings_micro_usd\":")?;
-        appendI64(out_alloc, &out, a.cache_savings_micro_usd)?;
-        appendStr(out_alloc, &out, "}")?;
+        appendStr(&out, "{\"agent_id\":")?;
+        appendJsonEscaped(&out, a.agent_id)?;
+        appendStr(&out, ",\"request_count\":")?;
+        appendU64(&out, a.request_count)?;
+        appendStr(&out, ",\"total_tokens\":")?;
+        appendU64(&out, a.total_tokens)?;
+        appendStr(&out, ",\"tool_calls\":")?;
+        appendU64(&out, a.tool_calls)?;
+        appendStr(&out, ",\"cost_micro_usd\":")?;
+        appendI64(&out, a.cost_micro_usd)?;
+        appendStr(&out, ",\"cache_savings_micro_usd\":")?;
+        appendI64(&out, a.cache_savings_micro_usd)?;
+        appendStr(&out, "}")?;
         j += 1;
     }
-    appendStr(out_alloc, &out, "]}")?;
+    appendStr(&out, "]}")?;
 
-    return out.toOwnedSlice(out_alloc) catch {
+    return out.toOwnedSlice() catch {
         return BillingError.OutOfMemory;
     };
 }
@@ -1848,7 +1855,7 @@ pub struct BillingLedgerHub {
     released: bool,
     config: BillingLedgerConfig,
     catalog: PricingCatalog,
-    tenants: std.ArrayListUnmanaged(TenantAccount),
+    tenants: ManagedVec<TenantAccount>,
 
     pub static fn init(alloc: std.mem.Allocator): BillingLedgerHub {
         return BillingLedgerHub {
@@ -1856,7 +1863,7 @@ pub struct BillingLedgerHub {
             released: false,
             config: BillingLedgerConfig {},
             catalog: PricingCatalog.init(alloc),
-            tenants: .empty,
+            tenants: ManagedVec<TenantAccount>.init(alloc),
         };
     }
 
@@ -1876,7 +1883,7 @@ pub struct BillingLedgerHub {
             released: false,
             config: cfg,
             catalog: PricingCatalog.init(alloc),
-            tenants: .empty,
+            tenants: ManagedVec<TenantAccount>.init(alloc),
         };
     }
 
@@ -1889,7 +1896,7 @@ pub struct BillingLedgerHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -1962,7 +1969,7 @@ pub struct BillingLedgerHub {
         }
 
         const id_copy = dupSlice(_.alloc, cfg.tenant_id)?;
-        errdefer _.alloc.free(id_copy);
+        errdefer freeSlice(_.alloc, id_copy);
 
         let acct = TenantAccount {
             tenant_id: id_copy,
@@ -1978,8 +1985,8 @@ pub struct BillingLedgerHub {
             total_refunded_micro_usd: 0,
             total_cache_savings_micro_usd: 0,
             chain_head_hash: 0,
-            entries: .empty,
-            holds: .empty,
+            entries: ManagedVec<LedgerEntry>.init(_.alloc),
+            holds: ManagedVec<HoldRecord>.init(_.alloc),
         };
         errdefer acct.deinit(_.alloc);
 
@@ -2010,7 +2017,7 @@ pub struct BillingLedgerHub {
             )?;
         }
 
-        _.tenants.append(_.alloc, acct) catch {
+        _.tenants.push(acct) catch {
             return BillingError.OutOfMemory;
         };
     }
@@ -2286,11 +2293,11 @@ pub struct BillingLedgerHub {
         }
 
         const hold_copy = dupSlice(_.alloc, hold_id)?;
-        errdefer _.alloc.free(hold_copy);
+        errdefer freeSlice(_.alloc, hold_copy);
         const agent_copy = dupSlice(_.alloc, agent_id)?;
-        errdefer _.alloc.free(agent_copy);
+        errdefer freeSlice(_.alloc, agent_copy);
         const model_copy = dupSlice(_.alloc, model_id)?;
-        errdefer _.alloc.free(model_copy);
+        errdefer freeSlice(_.alloc, model_copy);
 
         const new_held = checkedAddI64(t.held_micro_usd, estimated_micro_usd)?;
         t.held_micro_usd = new_held;
@@ -2321,7 +2328,7 @@ pub struct BillingLedgerHub {
         };
 
         const expires_at = if (ttl_ms == 0) 0 else timestamp_ms + ttl_ms;
-        t.holds.append(_.alloc, HoldRecord {
+        t.holds.push(HoldRecord {
             hold_id: hold_copy,
             agent_id: agent_copy,
             model_id: model_copy,
@@ -2839,26 +2846,26 @@ pub struct BillingLedgerHub {
         const t = _.tenants.items[idx];
 
         const id_copy = dupSlice(out_alloc, t.tenant_id)?;
-        errdefer out_alloc.free(id_copy);
+        errdefer freeSlice(out_alloc, id_copy);
 
-        let by_model: std.ArrayListUnmanaged(ModelUsageSummary) = .empty;
+        let by_model = ManagedVec<ModelUsageSummary>.init(out_alloc);
         errdefer {
             let mi: usize = 0;
             while (mi < by_model.items.len) {
-                out_alloc.free(by_model.items[mi].model_id);
+                freeSlice(out_alloc, by_model.items[mi].model_id);
                 mi += 1;
             }
-            by_model.deinit(out_alloc);
+            by_model.deinit();
         }
 
-        let by_agent: std.ArrayListUnmanaged(AgentUsageSummary) = .empty;
+        let by_agent = ManagedVec<AgentUsageSummary>.init(out_alloc);
         errdefer {
             let ai: usize = 0;
             while (ai < by_agent.items.len) {
-                out_alloc.free(by_agent.items[ai].agent_id);
+                freeSlice(out_alloc, by_agent.items[ai].agent_id);
                 ai += 1;
             }
-            by_agent.deinit(out_alloc);
+            by_agent.deinit();
         }
 
         let opening_balance: i64 = 0;
@@ -2935,8 +2942,8 @@ pub struct BillingLedgerHub {
                         }
                         if (!found_m) {
                             const m_copy = dupSlice(out_alloc, e.model_id)?;
-                            errdefer out_alloc.free(m_copy);
-                            by_model.append(out_alloc, ModelUsageSummary {
+                            errdefer freeSlice(out_alloc, m_copy);
+                            by_model.push(ModelUsageSummary {
                                 model_id: m_copy,
                                 request_count: 1,
                                 input_tokens: e.input_tokens,
@@ -2970,8 +2977,8 @@ pub struct BillingLedgerHub {
                         }
                         if (!found_a) {
                             const a_copy = dupSlice(out_alloc, e.agent_id)?;
-                            errdefer out_alloc.free(a_copy);
-                            by_agent.append(out_alloc, AgentUsageSummary {
+                            errdefer freeSlice(out_alloc, a_copy);
+                            by_agent.push(AgentUsageSummary {
                                 agent_id: a_copy,
                                 request_count: 1,
                                 total_tokens: req_tokens,
@@ -3031,32 +3038,32 @@ pub struct BillingLedgerHub {
     // RFC 8878 Zstd ("BLG1") Tamper-Evident Archive Export & Atomic Restore
     // ------------------------------------------------------------------------
 
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer raw.deinit(out_alloc);
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): OwnedBytes! {
+        let raw = OwnedBytes.init(out_alloc);
+        errdefer raw.deinit();
 
         // 1. Model prices
-        writeU16LE(out_alloc, &raw, @intCast(_.catalog.models.items.len))?;
+        writeU16LE(&raw, @intCast(_.catalog.models.items.len))?;
         let mi: usize = 0;
         while (mi < _.catalog.models.items.len) {
             const m = _.catalog.models.items[mi];
-            writeBytes(out_alloc, &raw, m.model_id)?;
-            writeI64LE(out_alloc, &raw, m.input_per_1m_micro_usd)?;
-            writeI64LE(out_alloc, &raw, m.cached_input_per_1m_micro_usd)?;
-            writeI64LE(out_alloc, &raw, m.output_per_1m_micro_usd)?;
-            writeI64LE(out_alloc, &raw, m.reasoning_per_1m_micro_usd)?;
-            writeU64LE(out_alloc, &raw, m.effective_from_ms)?;
+            writeBytes(&raw, m.model_id)?;
+            writeI64LE(&raw, m.input_per_1m_micro_usd)?;
+            writeI64LE(&raw, m.cached_input_per_1m_micro_usd)?;
+            writeI64LE(&raw, m.output_per_1m_micro_usd)?;
+            writeI64LE(&raw, m.reasoning_per_1m_micro_usd)?;
+            writeU64LE(&raw, m.effective_from_ms)?;
             mi += 1;
         }
 
         // 2. Tool prices
-        writeU16LE(out_alloc, &raw, @intCast(_.catalog.tools.items.len))?;
+        writeU16LE(&raw, @intCast(_.catalog.tools.items.len))?;
         let ti: usize = 0;
         while (ti < _.catalog.tools.items.len) {
             const tp = _.catalog.tools.items[ti];
-            writeBytes(out_alloc, &raw, tp.tool_name)?;
-            writeI64LE(out_alloc, &raw, tp.per_call_micro_usd)?;
-            writeI64LE(out_alloc, &raw, tp.per_kb_micro_usd)?;
+            writeBytes(&raw, tp.tool_name)?;
+            writeI64LE(&raw, tp.per_call_micro_usd)?;
+            writeI64LE(&raw, tp.per_kb_micro_usd)?;
             ti += 1;
         }
 
@@ -3071,7 +3078,7 @@ pub struct BillingLedgerHub {
             }
             i += 1;
         }
-        writeU16LE(out_alloc, &raw, @intCast(t_count))?;
+        writeU16LE(&raw, @intCast(t_count))?;
 
         // 4. Serialize tenants, entries & holds
         let k: usize = 0;
@@ -3084,73 +3091,71 @@ pub struct BillingLedgerHub {
                 }
             }
 
-            writeBytes(out_alloc, &raw, t.tenant_id)?;
-            writeU8(out_alloc, &raw, t.status.toU8())?;
-            writeU64LE(out_alloc, &raw, t.created_at_ms)?;
-            writeI64LE(out_alloc, &raw, t.balance_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.held_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.credit_limit_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.rate_bps)?;
-            writeI64LE(out_alloc, &raw, t.low_balance_threshold_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.total_topup_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.total_spent_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.total_refunded_micro_usd)?;
-            writeI64LE(out_alloc, &raw, t.total_cache_savings_micro_usd)?;
-            writeU64LE(out_alloc, &raw, t.chain_head_hash)?;
+            writeBytes(&raw, t.tenant_id)?;
+            writeU8(&raw, t.status.toU8())?;
+            writeU64LE(&raw, t.created_at_ms)?;
+            writeI64LE(&raw, t.balance_micro_usd)?;
+            writeI64LE(&raw, t.held_micro_usd)?;
+            writeI64LE(&raw, t.credit_limit_micro_usd)?;
+            writeI64LE(&raw, t.rate_bps)?;
+            writeI64LE(&raw, t.low_balance_threshold_micro_usd)?;
+            writeI64LE(&raw, t.total_topup_micro_usd)?;
+            writeI64LE(&raw, t.total_spent_micro_usd)?;
+            writeI64LE(&raw, t.total_refunded_micro_usd)?;
+            writeI64LE(&raw, t.total_cache_savings_micro_usd)?;
+            writeU64LE(&raw, t.chain_head_hash)?;
 
-            writeU32LE(out_alloc, &raw, @intCast(t.entries.items.len))?;
+            writeU32LE(&raw, @intCast(t.entries.items.len))?;
             let ei: usize = 0;
             while (ei < t.entries.items.len) {
                 const e = t.entries.items[ei];
-                writeU64LE(out_alloc, &raw, e.seq)?;
-                writeU8(out_alloc, &raw, e.kind.toU8())?;
-                writeU64LE(out_alloc, &raw, e.timestamp_ms)?;
-                writeBytes(out_alloc, &raw, e.idempotency_key)?;
-                writeBytes(out_alloc, &raw, e.hold_id)?;
-                writeU64LE(out_alloc, &raw, e.ref_seq)?;
-                writeBytes(out_alloc, &raw, e.agent_id)?;
-                writeBytes(out_alloc, &raw, e.model_id)?;
-                writeBytes(out_alloc, &raw, e.tool_name)?;
-                writeBytes(out_alloc, &raw, e.memo)?;
-                writeI64LE(out_alloc, &raw, e.debit_micro_usd)?;
-                writeI64LE(out_alloc, &raw, e.credit_micro_usd)?;
-                writeI64LE(out_alloc, &raw, e.balance_after_micro_usd)?;
-                writeI64LE(out_alloc, &raw, e.held_after_micro_usd)?;
-                writeU64LE(out_alloc, &raw, e.input_tokens)?;
-                writeU64LE(out_alloc, &raw, e.cached_input_tokens)?;
-                writeU64LE(out_alloc, &raw, e.output_tokens)?;
-                writeU64LE(out_alloc, &raw, e.reasoning_tokens)?;
-                writeU64LE(out_alloc, &raw, e.tool_calls)?;
-                writeI64LE(out_alloc, &raw, e.cache_savings_micro_usd)?;
-                writeU64LE(out_alloc, &raw, e.prev_hash)?;
-                writeU64LE(out_alloc, &raw, e.entry_hash)?;
+                writeU64LE(&raw, e.seq)?;
+                writeU8(&raw, e.kind.toU8())?;
+                writeU64LE(&raw, e.timestamp_ms)?;
+                writeBytes(&raw, e.idempotency_key)?;
+                writeBytes(&raw, e.hold_id)?;
+                writeU64LE(&raw, e.ref_seq)?;
+                writeBytes(&raw, e.agent_id)?;
+                writeBytes(&raw, e.model_id)?;
+                writeBytes(&raw, e.tool_name)?;
+                writeBytes(&raw, e.memo)?;
+                writeI64LE(&raw, e.debit_micro_usd)?;
+                writeI64LE(&raw, e.credit_micro_usd)?;
+                writeI64LE(&raw, e.balance_after_micro_usd)?;
+                writeI64LE(&raw, e.held_after_micro_usd)?;
+                writeU64LE(&raw, e.input_tokens)?;
+                writeU64LE(&raw, e.cached_input_tokens)?;
+                writeU64LE(&raw, e.output_tokens)?;
+                writeU64LE(&raw, e.reasoning_tokens)?;
+                writeU64LE(&raw, e.tool_calls)?;
+                writeI64LE(&raw, e.cache_savings_micro_usd)?;
+                writeU64LE(&raw, e.prev_hash)?;
+                writeU64LE(&raw, e.entry_hash)?;
                 ei += 1;
             }
 
-            writeU32LE(out_alloc, &raw, @intCast(t.holds.items.len))?;
+            writeU32LE(&raw, @intCast(t.holds.items.len))?;
             let hi: usize = 0;
             while (hi < t.holds.items.len) {
                 const h = t.holds.items[hi];
-                writeBytes(out_alloc, &raw, h.hold_id)?;
-                writeBytes(out_alloc, &raw, h.agent_id)?;
-                writeBytes(out_alloc, &raw, h.model_id)?;
-                writeI64LE(out_alloc, &raw, h.estimated_micro_usd)?;
-                writeI64LE(out_alloc, &raw, h.settled_micro_usd)?;
-                writeU64LE(out_alloc, &raw, h.created_at_ms)?;
-                writeU64LE(out_alloc, &raw, h.expires_at_ms)?;
-                writeU64LE(out_alloc, &raw, h.settled_at_ms)?;
-                writeU8(out_alloc, &raw, h.status.toU8())?;
-                writeU64LE(out_alloc, &raw, h.hold_entry_seq)?;
-                writeU64LE(out_alloc, &raw, h.settle_entry_seq)?;
+                writeBytes(&raw, h.hold_id)?;
+                writeBytes(&raw, h.agent_id)?;
+                writeBytes(&raw, h.model_id)?;
+                writeI64LE(&raw, h.estimated_micro_usd)?;
+                writeI64LE(&raw, h.settled_micro_usd)?;
+                writeU64LE(&raw, h.created_at_ms)?;
+                writeU64LE(&raw, h.expires_at_ms)?;
+                writeU64LE(&raw, h.settled_at_ms)?;
+                writeU8(&raw, h.status.toU8())?;
+                writeU64LE(&raw, h.hold_entry_seq)?;
+                writeU64LE(&raw, h.settle_entry_seq)?;
                 hi += 1;
             }
 
             k += 1;
         }
 
-        return raw.toOwnedSlice(out_alloc) catch {
-            return BillingError.OutOfMemory;
-        };
+        return raw;
     }
 
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, raw: []const u8, tenant_count: u16, zstd_level: i32): []u8! {
@@ -3162,31 +3167,38 @@ pub struct BillingLedgerHub {
         const compressed = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return BillingError.CompressionFailed;
         };
-        defer out_alloc.free(compressed);
+        defer {
+            unsafe {
+                out_alloc.free(compressed);
+            }
+        }
 
         if (compressed.len > std.math.maxInt(u32)) return BillingError.CompressionFailed;
 
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, BLG_HEADER_SIZE + compressed.len) catch {
-            return BillingError.OutOfMemory;
-        };
-        @memcpy(frame[0..4], BLG_MAGIC);
-        frame[4] = BLG_VERSION;
-        frame[5] = BLG_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        std.mem.writeInt(u32, frame[8..12], @intCast(raw.len), .little);
-        std.mem.writeInt(u32, frame[12..16], @intCast(compressed.len), .little);
-        std.mem.writeInt(u16, frame[16..18], tenant_count, .little);
-        std.mem.writeInt(u16, frame[18..20], @intCast(_.catalog.models.items.len), .little);
-        std.mem.writeInt(u64, frame[20..28], raw_hash, .little);
-        std.mem.writeInt(u64, frame[28..36], comp_hash, .little);
+        let hdr_buf: [BLG_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], BLG_MAGIC);
+        hdr_buf[4] = BLG_VERSION;
+        hdr_buf[5] = BLG_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        std.mem.writeInt(u32, hdr_buf[8..12], @intCast(raw.len), .little);
+        std.mem.writeInt(u32, hdr_buf[12..16], @intCast(compressed.len), .little);
+        std.mem.writeInt(u16, hdr_buf[16..18], tenant_count, .little);
+        std.mem.writeInt(u16, hdr_buf[18..20], @intCast(_.catalog.models.items.len), .little);
+        std.mem.writeInt(u64, hdr_buf[20..28], raw_hash, .little);
+        std.mem.writeInt(u64, hdr_buf[28..36], comp_hash, .little);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(BLG_HEADER_SIZE + compressed.len) catch return BillingError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return BillingError.OutOfMemory;
         if (compressed.len > 0) {
-            @memcpy(frame[BLG_HEADER_SIZE..], compressed);
+            frame_buf.appendSlice(compressed) catch return BillingError.OutOfMemory;
         }
-        return frame;
+        return frame_buf.toOwnedSlice() catch return BillingError.OutOfMemory;
     }
 
     pub fn exportArchive(out_alloc: std.mem.Allocator): []u8! {
@@ -3194,9 +3206,9 @@ pub struct BillingLedgerHub {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
-        const raw = _.encodeRawPayload(out_alloc, null)?;
-        defer out_alloc.free(raw);
-        return _.buildArchiveFrame(out_alloc, raw, @intCast(_.tenants.items.len), zstd_level);
+        let raw_buf = _.encodeRawPayload(out_alloc, null)?;
+        defer raw_buf.deinit();
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), @intCast(_.tenants.items.len), zstd_level);
     }
 
     pub fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: []const u8): []u8! {
@@ -3206,9 +3218,9 @@ pub struct BillingLedgerHub {
     pub fn exportTenantArchiveWithLevel(out_alloc: std.mem.Allocator, tenant_id: []const u8, zstd_level: i32): []u8! {
         if (tenant_id.len == 0) return BillingError.EmptyTenantId;
         if (_.findTenantIndex(tenant_id) == null) return BillingError.TenantNotFound;
-        const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
-        return _.buildArchiveFrame(out_alloc, raw, 1, zstd_level);
+        let raw_buf = _.encodeRawPayload(out_alloc, tenant_id)?;
+        defer raw_buf.deinit();
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), 1, zstd_level);
     }
 
     pub fn importArchive(*_, archive: []const u8): RestoreReport! {
@@ -3221,7 +3233,11 @@ pub struct BillingLedgerHub {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return BillingError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) {
             return BillingError.InvalidArchive;
@@ -3234,14 +3250,14 @@ pub struct BillingLedgerHub {
         let staged_catalog = PricingCatalog.init(_.alloc);
         errdefer staged_catalog.deinit();
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantAccount) = .empty;
+        let staged_tenants = ManagedVec<TenantAccount>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let r = BinReader { data: raw, pos: 0 };
@@ -3307,7 +3323,7 @@ pub struct BillingLedgerHub {
             const chain_head = r.readU64LE()?;
 
             const t_id_copy = dupSlice(_.alloc, t_id_slice)?;
-            errdefer _.alloc.free(t_id_copy);
+            errdefer freeSlice(_.alloc, t_id_copy);
 
             let acct = TenantAccount {
                 tenant_id: t_id_copy,
@@ -3323,8 +3339,8 @@ pub struct BillingLedgerHub {
                 total_refunded_micro_usd: tot_refund,
                 total_cache_savings_micro_usd: tot_cache_sav,
                 chain_head_hash: chain_head,
-                entries: .empty,
-                holds: .empty,
+                entries: ManagedVec<LedgerEntry>.init(_.alloc),
+                holds: ManagedVec<HoldRecord>.init(_.alloc),
             };
             errdefer acct.deinit(_.alloc);
 
@@ -3336,18 +3352,18 @@ pub struct BillingLedgerHub {
                 const kind = LedgerEntryKind.fromU8(r.readU8()?)?;
                 const ts = r.readU64LE()?;
                 const idem = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(idem);
+                errdefer freeSlice(_.alloc, idem);
                 const hid = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(hid);
+                errdefer freeSlice(_.alloc, hid);
                 const ref_seq = r.readU64LE()?;
                 const ag = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(ag);
+                errdefer freeSlice(_.alloc, ag);
                 const mod = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(mod);
+                errdefer freeSlice(_.alloc, mod);
                 const tn = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(tn);
+                errdefer freeSlice(_.alloc, tn);
                 const mem = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(mem);
+                errdefer freeSlice(_.alloc, mem);
                 const deb = r.readI64LE()?;
                 const cred = r.readI64LE()?;
                 const bal_after = r.readI64LE()?;
@@ -3361,7 +3377,7 @@ pub struct BillingLedgerHub {
                 const p_hash = r.readU64LE()?;
                 const e_hash = r.readU64LE()?;
 
-                acct.entries.append(_.alloc, LedgerEntry {
+                acct.entries.push(LedgerEntry {
                     seq: seq,
                     kind: kind,
                     timestamp_ms: ts,
@@ -3396,11 +3412,11 @@ pub struct BillingLedgerHub {
             let hi: usize = 0;
             while (hi < h_count) {
                 const hid = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(hid);
+                errdefer freeSlice(_.alloc, hid);
                 const ag = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(ag);
+                errdefer freeSlice(_.alloc, ag);
                 const mod = dupSlice(_.alloc, r.readSlice()?)?;
-                errdefer _.alloc.free(mod);
+                errdefer freeSlice(_.alloc, mod);
                 const est = r.readI64LE()?;
                 const set_amt = r.readI64LE()?;
                 const c_at = r.readU64LE()?;
@@ -3410,7 +3426,7 @@ pub struct BillingLedgerHub {
                 const h_seq = r.readU64LE()?;
                 const s_seq = r.readU64LE()?;
 
-                acct.holds.append(_.alloc, HoldRecord {
+                acct.holds.push(HoldRecord {
                     hold_id: hid,
                     agent_id: ag,
                     model_id: mod,
@@ -3435,7 +3451,7 @@ pub struct BillingLedgerHub {
                 return BillingError.ChainIntegrityFailed;
             }
 
-            staged_tenants.append(_.alloc, acct) catch {
+            staged_tenants.push(acct) catch {
                 return BillingError.OutOfMemory;
             };
             k += 1;
@@ -3477,14 +3493,14 @@ pub struct BillingLedgerHub {
                 _.tenants.items[existing_idx].deinit(_.alloc);
                 _.tenants.items[existing_idx] = new_acct;
             } else {
-                _.tenants.append(_.alloc, new_acct) catch {
+                _.tenants.push(new_acct) catch {
                     return BillingError.OutOfMemory;
                 };
             }
             st_i += 1;
         }
         // Ownership of each TenantAccount transferred to _.tenants; free outer slice only.
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return RestoreReport {
             tenants_restored: t_count,

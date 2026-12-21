@@ -62,9 +62,9 @@ pub fn build(
     }
 
     if (jp := out_json_ptr) {
-        return alloc.dupe(u8, jp[0..out_json_len]) catch return RspackError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, jp[0..out_json_len]) } catch return RspackError.OutOfMemory;
     }
-    return alloc.dupe(u8, "{}") catch return RspackError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "{}") } catch return RspackError.OutOfMemory;
 }
 
 /// Convenience helper for `cap:task` tasks: bundle `entry` inside `context_dir` into `out_dir/out_filename`.
@@ -82,6 +82,6 @@ pub fn bundleEntry(
         "{{\"context\":\"{s}\",\"entry\":\"{s}\",\"output_path\":\"{s}\",\"output_filename\":\"{s}\",\"mode\":\"production\",\"sourcemap\":{s}}}",
         .{ context_dir, entry, out_dir, out_filename, sm_str },
     ) catch return RspackError.OutOfMemory;
-    defer alloc.free(cfg);
+    defer { unsafe { alloc.free(cfg); } }
     return build(alloc, cfg);
 }

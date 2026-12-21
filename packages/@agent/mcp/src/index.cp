@@ -36,6 +36,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const MCP_MAGIC: []const u8 = "MCP1";
 pub const MCP_VERSION: u8 = 1;
@@ -168,14 +169,16 @@ pub struct ParsedToolCallRequest {
     pub arguments_json: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.id.len > 0) {
-            alloc.free(_.id);
-        }
-        if (_.tool_name.len > 0) {
-            alloc.free(_.tool_name);
-        }
-        if (_.arguments_json.len > 0) {
-            alloc.free(_.arguments_json);
+        unsafe {
+            if (_.id.len > 0) {
+                alloc.free(_.id);
+            }
+            if (_.tool_name.len > 0) {
+                alloc.free(_.tool_name);
+            }
+            if (_.arguments_json.len > 0) {
+                alloc.free(_.arguments_json);
+            }
         }
         _.id = &[];
         _.tool_name = &[];
@@ -206,7 +209,7 @@ pub struct TenantSnapshot {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
         }
         _.bytes = &[];
     }
@@ -244,7 +247,7 @@ pub struct HubStats {
 }
 
 pub struct ToolNameList {
-    pub names: std.ArrayListUnmanaged([]u8),
+    pub names: ManagedVec<[]u8>,
 
     pub fn len(): usize {
         return _.names.items.len;
@@ -254,12 +257,11 @@ pub struct ToolNameList {
         let i: usize = 0;
         while (i < _.names.items.len) {
             if (_.names.items[i].len > 0) {
-                alloc.free(_.names.items[i]);
+                unsafe { alloc.free(_.names.items[i]); }
             }
             i += 1;
         }
-        _.names.deinit(alloc);
-        _.names = .empty;
+        _.names.deinit();
     }
 }
 
@@ -276,14 +278,16 @@ struct StoredTool {
     enabled: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) {
-            alloc.free(_.name);
-        }
-        if (_.description.len > 0) {
-            alloc.free(_.description);
-        }
-        if (_.input_schema_json.len > 0) {
-            alloc.free(_.input_schema_json);
+        unsafe {
+            if (_.name.len > 0) {
+                alloc.free(_.name);
+            }
+            if (_.description.len > 0) {
+                alloc.free(_.description);
+            }
+            if (_.input_schema_json.len > 0) {
+                alloc.free(_.input_schema_json);
+            }
         }
         _.name = &[];
         _.description = &[];
@@ -296,35 +300,36 @@ struct SharedServer {
     version: []u8,
     description: []u8,
     enabled: bool,
-    tool_indices: std.ArrayListUnmanaged(usize),
+    tool_indices: ManagedVec<usize>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.name.len > 0) {
-            alloc.free(_.name);
+        unsafe {
+            if (_.name.len > 0) {
+                alloc.free(_.name);
+            }
+            if (_.version.len > 0) {
+                alloc.free(_.version);
+            }
+            if (_.description.len > 0) {
+                alloc.free(_.description);
+            }
         }
-        if (_.version.len > 0) {
-            alloc.free(_.version);
-        }
-        if (_.description.len > 0) {
-            alloc.free(_.description);
-        }
-        _.tool_indices.deinit(alloc);
+        _.tool_indices.deinit();
         _.name = &[];
         _.version = &[];
         _.description = &[];
-        _.tool_indices = .empty;
     }
 }
 
 struct TenantConfig {
     tenant_id: []u8,
     policy: TenantRiskPolicy,
-    bound_servers: std.ArrayListUnmanaged(usize),
-    allowlist: std.StringHashMapUnmanaged(void),
-    denylist: std.StringHashMapUnmanaged(void),
-    disabled_tools: std.StringHashMapUnmanaged(void),
-    private_tools: std.ArrayListUnmanaged(StoredTool),
-    private_tool_index: std.StringHashMapUnmanaged(usize),
+    bound_servers: ManagedVec<usize>,
+    allowlist: ManagedStringMap<u8>,
+    denylist: ManagedStringMap<u8>,
+    disabled_tools: ManagedStringMap<u8>,
+    private_tools: ManagedVec<StoredTool>,
+    private_tool_index: ManagedStringMap<usize>,
     window_start_ms: i64,
     calls_in_window: u32,
     total_allowed: u64,
@@ -334,31 +339,24 @@ struct TenantConfig {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
+            unsafe { alloc.free(_.tenant_id); }
         }
         _.tenant_id = &[];
 
-        _.bound_servers.deinit(alloc);
-        _.bound_servers = .empty;
+        _.bound_servers.deinit();
 
-        freeStringSet(alloc, &_.allowlist);
-        freeStringSet(alloc, &_.denylist);
-        freeStringSet(alloc, &_.disabled_tools);
+        _.allowlist.deinit();
+        _.denylist.deinit();
+        _.disabled_tools.deinit();
 
-        let pit = _.private_tool_index.keyIterator();
-        while (k_ptr := pit.next()) {
-            alloc.free(k_ptr.*);
-        }
-        _.private_tool_index.deinit(alloc);
-        _.private_tool_index = .empty;
+        _.private_tool_index.deinit();
 
         let i: usize = 0;
         while (i < _.private_tools.items.len) {
             _.private_tools.items[i].deinit(alloc);
             i += 1;
         }
-        _.private_tools.deinit(alloc);
-        _.private_tools = .empty;
+        _.private_tools.deinit();
     }
 
     fn hasBoundServer(server_idx: usize): bool {
@@ -373,18 +371,8 @@ struct TenantConfig {
     }
 }
 
-fn freeStringSet(alloc: std.mem.Allocator, set: *std.StringHashMapUnmanaged(void)) {
-    let it = set.keyIterator();
-    while (k_ptr := it.next()) {
-        alloc.free(k_ptr.*);
-    }
-    set.deinit(alloc);
-    set.* = .empty;
-}
-
 fn insertStringSet(
-    alloc: std.mem.Allocator,
-    set: *std.StringHashMapUnmanaged(void),
+    set: *ManagedStringMap<u8>,
     val: []const u8,
 ): void! {
     if (val.len == 0) {
@@ -393,25 +381,14 @@ fn insertStringSet(
     if (set.contains(val)) {
         return;
     }
-    const owned = dupSlice(alloc, val)?;
-    errdefer alloc.free(owned);
-    set.put(alloc, owned, {}) catch return McpError.OutOfMemory;
+    set.put(val, 1) catch return McpError.OutOfMemory;
 }
 
 fn removeStringSet(
-    alloc: std.mem.Allocator,
-    set: *std.StringHashMapUnmanaged(void),
+    set: *ManagedStringMap<u8>,
     val: []const u8,
 ): bool {
-    const removed = set.fetchRemove(val);
-    if (removed != null) {
-        const kv = removed.?;
-        if (kv.key.len > 0) {
-            alloc.free(kv.key);
-        }
-        return true;
-    }
-    return false;
+    return set.remove(val);
 }
 
 // ============================================================================
@@ -443,7 +420,7 @@ fn dupSlice(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) {
         return &[];
     }
-    const buf = alloc.alloc(u8, s.len) catch return McpError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, s.len) } catch return McpError.OutOfMemory;
     @memcpy(buf, s);
     return buf;
 }
@@ -514,33 +491,33 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u8): void! {
-    out.append(alloc, v) catch return McpError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return McpError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return McpError.OutOfMemory;
+    out.appendSlice(&tmp) catch return McpError.OutOfMemory;
 }
 
-fn appendU64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(&tmp, 0, v);
-    out.appendSlice(alloc, &tmp) catch return McpError.OutOfMemory;
+    out.appendSlice(&tmp) catch return McpError.OutOfMemory;
 }
 
-fn appendI64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
     const u: u64 = @bitCast(v);
-    appendU64LE(alloc, out, u)?;
+    appendU64LE(out, u)?;
 }
 
-fn appendBytes(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendBytes(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) {
         return McpError.InvalidSnapshot;
     }
-    appendU32LE(alloc, out, s.len as u32)?;
-    out.appendSlice(alloc, s) catch return McpError.OutOfMemory;
+    appendU32LE(out, s.len as u32)?;
+    out.appendSlice(s) catch return McpError.OutOfMemory;
 }
 
 struct BinCursor {
@@ -603,17 +580,17 @@ fn isJsonWs(c: u8): bool {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return McpError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return McpError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         switch (c) {
-            '"' => out.appendSlice(alloc, "\\\"") catch return McpError.OutOfMemory,
-            '\\' => out.appendSlice(alloc, "\\\\") catch return McpError.OutOfMemory,
-            '\n' => out.appendSlice(alloc, "\\n") catch return McpError.OutOfMemory,
-            '\r' => out.appendSlice(alloc, "\\r") catch return McpError.OutOfMemory,
-            '\t' => out.appendSlice(alloc, "\\t") catch return McpError.OutOfMemory,
+            '"' => out.appendSlice("\\\"") catch return McpError.OutOfMemory,
+            '\\' => out.appendSlice("\\\\") catch return McpError.OutOfMemory,
+            '\n' => out.appendSlice("\\n") catch return McpError.OutOfMemory,
+            '\r' => out.appendSlice("\\r") catch return McpError.OutOfMemory,
+            '\t' => out.appendSlice("\\t") catch return McpError.OutOfMemory,
             else => {
                 if (c < 0x20) {
                     const hex_chars: []const u8 = "0123456789abcdef";
@@ -625,23 +602,23 @@ fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8),
                         hex_chars[(c >> 4) & 0x0F],
                         hex_chars[c & 0x0F],
                     ];
-                    out.appendSlice(alloc, &esc) catch return McpError.OutOfMemory;
+                    out.appendSlice(&esc) catch return McpError.OutOfMemory;
                 } else {
-                    out.append(alloc, c) catch return McpError.OutOfMemory;
+                    out.appendByte(c) catch return McpError.OutOfMemory;
                 }
             },
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return McpError.OutOfMemory;
+    out.appendByte('"') catch return McpError.OutOfMemory;
 }
 
-fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u64): void! {
+fn appendU64Decimal(out: *OwnedBytes, val: u64): void! {
     let tmp: [24]u8 = undefined;
     let v = val;
     let n: usize = 0;
     if (v == 0) {
-        out.append(alloc, '0') catch return McpError.OutOfMemory;
+        out.appendByte('0') catch return McpError.OutOfMemory;
         return;
     }
     while (v > 0) {
@@ -651,17 +628,17 @@ fn appendU64Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
     }
     while (n > 0) {
         n -= 1;
-        out.append(alloc, tmp[n]) catch return McpError.OutOfMemory;
+        out.appendByte(tmp[n]) catch return McpError.OutOfMemory;
     }
 }
 
-fn appendI32Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: i32): void! {
+fn appendI32Decimal(out: *OwnedBytes, val: i32): void! {
     if (val < 0) {
-        out.append(alloc, '-') catch return McpError.OutOfMemory;
+        out.appendByte('-') catch return McpError.OutOfMemory;
         const mag: u64 = @intCast(-(val as i64));
-        appendU64Decimal(alloc, out, mag)?;
+        appendU64Decimal(out, mag)?;
     } else {
-        appendU64Decimal(alloc, out, val as u64)?;
+        appendU64Decimal(out, val as u64)?;
     }
 }
 
@@ -703,14 +680,14 @@ struct JsonScanner {
         }
         _.pos += 1;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         while (_.pos < _.src.len) {
             const c = _.src[_.pos];
             _.pos += 1;
             if (c == '"') {
-                return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+                return out.toOwnedSlice() catch return McpError.OutOfMemory;
             }
             if (c == '\\') {
                 if (_.pos >= _.src.len) {
@@ -719,14 +696,14 @@ struct JsonScanner {
                 const esc = _.src[_.pos];
                 _.pos += 1;
                 switch (esc) {
-                    '"' => out.append(alloc, '"') catch return McpError.OutOfMemory,
-                    '\\' => out.append(alloc, '\\') catch return McpError.OutOfMemory,
-                    '/' => out.append(alloc, '/') catch return McpError.OutOfMemory,
-                    'b' => out.append(alloc, 0x08) catch return McpError.OutOfMemory,
-                    'f' => out.append(alloc, 0x0C) catch return McpError.OutOfMemory,
-                    'n' => out.append(alloc, '\n') catch return McpError.OutOfMemory,
-                    'r' => out.append(alloc, '\r') catch return McpError.OutOfMemory,
-                    't' => out.append(alloc, '\t') catch return McpError.OutOfMemory,
+                    '"' => out.appendByte('"') catch return McpError.OutOfMemory,
+                    '\\' => out.appendByte('\\') catch return McpError.OutOfMemory,
+                    '/' => out.appendByte('/') catch return McpError.OutOfMemory,
+                    'b' => out.appendByte(0x08) catch return McpError.OutOfMemory,
+                    'f' => out.appendByte(0x0C) catch return McpError.OutOfMemory,
+                    'n' => out.appendByte('\n') catch return McpError.OutOfMemory,
+                    'r' => out.appendByte('\r') catch return McpError.OutOfMemory,
+                    't' => out.appendByte('\t') catch return McpError.OutOfMemory,
                     'u' => {
                         if (_.pos + 4 > _.src.len) {
                             return McpError.InvalidJsonRpc;
@@ -744,14 +721,14 @@ struct JsonScanner {
                             (h3.? as u16);
                         _.pos += 4;
                         if (code <= 0x7F) {
-                            out.append(alloc, code as u8) catch return McpError.OutOfMemory;
+                            out.appendByte(code as u8) catch return McpError.OutOfMemory;
                         } else if (code <= 0x7FF) {
-                            out.append(alloc, (0xC0 | (code >> 6)) as u8) catch return McpError.OutOfMemory;
-                            out.append(alloc, (0x80 | (code & 0x3F)) as u8) catch return McpError.OutOfMemory;
+                            out.appendByte((0xC0 | (code >> 6)) as u8) catch return McpError.OutOfMemory;
+                            out.appendByte((0x80 | (code & 0x3F)) as u8) catch return McpError.OutOfMemory;
                         } else {
-                            out.append(alloc, (0xE0 | (code >> 12)) as u8) catch return McpError.OutOfMemory;
-                            out.append(alloc, (0x80 | ((code >> 6) & 0x3F)) as u8) catch return McpError.OutOfMemory;
-                            out.append(alloc, (0x80 | (code & 0x3F)) as u8) catch return McpError.OutOfMemory;
+                            out.appendByte((0xE0 | (code >> 12)) as u8) catch return McpError.OutOfMemory;
+                            out.appendByte((0x80 | ((code >> 6) & 0x3F)) as u8) catch return McpError.OutOfMemory;
+                            out.appendByte((0x80 | (code & 0x3F)) as u8) catch return McpError.OutOfMemory;
                         }
                     },
                     else => return McpError.InvalidJsonRpc,
@@ -760,7 +737,7 @@ struct JsonScanner {
                 if (c < 0x20) {
                     return McpError.InvalidJsonRpc;
                 }
-                out.append(alloc, c) catch return McpError.OutOfMemory;
+                out.appendByte(c) catch return McpError.OutOfMemory;
             }
         }
         return McpError.InvalidJsonRpc;
@@ -850,18 +827,18 @@ pub fn encodeToolCallRequest(
     }
     const args_clean = if (trimAscii(arguments_json).len == 0) "{}" else validateJsonObjectText(arguments_json)?;
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(out_alloc);
+    let out = OwnedBytes.init(out_alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(out_alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendJsonEscaped(out_alloc, &out, request_id)?;
-    out.appendSlice(out_alloc, ",\"method\":\"tools/call\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
-    appendJsonEscaped(out_alloc, &out, tool_name)?;
-    out.appendSlice(out_alloc, ",\"arguments\":") catch return McpError.OutOfMemory;
-    out.appendSlice(out_alloc, args_clean) catch return McpError.OutOfMemory;
-    out.appendSlice(out_alloc, "}}") catch return McpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendJsonEscaped(&out, request_id)?;
+    out.appendSlice(",\"method\":\"tools/call\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
+    appendJsonEscaped(&out, tool_name)?;
+    out.appendSlice(",\"arguments\":") catch return McpError.OutOfMemory;
+    out.appendSlice(args_clean) catch return McpError.OutOfMemory;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
 
-    return out.toOwnedSlice(out_alloc) catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 pub fn encodeJsonRpcError(
@@ -870,18 +847,18 @@ pub fn encodeJsonRpcError(
     code: i32,
     message: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(out_alloc);
+    let out = OwnedBytes.init(out_alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(out_alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendJsonEscaped(out_alloc, &out, request_id)?;
-    out.appendSlice(out_alloc, ",\"error\":{\"code\":") catch return McpError.OutOfMemory;
-    appendI32Decimal(out_alloc, &out, code)?;
-    out.appendSlice(out_alloc, ",\"message\":") catch return McpError.OutOfMemory;
-    appendJsonEscaped(out_alloc, &out, message)?;
-    out.appendSlice(out_alloc, "}}") catch return McpError.OutOfMemory;
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendJsonEscaped(&out, request_id)?;
+    out.appendSlice(",\"error\":{\"code\":") catch return McpError.OutOfMemory;
+    appendI32Decimal(&out, code)?;
+    out.appendSlice(",\"message\":") catch return McpError.OutOfMemory;
+    appendJsonEscaped(&out, message)?;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
 
-    return out.toOwnedSlice(out_alloc) catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 pub fn parseToolCallRequest(
@@ -898,7 +875,7 @@ pub fn parseToolCallRequest(
     let id_owned: []u8 = &[];
     errdefer {
         if (id_owned.len > 0) {
-            out_alloc.free(id_owned);
+            unsafe { out_alloc.free(id_owned); }
         }
     }
 
@@ -908,27 +885,27 @@ pub fn parseToolCallRequest(
     if (sc.pos < sc.src.len && sc.src[sc.pos] != '}') {
         while (true) {
             const key = sc.parseStringOwned(out_alloc)?;
-            defer out_alloc.free(key);
+            defer unsafe { out_alloc.free(key); }
             sc.expectChar(':')?;
             sc.skipWs();
 
             if (std.mem.eql(u8, key, "jsonrpc")) {
                 const ver = sc.parseStringOwned(out_alloc)?;
-                defer out_alloc.free(ver);
+                defer unsafe { out_alloc.free(ver); }
                 if (!std.mem.eql(u8, ver, "2.0")) {
                     return McpError.InvalidJsonRpc;
                 }
                 has_jsonrpc = true;
             } else if (std.mem.eql(u8, key, "method")) {
                 const m = sc.parseStringOwned(out_alloc)?;
-                defer out_alloc.free(m);
+                defer unsafe { out_alloc.free(m); }
                 if (!std.mem.eql(u8, m, "tools/call")) {
                     return McpError.UnsupportedMethod;
                 }
                 has_method = true;
             } else if (std.mem.eql(u8, key, "id")) {
                 if (id_owned.len > 0) {
-                    out_alloc.free(id_owned);
+                    unsafe { out_alloc.free(id_owned); }
                     id_owned = &[];
                 }
                 if (sc.pos < sc.src.len && sc.src[sc.pos] == '"') {
@@ -977,13 +954,13 @@ pub fn parseToolCallRequest(
     let tool_name_owned: []u8 = &[];
     errdefer {
         if (tool_name_owned.len > 0) {
-            out_alloc.free(tool_name_owned);
+            unsafe { out_alloc.free(tool_name_owned); }
         }
     }
     let args_owned: []u8 = &[];
     errdefer {
         if (args_owned.len > 0) {
-            out_alloc.free(args_owned);
+            unsafe { out_alloc.free(args_owned); }
         }
     }
 
@@ -991,13 +968,13 @@ pub fn parseToolCallRequest(
     if (psc.pos < psc.src.len && psc.src[psc.pos] != '}') {
         while (true) {
             const pkey = psc.parseStringOwned(out_alloc)?;
-            defer out_alloc.free(pkey);
+            defer unsafe { out_alloc.free(pkey); }
             psc.expectChar(':')?;
             psc.skipWs();
 
             if (std.mem.eql(u8, pkey, "name")) {
                 if (tool_name_owned.len > 0) {
-                    out_alloc.free(tool_name_owned);
+                    unsafe { out_alloc.free(tool_name_owned); }
                     tool_name_owned = &[];
                 }
                 tool_name_owned = psc.parseStringOwned(out_alloc)?;
@@ -1005,7 +982,7 @@ pub fn parseToolCallRequest(
                 const raw_args = psc.captureRawValue()?;
                 const valid_args = validateJsonObjectText(raw_args) catch return McpError.InvalidJsonRpc;
                 if (args_owned.len > 0) {
-                    out_alloc.free(args_owned);
+                    unsafe { out_alloc.free(args_owned); }
                     args_owned = &[];
                 }
                 args_owned = dupSlice(out_alloc, valid_args)?;
@@ -1096,24 +1073,24 @@ pub struct McpHub {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_snapshot_bytes: usize,
-    shared_servers: std.ArrayListUnmanaged(SharedServer),
-    shared_server_index: std.StringHashMapUnmanaged(usize),
-    shared_tools: std.ArrayListUnmanaged(StoredTool),
-    shared_tool_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantConfig),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    shared_servers: ManagedVec<SharedServer>,
+    shared_server_index: ManagedStringMap<usize>,
+    shared_tools: ManagedVec<StoredTool>,
+    shared_tool_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantConfig>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): McpHub {
         return McpHub {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_snapshot_bytes: DEFAULT_MAX_SNAPSHOT_BYTES,
-            shared_servers: .empty,
-            shared_server_index: .empty,
-            shared_tools: .empty,
-            shared_tool_index: .empty,
-            tenants: .empty,
-            tenant_index: .empty,
+            shared_servers: ManagedVec<SharedServer>.init(alloc),
+            shared_server_index: ManagedStringMap<usize>.init(alloc),
+            shared_tools: ManagedVec<StoredTool>.init(alloc),
+            shared_tool_index: ManagedStringMap<usize>.init(alloc),
+            tenants: ManagedVec<TenantConfig>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1138,50 +1115,30 @@ pub struct McpHub {
     }
 
     fn releaseAll(*_) {
-        let sit = _.shared_server_index.keyIterator();
-        while (k_ptr := sit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.shared_server_index.deinit(_.alloc);
-        _.shared_server_index = .empty;
-
-        let tit = _.shared_tool_index.keyIterator();
-        while (k_ptr := tit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.shared_tool_index.deinit(_.alloc);
-        _.shared_tool_index = .empty;
-
-        let tnit = _.tenant_index.keyIterator();
-        while (k_ptr := tnit.next()) {
-            _.alloc.free(k_ptr.*);
-        }
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.shared_server_index.deinit();
+        _.shared_tool_index.deinit();
+        _.tenant_index.deinit();
 
         let i: usize = 0;
         while (i < _.shared_servers.items.len) {
             _.shared_servers.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.shared_servers.deinit(_.alloc);
-        _.shared_servers = .empty;
+        _.shared_servers.deinit();
 
         i = 0;
         while (i < _.shared_tools.items.len) {
             _.shared_tools.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.shared_tools.deinit(_.alloc);
-        _.shared_tools = .empty;
+        _.shared_tools.deinit();
 
         i = 0;
         while (i < _.tenants.items.len) {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
     }
 
     // ------------------------------------------------------------------------
@@ -1196,14 +1153,12 @@ pub struct McpHub {
             return McpError.DuplicateServer;
         }
 
-        const key_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(key_copy);
         const name_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(name_copy);
+        errdefer unsafe { _.alloc.free(name_copy); }
         const ver_copy = dupSlice(_.alloc, spec.version)?;
-        errdefer _.alloc.free(ver_copy);
+        errdefer unsafe { _.alloc.free(ver_copy); }
         const desc_copy = dupSlice(_.alloc, spec.description)?;
-        errdefer _.alloc.free(desc_copy);
+        errdefer unsafe { _.alloc.free(desc_copy); }
 
         const idx = _.shared_servers.items.len;
         const srv = SharedServer {
@@ -1211,14 +1166,14 @@ pub struct McpHub {
             version: ver_copy,
             description: desc_copy,
             enabled: spec.enabled,
-            tool_indices: .empty,
+            tool_indices: ManagedVec<usize>.init(_.alloc),
         };
-        _.shared_servers.append(_.alloc, srv) catch return McpError.OutOfMemory;
+        _.shared_servers.push(srv) catch return McpError.OutOfMemory;
         errdefer {
             * = _.shared_servers.pop();
         }
 
-        _.shared_server_index.put(_.alloc, key_copy, idx) catch return McpError.OutOfMemory;
+        _.shared_server_index.put(spec.name, idx) catch return McpError.OutOfMemory;
         return idx;
     }
 
@@ -1237,14 +1192,12 @@ pub struct McpHub {
         }
         const valid_schema = validateJsonObjectText(spec.input_schema_json)?;
 
-        const key_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(key_copy);
         const name_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(name_copy);
+        errdefer unsafe { _.alloc.free(name_copy); }
         const desc_copy = dupSlice(_.alloc, spec.description)?;
-        errdefer _.alloc.free(desc_copy);
+        errdefer unsafe { _.alloc.free(desc_copy); }
         const schema_copy = dupSlice(_.alloc, valid_schema)?;
-        errdefer _.alloc.free(schema_copy);
+        errdefer unsafe { _.alloc.free(schema_copy); }
 
         const tidx = _.shared_tools.items.len;
         const tool = StoredTool {
@@ -1255,17 +1208,17 @@ pub struct McpHub {
             risk_level: spec.risk_level,
             enabled: spec.enabled,
         };
-        _.shared_tools.append(_.alloc, tool) catch return McpError.OutOfMemory;
+        _.shared_tools.push(tool) catch return McpError.OutOfMemory;
         errdefer {
             * = _.shared_tools.pop();
         }
 
-        _.shared_servers.items[sidx].tool_indices.append(_.alloc, tidx) catch return McpError.OutOfMemory;
+        _.shared_servers.items[sidx].tool_indices.push(tidx) catch return McpError.OutOfMemory;
         errdefer {
             * = _.shared_servers.items[sidx].tool_indices.pop();
         }
 
-        _.shared_tool_index.put(_.alloc, key_copy, tidx) catch return McpError.OutOfMemory;
+        _.shared_tool_index.put(spec.name, tidx) catch return McpError.OutOfMemory;
         return tidx;
     }
 
@@ -1319,21 +1272,19 @@ pub struct McpHub {
             return McpError.DuplicateTenant;
         }
 
-        const key_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(key_copy);
         const tid_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid_copy);
+        errdefer unsafe { _.alloc.free(tid_copy); }
 
         const idx = _.tenants.items.len;
         const tenant = TenantConfig {
             tenant_id: tid_copy,
             policy: policy,
-            bound_servers: .empty,
-            allowlist: .empty,
-            denylist: .empty,
-            disabled_tools: .empty,
-            private_tools: .empty,
-            private_tool_index: .empty,
+            bound_servers: ManagedVec<usize>.init(_.alloc),
+            allowlist: ManagedStringMap<u8>.init(_.alloc),
+            denylist: ManagedStringMap<u8>.init(_.alloc),
+            disabled_tools: ManagedStringMap<u8>.init(_.alloc),
+            private_tools: ManagedVec<StoredTool>.init(_.alloc),
+            private_tool_index: ManagedStringMap<usize>.init(_.alloc),
             window_start_ms: 0,
             calls_in_window: 0,
             total_allowed: 0,
@@ -1341,12 +1292,12 @@ pub struct McpHub {
             total_denied: 0,
             total_rate_limited: 0,
         };
-        _.tenants.append(_.alloc, tenant) catch return McpError.OutOfMemory;
+        _.tenants.push(tenant) catch return McpError.OutOfMemory;
         errdefer {
             * = _.tenants.pop();
         }
 
-        _.tenant_index.put(_.alloc, key_copy, idx) catch return McpError.OutOfMemory;
+        _.tenant_index.put(tenant_id, idx) catch return McpError.OutOfMemory;
         return idx;
     }
 
@@ -1367,7 +1318,7 @@ pub struct McpHub {
         if (tenant.hasBoundServer(sidx)) {
             return;
         }
-        tenant.bound_servers.append(_.alloc, sidx) catch return McpError.OutOfMemory;
+        tenant.bound_servers.push(sidx) catch return McpError.OutOfMemory;
     }
 
     pub fn unbindSharedServer(*_, tenant_id: []const u8, server_name: []const u8): bool! {
@@ -1387,30 +1338,30 @@ pub struct McpHub {
 
     pub fn allowTool(*_, tenant_id: []const u8, tool_name: []const u8): void! {
         const tidx = _.requireTenantIndex(tenant_id)?;
-        insertStringSet(_.alloc, &_.tenants.items[tidx].allowlist, tool_name)?;
+        insertStringSet(&_.tenants.items[tidx].allowlist, tool_name)?;
     }
 
     pub fn removeAllowTool(*_, tenant_id: []const u8, tool_name: []const u8): bool! {
         const tidx = _.requireTenantIndex(tenant_id)?;
-        return removeStringSet(_.alloc, &_.tenants.items[tidx].allowlist, tool_name);
+        return removeStringSet(&_.tenants.items[tidx].allowlist, tool_name);
     }
 
     pub fn denyTool(*_, tenant_id: []const u8, tool_name: []const u8): void! {
         const tidx = _.requireTenantIndex(tenant_id)?;
-        insertStringSet(_.alloc, &_.tenants.items[tidx].denylist, tool_name)?;
+        insertStringSet(&_.tenants.items[tidx].denylist, tool_name)?;
     }
 
     pub fn removeDenyTool(*_, tenant_id: []const u8, tool_name: []const u8): bool! {
         const tidx = _.requireTenantIndex(tenant_id)?;
-        return removeStringSet(_.alloc, &_.tenants.items[tidx].denylist, tool_name);
+        return removeStringSet(&_.tenants.items[tidx].denylist, tool_name);
     }
 
     pub fn setTenantToolDisabled(*_, tenant_id: []const u8, tool_name: []const u8, disabled: bool): void! {
         const tidx = _.requireTenantIndex(tenant_id)?;
         if (disabled) {
-            insertStringSet(_.alloc, &_.tenants.items[tidx].disabled_tools, tool_name)?;
+            insertStringSet(&_.tenants.items[tidx].disabled_tools, tool_name)?;
         } else {
-            * = removeStringSet(_.alloc, &_.tenants.items[tidx].disabled_tools, tool_name);
+            * = removeStringSet(&_.tenants.items[tidx].disabled_tools, tool_name);
         }
     }
 
@@ -1425,14 +1376,12 @@ pub struct McpHub {
         }
         const valid_schema = validateJsonObjectText(spec.input_schema_json)?;
 
-        const key_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(key_copy);
         const name_copy = dupSlice(_.alloc, spec.name)?;
-        errdefer _.alloc.free(name_copy);
+        errdefer unsafe { _.alloc.free(name_copy); }
         const desc_copy = dupSlice(_.alloc, spec.description)?;
-        errdefer _.alloc.free(desc_copy);
+        errdefer unsafe { _.alloc.free(desc_copy); }
         const schema_copy = dupSlice(_.alloc, valid_schema)?;
-        errdefer _.alloc.free(schema_copy);
+        errdefer unsafe { _.alloc.free(schema_copy); }
 
         const pidx = tenant.private_tools.items.len;
         const tool = StoredTool {
@@ -1443,12 +1392,12 @@ pub struct McpHub {
             risk_level: spec.risk_level,
             enabled: spec.enabled,
         };
-        tenant.private_tools.append(_.alloc, tool) catch return McpError.OutOfMemory;
+        tenant.private_tools.push(tool) catch return McpError.OutOfMemory;
         errdefer {
             * = tenant.private_tools.pop();
         }
 
-        tenant.private_tool_index.put(_.alloc, key_copy, pidx) catch return McpError.OutOfMemory;
+        tenant.private_tool_index.put(spec.name, pidx) catch return McpError.OutOfMemory;
         return pidx;
     }
 
@@ -1462,23 +1411,15 @@ pub struct McpHub {
         }
         const rm_idx = idx_opt.?;
 
-        let removed = _.tenants.orderedRemove(rm_idx);
+        let removed = _.tenants.orderedRemove(rm_idx).?;
         removed.deinit(_.alloc);
 
         // Rebuild tenant index cleanly after orderedRemove
-        let it = _.tenant_index.keyIterator();
-        while (k_ptr := it.next()) {
-            _.alloc.free(k_ptr.*);
-        }
         _.tenant_index.clearRetainingCapacity();
 
         let i: usize = 0;
         while (i < _.tenants.items.len) {
-            const k = dupSlice(_.alloc, _.tenants.items[i].tenant_id) catch return true;
-            _.tenant_index.put(_.alloc, k, i) catch {
-                _.alloc.free(k);
-                return true;
-            };
+            _.tenant_index.put(_.tenants.items[i].tenant_id, i) catch return true;
             i += 1;
         }
         return true;
@@ -1710,7 +1651,7 @@ pub struct McpHub {
         const tidx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[tidx];
 
-        let list = ToolNameList { names: .empty };
+        let list = ToolNameList { names: ManagedVec<[]u8>.init(out_alloc) };
         errdefer list.deinit(out_alloc);
 
         // 1. Shared tools from bound servers (skip shadowed by private tool)
@@ -1726,8 +1667,8 @@ pub struct McpHub {
                         _.isToolVisibleForTenant(tenant, tool.name, tool.enabled))
                     {
                         const name_copy = dupSlice(out_alloc, tool.name)?;
-                        list.names.append(out_alloc, name_copy) catch {
-                            out_alloc.free(name_copy);
+                        list.names.push(name_copy) catch {
+                            unsafe { out_alloc.free(name_copy); }
                             return McpError.OutOfMemory;
                         };
                     }
@@ -1743,8 +1684,8 @@ pub struct McpHub {
             const pt = &tenant.private_tools.items[pi];
             if (_.isToolVisibleForTenant(tenant, pt.name, pt.enabled)) {
                 const name_copy = dupSlice(out_alloc, pt.name)?;
-                list.names.append(out_alloc, name_copy) catch {
-                    out_alloc.free(name_copy);
+                list.names.push(name_copy) catch {
+                    unsafe { out_alloc.free(name_copy); }
                     return McpError.OutOfMemory;
                 };
             }
@@ -1755,29 +1696,28 @@ pub struct McpHub {
     }
 
     static fn appendToolJsonItem(
-        alloc: std.mem.Allocator,
-        out: *std.ArrayListUnmanaged(u8),
+        out: *OwnedBytes,
         tool: *const StoredTool,
         server_name: []const u8,
         is_private: bool,
     ): void! {
-        out.appendSlice(alloc, "{\"name\":") catch return McpError.OutOfMemory;
-        appendJsonEscaped(alloc, out, tool.name)?;
-        out.appendSlice(alloc, ",\"description\":") catch return McpError.OutOfMemory;
-        appendJsonEscaped(alloc, out, tool.description)?;
-        out.appendSlice(alloc, ",\"inputSchema\":") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, tool.input_schema_json) catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, ",\"annotations\":{\"riskLevel\":") catch return McpError.OutOfMemory;
-        appendJsonEscaped(alloc, out, tool.risk_level.asLabel())?;
-        out.appendSlice(alloc, ",\"readOnlyHint\":") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, if (tool.risk_level == .ReadOnly) "true" else "false") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, ",\"destructiveHint\":") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, if (tool.risk_level == .Destructive) "true" else "false") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, ",\"private\":") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, if (is_private) "true" else "false") catch return McpError.OutOfMemory;
-        out.appendSlice(alloc, ",\"server\":") catch return McpError.OutOfMemory;
-        appendJsonEscaped(alloc, out, server_name)?;
-        out.appendSlice(alloc, "}}") catch return McpError.OutOfMemory;
+        out.appendSlice("{\"name\":") catch return McpError.OutOfMemory;
+        appendJsonEscaped(out, tool.name)?;
+        out.appendSlice(",\"description\":") catch return McpError.OutOfMemory;
+        appendJsonEscaped(out, tool.description)?;
+        out.appendSlice(",\"inputSchema\":") catch return McpError.OutOfMemory;
+        out.appendSlice(tool.input_schema_json) catch return McpError.OutOfMemory;
+        out.appendSlice(",\"annotations\":{\"riskLevel\":") catch return McpError.OutOfMemory;
+        appendJsonEscaped(out, tool.risk_level.asLabel())?;
+        out.appendSlice(",\"readOnlyHint\":") catch return McpError.OutOfMemory;
+        out.appendSlice(if (tool.risk_level == .ReadOnly) "true" else "false") catch return McpError.OutOfMemory;
+        out.appendSlice(",\"destructiveHint\":") catch return McpError.OutOfMemory;
+        out.appendSlice(if (tool.risk_level == .Destructive) "true" else "false") catch return McpError.OutOfMemory;
+        out.appendSlice(",\"private\":") catch return McpError.OutOfMemory;
+        out.appendSlice(if (is_private) "true" else "false") catch return McpError.OutOfMemory;
+        out.appendSlice(",\"server\":") catch return McpError.OutOfMemory;
+        appendJsonEscaped(out, server_name)?;
+        out.appendSlice("}}") catch return McpError.OutOfMemory;
     }
 
     pub fn encodeToolsListResponse(
@@ -1788,12 +1728,12 @@ pub struct McpHub {
         const tidx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[tidx];
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(out_alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-        appendJsonEscaped(out_alloc, &out, request_id)?;
-        out.appendSlice(out_alloc, ",\"result\":{\"tools\":[") catch return McpError.OutOfMemory;
+        out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+        appendJsonEscaped(&out, request_id)?;
+        out.appendSlice(",\"result\":{\"tools\":[") catch return McpError.OutOfMemory;
 
         let emitted: usize = 0;
 
@@ -1810,9 +1750,9 @@ pub struct McpHub {
                         _.isToolVisibleForTenant(tenant, tool.name, tool.enabled))
                     {
                         if (emitted > 0) {
-                            out.append(out_alloc, ',') catch return McpError.OutOfMemory;
+                            out.appendByte(',') catch return McpError.OutOfMemory;
                         }
-                        McpHub.appendToolJsonItem(out_alloc, &out, tool, srv.name, false)?;
+                        McpHub.appendToolJsonItem(&out, tool, srv.name, false)?;
                         emitted += 1;
                     }
                     ti += 1;
@@ -1827,16 +1767,16 @@ pub struct McpHub {
             const pt = &tenant.private_tools.items[pi];
             if (_.isToolVisibleForTenant(tenant, pt.name, pt.enabled)) {
                 if (emitted > 0) {
-                    out.append(out_alloc, ',') catch return McpError.OutOfMemory;
+                    out.appendByte(',') catch return McpError.OutOfMemory;
                 }
-                McpHub.appendToolJsonItem(out_alloc, &out, pt, "private", true)?;
+                McpHub.appendToolJsonItem(&out, pt, "private", true)?;
                 emitted += 1;
             }
             pi += 1;
         }
 
-        out.appendSlice(out_alloc, "]}}") catch return McpError.OutOfMemory;
-        return out.toOwnedSlice(out_alloc) catch return McpError.OutOfMemory;
+        out.appendSlice("]}}") catch return McpError.OutOfMemory;
+        return out.toOwnedSlice() catch return McpError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -1921,10 +1861,10 @@ pub struct McpHub {
     // ------------------------------------------------------------------------
 
     fn serializeTenantPayload(alloc: std.mem.Allocator, tenant: *const TenantConfig): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        appendBytes(alloc, &out, tenant.tenant_id)?;
+        appendBytes(&out, tenant.tenant_id)?;
 
         // Policy flags packed into 1 byte + max_calls_per_min
         let pflags: u8 = 0;
@@ -1934,61 +1874,70 @@ pub struct McpHub {
         if (tenant.policy.destructive_requires_hitl) { pflags |= 1 << 3; }
         if (tenant.policy.deny_destructive) { pflags |= 1 << 4; }
         if (tenant.policy.use_allowlist) { pflags |= 1 << 5; }
-        appendU8(alloc, &out, pflags)?;
-        appendU32LE(alloc, &out, tenant.policy.max_calls_per_min)?;
+        appendU8(&out, pflags)?;
+        appendU32LE(&out, tenant.policy.max_calls_per_min)?;
 
         // Rate window & stats counters
-        appendI64LE(alloc, &out, tenant.window_start_ms)?;
-        appendU32LE(alloc, &out, tenant.calls_in_window)?;
-        appendU64LE(alloc, &out, tenant.total_allowed)?;
-        appendU64LE(alloc, &out, tenant.total_hitl)?;
-        appendU64LE(alloc, &out, tenant.total_denied)?;
-        appendU64LE(alloc, &out, tenant.total_rate_limited)?;
+        appendI64LE(&out, tenant.window_start_ms)?;
+        appendU32LE(&out, tenant.calls_in_window)?;
+        appendU64LE(&out, tenant.total_allowed)?;
+        appendU64LE(&out, tenant.total_hitl)?;
+        appendU64LE(&out, tenant.total_denied)?;
+        appendU64LE(&out, tenant.total_rate_limited)?;
 
         // Bound shared server names (portable across instances)
-        appendU32LE(alloc, &out, tenant.bound_servers.items.len as u32)?;
+        appendU32LE(&out, tenant.bound_servers.items.len as u32)?;
         let i: usize = 0;
         while (i < tenant.bound_servers.items.len) {
             const sidx = tenant.bound_servers.items[i];
-            appendBytes(alloc, &out, _.shared_servers.items[sidx].name)?;
+            appendBytes(&out, _.shared_servers.items[sidx].name)?;
             i += 1;
         }
 
         // Allowlist
-        appendU32LE(alloc, &out, tenant.allowlist.count())?;
-        let ait = tenant.allowlist.keyIterator();
-        while (k_ptr := ait.next()) {
-            appendBytes(alloc, &out, k_ptr.*)?;
+        appendU32LE(&out, tenant.allowlist.count() as u32)?;
+        let aslot: usize = 0;
+        while (aslot < tenant.allowlist.slotCount()) {
+            if (tenant.allowlist.isOccupied(aslot)) {
+                appendBytes(&out, tenant.allowlist.keyAt(aslot))?;
+            }
+            aslot += 1;
         }
 
         // Denylist
-        appendU32LE(alloc, &out, tenant.denylist.count())?;
-        let dit = tenant.denylist.keyIterator();
-        while (k_ptr := dit.next()) {
-            appendBytes(alloc, &out, k_ptr.*)?;
+        appendU32LE(&out, tenant.denylist.count() as u32)?;
+        let dslot: usize = 0;
+        while (dslot < tenant.denylist.slotCount()) {
+            if (tenant.denylist.isOccupied(dslot)) {
+                appendBytes(&out, tenant.denylist.keyAt(dslot))?;
+            }
+            dslot += 1;
         }
 
         // Disabled tools
-        appendU32LE(alloc, &out, tenant.disabled_tools.count())?;
-        let dis_it = tenant.disabled_tools.keyIterator();
-        while (k_ptr := dis_it.next()) {
-            appendBytes(alloc, &out, k_ptr.*)?;
+        appendU32LE(&out, tenant.disabled_tools.count() as u32)?;
+        let dis_slot: usize = 0;
+        while (dis_slot < tenant.disabled_tools.slotCount()) {
+            if (tenant.disabled_tools.isOccupied(dis_slot)) {
+                appendBytes(&out, tenant.disabled_tools.keyAt(dis_slot))?;
+            }
+            dis_slot += 1;
         }
 
         // Private tools
-        appendU32LE(alloc, &out, tenant.private_tools.items.len as u32)?;
+        appendU32LE(&out, tenant.private_tools.items.len as u32)?;
         i = 0;
         while (i < tenant.private_tools.items.len) {
             const pt = &tenant.private_tools.items[i];
-            appendBytes(alloc, &out, pt.name)?;
-            appendBytes(alloc, &out, pt.description)?;
-            appendBytes(alloc, &out, pt.input_schema_json)?;
-            appendU8(alloc, &out, @intFromEnum(pt.risk_level))?;
-            appendU8(alloc, &out, if (pt.enabled) 1 else 0)?;
+            appendBytes(&out, pt.name)?;
+            appendBytes(&out, pt.description)?;
+            appendBytes(&out, pt.input_schema_json)?;
+            appendU8(&out, @intFromEnum(pt.risk_level))?;
+            appendU8(&out, if (pt.enabled) 1 else 0)?;
             i += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+        return out.toOwnedSlice() catch return McpError.OutOfMemory;
     }
 
     pub fn exportTenantSnapshot(
@@ -1999,7 +1948,7 @@ pub struct McpHub {
         const tenant = &_.tenants.items[tidx];
 
         const raw = _.serializeTenantPayload(_.alloc, tenant)?;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len > _.max_snapshot_bytes || raw.len > 0xFFFF_FFFF) {
             return McpError.InvalidSnapshot;
@@ -2009,15 +1958,15 @@ pub struct McpHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return McpError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer unsafe { _.alloc.free(compressed); }
 
         if (compressed.len > 0xFFFF_FFFF) {
             return McpError.CompressionFailed;
         }
 
         const total_len = MCP_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, total_len) catch return McpError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return McpError.OutOfMemory;
+        errdefer unsafe { out_alloc.free(frame); }
 
         @memcpy(frame[0..4], MCP_MAGIC);
         frame[4] = MCP_VERSION;
@@ -2064,7 +2013,7 @@ pub struct McpHub {
         const plain = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_snapshot_bytes) catch {
             return McpError.DecompressionFailed;
         };
-        defer _.alloc.free(plain);
+        defer unsafe { _.alloc.free(plain); }
 
         if (plain.len != (hdr.raw_size as usize)) {
             return McpError.InvalidSnapshot;
@@ -2105,12 +2054,12 @@ pub struct McpHub {
         let tenant = TenantConfig {
             tenant_id: tid_owned,
             policy: policy,
-            bound_servers: .empty,
-            allowlist: .empty,
-            denylist: .empty,
-            disabled_tools: .empty,
-            private_tools: .empty,
-            private_tool_index: .empty,
+            bound_servers: ManagedVec<usize>.init(_.alloc),
+            allowlist: ManagedStringMap<u8>.init(_.alloc),
+            denylist: ManagedStringMap<u8>.init(_.alloc),
+            disabled_tools: ManagedStringMap<u8>.init(_.alloc),
+            private_tools: ManagedVec<StoredTool>.init(_.alloc),
+            private_tool_index: ManagedStringMap<usize>.init(_.alloc),
             window_start_ms: window_start_ms,
             calls_in_window: calls_in_window,
             total_allowed: total_allowed,
@@ -2127,7 +2076,7 @@ pub struct McpHub {
             const sname = cur.readSlice()?;
             const sidx = _.requireSharedServerIndex(sname)?;
             if (!tenant.hasBoundServer(sidx)) {
-                tenant.bound_servers.append(_.alloc, sidx) catch return McpError.OutOfMemory;
+                tenant.bound_servers.push(sidx) catch return McpError.OutOfMemory;
             }
             i += 1;
         }
@@ -2137,7 +2086,7 @@ pub struct McpHub {
         i = 0;
         while (i < allow_count) {
             const item = cur.readSlice()?;
-            insertStringSet(_.alloc, &tenant.allowlist, item)?;
+            insertStringSet(&tenant.allowlist, item)?;
             i += 1;
         }
 
@@ -2146,7 +2095,7 @@ pub struct McpHub {
         i = 0;
         while (i < deny_count) {
             const item = cur.readSlice()?;
-            insertStringSet(_.alloc, &tenant.denylist, item)?;
+            insertStringSet(&tenant.denylist, item)?;
             i += 1;
         }
 
@@ -2155,7 +2104,7 @@ pub struct McpHub {
         i = 0;
         while (i < dis_count) {
             const item = cur.readSlice()?;
-            insertStringSet(_.alloc, &tenant.disabled_tools, item)?;
+            insertStringSet(&tenant.disabled_tools, item)?;
             i += 1;
         }
 
@@ -2164,11 +2113,11 @@ pub struct McpHub {
         i = 0;
         while (i < priv_count) {
             const pname = cur.readBytesOwned(_.alloc)?;
-            errdefer _.alloc.free(pname);
+            errdefer unsafe { _.alloc.free(pname); }
             const pdesc = cur.readBytesOwned(_.alloc)?;
-            errdefer _.alloc.free(pdesc);
+            errdefer unsafe { _.alloc.free(pdesc); }
             const pschema = cur.readBytesOwned(_.alloc)?;
-            errdefer _.alloc.free(pschema);
+            errdefer unsafe { _.alloc.free(pschema); }
             const risk_raw = cur.readU8()?;
             const enabled_raw = cur.readU8()?;
 
@@ -2177,8 +2126,6 @@ pub struct McpHub {
             }
             * = validateJsonObjectText(pschema) catch return McpError.InvalidSnapshot;
             const risk = ToolRiskLevel.fromU8(risk_raw)?;
-            const key_copy = dupSlice(_.alloc, pname)?;
-            errdefer _.alloc.free(key_copy);
 
             const pidx = tenant.private_tools.items.len;
             const ptool = StoredTool {
@@ -2189,11 +2136,11 @@ pub struct McpHub {
                 risk_level: risk,
                 enabled: enabled_raw != 0,
             };
-            tenant.private_tools.append(_.alloc, ptool) catch return McpError.OutOfMemory;
+            tenant.private_tools.push(ptool) catch return McpError.OutOfMemory;
             errdefer {
                 * = tenant.private_tools.pop();
             }
-            tenant.private_tool_index.put(_.alloc, key_copy, pidx) catch return McpError.OutOfMemory;
+            tenant.private_tool_index.put(pname, pidx) catch return McpError.OutOfMemory;
             i += 1;
         }
 
@@ -2221,15 +2168,13 @@ pub struct McpHub {
             return report;
         }
 
-        const tkey = dupSlice(_.alloc, tenant.tenant_id)?;
-        errdefer _.alloc.free(tkey);
-
         const idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, tenant) catch return McpError.OutOfMemory;
+        const tid_key = tenant.tenant_id;
+        _.tenants.push(tenant) catch return McpError.OutOfMemory;
         errdefer {
             * = _.tenants.pop();
         }
-        _.tenant_index.put(_.alloc, tkey, idx) catch return McpError.OutOfMemory;
+        _.tenant_index.put(tid_key, idx) catch return McpError.OutOfMemory;
         return report;
     }
 }

@@ -41,6 +41,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const CHR_MAGIC: []const u8 = "CHR1";
@@ -415,17 +416,17 @@ pub struct NormalizedEnvelope {
     pub fn deinit(*_) {
         if (_.released) return;
         _.released = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.account_id);
-        _.alloc.free(_.peer_id);
-        _.alloc.free(_.thread_id);
-        _.alloc.free(_.message_id);
-        _.alloc.free(_.sender_name);
-        _.alloc.free(_.text);
-        _.alloc.free(_.normalized_text);
-        _.alloc.free(_.metadata_json);
-        _.alloc.free(_.command_name);
-        _.alloc.free(_.command_args);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.account_id);
+        freeSlice(_.alloc, _.peer_id);
+        freeSlice(_.alloc, _.thread_id);
+        freeSlice(_.alloc, _.message_id);
+        freeSlice(_.alloc, _.sender_name);
+        freeSlice(_.alloc, _.text);
+        freeSlice(_.alloc, _.normalized_text);
+        freeSlice(_.alloc, _.metadata_json);
+        freeSlice(_.alloc, _.command_name);
+        freeSlice(_.alloc, _.command_args);
     }
 
     ~init() {
@@ -449,9 +450,9 @@ pub struct RouteDecision {
     pub fn deinit(*_) {
         if (_.released) return;
         _.released = true;
-        _.alloc.free(_.previous_session_id);
-        _.alloc.free(_.agent_session_id);
-        _.alloc.free(_.agent_id);
+        freeSlice(_.alloc, _.previous_session_id);
+        freeSlice(_.alloc, _.agent_session_id);
+        freeSlice(_.alloc, _.agent_id);
         _.envelope.deinit();
     }
 
@@ -479,12 +480,12 @@ pub struct SessionSnapshot {
     pub fn deinit(*_) {
         if (_.released) return;
         _.released = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.account_id);
-        _.alloc.free(_.peer_id);
-        _.alloc.free(_.thread_id);
-        _.alloc.free(_.agent_session_id);
-        _.alloc.free(_.agent_id);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.account_id);
+        freeSlice(_.alloc, _.peer_id);
+        freeSlice(_.alloc, _.thread_id);
+        freeSlice(_.alloc, _.agent_session_id);
+        freeSlice(_.alloc, _.agent_id);
     }
 
     ~init() {
@@ -506,10 +507,10 @@ pub struct PairingTicket {
     pub fn deinit(*_) {
         if (_.released) return;
         _.released = true;
-        _.alloc.free(_.code);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.account_id);
-        _.alloc.free(_.peer_id);
+        freeSlice(_.alloc, _.code);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.account_id);
+        freeSlice(_.alloc, _.peer_id);
     }
 
     ~init() {
@@ -522,7 +523,7 @@ pub struct ChunkResult {
     released: bool,
     pub channel: ChannelKind,
     pub max_bytes: usize,
-    pub chunks: std.ArrayListUnmanaged([]u8),
+    pub chunks: ManagedVec<[]u8>,
 
     pub fn count(): usize {
         return _.chunks.items.len;
@@ -537,10 +538,10 @@ pub struct ChunkResult {
         _.released = true;
         let i: usize = 0;
         while (i < _.chunks.items.len) {
-            _.alloc.free(_.chunks.items[i]);
+            freeSlice(_.alloc, _.chunks.items[i]);
             i += 1;
         }
-        _.chunks.deinit(_.alloc);
+        _.chunks.deinit();
     }
 
     ~init() {
@@ -566,21 +567,21 @@ pub struct DeliveryView {
     pub last_error: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.delivery_id);
-        alloc.free(_.tenant_id);
-        alloc.free(_.account_id);
-        alloc.free(_.peer_id);
-        alloc.free(_.thread_id);
-        alloc.free(_.agent_session_id);
-        alloc.free(_.payload);
-        alloc.free(_.last_error);
+        freeSlice(alloc, _.delivery_id);
+        freeSlice(alloc, _.tenant_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.peer_id);
+        freeSlice(alloc, _.thread_id);
+        freeSlice(alloc, _.agent_session_id);
+        freeSlice(alloc, _.payload);
+        freeSlice(alloc, _.last_error);
     }
 }
 
 pub struct DeliveryBatch {
     alloc: std.mem.Allocator,
     released: bool,
-    pub items: std.ArrayListUnmanaged(DeliveryView),
+    pub items: ManagedVec<DeliveryView>,
 
     pub fn count(): usize {
         return _.items.items.len;
@@ -598,7 +599,7 @@ pub struct DeliveryBatch {
             _.items.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.items.deinit(_.alloc);
+        _.items.deinit();
     }
 
     ~init() {
@@ -683,13 +684,19 @@ fn fnv1a64UpdateByte(h_in: u64, b: u8): u64 {
 }
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    const out = alloc.alloc(u8, s.len) catch {
+    const out = unsafe { alloc.alloc(u8, s.len) } catch {
         return ChannelRouterError.OutOfMemory;
     };
     if (s.len > 0) {
         @memcpy(out, s);
     }
     return out;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 fn trimAscii(s: []const u8): []const u8 {
@@ -784,70 +791,68 @@ fn formatDeterministicPairingCode(
     std.mem.writeInt(u64, &seq_bytes, seq, .little);
     h = fnv1a64Update(h, &seq_bytes);
 
-    let out = alloc.alloc(u8, 9) catch {
-        return ChannelRouterError.OutOfMemory;
-    };
+    let code_arr: [9]u8 = undefined;
     let v = h;
     let i: usize = 0;
     while (i < 4) {
-        out[i] = PAIRING_ALPHABET[@as(usize, @intCast(v & 31))];
+        code_arr[i] = PAIRING_ALPHABET[@as(usize, @intCast(v & 31))];
         v >>= 5;
         i += 1;
     }
-    out[4] = '-';
+    code_arr[4] = '-';
     i = 0;
     while (i < 4) {
-        out[5 + i] = PAIRING_ALPHABET[@as(usize, @intCast(v & 31))];
+        code_arr[5 + i] = PAIRING_ALPHABET[@as(usize, @intCast(v & 31))];
         v >>= 5;
         i += 1;
     }
-    return out;
+    return dupSlice(alloc, &code_arr);
 }
 
 // Binary writer/reader for deterministic CHR1 serialization
-fn writeU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch {
+fn writeU8(buf: *OwnedBytes, v: u8): void! {
+    buf.appendByte(v) catch {
         return ChannelRouterError.OutOfMemory;
     };
 }
 
-fn writeU16LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): void! {
+fn writeU16LE(buf: *OwnedBytes, v: u16): void! {
     let tmp: [2]u8 = undefined;
     std.mem.writeInt(u16, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return ChannelRouterError.OutOfMemory;
     };
 }
 
-fn writeU32LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn writeU32LE(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return ChannelRouterError.OutOfMemory;
     };
 }
 
-fn writeU64LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn writeU64LE(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return ChannelRouterError.OutOfMemory;
     };
 }
 
-fn writeI64LE(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn writeI64LE(buf: *OwnedBytes, v: i64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(i64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch {
+    buf.appendSlice(&tmp) catch {
         return ChannelRouterError.OutOfMemory;
     };
 }
 
-fn writeStr(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn writeStr(buf: *OwnedBytes, s: []const u8): void! {
     if (s.len > std.math.maxInt(u32)) return ChannelRouterError.InvalidArchive;
-    writeU32LE(buf, alloc, @intCast(s.len))?;
+    writeU32LE(buf, @intCast(s.len))?;
     if (s.len > 0) {
-        buf.appendSlice(alloc, s) catch {
+        buf.appendSlice(s) catch {
             return ChannelRouterError.OutOfMemory;
         };
     }
@@ -1011,25 +1016,25 @@ pub fn normalizeInboundMessage(alloc: std.mem.Allocator, input: InboundMessageIn
     );
 
     const tenant_id = dupSlice(alloc, input.tenant_id)?;
-    errdefer alloc.free(tenant_id);
+    errdefer freeSlice(alloc, tenant_id);
     const account_id = dupSlice(alloc, input.account_id)?;
-    errdefer alloc.free(account_id);
+    errdefer freeSlice(alloc, account_id);
     const peer_id = dupSlice(alloc, input.peer_id)?;
-    errdefer alloc.free(peer_id);
+    errdefer freeSlice(alloc, peer_id);
     const thread_id = dupSlice(alloc, input.thread_id)?;
-    errdefer alloc.free(thread_id);
+    errdefer freeSlice(alloc, thread_id);
     const message_id = dupSlice(alloc, input.message_id)?;
-    errdefer alloc.free(message_id);
+    errdefer freeSlice(alloc, message_id);
     const sender_name = dupSlice(alloc, input.sender_name)?;
-    errdefer alloc.free(sender_name);
+    errdefer freeSlice(alloc, sender_name);
     const text = dupSlice(alloc, input.text)?;
-    errdefer alloc.free(text);
+    errdefer freeSlice(alloc, text);
     const normalized_text = dupSlice(alloc, trimmed)?;
-    errdefer alloc.free(normalized_text);
+    errdefer freeSlice(alloc, normalized_text);
     const metadata_json = dupSlice(alloc, input.metadata_json)?;
-    errdefer alloc.free(metadata_json);
+    errdefer freeSlice(alloc, metadata_json);
     const command_name = dupSlice(alloc, cmd.name)?;
-    errdefer alloc.free(command_name);
+    errdefer freeSlice(alloc, command_name);
     const command_args = dupSlice(alloc, cmd.args)?;
 
     return NormalizedEnvelope {
@@ -1268,7 +1273,7 @@ pub fn chunkMessageWithLimit(
         released: false,
         channel: channel,
         max_bytes: max_bytes,
-        chunks: .empty,
+        chunks: ManagedVec<[]u8>.init(alloc),
     };
     errdefer res.deinit();
 
@@ -1278,8 +1283,8 @@ pub fn chunkMessageWithLimit(
 
     if (text.len <= max_bytes) {
         const copy = dupSlice(alloc, text)?;
-        errdefer alloc.free(copy);
-        res.chunks.append(alloc, copy) catch {
+        errdefer freeSlice(alloc, copy);
+        res.chunks.push(copy) catch {
             return ChannelRouterError.OutOfMemory;
         };
         return res;
@@ -1336,24 +1341,24 @@ pub fn chunkMessageWithLimit(
         updateFenceState(&fence, body);
         const need_close = fence.in_fence && (split_end < text.len);
 
-        let chunk_buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer chunk_buf.deinit(alloc);
+        let chunk_buf = OwnedBytes.init(alloc);
+        errdefer chunk_buf.deinit();
 
         if (opened_in_fence && max_bytes > prefix_len + close_reserve + 4) {
-            chunk_buf.appendSlice(alloc, "```") catch {
+            chunk_buf.appendSlice("```") catch {
                 return ChannelRouterError.OutOfMemory;
             };
             if (open_lang_len > 0) {
-                chunk_buf.appendSlice(alloc, open_lang_buf[0..open_lang_len]) catch {
+                chunk_buf.appendSlice(open_lang_buf[0..open_lang_len]) catch {
                     return ChannelRouterError.OutOfMemory;
                 };
             }
-            chunk_buf.append(alloc, '\n') catch {
+            chunk_buf.appendByte('\n') catch {
                 return ChannelRouterError.OutOfMemory;
             };
         }
 
-        chunk_buf.appendSlice(alloc, body) catch {
+        chunk_buf.appendSlice(body) catch {
             return ChannelRouterError.OutOfMemory;
         };
 
@@ -1362,21 +1367,21 @@ pub fn chunkMessageWithLimit(
             const close_bytes: usize = if (need_nl) 4 else 3;
             if (chunk_buf.items.len + close_bytes <= max_bytes) {
                 if (need_nl) {
-                    chunk_buf.append(alloc, '\n') catch {
+                    chunk_buf.appendByte('\n') catch {
                         return ChannelRouterError.OutOfMemory;
                     };
                 }
-                chunk_buf.appendSlice(alloc, "```") catch {
+                chunk_buf.appendSlice("```") catch {
                     return ChannelRouterError.OutOfMemory;
                 };
             }
         }
 
-        const owned = chunk_buf.toOwnedSlice(alloc) catch {
+        const owned = chunk_buf.toOwnedSlice() catch {
             return ChannelRouterError.OutOfMemory;
         };
-        errdefer alloc.free(owned);
-        res.chunks.append(alloc, owned) catch {
+        errdefer freeSlice(alloc, owned);
+        res.chunks.push(owned) catch {
             return ChannelRouterError.OutOfMemory;
         };
 
@@ -1400,8 +1405,8 @@ struct ChannelEndpoint {
     created_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.account_id);
-        alloc.free(_.default_agent_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.default_agent_id);
     }
 }
 
@@ -1413,8 +1418,8 @@ struct AccessRule {
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.account_id);
-        alloc.free(_.peer_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.peer_id);
     }
 }
 
@@ -1429,9 +1434,9 @@ struct PairingRecord {
     redeemed_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.code);
-        alloc.free(_.account_id);
-        alloc.free(_.peer_id);
+        freeSlice(alloc, _.code);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.peer_id);
     }
 }
 
@@ -1442,8 +1447,8 @@ struct DedupEntry {
     seen_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.account_id);
-        alloc.free(_.message_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.message_id);
     }
 }
 
@@ -1461,11 +1466,11 @@ struct SessionBinding {
     last_active_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.account_id);
-        alloc.free(_.peer_id);
-        alloc.free(_.thread_id);
-        alloc.free(_.agent_session_id);
-        alloc.free(_.agent_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.peer_id);
+        freeSlice(alloc, _.thread_id);
+        freeSlice(alloc, _.agent_session_id);
+        freeSlice(alloc, _.agent_id);
     }
 }
 
@@ -1486,30 +1491,30 @@ struct OutboundDelivery {
     last_error: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.delivery_id);
-        alloc.free(_.account_id);
-        alloc.free(_.peer_id);
-        alloc.free(_.thread_id);
-        alloc.free(_.agent_session_id);
-        alloc.free(_.payload);
-        alloc.free(_.last_error);
+        freeSlice(alloc, _.delivery_id);
+        freeSlice(alloc, _.account_id);
+        freeSlice(alloc, _.peer_id);
+        freeSlice(alloc, _.thread_id);
+        freeSlice(alloc, _.agent_session_id);
+        freeSlice(alloc, _.payload);
+        freeSlice(alloc, _.last_error);
     }
 
     fn toView(out_alloc: std.mem.Allocator, tenant_id: []const u8): DeliveryView! {
         const delivery_id = dupSlice(out_alloc, _.delivery_id)?;
-        errdefer out_alloc.free(delivery_id);
+        errdefer freeSlice(out_alloc, delivery_id);
         const t_id = dupSlice(out_alloc, tenant_id)?;
-        errdefer out_alloc.free(t_id);
+        errdefer freeSlice(out_alloc, t_id);
         const account_id = dupSlice(out_alloc, _.account_id)?;
-        errdefer out_alloc.free(account_id);
+        errdefer freeSlice(out_alloc, account_id);
         const peer_id = dupSlice(out_alloc, _.peer_id)?;
-        errdefer out_alloc.free(peer_id);
+        errdefer freeSlice(out_alloc, peer_id);
         const thread_id = dupSlice(out_alloc, _.thread_id)?;
-        errdefer out_alloc.free(thread_id);
+        errdefer freeSlice(out_alloc, thread_id);
         const agent_session_id = dupSlice(out_alloc, _.agent_session_id)?;
-        errdefer out_alloc.free(agent_session_id);
+        errdefer freeSlice(out_alloc, agent_session_id);
         const payload = dupSlice(out_alloc, _.payload)?;
-        errdefer out_alloc.free(payload);
+        errdefer freeSlice(out_alloc, payload);
         const last_error = dupSlice(out_alloc, _.last_error)?;
 
         return DeliveryView {
@@ -1535,80 +1540,80 @@ struct OutboundDelivery {
 struct TenantRouterState {
     tenant_id: []u8,
     pairing_seq: u64,
-    channels: std.ArrayListUnmanaged(ChannelEndpoint),
-    access_rules: std.ArrayListUnmanaged(AccessRule),
-    pairing_codes: std.ArrayListUnmanaged(PairingRecord),
-    dedup_window: std.ArrayListUnmanaged(DedupEntry),
-    sessions: std.ArrayListUnmanaged(SessionBinding),
-    outbound: std.ArrayListUnmanaged(OutboundDelivery),
-    dlq: std.ArrayListUnmanaged(OutboundDelivery),
+    channels: ManagedVec<ChannelEndpoint>,
+    access_rules: ManagedVec<AccessRule>,
+    pairing_codes: ManagedVec<PairingRecord>,
+    dedup_window: ManagedVec<DedupEntry>,
+    sessions: ManagedVec<SessionBinding>,
+    outbound: ManagedVec<OutboundDelivery>,
+    dlq: ManagedVec<OutboundDelivery>,
 
     static fn init(alloc: std.mem.Allocator, tenant_id: []const u8): TenantRouterState! {
         const owned_tid = dupSlice(alloc, tenant_id)?;
         return TenantRouterState {
             tenant_id: owned_tid,
             pairing_seq: 0,
-            channels: .empty,
-            access_rules: .empty,
-            pairing_codes: .empty,
-            dedup_window: .empty,
-            sessions: .empty,
-            outbound: .empty,
-            dlq: .empty,
+            channels: ManagedVec<ChannelEndpoint>.init(alloc),
+            access_rules: ManagedVec<AccessRule>.init(alloc),
+            pairing_codes: ManagedVec<PairingRecord>.init(alloc),
+            dedup_window: ManagedVec<DedupEntry>.init(alloc),
+            sessions: ManagedVec<SessionBinding>.init(alloc),
+            outbound: ManagedVec<OutboundDelivery>.init(alloc),
+            dlq: ManagedVec<OutboundDelivery>.init(alloc),
         };
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
 
         let i: usize = 0;
         while (i < _.channels.items.len) {
             _.channels.items[i].deinit(alloc);
             i += 1;
         }
-        _.channels.deinit(alloc);
+        _.channels.deinit();
 
         i = 0;
         while (i < _.access_rules.items.len) {
             _.access_rules.items[i].deinit(alloc);
             i += 1;
         }
-        _.access_rules.deinit(alloc);
+        _.access_rules.deinit();
 
         i = 0;
         while (i < _.pairing_codes.items.len) {
             _.pairing_codes.items[i].deinit(alloc);
             i += 1;
         }
-        _.pairing_codes.deinit(alloc);
+        _.pairing_codes.deinit();
 
         i = 0;
         while (i < _.dedup_window.items.len) {
             _.dedup_window.items[i].deinit(alloc);
             i += 1;
         }
-        _.dedup_window.deinit(alloc);
+        _.dedup_window.deinit();
 
         i = 0;
         while (i < _.sessions.items.len) {
             _.sessions.items[i].deinit(alloc);
             i += 1;
         }
-        _.sessions.deinit(alloc);
+        _.sessions.deinit();
 
         i = 0;
         while (i < _.outbound.items.len) {
             _.outbound.items[i].deinit(alloc);
             i += 1;
         }
-        _.outbound.deinit(alloc);
+        _.outbound.deinit();
 
         i = 0;
         while (i < _.dlq.items.len) {
             _.dlq.items[i].deinit(alloc);
             i += 1;
         }
-        _.dlq.deinit(alloc);
+        _.dlq.deinit();
     }
 
     fn findChannelIndex(channel: ChannelKind, account_id: []const u8): usize? {
@@ -1696,10 +1701,10 @@ struct TenantRouterState {
             return;
         }
         const acc = dupSlice(alloc, account_id)?;
-        errdefer alloc.free(acc);
+        errdefer freeSlice(alloc, acc);
         const peer = dupSlice(alloc, peer_id)?;
-        errdefer alloc.free(peer);
-        _.access_rules.append(alloc, AccessRule {
+        errdefer freeSlice(alloc, peer);
+        _.access_rules.push(AccessRule {
             channel: channel,
             account_id: acc,
             peer_id: peer,
@@ -1726,7 +1731,8 @@ struct TenantRouterState {
             }
             read_idx += 1;
         }
-        _.dedup_window.items.len = write_idx;
+        _.dedup_window.len = write_idx;
+        _.dedup_window.items = _.dedup_window.buf[0..write_idx];
     }
 
     fn checkAndRecordDedup(
@@ -1755,21 +1761,18 @@ struct TenantRouterState {
 
         // Enforce sliding window capacity by evicting oldest entry
         while (_.dedup_window.items.len >= max_window && _.dedup_window.items.len > 0) {
-            _.dedup_window.items[0].deinit(alloc);
-            let k: usize = 1;
-            while (k < _.dedup_window.items.len) {
-                _.dedup_window.items[k - 1] = _.dedup_window.items[k];
-                k += 1;
+            if (evicted := _.dedup_window.orderedRemove(0)) {
+                let mut_evicted = evicted;
+                mut_evicted.deinit(alloc);
             }
-            _.dedup_window.items.len -= 1;
         }
 
         const acc = dupSlice(alloc, account_id)?;
-        errdefer alloc.free(acc);
+        errdefer freeSlice(alloc, acc);
         const mid = dupSlice(alloc, message_id)?;
-        errdefer alloc.free(mid);
+        errdefer freeSlice(alloc, mid);
 
-        _.dedup_window.append(alloc, DedupEntry {
+        _.dedup_window.push(DedupEntry {
             channel: channel,
             account_id: acc,
             message_id: mid,
@@ -1830,14 +1833,14 @@ pub struct ChannelRouterHub {
     alloc: std.mem.Allocator,
     released: bool,
     config: ChannelRouterConfig,
-    tenants: std.ArrayListUnmanaged(TenantRouterState),
+    tenants: ManagedVec<TenantRouterState>,
 
     pub static fn init(alloc: std.mem.Allocator): ChannelRouterHub {
         return ChannelRouterHub {
             alloc: alloc,
             released: false,
             config: ChannelRouterConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantRouterState>.init(alloc),
         };
     }
 
@@ -1862,7 +1865,7 @@ pub struct ChannelRouterHub {
             alloc: alloc,
             released: false,
             config: cfg,
-            tenants: .empty,
+            tenants: ManagedVec<TenantRouterState>.init(alloc),
         };
     }
 
@@ -1874,7 +1877,7 @@ pub struct ChannelRouterHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -1902,7 +1905,7 @@ pub struct ChannelRouterHub {
         }
         let t = TenantRouterState.init(_.alloc, tenant_id)?;
         errdefer t.deinit(_.alloc);
-        _.tenants.append(_.alloc, t) catch {
+        _.tenants.push(t) catch {
             return ChannelRouterError.OutOfMemory;
         };
         return _.tenants.items.len - 1;
@@ -1931,12 +1934,12 @@ pub struct ChannelRouterHub {
         }
 
         const acc = dupSlice(_.alloc, cfg.account_id)?;
-        errdefer _.alloc.free(acc);
+        errdefer freeSlice(_.alloc, acc);
         const agent = dupSlice(_.alloc, cfg.default_agent_id)?;
-        errdefer _.alloc.free(agent);
+        errdefer freeSlice(_.alloc, agent);
 
         const effective_chunk = if (cfg.max_chunk_bytes == 0) cfg.channel.defaultMaxChunkBytes() else cfg.max_chunk_bytes;
-        tenant.channels.append(_.alloc, ChannelEndpoint {
+        tenant.channels.push(ChannelEndpoint {
             channel: cfg.channel,
             account_id: acc,
             default_agent_id: agent,
@@ -2026,13 +2029,10 @@ pub struct ChannelRouterHub {
         const t_idx = _.findTenantIndex(tenant_id) orelse return ChannelRouterError.TenantNotFound;
         let tenant = &_.tenants.items[t_idx];
         const r_idx = tenant.findAccessRuleIndex(channel, account_id, peer_id) orelse return false;
-        tenant.access_rules.items[r_idx].deinit(_.alloc);
-        let k = r_idx + 1;
-        while (k < tenant.access_rules.items.len) {
-            tenant.access_rules.items[k - 1] = tenant.access_rules.items[k];
-            k += 1;
+        if (removed := tenant.access_rules.orderedRemove(r_idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
         }
-        tenant.access_rules.items.len -= 1;
         return true;
     }
 
@@ -2087,14 +2087,14 @@ pub struct ChannelRouterHub {
             now_ms,
             seq,
         )?;
-        errdefer _.alloc.free(code_internal);
+        errdefer freeSlice(_.alloc, code_internal);
 
         const acc_internal = dupSlice(_.alloc, account_id)?;
-        errdefer _.alloc.free(acc_internal);
+        errdefer freeSlice(_.alloc, acc_internal);
         const peer_internal = dupSlice(_.alloc, peer_id)?;
-        errdefer _.alloc.free(peer_internal);
+        errdefer freeSlice(_.alloc, peer_internal);
 
-        tenant.pairing_codes.append(_.alloc, PairingRecord {
+        tenant.pairing_codes.push(PairingRecord {
             code: code_internal,
             channel: channel,
             account_id: acc_internal,
@@ -2108,11 +2108,11 @@ pub struct ChannelRouterHub {
         };
 
         const out_code = dupSlice(out_alloc, code_internal)?;
-        errdefer out_alloc.free(out_code);
+        errdefer freeSlice(out_alloc, out_code);
         const out_tid = dupSlice(out_alloc, tenant_id)?;
-        errdefer out_alloc.free(out_tid);
+        errdefer freeSlice(out_alloc, out_tid);
         const out_acc = dupSlice(out_alloc, account_id)?;
-        errdefer out_alloc.free(out_acc);
+        errdefer freeSlice(out_alloc, out_acc);
         const out_peer = dupSlice(out_alloc, peer_id)?;
 
         return PairingTicket {
@@ -2240,7 +2240,7 @@ pub struct ChannelRouterHub {
         let is_new_session = false;
         let session_rotated = false;
         let prev_sid_owned = dupSlice(out_alloc, "")?;
-        errdefer out_alloc.free(prev_sid_owned);
+        errdefer freeSlice(out_alloc, prev_sid_owned);
 
         let s_idx: usize = 0;
         if (existing_idx := tenant.findSessionIndex(input.channel, input.account_id, input.peer_id, input.thread_id)) {
@@ -2250,17 +2250,17 @@ pub struct ChannelRouterHub {
                 return ChannelRouterError.SessionCapacityExceeded;
             }
             const new_sid = formatDeterministicSessionId(_.alloc, input.tenant_id, rhash, 1)?;
-            errdefer _.alloc.free(new_sid);
+            errdefer freeSlice(_.alloc, new_sid);
             const acc = dupSlice(_.alloc, input.account_id)?;
-            errdefer _.alloc.free(acc);
+            errdefer freeSlice(_.alloc, acc);
             const peer = dupSlice(_.alloc, input.peer_id)?;
-            errdefer _.alloc.free(peer);
+            errdefer freeSlice(_.alloc, peer);
             const thread = dupSlice(_.alloc, input.thread_id)?;
-            errdefer _.alloc.free(thread);
+            errdefer freeSlice(_.alloc, thread);
             const agent = dupSlice(_.alloc, endpoint.default_agent_id)?;
-            errdefer _.alloc.free(agent);
+            errdefer freeSlice(_.alloc, agent);
 
-            tenant.sessions.append(_.alloc, SessionBinding {
+            tenant.sessions.push(SessionBinding {
                 channel: input.channel,
                 account_id: acc,
                 peer_id: peer,
@@ -2288,12 +2288,12 @@ pub struct ChannelRouterHub {
                 action = .SessionReset;
                 if (!is_new_session) {
                     const old_copy = dupSlice(out_alloc, sess.agent_session_id)?;
-                    out_alloc.free(prev_sid_owned);
+                    freeSlice(out_alloc, prev_sid_owned);
                     prev_sid_owned = old_copy;
 
                     const next_gen = sess.generation + 1;
                     const rotated_sid = formatDeterministicSessionId(_.alloc, input.tenant_id, sess.route_key_hash, next_gen)?;
-                    _.alloc.free(sess.agent_session_id);
+                    freeSlice(_.alloc, sess.agent_session_id);
                     sess.agent_session_id = rotated_sid;
                     sess.generation = next_gen;
                     sess.message_count = 0;
@@ -2304,12 +2304,12 @@ pub struct ChannelRouterHub {
                 action = .SessionNew;
                 if (!is_new_session) {
                     const old_copy = dupSlice(out_alloc, sess.agent_session_id)?;
-                    out_alloc.free(prev_sid_owned);
+                    freeSlice(out_alloc, prev_sid_owned);
                     prev_sid_owned = old_copy;
 
                     const next_gen = sess.generation + 1;
                     const rotated_sid = formatDeterministicSessionId(_.alloc, input.tenant_id, sess.route_key_hash, next_gen)?;
-                    _.alloc.free(sess.agent_session_id);
+                    freeSlice(_.alloc, sess.agent_session_id);
                     sess.agent_session_id = rotated_sid;
                     sess.generation = next_gen;
                     sess.message_count = 0;
@@ -2334,9 +2334,9 @@ pub struct ChannelRouterHub {
         sess.last_active_ms = input.timestamp_ms;
 
         const out_sid = dupSlice(out_alloc, sess.agent_session_id)?;
-        errdefer out_alloc.free(out_sid);
+        errdefer freeSlice(out_alloc, out_sid);
         const out_agent = dupSlice(out_alloc, sess.agent_id)?;
-        errdefer out_alloc.free(out_agent);
+        errdefer freeSlice(out_alloc, out_agent);
 
         return RouteDecision {
             alloc: out_alloc,
@@ -2374,7 +2374,7 @@ pub struct ChannelRouterHub {
         const s_idx = tenant.findSessionIndex(channel, account_id, peer_id, thread_id) orelse return ChannelRouterError.SessionNotFound;
 
         const sid_copy = dupSlice(_.alloc, new_agent_session_id)?;
-        errdefer _.alloc.free(sid_copy);
+        errdefer freeSlice(_.alloc, sid_copy);
 
         let agent_copy: ([]u8)? = null;
         if (new_agent_id.len > 0) {
@@ -2382,10 +2382,10 @@ pub struct ChannelRouterHub {
         }
 
         let sess = &tenant.sessions.items[s_idx];
-        _.alloc.free(sess.agent_session_id);
+        freeSlice(_.alloc, sess.agent_session_id);
         sess.agent_session_id = sid_copy;
         if (ac := agent_copy) {
-            _.alloc.free(sess.agent_id);
+            freeSlice(_.alloc, sess.agent_id);
             sess.agent_id = ac;
         }
         sess.last_active_ms = now_ms;
@@ -2411,11 +2411,11 @@ pub struct ChannelRouterHub {
         let sess = &tenant.sessions.items[s_idx];
         const next_gen = sess.generation + 1;
         const rotated_sid = formatDeterministicSessionId(_.alloc, tenant_id, sess.route_key_hash, next_gen)?;
-        errdefer _.alloc.free(rotated_sid);
+        errdefer freeSlice(_.alloc, rotated_sid);
 
         const out_sid = dupSlice(out_alloc, rotated_sid)?;
 
-        _.alloc.free(sess.agent_session_id);
+        freeSlice(_.alloc, sess.agent_session_id);
         sess.agent_session_id = rotated_sid;
         sess.generation = next_gen;
         sess.message_count = 0;
@@ -2448,15 +2448,15 @@ pub struct ChannelRouterHub {
         const s = tenant.sessions.items[s_idx];
 
         const tid = dupSlice(out_alloc, tenant_id)?;
-        errdefer out_alloc.free(tid);
+        errdefer freeSlice(out_alloc, tid);
         const acc = dupSlice(out_alloc, s.account_id)?;
-        errdefer out_alloc.free(acc);
+        errdefer freeSlice(out_alloc, acc);
         const peer = dupSlice(out_alloc, s.peer_id)?;
-        errdefer out_alloc.free(peer);
+        errdefer freeSlice(out_alloc, peer);
         const thread = dupSlice(out_alloc, s.thread_id)?;
-        errdefer out_alloc.free(thread);
+        errdefer freeSlice(out_alloc, thread);
         const sid = dupSlice(out_alloc, s.agent_session_id)?;
-        errdefer out_alloc.free(sid);
+        errdefer freeSlice(out_alloc, sid);
         const aid = dupSlice(out_alloc, s.agent_id)?;
 
         return SessionSnapshot {
@@ -2505,23 +2505,23 @@ pub struct ChannelRouterHub {
         }
 
         const did = dupSlice(_.alloc, input.delivery_id)?;
-        errdefer _.alloc.free(did);
+        errdefer freeSlice(_.alloc, did);
         const acc = dupSlice(_.alloc, input.account_id)?;
-        errdefer _.alloc.free(acc);
+        errdefer freeSlice(_.alloc, acc);
         const peer = dupSlice(_.alloc, input.peer_id)?;
-        errdefer _.alloc.free(peer);
+        errdefer freeSlice(_.alloc, peer);
         const thread = dupSlice(_.alloc, input.thread_id)?;
-        errdefer _.alloc.free(thread);
+        errdefer freeSlice(_.alloc, thread);
         const sid = dupSlice(_.alloc, input.agent_session_id)?;
-        errdefer _.alloc.free(sid);
+        errdefer freeSlice(_.alloc, sid);
         const payload = dupSlice(_.alloc, input.payload)?;
-        errdefer _.alloc.free(payload);
+        errdefer freeSlice(_.alloc, payload);
         const last_err = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(last_err);
+        errdefer freeSlice(_.alloc, last_err);
 
         const max_att = if (input.max_attempts == 0) _.config.max_delivery_attempts else input.max_attempts;
 
-        tenant.outbound.append(_.alloc, OutboundDelivery {
+        tenant.outbound.push(OutboundDelivery {
             delivery_id: did,
             channel: input.channel,
             account_id: acc,
@@ -2563,17 +2563,17 @@ pub struct ChannelRouterHub {
         let enqueued: usize = 0;
         let i: usize = 0;
         while (i < chunked.count()) {
-            const sub_id = if (chunked.count() == 1)
-                dupSlice(_.alloc, input.delivery_id)?
-            else
-                std.fmt.allocPrint(_.alloc, "{s}#{d}", .{ input.delivery_id, i + 1 }) catch {
-                    return ChannelRouterError.OutOfMemory;
-                };
-            defer _.alloc.free(sub_id);
+            let sub_id_buf = OwnedBytes.init(_.alloc);
+            defer sub_id_buf.deinit();
+            if (chunked.count() == 1) {
+                sub_id_buf.appendSlice(input.delivery_id) catch return ChannelRouterError.OutOfMemory;
+            } else {
+                sub_id_buf.appendFmt("{s}#{d}", .{ input.delivery_id, i + 1 }) catch return ChannelRouterError.OutOfMemory;
+            }
 
             const added = _.enqueueOutbound(OutboundMessageInput {
                 tenant_id: input.tenant_id,
-                delivery_id: sub_id,
+                delivery_id: sub_id_buf.asSlice(),
                 channel: input.channel,
                 account_id: input.account_id,
                 peer_id: input.peer_id,
@@ -2605,7 +2605,7 @@ pub struct ChannelRouterHub {
         let batch = DeliveryBatch {
             alloc: out_alloc,
             released: false,
-            items: .empty,
+            items: ManagedVec<DeliveryView>.init(out_alloc),
         };
         errdefer batch.deinit();
 
@@ -2621,7 +2621,7 @@ pub struct ChannelRouterHub {
 
                 let view = item.toView(out_alloc, tenant_id)?;
                 errdefer view.deinit(out_alloc);
-                batch.items.append(out_alloc, view) catch {
+                batch.items.push(view) catch {
                     return ChannelRouterError.OutOfMemory;
                 };
             }
@@ -2684,7 +2684,7 @@ pub struct ChannelRouterHub {
         }
 
         const reason_copy = dupSlice(_.alloc, err_reason)?;
-        _.alloc.free(item.last_error);
+        freeSlice(_.alloc, item.last_error);
         item.last_error = reason_copy;
         item.updated_at_ms = now_ms;
 
@@ -2699,15 +2699,10 @@ pub struct ChannelRouterHub {
 
             const moved = tenant.outbound.items[idx];
             // Reserve space in DLQ before removing from outbound
-            tenant.dlq.append(_.alloc, moved) catch {
+            tenant.dlq.push(moved) catch {
                 return ChannelRouterError.OutOfMemory;
             };
-            let k = idx + 1;
-            while (k < tenant.outbound.items.len) {
-                tenant.outbound.items[k - 1] = tenant.outbound.items[k];
-                k += 1;
-            }
-            tenant.outbound.items.len -= 1;
+            * = tenant.outbound.orderedRemove(idx);
 
             return DeliveryFailResult {
                 moved_to_dlq: true,
@@ -2739,7 +2734,7 @@ pub struct ChannelRouterHub {
         let batch = DeliveryBatch {
             alloc: out_alloc,
             released: false,
-            items: .empty,
+            items: ManagedVec<DeliveryView>.init(out_alloc),
         };
         errdefer batch.deinit();
 
@@ -2747,7 +2742,7 @@ pub struct ChannelRouterHub {
         while (i < tenant.dlq.items.len) {
             let view = tenant.dlq.items[i].toView(out_alloc, tenant_id)?;
             errdefer view.deinit(out_alloc);
-            batch.items.append(out_alloc, view) catch {
+            batch.items.push(view) catch {
                 return ChannelRouterError.OutOfMemory;
             };
             i += 1;
@@ -2779,16 +2774,11 @@ pub struct ChannelRouterHub {
         item.next_attempt_at_ms = now_ms;
         item.updated_at_ms = now_ms;
 
-        tenant.outbound.append(_.alloc, item) catch {
+        tenant.outbound.push(item) catch {
             return ChannelRouterError.OutOfMemory;
         };
 
-        let k = idx + 1;
-        while (k < tenant.dlq.items.len) {
-            tenant.dlq.items[k - 1] = tenant.dlq.items[k];
-            k += 1;
-        }
-        tenant.dlq.items.len -= 1;
+        * = tenant.dlq.orderedRemove(idx);
     }
 
     pub fn purgeDeadLetter(
@@ -2802,13 +2792,10 @@ pub struct ChannelRouterHub {
         let tenant = &_.tenants.items[t_idx];
         const idx = tenant.findDlqIndex(delivery_id) orelse return ChannelRouterError.DeadLetterNotFound;
 
-        tenant.dlq.items[idx].deinit(_.alloc);
-        let k = idx + 1;
-        while (k < tenant.dlq.items.len) {
-            tenant.dlq.items[k - 1] = tenant.dlq.items[k];
-            k += 1;
+        if (removed := tenant.dlq.orderedRemove(idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
         }
-        tenant.dlq.items.len -= 1;
     }
 
     // ------------------------------------------------------------------------
@@ -2857,37 +2844,37 @@ pub struct ChannelRouterHub {
     // 7.6 RFC 8878 Zstd ("CHR1") State Archive & Lossless Restore
     // ------------------------------------------------------------------------
 
-    static fn encodeDelivery(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, d: OutboundDelivery): void! {
-        writeStr(buf, alloc, d.delivery_id)?;
-        writeU8(buf, alloc, d.channel.toU8())?;
-        writeStr(buf, alloc, d.account_id)?;
-        writeStr(buf, alloc, d.peer_id)?;
-        writeStr(buf, alloc, d.thread_id)?;
-        writeStr(buf, alloc, d.agent_session_id)?;
-        writeStr(buf, alloc, d.payload)?;
-        writeU8(buf, alloc, d.status.toU8())?;
-        writeU32LE(buf, alloc, d.attempt_count)?;
-        writeU32LE(buf, alloc, d.max_attempts)?;
-        writeI64LE(buf, alloc, d.next_attempt_at_ms)?;
-        writeI64LE(buf, alloc, d.created_at_ms)?;
-        writeI64LE(buf, alloc, d.updated_at_ms)?;
-        writeStr(buf, alloc, d.last_error)?;
+    static fn encodeDelivery(buf: *OwnedBytes, d: OutboundDelivery): void! {
+        writeStr(buf, d.delivery_id)?;
+        writeU8(buf, d.channel.toU8())?;
+        writeStr(buf, d.account_id)?;
+        writeStr(buf, d.peer_id)?;
+        writeStr(buf, d.thread_id)?;
+        writeStr(buf, d.agent_session_id)?;
+        writeStr(buf, d.payload)?;
+        writeU8(buf, d.status.toU8())?;
+        writeU32LE(buf, d.attempt_count)?;
+        writeU32LE(buf, d.max_attempts)?;
+        writeI64LE(buf, d.next_attempt_at_ms)?;
+        writeI64LE(buf, d.created_at_ms)?;
+        writeI64LE(buf, d.updated_at_ms)?;
+        writeStr(buf, d.last_error)?;
     }
 
     static fn decodeDelivery(r: *BinReader, alloc: std.mem.Allocator): OutboundDelivery! {
         const delivery_id = r.readStrOwned(alloc)?;
-        errdefer alloc.free(delivery_id);
+        errdefer freeSlice(alloc, delivery_id);
         const ch = ChannelKind.fromU8(r.readU8()?)?;
         const account_id = r.readStrOwned(alloc)?;
-        errdefer alloc.free(account_id);
+        errdefer freeSlice(alloc, account_id);
         const peer_id = r.readStrOwned(alloc)?;
-        errdefer alloc.free(peer_id);
+        errdefer freeSlice(alloc, peer_id);
         const thread_id = r.readStrOwned(alloc)?;
-        errdefer alloc.free(thread_id);
+        errdefer freeSlice(alloc, thread_id);
         const agent_session_id = r.readStrOwned(alloc)?;
-        errdefer alloc.free(agent_session_id);
+        errdefer freeSlice(alloc, agent_session_id);
         const payload = r.readStrOwned(alloc)?;
-        errdefer alloc.free(payload);
+        errdefer freeSlice(alloc, payload);
         const status = DeliveryStatus.fromU8(r.readU8()?)?;
         const attempt_count = r.readU32LE()?;
         const max_attempts = r.readU32LE()?;
@@ -2914,9 +2901,9 @@ pub struct ChannelRouterHub {
         };
     }
 
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer raw.deinit(out_alloc);
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: ([]const u8)?): OwnedBytes! {
+        let raw = OwnedBytes.init(out_alloc);
+        errdefer raw.deinit();
 
         // Count matching tenants
         let t_count: u16 = 0;
@@ -2932,7 +2919,7 @@ pub struct ChannelRouterHub {
             ti += 1;
         }
 
-        writeU16LE(&raw, out_alloc, t_count)?;
+        writeU16LE(&raw, t_count)?;
 
         ti = 0;
         while (ti < _.tenants.items.len) {
@@ -2942,106 +2929,104 @@ pub struct ChannelRouterHub {
                 include = std.mem.eql(u8, t.tenant_id, ft);
             }
             if (include) {
-                writeStr(&raw, out_alloc, t.tenant_id)?;
-                writeU64LE(&raw, out_alloc, t.pairing_seq)?;
+                writeStr(&raw, t.tenant_id)?;
+                writeU64LE(&raw, t.pairing_seq)?;
 
                 // Channels
-                writeU32LE(&raw, out_alloc, @intCast(t.channels.items.len))?;
+                writeU32LE(&raw, @intCast(t.channels.items.len))?;
                 let i: usize = 0;
                 while (i < t.channels.items.len) {
                     const c = t.channels.items[i];
-                    writeU8(&raw, out_alloc, c.channel.toU8())?;
-                    writeStr(&raw, out_alloc, c.account_id)?;
-                    writeStr(&raw, out_alloc, c.default_agent_id)?;
-                    writeU8(&raw, out_alloc, c.dm_policy.toU8())?;
-                    writeU32LE(&raw, out_alloc, @intCast(c.max_chunk_bytes))?;
-                    writeU8(&raw, out_alloc, if (c.enabled) 1 else 0)?;
-                    writeI64LE(&raw, out_alloc, c.created_at_ms)?;
+                    writeU8(&raw, c.channel.toU8())?;
+                    writeStr(&raw, c.account_id)?;
+                    writeStr(&raw, c.default_agent_id)?;
+                    writeU8(&raw, c.dm_policy.toU8())?;
+                    writeU32LE(&raw, @intCast(c.max_chunk_bytes))?;
+                    writeU8(&raw, if (c.enabled) 1 else 0)?;
+                    writeI64LE(&raw, c.created_at_ms)?;
                     i += 1;
                 }
 
                 // Access rules
-                writeU32LE(&raw, out_alloc, @intCast(t.access_rules.items.len))?;
+                writeU32LE(&raw, @intCast(t.access_rules.items.len))?;
                 i = 0;
                 while (i < t.access_rules.items.len) {
                     const r = t.access_rules.items[i];
-                    writeU8(&raw, out_alloc, r.channel.toU8())?;
-                    writeStr(&raw, out_alloc, r.account_id)?;
-                    writeStr(&raw, out_alloc, r.peer_id)?;
-                    writeU8(&raw, out_alloc, r.kind.toU8())?;
-                    writeI64LE(&raw, out_alloc, r.updated_at_ms)?;
+                    writeU8(&raw, r.channel.toU8())?;
+                    writeStr(&raw, r.account_id)?;
+                    writeStr(&raw, r.peer_id)?;
+                    writeU8(&raw, r.kind.toU8())?;
+                    writeI64LE(&raw, r.updated_at_ms)?;
                     i += 1;
                 }
 
                 // Pairing codes
-                writeU32LE(&raw, out_alloc, @intCast(t.pairing_codes.items.len))?;
+                writeU32LE(&raw, @intCast(t.pairing_codes.items.len))?;
                 i = 0;
                 while (i < t.pairing_codes.items.len) {
                     const p = t.pairing_codes.items[i];
-                    writeStr(&raw, out_alloc, p.code)?;
-                    writeU8(&raw, out_alloc, p.channel.toU8())?;
-                    writeStr(&raw, out_alloc, p.account_id)?;
-                    writeStr(&raw, out_alloc, p.peer_id)?;
-                    writeI64LE(&raw, out_alloc, p.created_at_ms)?;
-                    writeI64LE(&raw, out_alloc, p.expires_at_ms)?;
-                    writeU8(&raw, out_alloc, if (p.redeemed) 1 else 0)?;
-                    writeI64LE(&raw, out_alloc, p.redeemed_at_ms)?;
+                    writeStr(&raw, p.code)?;
+                    writeU8(&raw, p.channel.toU8())?;
+                    writeStr(&raw, p.account_id)?;
+                    writeStr(&raw, p.peer_id)?;
+                    writeI64LE(&raw, p.created_at_ms)?;
+                    writeI64LE(&raw, p.expires_at_ms)?;
+                    writeU8(&raw, if (p.redeemed) 1 else 0)?;
+                    writeI64LE(&raw, p.redeemed_at_ms)?;
                     i += 1;
                 }
 
                 // Dedup window
-                writeU32LE(&raw, out_alloc, @intCast(t.dedup_window.items.len))?;
+                writeU32LE(&raw, @intCast(t.dedup_window.items.len))?;
                 i = 0;
                 while (i < t.dedup_window.items.len) {
                     const d = t.dedup_window.items[i];
-                    writeU8(&raw, out_alloc, d.channel.toU8())?;
-                    writeStr(&raw, out_alloc, d.account_id)?;
-                    writeStr(&raw, out_alloc, d.message_id)?;
-                    writeI64LE(&raw, out_alloc, d.seen_at_ms)?;
+                    writeU8(&raw, d.channel.toU8())?;
+                    writeStr(&raw, d.account_id)?;
+                    writeStr(&raw, d.message_id)?;
+                    writeI64LE(&raw, d.seen_at_ms)?;
                     i += 1;
                 }
 
                 // Sessions
-                writeU32LE(&raw, out_alloc, @intCast(t.sessions.items.len))?;
+                writeU32LE(&raw, @intCast(t.sessions.items.len))?;
                 i = 0;
                 while (i < t.sessions.items.len) {
                     const s = t.sessions.items[i];
-                    writeU8(&raw, out_alloc, s.channel.toU8())?;
-                    writeStr(&raw, out_alloc, s.account_id)?;
-                    writeStr(&raw, out_alloc, s.peer_id)?;
-                    writeStr(&raw, out_alloc, s.thread_id)?;
-                    writeStr(&raw, out_alloc, s.agent_session_id)?;
-                    writeStr(&raw, out_alloc, s.agent_id)?;
-                    writeU64LE(&raw, out_alloc, s.route_key_hash)?;
-                    writeU32LE(&raw, out_alloc, s.generation)?;
-                    writeU64LE(&raw, out_alloc, s.message_count)?;
-                    writeI64LE(&raw, out_alloc, s.created_at_ms)?;
-                    writeI64LE(&raw, out_alloc, s.last_active_ms)?;
+                    writeU8(&raw, s.channel.toU8())?;
+                    writeStr(&raw, s.account_id)?;
+                    writeStr(&raw, s.peer_id)?;
+                    writeStr(&raw, s.thread_id)?;
+                    writeStr(&raw, s.agent_session_id)?;
+                    writeStr(&raw, s.agent_id)?;
+                    writeU64LE(&raw, s.route_key_hash)?;
+                    writeU32LE(&raw, s.generation)?;
+                    writeU64LE(&raw, s.message_count)?;
+                    writeI64LE(&raw, s.created_at_ms)?;
+                    writeI64LE(&raw, s.last_active_ms)?;
                     i += 1;
                 }
 
                 // Outbound deliveries
-                writeU32LE(&raw, out_alloc, @intCast(t.outbound.items.len))?;
+                writeU32LE(&raw, @intCast(t.outbound.items.len))?;
                 i = 0;
                 while (i < t.outbound.items.len) {
-                    ChannelRouterHub.encodeDelivery(&raw, out_alloc, t.outbound.items[i])?;
+                    ChannelRouterHub.encodeDelivery(&raw, t.outbound.items[i])?;
                     i += 1;
                 }
 
                 // DLQ
-                writeU32LE(&raw, out_alloc, @intCast(t.dlq.items.len))?;
+                writeU32LE(&raw, @intCast(t.dlq.items.len))?;
                 i = 0;
                 while (i < t.dlq.items.len) {
-                    ChannelRouterHub.encodeDelivery(&raw, out_alloc, t.dlq.items[i])?;
+                    ChannelRouterHub.encodeDelivery(&raw, t.dlq.items[i])?;
                     i += 1;
                 }
             }
             ti += 1;
         }
 
-        return raw.toOwnedSlice(out_alloc) catch {
-            return ChannelRouterError.OutOfMemory;
-        };
+        return raw;
     }
 
     fn buildArchiveFrame(
@@ -3059,31 +3044,34 @@ pub struct ChannelRouterHub {
         const compressed = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return ChannelRouterError.CompressionFailed;
         };
-        defer out_alloc.free(compressed);
+        defer freeSlice(out_alloc, compressed);
 
         if (compressed.len > std.math.maxInt(u32)) return ChannelRouterError.CompressionFailed;
 
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, CHR_HEADER_SIZE + compressed.len) catch {
-            return ChannelRouterError.OutOfMemory;
-        };
-        @memcpy(frame[0..4], CHR_MAGIC);
-        frame[4] = CHR_VERSION;
-        frame[5] = CHR_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        std.mem.writeInt(u32, frame[8..12], @intCast(raw.len), .little);
-        std.mem.writeInt(u32, frame[12..16], @intCast(compressed.len), .little);
-        std.mem.writeInt(u16, frame[16..18], tenant_count, .little);
-        std.mem.writeInt(u16, frame[18..20], session_count, .little);
-        std.mem.writeInt(u64, frame[20..28], raw_hash, .little);
-        std.mem.writeInt(u64, frame[28..36], comp_hash, .little);
+        let hdr_buf: [CHR_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], CHR_MAGIC);
+        hdr_buf[4] = CHR_VERSION;
+        hdr_buf[5] = CHR_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        std.mem.writeInt(u32, hdr_buf[8..12], @intCast(raw.len), .little);
+        std.mem.writeInt(u32, hdr_buf[12..16], @intCast(compressed.len), .little);
+        std.mem.writeInt(u16, hdr_buf[16..18], tenant_count, .little);
+        std.mem.writeInt(u16, hdr_buf[18..20], session_count, .little);
+        std.mem.writeInt(u64, hdr_buf[20..28], raw_hash, .little);
+        std.mem.writeInt(u64, hdr_buf[28..36], comp_hash, .little);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(CHR_HEADER_SIZE + compressed.len) catch return ChannelRouterError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return ChannelRouterError.OutOfMemory;
         if (compressed.len > 0) {
-            @memcpy(frame[CHR_HEADER_SIZE..], compressed);
+            frame_buf.appendSlice(compressed) catch return ChannelRouterError.OutOfMemory;
         }
-        return frame;
+        return frame_buf.toOwnedSlice() catch return ChannelRouterError.OutOfMemory;
     }
 
     pub fn exportArchive(out_alloc: std.mem.Allocator): []u8! {
@@ -3091,11 +3079,11 @@ pub struct ChannelRouterHub {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
-        const raw = _.encodeRawPayload(out_alloc, null)?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, null)?;
+        defer raw_buf.deinit();
         const st = _.stats();
         const sess_u16: u16 = if (st.session_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(st.session_count);
-        return _.buildArchiveFrame(out_alloc, raw, @intCast(_.tenants.items.len), sess_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), @intCast(_.tenants.items.len), sess_u16, zstd_level);
     }
 
     pub fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: []const u8): []u8! {
@@ -3109,11 +3097,11 @@ pub struct ChannelRouterHub {
     ): []u8! {
         if (tenant_id.len == 0) return ChannelRouterError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return ChannelRouterError.TenantNotFound;
-        const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, tenant_id)?;
+        defer raw_buf.deinit();
         const s_cnt = _.tenants.items[t_idx].sessions.items.len;
         const sess_u16: u16 = if (s_cnt > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(s_cnt);
-        return _.buildArchiveFrame(out_alloc, raw, 1, sess_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), 1, sess_u16, zstd_level);
     }
 
     /// Atomically imports a `"CHR1"` archive into this hub. Existing tenants with
@@ -3129,7 +3117,7 @@ pub struct ChannelRouterHub {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return ChannelRouterError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer freeSlice(_.alloc, raw);
 
         if (raw.len != (hdr.raw_size as usize)) {
             return ChannelRouterError.InvalidArchive;
@@ -3138,14 +3126,14 @@ pub struct ChannelRouterHub {
             return ChannelRouterError.ChecksumMismatch;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantRouterState) = .empty;
+        let staged_tenants = ManagedVec<TenantRouterState>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let report = RestoreReport {
@@ -3167,7 +3155,7 @@ pub struct ChannelRouterHub {
         let ti: usize = 0;
         while (ti < t_count) {
             const tid = r.readStrOwned(_.alloc)?;
-            defer _.alloc.free(tid);
+            defer freeSlice(_.alloc, tid);
             if (tid.len == 0) return ChannelRouterError.InvalidArchive;
 
             let t = TenantRouterState.init(_.alloc, tid)?;
@@ -3180,14 +3168,14 @@ pub struct ChannelRouterHub {
             while (i < ch_count) {
                 const ch = ChannelKind.fromU8(r.readU8()?)?;
                 const acc = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(acc);
+                errdefer freeSlice(_.alloc, acc);
                 const aid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(aid);
+                errdefer freeSlice(_.alloc, aid);
                 const pol = DmPolicy.fromU8(r.readU8()?)?;
                 const max_cb = (r.readU32LE()?) as usize;
                 const enabled = (r.readU8()?) != 0;
                 const created = r.readI64LE()?;
-                t.channels.append(_.alloc, ChannelEndpoint {
+                t.channels.push(ChannelEndpoint {
                     channel: ch,
                     account_id: acc,
                     default_agent_id: aid,
@@ -3208,12 +3196,12 @@ pub struct ChannelRouterHub {
             while (i < ar_count) {
                 const ch = ChannelKind.fromU8(r.readU8()?)?;
                 const acc = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(acc);
+                errdefer freeSlice(_.alloc, acc);
                 const peer = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(peer);
+                errdefer freeSlice(_.alloc, peer);
                 const kind = AccessListKind.fromU8(r.readU8()?)?;
                 const updated = r.readI64LE()?;
-                t.access_rules.append(_.alloc, AccessRule {
+                t.access_rules.push(AccessRule {
                     channel: ch,
                     account_id: acc,
                     peer_id: peer,
@@ -3231,17 +3219,17 @@ pub struct ChannelRouterHub {
             i = 0;
             while (i < pc_count) {
                 const code = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(code);
+                errdefer freeSlice(_.alloc, code);
                 const ch = ChannelKind.fromU8(r.readU8()?)?;
                 const acc = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(acc);
+                errdefer freeSlice(_.alloc, acc);
                 const peer = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(peer);
+                errdefer freeSlice(_.alloc, peer);
                 const created = r.readI64LE()?;
                 const expires = r.readI64LE()?;
                 const redeemed = (r.readU8()?) != 0;
                 const redeemed_at = r.readI64LE()?;
-                t.pairing_codes.append(_.alloc, PairingRecord {
+                t.pairing_codes.push(PairingRecord {
                     code: code,
                     channel: ch,
                     account_id: acc,
@@ -3263,11 +3251,11 @@ pub struct ChannelRouterHub {
             while (i < dd_count) {
                 const ch = ChannelKind.fromU8(r.readU8()?)?;
                 const acc = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(acc);
+                errdefer freeSlice(_.alloc, acc);
                 const mid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(mid);
+                errdefer freeSlice(_.alloc, mid);
                 const seen = r.readI64LE()?;
-                t.dedup_window.append(_.alloc, DedupEntry {
+                t.dedup_window.push(DedupEntry {
                     channel: ch,
                     account_id: acc,
                     message_id: mid,
@@ -3285,21 +3273,21 @@ pub struct ChannelRouterHub {
             while (i < ss_count) {
                 const ch = ChannelKind.fromU8(r.readU8()?)?;
                 const acc = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(acc);
+                errdefer freeSlice(_.alloc, acc);
                 const peer = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(peer);
+                errdefer freeSlice(_.alloc, peer);
                 const thread = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(thread);
+                errdefer freeSlice(_.alloc, thread);
                 const sid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(sid);
+                errdefer freeSlice(_.alloc, sid);
                 const aid = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(aid);
+                errdefer freeSlice(_.alloc, aid);
                 const rhash = r.readU64LE()?;
                 const gen = r.readU32LE()?;
                 const mcnt = r.readU64LE()?;
                 const created = r.readI64LE()?;
                 const last_act = r.readI64LE()?;
-                t.sessions.append(_.alloc, SessionBinding {
+                t.sessions.push(SessionBinding {
                     channel: ch,
                     account_id: acc,
                     peer_id: peer,
@@ -3324,7 +3312,7 @@ pub struct ChannelRouterHub {
             while (i < ob_count) {
                 let d = ChannelRouterHub.decodeDelivery(&r, _.alloc)?;
                 errdefer d.deinit(_.alloc);
-                t.outbound.append(_.alloc, d) catch {
+                t.outbound.push(d) catch {
                     return ChannelRouterError.OutOfMemory;
                 };
                 report.outbound_restored += 1;
@@ -3337,14 +3325,14 @@ pub struct ChannelRouterHub {
             while (i < dlq_count) {
                 let d = ChannelRouterHub.decodeDelivery(&r, _.alloc)?;
                 errdefer d.deinit(_.alloc);
-                t.dlq.append(_.alloc, d) catch {
+                t.dlq.push(d) catch {
                     return ChannelRouterError.OutOfMemory;
                 };
                 report.dlq_restored += 1;
                 i += 1;
             }
 
-            staged_tenants.append(_.alloc, t) catch {
+            staged_tenants.push(t) catch {
                 return ChannelRouterError.OutOfMemory;
             };
             report.tenants_restored += 1;
@@ -3370,22 +3358,22 @@ pub struct ChannelRouterHub {
                         staged_tenants.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged_tenants.deinit(_.alloc);
+                    staged_tenants.deinit();
                     return ChannelRouterError.TenantCapacityExceeded;
                 }
-                _.tenants.append(_.alloc, incoming) catch {
+                _.tenants.push(incoming) catch {
                     let rem = si;
                     while (rem < staged_tenants.items.len) {
                         staged_tenants.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged_tenants.deinit(_.alloc);
+                    staged_tenants.deinit();
                     return ChannelRouterError.OutOfMemory;
                 };
             }
             si += 1;
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return report;
     }

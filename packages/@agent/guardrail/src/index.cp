@@ -30,6 +30,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const GRD_MAGIC: []const u8 = "GRD1";
 pub const GRD_VERSION: u8 = 1;
@@ -138,15 +139,14 @@ pub struct InputInspectionResult {
     pub alloc: std.mem.Allocator,
     pub decision: GuardDecision,
     pub risk_score_bps: u32,
-    pub hits: std.ArrayListUnmanaged(RuleHit),
+    pub hits: ManagedVec<RuleHit>,
 
     ~init() {
         _.deinit();
     }
 
     pub fn deinit(*_) {
-        _.hits.deinit(_.alloc);
-        _.hits = .empty;
+        _.hits.deinit();
     }
 
     pub fn hitCount(): usize {
@@ -170,7 +170,7 @@ pub struct OutputInspectionResult {
     pub secrets_redacted: usize,
     pub blocked_terms_matched: usize,
     pub sanitized_text: []u8,
-    pub hits: std.ArrayListUnmanaged(RuleHit),
+    pub hits: ManagedVec<RuleHit>,
 
     ~init() {
         _.deinit();
@@ -178,11 +178,10 @@ pub struct OutputInspectionResult {
 
     pub fn deinit(*_) {
         if (_.sanitized_text.len > 0) {
-            _.alloc.free(_.sanitized_text);
+            unsafe { _.alloc.free(_.sanitized_text); }
             _.sanitized_text = &.{};
         }
-        _.hits.deinit(_.alloc);
-        _.hits = .empty;
+        _.hits.deinit();
     }
 
     pub fn asSlice(): []const u8 {
@@ -229,7 +228,7 @@ pub struct MaskResult {
 
     pub fn deinit(*_) {
         if (_.masked_text.len > 0) {
-            _.alloc.free(_.masked_text);
+            unsafe { _.alloc.free(_.masked_text); }
             _.masked_text = &.{};
         }
     }
@@ -252,7 +251,7 @@ pub struct UnmaskResult {
     pub fn deinit(*_) {
         if (_.restored_text.len > 0) {
             std.crypto.secureZero(u8, _.restored_text);
-            _.alloc.free(_.restored_text);
+            unsafe { _.alloc.free(_.restored_text); }
             _.restored_text = &.{};
         }
     }
@@ -363,19 +362,19 @@ fn findIgnoreCase(haystack: []const u8, needle: []const u8, start: usize): usize
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return GuardrailError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return GuardrailError.OutOfMemory;
     @memcpy(out, src);
     return out;
 }
 
 fn freeSlice(alloc: std.mem.Allocator, buf: []u8) {
-    if (buf.len > 0) alloc.free(buf);
+    if (buf.len > 0) unsafe { alloc.free(buf); }
 }
 
 fn zeroAndFreeSlice(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
         std.crypto.secureZero(u8, buf);
-        alloc.free(buf);
+        unsafe { alloc.free(buf); }
     }
 }
 
@@ -399,42 +398,42 @@ fn formatU32Dec(buf: *[16]u8, value: u32): []const u8 {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return GuardrailError.OutOfMemory;
+        _.buf.appendByte(v) catch return GuardrailError.OutOfMemory;
     }
 
     fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return GuardrailError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return GuardrailError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return GuardrailError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return GuardrailError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return GuardrailError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return GuardrailError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         if (s.len > 0xffff_ffff) return GuardrailError.InvalidArchive;
         _.writeU32(s.len as u32)?;
-        _.buf.appendSlice(_.alloc, s) catch return GuardrailError.OutOfMemory;
+        _.buf.appendSlice(s) catch return GuardrailError.OutOfMemory;
     }
 }
 
@@ -914,14 +913,14 @@ pub struct PiiMaskSession {
     alloc: std.mem.Allocator,
     opts: PiiMaskOptions,
     next_seq: u32,
-    entries: std.ArrayListUnmanaged(PiiVaultEntry),
+    entries: ManagedVec<PiiVaultEntry>,
 
     pub static fn init(alloc: std.mem.Allocator, opts: PiiMaskOptions): PiiMaskSession {
         return PiiMaskSession {
             alloc: alloc,
             opts: opts,
             next_seq: 1,
-            entries: .empty,
+            entries: ManagedVec<PiiVaultEntry>.init(alloc),
         };
     }
 
@@ -935,8 +934,7 @@ pub struct PiiMaskSession {
             _.entries.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.entries.deinit(_.alloc);
-        _.entries = .empty;
+        _.entries.deinit();
     }
 
     pub fn tokenCount(): usize {
@@ -966,8 +964,8 @@ pub struct PiiMaskSession {
 
         // Format: [[PII_<LABEL>_<SEQ>]]
         const ph_len = 6 + label.len + 1 + seq_str.len + 2;
-        let ph = _.alloc.alloc(u8, ph_len) catch return GuardrailError.OutOfMemory;
-        errdefer _.alloc.free(ph);
+        let ph = unsafe { _.alloc.alloc(u8, ph_len) } catch return GuardrailError.OutOfMemory;
+        errdefer unsafe { _.alloc.free(ph); }
 
         let p: usize = 0;
         @memcpy(ph[p..p + 6], "[[PII_");
@@ -989,14 +987,14 @@ pub struct PiiMaskSession {
             original: orig,
             reversible: _.isReversibleKind(kind),
         };
-        _.entries.append(_.alloc, entry) catch return GuardrailError.OutOfMemory;
+        _.entries.push(entry) catch return GuardrailError.OutOfMemory;
         _.next_seq += 1;
         return _.entries.items[_.entries.items.len - 1].placeholder;
     }
 
     pub fn maskText(*_, out_alloc: std.mem.Allocator, input: []const u8): MaskResult! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
 
         let replacements: usize = 0;
         let email_count: usize = 0;
@@ -1048,7 +1046,7 @@ pub struct PiiMaskSession {
 
             if (matched_len > 0) {
                 const ph = _.internToken(matched_kind, input[i..i + matched_len])?;
-                out.appendSlice(out_alloc, ph) catch return GuardrailError.OutOfMemory;
+                out.appendSlice(ph) catch return GuardrailError.OutOfMemory;
                 replacements += 1;
                 switch (matched_kind) {
                     PiiKind.Email => email_count += 1,
@@ -1059,12 +1057,12 @@ pub struct PiiMaskSession {
                 }
                 i += matched_len;
             } else {
-                out.append(out_alloc, input[i]) catch return GuardrailError.OutOfMemory;
+                out.appendByte(input[i]) catch return GuardrailError.OutOfMemory;
                 i += 1;
             }
         }
 
-        const owned = out.toOwnedSlice(out_alloc) catch return GuardrailError.OutOfMemory;
+        const owned = out.toOwnedSlice() catch return GuardrailError.OutOfMemory;
         return MaskResult {
             alloc: out_alloc,
             masked_text: owned,
@@ -1078,8 +1076,8 @@ pub struct PiiMaskSession {
     }
 
     pub fn unmaskText(out_alloc: std.mem.Allocator, text: []const u8): UnmaskResult! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
 
         let restored_count: usize = 0;
         let skipped_oneway_count: usize = 0;
@@ -1110,10 +1108,10 @@ pub struct PiiMaskSession {
                     if (idx := matched_idx) {
                         const entry = _.entries.items[idx];
                         if (entry.reversible) {
-                            out.appendSlice(out_alloc, entry.original) catch return GuardrailError.OutOfMemory;
+                            out.appendSlice(entry.original) catch return GuardrailError.OutOfMemory;
                             restored_count += 1;
                         } else {
-                            out.appendSlice(out_alloc, token_slice) catch return GuardrailError.OutOfMemory;
+                            out.appendSlice(token_slice) catch return GuardrailError.OutOfMemory;
                             skipped_oneway_count += 1;
                         }
                         i = end_pos + 2;
@@ -1121,11 +1119,11 @@ pub struct PiiMaskSession {
                     }
                 }
             }
-            out.append(out_alloc, text[i]) catch return GuardrailError.OutOfMemory;
+            out.appendByte(text[i]) catch return GuardrailError.OutOfMemory;
             i += 1;
         }
 
-        const owned = out.toOwnedSlice(out_alloc) catch return GuardrailError.OutOfMemory;
+        const owned = out.toOwnedSlice() catch return GuardrailError.OutOfMemory;
         return UnmaskResult {
             alloc: out_alloc,
             restored_text: owned,
@@ -1149,7 +1147,7 @@ struct TenantGuardState {
     block_on_canary_leak: bool,
     redact_output_secrets: bool,
     system_prompt_canary: []u8,
-    custom_blocked_terms: std.ArrayListUnmanaged([]u8),
+    custom_blocked_terms: ManagedVec<[]u8>,
     stats: TenantGuardStats,
 
     static fn initFromPolicy(
@@ -1163,14 +1161,14 @@ struct TenantGuardState {
         const canary = dupSlice(alloc, policy.system_prompt_canary)?;
         errdefer zeroAndFreeSlice(alloc, canary);
 
-        let terms: std.ArrayListUnmanaged([]u8) = .empty;
+        let terms = ManagedVec<[]u8>.init(alloc);
         errdefer {
             let ti: usize = 0;
             while (ti < terms.items.len) {
                 freeSlice(alloc, terms.items[ti]);
                 ti += 1;
             }
-            terms.deinit(alloc);
+            terms.deinit();
         }
 
         let i: usize = 0;
@@ -1179,7 +1177,7 @@ struct TenantGuardState {
             if (term.len > 0) {
                 const dup = dupSlice(alloc, term)?;
                 errdefer freeSlice(alloc, dup);
-                terms.append(alloc, dup) catch return GuardrailError.OutOfMemory;
+                terms.push(dup) catch return GuardrailError.OutOfMemory;
             }
             i += 1;
         }
@@ -1207,10 +1205,9 @@ struct TenantGuardState {
             freeSlice(alloc, _.custom_blocked_terms.items[i]);
             i += 1;
         }
-        _.custom_blocked_terms.deinit(alloc);
+        _.custom_blocked_terms.deinit();
         _.tenant_id = &.{};
         _.system_prompt_canary = &.{};
-        _.custom_blocked_terms = .empty;
     }
 }
 
@@ -1260,7 +1257,7 @@ pub struct GuardrailHub {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantGuardState),
+    tenants: ManagedVec<TenantGuardState>,
 
     pub static fn init(alloc: std.mem.Allocator, cfg: GuardrailConfig): GuardrailHub! {
         cfg.validate()?;
@@ -1268,7 +1265,7 @@ pub struct GuardrailHub {
             alloc: alloc,
             zstd_level: cfg.zstd_level,
             max_archive_bytes: cfg.max_archive_bytes,
-            tenants: .empty,
+            tenants: ManagedVec<TenantGuardState>.init(alloc),
         };
     }
 
@@ -1282,8 +1279,7 @@ pub struct GuardrailHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
     }
 
     fn findTenantIndex(tenant_id: []const u8): usize? {
@@ -1316,7 +1312,7 @@ pub struct GuardrailHub {
             _.tenants.items[idx].deinit(_.alloc);
             _.tenants.items[idx] = next_state;
         } else {
-            _.tenants.append(_.alloc, next_state) catch return GuardrailError.OutOfMemory;
+            _.tenants.push(next_state) catch return GuardrailError.OutOfMemory;
         }
     }
 
@@ -1369,8 +1365,8 @@ pub struct GuardrailHub {
         const idx = _.findTenantIndex(tenant_id) orelse return GuardrailError.TenantNotFound;
         const st = &_.tenants.items[idx];
 
-        let hits: std.ArrayListUnmanaged(RuleHit) = .empty;
-        errdefer hits.deinit(out_alloc);
+        let hits = ManagedVec<RuleHit>.init(out_alloc);
+        errdefer hits.deinit();
 
         let risk_score: u32 = 0;
 
@@ -1379,7 +1375,7 @@ pub struct GuardrailHub {
         while (ri < BUILTIN_INPUT_RULES.len) {
             const rule = BUILTIN_INPUT_RULES[ri];
             if (pos := findIgnoreCase(prompt, rule.pattern, 0)) {
-                hits.append(out_alloc, RuleHit {
+                hits.push(RuleHit {
                     category: rule.category,
                     rule_id: rule.rule_id,
                     score_bps: rule.score_bps,
@@ -1397,7 +1393,7 @@ pub struct GuardrailHub {
             const term = st.custom_blocked_terms.items[ti];
             if (pos := findIgnoreCase(prompt, term, 0)) {
                 const term_score: u32 = 5000;
-                hits.append(out_alloc, RuleHit {
+                hits.push(RuleHit {
                     category: RuleCategory.CustomBlockedTerm,
                     rule_id: "tenant.custom.blocked_term",
                     score_bps: term_score,
@@ -1445,8 +1441,8 @@ pub struct GuardrailHub {
         const idx = _.findTenantIndex(tenant_id) orelse return GuardrailError.TenantNotFound;
         const st = &_.tenants.items[idx];
 
-        let hits: std.ArrayListUnmanaged(RuleHit) = .empty;
-        errdefer hits.deinit(out_alloc);
+        let hits = ManagedVec<RuleHit>.init(out_alloc);
+        errdefer hits.deinit();
 
         let canary_leaked = false;
         let secrets_redacted: usize = 0;
@@ -1457,7 +1453,7 @@ pub struct GuardrailHub {
         if (st.system_prompt_canary.len > 0) {
             if (pos := findIgnoreCase(output, st.system_prompt_canary, 0)) {
                 canary_leaked = true;
-                hits.append(out_alloc, RuleHit {
+                hits.push(RuleHit {
                     category: RuleCategory.CanaryLeak,
                     rule_id: "dlp.canary.system_prompt_leak",
                     score_bps: BPS_SCALE,
@@ -1484,13 +1480,13 @@ pub struct GuardrailHub {
         }
 
         // Single-pass output sanitizer for canary (when non-blocking), API secrets, and custom blocked terms
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         let i: usize = 0;
         while (i < output.len) {
             if (st.system_prompt_canary.len > 0 && eqlIgnoreCaseAt(output, i, st.system_prompt_canary)) {
-                buf.appendSlice(out_alloc, REDACTED_CANARY_TEXT) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(REDACTED_CANARY_TEXT) catch return GuardrailError.OutOfMemory;
                 decision = OutputDecision.Redact;
                 i += st.system_prompt_canary.len;
                 continue;
@@ -1499,14 +1495,14 @@ pub struct GuardrailHub {
             if (st.redact_output_secrets) {
                 const klen = matchApiKeyAt(output, i);
                 if (klen > 0) {
-                    hits.append(out_alloc, RuleHit {
+                    hits.push(RuleHit {
                         category: RuleCategory.SecretLeak,
                         rule_id: "dlp.secret.api_key",
                         score_bps: 7500,
                         offset: i,
                         match_len: klen,
                     }) catch return GuardrailError.OutOfMemory;
-                    buf.appendSlice(out_alloc, REDACTED_SECRET_TEXT) catch return GuardrailError.OutOfMemory;
+                    buf.appendSlice(REDACTED_SECRET_TEXT) catch return GuardrailError.OutOfMemory;
                     secrets_redacted += 1;
                     decision = OutputDecision.Redact;
                     i += klen;
@@ -1525,25 +1521,25 @@ pub struct GuardrailHub {
                 ti += 1;
             }
             if (term_matched_len > 0) {
-                hits.append(out_alloc, RuleHit {
+                hits.push(RuleHit {
                     category: RuleCategory.CustomBlockedTerm,
                     rule_id: "dlp.custom.blocked_term",
                     score_bps: 6000,
                     offset: i,
                     match_len: term_matched_len,
                 }) catch return GuardrailError.OutOfMemory;
-                buf.appendSlice(out_alloc, REDACTED_TERM_TEXT) catch return GuardrailError.OutOfMemory;
+                buf.appendSlice(REDACTED_TERM_TEXT) catch return GuardrailError.OutOfMemory;
                 blocked_terms_matched += 1;
                 decision = OutputDecision.Redact;
                 i += term_matched_len;
                 continue;
             }
 
-            buf.append(out_alloc, output[i]) catch return GuardrailError.OutOfMemory;
+            buf.appendByte(output[i]) catch return GuardrailError.OutOfMemory;
             i += 1;
         }
 
-        const sanitized = buf.toOwnedSlice(out_alloc) catch return GuardrailError.OutOfMemory;
+        const sanitized = buf.toOwnedSlice() catch return GuardrailError.OutOfMemory;
 
         st.stats.outputs_inspected += 1;
         if (canary_leaked) st.stats.canary_leaks_blocked += 1;
@@ -1626,14 +1622,14 @@ pub struct GuardrailHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return GuardrailError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer unsafe { _.alloc.free(compressed); }
 
         if (compressed.len > 0xffff_ffff) {
             return GuardrailError.CompressionFailed;
         }
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, GRD_HEADER_SIZE + compressed.len) catch {
+        let frame = unsafe { out_alloc.alloc(u8, GRD_HEADER_SIZE + compressed.len) } catch {
             return GuardrailError.OutOfMemory;
         };
 
@@ -1667,7 +1663,7 @@ pub struct GuardrailHub {
         const raw = zstdDecompress(_.alloc, archive[GRD_HEADER_SIZE..], _.max_archive_bytes) catch {
             return GuardrailError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len != (hdr.raw_size as usize)) return GuardrailError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a64) return GuardrailError.ChecksumMismatch;
@@ -1701,14 +1697,14 @@ pub struct GuardrailHub {
         const canary_dup = dupSlice(_.alloc, canary_slice)?;
         errdefer zeroAndFreeSlice(_.alloc, canary_dup);
 
-        let terms: std.ArrayListUnmanaged([]u8) = .empty;
+        let terms = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < terms.items.len) {
                 freeSlice(_.alloc, terms.items[k]);
                 k += 1;
             }
-            terms.deinit(_.alloc);
+            terms.deinit();
         }
 
         let ti: usize = 0;
@@ -1716,7 +1712,7 @@ pub struct GuardrailHub {
             const term = rd.readSlice()?;
             const dup = dupSlice(_.alloc, term)?;
             errdefer freeSlice(_.alloc, dup);
-            terms.append(_.alloc, dup) catch return GuardrailError.OutOfMemory;
+            terms.push(dup) catch return GuardrailError.OutOfMemory;
             ti += 1;
         }
 
@@ -1753,7 +1749,7 @@ pub struct GuardrailHub {
             _.tenants.items[old_idx].deinit(_.alloc);
             _.tenants.items[old_idx] = staged;
         } else {
-            _.tenants.append(_.alloc, staged) catch {
+            _.tenants.push(staged) catch {
                 staged.deinit(_.alloc);
                 return GuardrailError.OutOfMemory;
             };

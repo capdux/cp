@@ -37,6 +37,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const HRN_MAGIC: []const u8 = "HRN1";
 pub const HRN_VERSION: u8 = 1;
@@ -269,7 +270,7 @@ pub struct CritiqueRecord {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.feedback.len > 0) {
-            alloc.free(_.feedback);
+            unsafe { alloc.free(_.feedback); }
             _.feedback = &.{};
         }
     }
@@ -279,7 +280,7 @@ pub struct TaskNode {
     pub node_id: []u8,
     pub role: []u8,
     pub prompt: []u8,
-    pub deps: std.ArrayListUnmanaged([]u8),
+    pub deps: ManagedVec<[]u8>,
     pub status: NodeStatus,
     pub max_revisions: u32,
     pub revision: u32,
@@ -291,44 +292,46 @@ pub struct TaskNode {
     pub last_score_bps: u32,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
-    pub critiques: std.ArrayListUnmanaged(CritiqueRecord),
+    pub critiques: ManagedVec<CritiqueRecord>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.node_id.len > 0) {
-            alloc.free(_.node_id);
-            _.node_id = &.{};
-        }
-        if (_.role.len > 0) {
-            alloc.free(_.role);
-            _.role = &.{};
-        }
-        if (_.prompt.len > 0) {
-            alloc.free(_.prompt);
-            _.prompt = &.{};
+        unsafe {
+            if (_.node_id.len > 0) {
+                alloc.free(_.node_id);
+                _.node_id = &.{};
+            }
+            if (_.role.len > 0) {
+                alloc.free(_.role);
+                _.role = &.{};
+            }
+            if (_.prompt.len > 0) {
+                alloc.free(_.prompt);
+                _.prompt = &.{};
+            }
         }
         let i: usize = 0;
         while (i < _.deps.items.len) {
-            alloc.free(_.deps.items[i]);
+            unsafe { alloc.free(_.deps.items[i]); }
             i += 1;
         }
-        _.deps.deinit(alloc);
-        _.deps = .empty;
+        _.deps.deinit();
 
-        if (_.output.len > 0) {
-            alloc.free(_.output);
-            _.output = &.{};
-        }
-        if (_.last_feedback.len > 0) {
-            alloc.free(_.last_feedback);
-            _.last_feedback = &.{};
+        unsafe {
+            if (_.output.len > 0) {
+                alloc.free(_.output);
+                _.output = &.{};
+            }
+            if (_.last_feedback.len > 0) {
+                alloc.free(_.last_feedback);
+                _.last_feedback = &.{};
+            }
         }
         let j: usize = 0;
         while (j < _.critiques.items.len) {
             _.critiques.items[j].deinit(alloc);
             j += 1;
         }
-        _.critiques.deinit(alloc);
-        _.critiques = .empty;
+        _.critiques.deinit();
     }
 
     pub fn hasDep(dep_id: []const u8): bool {
@@ -353,31 +356,33 @@ pub struct ClaimedTask {
     pub last_feedback: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.run_id.len > 0) {
-            alloc.free(_.run_id);
-            _.run_id = &.{};
-        }
-        if (_.node_id.len > 0) {
-            alloc.free(_.node_id);
-            _.node_id = &.{};
-        }
-        if (_.role.len > 0) {
-            alloc.free(_.role);
-            _.role = &.{};
-        }
-        if (_.prompt.len > 0) {
-            alloc.free(_.prompt);
-            _.prompt = &.{};
-        }
-        if (_.last_feedback.len > 0) {
-            alloc.free(_.last_feedback);
-            _.last_feedback = &.{};
+        unsafe {
+            if (_.run_id.len > 0) {
+                alloc.free(_.run_id);
+                _.run_id = &.{};
+            }
+            if (_.node_id.len > 0) {
+                alloc.free(_.node_id);
+                _.node_id = &.{};
+            }
+            if (_.role.len > 0) {
+                alloc.free(_.role);
+                _.role = &.{};
+            }
+            if (_.prompt.len > 0) {
+                alloc.free(_.prompt);
+                _.prompt = &.{};
+            }
+            if (_.last_feedback.len > 0) {
+                alloc.free(_.last_feedback);
+                _.last_feedback = &.{};
+            }
         }
     }
 }
 
 pub struct ClaimBatch {
-    pub tasks: std.ArrayListUnmanaged(ClaimedTask),
+    pub tasks: ManagedVec<ClaimedTask>,
 
     pub fn len(): usize {
         return _.tasks.items.len;
@@ -389,8 +394,7 @@ pub struct ClaimBatch {
             _.tasks.items[i].deinit(alloc);
             i += 1;
         }
-        _.tasks.deinit(alloc);
-        _.tasks = .empty;
+        _.tasks.deinit();
     }
 }
 
@@ -409,21 +413,23 @@ pub struct NodeSnapshot {
     pub critique_count: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.node_id.len > 0) {
-            alloc.free(_.node_id);
-            _.node_id = &.{};
-        }
-        if (_.role.len > 0) {
-            alloc.free(_.role);
-            _.role = &.{};
-        }
-        if (_.output.len > 0) {
-            alloc.free(_.output);
-            _.output = &.{};
-        }
-        if (_.last_feedback.len > 0) {
-            alloc.free(_.last_feedback);
-            _.last_feedback = &.{};
+        unsafe {
+            if (_.node_id.len > 0) {
+                alloc.free(_.node_id);
+                _.node_id = &.{};
+            }
+            if (_.role.len > 0) {
+                alloc.free(_.role);
+                _.role = &.{};
+            }
+            if (_.output.len > 0) {
+                alloc.free(_.output);
+                _.output = &.{};
+            }
+            if (_.last_feedback.len > 0) {
+                alloc.free(_.last_feedback);
+                _.last_feedback = &.{};
+            }
         }
     }
 }
@@ -466,14 +472,14 @@ pub struct CheckpointArchive {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.bytes.len > 0) {
-            alloc.free(_.bytes);
+            unsafe { alloc.free(_.bytes); }
             _.bytes = &.{};
         }
     }
 }
 
 pub struct RunList {
-    pub run_ids: std.ArrayListUnmanaged([]u8),
+    pub run_ids: ManagedVec<[]u8>,
 
     pub fn len(): usize {
         return _.run_ids.items.len;
@@ -482,11 +488,10 @@ pub struct RunList {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.run_ids.items.len) {
-            alloc.free(_.run_ids.items[i]);
+            unsafe { alloc.free(_.run_ids.items[i]); }
             i += 1;
         }
-        _.run_ids.deinit(alloc);
-        _.run_ids = .empty;
+        _.run_ids.deinit();
     }
 }
 
@@ -499,32 +504,32 @@ pub struct PlanRun {
     pub abort_downstream_on_reject: bool,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
-    pub nodes: std.ArrayListUnmanaged(TaskNode),
-    pub node_index: std.StringHashMapUnmanaged(usize),
+    pub nodes: ManagedVec<TaskNode>,
+    pub node_index: ManagedStringMap<usize>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.node_index.deinit(alloc);
-        _.node_index = .empty;
+        _.node_index.deinit();
 
         let i: usize = 0;
         while (i < _.nodes.items.len) {
             _.nodes.items[i].deinit(alloc);
             i += 1;
         }
-        _.nodes.deinit(alloc);
-        _.nodes = .empty;
+        _.nodes.deinit();
 
-        if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
-            _.tenant_id = &.{};
-        }
-        if (_.run_id.len > 0) {
-            alloc.free(_.run_id);
-            _.run_id = &.{};
-        }
-        if (_.goal.len > 0) {
-            alloc.free(_.goal);
-            _.goal = &.{};
+        unsafe {
+            if (_.tenant_id.len > 0) {
+                alloc.free(_.tenant_id);
+                _.tenant_id = &.{};
+            }
+            if (_.run_id.len > 0) {
+                alloc.free(_.run_id);
+                _.run_id = &.{};
+            }
+            if (_.goal.len > 0) {
+                alloc.free(_.goal);
+                _.goal = &.{};
+            }
         }
     }
 
@@ -578,20 +583,20 @@ fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return &.{};
     }
-    return alloc.dupe(u8, src) catch return HarnessError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return HarnessError.OutOfMemory;
 }
 
 fn swapOwnedBytes(alloc: std.mem.Allocator, old: []u8, src: []const u8): []u8! {
     const next = dupeBytes(alloc, src)?;
     if (old.len > 0) {
-        alloc.free(old);
+        unsafe { alloc.free(old); }
     }
     return next;
 }
 
 fn makeRunKey(alloc: std.mem.Allocator, tenant_id: []const u8, run_id: []const u8): []u8! {
     const total = tenant_id.len + 1 + run_id.len;
-    let buf = alloc.alloc(u8, total) catch return HarnessError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, total) } catch return HarnessError.OutOfMemory;
     @memcpy(buf[0..tenant_id.len], tenant_id);
     buf[tenant_id.len] = 0;
     @memcpy(buf[tenant_id.len + 1 .. total], run_id);
@@ -642,33 +647,33 @@ fn readU64LE(buf: []const u8, offset: usize): u64 {
         ((buf[offset + 7] as u64) << 56);
 }
 
-fn appendU8(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u8): void! {
-    out.append(alloc, v) catch return HarnessError.OutOfMemory;
+fn appendU8(out: *OwnedBytes, v: u8): void! {
+    out.appendByte(v) catch return HarnessError.OutOfMemory;
 }
 
-fn appendU32LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u32): void! {
+fn appendU32LE(out: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LE(tmp[0..4], 0, v);
-    out.appendSlice(alloc, tmp[0..4]) catch return HarnessError.OutOfMemory;
+    out.appendSlice(tmp[0..4]) catch return HarnessError.OutOfMemory;
 }
 
-fn appendU64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): void! {
+fn appendU64LE(out: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LE(tmp[0..8], 0, v);
-    out.appendSlice(alloc, tmp[0..8]) catch return HarnessError.OutOfMemory;
+    out.appendSlice(tmp[0..8]) catch return HarnessError.OutOfMemory;
 }
 
-fn appendI64LE(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: i64): void! {
-    appendU64LE(alloc, out, @bitCast(v))?;
+fn appendI64LE(out: *OwnedBytes, v: i64): void! {
+    appendU64LE(out, @bitCast(v))?;
 }
 
-fn appendBytes(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendBytes(out: *OwnedBytes, s: []const u8): void! {
     if (s.len > 0xFFFF_FFFF) {
         return HarnessError.InvalidCheckpoint;
     }
-    appendU32LE(alloc, out, s.len as u32)?;
+    appendU32LE(out, s.len as u32)?;
     if (s.len > 0) {
-        out.appendSlice(alloc, s) catch return HarnessError.OutOfMemory;
+        out.appendSlice(s) catch return HarnessError.OutOfMemory;
     }
 }
 
@@ -724,67 +729,67 @@ struct BinReader {
 // ============================================================================
 
 fn serializeRunPayload(alloc: std.mem.Allocator, run: *const PlanRun): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    appendBytes(alloc, &out, run.tenant_id)?;
-    appendBytes(alloc, &out, run.run_id)?;
-    appendBytes(alloc, &out, run.goal)?;
-    appendU8(alloc, &out, @intFromEnum(run.status))?;
-    appendU8(alloc, &out, if (run.abort_downstream_on_reject) 1 else 0)?;
-    appendI64LE(alloc, &out, run.created_at_ms)?;
-    appendI64LE(alloc, &out, run.updated_at_ms)?;
+    appendBytes(&out, run.tenant_id)?;
+    appendBytes(&out, run.run_id)?;
+    appendBytes(&out, run.goal)?;
+    appendU8(&out, @intFromEnum(run.status))?;
+    appendU8(&out, if (run.abort_downstream_on_reject) 1 else 0)?;
+    appendI64LE(&out, run.created_at_ms)?;
+    appendI64LE(&out, run.updated_at_ms)?;
 
-    appendU64LE(alloc, &out, run.budget.max_steps)?;
-    appendU64LE(alloc, &out, run.budget.max_tokens)?;
-    appendU64LE(alloc, &out, run.budget.max_cost_micros)?;
-    appendU64LE(alloc, &out, run.budget.steps_used)?;
-    appendU64LE(alloc, &out, run.budget.tokens_used)?;
-    appendU64LE(alloc, &out, run.budget.cost_micros)?;
+    appendU64LE(&out, run.budget.max_steps)?;
+    appendU64LE(&out, run.budget.max_tokens)?;
+    appendU64LE(&out, run.budget.max_cost_micros)?;
+    appendU64LE(&out, run.budget.steps_used)?;
+    appendU64LE(&out, run.budget.tokens_used)?;
+    appendU64LE(&out, run.budget.cost_micros)?;
 
-    appendU32LE(alloc, &out, run.nodes.items.len as u32)?;
+    appendU32LE(&out, run.nodes.items.len as u32)?;
 
     let i: usize = 0;
     while (i < run.nodes.items.len) {
         const node = &run.nodes.items[i];
-        appendBytes(alloc, &out, node.node_id)?;
-        appendBytes(alloc, &out, node.role)?;
-        appendBytes(alloc, &out, node.prompt)?;
-        appendU8(alloc, &out, @intFromEnum(node.status))?;
-        appendU32LE(alloc, &out, node.max_revisions)?;
-        appendU32LE(alloc, &out, node.revision)?;
-        appendU32LE(alloc, &out, node.max_retries)?;
-        appendU32LE(alloc, &out, node.retries)?;
-        appendU32LE(alloc, &out, node.priority)?;
-        appendBytes(alloc, &out, node.output)?;
-        appendBytes(alloc, &out, node.last_feedback)?;
-        appendU32LE(alloc, &out, node.last_score_bps)?;
-        appendI64LE(alloc, &out, node.created_at_ms)?;
-        appendI64LE(alloc, &out, node.updated_at_ms)?;
+        appendBytes(&out, node.node_id)?;
+        appendBytes(&out, node.role)?;
+        appendBytes(&out, node.prompt)?;
+        appendU8(&out, @intFromEnum(node.status))?;
+        appendU32LE(&out, node.max_revisions)?;
+        appendU32LE(&out, node.revision)?;
+        appendU32LE(&out, node.max_retries)?;
+        appendU32LE(&out, node.retries)?;
+        appendU32LE(&out, node.priority)?;
+        appendBytes(&out, node.output)?;
+        appendBytes(&out, node.last_feedback)?;
+        appendU32LE(&out, node.last_score_bps)?;
+        appendI64LE(&out, node.created_at_ms)?;
+        appendI64LE(&out, node.updated_at_ms)?;
 
-        appendU32LE(alloc, &out, node.deps.items.len as u32)?;
+        appendU32LE(&out, node.deps.items.len as u32)?;
         let d: usize = 0;
         while (d < node.deps.items.len) {
-            appendBytes(alloc, &out, node.deps.items[d])?;
+            appendBytes(&out, node.deps.items[d])?;
             d += 1;
         }
 
-        appendU32LE(alloc, &out, node.critiques.items.len as u32)?;
+        appendU32LE(&out, node.critiques.items.len as u32)?;
         let c: usize = 0;
         while (c < node.critiques.items.len) {
             const cr = &node.critiques.items[c];
-            appendU32LE(alloc, &out, cr.revision)?;
-            appendU8(alloc, &out, @intFromEnum(cr.decision))?;
-            appendU32LE(alloc, &out, cr.score_bps)?;
-            appendI64LE(alloc, &out, cr.timestamp_ms)?;
-            appendBytes(alloc, &out, cr.feedback)?;
+            appendU32LE(&out, cr.revision)?;
+            appendU8(&out, @intFromEnum(cr.decision))?;
+            appendU32LE(&out, cr.score_bps)?;
+            appendI64LE(&out, cr.timestamp_ms)?;
+            appendBytes(&out, cr.feedback)?;
             c += 1;
         }
 
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return HarnessError.OutOfMemory;
+    return out.toOwnedSlice() catch return HarnessError.OutOfMemory;
 }
 
 fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
@@ -822,8 +827,8 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
         abort_downstream_on_reject: abort_flag != 0,
         created_at_ms: created_at_ms,
         updated_at_ms: updated_at_ms,
-        nodes: .empty,
-        node_index: .empty,
+        nodes: ManagedVec<TaskNode>.init(alloc),
+        node_index: ManagedStringMap<usize>.init(alloc),
     };
     errdefer run.deinit(alloc);
 
@@ -851,7 +856,7 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
             node_id: dupeBytes(alloc, nid_slice)?,
             role: dupeBytes(alloc, role_slice)?,
             prompt: dupeBytes(alloc, prompt_slice)?,
-            deps: .empty,
+            deps: ManagedVec<[]u8>.init(alloc),
             status: nstatus,
             max_revisions: max_revisions,
             revision: revision,
@@ -863,7 +868,7 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
             last_score_bps: last_score_bps,
             created_at_ms: n_created,
             updated_at_ms: n_updated,
-            critiques: .empty,
+            critiques: ManagedVec<CritiqueRecord>.init(alloc),
         };
         errdefer node.deinit(alloc);
 
@@ -872,8 +877,8 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
         while (d < dep_count) {
             const dep_slice = reader.readSlice()?;
             const dep_owned = dupeBytes(alloc, dep_slice)?;
-            errdefer if (dep_owned.len > 0) alloc.free(dep_owned);
-            node.deps.append(alloc, dep_owned) catch return HarnessError.OutOfMemory;
+            errdefer if (dep_owned.len > 0) unsafe { alloc.free(dep_owned); }
+            node.deps.push(dep_owned) catch return HarnessError.OutOfMemory;
             d += 1;
         }
 
@@ -893,7 +898,7 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
                 timestamp_ms: c_ts,
             };
             errdefer rec.deinit(alloc);
-            node.critiques.append(alloc, rec) catch return HarnessError.OutOfMemory;
+            node.critiques.push(rec) catch return HarnessError.OutOfMemory;
             c += 1;
         }
 
@@ -902,8 +907,8 @@ fn deserializeRunPayload(alloc: std.mem.Allocator, raw: []const u8): PlanRun! {
         }
         const idx = run.nodes.items.len;
         const stable_key = node.node_id;
-        run.nodes.append(alloc, node) catch return HarnessError.OutOfMemory;
-        run.node_index.put(alloc, stable_key, idx) catch return HarnessError.OutOfMemory;
+        run.nodes.push(node) catch return HarnessError.OutOfMemory;
+        run.node_index.put(stable_key, idx) catch return HarnessError.OutOfMemory;
 
         i += 1;
     }
@@ -983,16 +988,16 @@ pub struct HarnessOrchestrator {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_checkpoint_bytes: usize,
-    runs: std.ArrayListUnmanaged(PlanRun),
-    run_index: std.StringHashMapUnmanaged(usize),
+    runs: ManagedVec<PlanRun>,
+    run_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): HarnessOrchestrator {
         return HarnessOrchestrator {
             alloc: alloc,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_checkpoint_bytes: DEFAULT_MAX_CHECKPOINT_BYTES,
-            runs: .empty,
-            run_index: .empty,
+            runs: ManagedVec<PlanRun>.init(alloc),
+            run_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1017,20 +1022,14 @@ pub struct HarnessOrchestrator {
     }
 
     fn releaseAll(*_) {
-        let it = _.run_index.keyIterator();
-        while (key_ptr := it.next()) {
-            _.alloc.free(key_ptr.*);
-        }
-        _.run_index.deinit(_.alloc);
-        _.run_index = .empty;
+        _.run_index.deinit();
 
         let i: usize = 0;
         while (i < _.runs.items.len) {
             _.runs.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.runs.deinit(_.alloc);
-        _.runs = .empty;
+        _.runs.deinit();
     }
 
     fn lookupRunIndex(tenant_id: []const u8, run_id: []const u8): usize?! {
@@ -1041,7 +1040,7 @@ pub struct HarnessOrchestrator {
             return HarnessError.EmptyRunId;
         }
         const key = makeRunKey(_.alloc, tenant_id, run_id)?;
-        defer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
         return _.run_index.get(key);
     }
 
@@ -1068,7 +1067,7 @@ pub struct HarnessOrchestrator {
             return HarnessError.EmptyRunId;
         }
         const key = makeRunKey(_.alloc, tenant_id, run_id)?;
-        errdefer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
 
         if (_.run_index.get(key) != null) {
             return HarnessError.DuplicateRun;
@@ -1083,13 +1082,13 @@ pub struct HarnessOrchestrator {
             abort_downstream_on_reject: true,
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
-            nodes: .empty,
-            node_index: .empty,
+            nodes: ManagedVec<TaskNode>.init(_.alloc),
+            node_index: ManagedStringMap<usize>.init(_.alloc),
         };
         errdefer run.deinit(_.alloc);
 
         const idx = _.runs.items.len;
-        _.runs.append(_.alloc, run) catch return HarnessError.OutOfMemory;
+        _.runs.push(run) catch return HarnessError.OutOfMemory;
         errdefer {
             let popped = _.runs.pop();
             if (popped != null) {
@@ -1097,7 +1096,7 @@ pub struct HarnessOrchestrator {
                 p.deinit(_.alloc);
             }
         }
-        _.run_index.put(_.alloc, key, idx) catch return HarnessError.OutOfMemory;
+        _.run_index.put(key, idx) catch return HarnessError.OutOfMemory;
     }
 
     pub fn setAbortDownstreamOnReject(
@@ -1147,7 +1146,7 @@ pub struct HarnessOrchestrator {
             node_id: dupeBytes(_.alloc, spec.node_id)?,
             role: dupeBytes(_.alloc, spec.role)?,
             prompt: dupeBytes(_.alloc, spec.prompt)?,
-            deps: .empty,
+            deps: ManagedVec<[]u8>.init(_.alloc),
             status: .Pending,
             max_revisions: spec.max_revisions,
             revision: 0,
@@ -1159,7 +1158,7 @@ pub struct HarnessOrchestrator {
             last_score_bps: 0,
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
-            critiques: .empty,
+            critiques: ManagedVec<CritiqueRecord>.init(_.alloc),
         };
         errdefer node.deinit(_.alloc);
 
@@ -1168,16 +1167,16 @@ pub struct HarnessOrchestrator {
             const dep_id = spec.deps[i];
             if (!node.hasDep(dep_id)) {
                 const dep_owned = dupeBytes(_.alloc, dep_id)?;
-                errdefer if (dep_owned.len > 0) _.alloc.free(dep_owned);
-                node.deps.append(_.alloc, dep_owned) catch return HarnessError.OutOfMemory;
+                errdefer if (dep_owned.len > 0) unsafe { _.alloc.free(dep_owned); }
+                node.deps.push(dep_owned) catch return HarnessError.OutOfMemory;
             }
             i += 1;
         }
 
         const idx = run.nodes.items.len;
         const stable_key = node.node_id;
-        run.nodes.append(_.alloc, node) catch return HarnessError.OutOfMemory;
-        run.node_index.put(_.alloc, stable_key, idx) catch return HarnessError.OutOfMemory;
+        run.nodes.push(node) catch return HarnessError.OutOfMemory;
+        run.node_index.put(stable_key, idx) catch return HarnessError.OutOfMemory;
         run.updated_at_ms = now_ms;
     }
 
@@ -1213,8 +1212,8 @@ pub struct HarnessOrchestrator {
         }
 
         const dep_owned = dupeBytes(_.alloc, dep_id)?;
-        errdefer if (dep_owned.len > 0) _.alloc.free(dep_owned);
-        run.nodes.items[node_idx].deps.append(_.alloc, dep_owned) catch return HarnessError.OutOfMemory;
+        errdefer if (dep_owned.len > 0) unsafe { _.alloc.free(dep_owned); }
+        run.nodes.items[node_idx].deps.push(dep_owned) catch return HarnessError.OutOfMemory;
         run.nodes.items[node_idx].updated_at_ms = now_ms;
         run.updated_at_ms = now_ms;
     }
@@ -1225,14 +1224,14 @@ pub struct HarnessOrchestrator {
         if (n == 0) {
             return false;
         }
-        let visited = _.alloc.alloc(u8, n) catch return HarnessError.OutOfMemory;
-        defer _.alloc.free(visited);
+        let visited = unsafe { _.alloc.alloc(u8, n) } catch return HarnessError.OutOfMemory;
+        defer unsafe { _.alloc.free(visited); }
         @memset(visited, 0);
 
-        let stack: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack.deinit(_.alloc);
+        let stack = ManagedVec<usize>.init(_.alloc);
+        defer stack.deinit();
 
-        stack.append(_.alloc, start_idx) catch return HarnessError.OutOfMemory;
+        stack.push(start_idx) catch return HarnessError.OutOfMemory;
         visited[start_idx] = 1;
 
         while (stack.items.len > 0) {
@@ -1248,7 +1247,7 @@ pub struct HarnessOrchestrator {
                     const next_idx = next_idx_opt.?;
                     if (visited[next_idx] == 0) {
                         visited[next_idx] = 1;
-                        stack.append(_.alloc, next_idx) catch return HarnessError.OutOfMemory;
+                        stack.push(next_idx) catch return HarnessError.OutOfMemory;
                     }
                 }
                 i += 1;
@@ -1275,7 +1274,7 @@ pub struct HarnessOrchestrator {
             return HarnessError.RunNotActive;
         }
 
-        let batch = ClaimBatch { tasks: .empty };
+        let batch = ClaimBatch { tasks: ManagedVec<ClaimedTask>.init(out_alloc) };
         errdefer batch.deinit(out_alloc);
 
         if (max_parallel == 0 || run.nodes.items.len == 0) {
@@ -1283,13 +1282,13 @@ pub struct HarnessOrchestrator {
         }
 
         // Collect all ready Pending node indices
-        let ready: std.ArrayListUnmanaged(usize) = .empty;
-        defer ready.deinit(_.alloc);
+        let ready = ManagedVec<usize>.init(_.alloc);
+        defer ready.deinit();
 
         let i: usize = 0;
         while (i < run.nodes.items.len) {
             if (run.nodes.items[i].status == .Pending && run.areDepsVerified(i)) {
-                ready.append(_.alloc, i) catch return HarnessError.OutOfMemory;
+                ready.push(i) catch return HarnessError.OutOfMemory;
             }
             i += 1;
         }
@@ -1325,7 +1324,7 @@ pub struct HarnessOrchestrator {
             };
             errdefer claimed.deinit(out_alloc);
 
-            batch.tasks.append(out_alloc, claimed) catch return HarnessError.OutOfMemory;
+            batch.tasks.push(claimed) catch return HarnessError.OutOfMemory;
             k += 1;
         }
 
@@ -1473,7 +1472,7 @@ pub struct HarnessOrchestrator {
         errdefer rec.deinit(_.alloc);
 
         node.last_feedback = swapOwnedBytes(_.alloc, node.last_feedback, feedback)?;
-        node.critiques.append(_.alloc, rec) catch return HarnessError.OutOfMemory;
+        node.critiques.push(rec) catch return HarnessError.OutOfMemory;
         node.last_score_bps = score_bps;
         run.budget.addUsage(usage);
 
@@ -1540,7 +1539,7 @@ pub struct HarnessOrchestrator {
             timestamp_ms: now_ms,
         };
         errdefer rec.deinit(_.alloc);
-        node.critiques.append(_.alloc, rec) catch return HarnessError.OutOfMemory;
+        node.critiques.push(rec) catch return HarnessError.OutOfMemory;
 
         switch (decision) {
             .Approve => {
@@ -1717,15 +1716,15 @@ pub struct HarnessOrchestrator {
         if (tenant_id.len == 0) {
             return HarnessError.EmptyTenantId;
         }
-        let list = RunList { run_ids: .empty };
+        let list = RunList { run_ids: ManagedVec<[]u8>.init(out_alloc) };
         errdefer list.deinit(out_alloc);
 
         let i: usize = 0;
         while (i < _.runs.items.len) {
             if (std.mem.eql(u8, _.runs.items[i].tenant_id, tenant_id)) {
                 const rid = dupeBytes(out_alloc, _.runs.items[i].run_id)?;
-                errdefer if (rid.len > 0) out_alloc.free(rid);
-                list.run_ids.append(out_alloc, rid) catch return HarnessError.OutOfMemory;
+                errdefer if (rid.len > 0) unsafe { out_alloc.free(rid); }
+                list.run_ids.push(rid) catch return HarnessError.OutOfMemory;
             }
             i += 1;
         }
@@ -1742,7 +1741,7 @@ pub struct HarnessOrchestrator {
         let i: usize = 0;
         while (i < _.runs.items.len) {
             if (std.mem.eql(u8, _.runs.items[i].tenant_id, tenant_id)) {
-                let dead = _.runs.orderedRemove(i);
+                let dead = _.runs.orderedRemove(i).?;
                 dead.deinit(_.alloc);
                 removed += 1;
             } else {
@@ -1751,17 +1750,13 @@ pub struct HarnessOrchestrator {
         }
 
         if (removed > 0) {
-            let it = _.run_index.keyIterator();
-            while (key_ptr := it.next()) {
-                _.alloc.free(key_ptr.*);
-            }
             _.run_index.clearRetainingCapacity();
 
             let j: usize = 0;
             while (j < _.runs.items.len) {
                 const key = makeRunKey(_.alloc, _.runs.items[j].tenant_id, _.runs.items[j].run_id)?;
-                errdefer _.alloc.free(key);
-                _.run_index.put(_.alloc, key, j) catch return HarnessError.OutOfMemory;
+                defer unsafe { _.alloc.free(key); }
+                _.run_index.put(key, j) catch return HarnessError.OutOfMemory;
                 j += 1;
             }
         }
@@ -1785,7 +1780,7 @@ pub struct HarnessOrchestrator {
         const run_idx = _.requireRunIndex(tenant_id, run_id)?;
         const run = &_.runs.items[run_idx];
         const raw = serializeRunPayload(_.alloc, run)?;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len > _.max_checkpoint_bytes || raw.len > 0xFFFF_FFFF) {
             return HarnessError.InvalidCheckpoint;
@@ -1795,15 +1790,15 @@ pub struct HarnessOrchestrator {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return HarnessError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer unsafe { _.alloc.free(compressed); }
 
         if (compressed.len > 0xFFFF_FFFF) {
             return HarnessError.CompressionFailed;
         }
 
         const total_len = HRN_HEADER_SIZE + compressed.len;
-        let frame = out_alloc.alloc(u8, total_len) catch return HarnessError.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return HarnessError.OutOfMemory;
+        errdefer unsafe { out_alloc.free(frame); }
 
         @memcpy(frame[0..4], HRN_MAGIC);
         frame[4] = HRN_VERSION;
@@ -1848,7 +1843,7 @@ pub struct HarnessOrchestrator {
         const plain = zstdDecompress(_.alloc, hdr.compressed_payload, _.max_checkpoint_bytes) catch {
             return HarnessError.DecompressionFailed;
         };
-        defer _.alloc.free(plain);
+        defer unsafe { _.alloc.free(plain); }
 
         if (plain.len != (hdr.raw_size as usize)) {
             return HarnessError.InvalidCheckpoint;
@@ -1865,7 +1860,7 @@ pub struct HarnessOrchestrator {
         }
 
         const key = makeRunKey(_.alloc, run.tenant_id, run.run_id)?;
-        errdefer _.alloc.free(key);
+        defer unsafe { _.alloc.free(key); }
 
         if (_.run_index.get(key) != null) {
             return HarnessError.DuplicateRun;
@@ -1873,7 +1868,7 @@ pub struct HarnessOrchestrator {
 
         run.updated_at_ms = now_ms;
         const idx = _.runs.items.len;
-        _.runs.append(_.alloc, run) catch return HarnessError.OutOfMemory;
+        _.runs.push(run) catch return HarnessError.OutOfMemory;
         errdefer {
             let popped = _.runs.pop();
             if (popped != null) {
@@ -1881,7 +1876,7 @@ pub struct HarnessOrchestrator {
                 p.deinit(_.alloc);
             }
         }
-        _.run_index.put(_.alloc, key, idx) catch return HarnessError.OutOfMemory;
+        _.run_index.put(key, idx) catch return HarnessError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -1893,8 +1888,8 @@ pub struct HarnessOrchestrator {
         if (n == 0) {
             return;
         }
-        let cancelled = _.alloc.alloc(u8, n) catch return HarnessError.OutOfMemory;
-        defer _.alloc.free(cancelled);
+        let cancelled = unsafe { _.alloc.alloc(u8, n) } catch return HarnessError.OutOfMemory;
+        defer unsafe { _.alloc.free(cancelled); }
         @memset(cancelled, 0);
         cancelled[failed_idx] = 1;
 

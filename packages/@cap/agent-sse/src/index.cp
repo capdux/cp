@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DEFAULT_MAX_EVENT_BYTES: usize = 1024 * 1024; // 1 MiB DoS guard
 pub const DEFAULT_RING_CAPACITY: usize = 256; // 256 events per tenant
@@ -27,6 +28,16 @@ pub struct SseEvent {
     retry_ms: u64 = 0,
 }
 
+fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
+    return unsafe { alloc.dupe(u8, src) } catch return SseError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, buf: []const u8) {
+    unsafe {
+        alloc.free(buf);
+    }
+}
+
 /// Heap-owned Server-Sent Event returned by `SseStreamDecoder.nextEvent`.
 /// Caller must call `deinit(alloc)` to release memory.
 pub struct OwnedSseEvent {
@@ -45,18 +56,18 @@ pub struct OwnedSseEvent {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.id);
-        alloc.free(_.event);
-        alloc.free(_.data);
+        freeBytes(alloc, _.id);
+        freeBytes(alloc, _.event);
+        freeBytes(alloc, _.data);
     }
 }
 
-fn appendSanitizedHeaderValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: []const u8): void! {
+fn appendSanitizedHeaderValue(out: *OwnedBytes, val: []const u8): void! {
     let i: usize = 0;
     while (i < val.len) {
         const c = val[i];
         if (c != '\r' && c != '\n' && c != 0) {
-            out.append(alloc, c) catch return SseError.OutOfMemory;
+            out.appendByte(c) catch return SseError.OutOfMemory;
         }
         i += 1;
     }
@@ -69,27 +80,27 @@ fn appendSanitizedHeaderValue(alloc: std.mem.Allocator, out: *std.ArrayListUnman
 /// - multi-line safe `data: <line>\n` per line
 /// - terminated by trailing `\n`
 pub fn encodeSseFrame(alloc: std.mem.Allocator, ev: SseEvent): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     if (ev.id.len > 0) {
-        out.appendSlice(alloc, "id: ") catch return SseError.OutOfMemory;
-        appendSanitizedHeaderValue(alloc, *out, ev.id)?;
-        out.append(alloc, '\n') catch return SseError.OutOfMemory;
+        out.appendSlice("id: ") catch return SseError.OutOfMemory;
+        appendSanitizedHeaderValue(*out, ev.id)?;
+        out.appendByte('\n') catch return SseError.OutOfMemory;
     }
 
     if (ev.event.len > 0) {
-        out.appendSlice(alloc, "event: ") catch return SseError.OutOfMemory;
-        appendSanitizedHeaderValue(alloc, *out, ev.event)?;
-        out.append(alloc, '\n') catch return SseError.OutOfMemory;
+        out.appendSlice("event: ") catch return SseError.OutOfMemory;
+        appendSanitizedHeaderValue(*out, ev.event)?;
+        out.appendByte('\n') catch return SseError.OutOfMemory;
     }
 
     if (ev.retry_ms > 0) {
         let tmp: [32]u8 = undefined;
         const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{ev.retry_ms}) catch return SseError.OutOfMemory;
-        out.appendSlice(alloc, "retry: ") catch return SseError.OutOfMemory;
-        out.appendSlice(alloc, rendered) catch return SseError.OutOfMemory;
-        out.append(alloc, '\n') catch return SseError.OutOfMemory;
+        out.appendSlice("retry: ") catch return SseError.OutOfMemory;
+        out.appendSlice(rendered) catch return SseError.OutOfMemory;
+        out.appendByte('\n') catch return SseError.OutOfMemory;
     }
 
     // Multi-line safe data framing: split on \r\n, \n, or \r.
@@ -98,9 +109,9 @@ pub fn encodeSseFrame(alloc: std.mem.Allocator, ev: SseEvent): []u8! {
     while (pos < ev.data.len) {
         const b = ev.data[pos];
         if (b == '\r' || b == '\n') {
-            out.appendSlice(alloc, "data: ") catch return SseError.OutOfMemory;
-            out.appendSlice(alloc, ev.data[line_start..pos]) catch return SseError.OutOfMemory;
-            out.append(alloc, '\n') catch return SseError.OutOfMemory;
+            out.appendSlice("data: ") catch return SseError.OutOfMemory;
+            out.appendSlice(ev.data[line_start..pos]) catch return SseError.OutOfMemory;
+            out.appendByte('\n') catch return SseError.OutOfMemory;
             if (b == '\r' && pos + 1 < ev.data.len && ev.data[pos + 1] == '\n') {
                 pos += 2;
             } else {
@@ -112,14 +123,14 @@ pub fn encodeSseFrame(alloc: std.mem.Allocator, ev: SseEvent): []u8! {
         }
     }
 
-    out.appendSlice(alloc, "data: ") catch return SseError.OutOfMemory;
-    out.appendSlice(alloc, ev.data[line_start..ev.data.len]) catch return SseError.OutOfMemory;
-    out.append(alloc, '\n') catch return SseError.OutOfMemory;
+    out.appendSlice("data: ") catch return SseError.OutOfMemory;
+    out.appendSlice(ev.data[line_start..ev.data.len]) catch return SseError.OutOfMemory;
+    out.appendByte('\n') catch return SseError.OutOfMemory;
 
     // Blank line terminates the SSE event frame.
-    out.append(alloc, '\n') catch return SseError.OutOfMemory;
+    out.appendByte('\n') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 /// Returns the canonical zero-allocation SSE heartbeat / keepalive comment frame.
@@ -148,11 +159,11 @@ fn parseStrictU64(raw: []const u8): u64? {
 pub struct SseStreamDecoder {
     alloc: std.mem.Allocator,
     max_event_bytes: usize = DEFAULT_MAX_EVENT_BYTES,
-    line_buf: std.ArrayListUnmanaged(u8) = .empty,
-    data_buf: std.ArrayListUnmanaged(u8) = .empty,
-    event_type_buf: std.ArrayListUnmanaged(u8) = .empty,
-    last_event_id_buf: std.ArrayListUnmanaged(u8) = .empty,
-    events: std.ArrayListUnmanaged(OwnedSseEvent) = .empty,
+    line_buf: OwnedBytes,
+    data_buf: OwnedBytes,
+    event_type_buf: OwnedBytes,
+    last_event_id_buf: OwnedBytes,
+    events: ManagedVec<OwnedSseEvent>,
     has_data: bool = false,
     retry_ms: u64 = 0,
     pending_cr: bool = false,
@@ -163,11 +174,11 @@ pub struct SseStreamDecoder {
         return SseStreamDecoder {
             alloc: alloc,
             max_event_bytes: DEFAULT_MAX_EVENT_BYTES,
-            line_buf: .empty,
-            data_buf: .empty,
-            event_type_buf: .empty,
-            last_event_id_buf: .empty,
-            events: .empty,
+            line_buf: OwnedBytes.init(alloc),
+            data_buf: OwnedBytes.init(alloc),
+            event_type_buf: OwnedBytes.init(alloc),
+            last_event_id_buf: OwnedBytes.init(alloc),
+            events: ManagedVec<OwnedSseEvent>.init(alloc),
             has_data: false,
             retry_ms: 0,
             pending_cr: false,
@@ -183,11 +194,11 @@ pub struct SseStreamDecoder {
         return SseStreamDecoder {
             alloc: alloc,
             max_event_bytes: max_event_bytes,
-            line_buf: .empty,
-            data_buf: .empty,
-            event_type_buf: .empty,
-            last_event_id_buf: .empty,
-            events: .empty,
+            line_buf: OwnedBytes.init(alloc),
+            data_buf: OwnedBytes.init(alloc),
+            event_type_buf: OwnedBytes.init(alloc),
+            last_event_id_buf: OwnedBytes.init(alloc),
+            events: ManagedVec<OwnedSseEvent>.init(alloc),
             has_data: false,
             retry_ms: 0,
             pending_cr: false,
@@ -203,11 +214,11 @@ pub struct SseStreamDecoder {
                 _.events.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.events.deinit(_.alloc);
-            _.line_buf.deinit(_.alloc);
-            _.data_buf.deinit(_.alloc);
-            _.event_type_buf.deinit(_.alloc);
-            _.last_event_id_buf.deinit(_.alloc);
+            _.events.deinit();
+            _.line_buf.deinit();
+            _.data_buf.deinit();
+            _.event_type_buf.deinit();
+            _.last_event_id_buf.deinit();
             _.has_data = false;
             _.retry_ms = 0;
             _.pending_cr = false;
@@ -271,15 +282,15 @@ pub struct SseStreamDecoder {
             return false;
         }
 
-        const id_copy = _.alloc.dupe(u8, _.last_event_id_buf.items) catch return SseError.OutOfMemory;
-        errdefer _.alloc.free(id_copy);
+        const id_copy = dupeBytes(_.alloc, _.last_event_id_buf.items)?;
+        errdefer freeBytes(_.alloc, id_copy);
 
         const ev_name: []const u8 = if (_.event_type_buf.items.len > 0) _.event_type_buf.items else "message";
-        const event_copy = _.alloc.dupe(u8, ev_name) catch return SseError.OutOfMemory;
-        errdefer _.alloc.free(event_copy);
+        const event_copy = dupeBytes(_.alloc, ev_name)?;
+        errdefer freeBytes(_.alloc, event_copy);
 
-        const data_copy = _.alloc.dupe(u8, _.data_buf.items) catch return SseError.OutOfMemory;
-        errdefer _.alloc.free(data_copy);
+        const data_copy = dupeBytes(_.alloc, _.data_buf.items)?;
+        errdefer freeBytes(_.alloc, data_copy);
 
         const ev = OwnedSseEvent {
             id: id_copy,
@@ -287,7 +298,7 @@ pub struct SseStreamDecoder {
             data: data_copy,
             retry_ms: _.retry_ms,
         };
-        _.events.append(_.alloc, ev) catch return SseError.OutOfMemory;
+        _.events.push(ev) catch return SseError.OutOfMemory;
 
         _.data_buf.clearRetainingCapacity();
         _.event_type_buf.clearRetainingCapacity();
@@ -334,18 +345,18 @@ pub struct SseStreamDecoder {
 
         if (std.mem.eql(u8, field, "data")) {
             if (_.has_data) {
-                _.data_buf.append(_.alloc, '\n') catch return SseError.OutOfMemory;
+                _.data_buf.appendByte('\n') catch return SseError.OutOfMemory;
             }
-            _.data_buf.appendSlice(_.alloc, value) catch return SseError.OutOfMemory;
+            _.data_buf.appendSlice(value) catch return SseError.OutOfMemory;
             _.has_data = true;
         } else if (std.mem.eql(u8, field, "event")) {
             _.event_type_buf.clearRetainingCapacity();
-            _.event_type_buf.appendSlice(_.alloc, value) catch return SseError.OutOfMemory;
+            _.event_type_buf.appendSlice(value) catch return SseError.OutOfMemory;
         } else if (std.mem.eql(u8, field, "id")) {
             // WHATWG SSE spec: ignore id field if value contains NUL (U+0000).
             if (std.mem.indexOfScalar(u8, value, 0) == null) {
                 _.last_event_id_buf.clearRetainingCapacity();
-                _.last_event_id_buf.appendSlice(_.alloc, value) catch return SseError.OutOfMemory;
+                _.last_event_id_buf.appendSlice(value) catch return SseError.OutOfMemory;
             }
         } else if (std.mem.eql(u8, field, "retry")) {
             const parsed = parseStrictU64(value);
@@ -391,7 +402,7 @@ pub struct SseStreamDecoder {
                     _.clearPartialEvent();
                     return SseError.EventTooLarge;
                 }
-                _.line_buf.append(_.alloc, b) catch return SseError.OutOfMemory;
+                _.line_buf.appendByte(b) catch return SseError.OutOfMemory;
                 _.current_event_bytes += 1;
             }
         }
@@ -451,25 +462,25 @@ pub fn agentEventKindFromString(name: []const u8): AgentEventKind? {
 }
 
 /// Appends `s` escaped according to RFC 8259 Section 7 (without surrounding quotes).
-pub fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+pub fn appendJsonEscapedString(out: *OwnedBytes, s: []const u8): void! {
     const hex_digits = "0123456789abcdef";
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return SseError.OutOfMemory;
+            out.appendSlice("\\\"") catch return SseError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return SseError.OutOfMemory;
+            out.appendSlice("\\\\") catch return SseError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return SseError.OutOfMemory;
+            out.appendSlice("\\b") catch return SseError.OutOfMemory;
         } else if (c == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return SseError.OutOfMemory;
+            out.appendSlice("\\f") catch return SseError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return SseError.OutOfMemory;
+            out.appendSlice("\\n") catch return SseError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return SseError.OutOfMemory;
+            out.appendSlice("\\r") catch return SseError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return SseError.OutOfMemory;
+            out.appendSlice("\\t") catch return SseError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = undefined;
             esc[0] = '\\';
@@ -478,9 +489,9 @@ pub fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnma
             esc[3] = '0';
             esc[4] = hex_digits[(c >> 4) & 0x0F];
             esc[5] = hex_digits[c & 0x0F];
-            out.appendSlice(alloc, esc[0..6]) catch return SseError.OutOfMemory;
+            out.appendSlice(esc[0..6]) catch return SseError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return SseError.OutOfMemory;
+            out.appendByte(c) catch return SseError.OutOfMemory;
         }
         i += 1;
     }
@@ -488,35 +499,35 @@ pub fn appendJsonEscapedString(alloc: std.mem.Allocator, out: *std.ArrayListUnma
 
 /// Returns an allocated RFC 8259 escaped string (without surrounding quotes).
 pub fn escapeJsonString(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    appendJsonEscapedString(alloc, *out, s)?;
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    appendJsonEscapedString(*out, s)?;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
-fn appendJsonQuoted(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.append(alloc, '"') catch return SseError.OutOfMemory;
-    appendJsonEscapedString(alloc, out, s)?;
-    out.append(alloc, '"') catch return SseError.OutOfMemory;
+fn appendJsonQuoted(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return SseError.OutOfMemory;
+    appendJsonEscapedString(out, s)?;
+    out.appendByte('"') catch return SseError.OutOfMemory;
 }
 
-fn appendJsonI64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: i64): void! {
+fn appendJsonI64(out: *OwnedBytes, val: i64): void! {
     let tmp: [32]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{val}) catch return SseError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return SseError.OutOfMemory;
+    out.appendSlice(rendered) catch return SseError.OutOfMemory;
 }
 
-fn appendJsonU64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u64): void! {
+fn appendJsonU64(out: *OwnedBytes, val: u64): void! {
     let tmp: [32]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{val}) catch return SseError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return SseError.OutOfMemory;
+    out.appendSlice(rendered) catch return SseError.OutOfMemory;
 }
 
-fn appendJsonBool(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: bool): void! {
+fn appendJsonBool(out: *OwnedBytes, val: bool): void! {
     if (val) {
-        out.appendSlice(alloc, "true") catch return SseError.OutOfMemory;
+        out.appendSlice("true") catch return SseError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "false") catch return SseError.OutOfMemory;
+        out.appendSlice("false") catch return SseError.OutOfMemory;
     }
 }
 
@@ -527,20 +538,20 @@ pub fn buildSessionUpdatedJson(
     title: []const u8,
     updated_at_ms: i64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"session.updated\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"status\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, status)?;
-    out.appendSlice(alloc, ",\"title\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, title)?;
-    out.appendSlice(alloc, ",\"updatedAtMs\":") catch return SseError.OutOfMemory;
-    appendJsonI64(alloc, *out, updated_at_ms)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"session.updated\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"status\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, status)?;
+    out.appendSlice(",\"title\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, title)?;
+    out.appendSlice(",\"updatedAtMs\":") catch return SseError.OutOfMemory;
+    appendJsonI64(*out, updated_at_ms)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildMessagePartDeltaJson(
@@ -551,22 +562,22 @@ pub fn buildMessagePartDeltaJson(
     delta: []const u8,
     finished: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"message.part.delta\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"messageId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, message_id)?;
-    out.appendSlice(alloc, ",\"partIndex\":") catch return SseError.OutOfMemory;
-    appendJsonU64(alloc, *out, part_index as u64)?;
-    out.appendSlice(alloc, ",\"delta\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, delta)?;
-    out.appendSlice(alloc, ",\"finished\":") catch return SseError.OutOfMemory;
-    appendJsonBool(alloc, *out, finished)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"message.part.delta\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"messageId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, message_id)?;
+    out.appendSlice(",\"partIndex\":") catch return SseError.OutOfMemory;
+    appendJsonU64(*out, part_index as u64)?;
+    out.appendSlice(",\"delta\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, delta)?;
+    out.appendSlice(",\"finished\":") catch return SseError.OutOfMemory;
+    appendJsonBool(*out, finished)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildToolCallJson(
@@ -576,22 +587,22 @@ pub fn buildToolCallJson(
     tool_name: []const u8,
     args_json: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     const effective_args: []const u8 = if (args_json.len > 0) args_json else "{}";
 
-    out.appendSlice(alloc, "{\"type\":\"tool.call\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"callId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, call_id)?;
-    out.appendSlice(alloc, ",\"toolName\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, tool_name)?;
-    out.appendSlice(alloc, ",\"args\":") catch return SseError.OutOfMemory;
-    out.appendSlice(alloc, effective_args) catch return SseError.OutOfMemory;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"tool.call\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"callId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, call_id)?;
+    out.appendSlice(",\"toolName\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, tool_name)?;
+    out.appendSlice(",\"args\":") catch return SseError.OutOfMemory;
+    out.appendSlice(effective_args) catch return SseError.OutOfMemory;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildToolResultJson(
@@ -603,24 +614,24 @@ pub fn buildToolResultJson(
     output: []const u8,
     duration_ms: u64,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"tool.result\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"callId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, call_id)?;
-    out.appendSlice(alloc, ",\"toolName\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, tool_name)?;
-    out.appendSlice(alloc, ",\"ok\":") catch return SseError.OutOfMemory;
-    appendJsonBool(alloc, *out, ok)?;
-    out.appendSlice(alloc, ",\"output\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, output)?;
-    out.appendSlice(alloc, ",\"durationMs\":") catch return SseError.OutOfMemory;
-    appendJsonU64(alloc, *out, duration_ms)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"tool.result\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"callId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, call_id)?;
+    out.appendSlice(",\"toolName\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, tool_name)?;
+    out.appendSlice(",\"ok\":") catch return SseError.OutOfMemory;
+    appendJsonBool(*out, ok)?;
+    out.appendSlice(",\"output\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, output)?;
+    out.appendSlice(",\"durationMs\":") catch return SseError.OutOfMemory;
+    appendJsonU64(*out, duration_ms)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildPermissionAskedJson(
@@ -631,22 +642,22 @@ pub fn buildPermissionAskedJson(
     resource: []const u8,
     reason: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"permission.asked\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"requestId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, request_id)?;
-    out.appendSlice(alloc, ",\"toolName\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, tool_name)?;
-    out.appendSlice(alloc, ",\"resource\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, resource)?;
-    out.appendSlice(alloc, ",\"reason\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, reason)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"permission.asked\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"requestId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, request_id)?;
+    out.appendSlice(",\"toolName\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, tool_name)?;
+    out.appendSlice(",\"resource\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, resource)?;
+    out.appendSlice(",\"reason\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, reason)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildHarnessPhaseChangedJson(
@@ -656,20 +667,20 @@ pub fn buildHarnessPhaseChangedJson(
     to_phase: []const u8,
     detail: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"harness.phase.changed\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"fromPhase\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, from_phase)?;
-    out.appendSlice(alloc, ",\"toPhase\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, to_phase)?;
-    out.appendSlice(alloc, ",\"detail\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, detail)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"harness.phase.changed\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"fromPhase\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, from_phase)?;
+    out.appendSlice(",\"toPhase\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, to_phase)?;
+    out.appendSlice(",\"detail\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, detail)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 pub fn buildErrorOccurredJson(
@@ -679,20 +690,20 @@ pub fn buildErrorOccurredJson(
     message: []const u8,
     recoverable: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, "{\"type\":\"error.occurred\",\"sessionId\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, session_id)?;
-    out.appendSlice(alloc, ",\"code\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, code)?;
-    out.appendSlice(alloc, ",\"message\":") catch return SseError.OutOfMemory;
-    appendJsonQuoted(alloc, *out, message)?;
-    out.appendSlice(alloc, ",\"recoverable\":") catch return SseError.OutOfMemory;
-    appendJsonBool(alloc, *out, recoverable)?;
-    out.append(alloc, '}') catch return SseError.OutOfMemory;
+    out.appendSlice("{\"type\":\"error.occurred\",\"sessionId\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, session_id)?;
+    out.appendSlice(",\"code\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, code)?;
+    out.appendSlice(",\"message\":") catch return SseError.OutOfMemory;
+    appendJsonQuoted(*out, message)?;
+    out.appendSlice(",\"recoverable\":") catch return SseError.OutOfMemory;
+    appendJsonBool(*out, recoverable)?;
+    out.appendByte('}') catch return SseError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return SseError.OutOfMemory;
+    return out.toOwnedSlice() catch return SseError.OutOfMemory;
 }
 
 // ============================================================================
@@ -722,24 +733,24 @@ pub struct ReplayedEvent {
     sse_frame: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.session_id);
-        alloc.free(_.event_type);
-        alloc.free(_.data_json);
-        alloc.free(_.sse_frame);
+        freeBytes(alloc, _.tenant_id);
+        freeBytes(alloc, _.session_id);
+        freeBytes(alloc, _.event_type);
+        freeBytes(alloc, _.data_json);
+        freeBytes(alloc, _.sse_frame);
     }
 }
 
 /// RAII batch of replayed events returned by `TenantEventBus.replaySince`.
 pub struct ReplayBatch {
     alloc: std.mem.Allocator,
-    events: std.ArrayListUnmanaged(ReplayedEvent) = .empty,
+    events: ManagedVec<ReplayedEvent>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): ReplayBatch {
         return ReplayBatch {
             alloc: alloc,
-            events: .empty,
+            events: ManagedVec<ReplayedEvent>.init(alloc),
             active: true,
         };
     }
@@ -751,7 +762,7 @@ pub struct ReplayBatch {
                 _.events.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.events.deinit(_.alloc);
+            _.events.deinit();
             _.active = false;
         }
     }
@@ -777,29 +788,31 @@ struct StoredEventRecord {
     sse_frame: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.session_id);
-        alloc.free(_.event_type);
-        alloc.free(_.data_json);
-        alloc.free(_.sse_frame);
+        freeBytes(alloc, _.session_id);
+        freeBytes(alloc, _.event_type);
+        freeBytes(alloc, _.data_json);
+        freeBytes(alloc, _.sse_frame);
     }
 }
 
 struct TenantBucket {
     tenant_id: []u8,
     next_event_id: u64,
-    ring: []StoredEventRecord?,
+    ring: ManagedVec<StoredEventRecord?>,
     capacity: usize,
     head: usize,
     count: usize,
 
     static fn init(alloc: std.mem.Allocator, tenant_id: []const u8, capacity: usize): TenantBucket! {
-        const tid_copy = alloc.dupe(u8, tenant_id) catch return SseError.OutOfMemory;
-        errdefer alloc.free(tid_copy);
+        const tid_copy = dupeBytes(alloc, tenant_id)?;
+        errdefer freeBytes(alloc, tid_copy);
 
-        let ring = alloc.alloc(StoredEventRecord?, capacity) catch return SseError.OutOfMemory;
+        let ring = ManagedVec<StoredEventRecord?>.init(alloc);
+        errdefer ring.deinit();
+        ring.reserve(capacity) catch return SseError.OutOfMemory;
         let i: usize = 0;
         while (i < capacity) {
-            ring[i] = null;
+            ring.appendAssumeCapacity(null);
             i += 1;
         }
 
@@ -815,16 +828,16 @@ struct TenantBucket {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
-        while (i < _.ring.len) {
-            if (_.ring[i] != null) {
-                let rec = _.ring[i].?;
+        while (i < _.ring.items.len) {
+            if (_.ring.items[i] != null) {
+                let rec = _.ring.items[i].?;
                 rec.deinit(alloc);
-                _.ring[i] = null;
+                _.ring.items[i] = null;
             }
             i += 1;
         }
-        alloc.free(_.ring);
-        alloc.free(_.tenant_id);
+        _.ring.deinit();
+        freeBytes(alloc, _.tenant_id);
     }
 
     fn push(
@@ -840,14 +853,14 @@ struct TenantBucket {
         let id_buf: [32]u8 = undefined;
         const id_str = std.fmt.bufPrint(id_buf[0..], "{d}", .{event_id}) catch return SseError.OutOfMemory;
 
-        const session_copy = alloc.dupe(u8, session_id) catch return SseError.OutOfMemory;
-        errdefer alloc.free(session_copy);
+        const session_copy = dupeBytes(alloc, session_id)?;
+        errdefer freeBytes(alloc, session_copy);
 
-        const type_copy = alloc.dupe(u8, event_type) catch return SseError.OutOfMemory;
-        errdefer alloc.free(type_copy);
+        const type_copy = dupeBytes(alloc, event_type)?;
+        errdefer freeBytes(alloc, type_copy);
 
-        const data_copy = alloc.dupe(u8, data_json) catch return SseError.OutOfMemory;
-        errdefer alloc.free(data_copy);
+        const data_copy = dupeBytes(alloc, data_json)?;
+        errdefer freeBytes(alloc, data_copy);
 
         const sse_frame = encodeSseFrame(alloc, SseEvent {
             id: id_str,
@@ -855,16 +868,16 @@ struct TenantBucket {
             data: data_json,
             retry_ms: retry_ms,
         })?;
-        errdefer alloc.free(sse_frame);
+        errdefer freeBytes(alloc, sse_frame);
 
         // Evict existing record in ring slot on wraparound.
-        if (_.ring[_.head] != null) {
-            let old = _.ring[_.head].?;
+        if (_.ring.items[_.head] != null) {
+            let old = _.ring.items[_.head].?;
             old.deinit(alloc);
-            _.ring[_.head] = null;
+            _.ring.items[_.head] = null;
         }
 
-        _.ring[_.head] = StoredEventRecord {
+        _.ring.items[_.head] = StoredEventRecord {
             event_id: event_id,
             session_id: session_copy,
             event_type: type_copy,
@@ -895,7 +908,7 @@ pub struct TenantEventBus {
     alloc: std.mem.Allocator,
     ring_capacity: usize = DEFAULT_RING_CAPACITY,
     default_retry_ms: u64 = 0,
-    tenants: std.ArrayListUnmanaged(TenantBucket) = .empty,
+    tenants: ManagedVec<TenantBucket>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): TenantEventBus {
@@ -903,7 +916,7 @@ pub struct TenantEventBus {
             alloc: alloc,
             ring_capacity: DEFAULT_RING_CAPACITY,
             default_retry_ms: 0,
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             active: true,
         };
     }
@@ -920,7 +933,7 @@ pub struct TenantEventBus {
             alloc: alloc,
             ring_capacity: ring_capacity,
             default_retry_ms: default_retry_ms,
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             active: true,
         };
     }
@@ -932,7 +945,7 @@ pub struct TenantEventBus {
                 _.tenants.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.active = false;
         }
     }
@@ -994,7 +1007,7 @@ pub struct TenantEventBus {
         errdefer bucket.deinit(_.alloc);
 
         const event_id = bucket.push(_.alloc, session_id, event_type, data_json, _.default_retry_ms)?;
-        _.tenants.append(_.alloc, bucket) catch return SseError.OutOfMemory;
+        _.tenants.push(bucket) catch return SseError.OutOfMemory;
         return event_id;
     }
 
@@ -1035,26 +1048,26 @@ pub struct TenantEventBus {
         let k: usize = 0;
         while (k < bucket.count) {
             const slot_idx = (start + k) % bucket.capacity;
-            if (bucket.ring[slot_idx] != null) {
-                const rec = bucket.ring[slot_idx].?;
+            if (bucket.ring.items[slot_idx] != null) {
+                const rec = bucket.ring.items[slot_idx].?;
                 const session_ok = (session_id_filter.len == 0) || std.mem.eql(u8, rec.session_id, session_id_filter);
                 if (rec.event_id > last_event_id && session_ok) {
-                    const tid_copy = alloc.dupe(u8, bucket.tenant_id) catch return SseError.OutOfMemory;
-                    errdefer alloc.free(tid_copy);
+                    const tid_copy = dupeBytes(alloc, bucket.tenant_id)?;
+                    errdefer freeBytes(alloc, tid_copy);
 
-                    const sid_copy = alloc.dupe(u8, rec.session_id) catch return SseError.OutOfMemory;
-                    errdefer alloc.free(sid_copy);
+                    const sid_copy = dupeBytes(alloc, rec.session_id)?;
+                    errdefer freeBytes(alloc, sid_copy);
 
-                    const type_copy = alloc.dupe(u8, rec.event_type) catch return SseError.OutOfMemory;
-                    errdefer alloc.free(type_copy);
+                    const type_copy = dupeBytes(alloc, rec.event_type)?;
+                    errdefer freeBytes(alloc, type_copy);
 
-                    const data_copy = alloc.dupe(u8, rec.data_json) catch return SseError.OutOfMemory;
-                    errdefer alloc.free(data_copy);
+                    const data_copy = dupeBytes(alloc, rec.data_json)?;
+                    errdefer freeBytes(alloc, data_copy);
 
-                    const frame_copy = alloc.dupe(u8, rec.sse_frame) catch return SseError.OutOfMemory;
-                    errdefer alloc.free(frame_copy);
+                    const frame_copy = dupeBytes(alloc, rec.sse_frame)?;
+                    errdefer freeBytes(alloc, frame_copy);
 
-                    batch.events.append(alloc, ReplayedEvent {
+                    batch.events.push(ReplayedEvent {
                         event_id: rec.event_id,
                         tenant_id: tid_copy,
                         session_id: sid_copy,

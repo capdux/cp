@@ -4,6 +4,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // 1. Error Types & Core Data Structures
@@ -39,7 +40,7 @@ pub struct PatchHunk {
     context_hint: []const u8 = "",
     old_start: usize = 0,
     end_of_file: bool = false,
-    lines: std.ArrayListUnmanaged(PatchLine) = .empty,
+    lines: ManagedVec<PatchLine>,
 }
 
 pub enum PatchOpKind {
@@ -52,23 +53,23 @@ pub struct PatchOp {
     kind: PatchOpKind,
     path: []const u8,
     move_to: []const u8 = "",
-    add_lines: std.ArrayListUnmanaged([]const u8) = .empty,
-    hunks: std.ArrayListUnmanaged(PatchHunk) = .empty,
+    add_lines: ManagedVec<[]const u8>,
+    hunks: ManagedVec<PatchHunk>,
 }
 
-fn deinitPatchHunk(alloc: std.mem.Allocator, hunk: *PatchHunk) {
-    hunk.lines.deinit(alloc);
+fn deinitPatchHunk(hunk: *PatchHunk) {
+    hunk.lines.deinit();
 }
 
-fn deinitPatchOp(alloc: std.mem.Allocator, op: *PatchOp) {
-    op.add_lines.deinit(alloc);
+fn deinitPatchOp(op: *PatchOp) {
+    op.add_lines.deinit();
     let i: usize = 0;
     while (i < op.hunks.items.len) {
         let h = *op.hunks.items[i];
-        deinitPatchHunk(alloc, h);
+        deinitPatchHunk(h);
         i += 1;
     }
-    op.hunks.deinit(alloc);
+    op.hunks.deinit();
 }
 
 /// Parsed patch representation owning its operation and hunk lists.
@@ -76,7 +77,7 @@ fn deinitPatchOp(alloc: std.mem.Allocator, op: *PatchOp) {
 /// Deterministic `~init()` / `deinit()` RAII cleanup.
 pub struct ParsedPatch {
     alloc: std.mem.Allocator,
-    ops: std.ArrayListUnmanaged(PatchOp) = .empty,
+    ops: ManagedVec<PatchOp>,
     active: bool = true,
 
     ~init() {
@@ -84,10 +85,10 @@ pub struct ParsedPatch {
             let i: usize = 0;
             while (i < _.ops.items.len) {
                 let op = *_.ops.items[i];
-                deinitPatchOp(_.alloc, op);
+                deinitPatchOp(op);
                 i += 1;
             }
-            _.ops.deinit(_.alloc);
+            _.ops.deinit();
             _.active = false;
         }
     }
@@ -145,8 +146,8 @@ pub struct PatchStats {
 /// Owns all updated file buffers and change records; cleaned up deterministically via `~init()` / `deinit()`.
 pub struct PatchPlan {
     alloc: std.mem.Allocator,
-    changes: std.ArrayListUnmanaged(PlannedFile) = .empty,
-    resulting_files: std.ArrayListUnmanaged(OwnedVfsFile) = .empty,
+    changes: ManagedVec<PlannedFile>,
+    resulting_files: ManagedVec<OwnedVfsFile>,
     stats: PatchStats = PatchStats {},
     active: bool = true,
 
@@ -155,21 +156,21 @@ pub struct PatchPlan {
             let i: usize = 0;
             while (i < _.changes.items.len) {
                 const ch = _.changes.items[i];
-                if (ch.path.len > 0) _.alloc.free(ch.path);
-                if (ch.old_path.len > 0) _.alloc.free(ch.old_path);
-                if (ch.content.len > 0) _.alloc.free(ch.content);
+                if (ch.path.len > 0) freeBytes(_.alloc, ch.path);
+                if (ch.old_path.len > 0) freeBytes(_.alloc, ch.old_path);
+                if (ch.content.len > 0) freeBytes(_.alloc, ch.content);
                 i += 1;
             }
-            _.changes.deinit(_.alloc);
+            _.changes.deinit();
 
             let j: usize = 0;
             while (j < _.resulting_files.items.len) {
                 const rf = _.resulting_files.items[j];
-                if (rf.path.len > 0) _.alloc.free(rf.path);
-                if (rf.content.len > 0) _.alloc.free(rf.content);
+                if (rf.path.len > 0) freeBytes(_.alloc, rf.path);
+                if (rf.content.len > 0) freeBytes(_.alloc, rf.content);
                 j += 1;
             }
-            _.resulting_files.deinit(_.alloc);
+            _.resulting_files.deinit();
             _.active = false;
         }
     }
@@ -270,14 +271,24 @@ fn stripCr(line: []const u8): []const u8 {
     return line;
 }
 
+fn allocBytes(alloc: std.mem.Allocator, n: usize): ([]u8)! {
+    return unsafe { alloc.alloc(u8, n) } catch return PatchError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
 struct SplitLinesResult {
-    lines: std.ArrayListUnmanaged([]const u8),
+    lines: ManagedVec<[]const u8>,
     had_trailing_nl: bool,
 }
 
 fn splitTextLines(alloc: std.mem.Allocator, text: []const u8): SplitLinesResult! {
-    let lines: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer lines.deinit(alloc);
+    let lines = ManagedVec<[]const u8>.init(alloc);
+    errdefer lines.deinit();
 
     if (text.len == 0) {
         return SplitLinesResult {
@@ -292,14 +303,14 @@ fn splitTextLines(alloc: std.mem.Allocator, text: []const u8): SplitLinesResult!
     while (i < text.len) {
         if (text[i] == '\n') {
             const seg = stripCr(text[start..i]);
-            lines.append(alloc, seg) catch return PatchError.OutOfMemory;
+            lines.push(seg) catch return PatchError.OutOfMemory;
             start = i + 1;
         }
         i += 1;
     }
     if (start < text.len) {
         const seg = stripCr(text[start..text.len]);
-        lines.append(alloc, seg) catch return PatchError.OutOfMemory;
+        lines.push(seg) catch return PatchError.OutOfMemory;
     }
 
     return SplitLinesResult {
@@ -310,7 +321,7 @@ fn splitTextLines(alloc: std.mem.Allocator, text: []const u8): SplitLinesResult!
 
 fn joinLines(alloc: std.mem.Allocator, lines: []const []const u8, trailing_nl: bool): ([]u8)! {
     if (lines.len == 0) {
-        return alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
+        return allocBytes(alloc, 0);
     }
 
     let total_len: usize = 0;
@@ -323,7 +334,7 @@ fn joinLines(alloc: std.mem.Allocator, lines: []const []const u8, trailing_nl: b
         i += 1;
     }
 
-    let buf = alloc.alloc(u8, total_len) catch return PatchError.OutOfMemory;
+    let buf = allocBytes(alloc, total_len)?;
     let pos: usize = 0;
     i = 0;
     while (i < lines.len) {
@@ -343,9 +354,9 @@ fn joinLines(alloc: std.mem.Allocator, lines: []const []const u8, trailing_nl: b
 
 fn dupBytes(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) {
-        return alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
+        return allocBytes(alloc, 0);
     }
-    const copy = alloc.alloc(u8, s.len) catch return PatchError.OutOfMemory;
+    const copy = allocBytes(alloc, s.len)?;
     @memcpy(copy, s);
     return copy;
 }
@@ -370,7 +381,7 @@ fn isV4aDirective(line: []const u8): bool {
 /// Rejects malformed envelopes, empty paths, path-traversal (`..`), and invalid hunk lines.
 pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPatch! {
     let split = splitTextLines(alloc, patch_text)?;
-    defer split.lines.deinit(alloc);
+    defer split.lines.deinit();
 
     const lines = split.lines.items;
     let idx: usize = 0;
@@ -384,15 +395,15 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
     }
     idx += 1;
 
-    let ops: std.ArrayListUnmanaged(PatchOp) = .empty;
+    let ops = ManagedVec<PatchOp>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < ops.items.len) {
             let op = *ops.items[k];
-            deinitPatchOp(alloc, op);
+            deinitPatchOp(op);
             k += 1;
         }
-        ops.deinit(alloc);
+        ops.deinit();
     }
 
     let found_end = false;
@@ -418,18 +429,20 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
             let op = PatchOp {
                 kind: PatchOpKind.AddFile,
                 path: raw_path,
+                add_lines: ManagedVec<[]const u8>.init(alloc),
+                hunks: ManagedVec<PatchHunk>.init(alloc),
             };
-            errdefer deinitPatchOp(alloc, *op);
+            errdefer deinitPatchOp(*op);
 
             while (idx < lines.len && !isV4aDirective(lines[idx])) {
                 const body_line = lines[idx];
                 if (body_line.len == 0 || body_line[0] != '+') {
                     return PatchError.MalformedPatch;
                 }
-                op.add_lines.append(alloc, body_line[1..]) catch return PatchError.OutOfMemory;
+                op.add_lines.push(body_line[1..]) catch return PatchError.OutOfMemory;
                 idx += 1;
             }
-            ops.append(alloc, op) catch return PatchError.OutOfMemory;
+            ops.push(op) catch return PatchError.OutOfMemory;
             continue;
         }
 
@@ -449,8 +462,10 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
             const op = PatchOp {
                 kind: PatchOpKind.DeleteFile,
                 path: raw_path,
+                add_lines: ManagedVec<[]const u8>.init(alloc),
+                hunks: ManagedVec<PatchHunk>.init(alloc),
             };
-            ops.append(alloc, op) catch return PatchError.OutOfMemory;
+            ops.push(op) catch return PatchError.OutOfMemory;
             continue;
         }
 
@@ -462,8 +477,10 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
             let op = PatchOp {
                 kind: PatchOpKind.UpdateFile,
                 path: raw_path,
+                add_lines: ManagedVec<[]const u8>.init(alloc),
+                hunks: ManagedVec<PatchHunk>.init(alloc),
             };
-            errdefer deinitPatchOp(alloc, *op);
+            errdefer deinitPatchOp(*op);
 
             // Optional `*** Move to: <new_path>`
             if (idx < lines.len && std.mem.startsWith(u8, lines[idx], V4A_MOVE_TO)) {
@@ -487,9 +504,9 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
                         context_hint: hint,
                         old_start: 0,
                         end_of_file: false,
-                        lines: .empty,
+                        lines: ManagedVec<PatchLine>.init(alloc),
                     };
-                    errdefer deinitPatchHunk(alloc, *hunk);
+                    errdefer deinitPatchHunk(*hunk);
 
                     while (idx < lines.len) {
                         const hl = lines[idx];
@@ -503,22 +520,22 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
                         }
                         if (hl.len == 0) {
                             // Editors sometimes strip the leading space on blank context lines
-                            hunk.lines.append(alloc, PatchLine {
+                            hunk.lines.push(PatchLine {
                                 kind: PatchLineKind.Context,
                                 text: "",
                             }) catch return PatchError.OutOfMemory;
                         } else if (hl[0] == ' ') {
-                            hunk.lines.append(alloc, PatchLine {
+                            hunk.lines.push(PatchLine {
                                 kind: PatchLineKind.Context,
                                 text: hl[1..],
                             }) catch return PatchError.OutOfMemory;
                         } else if (hl[0] == '-') {
-                            hunk.lines.append(alloc, PatchLine {
+                            hunk.lines.push(PatchLine {
                                 kind: PatchLineKind.Delete,
                                 text: hl[1..],
                             }) catch return PatchError.OutOfMemory;
                         } else if (hl[0] == '+') {
-                            hunk.lines.append(alloc, PatchLine {
+                            hunk.lines.push(PatchLine {
                                 kind: PatchLineKind.Insert,
                                 text: hl[1..],
                             }) catch return PatchError.OutOfMemory;
@@ -531,7 +548,7 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
                     if (hunk.lines.items.len == 0) {
                         return PatchError.EmptyHunk;
                     }
-                    op.hunks.append(alloc, hunk) catch return PatchError.OutOfMemory;
+                    op.hunks.push(hunk) catch return PatchError.OutOfMemory;
                 } else if (std.mem.trim(u8, cur, " \t").len == 0) {
                     idx += 1;
                 } else {
@@ -542,7 +559,7 @@ pub fn parseV4aPatch(alloc: std.mem.Allocator, patch_text: []const u8): ParsedPa
             if (op.hunks.items.len == 0 && op.move_to.len == 0) {
                 return PatchError.EmptyHunk;
             }
-            ops.append(alloc, op) catch return PatchError.OutOfMemory;
+            ops.push(op) catch return PatchError.OutOfMemory;
             continue;
         }
 
@@ -598,18 +615,18 @@ fn parseUsizePrefix(s: []const u8): usize {
 /// Parses a standard Unified Diff (`--- a/...` / `+++ b/...` / `@@ -l,s +l,s @@ [hint]`).
 pub fn parseUnifiedDiff(alloc: std.mem.Allocator, diff_text: []const u8): ParsedPatch! {
     let split = splitTextLines(alloc, diff_text)?;
-    defer split.lines.deinit(alloc);
+    defer split.lines.deinit();
 
     const lines = split.lines.items;
-    let ops: std.ArrayListUnmanaged(PatchOp) = .empty;
+    let ops = ManagedVec<PatchOp>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < ops.items.len) {
             let op = *ops.items[k];
-            deinitPatchOp(alloc, op);
+            deinitPatchOp(op);
             k += 1;
         }
-        ops.deinit(alloc);
+        ops.deinit();
     }
 
     let idx: usize = 0;
@@ -638,8 +655,10 @@ pub fn parseUnifiedDiff(alloc: std.mem.Allocator, diff_text: []const u8): Parsed
         let op = PatchOp {
             kind: if (is_add) PatchOpKind.AddFile else if (is_del) PatchOpKind.DeleteFile else PatchOpKind.UpdateFile,
             path: if (is_add) new_raw else old_raw,
+            add_lines: ManagedVec<[]const u8>.init(alloc),
+            hunks: ManagedVec<PatchHunk>.init(alloc),
         };
-        errdefer deinitPatchOp(alloc, *op);
+        errdefer deinitPatchOp(*op);
 
         validateRelativePath(op.path)?;
         if (!is_add && !is_del && !std.mem.eql(u8, old_raw, new_raw)) {
@@ -672,9 +691,9 @@ pub fn parseUnifiedDiff(alloc: std.mem.Allocator, diff_text: []const u8): Parsed
                 context_hint: hint,
                 old_start: old_start,
                 end_of_file: false,
-                lines: .empty,
+                lines: ManagedVec<PatchLine>.init(alloc),
             };
-            errdefer deinitPatchHunk(alloc, *hunk);
+            errdefer deinitPatchHunk(*hunk);
 
             while (idx < lines.len) {
                 const hl = lines[idx];
@@ -686,25 +705,25 @@ pub fn parseUnifiedDiff(alloc: std.mem.Allocator, diff_text: []const u8): Parsed
                     continue;
                 }
                 if (hl.len == 0) {
-                    hunk.lines.append(alloc, PatchLine {
+                    hunk.lines.push(PatchLine {
                         kind: PatchLineKind.Context,
                         text: "",
                     }) catch return PatchError.OutOfMemory;
                 } else if (hl[0] == ' ') {
-                    hunk.lines.append(alloc, PatchLine {
+                    hunk.lines.push(PatchLine {
                         kind: PatchLineKind.Context,
                         text: hl[1..],
                     }) catch return PatchError.OutOfMemory;
                 } else if (hl[0] == '-') {
-                    hunk.lines.append(alloc, PatchLine {
+                    hunk.lines.push(PatchLine {
                         kind: PatchLineKind.Delete,
                         text: hl[1..],
                     }) catch return PatchError.OutOfMemory;
                 } else if (hl[0] == '+') {
                     if (is_add) {
-                        op.add_lines.append(alloc, hl[1..]) catch return PatchError.OutOfMemory;
+                        op.add_lines.push(hl[1..]) catch return PatchError.OutOfMemory;
                     }
-                    hunk.lines.append(alloc, PatchLine {
+                    hunk.lines.push(PatchLine {
                         kind: PatchLineKind.Insert,
                         text: hl[1..],
                     }) catch return PatchError.OutOfMemory;
@@ -718,13 +737,13 @@ pub fn parseUnifiedDiff(alloc: std.mem.Allocator, diff_text: []const u8): Parsed
                 if (hunk.lines.items.len == 0) {
                     return PatchError.EmptyHunk;
                 }
-                op.hunks.append(alloc, hunk) catch return PatchError.OutOfMemory;
+                op.hunks.push(hunk) catch return PatchError.OutOfMemory;
             } else {
-                deinitPatchHunk(alloc, *hunk);
+                deinitPatchHunk(*hunk);
             }
         }
 
-        ops.append(alloc, op) catch return PatchError.OutOfMemory;
+        ops.push(op) catch return PatchError.OutOfMemory;
     }
 
     if (ops.items.len == 0) {
@@ -902,8 +921,7 @@ pub fn applyUpdateHunks(
     hunks: []const PatchHunk,
 ): ([]u8)! {
     let split = splitTextLines(alloc, original)?;
-    let cur_lines = split.lines;
-    defer cur_lines.deinit(alloc);
+    defer split.lines.deinit();
 
     const had_trailing_nl = split.had_trailing_nl;
     let cursor: usize = 0;
@@ -913,14 +931,14 @@ pub fn applyUpdateHunks(
         const hunk = hunks[h_idx];
 
         // Extract old pattern (Context + Delete lines)
-        let old_pattern: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer old_pattern.deinit(alloc);
+        let old_pattern = ManagedVec<[]const u8>.init(alloc);
+        defer old_pattern.deinit();
 
         let li: usize = 0;
         while (li < hunk.lines.items.len) {
             const pl = hunk.lines.items[li];
             if (pl.kind == PatchLineKind.Context || pl.kind == PatchLineKind.Delete) {
-                old_pattern.append(alloc, pl.text) catch return PatchError.OutOfMemory;
+                old_pattern.push(pl.text) catch return PatchError.OutOfMemory;
             }
             li += 1;
         }
@@ -930,21 +948,21 @@ pub fn applyUpdateHunks(
         if (old_pattern.items.len == 0) {
             // Pure insertion hunk
             if (hunk.end_of_file) {
-                match_pos = cur_lines.items.len;
+                match_pos = split.lines.items.len;
             } else if (hunk.context_hint.len > 0) {
-                if (hint_idx := findHintLine(cur_lines.items, hunk.context_hint, cursor)) {
+                if (hint_idx := findHintLine(split.lines.items, hunk.context_hint, cursor)) {
                     match_pos = hint_idx + 1;
                 } else {
                     return PatchError.HunkContextNotFound;
                 }
-            } else if (hunk.old_start > 0 && hunk.old_start <= cur_lines.items.len) {
+            } else if (hunk.old_start > 0 && hunk.old_start <= split.lines.items.len) {
                 match_pos = hunk.old_start;
             } else {
-                match_pos = cur_lines.items.len;
+                match_pos = split.lines.items.len;
             }
         } else {
             const found = locateHunk(
-                cur_lines.items,
+                split.lines.items,
                 old_pattern.items,
                 cursor,
                 hunk.context_hint,
@@ -955,12 +973,12 @@ pub fn applyUpdateHunks(
         }
 
         // Build next line buffer: prefix + replacement (preserving original context lines) + suffix
-        let next_lines: std.ArrayListUnmanaged([]const u8) = .empty;
-        errdefer next_lines.deinit(alloc);
+        let next_lines = ManagedVec<[]const u8>.init(alloc);
+        defer next_lines.deinit();
 
         let p: usize = 0;
         while (p < match_pos) {
-            next_lines.append(alloc, cur_lines.items[p]) catch return PatchError.OutOfMemory;
+            next_lines.push(split.lines.items[p]) catch return PatchError.OutOfMemory;
             p += 1;
         }
 
@@ -971,32 +989,37 @@ pub fn applyUpdateHunks(
             const pl = hunk.lines.items[li];
             if (pl.kind == PatchLineKind.Context) {
                 // Preserve the original file's exact context line (crucial for Tier 2 / Tier 3 fuzzy matches)
-                next_lines.append(alloc, cur_lines.items[match_pos + old_offset]) catch return PatchError.OutOfMemory;
+                next_lines.push(split.lines.items[match_pos + old_offset]) catch return PatchError.OutOfMemory;
                 old_offset += 1;
                 repl_count += 1;
             } else if (pl.kind == PatchLineKind.Delete) {
                 old_offset += 1;
             } else {
-                next_lines.append(alloc, pl.text) catch return PatchError.OutOfMemory;
+                next_lines.push(pl.text) catch return PatchError.OutOfMemory;
                 repl_count += 1;
             }
             li += 1;
         }
 
         let s: usize = match_pos + old_pattern.items.len;
-        while (s < cur_lines.items.len) {
-            next_lines.append(alloc, cur_lines.items[s]) catch return PatchError.OutOfMemory;
+        while (s < split.lines.items.len) {
+            next_lines.push(split.lines.items[s]) catch return PatchError.OutOfMemory;
             s += 1;
         }
 
-        cur_lines.deinit(alloc);
-        cur_lines = next_lines;
+        split.lines.clearRetainingCapacity();
+        split.lines.reserve(next_lines.items.len) catch return PatchError.OutOfMemory;
+        let ni: usize = 0;
+        while (ni < next_lines.items.len) {
+            split.lines.appendAssumeCapacity(next_lines.items[ni]);
+            ni += 1;
+        }
         cursor = match_pos + repl_count;
         h_idx += 1;
     }
 
-    const final_trailing_nl = if (original.len == 0) (cur_lines.items.len > 0) else had_trailing_nl;
-    return joinLines(alloc, cur_lines.items, final_trailing_nl);
+    const final_trailing_nl = if (original.len == 0) (split.lines.items.len > 0) else had_trailing_nl;
+    return joinLines(alloc, split.lines.items, final_trailing_nl);
 }
 
 // ============================================================================
@@ -1048,29 +1071,29 @@ pub fn applyPatchInMemory(
         op_i += 1;
     }
 
-    let changes: std.ArrayListUnmanaged(PlannedFile) = .empty;
+    let changes = ManagedVec<PlannedFile>.init(alloc);
     errdefer {
         let ci: usize = 0;
         while (ci < changes.items.len) {
             const ch = changes.items[ci];
-            if (ch.path.len > 0) alloc.free(ch.path);
-            if (ch.old_path.len > 0) alloc.free(ch.old_path);
-            if (ch.content.len > 0) alloc.free(ch.content);
+            if (ch.path.len > 0) freeBytes(alloc, ch.path);
+            if (ch.old_path.len > 0) freeBytes(alloc, ch.old_path);
+            if (ch.content.len > 0) freeBytes(alloc, ch.content);
             ci += 1;
         }
-        changes.deinit(alloc);
+        changes.deinit();
     }
 
-    let resulting_files: std.ArrayListUnmanaged(OwnedVfsFile) = .empty;
+    let resulting_files = ManagedVec<OwnedVfsFile>.init(alloc);
     errdefer {
         let ri: usize = 0;
         while (ri < resulting_files.items.len) {
             const rf = resulting_files.items[ri];
-            if (rf.path.len > 0) alloc.free(rf.path);
-            if (rf.content.len > 0) alloc.free(rf.content);
+            if (rf.path.len > 0) freeBytes(alloc, rf.path);
+            if (rf.content.len > 0) freeBytes(alloc, rf.content);
             ri += 1;
         }
-        resulting_files.deinit(alloc);
+        resulting_files.deinit();
     }
 
     let stats = PatchStats {};
@@ -1079,11 +1102,11 @@ pub fn applyPatchInMemory(
     let vf_i: usize = 0;
     while (vf_i < vfs_files.len) {
         const p_copy = dupBytes(alloc, vfs_files[vf_i].path)?;
-        errdefer if (p_copy.len > 0) alloc.free(p_copy);
+        errdefer if (p_copy.len > 0) freeBytes(alloc, p_copy);
         const c_copy = dupBytes(alloc, vfs_files[vf_i].content)?;
-        errdefer if (c_copy.len > 0) alloc.free(c_copy);
+        errdefer if (c_copy.len > 0) freeBytes(alloc, c_copy);
 
-        resulting_files.append(alloc, OwnedVfsFile {
+        resulting_files.push(OwnedVfsFile {
             path: p_copy,
             content: c_copy,
         }) catch return PatchError.OutOfMemory;
@@ -1100,23 +1123,23 @@ pub fn applyPatchInMemory(
                 return PatchError.FileAlreadyExists;
             }
             const new_content = joinLines(alloc, op.add_lines.items, op.add_lines.items.len > 0)?;
-            errdefer if (new_content.len > 0) alloc.free(new_content);
+            errdefer if (new_content.len > 0) freeBytes(alloc, new_content);
 
             const path_snap = dupBytes(alloc, op.path)?;
-            errdefer if (path_snap.len > 0) alloc.free(path_snap);
+            errdefer if (path_snap.len > 0) freeBytes(alloc, path_snap);
 
             const path_chg = dupBytes(alloc, op.path)?;
-            errdefer if (path_chg.len > 0) alloc.free(path_chg);
+            errdefer if (path_chg.len > 0) freeBytes(alloc, path_chg);
 
             const content_chg = dupBytes(alloc, new_content)?;
-            errdefer if (content_chg.len > 0) alloc.free(content_chg);
+            errdefer if (content_chg.len > 0) freeBytes(alloc, content_chg);
 
-            const empty_old = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
-            errdefer if (empty_old.len > 0) alloc.free(empty_old);
+            const empty_old = allocBytes(alloc, 0)?;
+            errdefer if (empty_old.len > 0) freeBytes(alloc, empty_old);
 
             // Reserve capacity BEFORE transferring ownership so no OOM can trigger double-free via errdefer
-            resulting_files.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
-            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+            resulting_files.ensureUnusedCapacity(1) catch return PatchError.OutOfMemory;
+            changes.ensureUnusedCapacity(1) catch return PatchError.OutOfMemory;
 
             resulting_files.appendAssumeCapacity(OwnedVfsFile {
                 path: path_snap,
@@ -1137,15 +1160,16 @@ pub fn applyPatchInMemory(
             const removed_lines = countTextLines(resulting_files.items[idx].content);
 
             const path_chg = dupBytes(alloc, op.path)?;
-            errdefer if (path_chg.len > 0) alloc.free(path_chg);
+            errdefer if (path_chg.len > 0) freeBytes(alloc, path_chg);
 
-            const empty_old = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
-            const empty_content = alloc.alloc(u8, 0) catch return PatchError.OutOfMemory;
-            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+            const empty_old = allocBytes(alloc, 0)?;
+            const empty_content = allocBytes(alloc, 0)?;
+            changes.ensureUnusedCapacity(1) catch return PatchError.OutOfMemory;
 
-            const old_entry = resulting_files.orderedRemove(idx);
-            if (old_entry.path.len > 0) alloc.free(old_entry.path);
-            if (old_entry.content.len > 0) alloc.free(old_entry.content);
+            if (old_entry := resulting_files.orderedRemove(idx)) {
+                if (old_entry.path.len > 0) freeBytes(alloc, old_entry.path);
+                if (old_entry.content.len > 0) freeBytes(alloc, old_entry.content);
+            }
 
             changes.appendAssumeCapacity(PlannedFile {
                 action: PatchActionKind.Deleted,
@@ -1170,7 +1194,7 @@ pub fn applyPatchInMemory(
                 applyUpdateHunks(alloc, resulting_files.items[idx].content, op.hunks.items)?
             else
                 dupBytes(alloc, resulting_files.items[idx].content)?;
-            errdefer if (updated_content.len > 0) alloc.free(updated_content);
+            errdefer if (updated_content.len > 0) freeBytes(alloc, updated_content);
 
             // Tally added/removed lines across hunks
             let hi: usize = 0;
@@ -1190,31 +1214,31 @@ pub fn applyPatchInMemory(
 
             const target_path = if (is_move) op.move_to else op.path;
             const path_chg = dupBytes(alloc, target_path)?;
-            errdefer if (path_chg.len > 0) alloc.free(path_chg);
+            errdefer if (path_chg.len > 0) freeBytes(alloc, path_chg);
 
-            const old_path_chg = if (is_move) dupBytes(alloc, op.path)? else (alloc.alloc(u8, 0) catch return PatchError.OutOfMemory);
-            errdefer if (old_path_chg.len > 0) alloc.free(old_path_chg);
+            const old_path_chg = if (is_move) dupBytes(alloc, op.path)? else allocBytes(alloc, 0)?;
+            errdefer if (old_path_chg.len > 0) freeBytes(alloc, old_path_chg);
 
             const content_chg = dupBytes(alloc, updated_content)?;
-            errdefer if (content_chg.len > 0) alloc.free(content_chg);
+            errdefer if (content_chg.len > 0) freeBytes(alloc, content_chg);
 
             const new_snap_path: ([]u8)? = if (is_move) dupBytes(alloc, op.move_to)? else null;
             errdefer if (nsp := new_snap_path) {
-                if (nsp.len > 0) alloc.free(nsp);
+                if (nsp.len > 0) freeBytes(alloc, nsp);
             }
 
             // Reserve capacity BEFORE mutating working snapshot so no OOM can double-free updated_content
-            changes.ensureUnusedCapacity(alloc, 1) catch return PatchError.OutOfMemory;
+            changes.ensureUnusedCapacity(1) catch return PatchError.OutOfMemory;
 
             // Commit to working snapshot (infallible past this point)
             if (nsp := new_snap_path) {
                 if (resulting_files.items[idx].path.len > 0) {
-                    alloc.free(resulting_files.items[idx].path);
+                    freeBytes(alloc, resulting_files.items[idx].path);
                 }
                 resulting_files.items[idx].path = nsp;
             }
             if (resulting_files.items[idx].content.len > 0) {
-                alloc.free(resulting_files.items[idx].content);
+                freeBytes(alloc, resulting_files.items[idx].content);
             }
             resulting_files.items[idx].content = updated_content;
 
@@ -1281,15 +1305,15 @@ pub fn applyPatchToDir(
     defer dir.close(io);
 
     // 3. Load all referenced existing files from disk into an in-memory snapshot
-    let loaded: std.ArrayListUnmanaged(OwnedVfsFile) = .empty;
+    let loaded = ManagedVec<OwnedVfsFile>.init(alloc);
     defer {
         let k: usize = 0;
         while (k < loaded.items.len) {
-            if (loaded.items[k].path.len > 0) alloc.free(loaded.items[k].path);
-            if (loaded.items[k].content.len > 0) alloc.free(loaded.items[k].content);
+            if (loaded.items[k].path.len > 0) freeBytes(alloc, loaded.items[k].path);
+            if (loaded.items[k].content.len > 0) freeBytes(alloc, loaded.items[k].content);
             k += 1;
         }
-        loaded.deinit(alloc);
+        loaded.deinit();
     }
 
     op_i = 0;
@@ -1308,10 +1332,10 @@ pub fn applyPatchToDir(
                 return PatchError.IoError;
             }
             if (bytes := maybe_bytes) {
-                errdefer alloc.free(bytes);
+                errdefer freeBytes(alloc, bytes);
                 const p_copy = dupBytes(alloc, op.path)?;
-                errdefer if (p_copy.len > 0) alloc.free(p_copy);
-                loaded.append(alloc, OwnedVfsFile {
+                errdefer if (p_copy.len > 0) freeBytes(alloc, p_copy);
+                loaded.push(OwnedVfsFile {
                     path: p_copy,
                     content: bytes,
                 }) catch return PatchError.OutOfMemory;
@@ -1330,10 +1354,10 @@ pub fn applyPatchToDir(
                 return PatchError.IoError;
             }
             if (bytes := maybe_bytes) {
-                errdefer alloc.free(bytes);
+                errdefer freeBytes(alloc, bytes);
                 const p_copy = dupBytes(alloc, op.move_to)?;
-                errdefer if (p_copy.len > 0) alloc.free(p_copy);
-                loaded.append(alloc, OwnedVfsFile {
+                errdefer if (p_copy.len > 0) freeBytes(alloc, p_copy);
+                loaded.push(OwnedVfsFile {
                     path: p_copy,
                     content: bytes,
                 }) catch return PatchError.OutOfMemory;
@@ -1343,11 +1367,11 @@ pub fn applyPatchToDir(
     }
 
     // Build VfsFile view slice for dry-run atomic validation
-    let vfs_views: std.ArrayListUnmanaged(VfsFile) = .empty;
-    defer vfs_views.deinit(alloc);
+    let vfs_views = ManagedVec<VfsFile>.init(alloc);
+    defer vfs_views.deinit();
     let li: usize = 0;
     while (li < loaded.items.len) {
-        vfs_views.append(alloc, VfsFile {
+        vfs_views.push(VfsFile {
             path: loaded.items[li].path,
             content: loaded.items[li].content,
         }) catch return PatchError.OutOfMemory;

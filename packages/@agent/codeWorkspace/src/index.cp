@@ -19,6 +19,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const SNAPSHOT_MAGIC: []const u8 = "CWK1";
@@ -120,10 +121,8 @@ pub struct RepoMapResult {
     est_tokens: usize,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) {
-            alloc.free(_.text);
-            _.text = &.{};
-        }
+        freeSlice(alloc, _.text);
+        _.text = &.{};
     }
 }
 
@@ -133,15 +132,15 @@ pub struct ChangesetEntry {
     revision: u64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
-        if (_.content.len > 0) alloc.free(_.content);
+        freeSlice(alloc, _.path);
+        freeSlice(alloc, _.content);
         _.path = &.{};
         _.content = &.{};
     }
 }
 
 pub struct ChangesetExport {
-    entries: std.ArrayListUnmanaged(ChangesetEntry) = .empty,
+    entries: ManagedVec<ChangesetEntry>,
 
     pub fn len(): usize {
         return _.entries.items.len;
@@ -153,7 +152,7 @@ pub struct ChangesetExport {
             _.entries.items[i].deinit(alloc);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 
@@ -170,10 +169,8 @@ pub struct SnapshotArtifact {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.compressed.len > 0) {
-            alloc.free(_.compressed);
-            _.compressed = &.{};
-        }
+        freeSlice(alloc, _.compressed);
+        _.compressed = &.{};
     }
 }
 
@@ -190,7 +187,15 @@ pub struct RestoreSummary {
 
 fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    return alloc.dupe(u8, src) catch return WorkspaceError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return WorkspaceError.OutOfMemory;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, slice: []u8) {
+    if (slice.len > 0) {
+        unsafe {
+            alloc.free(slice);
+        }
+    }
 }
 
 fn endsWithIgnoreCase(haystack: []const u8, suffix: []const u8): bool {
@@ -213,22 +218,22 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return WorkspaceError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return WorkspaceError.OutOfMemory;
 }
 
-fn writeU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn writeU64Le(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return WorkspaceError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return WorkspaceError.OutOfMemory;
 }
 
-fn writeI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
+fn writeI64Le(buf: *OwnedBytes, v: i64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(i64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return WorkspaceError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return WorkspaceError.OutOfMemory;
 }
 
 fn readU32Le(src: []const u8, pos: *usize): u32! {
@@ -268,7 +273,7 @@ pub struct TenantPathJail {
     alloc: std.mem.Allocator,
     max_path_len: usize = DEFAULT_MAX_PATH_LEN,
     block_default_sensitive: bool = true,
-    custom_denied: std.ArrayListUnmanaged([]u8) = .empty,
+    custom_denied: ManagedVec<[]u8>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): TenantPathJail {
@@ -276,7 +281,7 @@ pub struct TenantPathJail {
             alloc: alloc,
             max_path_len: DEFAULT_MAX_PATH_LEN,
             block_default_sensitive: true,
-            custom_denied: .empty,
+            custom_denied: ManagedVec<[]u8>.init(alloc),
             active: true,
         };
     }
@@ -285,12 +290,10 @@ pub struct TenantPathJail {
         if (_.active) {
             let i: usize = 0;
             while (i < _.custom_denied.items.len) {
-                if (_.custom_denied.items[i].len > 0) {
-                    _.alloc.free(_.custom_denied.items[i]);
-                }
+                freeSlice(_.alloc, _.custom_denied.items[i]);
                 i += 1;
             }
-            _.custom_denied.deinit(_.alloc);
+            _.custom_denied.deinit();
             _.active = false;
         }
     }
@@ -302,9 +305,9 @@ pub struct TenantPathJail {
     /// Adds a custom sensitive path pattern (exact path/basename, suffix `*ext`, or dir prefix `dir/`).
     pub fn addDeniedPattern(*_, pattern: []const u8): void! {
         if (pattern.len == 0) return WorkspaceError.EmptyPath;
-        const owned = _.alloc.dupe(u8, pattern) catch return WorkspaceError.OutOfMemory;
-        errdefer _.alloc.free(owned);
-        _.custom_denied.append(_.alloc, owned) catch return WorkspaceError.OutOfMemory;
+        const owned = dupeOrEmpty(_.alloc, pattern)?;
+        errdefer freeSlice(_.alloc, owned);
+        _.custom_denied.push(owned) catch return WorkspaceError.OutOfMemory;
     }
 
     /// Validates and canonicalizes a tenant-relative workspace path.
@@ -333,8 +336,8 @@ pub struct TenantPathJail {
         }
 
         // 3. Split on '/' and '\', reject any '..' segment, skip '.' and empty segments
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let pos: usize = 0;
         let seg_count: usize = 0;
@@ -362,9 +365,9 @@ pub struct TenantPathJail {
             }
 
             if (seg_count > 0) {
-                out.append(alloc, '/') catch return WorkspaceError.OutOfMemory;
+                out.appendByte('/') catch return WorkspaceError.OutOfMemory;
             }
-            out.appendSlice(alloc, seg) catch return WorkspaceError.OutOfMemory;
+            out.appendSlice(seg) catch return WorkspaceError.OutOfMemory;
             seg_count += 1;
         }
 
@@ -377,7 +380,7 @@ pub struct TenantPathJail {
             return WorkspaceError.SensitivePathBlocked;
         }
 
-        return out.toOwnedSlice(alloc) catch return WorkspaceError.OutOfMemory;
+        return out.toOwnedSlice() catch return WorkspaceError.OutOfMemory;
     }
 
     pub fn isSensitivePath(canonical_path: []const u8): bool {
@@ -451,9 +454,9 @@ struct HunkHeader {
     new_count: usize,
 }
 
-fn splitLines(alloc: std.mem.Allocator, text: []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let lines: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer lines.deinit(alloc);
+fn splitLines(alloc: std.mem.Allocator, text: []const u8): ManagedVec<[]const u8>! {
+    let lines = ManagedVec<[]const u8>.init(alloc);
+    errdefer lines.deinit();
 
     if (text.len == 0) return lines;
 
@@ -465,7 +468,7 @@ fn splitLines(alloc: std.mem.Allocator, text: []const u8): std.ArrayListUnmanage
             if (end > start && text[end - 1] == '\r') {
                 end -= 1;
             }
-            lines.append(alloc, text[start..end]) catch return WorkspaceError.OutOfMemory;
+            lines.push(text[start..end]) catch return WorkspaceError.OutOfMemory;
             start = i + 1;
         }
         i += 1;
@@ -475,7 +478,7 @@ fn splitLines(alloc: std.mem.Allocator, text: []const u8): std.ArrayListUnmanage
         if (end > start && text[end - 1] == '\r') {
             end -= 1;
         }
-        lines.append(alloc, text[start..end]) catch return WorkspaceError.OutOfMemory;
+        lines.push(text[start..end]) catch return WorkspaceError.OutOfMemory;
     }
     return lines;
 }
@@ -528,13 +531,13 @@ pub fn applyUnifiedPatchContent(
     const had_trailing_nl = original.len > 0 && original[original.len - 1] == '\n';
 
     let orig_lines = splitLines(alloc, original)?;
-    defer orig_lines.deinit(alloc);
+    defer orig_lines.deinit();
 
     let diff_lines = splitLines(alloc, diff_text)?;
-    defer diff_lines.deinit(alloc);
+    defer diff_lines.deinit();
 
-    let out_lines: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer out_lines.deinit(alloc);
+    let out_lines = ManagedVec<[]const u8>.init(alloc);
+    defer out_lines.deinit();
 
     let orig_cursor: usize = 0;
     let di: usize = 0;
@@ -581,7 +584,7 @@ pub fn applyUnifiedPatchContent(
 
         // Copy untouched lines prior to this hunk
         while (orig_cursor < target_idx) {
-            out_lines.append(alloc, orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
+            out_lines.push(orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
             orig_cursor += 1;
         }
 
@@ -600,7 +603,7 @@ pub fn applyUnifiedPatchContent(
                 if (orig_cursor >= orig_lines.items.len || orig_lines.items[orig_cursor].len != 0) {
                     return WorkspaceError.ContextMismatch;
                 }
-                out_lines.append(alloc, orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
+                out_lines.push(orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
                 orig_cursor += 1;
                 seen_old += 1;
                 seen_new += 1;
@@ -617,7 +620,7 @@ pub fn applyUnifiedPatchContent(
                 if (orig_cursor >= orig_lines.items.len || !std.mem.eql(u8, orig_lines.items[orig_cursor], body)) {
                     return WorkspaceError.ContextMismatch;
                 }
-                out_lines.append(alloc, orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
+                out_lines.push(orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
                 orig_cursor += 1;
                 seen_old += 1;
                 seen_new += 1;
@@ -634,7 +637,7 @@ pub fn applyUnifiedPatchContent(
                 if (seen_new >= hunk.new_count) {
                     return WorkspaceError.PatchMalformed;
                 }
-                out_lines.append(alloc, body) catch return WorkspaceError.OutOfMemory;
+                out_lines.push(body) catch return WorkspaceError.OutOfMemory;
                 seen_new += 1;
             } else if (tag == '\\') {
                 // "\ No newline at end of file" marker — ignore cleanly
@@ -656,27 +659,27 @@ pub fn applyUnifiedPatchContent(
 
     // Copy remaining untouched lines after final hunk
     while (orig_cursor < orig_lines.items.len) {
-        out_lines.append(alloc, orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
+        out_lines.push(orig_lines.items[orig_cursor]) catch return WorkspaceError.OutOfMemory;
         orig_cursor += 1;
     }
 
     // Assemble final output buffer
-    let result: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer result.deinit(alloc);
+    let result = OwnedBytes.init(alloc);
+    errdefer result.deinit();
 
     let oi: usize = 0;
     while (oi < out_lines.items.len) {
         if (oi > 0) {
-            result.append(alloc, '\n') catch return WorkspaceError.OutOfMemory;
+            result.appendByte('\n') catch return WorkspaceError.OutOfMemory;
         }
-        result.appendSlice(alloc, out_lines.items[oi]) catch return WorkspaceError.OutOfMemory;
+        result.appendSlice(out_lines.items[oi]) catch return WorkspaceError.OutOfMemory;
         oi += 1;
     }
     if (out_lines.items.len > 0 && (had_trailing_nl || original.len == 0)) {
-        result.append(alloc, '\n') catch return WorkspaceError.OutOfMemory;
+        result.appendByte('\n') catch return WorkspaceError.OutOfMemory;
     }
 
-    return result.toOwnedSlice(alloc) catch return WorkspaceError.OutOfMemory;
+    return result.toOwnedSlice() catch return WorkspaceError.OutOfMemory;
 }
 
 /// Pure exact `SEARCH/REPLACE` patch over `original`.
@@ -698,15 +701,14 @@ pub fn applySearchReplaceContent(
     }
 
     const new_len = original.len - search.len + replace.len;
-    let out = alloc.alloc(u8, new_len) catch return WorkspaceError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(new_len) catch return WorkspaceError.OutOfMemory;
+    out.appendSlice(original[0..first]) catch return WorkspaceError.OutOfMemory;
+    out.appendSlice(replace) catch return WorkspaceError.OutOfMemory;
+    out.appendSlice(original[first + search.len ..]) catch return WorkspaceError.OutOfMemory;
 
-    @memcpy(out[0..first], original[0..first]);
-    @memcpy(out[first .. first + replace.len], replace);
-    const tail_src = first + search.len;
-    const tail_dst = first + replace.len;
-    @memcpy(out[tail_dst..], original[tail_src..]);
-
-    return out;
+    return out.toOwnedSlice() catch return WorkspaceError.OutOfMemory;
 }
 
 /// Applies one or more standard `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` blocks atomically.
@@ -721,8 +723,8 @@ pub fn applySearchReplaceBlocksContent(
     const mid_marker = "\n=======\n";
     const end_marker = "\n>>>>>>> REPLACE";
 
-    let current = alloc.dupe(u8, original) catch return WorkspaceError.OutOfMemory;
-    errdefer alloc.free(current);
+    let current = dupeOrEmpty(alloc, original)?;
+    errdefer freeSlice(alloc, current);
 
     let pos: usize = 0;
     let applied: usize = 0;
@@ -744,7 +746,7 @@ pub fn applySearchReplaceBlocksContent(
         const replace_body = blocks_text[replace_start..e_idx];
 
         const next = applySearchReplaceContent(alloc, current, search_body, replace_body, require_unique)?;
-        alloc.free(current);
+        freeSlice(alloc, current);
         current = next;
 
         applied += 1;
@@ -887,9 +889,9 @@ fn extractFileSymbols(
     lang: SourceLang,
     content: []const u8,
     max_symbols: usize,
-): std.ArrayListUnmanaged(SymbolEntry)! {
-    let syms: std.ArrayListUnmanaged(SymbolEntry) = .empty;
-    errdefer syms.deinit(alloc);
+): ManagedVec<SymbolEntry>! {
+    let syms = ManagedVec<SymbolEntry>.init(alloc);
+    errdefer syms.deinit();
 
     if (lang == .Unknown || content.len == 0 || max_symbols == 0) return syms;
 
@@ -907,7 +909,7 @@ fn extractFileSymbols(
             if (isSymbolLine(lang, line)) {
                 const sig = trimRightSpacesAndBrace(trimLeftSpaces(line));
                 if (sig.len > 0) {
-                    syms.append(alloc, SymbolEntry {
+                    syms.push(SymbolEntry {
                         line: line_no,
                         signature: sig,
                     }) catch return WorkspaceError.OutOfMemory;
@@ -922,9 +924,9 @@ fn extractFileSymbols(
     return syms;
 }
 
-fn tokenizeKeywords(alloc: std.mem.Allocator, query: []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let toks: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer toks.deinit(alloc);
+fn tokenizeKeywords(alloc: std.mem.Allocator, query: []const u8): ManagedVec<[]const u8>! {
+    let toks = ManagedVec<[]const u8>.init(alloc);
+    errdefer toks.deinit();
 
     let pos: usize = 0;
     while (pos < query.len) {
@@ -936,7 +938,7 @@ fn tokenizeKeywords(alloc: std.mem.Allocator, query: []const u8): std.ArrayListU
             pos += 1;
         }
         if (pos - start >= 2) {
-            toks.append(alloc, query[start..pos]) catch return WorkspaceError.OutOfMemory;
+            toks.push(query[start..pos]) catch return WorkspaceError.OutOfMemory;
         }
     }
     return toks;
@@ -958,8 +960,8 @@ pub struct WorkspaceFile {
     dirty: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
-        if (_.content.len > 0) alloc.free(_.content);
+        freeSlice(alloc, _.path);
+        freeSlice(alloc, _.content);
         _.path = &.{};
         _.content = &.{};
     }
@@ -973,7 +975,7 @@ pub struct RevisionRecord {
     path: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.path.len > 0) alloc.free(_.path);
+        freeSlice(alloc, _.path);
         _.path = &.{};
     }
 }
@@ -981,26 +983,26 @@ pub struct RevisionRecord {
 struct TenantWorkspace {
     tenant_id: []u8,
     quota: TenantQuota,
-    files: std.ArrayListUnmanaged(WorkspaceFile) = .empty,
-    revisions: std.ArrayListUnmanaged(RevisionRecord) = .empty,
+    files: ManagedVec<WorkspaceFile>,
+    revisions: ManagedVec<RevisionRecord>,
     next_rev_id: u64 = 1,
     total_bytes: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         let fi: usize = 0;
         while (fi < _.files.items.len) {
             _.files.items[fi].deinit(alloc);
             fi += 1;
         }
-        _.files.deinit(alloc);
+        _.files.deinit();
 
         let ri: usize = 0;
         while (ri < _.revisions.items.len) {
             _.revisions.items[ri].deinit(alloc);
             ri += 1;
         }
-        _.revisions.deinit(alloc);
+        _.revisions.deinit();
     }
 
     fn findFileIndex(canonical_path: []const u8): usize? {
@@ -1024,9 +1026,9 @@ struct TenantWorkspace {
     ): u64! {
         const rev_id = _.next_rev_id;
         const owned_path = dupeOrEmpty(alloc, canonical_path)?;
-        errdefer if (owned_path.len > 0) alloc.free(owned_path);
+        errdefer freeSlice(alloc, owned_path);
 
-        _.revisions.append(alloc, RevisionRecord {
+        _.revisions.push(RevisionRecord {
             rev_id: rev_id,
             timestamp_ms: now_ms,
             op: op,
@@ -1042,14 +1044,14 @@ struct TenantWorkspace {
 struct RankedFile {
     file_idx: usize,
     score: u32,
-    syms: std.ArrayListUnmanaged(SymbolEntry),
+    syms: ManagedVec<SymbolEntry>,
 }
 
 pub struct CodeWorkspaceHub {
     alloc: std.mem.Allocator,
     default_quota: TenantQuota = .{},
     jail: TenantPathJail,
-    tenants: std.ArrayListUnmanaged(TenantWorkspace) = .empty,
+    tenants: ManagedVec<TenantWorkspace>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): CodeWorkspaceHub {
@@ -1057,7 +1059,7 @@ pub struct CodeWorkspaceHub {
             alloc: alloc,
             default_quota: .{},
             jail: TenantPathJail.init(alloc),
-            tenants: .empty,
+            tenants: ManagedVec<TenantWorkspace>.init(alloc),
             active: true,
         };
     }
@@ -1067,7 +1069,7 @@ pub struct CodeWorkspaceHub {
             alloc: alloc,
             default_quota: default_quota,
             jail: TenantPathJail.init(alloc),
-            tenants: .empty,
+            tenants: ManagedVec<TenantWorkspace>.init(alloc),
             active: true,
         };
     }
@@ -1079,7 +1081,7 @@ pub struct CodeWorkspaceHub {
                 _.tenants.items[ti].deinit(_.alloc);
                 ti += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.jail.deinit();
             _.active = false;
         }
@@ -1119,14 +1121,14 @@ pub struct CodeWorkspaceHub {
         if (idx := _.findTenantIndex(tenant_id)) {
             return idx;
         }
-        const owned_tid = _.alloc.dupe(u8, tenant_id) catch return WorkspaceError.OutOfMemory;
-        errdefer _.alloc.free(owned_tid);
+        const owned_tid = dupeOrEmpty(_.alloc, tenant_id)?;
+        errdefer freeSlice(_.alloc, owned_tid);
 
-        _.tenants.append(_.alloc, TenantWorkspace {
+        _.tenants.push(TenantWorkspace {
             tenant_id: owned_tid,
             quota: _.default_quota,
-            files: .empty,
-            revisions: .empty,
+            files: ManagedVec<WorkspaceFile>.init(_.alloc),
+            revisions: ManagedVec<RevisionRecord>.init(_.alloc),
             next_rev_id: 1,
             total_bytes: 0,
         }) catch return WorkspaceError.OutOfMemory;
@@ -1150,7 +1152,7 @@ pub struct CodeWorkspaceHub {
     ): u64! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        errdefer _.alloc.free(canonical);
+        errdefer freeSlice(_.alloc, canonical);
 
         const tidx = _.ensureTenantIndex(tenant_id)?;
         let tenant = &_.tenants.items[tidx];
@@ -1167,21 +1169,19 @@ pub struct CodeWorkspaceHub {
             }
 
             const owned_content = dupeOrEmpty(_.alloc, content)?;
-            errdefer if (owned_content.len > 0) _.alloc.free(owned_content);
+            errdefer freeSlice(_.alloc, owned_content);
 
             const delta: i64 = (content.len as i64) - (old_len as i64);
             const rev_id = tenant.recordRevision(_.alloc, .Write, canonical, delta, now_ms)?;
 
-            if (tenant.files.items[fidx].content.len > 0) {
-                _.alloc.free(tenant.files.items[fidx].content);
-            }
+            freeSlice(_.alloc, tenant.files.items[fidx].content);
             tenant.files.items[fidx].content = owned_content;
             tenant.files.items[fidx].revision = rev_id;
             tenant.files.items[fidx].updated_ms = now_ms;
             tenant.files.items[fidx].dirty = true;
             tenant.total_bytes = projected;
 
-            _.alloc.free(canonical);
+            freeSlice(_.alloc, canonical);
             return rev_id;
         }
 
@@ -1194,11 +1194,11 @@ pub struct CodeWorkspaceHub {
         }
 
         const owned_content = dupeOrEmpty(_.alloc, content)?;
-        errdefer if (owned_content.len > 0) _.alloc.free(owned_content);
+        errdefer freeSlice(_.alloc, owned_content);
 
         const rev_id = tenant.recordRevision(_.alloc, .Write, canonical, content.len as i64, now_ms)?;
 
-        tenant.files.append(_.alloc, WorkspaceFile {
+        tenant.files.push(WorkspaceFile {
             path: canonical,
             content: owned_content,
             revision: rev_id,
@@ -1214,7 +1214,7 @@ pub struct CodeWorkspaceHub {
     pub fn readFile(tenant_id: []const u8, raw_path: []const u8): []const u8! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
 
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const tenant = &_.tenants.items[tidx];
@@ -1225,7 +1225,7 @@ pub struct CodeWorkspaceHub {
     /// Checks whether a valid path exists in `tenant_id`'s workspace.
     pub fn fileExists(tenant_id: []const u8, raw_path: []const u8): bool {
         const canonical = _.jail.normalizePath(_.alloc, raw_path) catch return false;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
         const tidx = _.findTenantIndex(tenant_id) orelse return false;
         return _.tenants.items[tidx].findFileIndex(canonical) != null;
     }
@@ -1234,7 +1234,7 @@ pub struct CodeWorkspaceHub {
     pub fn deleteFile(*_, tenant_id: []const u8, raw_path: []const u8, now_ms: i64): void! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
 
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         let tenant = &_.tenants.items[tidx];
@@ -1272,7 +1272,7 @@ pub struct CodeWorkspaceHub {
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const tenant = &_.tenants.items[tidx];
 
-        let out = ChangesetExport { entries: .empty };
+        let out = ChangesetExport { entries: ManagedVec<ChangesetEntry>.init(alloc) };
         errdefer out.deinit(alloc);
 
         let i: usize = 0;
@@ -1280,11 +1280,11 @@ pub struct CodeWorkspaceHub {
             const f = tenant.files.items[i];
             if (f.dirty) {
                 const p = dupeOrEmpty(alloc, f.path)?;
-                errdefer if (p.len > 0) alloc.free(p);
+                errdefer freeSlice(alloc, p);
                 const c = dupeOrEmpty(alloc, f.content)?;
-                errdefer if (c.len > 0) alloc.free(c);
+                errdefer freeSlice(alloc, c);
 
-                out.entries.append(alloc, ChangesetEntry {
+                out.entries.push(ChangesetEntry {
                     path: p,
                     content: c,
                     revision: f.revision,
@@ -1331,24 +1331,22 @@ pub struct CodeWorkspaceHub {
         const old_len = tenant.files.items[fidx].content.len;
 
         if (patched.len > tenant.quota.max_file_bytes) {
-            _.alloc.free(patched);
+            freeSlice(_.alloc, patched);
             return WorkspaceError.QuotaExceeded;
         }
         const projected = tenant.total_bytes - old_len + patched.len;
         if (projected > tenant.quota.max_total_bytes) {
-            _.alloc.free(patched);
+            freeSlice(_.alloc, patched);
             return WorkspaceError.QuotaExceeded;
         }
 
         const delta: i64 = (patched.len as i64) - (old_len as i64);
         const rev_id = tenant.recordRevision(_.alloc, op, canonical, delta, now_ms) catch |e| {
-            _.alloc.free(patched);
+            freeSlice(_.alloc, patched);
             return e;
         };
 
-        if (tenant.files.items[fidx].content.len > 0) {
-            _.alloc.free(tenant.files.items[fidx].content);
-        }
+        freeSlice(_.alloc, tenant.files.items[fidx].content);
         tenant.files.items[fidx].content = patched;
         tenant.files.items[fidx].revision = rev_id;
         tenant.files.items[fidx].updated_ms = now_ms;
@@ -1368,7 +1366,7 @@ pub struct CodeWorkspaceHub {
     ): u64! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
 
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const fidx = _.tenants.items[tidx].findFileIndex(canonical) orelse return WorkspaceError.FileNotFound;
@@ -1391,7 +1389,7 @@ pub struct CodeWorkspaceHub {
     ): u64! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
 
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const fidx = _.tenants.items[tidx].findFileIndex(canonical) orelse return WorkspaceError.FileNotFound;
@@ -1412,7 +1410,7 @@ pub struct CodeWorkspaceHub {
     ): u64! {
         if (tenant_id.len == 0) return WorkspaceError.EmptyTenantId;
         const canonical = _.jail.normalizePath(_.alloc, raw_path)?;
-        defer _.alloc.free(canonical);
+        defer freeSlice(_.alloc, canonical);
 
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const fidx = _.tenants.items[tidx].findFileIndex(canonical) orelse return WorkspaceError.FileNotFound;
@@ -1449,16 +1447,16 @@ pub struct CodeWorkspaceHub {
         }
 
         let keywords = tokenizeKeywords(alloc, opts.query)?;
-        defer keywords.deinit(alloc);
+        defer keywords.deinit();
 
-        let ranked: std.ArrayListUnmanaged(RankedFile) = .empty;
+        let ranked = ManagedVec<RankedFile>.init(alloc);
         defer {
             let ri: usize = 0;
             while (ri < ranked.items.len) {
-                ranked.items[ri].syms.deinit(alloc);
+                ranked.items[ri].syms.deinit();
                 ri += 1;
             }
-            ranked.deinit(alloc);
+            ranked.deinit();
         }
 
         let files_scanned: usize = 0;
@@ -1469,7 +1467,7 @@ pub struct CodeWorkspaceHub {
             if (lang != .Unknown) {
                 files_scanned += 1;
                 let syms = extractFileSymbols(alloc, lang, f.content, opts.max_symbols_per_file)?;
-                errdefer syms.deinit(alloc);
+                errdefer syms.deinit();
 
                 let score: u32 = if (syms.items.len > 0) 1 else 0;
                 let ki: usize = 0;
@@ -1488,7 +1486,7 @@ pub struct CodeWorkspaceHub {
                     ki += 1;
                 }
 
-                ranked.append(alloc, RankedFile {
+                ranked.push(RankedFile {
                     file_idx: fi,
                     score: score,
                     syms: syms,
@@ -1516,8 +1514,8 @@ pub struct CodeWorkspaceHub {
             a += 1;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         const trunc_marker = "... [truncated]\n";
         let files_included: usize = 0;
@@ -1528,7 +1526,7 @@ pub struct CodeWorkspaceHub {
         let hdr_buf: [160]u8 = undefined;
         const hdr = std.fmt.bufPrint(&hdr_buf, "# RepoMap ({s})\n", .{tenant_id}) catch "# RepoMap\n";
         if (out.items.len + hdr.len <= budget_chars) {
-            out.appendSlice(alloc, hdr) catch return WorkspaceError.OutOfMemory;
+            out.appendSlice(hdr) catch return WorkspaceError.OutOfMemory;
         }
 
         let ri: usize = 0;
@@ -1549,8 +1547,8 @@ pub struct CodeWorkspaceHub {
                 break;
             }
 
-            out.appendSlice(alloc, fpath) catch return WorkspaceError.OutOfMemory;
-            out.appendSlice(alloc, ":\n") catch return WorkspaceError.OutOfMemory;
+            out.appendSlice(fpath) catch return WorkspaceError.OutOfMemory;
+            out.appendSlice(":\n") catch return WorkspaceError.OutOfMemory;
             files_included += 1;
 
             let si: usize = 0;
@@ -1570,9 +1568,9 @@ pub struct CodeWorkspaceHub {
                     break;
                 }
 
-                out.appendSlice(alloc, prefix) catch return WorkspaceError.OutOfMemory;
-                out.appendSlice(alloc, sig_slice) catch return WorkspaceError.OutOfMemory;
-                out.append(alloc, '\n') catch return WorkspaceError.OutOfMemory;
+                out.appendSlice(prefix) catch return WorkspaceError.OutOfMemory;
+                out.appendSlice(sig_slice) catch return WorkspaceError.OutOfMemory;
+                out.appendByte('\n') catch return WorkspaceError.OutOfMemory;
                 symbols_included += 1;
                 si += 1;
             }
@@ -1582,10 +1580,10 @@ pub struct CodeWorkspaceHub {
         }
 
         if (truncated && out.items.len + trunc_marker.len <= budget_chars) {
-            out.appendSlice(alloc, trunc_marker) catch return WorkspaceError.OutOfMemory;
+            out.appendSlice(trunc_marker) catch return WorkspaceError.OutOfMemory;
         }
 
-        const owned_text = out.toOwnedSlice(alloc) catch return WorkspaceError.OutOfMemory;
+        const owned_text = out.toOwnedSlice() catch return WorkspaceError.OutOfMemory;
         const est_tokens = (owned_text.len + 3) / 4;
 
         return RepoMapResult {
@@ -1608,32 +1606,32 @@ pub struct CodeWorkspaceHub {
         const tidx = _.findTenantIndex(tenant_id) orelse return WorkspaceError.TenantNotFound;
         const tenant = &_.tenants.items[tidx];
 
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(alloc);
+        let raw = OwnedBytes.init(alloc);
+        defer raw.deinit();
 
         // Header: 4B magic ("CWK1") + 1B version + 4B tid_len + tid + 3*8B quota + 8B next_rev_id + 4B file_count + 4B rev_count
-        raw.appendSlice(alloc, SNAPSHOT_MAGIC) catch return WorkspaceError.OutOfMemory;
-        raw.append(alloc, SNAPSHOT_VERSION) catch return WorkspaceError.OutOfMemory;
-        writeU32Le(&raw, alloc, tenant.tenant_id.len as u32)?;
-        raw.appendSlice(alloc, tenant.tenant_id) catch return WorkspaceError.OutOfMemory;
-        writeU64Le(&raw, alloc, tenant.quota.max_files as u64)?;
-        writeU64Le(&raw, alloc, tenant.quota.max_total_bytes as u64)?;
-        writeU64Le(&raw, alloc, tenant.quota.max_file_bytes as u64)?;
-        writeU64Le(&raw, alloc, tenant.next_rev_id)?;
-        writeU32Le(&raw, alloc, tenant.files.items.len as u32)?;
-        writeU32Le(&raw, alloc, tenant.revisions.items.len as u32)?;
+        raw.appendSlice(SNAPSHOT_MAGIC) catch return WorkspaceError.OutOfMemory;
+        raw.appendByte(SNAPSHOT_VERSION) catch return WorkspaceError.OutOfMemory;
+        writeU32Le(&raw, tenant.tenant_id.len as u32)?;
+        raw.appendSlice(tenant.tenant_id) catch return WorkspaceError.OutOfMemory;
+        writeU64Le(&raw, tenant.quota.max_files as u64)?;
+        writeU64Le(&raw, tenant.quota.max_total_bytes as u64)?;
+        writeU64Le(&raw, tenant.quota.max_file_bytes as u64)?;
+        writeU64Le(&raw, tenant.next_rev_id)?;
+        writeU32Le(&raw, tenant.files.items.len as u32)?;
+        writeU32Le(&raw, tenant.revisions.items.len as u32)?;
 
         // Files section
         let fi: usize = 0;
         while (fi < tenant.files.items.len) {
             const f = tenant.files.items[fi];
-            writeU32Le(&raw, alloc, f.path.len as u32)?;
-            raw.appendSlice(alloc, f.path) catch return WorkspaceError.OutOfMemory;
-            writeU32Le(&raw, alloc, f.content.len as u32)?;
-            raw.appendSlice(alloc, f.content) catch return WorkspaceError.OutOfMemory;
-            writeU64Le(&raw, alloc, f.revision)?;
-            writeI64Le(&raw, alloc, f.updated_ms)?;
-            raw.append(alloc, if (f.dirty) 1 else 0) catch return WorkspaceError.OutOfMemory;
+            writeU32Le(&raw, f.path.len as u32)?;
+            raw.appendSlice(f.path) catch return WorkspaceError.OutOfMemory;
+            writeU32Le(&raw, f.content.len as u32)?;
+            raw.appendSlice(f.content) catch return WorkspaceError.OutOfMemory;
+            writeU64Le(&raw, f.revision)?;
+            writeI64Le(&raw, f.updated_ms)?;
+            raw.appendByte(if (f.dirty) 1 else 0) catch return WorkspaceError.OutOfMemory;
             fi += 1;
         }
 
@@ -1641,12 +1639,12 @@ pub struct CodeWorkspaceHub {
         let ri: usize = 0;
         while (ri < tenant.revisions.items.len) {
             const r = tenant.revisions.items[ri];
-            writeU64Le(&raw, alloc, r.rev_id)?;
-            writeI64Le(&raw, alloc, r.timestamp_ms)?;
-            raw.append(alloc, @intFromEnum(r.op)) catch return WorkspaceError.OutOfMemory;
-            writeI64Le(&raw, alloc, r.delta_bytes)?;
-            writeU32Le(&raw, alloc, r.path.len as u32)?;
-            raw.appendSlice(alloc, r.path) catch return WorkspaceError.OutOfMemory;
+            writeU64Le(&raw, r.rev_id)?;
+            writeI64Le(&raw, r.timestamp_ms)?;
+            raw.appendByte(@intFromEnum(r.op)) catch return WorkspaceError.OutOfMemory;
+            writeI64Le(&raw, r.delta_bytes)?;
+            writeU32Le(&raw, r.path.len as u32)?;
+            raw.appendSlice(r.path) catch return WorkspaceError.OutOfMemory;
             ri += 1;
         }
 
@@ -1670,7 +1668,11 @@ pub struct CodeWorkspaceHub {
         const raw = zstdDecompress(_.alloc, compressed, DEFAULT_MAX_SNAPSHOT_BYTES) catch {
             return WorkspaceError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len < 45 || !std.mem.eql(u8, raw[0..4], SNAPSHOT_MAGIC)) {
             return WorkspaceError.InvalidSnapshotBlob;
@@ -1690,7 +1692,7 @@ pub struct CodeWorkspaceHub {
         const file_count = readU32Le(raw, &pos)? as usize;
         const rev_count = readU32Le(raw, &pos)? as usize;
 
-        const owned_tid = _.alloc.dupe(u8, tid_slice) catch return WorkspaceError.OutOfMemory;
+        const owned_tid = dupeOrEmpty(_.alloc, tid_slice)?;
         let restored = TenantWorkspace {
             tenant_id: owned_tid,
             quota: TenantQuota {
@@ -1699,8 +1701,8 @@ pub struct CodeWorkspaceHub {
                 max_file_bytes: max_file_bytes,
                 zstd_level: _.default_quota.zstd_level,
             },
-            files: .empty,
-            revisions: .empty,
+            files: ManagedVec<WorkspaceFile>.init(_.alloc),
+            revisions: ManagedVec<RevisionRecord>.init(_.alloc),
             next_rev_id: next_rev_id,
             total_bytes: 0,
         };
@@ -1719,12 +1721,12 @@ pub struct CodeWorkspaceHub {
             if (dirty_byte > 1) return WorkspaceError.InvalidSnapshotBlob;
 
             const canonical_path = _.jail.normalizePath(_.alloc, p_slice)?;
-            errdefer _.alloc.free(canonical_path);
+            errdefer freeSlice(_.alloc, canonical_path);
 
             const owned_content = dupeOrEmpty(_.alloc, c_slice)?;
-            errdefer if (owned_content.len > 0) _.alloc.free(owned_content);
+            errdefer freeSlice(_.alloc, owned_content);
 
-            restored.files.append(_.alloc, WorkspaceFile {
+            restored.files.push(WorkspaceFile {
                 path: canonical_path,
                 content: owned_content,
                 revision: revision,
@@ -1748,9 +1750,9 @@ pub struct CodeWorkspaceHub {
             const rpath_slice = readLenSlice(raw, &pos)?;
 
             const owned_rpath = dupeOrEmpty(_.alloc, rpath_slice)?;
-            errdefer if (owned_rpath.len > 0) _.alloc.free(owned_rpath);
+            errdefer freeSlice(_.alloc, owned_rpath);
 
-            restored.revisions.append(_.alloc, RevisionRecord {
+            restored.revisions.push(RevisionRecord {
                 rev_id: rev_id,
                 timestamp_ms: ts_ms,
                 op: op,
@@ -1776,7 +1778,7 @@ pub struct CodeWorkspaceHub {
             _.tenants.items[existing_idx].deinit(_.alloc);
             _.tenants.items[existing_idx] = restored;
         } else {
-            _.tenants.append(_.alloc, restored) catch return WorkspaceError.OutOfMemory;
+            _.tenants.push(restored) catch return WorkspaceError.OutOfMemory;
         }
 
         return summary;

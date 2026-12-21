@@ -67,9 +67,9 @@ pub fn minify(
     }
 
     if (cp := out_code_ptr) {
-        return alloc.dupe(u8, cp[0..out_code_len]) catch return MinifyHtmlError.OutOfMemory;
+        return unsafe { alloc.dupe(u8, cp[0..out_code_len]) } catch return MinifyHtmlError.OutOfMemory;
     }
-    return alloc.dupe(u8, "") catch return MinifyHtmlError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, "") } catch return MinifyHtmlError.OutOfMemory;
 }
 
 // ============================================================================
@@ -81,7 +81,7 @@ fn minifyHtmlVinyl(alloc: std.mem.Allocator, file: *VinylFile): anyerror!void {
     if (!std.mem.eql(u8, ext, ".html") && !std.mem.eql(u8, ext, ".htm")) return;
 
     const out = minify(alloc, file.contents, DEFAULT_MINIFY_OPTS)?;
-    defer alloc.free(out);
+    defer { unsafe { alloc.free(out); } }
 
     file.setContents(alloc, out)?;
 }

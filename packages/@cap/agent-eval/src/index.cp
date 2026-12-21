@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const AGENT_EVAL_SCHEMA_VERSION: u32 = 1;
 
@@ -18,88 +19,98 @@ pub err AgentEvalError {
 // 1. Internal Formatting & Escaping Helpers
 // ============================================================================
 
-fn appendU64(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u64): void! {
+fn dupeStr(alloc: std.mem.Allocator, s: []const u8): []const u8! {
+    return unsafe { alloc.dupe(u8, s) } catch return AgentEvalError.OutOfMemory;
+}
+
+fn freeStr(alloc: std.mem.Allocator, s: []const u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
+fn appendU64(out: *OwnedBytes, value: u64): void! {
     let tmp: [32]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return AgentEvalError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return AgentEvalError.OutOfMemory;
+    out.appendSlice(rendered) catch return AgentEvalError.OutOfMemory;
 }
 
-fn appendU32(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u32): void! {
-    appendU64(out, alloc, value as u64)?;
+fn appendU32(out: *OwnedBytes, value: u32): void! {
+    appendU64(out, value as u64)?;
 }
 
-fn appendF64Fixed2(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: f64): void! {
+fn appendF64Fixed2(out: *OwnedBytes, value: f64): void! {
     if (std.math.isNan(value) || std.math.isInf(value)) {
-        out.appendSlice(alloc, "0.00") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("0.00") catch return AgentEvalError.OutOfMemory;
         return;
     }
     let tmp: [64]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d:.2}", .{value}) catch return AgentEvalError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return AgentEvalError.OutOfMemory;
+    out.appendSlice(rendered) catch return AgentEvalError.OutOfMemory;
 }
 
-fn appendF64Fixed4(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: f64): void! {
+fn appendF64Fixed4(out: *OwnedBytes, value: f64): void! {
     if (std.math.isNan(value) || std.math.isInf(value)) {
-        out.appendSlice(alloc, "0.0000") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("0.0000") catch return AgentEvalError.OutOfMemory;
         return;
     }
     let tmp: [64]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d:.4}", .{value}) catch return AgentEvalError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return AgentEvalError.OutOfMemory;
+    out.appendSlice(rendered) catch return AgentEvalError.OutOfMemory;
 }
 
-fn appendJsonEscaped(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return AgentEvalError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return AgentEvalError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         if (ch == '"') {
-            out.appendSlice(alloc, "\\\"") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\\"") catch return AgentEvalError.OutOfMemory;
         } else if (ch == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\\\") catch return AgentEvalError.OutOfMemory;
         } else if (ch == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\b") catch return AgentEvalError.OutOfMemory;
         } else if (ch == 0x0c) {
-            out.appendSlice(alloc, "\\f") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\f") catch return AgentEvalError.OutOfMemory;
         } else if (ch == '\n') {
-            out.appendSlice(alloc, "\\n") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\n") catch return AgentEvalError.OutOfMemory;
         } else if (ch == '\r') {
-            out.appendSlice(alloc, "\\r") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\r") catch return AgentEvalError.OutOfMemory;
         } else if (ch == '\t') {
-            out.appendSlice(alloc, "\\t") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\t") catch return AgentEvalError.OutOfMemory;
         } else if (ch < 0x20) {
             let esc: [6]u8 = undefined;
             const rendered = std.fmt.bufPrint(esc[0..], "\\u{x:0>4}", .{ch}) catch return AgentEvalError.OutOfMemory;
-            out.appendSlice(alloc, rendered) catch return AgentEvalError.OutOfMemory;
+            out.appendSlice(rendered) catch return AgentEvalError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return AgentEvalError.OutOfMemory;
+            out.appendByte(ch) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return AgentEvalError.OutOfMemory;
+    out.appendByte('"') catch return AgentEvalError.OutOfMemory;
 }
 
-fn appendMarkdownCellEscaped(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendMarkdownCellEscaped(out: *OwnedBytes, s: []const u8): void! {
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         if (ch == '|') {
-            out.appendSlice(alloc, "\\|") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("\\|") catch return AgentEvalError.OutOfMemory;
         } else if (ch == '\n' || ch == '\r') {
-            out.append(alloc, ' ') catch return AgentEvalError.OutOfMemory;
+            out.appendByte(' ') catch return AgentEvalError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return AgentEvalError.OutOfMemory;
+            out.appendByte(ch) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
 }
 
 fn formatReasonPair(alloc: std.mem.Allocator, prefix: []const u8, value: []const u8): []const u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    buf.appendSlice(alloc, prefix) catch return AgentEvalError.OutOfMemory;
-    buf.appendSlice(alloc, value) catch return AgentEvalError.OutOfMemory;
-    const owned = buf.toOwnedSlice(alloc) catch return AgentEvalError.OutOfMemory;
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.appendSlice(prefix) catch return AgentEvalError.OutOfMemory;
+    buf.appendSlice(value) catch return AgentEvalError.OutOfMemory;
+    const owned = buf.toOwnedSlice() catch return AgentEvalError.OutOfMemory;
     return owned;
 }
 
@@ -109,14 +120,14 @@ fn formatReasonExceeded(
     actual: u64,
     limit: u64,
 ): []const u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
-    buf.appendSlice(alloc, metric) catch return AgentEvalError.OutOfMemory;
-    buf.appendSlice(alloc, " ") catch return AgentEvalError.OutOfMemory;
-    appendU64(&buf, alloc, actual)?;
-    buf.appendSlice(alloc, " exceeded limit ") catch return AgentEvalError.OutOfMemory;
-    appendU64(&buf, alloc, limit)?;
-    const owned = buf.toOwnedSlice(alloc) catch return AgentEvalError.OutOfMemory;
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.appendSlice(metric) catch return AgentEvalError.OutOfMemory;
+    buf.appendSlice(" ") catch return AgentEvalError.OutOfMemory;
+    appendU64(&buf, actual)?;
+    buf.appendSlice(" exceeded limit ") catch return AgentEvalError.OutOfMemory;
+    appendU64(&buf, limit)?;
+    const owned = buf.toOwnedSlice() catch return AgentEvalError.OutOfMemory;
     return owned;
 }
 
@@ -157,10 +168,10 @@ pub struct TrajectoryStep {
     }
 
     fn freeOwned(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.thought);
-        alloc.free(_.tool_name);
-        alloc.free(_.tool_args_json);
-        alloc.free(_.tool_output);
+        freeStr(alloc, _.thought);
+        freeStr(alloc, _.tool_name);
+        freeStr(alloc, _.tool_args_json);
+        freeStr(alloc, _.tool_output);
     }
 }
 
@@ -169,18 +180,18 @@ pub struct AgentTrajectory {
     alloc: std.mem.Allocator,
     case_id: []const u8 = "",
     final_output: []const u8 = "",
-    steps: std.ArrayListUnmanaged(TrajectoryStep) = .empty,
+    steps: ManagedVec<TrajectoryStep>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, case_id: []const u8): AgentTrajectory! {
-        const owned_case_id = alloc.dupe(u8, case_id) catch return AgentEvalError.OutOfMemory;
-        errdefer alloc.free(owned_case_id);
-        const owned_output = alloc.dupe(u8, "") catch return AgentEvalError.OutOfMemory;
+        const owned_case_id = dupeStr(alloc, case_id)?;
+        errdefer freeStr(alloc, owned_case_id);
+        const owned_output = dupeStr(alloc, "")?;
         return AgentTrajectory {
             alloc: alloc,
             case_id: owned_case_id,
             final_output: owned_output,
-            steps: .empty,
+            steps: ManagedVec<TrajectoryStep>.init(alloc),
             active: true,
         };
     }
@@ -192,9 +203,9 @@ pub struct AgentTrajectory {
                 _.steps.items[i].freeOwned(_.alloc);
                 i += 1;
             }
-            _.steps.deinit(_.alloc);
-            _.alloc.free(_.case_id);
-            _.alloc.free(_.final_output);
+            _.steps.deinit();
+            freeStr(_.alloc, _.case_id);
+            freeStr(_.alloc, _.final_output);
             _.case_id = "";
             _.final_output = "";
             _.active = false;
@@ -207,8 +218,8 @@ pub struct AgentTrajectory {
 
     /// Replaces the recorded final output string (owning an internal copy).
     pub fn setFinalOutput(*_, output: []const u8): void! {
-        const owned = _.alloc.dupe(u8, output) catch return AgentEvalError.OutOfMemory;
-        _.alloc.free(_.final_output);
+        const owned = dupeStr(_.alloc, output)?;
+        freeStr(_.alloc, _.final_output);
         _.final_output = owned;
     }
 
@@ -216,21 +227,21 @@ pub struct AgentTrajectory {
     /// If `step.step_index == 0`, assigns the sequential index automatically.
     /// Returns the assigned `step_index`.
     pub fn addStep(*_, step: TrajectoryStep): u32! {
-        const owned_thought = _.alloc.dupe(u8, step.thought) catch return AgentEvalError.OutOfMemory;
-        errdefer _.alloc.free(owned_thought);
-        const owned_tool = _.alloc.dupe(u8, step.tool_name) catch return AgentEvalError.OutOfMemory;
-        errdefer _.alloc.free(owned_tool);
-        const owned_args = _.alloc.dupe(u8, step.tool_args_json) catch return AgentEvalError.OutOfMemory;
-        errdefer _.alloc.free(owned_args);
-        const owned_out = _.alloc.dupe(u8, step.tool_output) catch return AgentEvalError.OutOfMemory;
-        errdefer _.alloc.free(owned_out);
+        const owned_thought = dupeStr(_.alloc, step.thought)?;
+        errdefer freeStr(_.alloc, owned_thought);
+        const owned_tool = dupeStr(_.alloc, step.tool_name)?;
+        errdefer freeStr(_.alloc, owned_tool);
+        const owned_args = dupeStr(_.alloc, step.tool_args_json)?;
+        errdefer freeStr(_.alloc, owned_args);
+        const owned_out = dupeStr(_.alloc, step.tool_output)?;
+        errdefer freeStr(_.alloc, owned_out);
 
         const assigned_idx: u32 = if (step.step_index == 0)
             (_.steps.items.len as u32)
         else
             step.step_index;
 
-        _.steps.append(_.alloc, TrajectoryStep {
+        _.steps.push(TrajectoryStep {
             step_index: assigned_idx,
             thought: owned_thought,
             tool_name: owned_tool,
@@ -360,18 +371,18 @@ pub struct CaseGrade {
     total_tokens: u64 = 0,
     total_cost_micro_usd: u64 = 0,
     total_latency_ms: u64 = 0,
-    failure_reasons: std.ArrayListUnmanaged([]const u8) = .empty,
+    failure_reasons: ManagedVec<[]const u8>,
     active: bool = true,
 
     ~init() {
         if (_.active) {
             let i: usize = 0;
             while (i < _.failure_reasons.items.len) {
-                _.alloc.free(_.failure_reasons.items[i]);
+                freeStr(_.alloc, _.failure_reasons.items[i]);
                 i += 1;
             }
-            _.failure_reasons.deinit(_.alloc);
-            _.alloc.free(_.case_id);
+            _.failure_reasons.deinit();
+            freeStr(_.alloc, _.case_id);
             _.case_id = "";
             _.active = false;
         }
@@ -404,38 +415,38 @@ struct StoredCaseGrade {
     total_tokens: u64 = 0,
     total_cost_micro_usd: u64 = 0,
     total_latency_ms: u64 = 0,
-    failure_reasons: std.ArrayListUnmanaged([]const u8) = .empty,
+    failure_reasons: ManagedVec<[]const u8>,
 
     fn freeOwned(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.failure_reasons.items.len) {
-            alloc.free(_.failure_reasons.items[i]);
+            freeStr(alloc, _.failure_reasons.items[i]);
             i += 1;
         }
-        _.failure_reasons.deinit(alloc);
-        alloc.free(_.case_id);
+        _.failure_reasons.deinit();
+        freeStr(alloc, _.case_id);
         _.case_id = "";
     }
 
     static fn cloneFromCaseGrade(alloc: std.mem.Allocator, grade: *const CaseGrade): StoredCaseGrade! {
-        const owned_case_id = alloc.dupe(u8, grade.case_id) catch return AgentEvalError.OutOfMemory;
-        errdefer alloc.free(owned_case_id);
+        const owned_case_id = dupeStr(alloc, grade.case_id)?;
+        errdefer freeStr(alloc, owned_case_id);
 
-        let reasons: std.ArrayListUnmanaged([]const u8) = .empty;
+        let reasons = ManagedVec<[]const u8>.init(alloc);
         errdefer {
             let r: usize = 0;
             while (r < reasons.items.len) {
-                alloc.free(reasons.items[r]);
+                freeStr(alloc, reasons.items[r]);
                 r += 1;
             }
-            reasons.deinit(alloc);
+            reasons.deinit();
         }
 
         let i: usize = 0;
         while (i < grade.failure_reasons.items.len) {
-            const duped = alloc.dupe(u8, grade.failure_reasons.items[i]) catch return AgentEvalError.OutOfMemory;
-            errdefer alloc.free(duped);
-            reasons.append(alloc, duped) catch return AgentEvalError.OutOfMemory;
+            const duped = dupeStr(alloc, grade.failure_reasons.items[i])?;
+            errdefer freeStr(alloc, duped);
+            reasons.push(duped) catch return AgentEvalError.OutOfMemory;
             i += 1;
         }
 
@@ -460,17 +471,17 @@ pub fn gradeTrajectory(
     traj: *const AgentTrajectory,
     exp: EvalExpectation,
 ): CaseGrade! {
-    const owned_case_id = alloc.dupe(u8, traj.case_id) catch return AgentEvalError.OutOfMemory;
-    errdefer alloc.free(owned_case_id);
+    const owned_case_id = dupeStr(alloc, traj.case_id)?;
+    errdefer freeStr(alloc, owned_case_id);
 
-    let reasons: std.ArrayListUnmanaged([]const u8) = .empty;
+    let reasons = ManagedVec<[]const u8>.init(alloc);
     errdefer {
         let r: usize = 0;
         while (r < reasons.items.len) {
-            alloc.free(reasons.items[r]);
+            freeStr(alloc, reasons.items[r]);
             r += 1;
         }
-        reasons.deinit(alloc);
+        reasons.deinit();
     }
 
     let passed_checks: u32 = 0;
@@ -485,8 +496,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonPair(alloc, "missing required tool: ", req_tool)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
@@ -500,8 +511,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonPair(alloc, "called forbidden tool: ", bad_tool)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
@@ -515,8 +526,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonPair(alloc, "output missing required substring: ", needle)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
@@ -530,8 +541,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonPair(alloc, "output contains forbidden substring: ", forbidden)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
         i += 1;
     }
@@ -548,8 +559,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonExceeded(alloc, "max_steps:", total_steps as u64, exp.max_steps as u64)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
     }
 
@@ -560,8 +571,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonExceeded(alloc, "max_tokens:", total_tokens, exp.max_tokens)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
     }
 
@@ -572,8 +583,8 @@ pub fn gradeTrajectory(
             passed_checks += 1;
         } else {
             const msg = formatReasonExceeded(alloc, "max_cost_micro_usd:", total_cost, exp.max_cost_micro_usd)?;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
     }
 
@@ -583,9 +594,9 @@ pub fn gradeTrajectory(
         if (traj.allToolsSucceeded()) {
             passed_checks += 1;
         } else {
-            const msg = alloc.dupe(u8, "one or more tool invocations failed") catch return AgentEvalError.OutOfMemory;
-            errdefer alloc.free(msg);
-            reasons.append(alloc, msg) catch return AgentEvalError.OutOfMemory;
+            const msg = dupeStr(alloc, "one or more tool invocations failed")?;
+            errdefer freeStr(alloc, msg);
+            reasons.push(msg) catch return AgentEvalError.OutOfMemory;
         }
     }
 
@@ -654,15 +665,15 @@ pub fn computePassAtK(n: u32, c: u32, k: u32): f64 {
 pub struct EvalSuiteReport {
     alloc: std.mem.Allocator,
     suite_name: []const u8 = "",
-    cases: std.ArrayListUnmanaged(StoredCaseGrade) = .empty,
+    cases: ManagedVec<StoredCaseGrade>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator, suite_name: []const u8): EvalSuiteReport! {
-        const owned_name = alloc.dupe(u8, suite_name) catch return AgentEvalError.OutOfMemory;
+        const owned_name = dupeStr(alloc, suite_name)?;
         return EvalSuiteReport {
             alloc: alloc,
             suite_name: owned_name,
-            cases: .empty,
+            cases: ManagedVec<StoredCaseGrade>.init(alloc),
             active: true,
         };
     }
@@ -674,8 +685,8 @@ pub struct EvalSuiteReport {
                 _.cases.items[i].freeOwned(_.alloc);
                 i += 1;
             }
-            _.cases.deinit(_.alloc);
-            _.alloc.free(_.suite_name);
+            _.cases.deinit();
+            freeStr(_.alloc, _.suite_name);
             _.suite_name = "";
             _.active = false;
         }
@@ -689,7 +700,7 @@ pub struct EvalSuiteReport {
     pub fn addGrade(*_, grade: *const CaseGrade): void! {
         let stored = StoredCaseGrade.cloneFromCaseGrade(_.alloc, grade)?;
         errdefer stored.freeOwned(_.alloc);
-        _.cases.append(_.alloc, stored) catch return AgentEvalError.OutOfMemory;
+        _.cases.push(stored) catch return AgentEvalError.OutOfMemory;
     }
 
     /// Convenience helper: grades `traj` against `exp`, stores the grade, and returns `passed`.
@@ -785,15 +796,16 @@ pub struct EvalSuiteReport {
         if (n == 0) {
             return 0;
         }
-        let buf = alloc.alloc(u64, n) catch return AgentEvalError.OutOfMemory;
-        defer alloc.free(buf);
+        let buf = ManagedVec<u64>.init(alloc);
+        defer buf.deinit();
+        buf.reserve(n) catch return AgentEvalError.OutOfMemory;
 
         let i: usize = 0;
         while (i < n) {
-            buf[i] = _.cases.items[i].total_latency_ms;
+            buf.appendAssumeCapacity(_.cases.items[i].total_latency_ms);
             i += 1;
         }
-        sortU64Ascending(buf);
+        sortU64Ascending(buf.items);
 
         // Nearest-rank index: ceil(pct / 100 * n) - 1
         let rank = ((pct as usize) * n + 99) / 100;
@@ -803,7 +815,7 @@ pub struct EvalSuiteReport {
         if (rank > n) {
             rank = n;
         }
-        return buf[rank - 1];
+        return buf.items[rank - 1];
     }
 
     pub fn p50LatencyMs(alloc: std.mem.Allocator): u64! {
@@ -822,83 +834,83 @@ pub struct EvalSuiteReport {
         const passed = _.passedCases();
         const failed = _.failedCases();
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "# Agent Eval Scorecard: ") catch return AgentEvalError.OutOfMemory;
-        out.appendSlice(alloc, _.suite_name) catch return AgentEvalError.OutOfMemory;
-        out.appendSlice(alloc, "\n\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("# Agent Eval Scorecard: ") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice(_.suite_name) catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("\n\n") catch return AgentEvalError.OutOfMemory;
 
-        out.appendSlice(alloc, "- **Passed**: ") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, passed)?;
-        out.appendSlice(alloc, " / ") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, total)?;
-        out.appendSlice(alloc, " (") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed2(&out, alloc, _.passRatePct())?;
-        out.appendSlice(alloc, "%) | **Failed**: ") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, failed)?;
-        out.appendSlice(alloc, "\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("- **Passed**: ") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, passed)?;
+        out.appendSlice(" / ") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, total)?;
+        out.appendSlice(" (") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed2(&out, _.passRatePct())?;
+        out.appendSlice("%) | **Failed**: ") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, failed)?;
+        out.appendSlice("\n") catch return AgentEvalError.OutOfMemory;
 
-        out.appendSlice(alloc, "- **pass@1**: ") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed4(&out, alloc, _.passAtK(1))?;
-        out.appendSlice(alloc, " | **Avg Score**: ") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed2(&out, alloc, _.averageScorePct())?;
-        out.appendSlice(alloc, "%\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("- **pass@1**: ") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed4(&out, _.passAtK(1))?;
+        out.appendSlice(" | **Avg Score**: ") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed2(&out, _.averageScorePct())?;
+        out.appendSlice("%\n") catch return AgentEvalError.OutOfMemory;
 
-        out.appendSlice(alloc, "- **Latency**: P50=") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, p50)?;
-        out.appendSlice(alloc, "ms, P95=") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, p95)?;
-        out.appendSlice(alloc, "ms | **Tokens**: ") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, _.totalTokens())?;
-        out.appendSlice(alloc, " | **Cost (micro-USD)**: ") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, _.totalCostMicroUsd())?;
-        out.appendSlice(alloc, "\n\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("- **Latency**: P50=") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, p50)?;
+        out.appendSlice("ms, P95=") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, p95)?;
+        out.appendSlice("ms | **Tokens**: ") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, _.totalTokens())?;
+        out.appendSlice(" | **Cost (micro-USD)**: ") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, _.totalCostMicroUsd())?;
+        out.appendSlice("\n\n") catch return AgentEvalError.OutOfMemory;
 
-        out.appendSlice(alloc, "| Case ID | Status | Score | Checks | Steps | Tokens | Latency (ms) | Notes |\n") catch return AgentEvalError.OutOfMemory;
-        out.appendSlice(alloc, "| --- | --- | --- | --- | --- | --- | --- | --- |\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("| Case ID | Status | Score | Checks | Steps | Tokens | Latency (ms) | Notes |\n") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("| --- | --- | --- | --- | --- | --- | --- | --- |\n") catch return AgentEvalError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.cases.items.len) {
             const c = &_.cases.items[i];
-            out.appendSlice(alloc, "| ") catch return AgentEvalError.OutOfMemory;
-            appendMarkdownCellEscaped(&out, alloc, c.case_id)?;
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("| ") catch return AgentEvalError.OutOfMemory;
+            appendMarkdownCellEscaped(&out, c.case_id)?;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
             if (c.passed) {
-                out.appendSlice(alloc, "PASS") catch return AgentEvalError.OutOfMemory;
+                out.appendSlice("PASS") catch return AgentEvalError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "FAIL") catch return AgentEvalError.OutOfMemory;
+                out.appendSlice("FAIL") catch return AgentEvalError.OutOfMemory;
             }
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.score_pct as u32)?;
-            out.appendSlice(alloc, "% | ") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.passed_checks)?;
-            out.appendSlice(alloc, "/") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.total_checks)?;
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.total_steps)?;
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
-            appendU64(&out, alloc, c.total_tokens)?;
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
-            appendU64(&out, alloc, c.total_latency_ms)?;
-            out.appendSlice(alloc, " | ") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.score_pct as u32)?;
+            out.appendSlice("% | ") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.passed_checks)?;
+            out.appendSlice("/") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.total_checks)?;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.total_steps)?;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
+            appendU64(&out, c.total_tokens)?;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
+            appendU64(&out, c.total_latency_ms)?;
+            out.appendSlice(" | ") catch return AgentEvalError.OutOfMemory;
             if (c.failure_reasons.items.len == 0) {
-                out.appendSlice(alloc, "-") catch return AgentEvalError.OutOfMemory;
+                out.appendSlice("-") catch return AgentEvalError.OutOfMemory;
             } else {
                 let r: usize = 0;
                 while (r < c.failure_reasons.items.len) {
                     if (r > 0) {
-                        out.appendSlice(alloc, "; ") catch return AgentEvalError.OutOfMemory;
+                        out.appendSlice("; ") catch return AgentEvalError.OutOfMemory;
                     }
-                    appendMarkdownCellEscaped(&out, alloc, c.failure_reasons.items[r])?;
+                    appendMarkdownCellEscaped(&out, c.failure_reasons.items[r])?;
                     r += 1;
                 }
             }
-            out.appendSlice(alloc, " |\n") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice(" |\n") catch return AgentEvalError.OutOfMemory;
             i += 1;
         }
 
-        const owned = out.toOwnedSlice(alloc) catch return AgentEvalError.OutOfMemory;
+        const owned = out.toOwnedSlice() catch return AgentEvalError.OutOfMemory;
         return owned;
     }
 
@@ -907,81 +919,81 @@ pub struct EvalSuiteReport {
         const p50 = _.p50LatencyMs(alloc)?;
         const p95 = _.p95LatencyMs(alloc)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"schema_version\":") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, AGENT_EVAL_SCHEMA_VERSION)?;
-        out.appendSlice(alloc, ",\"suite_name\":") catch return AgentEvalError.OutOfMemory;
-        appendJsonEscaped(&out, alloc, _.suite_name)?;
-        out.appendSlice(alloc, ",\"total_cases\":") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, _.totalCases())?;
-        out.appendSlice(alloc, ",\"passed_cases\":") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, _.passedCases())?;
-        out.appendSlice(alloc, ",\"failed_cases\":") catch return AgentEvalError.OutOfMemory;
-        appendU32(&out, alloc, _.failedCases())?;
-        out.appendSlice(alloc, ",\"pass_rate_pct\":") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed2(&out, alloc, _.passRatePct())?;
-        out.appendSlice(alloc, ",\"pass_at_1\":") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed4(&out, alloc, _.passAtK(1))?;
-        out.appendSlice(alloc, ",\"average_score_pct\":") catch return AgentEvalError.OutOfMemory;
-        appendF64Fixed2(&out, alloc, _.averageScorePct())?;
-        out.appendSlice(alloc, ",\"p50_latency_ms\":") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, p50)?;
-        out.appendSlice(alloc, ",\"p95_latency_ms\":") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, p95)?;
-        out.appendSlice(alloc, ",\"total_tokens\":") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, _.totalTokens())?;
-        out.appendSlice(alloc, ",\"total_cost_micro_usd\":") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, _.totalCostMicroUsd())?;
-        out.appendSlice(alloc, ",\"total_latency_ms\":") catch return AgentEvalError.OutOfMemory;
-        appendU64(&out, alloc, _.totalLatencyMs())?;
-        out.appendSlice(alloc, ",\"cases\":[") catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("{\"schema_version\":") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, AGENT_EVAL_SCHEMA_VERSION)?;
+        out.appendSlice(",\"suite_name\":") catch return AgentEvalError.OutOfMemory;
+        appendJsonEscaped(&out, _.suite_name)?;
+        out.appendSlice(",\"total_cases\":") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, _.totalCases())?;
+        out.appendSlice(",\"passed_cases\":") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, _.passedCases())?;
+        out.appendSlice(",\"failed_cases\":") catch return AgentEvalError.OutOfMemory;
+        appendU32(&out, _.failedCases())?;
+        out.appendSlice(",\"pass_rate_pct\":") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed2(&out, _.passRatePct())?;
+        out.appendSlice(",\"pass_at_1\":") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed4(&out, _.passAtK(1))?;
+        out.appendSlice(",\"average_score_pct\":") catch return AgentEvalError.OutOfMemory;
+        appendF64Fixed2(&out, _.averageScorePct())?;
+        out.appendSlice(",\"p50_latency_ms\":") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, p50)?;
+        out.appendSlice(",\"p95_latency_ms\":") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, p95)?;
+        out.appendSlice(",\"total_tokens\":") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, _.totalTokens())?;
+        out.appendSlice(",\"total_cost_micro_usd\":") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, _.totalCostMicroUsd())?;
+        out.appendSlice(",\"total_latency_ms\":") catch return AgentEvalError.OutOfMemory;
+        appendU64(&out, _.totalLatencyMs())?;
+        out.appendSlice(",\"cases\":[") catch return AgentEvalError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.cases.items.len) {
             if (i > 0) {
-                out.append(alloc, ',') catch return AgentEvalError.OutOfMemory;
+                out.appendByte(',') catch return AgentEvalError.OutOfMemory;
             }
             const c = &_.cases.items[i];
-            out.appendSlice(alloc, "{\"case_id\":") catch return AgentEvalError.OutOfMemory;
-            appendJsonEscaped(&out, alloc, c.case_id)?;
-            out.appendSlice(alloc, ",\"passed\":") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("{\"case_id\":") catch return AgentEvalError.OutOfMemory;
+            appendJsonEscaped(&out, c.case_id)?;
+            out.appendSlice(",\"passed\":") catch return AgentEvalError.OutOfMemory;
             if (c.passed) {
-                out.appendSlice(alloc, "true") catch return AgentEvalError.OutOfMemory;
+                out.appendSlice("true") catch return AgentEvalError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, "false") catch return AgentEvalError.OutOfMemory;
+                out.appendSlice("false") catch return AgentEvalError.OutOfMemory;
             }
-            out.appendSlice(alloc, ",\"score_pct\":") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.score_pct as u32)?;
-            out.appendSlice(alloc, ",\"passed_checks\":") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.passed_checks)?;
-            out.appendSlice(alloc, ",\"total_checks\":") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.total_checks)?;
-            out.appendSlice(alloc, ",\"total_steps\":") catch return AgentEvalError.OutOfMemory;
-            appendU32(&out, alloc, c.total_steps)?;
-            out.appendSlice(alloc, ",\"total_tokens\":") catch return AgentEvalError.OutOfMemory;
-            appendU64(&out, alloc, c.total_tokens)?;
-            out.appendSlice(alloc, ",\"total_cost_micro_usd\":") catch return AgentEvalError.OutOfMemory;
-            appendU64(&out, alloc, c.total_cost_micro_usd)?;
-            out.appendSlice(alloc, ",\"total_latency_ms\":") catch return AgentEvalError.OutOfMemory;
-            appendU64(&out, alloc, c.total_latency_ms)?;
-            out.appendSlice(alloc, ",\"failure_reasons\":[") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice(",\"score_pct\":") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.score_pct as u32)?;
+            out.appendSlice(",\"passed_checks\":") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.passed_checks)?;
+            out.appendSlice(",\"total_checks\":") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.total_checks)?;
+            out.appendSlice(",\"total_steps\":") catch return AgentEvalError.OutOfMemory;
+            appendU32(&out, c.total_steps)?;
+            out.appendSlice(",\"total_tokens\":") catch return AgentEvalError.OutOfMemory;
+            appendU64(&out, c.total_tokens)?;
+            out.appendSlice(",\"total_cost_micro_usd\":") catch return AgentEvalError.OutOfMemory;
+            appendU64(&out, c.total_cost_micro_usd)?;
+            out.appendSlice(",\"total_latency_ms\":") catch return AgentEvalError.OutOfMemory;
+            appendU64(&out, c.total_latency_ms)?;
+            out.appendSlice(",\"failure_reasons\":[") catch return AgentEvalError.OutOfMemory;
 
             let r: usize = 0;
             while (r < c.failure_reasons.items.len) {
                 if (r > 0) {
-                    out.append(alloc, ',') catch return AgentEvalError.OutOfMemory;
+                    out.appendByte(',') catch return AgentEvalError.OutOfMemory;
                 }
-                appendJsonEscaped(&out, alloc, c.failure_reasons.items[r])?;
+                appendJsonEscaped(&out, c.failure_reasons.items[r])?;
                 r += 1;
             }
-            out.appendSlice(alloc, "]}") catch return AgentEvalError.OutOfMemory;
+            out.appendSlice("]}") catch return AgentEvalError.OutOfMemory;
             i += 1;
         }
 
-        out.appendSlice(alloc, "]}") catch return AgentEvalError.OutOfMemory;
-        const owned = out.toOwnedSlice(alloc) catch return AgentEvalError.OutOfMemory;
+        out.appendSlice("]}") catch return AgentEvalError.OutOfMemory;
+        const owned = out.toOwnedSlice() catch return AgentEvalError.OutOfMemory;
         return owned;
     }
 }

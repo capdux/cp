@@ -33,6 +33,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const STM_MAGIC: []const u8 = "STM1";
 pub const STM_VERSION: u8 = 1;
@@ -374,8 +375,8 @@ pub struct StartWorkflowResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.workflow_id);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.workflow_id); }
         _.deinitialized = true;
     }
 
@@ -406,7 +407,7 @@ pub struct BeginStepResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.cached_output);
+        unsafe { _.alloc.free(_.cached_output); }
         _.deinitialized = true;
     }
 
@@ -458,11 +459,11 @@ pub struct CompensationTaskView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.compensation_id);
-        _.alloc.free(_.step_id);
-        _.alloc.free(_.action_name);
-        _.alloc.free(_.payload);
-        _.alloc.free(_.last_error);
+        unsafe { _.alloc.free(_.compensation_id); }
+        unsafe { _.alloc.free(_.step_id); }
+        unsafe { _.alloc.free(_.action_name); }
+        unsafe { _.alloc.free(_.payload); }
+        unsafe { _.alloc.free(_.last_error); }
         _.deinitialized = true;
     }
 
@@ -557,9 +558,9 @@ pub struct AwaitSignalResult {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.signal_name);
-        _.alloc.free(_.sender_id);
-        _.alloc.free(_.payload);
+        unsafe { _.alloc.free(_.signal_name); }
+        unsafe { _.alloc.free(_.sender_id); }
+        unsafe { _.alloc.free(_.payload); }
         _.deinitialized = true;
     }
 
@@ -617,12 +618,12 @@ pub struct WakeTimersReport {
         if (_.deinitialized) return;
         let i: usize = 0;
         while (i < _.items.len) {
-            _.alloc.free(_.items[i].tenant_id);
-            _.alloc.free(_.items[i].workflow_id);
-            _.alloc.free(_.items[i].timer_or_signal_id);
+            unsafe { _.alloc.free(_.items[i].tenant_id); }
+            unsafe { _.alloc.free(_.items[i].workflow_id); }
+            unsafe { _.alloc.free(_.items[i].timer_or_signal_id); }
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -695,48 +696,48 @@ pub struct WorkflowSnapshotView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.workflow_id);
-        _.alloc.free(_.workflow_type);
-        _.alloc.free(_.idempotency_key);
-        _.alloc.free(_.input_payload);
-        _.alloc.free(_.output_payload);
-        _.alloc.free(_.failure_reason);
-        _.alloc.free(_.waiting_signal_name);
-        _.alloc.free(_.last_signal_payload);
-        _.alloc.free(_.waiting_timer_id);
-        _.alloc.free(_.timer_reason);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.workflow_id); }
+        unsafe { _.alloc.free(_.workflow_type); }
+        unsafe { _.alloc.free(_.idempotency_key); }
+        unsafe { _.alloc.free(_.input_payload); }
+        unsafe { _.alloc.free(_.output_payload); }
+        unsafe { _.alloc.free(_.failure_reason); }
+        unsafe { _.alloc.free(_.waiting_signal_name); }
+        unsafe { _.alloc.free(_.last_signal_payload); }
+        unsafe { _.alloc.free(_.waiting_timer_id); }
+        unsafe { _.alloc.free(_.timer_reason); }
 
         let i: usize = 0;
         while (i < _.steps.len) {
-            _.alloc.free(_.steps[i].step_id);
-            _.alloc.free(_.steps[i].step_name);
-            _.alloc.free(_.steps[i].output_payload);
-            _.alloc.free(_.steps[i].error_code);
-            _.alloc.free(_.steps[i].error_message);
+            unsafe { _.alloc.free(_.steps[i].step_id); }
+            unsafe { _.alloc.free(_.steps[i].step_name); }
+            unsafe { _.alloc.free(_.steps[i].output_payload); }
+            unsafe { _.alloc.free(_.steps[i].error_code); }
+            unsafe { _.alloc.free(_.steps[i].error_message); }
             i += 1;
         }
-        _.alloc.free(_.steps);
+        unsafe { _.alloc.free(_.steps); }
 
         i = 0;
         while (i < _.compensations.len) {
-            _.alloc.free(_.compensations[i].compensation_id);
-            _.alloc.free(_.compensations[i].step_id);
-            _.alloc.free(_.compensations[i].action_name);
-            _.alloc.free(_.compensations[i].payload);
-            _.alloc.free(_.compensations[i].last_error);
+            unsafe { _.alloc.free(_.compensations[i].compensation_id); }
+            unsafe { _.alloc.free(_.compensations[i].step_id); }
+            unsafe { _.alloc.free(_.compensations[i].action_name); }
+            unsafe { _.alloc.free(_.compensations[i].payload); }
+            unsafe { _.alloc.free(_.compensations[i].last_error); }
             i += 1;
         }
-        _.alloc.free(_.compensations);
+        unsafe { _.alloc.free(_.compensations); }
 
         i = 0;
         while (i < _.buffered_signals.len) {
-            _.alloc.free(_.buffered_signals[i].signal_name);
-            _.alloc.free(_.buffered_signals[i].sender_id);
-            _.alloc.free(_.buffered_signals[i].payload);
+            unsafe { _.alloc.free(_.buffered_signals[i].signal_name); }
+            unsafe { _.alloc.free(_.buffered_signals[i].sender_id); }
+            unsafe { _.alloc.free(_.buffered_signals[i].payload); }
             i += 1;
         }
-        _.alloc.free(_.buffered_signals);
+        unsafe { _.alloc.free(_.buffered_signals); }
 
         _.deinitialized = true;
     }
@@ -772,12 +773,12 @@ pub struct WorkflowList {
         if (_.deinitialized) return;
         let i: usize = 0;
         while (i < _.items.len) {
-            _.alloc.free(_.items[i].tenant_id);
-            _.alloc.free(_.items[i].workflow_id);
-            _.alloc.free(_.items[i].workflow_type);
+            unsafe { _.alloc.free(_.items[i].tenant_id); }
+            unsafe { _.alloc.free(_.items[i].workflow_id); }
+            unsafe { _.alloc.free(_.items[i].workflow_type); }
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -807,7 +808,7 @@ pub struct TenantStatsView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        unsafe { _.alloc.free(_.tenant_id); }
         _.deinitialized = true;
     }
 
@@ -957,21 +958,21 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return error.OutOfMemory;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     fn writeBool(*_, v: bool): void! {
@@ -981,13 +982,13 @@ struct BinWriter {
     fn writeU32Le(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         writeU32LeSlice(&tmp, v);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU64Le(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         writeU64LeSlice(&tmp, v);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeI64Le(*_, v: i64): void! {
@@ -997,7 +998,7 @@ struct BinWriter {
     fn writeStr(*_, s: []const u8): void! {
         _.writeU32Le(@as(u32, @intCast(s.len)))?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return error.OutOfMemory;
+            _.buf.appendSlice(s) catch return error.OutOfMemory;
         }
     }
 }
@@ -1049,12 +1050,12 @@ struct BinReader {
 }
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
 }
 
 fn swapOwnedSlice(alloc: std.mem.Allocator, old_val: []u8, new_val: []const u8): []u8! {
     const copy = dupSlice(alloc, new_val)?;
-    alloc.free(old_val);
+    unsafe { alloc.free(old_val); }
     return copy;
 }
 
@@ -1072,11 +1073,11 @@ struct StepRecord {
     finished_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.step_id);
-        alloc.free(_.step_name);
-        alloc.free(_.output_payload);
-        alloc.free(_.error_code);
-        alloc.free(_.error_message);
+        unsafe { alloc.free(_.step_id); }
+        unsafe { alloc.free(_.step_name); }
+        unsafe { alloc.free(_.output_payload); }
+        unsafe { alloc.free(_.error_code); }
+        unsafe { alloc.free(_.error_message); }
     }
 }
 
@@ -1094,11 +1095,11 @@ struct CompensationRecord {
     finished_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.compensation_id);
-        alloc.free(_.step_id);
-        alloc.free(_.action_name);
-        alloc.free(_.payload);
-        alloc.free(_.last_error);
+        unsafe { alloc.free(_.compensation_id); }
+        unsafe { alloc.free(_.step_id); }
+        unsafe { alloc.free(_.action_name); }
+        unsafe { alloc.free(_.payload); }
+        unsafe { alloc.free(_.last_error); }
     }
 }
 
@@ -1110,9 +1111,9 @@ struct BufferedSignalRecord {
     received_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.signal_name);
-        alloc.free(_.sender_id);
-        alloc.free(_.payload);
+        unsafe { alloc.free(_.signal_name); }
+        unsafe { alloc.free(_.sender_id); }
+        unsafe { alloc.free(_.payload); }
     }
 }
 
@@ -1124,8 +1125,8 @@ struct HistoryEventRecord {
     detail: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.ref_id);
-        alloc.free(_.detail);
+        unsafe { alloc.free(_.ref_id); }
+        unsafe { alloc.free(_.detail); }
     }
 }
 
@@ -1150,50 +1151,50 @@ struct WorkflowRecord {
     next_compensation_seq: u32,
     next_signal_seq: u64,
     next_event_seq: u64,
-    steps: std.ArrayListUnmanaged(StepRecord),
-    compensations: std.ArrayListUnmanaged(CompensationRecord),
-    buffered_signals: std.ArrayListUnmanaged(BufferedSignalRecord),
-    history: std.ArrayListUnmanaged(HistoryEventRecord),
+    steps: ManagedVec<StepRecord>,
+    compensations: ManagedVec<CompensationRecord>,
+    buffered_signals: ManagedVec<BufferedSignalRecord>,
+    history: ManagedVec<HistoryEventRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.workflow_id);
-        alloc.free(_.workflow_type);
-        alloc.free(_.idempotency_key);
-        alloc.free(_.input_payload);
-        alloc.free(_.output_payload);
-        alloc.free(_.failure_reason);
-        alloc.free(_.waiting_signal_name);
-        alloc.free(_.last_signal_payload);
-        alloc.free(_.waiting_timer_id);
-        alloc.free(_.timer_reason);
+        unsafe { alloc.free(_.workflow_id); }
+        unsafe { alloc.free(_.workflow_type); }
+        unsafe { alloc.free(_.idempotency_key); }
+        unsafe { alloc.free(_.input_payload); }
+        unsafe { alloc.free(_.output_payload); }
+        unsafe { alloc.free(_.failure_reason); }
+        unsafe { alloc.free(_.waiting_signal_name); }
+        unsafe { alloc.free(_.last_signal_payload); }
+        unsafe { alloc.free(_.waiting_timer_id); }
+        unsafe { alloc.free(_.timer_reason); }
 
         let i: usize = 0;
         while (i < _.steps.items.len) {
             _.steps.items[i].deinit(alloc);
             i += 1;
         }
-        _.steps.deinit(alloc);
+        _.steps.deinit();
 
         i = 0;
         while (i < _.compensations.items.len) {
             _.compensations.items[i].deinit(alloc);
             i += 1;
         }
-        _.compensations.deinit(alloc);
+        _.compensations.deinit();
 
         i = 0;
         while (i < _.buffered_signals.items.len) {
             _.buffered_signals.items[i].deinit(alloc);
             i += 1;
         }
-        _.buffered_signals.deinit(alloc);
+        _.buffered_signals.deinit();
 
         i = 0;
         while (i < _.history.items.len) {
             _.history.items[i].deinit(alloc);
             i += 1;
         }
-        _.history.deinit(alloc);
+        _.history.deinit();
     }
 
     fn findStepIndex(step_id: []const u8): usize? {
@@ -1242,9 +1243,9 @@ struct WorkflowRecord {
         detail: []const u8,
     ): void! {
         const ref_copy = dupSlice(alloc, ref_id)?;
-        errdefer alloc.free(ref_copy);
+        errdefer { unsafe { alloc.free(ref_copy); } }
         const detail_copy = dupSlice(alloc, detail)?;
-        errdefer alloc.free(detail_copy);
+        errdefer { unsafe { alloc.free(detail_copy); } }
 
         if (_.history.items.len >= max_events) {
             _.history.items[0].deinit(alloc);
@@ -1259,7 +1260,7 @@ struct WorkflowRecord {
         const seq = _.next_event_seq;
         _.next_event_seq += 1;
 
-        _.history.append(alloc, HistoryEventRecord {
+        _.history.push(HistoryEventRecord {
             seq: seq,
             kind: kind,
             timestamp_ms: timestamp_ms,
@@ -1271,7 +1272,7 @@ struct WorkflowRecord {
 
 struct TenantSpace {
     tenant_id: []u8,
-    workflows: std.ArrayListUnmanaged(WorkflowRecord),
+    workflows: ManagedVec<WorkflowRecord>,
     total_steps_executed: u64 = 0,
     total_replayed_step_hits: u64 = 0,
     total_compensations_succeeded: u64 = 0,
@@ -1280,13 +1281,13 @@ struct TenantSpace {
     total_timers_fired: u64 = 0,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        unsafe { alloc.free(_.tenant_id); }
         let i: usize = 0;
         while (i < _.workflows.items.len) {
             _.workflows.items[i].deinit(alloc);
             i += 1;
         }
-        _.workflows.deinit(alloc);
+        _.workflows.deinit();
     }
 
     fn findWorkflowIndex(workflow_id: []const u8): usize? {
@@ -1316,7 +1317,7 @@ struct TenantSpace {
 pub struct AgentStateMachine {
     alloc: std.mem.Allocator,
     config: StateMachineConfig,
-    tenants: std.ArrayListUnmanaged(TenantSpace),
+    tenants: ManagedVec<TenantSpace>,
     deinitialized: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): AgentStateMachine! {
@@ -1331,7 +1332,7 @@ pub struct AgentStateMachine {
         return AgentStateMachine {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantSpace>.init(alloc),
             deinitialized: false,
         };
     }
@@ -1343,7 +1344,7 @@ pub struct AgentStateMachine {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.deinitialized = true;
     }
 
@@ -1378,11 +1379,11 @@ pub struct AgentStateMachine {
         if (_.tenants.items.len >= _.config.max_tenants) return error.TenantCapacityExceeded;
 
         const id_copy = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(id_copy);
+        errdefer { unsafe { _.alloc.free(id_copy); } }
 
-        _.tenants.append(_.alloc, TenantSpace {
+        _.tenants.push(TenantSpace {
             tenant_id: id_copy,
-            workflows: .empty,
+            workflows: ManagedVec<WorkflowRecord>.init(_.alloc),
         }) catch return error.OutOfMemory;
     }
 
@@ -1441,9 +1442,9 @@ pub struct AgentStateMachine {
             if (existing_idx := tenant.findWorkflowByIdempotencyKey(input.idempotency_key)) {
                 const existing = &tenant.workflows.items[existing_idx];
                 const t_copy = dupSlice(alloc, tenant.tenant_id)?;
-                errdefer alloc.free(t_copy);
+                errdefer { unsafe { alloc.free(t_copy); } }
                 const w_copy = dupSlice(alloc, existing.workflow_id)?;
-                errdefer alloc.free(w_copy);
+                errdefer { unsafe { alloc.free(w_copy); } }
                 return StartWorkflowResult {
                     alloc: alloc,
                     tenant_id: t_copy,
@@ -1459,9 +1460,9 @@ pub struct AgentStateMachine {
         if (existing_idx := tenant.findWorkflowIndex(input.workflow_id)) {
             const existing = &tenant.workflows.items[existing_idx];
             const t_copy = dupSlice(alloc, tenant.tenant_id)?;
-            errdefer alloc.free(t_copy);
+            errdefer { unsafe { alloc.free(t_copy); } }
             const w_copy = dupSlice(alloc, existing.workflow_id)?;
-            errdefer alloc.free(w_copy);
+            errdefer { unsafe { alloc.free(w_copy); } }
             return StartWorkflowResult {
                 alloc: alloc,
                 tenant_id: t_copy,
@@ -1485,25 +1486,25 @@ pub struct AgentStateMachine {
         }
 
         const wf_id = dupSlice(_.alloc, input.workflow_id)?;
-        errdefer _.alloc.free(wf_id);
+        errdefer { unsafe { _.alloc.free(wf_id); } }
         const wf_type = dupSlice(_.alloc, input.workflow_type)?;
-        errdefer _.alloc.free(wf_type);
+        errdefer { unsafe { _.alloc.free(wf_type); } }
         const idem_key = dupSlice(_.alloc, input.idempotency_key)?;
-        errdefer _.alloc.free(idem_key);
+        errdefer { unsafe { _.alloc.free(idem_key); } }
         const in_payload = dupSlice(_.alloc, input.input_payload)?;
-        errdefer _.alloc.free(in_payload);
+        errdefer { unsafe { _.alloc.free(in_payload); } }
         const out_payload = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(out_payload);
+        errdefer { unsafe { _.alloc.free(out_payload); } }
         const fail_reason = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(fail_reason);
+        errdefer { unsafe { _.alloc.free(fail_reason); } }
         const wait_sig = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(wait_sig);
+        errdefer { unsafe { _.alloc.free(wait_sig); } }
         const last_sig = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(last_sig);
+        errdefer { unsafe { _.alloc.free(last_sig); } }
         const wait_timer = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(wait_timer);
+        errdefer { unsafe { _.alloc.free(wait_timer); } }
         const timer_reason = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(timer_reason);
+        errdefer { unsafe { _.alloc.free(timer_reason); } }
 
         let rec = WorkflowRecord {
             workflow_id: wf_id,
@@ -1526,10 +1527,10 @@ pub struct AgentStateMachine {
             next_compensation_seq: 1,
             next_signal_seq: 1,
             next_event_seq: 1,
-            steps: .empty,
-            compensations: .empty,
-            buffered_signals: .empty,
-            history: .empty,
+            steps: ManagedVec<StepRecord>.init(_.alloc),
+            compensations: ManagedVec<CompensationRecord>.init(_.alloc),
+            buffered_signals: ManagedVec<BufferedSignalRecord>.init(_.alloc),
+            history: ManagedVec<HistoryEventRecord>.init(_.alloc),
         };
 
         rec.appendHistory(
@@ -1544,15 +1545,15 @@ pub struct AgentStateMachine {
             return e;
         };
 
-        tenant.workflows.append(_.alloc, rec) catch {
+        tenant.workflows.push(rec) catch {
             rec.deinit(_.alloc);
             return error.OutOfMemory;
         };
 
         const res_tenant = dupSlice(alloc, input.tenant_id)?;
-        errdefer alloc.free(res_tenant);
+        errdefer { unsafe { alloc.free(res_tenant); } }
         const res_wf = dupSlice(alloc, input.workflow_id)?;
-        errdefer alloc.free(res_wf);
+        errdefer { unsafe { alloc.free(res_wf); } }
 
         return StartWorkflowResult {
             alloc: alloc,
@@ -1763,18 +1764,18 @@ pub struct AgentStateMachine {
         }
 
         const sid = dupSlice(_.alloc, input.step_id)?;
-        errdefer _.alloc.free(sid);
+        errdefer { unsafe { _.alloc.free(sid); } }
         const sname = dupSlice(_.alloc, input.step_name)?;
-        errdefer _.alloc.free(sname);
+        errdefer { unsafe { _.alloc.free(sname); } }
         const out_empty = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(out_empty);
+        errdefer { unsafe { _.alloc.free(out_empty); } }
         const ec_empty = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(ec_empty);
+        errdefer { unsafe { _.alloc.free(ec_empty); } }
         const em_empty = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(em_empty);
+        errdefer { unsafe { _.alloc.free(em_empty); } }
 
         const new_idx = @as(u32, @intCast(wf.steps.items.len));
-        wf.steps.append(_.alloc, StepRecord {
+        wf.steps.push(StepRecord {
             step_id: sid,
             step_name: sname,
             status: .Running,
@@ -1875,15 +1876,15 @@ pub struct AgentStateMachine {
         rec: *const CompensationRecord,
     ): CompensationTaskView! {
         const cid = dupSlice(alloc, rec.compensation_id)?;
-        errdefer alloc.free(cid);
+        errdefer { unsafe { alloc.free(cid); } }
         const sid = dupSlice(alloc, rec.step_id)?;
-        errdefer alloc.free(sid);
+        errdefer { unsafe { alloc.free(sid); } }
         const act = dupSlice(alloc, rec.action_name)?;
-        errdefer alloc.free(act);
+        errdefer { unsafe { alloc.free(act); } }
         const pay = dupSlice(alloc, rec.payload)?;
-        errdefer alloc.free(pay);
+        errdefer { unsafe { alloc.free(pay); } }
         const err_str = dupSlice(alloc, rec.last_error)?;
-        errdefer alloc.free(err_str);
+        errdefer { unsafe { alloc.free(err_str); } }
 
         return CompensationTaskView {
             alloc: alloc,
@@ -1925,20 +1926,20 @@ pub struct AgentStateMachine {
         if (max_attempts == 0) return error.InvalidMaxAttempts;
 
         const cid = dupSlice(_.alloc, input.compensation_id)?;
-        errdefer _.alloc.free(cid);
+        errdefer { unsafe { _.alloc.free(cid); } }
         const sid = dupSlice(_.alloc, input.step_id)?;
-        errdefer _.alloc.free(sid);
+        errdefer { unsafe { _.alloc.free(sid); } }
         const act = dupSlice(_.alloc, input.action_name)?;
-        errdefer _.alloc.free(act);
+        errdefer { unsafe { _.alloc.free(act); } }
         const pay = dupSlice(_.alloc, input.payload)?;
-        errdefer _.alloc.free(pay);
+        errdefer { unsafe { _.alloc.free(pay); } }
         const err_empty = dupSlice(_.alloc, "")?;
-        errdefer _.alloc.free(err_empty);
+        errdefer { unsafe { _.alloc.free(err_empty); } }
 
         const seq = wf.next_compensation_seq;
         wf.next_compensation_seq += 1;
 
-        wf.compensations.append(_.alloc, CompensationRecord {
+        wf.compensations.push(CompensationRecord {
             compensation_id: cid,
             step_id: sid,
             action_name: act,
@@ -2265,11 +2266,11 @@ pub struct AgentStateMachine {
         if (idx := match_idx) {
             const sig = &wf.buffered_signals.items[idx];
             const res_name = dupSlice(alloc, sig.signal_name)?;
-            errdefer alloc.free(res_name);
+            errdefer { unsafe { alloc.free(res_name); } }
             const res_sender = dupSlice(alloc, sig.sender_id)?;
-            errdefer alloc.free(res_sender);
+            errdefer { unsafe { alloc.free(res_sender); } }
             const res_payload = dupSlice(alloc, sig.payload)?;
-            errdefer alloc.free(res_payload);
+            errdefer { unsafe { alloc.free(res_payload); } }
             const seq = sig.signal_seq;
 
             wf.last_signal_payload = swapOwnedSlice(_.alloc, wf.last_signal_payload, sig.payload)?;
@@ -2321,11 +2322,11 @@ pub struct AgentStateMachine {
         )?;
 
         const res_name = dupSlice(alloc, input.signal_name)?;
-        errdefer alloc.free(res_name);
+        errdefer { unsafe { alloc.free(res_name); } }
         const res_sender = dupSlice(alloc, "")?;
-        errdefer alloc.free(res_sender);
+        errdefer { unsafe { alloc.free(res_sender); } }
         const res_payload = dupSlice(alloc, "")?;
-        errdefer alloc.free(res_payload);
+        errdefer { unsafe { alloc.free(res_payload); } }
 
         return AwaitSignalResult {
             alloc: alloc,
@@ -2383,13 +2384,13 @@ pub struct AgentStateMachine {
         }
 
         const sname = dupSlice(_.alloc, input.signal_name)?;
-        errdefer _.alloc.free(sname);
+        errdefer { unsafe { _.alloc.free(sname); } }
         const sender = dupSlice(_.alloc, input.sender_id)?;
-        errdefer _.alloc.free(sender);
+        errdefer { unsafe { _.alloc.free(sender); } }
         const payload = dupSlice(_.alloc, input.payload)?;
-        errdefer _.alloc.free(payload);
+        errdefer { unsafe { _.alloc.free(payload); } }
 
-        wf.buffered_signals.append(_.alloc, BufferedSignalRecord {
+        wf.buffered_signals.push(BufferedSignalRecord {
             signal_seq: seq,
             signal_name: sname,
             sender_id: sender,
@@ -2448,16 +2449,16 @@ pub struct AgentStateMachine {
         tenant_id_filter: []const u8,
         now_ms: i64,
     ): WakeTimersReport! {
-        let entries: std.ArrayListUnmanaged(WakeTimerEntry) = .empty;
+        let entries = ManagedVec<WakeTimerEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < entries.items.len) {
-                alloc.free(entries.items[k].tenant_id);
-                alloc.free(entries.items[k].workflow_id);
-                alloc.free(entries.items[k].timer_or_signal_id);
+                unsafe { alloc.free(entries.items[k].tenant_id); }
+                unsafe { alloc.free(entries.items[k].workflow_id); }
+                unsafe { alloc.free(entries.items[k].timer_or_signal_id); }
                 k += 1;
             }
-            entries.deinit(alloc);
+            entries.deinit();
         }
 
         let woken_timers: usize = 0;
@@ -2477,14 +2478,14 @@ pub struct AgentStateMachine {
 
                 if (wf.status == .SuspendedTimer && wf.timer_fire_at_ms <= now_ms) {
                     const tid_copy = dupSlice(alloc, tenant.tenant_id)?;
-                    errdefer alloc.free(tid_copy);
+                    errdefer { unsafe { alloc.free(tid_copy); } }
                     const wid_copy = dupSlice(alloc, wf.workflow_id)?;
-                    errdefer alloc.free(wid_copy);
+                    errdefer { unsafe { alloc.free(wid_copy); } }
                     const timer_copy = dupSlice(alloc, wf.waiting_timer_id)?;
-                    errdefer alloc.free(timer_copy);
+                    errdefer { unsafe { alloc.free(timer_copy); } }
 
                     const scheduled = wf.timer_fire_at_ms;
-                    entries.append(alloc, WakeTimerEntry {
+                    entries.push(WakeTimerEntry {
                         tenant_id: tid_copy,
                         workflow_id: wid_copy,
                         timer_or_signal_id: timer_copy,
@@ -2514,14 +2515,14 @@ pub struct AgentStateMachine {
                     wf.signal_timeout_at_ms <= now_ms)
                 {
                     const tid_copy = dupSlice(alloc, tenant.tenant_id)?;
-                    errdefer alloc.free(tid_copy);
+                    errdefer { unsafe { alloc.free(tid_copy); } }
                     const wid_copy = dupSlice(alloc, wf.workflow_id)?;
-                    errdefer alloc.free(wid_copy);
+                    errdefer { unsafe { alloc.free(wid_copy); } }
                     const sig_copy = dupSlice(alloc, wf.waiting_signal_name)?;
-                    errdefer alloc.free(sig_copy);
+                    errdefer { unsafe { alloc.free(sig_copy); } }
 
                     const scheduled = wf.signal_timeout_at_ms;
-                    entries.append(alloc, WakeTimerEntry {
+                    entries.push(WakeTimerEntry {
                         tenant_id: tid_copy,
                         workflow_id: wid_copy,
                         timer_or_signal_id: sig_copy,
@@ -2553,7 +2554,12 @@ pub struct AgentStateMachine {
             t_idx += 1;
         }
 
-        const owned_slice = entries.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        const owned_slice = unsafe { alloc.alloc(WakeTimerEntry, entries.items.len) } catch return error.OutOfMemory;
+        if (entries.items.len > 0) {
+            @memcpy(owned_slice, entries.items);
+            entries.clear();
+        }
+        entries.deinit();
         return WakeTimersReport {
             alloc: alloc,
             items: owned_slice,
@@ -2577,55 +2583,55 @@ pub struct AgentStateMachine {
         const wf = &tenant.workflows.items[w_idx];
 
         const tid_copy = dupSlice(alloc, tenant.tenant_id)?;
-        errdefer alloc.free(tid_copy);
+        errdefer { unsafe { alloc.free(tid_copy); } }
         const wid_copy = dupSlice(alloc, wf.workflow_id)?;
-        errdefer alloc.free(wid_copy);
+        errdefer { unsafe { alloc.free(wid_copy); } }
         const wtype_copy = dupSlice(alloc, wf.workflow_type)?;
-        errdefer alloc.free(wtype_copy);
+        errdefer { unsafe { alloc.free(wtype_copy); } }
         const idem_copy = dupSlice(alloc, wf.idempotency_key)?;
-        errdefer alloc.free(idem_copy);
+        errdefer { unsafe { alloc.free(idem_copy); } }
         const in_copy = dupSlice(alloc, wf.input_payload)?;
-        errdefer alloc.free(in_copy);
+        errdefer { unsafe { alloc.free(in_copy); } }
         const out_copy = dupSlice(alloc, wf.output_payload)?;
-        errdefer alloc.free(out_copy);
+        errdefer { unsafe { alloc.free(out_copy); } }
         const fail_copy = dupSlice(alloc, wf.failure_reason)?;
-        errdefer alloc.free(fail_copy);
+        errdefer { unsafe { alloc.free(fail_copy); } }
         const wsig_copy = dupSlice(alloc, wf.waiting_signal_name)?;
-        errdefer alloc.free(wsig_copy);
+        errdefer { unsafe { alloc.free(wsig_copy); } }
         const lsig_copy = dupSlice(alloc, wf.last_signal_payload)?;
-        errdefer alloc.free(lsig_copy);
+        errdefer { unsafe { alloc.free(lsig_copy); } }
         const wtim_copy = dupSlice(alloc, wf.waiting_timer_id)?;
-        errdefer alloc.free(wtim_copy);
+        errdefer { unsafe { alloc.free(wtim_copy); } }
         const treas_copy = dupSlice(alloc, wf.timer_reason)?;
-        errdefer alloc.free(treas_copy);
+        errdefer { unsafe { alloc.free(treas_copy); } }
 
         // Steps
-        let steps_buf = alloc.alloc(StepLogView, wf.steps.items.len) catch return error.OutOfMemory;
+        let steps_buf = unsafe { alloc.alloc(StepLogView, wf.steps.items.len) } catch return error.OutOfMemory;
         let built_steps: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built_steps) {
-                alloc.free(steps_buf[k].step_id);
-                alloc.free(steps_buf[k].step_name);
-                alloc.free(steps_buf[k].output_payload);
-                alloc.free(steps_buf[k].error_code);
-                alloc.free(steps_buf[k].error_message);
+                unsafe { alloc.free(steps_buf[k].step_id); }
+                unsafe { alloc.free(steps_buf[k].step_name); }
+                unsafe { alloc.free(steps_buf[k].output_payload); }
+                unsafe { alloc.free(steps_buf[k].error_code); }
+                unsafe { alloc.free(steps_buf[k].error_message); }
                 k += 1;
             }
-            alloc.free(steps_buf);
+            unsafe { alloc.free(steps_buf); }
         }
         while (built_steps < wf.steps.items.len) {
             const s = &wf.steps.items[built_steps];
             const s_id = dupSlice(alloc, s.step_id)?;
-            errdefer alloc.free(s_id);
+            errdefer { unsafe { alloc.free(s_id); } }
             const s_name = dupSlice(alloc, s.step_name)?;
-            errdefer alloc.free(s_name);
+            errdefer { unsafe { alloc.free(s_name); } }
             const s_out = dupSlice(alloc, s.output_payload)?;
-            errdefer alloc.free(s_out);
+            errdefer { unsafe { alloc.free(s_out); } }
             const s_ec = dupSlice(alloc, s.error_code)?;
-            errdefer alloc.free(s_ec);
+            errdefer { unsafe { alloc.free(s_ec); } }
             const s_em = dupSlice(alloc, s.error_message)?;
-            errdefer alloc.free(s_em);
+            errdefer { unsafe { alloc.free(s_em); } }
 
             steps_buf[built_steps] = StepLogView {
                 step_id: s_id,
@@ -2644,32 +2650,32 @@ pub struct AgentStateMachine {
         }
 
         // Compensations
-        let comps_buf = alloc.alloc(CompensationLogView, wf.compensations.items.len) catch return error.OutOfMemory;
+        let comps_buf = unsafe { alloc.alloc(CompensationLogView, wf.compensations.items.len) } catch return error.OutOfMemory;
         let built_comps: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built_comps) {
-                alloc.free(comps_buf[k].compensation_id);
-                alloc.free(comps_buf[k].step_id);
-                alloc.free(comps_buf[k].action_name);
-                alloc.free(comps_buf[k].payload);
-                alloc.free(comps_buf[k].last_error);
+                unsafe { alloc.free(comps_buf[k].compensation_id); }
+                unsafe { alloc.free(comps_buf[k].step_id); }
+                unsafe { alloc.free(comps_buf[k].action_name); }
+                unsafe { alloc.free(comps_buf[k].payload); }
+                unsafe { alloc.free(comps_buf[k].last_error); }
                 k += 1;
             }
-            alloc.free(comps_buf);
+            unsafe { alloc.free(comps_buf); }
         }
         while (built_comps < wf.compensations.items.len) {
             const c = &wf.compensations.items[built_comps];
             const c_id = dupSlice(alloc, c.compensation_id)?;
-            errdefer alloc.free(c_id);
+            errdefer { unsafe { alloc.free(c_id); } }
             const c_sid = dupSlice(alloc, c.step_id)?;
-            errdefer alloc.free(c_sid);
+            errdefer { unsafe { alloc.free(c_sid); } }
             const c_act = dupSlice(alloc, c.action_name)?;
-            errdefer alloc.free(c_act);
+            errdefer { unsafe { alloc.free(c_act); } }
             const c_pay = dupSlice(alloc, c.payload)?;
-            errdefer alloc.free(c_pay);
+            errdefer { unsafe { alloc.free(c_pay); } }
             const c_err = dupSlice(alloc, c.last_error)?;
-            errdefer alloc.free(c_err);
+            errdefer { unsafe { alloc.free(c_err); } }
 
             comps_buf[built_comps] = CompensationLogView {
                 compensation_id: c_id,
@@ -2688,26 +2694,26 @@ pub struct AgentStateMachine {
         }
 
         // Buffered signals
-        let sigs_buf = alloc.alloc(BufferedSignalView, wf.buffered_signals.items.len) catch return error.OutOfMemory;
+        let sigs_buf = unsafe { alloc.alloc(BufferedSignalView, wf.buffered_signals.items.len) } catch return error.OutOfMemory;
         let built_sigs: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built_sigs) {
-                alloc.free(sigs_buf[k].signal_name);
-                alloc.free(sigs_buf[k].sender_id);
-                alloc.free(sigs_buf[k].payload);
+                unsafe { alloc.free(sigs_buf[k].signal_name); }
+                unsafe { alloc.free(sigs_buf[k].sender_id); }
+                unsafe { alloc.free(sigs_buf[k].payload); }
                 k += 1;
             }
-            alloc.free(sigs_buf);
+            unsafe { alloc.free(sigs_buf); }
         }
         while (built_sigs < wf.buffered_signals.items.len) {
             const sig = &wf.buffered_signals.items[built_sigs];
             const sn = dupSlice(alloc, sig.signal_name)?;
-            errdefer alloc.free(sn);
+            errdefer { unsafe { alloc.free(sn); } }
             const ss = dupSlice(alloc, sig.sender_id)?;
-            errdefer alloc.free(ss);
+            errdefer { unsafe { alloc.free(ss); } }
             const sp = dupSlice(alloc, sig.payload)?;
-            errdefer alloc.free(sp);
+            errdefer { unsafe { alloc.free(sp); } }
 
             sigs_buf[built_sigs] = BufferedSignalView {
                 signal_seq: sig.signal_seq,
@@ -2751,17 +2757,17 @@ pub struct AgentStateMachine {
     ): WorkflowList! {
         const t_idx = _.requireTenantIndex(tenant_id)?;
         const tenant = &_.tenants.items[t_idx];
-        let out = alloc.alloc(WorkflowSummaryView, tenant.workflows.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(WorkflowSummaryView, tenant.workflows.items.len) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
             while (k < built) {
-                alloc.free(out[k].tenant_id);
-                alloc.free(out[k].workflow_id);
-                alloc.free(out[k].workflow_type);
+                unsafe { alloc.free(out[k].tenant_id); }
+                unsafe { alloc.free(out[k].workflow_id); }
+                unsafe { alloc.free(out[k].workflow_type); }
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
         while (built < tenant.workflows.items.len) {
@@ -2774,11 +2780,11 @@ pub struct AgentStateMachine {
             }
 
             const t_copy = dupSlice(alloc, tenant.tenant_id)?;
-            errdefer alloc.free(t_copy);
+            errdefer { unsafe { alloc.free(t_copy); } }
             const w_copy = dupSlice(alloc, wf.workflow_id)?;
-            errdefer alloc.free(w_copy);
+            errdefer { unsafe { alloc.free(w_copy); } }
             const wt_copy = dupSlice(alloc, wf.workflow_type)?;
-            errdefer alloc.free(wt_copy);
+            errdefer { unsafe { alloc.free(wt_copy); } }
 
             out[built] = WorkflowSummaryView {
                 tenant_id: t_copy,
@@ -2906,8 +2912,8 @@ pub struct AgentStateMachine {
         const w_idx = tenant.findWorkflowIndex(workflow_id) orelse return error.WorkflowNotFound;
         const wf = &tenant.workflows.items[w_idx];
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         out.print(alloc, "# Durable Workflow Report: `{s}`\n\n", .{wf.workflow_id}) catch return error.OutOfMemory;
         out.print(alloc, "- **Tenant**: `{s}`\n", .{tenant.tenant_id}) catch return error.OutOfMemory;
@@ -2927,12 +2933,12 @@ pub struct AgentStateMachine {
             out.print(alloc, "- **Waiting Timer**: `{s}` (fire_at_ms={d})\n", .{ wf.waiting_timer_id, wf.timer_fire_at_ms }) catch return error.OutOfMemory;
         }
 
-        out.appendSlice(alloc, "\n## Deterministic Step Log\n\n") catch return error.OutOfMemory;
+        out.appendSlice("\n## Deterministic Step Log\n\n") catch return error.OutOfMemory;
         if (wf.steps.items.len == 0) {
-            out.appendSlice(alloc, "_No steps recorded._\n") catch return error.OutOfMemory;
+            out.appendSlice("_No steps recorded._\n") catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "| # | Step ID | Name | Status | Attempts | Replay Hits |\n") catch return error.OutOfMemory;
-            out.appendSlice(alloc, "|---|---|---|---|---|---|\n") catch return error.OutOfMemory;
+            out.appendSlice("| # | Step ID | Name | Status | Attempts | Replay Hits |\n") catch return error.OutOfMemory;
+            out.appendSlice("|---|---|---|---|---|---|\n") catch return error.OutOfMemory;
             let i: usize = 0;
             while (i < wf.steps.items.len) {
                 const s = &wf.steps.items[i];
@@ -2948,12 +2954,12 @@ pub struct AgentStateMachine {
             }
         }
 
-        out.appendSlice(alloc, "\n## Saga Compensation Stack (LIFO)\n\n") catch return error.OutOfMemory;
+        out.appendSlice("\n## Saga Compensation Stack (LIFO)\n\n") catch return error.OutOfMemory;
         if (wf.compensations.items.len == 0) {
-            out.appendSlice(alloc, "_No compensations registered._\n") catch return error.OutOfMemory;
+            out.appendSlice("_No compensations registered._\n") catch return error.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "| Seq | Compensation ID | Step ID | Action | Status | Attempts |\n") catch return error.OutOfMemory;
-            out.appendSlice(alloc, "|---|---|---|---|---|---|\n") catch return error.OutOfMemory;
+            out.appendSlice("| Seq | Compensation ID | Step ID | Action | Status | Attempts |\n") catch return error.OutOfMemory;
+            out.appendSlice("|---|---|---|---|---|---|\n") catch return error.OutOfMemory;
             let j: usize = wf.compensations.items.len;
             while (j > 0) {
                 j -= 1;
@@ -2970,7 +2976,7 @@ pub struct AgentStateMachine {
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -3087,11 +3093,11 @@ pub struct AgentStateMachine {
         sigs_count: *usize,
     ): TenantSpace! {
         const tenant_id = r.readStrDup(alloc)?;
-        errdefer alloc.free(tenant_id);
+        errdefer { unsafe { alloc.free(tenant_id); } }
 
         let ts = TenantSpace {
             tenant_id: tenant_id,
-            workflows: .empty,
+            workflows: ManagedVec<WorkflowRecord>.init(alloc),
             total_steps_executed: r.readU64Le()?,
             total_replayed_step_hits: r.readU64Le()?,
             total_compensations_succeeded: r.readU64Le()?,
@@ -3105,36 +3111,36 @@ pub struct AgentStateMachine {
                 ts.workflows.items[k].deinit(alloc);
                 k += 1;
             }
-            ts.workflows.deinit(alloc);
+            ts.workflows.deinit();
         }
 
         const wf_count = @as(usize, r.readU32Le()?);
         let i: usize = 0;
         while (i < wf_count) {
             const wf_id = r.readStrDup(alloc)?;
-            errdefer alloc.free(wf_id);
+            errdefer { unsafe { alloc.free(wf_id); } }
             const wf_type = r.readStrDup(alloc)?;
-            errdefer alloc.free(wf_type);
+            errdefer { unsafe { alloc.free(wf_type); } }
             const idem_key = r.readStrDup(alloc)?;
-            errdefer alloc.free(idem_key);
+            errdefer { unsafe { alloc.free(idem_key); } }
             const status = WorkflowStatus.fromU8(r.readU8()?)?;
             const max_steps = r.readU32Le()?;
             const input_payload = r.readStrDup(alloc)?;
-            errdefer alloc.free(input_payload);
+            errdefer { unsafe { alloc.free(input_payload); } }
             const output_payload = r.readStrDup(alloc)?;
-            errdefer alloc.free(output_payload);
+            errdefer { unsafe { alloc.free(output_payload); } }
             const failure_reason = r.readStrDup(alloc)?;
-            errdefer alloc.free(failure_reason);
+            errdefer { unsafe { alloc.free(failure_reason); } }
             const waiting_signal_name = r.readStrDup(alloc)?;
-            errdefer alloc.free(waiting_signal_name);
+            errdefer { unsafe { alloc.free(waiting_signal_name); } }
             const signal_timeout_at_ms = r.readI64Le()?;
             const last_signal_payload = r.readStrDup(alloc)?;
-            errdefer alloc.free(last_signal_payload);
+            errdefer { unsafe { alloc.free(last_signal_payload); } }
             const waiting_timer_id = r.readStrDup(alloc)?;
-            errdefer alloc.free(waiting_timer_id);
+            errdefer { unsafe { alloc.free(waiting_timer_id); } }
             const timer_fire_at_ms = r.readI64Le()?;
             const timer_reason = r.readStrDup(alloc)?;
-            errdefer alloc.free(timer_reason);
+            errdefer { unsafe { alloc.free(timer_reason); } }
             const created_at_ms = r.readI64Le()?;
             const updated_at_ms = r.readI64Le()?;
             const completed_at_ms = r.readI64Le()?;
@@ -3163,10 +3169,10 @@ pub struct AgentStateMachine {
                 next_compensation_seq: next_comp_seq,
                 next_signal_seq: next_sig_seq,
                 next_event_seq: next_ev_seq,
-                steps: .empty,
-                compensations: .empty,
-                buffered_signals: .empty,
-                history: .empty,
+                steps: ManagedVec<StepRecord>.init(alloc),
+                compensations: ManagedVec<CompensationRecord>.init(alloc),
+                buffered_signals: ManagedVec<BufferedSignalRecord>.init(alloc),
+                history: ManagedVec<HistoryEventRecord>.init(alloc),
             };
             errdefer {
                 let s_k: usize = 0;
@@ -3174,25 +3180,25 @@ pub struct AgentStateMachine {
                     wf.steps.items[s_k].deinit(alloc);
                     s_k += 1;
                 }
-                wf.steps.deinit(alloc);
+                wf.steps.deinit();
                 let c_k: usize = 0;
                 while (c_k < wf.compensations.items.len) {
                     wf.compensations.items[c_k].deinit(alloc);
                     c_k += 1;
                 }
-                wf.compensations.deinit(alloc);
+                wf.compensations.deinit();
                 let b_k: usize = 0;
                 while (b_k < wf.buffered_signals.items.len) {
                     wf.buffered_signals.items[b_k].deinit(alloc);
                     b_k += 1;
                 }
-                wf.buffered_signals.deinit(alloc);
+                wf.buffered_signals.deinit();
                 let h_k: usize = 0;
                 while (h_k < wf.history.items.len) {
                     wf.history.items[h_k].deinit(alloc);
                     h_k += 1;
                 }
-                wf.history.deinit(alloc);
+                wf.history.deinit();
             }
 
             // Steps
@@ -3200,23 +3206,23 @@ pub struct AgentStateMachine {
             let s: usize = 0;
             while (s < s_count) {
                 const sid = r.readStrDup(alloc)?;
-                errdefer alloc.free(sid);
+                errdefer { unsafe { alloc.free(sid); } }
                 const sname = r.readStrDup(alloc)?;
-                errdefer alloc.free(sname);
+                errdefer { unsafe { alloc.free(sname); } }
                 const sst = StepStatus.fromU8(r.readU8()?)?;
                 const attempt = r.readU32Le()?;
                 const replay_hits = r.readU32Le()?;
                 const input_hash = r.readU64Le()?;
                 const sout = r.readStrDup(alloc)?;
-                errdefer alloc.free(sout);
+                errdefer { unsafe { alloc.free(sout); } }
                 const sec = r.readStrDup(alloc)?;
-                errdefer alloc.free(sec);
+                errdefer { unsafe { alloc.free(sec); } }
                 const sem = r.readStrDup(alloc)?;
-                errdefer alloc.free(sem);
+                errdefer { unsafe { alloc.free(sem); } }
                 const s_start = r.readI64Le()?;
                 const s_end = r.readI64Le()?;
 
-                wf.steps.append(alloc, StepRecord {
+                wf.steps.push(StepRecord {
                     step_id: sid,
                     step_name: sname,
                     status: sst,
@@ -3238,23 +3244,23 @@ pub struct AgentStateMachine {
             let c: usize = 0;
             while (c < c_count) {
                 const cid = r.readStrDup(alloc)?;
-                errdefer alloc.free(cid);
+                errdefer { unsafe { alloc.free(cid); } }
                 const csid = r.readStrDup(alloc)?;
-                errdefer alloc.free(csid);
+                errdefer { unsafe { alloc.free(csid); } }
                 const cact = r.readStrDup(alloc)?;
-                errdefer alloc.free(cact);
+                errdefer { unsafe { alloc.free(cact); } }
                 const cpay = r.readStrDup(alloc)?;
-                errdefer alloc.free(cpay);
+                errdefer { unsafe { alloc.free(cpay); } }
                 const cseq = r.readU32Le()?;
                 const cst = CompensationStatus.fromU8(r.readU8()?)?;
                 const catt = r.readU32Le()?;
                 const cmax = r.readU32Le()?;
                 const cerr = r.readStrDup(alloc)?;
-                errdefer alloc.free(cerr);
+                errdefer { unsafe { alloc.free(cerr); } }
                 const creg = r.readI64Le()?;
                 const cfin = r.readI64Le()?;
 
-                wf.compensations.append(alloc, CompensationRecord {
+                wf.compensations.push(CompensationRecord {
                     compensation_id: cid,
                     step_id: csid,
                     action_name: cact,
@@ -3277,14 +3283,14 @@ pub struct AgentStateMachine {
             while (b < b_count) {
                 const bseq = r.readU64Le()?;
                 const bname = r.readStrDup(alloc)?;
-                errdefer alloc.free(bname);
+                errdefer { unsafe { alloc.free(bname); } }
                 const bsender = r.readStrDup(alloc)?;
-                errdefer alloc.free(bsender);
+                errdefer { unsafe { alloc.free(bsender); } }
                 const bpay = r.readStrDup(alloc)?;
-                errdefer alloc.free(bpay);
+                errdefer { unsafe { alloc.free(bpay); } }
                 const brecv = r.readI64Le()?;
 
-                wf.buffered_signals.append(alloc, BufferedSignalRecord {
+                wf.buffered_signals.push(BufferedSignalRecord {
                     signal_seq: bseq,
                     signal_name: bname,
                     sender_id: bsender,
@@ -3303,11 +3309,11 @@ pub struct AgentStateMachine {
                 const hkind = EventKind.fromU8(r.readU8()?)?;
                 const hts = r.readI64Le()?;
                 const href = r.readStrDup(alloc)?;
-                errdefer alloc.free(href);
+                errdefer { unsafe { alloc.free(href); } }
                 const hdet = r.readStrDup(alloc)?;
-                errdefer alloc.free(hdet);
+                errdefer { unsafe { alloc.free(hdet); } }
 
-                wf.history.append(alloc, HistoryEventRecord {
+                wf.history.push(HistoryEventRecord {
                     seq: hseq,
                     kind: hkind,
                     timestamp_ms: hts,
@@ -3317,7 +3323,7 @@ pub struct AgentStateMachine {
                 h += 1;
             }
 
-            ts.workflows.append(alloc, wf) catch return error.OutOfMemory;
+            ts.workflows.push(wf) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -3333,12 +3339,12 @@ pub struct AgentStateMachine {
     ): []u8! {
         if (raw.len > max_archive_bytes) return error.ArchiveTooLarge;
         const compressed = zstdCompressWithLevel(alloc, raw, level, true) catch return error.ZstdError;
-        defer alloc.free(compressed);
+        defer { unsafe { alloc.free(compressed); } }
 
         const total_len = STM_HEADER_SIZE + compressed.len;
         if (total_len > max_archive_bytes) return error.ArchiveTooLarge;
 
-        let frame = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        let frame = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         @memcpy(frame[0..4], STM_MAGIC);
         frame[4] = STM_VERSION;
         frame[5] = STM_FLAG_ZSTD;
@@ -3420,7 +3426,7 @@ pub struct AgentStateMachine {
 
         const comp_payload = archive[STM_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         if (raw.len != @as(usize, hdr.raw_len)) return error.CorruptArchive;
         if (computeFnv1a64(raw) != hdr.raw_fnv64) return error.ChecksumMismatch;
@@ -3429,14 +3435,14 @@ pub struct AgentStateMachine {
         const t_count = @as(usize, reader.readU32Le()?);
         if (t_count != @as(usize, hdr.tenant_count)) return error.CorruptArchive;
 
-        let staged: std.ArrayListUnmanaged(TenantSpace) = .empty;
+        let staged = ManagedVec<TenantSpace>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let wf_total: usize = 0;
@@ -3454,7 +3460,7 @@ pub struct AgentStateMachine {
                 &sigs_total,
             )?;
             wf_total += ts.workflows.items.len;
-            staged.append(_.alloc, ts) catch return error.OutOfMemory;
+            staged.push(ts) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -3467,7 +3473,7 @@ pub struct AgentStateMachine {
                 _.tenants.items[old_i].deinit(_.alloc);
                 old_i += 1;
             }
-            _.tenants.deinit(_.alloc);
+            _.tenants.deinit();
             _.tenants = staged;
         } else {
             let s_i: usize = 0;
@@ -3477,20 +3483,20 @@ pub struct AgentStateMachine {
                     _.tenants.items[existing_idx].deinit(_.alloc);
                     _.tenants.items[existing_idx] = incoming;
                 } else {
-                    _.tenants.append(_.alloc, incoming) catch {
+                    _.tenants.push(incoming) catch {
                         // Clean up remaining un-transferred staged items
                         let rem = s_i;
                         while (rem < staged.items.len) {
                             staged.items[rem].deinit(_.alloc);
                             rem += 1;
                         }
-                        staged.deinit(_.alloc);
+                        staged.deinit();
                         return error.OutOfMemory;
                     };
                 }
                 s_i += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         return ArchiveImportReport {

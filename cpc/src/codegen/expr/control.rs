@@ -841,6 +841,9 @@ impl Codegen {
                 lambda_name
             }
             Expr::Unsafe(b) => {
+                let lbl_id = self.tmp_counter;
+                self.tmp_counter += 1;
+                let lbl = format!("blk_u_{}", lbl_id);
                 let saved = self.current_case_content.clone();
                 self.current_case_content.clear();
                 let len = b.body.len();
@@ -848,7 +851,7 @@ impl Codegen {
                     if idx + 1 == len {
                         if let Stmt::Expr(e) = s {
                             let ec = self.generate_expr(e);
-                            self.write_to_case(&format!("break :blk {};", ec));
+                            self.write_to_case(&format!("break :{} {};", lbl, ec));
                         } else {
                             self.generate_stmt(s);
                         }
@@ -858,10 +861,13 @@ impl Codegen {
                 }
                 let body_str = self.current_case_content.clone();
                 self.current_case_content = saved;
-                format!("(blk: {{\n{}\n}})", body_str)
+                format!("({}: {{\n{}\n}})", lbl, body_str)
             }
             Expr::ComptimeExpr(e) => format!("(comptime {})", self.generate_expr(e)),
             Expr::Comptime(b) => {
+                let lbl_id = self.tmp_counter;
+                self.tmp_counter += 1;
+                let lbl = format!("blk_ct_{}", lbl_id);
                 let saved = self.current_case_content.clone();
                 let saved_sm = self.is_state_machine;
                 let saved_comptime = self.is_comptime;
@@ -873,7 +879,7 @@ impl Codegen {
                     if idx + 1 == len {
                         if let Stmt::Expr(e) = s {
                             let ec = self.generate_expr(e);
-                            self.write_to_case(&format!("break :blk {};", ec));
+                            self.write_to_case(&format!("break :{} {};", lbl, ec));
                         } else {
                             self.generate_stmt(s);
                         }
@@ -885,7 +891,7 @@ impl Codegen {
                 self.current_case_content = saved;
                 self.is_state_machine = saved_sm;
                 self.is_comptime = saved_comptime;
-                format!("comptime (blk: {{\n{}\n}})", body_str)
+                format!("comptime ({}: {{\n{}\n}})", lbl, body_str)
             }
             Expr::Arena(b) => {
                 let arena_id = self.tmp_counter;

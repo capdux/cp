@@ -48,7 +48,7 @@ pub struct SessionContext {
         if (rc != 0) return DataFusionError.QueryFailed;
         if (p := out_ptr) {
             defer unsafe { cp_datafusion_free(p, out_len); }
-            return try alloc.dupe(u8, p[0..out_len]);
+            return try unsafe { alloc.dupe(u8, p[0..out_len]) };
         }
         return DataFusionError.QueryFailed;
     }
@@ -60,7 +60,7 @@ pub struct SessionContext {
         if (rc != 0) return DataFusionError.QueryFailed;
         if (p := out_ptr) {
             defer unsafe { cp_datafusion_free(p, out_len); }
-            return try alloc.dupe(u8, p[0..out_len]);
+            return try unsafe { alloc.dupe(u8, p[0..out_len]) };
         }
         return DataFusionError.QueryFailed;
     }

@@ -27,6 +27,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 pub const AMS_MAGIC: []const u8 = "AMS1";
 pub const AMS_VERSION: u8 = 1;
@@ -163,11 +164,15 @@ fn fnv1a64Update(seed: u64, data: []const u8): u64 {
 
 fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    return alloc.dupe(u8, src) catch return MemorySyncError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return MemorySyncError.OutOfMemory;
 }
 
 fn freeIfNonEmpty(alloc: std.mem.Allocator, slice: []u8) {
-    if (slice.len > 0) alloc.free(slice);
+    if (slice.len > 0) {
+        unsafe {
+            alloc.free(slice);
+        }
+    }
 }
 
 fn validateZstdLevel(level: i32): void! {
@@ -178,7 +183,7 @@ fn validateZstdLevel(level: i32): void! {
 
 fn buildCompositeKey(alloc: std.mem.Allocator, tenant_id: []const u8, entry_key: []const u8): []u8! {
     const total = tenant_id.len + 1 + entry_key.len;
-    let buf = alloc.alloc(u8, total) catch return MemorySyncError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, total) } catch return MemorySyncError.OutOfMemory;
     @memcpy(buf[0..tenant_id.len], tenant_id);
     buf[tenant_id.len] = 0;
     @memcpy(buf[(tenant_id.len + 1)..total], entry_key);
@@ -262,10 +267,10 @@ pub struct ColdArchiveFrame {
 
 /// Batch of exported `"AMS1"` Cold Archive Frames.
 pub struct ColdFrameBatch {
-    pub frames: std.ArrayListUnmanaged(ColdArchiveFrame),
+    pub frames: ManagedVec<ColdArchiveFrame>,
 
     pub static fn empty(): ColdFrameBatch {
-        return ColdFrameBatch { frames: .empty };
+        return ColdFrameBatch { frames: ManagedVec<ColdArchiveFrame>.init(std.heap.page_allocator) };
     }
 
     pub fn len(): usize {
@@ -298,7 +303,7 @@ pub struct ColdFrameBatch {
             _.frames.items[i].deinit(alloc);
             i += 1;
         }
-        _.frames.deinit(alloc);
+        _.frames.deinit();
     }
 }
 
@@ -338,7 +343,7 @@ fn buildAms1FrameBytes(
     compressed_payload: []const u8,
 ): []u8! {
     const total_len = AMS_HEADER_SIZE + tenant_id.len + entry_key.len + compressed_payload.len;
-    let buf = alloc.alloc(u8, total_len) catch return MemorySyncError.OutOfMemory;
+    let buf = unsafe { alloc.alloc(u8, total_len) } catch return MemorySyncError.OutOfMemory;
 
     // [0..4] magic, [4] version, [5] priority, [6] zstd_level, [7] flags
     @memcpy(buf[0..4], AMS_MAGIC);
@@ -395,7 +400,11 @@ pub fn encodeColdFrame(
     const compressed = zstdCompressWithLevel(alloc, payload, zstd_level, true) catch {
         return MemorySyncError.CompressionFailed;
     };
-    defer alloc.free(compressed);
+    defer {
+        unsafe {
+            alloc.free(compressed);
+        }
+    }
 
     const frame_bytes = buildAms1FrameBytes(
         alloc,
@@ -410,7 +419,11 @@ pub fn encodeColdFrame(
         raw_checksum,
         compressed,
     )?;
-    errdefer alloc.free(frame_bytes);
+    errdefer {
+        unsafe {
+            alloc.free(frame_bytes);
+        }
+    }
 
     const tenant_copy = dupeOrEmpty(alloc, tenant_id)?;
     errdefer freeIfNonEmpty(alloc, tenant_copy);
@@ -510,7 +523,11 @@ pub fn decodeColdFramePayload(
     const plain = zstdDecompress(alloc, hdr.compressed_payload, max_payload_bytes) catch {
         return MemorySyncError.DecompressionFailed;
     };
-    errdefer alloc.free(plain);
+    errdefer {
+        unsafe {
+            alloc.free(plain);
+        }
+    }
 
     if (plain.len != hdr.raw_len) {
         return MemorySyncError.ChecksumMismatch;
@@ -613,10 +630,10 @@ pub struct TenantTierStats {
 }
 
 pub struct KeyList {
-    pub keys: std.ArrayListUnmanaged([]u8),
+    pub keys: ManagedVec<[]u8>,
 
     pub static fn empty(): KeyList {
-        return KeyList { keys: .empty };
+        return KeyList { keys: ManagedVec<[]u8>.init(std.heap.page_allocator) };
     }
 
     pub fn len(): usize {
@@ -629,7 +646,7 @@ pub struct KeyList {
             freeIfNonEmpty(alloc, _.keys.items[i]);
             i += 1;
         }
-        _.keys.deinit(alloc);
+        _.keys.deinit();
     }
 }
 
@@ -712,13 +729,13 @@ fn candidateLessThan(_ctx: void, a: DemoteCandidate, b: DemoteCandidate): bool {
 pub struct TieredMemoryPool {
     alloc: std.mem.Allocator,
     config: PoolConfig,
-    entries: std.ArrayListUnmanaged(MemoryEntry),
-    index_map: std.StringHashMapUnmanaged(usize),
-    pending_cold: std.ArrayListUnmanaged(ColdArchiveFrame),
-    cold_counters: std.ArrayListUnmanaged(TenantColdCounter),
-    cold_counter_map: std.StringHashMapUnmanaged(usize),
-    tenant_policies: std.ArrayListUnmanaged(TenantPolicyEntry),
-    policy_map: std.StringHashMapUnmanaged(usize),
+    entries: ManagedVec<MemoryEntry>,
+    index_map: ManagedStringMap<usize>,
+    pending_cold: ManagedVec<ColdArchiveFrame>,
+    cold_counters: ManagedVec<TenantColdCounter>,
+    cold_counter_map: ManagedStringMap<usize>,
+    tenant_policies: ManagedVec<TenantPolicyEntry>,
+    policy_map: ManagedStringMap<usize>,
 
     // Real-time O(1) global byte & entry counters
     hot_entries: usize,
@@ -745,13 +762,13 @@ pub struct TieredMemoryPool {
         return TieredMemoryPool {
             alloc: alloc,
             config: PoolConfig {},
-            entries: .empty,
-            index_map: .empty,
-            pending_cold: .empty,
-            cold_counters: .empty,
-            cold_counter_map: .empty,
-            tenant_policies: .empty,
-            policy_map: .empty,
+            entries: ManagedVec<MemoryEntry>.init(alloc),
+            index_map: ManagedStringMap<usize>.init(alloc),
+            pending_cold: ManagedVec<ColdArchiveFrame>.init(alloc),
+            cold_counters: ManagedVec<TenantColdCounter>.init(alloc),
+            cold_counter_map: ManagedStringMap<usize>.init(alloc),
+            tenant_policies: ManagedVec<TenantPolicyEntry>.init(alloc),
+            policy_map: ManagedStringMap<usize>.init(alloc),
             hot_entries: 0,
             warm_entries: 0,
             cold_evicted_entries: 0,
@@ -781,36 +798,36 @@ pub struct TieredMemoryPool {
 
     ~init() {
         if (_.active) {
-            _.index_map.deinit(_.alloc);
+            _.index_map.deinit();
             let i: usize = 0;
             while (i < _.entries.items.len) {
                 _.entries.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.entries.deinit(_.alloc);
+            _.entries.deinit();
 
             let j: usize = 0;
             while (j < _.pending_cold.items.len) {
                 _.pending_cold.items[j].deinit(_.alloc);
                 j += 1;
             }
-            _.pending_cold.deinit(_.alloc);
+            _.pending_cold.deinit();
 
-            _.cold_counter_map.deinit(_.alloc);
+            _.cold_counter_map.deinit();
             let k: usize = 0;
             while (k < _.cold_counters.items.len) {
                 _.cold_counters.items[k].deinit(_.alloc);
                 k += 1;
             }
-            _.cold_counters.deinit(_.alloc);
+            _.cold_counters.deinit();
 
-            _.policy_map.deinit(_.alloc);
+            _.policy_map.deinit();
             let p: usize = 0;
             while (p < _.tenant_policies.items.len) {
                 _.tenant_policies.items[p].deinit(_.alloc);
                 p += 1;
             }
-            _.tenant_policies.deinit(_.alloc);
+            _.tenant_policies.deinit();
 
             _.active = false;
         }
@@ -838,12 +855,12 @@ pub struct TieredMemoryPool {
         errdefer freeIfNonEmpty(_.alloc, owned_tid);
 
         const idx = _.tenant_policies.items.len;
-        _.tenant_policies.append(_.alloc, TenantPolicyEntry {
+        _.tenant_policies.push(TenantPolicyEntry {
             tenant_id: owned_tid,
             policy: policy,
         }) catch return MemorySyncError.OutOfMemory;
 
-        _.policy_map.put(_.alloc, _.tenant_policies.items[idx].tenant_id, idx) catch {
+        _.policy_map.put(_.tenant_policies.items[idx].tenant_id, idx) catch {
             let popped = _.tenant_policies.pop();
             if (*item := popped) { item.deinit(_.alloc); }
             return MemorySyncError.OutOfMemory;
@@ -906,7 +923,7 @@ pub struct TieredMemoryPool {
             return _.index_map.get(stack_buf[0..total]);
         }
         const heap_key = buildCompositeKey(_.alloc, tenant_id, entry_key) catch return null;
-        defer _.alloc.free(heap_key);
+        defer freeIfNonEmpty(_.alloc, heap_key);
         return _.index_map.get(heap_key);
     }
 
@@ -918,11 +935,11 @@ pub struct TieredMemoryPool {
         errdefer freeIfNonEmpty(_.alloc, owned_tid);
 
         const idx = _.cold_counters.items.len;
-        _.cold_counters.append(_.alloc, TenantColdCounter {
+        _.cold_counters.push(TenantColdCounter {
             tenant_id: owned_tid,
         }) catch return MemorySyncError.OutOfMemory;
 
-        _.cold_counter_map.put(_.alloc, _.cold_counters.items[idx].tenant_id, idx) catch {
+        _.cold_counter_map.put(_.cold_counters.items[idx].tenant_id, idx) catch {
             let popped = _.cold_counters.pop();
             if (*item := popped) { item.deinit(_.alloc); }
             return MemorySyncError.OutOfMemory;
@@ -949,9 +966,9 @@ pub struct TieredMemoryPool {
         if (idx != last_idx) {
             const moved = _.entries.items[last_idx];
             _.entries.items[idx] = moved;
-            _.index_map.putAssumeCapacity(moved.composite_key, idx);
+            _.index_map.put(moved.composite_key, idx) catch {};
         }
-        _.entries.items.len = last_idx;
+        * = _.entries.pop();
     }
 
     // ------------------------------------------------------------------------
@@ -1000,7 +1017,7 @@ pub struct TieredMemoryPool {
             const comp = zstdCompressWithLevel(_.alloc, entry.hot_data, cold_level, true) catch {
                 return MemorySyncError.CompressionFailed;
             };
-            defer _.alloc.free(comp);
+            defer freeIfNonEmpty(_.alloc, comp);
             compressed_len = comp.len;
             freed_ram_bytes = entry.hot_data.len;
             frame_bytes = buildAms1FrameBytes(
@@ -1039,11 +1056,11 @@ pub struct TieredMemoryPool {
                 const plain = zstdDecompress(_.alloc, entry.warm_data, _.config.max_payload_bytes) catch {
                     return MemorySyncError.DecompressionFailed;
                 };
-                defer _.alloc.free(plain);
+                defer freeIfNonEmpty(_.alloc, plain);
                 const comp = zstdCompressWithLevel(_.alloc, plain, cold_level, true) catch {
                     return MemorySyncError.CompressionFailed;
                 };
-                defer _.alloc.free(comp);
+                defer freeIfNonEmpty(_.alloc, comp);
                 compressed_len = comp.len;
                 frame_bytes = buildAms1FrameBytes(
                     _.alloc,
@@ -1062,7 +1079,7 @@ pub struct TieredMemoryPool {
         } else {
             return 0;
         }
-        errdefer _.alloc.free(frame_bytes);
+        errdefer freeIfNonEmpty(_.alloc, frame_bytes);
 
         const tenant_copy = dupeOrEmpty(_.alloc, entry.tenant_id)?;
         errdefer freeIfNonEmpty(_.alloc, tenant_copy);
@@ -1073,7 +1090,7 @@ pub struct TieredMemoryPool {
         const raw_len = entry.raw_len;
         const frame_len = frame_bytes.len;
 
-        _.pending_cold.append(_.alloc, ColdArchiveFrame {
+        _.pending_cold.push(ColdArchiveFrame {
             tenant_id: tenant_copy,
             entry_key: key_copy,
             version: entry.version,
@@ -1151,7 +1168,7 @@ pub struct TieredMemoryPool {
             errdefer freeIfNonEmpty(_.alloc, key_copy);
 
             const new_idx = _.entries.items.len;
-            _.entries.append(_.alloc, MemoryEntry {
+            _.entries.push(MemoryEntry {
                 composite_key: comp_key,
                 tenant_id: tid_copy,
                 entry_key: key_copy,
@@ -1167,7 +1184,7 @@ pub struct TieredMemoryPool {
                 warm_zstd_level: _.effectiveWarmLevel(tenant_id),
             }) catch return MemorySyncError.OutOfMemory;
 
-            _.index_map.put(_.alloc, _.entries.items[new_idx].composite_key, new_idx) catch {
+            _.index_map.put(_.entries.items[new_idx].composite_key, new_idx) catch {
                 let popped = _.entries.pop();
                 if (*item := popped) { item.deinit(_.alloc); }
                 return MemorySyncError.OutOfMemory;
@@ -1318,8 +1335,9 @@ pub struct TieredMemoryPool {
         while (j > 0) {
             j -= 1;
             if (std.mem.eql(u8, _.pending_cold.items[j].tenant_id, tenant_id)) {
-                let frame = _.pending_cold.swapRemove(j);
-                frame.deinit(_.alloc);
+                if (*frame := _.pending_cold.swapRemove(j)) {
+                    frame.deinit(_.alloc);
+                }
                 removed += 1;
             }
         }
@@ -1337,9 +1355,9 @@ pub struct TieredMemoryPool {
             if (cidx != last_cidx) {
                 const moved = _.cold_counters.items[last_cidx];
                 _.cold_counters.items[cidx] = moved;
-                _.cold_counter_map.putAssumeCapacity(moved.tenant_id, cidx);
+                _.cold_counter_map.put(moved.tenant_id, cidx) catch {};
             }
-            _.cold_counters.items.len = last_cidx;
+            * = _.cold_counters.pop();
         }
 
         // 4. Remove tenant policy if configured
@@ -1351,9 +1369,9 @@ pub struct TieredMemoryPool {
             if (pidx != last_pidx) {
                 const moved = _.tenant_policies.items[last_pidx];
                 _.tenant_policies.items[pidx] = moved;
-                _.policy_map.putAssumeCapacity(moved.tenant_id, pidx);
+                _.policy_map.put(moved.tenant_id, pidx) catch {};
             }
-            _.tenant_policies.items.len = last_pidx;
+            * = _.tenant_policies.pop();
         }
 
         return removed;
@@ -1374,8 +1392,7 @@ pub struct TieredMemoryPool {
 
         // Stage A: Enforce Hot budget by priority-aware LRU demotion (Hot -> Warm)
         if (_.hot_bytes > _.config.hot_budget_bytes) {
-            let candidates: std.ArrayListUnmanaged(DemoteCandidate) = .empty;
-            defer candidates.deinit(_.alloc);
+            let candidates = ManagedVec<DemoteCandidate>.init(_.alloc);
 
             let i: usize = 0;
             while (i < _.entries.items.len) {
@@ -1384,7 +1401,7 @@ pub struct TieredMemoryPool {
                     std.mem.eql(u8, e.tenant_id, protect_tenant) &&
                     std.mem.eql(u8, e.entry_key, protect_key);
                 if (e.tier == .Hot && e.priority != .Pinned && !is_protected) {
-                    candidates.append(_.alloc, DemoteCandidate {
+                    candidates.push(DemoteCandidate {
                         idx: i,
                         priority_rank: e.priority.rank(),
                         last_access_ms: e.last_access_ms,
@@ -1410,14 +1427,13 @@ pub struct TieredMemoryPool {
         // Stage B: Enforce Warm budget by priority-aware LRU eviction (Warm -> Cold)
         if (_.warm_compressed_bytes > _.config.warm_budget_bytes) {
             // Collect composite keys of Warm candidates because swapRemove mutates indices
-            let cand_indices: std.ArrayListUnmanaged(DemoteCandidate) = .empty;
-            defer cand_indices.deinit(_.alloc);
+            let cand_indices = ManagedVec<DemoteCandidate>.init(_.alloc);
 
             let i: usize = 0;
             while (i < _.entries.items.len) {
                 const e = &_.entries.items[i];
                 if (e.tier == .Warm && e.priority != .Pinned) {
-                    cand_indices.append(_.alloc, DemoteCandidate {
+                    cand_indices.push(DemoteCandidate {
                         idx: i,
                         priority_rank: e.priority.rank(),
                         last_access_ms: e.last_access_ms,
@@ -1429,20 +1445,20 @@ pub struct TieredMemoryPool {
             std.mem.sort(DemoteCandidate, cand_indices.items, {}, candidateLessThan);
 
             // Snapshot composite keys in eviction order so swapRemove never invalidates targets
-            let target_keys: std.ArrayListUnmanaged([]u8) = .empty;
+            let target_keys = ManagedVec<[]u8>.init(_.alloc);
             defer {
                 let k: usize = 0;
                 while (k < target_keys.items.len) {
                     freeIfNonEmpty(_.alloc, target_keys.items[k]);
                     k += 1;
                 }
-                target_keys.deinit(_.alloc);
+                target_keys.deinit();
             }
 
             let c: usize = 0;
             while (c < cand_indices.items.len) {
                 const key_copy = dupeOrEmpty(_.alloc, _.entries.items[cand_indices.items[c].idx].composite_key)?;
-                target_keys.append(_.alloc, key_copy) catch {
+                target_keys.push(key_copy) catch {
                     freeIfNonEmpty(_.alloc, key_copy);
                     return MemorySyncError.OutOfMemory;
                 };
@@ -1471,14 +1487,14 @@ pub struct TieredMemoryPool {
         let report = TickReport {};
 
         // 1. Idle TTL: Warm -> Cold (snapshot keys first because eviction removes from `entries`)
-        let expired_warm_keys: std.ArrayListUnmanaged([]u8) = .empty;
+        let expired_warm_keys = ManagedVec<[]u8>.init(_.alloc);
         defer {
             let k: usize = 0;
             while (k < expired_warm_keys.items.len) {
                 freeIfNonEmpty(_.alloc, expired_warm_keys.items[k]);
                 k += 1;
             }
-            expired_warm_keys.deinit(_.alloc);
+            expired_warm_keys.deinit();
         }
 
         let i: usize = 0;
@@ -1488,7 +1504,7 @@ pub struct TieredMemoryPool {
                 const warm_ttl = _.effectiveWarmTtlMs(e.tenant_id);
                 if (warm_ttl > 0 && now_ms - e.last_access_ms >= warm_ttl) {
                     const ck = dupeOrEmpty(_.alloc, e.composite_key)?;
-                    expired_warm_keys.append(_.alloc, ck) catch {
+                    expired_warm_keys.push(ck) catch {
                         freeIfNonEmpty(_.alloc, ck);
                         return MemorySyncError.OutOfMemory;
                     };
@@ -1548,7 +1564,7 @@ pub struct TieredMemoryPool {
     ): ColdFrameBatch! {
         if (tenant_id.len == 0) return MemorySyncError.EmptyTenantId;
 
-        let batch = ColdFrameBatch.empty();
+        let batch = ColdFrameBatch { frames: ManagedVec<ColdArchiveFrame>.init(alloc) };
         errdefer batch.deinit(alloc);
 
         let i: usize = 0;
@@ -1562,7 +1578,7 @@ pub struct TieredMemoryPool {
                 const frame_copy = dupeOrEmpty(alloc, src.frame_bytes)?;
                 errdefer freeIfNonEmpty(alloc, frame_copy);
 
-                batch.frames.append(alloc, ColdArchiveFrame {
+                batch.frames.push(ColdArchiveFrame {
                     tenant_id: tid_copy,
                     entry_key: key_copy,
                     version: src.version,
@@ -1571,8 +1587,9 @@ pub struct TieredMemoryPool {
                     frame_bytes: frame_copy,
                 }) catch return MemorySyncError.OutOfMemory;
 
-                let removed = _.pending_cold.swapRemove(i);
-                removed.deinit(_.alloc);
+                if (*removed := _.pending_cold.swapRemove(i)) {
+                    removed.deinit(_.alloc);
+                }
             } else {
                 i += 1;
             }
@@ -1584,7 +1601,7 @@ pub struct TieredMemoryPool {
     /// Exports all pending `"AMS1"` Cold Archive Frames across all tenants and clears
     /// the pool's internal pending queue.
     pub fn exportAllColdFrames(*_, alloc: std.mem.Allocator): ColdFrameBatch! {
-        let batch = ColdFrameBatch.empty();
+        let batch = ColdFrameBatch { frames: ManagedVec<ColdArchiveFrame>.init(alloc) };
         errdefer batch.deinit(alloc);
 
         while (_.pending_cold.items.len > 0) {
@@ -1598,7 +1615,7 @@ pub struct TieredMemoryPool {
             const frame_copy = dupeOrEmpty(alloc, src.frame_bytes)?;
             errdefer freeIfNonEmpty(alloc, frame_copy);
 
-            batch.frames.append(alloc, ColdArchiveFrame {
+            batch.frames.push(ColdArchiveFrame {
                 tenant_id: tid_copy,
                 entry_key: key_copy,
                 version: src.version,
@@ -1669,7 +1686,7 @@ pub struct TieredMemoryPool {
             errdefer freeIfNonEmpty(_.alloc, payload_copy);
 
             const new_idx = _.entries.items.len;
-            _.entries.append(_.alloc, MemoryEntry {
+            _.entries.push(MemoryEntry {
                 composite_key: comp_key,
                 tenant_id: tid_copy,
                 entry_key: key_copy,
@@ -1685,7 +1702,7 @@ pub struct TieredMemoryPool {
                 warm_zstd_level: _.effectiveWarmLevel(decoded.tenant_id),
             }) catch return MemorySyncError.OutOfMemory;
 
-            _.index_map.put(_.alloc, _.entries.items[new_idx].composite_key, new_idx) catch {
+            _.index_map.put(_.entries.items[new_idx].composite_key, new_idx) catch {
                 let popped = _.entries.pop();
                 if (*item := popped) { item.deinit(_.alloc); }
                 return MemorySyncError.OutOfMemory;
@@ -1754,18 +1771,17 @@ pub struct TieredMemoryPool {
 
     /// Computes global pool metrics including exact RAM saved and effective compression ratio.
     pub fn metrics(): PoolMetrics {
-        let seen_tenants: std.StringHashMapUnmanaged(void) = .empty;
-        defer seen_tenants.deinit(_.alloc);
+        let seen_tenants = ManagedStringMap<u8>.init(_.alloc);
 
         let i: usize = 0;
         while (i < _.entries.items.len) {
-            * = seen_tenants.put(_.alloc, _.entries.items[i].tenant_id, {}) catch {};
+            seen_tenants.put(_.entries.items[i].tenant_id, 1) catch {};
             i += 1;
         }
         let j: usize = 0;
         while (j < _.cold_counters.items.len) {
             if (_.cold_counters.items[j].cold_evicted_entries > 0) {
-                * = seen_tenants.put(_.alloc, _.cold_counters.items[j].tenant_id, {}) catch {};
+                seen_tenants.put(_.cold_counters.items[j].tenant_id, 1) catch {};
             }
             j += 1;
         }
@@ -1887,7 +1903,7 @@ pub struct TieredMemoryPool {
 
     /// Lists all active (`Hot` + `Warm`) entry keys belonging to `tenant_id`.
     pub fn listTenantKeys(alloc: std.mem.Allocator, tenant_id: []const u8): KeyList! {
-        let list = KeyList.empty();
+        let list = KeyList { keys: ManagedVec<[]u8>.init(alloc) };
         errdefer list.deinit(alloc);
 
         let i: usize = 0;
@@ -1895,7 +1911,7 @@ pub struct TieredMemoryPool {
             const e = &_.entries.items[i];
             if (std.mem.eql(u8, e.tenant_id, tenant_id)) {
                 const k = dupeOrEmpty(alloc, e.entry_key)?;
-                list.keys.append(alloc, k) catch {
+                list.keys.push(k) catch {
                     freeIfNonEmpty(alloc, k);
                     return MemorySyncError.OutOfMemory;
                 };

@@ -4,6 +4,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const PROMPT_KIT_VERSION: []const u8 = "1.0.0";
 
@@ -156,15 +157,21 @@ pub fn isValidXmlTagName(tag: []const u8): bool {
 }
 
 fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return PromptKitError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return PromptKitError.OutOfMemory;
 }
 
-fn appendSlice(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch return PromptKitError.OutOfMemory;
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
-fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), b: u8): void! {
-    out.append(alloc, b) catch return PromptKitError.OutOfMemory;
+fn appendSlice(out: *OwnedBytes, s: []const u8): void! {
+    out.appendSlice(s) catch return PromptKitError.OutOfMemory;
+}
+
+fn appendByte(out: *OwnedBytes, b: u8): void! {
+    out.appendByte(b) catch return PromptKitError.OutOfMemory;
 }
 
 // ============================================================================
@@ -224,14 +231,14 @@ pub fn renderTemplate(
     vars: []const TemplateVar,
     strict: bool,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < tmpl.len) {
         // Escaped literal braces: `\{{` -> `{{`
         if (i + 2 < tmpl.len && tmpl[i] == '\\' && tmpl[i + 1] == '{' && tmpl[i + 2] == '{') {
-            appendSlice(alloc, *out, "{{")?;
+            appendSlice(*out, "{{")?;
             i += 3;
             continue;
         }
@@ -253,13 +260,13 @@ pub fn renderTemplate(
                 }
 
                 if (val := findVarValue(vars, var_name)) {
-                    appendSlice(alloc, *out, val)?;
+                    appendSlice(*out, val)?;
                 } else if (has_default) {
-                    appendSlice(alloc, *out, default_val)?;
+                    appendSlice(*out, default_val)?;
                 } else if (strict) {
                     return PromptKitError.MissingVariable;
                 } else {
-                    appendSlice(alloc, *out, tmpl[i .. close_pos + 2])?;
+                    appendSlice(*out, tmpl[i .. close_pos + 2])?;
                 }
                 i = close_pos + 2;
                 continue;
@@ -267,24 +274,24 @@ pub fn renderTemplate(
                 if (strict) {
                     return PromptKitError.UnclosedPlaceholder;
                 }
-                appendSlice(alloc, *out, tmpl[i..])?;
+                appendSlice(*out, tmpl[i..])?;
                 break;
             }
         }
 
-        appendByte(alloc, *out, tmpl[i])?;
+        appendByte(*out, tmpl[i])?;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+    return out.toOwnedSlice() catch return PromptKitError.OutOfMemory;
 }
 
 /// Extracts unique placeholder variable names from `tmpl` in first-appearance order.
 /// Skips escaped `\{{` sequences and strips default fallback values (`{{k | def}}` -> `"k"`).
 /// Returned slice holds zero-copy views into `tmpl`; caller frees the outer slice with `alloc.free`.
 pub fn extractPlaceholders(alloc: std.mem.Allocator, tmpl: []const u8): [][]const u8! {
-    let names: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer names.deinit(alloc);
+    let names = ManagedVec<[]const u8>.init(alloc);
+    defer names.deinit();
 
     let i: usize = 0;
     while (i < tmpl.len) {
@@ -313,7 +320,7 @@ pub fn extractPlaceholders(alloc: std.mem.Allocator, tmpl: []const u8): [][]cons
                         k += 1;
                     }
                     if (!exists) {
-                        names.append(alloc, var_name) catch return PromptKitError.OutOfMemory;
+                        names.push(var_name) catch return PromptKitError.OutOfMemory;
                     }
                 }
                 i = close_pos + 2;
@@ -325,7 +332,9 @@ pub fn extractPlaceholders(alloc: std.mem.Allocator, tmpl: []const u8): [][]cons
         i += 1;
     }
 
-    return names.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+    const out_slice = unsafe { alloc.alloc([]const u8, names.items.len) } catch return PromptKitError.OutOfMemory;
+    std.mem.copyForwards([]const u8, out_slice, names.items);
+    return out_slice;
 }
 
 // ============================================================================
@@ -356,29 +365,29 @@ pub struct SkillDoc {
     version: []u8,
     model: []u8,
     max_tokens: u32 = 0,
-    tags: std.ArrayListUnmanaged([]u8) = .empty,
-    triggers: std.ArrayListUnmanaged([]u8) = .empty,
+    tags: ManagedVec<[]u8>,
+    triggers: ManagedVec<[]u8>,
     body: []u8,
 
     ~init() {
         if (_.active) {
-            _.alloc.free(_.name);
-            _.alloc.free(_.description);
-            _.alloc.free(_.version);
-            _.alloc.free(_.model);
-            _.alloc.free(_.body);
+            freeBytes(_.alloc, _.name);
+            freeBytes(_.alloc, _.description);
+            freeBytes(_.alloc, _.version);
+            freeBytes(_.alloc, _.model);
+            freeBytes(_.alloc, _.body);
             let i: usize = 0;
             while (i < _.tags.items.len) {
-                _.alloc.free(_.tags.items[i]);
+                freeBytes(_.alloc, _.tags.items[i]);
                 i += 1;
             }
-            _.tags.deinit(_.alloc);
+            _.tags.deinit();
             let j: usize = 0;
             while (j < _.triggers.items.len) {
-                _.alloc.free(_.triggers.items[j]);
+                freeBytes(_.alloc, _.triggers.items[j]);
                 j += 1;
             }
-            _.triggers.deinit(_.alloc);
+            _.triggers.deinit();
             _.active = false;
         }
     }
@@ -433,8 +442,8 @@ pub struct SkillDoc {
             version: dupeBytes(alloc, _.version)?,
             model: dupeBytes(alloc, _.model)?,
             max_tokens: _.max_tokens,
-            tags: .empty,
-            triggers: .empty,
+            tags: ManagedVec<[]u8>.init(alloc),
+            triggers: ManagedVec<[]u8>.init(alloc),
             body: dupeBytes(alloc, _.body)?,
         };
         errdefer copy.deinit();
@@ -442,8 +451,8 @@ pub struct SkillDoc {
         let i: usize = 0;
         while (i < _.tags.items.len) {
             const dup = dupeBytes(alloc, _.tags.items[i])?;
-            copy.tags.append(alloc, dup) catch {
-                alloc.free(dup);
+            copy.tags.push(dup) catch {
+                freeBytes(alloc, dup);
                 return PromptKitError.OutOfMemory;
             };
             i += 1;
@@ -452,8 +461,8 @@ pub struct SkillDoc {
         let j: usize = 0;
         while (j < _.triggers.items.len) {
             const dup = dupeBytes(alloc, _.triggers.items[j])?;
-            copy.triggers.append(alloc, dup) catch {
-                alloc.free(dup);
+            copy.triggers.push(dup) catch {
+                freeBytes(alloc, dup);
                 return PromptKitError.OutOfMemory;
             };
             j += 1;
@@ -471,7 +480,7 @@ enum ActiveYamlList {
 
 fn appendListItem(
     alloc: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged([]u8),
+    list: *ManagedVec<[]u8>,
     raw_item: []const u8,
 ): void! {
     const cleaned = unquoteYamlScalar(raw_item);
@@ -479,15 +488,15 @@ fn appendListItem(
         return;
     }
     const dup = dupeBytes(alloc, cleaned)?;
-    list.append(alloc, dup) catch {
-        alloc.free(dup);
+    list.push(dup) catch {
+        freeBytes(alloc, dup);
         return PromptKitError.OutOfMemory;
     };
 }
 
 fn appendInlineOrCsvList(
     alloc: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged([]u8),
+    list: *ManagedVec<[]u8>,
     raw_val: []const u8,
 ): void! {
     let s = trimAscii(raw_val);
@@ -542,7 +551,7 @@ fn lineWithoutCr(s: []const u8, start: usize, end: usize): []const u8 {
 
 fn replaceOwnedString(alloc: std.mem.Allocator, old: []u8, val: []const u8): []u8! {
     const dup = dupeBytes(alloc, val)?;
-    alloc.free(old);
+    freeBytes(alloc, old);
     return dup;
 }
 
@@ -570,8 +579,8 @@ pub fn parseSkillMarkdown(alloc: std.mem.Allocator, md: []const u8): SkillDoc! {
         version: dupeBytes(alloc, "")?,
         model: dupeBytes(alloc, "")?,
         max_tokens: 0,
-        tags: .empty,
-        triggers: .empty,
+        tags: ManagedVec<[]u8>.init(alloc),
+        triggers: ManagedVec<[]u8>.init(alloc),
         body: dupeBytes(alloc, "")?,
     };
     errdefer doc.deinit();
@@ -710,13 +719,13 @@ pub struct SkillMatch {
 }
 
 struct QueryTokens {
-    slices: std.ArrayListUnmanaged([]const u8) = .empty,
+    slices: ManagedVec<[]const u8>,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.slices.deinit(alloc);
+    fn deinit(*_) {
+        _.slices.deinit();
     }
 
-    fn extract(*_, alloc: std.mem.Allocator, query: []const u8): void! {
+    fn extract(*_, query: []const u8): void! {
         let i: usize = 0;
         while (i < query.len) {
             while (i < query.len && !isWordByte(query[i])) {
@@ -744,7 +753,7 @@ struct QueryTokens {
                 k += 1;
             }
             if (!seen) {
-                _.slices.append(alloc, tok) catch return PromptKitError.OutOfMemory;
+                _.slices.push(tok) catch return PromptKitError.OutOfMemory;
             }
         }
     }
@@ -754,13 +763,13 @@ struct QueryTokens {
 /// and deterministic `~init()` / `deinit()` RAII.
 pub struct SkillRegistry {
     alloc: std.mem.Allocator,
-    skills: std.ArrayListUnmanaged(SkillDoc) = .empty,
+    skills: ManagedVec<SkillDoc>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): SkillRegistry {
         return SkillRegistry {
             alloc: alloc,
-            skills: .empty,
+            skills: ManagedVec<SkillDoc>.init(alloc),
             active: true,
         };
     }
@@ -772,7 +781,7 @@ pub struct SkillRegistry {
                 _.skills.items[i].deinit();
                 i += 1;
             }
-            _.skills.deinit(_.alloc);
+            _.skills.deinit();
             _.active = false;
         }
     }
@@ -790,7 +799,7 @@ pub struct SkillRegistry {
         let doc = parseSkillMarkdown(_.alloc, md)?;
         errdefer doc.deinit();
         const idx = _.skills.items.len;
-        _.skills.append(_.alloc, move doc) catch return PromptKitError.OutOfMemory;
+        _.skills.push(move doc) catch return PromptKitError.OutOfMemory;
         return idx;
     }
 
@@ -799,7 +808,7 @@ pub struct SkillRegistry {
         let copy = src_doc.clone(_.alloc)?;
         errdefer copy.deinit();
         const idx = _.skills.items.len;
-        _.skills.append(_.alloc, move copy) catch return PromptKitError.OutOfMemory;
+        _.skills.push(move copy) catch return PromptKitError.OutOfMemory;
         return idx;
     }
 
@@ -831,17 +840,17 @@ pub struct SkillRegistry {
         user_query: []const u8,
         max_results: usize,
     ): []SkillMatch! {
-        let results: std.ArrayListUnmanaged(SkillMatch) = .empty;
-        errdefer results.deinit(alloc);
+        let results = ManagedVec<SkillMatch>.init(alloc);
+        defer results.deinit();
 
         const q = trimAscii(user_query);
         if (q.len == 0 || _.skills.items.len == 0) {
-            return results.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+            return unsafe { alloc.alloc(SkillMatch, 0) } catch return PromptKitError.OutOfMemory;
         }
 
-        let tokens = QueryTokens {};
-        defer tokens.deinit(alloc);
-        tokens.extract(alloc, q)?;
+        let tokens = QueryTokens { slices: ManagedVec<[]const u8>.init(alloc) };
+        defer tokens.deinit();
+        tokens.extract(q)?;
 
         let i: usize = 0;
         while (i < _.skills.items.len) {
@@ -907,7 +916,7 @@ pub struct SkillRegistry {
             }
 
             if (score > 0.0) {
-                results.append(alloc, SkillMatch {
+                results.push(SkillMatch {
                     index: i,
                     name: skill.name,
                     description: skill.description,
@@ -940,11 +949,10 @@ pub struct SkillRegistry {
             a += 1;
         }
 
-        if (max_results > 0 && results.items.len > max_results) {
-            results.items.len = max_results;
-        }
-
-        return results.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+        const out_len = if (max_results > 0 && results.items.len > max_results) max_results else results.items.len;
+        const out_slice = unsafe { alloc.alloc(SkillMatch, out_len) } catch return PromptKitError.OutOfMemory;
+        std.mem.copyForwards(SkillMatch, out_slice, results.items[0..out_len]);
+        return out_slice;
     }
 }
 
@@ -997,33 +1005,33 @@ pub fn wrapUntrustedBlock(
         return PromptKitError.InvalidTagName;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    appendByte(alloc, *out, '<')?;
-    appendSlice(alloc, *out, tag)?;
-    appendByte(alloc, *out, '>')?;
+    appendByte(*out, '<')?;
+    appendSlice(*out, tag)?;
+    appendByte(*out, '>')?;
 
     let i: usize = 0;
     while (i < content.len) {
         if (content[i] == '<') {
             if (close_gt := matchClosingTagEnd(content, i, tag)) {
-                appendSlice(alloc, *out, "&lt;")?;
-                appendSlice(alloc, *out, content[i + 1 .. close_gt])?;
-                appendSlice(alloc, *out, "&gt;")?;
+                appendSlice(*out, "&lt;")?;
+                appendSlice(*out, content[i + 1 .. close_gt])?;
+                appendSlice(*out, "&gt;")?;
                 i = close_gt + 1;
                 continue;
             }
         }
-        appendByte(alloc, *out, content[i])?;
+        appendByte(*out, content[i])?;
         i += 1;
     }
 
-    appendSlice(alloc, *out, "</")?;
-    appendSlice(alloc, *out, tag)?;
-    appendByte(alloc, *out, '>')?;
+    appendSlice(*out, "</")?;
+    appendSlice(*out, tag)?;
+    appendByte(*out, '>')?;
 
-    return out.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+    return out.toOwnedSlice() catch return PromptKitError.OutOfMemory;
 }
 
 struct ComposerSkill {
@@ -1031,8 +1039,8 @@ struct ComposerSkill {
     body: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.body);
+        freeBytes(alloc, _.name);
+        freeBytes(alloc, _.body);
     }
 }
 
@@ -1041,8 +1049,8 @@ struct FewShotExample {
     output: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.input);
-        alloc.free(_.output);
+        freeBytes(alloc, _.input);
+        freeBytes(alloc, _.output);
     }
 }
 
@@ -1058,47 +1066,47 @@ pub struct PromptComposer {
     active: bool = true,
     system_prompt: []u8,
     user_prompt: []u8,
-    skills: std.ArrayListUnmanaged(ComposerSkill) = .empty,
-    examples: std.ArrayListUnmanaged(FewShotExample) = .empty,
-    untrusted_blocks: std.ArrayListUnmanaged([]u8) = .empty,
+    skills: ManagedVec<ComposerSkill>,
+    examples: ManagedVec<FewShotExample>,
+    untrusted_blocks: ManagedVec<[]u8>,
 
     pub static fn init(alloc: std.mem.Allocator): PromptComposer! {
         const sys = dupeBytes(alloc, "")?;
-        errdefer alloc.free(sys);
+        errdefer freeBytes(alloc, sys);
         const usr = dupeBytes(alloc, "")?;
         return PromptComposer {
             alloc: alloc,
             active: true,
             system_prompt: sys,
             user_prompt: usr,
-            skills: .empty,
-            examples: .empty,
-            untrusted_blocks: .empty,
+            skills: ManagedVec<ComposerSkill>.init(alloc),
+            examples: ManagedVec<FewShotExample>.init(alloc),
+            untrusted_blocks: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     ~init() {
         if (_.active) {
-            _.alloc.free(_.system_prompt);
-            _.alloc.free(_.user_prompt);
+            freeBytes(_.alloc, _.system_prompt);
+            freeBytes(_.alloc, _.user_prompt);
             let i: usize = 0;
             while (i < _.skills.items.len) {
                 _.skills.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.skills.deinit(_.alloc);
+            _.skills.deinit();
             let j: usize = 0;
             while (j < _.examples.items.len) {
                 _.examples.items[j].deinit(_.alloc);
                 j += 1;
             }
-            _.examples.deinit(_.alloc);
+            _.examples.deinit();
             let k: usize = 0;
             while (k < _.untrusted_blocks.items.len) {
-                _.alloc.free(_.untrusted_blocks.items[k]);
+                freeBytes(_.alloc, _.untrusted_blocks.items[k]);
                 k += 1;
             }
-            _.untrusted_blocks.deinit(_.alloc);
+            _.untrusted_blocks.deinit();
             _.active = false;
         }
     }
@@ -1117,10 +1125,10 @@ pub struct PromptComposer {
 
     pub fn addSkill(*_, name: []const u8, body: []const u8): void! {
         const n = dupeBytes(_.alloc, name)?;
-        errdefer _.alloc.free(n);
+        errdefer freeBytes(_.alloc, n);
         const b = dupeBytes(_.alloc, body)?;
-        errdefer _.alloc.free(b);
-        _.skills.append(_.alloc, ComposerSkill {
+        errdefer freeBytes(_.alloc, b);
+        _.skills.push(ComposerSkill {
             name: n,
             body: b,
         }) catch return PromptKitError.OutOfMemory;
@@ -1135,7 +1143,9 @@ pub struct PromptComposer {
         max_results: usize,
     ): usize! {
         const matches = registry.matchSkills(_.alloc, user_query, max_results)?;
-        defer _.alloc.free(matches);
+        defer unsafe {
+            _.alloc.free(matches);
+        }
 
         let added: usize = 0;
         let i: usize = 0;
@@ -1151,10 +1161,10 @@ pub struct PromptComposer {
 
     pub fn addExample(*_, input: []const u8, output: []const u8): void! {
         const inp = dupeBytes(_.alloc, input)?;
-        errdefer _.alloc.free(inp);
+        errdefer freeBytes(_.alloc, inp);
         const out = dupeBytes(_.alloc, output)?;
-        errdefer _.alloc.free(out);
-        _.examples.append(_.alloc, FewShotExample {
+        errdefer freeBytes(_.alloc, out);
+        _.examples.push(FewShotExample {
             input: inp,
             output: out,
         }) catch return PromptKitError.OutOfMemory;
@@ -1163,8 +1173,8 @@ pub struct PromptComposer {
     /// Sanitizes and wraps untrusted content via `wrapUntrustedBlock` and appends it.
     pub fn addUntrustedBlock(*_, tag: []const u8, content: []const u8): void! {
         const wrapped = wrapUntrustedBlock(_.alloc, tag, content)?;
-        _.untrusted_blocks.append(_.alloc, wrapped) catch {
-            _.alloc.free(wrapped);
+        _.untrusted_blocks.push(wrapped) catch {
+            freeBytes(_.alloc, wrapped);
             return PromptKitError.OutOfMemory;
         };
     }
@@ -1184,71 +1194,71 @@ pub struct PromptComposer {
     /// Builds the final composed prompt string in strict section order:
     /// system -> skills -> few-shot examples -> wrapped untrusted context blocks -> user prompt.
     pub fn build(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let has_section = false;
 
         // 1. System prompt
         if (_.system_prompt.len > 0) {
-            appendSlice(alloc, *out, _.system_prompt)?;
+            appendSlice(*out, _.system_prompt)?;
             has_section = true;
         }
 
         // 2. Matched skills
         if (_.skills.items.len > 0) {
             if (has_section) {
-                appendSlice(alloc, *out, "\n\n")?;
+                appendSlice(*out, "\n\n")?;
             }
-            appendSlice(alloc, *out, "<skills>\n")?;
+            appendSlice(*out, "<skills>\n")?;
             let i: usize = 0;
             while (i < _.skills.items.len) {
                 const sk = _.skills.items[i];
-                appendSlice(alloc, *out, "<skill name=\"")?;
+                appendSlice(*out, "<skill name=\"")?;
                 // Escape quotes in skill name attribute
                 let ni: usize = 0;
                 while (ni < sk.name.len) {
                     if (sk.name[ni] == '"') {
-                        appendSlice(alloc, *out, "&quot;")?;
+                        appendSlice(*out, "&quot;")?;
                     } else {
-                        appendByte(alloc, *out, sk.name[ni])?;
+                        appendByte(*out, sk.name[ni])?;
                     }
                     ni += 1;
                 }
-                appendSlice(alloc, *out, "\">\n")?;
-                appendSlice(alloc, *out, sk.body)?;
+                appendSlice(*out, "\">\n")?;
+                appendSlice(*out, sk.body)?;
                 if (sk.body.len > 0 && sk.body[sk.body.len - 1] != '\n') {
-                    appendByte(alloc, *out, '\n')?;
+                    appendByte(*out, '\n')?;
                 }
-                appendSlice(alloc, *out, "</skill>\n")?;
+                appendSlice(*out, "</skill>\n")?;
                 i += 1;
             }
-            appendSlice(alloc, *out, "</skills>")?;
+            appendSlice(*out, "</skills>")?;
             has_section = true;
         }
 
         // 3. Few-shot examples
         if (_.examples.items.len > 0) {
             if (has_section) {
-                appendSlice(alloc, *out, "\n\n")?;
+                appendSlice(*out, "\n\n")?;
             }
-            appendSlice(alloc, *out, "<examples>\n")?;
+            appendSlice(*out, "<examples>\n")?;
             let j: usize = 0;
             while (j < _.examples.items.len) {
                 const ex = _.examples.items[j];
                 const wrapped_in = wrapUntrustedBlock(alloc, "input", ex.input)?;
-                defer alloc.free(wrapped_in);
+                defer freeBytes(alloc, wrapped_in);
                 const wrapped_out = wrapUntrustedBlock(alloc, "output", ex.output)?;
-                defer alloc.free(wrapped_out);
+                defer freeBytes(alloc, wrapped_out);
 
-                appendSlice(alloc, *out, "<example>\n")?;
-                appendSlice(alloc, *out, wrapped_in)?;
-                appendByte(alloc, *out, '\n')?;
-                appendSlice(alloc, *out, wrapped_out)?;
-                appendSlice(alloc, *out, "\n</example>\n")?;
+                appendSlice(*out, "<example>\n")?;
+                appendSlice(*out, wrapped_in)?;
+                appendByte(*out, '\n')?;
+                appendSlice(*out, wrapped_out)?;
+                appendSlice(*out, "\n</example>\n")?;
                 j += 1;
             }
-            appendSlice(alloc, *out, "</examples>")?;
+            appendSlice(*out, "</examples>")?;
             has_section = true;
         }
 
@@ -1256,9 +1266,9 @@ pub struct PromptComposer {
         let k: usize = 0;
         while (k < _.untrusted_blocks.items.len) {
             if (has_section) {
-                appendSlice(alloc, *out, "\n\n")?;
+                appendSlice(*out, "\n\n")?;
             }
-            appendSlice(alloc, *out, _.untrusted_blocks.items[k])?;
+            appendSlice(*out, _.untrusted_blocks.items[k])?;
             has_section = true;
             k += 1;
         }
@@ -1266,11 +1276,11 @@ pub struct PromptComposer {
         // 5. Optional user prompt
         if (_.user_prompt.len > 0) {
             if (has_section) {
-                appendSlice(alloc, *out, "\n\n")?;
+                appendSlice(*out, "\n\n")?;
             }
-            appendSlice(alloc, *out, _.user_prompt)?;
+            appendSlice(*out, _.user_prompt)?;
         }
 
-        return out.toOwnedSlice(alloc) catch return PromptKitError.OutOfMemory;
+        return out.toOwnedSlice() catch return PromptKitError.OutOfMemory;
     }
 }

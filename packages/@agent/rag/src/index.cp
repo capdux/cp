@@ -31,6 +31,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 pub const RAG_MAGIC: []const u8 = "RAG1";
 pub const RAG_VERSION: u8 = 1;
@@ -91,7 +92,11 @@ pub struct TextChunk {
     pub text: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.text.len > 0) alloc.free(_.text);
+        if (_.text.len > 0) {
+            unsafe {
+                alloc.free(_.text);
+            }
+        }
         _.text = &.{};
     }
 }
@@ -105,7 +110,11 @@ pub struct ChunkList {
             _.items[i].deinit(alloc);
             i += 1;
         }
-        if (_.items.len > 0) alloc.free(_.items);
+        if (_.items.len > 0) {
+            unsafe {
+                alloc.free(_.items);
+            }
+        }
         _.items = &.{};
     }
 }
@@ -116,7 +125,11 @@ pub struct QuantizedVec {
     pub norm_i8: f32,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.data.len > 0) alloc.free(_.data);
+        if (_.data.len > 0) {
+            unsafe {
+                alloc.free(_.data);
+            }
+        }
         _.data = &.{};
         _.scale = 0.0;
         _.norm_i8 = 0.0;
@@ -177,9 +190,11 @@ pub struct RagHit {
     pub is_shared: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.doc_id.len > 0) alloc.free(_.doc_id);
-        if (_.namespace.len > 0) alloc.free(_.namespace);
-        if (_.text.len > 0) alloc.free(_.text);
+        unsafe {
+            if (_.doc_id.len > 0) alloc.free(_.doc_id);
+            if (_.namespace.len > 0) alloc.free(_.namespace);
+            if (_.text.len > 0) alloc.free(_.text);
+        }
         _.doc_id = &.{};
         _.namespace = &.{};
         _.text = &.{};
@@ -195,7 +210,11 @@ pub struct SearchResultList {
             _.items[i].deinit(alloc);
             i += 1;
         }
-        if (_.items.len > 0) alloc.free(_.items);
+        if (_.items.len > 0) {
+            unsafe {
+                alloc.free(_.items);
+            }
+        }
         _.items = &.{};
     }
 }
@@ -261,14 +280,14 @@ fn fnv1a64(data: []const u8): u64 {
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const buf = alloc.alloc(u8, src.len) catch return RagError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, src.len) } catch return RagError.OutOfMemory;
     @memcpy(buf, src);
     return buf;
 }
 
 fn dupI8Slice(alloc: std.mem.Allocator, src: []const i8): []i8! {
     if (src.len == 0) return &.{};
-    const buf = alloc.alloc(i8, src.len) catch return RagError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(i8, src.len) } catch return RagError.OutOfMemory;
     @memcpy(buf, src);
     return buf;
 }
@@ -277,7 +296,7 @@ fn makeDocChunkKey(alloc: std.mem.Allocator, doc_id: []const u8, chunk_idx: u32)
     let num_buf: [16]u8 = undefined;
     const num_str = std.fmt.bufPrint(&num_buf, "{d}", .{chunk_idx}) catch return RagError.OutOfMemory;
     const total = doc_id.len + 1 + num_str.len;
-    let out = alloc.alloc(u8, total) catch return RagError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, total) } catch return RagError.OutOfMemory;
     @memcpy(out[0..doc_id.len], doc_id);
     out[doc_id.len] = 0;
     @memcpy(out[doc_id.len + 1 .. total], num_str);
@@ -286,30 +305,29 @@ fn makeDocChunkKey(alloc: std.mem.Allocator, doc_id: []const u8, chunk_idx: u32)
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RagError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RagError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return RagError.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return RagError.OutOfMemory;
     }
 
     fn writeF32(*_, v: f32): void! {
@@ -320,7 +338,7 @@ struct BinWriter {
     fn writeSlice(*_, s: []const u8): void! {
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return RagError.OutOfMemory;
+            _.buf.appendSlice(s) catch return RagError.OutOfMemory;
         }
     }
 
@@ -329,7 +347,7 @@ struct BinWriter {
         let i: usize = 0;
         while (i < s.len) {
             const b: u8 = @bitCast(s[i]);
-            _.buf.append(_.alloc, b) catch return RagError.OutOfMemory;
+            _.buf.appendByte(b) catch return RagError.OutOfMemory;
             i += 1;
         }
     }
@@ -377,7 +395,7 @@ struct BinReader {
         const len = (_.readU32()?) as usize;
         if (_.pos + len > _.data.len) return RagError.InvalidArchive;
         if (len == 0) return &.{};
-        let out = alloc.alloc(i8, len) catch return RagError.OutOfMemory;
+        let out = unsafe { alloc.alloc(i8, len) } catch return RagError.OutOfMemory;
         let i: usize = 0;
         while (i < len) {
             out[i] = @bitCast(_.data[_.pos + i]);
@@ -432,14 +450,14 @@ pub fn chunkDocument(alloc: std.mem.Allocator, text: []const u8, cfg: ChunkConfi
         return RagError.InvalidChunkParams;
     }
 
-    let chunks: std.ArrayListUnmanaged(TextChunk) = .empty;
+    let chunks = ManagedVec<TextChunk>.init(alloc);
     errdefer {
         let j: usize = 0;
         while (j < chunks.items.len) {
             chunks.items[j].deinit(alloc);
             j += 1;
         }
-        chunks.deinit(alloc);
+        chunks.deinit();
     }
 
     let start: usize = 0;
@@ -483,13 +501,15 @@ pub fn chunkDocument(alloc: std.mem.Allocator, text: []const u8, cfg: ChunkConfi
 
         if (slice_end > slice_start) {
             const copied = dupSlice(alloc, text[slice_start..slice_end])?;
-            chunks.append(alloc, TextChunk {
+            chunks.push(TextChunk {
                 chunk_idx: idx,
                 start_offset: slice_start,
                 end_offset: slice_end,
                 text: copied,
             }) catch {
-                alloc.free(copied);
+                unsafe {
+                    alloc.free(copied);
+                }
                 return RagError.OutOfMemory;
             };
             idx += 1;
@@ -506,7 +526,12 @@ pub fn chunkDocument(alloc: std.mem.Allocator, text: []const u8, cfg: ChunkConfi
         start = next_start;
     }
 
-    const owned = chunks.toOwnedSlice(alloc) catch return RagError.OutOfMemory;
+    if (chunks.items.len == 0) {
+        return ChunkList { items: &.{} };
+    }
+    const owned = unsafe { alloc.alloc(TextChunk, chunks.items.len) } catch return RagError.OutOfMemory;
+    @memcpy(owned, chunks.items);
+    chunks.clear();
     return ChunkList { items: owned };
 }
 
@@ -546,8 +571,7 @@ fn utf8CharLen(first_byte: u8): usize {
 /// Tokenizes ASCII alphanumeric words (lowercased) and UTF-8 non-ASCII characters
 /// into sorted `(term_hash, tf)` pairs plus total token length.
 fn tokenizeText(alloc: std.mem.Allocator, text: []const u8): TokenizedDoc! {
-    let raw_hashes: std.ArrayListUnmanaged(u64) = .empty;
-    defer raw_hashes.deinit(alloc);
+    let raw_hashes = ManagedVec<u64>.init(alloc);
 
     let i: usize = 0;
     while (i < text.len) {
@@ -560,7 +584,7 @@ fn tokenizeText(alloc: std.mem.Allocator, text: []const u8): TokenizedDoc! {
                     h = h *% FNV_PRIME;
                     i += 1;
                 }
-                raw_hashes.append(alloc, h) catch return RagError.OutOfMemory;
+                raw_hashes.push(h) catch return RagError.OutOfMemory;
             } else {
                 i += 1;
             }
@@ -569,7 +593,7 @@ fn tokenizeText(alloc: std.mem.Allocator, text: []const u8): TokenizedDoc! {
             const clen = utf8CharLen(b);
             const end_pos = if (i + clen <= text.len) (i + clen) else text.len;
             const h = fnv1a64(text[i..end_pos]);
-            raw_hashes.append(alloc, h) catch return RagError.OutOfMemory;
+            raw_hashes.push(h) catch return RagError.OutOfMemory;
             i = end_pos;
         }
     }
@@ -594,7 +618,7 @@ fn tokenizeText(alloc: std.mem.Allocator, text: []const u8): TokenizedDoc! {
         k += 1;
     }
 
-    let terms = alloc.alloc(TermFreq, unique_count) catch return RagError.OutOfMemory;
+    let terms = unsafe { alloc.alloc(TermFreq, unique_count) } catch return RagError.OutOfMemory;
     let out_idx: usize = 0;
     let cur_hash = raw_hashes.items[0];
     let cur_tf: u32 = 1;
@@ -651,7 +675,7 @@ pub fn quantizeF32ToI8(alloc: std.mem.Allocator, vec: []const f32): QuantizedVec
         i += 1;
     }
 
-    let out = alloc.alloc(i8, vec.len) catch return RagError.OutOfMemory;
+    let out = unsafe { alloc.alloc(i8, vec.len) } catch return RagError.OutOfMemory;
     if (max_abs == 0.0) {
         @memset(out, 0);
         return QuantizedVec {
@@ -688,7 +712,7 @@ pub fn quantizeF32ToI8(alloc: std.mem.Allocator, vec: []const f32): QuantizedVec
 /// Reconstructs an approximate FP32 vector from an Int8 `QuantizedVec`.
 pub fn dequantizeI8ToF32(alloc: std.mem.Allocator, qv: *const QuantizedVec): []f32! {
     if (qv.data.len == 0) return RagError.EmptyVector;
-    let out = alloc.alloc(f32, qv.data.len) catch return RagError.OutOfMemory;
+    let out = unsafe { alloc.alloc(f32, qv.data.len) } catch return RagError.OutOfMemory;
     let i: usize = 0;
     while (i < qv.data.len) {
         out[i] = (qv.data[i] as f32) * qv.scale;
@@ -813,11 +837,13 @@ struct StoredChunk {
     alive: bool,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.doc_id.len > 0) alloc.free(_.doc_id);
-        if (_.namespace.len > 0) alloc.free(_.namespace);
-        if (_.doc_key.len > 0) alloc.free(_.doc_key);
-        if (_.text.len > 0) alloc.free(_.text);
-        if (_.terms.len > 0) alloc.free(_.terms);
+        unsafe {
+            if (_.doc_id.len > 0) alloc.free(_.doc_id);
+            if (_.namespace.len > 0) alloc.free(_.namespace);
+            if (_.doc_key.len > 0) alloc.free(_.doc_key);
+            if (_.text.len > 0) alloc.free(_.text);
+            if (_.terms.len > 0) alloc.free(_.terms);
+        }
         _.vec.deinit(alloc);
         _.doc_id = &.{};
         _.namespace = &.{};
@@ -831,9 +857,9 @@ struct StoredChunk {
 
 struct TenantIndexBucket {
     tenant_id: []u8,
-    chunks: std.ArrayListUnmanaged(StoredChunk),
-    doc_chunk_index: std.StringHashMapUnmanaged(usize),
-    df_map: std.AutoHashMapUnmanaged(u64, u32),
+    chunks: ManagedVec<StoredChunk>,
+    doc_chunk_index: ManagedStringMap<usize>,
+    df_map: ManagedAutoMap<u64, u32>,
     active_chunks: usize,
     total_doc_len: u64,
     vector_dim: usize,
@@ -843,19 +869,20 @@ struct TenantIndexBucket {
     next_chunk_id: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        if (_.tenant_id.len > 0) {
+            unsafe {
+                alloc.free(_.tenant_id);
+            }
+        }
         let i: usize = 0;
         while (i < _.chunks.items.len) {
             _.chunks.items[i].deinit(alloc);
             i += 1;
         }
-        _.chunks.deinit(alloc);
-        _.doc_chunk_index.deinit(alloc);
-        _.df_map.deinit(alloc);
+        _.chunks.deinit();
+        _.doc_chunk_index.deinit();
+        _.df_map.deinit();
         _.tenant_id = &.{};
-        _.chunks = .empty;
-        _.doc_chunk_index = .empty;
-        _.df_map = .empty;
         _.active_chunks = 0;
         _.total_doc_len = 0;
         _.vector_dim = 0;
@@ -865,13 +892,14 @@ struct TenantIndexBucket {
     }
 
     fn addTermStats(*_, alloc: std.mem.Allocator, terms: []const TermFreq, doc_len: u32): void! {
+        * = alloc;
         let i: usize = 0;
         while (i < terms.len) {
             const h = terms[i].hash;
             if (cur := _.df_map.get(h)) {
-                _.df_map.put(alloc, h, cur + 1) catch return RagError.OutOfMemory;
+                _.df_map.put(h, cur + 1) catch return RagError.OutOfMemory;
             } else {
-                _.df_map.put(alloc, h, 1) catch return RagError.OutOfMemory;
+                _.df_map.put(h, 1) catch return RagError.OutOfMemory;
             }
             i += 1;
         }
@@ -886,7 +914,7 @@ struct TenantIndexBucket {
                 if (cur <= 1) {
                     * = _.df_map.remove(h);
                 } else {
-                    _.df_map.putAssumeCapacity(h, cur - 1);
+                    _.df_map.put(h, cur - 1) catch {};
                 }
             }
             i += 1;
@@ -923,10 +951,20 @@ struct TenantIndexBucket {
         }
 
         const doc_key = makeDocChunkKey(alloc, input.doc_id, input.chunk_idx)?;
-        errdefer alloc.free(doc_key);
+        errdefer {
+            unsafe {
+                alloc.free(doc_key);
+            }
+        }
 
         const tok = tokenizeText(alloc, input.text)?;
-        errdefer if (tok.terms.len > 0) alloc.free(tok.terms);
+        errdefer {
+            if (tok.terms.len > 0) {
+                unsafe {
+                    alloc.free(tok.terms);
+                }
+            }
+        }
 
         let qvec = QuantizedVec { data: &.{}, scale: 0.0, norm_i8: 0.0 };
         if (input.embedding.len > 0) {
@@ -935,13 +973,31 @@ struct TenantIndexBucket {
         errdefer qvec.deinit(alloc);
 
         const doc_id_copy = dupSlice(alloc, input.doc_id)?;
-        errdefer if (doc_id_copy.len > 0) alloc.free(doc_id_copy);
+        errdefer {
+            if (doc_id_copy.len > 0) {
+                unsafe {
+                    alloc.free(doc_id_copy);
+                }
+            }
+        }
 
         const ns_copy = dupSlice(alloc, input.namespace)?;
-        errdefer if (ns_copy.len > 0) alloc.free(ns_copy);
+        errdefer {
+            if (ns_copy.len > 0) {
+                unsafe {
+                    alloc.free(ns_copy);
+                }
+            }
+        }
 
         const text_copy = dupSlice(alloc, input.text)?;
-        errdefer if (text_copy.len > 0) alloc.free(text_copy);
+        errdefer {
+            if (text_copy.len > 0) {
+                unsafe {
+                    alloc.free(text_copy);
+                }
+            }
+        }
 
         // If replacing an existing (doc_id, chunk_idx), remove old stats first
         let target_slot: usize = 0;
@@ -974,14 +1030,14 @@ struct TenantIndexBucket {
             _.chunks.items[target_slot] = stored;
         } else {
             target_slot = _.chunks.items.len;
-            _.chunks.append(alloc, stored) catch {
+            _.chunks.push(stored) catch {
                 // Rollback term stats & owned buffers
                 _.removeTermStats(tok.terms, tok.doc_len);
                 return RagError.OutOfMemory;
             };
         }
 
-        _.doc_chunk_index.put(alloc, _.chunks.items[target_slot].doc_key, target_slot) catch {
+        _.doc_chunk_index.put(_.chunks.items[target_slot].doc_key, target_slot) catch {
             return RagError.OutOfMemory;
         };
 
@@ -1090,8 +1146,8 @@ fn sortCandidatesByRrf(items: []CandidateScore) {
 fn computeBm25ForChunk(
     chunk: *const StoredChunk,
     query_terms: []const TermFreq,
-    df_primary: *const std.AutoHashMapUnmanaged(u64, u32),
-    df_shared: (*const std.AutoHashMapUnmanaged(u64, u32))?,
+    df_primary: *const ManagedAutoMap<u64, u32>,
+    df_shared: (*const ManagedAutoMap<u64, u32>)?,
     total_docs: f64,
     avgdl: f64,
     k1: f64,
@@ -1133,8 +1189,8 @@ pub struct RagIndexHub {
     max_archive_bytes: usize,
     shared_bucket: TenantIndexBucket,
     shared_locked: bool,
-    tenants: std.ArrayListUnmanaged(TenantIndexBucket),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    tenants: ManagedVec<TenantIndexBucket>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): RagIndexHub {
         return RagIndexHub {
@@ -1145,9 +1201,9 @@ pub struct RagIndexHub {
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
             shared_bucket: TenantIndexBucket {
                 tenant_id: &.{},
-                chunks: .empty,
-                doc_chunk_index: .empty,
-                df_map: .empty,
+                chunks: ManagedVec<StoredChunk>.init(alloc),
+                doc_chunk_index: ManagedStringMap<usize>.init(alloc),
+                df_map: ManagedAutoMap<u64, u32>.init(alloc),
                 active_chunks: 0,
                 total_doc_len: 0,
                 vector_dim: 0,
@@ -1157,8 +1213,8 @@ pub struct RagIndexHub {
                 next_chunk_id: 1,
             },
             shared_locked: false,
-            tenants: .empty,
-            tenant_index: .empty,
+            tenants: ManagedVec<TenantIndexBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1177,9 +1233,9 @@ pub struct RagIndexHub {
             max_archive_bytes: cfg.max_archive_bytes,
             shared_bucket: TenantIndexBucket {
                 tenant_id: &.{},
-                chunks: .empty,
-                doc_chunk_index: .empty,
-                df_map: .empty,
+                chunks: ManagedVec<StoredChunk>.init(alloc),
+                doc_chunk_index: ManagedStringMap<usize>.init(alloc),
+                df_map: ManagedAutoMap<u64, u32>.init(alloc),
                 active_chunks: 0,
                 total_doc_len: 0,
                 vector_dim: 0,
@@ -1189,8 +1245,8 @@ pub struct RagIndexHub {
                 next_chunk_id: 1,
             },
             shared_locked: false,
-            tenants: .empty,
-            tenant_index: .empty,
+            tenants: ManagedVec<TenantIndexBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1205,10 +1261,8 @@ pub struct RagIndexHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenants.deinit();
+        _.tenant_index.deinit();
     }
 
     fn getOrCreateTenantIndex(*_, tenant_id: []const u8): usize! {
@@ -1219,9 +1273,9 @@ pub struct RagIndexHub {
         const tid_copy = dupSlice(_.alloc, tenant_id)?;
         let bucket = TenantIndexBucket {
             tenant_id: tid_copy,
-            chunks: .empty,
-            doc_chunk_index: .empty,
-            df_map: .empty,
+            chunks: ManagedVec<StoredChunk>.init(_.alloc),
+            doc_chunk_index: ManagedStringMap<usize>.init(_.alloc),
+            df_map: ManagedAutoMap<u64, u32>.init(_.alloc),
             active_chunks: 0,
             total_doc_len: 0,
             vector_dim: 0,
@@ -1231,11 +1285,11 @@ pub struct RagIndexHub {
             next_chunk_id: 1,
         };
         const new_idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, bucket) catch {
+        _.tenants.push(bucket) catch {
             bucket.deinit(_.alloc);
             return RagError.OutOfMemory;
         };
-        _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
+        _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
             let popped = _.tenants.pop().?;
             popped.deinit(_.alloc);
             return RagError.OutOfMemory;
@@ -1343,7 +1397,13 @@ pub struct RagIndexHub {
         if (opts.top_k == 0) return RagError.InvalidTopK;
 
         const q_tok = tokenizeText(_.alloc, query)?;
-        defer if (q_tok.terms.len > 0) _.alloc.free(q_tok.terms);
+        defer {
+            if (q_tok.terms.len > 0) {
+                unsafe {
+                    _.alloc.free(q_tok.terms);
+                }
+            }
+        }
 
         if (q_tok.terms.len == 0) {
             return SearchResultList { items: &.{} };
@@ -1359,7 +1419,7 @@ pub struct RagIndexHub {
 
         const use_shared = (tenant_id.len == 0) || (opts.include_shared && _.shared_bucket.active_chunks > 0);
         const primary_bucket: *const TenantIndexBucket = tenant_bucket_opt orelse &_.shared_bucket;
-        const shared_df_opt: (*const std.AutoHashMapUnmanaged(u64, u32))? =
+        const shared_df_opt: (*const ManagedAutoMap<u64, u32>)? =
             if (tenant_bucket_opt != null && use_shared) &_.shared_bucket.df_map else null;
 
         let total_docs: usize = 0;
@@ -1381,8 +1441,7 @@ pub struct RagIndexHub {
         const k1: f64 = _.bm25_k1 as f64;
         const b_param: f64 = _.bm25_b as f64;
 
-        let cands: std.ArrayListUnmanaged(CandidateScore) = .empty;
-        defer cands.deinit(_.alloc);
+        let cands = ManagedVec<CandidateScore>.init(_.alloc);
 
         if (tb := tenant_bucket_opt) {
             let i: usize = 0;
@@ -1391,7 +1450,7 @@ pub struct RagIndexHub {
                 if (c.alive && (opts.namespace.len == 0 || std.mem.eql(u8, c.namespace, opts.namespace))) {
                     const s = computeBm25ForChunk(c, q_tok.terms, &primary_bucket.df_map, shared_df_opt, total_docs_f, avgdl, k1, b_param);
                     if (s > 0.0) {
-                        cands.append(_.alloc, CandidateScore {
+                        cands.push(CandidateScore {
                             is_shared: false,
                             slot: i,
                             chunk_id: c.chunk_id,
@@ -1415,7 +1474,7 @@ pub struct RagIndexHub {
                 if (c.alive && (opts.namespace.len == 0 || std.mem.eql(u8, c.namespace, opts.namespace))) {
                     const s = computeBm25ForChunk(c, q_tok.terms, &primary_bucket.df_map, shared_df_opt, total_docs_f, avgdl, k1, b_param);
                     if (s > 0.0) {
-                        cands.append(_.alloc, CandidateScore {
+                        cands.push(CandidateScore {
                             is_shared: true,
                             slot: i,
                             chunk_id: c.chunk_id,
@@ -1459,8 +1518,7 @@ pub struct RagIndexHub {
 
         const use_shared = (tenant_id.len == 0) || (opts.include_shared && _.shared_bucket.active_chunks > 0);
 
-        let cands: std.ArrayListUnmanaged(CandidateScore) = .empty;
-        defer cands.deinit(_.alloc);
+        let cands = ManagedVec<CandidateScore>.init(_.alloc);
 
         if (tb := tenant_bucket_opt) {
             if (tb.vector_dim > 0 && tb.vector_dim != query_embedding.len) {
@@ -1471,7 +1529,7 @@ pub struct RagIndexHub {
                 const c = &tb.chunks.items[i];
                 if (c.alive && c.vec.dim() > 0 && (opts.namespace.len == 0 || std.mem.eql(u8, c.namespace, opts.namespace))) {
                     const sim = cosineSimilarityQueryF32(&c.vec, query_embedding)?;
-                    cands.append(_.alloc, CandidateScore {
+                    cands.push(CandidateScore {
                         is_shared: false,
                         slot: i,
                         chunk_id: c.chunk_id,
@@ -1496,7 +1554,7 @@ pub struct RagIndexHub {
                 const c = &_.shared_bucket.chunks.items[i];
                 if (c.alive && c.vec.dim() > 0 && (opts.namespace.len == 0 || std.mem.eql(u8, c.namespace, opts.namespace))) {
                     const sim = cosineSimilarityQueryF32(&c.vec, query_embedding)?;
-                    cands.append(_.alloc, CandidateScore {
+                    cands.push(CandidateScore {
                         is_shared: true,
                         slot: i,
                         chunk_id: c.chunk_id,
@@ -1534,7 +1592,13 @@ pub struct RagIndexHub {
         }
 
         const q_tok = if (query.len > 0) tokenizeText(_.alloc, query)? else TokenizedDoc { terms: &.{}, doc_len: 0 };
-        defer if (q_tok.terms.len > 0) _.alloc.free(q_tok.terms);
+        defer {
+            if (q_tok.terms.len > 0) {
+                unsafe {
+                    _.alloc.free(q_tok.terms);
+                }
+            }
+        }
 
         const tenant_bucket_opt: (*const TenantIndexBucket)? = if (tenant_id.len > 0) blk: {
             if (t_idx := _.tenant_index.get(tenant_id)) {
@@ -1546,7 +1610,7 @@ pub struct RagIndexHub {
 
         const use_shared = (tenant_id.len == 0) || (opts.include_shared && _.shared_bucket.active_chunks > 0);
         const primary_bucket: *const TenantIndexBucket = tenant_bucket_opt orelse &_.shared_bucket;
-        const shared_df_opt: (*const std.AutoHashMapUnmanaged(u64, u32))? =
+        const shared_df_opt: (*const ManagedAutoMap<u64, u32>)? =
             if (tenant_bucket_opt != null && use_shared) &_.shared_bucket.df_map else null;
 
         let total_docs: usize = 0;
@@ -1574,8 +1638,7 @@ pub struct RagIndexHub {
         const k1: f64 = _.bm25_k1 as f64;
         const b_param: f64 = _.bm25_b as f64;
 
-        let cands: std.ArrayListUnmanaged(CandidateScore) = .empty;
-        defer cands.deinit(_.alloc);
+        let cands = ManagedVec<CandidateScore>.init(_.alloc);
 
         if (tb := tenant_bucket_opt) {
             let i: usize = 0;
@@ -1589,7 +1652,7 @@ pub struct RagIndexHub {
                     const has_v = (query_embedding.len > 0 && c.vec.dim() > 0);
                     const vs = if (has_v) cosineSimilarityQueryF32(&c.vec, query_embedding)? else 0.0;
                     if (bm25 > 0.0 || has_v) {
-                        cands.append(_.alloc, CandidateScore {
+                        cands.push(CandidateScore {
                             is_shared: false,
                             slot: i,
                             chunk_id: c.chunk_id,
@@ -1618,7 +1681,7 @@ pub struct RagIndexHub {
                     const has_v = (query_embedding.len > 0 && c.vec.dim() > 0);
                     const vs = if (has_v) cosineSimilarityQueryF32(&c.vec, query_embedding)? else 0.0;
                     if (bm25 > 0.0 || has_v) {
-                        cands.append(_.alloc, CandidateScore {
+                        cands.push(CandidateScore {
                             is_shared: true,
                             slot: i,
                             chunk_id: c.chunk_id,
@@ -1692,7 +1755,7 @@ pub struct RagIndexHub {
             return SearchResultList { items: &.{} };
         }
 
-        let hits = out_alloc.alloc(RagHit, count) catch return RagError.OutOfMemory;
+        let hits = unsafe { out_alloc.alloc(RagHit, count) } catch return RagError.OutOfMemory;
         let filled: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -1700,7 +1763,9 @@ pub struct RagIndexHub {
                 hits[j].deinit(out_alloc);
                 j += 1;
             }
-            out_alloc.free(hits);
+            unsafe {
+                out_alloc.free(hits);
+            }
         }
 
         let i: usize = 0;
@@ -1712,9 +1777,21 @@ pub struct RagIndexHub {
                 &tenant_bucket_opt.?.chunks.items[cand.slot];
 
             const doc_copy = dupSlice(out_alloc, src.doc_id)?;
-            errdefer if (doc_copy.len > 0) out_alloc.free(doc_copy);
+            errdefer {
+                if (doc_copy.len > 0) {
+                    unsafe {
+                        out_alloc.free(doc_copy);
+                    }
+                }
+            }
             const ns_copy = dupSlice(out_alloc, src.namespace)?;
-            errdefer if (ns_copy.len > 0) out_alloc.free(ns_copy);
+            errdefer {
+                if (ns_copy.len > 0) {
+                    unsafe {
+                        out_alloc.free(ns_copy);
+                    }
+                }
+            }
             const text_copy = dupSlice(out_alloc, src.text)?;
 
             hits[i] = RagHit {
@@ -1775,10 +1852,14 @@ pub struct RagIndexHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return RagError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         const comp_hash = fnv1a64(compressed);
-        let frame = out_alloc.alloc(u8, RAG_HEADER_SIZE + compressed.len) catch return RagError.OutOfMemory;
+        let frame = unsafe { out_alloc.alloc(u8, RAG_HEADER_SIZE + compressed.len) } catch return RagError.OutOfMemory;
 
         @memcpy(frame[0..4], RAG_MAGIC);
         frame[4] = RAG_VERSION;
@@ -1804,7 +1885,11 @@ pub struct RagIndexHub {
         const raw = zstdDecompress(_.alloc, archive[RAG_HEADER_SIZE..], _.max_archive_bytes) catch {
             return RagError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) return RagError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a) return RagError.ChecksumMismatch;
@@ -1824,9 +1909,9 @@ pub struct RagIndexHub {
         const tid_copy = dupSlice(_.alloc, expected_tenant_id)?;
         let staged = TenantIndexBucket {
             tenant_id: tid_copy,
-            chunks: .empty,
-            doc_chunk_index: .empty,
-            df_map: .empty,
+            chunks: ManagedVec<StoredChunk>.init(_.alloc),
+            doc_chunk_index: ManagedStringMap<usize>.init(_.alloc),
+            df_map: ManagedAutoMap<u64, u32>.init(_.alloc),
             active_chunks: 0,
             total_doc_len: 0,
             vector_dim: vector_dim,
@@ -1847,7 +1932,13 @@ pub struct RagIndexHub {
             const vec_scale = r.readF32()?;
             const vec_norm = r.readF32()?;
             const vec_data = r.readI8Slice(_.alloc)?;
-            errdefer if (vec_data.len > 0) _.alloc.free(vec_data);
+            errdefer {
+                if (vec_data.len > 0) {
+                    unsafe {
+                        _.alloc.free(vec_data);
+                    }
+                }
+            }
 
             if (doc_id.len == 0 || text.len == 0) return RagError.InvalidArchive;
             if (vec_data.len > 0 && vector_dim > 0 && vec_data.len != vector_dim) {
@@ -1855,19 +1946,47 @@ pub struct RagIndexHub {
             }
 
             const doc_key = makeDocChunkKey(_.alloc, doc_id, chunk_idx)?;
-            errdefer _.alloc.free(doc_key);
+            errdefer {
+                unsafe {
+                    _.alloc.free(doc_key);
+                }
+            }
 
             const tok = tokenizeText(_.alloc, text)?;
-            errdefer if (tok.terms.len > 0) _.alloc.free(tok.terms);
+            errdefer {
+                if (tok.terms.len > 0) {
+                    unsafe {
+                        _.alloc.free(tok.terms);
+                    }
+                }
+            }
 
             const doc_copy = dupSlice(_.alloc, doc_id)?;
-            errdefer if (doc_copy.len > 0) _.alloc.free(doc_copy);
+            errdefer {
+                if (doc_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(doc_copy);
+                    }
+                }
+            }
 
             const ns_copy = dupSlice(_.alloc, namespace)?;
-            errdefer if (ns_copy.len > 0) _.alloc.free(ns_copy);
+            errdefer {
+                if (ns_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(ns_copy);
+                    }
+                }
+            }
 
             const text_copy = dupSlice(_.alloc, text)?;
-            errdefer if (text_copy.len > 0) _.alloc.free(text_copy);
+            errdefer {
+                if (text_copy.len > 0) {
+                    unsafe {
+                        _.alloc.free(text_copy);
+                    }
+                }
+            }
 
             const qvec = QuantizedVec {
                 data: vec_data,
@@ -1876,7 +1995,7 @@ pub struct RagIndexHub {
             };
 
             const slot = staged.chunks.items.len;
-            staged.chunks.append(_.alloc, StoredChunk {
+            staged.chunks.push(StoredChunk {
                 chunk_id: chunk_id,
                 doc_id: doc_copy,
                 chunk_idx: chunk_idx,
@@ -1889,7 +2008,7 @@ pub struct RagIndexHub {
                 alive: true,
             }) catch return RagError.OutOfMemory;
 
-            staged.doc_chunk_index.put(_.alloc, staged.chunks.items[slot].doc_key, slot) catch {
+            staged.doc_chunk_index.put(staged.chunks.items[slot].doc_key, slot) catch {
                 return RagError.OutOfMemory;
             };
             staged.addTermStats(_.alloc, staged.chunks.items[slot].terms, tok.doc_len)?;
@@ -1917,13 +2036,13 @@ pub struct RagIndexHub {
             * = _.tenant_index.remove(_.tenants.items[existing_idx].tenant_id);
             _.tenants.items[existing_idx].deinit(_.alloc);
             _.tenants.items[existing_idx] = staged;
-            _.tenant_index.put(_.alloc, _.tenants.items[existing_idx].tenant_id, existing_idx) catch {
+            _.tenant_index.put(_.tenants.items[existing_idx].tenant_id, existing_idx) catch {
                 return RagError.OutOfMemory;
             };
         } else {
             const new_idx = _.tenants.items.len;
-            _.tenants.append(_.alloc, staged) catch return RagError.OutOfMemory;
-            _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
+            _.tenants.push(staged) catch return RagError.OutOfMemory;
+            _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
                 let popped = _.tenants.pop().?;
                 popped.deinit(_.alloc);
                 return RagError.OutOfMemory;

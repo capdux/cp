@@ -3,6 +3,7 @@
 // Zero native/C dependencies, zero anyopaque, strict validation and CRLF-injection protection.
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 
 /// Maximum encrypted/unencrypted Web Push payload size per RFC 8291 §4 (4096 bytes).
 pub const MAX_PAYLOAD_BYTES: usize = 4096;
@@ -516,7 +517,7 @@ pub fn base64UrlEncode(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     let full_groups = data.len / 3;
     let rem = data.len % 3;
     let out_len = full_groups * 4 + (if (rem == 0) 0 as usize else if (rem == 1) 2 as usize else 3 as usize);
-    let out = alloc.alloc(u8, out_len) catch return WebPushError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, out_len) } catch return WebPushError.OutOfMemory;
 
     let i: usize = 0;
     let o: usize = 0;
@@ -547,44 +548,44 @@ pub fn base64UrlEncode(alloc: std.mem.Allocator, data: []const u8): ([]u8)! {
     return out;
 }
 
-fn appendSlice(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.appendSlice(alloc, s) catch return WebPushError.OutOfMemory;
+fn appendSlice(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendSlice(s) catch return WebPushError.OutOfMemory;
 }
 
-fn appendByte(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, b: u8): void! {
-    buf.append(alloc, b) catch return WebPushError.OutOfMemory;
+fn appendByte(buf: *OwnedBytes, b: u8): void! {
+    buf.appendByte(b) catch return WebPushError.OutOfMemory;
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
+fn appendJsonEscaped(buf: *OwnedBytes, s: []const u8): void! {
     const hex = "0123456789abcdef";
     let i: usize = 0;
     while (i < s.len) {
         let c = s[i];
         if (c == '"') {
-            appendSlice(buf, alloc, "\\\"")?;
+            appendSlice(buf, "\\\"")?;
         } else if (c == '\\') {
-            appendSlice(buf, alloc, "\\\\")?;
+            appendSlice(buf, "\\\\")?;
         } else if (c == '\n') {
-            appendSlice(buf, alloc, "\\n")?;
+            appendSlice(buf, "\\n")?;
         } else if (c == '\r') {
-            appendSlice(buf, alloc, "\\r")?;
+            appendSlice(buf, "\\r")?;
         } else if (c == '\t') {
-            appendSlice(buf, alloc, "\\t")?;
+            appendSlice(buf, "\\t")?;
         } else if (c < 0x20) {
-            appendSlice(buf, alloc, "\\u00")?;
-            appendByte(buf, alloc, hex[((c >> 4) & 0x0F) as usize])?;
-            appendByte(buf, alloc, hex[(c & 0x0F) as usize])?;
+            appendSlice(buf, "\\u00")?;
+            appendByte(buf, hex[((c >> 4) & 0x0F) as usize])?;
+            appendByte(buf, hex[(c & 0x0F) as usize])?;
         } else {
-            appendByte(buf, alloc, c)?;
+            appendByte(buf, c)?;
         }
         i += 1;
     }
 }
 
-fn appendI64(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn appendI64(buf: *OwnedBytes, val: i64): void! {
     let tmp: [32]u8 = undefined;
     let formatted = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return WebPushError.OutOfMemory;
-    appendSlice(buf, alloc, formatted)?;
+    appendSlice(buf, formatted)?;
 }
 
 // ============================================================================
@@ -612,28 +613,32 @@ pub fn buildVapidJwtUnsigned(
 
     const header_json = "{\"typ\":\"JWT\",\"alg\":\"ES256\"}";
     let header_b64 = base64UrlEncode(alloc, header_json)?;
-    defer alloc.free(header_b64);
+    defer unsafe {
+        alloc.free(header_b64);
+    }
 
-    let payload_buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    defer payload_buf.deinit(alloc);
+    let payload_buf = OwnedBytes.init(alloc);
+    defer payload_buf.deinit();
 
-    appendSlice(&payload_buf, alloc, "{\"aud\":\"")?;
-    appendJsonEscaped(&payload_buf, alloc, audience)?;
-    appendSlice(&payload_buf, alloc, "\",\"exp\":")?;
-    appendI64(&payload_buf, alloc, exp_sec)?;
-    appendSlice(&payload_buf, alloc, ",\"sub\":\"")?;
-    appendJsonEscaped(&payload_buf, alloc, subject)?;
-    appendSlice(&payload_buf, alloc, "\"}")?;
+    appendSlice(&payload_buf, "{\"aud\":\"")?;
+    appendJsonEscaped(&payload_buf, audience)?;
+    appendSlice(&payload_buf, "\",\"exp\":")?;
+    appendI64(&payload_buf, exp_sec)?;
+    appendSlice(&payload_buf, ",\"sub\":\"")?;
+    appendJsonEscaped(&payload_buf, subject)?;
+    appendSlice(&payload_buf, "\"}")?;
 
     let payload_b64 = base64UrlEncode(alloc, payload_buf.items)?;
-    defer alloc.free(payload_b64);
+    defer unsafe {
+        alloc.free(payload_b64);
+    }
 
-    let total_len = header_b64.len + 1 + payload_b64.len;
-    let out = alloc.alloc(u8, total_len) catch return WebPushError.OutOfMemory;
-    @memcpy(out[0..header_b64.len], header_b64);
-    out[header_b64.len] = '.';
-    @memcpy(out[(header_b64.len + 1)..total_len], payload_b64);
-    return out;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    appendSlice(&out, header_b64)?;
+    appendByte(&out, '.')?;
+    appendSlice(&out, payload_b64)?;
+    return out.toOwnedSlice() catch return WebPushError.OutOfMemory;
 }
 
 /// Format an RFC 8292 §3.1 `Authorization` header value: `vapid t=<jwt>, k=<pub>`.
@@ -650,15 +655,15 @@ pub fn buildVapidAuthHeader(
         return WebPushError.CryptoFailed;
     }
 
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    appendSlice(&buf, alloc, "vapid t=")?;
-    appendSlice(&buf, alloc, jwt_signed)?;
-    appendSlice(&buf, alloc, ", k=")?;
-    appendSlice(&buf, alloc, public_key_b64url)?;
+    appendSlice(&buf, "vapid t=")?;
+    appendSlice(&buf, jwt_signed)?;
+    appendSlice(&buf, ", k=")?;
+    appendSlice(&buf, public_key_b64url)?;
 
-    return buf.toOwnedSlice(alloc) catch return WebPushError.OutOfMemory;
+    return buf.toOwnedSlice() catch return WebPushError.OutOfMemory;
 }
 
 // ============================================================================
@@ -699,32 +704,32 @@ pub fn buildPushRequestHeaders(
 
     let enc = if (content_encoding.len > 0) content_encoding else "aes128gcm";
 
-    let buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
-    appendSlice(&buf, alloc, "TTL: ")?;
-    appendI64(&buf, alloc, ttl_sec)?;
-    appendSlice(&buf, alloc, "\r\n")?;
+    appendSlice(&buf, "TTL: ")?;
+    appendI64(&buf, ttl_sec)?;
+    appendSlice(&buf, "\r\n")?;
 
-    appendSlice(&buf, alloc, "Urgency: ")?;
-    appendSlice(&buf, alloc, urgency.asHeaderValue())?;
-    appendSlice(&buf, alloc, "\r\n")?;
+    appendSlice(&buf, "Urgency: ")?;
+    appendSlice(&buf, urgency.asHeaderValue())?;
+    appendSlice(&buf, "\r\n")?;
 
     if (topic.len > 0) {
-        appendSlice(&buf, alloc, "Topic: ")?;
-        appendSlice(&buf, alloc, topic)?;
-        appendSlice(&buf, alloc, "\r\n")?;
+        appendSlice(&buf, "Topic: ")?;
+        appendSlice(&buf, topic)?;
+        appendSlice(&buf, "\r\n")?;
     }
 
-    appendSlice(&buf, alloc, "Content-Encoding: ")?;
-    appendSlice(&buf, alloc, enc)?;
-    appendSlice(&buf, alloc, "\r\n")?;
+    appendSlice(&buf, "Content-Encoding: ")?;
+    appendSlice(&buf, enc)?;
+    appendSlice(&buf, "\r\n")?;
 
     if (vapid_auth_header.len > 0) {
-        appendSlice(&buf, alloc, "Authorization: ")?;
-        appendSlice(&buf, alloc, vapid_auth_header)?;
-        appendSlice(&buf, alloc, "\r\n")?;
+        appendSlice(&buf, "Authorization: ")?;
+        appendSlice(&buf, vapid_auth_header)?;
+        appendSlice(&buf, "\r\n")?;
     }
 
-    return buf.toOwnedSlice(alloc) catch return WebPushError.OutOfMemory;
+    return buf.toOwnedSlice() catch return WebPushError.OutOfMemory;
 }

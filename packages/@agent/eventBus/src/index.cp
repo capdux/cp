@@ -34,6 +34,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const EVB_MAGIC: []const u8 = "EVB1";
 pub const EVB_VERSION: u8 = 1;
@@ -241,8 +242,10 @@ pub struct EventHeaderOwned {
     pub value: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
-        if (_.value.len > 0) alloc.free(_.value);
+        unsafe {
+            if (_.key.len > 0) alloc.free(_.key);
+            if (_.value.len > 0) alloc.free(_.value);
+        }
         _.key = &.{};
         _.value = &.{};
     }
@@ -264,18 +267,20 @@ pub struct EventRecordView {
     pub replay_of_dlq_id: u64,
 
     pub fn deinit(*_) {
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.topic.len > 0) _.alloc.free(_.topic);
-        if (_.payload.len > 0) _.alloc.free(_.payload);
-        if (_.idempotency_key.len > 0) _.alloc.free(_.idempotency_key);
-        if (_.correlation_id.len > 0) _.alloc.free(_.correlation_id);
-        if (_.source_agent.len > 0) _.alloc.free(_.source_agent);
+        unsafe {
+            if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
+            if (_.topic.len > 0) _.alloc.free(_.topic);
+            if (_.payload.len > 0) _.alloc.free(_.payload);
+            if (_.idempotency_key.len > 0) _.alloc.free(_.idempotency_key);
+            if (_.correlation_id.len > 0) _.alloc.free(_.correlation_id);
+            if (_.source_agent.len > 0) _.alloc.free(_.source_agent);
+        }
         let i: usize = 0;
         while (i < _.headers.len) {
             _.headers[i].deinit(_.alloc);
             i += 1;
         }
-        if (_.headers.len > 0) _.alloc.free(_.headers);
+        if (_.headers.len > 0) unsafe { _.alloc.free(_.headers); }
         _.tenant_id = &.{};
         _.topic = &.{};
         _.payload = &.{};
@@ -304,7 +309,7 @@ pub struct EventRecordList {
             _.items[i].deinit();
             i += 1;
         }
-        if (_.items.len > 0) _.alloc.free(_.items);
+        if (_.items.len > 0) unsafe { _.alloc.free(_.items); }
         _.items = &.{};
     }
 
@@ -332,19 +337,21 @@ pub struct DeadLetterView {
     pub headers: []EventHeaderOwned,
 
     pub fn deinit(*_) {
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.group_id.len > 0) _.alloc.free(_.group_id);
-        if (_.topic.len > 0) _.alloc.free(_.topic);
-        if (_.payload.len > 0) _.alloc.free(_.payload);
-        if (_.correlation_id.len > 0) _.alloc.free(_.correlation_id);
-        if (_.source_agent.len > 0) _.alloc.free(_.source_agent);
-        if (_.reason.len > 0) _.alloc.free(_.reason);
+        unsafe {
+            if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
+            if (_.group_id.len > 0) _.alloc.free(_.group_id);
+            if (_.topic.len > 0) _.alloc.free(_.topic);
+            if (_.payload.len > 0) _.alloc.free(_.payload);
+            if (_.correlation_id.len > 0) _.alloc.free(_.correlation_id);
+            if (_.source_agent.len > 0) _.alloc.free(_.source_agent);
+            if (_.reason.len > 0) _.alloc.free(_.reason);
+        }
         let i: usize = 0;
         while (i < _.headers.len) {
             _.headers[i].deinit(_.alloc);
             i += 1;
         }
-        if (_.headers.len > 0) _.alloc.free(_.headers);
+        if (_.headers.len > 0) unsafe { _.alloc.free(_.headers); }
         _.tenant_id = &.{};
         _.group_id = &.{};
         _.topic = &.{};
@@ -374,7 +381,7 @@ pub struct DeadLetterList {
             _.items[i].deinit();
             i += 1;
         }
-        if (_.items.len > 0) _.alloc.free(_.items);
+        if (_.items.len > 0) unsafe { _.alloc.free(_.items); }
         _.items = &.{};
     }
 
@@ -399,14 +406,16 @@ pub struct GroupCursorView {
     pub updated_at_ms: i64,
 
     pub fn deinit(*_) {
-        if (_.group_id.len > 0) _.alloc.free(_.group_id);
-        if (_.description.len > 0) _.alloc.free(_.description);
-        let i: usize = 0;
-        while (i < _.patterns.len) {
-            if (_.patterns[i].len > 0) _.alloc.free(_.patterns[i]);
-            i += 1;
+        unsafe {
+            if (_.group_id.len > 0) _.alloc.free(_.group_id);
+            if (_.description.len > 0) _.alloc.free(_.description);
+            let i: usize = 0;
+            while (i < _.patterns.len) {
+                if (_.patterns[i].len > 0) _.alloc.free(_.patterns[i]);
+                i += 1;
+            }
+            if (_.patterns.len > 0) _.alloc.free(_.patterns);
         }
-        if (_.patterns.len > 0) _.alloc.free(_.patterns);
         _.group_id = &.{};
         _.description = &.{};
         _.patterns = &.{};
@@ -431,7 +440,7 @@ pub struct GroupCursorList {
             _.items[i].deinit();
             i += 1;
         }
-        if (_.items.len > 0) _.alloc.free(_.items);
+        if (_.items.len > 0) unsafe { _.alloc.free(_.items); }
         _.items = &.{};
     }
 
@@ -472,7 +481,7 @@ pub struct TenantStatsView {
     pub total_dlq_replayed: u64,
 
     pub fn deinit(*_) {
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
+        if (_.tenant_id.len > 0) unsafe { _.alloc.free(_.tenant_id); }
         _.tenant_id = &.{};
     }
 
@@ -693,17 +702,19 @@ struct StoredEvent {
     approx_bytes: usize,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.topic.len > 0) alloc.free(_.topic);
-        if (_.payload.len > 0) alloc.free(_.payload);
-        if (_.idempotency_key.len > 0) alloc.free(_.idempotency_key);
-        if (_.correlation_id.len > 0) alloc.free(_.correlation_id);
-        if (_.source_agent.len > 0) alloc.free(_.source_agent);
+        unsafe {
+            if (_.topic.len > 0) alloc.free(_.topic);
+            if (_.payload.len > 0) alloc.free(_.payload);
+            if (_.idempotency_key.len > 0) alloc.free(_.idempotency_key);
+            if (_.correlation_id.len > 0) alloc.free(_.correlation_id);
+            if (_.source_agent.len > 0) alloc.free(_.source_agent);
+        }
         let i: usize = 0;
         while (i < _.headers.len) {
             _.headers[i].deinit(alloc);
             i += 1;
         }
-        if (_.headers.len > 0) alloc.free(_.headers);
+        if (_.headers.len > 0) unsafe { alloc.free(_.headers); }
         _.topic = &.{};
         _.payload = &.{};
         _.idempotency_key = &.{};
@@ -721,7 +732,7 @@ struct IdempotencyEntry {
     timestamp_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.key.len > 0) alloc.free(_.key);
+        if (_.key.len > 0) unsafe { alloc.free(_.key); }
         _.key = &.{};
     }
 }
@@ -729,7 +740,7 @@ struct IdempotencyEntry {
 struct ConsumerGroup {
     group_id: []u8,
     description: []u8,
-    patterns: std.ArrayListUnmanaged([]u8),
+    patterns: ManagedVec<[]u8>,
     read_offset: u64,
     acked_offset: u64,
     delivered_count: u64,
@@ -751,14 +762,16 @@ struct ConsumerGroup {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.group_id.len > 0) alloc.free(_.group_id);
-        if (_.description.len > 0) alloc.free(_.description);
-        let i: usize = 0;
-        while (i < _.patterns.items.len) {
-            if (_.patterns.items[i].len > 0) alloc.free(_.patterns.items[i]);
-            i += 1;
+        unsafe {
+            if (_.group_id.len > 0) alloc.free(_.group_id);
+            if (_.description.len > 0) alloc.free(_.description);
+            let i: usize = 0;
+            while (i < _.patterns.items.len) {
+                if (_.patterns.items[i].len > 0) alloc.free(_.patterns.items[i]);
+                i += 1;
+            }
         }
-        _.patterns.deinit(alloc);
+        _.patterns.deinit();
         _.group_id = &.{};
         _.description = &.{};
     }
@@ -781,18 +794,20 @@ struct DeadLetterEntry {
     headers: []EventHeaderOwned,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.group_id.len > 0) alloc.free(_.group_id);
-        if (_.topic.len > 0) alloc.free(_.topic);
-        if (_.payload.len > 0) alloc.free(_.payload);
-        if (_.correlation_id.len > 0) alloc.free(_.correlation_id);
-        if (_.source_agent.len > 0) alloc.free(_.source_agent);
-        if (_.reason.len > 0) alloc.free(_.reason);
+        unsafe {
+            if (_.group_id.len > 0) alloc.free(_.group_id);
+            if (_.topic.len > 0) alloc.free(_.topic);
+            if (_.payload.len > 0) alloc.free(_.payload);
+            if (_.correlation_id.len > 0) alloc.free(_.correlation_id);
+            if (_.source_agent.len > 0) alloc.free(_.source_agent);
+            if (_.reason.len > 0) alloc.free(_.reason);
+        }
         let i: usize = 0;
         while (i < _.headers.len) {
             _.headers[i].deinit(alloc);
             i += 1;
         }
-        if (_.headers.len > 0) alloc.free(_.headers);
+        if (_.headers.len > 0) unsafe { alloc.free(_.headers); }
         _.group_id = &.{};
         _.topic = &.{};
         _.payload = &.{};
@@ -810,10 +825,10 @@ struct TenantPartition {
     floor_offset: u64,
     next_dlq_id: u64,
     used_bytes: usize,
-    events: std.ArrayListUnmanaged(StoredEvent),
-    idempotency_ring: std.ArrayListUnmanaged(IdempotencyEntry),
-    groups: std.ArrayListUnmanaged(ConsumerGroup),
-    dlq: std.ArrayListUnmanaged(DeadLetterEntry),
+    events: ManagedVec<StoredEvent>,
+    idempotency_ring: ManagedVec<IdempotencyEntry>,
+    groups: ManagedVec<ConsumerGroup>,
+    dlq: ManagedVec<DeadLetterEntry>,
     total_published: u64,
     total_deduplicated: u64,
     total_backpressure_rejected: u64,
@@ -823,7 +838,7 @@ struct TenantPartition {
     total_dlq_replayed: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        if (_.tenant_id.len > 0) unsafe { alloc.free(_.tenant_id); }
         _.tenant_id = &.{};
 
         let ei: usize = 0;
@@ -831,28 +846,28 @@ struct TenantPartition {
             _.events.items[ei].deinit(alloc);
             ei += 1;
         }
-        _.events.deinit(alloc);
+        _.events.deinit();
 
         let ii: usize = 0;
         while (ii < _.idempotency_ring.items.len) {
             _.idempotency_ring.items[ii].deinit(alloc);
             ii += 1;
         }
-        _.idempotency_ring.deinit(alloc);
+        _.idempotency_ring.deinit();
 
         let gi: usize = 0;
         while (gi < _.groups.items.len) {
             _.groups.items[gi].deinit(alloc);
             gi += 1;
         }
-        _.groups.deinit(alloc);
+        _.groups.deinit();
 
         let di: usize = 0;
         while (di < _.dlq.items.len) {
             _.dlq.items[di].deinit(alloc);
             di += 1;
         }
-        _.dlq.deinit(alloc);
+        _.dlq.deinit();
     }
 
     fn findGroupIndex(group_id: []const u8): usize? {
@@ -929,12 +944,12 @@ struct TenantPartition {
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    return alloc.dupe(u8, src) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return error.OutOfMemory;
 }
 
 fn cloneHeadersInput(alloc: std.mem.Allocator, src: []const EventHeader): []EventHeaderOwned! {
     if (src.len == 0) return &.{};
-    let out = alloc.alloc(EventHeaderOwned, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(EventHeaderOwned, src.len) } catch return error.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -942,13 +957,13 @@ fn cloneHeadersInput(alloc: std.mem.Allocator, src: []const EventHeader): []Even
             out[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     let i: usize = 0;
     while (i < src.len) {
         if (src[i].key.len == 0) return error.EmptyHeaderKey;
         const kd = dupSlice(alloc, src[i].key)?;
-        errdefer { if (kd.len > 0) alloc.free(kd); }
+        errdefer { if (kd.len > 0) unsafe { alloc.free(kd); } }
         const vd = dupSlice(alloc, src[i].value)?;
         out[i] = EventHeaderOwned { key: kd, value: vd };
         built += 1;
@@ -959,7 +974,7 @@ fn cloneHeadersInput(alloc: std.mem.Allocator, src: []const EventHeader): []Even
 
 fn cloneHeadersOwned(alloc: std.mem.Allocator, src: []const EventHeaderOwned): []EventHeaderOwned! {
     if (src.len == 0) return &.{};
-    let out = alloc.alloc(EventHeaderOwned, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc(EventHeaderOwned, src.len) } catch return error.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let k: usize = 0;
@@ -967,12 +982,12 @@ fn cloneHeadersOwned(alloc: std.mem.Allocator, src: []const EventHeaderOwned): [
             out[k].deinit(alloc);
             k += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
     let i: usize = 0;
     while (i < src.len) {
         const kd = dupSlice(alloc, src[i].key)?;
-        errdefer { if (kd.len > 0) alloc.free(kd); }
+        errdefer { if (kd.len > 0) unsafe { alloc.free(kd); } }
         const vd = dupSlice(alloc, src[i].value)?;
         out[i] = EventHeaderOwned { key: kd, value: vd };
         built += 1;
@@ -1017,17 +1032,17 @@ fn estimateEventBytesOwned(
 
 fn cloneEventView(alloc: std.mem.Allocator, tenant_id: []const u8, ev: *const StoredEvent): EventRecordView! {
     const tid = dupSlice(alloc, tenant_id)?;
-    errdefer { if (tid.len > 0) alloc.free(tid); }
+    errdefer { if (tid.len > 0) unsafe { alloc.free(tid); } }
     const top = dupSlice(alloc, ev.topic)?;
-    errdefer { if (top.len > 0) alloc.free(top); }
+    errdefer { if (top.len > 0) unsafe { alloc.free(top); } }
     const pay = dupSlice(alloc, ev.payload)?;
-    errdefer { if (pay.len > 0) alloc.free(pay); }
+    errdefer { if (pay.len > 0) unsafe { alloc.free(pay); } }
     const idk = dupSlice(alloc, ev.idempotency_key)?;
-    errdefer { if (idk.len > 0) alloc.free(idk); }
+    errdefer { if (idk.len > 0) unsafe { alloc.free(idk); } }
     const cid = dupSlice(alloc, ev.correlation_id)?;
-    errdefer { if (cid.len > 0) alloc.free(cid); }
+    errdefer { if (cid.len > 0) unsafe { alloc.free(cid); } }
     const ag = dupSlice(alloc, ev.source_agent)?;
-    errdefer { if (ag.len > 0) alloc.free(ag); }
+    errdefer { if (ag.len > 0) unsafe { alloc.free(ag); } }
     const hdrs = cloneHeadersOwned(alloc, ev.headers)?;
 
     return EventRecordView {
@@ -1049,19 +1064,19 @@ fn cloneEventView(alloc: std.mem.Allocator, tenant_id: []const u8, ev: *const St
 
 fn cloneDeadLetterView(alloc: std.mem.Allocator, tenant_id: []const u8, entry: *const DeadLetterEntry): DeadLetterView! {
     const tid = dupSlice(alloc, tenant_id)?;
-    errdefer { if (tid.len > 0) alloc.free(tid); }
+    errdefer { if (tid.len > 0) unsafe { alloc.free(tid); } }
     const gid = dupSlice(alloc, entry.group_id)?;
-    errdefer { if (gid.len > 0) alloc.free(gid); }
+    errdefer { if (gid.len > 0) unsafe { alloc.free(gid); } }
     const top = dupSlice(alloc, entry.topic)?;
-    errdefer { if (top.len > 0) alloc.free(top); }
+    errdefer { if (top.len > 0) unsafe { alloc.free(top); } }
     const pay = dupSlice(alloc, entry.payload)?;
-    errdefer { if (pay.len > 0) alloc.free(pay); }
+    errdefer { if (pay.len > 0) unsafe { alloc.free(pay); } }
     const cid = dupSlice(alloc, entry.correlation_id)?;
-    errdefer { if (cid.len > 0) alloc.free(cid); }
+    errdefer { if (cid.len > 0) unsafe { alloc.free(cid); } }
     const ag = dupSlice(alloc, entry.source_agent)?;
-    errdefer { if (ag.len > 0) alloc.free(ag); }
+    errdefer { if (ag.len > 0) unsafe { alloc.free(ag); } }
     const rsn = dupSlice(alloc, entry.reason)?;
-    errdefer { if (rsn.len > 0) alloc.free(rsn); }
+    errdefer { if (rsn.len > 0) unsafe { alloc.free(rsn); } }
     const hdrs = cloneHeadersOwned(alloc, entry.headers)?;
 
     return DeadLetterView {
@@ -1086,18 +1101,18 @@ fn cloneDeadLetterView(alloc: std.mem.Allocator, tenant_id: []const u8, entry: *
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return error.OutOfMemory;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     fn writeBool(*_, v: bool): void! {
@@ -1107,26 +1122,26 @@ struct BinWriter {
     fn writeU32Le(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU64Le(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeI64Le(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, &tmp, v, .little);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeBytes(*_, data: []const u8): void! {
         if (data.len > 0x7FFF_FFFF) return error.ArchiveTooLarge;
         _.writeU32Le(@as(u32, @intCast(data.len)))?;
         if (data.len > 0) {
-            _.buf.appendSlice(_.alloc, data) catch return error.OutOfMemory;
+            _.buf.appendSlice(data) catch return error.OutOfMemory;
         }
     }
 
@@ -1196,7 +1211,7 @@ struct BinReader {
         const cnt = @as(usize, _.readU32Le()?);
         if (cnt > max_headers) return error.CorruptArchive;
         if (cnt == 0) return &.{};
-        let out = alloc.alloc(EventHeaderOwned, cnt) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EventHeaderOwned, cnt) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1204,12 +1219,12 @@ struct BinReader {
                 out[k].deinit(alloc);
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
         let i: usize = 0;
         while (i < cnt) {
             const kd = _.readBytesDup(alloc)?;
-            errdefer { if (kd.len > 0) alloc.free(kd); }
+            errdefer { if (kd.len > 0) unsafe { alloc.free(kd); } }
             if (kd.len == 0) return error.CorruptArchive;
             const vd = _.readBytesDup(alloc)?;
             out[i] = EventHeaderOwned { key: kd, value: vd };
@@ -1265,7 +1280,7 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 pub struct EventBusHub {
     alloc: std.mem.Allocator,
     config: EventBusConfig,
-    tenants: std.ArrayListUnmanaged(TenantPartition),
+    tenants: ManagedVec<TenantPartition>,
     deinitialized: bool,
 
     pub static fn init(alloc: std.mem.Allocator): EventBusHub! {
@@ -1277,7 +1292,7 @@ pub struct EventBusHub {
         return EventBusHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantPartition>.init(alloc),
             deinitialized: false,
         };
     }
@@ -1289,7 +1304,7 @@ pub struct EventBusHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.deinitialized = true;
     }
 
@@ -1328,9 +1343,9 @@ pub struct EventBusHub {
         }
 
         const tid_dup = dupSlice(_.alloc, tenant_id)?;
-        errdefer { if (tid_dup.len > 0) _.alloc.free(tid_dup); }
+        errdefer { if (tid_dup.len > 0) unsafe { _.alloc.free(tid_dup); } }
 
-        _.tenants.append(_.alloc, TenantPartition {
+        _.tenants.push(TenantPartition {
             tenant_id: tid_dup,
             quota: TenantQuota {
                 max_events: _.config.default_max_events_per_tenant,
@@ -1342,10 +1357,10 @@ pub struct EventBusHub {
             floor_offset: 1,
             next_dlq_id: 1,
             used_bytes: 0,
-            events: .empty,
-            idempotency_ring: .empty,
-            groups: .empty,
-            dlq: .empty,
+            events: ManagedVec<StoredEvent>.init(_.alloc),
+            idempotency_ring: ManagedVec<IdempotencyEntry>.init(_.alloc),
+            groups: ManagedVec<ConsumerGroup>.init(_.alloc),
+            dlq: ManagedVec<DeadLetterEntry>.init(_.alloc),
             total_published: 0,
             total_deduplicated: 0,
             total_backpressure_rejected: 0,
@@ -1370,7 +1385,7 @@ pub struct EventBusHub {
 
         // Trim idempotency window immediately if shrunk
         while (part.idempotency_ring.items.len > quota.idempotency_window) {
-            let evicted = part.idempotency_ring.orderedRemove(0);
+            let evicted = part.idempotency_ring.orderedRemove(0).?;
             evicted.deinit(_.alloc);
         }
     }
@@ -1378,7 +1393,7 @@ pub struct EventBusHub {
     pub fn removeTenant(*_, tenant_id: []const u8): void! {
         if (tenant_id.len == 0) return error.EmptyTenantId;
         const idx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
-        let removed = _.tenants.orderedRemove(idx);
+        let removed = _.tenants.orderedRemove(idx).?;
         removed.deinit(_.alloc);
     }
 
@@ -1389,14 +1404,14 @@ pub struct EventBusHub {
     fn recordIdempotency(*_, part: *TenantPartition, key: []const u8, seq: u64, topic_hash: u64, stored_bytes: usize, ts: i64): void! {
         if (key.len == 0 or part.quota.idempotency_window == 0) return;
         const kdup = dupSlice(_.alloc, key)?;
-        errdefer { if (kdup.len > 0) _.alloc.free(kdup); }
+        errdefer { if (kdup.len > 0) unsafe { _.alloc.free(kdup); } }
 
         if (part.idempotency_ring.items.len >= part.quota.idempotency_window) {
-            let oldest = part.idempotency_ring.orderedRemove(0);
+            let oldest = part.idempotency_ring.orderedRemove(0).?;
             oldest.deinit(_.alloc);
         }
 
-        part.idempotency_ring.append(_.alloc, IdempotencyEntry {
+        part.idempotency_ring.push(IdempotencyEntry {
             key: kdup,
             event_seq: seq,
             topic_hash: topic_hash,
@@ -1451,15 +1466,15 @@ pub struct EventBusHub {
 
         // 3. Allocate owned fields with complete errdefer guards
         const top_dup = dupSlice(_.alloc, input.topic)?;
-        errdefer { if (top_dup.len > 0) _.alloc.free(top_dup); }
+        errdefer { if (top_dup.len > 0) unsafe { _.alloc.free(top_dup); } }
         const pay_dup = dupSlice(_.alloc, input.payload)?;
-        errdefer { if (pay_dup.len > 0) _.alloc.free(pay_dup); }
+        errdefer { if (pay_dup.len > 0) unsafe { _.alloc.free(pay_dup); } }
         const idem_dup = dupSlice(_.alloc, input.idempotency_key)?;
-        errdefer { if (idem_dup.len > 0) _.alloc.free(idem_dup); }
+        errdefer { if (idem_dup.len > 0) unsafe { _.alloc.free(idem_dup); } }
         const corr_dup = dupSlice(_.alloc, input.correlation_id)?;
-        errdefer { if (corr_dup.len > 0) _.alloc.free(corr_dup); }
+        errdefer { if (corr_dup.len > 0) unsafe { _.alloc.free(corr_dup); } }
         const ag_dup = dupSlice(_.alloc, input.source_agent)?;
-        errdefer { if (ag_dup.len > 0) _.alloc.free(ag_dup); }
+        errdefer { if (ag_dup.len > 0) unsafe { _.alloc.free(ag_dup); } }
         const hdrs_dup = cloneHeadersInput(_.alloc, input.headers)?;
         errdefer {
             let hi: usize = 0;
@@ -1467,7 +1482,7 @@ pub struct EventBusHub {
                 hdrs_dup[hi].deinit(_.alloc);
                 hi += 1;
             }
-            if (hdrs_dup.len > 0) _.alloc.free(hdrs_dup);
+            if (hdrs_dup.len > 0) unsafe { _.alloc.free(hdrs_dup); }
         }
 
         const seq = part.next_offset;
@@ -1478,7 +1493,7 @@ pub struct EventBusHub {
             _.recordIdempotency(part, input.idempotency_key, seq, thash, approx, input.timestamp_ms)?;
         }
 
-        part.events.append(_.alloc, StoredEvent {
+        part.events.push(StoredEvent {
             offset: seq,
             topic: top_dup,
             topic_hash: thash,
@@ -1496,7 +1511,7 @@ pub struct EventBusHub {
             if (input.idempotency_key.len > 0 and part.idempotency_ring.items.len > 0) {
                 const last_idx = part.idempotency_ring.items.len - 1;
                 if (part.idempotency_ring.items[last_idx].event_seq == seq) {
-                    let rolled = part.idempotency_ring.orderedRemove(last_idx);
+                    let rolled = part.idempotency_ring.orderedRemove(last_idx).?;
                     rolled.deinit(_.alloc);
                 }
             }
@@ -1562,32 +1577,32 @@ pub struct EventBusHub {
         }
 
         const gid_dup = dupSlice(_.alloc, input.group_id)?;
-        errdefer { if (gid_dup.len > 0) _.alloc.free(gid_dup); }
+        errdefer { if (gid_dup.len > 0) unsafe { _.alloc.free(gid_dup); } }
         const desc_dup = dupSlice(_.alloc, input.description)?;
-        errdefer { if (desc_dup.len > 0) _.alloc.free(desc_dup); }
+        errdefer { if (desc_dup.len > 0) unsafe { _.alloc.free(desc_dup); } }
 
-        let pat_list: std.ArrayListUnmanaged([]u8) = .empty;
+        let pat_list = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < pat_list.items.len) {
-                _.alloc.free(pat_list.items[k]);
+                unsafe { _.alloc.free(pat_list.items[k]); }
                 k += 1;
             }
-            pat_list.deinit(_.alloc);
+            pat_list.deinit();
         }
 
         let pi: usize = 0;
         while (pi < input.patterns.len) {
             const pd = dupSlice(_.alloc, input.patterns[pi])?;
-            errdefer { if (pd.len > 0) _.alloc.free(pd); }
-            pat_list.append(_.alloc, pd) catch return error.OutOfMemory;
+            errdefer { if (pd.len > 0) unsafe { _.alloc.free(pd); } }
+            pat_list.push(pd) catch return error.OutOfMemory;
             pi += 1;
         }
 
         const start_read = if (input.start_from_earliest) part.floor_offset else part.next_offset;
         const start_acked = if (start_read > 0) start_read - 1 else 0;
 
-        part.groups.append(_.alloc, ConsumerGroup {
+        part.groups.push(ConsumerGroup {
             group_id: gid_dup,
             description: desc_dup,
             patterns: pat_list,
@@ -1622,8 +1637,8 @@ pub struct EventBusHub {
         }
 
         const pd = dupSlice(_.alloc, pattern)?;
-        errdefer { if (pd.len > 0) _.alloc.free(pd); }
-        grp.patterns.append(_.alloc, pd) catch return error.OutOfMemory;
+        errdefer { if (pd.len > 0) unsafe { _.alloc.free(pd); } }
+        grp.patterns.push(pd) catch return error.OutOfMemory;
         grp.updated_at_ms = now_ms;
     }
 
@@ -1640,8 +1655,8 @@ pub struct EventBusHub {
         while (i < grp.patterns.items.len) {
             if (std.mem.eql(u8, grp.patterns.items[i], pattern)) {
                 if (grp.patterns.items.len == 1) return error.EmptyPatterns;
-                const removed = grp.patterns.orderedRemove(i);
-                _.alloc.free(removed);
+                const removed = grp.patterns.orderedRemove(i).?;
+                unsafe { _.alloc.free(removed); }
                 grp.updated_at_ms = now_ms;
                 return true;
             }
@@ -1657,7 +1672,7 @@ pub struct EventBusHub {
         const t_idx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
         let part = &_.tenants.items[t_idx];
         const g_idx = part.findGroupIndex(group_id) orelse return error.GroupNotFound;
-        let removed = part.groups.orderedRemove(g_idx);
+        let removed = part.groups.orderedRemove(g_idx).?;
         removed.deinit(_.alloc);
     }
 
@@ -1676,7 +1691,7 @@ pub struct EventBusHub {
             return GroupCursorList { alloc: alloc, items: &.{} };
         }
 
-        let out = alloc.alloc(GroupCursorView, cnt) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(GroupCursorView, cnt) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1684,26 +1699,26 @@ pub struct EventBusHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
         let i: usize = 0;
         while (i < cnt) {
             const grp = &part.groups.items[i];
             const gid = dupSlice(alloc, grp.group_id)?;
-            errdefer { if (gid.len > 0) alloc.free(gid); }
+            errdefer { if (gid.len > 0) unsafe { alloc.free(gid); } }
             const desc = dupSlice(alloc, grp.description)?;
-            errdefer { if (desc.len > 0) alloc.free(desc); }
+            errdefer { if (desc.len > 0) unsafe { alloc.free(desc); } }
 
-            let pats = alloc.alloc([]u8, grp.patterns.items.len) catch return error.OutOfMemory;
+            let pats = unsafe { alloc.alloc([]u8, grp.patterns.items.len) } catch return error.OutOfMemory;
             let p_built: usize = 0;
             errdefer {
                 let pk: usize = 0;
                 while (pk < p_built) {
-                    if (pats[pk].len > 0) alloc.free(pats[pk]);
+                    if (pats[pk].len > 0) unsafe { alloc.free(pats[pk]); }
                     pk += 1;
                 }
-                alloc.free(pats);
+                unsafe { alloc.free(pats); }
             }
             let pi: usize = 0;
             while (pi < grp.patterns.items.len) {
@@ -1764,8 +1779,8 @@ pub struct EventBusHub {
         }
 
         // First collect matching indices
-        let matched_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer matched_indices.deinit(alloc);
+        let matched_indices = ManagedVec<usize>.init(alloc);
+        defer matched_indices.deinit();
 
         let last_scanned_offset: u64 = grp.read_offset;
         let scanned_any: bool = false;
@@ -1777,7 +1792,7 @@ pub struct EventBusHub {
                 last_scanned_offset = ev.offset + 1;
                 scanned_any = true;
                 if (grp.matchesTopic(ev.topic)) {
-                    matched_indices.append(alloc, i) catch return error.OutOfMemory;
+                    matched_indices.push(i) catch return error.OutOfMemory;
                 }
             }
             i += 1;
@@ -1791,7 +1806,7 @@ pub struct EventBusHub {
             return EventRecordList { alloc: alloc, items: &.{} };
         }
 
-        let out = alloc.alloc(EventRecordView, matched_indices.items.len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(EventRecordView, matched_indices.items.len) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1799,7 +1814,7 @@ pub struct EventBusHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
         let mi: usize = 0;
@@ -1946,7 +1961,8 @@ pub struct EventBusHub {
                 part.events.items[k] = part.events.items[k + drop_cnt];
                 k += 1;
             }
-            part.events.items.len = rem;
+            part.events.len = rem;
+            part.events.items = part.events.buf[0..rem];
 
             if (freed_bytes <= part.used_bytes) {
                 part.used_bytes -= freed_bytes;
@@ -2050,17 +2066,17 @@ pub struct EventBusHub {
         const ev = &part.events.items[e_idx];
 
         const gid_dup = dupSlice(_.alloc, group_id)?;
-        errdefer { if (gid_dup.len > 0) _.alloc.free(gid_dup); }
+        errdefer { if (gid_dup.len > 0) unsafe { _.alloc.free(gid_dup); } }
         const top_dup = dupSlice(_.alloc, ev.topic)?;
-        errdefer { if (top_dup.len > 0) _.alloc.free(top_dup); }
+        errdefer { if (top_dup.len > 0) unsafe { _.alloc.free(top_dup); } }
         const pay_dup = dupSlice(_.alloc, ev.payload)?;
-        errdefer { if (pay_dup.len > 0) _.alloc.free(pay_dup); }
+        errdefer { if (pay_dup.len > 0) unsafe { _.alloc.free(pay_dup); } }
         const cid_dup = dupSlice(_.alloc, ev.correlation_id)?;
-        errdefer { if (cid_dup.len > 0) _.alloc.free(cid_dup); }
+        errdefer { if (cid_dup.len > 0) unsafe { _.alloc.free(cid_dup); } }
         const ag_dup = dupSlice(_.alloc, ev.source_agent)?;
-        errdefer { if (ag_dup.len > 0) _.alloc.free(ag_dup); }
+        errdefer { if (ag_dup.len > 0) unsafe { _.alloc.free(ag_dup); } }
         const rsn_dup = dupSlice(_.alloc, reason)?;
-        errdefer { if (rsn_dup.len > 0) _.alloc.free(rsn_dup); }
+        errdefer { if (rsn_dup.len > 0) unsafe { _.alloc.free(rsn_dup); } }
         const hdrs_dup = cloneHeadersOwned(_.alloc, ev.headers)?;
         errdefer {
             let hi: usize = 0;
@@ -2068,11 +2084,11 @@ pub struct EventBusHub {
                 hdrs_dup[hi].deinit(_.alloc);
                 hi += 1;
             }
-            if (hdrs_dup.len > 0) _.alloc.free(hdrs_dup);
+            if (hdrs_dup.len > 0) unsafe { _.alloc.free(hdrs_dup); }
         }
 
         const dlq_id = part.next_dlq_id;
-        part.dlq.append(_.alloc, DeadLetterEntry {
+        part.dlq.push(DeadLetterEntry {
             dlq_id: dlq_id,
             event_seq: ev.offset,
             group_id: gid_dup,
@@ -2129,7 +2145,7 @@ pub struct EventBusHub {
             return DeadLetterList { alloc: alloc, items: &.{} };
         }
 
-        let out = alloc.alloc(DeadLetterView, count) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(DeadLetterView, count) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -2137,7 +2153,7 @@ pub struct EventBusHub {
                 out[k].deinit();
                 k += 1;
             }
-            alloc.free(out);
+            unsafe { alloc.free(out); }
         }
 
         let di: usize = 0;
@@ -2184,13 +2200,13 @@ pub struct EventBusHub {
         }
 
         const top_dup = dupSlice(_.alloc, dlq_entry.topic)?;
-        errdefer { if (top_dup.len > 0) _.alloc.free(top_dup); }
+        errdefer { if (top_dup.len > 0) unsafe { _.alloc.free(top_dup); } }
         const pay_dup = dupSlice(_.alloc, dlq_entry.payload)?;
-        errdefer { if (pay_dup.len > 0) _.alloc.free(pay_dup); }
+        errdefer { if (pay_dup.len > 0) unsafe { _.alloc.free(pay_dup); } }
         const cid_dup = dupSlice(_.alloc, dlq_entry.correlation_id)?;
-        errdefer { if (cid_dup.len > 0) _.alloc.free(cid_dup); }
+        errdefer { if (cid_dup.len > 0) unsafe { _.alloc.free(cid_dup); } }
         const ag_dup = dupSlice(_.alloc, dlq_entry.source_agent)?;
-        errdefer { if (ag_dup.len > 0) _.alloc.free(ag_dup); }
+        errdefer { if (ag_dup.len > 0) unsafe { _.alloc.free(ag_dup); } }
         const hdrs_dup = cloneHeadersOwned(_.alloc, dlq_entry.headers)?;
         errdefer {
             let hi: usize = 0;
@@ -2198,13 +2214,13 @@ pub struct EventBusHub {
                 hdrs_dup[hi].deinit(_.alloc);
                 hi += 1;
             }
-            if (hdrs_dup.len > 0) _.alloc.free(hdrs_dup);
+            if (hdrs_dup.len > 0) unsafe { _.alloc.free(hdrs_dup); }
         }
 
         const seq = part.next_offset;
         const thash = computeTopicHash(dlq_entry.topic);
 
-        part.events.append(_.alloc, StoredEvent {
+        part.events.push(StoredEvent {
             offset: seq,
             topic: top_dup,
             topic_hash: thash,
@@ -2240,7 +2256,7 @@ pub struct EventBusHub {
         let i: usize = 0;
         while (i < part.dlq.items.len) {
             if (!only_replayed or part.dlq.items[i].replayed) {
-                let removed = part.dlq.orderedRemove(i);
+                let removed = part.dlq.orderedRemove(i).?;
                 removed.deinit(_.alloc);
                 purged += 1;
             } else {
@@ -2321,14 +2337,13 @@ pub struct EventBusHub {
     }
 
     pub fn renderMarkdownReport(alloc: std.mem.Allocator, title: []const u8): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         const heading = if (title.len > 0) title else "Agent Event Bus Status Report";
         const m = _.getMetrics();
 
-        const header_str = std.fmt.allocPrint(
-            alloc,
+        out.appendFmt(
             "# {s}\n\n" ++
                 "- **Tenants**: {d}\n" ++
                 "- **Queued Events**: {d} ({d} bytes)\n" ++
@@ -2355,14 +2370,11 @@ pub struct EventBusHub {
                 m.total_dlq_replayed,
             },
         ) catch return error.OutOfMemory;
-        defer alloc.free(header_str);
-        out.appendSlice(alloc, header_str) catch return error.OutOfMemory;
 
         let ti: usize = 0;
         while (ti < _.tenants.items.len) {
             const p = &_.tenants.items[ti];
-            const row = std.fmt.allocPrint(
-                alloc,
+            out.appendFmt(
                 "| `{s}` | {d}/{d} | {d}/{d} | {d}..{d} | {d} | {d}/{d} | {d} | {d} |\n",
                 .{
                     p.tenant_id,
@@ -2379,12 +2391,10 @@ pub struct EventBusHub {
                     p.total_compacted_events,
                 },
             ) catch return error.OutOfMemory;
-            defer alloc.free(row);
-            out.appendSlice(alloc, row) catch return error.OutOfMemory;
             ti += 1;
         }
 
-        out.appendSlice(alloc, "\n## Consumer Group Cursors\n\n| Tenant | Group | Patterns | Read | Acked | Lag | Delivered | Nacked |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
+        out.appendSlice("\n## Consumer Group Cursors\n\n| Tenant | Group | Patterns | Read | Acked | Lag | Delivered | Nacked |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n") catch return error.OutOfMemory;
 
         ti = 0;
         while (ti < _.tenants.items.len) {
@@ -2392,16 +2402,15 @@ pub struct EventBusHub {
             let gi: usize = 0;
             while (gi < p.groups.items.len) {
                 const g = &p.groups.items[gi];
-                let pat_buf: std.ArrayListUnmanaged(u8) = .empty;
-                defer pat_buf.deinit(alloc);
+                let pat_buf = OwnedBytes.init(alloc);
+                defer pat_buf.deinit();
                 let pi: usize = 0;
                 while (pi < g.patterns.items.len) {
-                    if (pi > 0) pat_buf.appendSlice(alloc, ", ") catch return error.OutOfMemory;
-                    pat_buf.appendSlice(alloc, g.patterns.items[pi]) catch return error.OutOfMemory;
+                    if (pi > 0) pat_buf.appendSlice(", ") catch return error.OutOfMemory;
+                    pat_buf.appendSlice(g.patterns.items[pi]) catch return error.OutOfMemory;
                     pi += 1;
                 }
-                const grow = std.fmt.allocPrint(
-                    alloc,
+                out.appendFmt(
                     "| `{s}` | `{s}` | `{s}` | {d} | {d} | {d} | {d} | {d} |\n",
                     .{
                         p.tenant_id,
@@ -2414,14 +2423,12 @@ pub struct EventBusHub {
                         g.nacked_count,
                     },
                 ) catch return error.OutOfMemory;
-                defer alloc.free(grow);
-                out.appendSlice(alloc, grow) catch return error.OutOfMemory;
                 gi += 1;
             }
             ti += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -2553,12 +2560,12 @@ pub struct EventBusHub {
         if (raw.len > _.config.max_archive_bytes) return error.ArchiveTooLarge;
 
         const compressed = zstdCompressWithLevel(alloc, raw, level, true) catch return error.ZstdError;
-        defer alloc.free(compressed);
+        defer unsafe { alloc.free(compressed); }
 
         const total_len = EVB_HEADER_SIZE + compressed.len;
         if (total_len > _.config.max_archive_bytes) return error.ArchiveTooLarge;
 
-        let out = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        let out = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         @memcpy(out[0..4], EVB_MAGIC);
         out[4] = EVB_VERSION;
         out[5] = EVB_FLAG_ZSTD;
@@ -2592,7 +2599,7 @@ pub struct EventBusHub {
 
     fn deserializeTenant(*_, r: *BinReader): TenantPartition! {
         const tid = r.readBytesDup(_.alloc)?;
-        errdefer { if (tid.len > 0) _.alloc.free(tid); }
+        errdefer { if (tid.len > 0) unsafe { _.alloc.free(tid); } }
         if (tid.len == 0) return error.CorruptArchive;
 
         const q_max_events = @as(usize, @intCast(r.readU64Le()?));
@@ -2623,14 +2630,14 @@ pub struct EventBusHub {
         // Events
         const ev_cnt = @as(usize, r.readU32Le()?);
         if (ev_cnt > quota.max_events) return error.CorruptArchive;
-        let events: std.ArrayListUnmanaged(StoredEvent) = .empty;
+        let events = ManagedVec<StoredEvent>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < events.items.len) {
                 events.items[k].deinit(_.alloc);
                 k += 1;
             }
-            events.deinit(_.alloc);
+            events.deinit();
         }
 
         let used_bytes: usize = 0;
@@ -2638,17 +2645,17 @@ pub struct EventBusHub {
         while (ei < ev_cnt) {
             const offset = r.readU64Le()?;
             const topic = r.readBytesDup(_.alloc)?;
-            errdefer { if (topic.len > 0) _.alloc.free(topic); }
+            errdefer { if (topic.len > 0) unsafe { _.alloc.free(topic); } }
             validateTopic(topic) catch return error.CorruptArchive;
             const thash = r.readU64Le()?;
             const payload = r.readBytesDup(_.alloc)?;
-            errdefer { if (payload.len > 0) _.alloc.free(payload); }
+            errdefer { if (payload.len > 0) unsafe { _.alloc.free(payload); } }
             const idem = r.readBytesDup(_.alloc)?;
-            errdefer { if (idem.len > 0) _.alloc.free(idem); }
+            errdefer { if (idem.len > 0) unsafe { _.alloc.free(idem); } }
             const corr = r.readBytesDup(_.alloc)?;
-            errdefer { if (corr.len > 0) _.alloc.free(corr); }
+            errdefer { if (corr.len > 0) unsafe { _.alloc.free(corr); } }
             const ag = r.readBytesDup(_.alloc)?;
-            errdefer { if (ag.len > 0) _.alloc.free(ag); }
+            errdefer { if (ag.len > 0) unsafe { _.alloc.free(ag); } }
             const prio = EventPriority.fromU8(r.readU8()?)?;
             const ts = r.readI64Le()?;
             const replay_dlq = r.readU64Le()?;
@@ -2659,11 +2666,11 @@ pub struct EventBusHub {
                     hdrs[hk].deinit(_.alloc);
                     hk += 1;
                 }
-                if (hdrs.len > 0) _.alloc.free(hdrs);
+                if (hdrs.len > 0) unsafe { _.alloc.free(hdrs); }
             }
 
             const approx = estimateEventBytesOwned(topic.len, payload.len, idem.len, corr.len, ag.len, hdrs);
-            events.append(_.alloc, StoredEvent {
+            events.push(StoredEvent {
                 offset: offset,
                 topic: topic,
                 topic_hash: thash,
@@ -2684,25 +2691,25 @@ pub struct EventBusHub {
         // Idempotency ring
         const idem_cnt = @as(usize, r.readU32Le()?);
         if (idem_cnt > quota.idempotency_window) return error.CorruptArchive;
-        let idem_ring: std.ArrayListUnmanaged(IdempotencyEntry) = .empty;
+        let idem_ring = ManagedVec<IdempotencyEntry>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < idem_ring.items.len) {
                 idem_ring.items[k].deinit(_.alloc);
                 k += 1;
             }
-            idem_ring.deinit(_.alloc);
+            idem_ring.deinit();
         }
 
         let ii: usize = 0;
         while (ii < idem_cnt) {
             const key = r.readBytesDup(_.alloc)?;
-            errdefer { if (key.len > 0) _.alloc.free(key); }
+            errdefer { if (key.len > 0) unsafe { _.alloc.free(key); } }
             const eseq = r.readU64Le()?;
             const thash = r.readU64Le()?;
             const sbytes = @as(usize, @intCast(r.readU64Le()?));
             const ts = r.readI64Le()?;
-            idem_ring.append(_.alloc, IdempotencyEntry {
+            idem_ring.push(IdempotencyEntry {
                 key: key,
                 event_seq: eseq,
                 topic_hash: thash,
@@ -2715,41 +2722,41 @@ pub struct EventBusHub {
         // Consumer groups
         const grp_cnt = @as(usize, r.readU32Le()?);
         if (grp_cnt > _.config.max_groups_per_tenant) return error.CorruptArchive;
-        let groups: std.ArrayListUnmanaged(ConsumerGroup) = .empty;
+        let groups = ManagedVec<ConsumerGroup>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < groups.items.len) {
                 groups.items[k].deinit(_.alloc);
                 k += 1;
             }
-            groups.deinit(_.alloc);
+            groups.deinit();
         }
 
         let gi: usize = 0;
         while (gi < grp_cnt) {
             const gid = r.readBytesDup(_.alloc)?;
-            errdefer { if (gid.len > 0) _.alloc.free(gid); }
+            errdefer { if (gid.len > 0) unsafe { _.alloc.free(gid); } }
             if (gid.len == 0) return error.CorruptArchive;
             const desc = r.readBytesDup(_.alloc)?;
-            errdefer { if (desc.len > 0) _.alloc.free(desc); }
+            errdefer { if (desc.len > 0) unsafe { _.alloc.free(desc); } }
 
             const pat_cnt = @as(usize, r.readU32Le()?);
             if (pat_cnt == 0 or pat_cnt > _.config.max_patterns_per_group) return error.CorruptArchive;
-            let pats: std.ArrayListUnmanaged([]u8) = .empty;
+            let pats = ManagedVec<[]u8>.init(_.alloc);
             errdefer {
                 let pk: usize = 0;
                 while (pk < pats.items.len) {
-                    _.alloc.free(pats.items[pk]);
+                    unsafe { _.alloc.free(pats.items[pk]); }
                     pk += 1;
                 }
-                pats.deinit(_.alloc);
+                pats.deinit();
             }
             let pi: usize = 0;
             while (pi < pat_cnt) {
                 const pat = r.readBytesDup(_.alloc)?;
-                errdefer { if (pat.len > 0) _.alloc.free(pat); }
+                errdefer { if (pat.len > 0) unsafe { _.alloc.free(pat); } }
                 validateTopicPattern(pat) catch return error.CorruptArchive;
-                pats.append(_.alloc, pat) catch return error.OutOfMemory;
+                pats.push(pat) catch return error.OutOfMemory;
                 pi += 1;
             }
 
@@ -2762,7 +2769,7 @@ pub struct EventBusHub {
             const c_ms = r.readI64Le()?;
             const u_ms = r.readI64Le()?;
 
-            groups.append(_.alloc, ConsumerGroup {
+            groups.push(ConsumerGroup {
                 group_id: gid,
                 description: desc,
                 patterns: pats,
@@ -2781,14 +2788,14 @@ pub struct EventBusHub {
         // Dead-letter queue
         const dlq_cnt = @as(usize, r.readU32Le()?);
         if (dlq_cnt > quota.max_dlq) return error.CorruptArchive;
-        let dlq: std.ArrayListUnmanaged(DeadLetterEntry) = .empty;
+        let dlq = ManagedVec<DeadLetterEntry>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < dlq.items.len) {
                 dlq.items[k].deinit(_.alloc);
                 k += 1;
             }
-            dlq.deinit(_.alloc);
+            dlq.deinit();
         }
 
         let di: usize = 0;
@@ -2796,19 +2803,19 @@ pub struct EventBusHub {
             const did = r.readU64Le()?;
             const eseq = r.readU64Le()?;
             const gid = r.readBytesDup(_.alloc)?;
-            errdefer { if (gid.len > 0) _.alloc.free(gid); }
+            errdefer { if (gid.len > 0) unsafe { _.alloc.free(gid); } }
             const top = r.readBytesDup(_.alloc)?;
-            errdefer { if (top.len > 0) _.alloc.free(top); }
+            errdefer { if (top.len > 0) unsafe { _.alloc.free(top); } }
             validateTopic(top) catch return error.CorruptArchive;
             const pay = r.readBytesDup(_.alloc)?;
-            errdefer { if (pay.len > 0) _.alloc.free(pay); }
+            errdefer { if (pay.len > 0) unsafe { _.alloc.free(pay); } }
             const cid = r.readBytesDup(_.alloc)?;
-            errdefer { if (cid.len > 0) _.alloc.free(cid); }
+            errdefer { if (cid.len > 0) unsafe { _.alloc.free(cid); } }
             const ag = r.readBytesDup(_.alloc)?;
-            errdefer { if (ag.len > 0) _.alloc.free(ag); }
+            errdefer { if (ag.len > 0) unsafe { _.alloc.free(ag); } }
             const prio = EventPriority.fromU8(r.readU8()?)?;
             const rsn = r.readBytesDup(_.alloc)?;
-            errdefer { if (rsn.len > 0) _.alloc.free(rsn); }
+            errdefer { if (rsn.len > 0) unsafe { _.alloc.free(rsn); } }
             const fms = r.readI64Le()?;
             const rcnt = r.readU32Le()?;
             const rep = r.readBool()?;
@@ -2820,10 +2827,10 @@ pub struct EventBusHub {
                     hdrs[hk].deinit(_.alloc);
                     hk += 1;
                 }
-                if (hdrs.len > 0) _.alloc.free(hdrs);
+                if (hdrs.len > 0) unsafe { _.alloc.free(hdrs); }
             }
 
-            dlq.append(_.alloc, DeadLetterEntry {
+            dlq.push(DeadLetterEntry {
                 dlq_id: did,
                 event_seq: eseq,
                 group_id: gid,
@@ -2872,7 +2879,7 @@ pub struct EventBusHub {
 
         const comp_payload = archive[EVB_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len != @as(usize, hdr.raw_len)) return error.CorruptArchive;
         if (computeFnv1a64(raw) != hdr.raw_fnv64) return error.ChecksumMismatch;
@@ -2883,14 +2890,14 @@ pub struct EventBusHub {
             return error.CorruptArchive;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantPartition) = .empty;
+        let staged_tenants = ManagedVec<TenantPartition>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged_tenants.items.len) {
                 staged_tenants.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let total_events: usize = 0;
@@ -2917,7 +2924,7 @@ pub struct EventBusHub {
             total_dlq += part.dlq.items.len;
             total_idem += part.idempotency_ring.items.len;
 
-            staged_tenants.append(_.alloc, part) catch return error.OutOfMemory;
+            staged_tenants.push(part) catch return error.OutOfMemory;
             ti += 1;
         }
 
@@ -2929,7 +2936,7 @@ pub struct EventBusHub {
             _.tenants.items[old_i].deinit(_.alloc);
             old_i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.tenants = staged_tenants;
 
         return ArchiveImportReport {

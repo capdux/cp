@@ -899,8 +899,13 @@ impl Codegen {
                         self.map_type_name(&ei.enum_name.sym)
                     };
                     if let Some(tuple_args) = &ei.tuple_args {
-                        let args_str: Vec<String> =
-                            tuple_args.iter().map(|a| self.generate_expr(a)).collect();
+                        let args_str: Vec<String> = tuple_args
+                            .iter()
+                            .map(|a| {
+                                let raw = self.generate_expr(a);
+                                self.wrap_raii_move_expr(a, raw)
+                            })
+                            .collect();
                         return format!("{}{{ {} }}", mapped_name, args_str.join(", "));
                     }
                     let enum_opt = self.enum_defs.get(base_name).cloned();
@@ -927,11 +932,12 @@ impl Codegen {
                                             || matches!(v.tuple_type, Some(Type::Void)))
                                 })
                             });
-                        let val_code = if let Some(ref field_ty) = field_ty_opt {
+                        let raw_val_code = if let Some(ref field_ty) = field_ty_opt {
                             self.generate_expr_with_expected_field_type(&f.val, field_ty)
                         } else {
                             self.generate_expr(&f.val)
                         };
+                        let val_code = self.wrap_raii_move_expr(&f.val, raw_val_code);
                         let val_out = if val_code == ".{}"
                             && (is_void_field
                                 || matches!(f.key.sym.as_str(), "null" | "none" | "void"))

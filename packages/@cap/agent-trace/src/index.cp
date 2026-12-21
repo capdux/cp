@@ -3,6 +3,7 @@
 // for multi-tenant Agents. Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const AGENT_TRACE_VERSION: []const u8 = "1.0.0";
 pub const TRACEPARENT_LEN: usize = 55;
@@ -67,45 +68,55 @@ fn allZeroBytes(bytes: []const u8): bool {
     return true;
 }
 
-fn appendU64(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u64): void! {
+fn dupeStr(alloc: std.mem.Allocator, s: []const u8): []const u8! {
+    return unsafe { alloc.dupe(u8, s) } catch return AgentTraceError.OutOfMemory;
+}
+
+fn freeStr(alloc: std.mem.Allocator, s: []const u8) {
+    unsafe {
+        alloc.free(s);
+    }
+}
+
+fn appendU64(out: *OwnedBytes, value: u64): void! {
     let tmp: [32]u8 = undefined;
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return AgentTraceError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return AgentTraceError.OutOfMemory;
+    out.appendSlice(rendered) catch return AgentTraceError.OutOfMemory;
 }
 
-fn appendU32(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u32): void! {
-    appendU64(out, alloc, value as u64)?;
+fn appendU32(out: *OwnedBytes, value: u32): void! {
+    appendU64(out, value as u64)?;
 }
 
-fn appendJsonEscaped(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    out.append(alloc, '"') catch return AgentTraceError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void! {
+    out.appendByte('"') catch return AgentTraceError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         if (ch == '"') {
-            out.appendSlice(alloc, "\\\"") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\\"") catch return AgentTraceError.OutOfMemory;
         } else if (ch == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\\\") catch return AgentTraceError.OutOfMemory;
         } else if (ch == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\b") catch return AgentTraceError.OutOfMemory;
         } else if (ch == 0x0c) {
-            out.appendSlice(alloc, "\\f") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\f") catch return AgentTraceError.OutOfMemory;
         } else if (ch == '\n') {
-            out.appendSlice(alloc, "\\n") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\n") catch return AgentTraceError.OutOfMemory;
         } else if (ch == '\r') {
-            out.appendSlice(alloc, "\\r") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\r") catch return AgentTraceError.OutOfMemory;
         } else if (ch == '\t') {
-            out.appendSlice(alloc, "\\t") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\\t") catch return AgentTraceError.OutOfMemory;
         } else if (ch < 0x20) {
             let esc: [6]u8 = undefined;
             const rendered = std.fmt.bufPrint(esc[0..], "\\u{x:0>4}", .{ch}) catch return AgentTraceError.OutOfMemory;
-            out.appendSlice(alloc, rendered) catch return AgentTraceError.OutOfMemory;
+            out.appendSlice(rendered) catch return AgentTraceError.OutOfMemory;
         } else {
-            out.append(alloc, ch) catch return AgentTraceError.OutOfMemory;
+            out.appendByte(ch) catch return AgentTraceError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return AgentTraceError.OutOfMemory;
+    out.appendByte('"') catch return AgentTraceError.OutOfMemory;
 }
 
 // ============================================================================
@@ -142,9 +153,11 @@ pub struct TraceId {
     }
 
     pub fn toHex(alloc: std.mem.Allocator): []const u8! {
-        let buf = alloc.alloc(u8, 32) catch return AgentTraceError.OutOfMemory;
-        encodeHexLower(_.bytes[0..], buf);
-        return buf;
+        let tmp: [32]u8 = undefined;
+        encodeHexLower(_.bytes[0..], tmp[0..]);
+        let out = OwnedBytes.fromSlice(alloc, tmp[0..]) catch return AgentTraceError.OutOfMemory;
+        errdefer out.deinit();
+        return out.toOwnedSlice() catch return AgentTraceError.OutOfMemory;
     }
 }
 
@@ -178,9 +191,11 @@ pub struct SpanId {
     }
 
     pub fn toHex(alloc: std.mem.Allocator): []const u8! {
-        let buf = alloc.alloc(u8, 16) catch return AgentTraceError.OutOfMemory;
-        encodeHexLower(_.bytes[0..], buf);
-        return buf;
+        let tmp: [16]u8 = undefined;
+        encodeHexLower(_.bytes[0..], tmp[0..]);
+        let out = OwnedBytes.fromSlice(alloc, tmp[0..]) catch return AgentTraceError.OutOfMemory;
+        errdefer out.deinit();
+        return out.toOwnedSlice() catch return AgentTraceError.OutOfMemory;
     }
 }
 
@@ -282,7 +297,9 @@ pub fn formatTraceParentBuf(tp: TraceParent, out: *[TRACEPARENT_LEN]u8): []const
 pub fn formatTraceParent(alloc: std.mem.Allocator, tp: TraceParent): []const u8! {
     let buf: [TRACEPARENT_LEN]u8 = undefined;
     const formatted = formatTraceParentBuf(tp, &buf)?;
-    return alloc.dupe(u8, formatted) catch return AgentTraceError.OutOfMemory;
+    let out = OwnedBytes.fromSlice(alloc, formatted) catch return AgentTraceError.OutOfMemory;
+    errdefer out.deinit();
+    return out.toOwnedSlice() catch return AgentTraceError.OutOfMemory;
 }
 
 // ============================================================================
@@ -350,9 +367,9 @@ fn matchBearerPrefix(text: []const u8, pos: usize): bool {
 /// - GitHub `ghp_...` -> `[REDACTED:ghp]`
 /// - Google API `AIza...` -> `[REDACTED:AIza]`
 /// - Slack `xoxb-...` -> `[REDACTED:xoxb]`
-fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+fn redactSecretsToOwned(alloc: std.mem.Allocator, text: []const u8): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     let i: usize = 0;
     while (i < text.len) {
@@ -368,7 +385,7 @@ fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
                     j += 1;
                 }
                 if (j - tok_start >= 6) {
-                    out.appendSlice(alloc, "Bearer [REDACTED]") catch return AgentTraceError.OutOfMemory;
+                    out.appendSlice("Bearer [REDACTED]") catch return AgentTraceError.OutOfMemory;
                     i = j;
                     continue;
                 }
@@ -381,7 +398,7 @@ fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
                     j += 1;
                 }
                 if (j - (i + 3) >= 8) {
-                    out.appendSlice(alloc, "[REDACTED:sk]") catch return AgentTraceError.OutOfMemory;
+                    out.appendSlice("[REDACTED:sk]") catch return AgentTraceError.OutOfMemory;
                     i = j;
                     continue;
                 }
@@ -394,7 +411,7 @@ fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
                     j += 1;
                 }
                 if (j - (i + 4) >= 8) {
-                    out.appendSlice(alloc, "[REDACTED:ghp]") catch return AgentTraceError.OutOfMemory;
+                    out.appendSlice("[REDACTED:ghp]") catch return AgentTraceError.OutOfMemory;
                     i = j;
                     continue;
                 }
@@ -407,7 +424,7 @@ fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
                     j += 1;
                 }
                 if (j - (i + 4) >= 8) {
-                    out.appendSlice(alloc, "[REDACTED:AIza]") catch return AgentTraceError.OutOfMemory;
+                    out.appendSlice("[REDACTED:AIza]") catch return AgentTraceError.OutOfMemory;
                     i = j;
                     continue;
                 }
@@ -420,18 +437,24 @@ fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
                     j += 1;
                 }
                 if (j - (i + 5) >= 8) {
-                    out.appendSlice(alloc, "[REDACTED:xoxb]") catch return AgentTraceError.OutOfMemory;
+                    out.appendSlice("[REDACTED:xoxb]") catch return AgentTraceError.OutOfMemory;
                     i = j;
                     continue;
                 }
             }
         }
 
-        out.append(alloc, text[i]) catch return AgentTraceError.OutOfMemory;
+        out.appendByte(text[i]) catch return AgentTraceError.OutOfMemory;
         i += 1;
     }
 
-    return out.toOwnedSlice(alloc) catch return AgentTraceError.OutOfMemory;
+    return out;
+}
+
+fn redactSecretsImpl(alloc: std.mem.Allocator, text: []const u8): []const u8! {
+    let out = redactSecretsToOwned(alloc, text)?;
+    errdefer out.deinit();
+    return out.toOwnedSlice() catch return AgentTraceError.OutOfMemory;
 }
 
 /// Masks sensitive credentials and API tokens before trace export:
@@ -526,13 +549,13 @@ pub struct GenAiSpan {
     }
 
     fn freeOwned(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.name);
-        alloc.free(_.error_msg);
-        alloc.free(_.gen_ai_system);
-        alloc.free(_.gen_ai_model);
-        alloc.free(_.tool_name);
-        alloc.free(_.attributes_summary);
+        freeStr(alloc, _.tenant_id);
+        freeStr(alloc, _.name);
+        freeStr(alloc, _.error_msg);
+        freeStr(alloc, _.gen_ai_system);
+        freeStr(alloc, _.gen_ai_model);
+        freeStr(alloc, _.tool_name);
+        freeStr(alloc, _.attributes_summary);
         _.tenant_id = "";
         _.name = "";
         _.error_msg = "";
@@ -544,39 +567,37 @@ pub struct GenAiSpan {
 }
 
 fn appendOtlpStringAttr(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     value: []const u8,
 ): void! {
     if (!first.*) {
-        out.append(alloc, ',') catch return AgentTraceError.OutOfMemory;
+        out.appendByte(',') catch return AgentTraceError.OutOfMemory;
     }
     first.* = false;
-    out.appendSlice(alloc, "{\"key\":") catch return AgentTraceError.OutOfMemory;
-    appendJsonEscaped(out, alloc, key)?;
-    out.appendSlice(alloc, ",\"value\":{\"stringValue\":") catch return AgentTraceError.OutOfMemory;
-    appendJsonEscaped(out, alloc, value)?;
-    out.appendSlice(alloc, "}}") catch return AgentTraceError.OutOfMemory;
+    out.appendSlice("{\"key\":") catch return AgentTraceError.OutOfMemory;
+    appendJsonEscaped(out, key)?;
+    out.appendSlice(",\"value\":{\"stringValue\":") catch return AgentTraceError.OutOfMemory;
+    appendJsonEscaped(out, value)?;
+    out.appendSlice("}}") catch return AgentTraceError.OutOfMemory;
 }
 
 fn appendOtlpIntAttr(
-    out: *std.ArrayListUnmanaged(u8),
-    alloc: std.mem.Allocator,
+    out: *OwnedBytes,
     first: *bool,
     key: []const u8,
     value: u64,
 ): void! {
     if (!first.*) {
-        out.append(alloc, ',') catch return AgentTraceError.OutOfMemory;
+        out.appendByte(',') catch return AgentTraceError.OutOfMemory;
     }
     first.* = false;
-    out.appendSlice(alloc, "{\"key\":") catch return AgentTraceError.OutOfMemory;
-    appendJsonEscaped(out, alloc, key)?;
-    out.appendSlice(alloc, ",\"value\":{\"intValue\":\"") catch return AgentTraceError.OutOfMemory;
-    appendU64(out, alloc, value)?;
-    out.appendSlice(alloc, "\"}}") catch return AgentTraceError.OutOfMemory;
+    out.appendSlice("{\"key\":") catch return AgentTraceError.OutOfMemory;
+    appendJsonEscaped(out, key)?;
+    out.appendSlice(",\"value\":{\"intValue\":\"") catch return AgentTraceError.OutOfMemory;
+    appendU64(out, value)?;
+    out.appendSlice("\"}}") catch return AgentTraceError.OutOfMemory;
 }
 
 pub class AgentTracer {
@@ -584,7 +605,7 @@ pub class AgentTracer {
     service_name: []const u8 = "",
     tenant_id: []const u8 = "",
     trace_id: TraceId = TraceId {},
-    spans: std.ArrayListUnmanaged(GenAiSpan) = .empty,
+    spans: ManagedVec<GenAiSpan>,
     active: bool = true,
 
     /// Creates a new tracer with a freshly generated CSPRNG W3C `TraceId`.
@@ -606,15 +627,15 @@ pub class AgentTracer {
         if (trace_id.isZero()) {
             return AgentTraceError.AllZeroId;
         }
-        const owned_service = alloc.dupe(u8, service_name) catch return AgentTraceError.OutOfMemory;
-        errdefer alloc.free(owned_service);
-        const owned_tenant = alloc.dupe(u8, tenant_id) catch return AgentTraceError.OutOfMemory;
+        const owned_service = dupeStr(alloc, service_name)?;
+        errdefer freeStr(alloc, owned_service);
+        const owned_tenant = dupeStr(alloc, tenant_id)?;
         return AgentTracer {
             alloc: alloc,
             service_name: owned_service,
             tenant_id: owned_tenant,
             trace_id: trace_id,
-            spans: .empty,
+            spans: ManagedVec<GenAiSpan>.init(alloc),
             active: true,
         };
     }
@@ -637,9 +658,9 @@ pub class AgentTracer {
                 _.spans.items[i].freeOwned(_.alloc);
                 i += 1;
             }
-            _.spans.deinit(_.alloc);
-            _.alloc.free(_.service_name);
-            _.alloc.free(_.tenant_id);
+            _.spans.deinit();
+            freeStr(_.alloc, _.service_name);
+            freeStr(_.alloc, _.tenant_id);
             _.service_name = "";
             _.tenant_id = "";
             _.active = false;
@@ -659,20 +680,20 @@ pub class AgentTracer {
         parent_span_id: SpanId,
         start_ms: u64,
     ): usize! {
-        const owned_tenant = _.alloc.dupe(u8, _.tenant_id) catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_tenant);
-        const owned_name = _.alloc.dupe(u8, name) catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_name);
-        const owned_err = _.alloc.dupe(u8, "") catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_err);
-        const owned_sys = _.alloc.dupe(u8, "") catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_sys);
-        const owned_model = _.alloc.dupe(u8, "") catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_model);
-        const owned_tool = _.alloc.dupe(u8, "") catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_tool);
-        const owned_summary = _.alloc.dupe(u8, "") catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_summary);
+        const owned_tenant = dupeStr(_.alloc, _.tenant_id)?;
+        errdefer freeStr(_.alloc, owned_tenant);
+        const owned_name = dupeStr(_.alloc, name)?;
+        errdefer freeStr(_.alloc, owned_name);
+        const owned_err = dupeStr(_.alloc, "")?;
+        errdefer freeStr(_.alloc, owned_err);
+        const owned_sys = dupeStr(_.alloc, "")?;
+        errdefer freeStr(_.alloc, owned_sys);
+        const owned_model = dupeStr(_.alloc, "")?;
+        errdefer freeStr(_.alloc, owned_model);
+        const owned_tool = dupeStr(_.alloc, "")?;
+        errdefer freeStr(_.alloc, owned_tool);
+        const owned_summary = dupeStr(_.alloc, "")?;
+        errdefer freeStr(_.alloc, owned_summary);
 
         const idx = _.spans.items.len;
         const span = GenAiSpan {
@@ -694,7 +715,7 @@ pub class AgentTracer {
             tool_name: owned_tool,
             attributes_summary: owned_summary,
         };
-        _.spans.append(_.alloc, span) catch return AgentTraceError.OutOfMemory;
+        _.spans.push(span) catch return AgentTraceError.OutOfMemory;
         return idx;
     }
 
@@ -703,8 +724,8 @@ pub class AgentTracer {
         if (idx >= _.spans.items.len) {
             return AgentTraceError.InvalidSpanIndex;
         }
-        const owned_err = _.alloc.dupe(u8, err_msg) catch return AgentTraceError.OutOfMemory;
-        _.alloc.free(_.spans.items[idx].error_msg);
+        const owned_err = dupeStr(_.alloc, err_msg)?;
+        freeStr(_.alloc, _.spans.items[idx].error_msg);
         _.spans.items[idx].end_ms = end_ms;
         _.spans.items[idx].status_ok = ok;
         _.spans.items[idx].error_msg = owned_err;
@@ -723,12 +744,12 @@ pub class AgentTracer {
         if (idx >= _.spans.items.len) {
             return AgentTraceError.InvalidSpanIndex;
         }
-        const owned_sys = _.alloc.dupe(u8, system) catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_sys);
-        const owned_model = _.alloc.dupe(u8, model) catch return AgentTraceError.OutOfMemory;
+        const owned_sys = dupeStr(_.alloc, system)?;
+        errdefer freeStr(_.alloc, owned_sys);
+        const owned_model = dupeStr(_.alloc, model)?;
 
-        _.alloc.free(_.spans.items[idx].gen_ai_system);
-        _.alloc.free(_.spans.items[idx].gen_ai_model);
+        freeStr(_.alloc, _.spans.items[idx].gen_ai_system);
+        freeStr(_.alloc, _.spans.items[idx].gen_ai_model);
         _.spans.items[idx].gen_ai_system = owned_sys;
         _.spans.items[idx].gen_ai_model = owned_model;
         _.spans.items[idx].input_tokens = in_tok;
@@ -741,12 +762,12 @@ pub class AgentTracer {
         if (idx >= _.spans.items.len) {
             return AgentTraceError.InvalidSpanIndex;
         }
-        const owned_tool = _.alloc.dupe(u8, tool_name) catch return AgentTraceError.OutOfMemory;
-        errdefer _.alloc.free(owned_tool);
-        const owned_summary = _.alloc.dupe(u8, summary) catch return AgentTraceError.OutOfMemory;
+        const owned_tool = dupeStr(_.alloc, tool_name)?;
+        errdefer freeStr(_.alloc, owned_tool);
+        const owned_summary = dupeStr(_.alloc, summary)?;
 
-        _.alloc.free(_.spans.items[idx].tool_name);
-        _.alloc.free(_.spans.items[idx].attributes_summary);
+        freeStr(_.alloc, _.spans.items[idx].tool_name);
+        freeStr(_.alloc, _.spans.items[idx].attributes_summary);
         _.spans.items[idx].tool_name = owned_tool;
         _.spans.items[idx].attributes_summary = owned_summary;
     }
@@ -820,25 +841,25 @@ pub class AgentTracer {
     /// OpenTelemetry GenAI Semantic Convention (`gen_ai.*`) attributes.
     /// Automatically redacts secrets in span names, summaries, tool names, and error messages.
     pub fn exportOtlpJson(alloc: std.mem.Allocator): []const u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.appendSlice(alloc, "{\"resourceSpans\":[{\"resource\":{\"attributes\":[") catch return AgentTraceError.OutOfMemory;
+        out.appendSlice("{\"resourceSpans\":[{\"resource\":{\"attributes\":[") catch return AgentTraceError.OutOfMemory;
 
         let res_first = true;
-        appendOtlpStringAttr(&out, alloc, &res_first, "service.name", _.service_name)?;
+        appendOtlpStringAttr(&out, &res_first, "service.name", _.service_name)?;
         if (_.tenant_id.len > 0) {
-            appendOtlpStringAttr(&out, alloc, &res_first, "tenant.id", _.tenant_id)?;
+            appendOtlpStringAttr(&out, &res_first, "tenant.id", _.tenant_id)?;
         }
 
-        out.appendSlice(alloc, "]},\"scopeSpans\":[{\"scope\":{\"name\":\"@cap/agent-trace\",\"version\":\"") catch return AgentTraceError.OutOfMemory;
-        out.appendSlice(alloc, AGENT_TRACE_VERSION) catch return AgentTraceError.OutOfMemory;
-        out.appendSlice(alloc, "\"},\"spans\":[") catch return AgentTraceError.OutOfMemory;
+        out.appendSlice("]},\"scopeSpans\":[{\"scope\":{\"name\":\"@cap/agent-trace\",\"version\":\"") catch return AgentTraceError.OutOfMemory;
+        out.appendSlice(AGENT_TRACE_VERSION) catch return AgentTraceError.OutOfMemory;
+        out.appendSlice("\"},\"spans\":[") catch return AgentTraceError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.spans.items.len) {
             if (i > 0) {
-                out.append(alloc, ',') catch return AgentTraceError.OutOfMemory;
+                out.appendByte(',') catch return AgentTraceError.OutOfMemory;
             }
             const span = _.spans.items[i];
 
@@ -847,83 +868,83 @@ pub class AgentTracer {
             let sid_hex: [16]u8 = undefined;
             const sid_str = span.span_id.toHexBuf(&sid_hex);
 
-            out.appendSlice(alloc, "{\"traceId\":\"") catch return AgentTraceError.OutOfMemory;
-            out.appendSlice(alloc, tid_str) catch return AgentTraceError.OutOfMemory;
-            out.appendSlice(alloc, "\",\"spanId\":\"") catch return AgentTraceError.OutOfMemory;
-            out.appendSlice(alloc, sid_str) catch return AgentTraceError.OutOfMemory;
-            out.append(alloc, '"') catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("{\"traceId\":\"") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice(tid_str) catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("\",\"spanId\":\"") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice(sid_str) catch return AgentTraceError.OutOfMemory;
+            out.appendByte('"') catch return AgentTraceError.OutOfMemory;
 
             if (!span.parent_span_id.isZero()) {
                 let pid_hex: [16]u8 = undefined;
                 const pid_str = span.parent_span_id.toHexBuf(&pid_hex);
-                out.appendSlice(alloc, ",\"parentSpanId\":\"") catch return AgentTraceError.OutOfMemory;
-                out.appendSlice(alloc, pid_str) catch return AgentTraceError.OutOfMemory;
-                out.append(alloc, '"') catch return AgentTraceError.OutOfMemory;
+                out.appendSlice(",\"parentSpanId\":\"") catch return AgentTraceError.OutOfMemory;
+                out.appendSlice(pid_str) catch return AgentTraceError.OutOfMemory;
+                out.appendByte('"') catch return AgentTraceError.OutOfMemory;
             }
 
-            const safe_name = redactSecretsImpl(alloc, span.name)?;
-            defer alloc.free(safe_name);
-            out.appendSlice(alloc, ",\"name\":") catch return AgentTraceError.OutOfMemory;
-            appendJsonEscaped(&out, alloc, safe_name)?;
+            let safe_name = redactSecretsToOwned(alloc, span.name)?;
+            defer safe_name.deinit();
+            out.appendSlice(",\"name\":") catch return AgentTraceError.OutOfMemory;
+            appendJsonEscaped(&out, safe_name.asSlice())?;
 
-            out.appendSlice(alloc, ",\"kind\":") catch return AgentTraceError.OutOfMemory;
-            appendU32(&out, alloc, span.kind.otlpSpanKind())?;
+            out.appendSlice(",\"kind\":") catch return AgentTraceError.OutOfMemory;
+            appendU32(&out, span.kind.otlpSpanKind())?;
 
-            out.appendSlice(alloc, ",\"startTimeUnixNano\":\"") catch return AgentTraceError.OutOfMemory;
-            appendU64(&out, alloc, span.start_ms * 1000000)?;
-            out.appendSlice(alloc, "\",\"endTimeUnixNano\":\"") catch return AgentTraceError.OutOfMemory;
-            appendU64(&out, alloc, span.end_ms * 1000000)?;
-            out.appendSlice(alloc, "\",\"attributes\":[") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice(",\"startTimeUnixNano\":\"") catch return AgentTraceError.OutOfMemory;
+            appendU64(&out, span.start_ms * 1000000)?;
+            out.appendSlice("\",\"endTimeUnixNano\":\"") catch return AgentTraceError.OutOfMemory;
+            appendU64(&out, span.end_ms * 1000000)?;
+            out.appendSlice("\",\"attributes\":[") catch return AgentTraceError.OutOfMemory;
 
             let attr_first = true;
-            appendOtlpStringAttr(&out, alloc, &attr_first, "gen_ai.operation.name", span.kind.genAiOperationName())?;
-            appendOtlpStringAttr(&out, alloc, &attr_first, "cap.span.kind", span.kind.asStr())?;
+            appendOtlpStringAttr(&out, &attr_first, "gen_ai.operation.name", span.kind.genAiOperationName())?;
+            appendOtlpStringAttr(&out, &attr_first, "cap.span.kind", span.kind.asStr())?;
 
             if (span.tenant_id.len > 0) {
-                appendOtlpStringAttr(&out, alloc, &attr_first, "tenant.id", span.tenant_id)?;
+                appendOtlpStringAttr(&out, &attr_first, "tenant.id", span.tenant_id)?;
             }
             if (span.gen_ai_system.len > 0) {
-                appendOtlpStringAttr(&out, alloc, &attr_first, "gen_ai.system", span.gen_ai_system)?;
+                appendOtlpStringAttr(&out, &attr_first, "gen_ai.system", span.gen_ai_system)?;
             }
             if (span.gen_ai_model.len > 0) {
-                appendOtlpStringAttr(&out, alloc, &attr_first, "gen_ai.request.model", span.gen_ai_model)?;
+                appendOtlpStringAttr(&out, &attr_first, "gen_ai.request.model", span.gen_ai_model)?;
             }
             if (span.input_tokens > 0 || span.gen_ai_system.len > 0) {
-                appendOtlpIntAttr(&out, alloc, &attr_first, "gen_ai.usage.input_tokens", span.input_tokens)?;
+                appendOtlpIntAttr(&out, &attr_first, "gen_ai.usage.input_tokens", span.input_tokens)?;
             }
             if (span.output_tokens > 0 || span.gen_ai_system.len > 0) {
-                appendOtlpIntAttr(&out, alloc, &attr_first, "gen_ai.usage.output_tokens", span.output_tokens)?;
+                appendOtlpIntAttr(&out, &attr_first, "gen_ai.usage.output_tokens", span.output_tokens)?;
             }
             if (span.cost_micro_usd > 0) {
-                appendOtlpIntAttr(&out, alloc, &attr_first, "gen_ai.usage.cost_micro_usd", span.cost_micro_usd)?;
+                appendOtlpIntAttr(&out, &attr_first, "gen_ai.usage.cost_micro_usd", span.cost_micro_usd)?;
             }
             if (span.tool_name.len > 0) {
-                const safe_tool = redactSecretsImpl(alloc, span.tool_name)?;
-                defer alloc.free(safe_tool);
-                appendOtlpStringAttr(&out, alloc, &attr_first, "gen_ai.tool.name", safe_tool)?;
+                let safe_tool = redactSecretsToOwned(alloc, span.tool_name)?;
+                defer safe_tool.deinit();
+                appendOtlpStringAttr(&out, &attr_first, "gen_ai.tool.name", safe_tool.asSlice())?;
             }
             if (span.attributes_summary.len > 0) {
-                const safe_summary = redactSecretsImpl(alloc, span.attributes_summary)?;
-                defer alloc.free(safe_summary);
-                appendOtlpStringAttr(&out, alloc, &attr_first, "cap.attributes.summary", safe_summary)?;
+                let safe_summary = redactSecretsToOwned(alloc, span.attributes_summary)?;
+                defer safe_summary.deinit();
+                appendOtlpStringAttr(&out, &attr_first, "cap.attributes.summary", safe_summary.asSlice())?;
             }
 
-            out.appendSlice(alloc, "],\"status\":") catch return AgentTraceError.OutOfMemory;
+            out.appendSlice("],\"status\":") catch return AgentTraceError.OutOfMemory;
             if (span.status_ok) {
-                out.appendSlice(alloc, "{\"code\":1}") catch return AgentTraceError.OutOfMemory;
+                out.appendSlice("{\"code\":1}") catch return AgentTraceError.OutOfMemory;
             } else {
-                const safe_err = redactSecretsImpl(alloc, span.error_msg)?;
-                defer alloc.free(safe_err);
-                out.appendSlice(alloc, "{\"code\":2,\"message\":") catch return AgentTraceError.OutOfMemory;
-                appendJsonEscaped(&out, alloc, safe_err)?;
-                out.append(alloc, '}') catch return AgentTraceError.OutOfMemory;
+                let safe_err = redactSecretsToOwned(alloc, span.error_msg)?;
+                defer safe_err.deinit();
+                out.appendSlice("{\"code\":2,\"message\":") catch return AgentTraceError.OutOfMemory;
+                appendJsonEscaped(&out, safe_err.asSlice())?;
+                out.appendByte('}') catch return AgentTraceError.OutOfMemory;
             }
 
-            out.append(alloc, '}') catch return AgentTraceError.OutOfMemory;
+            out.appendByte('}') catch return AgentTraceError.OutOfMemory;
             i += 1;
         }
 
-        out.appendSlice(alloc, "]}]}]}") catch return AgentTraceError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return AgentTraceError.OutOfMemory;
+        out.appendSlice("]}]}]}") catch return AgentTraceError.OutOfMemory;
+        return out.toOwnedSlice() catch return AgentTraceError.OutOfMemory;
     }
 }

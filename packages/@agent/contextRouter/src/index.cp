@@ -32,6 +32,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const CTX_MAGIC: []const u8 = "CTX1";
@@ -101,8 +102,8 @@ pub struct OwnedChatMessage {
     pub name: []u8,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        if (_.content.len > 0) alloc.free(_.content);
-        if (_.name.len > 0) alloc.free(_.name);
+        freeSlice(alloc, _.content);
+        freeSlice(alloc, _.name);
     }
 }
 
@@ -169,7 +170,7 @@ pub struct CacheLookupResult {
     pub saved_completion_tokens: u64,
 
     pub fn deinit(alloc: std.mem.Allocator) {
-        if (_.response_text.len > 0) alloc.free(_.response_text);
+        freeSlice(alloc, _.response_text);
     }
 }
 
@@ -224,7 +225,11 @@ pub struct CompactedContext {
             _.messages[i].deinit(alloc);
             i += 1;
         }
-        if (_.messages.len > 0) alloc.free(_.messages);
+        if (_.messages.len > 0) {
+            unsafe {
+                alloc.free(_.messages);
+            }
+        }
     }
 }
 
@@ -272,9 +277,17 @@ fn fnv1a64Seeded(seed: u64, data: []const u8): u64 {
 
 fn dupSlice(alloc: std.mem.Allocator, s: []const u8): []u8! {
     if (s.len == 0) return &.{};
-    const buf = alloc.alloc(u8, s.len) catch return RouterError.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, s.len) } catch return RouterError.OutOfMemory;
     @memcpy(buf, s);
     return buf;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe {
+            alloc.free(s);
+        }
+    }
 }
 
 fn feedSha256U32(hasher: *std.crypto.hash.sha2.Sha256, v: u32) {
@@ -343,8 +356,8 @@ fn toLowerAscii(b: u8): u8 {
 
 // Normalizes query text: lowercase ASCII, collapse whitespace/punctuation into single spaces, trim edges.
 pub fn normalizeQuery(alloc: std.mem.Allocator, text: []const u8): []u8! {
-    let buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer buf.deinit(alloc);
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
 
     let prev_space = true;
     let i: usize = 0;
@@ -352,37 +365,40 @@ pub fn normalizeQuery(alloc: std.mem.Allocator, text: []const u8): []u8! {
         const b = text[i];
         if (isAsciiSpaceOrPunct(b)) {
             if (!prev_space) {
-                buf.append(alloc, ' ') catch return RouterError.OutOfMemory;
+                buf.appendByte(' ') catch return RouterError.OutOfMemory;
                 prev_space = true;
             }
         } else {
-            buf.append(alloc, toLowerAscii(b)) catch return RouterError.OutOfMemory;
+            buf.appendByte(toLowerAscii(b)) catch return RouterError.OutOfMemory;
             prev_space = false;
         }
         i += 1;
     }
 
-    while (buf.items.len > 0 && buf.items[buf.items.len - 1] == ' ') {
-        * = buf.pop();
+    while (buf.len > 0 && buf.items[buf.len - 1] == ' ') {
+        buf.len -= 1;
+        buf.items = buf.buf[0..buf.len];
     }
 
-    const out = buf.toOwnedSlice(alloc) catch return RouterError.OutOfMemory;
+    const out = buf.toOwnedSlice() catch return RouterError.OutOfMemory;
     return out;
 }
 
 fn makeModelQueryKey(alloc: std.mem.Allocator, model_id: []const u8, normalized_query: []const u8): []u8! {
     const total = model_id.len + 1 + normalized_query.len;
-    let out = alloc.alloc(u8, total) catch return RouterError.OutOfMemory;
-    @memcpy(out[0..model_id.len], model_id);
-    out[model_id.len] = 0x1f;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(total) catch return RouterError.OutOfMemory;
+    out.appendSlice(model_id) catch return RouterError.OutOfMemory;
+    out.appendByte(0x1f) catch return RouterError.OutOfMemory;
     if (normalized_query.len > 0) {
-        @memcpy(out[model_id.len + 1 .. total], normalized_query);
+        out.appendSlice(normalized_query) catch return RouterError.OutOfMemory;
     }
-    return out;
+    return out.toOwnedSlice() catch return RouterError.OutOfMemory;
 }
 
-fn sortAndDeduplicateU64(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(u64)): []u64! {
-    if (list.items.len == 0) return &.{};
+fn sortAndDeduplicateU64(list: *ManagedVec<u64>) {
+    if (list.items.len <= 1) return;
     std.mem.sort(u64, list.items, {}, std.sort.asc(u64));
     let write_idx: usize = 1;
     let read_idx: usize = 1;
@@ -393,18 +409,19 @@ fn sortAndDeduplicateU64(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged
         }
         read_idx += 1;
     }
-    const out = alloc.alloc(u64, write_idx) catch return RouterError.OutOfMemory;
-    @memcpy(out, list.items[0..write_idx]);
-    return out;
+    list.len = write_idx;
+    list.items = list.buf[0..write_idx];
 }
 
 // Extracts sorted unique token 3-gram (plus token 1-gram/2-gram fallback for short queries)
 // 64-bit FNV-1a hashes for fast O(N+M) Jaccard similarity.
-fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): []u64! {
-    if (normalized.len == 0) return &.{};
+fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): ManagedVec<u64>! {
+    let hashes = ManagedVec<u64>.init(alloc);
+    errdefer hashes.deinit();
+    if (normalized.len == 0) return hashes;
 
-    let tokens: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer tokens.deinit(alloc);
+    let tokens = ManagedVec<[]const u8>.init(alloc);
+    defer tokens.deinit();
 
     let i: usize = 0;
     while (i < normalized.len) {
@@ -412,12 +429,9 @@ fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): []u64! 
         const start = i;
         while (i < normalized.len && normalized[i] != ' ') i += 1;
         if (i > start) {
-            tokens.append(alloc, normalized[start..i]) catch return RouterError.OutOfMemory;
+            tokens.push(normalized[start..i]) catch return RouterError.OutOfMemory;
         }
     }
-
-    let hashes: std.ArrayListUnmanaged(u64) = .empty;
-    defer hashes.deinit(alloc);
 
     if (tokens.items.len >= 3) {
         // Primary: token 3-grams
@@ -428,7 +442,7 @@ fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): []u64! 
             h = fnv1a64Seeded(h, tokens.items[t + 1]);
             h = fnv1a64Seeded(h, " ");
             h = fnv1a64Seeded(h, tokens.items[t + 2]);
-            hashes.append(alloc, h) catch return RouterError.OutOfMemory;
+            hashes.push(h) catch return RouterError.OutOfMemory;
             t += 1;
         }
         // Also add token 1-grams tagged with a domain separator so minor single-word edits
@@ -436,7 +450,7 @@ fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): []u64! 
         let u: usize = 0;
         while (u < tokens.items.len) {
             let h = fnv1a64Seeded(FNV_OFFSET_BASIS ^ 0x9e3779b97f4a7c15, tokens.items[u]);
-            hashes.append(alloc, h) catch return RouterError.OutOfMemory;
+            hashes.push(h) catch return RouterError.OutOfMemory;
             u += 1;
         }
     } else if (tokens.items.len > 0) {
@@ -444,20 +458,21 @@ fn buildTokenShingles(alloc: std.mem.Allocator, normalized: []const u8): []u64! 
         let u: usize = 0;
         while (u < tokens.items.len) {
             const h = fnv1a64Seeded(FNV_OFFSET_BASIS ^ 0x9e3779b97f4a7c15, tokens.items[u]);
-            hashes.append(alloc, h) catch return RouterError.OutOfMemory;
+            hashes.push(h) catch return RouterError.OutOfMemory;
             u += 1;
         }
         if (normalized.len >= 3) {
             let c: usize = 0;
             while (c + 3 <= normalized.len) {
                 const h = fnv1a64(normalized[c .. c + 3]);
-                hashes.append(alloc, h) catch return RouterError.OutOfMemory;
+                hashes.push(h) catch return RouterError.OutOfMemory;
                 c += 1;
             }
         }
     }
 
-    return sortAndDeduplicateU64(alloc, &hashes);
+    sortAndDeduplicateU64(&hashes);
+    return hashes;
 }
 
 pub fn jaccardSimilarityBps(a: []const u64, b: []const u64): u32 {
@@ -493,20 +508,20 @@ struct SessionPrefixState {
     tools_digest: [32]u8,
     base_digest: [32]u8,
     base_tokens: u64,
-    msg_prefix_digests: std.ArrayListUnmanaged([32]u8),
-    msg_tokens: std.ArrayListUnmanaged(u64),
+    msg_prefix_digests: ManagedVec<[32]u8>,
+    msg_tokens: ManagedVec<u64>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.session_key.len > 0) alloc.free(_.session_key);
-        _.msg_prefix_digests.deinit(alloc);
-        _.msg_tokens.deinit(alloc);
+        freeSlice(alloc, _.session_key);
+        _.msg_prefix_digests.deinit();
+        _.msg_tokens.deinit();
     }
 }
 
 pub struct PrefixCachePlanner {
     alloc: std.mem.Allocator,
-    sessions: std.ArrayListUnmanaged(SessionPrefixState),
-    session_index: std.StringHashMapUnmanaged(usize),
+    sessions: ManagedVec<SessionPrefixState>,
+    session_index: ManagedStringMap<usize>,
     total_plans: u64,
     reused_plans: u64,
     busted_plans: u64,
@@ -516,8 +531,8 @@ pub struct PrefixCachePlanner {
     pub static fn init(alloc: std.mem.Allocator): PrefixCachePlanner {
         return PrefixCachePlanner {
             alloc: alloc,
-            sessions: .empty,
-            session_index: .empty,
+            sessions: ManagedVec<SessionPrefixState>.init(alloc),
+            session_index: ManagedStringMap<usize>.init(alloc),
             total_plans: 0,
             reused_plans: 0,
             busted_plans: 0,
@@ -536,10 +551,8 @@ pub struct PrefixCachePlanner {
             _.sessions.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.sessions.deinit(_.alloc);
-        _.sessions = .empty;
-        _.session_index.deinit(_.alloc);
-        _.session_index = .empty;
+        _.sessions.deinit();
+        _.session_index.deinit();
     }
 
     pub fn plan(
@@ -581,10 +594,10 @@ pub struct PrefixCachePlanner {
         const base_tokens = sys_tokens + tools_tokens;
 
         // 4. Compute cumulative message prefix digests & token counts
-        let new_digests: std.ArrayListUnmanaged([32]u8) = .empty;
-        errdefer new_digests.deinit(_.alloc);
-        let new_tokens: std.ArrayListUnmanaged(u64) = .empty;
-        errdefer new_tokens.deinit(_.alloc);
+        let new_digests = ManagedVec<[32]u8>.init(_.alloc);
+        errdefer new_digests.deinit();
+        let new_tokens = ManagedVec<u64>.init(_.alloc);
+        errdefer new_tokens.deinit();
 
         let chain = base_digest;
         let total_msg_tokens: u64 = 0;
@@ -600,8 +613,8 @@ pub struct PrefixCachePlanner {
 
             const mtok = estimateMessageTokens(messages[mi]);
             total_msg_tokens += mtok;
-            new_digests.append(_.alloc, chain) catch return RouterError.OutOfMemory;
-            new_tokens.append(_.alloc, mtok) catch return RouterError.OutOfMemory;
+            new_digests.push(chain) catch return RouterError.OutOfMemory;
+            new_tokens.push(mtok) catch return RouterError.OutOfMemory;
             mi += 1;
         }
 
@@ -667,9 +680,9 @@ pub struct PrefixCachePlanner {
             prev.tools_digest = tools_digest;
             prev.base_digest = base_digest;
             prev.base_tokens = base_tokens;
-            prev.msg_prefix_digests.deinit(_.alloc);
+            prev.msg_prefix_digests.deinit();
             prev.msg_prefix_digests = new_digests;
-            prev.msg_tokens.deinit(_.alloc);
+            prev.msg_tokens.deinit();
             prev.msg_tokens = new_tokens;
         } else {
             // First turn for this session: warm cache write (0 cached tokens yet)
@@ -684,13 +697,15 @@ pub struct PrefixCachePlanner {
                 msg_tokens: new_tokens,
             };
             const new_idx = _.sessions.items.len;
-            _.sessions.append(_.alloc, st) catch {
+            _.sessions.push(st) catch {
                 st.deinit(_.alloc);
                 return RouterError.OutOfMemory;
             };
-            _.session_index.put(_.alloc, _.sessions.items[new_idx].session_key, new_idx) catch {
-                let popped = _.sessions.pop().?;
-                popped.deinit(_.alloc);
+            _.session_index.put(_.sessions.items[new_idx].session_key, new_idx) catch {
+                if (popped := _.sessions.pop()) {
+                    let mut_popped = popped;
+                    mut_popped.deinit(_.alloc);
+                }
                 return RouterError.OutOfMemory;
             };
             if (new_digests.items.len > 0) {
@@ -747,16 +762,16 @@ fn truncateToolOutput(alloc: std.mem.Allocator, content: []const u8, head_chars:
     const omitted = content.len - keep_head - keep_tail;
     if (omitted == 0) return dupSlice(alloc, content);
 
-    const marker = std.fmt.allocPrint(alloc, "\n[... omitted {d} chars ...]\n", .{omitted}) catch return RouterError.OutOfMemory;
-    defer alloc.free(marker);
-
-    const out = alloc.alloc(u8, keep_head + marker.len + keep_tail) catch return RouterError.OutOfMemory;
-    if (keep_head > 0) @memcpy(out[0..keep_head], content[0..keep_head]);
-    @memcpy(out[keep_head .. keep_head + marker.len], marker);
-    if (keep_tail > 0) {
-        @memcpy(out[keep_head + marker.len ..], content[content.len - keep_tail ..]);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    if (keep_head > 0) {
+        out.appendSlice(content[0..keep_head]) catch return RouterError.OutOfMemory;
     }
-    return out;
+    out.appendFmt("\n[... omitted {d} chars ...]\n", .{omitted}) catch return RouterError.OutOfMemory;
+    if (keep_tail > 0) {
+        out.appendSlice(content[content.len - keep_tail ..]) catch return RouterError.OutOfMemory;
+    }
+    return out.toOwnedSlice() catch return RouterError.OutOfMemory;
 }
 
 pub fn compactContextToBudget(
@@ -803,33 +818,34 @@ pub fn compactContextToBudget(
     }
 
     // Build working owned copies of all messages
-    let work: std.ArrayListUnmanaged(OwnedChatMessage) = .empty;
+    let work = ManagedVec<OwnedChatMessage>.init(alloc);
     errdefer {
         let wi: usize = 0;
         while (wi < work.items.len) {
             work.items[wi].deinit(alloc);
             wi += 1;
         }
-        work.deinit(alloc);
+        work.deinit();
     }
 
-    let active = alloc.alloc(bool, messages.len) catch return RouterError.OutOfMemory;
-    defer alloc.free(active);
+    let active = ManagedVec<bool>.init(alloc);
+    defer active.deinit();
+    active.reserve(messages.len) catch return RouterError.OutOfMemory;
 
     i = 0;
     while (i < messages.len) {
         const c_copy = dupSlice(alloc, messages[i].content)?;
-        errdefer if (c_copy.len > 0) alloc.free(c_copy);
+        errdefer freeSlice(alloc, c_copy);
         const n_copy = dupSlice(alloc, messages[i].name)?;
-        work.append(alloc, OwnedChatMessage {
+        work.push(OwnedChatMessage {
             role: messages[i].role,
             content: c_copy,
             name: n_copy,
         }) catch {
-            if (n_copy.len > 0) alloc.free(n_copy);
+            freeSlice(alloc, n_copy);
             return RouterError.OutOfMemory;
         };
-        active[i] = true;
+        active.appendAssumeCapacity(true);
         i += 1;
     }
 
@@ -849,7 +865,7 @@ pub fn compactContextToBudget(
                     policy.tool_head_chars,
                     policy.tool_tail_chars,
                 )?;
-                if (work.items[m].content.len > 0) alloc.free(work.items[m].content);
+                freeSlice(alloc, work.items[m].content);
                 work.items[m].content = trunc;
                 const new_toks = estimateOwnedMessageTokens(work.items[m]);
                 if (old_toks >= new_toks) {
@@ -874,7 +890,7 @@ pub fn compactContextToBudget(
             }
             let k: usize = cursor;
             while (k < turn_end) {
-                active[k] = false;
+                active.items[k] = false;
                 const mtok = estimateOwnedMessageTokens(work.items[k]);
                 if (current_tokens >= mtok) {
                     current_tokens -= mtok;
@@ -889,20 +905,20 @@ pub fn compactContextToBudget(
     }
 
     // 5. Assemble final output slice (optionally inserting a compact fold marker if turns were dropped)
-    let out_list: std.ArrayListUnmanaged(OwnedChatMessage) = .empty;
+    let out_list = ManagedVec<OwnedChatMessage>.init(alloc);
     errdefer {
         let oi: usize = 0;
         while (oi < out_list.items.len) {
             out_list.items[oi].deinit(alloc);
             oi += 1;
         }
-        out_list.deinit(alloc);
+        out_list.deinit();
     }
 
     // Move leading system messages
     let idx: usize = 0;
     while (idx < sys_end) {
-        out_list.append(alloc, work.items[idx]) catch return RouterError.OutOfMemory;
+        out_list.push(work.items[idx]) catch return RouterError.OutOfMemory;
         work.items[idx].content = &.{};
         work.items[idx].name = &.{};
         idx += 1;
@@ -910,31 +926,31 @@ pub fn compactContextToBudget(
 
     // Insert fold notice if turns were dropped and budget accommodates it
     if (dropped_turns > 0) {
-        const notice = std.fmt.allocPrint(
-            alloc,
+        let notice_buf = OwnedBytes.init(alloc);
+        defer notice_buf.deinit();
+        notice_buf.appendFmt(
             "[... folded {d} earlier turn(s) to fit token budget ...]",
             .{dropped_turns},
         ) catch return RouterError.OutOfMemory;
-        const notice_toks = MESSAGE_OVERHEAD_TOKENS + estimateTokens(notice);
+        const notice_toks = MESSAGE_OVERHEAD_TOKENS + estimateTokens(notice_buf.asSlice());
         if (current_tokens + notice_toks <= policy.max_context_tokens) {
-            out_list.append(alloc, OwnedChatMessage {
+            const notice = notice_buf.toOwnedSlice() catch return RouterError.OutOfMemory;
+            out_list.push(OwnedChatMessage {
                 role: .System,
                 content: notice,
                 name: &.{},
             }) catch {
-                alloc.free(notice);
+                freeSlice(alloc, notice);
                 return RouterError.OutOfMemory;
             };
             current_tokens += notice_toks;
-        } else {
-            alloc.free(notice);
         }
     }
 
     // Move remaining active messages; free dropped ones
     while (idx < work.items.len) {
-        if (active[idx]) {
-            out_list.append(alloc, work.items[idx]) catch return RouterError.OutOfMemory;
+        if (active.items[idx]) {
+            out_list.push(work.items[idx]) catch return RouterError.OutOfMemory;
             work.items[idx].content = &.{};
             work.items[idx].name = &.{};
         } else {
@@ -945,9 +961,14 @@ pub fn compactContextToBudget(
         idx += 1;
     }
 
-    work.deinit(alloc);
+    work.deinit();
 
-    const final_msgs = out_list.toOwnedSlice(alloc) catch return RouterError.OutOfMemory;
+    const final_msgs = unsafe { alloc.alloc(OwnedChatMessage, out_list.items.len) } catch return RouterError.OutOfMemory;
+    if (out_list.items.len > 0) {
+        @memcpy(final_msgs, out_list.items);
+        out_list.clear();
+    }
+    out_list.deinit();
     const saved = if (original_tokens >= current_tokens) original_tokens - current_tokens else 0;
 
     return CompactedContext {
@@ -966,42 +987,42 @@ pub fn compactContextToBudget(
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return RouterError.OutOfMemory;
+        _.buf.appendByte(v) catch return RouterError.OutOfMemory;
     }
 
     fn writeU32(*_, v: u32): void! {
         let bytes: [4]u8 = undefined;
         std.mem.writeInt(u32, &bytes, v, .little);
-        _.buf.appendSlice(_.alloc, &bytes) catch return RouterError.OutOfMemory;
+        _.buf.appendSlice(&bytes) catch return RouterError.OutOfMemory;
     }
 
     fn writeU64(*_, v: u64): void! {
         let bytes: [8]u8 = undefined;
         std.mem.writeInt(u64, &bytes, v, .little);
-        _.buf.appendSlice(_.alloc, &bytes) catch return RouterError.OutOfMemory;
+        _.buf.appendSlice(&bytes) catch return RouterError.OutOfMemory;
     }
 
     fn writeI64(*_, v: i64): void! {
         let bytes: [8]u8 = undefined;
         std.mem.writeInt(i64, &bytes, v, .little);
-        _.buf.appendSlice(_.alloc, &bytes) catch return RouterError.OutOfMemory;
+        _.buf.appendSlice(&bytes) catch return RouterError.OutOfMemory;
     }
 
     fn writeSlice(*_, s: []const u8): void! {
         _.writeU32(s.len as u32)?;
         if (s.len > 0) {
-            _.buf.appendSlice(_.alloc, s) catch return RouterError.OutOfMemory;
+            _.buf.appendSlice(s) catch return RouterError.OutOfMemory;
         }
     }
 }
@@ -1091,7 +1112,7 @@ struct CacheEntry {
     normalized_query: []u8,
     exact_key: []u8,
     response_text: []u8,
-    shingles: []u64,
+    shingles: ManagedVec<u64>,
     prompt_tokens: u64,
     completion_tokens: u64,
     created_at_ms: i64,
@@ -1105,19 +1126,19 @@ struct CacheEntry {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.model_id.len > 0) alloc.free(_.model_id);
-        if (_.raw_query.len > 0) alloc.free(_.raw_query);
-        if (_.normalized_query.len > 0) alloc.free(_.normalized_query);
-        if (_.exact_key.len > 0) alloc.free(_.exact_key);
-        if (_.response_text.len > 0) alloc.free(_.response_text);
-        if (_.shingles.len > 0) alloc.free(_.shingles);
+        freeSlice(alloc, _.model_id);
+        freeSlice(alloc, _.raw_query);
+        freeSlice(alloc, _.normalized_query);
+        freeSlice(alloc, _.exact_key);
+        freeSlice(alloc, _.response_text);
+        _.shingles.deinit();
     }
 }
 
 struct TenantBucket {
     tenant_id: []u8,
-    entries: std.ArrayListUnmanaged(CacheEntry),
-    exact_index: std.StringHashMapUnmanaged(usize),
+    entries: ManagedVec<CacheEntry>,
+    exact_index: ManagedStringMap<usize>,
     active_count: usize,
     next_entry_id: u64,
     access_seq: u64,
@@ -1130,7 +1151,7 @@ struct TenantBucket {
     saved_completion_tokens: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         let i: usize = 0;
         while (i < _.entries.items.len) {
             if (_.entries.items[i].alive) {
@@ -1138,8 +1159,8 @@ struct TenantBucket {
             }
             i += 1;
         }
-        _.entries.deinit(alloc);
-        _.exact_index.deinit(alloc);
+        _.entries.deinit();
+        _.exact_index.deinit();
     }
 
     fn removeEntryAt(*_, alloc: std.mem.Allocator, idx: usize) {
@@ -1151,7 +1172,6 @@ struct TenantBucket {
         _.entries.items[idx].normalized_query = &.{};
         _.entries.items[idx].exact_key = &.{};
         _.entries.items[idx].response_text = &.{};
-        _.entries.items[idx].shingles = &.{};
         _.entries.items[idx].alive = false;
         if (_.active_count > 0) _.active_count -= 1;
     }
@@ -1207,8 +1227,8 @@ pub struct ContextRouterHub {
     default_min_similarity_bps: u32,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    tenants: ManagedVec<TenantBucket>,
+    tenant_index: ManagedStringMap<usize>,
 
     pub static fn init(alloc: std.mem.Allocator): ContextRouterHub {
         return ContextRouterHub {
@@ -1217,8 +1237,8 @@ pub struct ContextRouterHub {
             default_min_similarity_bps: DEFAULT_MIN_SIMILARITY_BPS,
             zstd_level: DEFAULT_ZSTD_LEVEL,
             max_archive_bytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            tenants: .empty,
-            tenant_index: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1234,8 +1254,8 @@ pub struct ContextRouterHub {
             default_min_similarity_bps: cfg.default_min_similarity_bps,
             zstd_level: cfg.zstd_level,
             max_archive_bytes: cfg.max_archive_bytes,
-            tenants: .empty,
-            tenant_index: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
+            tenant_index: ManagedStringMap<usize>.init(alloc),
         };
     }
 
@@ -1249,10 +1269,8 @@ pub struct ContextRouterHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
-        _.tenant_index.deinit(_.alloc);
-        _.tenant_index = .empty;
+        _.tenants.deinit();
+        _.tenant_index.deinit();
     }
 
     fn getOrCreateTenantIndex(*_, tenant_id: []const u8): usize! {
@@ -1263,8 +1281,8 @@ pub struct ContextRouterHub {
         const tid_copy = dupSlice(_.alloc, tenant_id)?;
         let bucket = TenantBucket {
             tenant_id: tid_copy,
-            entries: .empty,
-            exact_index: .empty,
+            entries: ManagedVec<CacheEntry>.init(_.alloc),
+            exact_index: ManagedStringMap<usize>.init(_.alloc),
             active_count: 0,
             next_entry_id: 1,
             access_seq: 0,
@@ -1277,13 +1295,15 @@ pub struct ContextRouterHub {
             saved_completion_tokens: 0,
         };
         const new_idx = _.tenants.items.len;
-        _.tenants.append(_.alloc, bucket) catch {
+        _.tenants.push(bucket) catch {
             bucket.deinit(_.alloc);
             return RouterError.OutOfMemory;
         };
-        _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
-            let popped = _.tenants.pop().?;
-            popped.deinit(_.alloc);
+        _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
+            if (popped := _.tenants.pop()) {
+                let mut_popped = popped;
+                mut_popped.deinit(_.alloc);
+            }
             return RouterError.OutOfMemory;
         };
         return new_idx;
@@ -1300,26 +1320,26 @@ pub struct ContextRouterHub {
         * = bucket.purgeExpired(_.alloc, input.now_ms);
 
         const norm = normalizeQuery(_.alloc, input.query_text)?;
-        errdefer if (norm.len > 0) _.alloc.free(norm);
+        errdefer freeSlice(_.alloc, norm);
         if (norm.len == 0) return RouterError.EmptyQuery;
 
         const exact_key = makeModelQueryKey(_.alloc, input.model_id, norm)?;
-        errdefer _.alloc.free(exact_key);
+        errdefer freeSlice(_.alloc, exact_key);
 
         const expires_at: i64 = if (input.ttl_ms > 0) input.now_ms + input.ttl_ms else 0;
 
         // If exact entry already exists for (tenant_id, model_id, normalized_query), update in place
         if (existing_idx := bucket.exact_index.get(exact_key)) {
-            _.alloc.free(exact_key);
-            if (norm.len > 0) _.alloc.free(norm);
+            freeSlice(_.alloc, exact_key);
+            freeSlice(_.alloc, norm);
 
             const resp_copy = dupSlice(_.alloc, input.response_text)?;
-            errdefer if (resp_copy.len > 0) _.alloc.free(resp_copy);
+            errdefer freeSlice(_.alloc, resp_copy);
             const raw_copy = dupSlice(_.alloc, input.query_text)?;
 
             let e = &bucket.entries.items[existing_idx];
-            if (e.response_text.len > 0) _.alloc.free(e.response_text);
-            if (e.raw_query.len > 0) _.alloc.free(e.raw_query);
+            freeSlice(_.alloc, e.response_text);
+            freeSlice(_.alloc, e.raw_query);
             e.response_text = resp_copy;
             e.raw_query = raw_copy;
             e.prompt_tokens = input.prompt_tokens;
@@ -1336,15 +1356,15 @@ pub struct ContextRouterHub {
             if (!bucket.evictLruOne(_.alloc)) break;
         }
 
-        const shingles = buildTokenShingles(_.alloc, norm)?;
-        errdefer if (shingles.len > 0) _.alloc.free(shingles);
+        let shingles = buildTokenShingles(_.alloc, norm)?;
+        errdefer shingles.deinit();
 
         const model_copy = dupSlice(_.alloc, input.model_id)?;
-        errdefer if (model_copy.len > 0) _.alloc.free(model_copy);
+        errdefer freeSlice(_.alloc, model_copy);
         const raw_copy = dupSlice(_.alloc, input.query_text)?;
-        errdefer if (raw_copy.len > 0) _.alloc.free(raw_copy);
+        errdefer freeSlice(_.alloc, raw_copy);
         const resp_copy = dupSlice(_.alloc, input.response_text)?;
-        errdefer if (resp_copy.len > 0) _.alloc.free(resp_copy);
+        errdefer freeSlice(_.alloc, resp_copy);
 
         const eid = bucket.next_entry_id;
         bucket.next_entry_id += 1;
@@ -1372,13 +1392,13 @@ pub struct ContextRouterHub {
             bucket.entries.items[slot_idx] = entry;
         } else {
             slot_idx = bucket.entries.items.len;
-            bucket.entries.append(_.alloc, entry) catch {
+            bucket.entries.push(entry) catch {
                 entry.deinit(_.alloc);
                 return RouterError.OutOfMemory;
             };
         }
 
-        bucket.exact_index.put(_.alloc, bucket.entries.items[slot_idx].exact_key, slot_idx) catch {
+        bucket.exact_index.put(bucket.entries.items[slot_idx].exact_key, slot_idx) catch {
             bucket.entries.items[slot_idx].deinit(_.alloc);
             bucket.entries.items[slot_idx].alive = false;
             return RouterError.OutOfMemory;
@@ -1417,7 +1437,7 @@ pub struct ContextRouterHub {
         let bucket = &_.tenants.items[bucket_opt.?];
 
         const norm = normalizeQuery(_.alloc, query_text)?;
-        defer if (norm.len > 0) _.alloc.free(norm);
+        defer freeSlice(_.alloc, norm);
         if (norm.len == 0) {
             bucket.misses += 1;
             return CacheLookupResult {
@@ -1432,7 +1452,7 @@ pub struct ContextRouterHub {
 
         // 1. O(1) exact normalized-text lookup within (tenant_id, model_id)
         const exact_key = makeModelQueryKey(_.alloc, model_id, norm)?;
-        defer _.alloc.free(exact_key);
+        defer freeSlice(_.alloc, exact_key);
 
         if (idx := bucket.exact_index.get(exact_key)) {
             if (bucket.entries.items[idx].alive && !bucket.entries.items[idx].isExpired(now_ms)) {
@@ -1458,8 +1478,8 @@ pub struct ContextRouterHub {
         }
 
         // 2. Zero-FFI 3-gram Jaccard semantic fallback within same (tenant_id, model_id)
-        const query_shingles = buildTokenShingles(_.alloc, norm)?;
-        defer if (query_shingles.len > 0) _.alloc.free(query_shingles);
+        let query_shingles = buildTokenShingles(_.alloc, norm)?;
+        defer query_shingles.deinit();
 
         let best_found = false;
         let best_idx: usize = 0;
@@ -1475,7 +1495,7 @@ pub struct ContextRouterHub {
                     continue;
                 }
                 if (std.mem.eql(u8, bucket.entries.items[i].model_id, model_id)) {
-                    const sim = jaccardSimilarityBps(query_shingles, bucket.entries.items[i].shingles);
+                    const sim = jaccardSimilarityBps(query_shingles.asSlice(), bucket.entries.items[i].shingles.asSlice());
                     if (sim >= min_sim && (!best_found || sim > best_sim)) {
                         best_found = true;
                         best_idx = i;
@@ -1581,24 +1601,31 @@ pub struct ContextRouterHub {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.zstd_level, true) catch {
             return RouterError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
 
         const comp_hash = fnv1a64(compressed);
-        let frame = out_alloc.alloc(u8, CTX_HEADER_SIZE + compressed.len) catch return RouterError.OutOfMemory;
+        let hdr_buf: [CTX_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], CTX_MAGIC);
+        hdr_buf[4] = CTX_VERSION;
+        hdr_buf[5] = CTX_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        std.mem.writeInt(u32, hdr_buf[8..12], raw.len as u32, .little);
+        std.mem.writeInt(u32, hdr_buf[12..16], compressed.len as u32, .little);
+        std.mem.writeInt(u32, hdr_buf[16..20], written_entries, .little);
+        std.mem.writeInt(u64, hdr_buf[20..28], raw_hash, .little);
+        std.mem.writeInt(u64, hdr_buf[28..36], comp_hash, .little);
 
-        @memcpy(frame[0..4], CTX_MAGIC);
-        frame[4] = CTX_VERSION;
-        frame[5] = CTX_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        std.mem.writeInt(u32, frame[8..12], raw.len as u32, .little);
-        std.mem.writeInt(u32, frame[12..16], compressed.len as u32, .little);
-        std.mem.writeInt(u32, frame[16..20], written_entries, .little);
-        std.mem.writeInt(u64, frame[20..28], raw_hash, .little);
-        std.mem.writeInt(u64, frame[28..36], comp_hash, .little);
-        @memcpy(frame[CTX_HEADER_SIZE..], compressed);
-
-        return frame;
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(CTX_HEADER_SIZE + compressed.len) catch return RouterError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return RouterError.OutOfMemory;
+        frame_buf.appendSlice(compressed) catch return RouterError.OutOfMemory;
+        return frame_buf.toOwnedSlice() catch return RouterError.OutOfMemory;
     }
 
     pub fn importTenantArchive(*_, expected_tenant_id: []const u8, archive: []const u8): RestoreReport! {
@@ -1610,7 +1637,11 @@ pub struct ContextRouterHub {
         const raw = zstdDecompress(_.alloc, archive[CTX_HEADER_SIZE..], _.max_archive_bytes) catch {
             return RouterError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) return RouterError.InvalidArchive;
         if (fnv1a64(raw) != hdr.raw_fnv1a) return RouterError.ChecksumMismatch;
@@ -1638,8 +1669,8 @@ pub struct ContextRouterHub {
         const tid_copy = dupSlice(_.alloc, expected_tenant_id)?;
         let staged = TenantBucket {
             tenant_id: tid_copy,
-            entries: .empty,
-            exact_index: .empty,
+            entries: ManagedVec<CacheEntry>.init(_.alloc),
+            exact_index: ManagedStringMap<usize>.init(_.alloc),
             active_count: 0,
             next_entry_id: next_entry_id,
             access_seq: access_seq,
@@ -1670,21 +1701,21 @@ pub struct ContextRouterHub {
             }
 
             const norm = normalizeQuery(_.alloc, raw_query)?;
-            errdefer if (norm.len > 0) _.alloc.free(norm);
+            errdefer freeSlice(_.alloc, norm);
             const exact_key = makeModelQueryKey(_.alloc, model_id, norm)?;
-            errdefer _.alloc.free(exact_key);
-            const shingles = buildTokenShingles(_.alloc, norm)?;
-            errdefer if (shingles.len > 0) _.alloc.free(shingles);
+            errdefer freeSlice(_.alloc, exact_key);
+            let shingles = buildTokenShingles(_.alloc, norm)?;
+            errdefer shingles.deinit();
 
             const model_copy = dupSlice(_.alloc, model_id)?;
-            errdefer if (model_copy.len > 0) _.alloc.free(model_copy);
+            errdefer freeSlice(_.alloc, model_copy);
             const query_copy = dupSlice(_.alloc, raw_query)?;
-            errdefer if (query_copy.len > 0) _.alloc.free(query_copy);
+            errdefer freeSlice(_.alloc, query_copy);
             const resp_copy = dupSlice(_.alloc, response_text)?;
-            errdefer if (resp_copy.len > 0) _.alloc.free(resp_copy);
+            errdefer freeSlice(_.alloc, resp_copy);
 
             const slot = staged.entries.items.len;
-            staged.entries.append(_.alloc, CacheEntry {
+            staged.entries.push(CacheEntry {
                 entry_id: entry_id,
                 model_id: model_copy,
                 raw_query: query_copy,
@@ -1700,7 +1731,7 @@ pub struct ContextRouterHub {
                 alive: true,
             }) catch return RouterError.OutOfMemory;
 
-            staged.exact_index.put(_.alloc, staged.entries.items[slot].exact_key, slot) catch {
+            staged.exact_index.put(staged.entries.items[slot].exact_key, slot) catch {
                 return RouterError.OutOfMemory;
             };
             staged.active_count += 1;
@@ -1714,15 +1745,17 @@ pub struct ContextRouterHub {
             * = _.tenant_index.remove(_.tenants.items[existing_idx].tenant_id);
             _.tenants.items[existing_idx].deinit(_.alloc);
             _.tenants.items[existing_idx] = staged;
-            _.tenant_index.put(_.alloc, _.tenants.items[existing_idx].tenant_id, existing_idx) catch {
+            _.tenant_index.put(_.tenants.items[existing_idx].tenant_id, existing_idx) catch {
                 return RouterError.OutOfMemory;
             };
         } else {
             const new_idx = _.tenants.items.len;
-            _.tenants.append(_.alloc, staged) catch return RouterError.OutOfMemory;
-            _.tenant_index.put(_.alloc, _.tenants.items[new_idx].tenant_id, new_idx) catch {
-                let popped = _.tenants.pop().?;
-                popped.deinit(_.alloc);
+            _.tenants.push(staged) catch return RouterError.OutOfMemory;
+            _.tenant_index.put(_.tenants.items[new_idx].tenant_id, new_idx) catch {
+                if (popped := _.tenants.pop()) {
+                    let mut_popped = popped;
+                    mut_popped.deinit(_.alloc);
+                }
                 return RouterError.OutOfMemory;
             };
         }

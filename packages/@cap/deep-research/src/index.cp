@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     HarnessGraph,
     HarnessRunner,
@@ -36,12 +37,14 @@ fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return "";
     }
-    return alloc.dupe(u8, src) catch return DeepResearchError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return DeepResearchError.OutOfMemory;
 }
 
 fn freeBytes(alloc: std.mem.Allocator, buf: []u8) {
     if (buf.len > 0) {
-        alloc.free(buf);
+        unsafe {
+            alloc.free(buf);
+        }
     }
 }
 
@@ -89,17 +92,17 @@ fn asciiStartsWithIgnoreCase(haystack: []const u8, prefix: []const u8): bool {
     return asciiEqlIgnoreCase(haystack[0..prefix.len], prefix);
 }
 
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch return DeepResearchError.OutOfMemory;
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
+    out.appendSlice(s) catch return DeepResearchError.OutOfMemory;
 }
 
-fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), c: u8): void! {
-    out.append(alloc, c) catch return DeepResearchError.OutOfMemory;
+fn appendByte(out: *OwnedBytes, c: u8): void! {
+    out.appendByte(c) catch return DeepResearchError.OutOfMemory;
 }
 
-fn appendU32Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: u32): void! {
+fn appendU32Decimal(out: *OwnedBytes, val: u32): void! {
     if (val == 0) {
-        appendByte(alloc, out, '0')?;
+        appendByte(out, '0')?;
         return;
     }
     let tmp: [16]u8 = [0; 16];
@@ -112,7 +115,7 @@ fn appendU32Decimal(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), 
     }
     while (n > 0) {
         n -= 1;
-        appendByte(alloc, out, tmp[n])?;
+        appendByte(out, tmp[n])?;
     }
 }
 
@@ -257,7 +260,7 @@ pub struct SubQuery {
 pub struct ResearchPlan {
     alloc: std.mem.Allocator,
     topic: []u8 = "",
-    queries: std.ArrayListUnmanaged(SubQuery) = .empty,
+    queries: ManagedVec<SubQuery>,
     next_id: u32 = 1,
     dedup_count: u32 = 0,
     active: bool = false,
@@ -271,7 +274,7 @@ pub struct ResearchPlan {
         return ResearchPlan {
             alloc: alloc,
             topic: owned_topic,
-            queries: .empty,
+            queries: ManagedVec<SubQuery>.init(alloc),
             next_id: 1,
             dedup_count: 0,
             active: true,
@@ -286,7 +289,7 @@ pub struct ResearchPlan {
                 q.deinit(_.alloc);
                 i += 1;
             }
-            _.queries.deinit(_.alloc);
+            _.queries.deinit();
             freeBytes(_.alloc, _.topic);
             _.topic = "";
             _.active = false;
@@ -330,7 +333,7 @@ pub struct ResearchPlan {
             priority: priority,
             completed: false,
         };
-        _.queries.append(_.alloc, sq) catch return DeepResearchError.OutOfMemory;
+        _.queries.push(sq) catch return DeepResearchError.OutOfMemory;
         return id;
     }
 
@@ -409,12 +412,12 @@ pub struct ResearchPlan {
 }
 
 fn buildAngleQuery(alloc: std.mem.Allocator, topic: []const u8, suffix: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    appendStr(alloc, *out, topic)?;
-    appendByte(alloc, *out, ' ')?;
-    appendStr(alloc, *out, suffix)?;
-    return out.toOwnedSlice(alloc) catch return DeepResearchError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    appendStr(*out, topic)?;
+    appendByte(*out, ' ')?;
+    appendStr(*out, suffix)?;
+    return out.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
 }
 
 /// Decomposes a research topic into a multi-angle `ResearchPlan` covering
@@ -516,8 +519,8 @@ pub fn normalizeUrl(alloc: std.mem.Allocator, raw_url: []const u8): []u8! {
         qi += 1;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     // Find scheme separator `://`
     let scheme_end: usize = 0;
@@ -544,10 +547,10 @@ pub fn normalizeUrl(alloc: std.mem.Allocator, raw_url: []const u8): []u8! {
         // Append lowercase scheme + "://"
         let k: usize = 0;
         while (k < scheme.len) {
-            appendByte(alloc, *out, toLowerAscii(scheme[k]))?;
+            appendByte(*out, toLowerAscii(scheme[k]))?;
             k += 1;
         }
-        appendStr(alloc, *out, "://")?;
+        appendStr(*out, "://")?;
 
         // Host runs from scheme_end + 3 to next '/' or end of base
         const host_start = scheme_end + 3;
@@ -566,7 +569,7 @@ pub fn normalizeUrl(alloc: std.mem.Allocator, raw_url: []const u8): []u8! {
 
         let hk: usize = 0;
         while (hk < host_slice.len) {
-            appendByte(alloc, *out, toLowerAscii(host_slice[hk]))?;
+            appendByte(*out, toLowerAscii(host_slice[hk]))?;
             hk += 1;
         }
         path_start = host_end;
@@ -578,7 +581,7 @@ pub fn normalizeUrl(alloc: std.mem.Allocator, raw_url: []const u8): []u8! {
         path_slice = path_slice[0 .. path_slice.len - 1];
     }
     if (path_slice.len > 0) {
-        appendStr(alloc, *out, path_slice)?;
+        appendStr(*out, path_slice)?;
     }
 
     // Filter query parameters
@@ -599,19 +602,19 @@ pub fn normalizeUrl(alloc: std.mem.Allocator, raw_url: []const u8): []u8! {
                 const key = param[0..eq];
                 if (!isTrackingParamName(key)) {
                     if (first_param) {
-                        appendByte(alloc, *out, '?')?;
+                        appendByte(*out, '?')?;
                         first_param = false;
                     } else {
-                        appendByte(alloc, *out, '&')?;
+                        appendByte(*out, '&')?;
                     }
-                    appendStr(alloc, *out, param)?;
+                    appendStr(*out, param)?;
                 }
             }
             pos = amp + 1;
         }
     }
 
-    return out.toOwnedSlice(alloc) catch return DeepResearchError.OutOfMemory;
+    return out.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
 }
 
 /// Extracts the host/domain portion from a normalized or raw URL (without port).
@@ -665,7 +668,7 @@ pub struct EvidenceItem {
 /// and deterministic `~init()` / `deinit()` RAII cleanup.
 pub struct EvidenceStore {
     alloc: std.mem.Allocator,
-    items: std.ArrayListUnmanaged(EvidenceItem) = .empty,
+    items: ManagedVec<EvidenceItem>,
     next_citation_id: u32 = 1,
     dedup_count: u32 = 0,
     active: bool = false,
@@ -673,7 +676,7 @@ pub struct EvidenceStore {
     pub static fn init(alloc: std.mem.Allocator): EvidenceStore {
         return EvidenceStore {
             alloc: alloc,
-            items: .empty,
+            items: ManagedVec<EvidenceItem>.init(alloc),
             next_citation_id: 1,
             dedup_count: 0,
             active: true,
@@ -688,7 +691,7 @@ pub struct EvidenceStore {
                 it.deinit(_.alloc);
                 i += 1;
             }
-            _.items.deinit(_.alloc);
+            _.items.deinit();
             _.active = false;
         }
     }
@@ -773,7 +776,7 @@ pub struct EvidenceStore {
             sub_query_id: sub_query_id,
             content_hash: c_hash,
         };
-        _.items.append(_.alloc, item) catch return DeepResearchError.OutOfMemory;
+        _.items.push(item) catch return DeepResearchError.OutOfMemory;
         return cid;
     }
 
@@ -807,7 +810,7 @@ pub struct EvidenceStore {
         if (n == 0) {
             return &.{};
         }
-        let idx = alloc.alloc(usize, n) catch return DeepResearchError.OutOfMemory;
+        let idx = unsafe { alloc.alloc(usize, n) } catch return DeepResearchError.OutOfMemory;
         let i: usize = 0;
         while (i < n) {
             idx[i] = i;
@@ -847,64 +850,68 @@ pub struct EvidenceStore {
         }
 
         const order = _.rankedIndices(alloc)?;
-        defer if (order.len > 0) alloc.free(order);
+        defer {
+            if (order.len > 0) {
+                unsafe {
+                    alloc.free(order);
+                }
+            }
+        }
 
-        let full: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer full.deinit(alloc);
+        let full = OwnedBytes.init(alloc);
+        errdefer full.deinit();
 
         let i: usize = 0;
         while (i < order.len) {
             const it = _.items.items[order[i]];
             if (i > 0) {
-                appendByte(alloc, *full, '\n')?;
+                appendByte(*full, '\n')?;
             }
-            appendByte(alloc, *full, '[')?;
-            appendU32Decimal(alloc, *full, it.citation_id)?;
-            appendStr(alloc, *full, "] ")?;
+            appendByte(*full, '[')?;
+            appendU32Decimal(*full, it.citation_id)?;
+            appendStr(*full, "] ")?;
             if (it.title.len > 0) {
-                appendStr(alloc, *full, it.title)?;
+                appendStr(*full, it.title)?;
             } else {
-                appendStr(alloc, *full, it.domain)?;
+                appendStr(*full, it.domain)?;
             }
             if (it.domain.len > 0) {
-                appendStr(alloc, *full, " (")?;
-                appendStr(alloc, *full, it.domain)?;
-                appendByte(alloc, *full, ')')?;
+                appendStr(*full, " (")?;
+                appendStr(*full, it.domain)?;
+                appendByte(*full, ')')?;
             }
-            appendStr(alloc, *full, " [credibility=")?;
-            appendU32Decimal(alloc, *full, it.credibility_score as u32)?;
-            appendStr(alloc, *full, "/100]\nURL: ")?;
-            appendStr(alloc, *full, it.url)?;
+            appendStr(*full, " [credibility=")?;
+            appendU32Decimal(*full, it.credibility_score as u32)?;
+            appendStr(*full, "/100]\nURL: ")?;
+            appendStr(*full, it.url)?;
             if (it.snippet.len > 0) {
-                appendStr(alloc, *full, "\nSnippet: ")?;
-                appendStr(alloc, *full, it.snippet)?;
+                appendStr(*full, "\nSnippet: ")?;
+                appendStr(*full, it.snippet)?;
             }
-            appendByte(alloc, *full, '\n')?;
+            appendByte(*full, '\n')?;
 
             // Early exit once we already exceed max_chars
-            if (full.items.len > max_chars) {
+            if (full.len > max_chars) {
                 break;
             }
             i += 1;
         }
 
-        if (full.items.len <= max_chars) {
-            return full.toOwnedSlice(alloc) catch return DeepResearchError.OutOfMemory;
+        if (full.len <= max_chars) {
+            return full.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
         }
 
         // Truncate strictly to max_chars with "..." suffix when max_chars >= 3
-        let truncated = alloc.alloc(u8, max_chars) catch return DeepResearchError.OutOfMemory;
         if (max_chars < 3) {
-            std.mem.copyForwards(u8, truncated, full.items[0..max_chars]);
+            full.len = max_chars;
+            full.items = full.buf[0..full.len];
         } else {
             const keep = max_chars - 3;
-            std.mem.copyForwards(u8, truncated[0..keep], full.items[0..keep]);
-            truncated[keep] = '.';
-            truncated[keep + 1] = '.';
-            truncated[keep + 2] = '.';
+            full.len = keep;
+            full.items = full.buf[0..full.len];
+            full.appendSlice("...") catch return DeepResearchError.OutOfMemory;
         }
-        full.deinit(alloc);
-        return truncated;
+        return full.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
     }
 }
 
@@ -917,17 +924,17 @@ pub struct CitationAudit {
     alloc: std.mem.Allocator,
     total_references: u32 = 0,
     cited_count: u32 = 0,
-    valid_citations: std.ArrayListUnmanaged(u32) = .empty,
-    invalid_citations: std.ArrayListUnmanaged(u32) = .empty,
-    uncited_sources: std.ArrayListUnmanaged(u32) = .empty,
+    valid_citations: ManagedVec<u32>,
+    invalid_citations: ManagedVec<u32>,
+    uncited_sources: ManagedVec<u32>,
     grounding_score_pct: u8 = 0,
     active: bool = false,
 
     ~init() {
         if (_.active) {
-            _.valid_citations.deinit(_.alloc);
-            _.invalid_citations.deinit(_.alloc);
-            _.uncited_sources.deinit(_.alloc);
+            _.valid_citations.deinit();
+            _.invalid_citations.deinit();
+            _.uncited_sources.deinit();
             _.active = false;
         }
     }
@@ -958,9 +965,8 @@ pub struct CitationAudit {
 }
 
 fn parseCitationGroup(
-    alloc: std.mem.Allocator,
     inner: []const u8,
-    ids_out: *std.ArrayListUnmanaged(u32),
+    ids_out: *ManagedVec<u32>,
 ): bool! {
     ids_out.clearRetainingCapacity();
     let i: usize = 0;
@@ -985,7 +991,7 @@ fn parseCitationGroup(
                 }
                 i += 1;
             }
-            ids_out.append(alloc, @as(u32, @intCast(val))) catch return DeepResearchError.OutOfMemory;
+            ids_out.push(@as(u32, @intCast(val))) catch return DeepResearchError.OutOfMemory;
             found_any = true;
             expect_num = false;
         } else {
@@ -1017,16 +1023,16 @@ pub fn verifyCitations(
         alloc: alloc,
         total_references: 0,
         cited_count: 0,
-        valid_citations: .empty,
-        invalid_citations: .empty,
-        uncited_sources: .empty,
+        valid_citations: ManagedVec<u32>.init(alloc),
+        invalid_citations: ManagedVec<u32>.init(alloc),
+        uncited_sources: ManagedVec<u32>.init(alloc),
         grounding_score_pct: 0,
         active: true,
     };
     errdefer audit.deinit();
 
-    let tmp_ids: std.ArrayListUnmanaged(u32) = .empty;
-    defer tmp_ids.deinit(alloc);
+    let tmp_ids = ManagedVec<u32>.init(alloc);
+    defer tmp_ids.deinit();
 
     let i: usize = 0;
     while (i < report_markdown.len) {
@@ -1049,7 +1055,7 @@ pub fn verifyCitations(
                 const followed_by_paren = (j + 1 < report_markdown.len) && (report_markdown[j + 1] == '(');
                 if (!followed_by_paren) {
                     const inner = report_markdown[i + 1 .. j];
-                    const is_cit = parseCitationGroup(alloc, inner, *tmp_ids)?;
+                    const is_cit = parseCitationGroup(inner, *tmp_ids)?;
                     if (is_cit) {
                         let k: usize = 0;
                         while (k < tmp_ids.items.len) {
@@ -1057,11 +1063,11 @@ pub fn verifyCitations(
                             audit.total_references += 1;
                             if (store.hasCitationId(cid)) {
                                 if (!containsU32(audit.valid_citations.items, cid)) {
-                                    audit.valid_citations.append(alloc, cid) catch return DeepResearchError.OutOfMemory;
+                                    audit.valid_citations.push(cid) catch return DeepResearchError.OutOfMemory;
                                 }
                             } else {
                                 if (!containsU32(audit.invalid_citations.items, cid)) {
-                                    audit.invalid_citations.append(alloc, cid) catch return DeepResearchError.OutOfMemory;
+                                    audit.invalid_citations.push(cid) catch return DeepResearchError.OutOfMemory;
                                 }
                             }
                             k += 1;
@@ -1083,7 +1089,7 @@ pub fn verifyCitations(
     while (s_idx < store.items.items.len) {
         const cid = store.items.items[s_idx].citation_id;
         if (!containsU32(audit.valid_citations.items, cid)) {
-            audit.uncited_sources.append(alloc, cid) catch return DeepResearchError.OutOfMemory;
+            audit.uncited_sources.push(cid) catch return DeepResearchError.OutOfMemory;
         }
         s_idx += 1;
     }
@@ -1120,36 +1126,36 @@ pub fn appendBibliography(
     }
     const body = report_markdown[0..body_end];
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    appendStr(alloc, *out, body)?;
+    appendStr(*out, body)?;
 
     if (store.count() == 0) {
-        return out.toOwnedSlice(alloc) catch return DeepResearchError.OutOfMemory;
+        return out.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
     }
 
-    appendStr(alloc, *out, "\n\n## References\n")?;
+    appendStr(*out, "\n\n## References\n")?;
 
     if (audit.valid_citations.items.len > 0) {
         let i: usize = 0;
         while (i < audit.valid_citations.items.len) {
             const cid = audit.valid_citations.items[i];
             if (it := store.getByCitationId(cid)) {
-                appendStr(alloc, *out, "\n- [")?;
-                appendU32Decimal(alloc, *out, it.citation_id)?;
-                appendStr(alloc, *out, "] ")?;
+                appendStr(*out, "\n- [")?;
+                appendU32Decimal(*out, it.citation_id)?;
+                appendStr(*out, "] ")?;
                 if (it.title.len > 0) {
-                    appendStr(alloc, *out, it.title)?;
+                    appendStr(*out, it.title)?;
                 } else {
-                    appendStr(alloc, *out, it.domain)?;
+                    appendStr(*out, it.domain)?;
                 }
-                appendStr(alloc, *out, " — ")?;
-                appendStr(alloc, *out, it.url)?;
+                appendStr(*out, " — ")?;
+                appendStr(*out, it.url)?;
                 if (it.domain.len > 0) {
-                    appendStr(alloc, *out, " (")?;
-                    appendStr(alloc, *out, it.domain)?;
-                    appendByte(alloc, *out, ')')?;
+                    appendStr(*out, " (")?;
+                    appendStr(*out, it.domain)?;
+                    appendByte(*out, ')')?;
                 }
             }
             i += 1;
@@ -1158,25 +1164,25 @@ pub fn appendBibliography(
         let i: usize = 0;
         while (i < store.items.items.len) {
             const it = store.items.items[i];
-            appendStr(alloc, *out, "\n- [")?;
-            appendU32Decimal(alloc, *out, it.citation_id)?;
-            appendStr(alloc, *out, "] ")?;
+            appendStr(*out, "\n- [")?;
+            appendU32Decimal(*out, it.citation_id)?;
+            appendStr(*out, "] ")?;
             if (it.title.len > 0) {
-                appendStr(alloc, *out, it.title)?;
+                appendStr(*out, it.title)?;
             } else {
-                appendStr(alloc, *out, it.domain)?;
+                appendStr(*out, it.domain)?;
             }
-            appendStr(alloc, *out, " — ")?;
-            appendStr(alloc, *out, it.url)?;
+            appendStr(*out, " — ")?;
+            appendStr(*out, it.url)?;
             if (it.domain.len > 0) {
-                appendStr(alloc, *out, " (")?;
-                appendStr(alloc, *out, it.domain)?;
-                appendByte(alloc, *out, ')')?;
+                appendStr(*out, " (")?;
+                appendStr(*out, it.domain)?;
+                appendByte(*out, ')')?;
             }
             i += 1;
         }
     }
-    appendByte(alloc, *out, '\n')?;
+    appendByte(*out, '\n')?;
 
-    return out.toOwnedSlice(alloc) catch return DeepResearchError.OutOfMemory;
+    return out.toOwnedSlice() catch return DeepResearchError.OutOfMemory;
 }

@@ -34,6 +34,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const DCK_MAGIC: []const u8 = "DCK1";
 pub const DCK_VERSION: u8 = 1;
@@ -259,11 +260,11 @@ pub struct CitationAnchor {
 
     pub fn clone(out_alloc: std.mem.Allocator): CitationAnchor! {
         const d = dupSlice(out_alloc, _.doc_id)?;
-        errdefer if (d.len > 0) out_alloc.free(d);
+        errdefer if (d.len > 0) unsafe { out_alloc.free(d); }
         const h = dupSlice(out_alloc, _.heading_path)?;
-        errdefer if (h.len > 0) out_alloc.free(h);
+        errdefer if (h.len > 0) unsafe { out_alloc.free(h); }
         const s = dupSlice(out_alloc, _.symbol_name)?;
-        errdefer if (s.len > 0) out_alloc.free(s);
+        errdefer if (s.len > 0) unsafe { out_alloc.free(s); }
         return CitationAnchor {
             alloc: out_alloc,
             doc_id: d,
@@ -284,17 +285,19 @@ pub struct CitationAnchor {
         if (_.freed) {
             return;
         }
-        if (_.doc_id.len > 0) {
-            _.alloc.free(_.doc_id);
-            _.doc_id = &.{};
-        }
-        if (_.heading_path.len > 0) {
-            _.alloc.free(_.heading_path);
-            _.heading_path = &.{};
-        }
-        if (_.symbol_name.len > 0) {
-            _.alloc.free(_.symbol_name);
-            _.symbol_name = &.{};
+        unsafe {
+            if (_.doc_id.len > 0) {
+                _.alloc.free(_.doc_id);
+                _.doc_id = &.{};
+            }
+            if (_.heading_path.len > 0) {
+                _.alloc.free(_.heading_path);
+                _.heading_path = &.{};
+            }
+            if (_.symbol_name.len > 0) {
+                _.alloc.free(_.symbol_name);
+                _.symbol_name = &.{};
+            }
         }
         _.freed = true;
     }
@@ -310,7 +313,7 @@ pub struct DocumentChunk {
 
     pub fn clone(out_alloc: std.mem.Allocator): DocumentChunk! {
         const t = dupSlice(out_alloc, _.text)?;
-        errdefer if (t.len > 0) out_alloc.free(t);
+        errdefer if (t.len > 0) unsafe { out_alloc.free(t); }
         let a = _.anchor.clone(out_alloc)?;
         errdefer a.deinit();
         return DocumentChunk {
@@ -328,7 +331,7 @@ pub struct DocumentChunk {
             return;
         }
         if (_.text.len > 0) {
-            _.alloc.free(_.text);
+            unsafe { _.alloc.free(_.text); }
             _.text = &.{};
         }
         _.anchor.deinit();
@@ -355,7 +358,7 @@ pub struct ChunkResult {
             return;
         }
         if (_.doc_id.len > 0) {
-            _.alloc.free(_.doc_id);
+            unsafe { _.alloc.free(_.doc_id); }
             _.doc_id = &.{};
         }
         let i: usize = 0;
@@ -364,7 +367,7 @@ pub struct ChunkResult {
             i += 1;
         }
         if (_.chunks.len > 0) {
-            _.alloc.free(_.chunks);
+            unsafe { _.alloc.free(_.chunks); }
             _.chunks = &.{};
         }
         _.freed = true;
@@ -411,7 +414,7 @@ pub struct ChunkDiffReport {
             return;
         }
         if (_.entries.len > 0) {
-            _.alloc.free(_.entries);
+            unsafe { _.alloc.free(_.entries); }
             _.entries = &.{};
         }
         _.freed = true;
@@ -438,7 +441,7 @@ pub struct CitationVerifyResult {
             return;
         }
         if (_.heading_path.len > 0) {
-            _.alloc.free(_.heading_path);
+            unsafe { _.alloc.free(_.heading_path); }
             _.heading_path = &.{};
         }
         _.freed = true;
@@ -518,7 +521,7 @@ fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return &.{};
     }
-    const buf = alloc.alloc(u8, src.len) catch return error.OutOfMemory;
+    const buf = unsafe { alloc.alloc(u8, src.len) } catch return error.OutOfMemory;
     @memcpy(buf, src);
     return buf;
 }
@@ -751,11 +754,11 @@ struct LineSpan {
 
 struct LineIndex {
     alloc: std.mem.Allocator,
-    lines: std.ArrayListUnmanaged(LineSpan),
+    lines: ManagedVec<LineSpan>,
 
     static fn build(alloc: std.mem.Allocator, text: []const u8): LineIndex! {
-        let lines: std.ArrayListUnmanaged(LineSpan) = .empty;
-        errdefer lines.deinit(alloc);
+        let lines = ManagedVec<LineSpan>.init(alloc);
+        errdefer lines.deinit();
 
         let pos: usize = 0;
         let line_num: u32 = 1;
@@ -771,7 +774,7 @@ struct LineIndex {
             if (pos < text.len && text[pos] == '\n') {
                 pos += 1;
             }
-            lines.append(alloc, LineSpan {
+            lines.push(LineSpan {
                 start: line_start,
                 end: pos,
                 content_end: content_end,
@@ -786,7 +789,7 @@ struct LineIndex {
     }
 
     fn deinit(*_) {
-        _.lines.deinit(_.alloc);
+        _.lines.deinit();
     }
 
     fn lineCount(): u32 {
@@ -851,7 +854,7 @@ fn buildChunk(
         const prefix_hdr = "[";
         const suffix_hdr = "]\n";
         const total_len = prefix_hdr.len + heading_path.len + suffix_hdr.len + body.len;
-        final_text = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        final_text = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         let off: usize = 0;
         @memcpy(final_text[off .. off + prefix_hdr.len], prefix_hdr);
         off += prefix_hdr.len;
@@ -863,16 +866,16 @@ fn buildChunk(
     } else {
         final_text = dupSlice(alloc, body)?;
     }
-    errdefer if (final_text.len > 0) alloc.free(final_text);
+    errdefer if (final_text.len > 0) unsafe { alloc.free(final_text); }
 
     const doc_dup = dupSlice(alloc, doc_id)?;
-    errdefer if (doc_dup.len > 0) alloc.free(doc_dup);
+    errdefer if (doc_dup.len > 0) unsafe { alloc.free(doc_dup); }
 
     const heading_dup = dupSlice(alloc, heading_path)?;
-    errdefer if (heading_dup.len > 0) alloc.free(heading_dup);
+    errdefer if (heading_dup.len > 0) unsafe { alloc.free(heading_dup); }
 
     const symbol_dup = dupSlice(alloc, symbol_name)?;
-    errdefer if (symbol_dup.len > 0) alloc.free(symbol_dup);
+    errdefer if (symbol_dup.len > 0) unsafe { alloc.free(symbol_dup); }
 
     const line_start = line_index.lineNumberAt(eff_start);
     const end_probe = if (eff_end > eff_start) eff_end - 1 else eff_start;
@@ -1035,7 +1038,7 @@ fn buildHeadingBreadcrumb(
     if (total_len == 0) {
         return &.{};
     }
-    const out = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
     let off: usize = 0;
     let wrote: usize = 0;
     i = 0;
@@ -1131,7 +1134,7 @@ fn findSafeSplitPoint(text: []const u8, start: usize, max_bytes: usize): usize {
 
 fn appendProseRangeChunks(
     alloc: std.mem.Allocator,
-    out_chunks: *std.ArrayListUnmanaged(DocumentChunk),
+    out_chunks: *ManagedVec<DocumentChunk>,
     doc_id: []const u8,
     full_text: []const u8,
     range_start: usize,
@@ -1186,7 +1189,7 @@ fn appendProseRangeChunks(
                 config,
             )?;
             errdefer ch.deinit();
-            out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+            out_chunks.push(ch) catch return error.OutOfMemory;
         }
 
         if (end >= range_end) {
@@ -1230,7 +1233,7 @@ struct MdAtom {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.heading_path.len > 0) {
-            alloc.free(_.heading_path);
+            unsafe { alloc.free(_.heading_path); }
             _.heading_path = &.{};
         }
     }
@@ -1242,17 +1245,17 @@ fn chunkMarkdown(
     text: []const u8,
     line_index: *const LineIndex,
     config: ChunkConfig,
-    out_chunks: *std.ArrayListUnmanaged(DocumentChunk),
+    out_chunks: *ManagedVec<DocumentChunk>,
 ): void! {
     let heading_stack: [DEFAULT_MAX_HEADING_DEPTH][]const u8 = .{ "", "", "", "", "", "" };
-    let atoms: std.ArrayListUnmanaged(MdAtom) = .empty;
+    let atoms = ManagedVec<MdAtom>.init(alloc);
     defer {
         let k: usize = 0;
         while (k < atoms.items.len) {
             atoms.items[k].deinit(alloc);
             k += 1;
         }
-        atoms.deinit(alloc);
+        atoms.deinit();
     }
 
     const lines = line_index.lines.items;
@@ -1297,8 +1300,8 @@ fn chunkMarkdown(
                 }
             }
             const hpath = buildHeadingBreadcrumb(alloc, &heading_stack, config.heading_separator)?;
-            errdefer if (hpath.len > 0) alloc.free(hpath);
-            atoms.append(alloc, MdAtom {
+            errdefer if (hpath.len > 0) unsafe { alloc.free(hpath); }
+            atoms.push(MdAtom {
                 kind: ChunkKind.MarkdownCodeBlock,
                 start: block_start,
                 end: block_end,
@@ -1324,8 +1327,8 @@ fn chunkMarkdown(
                     i += 1;
                 }
                 const hpath = buildHeadingBreadcrumb(alloc, &heading_stack, config.heading_separator)?;
-                errdefer if (hpath.len > 0) alloc.free(hpath);
-                atoms.append(alloc, MdAtom {
+                errdefer if (hpath.len > 0) unsafe { alloc.free(hpath); }
+                atoms.push(MdAtom {
                     kind: ChunkKind.MarkdownTable,
                     start: tbl_start,
                     end: tbl_end,
@@ -1357,8 +1360,8 @@ fn chunkMarkdown(
             i += 1;
         }
         const hpath = buildHeadingBreadcrumb(alloc, &heading_stack, config.heading_separator)?;
-        errdefer if (hpath.len > 0) alloc.free(hpath);
-        atoms.append(alloc, MdAtom {
+        errdefer if (hpath.len > 0) unsafe { alloc.free(hpath); }
+        atoms.push(MdAtom {
             kind: ChunkKind.MarkdownSection,
             start: para_start,
             end: para_end,
@@ -1397,7 +1400,7 @@ fn chunkMarkdown(
                 config,
             )?;
             errdefer ch.deinit();
-            out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+            out_chunks.push(ch) catch return error.OutOfMemory;
             idx += 1;
             continue;
         }
@@ -1421,7 +1424,7 @@ fn chunkMarkdown(
                     config,
                 )?;
                 errdefer ch.deinit();
-                out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+                out_chunks.push(ch) catch return error.OutOfMemory;
             } else {
                 // Split table only along complete line boundaries
                 let pos = atom.start;
@@ -1456,7 +1459,7 @@ fn chunkMarkdown(
                         config,
                     )?;
                     errdefer ch.deinit();
-                    out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+                    out_chunks.push(ch) catch return error.OutOfMemory;
                     pos = next_end;
                 }
             }
@@ -1499,7 +1502,7 @@ fn chunkMarkdown(
                 config,
             )?;
             errdefer ch.deinit();
-            out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+            out_chunks.push(ch) catch return error.OutOfMemory;
         } else {
             appendProseRangeChunks(
                 alloc,
@@ -1631,11 +1634,11 @@ fn chunkCode(
     text: []const u8,
     line_index: *const LineIndex,
     config: ChunkConfig,
-    out_chunks: *std.ArrayListUnmanaged(DocumentChunk),
+    out_chunks: *ManagedVec<DocumentChunk>,
 ): void! {
     const lines = line_index.lines.items;
-    let blocks: std.ArrayListUnmanaged(CodeBlockSpan) = .empty;
-    defer blocks.deinit(alloc);
+    let blocks = ManagedVec<CodeBlockSpan>.init(alloc);
+    defer blocks.deinit();
 
     let brace_depth: i32 = 0;
     let current_start: usize = 0;
@@ -1657,7 +1660,7 @@ fn chunkCode(
                     sym_start -= 1;
                 }
                 if (has_content && sym_start > current_start) {
-                    blocks.append(alloc, CodeBlockSpan {
+                    blocks.push(CodeBlockSpan {
                         start_line: current_start,
                         end_line: sym_start,
                         symbol_name: current_symbol,
@@ -1679,7 +1682,7 @@ fn chunkCode(
     }
 
     if (has_content && current_start < lines.len) {
-        blocks.append(alloc, CodeBlockSpan {
+        blocks.push(CodeBlockSpan {
             start_line: current_start,
             end_line: lines.len,
             symbol_name: current_symbol,
@@ -1714,7 +1717,7 @@ fn chunkCode(
                 config,
             )?;
             errdefer ch.deinit();
-            out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+            out_chunks.push(ch) catch return error.OutOfMemory;
         } else {
             // Oversized symbol: split strictly on line boundaries preserving symbol_name
             let li = blk.start_line;
@@ -1742,7 +1745,7 @@ fn chunkCode(
                         config,
                     )?;
                     errdefer ch.deinit();
-                    out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+                    out_chunks.push(ch) catch return error.OutOfMemory;
                 }
             }
         }
@@ -1756,7 +1759,7 @@ fn chunkProse(
     text: []const u8,
     line_index: *const LineIndex,
     config: ChunkConfig,
-    out_chunks: *std.ArrayListUnmanaged(DocumentChunk),
+    out_chunks: *ManagedVec<DocumentChunk>,
 ): void! {
     appendProseRangeChunks(
         alloc,
@@ -1780,7 +1783,7 @@ fn chunkJsonLines(
     text: []const u8,
     line_index: *const LineIndex,
     config: ChunkConfig,
-    out_chunks: *std.ArrayListUnmanaged(DocumentChunk),
+    out_chunks: *ManagedVec<DocumentChunk>,
 ): void! {
     const lines = line_index.lines.items;
     let i: usize = 0;
@@ -1825,7 +1828,7 @@ fn chunkJsonLines(
             config,
         )?;
         errdefer ch.deinit();
-        out_chunks.append(alloc, ch) catch return error.OutOfMemory;
+        out_chunks.push(ch) catch return error.OutOfMemory;
     }
 }
 
@@ -1846,14 +1849,14 @@ pub fn chunkDocument(
     let line_index = LineIndex.build(alloc, content)?;
     defer line_index.deinit();
 
-    let out_chunks: std.ArrayListUnmanaged(DocumentChunk) = .empty;
+    let out_chunks = ManagedVec<DocumentChunk>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < out_chunks.items.len) {
             out_chunks.items[k].deinit();
             k += 1;
         }
-        out_chunks.deinit(alloc);
+        out_chunks.deinit();
     }
 
     switch (config.format) {
@@ -1864,9 +1867,13 @@ pub fn chunkDocument(
     }
 
     const doc_id_dup = dupSlice(alloc, doc_id)?;
-    errdefer if (doc_id_dup.len > 0) alloc.free(doc_id_dup);
+    errdefer if (doc_id_dup.len > 0) unsafe { alloc.free(doc_id_dup); }
 
-    const owned_chunks = out_chunks.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    const owned_chunks = unsafe { alloc.alloc(DocumentChunk, out_chunks.len) } catch return error.OutOfMemory;
+    if (out_chunks.len > 0) {
+        @memcpy(owned_chunks, out_chunks.items);
+    }
+    out_chunks.deinit();
     return ChunkResult {
         alloc: alloc,
         doc_id: doc_id_dup,
@@ -1888,16 +1895,16 @@ pub fn diffDocumentChunks(
     old_chunks: []const DocumentChunk,
     new_chunks: []const DocumentChunk,
 ): ChunkDiffReport! {
-    let old_matched = alloc.alloc(bool, old_chunks.len) catch return error.OutOfMemory;
-    defer if (old_matched.len > 0) alloc.free(old_matched);
+    let old_matched = unsafe { alloc.alloc(bool, old_chunks.len) } catch return error.OutOfMemory;
+    defer if (old_matched.len > 0) unsafe { alloc.free(old_matched); }
     let m: usize = 0;
     while (m < old_matched.len) {
         old_matched[m] = false;
         m += 1;
     }
 
-    let entries: std.ArrayListUnmanaged(ChunkDiffEntry) = .empty;
-    errdefer entries.deinit(alloc);
+    let entries = ManagedVec<ChunkDiffEntry>.init(alloc);
+    errdefer entries.deinit();
 
     let unchanged_count: u32 = 0;
     let added_count: u32 = 0;
@@ -1929,7 +1936,7 @@ pub fn diffDocumentChunks(
             old_matched[old_idx] = true;
             unchanged_count += 1;
             unchanged_bytes += @as(u64, nc.text.len);
-            entries.append(alloc, ChunkDiffEntry {
+            entries.push(ChunkDiffEntry {
                 status: DiffStatus.Unchanged,
                 old_chunk_index: @as(u32, @intCast(old_idx)),
                 new_chunk_index: @as(u32, @intCast(ni)),
@@ -1939,7 +1946,7 @@ pub fn diffDocumentChunks(
         } else {
             added_count += 1;
             added_bytes += @as(u64, nc.text.len);
-            entries.append(alloc, ChunkDiffEntry {
+            entries.push(ChunkDiffEntry {
                 status: DiffStatus.Added,
                 old_chunk_index: NO_INDEX,
                 new_chunk_index: @as(u32, @intCast(ni)),
@@ -1956,7 +1963,7 @@ pub fn diffDocumentChunks(
             const oc = &old_chunks[oi];
             removed_count += 1;
             removed_bytes += @as(u64, oc.text.len);
-            entries.append(alloc, ChunkDiffEntry {
+            entries.push(ChunkDiffEntry {
                 status: DiffStatus.Removed,
                 old_chunk_index: @as(u32, @intCast(oi)),
                 new_chunk_index: NO_INDEX,
@@ -1967,7 +1974,11 @@ pub fn diffDocumentChunks(
         oi += 1;
     }
 
-    const owned = entries.toOwnedSlice(alloc) catch return error.OutOfMemory;
+    const owned = unsafe { alloc.alloc(ChunkDiffEntry, entries.len) } catch return error.OutOfMemory;
+    if (entries.len > 0) {
+        @memcpy(owned, entries.items);
+    }
+    entries.deinit();
     return ChunkDiffReport {
         alloc: alloc,
         unchanged_count: unchanged_count,
@@ -2004,7 +2015,7 @@ fn makeCitationFailure(
     heading_path: []const u8,
 ): CitationVerifyResult! {
     const h = dupSlice(alloc, heading_path)?;
-    errdefer if (h.len > 0) alloc.free(h);
+    errdefer if (h.len > 0) unsafe { alloc.free(h); }
     return CitationVerifyResult {
         alloc: alloc,
         verified: false,
@@ -2072,7 +2083,7 @@ pub fn verifyCitationQuoteWithHeading(
         const abs_offset = chunk.anchor.byte_start + @as(u32, @intCast(rel_pos));
 
         const h = dupSlice(alloc, chunk.anchor.heading_path)?;
-        errdefer if (h.len > 0) alloc.free(h);
+        errdefer if (h.len > 0) unsafe { alloc.free(h); }
         return CitationVerifyResult {
             alloc: alloc,
             verified: true,
@@ -2093,26 +2104,26 @@ pub fn verifyCitationQuoteWithHeading(
 // 8. Binary Serialization & RFC 8878 Zstd ("DCK1") Archive Codec
 // ============================================================================
 
-fn appendU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch return error.OutOfMemory;
+fn appendU8(buf: *OwnedBytes, v: u8): void! {
+    buf.appendByte(v) catch return error.OutOfMemory;
 }
 
-fn appendU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Le(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     std.mem.writeInt(u32, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Le(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     std.mem.writeInt(u64, &tmp, v, .little);
-    buf.appendSlice(alloc, &tmp) catch return error.OutOfMemory;
+    buf.appendSlice(&tmp) catch return error.OutOfMemory;
 }
 
-fn appendBytesWithLen(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: []const u8): void! {
-    appendU32Le(buf, alloc, @as(u32, @intCast(data.len)))?;
+fn appendBytesWithLen(buf: *OwnedBytes, data: []const u8): void! {
+    appendU32Le(buf, @as(u32, @intCast(data.len)))?;
     if (data.len > 0) {
-        buf.appendSlice(alloc, data) catch return error.OutOfMemory;
+        buf.appendSlice(data) catch return error.OutOfMemory;
     }
 }
 
@@ -2253,7 +2264,7 @@ struct DocRecord {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.doc_id.len > 0) {
-            alloc.free(_.doc_id);
+            unsafe { alloc.free(_.doc_id); }
             _.doc_id = &.{};
         }
         let i: usize = 0;
@@ -2262,7 +2273,7 @@ struct DocRecord {
             i += 1;
         }
         if (_.chunks.len > 0) {
-            alloc.free(_.chunks);
+            unsafe { alloc.free(_.chunks); }
             _.chunks = &.{};
         }
     }
@@ -2270,14 +2281,14 @@ struct DocRecord {
 
 struct TenantBucket {
     tenant_id: []u8,
-    docs: std.ArrayListUnmanaged(DocRecord),
+    docs: ManagedVec<DocRecord>,
     total_ingests: u64,
     total_reused_chunks: u64,
     total_embedded_chunks: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
+            unsafe { alloc.free(_.tenant_id); }
             _.tenant_id = &.{};
         }
         let i: usize = 0;
@@ -2285,7 +2296,7 @@ struct TenantBucket {
             _.docs.items[i].deinit(alloc);
             i += 1;
         }
-        _.docs.deinit(alloc);
+        _.docs.deinit();
     }
 
     fn findDocIndex(doc_id: []const u8): usize? {
@@ -2303,7 +2314,7 @@ struct TenantBucket {
 pub struct DocChunkerHub {
     alloc: std.mem.Allocator,
     config: HubConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
+    tenants: ManagedVec<TenantBucket>,
     total_citation_checks: u64 = 0,
     total_citation_passed: u64 = 0,
     total_citation_rejected: u64 = 0,
@@ -2313,7 +2324,7 @@ pub struct DocChunkerHub {
         return DocChunkerHub {
             alloc: alloc,
             config: HubConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             total_citation_checks: 0,
             total_citation_passed: 0,
             total_citation_rejected: 0,
@@ -2326,7 +2337,7 @@ pub struct DocChunkerHub {
         return DocChunkerHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantBucket>.init(alloc),
             total_citation_checks: 0,
             total_citation_passed: 0,
             total_citation_rejected: 0,
@@ -2343,7 +2354,7 @@ pub struct DocChunkerHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.freed = true;
     }
 
@@ -2373,10 +2384,10 @@ pub struct DocChunkerHub {
             return error.TenantCapacityExceeded;
         }
         const tid = dupSlice(_.alloc, tenant_id)?;
-        errdefer if (tid.len > 0) _.alloc.free(tid);
-        _.tenants.append(_.alloc, TenantBucket {
+        errdefer if (tid.len > 0) unsafe { _.alloc.free(tid); }
+        _.tenants.push(TenantBucket {
             tenant_id: tid,
-            docs: .empty,
+            docs: ManagedVec<DocRecord>.init(_.alloc),
             total_ingests: 0,
             total_reused_chunks: 0,
             total_embedded_chunks: 0,
@@ -2467,7 +2478,7 @@ pub struct DocChunkerHub {
                 ci += 1;
             }
             if (existing.chunks.len > 0) {
-                _.alloc.free(existing.chunks);
+                unsafe { _.alloc.free(existing.chunks); }
             }
 
             existing.format = res.format;
@@ -2501,7 +2512,7 @@ pub struct DocChunkerHub {
                 return error.DocumentCapacityExceeded;
             }
             const doc_id_dup = dupSlice(_.alloc, doc_id)?;
-            errdefer if (doc_id_dup.len > 0) _.alloc.free(doc_id_dup);
+            errdefer if (doc_id_dup.len > 0) unsafe { _.alloc.free(doc_id_dup); }
 
             const total_chunks = @as(u32, @intCast(res.chunks.len));
             const doc_hash = res.doc_hash;
@@ -2515,7 +2526,7 @@ pub struct DocChunkerHub {
                 updated_at_ms: now_ms,
                 chunks: res.chunks,
             };
-            tenant.docs.append(_.alloc, rec) catch return error.OutOfMemory;
+            tenant.docs.push(rec) catch return error.OutOfMemory;
 
             // Ownership transferred to rec
             res.chunks = res.chunks[0..0];
@@ -2686,12 +2697,11 @@ pub struct DocChunkerHub {
     }
 
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator): []u8! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         const m = _.getMetrics();
-        const header = std.fmt.allocPrint(
-            out_alloc,
+        buf.appendFmt(
             "# DocChunkerHub Report\n\n- Tenants: {d}\n- Documents: {d}\n- Chunks: {d}\n- Source Bytes: {d}\n- Chunk Bytes: {d}\n- Ingests: {d} (reused={d}, embedded={d})\n- Citations: checks={d}, passed={d}, rejected={d}\n\n| Tenant | Docs | Chunks | Reused | Embedded |\n| --- | ---: | ---: | ---: | ---: |\n",
             .{
                 m.tenant_count,
@@ -2707,8 +2717,6 @@ pub struct DocChunkerHub {
                 m.total_citation_rejected,
             },
         ) catch return error.OutOfMemory;
-        defer out_alloc.free(header);
-        buf.appendSlice(out_alloc, header) catch return error.OutOfMemory;
 
         let ti: usize = 0;
         while (ti < _.tenants.items.len) {
@@ -2719,59 +2727,55 @@ pub struct DocChunkerHub {
                 t_chunks += t.docs.items[di].chunks.len;
                 di += 1;
             }
-            const row = std.fmt.allocPrint(
-                out_alloc,
+            buf.appendFmt(
                 "| {s} | {d} | {d} | {d} | {d} |\n",
                 .{ t.tenant_id, t.docs.items.len, t_chunks, t.total_reused_chunks, t.total_embedded_chunks },
             ) catch return error.OutOfMemory;
-            defer out_alloc.free(row);
-            buf.appendSlice(out_alloc, row) catch return error.OutOfMemory;
             ti += 1;
         }
 
-        return buf.toOwnedSlice(out_alloc) catch return error.OutOfMemory;
+        return buf.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // --- RFC 8878 Zstd ("DCK1") Cold Archive & Lossless Restore ---
 
     static fn serializeTenantBucket(
-        buf: *std.ArrayListUnmanaged(u8),
-        alloc: std.mem.Allocator,
+        buf: *OwnedBytes,
         t: *const TenantBucket,
     ): void! {
-        appendBytesWithLen(buf, alloc, t.tenant_id)?;
-        appendU64Le(buf, alloc, t.total_ingests)?;
-        appendU64Le(buf, alloc, t.total_reused_chunks)?;
-        appendU64Le(buf, alloc, t.total_embedded_chunks)?;
-        appendU32Le(buf, alloc, @as(u32, @intCast(t.docs.items.len)))?;
+        appendBytesWithLen(buf, t.tenant_id)?;
+        appendU64Le(buf, t.total_ingests)?;
+        appendU64Le(buf, t.total_reused_chunks)?;
+        appendU64Le(buf, t.total_embedded_chunks)?;
+        appendU32Le(buf, @as(u32, @intCast(t.docs.items.len)))?;
 
         let di: usize = 0;
         while (di < t.docs.items.len) {
             const d = &t.docs.items[di];
-            appendBytesWithLen(buf, alloc, d.doc_id)?;
-            appendU8(buf, alloc, @intFromEnum(d.format))?;
-            appendU32Le(buf, alloc, d.source_bytes)?;
-            appendU32Le(buf, alloc, d.source_lines)?;
-            appendU64Le(buf, alloc, d.doc_hash)?;
-            appendU32Le(buf, alloc, d.version)?;
-            appendU64Le(buf, alloc, @as(u64, @bitCast(d.updated_at_ms)))?;
-            appendU32Le(buf, alloc, @as(u32, @intCast(d.chunks.len)))?;
+            appendBytesWithLen(buf, d.doc_id)?;
+            appendU8(buf, @intFromEnum(d.format))?;
+            appendU32Le(buf, d.source_bytes)?;
+            appendU32Le(buf, d.source_lines)?;
+            appendU64Le(buf, d.doc_hash)?;
+            appendU32Le(buf, d.version)?;
+            appendU64Le(buf, @as(u64, @bitCast(d.updated_at_ms)))?;
+            appendU32Le(buf, @as(u32, @intCast(d.chunks.len)))?;
 
             let ci: usize = 0;
             while (ci < d.chunks.len) {
                 const c = &d.chunks[ci];
-                appendU8(buf, alloc, @intFromEnum(c.kind))?;
-                appendU32Le(buf, alloc, c.token_estimate)?;
-                appendBytesWithLen(buf, alloc, c.text)?;
-                appendU32Le(buf, alloc, c.anchor.chunk_index)?;
-                appendU32Le(buf, alloc, c.anchor.byte_start)?;
-                appendU32Le(buf, alloc, c.anchor.byte_end)?;
-                appendU32Le(buf, alloc, c.anchor.line_start)?;
-                appendU32Le(buf, alloc, c.anchor.line_end)?;
-                appendBytesWithLen(buf, alloc, c.anchor.heading_path)?;
-                appendBytesWithLen(buf, alloc, c.anchor.symbol_name)?;
-                appendU64Le(buf, alloc, c.anchor.content_hash)?;
-                buf.appendSlice(alloc, &c.anchor.sha256_digest) catch return error.OutOfMemory;
+                appendU8(buf, @intFromEnum(c.kind))?;
+                appendU32Le(buf, c.token_estimate)?;
+                appendBytesWithLen(buf, c.text)?;
+                appendU32Le(buf, c.anchor.chunk_index)?;
+                appendU32Le(buf, c.anchor.byte_start)?;
+                appendU32Le(buf, c.anchor.byte_end)?;
+                appendU32Le(buf, c.anchor.line_start)?;
+                appendU32Le(buf, c.anchor.line_end)?;
+                appendBytesWithLen(buf, c.anchor.heading_path)?;
+                appendBytesWithLen(buf, c.anchor.symbol_name)?;
+                appendU64Le(buf, c.anchor.content_hash)?;
+                buf.appendSlice(&c.anchor.sha256_digest) catch return error.OutOfMemory;
                 ci += 1;
             }
             di += 1;
@@ -2784,15 +2788,15 @@ pub struct DocChunkerHub {
     ): []u8! {
         const raw_checksum = computeFnv1a64(raw);
         const compressed = zstdCompressWithLevel(out_alloc, raw, _.config.zstd_level, true) catch return error.ZstdError;
-        defer out_alloc.free(compressed);
+        defer unsafe { out_alloc.free(compressed); }
 
         const total_len = DCK_HEADER_SIZE + compressed.len;
         if (total_len > _.config.max_archive_bytes) {
             return error.ArchiveTooLarge;
         }
 
-        let frame = out_alloc.alloc(u8, total_len) catch return error.OutOfMemory;
-        errdefer out_alloc.free(frame);
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
+        errdefer unsafe { out_alloc.free(frame); }
 
         @memcpy(frame[0..4], DCK_MAGIC);
         frame[4] = DCK_VERSION;
@@ -2814,15 +2818,15 @@ pub struct DocChunkerHub {
     }
 
     pub fn exportArchive(out_alloc: std.mem.Allocator): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
 
-        appendU32Le(&raw, out_alloc, @as(u32, @intCast(_.tenants.items.len)))?;
+        appendU32Le(&raw, @as(u32, @intCast(_.tenants.items.len)))?;
         let total_docs: u32 = 0;
         let ti: usize = 0;
         while (ti < _.tenants.items.len) {
             total_docs += @as(u32, @intCast(_.tenants.items[ti].docs.items.len));
-            serializeTenantBucket(&raw, out_alloc, &_.tenants.items[ti])?;
+            serializeTenantBucket(&raw, &_.tenants.items[ti])?;
             ti += 1;
         }
         return _.encodeRawToDck1Frame(out_alloc, raw.items, total_docs);
@@ -2830,12 +2834,12 @@ pub struct DocChunkerHub {
 
     pub fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: []const u8): []u8! {
         const tidx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(out_alloc);
+        let raw = OwnedBytes.init(out_alloc);
+        defer raw.deinit();
 
-        appendU32Le(&raw, out_alloc, 1)?;
+        appendU32Le(&raw, 1)?;
         const t = &_.tenants.items[tidx];
-        serializeTenantBucket(&raw, out_alloc, t)?;
+        serializeTenantBucket(&raw, t)?;
         return _.encodeRawToDck1Frame(out_alloc, raw.items, @as(u32, @intCast(t.docs.items.len)));
     }
 
@@ -2850,7 +2854,7 @@ pub struct DocChunkerHub {
 
         const comp_payload = archive[DCK_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (@as(u64, raw.len) != hdr.raw_len) {
             return error.CorruptArchive;
@@ -2867,14 +2871,14 @@ pub struct DocChunkerHub {
             return error.TenantCapacityExceeded;
         }
 
-        let staged: std.ArrayListUnmanaged(TenantBucket) = .empty;
+        let staged = ManagedVec<TenantBucket>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let docs_imported: u32 = 0;
@@ -2895,11 +2899,11 @@ pub struct DocChunkerHub {
             }
 
             const tid_dup = dupSlice(_.alloc, tid_slice)?;
-            errdefer if (tid_dup.len > 0) _.alloc.free(tid_dup);
+            errdefer if (tid_dup.len > 0) unsafe { _.alloc.free(tid_dup); }
 
             let bucket = TenantBucket {
                 tenant_id: tid_dup,
-                docs: .empty,
+                docs: ManagedVec<DocRecord>.init(_.alloc),
                 total_ingests: t_ingests,
                 total_reused_chunks: t_reused,
                 total_embedded_chunks: t_embedded,
@@ -2924,16 +2928,16 @@ pub struct DocChunkerHub {
                 }
 
                 const doc_id_dup = dupSlice(_.alloc, doc_id_slice)?;
-                errdefer if (doc_id_dup.len > 0) _.alloc.free(doc_id_dup);
+                errdefer if (doc_id_dup.len > 0) unsafe { _.alloc.free(doc_id_dup); }
 
-                let chunk_list: std.ArrayListUnmanaged(DocumentChunk) = .empty;
+                let chunk_list = ManagedVec<DocumentChunk>.init(_.alloc);
                 errdefer {
                     let ck: usize = 0;
                     while (ck < chunk_list.items.len) {
                         chunk_list.items[ck].deinit();
                         ck += 1;
                     }
-                    chunk_list.deinit(_.alloc);
+                    chunk_list.deinit();
                 }
 
                 let ci: usize = 0;
@@ -2957,15 +2961,15 @@ pub struct DocChunkerHub {
                     }
 
                     const text_dup = dupSlice(_.alloc, text_slice)?;
-                    errdefer if (text_dup.len > 0) _.alloc.free(text_dup);
+                    errdefer if (text_dup.len > 0) unsafe { _.alloc.free(text_dup); }
                     const anchor_doc_dup = dupSlice(_.alloc, doc_id_slice)?;
-                    errdefer if (anchor_doc_dup.len > 0) _.alloc.free(anchor_doc_dup);
+                    errdefer if (anchor_doc_dup.len > 0) unsafe { _.alloc.free(anchor_doc_dup); }
                     const hpath_dup = dupSlice(_.alloc, hpath_slice)?;
-                    errdefer if (hpath_dup.len > 0) _.alloc.free(hpath_dup);
+                    errdefer if (hpath_dup.len > 0) unsafe { _.alloc.free(hpath_dup); }
                     const sym_dup = dupSlice(_.alloc, sym_slice)?;
-                    errdefer if (sym_dup.len > 0) _.alloc.free(sym_dup);
+                    errdefer if (sym_dup.len > 0) unsafe { _.alloc.free(sym_dup); }
 
-                    chunk_list.append(_.alloc, DocumentChunk {
+                    chunk_list.push(DocumentChunk {
                         alloc: _.alloc,
                         kind: kind,
                         text: text_dup,
@@ -2991,8 +2995,12 @@ pub struct DocChunkerHub {
                     ci += 1;
                 }
 
-                const owned_chunks = chunk_list.toOwnedSlice(_.alloc) catch return error.OutOfMemory;
-                bucket.docs.append(_.alloc, DocRecord {
+                const owned_chunks = unsafe { _.alloc.alloc(DocumentChunk, chunk_list.len) } catch return error.OutOfMemory;
+                if (chunk_list.len > 0) {
+                    @memcpy(owned_chunks, chunk_list.items);
+                }
+                chunk_list.deinit();
+                bucket.docs.push(DocRecord {
                     doc_id: doc_id_dup,
                     format: fmt,
                     source_bytes: src_bytes,
@@ -3007,7 +3015,7 @@ pub struct DocChunkerHub {
                         owned_chunks[fk].deinit();
                         fk += 1;
                     }
-                    if (owned_chunks.len > 0) _.alloc.free(owned_chunks);
+                    if (owned_chunks.len > 0) unsafe { _.alloc.free(owned_chunks); }
                     return error.OutOfMemory;
                 };
 
@@ -3015,7 +3023,7 @@ pub struct DocChunkerHub {
                 di += 1;
             }
 
-            staged.append(_.alloc, bucket) catch return error.OutOfMemory;
+            staged.push(bucket) catch return error.OutOfMemory;
             ti += 1;
         }
 
@@ -3038,22 +3046,22 @@ pub struct DocChunkerHub {
                         staged.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged.deinit(_.alloc);
+                    staged.deinit();
                     return error.TenantCapacityExceeded;
                 }
-                _.tenants.append(_.alloc, incoming) catch {
+                _.tenants.push(incoming) catch {
                     let rem = si;
                     while (rem < staged.items.len) {
                         staged.items[rem].deinit(_.alloc);
                         rem += 1;
                     }
-                    staged.deinit(_.alloc);
+                    staged.deinit();
                     return error.OutOfMemory;
                 };
             }
             si += 1;
         }
-        staged.deinit(_.alloc);
+        staged.deinit();
 
         return ArchiveImportReport {
             tenants_imported: @as(u32, @intCast(tenant_cnt)),

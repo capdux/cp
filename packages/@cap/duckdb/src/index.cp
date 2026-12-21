@@ -144,7 +144,7 @@ pub struct DuckConn {
             const sql_z = alloc.allocSentinel(u8, sql.len, 0) catch {
                 return DuckError.OutOfMemory;
             };
-            defer alloc.free(sql_z);
+            defer { unsafe { alloc.free(sql_z); } }
             @memcpy(sql_z[0..sql.len], sql);
 
             let state: i32 = DUCKDB_ERROR;
@@ -196,7 +196,7 @@ pub struct DuckDatabase {
             const path_z = alloc.allocSentinel(u8, path.len, 0) catch {
                 return DuckError.OutOfMemory;
             };
-            defer alloc.free(path_z);
+            defer { unsafe { alloc.free(path_z); } }
             @memcpy(path_z[0..path.len], path);
             unsafe {
                 rc = duckdb_open(path_z.ptr, &db);

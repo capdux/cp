@@ -21,6 +21,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     CHR_MAGIC,
@@ -324,7 +325,9 @@ pub struct TenantProvisionReceipt {
 
     pub fn deinit(*_) {
         if (_.tenant_id.len > 0) {
-            _.alloc.free(_.tenant_id);
+            unsafe {
+                _.alloc.free(_.tenant_id);
+            }
             _.tenant_id = &.{};
         }
     }
@@ -511,13 +514,15 @@ fn emptyMutSlice(): []u8 {
 
 fn freeIfNonEmpty(alloc: std.mem.Allocator, slice: []u8) {
     if (slice.len > 0) {
-        alloc.free(slice);
+        unsafe {
+            alloc.free(slice);
+        }
     }
 }
 
 fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    return alloc.dupe(u8, src) catch return AgentSdkError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return AgentSdkError.OutOfMemory;
 }
 
 pub fn computeFnv1a64(data: []const u8): u64 {
@@ -533,50 +538,49 @@ pub fn computeFnv1a64(data: []const u8): u64 {
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): BinWriter {
-        return BinWriter { alloc: alloc, buf: .empty };
+        return BinWriter { alloc: alloc, buf: OwnedBytes.init(alloc) };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
-        _.buf = .empty;
+        _.buf.deinit();
     }
 
     pub fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return AgentSdkError.OutOfMemory;
+        _.buf.appendByte(v) catch return AgentSdkError.OutOfMemory;
     }
 
     pub fn writeU16(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, tmp[0..2], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..2]) catch return AgentSdkError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..2]) catch return AgentSdkError.OutOfMemory;
     }
 
     pub fn writeU32(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, tmp[0..4], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..4]) catch return AgentSdkError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..4]) catch return AgentSdkError.OutOfMemory;
     }
 
     pub fn writeU64(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return AgentSdkError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return AgentSdkError.OutOfMemory;
     }
 
     pub fn writeI64(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, tmp[0..8], v, .little);
-        _.buf.appendSlice(_.alloc, tmp[0..8]) catch return AgentSdkError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return AgentSdkError.OutOfMemory;
     }
 
     pub fn writeSlice(*_, data: []const u8): void! {
         if (data.len > 0xffff_ffff) return AgentSdkError.InvalidBundle;
         _.writeU32(data.len as u32)?;
         if (data.len > 0) {
-            _.buf.appendSlice(_.alloc, data) catch return AgentSdkError.OutOfMemory;
+            _.buf.appendSlice(data) catch return AgentSdkError.OutOfMemory;
         }
     }
 }
@@ -673,17 +677,17 @@ fn renderReplyTemplate(
     masked_prompt: []const u8,
     tool_output: []const u8,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     if (template.len == 0) {
-        out.appendSlice(alloc, "Ack: ") catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(alloc, masked_prompt) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice("Ack: ") catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(masked_prompt) catch return AgentSdkError.OutOfMemory;
         if (tool_output.len > 0) {
-            out.appendSlice(alloc, " | Tool: ") catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(alloc, tool_output) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(" | Tool: ") catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(tool_output) catch return AgentSdkError.OutOfMemory;
         }
-        return out.toOwnedSlice(alloc) catch return AgentSdkError.OutOfMemory;
+        return out.toOwnedSlice() catch return AgentSdkError.OutOfMemory;
     }
 
     const tok_prompt = "{{MASKED_PROMPT}}";
@@ -693,23 +697,23 @@ fn renderReplyTemplate(
         if (i + tok_prompt.len <= template.len &&
             std.mem.eql(u8, template[i .. i + tok_prompt.len], tok_prompt))
         {
-            out.appendSlice(alloc, masked_prompt) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(masked_prompt) catch return AgentSdkError.OutOfMemory;
             i += tok_prompt.len;
         } else if (i + tok_tool.len <= template.len &&
             std.mem.eql(u8, template[i .. i + tok_tool.len], tok_tool))
         {
-            out.appendSlice(alloc, tool_output) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(tool_output) catch return AgentSdkError.OutOfMemory;
             i += tok_tool.len;
         } else {
-            out.append(alloc, template[i]) catch return AgentSdkError.OutOfMemory;
+            out.appendByte(template[i]) catch return AgentSdkError.OutOfMemory;
             i += 1;
         }
     }
-    return out.toOwnedSlice(alloc) catch return AgentSdkError.OutOfMemory;
+    return out.toOwnedSlice() catch return AgentSdkError.OutOfMemory;
 }
 
 /// Formats integer micro-USD into human-readable `$X.XXXXXX` (exact, no float drift).
-fn appendMicroUsd(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, micro_usd: i64): void! {
+fn appendMicroUsd(buf: *OwnedBytes, micro_usd: i64): void! {
     const neg = micro_usd < 0;
     const abs_val: u64 = if (neg) @intCast(-micro_usd) else @intCast(micro_usd);
     const whole = abs_val / 1_000_000;
@@ -719,7 +723,7 @@ fn appendMicroUsd(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, mi
         std.fmt.bufPrint(tmp[0..], "-${d}.{d:0>6}", .{ whole, frac }) catch return AgentSdkError.OutOfMemory
     else
         std.fmt.bufPrint(tmp[0..], "${d}.{d:0>6}", .{ whole, frac }) catch return AgentSdkError.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return AgentSdkError.OutOfMemory;
+    buf.appendSlice(s) catch return AgentSdkError.OutOfMemory;
 }
 
 // ============================================================================
@@ -770,7 +774,7 @@ pub struct AgentPlatformRuntime {
     pub memory: TieredMemoryPool,
 
     // Runtime tenant metadata & global telemetry
-    tenants: std.ArrayListUnmanaged(TenantProfile),
+    tenants: ManagedVec<TenantProfile>,
     metrics: PlatformMetrics,
     turn_seq: u64,
     initialized: bool,
@@ -800,7 +804,7 @@ pub struct AgentPlatformRuntime {
             cache: ToolCacheEngine.init(alloc),
             audit: AuditTrailHub.init(alloc),
             memory: TieredMemoryPool.init(alloc),
-            tenants: .empty,
+            tenants: ManagedVec<TenantProfile>.init(alloc),
             metrics: PlatformMetrics {},
             turn_seq: 0,
             initialized: true,
@@ -827,8 +831,7 @@ pub struct AgentPlatformRuntime {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
-        _.tenants = .empty;
+        _.tenants.deinit();
 
         _.memory.deinit();
         _.audit.deinit();
@@ -1081,7 +1084,7 @@ pub struct AgentPlatformRuntime {
         const agent_copy = dupeOrEmpty(_.alloc, agent_id)?;
         errdefer freeIfNonEmpty(_.alloc, agent_copy);
 
-        _.tenants.append(_.alloc, TenantProfile {
+        _.tenants.push(TenantProfile {
             tenant_id: tid_copy,
             tier: input.tier,
             default_provider: prov_copy,
@@ -1825,25 +1828,41 @@ pub struct AgentPlatformRuntime {
         const chr_bytes = _.router.exportTenantArchive(_.alloc, tenant_id) catch {
             return AgentSdkError.RouterEngineFailed;
         };
-        defer _.alloc.free(chr_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(chr_bytes);
+            }
+        }
         * = inspectChrArchiveHeader(chr_bytes) catch return AgentSdkError.RouterEngineFailed;
 
         const blg_bytes = _.billing.exportTenantArchive(_.alloc, tenant_id) catch {
             return AgentSdkError.BillingEngineFailed;
         };
-        defer _.alloc.free(blg_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(blg_bytes);
+            }
+        }
         * = inspectBlgArchiveHeader(blg_bytes) catch return AgentSdkError.BillingEngineFailed;
 
         const rsh_bytes = _.shield.exportArchive(_.alloc) catch {
             return AgentSdkError.RateShieldEngineFailed;
         };
-        defer _.alloc.free(rsh_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(rsh_bytes);
+            }
+        }
         * = inspectRshArchiveHeader(rsh_bytes) catch return AgentSdkError.RateShieldEngineFailed;
 
         const tlc_bytes = _.cache.exportTenantArchive(_.alloc, tenant_id) catch {
             return AgentSdkError.ToolCacheEngineFailed;
         };
-        defer _.alloc.free(tlc_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(tlc_bytes);
+            }
+        }
         * = inspectTlcArchiveHeader(tlc_bytes) catch return AgentSdkError.ToolCacheEngineFailed;
 
         let aud_arch = _.audit.exportArchive(_.alloc, tenant_id) catch {
@@ -1855,12 +1874,20 @@ pub struct AgentPlatformRuntime {
         const grd_bytes = _.guard.exportTenantArchive(_.alloc, tenant_id) catch {
             return AgentSdkError.GuardrailEngineFailed;
         };
-        defer _.alloc.free(grd_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(grd_bytes);
+            }
+        }
 
         const qta_bytes = _.quota.exportArchive(_.alloc) catch {
             return AgentSdkError.QuotaEngineFailed;
         };
-        defer _.alloc.free(qta_bytes);
+        defer {
+            unsafe {
+                _.alloc.free(qta_bytes);
+            }
+        }
 
         // Encode SDKM metadata section
         let meta_w = BinWriter.init(_.alloc);
@@ -1942,16 +1969,24 @@ pub struct AgentPlatformRuntime {
         const compressed = zstdCompressWithLevel(_.alloc, raw, _.config.zstd_level, true) catch {
             return AgentSdkError.CompressionFailed;
         };
-        defer _.alloc.free(compressed);
+        defer {
+            unsafe {
+                _.alloc.free(compressed);
+            }
+        }
         if (compressed.len > 0xffff_ffff) {
             return AgentSdkError.CompressionFailed;
         }
         const comp_hash = computeFnv1a64(compressed);
 
-        let bundle_bytes = out_alloc.alloc(u8, SDK_HEADER_SIZE + compressed.len) catch {
+        let bundle_bytes = unsafe { out_alloc.alloc(u8, SDK_HEADER_SIZE + compressed.len) } catch {
             return AgentSdkError.OutOfMemory;
         };
-        errdefer out_alloc.free(bundle_bytes);
+        errdefer {
+            unsafe {
+                out_alloc.free(bundle_bytes);
+            }
+        }
 
         @memcpy(bundle_bytes[0..4], SDK_MAGIC);
         bundle_bytes[4] = SDK_VERSION;
@@ -1999,7 +2034,11 @@ pub struct AgentPlatformRuntime {
         const raw = zstdDecompress(_.alloc, bundle_bytes[SDK_HEADER_SIZE..], _.config.max_bundle_bytes) catch {
             return AgentSdkError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer {
+            unsafe {
+                _.alloc.free(raw);
+            }
+        }
 
         if (raw.len != (hdr.raw_size as usize)) return AgentSdkError.InvalidBundle;
         if (computeFnv1a64(raw) != hdr.raw_fnv1a64) return AgentSdkError.ChecksumMismatch;
@@ -2135,7 +2174,7 @@ pub struct AgentPlatformRuntime {
             _.tenants.items[idx].deinit(_.alloc);
             _.tenants.items[idx] = new_prof;
         } else {
-            _.tenants.append(_.alloc, new_prof) catch return AgentSdkError.OutOfMemory;
+            _.tenants.push(new_prof) catch return AgentSdkError.OutOfMemory;
         }
     }
 
@@ -2146,15 +2185,15 @@ pub struct AgentPlatformRuntime {
     /// Renders a unified multi-tenant Markdown health, billing, cache, rate-shield,
     /// tiered-memory and SHA-256 audit chain status dashboard.
     pub fn renderPlatformHealthMarkdown(*_, out_alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(out_alloc);
+        let out = OwnedBytes.init(out_alloc);
+        errdefer out.deinit();
 
         const r_stats: RouterStats = _.router.stats();
         const c_stats: CacheStats = _.cache.stats();
         const s_stats: ShieldStats = _.shield.getStats();
         const m_stats: PoolMetrics = _.memory.metrics();
 
-        out.appendSlice(out_alloc, "# Multi-Tenant AI Agent Platform Health Dashboard\n\n") catch {
+        out.appendSlice("# Multi-Tenant AI Agent Platform Health Dashboard\n\n") catch {
             return AgentSdkError.OutOfMemory;
         };
 
@@ -2173,20 +2212,19 @@ pub struct AgentPlatformRuntime {
                 _.metrics.blocked_rate_turns,
             },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, overview) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(overview) catch return AgentSdkError.OutOfMemory;
 
-        out.appendSlice(out_alloc, "- **Total Billed**: ") catch return AgentSdkError.OutOfMemory;
-        appendMicroUsd(&out, out_alloc, _.metrics.total_billed_micro_usd)?;
+        out.appendSlice("- **Total Billed**: ") catch return AgentSdkError.OutOfMemory;
+        appendMicroUsd(&out, _.metrics.total_billed_micro_usd)?;
         const hib_line = std.fmt.bufPrint(
             line_buf[0..],
             " | **Hibernations**: {d} | **Restores**: {d}\n\n",
             .{ _.metrics.total_hibernations, _.metrics.total_restores },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, hib_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(hib_line) catch return AgentSdkError.OutOfMemory;
 
         // 2. Per-Tenant Health, Cost & Audit Chain Table
         out.appendSlice(
-            out_alloc,
             "## Tenant Billing, Sessions & Audit Integrity\n\n| Tenant | Tier | Balance | Total Spent | Turns (OK/Blocked) | Audit Events | Chain Verified |\n| --- | --- | ---: | ---: | ---: | ---: | :---: |\n",
         ) catch return AgentSdkError.OutOfMemory;
 
@@ -2216,14 +2254,14 @@ pub struct AgentPlatformRuntime {
                 aud_ok = aud_ver.ok;
             }
 
-            out.appendSlice(out_alloc, "| ") catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(out_alloc, p.tenant_id) catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(out_alloc, " | ") catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(out_alloc, p.tier.toString()) catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(out_alloc, " | ") catch return AgentSdkError.OutOfMemory;
-            appendMicroUsd(&out, out_alloc, bsnap.balance_micro_usd)?;
-            out.appendSlice(out_alloc, " | ") catch return AgentSdkError.OutOfMemory;
-            appendMicroUsd(&out, out_alloc, bsnap.total_spent_micro_usd)?;
+            out.appendSlice("| ") catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(p.tenant_id) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(" | ") catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(p.tier.toString()) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(" | ") catch return AgentSdkError.OutOfMemory;
+            appendMicroUsd(&out, bsnap.balance_micro_usd)?;
+            out.appendSlice(" | ") catch return AgentSdkError.OutOfMemory;
+            appendMicroUsd(&out, bsnap.total_spent_micro_usd)?;
 
             const tail_cols = std.fmt.bufPrint(
                 line_buf[0..],
@@ -2235,12 +2273,12 @@ pub struct AgentPlatformRuntime {
                     if (aud_ok) "PASS" else "FAIL",
                 },
             ) catch return AgentSdkError.OutOfMemory;
-            out.appendSlice(out_alloc, tail_cols) catch return AgentSdkError.OutOfMemory;
+            out.appendSlice(tail_cols) catch return AgentSdkError.OutOfMemory;
             ti += 1;
         }
 
         // 3. Engine Subsystems Summary
-        out.appendSlice(out_alloc, "\n## Subsystem Telemetry\n\n") catch {
+        out.appendSlice("\n## Subsystem Telemetry\n\n") catch {
             return AgentSdkError.OutOfMemory;
         };
 
@@ -2249,7 +2287,7 @@ pub struct AgentPlatformRuntime {
             "- **Channel Router**: channels={d}, sessions={d}, outbound_pending={d}, dlq={d}\n",
             .{ r_stats.channel_count, r_stats.session_count, r_stats.outbound_pending_count, r_stats.dlq_count },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, router_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(router_line) catch return AgentSdkError.OutOfMemory;
 
         const hit_pct_whole = c_stats.hit_rate_bps / 100;
         const hit_pct_frac = c_stats.hit_rate_bps % 100;
@@ -2265,7 +2303,7 @@ pub struct AgentPlatformRuntime {
                 c_stats.saved_latency_ms,
             },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, cache_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(cache_line) catch return AgentSdkError.OutOfMemory;
 
         const shield_line = std.fmt.bufPrint(
             line_buf[0..],
@@ -2279,7 +2317,7 @@ pub struct AgentPlatformRuntime {
                 s_stats.total_failover_switches,
             },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, shield_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(shield_line) catch return AgentSdkError.OutOfMemory;
 
         const mem_line = std.fmt.bufPrint(
             line_buf[0..],
@@ -2291,7 +2329,7 @@ pub struct AgentPlatformRuntime {
                 m_stats.ram_saved_bytes,
             },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, mem_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(mem_line) catch return AgentSdkError.OutOfMemory;
 
         const audit_line = std.fmt.bufPrint(
             line_buf[0..],
@@ -2302,8 +2340,8 @@ pub struct AgentPlatformRuntime {
                 if (_.audit.isAutoRedact()) "enabled" else "disabled",
             },
         ) catch return AgentSdkError.OutOfMemory;
-        out.appendSlice(out_alloc, audit_line) catch return AgentSdkError.OutOfMemory;
+        out.appendSlice(audit_line) catch return AgentSdkError.OutOfMemory;
 
-        return out.toOwnedSlice(out_alloc) catch return AgentSdkError.OutOfMemory;
+        return out.toOwnedSlice() catch return AgentSdkError.OutOfMemory;
     }
 }

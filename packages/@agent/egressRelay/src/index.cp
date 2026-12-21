@@ -13,6 +13,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const FRAME_MAGIC: u32 = 0x4352_4C59; // "CRLY"
 pub const FRAME_VERSION: u8 = 1;
@@ -129,10 +130,12 @@ pub struct EdgeNode {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         std.crypto.secureZero(u8, &_.shared_secret);
-        if (_.node_id.len > 0) alloc.free(_.node_id);
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.region.len > 0) alloc.free(_.region);
-        if (_.key_id.len > 0) alloc.free(_.key_id);
+        unsafe {
+            if (_.node_id.len > 0) alloc.free(_.node_id);
+            if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+            if (_.region.len > 0) alloc.free(_.region);
+            if (_.key_id.len > 0) alloc.free(_.key_id);
+        }
         _.node_id = &.{};
         _.tenant_id = &.{};
         _.region = &.{};
@@ -162,7 +165,7 @@ pub struct DecodedRelayFrame {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.payload.len > 0) {
-            alloc.free(_.payload);
+            unsafe { alloc.free(_.payload); }
             _.payload = &.{};
         }
     }
@@ -187,8 +190,10 @@ pub struct RelayAuditEntry {
     timestamp_ms: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
-        if (_.node_id.len > 0) alloc.free(_.node_id);
+        unsafe {
+            if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+            if (_.node_id.len > 0) alloc.free(_.node_id);
+        }
         _.tenant_id = &.{};
         _.node_id = &.{};
     }
@@ -235,8 +240,8 @@ pub fn encodeEncryptedFrame(
     }
 
     const total_len = FRAME_OVERHEAD + plaintext.len;
-    let out = alloc.alloc(u8, total_len) catch return RelayError.OutOfMemory;
-    errdefer alloc.free(out);
+    let out = unsafe { alloc.alloc(u8, total_len) } catch return RelayError.OutOfMemory;
+    errdefer unsafe { alloc.free(out); }
 
     // Populate 34-byte header (used as AAD)
     std.mem.writeInt(u32, out[0..4], FRAME_MAGIC, .big);
@@ -307,8 +312,8 @@ pub fn decodeEncryptedFrame(
     let plaintext: []u8 = if (payload_len == 0)
         &.{}
     else
-        alloc.alloc(u8, payload_len) catch return RelayError.OutOfMemory;
-    errdefer if (plaintext.len > 0) alloc.free(plaintext);
+        unsafe { alloc.alloc(u8, payload_len) } catch return RelayError.OutOfMemory;
+    errdefer if (plaintext.len > 0) unsafe { alloc.free(plaintext); }
 
     std.crypto.aead.chacha_poly.ChaCha20Poly1305.decrypt(
         plaintext,
@@ -339,7 +344,7 @@ fn dupeOrEmpty(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) {
         return &.{};
     }
-    return alloc.dupe(u8, src) catch return RelayError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return RelayError.OutOfMemory;
 }
 
 /// Derives a short deterministic non-secret key identifier (`k-<8 hex chars>`)
@@ -348,7 +353,7 @@ fn deriveKeyId(alloc: std.mem.Allocator, secret: [32]u8): []u8! {
     let digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(&secret, &digest, .{});
     const hex_chars = "0123456789abcdef";
-    let out = alloc.alloc(u8, 10) catch return RelayError.OutOfMemory;
+    let out = unsafe { alloc.alloc(u8, 10) } catch return RelayError.OutOfMemory;
     out[0] = 'k';
     out[1] = '-';
     let i: usize = 0;
@@ -360,22 +365,22 @@ fn deriveKeyId(alloc: std.mem.Allocator, secret: [32]u8): []u8! {
     return out;
 }
 
-fn writeU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): void! {
+fn writeU32Le(buf: *OwnedBytes, val: u32): void! {
     let bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return RelayError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return RelayError.OutOfMemory;
 }
 
-fn writeU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void! {
+fn writeU64Le(buf: *OwnedBytes, val: u64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return RelayError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return RelayError.OutOfMemory;
 }
 
-fn writeI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn writeI64Le(buf: *OwnedBytes, val: i64): void! {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(i64, &bytes, val, .little);
-    buf.appendSlice(alloc, bytes[0..]) catch return RelayError.OutOfMemory;
+    buf.appendSlice(bytes[0..]) catch return RelayError.OutOfMemory;
 }
 
 fn readU32Le(src: []const u8, pos: *usize): u32! {
@@ -414,16 +419,16 @@ fn readLenSlice(src: []const u8, pos: *usize): []const u8! {
 pub struct EgressRelayHub {
     alloc: std.mem.Allocator,
     config: RelayConfig = .{},
-    nodes: std.ArrayListUnmanaged(EdgeNode) = .empty,
-    audit_logs: std.ArrayListUnmanaged(RelayAuditEntry) = .empty,
+    nodes: ManagedVec<EdgeNode>,
+    audit_logs: ManagedVec<RelayAuditEntry>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): EgressRelayHub {
         return EgressRelayHub {
             alloc: alloc,
             config: .{},
-            nodes: .empty,
-            audit_logs: .empty,
+            nodes: ManagedVec<EdgeNode>.init(alloc),
+            audit_logs: ManagedVec<RelayAuditEntry>.init(alloc),
             active: true,
         };
     }
@@ -432,8 +437,8 @@ pub struct EgressRelayHub {
         return EgressRelayHub {
             alloc: alloc,
             config: config,
-            nodes: .empty,
-            audit_logs: .empty,
+            nodes: ManagedVec<EdgeNode>.init(alloc),
+            audit_logs: ManagedVec<RelayAuditEntry>.init(alloc),
             active: true,
         };
     }
@@ -445,14 +450,14 @@ pub struct EgressRelayHub {
                 _.nodes.items[ni].deinit(_.alloc);
                 ni += 1;
             }
-            _.nodes.deinit(_.alloc);
+            _.nodes.deinit();
 
             let ai: usize = 0;
             while (ai < _.audit_logs.items.len) {
                 _.audit_logs.items[ai].deinit(_.alloc);
                 ai += 1;
             }
-            _.audit_logs.deinit(_.alloc);
+            _.audit_logs.deinit();
 
             _.active = false;
         }
@@ -495,7 +500,7 @@ pub struct EgressRelayHub {
             _.audit_logs.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.audit_logs.items.len = 0;
+        _.audit_logs.clearRetainingCapacity();
     }
 
     fn findNodeIndex(tenant_id: []const u8, node_id: []const u8): usize? {
@@ -530,11 +535,11 @@ pub struct EgressRelayHub {
             return;
         }
         const owned_tid = dupeOrEmpty(_.alloc, tenant_id)?;
-        errdefer if (owned_tid.len > 0) _.alloc.free(owned_tid);
+        errdefer if (owned_tid.len > 0) unsafe { _.alloc.free(owned_tid); }
         const owned_nid = dupeOrEmpty(_.alloc, node_id)?;
-        errdefer if (owned_nid.len > 0) _.alloc.free(owned_nid);
+        errdefer if (owned_nid.len > 0) unsafe { _.alloc.free(owned_nid); }
 
-        _.audit_logs.append(_.alloc, RelayAuditEntry {
+        _.audit_logs.push(RelayAuditEntry {
             tenant_id: owned_tid,
             node_id: owned_nid,
             decision: decision,
@@ -566,7 +571,7 @@ pub struct EgressRelayHub {
         now_ms: i64,
     ): void! {
         const derived_kid = deriveKeyId(_.alloc, secret)?;
-        defer _.alloc.free(derived_kid);
+        defer unsafe { _.alloc.free(derived_kid); }
         return _.registerNodeWithKeyId(
             tenant_id,
             node_id,
@@ -599,15 +604,15 @@ pub struct EgressRelayHub {
         }
 
         const owned_nid = dupeOrEmpty(_.alloc, node_id)?;
-        errdefer if (owned_nid.len > 0) _.alloc.free(owned_nid);
+        errdefer if (owned_nid.len > 0) unsafe { _.alloc.free(owned_nid); }
         const owned_tid = dupeOrEmpty(_.alloc, tenant_id)?;
-        errdefer if (owned_tid.len > 0) _.alloc.free(owned_tid);
+        errdefer if (owned_tid.len > 0) unsafe { _.alloc.free(owned_tid); }
         const owned_region = dupeOrEmpty(_.alloc, region)?;
-        errdefer if (owned_region.len > 0) _.alloc.free(owned_region);
+        errdefer if (owned_region.len > 0) unsafe { _.alloc.free(owned_region); }
         const owned_kid = dupeOrEmpty(_.alloc, key_id)?;
-        errdefer if (owned_kid.len > 0) _.alloc.free(owned_kid);
+        errdefer if (owned_kid.len > 0) unsafe { _.alloc.free(owned_kid); }
 
-        _.nodes.append(_.alloc, EdgeNode {
+        _.nodes.push(EdgeNode {
             node_id: owned_nid,
             tenant_id: owned_tid,
             kind: kind,
@@ -838,7 +843,8 @@ pub struct EgressRelayHub {
             }
             read_idx += 1;
         }
-        _.nodes.items.len = write_idx;
+        _.nodes.len = write_idx;
+        _.nodes.items = _.nodes.buf[0..write_idx];
         return removed;
     }
 
@@ -860,7 +866,8 @@ pub struct EgressRelayHub {
             }
             read_idx += 1;
         }
-        _.nodes.items.len = write_idx;
+        _.nodes.len = write_idx;
+        _.nodes.items = _.nodes.buf[0..write_idx];
         return removed;
     }
 
@@ -886,24 +893,24 @@ pub struct EgressRelayHub {
     /// and compresses with Zstd via `cap:pack`.
     /// Caller owns returned slice and must free it with `alloc.free(...)`.
     pub fn exportAuditZstd(alloc: std.mem.Allocator): []u8! {
-        let raw: std.ArrayListUnmanaged(u8) = .empty;
-        defer raw.deinit(alloc);
+        let raw = OwnedBytes.init(alloc);
+        defer raw.deinit();
 
-        raw.ensureTotalCapacity(alloc, _.rawAuditSize()) catch return RelayError.OutOfMemory;
-        raw.appendSlice(alloc, AUDIT_MAGIC) catch return RelayError.OutOfMemory;
-        writeU32Le(&raw, alloc, _.audit_logs.items.len as u32)?;
+        raw.reserve(_.rawAuditSize()) catch return RelayError.OutOfMemory;
+        raw.appendSlice(AUDIT_MAGIC) catch return RelayError.OutOfMemory;
+        writeU32Le(&raw, _.audit_logs.items.len as u32)?;
 
         let i: usize = 0;
         while (i < _.audit_logs.items.len) {
             const entry = _.audit_logs.items[i];
-            raw.append(alloc, @intFromEnum(entry.decision)) catch return RelayError.OutOfMemory;
+            raw.appendByte(@intFromEnum(entry.decision)) catch return RelayError.OutOfMemory;
             const lat_bits: u64 = @bitCast(entry.latency_ms);
-            writeU64Le(&raw, alloc, lat_bits)?;
-            writeI64Le(&raw, alloc, entry.timestamp_ms)?;
-            writeU32Le(&raw, alloc, entry.tenant_id.len as u32)?;
-            raw.appendSlice(alloc, entry.tenant_id) catch return RelayError.OutOfMemory;
-            writeU32Le(&raw, alloc, entry.node_id.len as u32)?;
-            raw.appendSlice(alloc, entry.node_id) catch return RelayError.OutOfMemory;
+            writeU64Le(&raw, lat_bits)?;
+            writeI64Le(&raw, entry.timestamp_ms)?;
+            writeU32Le(&raw, entry.tenant_id.len as u32)?;
+            raw.appendSlice(entry.tenant_id) catch return RelayError.OutOfMemory;
+            writeU32Le(&raw, entry.node_id.len as u32)?;
+            raw.appendSlice(entry.node_id) catch return RelayError.OutOfMemory;
             i += 1;
         }
 
@@ -919,7 +926,7 @@ pub struct EgressRelayHub {
         const raw = zstdDecompress(_.alloc, compressed, DEFAULT_MAX_AUDIT_BYTES) catch {
             return RelayError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer unsafe { _.alloc.free(raw); }
 
         if (raw.len < 8 || !std.mem.eql(u8, raw[0..4], AUDIT_MAGIC)) {
             return RelayError.InvalidAuditBlob;
@@ -928,14 +935,14 @@ pub struct EgressRelayHub {
         let pos: usize = 4;
         const count = readU32Le(raw, &pos)? as usize;
 
-        let restored: std.ArrayListUnmanaged(RelayAuditEntry) = .empty;
+        let restored = ManagedVec<RelayAuditEntry>.init(_.alloc);
         errdefer {
             let ri: usize = 0;
             while (ri < restored.items.len) {
                 restored.items[ri].deinit(_.alloc);
                 ri += 1;
             }
-            restored.deinit(_.alloc);
+            restored.deinit();
         }
 
         let i: usize = 0;
@@ -951,11 +958,11 @@ pub struct EgressRelayHub {
             const nid_slice = readLenSlice(raw, &pos)?;
 
             const owned_tid = dupeOrEmpty(_.alloc, tid_slice)?;
-            errdefer if (owned_tid.len > 0) _.alloc.free(owned_tid);
+            errdefer if (owned_tid.len > 0) unsafe { _.alloc.free(owned_tid); }
             const owned_nid = dupeOrEmpty(_.alloc, nid_slice)?;
-            errdefer if (owned_nid.len > 0) _.alloc.free(owned_nid);
+            errdefer if (owned_nid.len > 0) unsafe { _.alloc.free(owned_nid); }
 
-            restored.append(_.alloc, RelayAuditEntry {
+            restored.push(RelayAuditEntry {
                 tenant_id: owned_tid,
                 node_id: owned_nid,
                 decision: decision,
@@ -975,7 +982,7 @@ pub struct EgressRelayHub {
             _.audit_logs.items[old_i].deinit(_.alloc);
             old_i += 1;
         }
-        _.audit_logs.deinit(_.alloc);
+        _.audit_logs.deinit();
         _.audit_logs = restored;
 
         return count;

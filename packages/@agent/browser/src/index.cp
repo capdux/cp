@@ -37,6 +37,7 @@
 // Zero external C/FFI deps, explicit `std.mem.Allocator`, deterministic `~init()`/`deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const BRK_MAGIC: []const u8 = "BRK1";
@@ -466,12 +467,12 @@ pub struct ElementRefEntry {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tag.len > 0) _.alloc.free(_.tag);
-        if (_.label.len > 0) _.alloc.free(_.label);
-        if (_.placeholder.len > 0) _.alloc.free(_.placeholder);
-        if (_.href.len > 0) _.alloc.free(_.href);
-        if (_.css_selector.len > 0) _.alloc.free(_.css_selector);
-        if (_.name_attr.len > 0) _.alloc.free(_.name_attr);
+        freeSlice(_.alloc, _.tag);
+        freeSlice(_.alloc, _.label);
+        freeSlice(_.alloc, _.placeholder);
+        freeSlice(_.alloc, _.href);
+        freeSlice(_.alloc, _.css_selector);
+        freeSlice(_.alloc, _.name_attr);
         _.tag = &.{};
         _.label = &.{};
         _.placeholder = &.{};
@@ -486,17 +487,17 @@ pub struct ElementRefEntry {
 
     pub fn clone(out_alloc: std.mem.Allocator): ElementRefEntry! {
         const tag_c = dupSlice(out_alloc, _.tag)?;
-        errdefer if (tag_c.len > 0) out_alloc.free(tag_c);
+        errdefer freeSlice(out_alloc, tag_c);
         const label_c = dupSlice(out_alloc, _.label)?;
-        errdefer if (label_c.len > 0) out_alloc.free(label_c);
+        errdefer freeSlice(out_alloc, label_c);
         const ph_c = dupSlice(out_alloc, _.placeholder)?;
-        errdefer if (ph_c.len > 0) out_alloc.free(ph_c);
+        errdefer freeSlice(out_alloc, ph_c);
         const href_c = dupSlice(out_alloc, _.href)?;
-        errdefer if (href_c.len > 0) out_alloc.free(href_c);
+        errdefer freeSlice(out_alloc, href_c);
         const sel_c = dupSlice(out_alloc, _.css_selector)?;
-        errdefer if (sel_c.len > 0) out_alloc.free(sel_c);
+        errdefer freeSlice(out_alloc, sel_c);
         const name_c = dupSlice(out_alloc, _.name_attr)?;
-        errdefer if (name_c.len > 0) out_alloc.free(name_c);
+        errdefer freeSlice(out_alloc, name_c);
 
         return ElementRefEntry {
             alloc: out_alloc,
@@ -543,7 +544,7 @@ pub struct CompactTreeResult {
         if (_.freed) return;
         _.freed = true;
         if (_.prompt_text.len > 0) {
-            _.alloc.free(_.prompt_text);
+            freeSlice(_.alloc, _.prompt_text);
             _.prompt_text = &.{};
         }
         let i: usize = 0;
@@ -552,7 +553,7 @@ pub struct CompactTreeResult {
             i += 1;
         }
         if (_.refs.len > 0) {
-            _.alloc.free(_.refs);
+            unsafe { _.alloc.free(_.refs); }
             _.refs = &.{};
         }
     }
@@ -618,8 +619,8 @@ pub struct PolicyVerdict {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.reason.len > 0) _.alloc.free(_.reason);
-        if (_.matched_rule.len > 0) _.alloc.free(_.matched_rule);
+        freeSlice(_.alloc, _.reason);
+        freeSlice(_.alloc, _.matched_rule);
         _.reason = &.{};
         _.matched_rule = &.{};
     }
@@ -643,7 +644,7 @@ pub struct PlanValidationResult {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.first_reason.len > 0) _.alloc.free(_.first_reason);
+        freeSlice(_.alloc, _.first_reason);
         _.first_reason = &.{};
     }
 
@@ -668,8 +669,8 @@ pub struct ActionTraceEntry {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tab_id.len > 0) _.alloc.free(_.tab_id);
-        if (_.target_summary.len > 0) _.alloc.free(_.target_summary);
+        freeSlice(_.alloc, _.tab_id);
+        freeSlice(_.alloc, _.target_summary);
         _.tab_id = &.{};
         _.target_summary = &.{};
     }
@@ -680,9 +681,9 @@ pub struct ActionTraceEntry {
 
     pub fn clone(out_alloc: std.mem.Allocator): ActionTraceEntry! {
         const tid = dupSlice(out_alloc, _.tab_id)?;
-        errdefer if (tid.len > 0) out_alloc.free(tid);
+        errdefer freeSlice(out_alloc, tid);
         const sum = dupSlice(out_alloc, _.target_summary)?;
-        errdefer if (sum.len > 0) out_alloc.free(sum);
+        errdefer freeSlice(out_alloc, sum);
         return ActionTraceEntry {
             alloc: out_alloc,
             seq: _.seq,
@@ -721,11 +722,11 @@ pub struct SessionSnapshot {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        if (_.tenant_id.len > 0) _.alloc.free(_.tenant_id);
-        if (_.session_id.len > 0) _.alloc.free(_.session_id);
-        if (_.active_tab_id.len > 0) _.alloc.free(_.active_tab_id);
-        if (_.active_url.len > 0) _.alloc.free(_.active_url);
-        if (_.active_title.len > 0) _.alloc.free(_.active_title);
+        freeSlice(_.alloc, _.tenant_id);
+        freeSlice(_.alloc, _.session_id);
+        freeSlice(_.alloc, _.active_tab_id);
+        freeSlice(_.alloc, _.active_url);
+        freeSlice(_.alloc, _.active_title);
         _.tenant_id = &.{};
         _.session_id = &.{};
         _.active_tab_id = &.{};
@@ -827,9 +828,15 @@ fn computeActionFingerprint(kind: ActionKind, ref_id: u32, url: []const u8, text
 
 fn dupSlice(alloc: std.mem.Allocator, src: []const u8): []u8! {
     if (src.len == 0) return &.{};
-    const out = alloc.alloc(u8, src.len) catch return BrowserKitError.OutOfMemory;
+    const out = unsafe { alloc.alloc(u8, src.len) } catch return BrowserKitError.OutOfMemory;
     @memcpy(out, src);
     return out;
+}
+
+fn freeSlice(alloc: std.mem.Allocator, s: []u8) {
+    if (s.len > 0) {
+        unsafe { alloc.free(s); }
+    }
 }
 
 fn asciiLower(c: u8): u8 {
@@ -934,36 +941,36 @@ fn readU64LeAt(buf: []const u8, offset: usize): u64 {
     return out;
 }
 
-fn appendU8(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): void! {
-    buf.append(alloc, v) catch return BrowserKitError.OutOfMemory;
+fn appendU8(buf: *OwnedBytes, v: u8): void! {
+    buf.appendByte(v) catch return BrowserKitError.OutOfMemory;
 }
 
-fn appendU16Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): void! {
+fn appendU16Le(buf: *OwnedBytes, v: u16): void! {
     let tmp: [2]u8 = undefined;
     writeU16LeAt(&tmp, 0, v);
-    buf.appendSlice(alloc, &tmp) catch return BrowserKitError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return BrowserKitError.OutOfMemory;
 }
 
-fn appendU32Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): void! {
+fn appendU32Le(buf: *OwnedBytes, v: u32): void! {
     let tmp: [4]u8 = undefined;
     writeU32LeAt(&tmp, 0, v);
-    buf.appendSlice(alloc, &tmp) catch return BrowserKitError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return BrowserKitError.OutOfMemory;
 }
 
-fn appendU64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): void! {
+fn appendU64Le(buf: *OwnedBytes, v: u64): void! {
     let tmp: [8]u8 = undefined;
     writeU64LeAt(&tmp, 0, v);
-    buf.appendSlice(alloc, &tmp) catch return BrowserKitError.OutOfMemory;
+    buf.appendSlice(&tmp) catch return BrowserKitError.OutOfMemory;
 }
 
-fn appendI64Le(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): void! {
-    appendU64Le(buf, alloc, @bitCast(v))?;
+fn appendI64Le(buf: *OwnedBytes, v: i64): void! {
+    appendU64Le(buf, @bitCast(v))?;
 }
 
-fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    appendU32Le(buf, alloc, @intCast(s.len))?;
+fn appendLenPrefixed(buf: *OwnedBytes, s: []const u8): void! {
+    appendU32Le(buf, @intCast(s.len))?;
     if (s.len > 0) {
-        buf.appendSlice(alloc, s) catch return BrowserKitError.OutOfMemory;
+        buf.appendSlice(s) catch return BrowserKitError.OutOfMemory;
     }
 }
 
@@ -1544,7 +1551,7 @@ fn estimateNodeRawBytes(n: DomNodeInput): u64 {
     return total;
 }
 
-fn appendSanitizedClipped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, text: []const u8, max_len: usize): void! {
+fn appendSanitizedClipped(buf: *OwnedBytes, text: []const u8, max_len: usize): void! {
     const trimmed = trimAscii(text);
     let written: usize = 0;
     let prev_space = false;
@@ -1555,12 +1562,12 @@ fn appendSanitizedClipped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Alloc
         if (c == '"') c = '\'';
         if (c == ' ') {
             if (!prev_space) {
-                buf.append(alloc, ' ') catch return BrowserKitError.OutOfMemory;
+                buf.appendByte(' ') catch return BrowserKitError.OutOfMemory;
                 written += 1;
                 prev_space = true;
             }
         } else {
-            buf.append(alloc, c) catch return BrowserKitError.OutOfMemory;
+            buf.appendByte(c) catch return BrowserKitError.OutOfMemory;
             written += 1;
             prev_space = false;
         }
@@ -1568,10 +1575,10 @@ fn appendSanitizedClipped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Alloc
     }
 }
 
-fn appendU32Decimal(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): void! {
+fn appendU32Decimal(buf: *OwnedBytes, val: u32): void! {
     let tmp: [16]u8 = undefined;
     const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return BrowserKitError.OutOfMemory;
-    buf.appendSlice(alloc, s) catch return BrowserKitError.OutOfMemory;
+    buf.appendSlice(s) catch return BrowserKitError.OutOfMemory;
 }
 
 pub fn compactAccessibilityTree(
@@ -1584,9 +1591,11 @@ pub fn compactAccessibilityTree(
     };
 
     // Track hidden node IDs so descendants of hidden subtrees are also stripped
-    let hidden_flags = alloc.alloc(bool, nodes.len) catch return BrowserKitError.OutOfMemory;
-    defer alloc.free(hidden_flags);
-    @memset(hidden_flags, false);
+    let hidden_flags = ManagedVec<bool>.init(alloc);
+    defer hidden_flags.deinit();
+    if (nodes.len > 0) {
+        hidden_flags.reserve(nodes.len) catch return BrowserKitError.OutOfMemory;
+    }
 
     let i: usize = 0;
     while (i < nodes.len) {
@@ -1599,27 +1608,27 @@ pub fn compactAccessibilityTree(
             let p: usize = 0;
             while (p < i) {
                 if (nodes[p].node_id == n.parent_id) {
-                    if (hidden_flags[p]) is_hid = true;
+                    if (hidden_flags.items[p]) is_hid = true;
                     break;
                 }
                 p += 1;
             }
         }
-        hidden_flags[i] = is_hid;
+        hidden_flags.push(is_hid) catch return BrowserKitError.OutOfMemory;
         i += 1;
     }
 
-    let prompt_buf: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer prompt_buf.deinit(alloc);
+    let prompt_buf = OwnedBytes.init(alloc);
+    errdefer prompt_buf.deinit();
 
-    let refs_list: std.ArrayListUnmanaged(ElementRefEntry) = .empty;
+    let refs_list = ManagedVec<ElementRefEntry>.init(alloc);
     errdefer {
         let r: usize = 0;
         while (r < refs_list.items.len) {
             refs_list.items[r].deinit();
             r += 1;
         }
-        refs_list.deinit(alloc);
+        refs_list.deinit();
     }
 
     let next_ref_id: u32 = 1;
@@ -1629,7 +1638,7 @@ pub fn compactAccessibilityTree(
     while (idx < nodes.len && kept < opts.max_nodes) {
         const n = nodes[idx];
 
-        if (opts.strip_hidden_nodes && hidden_flags[idx]) {
+        if (opts.strip_hidden_nodes && hidden_flags.items[idx]) {
             stats.stripped_hidden_count += 1;
             if (containsPromptDirective(n.text) || containsPromptDirective(n.aria_label) || containsPromptDirective(n.value)) {
                 stats.stripped_injection_count += 1;
@@ -1668,62 +1677,62 @@ pub fn compactAccessibilityTree(
 
             // Format: `[1] <button> "Sign In"` or `[2] <input type="email" placeholder="Work email">`
             if (prompt_buf.items.len > 0) {
-                prompt_buf.append(alloc, '\n') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendByte('\n') catch return BrowserKitError.OutOfMemory;
             }
-            prompt_buf.append(alloc, '[') catch return BrowserKitError.OutOfMemory;
-            appendU32Decimal(&prompt_buf, alloc, ref_id)?;
-            prompt_buf.appendSlice(alloc, "] <") catch return BrowserKitError.OutOfMemory;
-            prompt_buf.appendSlice(alloc, eff_tag) catch return BrowserKitError.OutOfMemory;
+            prompt_buf.appendByte('[') catch return BrowserKitError.OutOfMemory;
+            appendU32Decimal(&prompt_buf, ref_id)?;
+            prompt_buf.appendSlice("] <") catch return BrowserKitError.OutOfMemory;
+            prompt_buf.appendSlice(eff_tag) catch return BrowserKitError.OutOfMemory;
 
             const kind_str = n.input_kind.asStr();
             if (kind_str.len > 0) {
-                prompt_buf.appendSlice(alloc, " type=\"") catch return BrowserKitError.OutOfMemory;
-                prompt_buf.appendSlice(alloc, kind_str) catch return BrowserKitError.OutOfMemory;
-                prompt_buf.append(alloc, '"') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" type=\"") catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(kind_str) catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendByte('"') catch return BrowserKitError.OutOfMemory;
             }
             const ph_trim = trimAscii(n.placeholder);
             if (ph_trim.len > 0) {
-                prompt_buf.appendSlice(alloc, " placeholder=\"") catch return BrowserKitError.OutOfMemory;
-                appendSanitizedClipped(&prompt_buf, alloc, ph_trim, opts.max_text_len)?;
-                prompt_buf.append(alloc, '"') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" placeholder=\"") catch return BrowserKitError.OutOfMemory;
+                appendSanitizedClipped(&prompt_buf, ph_trim, opts.max_text_len)?;
+                prompt_buf.appendByte('"') catch return BrowserKitError.OutOfMemory;
             }
             if (opts.include_urls && n.role == .Link && trimAscii(n.href).len > 0) {
-                prompt_buf.appendSlice(alloc, " href=\"") catch return BrowserKitError.OutOfMemory;
-                appendSanitizedClipped(&prompt_buf, alloc, n.href, opts.max_text_len)?;
-                prompt_buf.append(alloc, '"') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" href=\"") catch return BrowserKitError.OutOfMemory;
+                appendSanitizedClipped(&prompt_buf, n.href, opts.max_text_len)?;
+                prompt_buf.appendByte('"') catch return BrowserKitError.OutOfMemory;
             }
             if (n.disabled) {
-                prompt_buf.appendSlice(alloc, " disabled") catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" disabled") catch return BrowserKitError.OutOfMemory;
             }
             if (n.checked) {
-                prompt_buf.appendSlice(alloc, " checked") catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" checked") catch return BrowserKitError.OutOfMemory;
             }
             if (sensitive) {
-                prompt_buf.appendSlice(alloc, " [SENSITIVE]") catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" [SENSITIVE]") catch return BrowserKitError.OutOfMemory;
             }
-            prompt_buf.append(alloc, '>') catch return BrowserKitError.OutOfMemory;
+            prompt_buf.appendByte('>') catch return BrowserKitError.OutOfMemory;
 
             if (label_src.len > 0) {
-                prompt_buf.appendSlice(alloc, " \"") catch return BrowserKitError.OutOfMemory;
-                appendSanitizedClipped(&prompt_buf, alloc, label_src, opts.max_text_len)?;
-                prompt_buf.append(alloc, '"') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendSlice(" \"") catch return BrowserKitError.OutOfMemory;
+                appendSanitizedClipped(&prompt_buf, label_src, opts.max_text_len)?;
+                prompt_buf.appendByte('"') catch return BrowserKitError.OutOfMemory;
             }
 
             // Build owned ElementRefEntry
             const tag_owned = dupSlice(alloc, eff_tag)?;
-            errdefer if (tag_owned.len > 0) alloc.free(tag_owned);
+            errdefer freeSlice(alloc, tag_owned);
             const label_owned = dupSlice(alloc, label_src)?;
-            errdefer if (label_owned.len > 0) alloc.free(label_owned);
+            errdefer freeSlice(alloc, label_owned);
             const ph_owned = dupSlice(alloc, ph_trim)?;
-            errdefer if (ph_owned.len > 0) alloc.free(ph_owned);
+            errdefer freeSlice(alloc, ph_owned);
             const href_owned = dupSlice(alloc, trimAscii(n.href))?;
-            errdefer if (href_owned.len > 0) alloc.free(href_owned);
+            errdefer freeSlice(alloc, href_owned);
             const sel_owned = dupSlice(alloc, trimAscii(n.css_selector))?;
-            errdefer if (sel_owned.len > 0) alloc.free(sel_owned);
+            errdefer freeSlice(alloc, sel_owned);
             const name_owned = dupSlice(alloc, trimAscii(n.name_attr))?;
-            errdefer if (name_owned.len > 0) alloc.free(name_owned);
+            errdefer freeSlice(alloc, name_owned);
 
-            refs_list.append(alloc, ElementRefEntry {
+            refs_list.push(ElementRefEntry {
                 alloc: alloc,
                 ref_id: ref_id,
                 node_id: n.node_id,
@@ -1745,20 +1754,20 @@ pub fn compactAccessibilityTree(
             kept += 1;
         } else if (opts.include_headings && n.role == .Heading && label_src.len > 0) {
             if (prompt_buf.items.len > 0) {
-                prompt_buf.append(alloc, '\n') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendByte('\n') catch return BrowserKitError.OutOfMemory;
             }
-            prompt_buf.appendSlice(alloc, "# ") catch return BrowserKitError.OutOfMemory;
-            appendSanitizedClipped(&prompt_buf, alloc, label_src, opts.max_text_len)?;
+            prompt_buf.appendSlice("# ") catch return BrowserKitError.OutOfMemory;
+            appendSanitizedClipped(&prompt_buf, label_src, opts.max_text_len)?;
             stats.kept_node_count += 1;
             kept += 1;
         } else if (opts.include_landmarks && n.role.isLandmark() && label_src.len > 0) {
             if (prompt_buf.items.len > 0) {
-                prompt_buf.append(alloc, '\n') catch return BrowserKitError.OutOfMemory;
+                prompt_buf.appendByte('\n') catch return BrowserKitError.OutOfMemory;
             }
-            prompt_buf.appendSlice(alloc, "> [") catch return BrowserKitError.OutOfMemory;
-            prompt_buf.appendSlice(alloc, n.role.asTag()) catch return BrowserKitError.OutOfMemory;
-            prompt_buf.appendSlice(alloc, "] ") catch return BrowserKitError.OutOfMemory;
-            appendSanitizedClipped(&prompt_buf, alloc, label_src, opts.max_text_len)?;
+            prompt_buf.appendSlice("> [") catch return BrowserKitError.OutOfMemory;
+            prompt_buf.appendSlice(n.role.asTag()) catch return BrowserKitError.OutOfMemory;
+            prompt_buf.appendSlice("] ") catch return BrowserKitError.OutOfMemory;
+            appendSanitizedClipped(&prompt_buf, label_src, opts.max_text_len)?;
             stats.kept_node_count += 1;
             kept += 1;
         } else {
@@ -1778,9 +1787,14 @@ pub fn compactAccessibilityTree(
         stats.reduction_bps = 0;
     }
 
-    const owned_prompt = prompt_buf.toOwnedSlice(alloc) catch return BrowserKitError.OutOfMemory;
-    errdefer if (owned_prompt.len > 0) alloc.free(owned_prompt);
-    const owned_refs = refs_list.toOwnedSlice(alloc) catch return BrowserKitError.OutOfMemory;
+    const owned_prompt = prompt_buf.toOwnedSlice() catch return BrowserKitError.OutOfMemory;
+    errdefer freeSlice(alloc, owned_prompt);
+    const owned_refs = unsafe { alloc.alloc(ElementRefEntry, refs_list.items.len) } catch return BrowserKitError.OutOfMemory;
+    if (refs_list.items.len > 0) {
+        @memcpy(owned_refs, refs_list.items);
+        refs_list.clear();
+    }
+    refs_list.deinit();
 
     return CompactTreeResult {
         alloc: alloc,
@@ -1839,7 +1853,7 @@ struct DomainRuleRecord {
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.pattern.len > 0) {
-            alloc.free(_.pattern);
+            freeSlice(alloc, _.pattern);
             _.pattern = &.{};
         }
     }
@@ -1848,11 +1862,11 @@ struct DomainRuleRecord {
 struct PolicyTenantRecord {
     tenant_id: []u8,
     policy: TenantPolicyConfig,
-    rules: std.ArrayListUnmanaged(DomainRuleRecord),
+    rules: ManagedVec<DomainRuleRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.tenant_id.len > 0) {
-            alloc.free(_.tenant_id);
+            freeSlice(alloc, _.tenant_id);
             _.tenant_id = &.{};
         }
         let i: usize = 0;
@@ -1860,7 +1874,7 @@ struct PolicyTenantRecord {
             _.rules.items[i].deinit(alloc);
             i += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
     }
 }
 
@@ -1873,9 +1887,9 @@ fn makeVerdict(
     sensitive_detected: bool,
 ): PolicyVerdict! {
     const r = dupSlice(out_alloc, reason)?;
-    errdefer if (r.len > 0) out_alloc.free(r);
+    errdefer freeSlice(out_alloc, r);
     const m = dupSlice(out_alloc, matched_rule)?;
-    errdefer if (m.len > 0) out_alloc.free(m);
+    errdefer freeSlice(out_alloc, m);
     return PolicyVerdict {
         alloc: out_alloc,
         allowed: allowed,
@@ -1961,7 +1975,7 @@ fn evaluateUrlAgainstRules(
 pub struct BrowserPolicyEngine {
     alloc: std.mem.Allocator,
     config: BrowserKitConfig,
-    tenants: std.ArrayListUnmanaged(PolicyTenantRecord),
+    tenants: ManagedVec<PolicyTenantRecord>,
     freed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): BrowserPolicyEngine! {
@@ -1973,7 +1987,7 @@ pub struct BrowserPolicyEngine {
         return BrowserPolicyEngine {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<PolicyTenantRecord>.init(alloc),
             freed: false,
         };
     }
@@ -1986,7 +2000,7 @@ pub struct BrowserPolicyEngine {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -2009,14 +2023,14 @@ pub struct BrowserPolicyEngine {
             return BrowserKitError.TenantCapacityExceeded;
         }
         const tid = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
-        _.tenants.append(_.alloc, PolicyTenantRecord {
+        errdefer freeSlice(_.alloc, tid);
+        _.tenants.push(PolicyTenantRecord {
             tenant_id: tid,
             policy: TenantPolicyConfig {
                 max_steps_per_session: _.config.default_max_steps_per_session,
                 loop_repeat_threshold: _.config.default_loop_repeat_threshold,
             },
-            rules: .empty,
+            rules: ManagedVec<DomainRuleRecord>.init(_.alloc),
         }) catch return BrowserKitError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
@@ -2044,8 +2058,8 @@ pub struct BrowserPolicyEngine {
             return BrowserKitError.RuleCapacityExceeded;
         }
         const pat = dupSlice(_.alloc, p)?;
-        errdefer _.alloc.free(pat);
-        _.tenants.items[idx].rules.append(_.alloc, DomainRuleRecord {
+        errdefer freeSlice(_.alloc, pat);
+        _.tenants.items[idx].rules.push(DomainRuleRecord {
             kind: kind,
             pattern: pat,
         }) catch return BrowserKitError.OutOfMemory;
@@ -2071,8 +2085,7 @@ pub struct BrowserPolicyEngine {
             max_steps_per_session: _.config.default_max_steps_per_session,
             loop_repeat_threshold: _.config.default_loop_repeat_threshold,
         };
-        const empty_rules: std.ArrayListUnmanaged(DomainRuleRecord) = .empty;
-        return evaluateUrlAgainstRules(out_alloc, raw_url, default_pol, empty_rules.items);
+        return evaluateUrlAgainstRules(out_alloc, raw_url, default_pol, &.{});
     }
 
     pub fn validateAction(
@@ -2147,7 +2160,7 @@ pub struct BrowserPolicyEngine {
         let has_denied = false;
         let first_decision = PolicyDecisionKind.Allow;
         let first_reason: []u8 = dupSlice(out_alloc, "")?;
-        errdefer if (first_reason.len > 0) out_alloc.free(first_reason);
+        errdefer freeSlice(out_alloc, first_reason);
 
         let sim_steps = starting_steps;
         let last_fp: u64 = 0;
@@ -2220,30 +2233,30 @@ pub struct BrowserPolicyEngine {
 struct TabRecord {
     tab_id: []u8,
     title: []u8,
-    history: std.ArrayListUnmanaged([]u8),
+    history: ManagedVec<[]u8>,
     history_index: usize,
-    refs: std.ArrayListUnmanaged(ElementRefEntry),
+    refs: ManagedVec<ElementRefEntry>,
     last_compact_prompt: []u8,
     last_stats: CompactStats,
     created_at_ms: i64,
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tab_id.len > 0) alloc.free(_.tab_id);
-        if (_.title.len > 0) alloc.free(_.title);
-        if (_.last_compact_prompt.len > 0) alloc.free(_.last_compact_prompt);
+        freeSlice(alloc, _.tab_id);
+        freeSlice(alloc, _.title);
+        freeSlice(alloc, _.last_compact_prompt);
         let h: usize = 0;
         while (h < _.history.items.len) {
-            if (_.history.items[h].len > 0) alloc.free(_.history.items[h]);
+            freeSlice(alloc, _.history.items[h]);
             h += 1;
         }
-        _.history.deinit(alloc);
+        _.history.deinit();
         let r: usize = 0;
         while (r < _.refs.items.len) {
             _.refs.items[r].deinit();
             r += 1;
         }
-        _.refs.deinit(alloc);
+        _.refs.deinit();
         _.tab_id = &.{};
         _.title = &.{};
         _.last_compact_prompt = &.{};
@@ -2280,52 +2293,53 @@ struct TabRecord {
         if (_.history.items.len > 0 && _.history_index + 1 < _.history.items.len) {
             let cut = _.history_index + 1;
             while (cut < _.history.items.len) {
-                if (_.history.items[cut].len > 0) alloc.free(_.history.items[cut]);
+                freeSlice(alloc, _.history.items[cut]);
                 cut += 1;
             }
-            _.history.items.len = _.history_index + 1;
+            _.history.len = _.history_index + 1;
+            _.history.items = _.history.buf[0.._.history.len];
         }
 
         // Enforce max_history ring cap by dropping oldest entry
         while (_.history.items.len >= max_history && _.history.items.len > 0) {
-            if (_.history.items[0].len > 0) alloc.free(_.history.items[0]);
+            freeSlice(alloc, _.history.items[0]);
             * = _.history.orderedRemove(0);
             if (_.history_index > 0) _.history_index -= 1;
         }
 
         const owned = dupSlice(alloc, url)?;
-        errdefer if (owned.len > 0) alloc.free(owned);
-        _.history.append(alloc, owned) catch return BrowserKitError.OutOfMemory;
+        errdefer freeSlice(alloc, owned);
+        _.history.push(owned) catch return BrowserKitError.OutOfMemory;
         _.history_index = _.history.items.len - 1;
     }
 }
 
 struct SessionRecord {
     session_id: []u8,
-    tabs: std.ArrayListUnmanaged(TabRecord),
+    tabs: ManagedVec<TabRecord>,
     active_tab_index: usize,
     step_count: u32,
     last_action_fingerprint: u64,
     consecutive_repeats: u32,
     next_trace_seq: u64,
-    traces: std.ArrayListUnmanaged(ActionTraceEntry),
+    traces: ManagedVec<ActionTraceEntry>,
     created_at_ms: i64,
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.session_id.len > 0) alloc.free(_.session_id);
+        freeSlice(alloc, _.session_id);
         let t: usize = 0;
         while (t < _.tabs.items.len) {
             _.tabs.items[t].deinit(alloc);
             t += 1;
         }
-        _.tabs.deinit(alloc);
+        _.tabs.deinit();
         let tr: usize = 0;
         while (tr < _.traces.items.len) {
             _.traces.items[tr].deinit();
             tr += 1;
         }
-        _.traces.deinit(alloc);
+        _.traces.deinit();
         _.session_id = &.{};
     }
 
@@ -2357,12 +2371,12 @@ struct SessionRecord {
             * = _.traces.orderedRemove(0);
         }
         const tid = dupSlice(alloc, tab_id)?;
-        errdefer if (tid.len > 0) alloc.free(tid);
+        errdefer freeSlice(alloc, tid);
         const sum = dupSlice(alloc, target_summary)?;
-        errdefer if (sum.len > 0) alloc.free(sum);
+        errdefer freeSlice(alloc, sum);
 
         _.next_trace_seq += 1;
-        _.traces.append(alloc, ActionTraceEntry {
+        _.traces.push(ActionTraceEntry {
             alloc: alloc,
             seq: _.next_trace_seq,
             timestamp_ms: now_ms,
@@ -2381,23 +2395,23 @@ struct SessionRecord {
 struct TenantHubRecord {
     tenant_id: []u8,
     policy: TenantPolicyConfig,
-    rules: std.ArrayListUnmanaged(DomainRuleRecord),
-    sessions: std.ArrayListUnmanaged(SessionRecord),
+    rules: ManagedVec<DomainRuleRecord>,
+    sessions: ManagedVec<SessionRecord>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.tenant_id.len > 0) alloc.free(_.tenant_id);
+        freeSlice(alloc, _.tenant_id);
         let r: usize = 0;
         while (r < _.rules.items.len) {
             _.rules.items[r].deinit(alloc);
             r += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
         let s: usize = 0;
         while (s < _.sessions.items.len) {
             _.sessions.items[s].deinit(alloc);
             s += 1;
         }
-        _.sessions.deinit(alloc);
+        _.sessions.deinit();
         _.tenant_id = &.{};
     }
 
@@ -2423,7 +2437,7 @@ struct SerializedPayload {
 pub struct BrowserSessionHub {
     alloc: std.mem.Allocator,
     config: BrowserKitConfig,
-    tenants: std.ArrayListUnmanaged(TenantHubRecord),
+    tenants: ManagedVec<TenantHubRecord>,
     total_actions_evaluated: u64 = 0,
     total_actions_allowed: u64 = 0,
     total_actions_denied: u64 = 0,
@@ -2443,7 +2457,7 @@ pub struct BrowserSessionHub {
         return BrowserSessionHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantHubRecord>.init(alloc),
             freed: false,
         };
     }
@@ -2456,7 +2470,7 @@ pub struct BrowserSessionHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -2479,15 +2493,15 @@ pub struct BrowserSessionHub {
             return BrowserKitError.TenantCapacityExceeded;
         }
         const tid = dupSlice(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
-        _.tenants.append(_.alloc, TenantHubRecord {
+        errdefer freeSlice(_.alloc, tid);
+        _.tenants.push(TenantHubRecord {
             tenant_id: tid,
             policy: TenantPolicyConfig {
                 max_steps_per_session: _.config.default_max_steps_per_session,
                 loop_repeat_threshold: _.config.default_loop_repeat_threshold,
             },
-            rules: .empty,
-            sessions: .empty,
+            rules: ManagedVec<DomainRuleRecord>.init(_.alloc),
+            sessions: ManagedVec<SessionRecord>.init(_.alloc),
         }) catch return BrowserKitError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
@@ -2517,8 +2531,8 @@ pub struct BrowserSessionHub {
             return BrowserKitError.RuleCapacityExceeded;
         }
         const pat = dupSlice(_.alloc, p)?;
-        errdefer _.alloc.free(pat);
-        _.tenants.items[idx].rules.append(_.alloc, DomainRuleRecord {
+        errdefer freeSlice(_.alloc, pat);
+        _.tenants.items[idx].rules.push(DomainRuleRecord {
             kind: kind,
             pattern: pat,
         }) catch return BrowserKitError.OutOfMemory;
@@ -2544,8 +2558,7 @@ pub struct BrowserSessionHub {
             max_steps_per_session: _.config.default_max_steps_per_session,
             loop_repeat_threshold: _.config.default_loop_repeat_threshold,
         };
-        const empty_rules: std.ArrayListUnmanaged(DomainRuleRecord) = .empty;
-        return evaluateUrlAgainstRules(out_alloc, raw_url, default_pol, empty_rules.items);
+        return evaluateUrlAgainstRules(out_alloc, raw_url, default_pol, &.{});
     }
 
     fn enforceUrlPolicy(*_, tenant_idx: usize, raw_url: []const u8): void! {
@@ -2586,17 +2599,17 @@ pub struct BrowserSessionHub {
         }
 
         const sid = dupSlice(_.alloc, session_id)?;
-        errdefer _.alloc.free(sid);
+        errdefer freeSlice(_.alloc, sid);
 
         const default_tab_id = dupSlice(_.alloc, "tab-1")?;
-        errdefer _.alloc.free(default_tab_id);
+        errdefer freeSlice(_.alloc, default_tab_id);
 
         let tab = TabRecord {
             tab_id: default_tab_id,
             title: &.{},
-            history: .empty,
+            history: ManagedVec<[]u8>.init(_.alloc),
             history_index: 0,
-            refs: .empty,
+            refs: ManagedVec<ElementRefEntry>.init(_.alloc),
             last_compact_prompt: &.{},
             last_stats: CompactStats {},
             created_at_ms: now_ms,
@@ -2608,18 +2621,18 @@ pub struct BrowserSessionHub {
             tab.pushUrl(_.alloc, initial_url, _.config.max_history_per_tab)?;
         }
 
-        let tabs: std.ArrayListUnmanaged(TabRecord) = .empty;
+        let tabs = ManagedVec<TabRecord>.init(_.alloc);
         errdefer {
             let t: usize = 0;
             while (t < tabs.items.len) {
                 tabs.items[t].deinit(_.alloc);
                 t += 1;
             }
-            tabs.deinit(_.alloc);
+            tabs.deinit();
         }
-        tabs.append(_.alloc, tab) catch return BrowserKitError.OutOfMemory;
+        tabs.push(tab) catch return BrowserKitError.OutOfMemory;
 
-        _.tenants.items[tidx].sessions.append(_.alloc, SessionRecord {
+        _.tenants.items[tidx].sessions.push(SessionRecord {
             session_id: sid,
             tabs: tabs,
             active_tab_index: 0,
@@ -2627,7 +2640,7 @@ pub struct BrowserSessionHub {
             last_action_fingerprint: 0,
             consecutive_repeats: 0,
             next_trace_seq: 0,
-            traces: .empty,
+            traces: ManagedVec<ActionTraceEntry>.init(_.alloc),
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
         }) catch return BrowserKitError.OutOfMemory;
@@ -2688,14 +2701,14 @@ pub struct BrowserSessionHub {
         }
 
         const owned_tid = dupSlice(_.alloc, tab_id)?;
-        errdefer _.alloc.free(owned_tid);
+        errdefer freeSlice(_.alloc, owned_tid);
 
         let tab = TabRecord {
             tab_id: owned_tid,
             title: &.{},
-            history: .empty,
+            history: ManagedVec<[]u8>.init(_.alloc),
             history_index: 0,
-            refs: .empty,
+            refs: ManagedVec<ElementRefEntry>.init(_.alloc),
             last_compact_prompt: &.{},
             last_stats: CompactStats {},
             created_at_ms: now_ms,
@@ -2707,7 +2720,7 @@ pub struct BrowserSessionHub {
             tab.pushUrl(_.alloc, initial_url, _.config.max_history_per_tab)?;
         }
 
-        _.tenants.items[tidx].sessions.items[sidx].tabs.append(_.alloc, tab) catch return BrowserKitError.OutOfMemory;
+        _.tenants.items[tidx].sessions.items[sidx].tabs.push(tab) catch return BrowserKitError.OutOfMemory;
         const new_idx = _.tenants.items[tidx].sessions.items[sidx].tabs.items.len - 1;
         _.tenants.items[tidx].sessions.items[sidx].active_tab_index = new_idx;
         _.tenants.items[tidx].sessions.items[sidx].updated_at_ms = now_ms;
@@ -2806,7 +2819,7 @@ pub struct BrowserSessionHub {
         const active_idx = _.tenants.items[tidx].sessions.items[sidx].active_tab_index;
         _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].pushUrl(_.alloc, url, _.config.max_history_per_tab)?;
         if (_.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].title.len > 0) {
-            _.alloc.free(_.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].title);
+            freeSlice(_.alloc, _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].title);
             _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].title = &.{};
         }
         _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].title = dupSlice(_.alloc, title)?;
@@ -2914,7 +2927,7 @@ pub struct BrowserSessionHub {
         let i: usize = 0;
         while (i < res.refs.len) {
             let cloned = res.refs[i].clone(_.alloc)?;
-            _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].refs.append(_.alloc, cloned) catch {
+            _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].refs.push(cloned) catch {
                 cloned.deinit();
                 return BrowserKitError.OutOfMemory;
             };
@@ -2924,7 +2937,7 @@ pub struct BrowserSessionHub {
         }
 
         if (_.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].last_compact_prompt.len > 0) {
-            _.alloc.free(_.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].last_compact_prompt);
+            freeSlice(_.alloc, _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].last_compact_prompt);
             _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].last_compact_prompt = &.{};
         }
         _.tenants.items[tidx].sessions.items[sidx].tabs.items[active_idx].last_compact_prompt = dupSlice(_.alloc, res.prompt_text)?;
@@ -3172,7 +3185,7 @@ pub struct BrowserSessionHub {
         let has_denied = false;
         let first_decision = PolicyDecisionKind.Allow;
         let first_reason: []u8 = dupSlice(out_alloc, "")?;
-        errdefer if (first_reason.len > 0) out_alloc.free(first_reason);
+        errdefer freeSlice(out_alloc, first_reason);
 
         let sim_steps = _.tenants.items[tidx].sessions.items[sidx].step_count;
         let last_fp = _.tenants.items[tidx].sessions.items[sidx].last_action_fingerprint;
@@ -3280,15 +3293,15 @@ pub struct BrowserSessionHub {
         const tab = sess.tabs.items[sess.active_tab_index];
 
         const tid_c = dupSlice(out_alloc, tenant_id)?;
-        errdefer if (tid_c.len > 0) out_alloc.free(tid_c);
+        errdefer freeSlice(out_alloc, tid_c);
         const sid_c = dupSlice(out_alloc, sess.session_id)?;
-        errdefer if (sid_c.len > 0) out_alloc.free(sid_c);
+        errdefer freeSlice(out_alloc, sid_c);
         const tab_id_c = dupSlice(out_alloc, tab.tab_id)?;
-        errdefer if (tab_id_c.len > 0) out_alloc.free(tab_id_c);
+        errdefer freeSlice(out_alloc, tab_id_c);
         const url_c = dupSlice(out_alloc, tab.currentUrl())?;
-        errdefer if (url_c.len > 0) out_alloc.free(url_c);
+        errdefer freeSlice(out_alloc, url_c);
         const title_c = dupSlice(out_alloc, tab.title)?;
-        errdefer if (title_c.len > 0) out_alloc.free(title_c);
+        errdefer freeSlice(out_alloc, title_c);
 
         return SessionSnapshot {
             alloc: out_alloc,
@@ -3341,11 +3354,10 @@ pub struct BrowserSessionHub {
 
     pub fn renderMarkdownReport(out_alloc: std.mem.Allocator): []u8! {
         const m = _.getMetrics();
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
-        const header = std.fmt.allocPrint(
-            out_alloc,
+        buf.appendFmt(
             "# @agent/browser Operational Report\n\n" ++
                 "- Tenants: {d}\n" ++
                 "- Active Sessions: {d}\n" ++
@@ -3367,17 +3379,15 @@ pub struct BrowserSessionHub {
                 m.total_injections_stripped,
             },
         ) catch return BrowserKitError.OutOfMemory;
-        defer out_alloc.free(header);
-        buf.appendSlice(out_alloc, header) catch return BrowserKitError.OutOfMemory;
 
-        return buf.toOwnedSlice(out_alloc) catch return BrowserKitError.OutOfMemory;
+        return buf.toOwnedSlice() catch return BrowserKitError.OutOfMemory;
     }
 
     // --- RFC 8878 Zstd ("BRK1") Cold Archive & Lossless Restore ---
 
     fn serializeHubPayload(out_alloc: std.mem.Allocator, tenant_filter: []const u8): SerializedPayload! {
-        let buf: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer buf.deinit(out_alloc);
+        let buf = OwnedBytes.init(out_alloc);
+        errdefer buf.deinit();
 
         // Count matching tenants
         let match_tenants: u32 = 0;
@@ -3393,15 +3403,15 @@ pub struct BrowserSessionHub {
         }
 
         // Write hub-level telemetry + tenant count
-        appendU64Le(&buf, out_alloc, _.total_actions_evaluated)?;
-        appendU64Le(&buf, out_alloc, _.total_actions_allowed)?;
-        appendU64Le(&buf, out_alloc, _.total_actions_denied)?;
-        appendU64Le(&buf, out_alloc, _.total_ssrf_blocked)?;
-        appendU64Le(&buf, out_alloc, _.total_sensitive_blocked)?;
-        appendU64Le(&buf, out_alloc, _.total_loops_detected)?;
-        appendU64Le(&buf, out_alloc, _.total_snapshots_compacted)?;
-        appendU64Le(&buf, out_alloc, _.total_injections_stripped)?;
-        appendU32Le(&buf, out_alloc, match_tenants)?;
+        appendU64Le(&buf, _.total_actions_evaluated)?;
+        appendU64Le(&buf, _.total_actions_allowed)?;
+        appendU64Le(&buf, _.total_actions_denied)?;
+        appendU64Le(&buf, _.total_ssrf_blocked)?;
+        appendU64Le(&buf, _.total_sensitive_blocked)?;
+        appendU64Le(&buf, _.total_loops_detected)?;
+        appendU64Le(&buf, _.total_snapshots_compacted)?;
+        appendU64Le(&buf, _.total_injections_stripped)?;
+        appendU32Le(&buf, match_tenants)?;
 
         let total_sessions: u32 = 0;
         let t_idx: usize = 0;
@@ -3412,7 +3422,7 @@ pub struct BrowserSessionHub {
                 continue;
             }
 
-            appendLenPrefixed(&buf, out_alloc, tenant.tenant_id)?;
+            appendLenPrefixed(&buf, tenant.tenant_id)?;
 
             // Policy bitmask + thresholds
             let pol_flags: u8 = 0;
@@ -3422,94 +3432,94 @@ pub struct BrowserSessionHub {
             if (tenant.policy.allow_sensitive_fill) pol_flags |= 8;
             if (tenant.policy.require_allowlist) pol_flags |= 16;
             if (tenant.policy.strip_prompt_injections) pol_flags |= 32;
-            appendU8(&buf, out_alloc, pol_flags)?;
-            appendU32Le(&buf, out_alloc, tenant.policy.max_steps_per_session)?;
-            appendU32Le(&buf, out_alloc, tenant.policy.loop_repeat_threshold)?;
+            appendU8(&buf, pol_flags)?;
+            appendU32Le(&buf, tenant.policy.max_steps_per_session)?;
+            appendU32Le(&buf, tenant.policy.loop_repeat_threshold)?;
 
             // Domain rules
-            appendU32Le(&buf, out_alloc, @intCast(tenant.rules.items.len))?;
+            appendU32Le(&buf, @intCast(tenant.rules.items.len))?;
             let r_idx: usize = 0;
             while (r_idx < tenant.rules.items.len) {
                 const rule = tenant.rules.items[r_idx];
-                appendU8(&buf, out_alloc, @intCast(@intFromEnum(rule.kind)))?;
-                appendLenPrefixed(&buf, out_alloc, rule.pattern)?;
+                appendU8(&buf, @intCast(@intFromEnum(rule.kind)))?;
+                appendLenPrefixed(&buf, rule.pattern)?;
                 r_idx += 1;
             }
 
             // Sessions
-            appendU32Le(&buf, out_alloc, @intCast(tenant.sessions.items.len))?;
+            appendU32Le(&buf, @intCast(tenant.sessions.items.len))?;
             let s_idx: usize = 0;
             while (s_idx < tenant.sessions.items.len) {
                 const sess = tenant.sessions.items[s_idx];
                 total_sessions += 1;
 
-                appendLenPrefixed(&buf, out_alloc, sess.session_id)?;
-                appendU32Le(&buf, out_alloc, @intCast(sess.active_tab_index))?;
-                appendU32Le(&buf, out_alloc, sess.step_count)?;
-                appendU64Le(&buf, out_alloc, sess.last_action_fingerprint)?;
-                appendU32Le(&buf, out_alloc, sess.consecutive_repeats)?;
-                appendU64Le(&buf, out_alloc, sess.next_trace_seq)?;
-                appendI64Le(&buf, out_alloc, sess.created_at_ms)?;
-                appendI64Le(&buf, out_alloc, sess.updated_at_ms)?;
+                appendLenPrefixed(&buf, sess.session_id)?;
+                appendU32Le(&buf, @intCast(sess.active_tab_index))?;
+                appendU32Le(&buf, sess.step_count)?;
+                appendU64Le(&buf, sess.last_action_fingerprint)?;
+                appendU32Le(&buf, sess.consecutive_repeats)?;
+                appendU64Le(&buf, sess.next_trace_seq)?;
+                appendI64Le(&buf, sess.created_at_ms)?;
+                appendI64Le(&buf, sess.updated_at_ms)?;
 
                 // Tabs
-                appendU32Le(&buf, out_alloc, @intCast(sess.tabs.items.len))?;
+                appendU32Le(&buf, @intCast(sess.tabs.items.len))?;
                 let tab_i: usize = 0;
                 while (tab_i < sess.tabs.items.len) {
                     const tab = sess.tabs.items[tab_i];
-                    appendLenPrefixed(&buf, out_alloc, tab.tab_id)?;
-                    appendLenPrefixed(&buf, out_alloc, tab.title)?;
-                    appendU32Le(&buf, out_alloc, @intCast(tab.history_index))?;
-                    appendI64Le(&buf, out_alloc, tab.created_at_ms)?;
-                    appendI64Le(&buf, out_alloc, tab.updated_at_ms)?;
-                    appendLenPrefixed(&buf, out_alloc, tab.last_compact_prompt)?;
+                    appendLenPrefixed(&buf, tab.tab_id)?;
+                    appendLenPrefixed(&buf, tab.title)?;
+                    appendU32Le(&buf, @intCast(tab.history_index))?;
+                    appendI64Le(&buf, tab.created_at_ms)?;
+                    appendI64Le(&buf, tab.updated_at_ms)?;
+                    appendLenPrefixed(&buf, tab.last_compact_prompt)?;
 
                     // History URLs
-                    appendU32Le(&buf, out_alloc, @intCast(tab.history.items.len))?;
+                    appendU32Le(&buf, @intCast(tab.history.items.len))?;
                     let hi: usize = 0;
                     while (hi < tab.history.items.len) {
-                        appendLenPrefixed(&buf, out_alloc, tab.history.items[hi])?;
+                        appendLenPrefixed(&buf, tab.history.items[hi])?;
                         hi += 1;
                     }
 
                     // Element refs
-                    appendU32Le(&buf, out_alloc, @intCast(tab.refs.items.len))?;
+                    appendU32Le(&buf, @intCast(tab.refs.items.len))?;
                     let ri: usize = 0;
                     while (ri < tab.refs.items.len) {
                         const er = tab.refs.items[ri];
-                        appendU32Le(&buf, out_alloc, er.ref_id)?;
-                        appendU32Le(&buf, out_alloc, er.node_id)?;
-                        appendU8(&buf, out_alloc, @intCast(@intFromEnum(er.role)))?;
-                        appendU8(&buf, out_alloc, @intCast(@intFromEnum(er.input_kind)))?;
+                        appendU32Le(&buf, er.ref_id)?;
+                        appendU32Le(&buf, er.node_id)?;
+                        appendU8(&buf, @intCast(@intFromEnum(er.role)))?;
+                        appendU8(&buf, @intCast(@intFromEnum(er.input_kind)))?;
                         let eflags: u8 = 0;
                         if (er.sensitive) eflags |= 1;
                         if (er.disabled) eflags |= 2;
-                        appendU8(&buf, out_alloc, eflags)?;
-                        appendLenPrefixed(&buf, out_alloc, er.tag)?;
-                        appendLenPrefixed(&buf, out_alloc, er.label)?;
-                        appendLenPrefixed(&buf, out_alloc, er.placeholder)?;
-                        appendLenPrefixed(&buf, out_alloc, er.href)?;
-                        appendLenPrefixed(&buf, out_alloc, er.css_selector)?;
-                        appendLenPrefixed(&buf, out_alloc, er.name_attr)?;
+                        appendU8(&buf, eflags)?;
+                        appendLenPrefixed(&buf, er.tag)?;
+                        appendLenPrefixed(&buf, er.label)?;
+                        appendLenPrefixed(&buf, er.placeholder)?;
+                        appendLenPrefixed(&buf, er.href)?;
+                        appendLenPrefixed(&buf, er.css_selector)?;
+                        appendLenPrefixed(&buf, er.name_attr)?;
                         ri += 1;
                     }
                     tab_i += 1;
                 }
 
                 // Action traces
-                appendU32Le(&buf, out_alloc, @intCast(sess.traces.items.len))?;
+                appendU32Le(&buf, @intCast(sess.traces.items.len))?;
                 let tr_i: usize = 0;
                 while (tr_i < sess.traces.items.len) {
                     const tr = sess.traces.items[tr_i];
-                    appendU64Le(&buf, out_alloc, tr.seq)?;
-                    appendI64Le(&buf, out_alloc, tr.timestamp_ms)?;
-                    appendLenPrefixed(&buf, out_alloc, tr.tab_id)?;
-                    appendU8(&buf, out_alloc, @intCast(@intFromEnum(tr.kind)))?;
-                    appendU32Le(&buf, out_alloc, tr.ref_id)?;
-                    appendLenPrefixed(&buf, out_alloc, tr.target_summary)?;
-                    appendU8(&buf, out_alloc, if (tr.allowed) 1 else 0)?;
-                    appendU8(&buf, out_alloc, @intCast(@intFromEnum(tr.decision)))?;
-                    appendU64Le(&buf, out_alloc, tr.fingerprint)?;
+                    appendU64Le(&buf, tr.seq)?;
+                    appendI64Le(&buf, tr.timestamp_ms)?;
+                    appendLenPrefixed(&buf, tr.tab_id)?;
+                    appendU8(&buf, @intCast(@intFromEnum(tr.kind)))?;
+                    appendU32Le(&buf, tr.ref_id)?;
+                    appendLenPrefixed(&buf, tr.target_summary)?;
+                    appendU8(&buf, if (tr.allowed) 1 else 0)?;
+                    appendU8(&buf, @intCast(@intFromEnum(tr.decision)))?;
+                    appendU64Le(&buf, tr.fingerprint)?;
                     tr_i += 1;
                 }
 
@@ -3518,7 +3528,7 @@ pub struct BrowserSessionHub {
             t_idx += 1;
         }
 
-        const owned = buf.toOwnedSlice(out_alloc) catch return BrowserKitError.OutOfMemory;
+        const owned = buf.toOwnedSlice() catch return BrowserKitError.OutOfMemory;
         return SerializedPayload {
             raw: owned,
             session_count: total_sessions,
@@ -3527,7 +3537,7 @@ pub struct BrowserSessionHub {
 
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, tenant_filter: []const u8): []u8! {
         const ser = _.serializeHubPayload(_.alloc, tenant_filter)?;
-        defer if (ser.raw.len > 0) _.alloc.free(ser.raw);
+        defer freeSlice(_.alloc, ser.raw);
 
         if (ser.raw.len > _.config.max_archive_bytes) {
             return BrowserKitError.ArchiveTooLarge;
@@ -3537,14 +3547,14 @@ pub struct BrowserSessionHub {
         const comp = zstdCompressWithLevel(_.alloc, ser.raw, _.config.zstd_level, true) catch {
             return BrowserKitError.CompressionFailed;
         };
-        defer if (comp.len > 0) _.alloc.free(comp);
+        defer freeSlice(_.alloc, comp);
 
         const total_len = BRK_HEADER_SIZE + comp.len;
         if (total_len > _.config.max_archive_bytes) {
             return BrowserKitError.ArchiveTooLarge;
         }
 
-        let frame = out_alloc.alloc(u8, total_len) catch return BrowserKitError.OutOfMemory;
+        let frame = unsafe { out_alloc.alloc(u8, total_len) } catch return BrowserKitError.OutOfMemory;
         @memset(frame[0..BRK_HEADER_SIZE], 0);
         @memcpy(frame[0..4], BRK_MAGIC);
         frame[4] = BRK_VERSION;
@@ -3587,11 +3597,10 @@ pub struct BrowserSessionHub {
         }
 
         // Verify whole-frame FNV-1a64 checksum (with slot [24..32] zeroed)
-        const verify_buf = _.alloc.alloc(u8, archive.len) catch return BrowserKitError.OutOfMemory;
-        defer _.alloc.free(verify_buf);
-        @memcpy(verify_buf, archive);
-        writeU64LeAt(verify_buf, 24, 0);
-        const calc_frame_sum = computeFnv1a64(verify_buf);
+        let verify_buf = OwnedBytes.fromSlice(_.alloc, archive) catch return BrowserKitError.OutOfMemory;
+        defer verify_buf.deinit();
+        writeU64LeAt(verify_buf.items, 24, 0);
+        const calc_frame_sum = computeFnv1a64(verify_buf.items);
         if (calc_frame_sum != hdr.frame_checksum) {
             return BrowserKitError.ChecksumMismatch;
         }
@@ -3600,7 +3609,7 @@ pub struct BrowserSessionHub {
         const raw = zstdDecompress(_.alloc, comp_slice, _.config.max_archive_bytes) catch {
             return BrowserKitError.DecompressionFailed;
         };
-        defer if (raw.len > 0) _.alloc.free(raw);
+        defer freeSlice(_.alloc, raw);
 
         if (@as(u64, raw.len) != hdr.raw_len) {
             return BrowserKitError.CorruptedArchive;
@@ -3674,17 +3683,17 @@ pub struct BrowserSessionHub {
                 const updated_ms = cur.readI64Le()?;
 
                 const sid_owned = dupSlice(_.alloc, sid_slice)?;
-                errdefer _.alloc.free(sid_owned);
+                errdefer freeSlice(_.alloc, sid_owned);
 
                 let sess = SessionRecord {
                     session_id: sid_owned,
-                    tabs: .empty,
+                    tabs: ManagedVec<TabRecord>.init(_.alloc),
                     active_tab_index: active_tab_idx,
                     step_count: step_count,
                     last_action_fingerprint: last_fp,
                     consecutive_repeats: consec_rep,
                     next_trace_seq: next_seq,
-                    traces: .empty,
+                    traces: ManagedVec<ActionTraceEntry>.init(_.alloc),
                     created_at_ms: created_ms,
                     updated_at_ms: updated_ms,
                 };
@@ -3702,18 +3711,18 @@ pub struct BrowserSessionHub {
                     const last_prompt_s = cur.readBytes()?;
 
                     const tab_id_o = dupSlice(_.alloc, tab_id_s)?;
-                    errdefer if (tab_id_o.len > 0) _.alloc.free(tab_id_o);
+                    errdefer freeSlice(_.alloc, tab_id_o);
                     const title_o = dupSlice(_.alloc, title_s)?;
-                    errdefer if (title_o.len > 0) _.alloc.free(title_o);
+                    errdefer freeSlice(_.alloc, title_o);
                     const prompt_o = dupSlice(_.alloc, last_prompt_s)?;
-                    errdefer if (prompt_o.len > 0) _.alloc.free(prompt_o);
+                    errdefer freeSlice(_.alloc, prompt_o);
 
                     let tab = TabRecord {
                         tab_id: tab_id_o,
                         title: title_o,
-                        history: .empty,
+                        history: ManagedVec<[]u8>.init(_.alloc),
                         history_index: hist_idx,
-                        refs: .empty,
+                        refs: ManagedVec<ElementRefEntry>.init(_.alloc),
                         last_compact_prompt: prompt_o,
                         last_stats: CompactStats {},
                         created_at_ms: tab_created,
@@ -3726,8 +3735,8 @@ pub struct BrowserSessionHub {
                     while (hi < h_count) {
                         const u_s = cur.readBytes()?;
                         const u_o = dupSlice(_.alloc, u_s)?;
-                        errdefer if (u_o.len > 0) _.alloc.free(u_o);
-                        tab.history.append(_.alloc, u_o) catch return BrowserKitError.OutOfMemory;
+                        errdefer freeSlice(_.alloc, u_o);
+                        tab.history.push(u_o) catch return BrowserKitError.OutOfMemory;
                         hi += 1;
                     }
                     if (tab.history.items.len > 0 && tab.history_index >= tab.history.items.len) {
@@ -3750,19 +3759,19 @@ pub struct BrowserSessionHub {
                         const name_s = cur.readBytes()?;
 
                         const tag_o = dupSlice(_.alloc, tag_s)?;
-                        errdefer if (tag_o.len > 0) _.alloc.free(tag_o);
+                        errdefer freeSlice(_.alloc, tag_o);
                         const label_o = dupSlice(_.alloc, label_s)?;
-                        errdefer if (label_o.len > 0) _.alloc.free(label_o);
+                        errdefer freeSlice(_.alloc, label_o);
                         const ph_o = dupSlice(_.alloc, ph_s)?;
-                        errdefer if (ph_o.len > 0) _.alloc.free(ph_o);
+                        errdefer freeSlice(_.alloc, ph_o);
                         const href_o = dupSlice(_.alloc, href_s)?;
-                        errdefer if (href_o.len > 0) _.alloc.free(href_o);
+                        errdefer freeSlice(_.alloc, href_o);
                         const sel_o = dupSlice(_.alloc, sel_s)?;
-                        errdefer if (sel_o.len > 0) _.alloc.free(sel_o);
+                        errdefer freeSlice(_.alloc, sel_o);
                         const name_o = dupSlice(_.alloc, name_s)?;
-                        errdefer if (name_o.len > 0) _.alloc.free(name_o);
+                        errdefer freeSlice(_.alloc, name_o);
 
-                        tab.refs.append(_.alloc, ElementRefEntry {
+                        tab.refs.push(ElementRefEntry {
                             alloc: _.alloc,
                             ref_id: r_id,
                             node_id: n_id,
@@ -3782,7 +3791,7 @@ pub struct BrowserSessionHub {
                         rfi += 1;
                     }
 
-                    sess.tabs.append(_.alloc, tab) catch return BrowserKitError.OutOfMemory;
+                    sess.tabs.push(tab) catch return BrowserKitError.OutOfMemory;
                     report.tabs_imported += 1;
                     tabi += 1;
                 }
@@ -3805,11 +3814,11 @@ pub struct BrowserSessionHub {
                     const tr_fp = cur.readU64Le()?;
 
                     const tr_tab_o = dupSlice(_.alloc, tr_tab)?;
-                    errdefer if (tr_tab_o.len > 0) _.alloc.free(tr_tab_o);
+                    errdefer freeSlice(_.alloc, tr_tab_o);
                     const tr_sum_o = dupSlice(_.alloc, tr_sum)?;
-                    errdefer if (tr_sum_o.len > 0) _.alloc.free(tr_sum_o);
+                    errdefer freeSlice(_.alloc, tr_sum_o);
 
-                    sess.traces.append(_.alloc, ActionTraceEntry {
+                    sess.traces.push(ActionTraceEntry {
                         alloc: _.alloc,
                         seq: seq,
                         timestamp_ms: ts,
@@ -3831,7 +3840,7 @@ pub struct BrowserSessionHub {
                     _.tenants.items[tidx].sessions.items[existing_s].deinit(_.alloc);
                     _.tenants.items[tidx].sessions.items[existing_s] = sess;
                 } else {
-                    _.tenants.items[tidx].sessions.append(_.alloc, sess) catch return BrowserKitError.OutOfMemory;
+                    _.tenants.items[tidx].sessions.push(sess) catch return BrowserKitError.OutOfMemory;
                 }
                 report.sessions_imported += 1;
                 si += 1;

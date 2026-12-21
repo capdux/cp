@@ -36,7 +36,7 @@ pub fn debugKvSelectSql(alloc: std.mem.Allocator, key: []const u8): ![]u8 {
     if (rc != 0) return DieselError.QueryFailed;
     if (p := out_ptr) {
         defer unsafe { cp_diesel_free(p, out_len); }
-        return try alloc.dupe(u8, p[0..out_len]);
+        return try unsafe { alloc.dupe(u8, p[0..out_len]) };
     }
     return DieselError.QueryFailed;
 }
@@ -76,7 +76,7 @@ pub struct SqliteConnection {
         if (rc != 0) return DieselError.QueryFailed;
         if (p := out_ptr) {
             defer unsafe { cp_diesel_free(p, out_len); }
-            return try alloc.dupe(u8, p[0..out_len]);
+            return try unsafe { alloc.dupe(u8, p[0..out_len]) };
         }
         return DieselError.QueryFailed;
     }
@@ -99,7 +99,7 @@ pub struct SqliteConnection {
         if (rc != 0) return DieselError.QueryFailed;
         if (p := out_ptr) {
             defer unsafe { cp_diesel_free(p, out_len); }
-            return try alloc.dupe(u8, p[0..out_len]);
+            return try unsafe { alloc.dupe(u8, p[0..out_len]) };
         }
         return DieselError.NotFound;
     }

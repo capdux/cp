@@ -29,9 +29,9 @@ pub fn graphemeBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
     if (rc != 0) return IcuSegmenterError.InvalidUtf8;
     if (p := out_ptr) {
         defer unsafe { cp_icu_segmenter_free_offsets(p, out_len); }
-        return try alloc.dupe(usize, p[0..out_len]);
+        return try unsafe { alloc.dupe(usize, p[0..out_len]) };
     }
-    return try alloc.alloc(usize, 0);
+    return try unsafe { alloc.alloc(usize, 0) };
 }
 
 pub fn wordBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
@@ -41,9 +41,9 @@ pub fn wordBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
     if (rc != 0) return IcuSegmenterError.InvalidUtf8;
     if (p := out_ptr) {
         defer unsafe { cp_icu_segmenter_free_offsets(p, out_len); }
-        return try alloc.dupe(usize, p[0..out_len]);
+        return try unsafe { alloc.dupe(usize, p[0..out_len]) };
     }
-    return try alloc.alloc(usize, 0);
+    return try unsafe { alloc.alloc(usize, 0) };
 }
 
 pub fn sentenceBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
@@ -53,9 +53,9 @@ pub fn sentenceBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
     if (rc != 0) return IcuSegmenterError.InvalidUtf8;
     if (p := out_ptr) {
         defer unsafe { cp_icu_segmenter_free_offsets(p, out_len); }
-        return try alloc.dupe(usize, p[0..out_len]);
+        return try unsafe { alloc.dupe(usize, p[0..out_len]) };
     }
-    return try alloc.alloc(usize, 0);
+    return try unsafe { alloc.alloc(usize, 0) };
 }
 
 pub fn lineBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
@@ -65,7 +65,7 @@ pub fn lineBreaks(alloc: std.mem.Allocator, text: []const u8): ![]usize {
     if (rc != 0) return IcuSegmenterError.InvalidUtf8;
     if (p := out_ptr) {
         defer unsafe { cp_icu_segmenter_free_offsets(p, out_len); }
-        return try alloc.dupe(usize, p[0..out_len]);
+        return try unsafe { alloc.dupe(usize, p[0..out_len]) };
     }
-    return try alloc.alloc(usize, 0);
+    return try unsafe { alloc.alloc(usize, 0) };
 }

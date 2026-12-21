@@ -47,6 +47,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 
 pub const APG_MAGIC: []const u8 = "APG1";
@@ -221,8 +222,8 @@ pub struct PolicyEvaluationResult {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.matched_rule_id);
-        _.alloc.free(_.reason);
+        freeBytes(_.alloc, _.matched_rule_id);
+        freeBytes(_.alloc, _.reason);
         freeStringSlice(_.alloc, _.allowed_roles);
     }
 
@@ -269,10 +270,10 @@ pub struct SubmitApprovalResult {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.ticket_id);
-        _.alloc.free(_.matched_rule_id);
-        _.alloc.free(_.reason);
-        _.alloc.free(_.grant_token);
+        freeBytes(_.alloc, _.ticket_id);
+        freeBytes(_.alloc, _.matched_rule_id);
+        freeBytes(_.alloc, _.reason);
+        freeBytes(_.alloc, _.grant_token);
     }
 
     ~init() {
@@ -305,8 +306,8 @@ pub struct VoteOutcome {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.ticket_id);
-        _.alloc.free(_.grant_token);
+        freeBytes(_.alloc, _.ticket_id);
+        freeBytes(_.alloc, _.grant_token);
     }
 
     ~init() {
@@ -338,11 +339,11 @@ pub struct ExecutionGrantReceipt {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.ticket_id);
-        _.alloc.free(_.action_kind);
-        _.alloc.free(_.resource_target);
-        _.alloc.free(_.executor_id);
+        freeBytes(_.alloc, _.tenant_id);
+        freeBytes(_.alloc, _.ticket_id);
+        freeBytes(_.alloc, _.action_kind);
+        freeBytes(_.alloc, _.resource_target);
+        freeBytes(_.alloc, _.executor_id);
     }
 
     ~init() {
@@ -358,9 +359,9 @@ pub struct VoteRecordView {
     pub voted_at_ms: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.approver_id);
-        alloc.free(_.approver_role);
-        alloc.free(_.comment);
+        freeBytes(alloc, _.approver_id);
+        freeBytes(alloc, _.approver_role);
+        freeBytes(alloc, _.comment);
     }
 }
 
@@ -403,27 +404,29 @@ pub struct ApprovalTicketView {
     pub fn deinit(*_) {
         if (_.freed) return;
         _.freed = true;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.ticket_id);
-        _.alloc.free(_.idempotency_key);
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.requester_id);
-        _.alloc.free(_.session_id);
-        _.alloc.free(_.channel_hint);
-        _.alloc.free(_.action_kind);
-        _.alloc.free(_.resource_target);
-        _.alloc.free(_.action_preview);
-        _.alloc.free(_.justification);
-        _.alloc.free(_.matched_rule_id);
-        _.alloc.free(_.policy_reason);
+        freeBytes(_.alloc, _.tenant_id);
+        freeBytes(_.alloc, _.ticket_id);
+        freeBytes(_.alloc, _.idempotency_key);
+        freeBytes(_.alloc, _.agent_id);
+        freeBytes(_.alloc, _.requester_id);
+        freeBytes(_.alloc, _.session_id);
+        freeBytes(_.alloc, _.channel_hint);
+        freeBytes(_.alloc, _.action_kind);
+        freeBytes(_.alloc, _.resource_target);
+        freeBytes(_.alloc, _.action_preview);
+        freeBytes(_.alloc, _.justification);
+        freeBytes(_.alloc, _.matched_rule_id);
+        freeBytes(_.alloc, _.policy_reason);
         freeStringSlice(_.alloc, _.allowed_roles);
-        _.alloc.free(_.executor_id);
+        freeBytes(_.alloc, _.executor_id);
         let i: usize = 0;
         while (i < _.votes.len) {
             _.votes[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.votes);
+        unsafe {
+            _.alloc.free(_.votes);
+        }
     }
 
     ~init() {
@@ -447,11 +450,11 @@ pub struct PolicyRuleView {
     pub enabled: bool,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rule_id);
-        alloc.free(_.action_kind_pattern);
-        alloc.free(_.resource_pattern);
+        freeBytes(alloc, _.rule_id);
+        freeBytes(alloc, _.action_kind_pattern);
+        freeBytes(alloc, _.resource_pattern);
         freeStringSlice(alloc, _.allowed_roles);
-        alloc.free(_.reason);
+        freeBytes(alloc, _.reason);
     }
 }
 
@@ -468,7 +471,9 @@ pub struct PolicyRuleList {
             _.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
     }
 
     ~init() {
@@ -490,12 +495,12 @@ pub struct TicketSummaryView {
     pub expires_at_ms: i64,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
-        alloc.free(_.ticket_id);
-        alloc.free(_.agent_id);
-        alloc.free(_.requester_id);
-        alloc.free(_.action_kind);
-        alloc.free(_.resource_target);
+        freeBytes(alloc, _.tenant_id);
+        freeBytes(alloc, _.ticket_id);
+        freeBytes(alloc, _.agent_id);
+        freeBytes(alloc, _.requester_id);
+        freeBytes(alloc, _.action_kind);
+        freeBytes(alloc, _.resource_target);
     }
 }
 
@@ -512,7 +517,9 @@ pub struct TicketSummaryList {
             _.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
     }
 
     ~init() {
@@ -529,9 +536,9 @@ pub struct AuditEventView {
     pub detail: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.actor_id);
-        alloc.free(_.target_id);
-        alloc.free(_.detail);
+        freeBytes(alloc, _.actor_id);
+        freeBytes(alloc, _.target_id);
+        freeBytes(alloc, _.detail);
     }
 }
 
@@ -548,7 +555,9 @@ pub struct AuditEventList {
             _.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe {
+            _.alloc.free(_.items);
+        }
     }
 
     ~init() {
@@ -756,22 +765,30 @@ pub fn policyDecisionLabel(decision: PolicyDecision): []const u8 {
 }
 
 fn dupeBytes(alloc: std.mem.Allocator, src: []const u8): []u8! {
-    return alloc.dupe(u8, src) catch return ApprovalGateError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, src) } catch return ApprovalGateError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, s: []u8) {
+    unsafe {
+        alloc.free(s);
+    }
 }
 
 fn dupeStringSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
     if (src.len == 0) {
-        return alloc.alloc([]u8, 0) catch return ApprovalGateError.OutOfMemory;
+        return unsafe { alloc.alloc([]u8, 0) } catch return ApprovalGateError.OutOfMemory;
     }
-    let out = alloc.alloc([]u8, src.len) catch return ApprovalGateError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ApprovalGateError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) {
-            alloc.free(out[j]);
+            freeBytes(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        unsafe {
+            alloc.free(out);
+        }
     }
     while (built < src.len) {
         out[built] = dupeBytes(alloc, src[built])?;
@@ -782,17 +799,19 @@ fn dupeStringSlice(alloc: std.mem.Allocator, src: []const []const u8): [][]u8! {
 
 fn dupeOwnedStringSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
     if (src.len == 0) {
-        return alloc.alloc([]u8, 0) catch return ApprovalGateError.OutOfMemory;
+        return unsafe { alloc.alloc([]u8, 0) } catch return ApprovalGateError.OutOfMemory;
     }
-    let out = alloc.alloc([]u8, src.len) catch return ApprovalGateError.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return ApprovalGateError.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let j: usize = 0;
         while (j < built) {
-            alloc.free(out[j]);
+            freeBytes(alloc, out[j]);
             j += 1;
         }
-        alloc.free(out);
+        unsafe {
+            alloc.free(out);
+        }
     }
     while (built < src.len) {
         out[built] = dupeBytes(alloc, src[built])?;
@@ -804,10 +823,12 @@ fn dupeOwnedStringSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
 fn freeStringSlice(alloc: std.mem.Allocator, items: [][]u8) {
     let i: usize = 0;
     while (i < items.len) {
-        alloc.free(items[i]);
+        freeBytes(alloc, items[i]);
         i += 1;
     }
-    alloc.free(items);
+    unsafe {
+        alloc.free(items);
+    }
 }
 
 fn roleIsAllowed(allowed_roles: []const []u8, approver_role: []const u8): bool {
@@ -845,11 +866,13 @@ fn mintGrantToken(
     const hex2 = formatHex64(h2);
 
     const prefix: []const u8 = "apg_grant_";
-    let buf = alloc.alloc(u8, prefix.len + 32) catch return ApprovalGateError.OutOfMemory;
-    @memcpy(buf[0..prefix.len], prefix);
-    @memcpy(buf[prefix.len .. prefix.len + 16], hex1[0..16]);
-    @memcpy(buf[prefix.len + 16 .. prefix.len + 32], hex2[0..16]);
-    return buf;
+    let buf = OwnedBytes.init(alloc);
+    errdefer buf.deinit();
+    buf.reserve(prefix.len + 32) catch return ApprovalGateError.OutOfMemory;
+    buf.appendSlice(prefix) catch return ApprovalGateError.OutOfMemory;
+    buf.appendSlice(hex1[0..16]) catch return ApprovalGateError.OutOfMemory;
+    buf.appendSlice(hex2[0..16]) catch return ApprovalGateError.OutOfMemory;
+    return buf.toOwnedSlice() catch return ApprovalGateError.OutOfMemory;
 }
 
 // ============================================================================
@@ -857,64 +880,68 @@ fn mintGrantToken(
 // ============================================================================
 
 struct BinWriter {
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+    static fn init(alloc: std.mem.Allocator): BinWriter {
+        return BinWriter { buf: OwnedBytes.init(alloc) };
     }
 
-    fn writeU8(*_, alloc: std.mem.Allocator, v: u8): void! {
-        _.buf.append(alloc, v) catch return ApprovalGateError.OutOfMemory;
+    fn deinit(*_) {
+        _.buf.deinit();
     }
 
-    fn writeBool(*_, alloc: std.mem.Allocator, v: bool): void! {
-        _.writeU8(alloc, if (v) 1 else 0)?;
+    fn writeU8(*_, v: u8): void! {
+        _.buf.appendByte(v) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeU16LE(*_, alloc: std.mem.Allocator, v: u16): void! {
+    fn writeBool(*_, v: bool): void! {
+        _.writeU8(if (v) 1 else 0)?;
+    }
+
+    fn writeU16LE(*_, v: u16): void! {
         let tmp: [2]u8 = undefined;
         std.mem.writeInt(u16, tmp[0..2], v, .little);
-        _.buf.appendSlice(alloc, tmp[0..2]) catch return ApprovalGateError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..2]) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeU32LE(*_, alloc: std.mem.Allocator, v: u32): void! {
+    fn writeU32LE(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(u32, tmp[0..4], v, .little);
-        _.buf.appendSlice(alloc, tmp[0..4]) catch return ApprovalGateError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..4]) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeI32LE(*_, alloc: std.mem.Allocator, v: i32): void! {
+    fn writeI32LE(*_, v: i32): void! {
         let tmp: [4]u8 = undefined;
         std.mem.writeInt(i32, tmp[0..4], v, .little);
-        _.buf.appendSlice(alloc, tmp[0..4]) catch return ApprovalGateError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..4]) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeU64LE(*_, alloc: std.mem.Allocator, v: u64): void! {
+    fn writeU64LE(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(u64, tmp[0..8], v, .little);
-        _.buf.appendSlice(alloc, tmp[0..8]) catch return ApprovalGateError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeI64LE(*_, alloc: std.mem.Allocator, v: i64): void! {
+    fn writeI64LE(*_, v: i64): void! {
         let tmp: [8]u8 = undefined;
         std.mem.writeInt(i64, tmp[0..8], v, .little);
-        _.buf.appendSlice(alloc, tmp[0..8]) catch return ApprovalGateError.OutOfMemory;
+        _.buf.appendSlice(tmp[0..8]) catch return ApprovalGateError.OutOfMemory;
     }
 
-    fn writeStr(*_, alloc: std.mem.Allocator, s: []const u8): void! {
+    fn writeStr(*_, s: []const u8): void! {
         if (s.len > std.math.maxInt(u32)) return ApprovalGateError.InvalidArchive;
-        _.writeU32LE(alloc, @intCast(s.len))?;
+        _.writeU32LE(@intCast(s.len))?;
         if (s.len > 0) {
-            _.buf.appendSlice(alloc, s) catch return ApprovalGateError.OutOfMemory;
+            _.buf.appendSlice(s) catch return ApprovalGateError.OutOfMemory;
         }
     }
 
-    fn writeStringSlice(*_, alloc: std.mem.Allocator, items: []const []u8): void! {
+    fn writeStringSlice(*_, items: []const []u8): void! {
         if (items.len > std.math.maxInt(u16)) return ApprovalGateError.InvalidArchive;
-        _.writeU16LE(alloc, @intCast(items.len))?;
+        _.writeU16LE(@intCast(items.len))?;
         let i: usize = 0;
         while (i < items.len) {
-            _.writeStr(alloc, items[i])?;
+            _.writeStr(items[i])?;
             i += 1;
         }
     }
@@ -984,15 +1011,17 @@ struct BinReader {
     fn readStringSliceOwned(*_, alloc: std.mem.Allocator): [][]u8! {
         const count = (_.readU16LE()?) as usize;
         if (count > DEFAULT_MAX_ROLES_PER_RULE * 4) return ApprovalGateError.InvalidArchive;
-        let out = alloc.alloc([]u8, count) catch return ApprovalGateError.OutOfMemory;
+        let out = unsafe { alloc.alloc([]u8, count) } catch return ApprovalGateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
             while (j < built) {
-                alloc.free(out[j]);
+                freeBytes(alloc, out[j]);
                 j += 1;
             }
-            alloc.free(out);
+            unsafe {
+                alloc.free(out);
+            }
         }
         while (built < count) {
             out[built] = _.readStrOwned(alloc)?;
@@ -1117,20 +1146,20 @@ struct PolicyRuleState {
     order_seq: u64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rule_id);
-        alloc.free(_.action_kind_pattern);
-        alloc.free(_.resource_pattern);
+        freeBytes(alloc, _.rule_id);
+        freeBytes(alloc, _.action_kind_pattern);
+        freeBytes(alloc, _.resource_pattern);
         freeStringSlice(alloc, _.allowed_roles);
-        alloc.free(_.reason);
+        freeBytes(alloc, _.reason);
     }
 
     fn toView(alloc: std.mem.Allocator): PolicyRuleView! {
         const rid = dupeBytes(alloc, _.rule_id)?;
-        errdefer alloc.free(rid);
+        errdefer freeBytes(alloc, rid);
         const ap = dupeBytes(alloc, _.action_kind_pattern)?;
-        errdefer alloc.free(ap);
+        errdefer freeBytes(alloc, ap);
         const rp = dupeBytes(alloc, _.resource_pattern)?;
-        errdefer alloc.free(rp);
+        errdefer freeBytes(alloc, rp);
         const roles = dupeOwnedStringSlice(alloc, _.allowed_roles)?;
         errdefer freeStringSlice(alloc, roles);
         const rsn = dupeBytes(alloc, _.reason)?;
@@ -1160,16 +1189,16 @@ struct VoteRecordState {
     voted_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.approver_id);
-        alloc.free(_.approver_role);
-        alloc.free(_.comment);
+        freeBytes(alloc, _.approver_id);
+        freeBytes(alloc, _.approver_role);
+        freeBytes(alloc, _.comment);
     }
 
     fn toView(alloc: std.mem.Allocator): VoteRecordView! {
         const aid = dupeBytes(alloc, _.approver_id)?;
-        errdefer alloc.free(aid);
+        errdefer freeBytes(alloc, aid);
         const arole = dupeBytes(alloc, _.approver_role)?;
-        errdefer alloc.free(arole);
+        errdefer freeBytes(alloc, arole);
         const cmt = dupeBytes(alloc, _.comment)?;
         return VoteRecordView {
             approver_id: aid,
@@ -1213,30 +1242,30 @@ struct ApprovalTicketState {
     grant_expires_at_ms: i64,
     executed_at_ms: i64,
     executor_id: []u8,
-    votes: std.ArrayListUnmanaged(VoteRecordState),
+    votes: ManagedVec<VoteRecordState>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.ticket_id);
-        alloc.free(_.idempotency_key);
-        alloc.free(_.agent_id);
-        alloc.free(_.requester_id);
-        alloc.free(_.session_id);
-        alloc.free(_.channel_hint);
-        alloc.free(_.action_kind);
-        alloc.free(_.resource_target);
-        alloc.free(_.action_preview);
-        alloc.free(_.justification);
-        alloc.free(_.matched_rule_id);
-        alloc.free(_.policy_reason);
+        freeBytes(alloc, _.ticket_id);
+        freeBytes(alloc, _.idempotency_key);
+        freeBytes(alloc, _.agent_id);
+        freeBytes(alloc, _.requester_id);
+        freeBytes(alloc, _.session_id);
+        freeBytes(alloc, _.channel_hint);
+        freeBytes(alloc, _.action_kind);
+        freeBytes(alloc, _.resource_target);
+        freeBytes(alloc, _.action_preview);
+        freeBytes(alloc, _.justification);
+        freeBytes(alloc, _.matched_rule_id);
+        freeBytes(alloc, _.policy_reason);
         freeStringSlice(alloc, _.allowed_roles);
-        alloc.free(_.grant_token);
-        alloc.free(_.executor_id);
+        freeBytes(alloc, _.grant_token);
+        freeBytes(alloc, _.executor_id);
         let i: usize = 0;
         while (i < _.votes.items.len) {
             _.votes.items[i].deinit(alloc);
             i += 1;
         }
-        _.votes.deinit(alloc);
+        _.votes.deinit();
     }
 
     fn hasVoted(approver_id: []const u8): bool {
@@ -1252,37 +1281,37 @@ struct ApprovalTicketState {
 
     fn toView(alloc: std.mem.Allocator, tenant_id: []const u8): ApprovalTicketView! {
         const tid = dupeBytes(alloc, tenant_id)?;
-        errdefer alloc.free(tid);
+        errdefer freeBytes(alloc, tid);
         const tkid = dupeBytes(alloc, _.ticket_id)?;
-        errdefer alloc.free(tkid);
+        errdefer freeBytes(alloc, tkid);
         const idem = dupeBytes(alloc, _.idempotency_key)?;
-        errdefer alloc.free(idem);
+        errdefer freeBytes(alloc, idem);
         const ag = dupeBytes(alloc, _.agent_id)?;
-        errdefer alloc.free(ag);
+        errdefer freeBytes(alloc, ag);
         const req = dupeBytes(alloc, _.requester_id)?;
-        errdefer alloc.free(req);
+        errdefer freeBytes(alloc, req);
         const sess = dupeBytes(alloc, _.session_id)?;
-        errdefer alloc.free(sess);
+        errdefer freeBytes(alloc, sess);
         const ch = dupeBytes(alloc, _.channel_hint)?;
-        errdefer alloc.free(ch);
+        errdefer freeBytes(alloc, ch);
         const ak = dupeBytes(alloc, _.action_kind)?;
-        errdefer alloc.free(ak);
+        errdefer freeBytes(alloc, ak);
         const rt = dupeBytes(alloc, _.resource_target)?;
-        errdefer alloc.free(rt);
+        errdefer freeBytes(alloc, rt);
         const prev = dupeBytes(alloc, _.action_preview)?;
-        errdefer alloc.free(prev);
+        errdefer freeBytes(alloc, prev);
         const just = dupeBytes(alloc, _.justification)?;
-        errdefer alloc.free(just);
+        errdefer freeBytes(alloc, just);
         const mrid = dupeBytes(alloc, _.matched_rule_id)?;
-        errdefer alloc.free(mrid);
+        errdefer freeBytes(alloc, mrid);
         const prsn = dupeBytes(alloc, _.policy_reason)?;
-        errdefer alloc.free(prsn);
+        errdefer freeBytes(alloc, prsn);
         const roles = dupeOwnedStringSlice(alloc, _.allowed_roles)?;
         errdefer freeStringSlice(alloc, roles);
         const ex = dupeBytes(alloc, _.executor_id)?;
-        errdefer alloc.free(ex);
+        errdefer freeBytes(alloc, ex);
 
-        let votes_out = alloc.alloc(VoteRecordView, _.votes.items.len) catch return ApprovalGateError.OutOfMemory;
+        let votes_out = unsafe { alloc.alloc(VoteRecordView, _.votes.items.len) } catch return ApprovalGateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -1290,7 +1319,9 @@ struct ApprovalTicketState {
                 votes_out[j].deinit(alloc);
                 j += 1;
             }
-            alloc.free(votes_out);
+            unsafe {
+                alloc.free(votes_out);
+            }
         }
         while (built < _.votes.items.len) {
             votes_out[built] = _.votes.items[built].toView(alloc)?;
@@ -1345,16 +1376,16 @@ struct AuditEventState {
     detail: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.actor_id);
-        alloc.free(_.target_id);
-        alloc.free(_.detail);
+        freeBytes(alloc, _.actor_id);
+        freeBytes(alloc, _.target_id);
+        freeBytes(alloc, _.detail);
     }
 
     fn toView(alloc: std.mem.Allocator): AuditEventView! {
         const actor = dupeBytes(alloc, _.actor_id)?;
-        errdefer alloc.free(actor);
+        errdefer freeBytes(alloc, actor);
         const target = dupeBytes(alloc, _.target_id)?;
-        errdefer alloc.free(target);
+        errdefer freeBytes(alloc, target);
         const det = dupeBytes(alloc, _.detail)?;
         return AuditEventView {
             seq: _.seq,
@@ -1373,32 +1404,32 @@ struct TenantApprovalState {
     next_ticket_seq: u64 = 1,
     next_grant_nonce: u64 = 1,
     next_audit_seq: u64 = 1,
-    rules: std.ArrayListUnmanaged(PolicyRuleState) = .empty,
-    tickets: std.ArrayListUnmanaged(ApprovalTicketState) = .empty,
-    audit_events: std.ArrayListUnmanaged(AuditEventState) = .empty,
+    rules: ManagedVec<PolicyRuleState>,
+    tickets: ManagedVec<ApprovalTicketState>,
+    audit_events: ManagedVec<AuditEventState>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        freeBytes(alloc, _.tenant_id);
         let i: usize = 0;
         while (i < _.rules.items.len) {
             _.rules.items[i].deinit(alloc);
             i += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
 
         let j: usize = 0;
         while (j < _.tickets.items.len) {
             _.tickets.items[j].deinit(alloc);
             j += 1;
         }
-        _.tickets.deinit(alloc);
+        _.tickets.deinit();
 
         let k: usize = 0;
         while (k < _.audit_events.items.len) {
             _.audit_events.items[k].deinit(alloc);
             k += 1;
         }
-        _.audit_events.deinit(alloc);
+        _.audit_events.deinit();
     }
 
     fn findRuleIndex(rule_id: []const u8): usize? {
@@ -1449,21 +1480,23 @@ struct TenantApprovalState {
     ): void! {
         if (max_events == 0) return;
         const actor = dupeBytes(alloc, actor_id)?;
-        errdefer alloc.free(actor);
+        errdefer freeBytes(alloc, actor);
         const target = dupeBytes(alloc, target_id)?;
-        errdefer alloc.free(target);
+        errdefer freeBytes(alloc, target);
         const det = dupeBytes(alloc, detail)?;
-        errdefer alloc.free(det);
+        errdefer freeBytes(alloc, det);
 
         const seq = _.next_audit_seq;
         _.next_audit_seq += 1;
 
         if (_.audit_events.items.len >= max_events) {
-            let oldest = _.audit_events.orderedRemove(0);
-            oldest.deinit(alloc);
+            if (oldest := _.audit_events.orderedRemove(0)) {
+                let mut_oldest = oldest;
+                mut_oldest.deinit(alloc);
+            }
         }
 
-        _.audit_events.append(alloc, AuditEventState {
+        _.audit_events.push(AuditEventState {
             seq: seq,
             kind: kind,
             timestamp_ms: timestamp_ms,
@@ -1478,20 +1511,20 @@ struct TenantApprovalState {
 // 5. Structured IM / WebChat Approval Card Markdown Renderer
 // ============================================================================
 
-fn appendBuf(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    buf.appendSlice(alloc, s) catch return ApprovalGateError.OutOfMemory;
+fn appendBuf(buf: *OwnedBytes, s: []const u8): void! {
+    buf.appendSlice(s) catch return ApprovalGateError.OutOfMemory;
 }
 
-fn appendInt(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void! {
+fn appendInt(buf: *OwnedBytes, val: i64): void! {
     let tmp: [32]u8 = undefined;
     const text = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ApprovalGateError.OutOfMemory;
-    appendBuf(buf, alloc, text)?;
+    appendBuf(buf, text)?;
 }
 
-fn appendUsize(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: usize): void! {
+fn appendUsize(buf: *OwnedBytes, val: usize): void! {
     let tmp: [32]u8 = undefined;
     const text = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ApprovalGateError.OutOfMemory;
-    appendBuf(buf, alloc, text)?;
+    appendBuf(buf, text)?;
 }
 
 /// Renders a structured Markdown approval card suitable for Telegram, Slack,
@@ -1501,157 +1534,157 @@ pub fn renderApprovalCardMarkdown(
     ticket: *const ApprovalTicketView,
     options: ApprovalCardOptions,
 ): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
     // Header banner with Risk Tier and Ticket Status
-    appendBuf(&out, alloc, "### [")?;
-    appendBuf(&out, alloc, riskTierLabel(ticket.risk_tier))?;
-    appendBuf(&out, alloc, "] Approval Request — `")?;
-    appendBuf(&out, alloc, ticket.ticket_id)?;
-    appendBuf(&out, alloc, "` (")?;
-    appendBuf(&out, alloc, ticketStatusLabel(ticket.status))?;
-    appendBuf(&out, alloc, ")\n\n")?;
+    appendBuf(&out, "### [")?;
+    appendBuf(&out, riskTierLabel(ticket.risk_tier))?;
+    appendBuf(&out, "] Approval Request — `")?;
+    appendBuf(&out, ticket.ticket_id)?;
+    appendBuf(&out, "` (")?;
+    appendBuf(&out, ticketStatusLabel(ticket.status))?;
+    appendBuf(&out, ")\n\n")?;
 
     // Metadata summary table
-    appendBuf(&out, alloc, "- **Tenant**: `")?;
-    appendBuf(&out, alloc, ticket.tenant_id)?;
-    appendBuf(&out, alloc, "`\n")?;
+    appendBuf(&out, "- **Tenant**: `")?;
+    appendBuf(&out, ticket.tenant_id)?;
+    appendBuf(&out, "`\n")?;
 
-    appendBuf(&out, alloc, "- **Agent / Requester**: `")?;
-    appendBuf(&out, alloc, ticket.agent_id)?;
-    appendBuf(&out, alloc, "` / `")?;
-    appendBuf(&out, alloc, ticket.requester_id)?;
-    appendBuf(&out, alloc, "`\n")?;
+    appendBuf(&out, "- **Agent / Requester**: `")?;
+    appendBuf(&out, ticket.agent_id)?;
+    appendBuf(&out, "` / `")?;
+    appendBuf(&out, ticket.requester_id)?;
+    appendBuf(&out, "`\n")?;
 
-    appendBuf(&out, alloc, "- **Action**: `")?;
-    appendBuf(&out, alloc, ticket.action_kind)?;
-    appendBuf(&out, alloc, "` -> `")?;
-    appendBuf(&out, alloc, ticket.resource_target)?;
-    appendBuf(&out, alloc, "`\n")?;
+    appendBuf(&out, "- **Action**: `")?;
+    appendBuf(&out, ticket.action_kind)?;
+    appendBuf(&out, "` -> `")?;
+    appendBuf(&out, ticket.resource_target)?;
+    appendBuf(&out, "`\n")?;
 
     if (ticket.matched_rule_id.len > 0) {
-        appendBuf(&out, alloc, "- **Matched Policy**: `")?;
-        appendBuf(&out, alloc, ticket.matched_rule_id)?;
-        appendBuf(&out, alloc, "`")?;
+        appendBuf(&out, "- **Matched Policy**: `")?;
+        appendBuf(&out, ticket.matched_rule_id)?;
+        appendBuf(&out, "`")?;
         if (ticket.policy_reason.len > 0) {
-            appendBuf(&out, alloc, " — ")?;
-            appendBuf(&out, alloc, ticket.policy_reason)?;
+            appendBuf(&out, " — ")?;
+            appendBuf(&out, ticket.policy_reason)?;
         }
-        appendBuf(&out, alloc, "\n")?;
+        appendBuf(&out, "\n")?;
     }
 
     // Quorum progress line
-    appendBuf(&out, alloc, "- **Quorum**: ")?;
-    appendUsize(&out, alloc, ticket.approvals_count as usize)?;
-    appendBuf(&out, alloc, " / ")?;
-    appendUsize(&out, alloc, ticket.required_approvals as usize)?;
-    appendBuf(&out, alloc, " approvals")?;
+    appendBuf(&out, "- **Quorum**: ")?;
+    appendUsize(&out, ticket.approvals_count as usize)?;
+    appendBuf(&out, " / ")?;
+    appendUsize(&out, ticket.required_approvals as usize)?;
+    appendBuf(&out, " approvals")?;
     if (ticket.rejections_count > 0) {
-        appendBuf(&out, alloc, " (")?;
-        appendUsize(&out, alloc, ticket.rejections_count as usize)?;
-        appendBuf(&out, alloc, " rejected)")?;
+        appendBuf(&out, " (")?;
+        appendUsize(&out, ticket.rejections_count as usize)?;
+        appendBuf(&out, " rejected)")?;
     }
-    appendBuf(&out, alloc, " `[")?;
+    appendBuf(&out, " `[")?;
     const total_slots: usize = if (ticket.required_approvals == 0) 1 else (ticket.required_approvals as usize);
     const filled_slots: usize = if ((ticket.approvals_count as usize) > total_slots) total_slots else (ticket.approvals_count as usize);
     let si: usize = 0;
     while (si < total_slots) {
         if (si < filled_slots) {
-            appendBuf(&out, alloc, "#")?;
+            appendBuf(&out, "#")?;
         } else {
-            appendBuf(&out, alloc, "-")?;
+            appendBuf(&out, "-")?;
         }
         si += 1;
     }
-    appendBuf(&out, alloc, "]`\n")?;
+    appendBuf(&out, "]`\n")?;
 
     if (ticket.allowed_roles.len > 0) {
-        appendBuf(&out, alloc, "- **Allowed Roles**: ")?;
+        appendBuf(&out, "- **Allowed Roles**: ")?;
         let ri: usize = 0;
         while (ri < ticket.allowed_roles.len) {
-            if (ri > 0) appendBuf(&out, alloc, ", ")?;
-            appendBuf(&out, alloc, "`")?;
-            appendBuf(&out, alloc, ticket.allowed_roles[ri])?;
-            appendBuf(&out, alloc, "`")?;
+            if (ri > 0) appendBuf(&out, ", ")?;
+            appendBuf(&out, "`")?;
+            appendBuf(&out, ticket.allowed_roles[ri])?;
+            appendBuf(&out, "`")?;
             ri += 1;
         }
-        appendBuf(&out, alloc, "\n")?;
+        appendBuf(&out, "\n")?;
     }
 
     // Expiry timestamp & remaining window
-    appendBuf(&out, alloc, "- **Expires At (ms)**: `")?;
-    appendInt(&out, alloc, ticket.expires_at_ms)?;
-    appendBuf(&out, alloc, "`")?;
+    appendBuf(&out, "- **Expires At (ms)**: `")?;
+    appendInt(&out, ticket.expires_at_ms)?;
+    appendBuf(&out, "`")?;
     if (options.now_ms > 0) {
         const rem_ms = ticket.expires_at_ms - options.now_ms;
         if (rem_ms > 0) {
             const rem_sec = @divTrunc(rem_ms, 1000);
-            appendBuf(&out, alloc, " (")?;
-            appendInt(&out, alloc, rem_sec)?;
-            appendBuf(&out, alloc, "s remaining)")?;
+            appendBuf(&out, " (")?;
+            appendInt(&out, rem_sec)?;
+            appendBuf(&out, "s remaining)")?;
         } else {
-            appendBuf(&out, alloc, " (expired)")?;
+            appendBuf(&out, " (expired)")?;
         }
     }
-    appendBuf(&out, alloc, "\n")?;
+    appendBuf(&out, "\n")?;
 
     if (options.include_payload_hash) {
-        appendBuf(&out, alloc, "- **Payload Digest**: `fnv1a64:")?;
-        appendBuf(&out, alloc, ticket.payload_hash_hex[0..16])?;
-        appendBuf(&out, alloc, "`\n")?;
+        appendBuf(&out, "- **Payload Digest**: `fnv1a64:")?;
+        appendBuf(&out, ticket.payload_hash_hex[0..16])?;
+        appendBuf(&out, "`\n")?;
     }
 
     if (ticket.justification.len > 0) {
-        appendBuf(&out, alloc, "\n**Justification**: ")?;
-        appendBuf(&out, alloc, ticket.justification)?;
-        appendBuf(&out, alloc, "\n")?;
+        appendBuf(&out, "\n**Justification**: ")?;
+        appendBuf(&out, ticket.justification)?;
+        appendBuf(&out, "\n")?;
     }
 
     if (ticket.action_preview.len > 0) {
-        appendBuf(&out, alloc, "\n**Action Preview**:\n```text\n")?;
+        appendBuf(&out, "\n**Action Preview**:\n```text\n")?;
         const max_len = if (options.max_preview_chars == 0) ticket.action_preview.len else options.max_preview_chars;
         if (ticket.action_preview.len <= max_len) {
-            appendBuf(&out, alloc, ticket.action_preview)?;
+            appendBuf(&out, ticket.action_preview)?;
         } else {
-            appendBuf(&out, alloc, ticket.action_preview[0..max_len])?;
-            appendBuf(&out, alloc, "...(truncated)")?;
+            appendBuf(&out, ticket.action_preview[0..max_len])?;
+            appendBuf(&out, "...(truncated)")?;
         }
-        appendBuf(&out, alloc, "\n```\n")?;
+        appendBuf(&out, "\n```\n")?;
     }
 
     if (options.include_votes and ticket.votes.len > 0) {
-        appendBuf(&out, alloc, "\n**Votes**:\n")?;
+        appendBuf(&out, "\n**Votes**:\n")?;
         let vi: usize = 0;
         while (vi < ticket.votes.len) {
             const v = ticket.votes[vi];
-            appendBuf(&out, alloc, "- ")?;
-            appendBuf(&out, alloc, if (v.decision == .Approve) "[APPROVE] `" else "[REJECT] `")?;
-            appendBuf(&out, alloc, v.approver_id)?;
-            appendBuf(&out, alloc, "`")?;
+            appendBuf(&out, "- ")?;
+            appendBuf(&out, if (v.decision == .Approve) "[APPROVE] `" else "[REJECT] `")?;
+            appendBuf(&out, v.approver_id)?;
+            appendBuf(&out, "`")?;
             if (v.approver_role.len > 0) {
-                appendBuf(&out, alloc, " (")?;
-                appendBuf(&out, alloc, v.approver_role)?;
-                appendBuf(&out, alloc, ")")?;
+                appendBuf(&out, " (")?;
+                appendBuf(&out, v.approver_role)?;
+                appendBuf(&out, ")")?;
             }
             if (v.comment.len > 0) {
-                appendBuf(&out, alloc, ": ")?;
-                appendBuf(&out, alloc, v.comment)?;
+                appendBuf(&out, ": ")?;
+                appendBuf(&out, v.comment)?;
             }
-            appendBuf(&out, alloc, "\n")?;
+            appendBuf(&out, "\n")?;
             vi += 1;
         }
     }
 
     if (options.include_command_hints and ticket.status == .Pending) {
-        appendBuf(&out, alloc, "\n> Reply `/approve ")?;
-        appendBuf(&out, alloc, ticket.ticket_id)?;
-        appendBuf(&out, alloc, "` or `/reject ")?;
-        appendBuf(&out, alloc, ticket.ticket_id)?;
-        appendBuf(&out, alloc, " <reason>`\n")?;
+        appendBuf(&out, "\n> Reply `/approve ")?;
+        appendBuf(&out, ticket.ticket_id)?;
+        appendBuf(&out, "` or `/reject ")?;
+        appendBuf(&out, ticket.ticket_id)?;
+        appendBuf(&out, " <reason>`\n")?;
     }
 
-    return out.toOwnedSlice(alloc) catch return ApprovalGateError.OutOfMemory;
+    return out.toOwnedSlice() catch return ApprovalGateError.OutOfMemory;
 }
 
 // ============================================================================
@@ -1661,14 +1694,14 @@ pub fn renderApprovalCardMarkdown(
 pub struct ApprovalGateHub {
     alloc: std.mem.Allocator,
     config: ApprovalGateConfig,
-    tenants: std.ArrayListUnmanaged(TenantApprovalState),
+    tenants: ManagedVec<TenantApprovalState>,
     freed: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): ApprovalGateHub {
         return ApprovalGateHub {
             alloc: alloc,
             config: ApprovalGateConfig {},
-            tenants: .empty,
+            tenants: ManagedVec<TenantApprovalState>.init(alloc),
             freed: false,
         };
     }
@@ -1678,7 +1711,7 @@ pub struct ApprovalGateHub {
         return ApprovalGateHub {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantApprovalState>.init(alloc),
             freed: false,
         };
     }
@@ -1691,7 +1724,7 @@ pub struct ApprovalGateHub {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
     }
 
     ~init() {
@@ -1718,9 +1751,12 @@ pub struct ApprovalGateHub {
             return ApprovalGateError.TenantCapacityExceeded;
         }
         const tid = dupeBytes(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid);
-        _.tenants.append(_.alloc, TenantApprovalState {
+        errdefer freeBytes(_.alloc, tid);
+        _.tenants.push(TenantApprovalState {
             tenant_id: tid,
+            rules: ManagedVec<PolicyRuleState>.init(_.alloc),
+            tickets: ManagedVec<ApprovalTicketState>.init(_.alloc),
+            audit_events: ManagedVec<AuditEventState>.init(_.alloc),
         }) catch return ApprovalGateError.OutOfMemory;
         return _.tenants.items.len - 1;
     }
@@ -1746,11 +1782,11 @@ pub struct ApprovalGateHub {
 
     fn buildRuleState(input: PolicyRuleInput, seq: u64): PolicyRuleState! {
         const rid = dupeBytes(_.alloc, input.rule_id)?;
-        errdefer _.alloc.free(rid);
+        errdefer freeBytes(_.alloc, rid);
         const ap = dupeBytes(_.alloc, input.action_kind_pattern)?;
-        errdefer _.alloc.free(ap);
+        errdefer freeBytes(_.alloc, ap);
         const rp = dupeBytes(_.alloc, input.resource_pattern)?;
-        errdefer _.alloc.free(rp);
+        errdefer freeBytes(_.alloc, rp);
         const roles = dupeStringSlice(_.alloc, input.allowed_roles)?;
         errdefer freeStringSlice(_.alloc, roles);
         const rsn = dupeBytes(_.alloc, input.reason)?;
@@ -1787,7 +1823,7 @@ pub struct ApprovalGateHub {
         let rule = _.buildRuleState(input, seq)?;
         errdefer rule.deinit(_.alloc);
 
-        tenant.rules.append(_.alloc, rule) catch return ApprovalGateError.OutOfMemory;
+        tenant.rules.push(rule) catch return ApprovalGateError.OutOfMemory;
         tenant.next_rule_seq += 1;
         tenant.appendAudit(
             _.alloc,
@@ -1818,7 +1854,7 @@ pub struct ApprovalGateHub {
         const seq = tenant.next_rule_seq;
         let rule = _.buildRuleState(input, seq)?;
         errdefer rule.deinit(_.alloc);
-        tenant.rules.append(_.alloc, rule) catch return ApprovalGateError.OutOfMemory;
+        tenant.rules.push(rule) catch return ApprovalGateError.OutOfMemory;
         tenant.next_rule_seq += 1;
     }
 
@@ -1839,8 +1875,10 @@ pub struct ApprovalGateHub {
         const t_idx = _.findTenantIndex(tenant_id) orelse return ApprovalGateError.TenantNotFound;
         let tenant = &_.tenants.items[t_idx];
         const r_idx = tenant.findRuleIndex(rule_id) orelse return ApprovalGateError.RuleNotFound;
-        let removed = tenant.rules.orderedRemove(r_idx);
-        removed.deinit(_.alloc);
+        if (removed := tenant.rules.orderedRemove(r_idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
         tenant.appendAudit(
             _.alloc,
             _.config.max_audit_events_per_tenant,
@@ -1857,7 +1895,7 @@ pub struct ApprovalGateHub {
         if (tenant_id.len == 0) return ApprovalGateError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return ApprovalGateError.TenantNotFound;
         const tenant = &_.tenants.items[t_idx];
-        let items = out_alloc.alloc(PolicyRuleView, tenant.rules.items.len) catch return ApprovalGateError.OutOfMemory;
+        let items = unsafe { out_alloc.alloc(PolicyRuleView, tenant.rules.items.len) } catch return ApprovalGateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -1865,7 +1903,9 @@ pub struct ApprovalGateHub {
                 items[j].deinit(out_alloc);
                 j += 1;
             }
-            out_alloc.free(items);
+            unsafe {
+                out_alloc.free(items);
+            }
         }
         while (built < tenant.rules.items.len) {
             items[built] = tenant.rules.items[built].toView(out_alloc)?;
@@ -1937,9 +1977,9 @@ pub struct ApprovalGateHub {
             if (r_idx := _.findBestMatchingRule(tenant, input.action_kind, input.resource_target)) {
                 const rule = &tenant.rules.items[r_idx];
                 const mrid = dupeBytes(out_alloc, rule.rule_id)?;
-                errdefer out_alloc.free(mrid);
+                errdefer freeBytes(out_alloc, mrid);
                 const rsn = dupeBytes(out_alloc, rule.reason)?;
-                errdefer out_alloc.free(rsn);
+                errdefer freeBytes(out_alloc, rsn);
                 const roles = dupeOwnedStringSlice(out_alloc, rule.allowed_roles)?;
                 return PolicyEvaluationResult {
                     alloc: out_alloc,
@@ -1959,10 +1999,10 @@ pub struct ApprovalGateHub {
 
         // Default fallback policy when no tenant rule matches
         const mrid = dupeBytes(out_alloc, "")?;
-        errdefer out_alloc.free(mrid);
+        errdefer freeBytes(out_alloc, mrid);
         const rsn = dupeBytes(out_alloc, "default_policy")?;
-        errdefer out_alloc.free(rsn);
-        const roles = out_alloc.alloc([]u8, 0) catch return ApprovalGateError.OutOfMemory;
+        errdefer freeBytes(out_alloc, rsn);
+        const roles = unsafe { out_alloc.alloc([]u8, 0) } catch return ApprovalGateError.OutOfMemory;
         return PolicyEvaluationResult {
             alloc: out_alloc,
             decision: _.config.default_decision,
@@ -2022,11 +2062,11 @@ pub struct ApprovalGateHub {
                     return ApprovalGateError.IdempotencyPayloadConflict;
                 }
                 const tkid = dupeBytes(out_alloc, ex.ticket_id)?;
-                errdefer out_alloc.free(tkid);
+                errdefer freeBytes(out_alloc, tkid);
                 const mrid = dupeBytes(out_alloc, ex.matched_rule_id)?;
-                errdefer out_alloc.free(mrid);
+                errdefer freeBytes(out_alloc, mrid);
                 const rsn = dupeBytes(out_alloc, ex.policy_reason)?;
-                errdefer out_alloc.free(rsn);
+                errdefer freeBytes(out_alloc, rsn);
                 const gtok = dupeBytes(out_alloc, if (ex.grant_issued and !ex.grant_consumed) ex.grant_token else "")?;
                 return SubmitApprovalResult {
                     alloc: out_alloc,
@@ -2079,34 +2119,34 @@ pub struct ApprovalGateHub {
             dupeBytes(_.alloc, input.ticket_id)?
         else
             ApprovalGateHub.formatAutoTicketId(_.alloc, seq)?;
-        errdefer _.alloc.free(owned_ticket_id);
+        errdefer freeBytes(_.alloc, owned_ticket_id);
 
         const owned_idem = dupeBytes(_.alloc, input.idempotency_key)?;
-        errdefer _.alloc.free(owned_idem);
+        errdefer freeBytes(_.alloc, owned_idem);
         const owned_agent = dupeBytes(_.alloc, input.agent_id)?;
-        errdefer _.alloc.free(owned_agent);
+        errdefer freeBytes(_.alloc, owned_agent);
         const owned_req = dupeBytes(_.alloc, input.requester_id)?;
-        errdefer _.alloc.free(owned_req);
+        errdefer freeBytes(_.alloc, owned_req);
         const owned_sess = dupeBytes(_.alloc, input.session_id)?;
-        errdefer _.alloc.free(owned_sess);
+        errdefer freeBytes(_.alloc, owned_sess);
         const owned_ch = dupeBytes(_.alloc, input.channel_hint)?;
-        errdefer _.alloc.free(owned_ch);
+        errdefer freeBytes(_.alloc, owned_ch);
         const owned_ak = dupeBytes(_.alloc, input.action_kind)?;
-        errdefer _.alloc.free(owned_ak);
+        errdefer freeBytes(_.alloc, owned_ak);
         const owned_rt = dupeBytes(_.alloc, input.resource_target)?;
-        errdefer _.alloc.free(owned_rt);
+        errdefer freeBytes(_.alloc, owned_rt);
         const owned_prev = dupeBytes(_.alloc, input.action_preview)?;
-        errdefer _.alloc.free(owned_prev);
+        errdefer freeBytes(_.alloc, owned_prev);
         const owned_just = dupeBytes(_.alloc, input.justification)?;
-        errdefer _.alloc.free(owned_just);
+        errdefer freeBytes(_.alloc, owned_just);
         const owned_mrid = dupeBytes(_.alloc, eval.matched_rule_id)?;
-        errdefer _.alloc.free(owned_mrid);
+        errdefer freeBytes(_.alloc, owned_mrid);
         const owned_prsn = dupeBytes(_.alloc, eval.reason)?;
-        errdefer _.alloc.free(owned_prsn);
+        errdefer freeBytes(_.alloc, owned_prsn);
         const owned_roles = dupeOwnedStringSlice(_.alloc, eval.allowed_roles)?;
         errdefer freeStringSlice(_.alloc, owned_roles);
         const owned_exec = dupeBytes(_.alloc, "")?;
-        errdefer _.alloc.free(owned_exec);
+        errdefer freeBytes(_.alloc, owned_exec);
 
         let init_status: TicketStatus = .Pending;
         let grant_issued: bool = false;
@@ -2127,22 +2167,22 @@ pub struct ApprovalGateHub {
             init_status = .Pending;
             owned_grant = dupeBytes(_.alloc, "")?;
         }
-        errdefer _.alloc.free(owned_grant);
+        errdefer freeBytes(_.alloc, owned_grant);
 
         const expires_at = input.now_ms + effective_ttl;
 
         // Prepare caller return values before committing to tenant list so OOM
         // cannot leave partial state.
         const ret_tkid = dupeBytes(out_alloc, owned_ticket_id)?;
-        errdefer out_alloc.free(ret_tkid);
+        errdefer freeBytes(out_alloc, ret_tkid);
         const ret_mrid = dupeBytes(out_alloc, owned_mrid)?;
-        errdefer out_alloc.free(ret_mrid);
+        errdefer freeBytes(out_alloc, ret_mrid);
         const ret_rsn = dupeBytes(out_alloc, owned_prsn)?;
-        errdefer out_alloc.free(ret_rsn);
+        errdefer freeBytes(out_alloc, ret_rsn);
         const ret_grant = dupeBytes(out_alloc, owned_grant)?;
-        errdefer out_alloc.free(ret_grant);
+        errdefer freeBytes(out_alloc, ret_grant);
 
-        tenant.tickets.append(_.alloc, ApprovalTicketState {
+        tenant.tickets.push(ApprovalTicketState {
             ticket_id: owned_ticket_id,
             idempotency_key: owned_idem,
             agent_id: owned_agent,
@@ -2174,7 +2214,7 @@ pub struct ApprovalGateHub {
             grant_expires_at_ms: grant_expires_at,
             executed_at_ms: 0,
             executor_id: owned_exec,
-            votes: .empty,
+            votes: ManagedVec<VoteRecordState>.init(_.alloc),
         }) catch return ApprovalGateError.OutOfMemory;
 
         tenant.next_ticket_seq += 1;
@@ -2311,13 +2351,13 @@ pub struct ApprovalGateHub {
         }
 
         const aid = dupeBytes(_.alloc, input.approver_id)?;
-        errdefer _.alloc.free(aid);
+        errdefer freeBytes(_.alloc, aid);
         const arole = dupeBytes(_.alloc, input.approver_role)?;
-        errdefer _.alloc.free(arole);
+        errdefer freeBytes(_.alloc, arole);
         const cmt = dupeBytes(_.alloc, input.comment)?;
-        errdefer _.alloc.free(cmt);
+        errdefer freeBytes(_.alloc, cmt);
 
-        ticket.votes.append(_.alloc, VoteRecordState {
+        ticket.votes.push(VoteRecordState {
             approver_id: aid,
             approver_role: arole,
             decision: input.decision,
@@ -2353,7 +2393,7 @@ pub struct ApprovalGateHub {
                     nonce,
                     input.now_ms,
                 )?;
-                _.alloc.free(ticket.grant_token);
+                freeBytes(_.alloc, ticket.grant_token);
                 ticket.grant_token = new_token;
                 ticket.grant_issued = true;
                 ticket.grant_consumed = false;
@@ -2384,7 +2424,7 @@ pub struct ApprovalGateHub {
         }
 
         const ret_tkid = dupeBytes(out_alloc, ticket.ticket_id)?;
-        errdefer out_alloc.free(ret_tkid);
+        errdefer freeBytes(out_alloc, ret_tkid);
         const ret_grant = dupeBytes(out_alloc, if (quorum_reached) ticket.grant_token else "")?;
 
         return VoteOutcome {
@@ -2549,20 +2589,20 @@ pub struct ApprovalGateHub {
 
         const exec_label = if (input.executor_id.len > 0) input.executor_id else tk.agent_id;
         const owned_exec = dupeBytes(_.alloc, exec_label)?;
-        errdefer _.alloc.free(owned_exec);
+        errdefer freeBytes(_.alloc, owned_exec);
 
         const ret_tid = dupeBytes(out_alloc, tenant.tenant_id)?;
-        errdefer out_alloc.free(ret_tid);
+        errdefer freeBytes(out_alloc, ret_tid);
         const ret_tkid = dupeBytes(out_alloc, tk.ticket_id)?;
-        errdefer out_alloc.free(ret_tkid);
+        errdefer freeBytes(out_alloc, ret_tkid);
         const ret_ak = dupeBytes(out_alloc, tk.action_kind)?;
-        errdefer out_alloc.free(ret_ak);
+        errdefer freeBytes(out_alloc, ret_ak);
         const ret_rt = dupeBytes(out_alloc, tk.resource_target)?;
-        errdefer out_alloc.free(ret_rt);
+        errdefer freeBytes(out_alloc, ret_rt);
         const ret_exec = dupeBytes(out_alloc, exec_label)?;
-        errdefer out_alloc.free(ret_exec);
+        errdefer freeBytes(out_alloc, ret_exec);
 
-        _.alloc.free(tk.executor_id);
+        freeBytes(_.alloc, tk.executor_id);
         tk.executor_id = owned_exec;
         tk.grant_consumed = true;
         tk.status = .Executed;
@@ -2658,7 +2698,7 @@ pub struct ApprovalGateHub {
             i += 1;
         }
 
-        let out = out_alloc.alloc(TicketSummaryView, count) catch return ApprovalGateError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(TicketSummaryView, count) } catch return ApprovalGateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2666,7 +2706,9 @@ pub struct ApprovalGateHub {
                 out[j].deinit(out_alloc);
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe {
+                out_alloc.free(out);
+            }
         }
 
         let k: usize = 0;
@@ -2674,15 +2716,15 @@ pub struct ApprovalGateHub {
             const tk = &tenant.tickets.items[k];
             if (!filter_status or tk.status == status) {
                 const tid = dupeBytes(out_alloc, tenant.tenant_id)?;
-                errdefer out_alloc.free(tid);
+                errdefer freeBytes(out_alloc, tid);
                 const tkid = dupeBytes(out_alloc, tk.ticket_id)?;
-                errdefer out_alloc.free(tkid);
+                errdefer freeBytes(out_alloc, tkid);
                 const ag = dupeBytes(out_alloc, tk.agent_id)?;
-                errdefer out_alloc.free(ag);
+                errdefer freeBytes(out_alloc, ag);
                 const req = dupeBytes(out_alloc, tk.requester_id)?;
-                errdefer out_alloc.free(req);
+                errdefer freeBytes(out_alloc, req);
                 const ak = dupeBytes(out_alloc, tk.action_kind)?;
-                errdefer out_alloc.free(ak);
+                errdefer freeBytes(out_alloc, ak);
                 const rt = dupeBytes(out_alloc, tk.resource_target)?;
                 out[built] = TicketSummaryView {
                     tenant_id: tid,
@@ -2715,7 +2757,7 @@ pub struct ApprovalGateHub {
         const t_idx = _.findTenantIndex(tenant_id) orelse return ApprovalGateError.TenantNotFound;
         const tenant = &_.tenants.items[t_idx];
 
-        let out = out_alloc.alloc(AuditEventView, tenant.audit_events.items.len) catch return ApprovalGateError.OutOfMemory;
+        let out = unsafe { out_alloc.alloc(AuditEventView, tenant.audit_events.items.len) } catch return ApprovalGateError.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let j: usize = 0;
@@ -2723,7 +2765,9 @@ pub struct ApprovalGateHub {
                 out[j].deinit(out_alloc);
                 j += 1;
             }
-            out_alloc.free(out);
+            unsafe {
+                out_alloc.free(out);
+            }
         }
         while (built < tenant.audit_events.items.len) {
             out[built] = tenant.audit_events.items[built].toView(out_alloc)?;
@@ -2740,8 +2784,10 @@ pub struct ApprovalGateHub {
     pub fn removeTenant(*_, tenant_id: []const u8): void! {
         if (tenant_id.len == 0) return ApprovalGateError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return ApprovalGateError.TenantNotFound;
-        let removed = _.tenants.orderedRemove(t_idx);
-        removed.deinit(_.alloc);
+        if (removed := _.tenants.orderedRemove(t_idx)) {
+            let mut_removed = removed;
+            mut_removed.deinit(_.alloc);
+        }
     }
 
     /// Aggregates global telemetry counters across all tenants.
@@ -2823,84 +2869,84 @@ pub struct ApprovalGateHub {
     // 6.5 RFC 8878 Zstd ("APG1") Hibernation Archive & Cold Restore
     // ------------------------------------------------------------------------
 
-    static fn encodeTenant(w: *BinWriter, alloc: std.mem.Allocator, tenant: *const TenantApprovalState): void! {
-        w.writeStr(alloc, tenant.tenant_id)?;
-        w.writeU64LE(alloc, tenant.next_rule_seq)?;
-        w.writeU64LE(alloc, tenant.next_ticket_seq)?;
-        w.writeU64LE(alloc, tenant.next_grant_nonce)?;
-        w.writeU64LE(alloc, tenant.next_audit_seq)?;
+    static fn encodeTenant(w: *BinWriter, tenant: *const TenantApprovalState): void! {
+        w.writeStr(tenant.tenant_id)?;
+        w.writeU64LE(tenant.next_rule_seq)?;
+        w.writeU64LE(tenant.next_ticket_seq)?;
+        w.writeU64LE(tenant.next_grant_nonce)?;
+        w.writeU64LE(tenant.next_audit_seq)?;
 
         // Policy rules
         if (tenant.rules.items.len > std.math.maxInt(u32)) return ApprovalGateError.InvalidArchive;
-        w.writeU32LE(alloc, @intCast(tenant.rules.items.len))?;
+        w.writeU32LE(@intCast(tenant.rules.items.len))?;
         let ri: usize = 0;
         while (ri < tenant.rules.items.len) {
             const r = &tenant.rules.items[ri];
-            w.writeStr(alloc, r.rule_id)?;
-            w.writeI32LE(alloc, r.priority)?;
-            w.writeStr(alloc, r.action_kind_pattern)?;
-            w.writeStr(alloc, r.resource_pattern)?;
-            w.writeU8(alloc, @intFromEnum(r.decision))?;
-            w.writeU8(alloc, @intFromEnum(r.risk_tier))?;
-            w.writeU16LE(alloc, r.required_approvals)?;
-            w.writeStringSlice(alloc, r.allowed_roles)?;
-            w.writeI64LE(alloc, r.ttl_ms)?;
-            w.writeI64LE(alloc, r.grant_ttl_ms)?;
-            w.writeBool(alloc, r.allow_self_approval)?;
-            w.writeStr(alloc, r.reason)?;
-            w.writeBool(alloc, r.enabled)?;
-            w.writeU64LE(alloc, r.order_seq)?;
+            w.writeStr(r.rule_id)?;
+            w.writeI32LE(r.priority)?;
+            w.writeStr(r.action_kind_pattern)?;
+            w.writeStr(r.resource_pattern)?;
+            w.writeU8(@intFromEnum(r.decision))?;
+            w.writeU8(@intFromEnum(r.risk_tier))?;
+            w.writeU16LE(r.required_approvals)?;
+            w.writeStringSlice(r.allowed_roles)?;
+            w.writeI64LE(r.ttl_ms)?;
+            w.writeI64LE(r.grant_ttl_ms)?;
+            w.writeBool(r.allow_self_approval)?;
+            w.writeStr(r.reason)?;
+            w.writeBool(r.enabled)?;
+            w.writeU64LE(r.order_seq)?;
             ri += 1;
         }
 
         // Approval tickets + votes
         if (tenant.tickets.items.len > std.math.maxInt(u32)) return ApprovalGateError.InvalidArchive;
-        w.writeU32LE(alloc, @intCast(tenant.tickets.items.len))?;
+        w.writeU32LE(@intCast(tenant.tickets.items.len))?;
         let ki: usize = 0;
         while (ki < tenant.tickets.items.len) {
             const tk = &tenant.tickets.items[ki];
-            w.writeStr(alloc, tk.ticket_id)?;
-            w.writeStr(alloc, tk.idempotency_key)?;
-            w.writeStr(alloc, tk.agent_id)?;
-            w.writeStr(alloc, tk.requester_id)?;
-            w.writeStr(alloc, tk.session_id)?;
-            w.writeStr(alloc, tk.channel_hint)?;
-            w.writeStr(alloc, tk.action_kind)?;
-            w.writeStr(alloc, tk.resource_target)?;
-            w.writeStr(alloc, tk.action_preview)?;
-            w.writeStr(alloc, tk.justification)?;
-            w.writeStr(alloc, tk.matched_rule_id)?;
-            w.writeStr(alloc, tk.policy_reason)?;
-            w.writeU8(alloc, @intFromEnum(tk.decision))?;
-            w.writeU8(alloc, @intFromEnum(tk.risk_tier))?;
-            w.writeU8(alloc, @intFromEnum(tk.status))?;
-            w.writeU16LE(alloc, tk.required_approvals)?;
-            w.writeU16LE(alloc, tk.approvals_count)?;
-            w.writeU16LE(alloc, tk.rejections_count)?;
-            w.writeBool(alloc, tk.allow_self_approval)?;
-            w.writeStringSlice(alloc, tk.allowed_roles)?;
-            w.writeU64LE(alloc, tk.payload_hash)?;
-            w.writeI64LE(alloc, tk.created_at_ms)?;
-            w.writeI64LE(alloc, tk.updated_at_ms)?;
-            w.writeI64LE(alloc, tk.expires_at_ms)?;
-            w.writeI64LE(alloc, tk.grant_ttl_ms)?;
-            w.writeStr(alloc, tk.grant_token)?;
-            w.writeBool(alloc, tk.grant_issued)?;
-            w.writeBool(alloc, tk.grant_consumed)?;
-            w.writeI64LE(alloc, tk.grant_expires_at_ms)?;
-            w.writeI64LE(alloc, tk.executed_at_ms)?;
-            w.writeStr(alloc, tk.executor_id)?;
+            w.writeStr(tk.ticket_id)?;
+            w.writeStr(tk.idempotency_key)?;
+            w.writeStr(tk.agent_id)?;
+            w.writeStr(tk.requester_id)?;
+            w.writeStr(tk.session_id)?;
+            w.writeStr(tk.channel_hint)?;
+            w.writeStr(tk.action_kind)?;
+            w.writeStr(tk.resource_target)?;
+            w.writeStr(tk.action_preview)?;
+            w.writeStr(tk.justification)?;
+            w.writeStr(tk.matched_rule_id)?;
+            w.writeStr(tk.policy_reason)?;
+            w.writeU8(@intFromEnum(tk.decision))?;
+            w.writeU8(@intFromEnum(tk.risk_tier))?;
+            w.writeU8(@intFromEnum(tk.status))?;
+            w.writeU16LE(tk.required_approvals)?;
+            w.writeU16LE(tk.approvals_count)?;
+            w.writeU16LE(tk.rejections_count)?;
+            w.writeBool(tk.allow_self_approval)?;
+            w.writeStringSlice(tk.allowed_roles)?;
+            w.writeU64LE(tk.payload_hash)?;
+            w.writeI64LE(tk.created_at_ms)?;
+            w.writeI64LE(tk.updated_at_ms)?;
+            w.writeI64LE(tk.expires_at_ms)?;
+            w.writeI64LE(tk.grant_ttl_ms)?;
+            w.writeStr(tk.grant_token)?;
+            w.writeBool(tk.grant_issued)?;
+            w.writeBool(tk.grant_consumed)?;
+            w.writeI64LE(tk.grant_expires_at_ms)?;
+            w.writeI64LE(tk.executed_at_ms)?;
+            w.writeStr(tk.executor_id)?;
 
             if (tk.votes.items.len > std.math.maxInt(u16)) return ApprovalGateError.InvalidArchive;
-            w.writeU16LE(alloc, @intCast(tk.votes.items.len))?;
+            w.writeU16LE(@intCast(tk.votes.items.len))?;
             let vi: usize = 0;
             while (vi < tk.votes.items.len) {
                 const v = &tk.votes.items[vi];
-                w.writeStr(alloc, v.approver_id)?;
-                w.writeStr(alloc, v.approver_role)?;
-                w.writeU8(alloc, @intFromEnum(v.decision))?;
-                w.writeStr(alloc, v.comment)?;
-                w.writeI64LE(alloc, v.voted_at_ms)?;
+                w.writeStr(v.approver_id)?;
+                w.writeStr(v.approver_role)?;
+                w.writeU8(@intFromEnum(v.decision))?;
+                w.writeStr(v.comment)?;
+                w.writeI64LE(v.voted_at_ms)?;
                 vi += 1;
             }
             ki += 1;
@@ -2908,39 +2954,39 @@ pub struct ApprovalGateHub {
 
         // Audit events
         if (tenant.audit_events.items.len > std.math.maxInt(u32)) return ApprovalGateError.InvalidArchive;
-        w.writeU32LE(alloc, @intCast(tenant.audit_events.items.len))?;
+        w.writeU32LE(@intCast(tenant.audit_events.items.len))?;
         let ai: usize = 0;
         while (ai < tenant.audit_events.items.len) {
             const ev = &tenant.audit_events.items[ai];
-            w.writeU64LE(alloc, ev.seq)?;
-            w.writeU8(alloc, @intFromEnum(ev.kind))?;
-            w.writeI64LE(alloc, ev.timestamp_ms)?;
-            w.writeStr(alloc, ev.actor_id)?;
-            w.writeStr(alloc, ev.target_id)?;
-            w.writeStr(alloc, ev.detail)?;
+            w.writeU64LE(ev.seq)?;
+            w.writeU8(@intFromEnum(ev.kind))?;
+            w.writeI64LE(ev.timestamp_ms)?;
+            w.writeStr(ev.actor_id)?;
+            w.writeStr(ev.target_id)?;
+            w.writeStr(ev.detail)?;
             ai += 1;
         }
     }
 
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: []const u8): []u8! {
-        let w = BinWriter {};
-        errdefer w.deinit(out_alloc);
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: []const u8): OwnedBytes! {
+        let w = BinWriter.init(out_alloc);
+        errdefer w.deinit();
 
         if (filter_tenant.len > 0) {
             const t_idx = _.findTenantIndex(filter_tenant) orelse return ApprovalGateError.TenantNotFound;
-            w.writeU16LE(out_alloc, 1)?;
-            ApprovalGateHub.encodeTenant(&w, out_alloc, &_.tenants.items[t_idx])?;
+            w.writeU16LE(1)?;
+            ApprovalGateHub.encodeTenant(&w, &_.tenants.items[t_idx])?;
         } else {
             if (_.tenants.items.len > std.math.maxInt(u16)) return ApprovalGateError.InvalidArchive;
-            w.writeU16LE(out_alloc, @intCast(_.tenants.items.len))?;
+            w.writeU16LE(@intCast(_.tenants.items.len))?;
             let ti: usize = 0;
             while (ti < _.tenants.items.len) {
-                ApprovalGateHub.encodeTenant(&w, out_alloc, &_.tenants.items[ti])?;
+                ApprovalGateHub.encodeTenant(&w, &_.tenants.items[ti])?;
                 ti += 1;
             }
         }
 
-        return w.buf.toOwnedSlice(out_alloc) catch return ApprovalGateError.OutOfMemory;
+        return w.buf;
     }
 
     fn buildArchiveFrame(
@@ -2956,7 +3002,7 @@ pub struct ApprovalGateHub {
         const compressed = zstdCompressWithLevel(out_alloc, raw, zstd_level, true) catch {
             return ApprovalGateError.CompressionFailed;
         };
-        defer out_alloc.free(compressed);
+        defer freeBytes(out_alloc, compressed);
 
         if (compressed.len > std.math.maxInt(u32)) {
             return ApprovalGateError.CompressionFailed;
@@ -2965,22 +3011,27 @@ pub struct ApprovalGateHub {
         const raw_hash = fnv1a64(raw);
         const comp_hash = fnv1a64(compressed);
 
-        let frame = out_alloc.alloc(u8, APG_HEADER_SIZE + compressed.len) catch return ApprovalGateError.OutOfMemory;
-        @memcpy(frame[0..4], APG_MAGIC);
-        frame[4] = APG_VERSION;
-        frame[5] = APG_FLAG_ZSTD;
-        frame[6] = 0;
-        frame[7] = 0;
-        std.mem.writeInt(u32, frame[8..12], @intCast(raw.len), .little);
-        std.mem.writeInt(u32, frame[12..16], @intCast(compressed.len), .little);
-        std.mem.writeInt(u16, frame[16..18], tenant_count, .little);
-        std.mem.writeInt(u16, frame[18..20], ticket_count, .little);
-        std.mem.writeInt(u64, frame[20..28], raw_hash, .little);
-        std.mem.writeInt(u64, frame[28..36], comp_hash, .little);
+        let hdr_buf: [APG_HEADER_SIZE]u8 = undefined;
+        @memcpy(hdr_buf[0..4], APG_MAGIC);
+        hdr_buf[4] = APG_VERSION;
+        hdr_buf[5] = APG_FLAG_ZSTD;
+        hdr_buf[6] = 0;
+        hdr_buf[7] = 0;
+        std.mem.writeInt(u32, hdr_buf[8..12], @intCast(raw.len), .little);
+        std.mem.writeInt(u32, hdr_buf[12..16], @intCast(compressed.len), .little);
+        std.mem.writeInt(u16, hdr_buf[16..18], tenant_count, .little);
+        std.mem.writeInt(u16, hdr_buf[18..20], ticket_count, .little);
+        std.mem.writeInt(u64, hdr_buf[20..28], raw_hash, .little);
+        std.mem.writeInt(u64, hdr_buf[28..36], comp_hash, .little);
+
+        let frame_buf = OwnedBytes.init(out_alloc);
+        errdefer frame_buf.deinit();
+        frame_buf.reserve(APG_HEADER_SIZE + compressed.len) catch return ApprovalGateError.OutOfMemory;
+        frame_buf.appendSlice(&hdr_buf) catch return ApprovalGateError.OutOfMemory;
         if (compressed.len > 0) {
-            @memcpy(frame[APG_HEADER_SIZE..], compressed);
+            frame_buf.appendSlice(compressed) catch return ApprovalGateError.OutOfMemory;
         }
-        return frame;
+        return frame_buf.toOwnedSlice() catch return ApprovalGateError.OutOfMemory;
     }
 
     /// Exports all tenants, rules, tickets, votes, grant states, and audit logs
@@ -2990,11 +3041,11 @@ pub struct ApprovalGateHub {
     }
 
     pub fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): []u8! {
-        const raw = _.encodeRawPayload(out_alloc, "")?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, "")?;
+        defer raw_buf.deinit();
         const st = _.stats();
         const tickets_u16: u16 = if (st.ticket_count > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(st.ticket_count);
-        return _.buildArchiveFrame(out_alloc, raw, @intCast(_.tenants.items.len), tickets_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), @intCast(_.tenants.items.len), tickets_u16, zstd_level);
     }
 
     /// Exports a single tenant's complete approval state as an `"APG1"` archive.
@@ -3009,11 +3060,11 @@ pub struct ApprovalGateHub {
     ): []u8! {
         if (tenant_id.len == 0) return ApprovalGateError.EmptyTenantId;
         const t_idx = _.findTenantIndex(tenant_id) orelse return ApprovalGateError.TenantNotFound;
-        const raw = _.encodeRawPayload(out_alloc, tenant_id)?;
-        defer out_alloc.free(raw);
+        let raw_buf = _.encodeRawPayload(out_alloc, tenant_id)?;
+        defer raw_buf.deinit();
         const tk_cnt = _.tenants.items[t_idx].tickets.items.len;
         const tickets_u16: u16 = if (tk_cnt > std.math.maxInt(u16)) std.math.maxInt(u16) else @intCast(tk_cnt);
-        return _.buildArchiveFrame(out_alloc, raw, 1, tickets_u16, zstd_level);
+        return _.buildArchiveFrame(out_alloc, raw_buf.asSlice(), 1, tickets_u16, zstd_level);
     }
 
     /// Atomically imports an `"APG1"` Zstd archive into this hub. Matching
@@ -3029,7 +3080,7 @@ pub struct ApprovalGateHub {
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch {
             return ApprovalGateError.DecompressionFailed;
         };
-        defer _.alloc.free(raw);
+        defer freeBytes(_.alloc, raw);
 
         if (raw.len != (hdr.raw_size as usize)) {
             return ApprovalGateError.InvalidArchive;
@@ -3038,14 +3089,14 @@ pub struct ApprovalGateHub {
             return ApprovalGateError.ChecksumMismatch;
         }
 
-        let staged_tenants: std.ArrayListUnmanaged(TenantApprovalState) = .empty;
+        let staged_tenants = ManagedVec<TenantApprovalState>.init(_.alloc);
         errdefer {
             let si: usize = 0;
             while (si < staged_tenants.items.len) {
                 staged_tenants.items[si].deinit(_.alloc);
                 si += 1;
             }
-            staged_tenants.deinit(_.alloc);
+            staged_tenants.deinit();
         }
 
         let report = RestoreReport {
@@ -3064,7 +3115,7 @@ pub struct ApprovalGateHub {
         let ti: usize = 0;
         while (ti < t_count) {
             const tid = r.readStrOwned(_.alloc)?;
-            errdefer _.alloc.free(tid);
+            errdefer freeBytes(_.alloc, tid);
             if (tid.len == 0) return ApprovalGateError.InvalidArchive;
 
             const next_rule_seq = r.readU64LE()?;
@@ -3078,9 +3129,9 @@ pub struct ApprovalGateHub {
                 next_ticket_seq: next_ticket_seq,
                 next_grant_nonce: next_grant_nonce,
                 next_audit_seq: next_audit_seq,
-                rules: .empty,
-                tickets: .empty,
-                audit_events: .empty,
+                rules: ManagedVec<PolicyRuleState>.init(_.alloc),
+                tickets: ManagedVec<ApprovalTicketState>.init(_.alloc),
+                audit_events: ManagedVec<AuditEventState>.init(_.alloc),
             };
             // Once tenant_state owns `tid`, avoid double-free by transferring
             // cleanup to tenant_state's errdefer.
@@ -3091,19 +3142,19 @@ pub struct ApprovalGateHub {
                     tenant_state.rules.items[fi].deinit(_.alloc);
                     fi += 1;
                 }
-                tenant_state.rules.deinit(_.alloc);
+                tenant_state.rules.deinit();
                 let fj: usize = 0;
                 while (fj < tenant_state.tickets.items.len) {
                     tenant_state.tickets.items[fj].deinit(_.alloc);
                     fj += 1;
                 }
-                tenant_state.tickets.deinit(_.alloc);
+                tenant_state.tickets.deinit();
                 let fk: usize = 0;
                 while (fk < tenant_state.audit_events.items.len) {
                     tenant_state.audit_events.items[fk].deinit(_.alloc);
                     fk += 1;
                 }
-                tenant_state.audit_events.deinit(_.alloc);
+                tenant_state.audit_events.deinit();
             }
 
             // Decode policy rules
@@ -3112,12 +3163,12 @@ pub struct ApprovalGateHub {
             let ri: usize = 0;
             while (ri < r_count) {
                 const rule_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(rule_id);
+                errdefer freeBytes(_.alloc, rule_id);
                 const priority = r.readI32LE()?;
                 const action_kind_pattern = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(action_kind_pattern);
+                errdefer freeBytes(_.alloc, action_kind_pattern);
                 const resource_pattern = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(resource_pattern);
+                errdefer freeBytes(_.alloc, resource_pattern);
                 const decision = decodePolicyDecision(r.readU8()?)?;
                 const risk_tier = decodeRiskTier(r.readU8()?)?;
                 const required_approvals = r.readU16LE()?;
@@ -3127,11 +3178,11 @@ pub struct ApprovalGateHub {
                 const grant_ttl_ms = r.readI64LE()?;
                 const allow_self_approval = r.readBool()?;
                 const reason = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(reason);
+                errdefer freeBytes(_.alloc, reason);
                 const enabled = r.readBool()?;
                 const order_seq = r.readU64LE()?;
 
-                tenant_state.rules.append(_.alloc, PolicyRuleState {
+                tenant_state.rules.push(PolicyRuleState {
                     rule_id: rule_id,
                     priority: priority,
                     action_kind_pattern: action_kind_pattern,
@@ -3157,29 +3208,29 @@ pub struct ApprovalGateHub {
             let ki: usize = 0;
             while (ki < tk_count) {
                 const ticket_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(ticket_id);
+                errdefer freeBytes(_.alloc, ticket_id);
                 const idempotency_key = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(idempotency_key);
+                errdefer freeBytes(_.alloc, idempotency_key);
                 const agent_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(agent_id);
+                errdefer freeBytes(_.alloc, agent_id);
                 const requester_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(requester_id);
+                errdefer freeBytes(_.alloc, requester_id);
                 const session_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(session_id);
+                errdefer freeBytes(_.alloc, session_id);
                 const channel_hint = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(channel_hint);
+                errdefer freeBytes(_.alloc, channel_hint);
                 const action_kind = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(action_kind);
+                errdefer freeBytes(_.alloc, action_kind);
                 const resource_target = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(resource_target);
+                errdefer freeBytes(_.alloc, resource_target);
                 const action_preview = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(action_preview);
+                errdefer freeBytes(_.alloc, action_preview);
                 const justification = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(justification);
+                errdefer freeBytes(_.alloc, justification);
                 const matched_rule_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(matched_rule_id);
+                errdefer freeBytes(_.alloc, matched_rule_id);
                 const policy_reason = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(policy_reason);
+                errdefer freeBytes(_.alloc, policy_reason);
                 const decision = decodePolicyDecision(r.readU8()?)?;
                 const risk_tier = decodeRiskTier(r.readU8()?)?;
                 const status = decodeTicketStatus(r.readU8()?)?;
@@ -3195,36 +3246,36 @@ pub struct ApprovalGateHub {
                 const expires_at_ms = r.readI64LE()?;
                 const grant_ttl_ms = r.readI64LE()?;
                 const grant_token = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(grant_token);
+                errdefer freeBytes(_.alloc, grant_token);
                 const grant_issued = r.readBool()?;
                 const grant_consumed = r.readBool()?;
                 const grant_expires_at_ms = r.readI64LE()?;
                 const executed_at_ms = r.readI64LE()?;
                 const executor_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(executor_id);
+                errdefer freeBytes(_.alloc, executor_id);
 
-                let votes: std.ArrayListUnmanaged(VoteRecordState) = .empty;
+                let votes = ManagedVec<VoteRecordState>.init(_.alloc);
                 errdefer {
                     let fvi: usize = 0;
                     while (fvi < votes.items.len) {
                         votes.items[fvi].deinit(_.alloc);
                         fvi += 1;
                     }
-                    votes.deinit(_.alloc);
+                    votes.deinit();
                 }
                 const v_count = (r.readU16LE()?) as usize;
                 if (v_count > DEFAULT_MAX_VOTES_PER_TICKET) return ApprovalGateError.VoteCapacityExceeded;
                 let vi: usize = 0;
                 while (vi < v_count) {
                     const approver_id = r.readStrOwned(_.alloc)?;
-                    errdefer _.alloc.free(approver_id);
+                    errdefer freeBytes(_.alloc, approver_id);
                     const approver_role = r.readStrOwned(_.alloc)?;
-                    errdefer _.alloc.free(approver_role);
+                    errdefer freeBytes(_.alloc, approver_role);
                     const v_dec = decodeVoteDecision(r.readU8()?)?;
                     const comment = r.readStrOwned(_.alloc)?;
-                    errdefer _.alloc.free(comment);
+                    errdefer freeBytes(_.alloc, comment);
                     const voted_at_ms = r.readI64LE()?;
-                    votes.append(_.alloc, VoteRecordState {
+                    votes.push(VoteRecordState {
                         approver_id: approver_id,
                         approver_role: approver_role,
                         decision: v_dec,
@@ -3235,7 +3286,7 @@ pub struct ApprovalGateHub {
                     vi += 1;
                 }
 
-                tenant_state.tickets.append(_.alloc, ApprovalTicketState {
+                tenant_state.tickets.push(ApprovalTicketState {
                     ticket_id: ticket_id,
                     idempotency_key: idempotency_key,
                     agent_id: agent_id,
@@ -3281,13 +3332,13 @@ pub struct ApprovalGateHub {
                 const kind = decodeAuditEventKind(r.readU8()?)?;
                 const timestamp_ms = r.readI64LE()?;
                 const actor_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(actor_id);
+                errdefer freeBytes(_.alloc, actor_id);
                 const target_id = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(target_id);
+                errdefer freeBytes(_.alloc, target_id);
                 const detail = r.readStrOwned(_.alloc)?;
-                errdefer _.alloc.free(detail);
+                errdefer freeBytes(_.alloc, detail);
 
-                tenant_state.audit_events.append(_.alloc, AuditEventState {
+                tenant_state.audit_events.push(AuditEventState {
                     seq: seq,
                     kind: kind,
                     timestamp_ms: timestamp_ms,
@@ -3299,7 +3350,7 @@ pub struct ApprovalGateHub {
                 ai += 1;
             }
 
-            staged_tenants.append(_.alloc, tenant_state) catch return ApprovalGateError.OutOfMemory;
+            staged_tenants.push(tenant_state) catch return ApprovalGateError.OutOfMemory;
             report.tenants_restored += 1;
             ti += 1;
         }
@@ -3322,7 +3373,7 @@ pub struct ApprovalGateHub {
         }
 
         // Pre-reserve capacity so the commit loop below cannot fail with OOM
-        _.tenants.ensureTotalCapacity(_.alloc, _.tenants.items.len + new_tenants_needed) catch {
+        _.tenants.reserve(new_tenants_needed) catch {
             return ApprovalGateError.OutOfMemory;
         };
 
@@ -3338,7 +3389,7 @@ pub struct ApprovalGateHub {
             }
             mi += 1;
         }
-        staged_tenants.deinit(_.alloc);
+        staged_tenants.deinit();
 
         return report;
     }

@@ -312,6 +312,15 @@ def check_2_agent_platform_40(
         if expected_lower not in test_files_lower:
             pkg_issues.append(f"missing cap/test/testCap*.cp unit test (expected ~{expected_lower})")
 
+        if index_cp_path.is_file() and Path("/root/.cap/bin/cpc").is_file():
+            r_raii = subprocess.run(
+                ["/root/.cap/bin/cpc", "brief", "--strict-raii", str(index_cp_path)],
+                capture_output=True,
+                text=True,
+            )
+            if "'raw_alloc': 0" not in r_raii.stdout or "'zig_unmanaged': 0" not in r_raii.stdout:
+                pkg_issues.append("failed cpc brief --strict-raii (raw_alloc/zig_unmanaged != 0)")
+
         if pkg_issues:
             issues.append({"package": pkg, "issues": pkg_issues})
         else:

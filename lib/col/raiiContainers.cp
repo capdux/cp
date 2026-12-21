@@ -30,12 +30,14 @@ pub struct OwnedBytes {
     pub alloc: std.mem.Allocator,
     pub buf: []u8 = &.{},
     pub len: usize = 0,
+    pub items: []u8 = &.{},
 
     pub static fn init(alloc: std.mem.Allocator): OwnedBytes {
         return OwnedBytes{
             alloc: alloc,
             buf: &.{},
             len: 0,
+            items: &.{},
         };
     }
 
@@ -96,6 +98,7 @@ pub struct OwnedBytes {
             }
         }
         _.buf = new_buf;
+        _.items = if (_.len == 0) _.buf[0..0] else _.buf[0.._.len];
     }
 
     pub fn appendByte(*_, b: u8): RaiiColError!void {
@@ -104,6 +107,7 @@ pub struct OwnedBytes {
         }
         _.buf[_.len] = b;
         _.len += 1;
+        _.items = _.buf[0.._.len];
     }
 
     pub fn appendSlice(*_, data: []const u8): RaiiColError!void {
@@ -111,6 +115,7 @@ pub struct OwnedBytes {
         _.reserve(data.len)?;
         @memcpy(_.buf[_.len .. _.len + data.len], data);
         _.len += data.len;
+        _.items = _.buf[0.._.len];
     }
 
     /// Formats `args` using `fmt` and appends the resulting bytes with zero leaks on OOM.
@@ -126,10 +131,12 @@ pub struct OwnedBytes {
 
     pub fn clear(*_) {
         _.len = 0;
+        _.items = _.buf[0..0];
     }
 
     pub fn clearRetainingCapacity(*_) {
         _.len = 0;
+        _.items = _.buf[0..0];
     }
 
     /// Transfers an exact-length owned slice to the caller and resets `self` to empty.
@@ -141,6 +148,7 @@ pub struct OwnedBytes {
                 }
                 _.buf = _.buf[0..0];
             }
+            _.items = _.buf[0..0];
             return unsafe { _.alloc.alloc(u8, 0) } catch return RaiiColError.OutOfMemory;
         }
         const out = unsafe { _.alloc.alloc(u8, _.len) } catch return RaiiColError.OutOfMemory;
@@ -152,7 +160,12 @@ pub struct OwnedBytes {
             _.buf = _.buf[0..0];
         }
         _.len = 0;
+        _.items = _.buf[0..0];
         return out;
+    }
+
+    pub fn deinit(*_) {
+        _.~init();
     }
 
     ~init() {
@@ -163,6 +176,7 @@ pub struct OwnedBytes {
             _.buf = _.buf[0..0];
         }
         _.len = 0;
+        _.items = _.buf[0..0];
     }
 }
 
@@ -173,12 +187,14 @@ pub struct ManagedVec<T> {
     pub alloc: std.mem.Allocator,
     pub buf: []T = &.{},
     pub len: usize = 0,
+    pub items: []T = &.{},
 
     pub static fn init(alloc: std.mem.Allocator): ManagedVec<T> {
         return ManagedVec<T>{
             alloc: alloc,
             buf: &.{},
             len: 0,
+            items: &.{},
         };
     }
 
@@ -231,6 +247,7 @@ pub struct ManagedVec<T> {
             }
         }
         _.buf = new_buf;
+        _.items = if (_.len == 0) _.buf[0..0] else _.buf[0.._.len];
     }
 
     pub fn push(*_, item: T): RaiiColError!void {
@@ -239,16 +256,19 @@ pub struct ManagedVec<T> {
         }
         _.buf[_.len] = item;
         _.len += 1;
+        _.items = _.buf[0.._.len];
     }
 
     pub fn appendAssumeCapacity(*_, item: T) {
         _.buf[_.len] = item;
         _.len += 1;
+        _.items = _.buf[0.._.len];
     }
 
     pub fn pop(*_): T? {
         if (_.len == 0) return null;
         _.len -= 1;
+        _.items = _.buf[0.._.len];
         return _.buf[_.len];
     }
 
@@ -270,6 +290,7 @@ pub struct ManagedVec<T> {
             _.buf[idx] = _.buf[last];
         }
         _.len = last;
+        _.items = _.buf[0.._.len];
         return removed;
     }
 
@@ -281,6 +302,7 @@ pub struct ManagedVec<T> {
             _.buf[i] = _.buf[i + 1];
         }
         _.len -= 1;
+        _.items = _.buf[0.._.len];
         return removed;
     }
 
@@ -294,14 +316,21 @@ pub struct ManagedVec<T> {
         }
         _.buf[idx] = item;
         _.len += 1;
+        _.items = _.buf[0.._.len];
     }
 
     pub fn clear(*_) {
         _.len = 0;
+        _.items = _.buf[0..0];
     }
 
     pub fn clearRetainingCapacity(*_) {
         _.len = 0;
+        _.items = _.buf[0..0];
+    }
+
+    pub fn deinit(*_) {
+        _.~init();
     }
 
     ~init() {
@@ -312,6 +341,7 @@ pub struct ManagedVec<T> {
             _.buf = _.buf[0..0];
         }
         _.len = 0;
+        _.items = _.buf[0..0];
     }
 }
 
@@ -494,6 +524,30 @@ pub struct ManagedStringMap<V> {
         }
         _.len = 0;
         _.used = 0;
+    }
+
+    pub fn slotCount(): usize {
+        return _.states.len;
+    }
+
+    pub fn isOccupied(slot: usize): bool {
+        return slot < _.states.len && _.states[slot] == SLOT_OCCUPIED;
+    }
+
+    pub fn keyAt(slot: usize): []const u8 {
+        return _.keys[slot];
+    }
+
+    pub fn valueAt(slot: usize): V {
+        return _.vals[slot];
+    }
+
+    pub fn valuePtrAt(*_, slot: usize): *V {
+        return &_.vals[slot];
+    }
+
+    pub fn deinit(*_) {
+        _.~init();
     }
 
     ~init() {
@@ -695,6 +749,30 @@ pub struct ManagedAutoMap<K, V> {
         @memset(_.states, SLOT_EMPTY);
         _.len = 0;
         _.used = 0;
+    }
+
+    pub fn slotCount(): usize {
+        return _.states.len;
+    }
+
+    pub fn isOccupied(slot: usize): bool {
+        return slot < _.states.len && _.states[slot] == SLOT_OCCUPIED;
+    }
+
+    pub fn keyAt(slot: usize): K {
+        return _.keys[slot];
+    }
+
+    pub fn valueAt(slot: usize): V {
+        return _.vals[slot];
+    }
+
+    pub fn valuePtrAt(*_, slot: usize): *V {
+        return &_.vals[slot];
+    }
+
+    pub fn deinit(*_) {
+        _.~init();
     }
 
     ~init() {

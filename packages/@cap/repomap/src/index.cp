@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, zero-copy symbol slices, deterministic `~init()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub err RepoMapError {
     OutOfMemory,
@@ -155,7 +156,7 @@ pub struct FileOutline {
     lang: SourceLang,
     source: []const u8,
     line_count: usize,
-    symbols: std.ArrayListUnmanaged(SymbolEntry) = .empty,
+    symbols: ManagedVec<SymbolEntry>,
     ref_count: usize = 0,
     ref_score: f64 = 0.0,
     query_score: f64 = 0.0,
@@ -164,7 +165,7 @@ pub struct FileOutline {
 
     ~init() {
         if (_.active) {
-            _.symbols.deinit(_.alloc);
+            _.symbols.deinit();
             _.active = false;
         }
     }
@@ -559,7 +560,7 @@ fn scanLine(line: []const u8, lang: SourceLang, state: *ScanState): LineScanResu
 
 fn pushSymbol(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     line_num: usize,
     kind: SymbolKind,
     name: []const u8,
@@ -570,7 +571,8 @@ fn pushSymbol(
     if (name.len == 0) {
         return;
     }
-    out.append(alloc, SymbolEntry {
+    * = alloc;
+    out.push(SymbolEntry {
         line: line_num,
         kind: kind,
         name: name,
@@ -582,7 +584,7 @@ fn pushSymbol(
 
 fn extractCpLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -710,7 +712,7 @@ fn extractCpLine(
 
 fn extractZigLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -774,7 +776,7 @@ fn extractZigLine(
 
 fn extractRustLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -938,7 +940,7 @@ fn isTsKeywordNotMethod(ident: []const u8): bool {
 
 fn extractTsJsLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -1076,7 +1078,7 @@ fn extractTsJsLine(
 
 fn extractPythonLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     raw_line: []const u8,
     code: []const u8,
     line_num: usize,
@@ -1140,7 +1142,7 @@ fn extractPythonLine(
 
 fn extractGoLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -1223,7 +1225,7 @@ fn extractGoLine(
 
 fn extractCCppLine(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(SymbolEntry),
+    out: *ManagedVec<SymbolEntry>,
     code: []const u8,
     line_num: usize,
     depth_before: i32,
@@ -1350,8 +1352,8 @@ fn extractCCppLine(
 /// Returned `FileOutline` owns its symbol list and cleans up deterministically via `~init()` / `deinit()`.
 pub fn extractSymbols(alloc: std.mem.Allocator, path: []const u8, source: []const u8): FileOutline! {
     const lang = detectLanguage(path);
-    let symbols: std.ArrayListUnmanaged(SymbolEntry) = .empty;
-    errdefer symbols.deinit(alloc);
+    let symbols = ManagedVec<SymbolEntry>.init(alloc);
+    errdefer symbols.deinit();
 
     let state = ScanState {};
     let line_num: usize = 0;
@@ -1434,12 +1436,12 @@ pub fn extractSymbols(alloc: std.mem.Allocator, path: []const u8, source: []cons
 // 7. Repository Ranker & Token-Budgeted Map Formatter (`RepoMap`)
 // ============================================================================
 
-fn appendStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
-    out.appendSlice(alloc, s) catch return RepoMapError.OutOfMemory;
+fn appendStr(out: *OwnedBytes, s: []const u8): void! {
+    out.appendSlice(s) catch return RepoMapError.OutOfMemory;
 }
 
-fn appendByte(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), c: u8): void! {
-    out.append(alloc, c) catch return RepoMapError.OutOfMemory;
+fn appendByte(out: *OwnedBytes, c: u8): void! {
+    out.appendByte(c) catch return RepoMapError.OutOfMemory;
 }
 
 fn formatUsize(buf: *[24]u8, val: usize): []const u8 {
@@ -1467,16 +1469,16 @@ fn formatUsize(buf: *[24]u8, val: usize): []const u8 {
 /// and strict token-budgeted LLM map renderer.
 pub struct RepoMap {
     alloc: std.mem.Allocator,
-    files: std.ArrayListUnmanaged(FileOutline) = .empty,
-    ranked_order: std.ArrayListUnmanaged(usize) = .empty,
+    files: ManagedVec<FileOutline>,
+    ranked_order: ManagedVec<usize>,
     refs_dirty: bool = true,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): RepoMap {
         return RepoMap {
             alloc: alloc,
-            files: .empty,
-            ranked_order: .empty,
+            files: ManagedVec<FileOutline>.init(alloc),
+            ranked_order: ManagedVec<usize>.init(alloc),
             refs_dirty: true,
             active: true,
         };
@@ -1490,8 +1492,8 @@ pub struct RepoMap {
                 f.deinit();
                 i += 1;
             }
-            _.files.deinit(_.alloc);
-            _.ranked_order.deinit(_.alloc);
+            _.files.deinit();
+            _.ranked_order.deinit();
             _.active = false;
         }
     }
@@ -1537,16 +1539,16 @@ pub struct RepoMap {
             active: outline.active,
         };
         outline.active = false;
-        outline.symbols = .empty;
+        outline.symbols = ManagedVec<SymbolEntry>.init(outline.alloc);
 
         const idx = _.files.items.len;
-        _.files.append(_.alloc, transferred) catch {
+        _.files.push(transferred) catch {
             transferred.deinit();
             return RepoMapError.OutOfMemory;
         };
         // Mark local `transferred` inactive so its scope-exit `~init()` does not free the moved list.
         transferred.active = false;
-        _.ranked_order.append(_.alloc, idx) catch return RepoMapError.OutOfMemory;
+        _.ranked_order.push(idx) catch return RepoMapError.OutOfMemory;
         _.refs_dirty = true;
     }
 
@@ -1688,11 +1690,11 @@ pub struct RepoMap {
     /// │ L12: pub fn foo(...)
     /// ```
     pub fn renderRepoMap(*_, alloc: std.mem.Allocator, max_chars: usize): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         if (max_chars == 0 || _.files.items.len == 0) {
-            return out.toOwnedSlice(alloc) catch return RepoMapError.OutOfMemory;
+            return out.toOwnedSlice() catch return RepoMapError.OutOfMemory;
         }
 
         const order = _.rankFiles();
@@ -1714,10 +1716,10 @@ pub struct RepoMap {
             }
 
             if (need_blank > 0) {
-                appendByte(alloc, *out, '\n')?;
+                appendByte(*out, '\n')?;
             }
-            appendStr(alloc, *out, f.path)?;
-            appendStr(alloc, *out, ":\n")?;
+            appendStr(*out, f.path)?;
+            appendStr(*out, ":\n")?;
             rendered_files += 1;
 
             let s_idx: usize = 0;
@@ -1734,16 +1736,16 @@ pub struct RepoMap {
                 // Entry: `│ L<line>: <signature>\n`
                 const full_entry_len = bar.len + num_str.len + sep.len + sym.signature.len + 1;
                 if (out.items.len + full_entry_len <= max_chars) {
-                    appendStr(alloc, *out, bar)?;
-                    appendStr(alloc, *out, num_str)?;
-                    appendStr(alloc, *out, sep)?;
-                    appendStr(alloc, *out, sym.signature)?;
-                    appendByte(alloc, *out, '\n')?;
+                    appendStr(*out, bar)?;
+                    appendStr(*out, num_str)?;
+                    appendStr(*out, sep)?;
+                    appendStr(*out, sym.signature)?;
+                    appendByte(*out, '\n')?;
                 } else {
                     // Try emitting a compact `│ ...\n` truncation marker if it fits
                     const marker = "│ ...\n";
                     if (out.items.len + marker.len <= max_chars) {
-                        appendStr(alloc, *out, marker)?;
+                        appendStr(*out, marker)?;
                     }
                     truncated_here = true;
                     break;
@@ -1759,9 +1761,9 @@ pub struct RepoMap {
 
         // Trim single trailing newline if present while keeping `len <= max_chars`
         if (out.items.len > 0 && out.items[out.items.len - 1] == '\n') {
-            out.items.len -= 1;
+            out.items = out.items[0 .. out.items.len - 1];
         }
 
-        return out.toOwnedSlice(alloc) catch return RepoMapError.OutOfMemory;
+        return out.toOwnedSlice() catch return RepoMapError.OutOfMemory;
     }
 }

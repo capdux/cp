@@ -7,6 +7,7 @@
 
 const std = @import("std");
 import { EcdsaP256KeyPair } from "cap:crypto";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     AcmeError,
     AcmeOrderStatus,
@@ -57,9 +58,11 @@ pub struct AcmeHttpResponse {
     pub body: []u8 = [];
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        if (_.replay_nonce.len > 0) alloc.free(_.replay_nonce);
-        if (_.location.len > 0) alloc.free(_.location);
-        if (_.body.len > 0) alloc.free(_.body);
+        unsafe {
+            if (_.replay_nonce.len > 0) alloc.free(_.replay_nonce);
+            if (_.location.len > 0) alloc.free(_.location);
+            if (_.body.len > 0) alloc.free(_.body);
+        }
         _.replay_nonce = [];
         _.location = [];
         _.body = [];
@@ -106,76 +109,83 @@ fn mapCsrError(err_val: CsrError): AcmeError {
     };
 }
 
-fn appendJsonEscaped(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void ! AcmeError {
-    out.append(alloc, '"') catch return AcmeError.OutOfMemory;
+fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void ! AcmeError {
+    out.appendByte('"') catch return AcmeError.OutOfMemory;
     for (c of s) {
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return AcmeError.OutOfMemory;
+            out.appendSlice("\\\"") catch return AcmeError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return AcmeError.OutOfMemory;
+            out.appendSlice("\\\\") catch return AcmeError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return AcmeError.OutOfMemory;
+            out.appendSlice("\\n") catch return AcmeError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return AcmeError.OutOfMemory;
+            out.appendSlice("\\r") catch return AcmeError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return AcmeError.OutOfMemory;
+            out.appendSlice("\\t") catch return AcmeError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return AcmeError.OutOfMemory;
+            out.appendByte(c) catch return AcmeError.OutOfMemory;
         }
     }
-    out.append(alloc, '"') catch return AcmeError.OutOfMemory;
+    out.appendByte('"') catch return AcmeError.OutOfMemory;
 }
 
 fn buildNewAccountPayloadAlloc(alloc: std.mem.Allocator, contact_email: []const u8): []u8 ! AcmeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
     if (contact_email.len == 0) {
-        out.appendSlice(alloc, "{\"termsOfServiceAgreed\":true}") catch return AcmeError.OutOfMemory;
+        out.appendSlice("{\"termsOfServiceAgreed\":true}") catch return AcmeError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "{\"termsOfServiceAgreed\":true,\"contact\":[") catch return AcmeError.OutOfMemory;
-        let mailto = std.ArrayList(u8).empty;
-        defer mailto.deinit(alloc);
+        out.appendSlice("{\"termsOfServiceAgreed\":true,\"contact\":[") catch return AcmeError.OutOfMemory;
+        let mailto = OwnedBytes.init(alloc);
         if (!std.mem.startsWith(u8, contact_email, "mailto:")) {
-            mailto.appendSlice(alloc, "mailto:") catch return AcmeError.OutOfMemory;
+            mailto.appendSlice("mailto:") catch return AcmeError.OutOfMemory;
         }
-        mailto.appendSlice(alloc, contact_email) catch return AcmeError.OutOfMemory;
-        appendJsonEscaped(&out, alloc, mailto.items)?;
-        out.appendSlice(alloc, "]}") catch return AcmeError.OutOfMemory;
+        mailto.appendSlice(contact_email) catch return AcmeError.OutOfMemory;
+        appendJsonEscaped(&out, mailto.asSlice())?;
+        out.appendSlice("]}") catch return AcmeError.OutOfMemory;
     }
 
-    return out.toOwnedSlice(alloc) catch return AcmeError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcmeError.OutOfMemory;
 }
 
 fn buildNewOrderPayloadAlloc(alloc: std.mem.Allocator, domains: []const []const u8): []u8 ! AcmeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "{\"identifiers\":[") catch return AcmeError.OutOfMemory;
+    out.appendSlice("{\"identifiers\":[") catch return AcmeError.OutOfMemory;
     let i: usize = 0;
     while (i < domains.len) {
         if (i > 0) {
-            out.append(alloc, ',') catch return AcmeError.OutOfMemory;
+            out.appendByte(',') catch return AcmeError.OutOfMemory;
         }
-        out.appendSlice(alloc, "{\"type\":\"dns\",\"value\":") catch return AcmeError.OutOfMemory;
-        appendJsonEscaped(&out, alloc, domains[i])?;
-        out.append(alloc, '}') catch return AcmeError.OutOfMemory;
+        out.appendSlice("{\"type\":\"dns\",\"value\":") catch return AcmeError.OutOfMemory;
+        appendJsonEscaped(&out, domains[i])?;
+        out.appendByte('}') catch return AcmeError.OutOfMemory;
         i += 1;
     }
-    out.appendSlice(alloc, "]}") catch return AcmeError.OutOfMemory;
+    out.appendSlice("]}") catch return AcmeError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcmeError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcmeError.OutOfMemory;
 }
 
 fn buildFinalizePayloadAlloc(alloc: std.mem.Allocator, csr_b64: []const u8): []u8 ! AcmeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "{\"csr\":") catch return AcmeError.OutOfMemory;
-    appendJsonEscaped(&out, alloc, csr_b64)?;
-    out.append(alloc, '}') catch return AcmeError.OutOfMemory;
+    out.appendSlice("{\"csr\":") catch return AcmeError.OutOfMemory;
+    appendJsonEscaped(&out, csr_b64)?;
+    out.appendByte('}') catch return AcmeError.OutOfMemory;
 
-    return out.toOwnedSlice(alloc) catch return AcmeError.OutOfMemory;
+    return out.toOwnedSlice() catch return AcmeError.OutOfMemory;
+}
+
+fn dupeBytes(alloc: std.mem.Allocator, s: []const u8): []u8 ! AcmeError {
+    let ob = OwnedBytes.fromSlice(alloc, s) catch return AcmeError.OutOfMemory;
+    return ob.toOwnedSlice() catch return AcmeError.OutOfMemory;
+}
+
+fn freeBytes(alloc: std.mem.Allocator, b: []u8) {
+    if (b.len > 0) {
+        unsafe { alloc.free(b); }
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -188,7 +198,7 @@ pub struct AcmeClient {
     pub directory: AcmeDirectory?;
     pub account_key: EcdsaP256KeyPair;
     pub account_kid: []u8;
-    pub nonce_pool: std.ArrayList([]u8);
+    pub nonce_pool: ManagedVec<[]u8>;
     pub policy: RenewalPolicy;
     pub http01_store: Http01ChallengeStore;
 
@@ -198,37 +208,33 @@ pub struct AcmeClient {
         account_key: EcdsaP256KeyPair,
         policy: RenewalPolicy,
     ): AcmeClient ! AcmeError {
-        const dup_url = alloc.dupe(u8, directory_url) catch return AcmeError.OutOfMemory;
+        const dup_url = dupeBytes(alloc, directory_url)?;
         return AcmeClient{
             alloc: alloc,
             directory_url: dup_url,
             directory: null,
             account_key: account_key,
             account_kid: [],
-            nonce_pool: std.ArrayList([]u8).empty,
+            nonce_pool: ManagedVec<[]u8>.init(alloc),
             policy: policy,
             http01_store: Http01ChallengeStore.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        if (_.directory_url.len > 0) {
-            _.alloc.free(_.directory_url);
-            _.directory_url = [];
-        }
+        freeBytes(_.alloc, _.directory_url);
+        _.directory_url = [];
         if (_.directory != null) {
             let dir = _.directory.?;
             dir.deinit(_.alloc);
             _.directory = null;
         }
-        if (_.account_kid.len > 0) {
-            _.alloc.free(_.account_kid);
-            _.account_kid = [];
-        }
+        freeBytes(_.alloc, _.account_kid);
+        _.account_kid = [];
         for (n of _.nonce_pool.items) {
-            if (n.len > 0) _.alloc.free(n);
+            freeBytes(_.alloc, n);
         }
-        _.nonce_pool.deinit(_.alloc);
+        _.nonce_pool.deinit();
         _.http01_store.deinit();
     }
 
@@ -236,9 +242,9 @@ pub struct AcmeClient {
         if (nonce.len == 0 || _.nonce_pool.items.len >= MAX_NONCE_POOL_SIZE) {
             return;
         }
-        const dup = _.alloc.dupe(u8, nonce) catch return;
-        _.nonce_pool.append(_.alloc, dup) catch {
-            _.alloc.free(dup);
+        const dup = dupeBytes(_.alloc, nonce) catch return;
+        _.nonce_pool.push(dup) catch {
+            freeBytes(_.alloc, dup);
         };
     }
 
@@ -278,8 +284,7 @@ pub struct AcmeClient {
         if (resp.replay_nonce.len == 0) {
             return AcmeError.MissingNonce;
         }
-        const out = _.alloc.dupe(u8, resp.replay_nonce) catch return AcmeError.OutOfMemory;
-        return out;
+        return dupeBytes(_.alloc, resp.replay_nonce);
     }
 
     /// Signs and POSTs an RFC 7515 Flattened JWS request to `url`.
@@ -295,7 +300,7 @@ pub struct AcmeClient {
         let attempt: u32 = 0;
         while (true) {
             const nonce = _.popOrFetchNonce(transport)?;
-            defer _.alloc.free(nonce);
+            defer freeBytes(_.alloc, nonce);
 
             let jws_body: []u8 = [];
             if (use_jwk) {
@@ -319,7 +324,7 @@ pub struct AcmeClient {
                     payload_json,
                 ) catch |e| return mapJwsError(e);
             }
-            defer _.alloc.free(jws_body);
+            defer freeBytes(_.alloc, jws_body);
 
             let resp = transport.post_fn(
                 transport.ctx,
@@ -351,7 +356,7 @@ pub struct AcmeClient {
         const dir = _.directory ?? return AcmeError.InvalidResponse;
 
         const payload = buildNewAccountPayloadAlloc(_.alloc, contact_email)?;
-        defer _.alloc.free(payload);
+        defer freeBytes(_.alloc, payload);
 
         let resp = _.postSignedJws(transport, dir.new_account, payload, true)?;
         defer resp.deinit(_.alloc);
@@ -363,10 +368,8 @@ pub struct AcmeClient {
             return AcmeError.InvalidResponse;
         }
 
-        const new_kid = _.alloc.dupe(u8, resp.location) catch return AcmeError.OutOfMemory;
-        if (_.account_kid.len > 0) {
-            _.alloc.free(_.account_kid);
-        }
+        const new_kid = dupeBytes(_.alloc, resp.location)?;
+        freeBytes(_.alloc, _.account_kid);
         _.account_kid = new_kid;
         return _.account_kid;
     }
@@ -399,7 +402,7 @@ pub struct AcmeClient {
 
         // 1. Submit newOrder
         const order_payload = buildNewOrderPayloadAlloc(_.alloc, domains)?;
-        defer _.alloc.free(order_payload);
+        defer freeBytes(_.alloc, order_payload);
 
         let order_http = _.postSignedJws(transport, dir.new_order, order_payload, false)?;
         defer order_http.deinit(_.alloc);
@@ -436,7 +439,7 @@ pub struct AcmeClient {
             defer spec.deinit(_.alloc);
 
             const key_auth = computeKeyAuthorization(_.alloc, spec.token, _.account_key) catch |e| return mapJwsError(e);
-            defer _.alloc.free(key_auth);
+            defer freeBytes(_.alloc, key_auth);
 
             // Register challenge material for HTTP-01 (and compute DNS-01 digest validation)
             const registered_http01 = (challenge_kind == AcmeChallengeType.Http01);
@@ -444,7 +447,7 @@ pub struct AcmeClient {
                 _.http01_store.put(spec.token, key_auth, now_unix + HTTP01_CHALLENGE_TTL_SECS)?;
             } else if (challenge_kind == AcmeChallengeType.Dns01) {
                 const txt_digest = computeDns01TxtValue(_.alloc, spec.token, _.account_key) catch |e| return mapJwsError(e);
-                _.alloc.free(txt_digest);
+                freeBytes(_.alloc, txt_digest);
             }
             defer {
                 if (registered_http01) {
@@ -490,13 +493,13 @@ pub struct AcmeClient {
             return AcmeError.InvalidResponse;
         }
         const csr_der = buildP256CsrDer(_.alloc, cert_key, domains) catch |e| return mapCsrError(e);
-        defer _.alloc.free(csr_der);
+        defer freeBytes(_.alloc, csr_der);
 
         const csr_b64 = base64UrlEncodeAlloc(_.alloc, csr_der) catch |e| return mapJwsError(e);
-        defer _.alloc.free(csr_b64);
+        defer freeBytes(_.alloc, csr_b64);
 
         const finalize_payload = buildFinalizePayloadAlloc(_.alloc, csr_b64)?;
-        defer _.alloc.free(finalize_payload);
+        defer freeBytes(_.alloc, finalize_payload);
 
         let fin_http = _.postSignedJws(transport, order.finalize_url, finalize_payload, false)?;
         defer fin_http.deinit(_.alloc);
@@ -514,12 +517,10 @@ pub struct AcmeClient {
 
         // Poll order URL if certificate is still processing
         let cert_url: []u8 = [];
-        defer {
-            if (cert_url.len > 0) _.alloc.free(cert_url);
-        }
+        defer freeBytes(_.alloc, cert_url);
 
         if (fin_order.status == AcmeOrderStatus.Valid && fin_order.certificate_url.len > 0) {
-            cert_url = _.alloc.dupe(u8, fin_order.certificate_url) catch return AcmeError.OutOfMemory;
+            cert_url = dupeBytes(_.alloc, fin_order.certificate_url)?;
         } else {
             if (order.order_url.len == 0) {
                 return AcmeError.InvalidResponse;
@@ -539,7 +540,7 @@ pub struct AcmeClient {
                     return AcmeError.OrderInvalid;
                 }
                 if (polled.status == AcmeOrderStatus.Valid && polled.certificate_url.len > 0) {
-                    cert_url = _.alloc.dupe(u8, polled.certificate_url) catch return AcmeError.OutOfMemory;
+                    cert_url = dupeBytes(_.alloc, polled.certificate_url)?;
                     break;
                 }
                 ord_poll += 1;
@@ -567,8 +568,8 @@ pub struct AcmeClient {
         };
         errdefer bundle.deinit(_.alloc);
 
-        bundle.domain = _.alloc.dupe(u8, domains[0]) catch return AcmeError.OutOfMemory;
-        bundle.cert_pem = _.alloc.dupe(u8, cert_http.body) catch return AcmeError.OutOfMemory;
+        bundle.domain = dupeBytes(_.alloc, domains[0])?;
+        bundle.cert_pem = dupeBytes(_.alloc, cert_http.body)?;
         bundle.key_pem = buildP256PrivateKeyPem(_.alloc, cert_key) catch |e| return mapCsrError(e);
         return bundle;
     }

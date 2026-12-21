@@ -2,6 +2,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MAX_DEPTH: usize = 64;
 pub const DEFAULT_MAX_ERRORS: usize = 32;
@@ -26,9 +27,11 @@ pub struct ValidationErrorItem {
     message: []u8,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.path);
-        alloc.free(_.keyword);
-        alloc.free(_.message);
+        unsafe {
+            alloc.free(_.path);
+            alloc.free(_.keyword);
+            alloc.free(_.message);
+        }
     }
 }
 
@@ -36,7 +39,7 @@ pub struct ValidationErrorItem {
 /// Supports both automatic scope-exit `~init()` and explicit idempotent `deinit()`.
 pub struct ValidationReport {
     alloc: std.mem.Allocator,
-    errors: std.ArrayListUnmanaged(ValidationErrorItem) = .empty,
+    errors: ManagedVec<ValidationErrorItem>,
     max_errors: usize = DEFAULT_MAX_ERRORS,
     total_errors: usize = 0,
     truncated: bool = false,
@@ -45,7 +48,7 @@ pub struct ValidationReport {
     pub static fn init(alloc: std.mem.Allocator, max_errors: usize): ValidationReport {
         return ValidationReport {
             alloc: alloc,
-            errors: .empty,
+            errors: ManagedVec<ValidationErrorItem>.init(alloc),
             max_errors: max_errors,
             total_errors: 0,
             truncated: false,
@@ -60,7 +63,7 @@ pub struct ValidationReport {
                 _.errors.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.errors.deinit(_.alloc);
+            _.errors.deinit();
             _.active = false;
         }
     }
@@ -95,14 +98,26 @@ pub struct ValidationReport {
             _.truncated = true;
             return;
         }
-        const owned_path = _.alloc.dupe(u8, path) catch return JsonSchemaError.OutOfMemory;
-        errdefer _.alloc.free(owned_path);
-        const owned_kw = _.alloc.dupe(u8, keyword) catch return JsonSchemaError.OutOfMemory;
-        errdefer _.alloc.free(owned_kw);
-        const owned_msg = _.alloc.dupe(u8, message) catch return JsonSchemaError.OutOfMemory;
-        errdefer _.alloc.free(owned_msg);
+        const owned_path = unsafe { _.alloc.dupe(u8, path) } catch return JsonSchemaError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_path);
+            }
+        }
+        const owned_kw = unsafe { _.alloc.dupe(u8, keyword) } catch return JsonSchemaError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_kw);
+            }
+        }
+        const owned_msg = unsafe { _.alloc.dupe(u8, message) } catch return JsonSchemaError.OutOfMemory;
+        errdefer {
+            unsafe {
+                _.alloc.free(owned_msg);
+            }
+        }
 
-        _.errors.append(_.alloc, ValidationErrorItem {
+        _.errors.push(ValidationErrorItem {
             path: owned_path,
             keyword: owned_kw,
             message: owned_msg,
@@ -115,28 +130,29 @@ pub struct ValidationReport {
     /// Returns an empty slice when the report has 0 errors. Caller owns the returned slice.
     pub fn formatErrorsForLlm(alloc: std.mem.Allocator, max_chars: usize): ([]u8)! {
         if (_.total_errors == 0) {
-            return alloc.alloc(u8, 0) catch return JsonSchemaError.OutOfMemory;
+            let empty = OwnedBytes.init(alloc);
+            return empty.toOwnedSlice() catch return JsonSchemaError.OutOfMemory;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
         let hdr_buf: [96]u8 = undefined;
         const hdr = if (_.total_errors == 1)
             (std.fmt.bufPrint(hdr_buf[0..], "Validation failed (1 error):", .{}) catch return JsonSchemaError.OutOfMemory)
         else
             (std.fmt.bufPrint(hdr_buf[0..], "Validation failed ({d} errors):", .{_.total_errors}) catch return JsonSchemaError.OutOfMemory);
-        out.appendSlice(alloc, hdr) catch return JsonSchemaError.OutOfMemory;
+        out.appendSlice(hdr) catch return JsonSchemaError.OutOfMemory;
 
         let i: usize = 0;
         while (i < _.errors.items.len) {
             const item = _.errors.items[i];
-            out.appendSlice(alloc, "\n- ") catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, item.path) catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, " [") catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, item.keyword) catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, "]: ") catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, item.message) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice("\n- ") catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(item.path) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(" [") catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(item.keyword) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice("]: ") catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(item.message) catch return JsonSchemaError.OutOfMemory;
             i += 1;
         }
 
@@ -144,24 +160,26 @@ pub struct ValidationReport {
             const extra = _.total_errors - _.errors.items.len;
             let tr_buf: [64]u8 = undefined;
             const tr = std.fmt.bufPrint(tr_buf[0..], "\n... (+{d} more errors)", .{extra}) catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, tr) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(tr) catch return JsonSchemaError.OutOfMemory;
         }
 
-        if (max_chars > 0 && out.items.len > max_chars) {
+        if (max_chars > 0 && out.len > max_chars) {
             if (max_chars >= 3) {
                 let cut = max_chars - 3;
                 // Avoid slicing in the middle of a multi-byte UTF-8 sequence.
                 while (cut > 0 && (out.items[cut] & 0xC0) == 0x80) {
                     cut -= 1;
                 }
-                out.shrinkRetainingCapacity(cut);
-                out.appendSlice(alloc, "...") catch return JsonSchemaError.OutOfMemory;
+                out.len = cut;
+                out.items = out.buf[0..out.len];
+                out.appendSlice("...") catch return JsonSchemaError.OutOfMemory;
             } else {
-                out.shrinkRetainingCapacity(max_chars);
+                out.len = max_chars;
+                out.items = out.buf[0..out.len];
             }
         }
 
-        return out.toOwnedSlice(alloc) catch return JsonSchemaError.OutOfMemory;
+        return out.toOwnedSlice() catch return JsonSchemaError.OutOfMemory;
     }
 }
 
@@ -466,54 +484,54 @@ fn isSimpleIdentifierKey(key: []const u8): bool {
     return true;
 }
 
-fn buildPropertyPath(alloc: std.mem.Allocator, base: []const u8, key: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+fn buildPropertyPath(alloc: std.mem.Allocator, base: []const u8, key: []const u8): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, base) catch return JsonSchemaError.OutOfMemory;
+    out.appendSlice(base) catch return JsonSchemaError.OutOfMemory;
     if (isSimpleIdentifierKey(key)) {
-        out.append(alloc, '.') catch return JsonSchemaError.OutOfMemory;
-        out.appendSlice(alloc, key) catch return JsonSchemaError.OutOfMemory;
+        out.appendByte('.') catch return JsonSchemaError.OutOfMemory;
+        out.appendSlice(key) catch return JsonSchemaError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, "[\"") catch return JsonSchemaError.OutOfMemory;
-        out.appendSlice(alloc, key) catch return JsonSchemaError.OutOfMemory;
-        out.appendSlice(alloc, "\"]") catch return JsonSchemaError.OutOfMemory;
+        out.appendSlice("[\"") catch return JsonSchemaError.OutOfMemory;
+        out.appendSlice(key) catch return JsonSchemaError.OutOfMemory;
+        out.appendSlice("\"]") catch return JsonSchemaError.OutOfMemory;
     }
-    return out.toOwnedSlice(alloc) catch return JsonSchemaError.OutOfMemory;
+    return out;
 }
 
-fn buildIndexPath(alloc: std.mem.Allocator, base: []const u8, index: usize): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+fn buildIndexPath(alloc: std.mem.Allocator, base: []const u8, index: usize): OwnedBytes! {
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
 
-    out.appendSlice(alloc, base) catch return JsonSchemaError.OutOfMemory;
+    out.appendSlice(base) catch return JsonSchemaError.OutOfMemory;
     let idx_buf: [32]u8 = undefined;
     const idx_str = std.fmt.bufPrint(idx_buf[0..], "[{d}]", .{index}) catch return JsonSchemaError.OutOfMemory;
-    out.appendSlice(alloc, idx_str) catch return JsonSchemaError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return JsonSchemaError.OutOfMemory;
+    out.appendSlice(idx_str) catch return JsonSchemaError.OutOfMemory;
+    return out;
 }
 
-fn appendCompactJsonValue(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), val: std.json.Value): void! {
+fn appendCompactJsonValue(out: *OwnedBytes, val: std.json.Value): void! {
     let num_buf: [64]u8 = undefined;
     switch (val) {
-        .null => out.appendSlice(alloc, "null") catch return JsonSchemaError.OutOfMemory,
-        .bool => |b| out.appendSlice(alloc, if (b) "true" else "false") catch return JsonSchemaError.OutOfMemory,
+        .null => out.appendSlice("null") catch return JsonSchemaError.OutOfMemory,
+        .bool => |b| out.appendSlice(if (b) "true" else "false") catch return JsonSchemaError.OutOfMemory,
         .integer => |n| {
             const s = std.fmt.bufPrint(num_buf[0..], "{d}", .{n}) catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(s) catch return JsonSchemaError.OutOfMemory;
         },
         .float => |f| {
             const s = std.fmt.bufPrint(num_buf[0..], "{d}", .{f}) catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(s) catch return JsonSchemaError.OutOfMemory;
         },
-        .number_string => |s| out.appendSlice(alloc, s) catch return JsonSchemaError.OutOfMemory,
+        .number_string => |s| out.appendSlice(s) catch return JsonSchemaError.OutOfMemory,
         .string => |s| {
-            out.append(alloc, '"') catch return JsonSchemaError.OutOfMemory;
-            out.appendSlice(alloc, s) catch return JsonSchemaError.OutOfMemory;
-            out.append(alloc, '"') catch return JsonSchemaError.OutOfMemory;
+            out.appendByte('"') catch return JsonSchemaError.OutOfMemory;
+            out.appendSlice(s) catch return JsonSchemaError.OutOfMemory;
+            out.appendByte('"') catch return JsonSchemaError.OutOfMemory;
         },
-        .array => out.appendSlice(alloc, "[...]") catch return JsonSchemaError.OutOfMemory,
-        .object => out.appendSlice(alloc, "{...}") catch return JsonSchemaError.OutOfMemory,
+        .array => out.appendSlice("[...]") catch return JsonSchemaError.OutOfMemory,
+        .object => out.appendSlice("{...}") catch return JsonSchemaError.OutOfMemory,
     }
 }
 
@@ -588,24 +606,24 @@ fn validateNode(
                     i += 1;
                 }
                 if (!matched) {
-                    let msg_list: std.ArrayListUnmanaged(u8) = .empty;
-                    defer msg_list.deinit(alloc);
-                    msg_list.appendSlice(alloc, "expected type in [") catch return JsonSchemaError.OutOfMemory;
+                    let msg_list = OwnedBytes.init(alloc);
+                    defer msg_list.deinit();
+                    msg_list.appendSlice("expected type in [") catch return JsonSchemaError.OutOfMemory;
                     let j: usize = 0;
                     while (j < type_arr.items.len) {
                         if (j > 0) {
-                            msg_list.appendSlice(alloc, ", ") catch return JsonSchemaError.OutOfMemory;
+                            msg_list.appendSlice(", ") catch return JsonSchemaError.OutOfMemory;
                         }
                         switch (type_arr.items[j]) {
-                            .string => |s| msg_list.appendSlice(alloc, s) catch return JsonSchemaError.OutOfMemory,
+                            .string => |s| msg_list.appendSlice(s) catch return JsonSchemaError.OutOfMemory,
                             else => {},
                         }
                         j += 1;
                     }
-                    msg_list.appendSlice(alloc, "], got '") catch return JsonSchemaError.OutOfMemory;
-                    msg_list.appendSlice(alloc, jsonTypeName(instance)) catch return JsonSchemaError.OutOfMemory;
-                    msg_list.append(alloc, '\'') catch return JsonSchemaError.OutOfMemory;
-                    report.addError(path, "type", msg_list.items)?;
+                    msg_list.appendSlice("], got '") catch return JsonSchemaError.OutOfMemory;
+                    msg_list.appendSlice(jsonTypeName(instance)) catch return JsonSchemaError.OutOfMemory;
+                    msg_list.appendByte('\'') catch return JsonSchemaError.OutOfMemory;
+                    report.addError(path, "type", msg_list.asSlice())?;
                 }
             },
             else => {},
@@ -615,11 +633,11 @@ fn validateNode(
     // 2. `const`
     if (const_val := schema_obj.get("const")) {
         if (!jsonValuesEqual(instance, const_val)) {
-            let msg_list: std.ArrayListUnmanaged(u8) = .empty;
-            defer msg_list.deinit(alloc);
-            msg_list.appendSlice(alloc, "value must equal ") catch return JsonSchemaError.OutOfMemory;
-            appendCompactJsonValue(alloc, *msg_list, const_val)?;
-            report.addError(path, "const", msg_list.items)?;
+            let msg_list = OwnedBytes.init(alloc);
+            defer msg_list.deinit();
+            msg_list.appendSlice("value must equal ") catch return JsonSchemaError.OutOfMemory;
+            appendCompactJsonValue(*msg_list, const_val)?;
+            report.addError(path, "const", msg_list.asSlice())?;
         }
     }
 
@@ -637,22 +655,22 @@ fn validateNode(
                     i += 1;
                 }
                 if (!found) {
-                    let msg_list: std.ArrayListUnmanaged(u8) = .empty;
-                    defer msg_list.deinit(alloc);
-                    msg_list.appendSlice(alloc, "value must be one of: [") catch return JsonSchemaError.OutOfMemory;
+                    let msg_list = OwnedBytes.init(alloc);
+                    defer msg_list.deinit();
+                    msg_list.appendSlice("value must be one of: [") catch return JsonSchemaError.OutOfMemory;
                     let j: usize = 0;
                     while (j < enum_arr.items.len && j < 8) {
                         if (j > 0) {
-                            msg_list.appendSlice(alloc, ", ") catch return JsonSchemaError.OutOfMemory;
+                            msg_list.appendSlice(", ") catch return JsonSchemaError.OutOfMemory;
                         }
-                        appendCompactJsonValue(alloc, *msg_list, enum_arr.items[j])?;
+                        appendCompactJsonValue(*msg_list, enum_arr.items[j])?;
                         j += 1;
                     }
                     if (enum_arr.items.len > 8) {
-                        msg_list.appendSlice(alloc, ", ...") catch return JsonSchemaError.OutOfMemory;
+                        msg_list.appendSlice(", ...") catch return JsonSchemaError.OutOfMemory;
                     }
-                    msg_list.append(alloc, ']') catch return JsonSchemaError.OutOfMemory;
-                    report.addError(path, "enum", msg_list.items)?;
+                    msg_list.appendByte(']') catch return JsonSchemaError.OutOfMemory;
+                    report.addError(path, "enum", msg_list.asSlice())?;
                 }
             },
             else => {},
@@ -786,9 +804,9 @@ fn validateNode(
             if (items_schema := schema_obj.get("items")) {
                 let i: usize = 0;
                 while (i < inst_arr.items.len) {
-                    const child_path = buildIndexPath(alloc, path, i)?;
-                    defer alloc.free(child_path);
-                    validateNode(alloc, items_schema, inst_arr.items[i], child_path, depth + 1, opts, report)?;
+                    let child_path = buildIndexPath(alloc, path, i)?;
+                    defer child_path.deinit();
+                    validateNode(alloc, items_schema, inst_arr.items[i], child_path.asSlice(), depth + 1, opts, report)?;
                     i += 1;
                 }
             }
@@ -807,12 +825,12 @@ fn validateNode(
                             switch (req_arr.items[i]) {
                                 .string => |req_key| {
                                     if (inst_obj.get(req_key) == null) {
-                                        let msg_list: std.ArrayListUnmanaged(u8) = .empty;
-                                        defer msg_list.deinit(alloc);
-                                        msg_list.appendSlice(alloc, "missing required property '") catch return JsonSchemaError.OutOfMemory;
-                                        msg_list.appendSlice(alloc, req_key) catch return JsonSchemaError.OutOfMemory;
-                                        msg_list.append(alloc, '\'') catch return JsonSchemaError.OutOfMemory;
-                                        report.addError(path, "required", msg_list.items)?;
+                                        let msg_list = OwnedBytes.init(alloc);
+                                        defer msg_list.deinit();
+                                        msg_list.appendSlice("missing required property '") catch return JsonSchemaError.OutOfMemory;
+                                        msg_list.appendSlice(req_key) catch return JsonSchemaError.OutOfMemory;
+                                        msg_list.appendByte('\'') catch return JsonSchemaError.OutOfMemory;
+                                        report.addError(path, "required", msg_list.asSlice())?;
                                     }
                                 },
                                 else => {},
@@ -833,9 +851,9 @@ fn validateNode(
                         while (entry := pit.next()) {
                             const key = entry.key_ptr.*;
                             if (inst_prop := inst_obj.get(key)) {
-                                const child_path = buildPropertyPath(alloc, path, key)?;
-                                defer alloc.free(child_path);
-                                validateNode(alloc, entry.value_ptr.*, inst_prop, child_path, depth + 1, opts, report)?;
+                                let child_path = buildPropertyPath(alloc, path, key)?;
+                                defer child_path.deinit();
+                                validateNode(alloc, entry.value_ptr.*, inst_prop, child_path.asSlice(), depth + 1, opts, report)?;
                             }
                         }
                     },
@@ -854,21 +872,21 @@ fn validateNode(
                         }
                     }
                     if (!is_known) {
-                        const child_path = buildPropertyPath(alloc, path, key)?;
-                        defer alloc.free(child_path);
+                        let child_path = buildPropertyPath(alloc, path, key)?;
+                        defer child_path.deinit();
                         switch (add_val) {
                             .bool => |allowed| {
                                 if (!allowed) {
-                                    let msg_list: std.ArrayListUnmanaged(u8) = .empty;
-                                    defer msg_list.deinit(alloc);
-                                    msg_list.appendSlice(alloc, "additional property '") catch return JsonSchemaError.OutOfMemory;
-                                    msg_list.appendSlice(alloc, key) catch return JsonSchemaError.OutOfMemory;
-                                    msg_list.appendSlice(alloc, "' is not allowed") catch return JsonSchemaError.OutOfMemory;
-                                    report.addError(child_path, "additionalProperties", msg_list.items)?;
+                                    let msg_list = OwnedBytes.init(alloc);
+                                    defer msg_list.deinit();
+                                    msg_list.appendSlice("additional property '") catch return JsonSchemaError.OutOfMemory;
+                                    msg_list.appendSlice(key) catch return JsonSchemaError.OutOfMemory;
+                                    msg_list.appendSlice("' is not allowed") catch return JsonSchemaError.OutOfMemory;
+                                    report.addError(child_path.asSlice(), "additionalProperties", msg_list.asSlice())?;
                                 }
                             },
                             .object => {
-                                validateNode(alloc, add_val, entry.value_ptr.*, child_path, depth + 1, opts, report)?;
+                                validateNode(alloc, add_val, entry.value_ptr.*, child_path.asSlice(), depth + 1, opts, report)?;
                             },
                             else => {},
                         }

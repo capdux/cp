@@ -3,6 +3,7 @@
 // Zero external C/FFI deps, deterministic `~init()` / `deinit()` RAII.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const MCP_JSONRPC_VERSION: []const u8 = "2.0";
 pub const MCP_PROTOCOL_VERSION: []const u8 = "2025-03-26";
@@ -25,41 +26,41 @@ pub err McpError {
 // 1. Low-Level Formatting & JSON Escaping Helpers
 // ============================================================================
 
-fn appendInt64(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: i64): void! {
+fn appendInt64(out: *OwnedBytes, value: i64): void! {
     let tmp: [32]u8 = [0; 32];
     const rendered = std.fmt.bufPrint(tmp[0..], "{d}", .{value}) catch return McpError.OutOfMemory;
-    out.appendSlice(alloc, rendered) catch return McpError.OutOfMemory;
+    out.appendSlice(rendered) catch return McpError.OutOfMemory;
 }
 
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8): void! {
+fn appendJsonString(out: *OwnedBytes, s: []const u8): void! {
     const hex_chars = "0123456789abcdef";
-    out.append(alloc, '"') catch return McpError.OutOfMemory;
+    out.appendByte('"') catch return McpError.OutOfMemory;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         if (c == '"') {
-            out.appendSlice(alloc, "\\\"") catch return McpError.OutOfMemory;
+            out.appendSlice("\\\"") catch return McpError.OutOfMemory;
         } else if (c == '\\') {
-            out.appendSlice(alloc, "\\\\") catch return McpError.OutOfMemory;
+            out.appendSlice("\\\\") catch return McpError.OutOfMemory;
         } else if (c == '\n') {
-            out.appendSlice(alloc, "\\n") catch return McpError.OutOfMemory;
+            out.appendSlice("\\n") catch return McpError.OutOfMemory;
         } else if (c == '\r') {
-            out.appendSlice(alloc, "\\r") catch return McpError.OutOfMemory;
+            out.appendSlice("\\r") catch return McpError.OutOfMemory;
         } else if (c == '\t') {
-            out.appendSlice(alloc, "\\t") catch return McpError.OutOfMemory;
+            out.appendSlice("\\t") catch return McpError.OutOfMemory;
         } else if (c == 0x08) {
-            out.appendSlice(alloc, "\\b") catch return McpError.OutOfMemory;
+            out.appendSlice("\\b") catch return McpError.OutOfMemory;
         } else if (c == 0x0C) {
-            out.appendSlice(alloc, "\\f") catch return McpError.OutOfMemory;
+            out.appendSlice("\\f") catch return McpError.OutOfMemory;
         } else if (c < 0x20) {
             let esc: [6]u8 = ['\\', 'u', '0', '0', hex_chars[(c >> 4) & 0x0F], hex_chars[c & 0x0F]];
-            out.appendSlice(alloc, esc[0..]) catch return McpError.OutOfMemory;
+            out.appendSlice(esc[0..]) catch return McpError.OutOfMemory;
         } else {
-            out.append(alloc, c) catch return McpError.OutOfMemory;
+            out.appendByte(c) catch return McpError.OutOfMemory;
         }
         i += 1;
     }
-    out.append(alloc, '"') catch return McpError.OutOfMemory;
+    out.appendByte('"') catch return McpError.OutOfMemory;
 }
 
 fn isJsonWhitespace(c: u8): bool {
@@ -82,12 +83,14 @@ fn dupeSlice(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
     if (s.len == 0) {
         return "";
     }
-    return alloc.dupe(u8, s) catch return McpError.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return McpError.OutOfMemory;
 }
 
 fn freeOwnedSlice(alloc: std.mem.Allocator, s: []u8) {
     if (s.len > 0) {
-        alloc.free(s);
+        unsafe {
+            alloc.free(s);
+        }
     }
 }
 
@@ -107,10 +110,10 @@ fn parseHex4(s: []const u8): u16? {
     return (h0 << 12) | (h1 << 8) | (h2 << 4) | h3;
 }
 
-fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), cp: u21): void! {
+fn appendUtf8Codepoint(out: *OwnedBytes, cp: u21): void! {
     let buf: [4]u8 = [0; 4];
     const n = std.unicode.utf8Encode(cp, buf[0..]) catch return McpError.InvalidJson;
-    out.appendSlice(alloc, buf[0..n]) catch return McpError.OutOfMemory;
+    out.appendSlice(buf[0..n]) catch return McpError.OutOfMemory;
 }
 
 // ============================================================================
@@ -119,12 +122,12 @@ fn appendUtf8Codepoint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8
 
 /// Encodes a single MCP stdio JSON-RPC frame by appending a trailing `\n`.
 pub fn encodeStdioFrame(alloc: std.mem.Allocator, json_body: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, json_body.len + 1) catch return McpError.OutOfMemory;
-    out.appendSlice(alloc, json_body) catch return McpError.OutOfMemory;
-    out.append(alloc, '\n') catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(json_body.len + 1) catch return McpError.OutOfMemory;
+    out.appendSlice(json_body) catch return McpError.OutOfMemory;
+    out.appendByte('\n') catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Incremental newline-delimited JSON-RPC (`\n` / `\r\n`) stdio scanner.
@@ -132,7 +135,7 @@ pub fn encodeStdioFrame(alloc: std.mem.Allocator, json_body: []const u8): ([]u8)
 /// and a configurable max-line DoS guard. Deterministic `~init()` / `deinit()` RAII.
 pub struct McpStdioScanner {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
     read_pos: usize = 0,
     max_line_bytes: usize = DEFAULT_MAX_LINE_BYTES,
     active: bool = true,
@@ -140,6 +143,7 @@ pub struct McpStdioScanner {
     pub static fn init(alloc: std.mem.Allocator): McpStdioScanner {
         return McpStdioScanner {
             alloc: alloc,
+            buf: OwnedBytes.init(alloc),
             max_line_bytes: DEFAULT_MAX_LINE_BYTES,
         };
     }
@@ -147,13 +151,14 @@ pub struct McpStdioScanner {
     pub static fn initWithLimit(alloc: std.mem.Allocator, max_line_bytes: usize): McpStdioScanner {
         return McpStdioScanner {
             alloc: alloc,
+            buf: OwnedBytes.init(alloc),
             max_line_bytes: max_line_bytes,
         };
     }
 
     ~init() {
         if (_.active) {
-            _.buf.deinit(_.alloc);
+            _.buf.deinit();
             _.active = false;
         }
     }
@@ -172,14 +177,14 @@ pub struct McpStdioScanner {
     fn compact(*_) {
         if (_.read_pos == 0) return;
         if (_.read_pos >= _.buf.items.len) {
-            _.buf.items.len = 0;
+            _.buf.clearRetainingCapacity();
             _.read_pos = 0;
             return;
         }
         if (_.read_pos >= 4096 && _.read_pos * 2 >= _.buf.items.len) {
             const remaining = _.buf.items.len - _.read_pos;
             std.mem.copyForwards(u8, _.buf.items[0..remaining], _.buf.items[_.read_pos..]);
-            _.buf.items.len = remaining;
+            _.buf.items = _.buf.items[0..remaining];
             _.read_pos = 0;
         }
     }
@@ -187,7 +192,7 @@ pub struct McpStdioScanner {
     pub fn feed(*_, chunk: []const u8): void! {
         if (chunk.len == 0) return;
         _.compact();
-        _.buf.appendSlice(_.alloc, chunk) catch return McpError.OutOfMemory;
+        _.buf.appendSlice(chunk) catch return McpError.OutOfMemory;
     }
 
     /// Extracts the next non-blank JSON-RPC line (without `\r\n` or `\n`).
@@ -214,7 +219,7 @@ pub struct McpStdioScanner {
                 }
                 _.read_pos += pos + 1;
                 if (_.read_pos >= _.buf.items.len) {
-                    _.buf.items.len = 0;
+                    _.buf.clearRetainingCapacity();
                     _.read_pos = 0;
                 }
 
@@ -224,7 +229,7 @@ pub struct McpStdioScanner {
                 if (isBlankLine(line)) {
                     continue;
                 }
-                const owned = out_alloc.dupe(u8, line) catch return McpError.OutOfMemory;
+                const owned = unsafe { out_alloc.dupe(u8, line) } catch return McpError.OutOfMemory;
                 return owned;
             } else {
                 // No newline yet; enforce max_line_bytes on unterminated line (ignoring trailing \r)
@@ -277,8 +282,8 @@ pub fn parseSseJsonRpcEvent(event_block: []const u8): ([]const u8)? {
 /// Allocating variant of `parseSseJsonRpcEvent` that concatenates multiple `data:` lines
 /// in a single SSE event block with `\n` per the WHATWG SSE specification.
 pub fn parseSseJsonRpcEventAlloc(alloc: std.mem.Allocator, event_block: []const u8): ([]u8)?! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
     let found_any = false;
 
     let pos: usize = 0;
@@ -302,18 +307,18 @@ pub fn parseSseJsonRpcEventAlloc(alloc: std.mem.Allocator, event_block: []const 
                 payload = payload[1..];
             }
             if (found_any) {
-                out.append(alloc, '\n') catch return McpError.OutOfMemory;
+                out.appendByte('\n') catch return McpError.OutOfMemory;
             }
-            out.appendSlice(alloc, payload) catch return McpError.OutOfMemory;
+            out.appendSlice(payload) catch return McpError.OutOfMemory;
             found_any = true;
         }
     }
 
     if (!found_any || out.items.len == 0) {
-        out.deinit(alloc);
+        out.deinit();
         return null;
     }
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 // ============================================================================
@@ -321,22 +326,22 @@ pub fn parseSseJsonRpcEventAlloc(alloc: std.mem.Allocator, event_block: []const 
 // ============================================================================
 
 fn buildCursorParamsRequest(alloc: std.mem.Allocator, id: i64, method: []const u8, cursor: ([]const u8)?): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, method)?;
-    out.appendSlice(alloc, ",\"params\":{") catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, method)?;
+    out.appendSlice(",\"params\":{") catch return McpError.OutOfMemory;
     if (cursor != null) {
         const c = cursor ?? "";
         if (c.len > 0) {
-            out.appendSlice(alloc, "\"cursor\":") catch return McpError.OutOfMemory;
-            appendJsonString(alloc, &out, c)?;
+            out.appendSlice("\"cursor\":") catch return McpError.OutOfMemory;
+            appendJsonString(&out, c)?;
         }
     }
-    out.appendSlice(alloc, "}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Builds an MCP `initialize` JSON-RPC 2.0 request using `MCP_PROTOCOL_VERSION` ("2025-03-26").
@@ -346,33 +351,33 @@ pub fn buildInitializeRequest(
     client_name: []const u8,
     client_version: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"initialize\",\"params\":{\"protocolVersion\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, MCP_PROTOCOL_VERSION)?;
-    out.appendSlice(alloc, ",\"capabilities\":{},\"clientInfo\":{\"name\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, client_name)?;
-    out.appendSlice(alloc, ",\"version\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, client_version)?;
-    out.appendSlice(alloc, "}}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":\"initialize\",\"params\":{\"protocolVersion\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, MCP_PROTOCOL_VERSION)?;
+    out.appendSlice(",\"capabilities\":{},\"clientInfo\":{\"name\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, client_name)?;
+    out.appendSlice(",\"version\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, client_version)?;
+    out.appendSlice("}}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Builds an MCP `notifications/initialized` JSON-RPC 2.0 notification (no `id`).
 pub fn buildInitializedNotification(alloc: std.mem.Allocator): ([]u8)! {
-    return alloc.dupe(u8, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}") catch return McpError.OutOfMemory;
+    return dupeSlice(alloc, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}");
 }
 
 /// Builds an MCP `ping` JSON-RPC 2.0 request.
 pub fn buildPingRequest(alloc: std.mem.Allocator, id: i64): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"ping\",\"params\":{}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":\"ping\",\"params\":{}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Builds an MCP `tools/list` JSON-RPC 2.0 request with optional pagination `cursor`.
@@ -388,20 +393,20 @@ pub fn buildToolsCallRequest(
     tool_name: []const u8,
     arguments_json: []const u8,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"tools/call\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, tool_name)?;
-    out.appendSlice(alloc, ",\"arguments\":") catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":\"tools/call\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, tool_name)?;
+    out.appendSlice(",\"arguments\":") catch return McpError.OutOfMemory;
     if (arguments_json.len == 0) {
-        out.appendSlice(alloc, "{}") catch return McpError.OutOfMemory;
+        out.appendSlice("{}") catch return McpError.OutOfMemory;
     } else {
-        out.appendSlice(alloc, arguments_json) catch return McpError.OutOfMemory;
+        out.appendSlice(arguments_json) catch return McpError.OutOfMemory;
     }
-    out.appendSlice(alloc, "}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Builds an MCP `resources/list` JSON-RPC 2.0 request with optional pagination `cursor`.
@@ -411,14 +416,14 @@ pub fn buildResourcesListRequest(alloc: std.mem.Allocator, id: i64, cursor: ([]c
 
 /// Builds an MCP `resources/read` JSON-RPC 2.0 request.
 pub fn buildResourcesReadRequest(alloc: std.mem.Allocator, id: i64, uri: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"resources/read\",\"params\":{\"uri\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, uri)?;
-    out.appendSlice(alloc, "}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":\"resources/read\",\"params\":{\"uri\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, uri)?;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Builds an MCP `prompts/list` JSON-RPC 2.0 request with optional pagination `cursor`.
@@ -433,21 +438,21 @@ pub fn buildPromptsGetRequest(
     name: []const u8,
     arguments_json: ([]const u8)?,
 ): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, "{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
-    appendInt64(alloc, &out, id)?;
-    out.appendSlice(alloc, ",\"method\":\"prompts/get\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
-    appendJsonString(alloc, &out, name)?;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.appendSlice("{\"jsonrpc\":\"2.0\",\"id\":") catch return McpError.OutOfMemory;
+    appendInt64(&out, id)?;
+    out.appendSlice(",\"method\":\"prompts/get\",\"params\":{\"name\":") catch return McpError.OutOfMemory;
+    appendJsonString(&out, name)?;
     if (arguments_json != null) {
         const args = arguments_json ?? "";
         if (args.len > 0) {
-            out.appendSlice(alloc, ",\"arguments\":") catch return McpError.OutOfMemory;
-            out.appendSlice(alloc, args) catch return McpError.OutOfMemory;
+            out.appendSlice(",\"arguments\":") catch return McpError.OutOfMemory;
+            out.appendSlice(args) catch return McpError.OutOfMemory;
         }
     }
-    out.appendSlice(alloc, "}}") catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    out.appendSlice("}}") catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 // ============================================================================
@@ -620,15 +625,15 @@ struct JsonCursor {
 }
 
 fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, raw.len) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(raw.len) catch return McpError.OutOfMemory;
 
     let i: usize = 0;
     while (i < raw.len) {
         const c = raw[i];
         if (c != '\\') {
-            out.append(alloc, c) catch return McpError.OutOfMemory;
+            out.appendByte(c) catch return McpError.OutOfMemory;
             i += 1;
             continue;
         }
@@ -636,22 +641,22 @@ fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
         if (i >= raw.len) return McpError.InvalidJson;
         const esc = raw[i];
         if (esc == '"' || esc == '\\' || esc == '/') {
-            out.append(alloc, esc) catch return McpError.OutOfMemory;
+            out.appendByte(esc) catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 'b') {
-            out.append(alloc, 0x08) catch return McpError.OutOfMemory;
+            out.appendByte(0x08) catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 'f') {
-            out.append(alloc, 0x0C) catch return McpError.OutOfMemory;
+            out.appendByte(0x0C) catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 'n') {
-            out.append(alloc, '\n') catch return McpError.OutOfMemory;
+            out.appendByte('\n') catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 'r') {
-            out.append(alloc, '\r') catch return McpError.OutOfMemory;
+            out.appendByte('\r') catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 't') {
-            out.append(alloc, '\t') catch return McpError.OutOfMemory;
+            out.appendByte('\t') catch return McpError.OutOfMemory;
             i += 1;
         } else if (esc == 'u') {
             if (i + 5 > raw.len) return McpError.InvalidJson;
@@ -665,24 +670,24 @@ fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
                         const hi: u32 = (code1 - 0xD800) as u32;
                         const lo: u32 = (code2 - 0xDC00) as u32;
                         const cp: u21 = (0x10000 + (hi << 10) + lo) as u21;
-                        appendUtf8Codepoint(alloc, &out, cp)?;
+                        appendUtf8Codepoint(&out, cp)?;
                         i += 6;
                         continue;
                     }
                 }
                 return McpError.InvalidJson;
             }
-            appendUtf8Codepoint(alloc, &out, code1 as u21)?;
+            appendUtf8Codepoint(&out, code1 as u21)?;
         } else {
             return McpError.InvalidJson;
         }
     }
 
     if (out.items.len == 0) {
-        out.deinit(alloc);
+        out.deinit();
         return "";
     }
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Unwraps a JSON-RPC 2.0 response envelope (`{"jsonrpc":"2.0","id":...,"result":{...}}`)
@@ -957,7 +962,7 @@ pub struct McpToolDef {
 /// Deterministic `~init()` / `deinit()` RAII.
 pub struct McpToolsListResult {
     alloc: std.mem.Allocator,
-    tools: std.ArrayListUnmanaged(McpToolDef) = .empty,
+    tools: ManagedVec<McpToolDef>,
     next_cursor: ([]u8)? = null,
     active: bool = true,
 
@@ -968,7 +973,7 @@ pub struct McpToolsListResult {
                 _.tools.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.tools.deinit(_.alloc);
+            _.tools.deinit();
             if (c := _.next_cursor) {
                 freeOwnedSlice(_.alloc, c);
                 _.next_cursor = null;
@@ -1053,7 +1058,7 @@ fn parseSingleToolObject(alloc: std.mem.Allocator, obj: []const u8, server_name:
 /// Parses an MCP `tools/list` response (full JSON-RPC 2.0 envelope or bare `result` object).
 pub fn parseToolsListResult(alloc: std.mem.Allocator, json: []const u8, server_name: []const u8): McpToolsListResult! {
     const res_obj = unwrapJsonRpcResultObject(json)?;
-    let out = McpToolsListResult { alloc: alloc };
+    let out = McpToolsListResult { alloc: alloc, tools: ManagedVec<McpToolDef>.init(alloc) };
     errdefer out.deinit();
 
     let cur = JsonCursor { src: res_obj };
@@ -1083,7 +1088,7 @@ pub fn parseToolsListResult(alloc: std.mem.Allocator, json: []const u8, server_n
                     const elem = acur.skipValue(2)?;
                     let tool = parseSingleToolObject(alloc, elem, server_name)?;
                     errdefer tool.deinit(alloc);
-                    out.tools.append(alloc, tool) catch return McpError.OutOfMemory;
+                    out.tools.push(tool) catch return McpError.OutOfMemory;
 
                     acur.skipWs();
                     if (acur.pos >= acur.src.len) return McpError.InvalidJson;
@@ -1212,8 +1217,8 @@ pub fn parseToolsCallResult(alloc: std.mem.Allocator, json: []const u8): McpTool
 
     out.raw_json = dupeSlice(alloc, res_obj)?;
 
-    let text_buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer text_buf.deinit(alloc);
+    let text_buf = OwnedBytes.init(alloc);
+    defer text_buf.deinit();
     let text_count: usize = 0;
 
     let cur = JsonCursor { src: res_obj };
@@ -1256,9 +1261,9 @@ pub fn parseToolsCallResult(alloc: std.mem.Allocator, json: []const u8): McpTool
                             const txt = maybe_text ?? "";
                             defer freeOwnedSlice(alloc, txt);
                             if (text_count > 0) {
-                                text_buf.append(alloc, '\n') catch return McpError.OutOfMemory;
+                                text_buf.appendByte('\n') catch return McpError.OutOfMemory;
                             }
-                            text_buf.appendSlice(alloc, txt) catch return McpError.OutOfMemory;
+                            text_buf.appendSlice(txt) catch return McpError.OutOfMemory;
                             text_count += 1;
                         }
                     }
@@ -1294,7 +1299,7 @@ pub fn parseToolsCallResult(alloc: std.mem.Allocator, json: []const u8): McpTool
     }
 
     if (text_buf.items.len > 0) {
-        out.text_content = text_buf.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+        out.text_content = text_buf.toOwnedSlice() catch return McpError.OutOfMemory;
     }
     return out;
 }
@@ -1304,13 +1309,13 @@ pub fn parseToolsCallResult(alloc: std.mem.Allocator, json: []const u8): McpTool
 // ============================================================================
 
 fn buildNamespacedToolName(alloc: std.mem.Allocator, server_name: []const u8, tool_name: []const u8): ([]u8)! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.ensureTotalCapacity(alloc, server_name.len + 2 + tool_name.len) catch return McpError.OutOfMemory;
-    out.appendSlice(alloc, server_name) catch return McpError.OutOfMemory;
-    out.appendSlice(alloc, "__") catch return McpError.OutOfMemory;
-    out.appendSlice(alloc, tool_name) catch return McpError.OutOfMemory;
-    return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+    let out = OwnedBytes.init(alloc);
+    errdefer out.deinit();
+    out.reserve(server_name.len + 2 + tool_name.len) catch return McpError.OutOfMemory;
+    out.appendSlice(server_name) catch return McpError.OutOfMemory;
+    out.appendSlice("__") catch return McpError.OutOfMemory;
+    out.appendSlice(tool_name) catch return McpError.OutOfMemory;
+    return out.toOwnedSlice() catch return McpError.OutOfMemory;
 }
 
 /// Multi-server MCP tool catalog.
@@ -1320,12 +1325,13 @@ fn buildNamespacedToolName(alloc: std.mem.Allocator, server_name: []const u8, to
 /// Deterministic `~init()` / `deinit()` RAII.
 pub struct McpToolCatalog {
     alloc: std.mem.Allocator,
-    tools: std.ArrayListUnmanaged(McpToolDef) = .empty,
+    tools: ManagedVec<McpToolDef>,
     active: bool = true,
 
     pub static fn init(alloc: std.mem.Allocator): McpToolCatalog {
         return McpToolCatalog {
             alloc: alloc,
+            tools: ManagedVec<McpToolDef>.init(alloc),
         };
     }
 
@@ -1336,7 +1342,7 @@ pub struct McpToolCatalog {
                 _.tools.items[i].deinit(_.alloc);
                 i += 1;
             }
-            _.tools.deinit(_.alloc);
+            _.tools.deinit();
             _.active = false;
         }
     }
@@ -1451,7 +1457,7 @@ pub struct McpToolCatalog {
         entry.server_name = dupeSlice(_.alloc, server_name)?;
         entry.original_name = dupeSlice(_.alloc, tool_name)?;
 
-        _.tools.append(_.alloc, entry) catch return McpError.OutOfMemory;
+        _.tools.push(entry) catch return McpError.OutOfMemory;
     }
 
     /// Registers all tools from a parsed `McpToolsListResult`. Returns the number of tools processed.
@@ -1491,30 +1497,30 @@ pub struct McpToolCatalog {
     /// Exports all cataloged tools as an OpenAI Responses API / `cap:agent` flat JSON array:
     /// `[{"type":"function","name":"...","description":"...","parameters":{...}}, ...]`
     pub fn toOpenAiFlatToolsJson(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        out.append(alloc, '[') catch return McpError.OutOfMemory;
+        out.appendByte('[') catch return McpError.OutOfMemory;
         let i: usize = 0;
         while (i < _.tools.items.len) {
             if (i > 0) {
-                out.append(alloc, ',') catch return McpError.OutOfMemory;
+                out.appendByte(',') catch return McpError.OutOfMemory;
             }
             const t = &_.tools.items[i];
-            out.appendSlice(alloc, "{\"type\":\"function\",\"name\":") catch return McpError.OutOfMemory;
-            appendJsonString(alloc, &out, t.name)?;
-            out.appendSlice(alloc, ",\"description\":") catch return McpError.OutOfMemory;
-            appendJsonString(alloc, &out, t.description)?;
-            out.appendSlice(alloc, ",\"parameters\":") catch return McpError.OutOfMemory;
+            out.appendSlice("{\"type\":\"function\",\"name\":") catch return McpError.OutOfMemory;
+            appendJsonString(&out, t.name)?;
+            out.appendSlice(",\"description\":") catch return McpError.OutOfMemory;
+            appendJsonString(&out, t.description)?;
+            out.appendSlice(",\"parameters\":") catch return McpError.OutOfMemory;
             if (t.input_schema_json.len > 0) {
-                out.appendSlice(alloc, t.input_schema_json) catch return McpError.OutOfMemory;
+                out.appendSlice(t.input_schema_json) catch return McpError.OutOfMemory;
             } else {
-                out.appendSlice(alloc, DEFAULT_EMPTY_SCHEMA) catch return McpError.OutOfMemory;
+                out.appendSlice(DEFAULT_EMPTY_SCHEMA) catch return McpError.OutOfMemory;
             }
-            out.append(alloc, '}') catch return McpError.OutOfMemory;
+            out.appendByte('}') catch return McpError.OutOfMemory;
             i += 1;
         }
-        out.append(alloc, ']') catch return McpError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return McpError.OutOfMemory;
+        out.appendByte(']') catch return McpError.OutOfMemory;
+        return out.toOwnedSlice() catch return McpError.OutOfMemory;
     }
 }

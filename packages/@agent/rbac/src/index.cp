@@ -35,6 +35,7 @@
 
 const std = @import("std");
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub const RBP_MAGIC: []const u8 = "RBP1";
 pub const RBP_VERSION: u8 = 1;
@@ -454,10 +455,10 @@ pub struct DecisionTrace {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.matched_rule_id);
-        _.alloc.free(_.matched_role_id);
-        _.alloc.free(_.matched_grant_id);
-        _.alloc.free(_.explanation);
+        unsafe { _.alloc.free(_.matched_rule_id); }
+        unsafe { _.alloc.free(_.matched_role_id); }
+        unsafe { _.alloc.free(_.matched_grant_id); }
+        unsafe { _.alloc.free(_.explanation); }
         _.deinitialized = true;
     }
 
@@ -480,9 +481,9 @@ pub struct RoleView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.role_id);
-        _.alloc.free(_.description);
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.role_id); }
+        unsafe { _.alloc.free(_.description); }
         freeStringSlice(_.alloc, _.allow_permissions);
         freeStringSlice(_.alloc, _.deny_permissions);
         freeStringSlice(_.alloc, _.parent_roles);
@@ -510,7 +511,7 @@ pub struct RoleList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -561,16 +562,16 @@ pub struct DelegatedGrantView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.grant_id);
-        _.alloc.free(_.tenant_id);
-        _.alloc.free(_.delegator_id);
-        _.alloc.free(_.root_delegator_id);
-        _.alloc.free(_.agent_id);
-        _.alloc.free(_.parent_grant_id);
+        unsafe { _.alloc.free(_.grant_id); }
+        unsafe { _.alloc.free(_.tenant_id); }
+        unsafe { _.alloc.free(_.delegator_id); }
+        unsafe { _.alloc.free(_.root_delegator_id); }
+        unsafe { _.alloc.free(_.agent_id); }
+        unsafe { _.alloc.free(_.parent_grant_id); }
         freeStringSlice(_.alloc, _.permissions);
-        _.alloc.free(_.resource_scope);
-        _.alloc.free(_.revoke_reason);
-        _.alloc.free(_.justification);
+        unsafe { _.alloc.free(_.resource_scope); }
+        unsafe { _.alloc.free(_.revoke_reason); }
+        unsafe { _.alloc.free(_.justification); }
         _.deinitialized = true;
     }
 
@@ -595,7 +596,7 @@ pub struct DelegatedGrantList {
             _.items[i].deinit();
             i += 1;
         }
-        _.alloc.free(_.items);
+        unsafe { _.alloc.free(_.items); }
         _.deinitialized = true;
     }
 
@@ -626,7 +627,7 @@ pub struct TenantPolicyStatsView {
 
     pub fn deinit(*_) {
         if (_.deinitialized) return;
-        _.alloc.free(_.tenant_id);
+        unsafe { _.alloc.free(_.tenant_id); }
         _.deinitialized = true;
     }
 
@@ -955,37 +956,37 @@ pub fn inspectArchiveHeader(archive: []const u8): ArchiveHeader! {
 // ============================================================================
 
 fn dupStr(alloc: std.mem.Allocator, s: []const u8): []u8! {
-    return alloc.dupe(u8, s) catch return error.OutOfMemory;
+    return unsafe { alloc.dupe(u8, s) } catch return error.OutOfMemory;
 }
 
 fn freeStringSlice(alloc: std.mem.Allocator, list: [][]u8) {
     let i: usize = 0;
     while (i < list.len) {
-        alloc.free(list[i]);
+        unsafe { alloc.free(list[i]); }
         i += 1;
     }
-    alloc.free(list);
+    unsafe { alloc.free(list); }
 }
 
-fn freeStringArrayList(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8)) {
+fn freeStringArrayList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     let i: usize = 0;
     while (i < list.items.len) {
-        alloc.free(list.items[i]);
+        unsafe { alloc.free(list.items[i]); }
         i += 1;
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
 fn cloneOwnedStringSlice(alloc: std.mem.Allocator, src: []const []u8): [][]u8! {
-    let out = alloc.alloc([]u8, src.len) catch return error.OutOfMemory;
+    let out = unsafe { alloc.alloc([]u8, src.len) } catch return error.OutOfMemory;
     let built: usize = 0;
     errdefer {
         let k: usize = 0;
         while (k < built) {
-            alloc.free(out[k]);
+            unsafe { alloc.free(out[k]); }
             k += 1;
         }
-        alloc.free(out);
+        unsafe { alloc.free(out); }
     }
 
     while (built < src.len) {
@@ -1004,19 +1005,19 @@ fn containsStr(list: []const []u8, needle: []const u8): bool {
     return false;
 }
 
-fn appendUniqueStr(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8), value: []const u8): bool! {
+fn appendUniqueStr(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>, value: []const u8): bool! {
     if (containsStr(list.items, value)) return false;
     const copy = dupStr(alloc, value)?;
-    errdefer alloc.free(copy);
-    list.append(alloc, copy) catch return error.OutOfMemory;
+    errdefer { unsafe { alloc.free(copy); } }
+    list.push(copy) catch return error.OutOfMemory;
     return true;
 }
 
-fn removeStrInPlace(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged([]u8), needle: []const u8): bool {
+fn removeStrInPlace(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>, needle: []const u8): bool {
     let i: usize = 0;
     while (i < list.items.len) {
         if (std.mem.eql(u8, list.items[i], needle)) {
-            alloc.free(list.items[i]);
+            unsafe { alloc.free(list.items[i]); }
             * = list.orderedRemove(i);
             return true;
         }
@@ -1041,8 +1042,8 @@ struct AttrKvOwned {
     value: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
@@ -1062,23 +1063,23 @@ struct PolicyConditionOwned {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.key);
-        alloc.free(_.value);
+        unsafe { alloc.free(_.key); }
+        unsafe { alloc.free(_.value); }
     }
 }
 
 struct RoleEntry {
     role_id: []u8,
     description: []u8,
-    allow_permissions: std.ArrayListUnmanaged([]u8),
-    deny_permissions: std.ArrayListUnmanaged([]u8),
-    parent_roles: std.ArrayListUnmanaged([]u8),
+    allow_permissions: ManagedVec<[]u8>,
+    deny_permissions: ManagedVec<[]u8>,
+    parent_roles: ManagedVec<[]u8>,
     created_at_ms: i64,
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.role_id);
-        alloc.free(_.description);
+        unsafe { alloc.free(_.role_id); }
+        unsafe { alloc.free(_.description); }
         freeStringArrayList(alloc, &_.allow_permissions);
         freeStringArrayList(alloc, &_.deny_permissions);
         freeStringArrayList(alloc, &_.parent_roles);
@@ -1089,8 +1090,8 @@ struct PrincipalEntry {
     principal_id: []u8,
     kind: PrincipalKind,
     enabled: bool,
-    roles: std.ArrayListUnmanaged([]u8),
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    roles: ManagedVec<[]u8>,
+    attributes: ManagedVec<AttrKvOwned>,
     created_at_ms: i64,
     updated_at_ms: i64,
 
@@ -1106,14 +1107,14 @@ struct PrincipalEntry {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.principal_id);
+        unsafe { alloc.free(_.principal_id); }
         freeStringArrayList(alloc, &_.roles);
         let i: usize = 0;
         while (i < _.attributes.items.len) {
             _.attributes.items[i].deinit(alloc);
             i += 1;
         }
-        _.attributes.deinit(alloc);
+        _.attributes.deinit();
     }
 }
 
@@ -1126,22 +1127,22 @@ struct AbacRuleEntry {
     action_pattern: []u8,
     resource_pattern: []u8,
     role_filter: []u8,
-    conditions: std.ArrayListUnmanaged(PolicyConditionOwned),
+    conditions: ManagedVec<PolicyConditionOwned>,
     created_at_ms: i64,
     updated_at_ms: i64,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.rule_id);
-        alloc.free(_.description);
-        alloc.free(_.action_pattern);
-        alloc.free(_.resource_pattern);
-        alloc.free(_.role_filter);
+        unsafe { alloc.free(_.rule_id); }
+        unsafe { alloc.free(_.description); }
+        unsafe { alloc.free(_.action_pattern); }
+        unsafe { alloc.free(_.resource_pattern); }
+        unsafe { alloc.free(_.role_filter); }
         let i: usize = 0;
         while (i < _.conditions.items.len) {
             _.conditions.items[i].deinit(alloc);
             i += 1;
         }
-        _.conditions.deinit(alloc);
+        _.conditions.deinit();
     }
 }
 
@@ -1151,7 +1152,7 @@ struct DelegatedGrantEntry {
     root_delegator_id: []u8,
     agent_id: []u8,
     parent_grant_id: []u8,
-    permissions: std.ArrayListUnmanaged([]u8),
+    permissions: ManagedVec<[]u8>,
     resource_scope: []u8,
     depth: u8,
     max_sub_delegation_depth: u8,
@@ -1163,24 +1164,24 @@ struct DelegatedGrantEntry {
     justification: []u8,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.grant_id);
-        alloc.free(_.delegator_id);
-        alloc.free(_.root_delegator_id);
-        alloc.free(_.agent_id);
-        alloc.free(_.parent_grant_id);
+        unsafe { alloc.free(_.grant_id); }
+        unsafe { alloc.free(_.delegator_id); }
+        unsafe { alloc.free(_.root_delegator_id); }
+        unsafe { alloc.free(_.agent_id); }
+        unsafe { alloc.free(_.parent_grant_id); }
         freeStringArrayList(alloc, &_.permissions);
-        alloc.free(_.resource_scope);
-        alloc.free(_.revoke_reason);
-        alloc.free(_.justification);
+        unsafe { alloc.free(_.resource_scope); }
+        unsafe { alloc.free(_.revoke_reason); }
+        unsafe { alloc.free(_.justification); }
     }
 }
 
 struct TenantSpace {
     tenant_id: []u8,
-    roles: std.ArrayListUnmanaged(RoleEntry),
-    principals: std.ArrayListUnmanaged(PrincipalEntry),
-    rules: std.ArrayListUnmanaged(AbacRuleEntry),
-    grants: std.ArrayListUnmanaged(DelegatedGrantEntry),
+    roles: ManagedVec<RoleEntry>,
+    principals: ManagedVec<PrincipalEntry>,
+    rules: ManagedVec<AbacRuleEntry>,
+    grants: ManagedVec<DelegatedGrantEntry>,
     evaluations: u64,
     allows: u64,
     denies: u64,
@@ -1228,54 +1229,54 @@ struct TenantSpace {
     }
 
     fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.tenant_id);
+        unsafe { alloc.free(_.tenant_id); }
         let i: usize = 0;
         while (i < _.roles.items.len) {
             _.roles.items[i].deinit(alloc);
             i += 1;
         }
-        _.roles.deinit(alloc);
+        _.roles.deinit();
 
         let j: usize = 0;
         while (j < _.principals.items.len) {
             _.principals.items[j].deinit(alloc);
             j += 1;
         }
-        _.principals.deinit(alloc);
+        _.principals.deinit();
 
         let k: usize = 0;
         while (k < _.rules.items.len) {
             _.rules.items[k].deinit(alloc);
             k += 1;
         }
-        _.rules.deinit(alloc);
+        _.rules.deinit();
 
         let g: usize = 0;
         while (g < _.grants.items.len) {
             _.grants.items[g].deinit(alloc);
             g += 1;
         }
-        _.grants.deinit(alloc);
+        _.grants.deinit();
     }
 }
 
 struct BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
 
     static fn init(alloc: std.mem.Allocator): BinWriter {
         return BinWriter {
             alloc: alloc,
-            buf: .empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     fn writeU8(*_, v: u8): void! {
-        _.buf.append(_.alloc, v) catch return error.OutOfMemory;
+        _.buf.appendByte(v) catch return error.OutOfMemory;
     }
 
     fn writeBool(*_, v: bool): void! {
@@ -1285,13 +1286,13 @@ struct BinWriter {
     fn writeU32Le(*_, v: u32): void! {
         let tmp: [4]u8 = undefined;
         writeU32LeSlice(&tmp, v);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeU64Le(*_, v: u64): void! {
         let tmp: [8]u8 = undefined;
         writeU64LeSlice(&tmp, v);
-        _.buf.appendSlice(_.alloc, &tmp) catch return error.OutOfMemory;
+        _.buf.appendSlice(&tmp) catch return error.OutOfMemory;
     }
 
     fn writeI64Le(*_, v: i64): void! {
@@ -1300,7 +1301,7 @@ struct BinWriter {
 
     fn writeStr(*_, s: []const u8): void! {
         _.writeU32Le(@as(u32, @intCast(s.len)))?;
-        _.buf.appendSlice(_.alloc, s) catch return error.OutOfMemory;
+        _.buf.appendSlice(s) catch return error.OutOfMemory;
     }
 
     fn writeStrList(*_, list: []const []u8): void! {
@@ -1369,17 +1370,17 @@ struct BinReader {
         return dupStr(alloc, slice);
     }
 
-    fn readStrListAlloc(*_, alloc: std.mem.Allocator, max_items: usize): std.ArrayListUnmanaged([]u8)! {
+    fn readStrListAlloc(*_, alloc: std.mem.Allocator, max_items: usize): ManagedVec<[]u8>! {
         const count = @as(usize, _.readU32Le()?);
         if (count > max_items) return error.CorruptArchive;
-        let list: std.ArrayListUnmanaged([]u8) = .empty;
+        let list = ManagedVec<[]u8>.init(alloc);
         errdefer freeStringArrayList(alloc, &list);
 
         let i: usize = 0;
         while (i < count) {
             const s = _.readStrAlloc(alloc)?;
-            errdefer alloc.free(s);
-            list.append(alloc, s) catch return error.OutOfMemory;
+            errdefer { unsafe { alloc.free(s); } }
+            list.push(s) catch return error.OutOfMemory;
             i += 1;
         }
         return list;
@@ -1391,11 +1392,11 @@ struct BinReader {
 // ============================================================================
 
 struct EffectiveResolution {
-    roles: std.ArrayListUnmanaged([]u8),
-    allow_perms: std.ArrayListUnmanaged([]u8),
-    allow_role_sources: std.ArrayListUnmanaged([]u8),
-    deny_perms: std.ArrayListUnmanaged([]u8),
-    deny_role_sources: std.ArrayListUnmanaged([]u8),
+    roles: ManagedVec<[]u8>,
+    allow_perms: ManagedVec<[]u8>,
+    allow_role_sources: ManagedVec<[]u8>,
+    deny_perms: ManagedVec<[]u8>,
+    deny_role_sources: ManagedVec<[]u8>,
 
     fn deinit(*_, alloc: std.mem.Allocator) {
         freeStringArrayList(alloc, &_.roles);
@@ -1409,7 +1410,7 @@ struct EffectiveResolution {
 pub struct RbacPolicyEngine {
     alloc: std.mem.Allocator,
     config: PolicyEngineConfig,
-    tenants: std.ArrayListUnmanaged(TenantSpace),
+    tenants: ManagedVec<TenantSpace>,
     global_evaluations: u64,
     global_allows: u64,
     global_denies: u64,
@@ -1430,7 +1431,7 @@ pub struct RbacPolicyEngine {
         return RbacPolicyEngine {
             alloc: alloc,
             config: config,
-            tenants: .empty,
+            tenants: ManagedVec<TenantSpace>.init(alloc),
             global_evaluations: 0,
             global_allows: 0,
             global_denies: 0,
@@ -1451,7 +1452,7 @@ pub struct RbacPolicyEngine {
             _.tenants.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.tenants.deinit(_.alloc);
+        _.tenants.deinit();
         _.deinitialized = true;
     }
 
@@ -1487,14 +1488,14 @@ pub struct RbacPolicyEngine {
             return error.TenantCapacityExceeded;
         }
         const tid_copy = dupStr(_.alloc, tenant_id)?;
-        errdefer _.alloc.free(tid_copy);
+        errdefer { unsafe { _.alloc.free(tid_copy); } }
 
         const space = TenantSpace {
             tenant_id: tid_copy,
-            roles: .empty,
-            principals: .empty,
-            rules: .empty,
-            grants: .empty,
+            roles: ManagedVec<RoleEntry>.init(_.alloc),
+            principals: ManagedVec<PrincipalEntry>.init(_.alloc),
+            rules: ManagedVec<AbacRuleEntry>.init(_.alloc),
+            grants: ManagedVec<DelegatedGrantEntry>.init(_.alloc),
             evaluations: 0,
             allows: 0,
             denies: 0,
@@ -1505,7 +1506,7 @@ pub struct RbacPolicyEngine {
             cyclic_inheritance_blocks: 0,
             cross_tenant_blocks: 0,
         };
-        _.tenants.append(_.alloc, space) catch return error.OutOfMemory;
+        _.tenants.push(space) catch return error.OutOfMemory;
     }
 
     pub fn removeTenant(*_, tenant_id: []const u8): bool {
@@ -1546,11 +1547,11 @@ pub struct RbacPolicyEngine {
         }
 
         const rid = dupStr(_.alloc, input.role_id)?;
-        errdefer _.alloc.free(rid);
+        errdefer { unsafe { _.alloc.free(rid); } }
         const desc = dupStr(_.alloc, input.description)?;
-        errdefer _.alloc.free(desc);
+        errdefer { unsafe { _.alloc.free(desc); } }
 
-        let allows: std.ArrayListUnmanaged([]u8) = .empty;
+        let allows = ManagedVec<[]u8>.init(_.alloc);
         errdefer freeStringArrayList(_.alloc, &allows);
         i = 0;
         while (i < input.allow_permissions.len) {
@@ -1558,7 +1559,7 @@ pub struct RbacPolicyEngine {
             i += 1;
         }
 
-        let denies: std.ArrayListUnmanaged([]u8) = .empty;
+        let denies = ManagedVec<[]u8>.init(_.alloc);
         errdefer freeStringArrayList(_.alloc, &denies);
         i = 0;
         while (i < input.deny_permissions.len) {
@@ -1571,11 +1572,13 @@ pub struct RbacPolicyEngine {
             description: desc,
             allow_permissions: allows,
             deny_permissions: denies,
-            parent_roles: .empty,
+            parent_roles: ManagedVec<[]u8>.init(_.alloc),
             created_at_ms: input.now_ms,
             updated_at_ms: input.now_ms,
         };
-        tenant.roles.append(_.alloc, entry) catch return error.OutOfMemory;
+        tenant.roles.push(entry) catch return error.OutOfMemory;
+        allows = ManagedVec<[]u8>.init(_.alloc);
+        denies = ManagedVec<[]u8>.init(_.alloc);
     }
 
     pub fn grantRolePermission(*_, tenant_id: []const u8, role_id: []const u8, permission: []const u8, now_ms: i64): void! {
@@ -1616,15 +1619,15 @@ pub struct RbacPolicyEngine {
         start_role_id: []const u8,
         target_role_id: []const u8,
     ): struct { reaches_target: bool, max_depth: usize }! {
-        let stack_ids: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer stack_ids.deinit(_.alloc);
-        let stack_depths: std.ArrayListUnmanaged(usize) = .empty;
-        defer stack_depths.deinit(_.alloc);
-        let visited: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer visited.deinit(_.alloc);
+        let stack_ids = ManagedVec<[]const u8>.init(_.alloc);
+        defer stack_ids.deinit();
+        let stack_depths = ManagedVec<usize>.init(_.alloc);
+        defer stack_depths.deinit();
+        let visited = ManagedVec<[]const u8>.init(_.alloc);
+        defer visited.deinit();
 
-        stack_ids.append(_.alloc, start_role_id) catch return error.OutOfMemory;
-        stack_depths.append(_.alloc, 1) catch return error.OutOfMemory;
+        stack_ids.push(start_role_id) catch return error.OutOfMemory;
+        stack_depths.push(1) catch return error.OutOfMemory;
 
         let max_depth: usize = 1;
 
@@ -1651,14 +1654,14 @@ pub struct RbacPolicyEngine {
                 vi += 1;
             }
             if (seen) continue;
-            visited.append(_.alloc, cur) catch return error.OutOfMemory;
+            visited.push(cur) catch return error.OutOfMemory;
 
             if (ridx := tenant.findRoleIndex(cur)) {
                 const role = &tenant.roles.items[ridx];
                 let pi: usize = 0;
                 while (pi < role.parent_roles.items.len) {
-                    stack_ids.append(_.alloc, role.parent_roles.items[pi]) catch return error.OutOfMemory;
-                    stack_depths.append(_.alloc, cur_depth + 1) catch return error.OutOfMemory;
+                    stack_ids.push(role.parent_roles.items[pi]) catch return error.OutOfMemory;
+                    stack_depths.push(cur_depth + 1) catch return error.OutOfMemory;
                     pi += 1;
                 }
             }
@@ -1745,11 +1748,11 @@ pub struct RbacPolicyEngine {
 
     static fn buildRoleView(alloc: std.mem.Allocator, tenant_id: []const u8, role: *const RoleEntry): RoleView! {
         const tid = dupStr(alloc, tenant_id)?;
-        errdefer alloc.free(tid);
+        errdefer { unsafe { alloc.free(tid); } }
         const rid = dupStr(alloc, role.role_id)?;
-        errdefer alloc.free(rid);
+        errdefer { unsafe { alloc.free(rid); } }
         const desc = dupStr(alloc, role.description)?;
-        errdefer alloc.free(desc);
+        errdefer { unsafe { alloc.free(desc); } }
         const allows = cloneOwnedStringSlice(alloc, role.allow_permissions.items)?;
         errdefer freeStringSlice(alloc, allows);
         const denies = cloneOwnedStringSlice(alloc, role.deny_permissions.items)?;
@@ -1781,7 +1784,7 @@ pub struct RbacPolicyEngine {
     pub fn listRoles(alloc: std.mem.Allocator, tenant_id: []const u8): RoleList! {
         const tidx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
         const tenant = &_.tenants.items[tidx];
-        let items = alloc.alloc(RoleView, tenant.roles.items.len) catch return error.OutOfMemory;
+        let items = unsafe { alloc.alloc(RoleView, tenant.roles.items.len) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -1789,7 +1792,7 @@ pub struct RbacPolicyEngine {
                 items[k].deinit();
                 k += 1;
             }
-            alloc.free(items);
+            unsafe { alloc.free(items); }
         }
 
         while (built < tenant.roles.items.len) {
@@ -1838,9 +1841,9 @@ pub struct RbacPolicyEngine {
         }
 
         const pid = dupStr(_.alloc, input.principal_id)?;
-        errdefer _.alloc.free(pid);
+        errdefer { unsafe { _.alloc.free(pid); } }
 
-        let roles: std.ArrayListUnmanaged([]u8) = .empty;
+        let roles = ManagedVec<[]u8>.init(_.alloc);
         errdefer freeStringArrayList(_.alloc, &roles);
         i = 0;
         while (i < input.roles.len) {
@@ -1848,22 +1851,22 @@ pub struct RbacPolicyEngine {
             i += 1;
         }
 
-        let attrs: std.ArrayListUnmanaged(AttrKvOwned) = .empty;
+        let attrs = ManagedVec<AttrKvOwned>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < attrs.items.len) {
                 attrs.items[k].deinit(_.alloc);
                 k += 1;
             }
-            attrs.deinit(_.alloc);
+            attrs.deinit();
         }
         i = 0;
         while (i < input.attributes.len) {
             const ak = dupStr(_.alloc, input.attributes[i].key)?;
-            errdefer _.alloc.free(ak);
+            errdefer { unsafe { _.alloc.free(ak); } }
             const av = dupStr(_.alloc, input.attributes[i].value)?;
-            errdefer _.alloc.free(av);
-            attrs.append(_.alloc, AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
+            errdefer { unsafe { _.alloc.free(av); } }
+            attrs.push(AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -1876,7 +1879,9 @@ pub struct RbacPolicyEngine {
             created_at_ms: input.now_ms,
             updated_at_ms: input.now_ms,
         };
-        tenant.principals.append(_.alloc, entry) catch return error.OutOfMemory;
+        tenant.principals.push(entry) catch return error.OutOfMemory;
+        roles = ManagedVec<[]u8>.init(_.alloc);
+        attrs = ManagedVec<AttrKvOwned>.init(_.alloc);
     }
 
     pub fn setPrincipalEnabled(*_, tenant_id: []const u8, principal_id: []const u8, enabled: bool, now_ms: i64): void! {
@@ -1918,7 +1923,7 @@ pub struct RbacPolicyEngine {
         while (i < principal.attributes.items.len) {
             if (std.mem.eql(u8, principal.attributes.items[i].key, key)) {
                 const new_val = dupStr(_.alloc, value)?;
-                _.alloc.free(principal.attributes.items[i].value);
+                unsafe { _.alloc.free(principal.attributes.items[i].value); }
                 principal.attributes.items[i].value = new_val;
                 principal.updated_at_ms = now_ms;
                 return;
@@ -1927,29 +1932,29 @@ pub struct RbacPolicyEngine {
         }
 
         const ak = dupStr(_.alloc, key)?;
-        errdefer _.alloc.free(ak);
+        errdefer { unsafe { _.alloc.free(ak); } }
         const av = dupStr(_.alloc, value)?;
-        errdefer _.alloc.free(av);
-        principal.attributes.append(_.alloc, AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
+        errdefer { unsafe { _.alloc.free(av); } }
+        principal.attributes.push(AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
         principal.updated_at_ms = now_ms;
     }
 
     fn resolvePrincipalInternal(tenant: *const TenantSpace, principal: *const PrincipalEntry): EffectiveResolution! {
         let res = EffectiveResolution {
-            roles: .empty,
-            allow_perms: .empty,
-            allow_role_sources: .empty,
-            deny_perms: .empty,
-            deny_role_sources: .empty,
+            roles: ManagedVec<[]u8>.init(_.alloc),
+            allow_perms: ManagedVec<[]u8>.init(_.alloc),
+            allow_role_sources: ManagedVec<[]u8>.init(_.alloc),
+            deny_perms: ManagedVec<[]u8>.init(_.alloc),
+            deny_role_sources: ManagedVec<[]u8>.init(_.alloc),
         };
         errdefer res.deinit(_.alloc);
 
-        let queue: std.ArrayListUnmanaged([]const u8) = .empty;
-        defer queue.deinit(_.alloc);
+        let queue = ManagedVec<[]const u8>.init(_.alloc);
+        defer queue.deinit();
 
         let i: usize = 0;
         while (i < principal.roles.items.len) {
-            queue.append(_.alloc, principal.roles.items[i]) catch return error.OutOfMemory;
+            queue.push(principal.roles.items[i]) catch return error.OutOfMemory;
             i += 1;
         }
 
@@ -1967,28 +1972,28 @@ pub struct RbacPolicyEngine {
             let a: usize = 0;
             while (a < role.allow_permissions.items.len) {
                 const perm_copy = dupStr(_.alloc, role.allow_permissions.items[a])?;
-                errdefer _.alloc.free(perm_copy);
+                errdefer { unsafe { _.alloc.free(perm_copy); } }
                 const src_copy = dupStr(_.alloc, role.role_id)?;
-                errdefer _.alloc.free(src_copy);
-                res.allow_perms.append(_.alloc, perm_copy) catch return error.OutOfMemory;
-                res.allow_role_sources.append(_.alloc, src_copy) catch return error.OutOfMemory;
+                errdefer { unsafe { _.alloc.free(src_copy); } }
+                res.allow_perms.push(perm_copy) catch return error.OutOfMemory;
+                res.allow_role_sources.push(src_copy) catch return error.OutOfMemory;
                 a += 1;
             }
 
             let d: usize = 0;
             while (d < role.deny_permissions.items.len) {
                 const perm_copy = dupStr(_.alloc, role.deny_permissions.items[d])?;
-                errdefer _.alloc.free(perm_copy);
+                errdefer { unsafe { _.alloc.free(perm_copy); } }
                 const src_copy = dupStr(_.alloc, role.role_id)?;
-                errdefer _.alloc.free(src_copy);
-                res.deny_perms.append(_.alloc, perm_copy) catch return error.OutOfMemory;
-                res.deny_role_sources.append(_.alloc, src_copy) catch return error.OutOfMemory;
+                errdefer { unsafe { _.alloc.free(src_copy); } }
+                res.deny_perms.push(perm_copy) catch return error.OutOfMemory;
+                res.deny_role_sources.push(src_copy) catch return error.OutOfMemory;
                 d += 1;
             }
 
             let p: usize = 0;
             while (p < role.parent_roles.items.len) {
-                queue.append(_.alloc, role.parent_roles.items[p]) catch return error.OutOfMemory;
+                queue.push(role.parent_roles.items[p]) catch return error.OutOfMemory;
                 p += 1;
             }
         }
@@ -2009,7 +2014,7 @@ pub struct RbacPolicyEngine {
         errdefer freeStringSlice(alloc, roles);
 
         // Deduplicate allow/deny permissions in the public view
-        let uniq_allow: std.ArrayListUnmanaged([]u8) = .empty;
+        let uniq_allow = ManagedVec<[]u8>.init(alloc);
         defer freeStringArrayList(alloc, &uniq_allow);
         let i: usize = 0;
         while (i < internal.allow_perms.items.len) {
@@ -2019,7 +2024,7 @@ pub struct RbacPolicyEngine {
         const allow_slice = cloneOwnedStringSlice(alloc, uniq_allow.items)?;
         errdefer freeStringSlice(alloc, allow_slice);
 
-        let uniq_deny: std.ArrayListUnmanaged([]u8) = .empty;
+        let uniq_deny = ManagedVec<[]u8>.init(alloc);
         defer freeStringArrayList(alloc, &uniq_deny);
         i = 0;
         while (i < internal.deny_perms.items.len) {
@@ -2071,33 +2076,33 @@ pub struct RbacPolicyEngine {
         }
 
         const rid = dupStr(_.alloc, input.rule_id)?;
-        errdefer _.alloc.free(rid);
+        errdefer { unsafe { _.alloc.free(rid); } }
         const desc = dupStr(_.alloc, input.description)?;
-        errdefer _.alloc.free(desc);
+        errdefer { unsafe { _.alloc.free(desc); } }
         const act_pat = dupStr(_.alloc, input.action_pattern)?;
-        errdefer _.alloc.free(act_pat);
+        errdefer { unsafe { _.alloc.free(act_pat); } }
         const res_pat_copy = dupStr(_.alloc, res_pat)?;
-        errdefer _.alloc.free(res_pat_copy);
+        errdefer { unsafe { _.alloc.free(res_pat_copy); } }
         const rfilter = dupStr(_.alloc, input.role_filter)?;
-        errdefer _.alloc.free(rfilter);
+        errdefer { unsafe { _.alloc.free(rfilter); } }
 
-        let conds: std.ArrayListUnmanaged(PolicyConditionOwned) = .empty;
+        let conds = ManagedVec<PolicyConditionOwned>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < conds.items.len) {
                 conds.items[k].deinit(_.alloc);
                 k += 1;
             }
-            conds.deinit(_.alloc);
+            conds.deinit();
         }
 
         i = 0;
         while (i < input.conditions.len) {
             const ck = dupStr(_.alloc, input.conditions[i].key)?;
-            errdefer _.alloc.free(ck);
+            errdefer { unsafe { _.alloc.free(ck); } }
             const cv = dupStr(_.alloc, input.conditions[i].value)?;
-            errdefer _.alloc.free(cv);
-            conds.append(_.alloc, PolicyConditionOwned {
+            errdefer { unsafe { _.alloc.free(cv); } }
+            conds.push(PolicyConditionOwned {
                 scope: input.conditions[i].scope,
                 key: ck,
                 op: input.conditions[i].op,
@@ -2119,7 +2124,8 @@ pub struct RbacPolicyEngine {
             created_at_ms: input.now_ms,
             updated_at_ms: input.now_ms,
         };
-        tenant.rules.append(_.alloc, entry) catch return error.OutOfMemory;
+        tenant.rules.push(entry) catch return error.OutOfMemory;
+        conds = ManagedVec<PolicyConditionOwned>.init(_.alloc);
     }
 
     pub fn setAbacRuleEnabled(*_, tenant_id: []const u8, rule_id: []const u8, enabled: bool, now_ms: i64): void! {
@@ -2162,13 +2168,13 @@ pub struct RbacPolicyEngine {
         effective_role_count: usize,
     ): DecisionTrace! {
         const rule_copy = dupStr(alloc, matched_rule_id)?;
-        errdefer alloc.free(rule_copy);
+        errdefer { unsafe { alloc.free(rule_copy); } }
         const role_copy = dupStr(alloc, matched_role_id)?;
-        errdefer alloc.free(role_copy);
+        errdefer { unsafe { alloc.free(role_copy); } }
         const grant_copy = dupStr(alloc, matched_grant_id)?;
-        errdefer alloc.free(grant_copy);
+        errdefer { unsafe { alloc.free(grant_copy); } }
         const exp_copy = dupStr(alloc, explanation)?;
-        errdefer alloc.free(exp_copy);
+        errdefer { unsafe { alloc.free(exp_copy); } }
 
         return DecisionTrace {
             alloc: alloc,
@@ -2399,7 +2405,7 @@ pub struct RbacPolicyEngine {
                 "explicit ABAC deny rule '{s}' (priority={d}) matched action '{s}' on '{s}'",
                 .{ rule.rule_id, rule.priority, req.action, req.resource },
             ) catch return error.OutOfMemory;
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return RbacPolicyEngine.makeDecisionTrace(
                 alloc,
                 false,
@@ -2428,7 +2434,7 @@ pub struct RbacPolicyEngine {
                 "explicit role deny from '{s}' blocked action '{s}'",
                 .{ deny_role, req.action },
             ) catch return error.OutOfMemory;
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return RbacPolicyEngine.makeDecisionTrace(
                 alloc,
                 false,
@@ -2454,7 +2460,7 @@ pub struct RbacPolicyEngine {
                 "allowed by ABAC rule '{s}' (priority={d}) on '{s}'",
                 .{ rule.rule_id, rule.priority, req.resource },
             ) catch return error.OutOfMemory;
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return RbacPolicyEngine.makeDecisionTrace(
                 alloc,
                 true,
@@ -2479,7 +2485,7 @@ pub struct RbacPolicyEngine {
                 "allowed by inherited/assigned role '{s}' for action '{s}'",
                 .{ allow_role, req.action },
             ) catch return error.OutOfMemory;
-            defer alloc.free(msg);
+            defer { unsafe { alloc.free(msg); } }
             return RbacPolicyEngine.makeDecisionTrace(
                 alloc,
                 true,
@@ -2656,23 +2662,23 @@ pub struct RbacPolicyEngine {
 
         // Allocate owned grant entry
         const gid = dupStr(_.alloc, input.grant_id)?;
-        errdefer _.alloc.free(gid);
+        errdefer { unsafe { _.alloc.free(gid); } }
         const del_id = dupStr(_.alloc, input.delegator_id)?;
-        errdefer _.alloc.free(del_id);
+        errdefer { unsafe { _.alloc.free(del_id); } }
         const root_id = dupStr(_.alloc, root_delegator_slice)?;
-        errdefer _.alloc.free(root_id);
+        errdefer { unsafe { _.alloc.free(root_id); } }
         const ag_id = dupStr(_.alloc, input.agent_id)?;
-        errdefer _.alloc.free(ag_id);
+        errdefer { unsafe { _.alloc.free(ag_id); } }
         const pg_id = dupStr(_.alloc, input.parent_grant_id)?;
-        errdefer _.alloc.free(pg_id);
+        errdefer { unsafe { _.alloc.free(pg_id); } }
         const scope_copy = dupStr(_.alloc, res_scope)?;
-        errdefer _.alloc.free(scope_copy);
+        errdefer { unsafe { _.alloc.free(scope_copy); } }
         const rev_reason = dupStr(_.alloc, "")?;
-        errdefer _.alloc.free(rev_reason);
+        errdefer { unsafe { _.alloc.free(rev_reason); } }
         const just_copy = dupStr(_.alloc, input.justification)?;
-        errdefer _.alloc.free(just_copy);
+        errdefer { unsafe { _.alloc.free(just_copy); } }
 
-        let perms: std.ArrayListUnmanaged([]u8) = .empty;
+        let perms = ManagedVec<[]u8>.init(_.alloc);
         errdefer freeStringArrayList(_.alloc, &perms);
         pi = 0;
         while (pi < input.permissions.len) {
@@ -2697,7 +2703,8 @@ pub struct RbacPolicyEngine {
             revoke_reason: rev_reason,
             justification: just_copy,
         };
-        tenant.grants.append(_.alloc, entry) catch return error.OutOfMemory;
+        tenant.grants.push(entry) catch return error.OutOfMemory;
+        perms = ManagedVec<[]u8>.init(_.alloc);
     }
 
     fn isGrantAncestorOf(tenant: *const TenantSpace, candidate_child_idx: usize, ancestor_grant_id: []const u8): bool {
@@ -2724,7 +2731,7 @@ pub struct RbacPolicyEngine {
 
         if (tenant.grants.items[gidx].status != .Revoked) {
             const reason_copy = dupStr(_.alloc, reason)?;
-            _.alloc.free(tenant.grants.items[gidx].revoke_reason);
+            unsafe { _.alloc.free(tenant.grants.items[gidx].revoke_reason); }
             tenant.grants.items[gidx].revoke_reason = reason_copy;
             tenant.grants.items[gidx].status = .Revoked;
             tenant.grants.items[gidx].revoked_at_ms = now_ms;
@@ -2737,7 +2744,7 @@ pub struct RbacPolicyEngine {
             if (i != gidx and tenant.grants.items[i].status != .Revoked) {
                 if (_.isGrantAncestorOf(tenant, i, grant_id)) {
                     const cascade_msg = dupStr(_.alloc, "parent grant revoked")?;
-                    _.alloc.free(tenant.grants.items[i].revoke_reason);
+                    unsafe { _.alloc.free(tenant.grants.items[i].revoke_reason); }
                     tenant.grants.items[i].revoke_reason = cascade_msg;
                     tenant.grants.items[i].status = .Revoked;
                     tenant.grants.items[i].revoked_at_ms = now_ms;
@@ -3054,7 +3061,7 @@ pub struct RbacPolicyEngine {
                         "delegated grant '{s}' overridden by explicit ABAC deny rule '{s}'",
                         .{ grant.grant_id, rule.rule_id },
                     ) catch return error.OutOfMemory;
-                    defer alloc.free(msg);
+                    defer { unsafe { alloc.free(msg); } }
                     return RbacPolicyEngine.makeDecisionTrace(
                         alloc,
                         false,
@@ -3083,7 +3090,7 @@ pub struct RbacPolicyEngine {
             "allowed via delegated grant '{s}' (depth={d}, root='{s}') for action '{s}' on '{s}'",
             .{ grant.grant_id, grant.depth, grant.root_delegator_id, req.action, req.resource },
         ) catch return error.OutOfMemory;
-        defer alloc.free(msg);
+        defer { unsafe { alloc.free(msg); } }
         return RbacPolicyEngine.makeDecisionTrace(
             alloc,
             true,
@@ -3101,25 +3108,25 @@ pub struct RbacPolicyEngine {
 
     static fn buildGrantView(alloc: std.mem.Allocator, tenant_id: []const u8, g: *const DelegatedGrantEntry, now_ms: i64): DelegatedGrantView! {
         const gid = dupStr(alloc, g.grant_id)?;
-        errdefer alloc.free(gid);
+        errdefer { unsafe { alloc.free(gid); } }
         const tid = dupStr(alloc, tenant_id)?;
-        errdefer alloc.free(tid);
+        errdefer { unsafe { alloc.free(tid); } }
         const del_id = dupStr(alloc, g.delegator_id)?;
-        errdefer alloc.free(del_id);
+        errdefer { unsafe { alloc.free(del_id); } }
         const root_id = dupStr(alloc, g.root_delegator_id)?;
-        errdefer alloc.free(root_id);
+        errdefer { unsafe { alloc.free(root_id); } }
         const ag_id = dupStr(alloc, g.agent_id)?;
-        errdefer alloc.free(ag_id);
+        errdefer { unsafe { alloc.free(ag_id); } }
         const pg_id = dupStr(alloc, g.parent_grant_id)?;
-        errdefer alloc.free(pg_id);
+        errdefer { unsafe { alloc.free(pg_id); } }
         const perms = cloneOwnedStringSlice(alloc, g.permissions.items)?;
         errdefer freeStringSlice(alloc, perms);
         const scope = dupStr(alloc, g.resource_scope)?;
-        errdefer alloc.free(scope);
+        errdefer { unsafe { alloc.free(scope); } }
         const rev_reason = dupStr(alloc, g.revoke_reason)?;
-        errdefer alloc.free(rev_reason);
+        errdefer { unsafe { alloc.free(rev_reason); } }
         const just = dupStr(alloc, g.justification)?;
-        errdefer alloc.free(just);
+        errdefer { unsafe { alloc.free(just); } }
 
         const eff_status: GrantStatus = if (g.status == .Revoked) .Revoked else if (now_ms >= g.expires_at_ms) .Expired else .Active;
 
@@ -3155,7 +3162,7 @@ pub struct RbacPolicyEngine {
     pub fn listDelegatedGrants(alloc: std.mem.Allocator, tenant_id: []const u8, now_ms: i64): DelegatedGrantList! {
         const tidx = _.findTenantIndex(tenant_id) orelse return error.TenantNotFound;
         const tenant = &_.tenants.items[tidx];
-        let items = alloc.alloc(DelegatedGrantView, tenant.grants.items.len) catch return error.OutOfMemory;
+        let items = unsafe { alloc.alloc(DelegatedGrantView, tenant.grants.items.len) } catch return error.OutOfMemory;
         let built: usize = 0;
         errdefer {
             let k: usize = 0;
@@ -3163,7 +3170,7 @@ pub struct RbacPolicyEngine {
                 items[k].deinit();
                 k += 1;
             }
-            alloc.free(items);
+            unsafe { alloc.free(items); }
         }
         while (built < tenant.grants.items.len) {
             items[built] = RbacPolicyEngine.buildGrantView(alloc, tenant.tenant_id, &tenant.grants.items[built], now_ms)?;
@@ -3284,15 +3291,14 @@ pub struct RbacPolicyEngine {
     }
 
     pub fn renderMarkdownReport(alloc: std.mem.Allocator, title: []const u8, now_ms: i64): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         const heading = if (title.len > 0) title else "Agent RBAC + ABAC Policy Governance Report";
         const m = _.getMetrics(now_ms);
 
         const hdr = std.fmt.allocPrint(alloc, "# {s}\n\n", .{ heading }) catch return error.OutOfMemory;
-        defer alloc.free(hdr);
-        out.appendSlice(alloc, hdr) catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(hdr); } }
+        out.appendSlice(hdr) catch return error.OutOfMemory;
 
         const summary = std.fmt.allocPrint(
             alloc,
@@ -3322,11 +3328,10 @@ pub struct RbacPolicyEngine {
                 m.cross_tenant_blocks,
             },
         ) catch return error.OutOfMemory;
-        defer alloc.free(summary);
-        out.appendSlice(alloc, summary) catch return error.OutOfMemory;
+        defer { unsafe { alloc.free(summary); } }
+        out.appendSlice(summary) catch return error.OutOfMemory;
 
         out.appendSlice(
-            alloc,
             "## Tenant Breakdown\n\n" ++
             "| Tenant ID | Roles | Principals | ABAC Rules | Grants (Active/Revoked) | Evals (Allow/Deny) | Escalation / Cycle / CrossTenant Blocks |\n" ++
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n",
@@ -3363,12 +3368,12 @@ pub struct RbacPolicyEngine {
                     t.cross_tenant_blocks,
                 },
             ) catch return error.OutOfMemory;
-            defer alloc.free(row);
-            out.appendSlice(alloc, row) catch return error.OutOfMemory;
+            defer { unsafe { alloc.free(row); } }
+            out.appendSlice(row) catch return error.OutOfMemory;
             i += 1;
         }
 
-        return out.toOwnedSlice(alloc) catch return error.OutOfMemory;
+        return out.toOwnedSlice() catch return error.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------
@@ -3483,12 +3488,12 @@ pub struct RbacPolicyEngine {
     ): []u8! {
         if (raw.len > max_archive_bytes) return error.ArchiveTooLarge;
         const compressed = zstdCompressWithLevel(alloc, raw, level, true) catch return error.ZstdError;
-        defer alloc.free(compressed);
+        defer { unsafe { alloc.free(compressed); } }
 
         const total_len = RBP_HEADER_SIZE + compressed.len;
         if (total_len > max_archive_bytes) return error.ArchiveTooLarge;
 
-        let frame = alloc.alloc(u8, total_len) catch return error.OutOfMemory;
+        let frame = unsafe { alloc.alloc(u8, total_len) } catch return error.OutOfMemory;
         @memcpy(frame[0..4], RBP_MAGIC);
         frame[4] = RBP_VERSION;
         frame[5] = RBP_FLAG_ZSTD;
@@ -3565,7 +3570,7 @@ pub struct RbacPolicyEngine {
 
     static fn deserializeTenant(alloc: std.mem.Allocator, config: PolicyEngineConfig, r: *BinReader): TenantSpace! {
         const tid = r.readStrAlloc(alloc)?;
-        errdefer alloc.free(tid);
+        errdefer { unsafe { alloc.free(tid); } }
         if (tid.len == 0) return error.CorruptArchive;
 
         const evals = r.readU64Le()?;
@@ -3581,21 +3586,21 @@ pub struct RbacPolicyEngine {
         // Roles
         const role_cnt = @as(usize, r.readU32Le()?);
         if (role_cnt > config.max_roles_per_tenant) return error.CorruptArchive;
-        let roles: std.ArrayListUnmanaged(RoleEntry) = .empty;
+        let roles = ManagedVec<RoleEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < roles.items.len) {
                 roles.items[k].deinit(alloc);
                 k += 1;
             }
-            roles.deinit(alloc);
+            roles.deinit();
         }
         let i: usize = 0;
         while (i < role_cnt) {
             const rid = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(rid);
+            errdefer { unsafe { alloc.free(rid); } }
             const desc = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(desc);
+            errdefer { unsafe { alloc.free(desc); } }
             let ap = r.readStrListAlloc(alloc, 4096)?;
             errdefer freeStringArrayList(alloc, &ap);
             let dp = r.readStrListAlloc(alloc, 4096)?;
@@ -3604,7 +3609,7 @@ pub struct RbacPolicyEngine {
             errdefer freeStringArrayList(alloc, &pr);
             const c_ms = r.readI64Le()?;
             const u_ms = r.readI64Le()?;
-            roles.append(alloc, RoleEntry {
+            roles.push(RoleEntry {
                 role_id: rid,
                 description: desc,
                 allow_permissions: ap,
@@ -3613,52 +3618,55 @@ pub struct RbacPolicyEngine {
                 created_at_ms: c_ms,
                 updated_at_ms: u_ms,
             }) catch return error.OutOfMemory;
+            ap = ManagedVec<[]u8>.init(alloc);
+            dp = ManagedVec<[]u8>.init(alloc);
+            pr = ManagedVec<[]u8>.init(alloc);
             i += 1;
         }
 
         // Principals
         const prin_cnt = @as(usize, r.readU32Le()?);
         if (prin_cnt > config.max_principals_per_tenant) return error.CorruptArchive;
-        let principals: std.ArrayListUnmanaged(PrincipalEntry) = .empty;
+        let principals = ManagedVec<PrincipalEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < principals.items.len) {
                 principals.items[k].deinit(alloc);
                 k += 1;
             }
-            principals.deinit(alloc);
+            principals.deinit();
         }
         i = 0;
         while (i < prin_cnt) {
             const pid = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(pid);
+            errdefer { unsafe { alloc.free(pid); } }
             const kind = PrincipalKind.fromU8(r.readU8()?)?;
             const enabled = r.readBool()?;
             let proles = r.readStrListAlloc(alloc, 512)?;
             errdefer freeStringArrayList(alloc, &proles);
             const attr_cnt = @as(usize, r.readU32Le()?);
             if (attr_cnt > 1024) return error.CorruptArchive;
-            let attrs: std.ArrayListUnmanaged(AttrKvOwned) = .empty;
+            let attrs = ManagedVec<AttrKvOwned>.init(alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < attrs.items.len) {
                     attrs.items[k].deinit(alloc);
                     k += 1;
                 }
-                attrs.deinit(alloc);
+                attrs.deinit();
             }
             let a: usize = 0;
             while (a < attr_cnt) {
                 const ak = r.readStrAlloc(alloc)?;
-                errdefer alloc.free(ak);
+                errdefer { unsafe { alloc.free(ak); } }
                 const av = r.readStrAlloc(alloc)?;
-                errdefer alloc.free(av);
-                attrs.append(alloc, AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
+                errdefer { unsafe { alloc.free(av); } }
+                attrs.push(AttrKvOwned { key: ak, value: av }) catch return error.OutOfMemory;
                 a += 1;
             }
             const c_ms = r.readI64Le()?;
             const u_ms = r.readI64Le()?;
-            principals.append(alloc, PrincipalEntry {
+            principals.push(PrincipalEntry {
                 principal_id: pid,
                 kind: kind,
                 enabled: enabled,
@@ -3667,56 +3675,58 @@ pub struct RbacPolicyEngine {
                 created_at_ms: c_ms,
                 updated_at_ms: u_ms,
             }) catch return error.OutOfMemory;
+            proles = ManagedVec<[]u8>.init(alloc);
+            attrs = ManagedVec<AttrKvOwned>.init(alloc);
             i += 1;
         }
 
         // ABAC Rules
         const rule_cnt = @as(usize, r.readU32Le()?);
         if (rule_cnt > config.max_rules_per_tenant) return error.CorruptArchive;
-        let rules: std.ArrayListUnmanaged(AbacRuleEntry) = .empty;
+        let rules = ManagedVec<AbacRuleEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < rules.items.len) {
                 rules.items[k].deinit(alloc);
                 k += 1;
             }
-            rules.deinit(alloc);
+            rules.deinit();
         }
         i = 0;
         while (i < rule_cnt) {
             const rid = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(rid);
+            errdefer { unsafe { alloc.free(rid); } }
             const desc = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(desc);
+            errdefer { unsafe { alloc.free(desc); } }
             const effect = PolicyEffect.fromU8(r.readU8()?)?;
             const priority = r.readU32Le()?;
             const enabled = r.readBool()?;
             const act_pat = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(act_pat);
+            errdefer { unsafe { alloc.free(act_pat); } }
             const res_pat = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(res_pat);
+            errdefer { unsafe { alloc.free(res_pat); } }
             const rfilter = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(rfilter);
+            errdefer { unsafe { alloc.free(rfilter); } }
             const cond_cnt = @as(usize, r.readU32Le()?);
             if (cond_cnt > 256) return error.CorruptArchive;
-            let conds: std.ArrayListUnmanaged(PolicyConditionOwned) = .empty;
+            let conds = ManagedVec<PolicyConditionOwned>.init(alloc);
             errdefer {
                 let k: usize = 0;
                 while (k < conds.items.len) {
                     conds.items[k].deinit(alloc);
                     k += 1;
                 }
-                conds.deinit(alloc);
+                conds.deinit();
             }
             let c: usize = 0;
             while (c < cond_cnt) {
                 const sc = AttrScope.fromU8(r.readU8()?)?;
                 const ck = r.readStrAlloc(alloc)?;
-                errdefer alloc.free(ck);
+                errdefer { unsafe { alloc.free(ck); } }
                 const op = ConditionOp.fromU8(r.readU8()?)?;
                 const cv = r.readStrAlloc(alloc)?;
-                errdefer alloc.free(cv);
-                conds.append(alloc, PolicyConditionOwned {
+                errdefer { unsafe { alloc.free(cv); } }
+                conds.push(PolicyConditionOwned {
                     scope: sc,
                     key: ck,
                     op: op,
@@ -3726,7 +3736,7 @@ pub struct RbacPolicyEngine {
             }
             const c_ms = r.readI64Le()?;
             const u_ms = r.readI64Le()?;
-            rules.append(alloc, AbacRuleEntry {
+            rules.push(AbacRuleEntry {
                 rule_id: rid,
                 description: desc,
                 effect: effect,
@@ -3739,37 +3749,38 @@ pub struct RbacPolicyEngine {
                 created_at_ms: c_ms,
                 updated_at_ms: u_ms,
             }) catch return error.OutOfMemory;
+            conds = ManagedVec<PolicyConditionOwned>.init(alloc);
             i += 1;
         }
 
         // Delegated Grants
         const grant_cnt = @as(usize, r.readU32Le()?);
         if (grant_cnt > config.max_grants_per_tenant) return error.CorruptArchive;
-        let grants: std.ArrayListUnmanaged(DelegatedGrantEntry) = .empty;
+        let grants = ManagedVec<DelegatedGrantEntry>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < grants.items.len) {
                 grants.items[k].deinit(alloc);
                 k += 1;
             }
-            grants.deinit(alloc);
+            grants.deinit();
         }
         i = 0;
         while (i < grant_cnt) {
             const gid = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(gid);
+            errdefer { unsafe { alloc.free(gid); } }
             const del_id = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(del_id);
+            errdefer { unsafe { alloc.free(del_id); } }
             const root_id = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(root_id);
+            errdefer { unsafe { alloc.free(root_id); } }
             const ag_id = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(ag_id);
+            errdefer { unsafe { alloc.free(ag_id); } }
             const pg_id = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(pg_id);
+            errdefer { unsafe { alloc.free(pg_id); } }
             let perms = r.readStrListAlloc(alloc, 4096)?;
             errdefer freeStringArrayList(alloc, &perms);
             const rscope = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(rscope);
+            errdefer { unsafe { alloc.free(rscope); } }
             const depth = r.readU8()?;
             const max_sub = r.readU8()?;
             const issued = r.readI64Le()?;
@@ -3777,10 +3788,10 @@ pub struct RbacPolicyEngine {
             const status = GrantStatus.fromU8(r.readU8()?)?;
             const rev_ms = r.readI64Le()?;
             const rev_reason = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(rev_reason);
+            errdefer { unsafe { alloc.free(rev_reason); } }
             const just = r.readStrAlloc(alloc)?;
-            errdefer alloc.free(just);
-            grants.append(alloc, DelegatedGrantEntry {
+            errdefer { unsafe { alloc.free(just); } }
+            grants.push(DelegatedGrantEntry {
                 grant_id: gid,
                 delegator_id: del_id,
                 root_delegator_id: root_id,
@@ -3797,10 +3808,11 @@ pub struct RbacPolicyEngine {
                 revoke_reason: rev_reason,
                 justification: just,
             }) catch return error.OutOfMemory;
+            perms = ManagedVec<[]u8>.init(alloc);
             i += 1;
         }
 
-        return TenantSpace {
+        const space = TenantSpace {
             tenant_id: tid,
             roles: roles,
             principals: principals,
@@ -3816,6 +3828,11 @@ pub struct RbacPolicyEngine {
             cyclic_inheritance_blocks: cyc_blk,
             cross_tenant_blocks: xt_blk,
         };
+        roles = ManagedVec<RoleEntry>.init(alloc);
+        principals = ManagedVec<PrincipalEntry>.init(alloc);
+        rules = ManagedVec<AbacRuleEntry>.init(alloc);
+        grants = ManagedVec<DelegatedGrantEntry>.init(alloc);
+        return space;
     }
 
     pub fn importArchive(*_, archive: []const u8): ArchiveImportReport! {
@@ -3825,7 +3842,7 @@ pub struct RbacPolicyEngine {
 
         const comp_payload = archive[RBP_HEADER_SIZE..];
         const raw = zstdDecompress(_.alloc, comp_payload, _.config.max_archive_bytes) catch return error.ZstdError;
-        defer _.alloc.free(raw);
+        defer { unsafe { _.alloc.free(raw); } }
 
         if (raw.len != @as(usize, hdr.raw_len)) return error.CorruptArchive;
         if (computeFnv1a64(raw) != hdr.raw_fnv64) return error.ChecksumMismatch;
@@ -3846,14 +3863,14 @@ pub struct RbacPolicyEngine {
             return error.CorruptArchive;
         }
 
-        let staged: std.ArrayListUnmanaged(TenantSpace) = .empty;
+        let staged = ManagedVec<TenantSpace>.init(_.alloc);
         errdefer {
             let k: usize = 0;
             while (k < staged.items.len) {
                 staged.items[k].deinit(_.alloc);
                 k += 1;
             }
-            staged.deinit(_.alloc);
+            staged.deinit();
         }
 
         let roles_imported: usize = 0;
@@ -3869,7 +3886,7 @@ pub struct RbacPolicyEngine {
             principals_imported += space.principals.items.len;
             rules_imported += space.rules.items.len;
             grants_imported += space.grants.items.len;
-            staged.append(_.alloc, space) catch return error.OutOfMemory;
+            staged.push(space) catch return error.OutOfMemory;
             ti += 1;
         }
 
@@ -3887,7 +3904,7 @@ pub struct RbacPolicyEngine {
         if (_.tenants.items.len + new_tenants > _.config.max_tenants) {
             return error.TenantCapacityExceeded;
         }
-        _.tenants.ensureTotalCapacity(_.alloc, _.tenants.items.len + new_tenants) catch return error.OutOfMemory;
+        _.tenants.ensureUnusedCapacity(new_tenants) catch return error.OutOfMemory;
 
         // Atomic infallible commit
         ti = 0;
@@ -3901,7 +3918,7 @@ pub struct RbacPolicyEngine {
             }
             ti += 1;
         }
-        staged.deinit(_.alloc);
+        staged.deinit();
 
         _.global_evaluations = @max(_.global_evaluations, g_evals);
         _.global_allows = @max(_.global_allows, g_allows);

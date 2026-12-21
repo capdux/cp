@@ -90,7 +90,7 @@ pub class HttpParser {
     pub fn init(*_, max_headers: usize): void! {
         const cap = if (max_headers == 0) 64 else max_headers;
         const alloc = std.heap.page_allocator;
-        const buf = alloc.alloc(phr_header, cap) catch return PicoHttpError.OutOfMemory;
+        const buf = unsafe { alloc.alloc(phr_header, cap) } catch return PicoHttpError.OutOfMemory;
         _.allocator = alloc;
         _.headers_ptr = buf.ptr;
         _.max_headers = cap;
