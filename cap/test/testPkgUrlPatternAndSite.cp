@@ -262,4 +262,55 @@ fn main() {
         expect_eq(eqStr(ss2, "https://example.com.cn"), true);
         expect_eq(schemefulSite("data:text/plain,hello", sbuf[0..]) == null, true);
     });
+
+    test("8. URLPattern WPT — absent search/hash wildcard, relative without baseURL, baseURL escaping, relative pathname, port/IDNA/regexp validation", () => {
+        // 1. Absent search/hash defaults to "*" instead of ""
+        const p_q = URLPattern.fromString("?bar", "https://example.com/foo#baz").?;
+        expect_eq(eqStr(p_q.pathname, "/foo"), true);
+        expect_eq(eqStr(p_q.search, "bar"), true);
+        expect_eq(eqStr(p_q.hash, "*"), true);
+
+        const p_p = URLPattern.fromString("/foo", "https://example.com/bar?x=1#y").?;
+        expect_eq(eqStr(p_p.pathname, "/foo"), true);
+        expect_eq(eqStr(p_p.search, "*"), true);
+        expect_eq(eqStr(p_p.hash, "*"), true);
+
+        // 2. Relative constructor strings without baseURL must fail (return null)
+        expect_eq(URLPattern.fromString("/foo", null) == null, true);
+        expect_eq(URLPattern.fromString("?foo", null) == null, true);
+        expect_eq(URLPattern.fromString("#foo", null) == null, true);
+        expect_eq(URLPattern.fromString("//example.com/foo", null) == null, true);
+
+        // 3. Inherited baseURL components escape pattern metacharacters
+        const p_esc = URLPattern.fromString("#foo", "https://example.com/?q=*&v=?&hmm={}&umm=()").?;
+        expect_eq(eqStr(p_esc.hash, "foo"), true);
+        expect_eq(eqStr(p_esc.search, "q=\\*&v=\\?&hmm=\\{\\}&umm=\\(\\)"), true);
+
+        // 4a. Relative init.pathname resolved against baseURL
+        const p_rel = URLPattern.fromInit(URLPatternInit{
+            pathname: "bar",
+            baseURL: "https://example.com/foo/baz",
+        }).?;
+        expect_eq(eqStr(p_rel.pathname, "/foo/bar"), true);
+        expect_eq(p_rel.testUrl("https://example.com/foo/bar", null), true);
+
+        // 4b. Port > 65535 and non-digit port rejected
+        expect_eq(URLPattern.fromInit(URLPatternInit{ port: "65536" }) == null, true);
+        expect_eq(URLPattern.fromInit(URLPatternInit{ port: "abc" }) == null, true);
+        const p_port = URLPattern.fromInit(URLPatternInit{ protocol: "https", port: "443" }).?;
+        expect_eq(eqStr(p_port.port, ""), true);
+
+        // 4c. IDNA/punycode hostname canonicalization
+        const p_idna = URLPattern.fromString("https://bücher.example/books", null).?;
+        expect_eq(eqStr(p_idna.hostname, "xn--bcher-kva.example"), true);
+
+        // 4d. Invalid group regexp and duplicate group names rejected
+        expect_eq(URLPattern.fromString("https://example.com/(:a(b))", null) == null, true);
+        expect_eq(URLPattern.fromString("https://example.com/([a-z)", null) == null, true);
+        expect_eq(URLPattern.fromString("https://example.com/(*foo)", null) == null, true);
+        expect_eq(URLPattern.fromString("https://example.com/:id/:id", null) == null, true);
+        // Non-capturing nested group `((?:...))` is valid
+        const p_nc = URLPattern.fromString("https://example.com/:kind((?:foo|bar))", null).?;
+        expect_eq(p_nc.hasRegExpGroups(), true);
+    });
 }

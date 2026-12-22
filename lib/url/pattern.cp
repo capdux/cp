@@ -10,6 +10,11 @@ import {
     stripTrailingColon,
     stripLeadingQuestion,
     stripLeadingHash,
+    escapePatternString,
+    canonicalizeProtocol,
+    canonicalizePort,
+    canonicalizeHostname,
+    resolveRelativePatternPath,
 } from "./_pattern/url_parser.cp";
 
 import {
@@ -83,53 +88,56 @@ pub struct URLPattern {
         const has_path = init.pathname != null;
         const has_search = init.search != null;
 
-        const proto_pat = if (init.protocol != null)
+        const proto_raw = if (init.protocol != null)
             stripTrailingColon(init.protocol.?)
         else if (has_base)
-            base.protocol
+            escapePatternString(base.protocol)
         else
             "*";
+        const proto_pat = canonicalizeProtocol(proto_raw) ?? return null;
 
         const user_pat = if (init.username != null) init.username.? else "*";
         const pass_pat = if (init.password != null) init.password.? else "*";
 
-        const host_pat = if (init.hostname != null)
+        const host_raw = if (init.hostname != null)
             init.hostname.?
         else if (has_base && !has_proto)
-            base.hostname
+            escapePatternString(base.hostname)
         else
             "*";
+        const host_pat = canonicalizeHostname(host_raw) ?? return null;
 
-        let port_pat = if (init.port != null)
+        const port_raw = if (init.port != null)
             init.port.?
         else if (has_base && !has_proto && !has_host)
-            base.port
+            escapePatternString(base.port)
         else
             "*";
+        const port_pat = canonicalizePort(port_raw, proto_pat) ?? return null;
 
-        const def_port = defaultPortForProtocol(proto_pat);
-        if (def_port.len > 0 && upEq(port_pat, def_port)) {
-            port_pat = "";
+        let path_pat: string = "*";
+        if (init.pathname != null) {
+            const rp = init.pathname.?;
+            if (has_base && !has_proto && !has_host && !has_port && rp.len > 0 && rp[0] != '/') {
+                path_pat = resolveRelativePatternPath(base.pathname, rp);
+            } else {
+                path_pat = rp;
+            }
+        } else if (has_base && !has_proto && !has_host && !has_port) {
+            path_pat = escapePatternString(base.pathname);
         }
-
-        const path_pat = if (init.pathname != null)
-            init.pathname.?
-        else if (has_base && !has_proto && !has_host && !has_port)
-            base.pathname
-        else
-            "*";
 
         const search_pat = if (init.search != null)
             stripLeadingQuestion(init.search.?)
         else if (has_base && !has_proto && !has_host && !has_port && !has_path)
-            base.search
+            escapePatternString(base.search)
         else
             "*";
 
         const hash_pat = if (init.hash != null)
             stripLeadingHash(init.hash.?)
         else if (has_base && !has_proto && !has_host && !has_port && !has_path && !has_search)
-            base.hash
+            escapePatternString(base.hash)
         else
             "*";
 

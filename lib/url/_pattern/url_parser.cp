@@ -1,6 +1,9 @@
 // Source: Clean-room pure-CP implementation of WHATWG URLPattern Standard (https://urlpattern.spec.whatwg.org/)
 // packages/urlpattern/src/url_parser.cp — URL component parser, baseURL resolver & constructor string parser.
 
+const std = @import("std");
+import { OwnedBytes } from "../../col/raiiContainers.cp";
+import { toAscii as idnaToAscii } from "../../text/idna.cp";
 import {
     URLPatternInit,
     ParsedUrlComponents,
@@ -55,6 +58,146 @@ pub fn stripLeadingHash(s: string): string {
     return s;
 }
 
+/// Returns true if `s` contains any URLPattern syntax metacharacter.
+pub fn hasPatternMeta(s: string): bool {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '+' || c == '*' || c == '?' || c == ':' || c == '{' || c == '}' || c == '(' || c == ')' || c == '\\') {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// WHATWG URLPattern §3 "escape a pattern string":
+/// Escapes `+`, `*`, `?`, `:`, `{`, `}`, `(`, `)`, `\` with a leading `\`.
+/// Zero-allocation fast path when `s` contains no metacharacters.
+pub fn escapePatternString(s: string): string {
+    if (!hasPatternMeta(s)) return s;
+    let out = OwnedBytes.init(std.heap.page_allocator);
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '+' || c == '*' || c == '?' || c == ':' || c == '{' || c == '}' || c == '(' || c == ')' || c == '\\') {
+            out.appendByte('\\') catch return s;
+        }
+        out.appendByte(c) catch return s;
+    }
+    return out.toOwnedSlice() catch return s;
+}
+
+fn hasUppercaseAscii(s: string): bool {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (s[i] >= 'A' && s[i] <= 'Z') return true;
+    }
+    return false;
+}
+
+fn toLowerAllocIfNeeded(s: string): string {
+    if (!hasUppercaseAscii(s)) return s;
+    let out = OwnedBytes.init(std.heap.page_allocator);
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        out.appendByte(upToLower(s[i])) catch return s;
+    }
+    return out.toOwnedSlice() catch return s;
+}
+
+fn hasNonAscii(s: string): bool {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (s[i] >= 0x80) return true;
+    }
+    return false;
+}
+
+fn isForbiddenHostChar(c: u8): bool {
+    return c == 0x00 || c == '\t' || c == '\n' || c == '\r' || c == ' ' ||
+        c == '#' || c == '/' || c == ':' || c == '<' || c == '>' ||
+        c == '?' || c == '@' || c == '[' || c == '\\' || c == ']' ||
+        c == '^' || c == '|';
+}
+
+/// Validate & canonicalize a literal protocol (no pattern metacharacters).
+pub fn canonicalizeProtocol(proto: string): string? {
+    if (proto.len == 0) return "";
+    if (hasPatternMeta(proto)) return proto;
+    if (!upIsAlpha(proto[0])) return null;
+    let i: usize = 1;
+    while (i < proto.len) : (i += 1) {
+        if (!isSchemeChar(proto[i])) return null;
+    }
+    return toLowerAllocIfNeeded(proto);
+}
+
+/// Validate & canonicalize a literal port string (digits only, <= 65535, strips leading zeros and default port).
+pub fn canonicalizePort(port: string, proto: string): string? {
+    if (port.len == 0) return "";
+    if (hasPatternMeta(port)) return port;
+
+    let val: u32 = 0;
+    let i: usize = 0;
+    while (i < port.len) : (i += 1) {
+        const c = port[i];
+        if (!upIsDigit(c)) return null;
+        val = val * 10 + ((c - '0') as u32);
+        if (val > 65535) return null;
+    }
+
+    // Strip leading zeros (keeping single "0" if val == 0)
+    let start: usize = 0;
+    while (start + 1 < port.len && port[start] == '0') : (start += 1) {}
+    const norm = port[start..];
+
+    const def_port = defaultPortForProtocol(proto);
+    if (def_port.len > 0 && upEq(norm, def_port)) {
+        return "";
+    }
+    return norm;
+}
+
+/// Validate & canonicalize a literal hostname (IPv6 bracketed, ASCII lowercase, or IDNA punycode).
+pub fn canonicalizeHostname(host: string): string? {
+    if (host.len == 0) return "";
+    if (hasPatternMeta(host)) return host;
+
+    // Bracketed IPv6 literal `[...]`
+    if (host[0] == '[') {
+        if (host.len < 3 || host[host.len - 1] != ']') return null;
+        return toLowerAllocIfNeeded(host);
+    }
+
+    // Non-ASCII domain -> IDNA/punycode toAscii
+    if (hasNonAscii(host)) {
+        const ascii = idnaToAscii(std.heap.page_allocator, host) catch return null;
+        return ascii;
+    }
+
+    let i: usize = 0;
+    while (i < host.len) : (i += 1) {
+        if (isForbiddenHostChar(host[i])) return null;
+    }
+    return toLowerAllocIfNeeded(host);
+}
+
+/// Resolve a relative URLPattern pathname (not starting with `/`) against an escaped `base_path` directory.
+pub fn resolveRelativePatternPath(base_path: string, rel_pat: string): string {
+    let dir_end: usize = 0;
+    let i: usize = 0;
+    while (i < base_path.len) : (i += 1) {
+        if (base_path[i] == '/') dir_end = i + 1;
+    }
+    const base_dir = if (dir_end > 0) base_path[0..dir_end] else "/";
+    const esc_dir = escapePatternString(base_dir);
+
+    let out = OwnedBytes.init(std.heap.page_allocator);
+    out.appendSlice(esc_dir) catch return rel_pat;
+    out.appendSlice(rel_pat) catch return rel_pat;
+    return out.toOwnedSlice() catch return rel_pat;
+}
+
 fn failParsed(): ParsedUrlComponents {
     return ParsedUrlComponents{
         protocol: "",
@@ -81,7 +224,7 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
         return failParsed();
     }
 
-    const protocol = input[0..i];
+    const protocol = toLowerAllocIfNeeded(input[0..i]);
     let pos: usize = i + 1;
 
     let username: string = "";
@@ -167,10 +310,12 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
             }
         }
 
-        // Strip default port for special schemes
-        const def_port = defaultPortForProtocol(protocol);
-        if (def_port.len > 0 && upEq(port, def_port)) {
-            port = "";
+        // Validate & canonicalize hostname + port
+        if (hostname.len > 0) {
+            hostname = canonicalizeHostname(hostname) ?? return failParsed();
+        }
+        if (port.len > 0) {
+            port = canonicalizePort(port, protocol) ?? return failParsed();
         }
     }
 
@@ -537,27 +682,29 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
 
     let init = URLPatternInit{ baseURL: base_url };
 
-    // Case A: Hash-only `#...`
+    // Case A: Hash-only `#...` (relative — requires baseURL)
     if (input[0] == '#') {
+        if (base_url == null) return null;
         init.hash = input[1..];
         return init;
     }
 
-    // Case B: Search-only `?q[#h]`
+    // Case B: Search-only `?q[#h]` (relative — requires baseURL; absent hash stays null -> "*")
     if (input[0] == '?') {
+        if (base_url == null) return null;
         const hash_idx = findAtDepth0(input, 1, '#');
         if (hash_idx != null) {
             init.search = input[1..hash_idx.?];
             init.hash = input[hash_idx.? + 1 ..];
         } else {
             init.search = input[1..];
-            init.hash = "";
         }
         return init;
     }
 
-    // Case C: Root-relative pathname `/path[?q][#h]`
+    // Case C: Root-relative pathname `/path[?q][#h]` (relative — requires baseURL; absent search/hash stay null -> "*")
     if (input[0] == '/' && !(input.len >= 2 && input[1] == '/')) {
+        if (base_url == null) return null;
         const path_end = findPathEndDepth0(input, 0);
         init.pathname = input[0..path_end];
         let pos = path_end;
@@ -568,14 +715,9 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
                 init.hash = input[hash_idx.? + 1 ..];
             } else {
                 init.search = input[pos + 1 ..];
-                init.hash = "";
             }
         } else if (pos < input.len && input[pos] == '#') {
-            init.search = "";
             init.hash = input[pos + 1 ..];
-        } else {
-            init.search = "";
-            init.hash = "";
         }
         return init;
     }
@@ -585,6 +727,7 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
     let has_authority = false;
 
     if (input.len >= 2 && input[0] == '/' && input[1] == '/') {
+        if (base_url == null) return null;
         has_authority = true;
         pos = 2;
     } else {
@@ -604,14 +747,9 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
                     init.hash = input[hash_idx.? + 1 ..];
                 } else {
                     init.search = input[p2 + 1 ..];
-                    init.hash = "";
                 }
             } else if (p2 < input.len && input[p2] == '#') {
-                init.search = "";
                 init.hash = input[p2 + 1 ..];
-            } else {
-                init.search = "";
-                init.hash = "";
             }
             return init;
         }
@@ -653,7 +791,7 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
         }
     }
 
-    // Parse pathname, search, hash
+    // Parse pathname, search, hash (absent search/hash remain null -> "*")
     const path_end = findPathEndDepth0(input, pos);
     const raw_path = input[pos..path_end];
     if (has_authority && raw_path.len == 0) {
@@ -670,14 +808,9 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
             init.hash = input[hash_idx.? + 1 ..];
         } else {
             init.search = input[pos + 1 ..];
-            init.hash = "";
         }
     } else if (pos < input.len && input[pos] == '#') {
-        init.search = "";
         init.hash = input[pos + 1 ..];
-    } else {
-        init.search = "";
-        init.hash = "";
     }
 
     return init;

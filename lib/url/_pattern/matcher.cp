@@ -186,6 +186,107 @@ fn stealImplicitPrefix(parts: []PatternPart, part_count: *usize, delimiter: u8):
     return delimSlice(delimiter);
 }
 
+/// Validates a WHATWG URLPattern regexp group body `(...)`:
+/// - Must be non-empty ASCII only (WHATWG URLPattern §4.2)
+/// - No dangling trailing backslash
+/// - Balanced character classes `[...]` (no unclosed `[`)
+/// - No nested capturing groups (only `(?:...)`, `(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)` allowed)
+/// - No leading unescaped quantifier (`*`, `+`, `?`) at start of group/sub-group/alternation
+fn validateRegExpGroup(re: string): bool {
+    if (re.len == 0) return false;
+    let i: usize = 0;
+    let in_class = false;
+    let paren_depth: usize = 0;
+    let at_atom_start = true;
+    while (i < re.len) : (i += 1) {
+        const c = re[i];
+        if (c >= 0x80) return false;
+        if (c == '\\') {
+            if (i + 1 >= re.len) return false;
+            if (re[i + 1] >= 0x80) return false;
+            i += 1;
+            at_atom_start = false;
+            continue;
+        }
+        if (in_class) {
+            if (c == ']') {
+                in_class = false;
+                at_atom_start = false;
+            }
+            continue;
+        }
+        if (c == '[') {
+            in_class = true;
+            continue;
+        }
+        if (c == '(') {
+            // Nested capturing groups are forbidden in WHATWG URLPattern; must start with `(?`
+            if (i + 1 >= re.len || re[i + 1] != '?') return false;
+            paren_depth += 1;
+            i += 1;
+            if (i + 1 < re.len && (re[i + 1] == ':' || re[i + 1] == '=' || re[i + 1] == '!')) {
+                i += 1;
+            } else if (i + 2 < re.len && re[i + 1] == '<' && (re[i + 2] == '=' || re[i + 2] == '!')) {
+                i += 2;
+            } else {
+                // Invalid `(?...)` syntax (e.g. named nested group `(?<foo>...)`)
+                return false;
+            }
+            at_atom_start = true;
+            continue;
+        }
+        if (c == ')') {
+            if (paren_depth == 0) return false;
+            paren_depth -= 1;
+            at_atom_start = false;
+            continue;
+        }
+        if (c == '|') {
+            at_atom_start = true;
+            continue;
+        }
+        if (at_atom_start && (c == '*' || c == '+' || c == '?')) {
+            return false;
+        }
+        at_atom_start = false;
+    }
+    return !in_class && paren_depth == 0;
+}
+
+fn hasDuplicateGroupName(parts: []const PatternPart, count: usize, sub_parts: []const PatternPart, sub_count: usize): bool {
+    let names: [64]string = [""; 64];
+    let n: usize = 0;
+    let i: usize = 0;
+    while (i < count) : (i += 1) {
+        const nm = parts[i].name;
+        if (nm.len > 0) {
+            let j: usize = 0;
+            while (j < n) : (j += 1) {
+                if (upEq(names[j], nm)) return true;
+            }
+            if (n < names.len) {
+                names[n] = nm;
+                n += 1;
+            }
+        }
+    }
+    i = 0;
+    while (i < sub_count) : (i += 1) {
+        const nm = sub_parts[i].name;
+        if (nm.len > 0) {
+            let j: usize = 0;
+            while (j < n) : (j += 1) {
+                if (upEq(names[j], nm)) return true;
+            }
+            if (n < names.len) {
+                names[n] = nm;
+                n += 1;
+            }
+        }
+    }
+    return false;
+}
+
 fn parsePartSeq(
     pattern: string,
     delimiter: u8,
@@ -268,7 +369,7 @@ fn parsePartSeq(
                     const close_p = findMatchingParen(pattern, i) ?? return false;
                     kind = PartKind.Regexp;
                     regex_val = pattern[i + 1 .. close_p];
-                    if (regex_val.len == 0) return false;
+                    if (!validateRegExpGroup(regex_val)) return false;
                     has_regexp.* = true;
                     i = close_p + 1;
                 }
@@ -293,7 +394,7 @@ fn parsePartSeq(
             if (c == '(') {
                 const close_p = findMatchingParen(pattern, i) ?? return false;
                 const regex_val = pattern[i + 1 .. close_p];
-                if (regex_val.len == 0) return false;
+                if (!validateRegExpGroup(regex_val)) return false;
                 i = close_p + 1;
 
                 const prefix = if (allow_groups) stealImplicitPrefix(out_parts, out_count, delimiter) else "";
@@ -397,6 +498,9 @@ pub fn compileComponent(pattern: string, delimiter: u8, ignore_case: bool): Comp
         &next_num_group,
         &has_regexp,
     )) {
+        return comp;
+    }
+    if (hasDuplicateGroupName(comp.parts[0..], comp.part_count, comp.sub_parts[0..], comp.sub_part_count)) {
         return comp;
     }
     comp.has_regexp_groups = has_regexp;
