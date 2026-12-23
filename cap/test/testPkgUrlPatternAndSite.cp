@@ -313,4 +313,34 @@ fn main() {
         const p_nc = URLPattern.fromString("https://example.com/:kind((?:foo|bar))", null).?;
         expect_eq(p_nc.hasRegExpGroups(), true);
     });
+
+    test("9. URLPattern WPT — FullWildcard implicit prefix & modifiers (*?, *+, **)", () => {
+        // Optional full wildcard `/*?` steals implicit `/` prefix and parses `?` modifier
+        const p_opt = URLPattern.fromInit(URLPatternInit{ pathname: "/foo/*?" }).?;
+        expect_eq(p_opt.testUrl("https://example.com/foo/bar", null), true);
+        expect_eq(p_opt.testUrl("https://example.com/foo/bar/baz", null), true);
+        expect_eq(p_opt.testUrl("https://example.com/foo/", null), true);
+        expect_eq(p_opt.testUrl("https://example.com/foo", null), true);
+        expect_eq(p_opt.testUrl("https://example.com/foobar", null), false);
+
+        const r_bar = p_opt.exec("https://example.com/foo/bar/baz", null).?;
+        expect_eq(eqOptStr(r_bar.pathname.get("0"), "bar/baz"), true);
+        const r_empty = p_opt.exec("https://example.com/foo/", null).?;
+        expect_eq(eqOptStr(r_empty.pathname.get("0"), ""), true);
+        const r_omit = p_opt.exec("https://example.com/foo", null).?;
+        expect_eq(r_omit.pathname.has("0"), true);
+        expect_eq(r_omit.pathname.get("0") == null, true);
+
+        // One-or-more full wildcard `/*+` requires the `/` prefix
+        const p_plus = URLPattern.fromInit(URLPatternInit{ pathname: "/foo/*+" }).?;
+        expect_eq(p_plus.testUrl("https://example.com/foo/bar", null), true);
+        expect_eq(p_plus.testUrl("https://example.com/foo/", null), true);
+        expect_eq(p_plus.testUrl("https://example.com/foo", null), false);
+
+        // Zero-or-more full wildcard `/**`
+        const p_star = URLPattern.fromInit(URLPatternInit{ pathname: "/foo/**" }).?;
+        expect_eq(p_star.testUrl("https://example.com/foo", null), true);
+        expect_eq(p_star.testUrl("https://example.com/foo/a/b", null), true);
+        expect_eq(p_star.testUrl("https://example.com/foobar", null), false);
+    });
 }

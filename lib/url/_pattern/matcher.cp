@@ -333,20 +333,24 @@ fn parsePartSeq(
             }
 
             if (c == '*') {
+                i += 1;
+                const prefix = if (allow_groups) stealImplicitPrefix(out_parts, out_count, delimiter) else "";
+                const mod = parseModifier(pattern, i);
+                if (mod != PartModifier.None) i += 1;
+
                 const gname = if (next_num_group.* < NUM_GROUP_NAMES.len) NUM_GROUP_NAMES[next_num_group.*] else "31";
                 next_num_group.* += 1;
                 if (out_count.* >= out_parts.len) return false;
                 out_parts[out_count.*] = PatternPart{
                     kind: PartKind.FullWildcard,
-                    modifier: PartModifier.None,
+                    modifier: mod,
                     name: gname,
-                    prefix: "",
+                    prefix: prefix,
                     value: "",
                     sub_start: 0,
                     sub_count: 0,
                 };
                 out_count.* += 1;
-                i += 1;
                 continue;
             }
 
@@ -938,18 +942,30 @@ fn matchParts(
         return matchParts(comp, parts, idx + 1, input, nxt, require_end, out_end, res);
     }
 
-    // 2. FullWildcard (`*`)
+    // 2. FullWildcard (`*`, `*?`, `*+`, `**`) with optional implicit prefix & modifier
     if (part.kind == PartKind.FullWildcard) {
-        // Greedy: try from end of input down to pos
-        let end = input.len;
-        while (true) {
+        const after_prefix = matchEscapedLiteral(part.prefix, input, pos, comp.ignore_case);
+        if (after_prefix != null) {
+            const val_start = after_prefix.?;
+            // Greedy: try from end of input down to val_start
+            let end = input.len;
+            while (true) {
+                res.group_count = saved_group_count;
+                setGroup(res, part.name, input[val_start..end]);
+                if (matchParts(comp, parts, idx + 1, input, end, require_end, out_end, res)) {
+                    return true;
+                }
+                if (end == val_start) break;
+                end -= 1;
+            }
+        }
+        // Optional (`*?`) or ZeroOrMore (`**`): backtrack to 0 matches (group = null)
+        if (part.modifier == PartModifier.Optional || part.modifier == PartModifier.ZeroOrMore) {
             res.group_count = saved_group_count;
-            setGroup(res, part.name, input[pos..end]);
-            if (matchParts(comp, parts, idx + 1, input, end, require_end, out_end, res)) {
+            setGroup(res, part.name, null);
+            if (matchParts(comp, parts, idx + 1, input, pos, require_end, out_end, res)) {
                 return true;
             }
-            if (end == pos) break;
-            end -= 1;
         }
         res.group_count = saved_group_count;
         return false;
