@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-18",
+  "updated_at": "2026-12-25",
   "entries": [
     {
       "source_registry": "npm",
@@ -35236,6 +35236,36 @@
       ],
       "absorbed_at": "2026-12-21",
       "description": "Servo html5ever + markup5ever_rcdom native Rust HTML5 DOM parser, index.html rewriter & serializer"
+    },
+    {
+      "source_registry": "github",
+      "source_name": "kicad",
+      "source_repo": "https://github.com/capdux/capeda",
+      "license": "GPL-3.0-or-later",
+      "cp_target": "@cap/kicad",
+      "kind": "native_cpp",
+      "aliases": [
+        "kicad",
+        "kicad-headless",
+        "@cap/kicad"
+      ],
+      "absorbed_at": "2026-12-25",
+      "description": "Strict-RAII CP bindings for KiCad S-Expression AST, verified SQLite PartStore, headless ERC/DRC self-healing & isolated libkicad_headless OS worker"
+    },
+    {
+      "source_registry": "github",
+      "source_name": "sculta",
+      "source_repo": "https://github.com/capdux/capeda",
+      "license": "GPL-3.0-or-later",
+      "cp_target": "@cap/sculta",
+      "kind": "native_rust",
+      "aliases": [
+        "sculta",
+        "sculta-3d",
+        "@cap/sculta"
+      ],
+      "absorbed_at": "2026-12-25",
+      "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust Sculta headless 3D/STEP/3MF/GLB/PNG modeling engine"
     }
   ],
   "cap:task": {
@@ -46505,6 +46535,30 @@
     "aliases": [
       "html5ever",
       "parse5"
+    ]
+  },
+  "@cap/kicad": {
+    "name": "@cap/kicad",
+    "ver": "0.7.0",
+    "license": "GPL-3.0-or-later",
+    "path": "packages/@cap/kicad",
+    "kind": "native-worker",
+    "description": "Strict-RAII CP bindings for KiCad S-Expression AST, verified SQLite PartStore, headless ERC/DRC self-healing & isolated libkicad_headless OS worker",
+    "aliases": [
+      "kicad",
+      "kicad-headless"
+    ]
+  },
+  "@cap/sculta": {
+    "name": "@cap/sculta",
+    "ver": "0.7.0",
+    "license": "GPL-3.0-or-later",
+    "path": "packages/@cap/sculta",
+    "kind": "native-worker",
+    "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust Sculta headless 3D/STEP/3MF/GLB/PNG modeling engine",
+    "aliases": [
+      "sculta",
+      "sculta-3d"
     ]
   }
 }
