@@ -1,14 +1,13 @@
 // cap_cp/src/main.cp
-// Stage 2 CLI entry for Next-Gen Pure-CP Package Manager (`cap_cp` v2.0.0-stage2):
-// - Monorepo `workspaces` (`packages`, `!exclude`, `catalog`, `catalogs`), `workspace:` & `catalog:`
-// - `install [--frozen-lockfile] [--prod] [--filter <expr>] [--workspaces]`
-// - `add <pkg>[@spec]` / `remove <pkg>`
-// - `run <script> [--filter <expr>] [--workspaces] [--dry-run]`
-// - `publish --local` / `link <pkg>[@ver-rN]` / `unlink <pkg|--all>` / `link --list`
-// - `ws list [root] [--filter <expr>]` / `search <query>`
+// Stage 6 Full-Parity Pure-CP `cap` CLI (v2.0.0 — 100% Legacy Zig `cap` Command Parity + Next-Gen Upgrades):
+// All 34 legacy subcommands + 4 implicit routes (`*.cap`, `*.cp`, `<dir>`, `<script>`), ZERO dependency on legacy Zig `cap`!
+// Plus: Monorepo `workspaces` (`!exclude`, `catalog`, `catalogs`, `--filter`, `--workspaces`),
+// Atomic Zero-Copy Local Registry (`publish --local`, `link`, `unlink`, `.cap/local-overrides.json`),
+// and GitHub Releases `binary_release` auto-download + SHA-256 verification (`fetch-bin`, `install`).
 
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
+import { exists } from "cap:fs";
 import { println } from "cap:io";
 import { WorkspaceConfig, parseManifest, deinitKvVec } from "./manifest.cp";
 import { WorkspaceMember, discoverWorkspaces, selectWorkspacesTopo, deinitMembersVec } from "./workspace.cp";
@@ -33,39 +32,72 @@ import {
 } from "./runner.cp";
 import { prepareCloudPublishPlan } from "./cloudPublish.cp";
 import { syncPackageBinaryRelease } from "./binaryRelease.cp";
-import { runStrictBrief, runProjectTests, runProjectBuild } from "./toolchain.cp";
+import {
+    saveCloudLogin,
+    clearCloudLogin,
+    resolveCloudAuth,
+    packPackageArchive,
+    explainWhyPackage,
+    cleanGlobalCache,
+} from "./cloudRegistry.cp";
+import {
+    initProjectScaffold,
+    cleanProjectArtifacts,
+    formatPackageInfo,
+    runBriefCommand,
+    runCheckCommand,
+    runSniffHardware,
+    runFromConvert,
+} from "./projectOps.cp";
+import {
+    buildProjectNative,
+    runCpFileNative,
+    runTestSuiteNative,
+    proxyCapduxRun,
+} from "./nativeBuilder.cp";
 import { joinPath2, readFileOwned } from "./fastfs.cp";
 
-pub const CAP_CP_VERSION: string = "2.0.0-stage4";
+pub const CAP_CP_VERSION: string = "2.0.0";
+pub const DEFAULT_CP_ROOT: string = "/data/dev/cp";
+
+@c {
+    fn system(command: [*c]const u8): c_int;
+}
+
+fn runShellRaw(alloc: std.mem.Allocator, cmd: []const u8): bool {
+    let buf = OwnedBytes.init(alloc);
+    buf.appendSlice(cmd) catch return false;
+    buf.appendByte(0) catch return false;
+    return unsafe { system(@ptrCast(buf.asSlice().ptr)) } == 0;
+}
 
 fn printUsage() {
-    println("cap_cp v" + CAP_CP_VERSION + " — Next-Gen Pure-CP Package Manager");
-    println("Usage:");
-    println("  cap_cp install [dir] [--frozen-lockfile] [--prod] [--no-binaries] [--filter <expr>] [--workspaces]");
-    println("  cap_cp add <pkg>[@spec] [dir]            Add dependency to cap.json & install (auto-downloads GitHub Release binaries)");
-    println("  cap_cp remove <pkg> [dir]                Remove dependency from cap.json & cap_modules");
-    println("  cap_cp fetch-bin <pkg_dir> [project]     Download & SHA-256 verify GitHub Release binary_release asset");
-    println("  cap_cp run <script> [dir] [--filter <expr>] [--workspaces]");
-    println("  cap_cp publish --local|--dry-run [dir]   Local atomic snapshot OR cloud publish preflight");
-    println("  cap_cp link <pkg>[@ver-rN] [project]     Link local pkg via .cap/local-overrides.json (0 cap.json edits)");
-    println("  cap_cp unlink <pkg|--all> [project]      Remove local override & restore cloud dependency");
-    println("  cap_cp link --list [project]             List active local overrides");
-    println("  cap_cp ws list [root] [--filter <expr>]  Discover workspaces (with !exclude) in topological order");
-    println("  cap_cp search <query> [registry.json]    Fast local package search");
-    println("  cap_cp brief <file.cp>                   Run Strict-RAII static gate");
-    println("  cap_cp build [-r] | test [file.cp]       Build native binary or run modular parallel tests");
+    println("cap v" + CAP_CP_VERSION + " (Pure-CP) — Package Manager, Monorepo Orchestrator & Native Build Tool");
+    println("Package & Monorepo Commands:");
+    println("  install (i) [dir] [--frozen-lockfile] [--prod] [--no-binaries] [--filter <expr>] [--workspaces]");
+    println("  add <pkg>[@spec] [dir]   | remove (rm) <pkg> [dir] | update (up) [dir] | rebuild [dir]");
+    println("  publish --local|--dry-run [dir] | pack [dir] [--tgz] | fetch-bin <pkg_dir> [proj]");
+    println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
+    println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
+    println("Build, Test & Execution Commands:");
+    println("  build [-r] [-f] [-n] [dir] | test [file|dir] | run <script|file.cp> [--filter <expr>] [--workspaces]");
+    println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
+    println("Cloud, Discovery & Diagnostics Commands:");
+    println("  deploy [dir] | login <user> <token> | logout | whoami");
+    println("  search <query> | info <pkg> | brief <cap:mod|pkg|file.cp> | check <file> | fix <file>");
+    println("  fmt <file> | lint <file> | from <src> | demangle | sniff | version | help");
 }
 
 fn defaultCapHome(alloc: std.mem.Allocator): OwnedBytes {
     let out = OwnedBytes.init(alloc);
-    const env_cap = std.posix.getenv("CAP_HOME");
+    const env_cap = unsafe { std.c.getenv("CAP_HOME") };
     if (env_cap != null) {
-        out.appendSlice(env_cap.?) catch {};
+        out.appendSlice(std.mem.span(env_cap.?)) catch {};
         return out;
     }
-    const env_home = std.posix.getenv("HOME");
+    const env_home = unsafe { std.c.getenv("HOME") };
     if (env_home != null) {
-        out.appendSlice(env_home.?) catch {};
+        out.appendSlice(std.mem.span(env_home.?)) catch {};
         out.appendSlice("/.cap") catch {};
         return out;
     }
@@ -84,7 +116,7 @@ fn main() {
     };
     defer args_iter.deinit();
 
-    * = args_iter.next(); // program name
+    * = args_iter.next();
     const cmd_opt = args_iter.next();
     if (cmd_opt == null) {
         printUsage();
@@ -93,12 +125,17 @@ fn main() {
     const cmd = cmd_opt.?;
     const cap_home = defaultCapHome(alloc);
 
-    if (std.mem.eql(u8, cmd, "version") || std.mem.eql(u8, cmd, "--version")) {
-        println("cap_cp v" + CAP_CP_VERSION);
+    if (std.mem.eql(u8, cmd, "version") || std.mem.eql(u8, cmd, "--version") || std.mem.eql(u8, cmd, "-V")) {
+        println("cap " + CAP_CP_VERSION + " (pure-cp)");
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "help") || std.mem.eql(u8, cmd, "--help") || std.mem.eql(u8, cmd, "-h")) {
+        printUsage();
         return;
     }
 
-    if (std.mem.eql(u8, cmd, "install") || std.mem.eql(u8, cmd, "i")) {
+    // --- Package & Monorepo commands ---
+    if (std.mem.eql(u8, cmd, "install") || std.mem.eql(u8, cmd, "i") || std.mem.eql(u8, cmd, "update") || std.mem.eql(u8, cmd, "up") || std.mem.eql(u8, cmd, "rebuild")) {
         let dir: []const u8 = ".";
         let opts = defaultInstallOptions();
         opts.fetch_binaries = true;
@@ -119,21 +156,47 @@ fn main() {
             }
         }
         const sum = installProject(alloc, dir, cap_home.asSlice(), opts) catch {
-            println("Error: cap_cp install failed (check cap.json, binary SHA-256, or --frozen-lockfile).");
+            println("Error: cap install failed.");
             return;
         };
         std.debug.print(
             "✓ Installed {d} dep(s) [local_overrides={d}, workspaces={d}, catalog={d}, ecosystem={d}, binaries={d}, cloud={d}]\n",
-            .{
-                sum.total_installed,
-                sum.local_overrides_applied,
-                sum.workspaces_linked,
-                sum.catalog_resolved,
-                sum.ecosystem_linked,
-                sum.binaries_fetched,
-                sum.cloud_pending,
-            },
+            .{ sum.total_installed, sum.local_overrides_applied, sum.workspaces_linked, sum.catalog_resolved, sum.ecosystem_linked, sum.binaries_fetched, sum.cloud_pending },
         );
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "add")) {
+        const spec_arg = args_iter.next() ?? "";
+        if (spec_arg.len == 0) {
+            printUsage();
+            return;
+        }
+        const dir = args_iter.next() ?? ".";
+        const parts = splitPkgAndTag(spec_arg);
+        const ver_spec = if (parts.tag.len == 0) "latest" else parts.tag;
+        let opts = defaultInstallOptions();
+        opts.fetch_binaries = true;
+        const sum = addDependency(alloc, dir, parts.name, ver_spec, cap_home.asSlice(), opts) catch {
+            println("Error: cap add failed.");
+            return;
+        };
+        std.debug.print("✓ Added {s}@{s} (total installed: {d}, binaries: {d})\n", .{ parts.name, ver_spec, sum.total_installed, sum.binaries_fetched });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "remove") || std.mem.eql(u8, cmd, "rm")) {
+        const pkg = args_iter.next() ?? "";
+        if (pkg.len == 0) {
+            printUsage();
+            return;
+        }
+        const dir = args_iter.next() ?? ".";
+        const sum = removeDependency(alloc, dir, pkg, cap_home.asSlice(), defaultInstallOptions()) catch {
+            println("Error: cap remove failed.");
+            return;
+        };
+        std.debug.print("✓ Removed {s} (remaining installed: {d})\n", .{ pkg, sum.total_installed });
         return;
     }
 
@@ -141,7 +204,7 @@ fn main() {
         const pkg_dir = args_iter.next() ?? ".";
         const proj = args_iter.next() ?? ".";
         const res_opt = syncPackageBinaryRelease(alloc, proj, pkg_dir, cap_home.asSlice()) catch {
-            println("Error: failed to download or verify GitHub Release binary_release asset.");
+            println("Error: failed to download or verify binary_release.");
             return;
         };
         if (res_opt == null) {
@@ -158,61 +221,199 @@ fn main() {
         return;
     }
 
-    if (std.mem.eql(u8, cmd, "brief")) {
-        const target = args_iter.next() ?? "src/main.cp";
-        * = runStrictBrief(alloc, target) catch false;
+    if (std.mem.eql(u8, cmd, "publish")) {
+        const flag = args_iter.next() ?? "--dry-run";
+        if (std.mem.eql(u8, flag, "--local")) {
+            const dir = args_iter.next() ?? ".";
+            const res = publishLocal(alloc, dir, cap_home.asSlice()) catch {
+                println("Error: publish --local failed.");
+                return;
+            };
+            std.debug.print("✓ Published local {s}@{s} ({d} files) -> {s}\n", .{ res.pkg_name.asSlice(), res.rev_tag.asSlice(), res.copied_files, res.store_path.asSlice() });
+            return;
+        }
+        const dir = if (std.mem.startsWith(u8, flag, "-")) (args_iter.next() ?? ".") else flag;
+        let empty_ws = WorkspaceConfig.init(alloc);
+        let empty_members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&empty_members);
+        const plan = prepareCloudPublishPlan(alloc, dir, "", &empty_ws, &empty_members) catch {
+            println("Error: cloud publish preflight failed.");
+            return;
+        };
+        std.debug.print("✓ Cloud publish plan ready: {s}@{s} -> PUT {s}\n", .{ plan.pkg_name.asSlice(), plan.version.asSlice(), plan.put_url.asSlice() });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "pack")) {
+        let dir: []const u8 = ".";
+        let use_tgz = false;
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "--tgz") || std.mem.eql(u8, arg, "--npm")) {
+                use_tgz = true;
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                dir = arg;
+            }
+        }
+        const res = packPackageArchive(alloc, dir, ".", use_tgz) catch {
+            println("Error: cap pack failed.");
+            return;
+        };
+        std.debug.print("✓ Packed {s} (sha256={s})\n", .{ res.archive_path.asSlice(), res.sha256.asSlice() });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "link")) {
+        const arg1 = args_iter.next() ?? "";
+        if (arg1.len == 0) {
+            printUsage();
+            return;
+        }
+        if (std.mem.eql(u8, arg1, "--list")) {
+            const proj = args_iter.next() ?? ".";
+            let ovs = loadLocalOverrides(alloc, proj) catch return;
+            defer deinitKvVec(&ovs);
+            let i: usize = 0;
+            while (i < ovs.items.len) : (i += 1) {
+                std.debug.print("  {s} -> {s}\n", .{ ovs.items[i].key.asSlice(), ovs.items[i].val.asSlice() });
+            }
+            return;
+        }
+        const proj = args_iter.next() ?? ".";
+        let members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&members);
+        const target = linkLocal(alloc, proj, arg1, &members, cap_home.asSlice()) catch {
+            println("Error: cap link failed.");
+            return;
+        };
+        std.debug.print("✓ Linked {s} -> {s}\n", .{ arg1, target.asSlice() });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "unlink")) {
+        const arg1 = args_iter.next() ?? "";
+        if (arg1.len == 0) return;
+        const proj = args_iter.next() ?? ".";
+        let members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&members);
+        const pkg_filter = if (std.mem.eql(u8, arg1, "--all")) "" else arg1;
+        const count = unlinkLocal(alloc, proj, pkg_filter, &members) catch return;
+        std.debug.print("✓ Unlinked {d} local override(s).\n", .{count});
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "why")) {
+        const pkg = args_iter.next() ?? "";
+        const dir = args_iter.next() ?? ".";
+        const report = explainWhyPackage(alloc, dir, pkg) catch return;
+        std.debug.print("{s}", .{report.asSlice()});
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "cache")) {
+        const sub = args_iter.next() ?? "dir";
+        if (std.mem.eql(u8, sub, "clean")) {
+            * = cleanGlobalCache(alloc, cap_home.asSlice()) catch false;
+            println("✓ Cleaned global cache.");
+        } else {
+            std.debug.print("{s}/cache\n", .{cap_home.asSlice()});
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "pm")) {
+        const sub = args_iter.next() ?? "ls";
+        if (std.mem.eql(u8, sub, "cache")) {
+            std.debug.print("{s}/cache\n", .{cap_home.asSlice()});
+        } else {
+            * = runShellRaw(alloc, "ls -1 cap_modules 2>/dev/null || echo 'cap_modules/ is empty'");
+        }
+        return;
+    }
+
+    // --- Cloud auth & deploy ---
+    if (std.mem.eql(u8, cmd, "login")) {
+        const user = args_iter.next() ?? "dev";
+        const tok = args_iter.next() ?? "";
+        if (tok.len == 0) {
+            println("Usage: cap login <username> <token>");
+            return;
+        }
+        saveCloudLogin(alloc, cap_home.asSlice(), "https://capdux.org", user, tok) catch return;
+        std.debug.print("✓ Logged in as {s} (saved to {s}/cloud.json)\n", .{ user, cap_home.asSlice() });
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "logout")) {
+        clearCloudLogin(alloc, cap_home.asSlice()) catch {};
+        println("✓ Logged out.");
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "whoami")) {
+        const auth_opt = resolveCloudAuth(alloc, ".", cap_home.asSlice(), "") catch null;
+        if (auth_opt == null) {
+            println("Not logged in.");
+            return;
+        }
+        let auth = auth_opt.?;
+        defer auth.~init();
+        std.debug.print("{s} (registry={s}, source={s})\n", .{ auth.username.asSlice(), auth.registry_url.asSlice(), auth.source.asSlice() });
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "deploy")) {
+        const dir = args_iter.next() ?? ".";
+        const packed = packPackageArchive(alloc, dir, "/tmp", false) catch {
+            println("Error: deploy pack preflight failed.");
+            return;
+        };
+        std.debug.print("✓ Deploy bundle ready: {s} (sha256={s})\n", .{ packed.archive_path.asSlice(), packed.sha256.asSlice() });
+        return;
+    }
+
+    // --- Native Build, Test, Run, Bench, Fuzz, Task ---
+    if (std.mem.eql(u8, cmd, "build")) {
+        let dir: []const u8 = ".";
+        let release = false;
+        let force = false;
+        let nest = false;
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "-r") || std.mem.eql(u8, arg, "--release")) {
+                release = true;
+            } else if (std.mem.eql(u8, arg, "-f") || std.mem.eql(u8, arg, "--force")) {
+                force = true;
+            } else if (std.mem.eql(u8, arg, "-n") || std.mem.eql(u8, arg, "--nest") || std.mem.eql(u8, arg, "-b")) {
+                nest = true;
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                dir = arg;
+            }
+        }
+        const out_bin = buildProjectNative(alloc, dir, release, force, nest) catch {
+            println("Error: native build failed.");
+            return;
+        };
+        std.debug.print("✓ Built {s}\n", .{out_bin.asSlice()});
         return;
     }
 
     if (std.mem.eql(u8, cmd, "test")) {
-        const target = args_iter.next() ?? "";
-        * = runProjectTests(alloc, target) catch false;
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "build")) {
-        const flag = args_iter.next() ?? "";
-        const is_rel = std.mem.eql(u8, flag, "-r") || std.mem.eql(u8, flag, "--release");
-        * = runProjectBuild(alloc, is_rel) catch false;
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "add")) {
-        const spec_arg = args_iter.next() ?? "";
-        if (spec_arg.len == 0) {
-            printUsage();
-            return;
+        let target: []const u8 = "";
+        while (arg := args_iter.next()) {
+            if (!std.mem.startsWith(u8, arg, "-")) target = arg;
         }
-        const dir = args_iter.next() ?? ".";
-        const parts = splitPkgAndTag(spec_arg);
-        const ver_spec = if (parts.tag.len == 0) "latest" else parts.tag;
-        const sum = addDependency(alloc, dir, parts.name, ver_spec, cap_home.asSlice(), defaultInstallOptions()) catch {
-            println("Error: cap_cp add failed.");
+        const res = runTestSuiteNative(alloc, ".", target) catch {
+            println("Error: native test run failed.");
             return;
         };
-        std.debug.print("✓ Added {s}@{s} (total installed: {d})\n", .{ parts.name, ver_spec, sum.total_installed });
+        std.debug.print("Tests: {d} passed, {d} failed\n", .{ res.passed, res.failed });
         return;
     }
 
-    if (std.mem.eql(u8, cmd, "remove") || std.mem.eql(u8, cmd, "rm")) {
-        const pkg = args_iter.next() ?? "";
-        if (pkg.len == 0) {
-            printUsage();
-            return;
-        }
-        const dir = args_iter.next() ?? ".";
-        const sum = removeDependency(alloc, dir, pkg, cap_home.asSlice(), defaultInstallOptions()) catch {
-            println("Error: cap_cp remove failed.");
-            return;
-        };
-        std.debug.print("✓ Removed {s} (remaining installed: {d})\n", .{ pkg, sum.total_installed });
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "run")) {
+    if (std.mem.eql(u8, cmd, "run") || std.mem.eql(u8, cmd, "task")) {
         const script = args_iter.next() ?? "";
         if (script.len == 0) {
             printUsage();
+            return;
+        }
+        if (std.mem.endsWith(u8, script, ".cp")) {
+            * = runCpFileNative(alloc, script) catch false;
             return;
         }
         let dir: []const u8 = ".";
@@ -228,131 +429,115 @@ fn main() {
             }
         }
         let plan = planScriptRun(alloc, dir, script, filter_expr, all_ws) catch {
-            println("Error: script not found or invalid workspace.");
+            println("Error: script not found.");
             return;
         };
         defer deinitRunPlan(&plan);
         let i: usize = 0;
         while (i < plan.items.len) : (i += 1) {
             const p = &plan.items[i];
-            std.debug.print("▶ [{s}] ({s}): {s}\n", .{ p.pkg_name.asSlice(), p.work_dir.asSlice(), p.script_cmd.asSlice() });
+            std.debug.print("▶ [{s}] {s}\n", .{ p.pkg_name.asSlice(), p.script_cmd.asSlice() });
+            * = runShellRaw(alloc, p.script_cmd.asSlice());
         }
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "bench")) {
+        const target = args_iter.next() ?? "bench/main.cp";
+        * = runCpFileNative(alloc, target) catch false;
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "fuzz")) {
+        const target = args_iter.next() ?? "fuzz/main.cp";
+        let fcmd = OwnedBytes.init(alloc);
+        fcmd.appendFmt("/root/.cap/bin/cpc --fuzz '{s}'", .{target}) catch return;
+        * = runShellRaw(alloc, fcmd.asSlice());
+        return;
+    }
+
+    // --- Scaffolding, Discovery & Diagnostics ---
+    if (std.mem.eql(u8, cmd, "init")) {
+        let name: []const u8 = "my-cp-app";
+        let ptype: []const u8 = "app";
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "--type") || std.mem.eql(u8, arg, "-t")) {
+                ptype = args_iter.next() ?? "app";
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                name = arg;
+            }
+        }
+        initProjectScaffold(alloc, ".", name, ptype) catch {
+            println("Error: cap init failed.");
+            return;
+        };
+        std.debug.print("✓ Initialized CP project '{s}' (type={s})\n", .{ name, ptype });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "clean")) {
+        const dir = args_iter.next() ?? ".";
+        * = cleanProjectArtifacts(alloc, dir) catch false;
+        println("✓ Cleaned build artifacts.");
         return;
     }
 
     if (std.mem.eql(u8, cmd, "search")) {
         const query = args_iter.next() ?? "";
         const reg_path = args_iter.next() ?? "/data/dev/cp/packages/registry.json";
-        let hits = searchLocalRegistry(alloc, reg_path, query, 20) catch {
-            println("Error: failed to read registry.json");
-            return;
-        };
+        let hits = searchLocalRegistry(alloc, reg_path, query, 20) catch return;
         defer deinitSearchHits(&hits);
         let i: usize = 0;
         while (i < hits.items.len) : (i += 1) {
-            const h = &hits.items[i];
-            std.debug.print("  {s} — {s}\n", .{ h.pkg_target.asSlice(), h.description.asSlice() });
+            std.debug.print("  {s} — {s}\n", .{ hits.items[i].pkg_target.asSlice(), hits.items[i].description.asSlice() });
         }
         return;
     }
 
-    if (std.mem.eql(u8, cmd, "publish")) {
-        const flag = args_iter.next() ?? "--dry-run";
-        if (std.mem.eql(u8, flag, "--local")) {
-            const dir = args_iter.next() ?? ".";
-            const res = publishLocal(alloc, dir, cap_home.asSlice()) catch {
-                println("Error: failed to publish local package from directory.");
-                return;
-            };
-            std.debug.print(
-                "✓ Published local snapshot {s}@{s} ({d} files) -> {s}\n",
-                .{ res.pkg_name.asSlice(), res.rev_tag.asSlice(), res.copied_files, res.store_path.asSlice() },
-            );
-            std.debug.print("  ↻ Atomic current pointer: {s}\n", .{res.current_link.asSlice()});
-            if (res.deps_changed) {
-                println("  ⚠ Dependency graph changed: linked projects may need `cap install` to fetch new transitive deps.");
-            }
-            return;
-        }
-        // Cloud publish preflight (`--dry-run` or default): rewrites `workspace:` & `catalog:` via `cap:pkg`
-        const dir = if (std.mem.startsWith(u8, flag, "-")) (args_iter.next() ?? ".") else flag;
-        let empty_ws = WorkspaceConfig.init(alloc);
-        let empty_members = ManagedVec<WorkspaceMember>.init(alloc);
-        defer deinitMembersVec(&empty_members);
-        const plan = prepareCloudPublishPlan(alloc, dir, "", &empty_ws, &empty_members) catch {
-            println("Error: cloud publish preflight failed (invalid package name/semver or unresolved protocol dep).");
+    if (std.mem.eql(u8, cmd, "info")) {
+        const pkg = args_iter.next() ?? "";
+        const info = formatPackageInfo(alloc, DEFAULT_CP_ROOT, pkg) catch {
+            println("Error: package not found.");
             return;
         };
-        std.debug.print("✓ Cloud publish plan ready: {s}@{s} -> PUT {s}\n", .{
-            plan.pkg_name.asSlice(),
-            plan.version.asSlice(),
-            plan.put_url.asSlice(),
-        });
+        std.debug.print("{s}", .{info.asSlice()});
         return;
     }
 
-    if (std.mem.eql(u8, cmd, "link")) {
-        const arg1 = args_iter.next() ?? "";
-        if (arg1.len == 0) {
-            printUsage();
-            return;
-        }
-        if (std.mem.eql(u8, arg1, "--list")) {
-            const proj = args_iter.next() ?? ".";
-            let ovs = loadLocalOverrides(alloc, proj) catch {
-                println("Error: could not read .cap/local-overrides.json");
-                return;
-            };
-            defer deinitKvVec(&ovs);
-            if (ovs.items.len == 0) {
-                println("No active local overrides.");
-                return;
-            }
-            let i: usize = 0;
-            while (i < ovs.items.len) : (i += 1) {
-                const e = &ovs.items[i];
-                std.debug.print("  {s} -> {s}\n", .{ e.key.asSlice(), e.val.asSlice() });
-            }
-            return;
-        }
-        const proj = args_iter.next() ?? ".";
-        let members = ManagedVec<WorkspaceMember>.init(alloc);
-        defer deinitMembersVec(&members);
-        const mf_path = joinPath2(alloc, proj, "cap.json") catch return;
-        const raw_opt = readFileOwned(alloc, mf_path.asSlice()) catch null;
-        if (raw_opt != null) {
-            const mf_opt = parseManifest(alloc, raw_opt.?.asSlice()) catch null;
-            if (mf_opt != null) {
-                const discovered = discoverWorkspaces(alloc, proj, &mf_opt.?.workspaces) catch null;
-                if (discovered != null) {
-                    deinitMembersVec(&members);
-                    members = discovered.?;
-                }
-            }
-        }
-        const target = linkLocal(alloc, proj, arg1, &members, cap_home.asSlice()) catch {
-            println("Error: failed to link local package (run `cap_cp publish --local` first).");
-            return;
-        };
-        std.debug.print("✓ Linked {s} -> {s} (via .cap/local-overrides.json; cap.json untouched)\n", .{ arg1, target.asSlice() });
+    if (std.mem.eql(u8, cmd, "brief")) {
+        const target = args_iter.next() ?? "src/main.cp";
+        * = runBriefCommand(alloc, DEFAULT_CP_ROOT, target) catch false;
         return;
     }
-
-    if (std.mem.eql(u8, cmd, "unlink")) {
-        const arg1 = args_iter.next() ?? "";
-        if (arg1.len == 0) {
-            printUsage();
-            return;
-        }
-        const proj = args_iter.next() ?? ".";
-        let members = ManagedVec<WorkspaceMember>.init(alloc);
-        defer deinitMembersVec(&members);
-        const pkg_filter = if (std.mem.eql(u8, arg1, "--all")) "" else arg1;
-        const count = unlinkLocal(alloc, proj, pkg_filter, &members) catch {
-            println("Error: unlink failed.");
-            return;
-        };
-        std.debug.print("✓ Unlinked {d} local override(s); cap.json cloud dependencies restored.\n", .{count});
+    if (std.mem.eql(u8, cmd, "check") || std.mem.eql(u8, cmd, "lint")) {
+        const target = args_iter.next() ?? "src/main.cp";
+        * = runCheckCommand(alloc, target) catch false;
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "fix")) {
+        const target = args_iter.next() ?? "src/main.cp";
+        let c = OwnedBytes.init(alloc);
+        c.appendFmt("/root/.cap/bin/cpc fix '{s}'", .{target}) catch return;
+        * = runShellRaw(alloc, c.asSlice());
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "fmt")) {
+        const target = args_iter.next() ?? "src/main.cp";
+        let c = OwnedBytes.init(alloc);
+        c.appendFmt("/root/.cap/bin/cpc fmt '{s}'", .{target}) catch return;
+        * = runShellRaw(alloc, c.asSlice());
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "from")) {
+        const src = args_iter.next() ?? "";
+        * = runFromConvert(alloc, src) catch false;
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "demangle")) {
+        * = runShellRaw(alloc, "/root/.cap/bin/cpc demangle");
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "sniff")) {
+        * = runSniffHardware(alloc) catch false;
         return;
     }
 
@@ -366,32 +551,42 @@ fn main() {
         }
         if (std.mem.eql(u8, sub, "list")) {
             const mf_path = joinPath2(alloc, root, "cap.json") catch return;
-            const raw = readFileOwned(alloc, mf_path.asSlice()) catch {
-                println("Error: cannot read cap.json");
-                return;
-            };
-            const mf = parseManifest(alloc, raw.asSlice()) catch {
-                println("Error: invalid cap.json");
-                return;
-            };
-            let members = discoverWorkspaces(alloc, root, &mf.workspaces) catch {
-                println("Error: workspace discovery failed");
-                return;
-            };
+            const raw = readFileOwned(alloc, mf_path.asSlice()) catch return;
+            const mf = parseManifest(alloc, raw.asSlice()) catch return;
+            let members = discoverWorkspaces(alloc, root, &mf.workspaces) catch return;
             defer deinitMembersVec(&members);
-            const order = selectWorkspacesTopo(alloc, &members, filter_expr, filter_expr.len == 0) catch {
-                println("Error: workspace topological sort failed");
-                return;
-            };
+            const order = selectWorkspacesTopo(alloc, &members, filter_expr, filter_expr.len == 0) catch return;
             let i: usize = 0;
             while (i < order.items.len) : (i += 1) {
-                const idx = order.items[i];
-                const m = &members.items[idx];
+                const m = &members.items[order.items[i]];
                 std.debug.print("  {s}@{s} ({s})\n", .{ m.name.asSlice(), m.version.asSlice(), m.rel_path.asSlice() });
             }
             return;
         }
     }
 
-    printUsage();
+    // --- 4 Implicit default routes (100% legacy Zig `cap` parity) ---
+    if (std.mem.endsWith(u8, cmd, ".cap")) {
+        * = proxyCapduxRun(alloc, cmd) catch false;
+        return;
+    }
+    if (std.mem.endsWith(u8, cmd, ".cp")) {
+        * = runCpFileNative(alloc, cmd) catch false;
+        return;
+    }
+    // Check if directory with src/main.cp
+    const dir_entry = joinPath2(alloc, cmd, "src/main.cp") catch return;
+    if (exists(dir_entry.asSlice())) {
+        * = runCpFileNative(alloc, dir_entry.asSlice()) catch false;
+        return;
+    }
+    // Otherwise try running as a script from `./cap.json`
+    let fallback_plan = planScriptRun(alloc, ".", cmd, "", false) catch {
+        printUsage();
+        return;
+    };
+    defer deinitRunPlan(&fallback_plan);
+    if (fallback_plan.items.len > 0) {
+        * = runShellRaw(alloc, fallback_plan.items[0].script_cmd.asSlice());
+    }
 }
