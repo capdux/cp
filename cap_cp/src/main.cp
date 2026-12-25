@@ -8,7 +8,6 @@
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists } from "cap:fs";
-import { println } from "cap:io";
 import { WorkspaceConfig, parseManifest, deinitKvVec } from "./manifest.cp";
 import { WorkspaceMember, discoverWorkspaces, selectWorkspacesTopo, deinitMembersVec } from "./workspace.cp";
 import {
@@ -67,6 +66,37 @@ pub const DEFAULT_CP_ROOT: string = "/data/dev/cp";
 
 @c {
     fn system(command: [*c]const u8): c_int;
+    fn exit(status: c_int): noreturn;
+    fn open(pathname: [*c]const u8, flags: c_int): c_int;
+    fn read(fd: c_int, buf: [*c]u8, count: usize): isize;
+    fn write(fd: c_int, buf: [*c]const u8, count: usize): isize;
+    fn close(fd: c_int): c_int;
+}
+
+fn println(s: []const u8) {
+    unsafe {
+        if (s.len > 0) {
+            * = write(1, @ptrCast(s.ptr), s.len);
+        }
+        const nl: []const u8 = "\n";
+        * = write(1, @ptrCast(nl.ptr), 1);
+    }
+}
+
+fn readProcCmdline(alloc: std.mem.Allocator): OwnedBytes {
+    let out = OwnedBytes.init(alloc);
+    const fd = unsafe { open("/proc/self/cmdline", 0) };
+    if (fd < 0) return out;
+    defer {
+        unsafe { * = close(fd); }
+    }
+    let tmp: [4096]u8 = [0; 4096];
+    while (true) {
+        const n = unsafe { read(fd, &tmp[0], tmp.len) };
+        if (n <= 0) break;
+        out.appendSlice(tmp[0..@intCast(n)]) catch break;
+    }
+    return out;
 }
 
 fn runShellRaw(alloc: std.mem.Allocator, cmd: []const u8): bool {
@@ -111,16 +141,33 @@ fn defaultCapHome(alloc: std.mem.Allocator): OwnedBytes {
     return out;
 }
 
+struct ArgsCursor {
+    raw: OwnedBytes,
+    pos: usize,
+
+    ~init() {
+        _.raw.~init();
+    }
+
+    fn next(*_): ([]const u8)? {
+        const buf = _.raw.asSlice();
+        if (_.pos >= buf.len) return null;
+        let end = _.pos;
+        while (end < buf.len && buf[end] != 0) : (end += 1) {}
+        const tok = buf[_.pos..end];
+        _.pos = if (end < buf.len) end + 1 else buf.len;
+        if (tok.len == 0 && _.pos >= buf.len) return null;
+        return tok;
+    }
+}
+
 fn main() {
     let gpa = std.heap.DebugAllocator(.{}){};
     defer * = gpa.deinit();
     const alloc = gpa.allocator();
 
-    let args_iter = std.process.argsWithAllocator(alloc) catch {
-        printUsage();
-        return;
-    };
-    defer args_iter.deinit();
+    const cmdline_raw = readProcCmdline(alloc);
+    let args_iter = ArgsCursor{ raw: move cmdline_raw, pos: 0 };
 
     * = args_iter.next();
     const cmd_opt = args_iter.next();
@@ -287,11 +334,11 @@ fn main() {
         const proj = args_iter.next() ?? ".";
         let members = ManagedVec<WorkspaceMember>.init(alloc);
         defer deinitMembersVec(&members);
-        const target = linkLocal(alloc, proj, arg1, &members, cap_home.asSlice()) catch {
+        const linked_target = linkLocal(alloc, proj, arg1, &members, cap_home.asSlice()) catch {
             println("Error: cap link failed.");
             return;
         };
-        std.debug.print("✓ Linked {s} -> {s}\n", .{ arg1, target.asSlice() });
+        std.debug.print("✓ Linked {s} -> {s}\n", .{ arg1, linked_target.asSlice() });
         return;
     }
 
@@ -393,7 +440,7 @@ fn main() {
         }
         const out_bin = buildProjectNative(alloc, dir, release, force, nest) catch {
             println("Error: native build failed.");
-            return;
+            unsafe { exit(1); }
         };
         std.debug.print("✓ Built {s}\n", .{out_bin.asSlice()});
         return;
@@ -402,13 +449,20 @@ fn main() {
     if (std.mem.eql(u8, cmd, "test")) {
         let target: []const u8 = "";
         while (arg := args_iter.next()) {
-            if (!std.mem.startsWith(u8, arg, "-")) target = arg;
+            if (std.mem.eql(u8, arg, "--jobs") || std.mem.eql(u8, arg, "-j")) {
+                * = args_iter.next();
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                target = arg;
+            }
         }
         const res = runTestSuiteNative(alloc, ".", target) catch {
             println("Error: native test run failed.");
-            return;
+            unsafe { exit(1); }
         };
         std.debug.print("Tests: {d} passed, {d} failed\n", .{ res.passed, res.failed });
+        if (res.failed > 0) {
+            unsafe { exit(1); }
+        }
         return;
     }
 

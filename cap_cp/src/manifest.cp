@@ -112,6 +112,10 @@ pub struct WorkspaceConfig {
 pub struct CapManifest {
     pub name: OwnedBytes,
     pub version: OwnedBytes,
+    pub main_entry: OwnedBytes,
+    pub build_entry: OwnedBytes,
+    pub build_out_dir: OwnedBytes,
+    pub link_libs: ManagedVec<OwnedBytes>,
     pub registry: OwnedBytes,
     pub deps: ManagedVec<KvEntry>,
     pub dev_deps: ManagedVec<KvEntry>,
@@ -122,6 +126,10 @@ pub struct CapManifest {
         return CapManifest{
             name: OwnedBytes.init(alloc),
             version: OwnedBytes.init(alloc),
+            main_entry: OwnedBytes.init(alloc),
+            build_entry: OwnedBytes.init(alloc),
+            build_out_dir: OwnedBytes.init(alloc),
+            link_libs: ManagedVec<OwnedBytes>.init(alloc),
             registry: OwnedBytes.init(alloc),
             deps: ManagedVec<KvEntry>.init(alloc),
             dev_deps: ManagedVec<KvEntry>.init(alloc),
@@ -133,6 +141,10 @@ pub struct CapManifest {
     ~init() {
         _.name.~init();
         _.version.~init();
+        _.main_entry.~init();
+        _.build_entry.~init();
+        _.build_out_dir.~init();
+        deinitBytesVec(&_.link_libs);
         _.registry.~init();
         deinitKvVec(&_.deps);
         deinitKvVec(&_.dev_deps);
@@ -203,6 +215,32 @@ pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifes
     if (v := root.get("registry")) {
         if (v == .string) {
             mf.registry.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    }
+    if (v := root.get("main")) {
+        if (v == .string) {
+            mf.main_entry.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    }
+    if (b_val := root.get("build")) {
+        if (b_val == .object) {
+            const b_obj = b_val.object;
+            if (e := b_obj.get("entry")) {
+                if (e == .string) mf.build_entry.appendSlice(e.string) catch return ManifestError.OutOfMemory;
+            }
+            if (o := b_obj.get("out_dir")) {
+                if (o == .string) mf.build_out_dir.appendSlice(o.string) catch return ManifestError.OutOfMemory;
+            }
+            if (ll := b_obj.get("link_libs")) {
+                if (ll == .array) {
+                    for (item of ll.array.items) {
+                        if (item == .string) {
+                            const lib_nm = cloneBytes(alloc, item.string)?;
+                            mf.link_libs.push(move lib_nm) catch return ManifestError.OutOfMemory;
+                        }
+                    }
+                }
+            }
         }
     }
 
