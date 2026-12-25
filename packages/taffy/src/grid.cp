@@ -4925,37 +4925,114 @@ fn resolveRowSubgridStandaloneColWidths(
             s_tracks.push(initGridTrack(afn, sub_inner_w, false)) catch return;
         }
     }
+    // CSS Grid §11.5: size intrinsic standalone columns using min-content -> base_size and
+    // max-content -> growth_limit, then maximizeTracks against definite(sub_inner_w) so long
+    // wrappable text does not leak unwrapped max-content widths into parent row sizing
+    // (WPT auto-track-sizing-001, subgrid-item-block-size-001).
     vi = direct_item_count;
     while (vi < items.len) : (vi += 1) {
         if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
             const lc0 = items[vi].local_col_start;
             const lc1 = items[vi].local_col_end;
-            if (lc1 == lc0 + 1 && lc0 < s_tracks.items.len && isIntrinsicMinTrack(s_tracks.items[lc0].func, sub_inner_w)) {
-                const m_h = items[vi].margin.left + items[vi].margin.right;
-                let cw: f32 = 0.0;
-                if (ew := items[vi].exp_w) {
-                    cw = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(ew, items[vi].min_w, items[vi].max_w)) + m_h);
-                } else {
-                    const mout = compute_child(store, items[vi].node, LayoutInput{
-                        run_mode: .ComputeSize,
-                        known_width: null,
-                        known_height: items[vi].exp_h,
-                        parent_width: sub_inner_w,
-                        parent_height: null,
-                        avail_width: AvailableSpace.maxContent(),
-                        avail_height: AvailableSpace.maxContent(),
-                    });
-                    cw = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(mout.size.width, items[vi].min_w, items[vi].max_w)) + m_h);
-                }
-                if (cw > s_tracks.items[lc0].base_size) {
-                    s_tracks.items[lc0].base_size = cw;
-                }
-                if (s_tracks.items[lc0].growth_limit < s_tracks.items[lc0].base_size) {
-                    s_tracks.items[lc0].growth_limit = s_tracks.items[lc0].base_size;
+            if (lc1 == lc0 + 1 && lc0 < s_tracks.items.len && isIntrinsicTrack(s_tracks.items[lc0].func)) {
+                const tr = s_tracks.items[lc0];
+                if (!tr.is_collapsed) {
+                    const m_h = items[vi].margin.left + items[vi].margin.right;
+                    const c_st = store.getStyle(items[vi].node);
+                    const cyclic_pct_w = c_st.size.width.kind == .Percent;
+                    const max_w_eff: f32? = if (cyclic_pct_w && c_st.max_size.width.kind == .Percent) null else items[vi].max_w;
+                    let min_c_w: f32 = 0.0;
+                    let max_c_w: f32 = 0.0;
+                    if (items[vi].exp_w != null && !cyclic_pct_w) {
+                        const ew = items[vi].exp_w.?;
+                        const cw = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(ew, items[vi].min_w, max_w_eff)) + m_h);
+                        min_c_w = cw;
+                        max_c_w = cw;
+                    } else {
+                        const min_out = compute_child(store, items[vi].node, LayoutInput{
+                            run_mode: .ComputeSize,
+                            known_width: null,
+                            known_height: items[vi].exp_h,
+                            parent_width: if (cyclic_pct_w) null else sub_inner_w,
+                            parent_height: null,
+                            avail_width: AvailableSpace.minContent(),
+                            avail_height: AvailableSpace.maxContent(),
+                        });
+                        min_c_w = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(min_out.size.width, items[vi].min_w, max_w_eff)) + m_h);
+                        const max_out = compute_child(store, items[vi].node, LayoutInput{
+                            run_mode: .ComputeSize,
+                            known_width: null,
+                            known_height: items[vi].exp_h,
+                            parent_width: if (cyclic_pct_w) null else sub_inner_w,
+                            parent_height: null,
+                            avail_width: AvailableSpace.maxContent(),
+                            avail_height: AvailableSpace.maxContent(),
+                        });
+                        max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(max_out.size.width, items[vi].min_w, max_w_eff)) + m_h));
+                    }
+
+                    const is_scroll_x = items[vi].overflow_x.isScrollContainer();
+                    const has_fixed_max = !tr.func.isFlexible() && tr.fit_content_limit == null && !isIntrinsicMaxTrack(tr.func, sub_inner_w) && tr.growth_limit < INF_TRACK * 0.5;
+                    let auto_min_w: f32 = if (mw := items[vi].min_w)
+                        f32Max(0.0, f32Max(items[vi].pb_w, mw) + m_h)
+                    else if (is_scroll_x)
+                        f32Max(0.0, items[vi].pb_w + m_h)
+                    else
+                        min_c_w;
+                    if (items[vi].min_w == null && has_fixed_max) {
+                        auto_min_w = f32Min(auto_min_w, tr.growth_limit);
+                    }
+
+                    const mk = trackMinKind(tr.func);
+                    if (mk == .MinContent) {
+                        const d = min_c_w - tr.base_size;
+                        if (d > s_tracks.items[lc0].planned_base_increase) {
+                            s_tracks.items[lc0].planned_base_increase = d;
+                        }
+                    } else if (mk == .MaxContent) {
+                        const d = max_c_w - tr.base_size;
+                        if (d > s_tracks.items[lc0].planned_base_increase) {
+                            s_tracks.items[lc0].planned_base_increase = d;
+                        }
+                    } else if (isIntrinsicMinTrack(tr.func, sub_inner_w)) {
+                        const d = auto_min_w - tr.base_size;
+                        if (d > s_tracks.items[lc0].planned_base_increase) {
+                            s_tracks.items[lc0].planned_base_increase = d;
+                        }
+                    }
+
+                    const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
+                    if (isFitContentLikeTrack(tr)) {
+                        const fc_lim = tr.fitContentLimitedGrowthLimit();
+                        const fc_target = f32Min(max_c_w, fc_lim);
+                        if (tr.fit_content_limit == null) {
+                            const d = f32Max(if (!is_scroll_x) auto_min_w else 0.0, fc_target) - tr.base_size;
+                            if (d > s_tracks.items[lc0].planned_base_increase) {
+                                s_tracks.items[lc0].planned_base_increase = d;
+                            }
+                        } else {
+                            const dl = fc_target - eff_lim;
+                            if (dl > s_tracks.items[lc0].planned_limit_increase) {
+                                s_tracks.items[lc0].planned_limit_increase = dl;
+                            }
+                        }
+                    } else if (isMaxContentMaxTrack(tr.func, sub_inner_w)) {
+                        const dl = max_c_w - eff_lim;
+                        if (dl > s_tracks.items[lc0].planned_limit_increase) {
+                            s_tracks.items[lc0].planned_limit_increase = dl;
+                        }
+                    } else if (isIntrinsicMaxTrack(tr.func, sub_inner_w)) {
+                        const dl = min_c_w - eff_lim;
+                        if (dl > s_tracks.items[lc0].planned_limit_increase) {
+                            s_tracks.items[lc0].planned_limit_increase = dl;
+                        }
+                    }
                 }
             }
         }
     }
+    flushPlannedLimitIncreases(s_tracks.items);
+    flushPlannedBaseIncreases(s_tracks.items);
     const s_align = justifyToAlignContent(s_style.justify_content);
     maximizeTracks(s_tracks.items, AvailableSpace.definite(sub_inner_w), sub_col_gap);
     resolveFrTracks(s_tracks.items, sub_inner_w, sub_col_gap, 0.0);

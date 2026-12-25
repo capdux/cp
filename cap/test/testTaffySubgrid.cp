@@ -120,6 +120,43 @@ fn sgMeasureHorizWrap(
     return LeafMeasureOutput{ size: Size<f32>{ width: w, height: h } };
 }
 
+// Simulates long wrappable paragraph (WPT auto-track-sizing-001 & subgrid-item-block-size-001):
+// min-content word width = 80px, max-content unwrapped width = 640px, line-height = 20px.
+// When measured at definite avail_w W (e.g. 160px), wraps into ceil(640 / max(80, W)) lines!
+fn sgMeasureLongTextWrap(
+    known_w: f32?,
+    known_h: f32?,
+    avail_w: AvailableSpace,
+    avail_h: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): LeafMeasureOutput {
+    * = avail_h;
+    * = node_id;
+    * = context;
+    const min_word_w: f32 = 80.0;
+    const max_line_w: f32 = 640.0;
+    const line_h: f32 = 20.0;
+    if (known_w == null && avail_w.isMinContent()) {
+        return LeafMeasureOutput{
+            size: Size<f32>{ width: min_word_w, height: known_h orelse (8.0 * line_h) },
+        };
+    }
+    if (known_w == null && avail_w.isMaxContent()) {
+        return LeafMeasureOutput{
+            size: Size<f32>{ width: max_line_w, height: known_h orelse line_h },
+        };
+    }
+    const eff_w: f32 = @max(min_word_w, known_w orelse (avail_w.intoOption() orelse max_line_w));
+    const lines: f32 = @ceil(max_line_w / eff_w);
+    return LeafMeasureOutput{
+        size: Size<f32>{
+            width: known_w orelse @min(max_line_w, eff_w),
+            height: known_h orelse (lines * line_h),
+        },
+    };
+}
+
 fn sgCtx(ctx: *const SgMeasureCtx, tag: u32): MeasureContext {
     return MeasureContext.withTag(unsafe { @intFromPtr(ctx) }, tag);
 }
@@ -1713,6 +1750,122 @@ fn testSubgridLastThreeParityCases(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 12: Row-Subgrid Standalone Auto-Column CSS Grid §11.5 Wrapping
+//           (WPT auto-track-sizing-001 & subgrid-item-block-size-001)
+// ----------------------------------------------------------------------------
+fn testRowSubgridStandaloneColMinMaxWrapping(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // 12a. WPT subgrid-item-block-size-001 pattern:
+    //      Outer grid: width=560px, repeat(3, 1fr), col-gap=40px -> each col = (560-80)/3 = 160px!
+    //      Card subgrid: grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: auto;
+    //      Long paragraph inside card row 2: min-content=80px, max-content=640px, line_h=20px.
+    //      Per CSS Grid §11.5: base_size=80, growth_limit=640 -> maximizeTracks(160) -> standalone_area_w=160!
+    //      At width 160px, 640px text wraps to 4 lines = 80px tall (NOT 1 line = 20px!).
+    {
+        const header_leaf = try fixedLeaf(&tree, 60.0, 20.0);
+        const body_leaf = try tree.newLeafWithContext(Style.default(), MeasureContext{});
+        const footer_leaf = try fixedLeaf(&tree, 60.0, 20.0);
+
+        let sg_cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_rows = true;
+        sg_s.grid_template_columns = &sg_cols;
+        sg_s.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.span(3) };
+        let sg_ch: [3]u32 = [header_leaf, body_leaf, footer_leaf];
+        const card = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_cols: [3]TrackSizingFunction = [
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+        ];
+        let p_rows: [3]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(560.0), height: Dimension.auto() };
+        gs.gap.width = LengthPercentage.length(40.0);
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [card];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayoutWithBaselines(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(560.0), height: AvailableSpace.maxContent() },
+            sgMeasureLongTextWrap,
+            null
+        );
+        const rl = try tree.layout(root);
+        const bl = try tree.layout(body_leaf);
+        // Header (20) + wrapped Body (4 lines * 20 = 80) + Footer (20) = 120px!
+        try std.testing.expectApproxEqAbs(@as(f32, 160.0), bl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 80.0), bl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 120.0), rl.size.height, 0.01);
+    }
+
+    // 12b. WPT auto-track-sizing-001 pattern:
+    //      Outer grid: width=200px, grid-template-columns: auto; row-subgrid with padding+border+margin = 40px -> sub_inner_w = 160px!
+    //      Long paragraph inside row-subgrid wraps at 160px -> 4 lines = 80px + vertical MBP (20px) = 100px total parent row!
+    {
+        const text_leaf = try tree.newLeafWithContext(Style.default(), MeasureContext{});
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_rows = true;
+        sg_s.padding = Rect<LengthPercentage>{
+            left: LengthPercentage.length(10.0),
+            right: LengthPercentage.length(10.0),
+            top: LengthPercentage.length(5.0),
+            bottom: LengthPercentage.length(5.0),
+        };
+        sg_s.border = Rect<LengthPercentage>{
+            left: LengthPercentage.length(5.0),
+            right: LengthPercentage.length(5.0),
+            top: LengthPercentage.length(5.0),
+            bottom: LengthPercentage.length(5.0),
+        };
+        sg_s.margin = Rect<LengthPercentageAuto>{
+            left: LengthPercentageAuto.length(5.0),
+            right: LengthPercentageAuto.length(5.0),
+            top: LengthPercentageAuto.length(0.0),
+            bottom: LengthPercentageAuto.length(0.0),
+        };
+        let sg_ch: [1]u32 = [text_leaf];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let p_rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(200.0), height: Dimension.auto() };
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayoutWithBaselines(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(200.0), height: AvailableSpace.maxContent() },
+            sgMeasureLongTextWrap,
+            null
+        );
+        const rl = try tree.layout(root);
+        const tl = try tree.layout(text_leaf);
+        // sub_inner_w = 200 - (10+10+5+5+5+5) = 160 -> text wraps to 4 lines (80px) + vertical MBP (20px) = 100px!
+        try std.testing.expectApproxEqAbs(@as(f32, 160.0), tl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 80.0), tl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), rl.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -1725,5 +1878,6 @@ pub fn main(): !void {
     try testSubgridLineNamesDeduplicationAreasAndInvalid();
     try testSubgridGapVariationsAbsPosDeficitAndBaselineOrder();
     try testSubgridLastThreeParityCases();
-    std.debug.print("testTaffySubgrid: ALL 11 SUITES PASSED\n", .{});
+    try testRowSubgridStandaloneColMinMaxWrapping();
+    std.debug.print("testTaffySubgrid: ALL 12 SUITES PASSED\n", .{});
 }
