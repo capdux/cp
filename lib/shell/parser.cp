@@ -245,12 +245,12 @@ pub struct AstPool {
         const alloc = std.heap.page_allocator;
         let pool = unsafe { alloc.create(AstPool) } catch unreachable;
         pool.* = AstPool{
-            scripts: .empty,
-            if_nodes: .empty,
-            for_nodes: .empty,
-            while_nodes: .empty,
-            subshell_nodes: .empty,
-            extra_args: .empty,
+            scripts: ManagedVec<ScriptPtr>.init(alloc),
+            if_nodes: ManagedVec<IfNode>.init(alloc),
+            for_nodes: ManagedVec<ForNode>.init(alloc),
+            while_nodes: ManagedVec<WhileNode>.init(alloc),
+            subshell_nodes: ManagedVec<SubshellNode>.init(alloc),
+            extra_args: ManagedVec<WordArg>.init(alloc),
             ref_count: 1,
         };
         return pool;

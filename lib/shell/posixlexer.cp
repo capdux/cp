@@ -234,42 +234,42 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
         if (startsWithAt(input, i, "2>&1")) {
             const val = try unsafe { alloc.dupe(u8, "2>&1") };
             errdefer { unsafe { alloc.free(val); } }
-            try tokens.push(ShellToken{
+            tokens.push(ShellToken{
                 .kind = .RedirectErrToOut,
                 .value = val,
                 .quoted = false,
                 .has_var = false,
                 .start = i,
                 .end = i + 4,
-            });
+            }) catch return error.OutOfMemory;
             i += 4;
             continue;
         }
         if (startsWithAt(input, i, "2>>")) {
             const val = try unsafe { alloc.dupe(u8, "2>>") };
             errdefer { unsafe { alloc.free(val); } }
-            try tokens.push(ShellToken{
+            tokens.push(ShellToken{
                 .kind = .RedirectErrAppend,
                 .value = val,
                 .quoted = false,
                 .has_var = false,
                 .start = i,
                 .end = i + 3,
-            });
+            }) catch return error.OutOfMemory;
             i += 3;
             continue;
         }
         if (startsWithAt(input, i, "2>")) {
             const val = try unsafe { alloc.dupe(u8, "2>") };
             errdefer { unsafe { alloc.free(val); } }
-            try tokens.push(ShellToken{
+            tokens.push(ShellToken{
                 .kind = .RedirectErrOut,
                 .value = val,
                 .quoted = false,
                 .has_var = false,
                 .start = i,
                 .end = i + 2,
-            });
+            }) catch return error.OutOfMemory;
             i += 2;
             continue;
         }
@@ -311,14 +311,14 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
 
             const val = try unsafe { alloc.dupe(u8, input[start .. start + op_len]) };
             errdefer { unsafe { alloc.free(val); } }
-            try tokens.push(ShellToken{
+            tokens.push(ShellToken{
                 .kind = kind,
                 .value = val,
                 .quoted = false,
                 .has_var = false,
                 .start = start,
                 .end = start + op_len,
-            });
+            }) catch return error.OutOfMemory;
             i += op_len;
             continue;
         }
@@ -343,7 +343,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                     return error.UnterminatedQuote;
                 }
                 if (sq_end > i) {
-                    try buf.appendSlice(input[i..sq_end]);
+                    buf.appendSlice(input[i..sq_end]) catch return error.OutOfMemory;
                 }
                 i = sq_end + 1;
                 continue;
@@ -356,7 +356,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                 while (i < input.len) {
                     const hit = findDoubleQuoteSpecialSimd(input, i);
                     if (hit > i) {
-                        try buf.appendSlice(input[i..hit]);
+                        buf.appendSlice(input[i..hit]) catch return error.OutOfMemory;
                         i = hit;
                     }
                     if (i >= input.len) break;
@@ -380,19 +380,19 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                             continue;
                         }
                         if (esc == '"' or esc == '\\' or esc == '$' or esc == '`') {
-                            try buf.appendByte(esc);
+                            buf.appendByte(esc) catch return error.OutOfMemory;
                             i += 2;
                             continue;
                         }
-                        try buf.appendByte('\\');
-                        try buf.appendByte(esc);
+                        buf.appendByte('\\') catch return error.OutOfMemory;
+                        buf.appendByte(esc) catch return error.OutOfMemory;
                         i += 2;
                         continue;
                     }
                     if (qc == '$' and detectVar(input, i)) {
                         has_var = true;
                     }
-                    try buf.appendByte(qc);
+                    buf.appendByte(qc) catch return error.OutOfMemory;
                     i += 1;
                 }
                 if (!closed) {
@@ -414,7 +414,7 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                     i += 3;
                     continue;
                 }
-                try buf.appendByte(esc);
+                buf.appendByte(esc) catch return error.OutOfMemory;
                 i += 2;
                 continue;
             }
@@ -423,31 +423,31 @@ pub fn tokenize(alloc: Allocator, input: []const u8): ShellError![]ShellToken {
                 if (detectVar(input, i)) {
                     has_var = true;
                 }
-                try buf.appendByte(ch);
+                buf.appendByte(ch) catch return error.OutOfMemory;
                 i += 1;
                 continue;
             }
 
             const plain_end = findWordSpecialSimd(input, i);
             if (plain_end > i) {
-                try buf.appendSlice(input[i..plain_end]);
+                buf.appendSlice(input[i..plain_end]) catch return error.OutOfMemory;
                 i = plain_end;
             } else {
-                try buf.appendByte(ch);
+                buf.appendByte(ch) catch return error.OutOfMemory;
                 i += 1;
             }
         }
 
-        const word_slice = try buf.toOwnedSlice();
+        const word_slice = buf.toOwnedSlice() catch return error.OutOfMemory;
         errdefer { unsafe { alloc.free(word_slice); } }
-        try tokens.push(ShellToken{
+        tokens.push(ShellToken{
             .kind = .Word,
             .value = word_slice,
             .quoted = quoted,
             .has_var = has_var,
             .start = start,
             .end = i,
-        });
+        }) catch return error.OutOfMemory;
     }
 
     const out_tokens = try unsafe { alloc.alloc(ShellToken, tokens.len) };
