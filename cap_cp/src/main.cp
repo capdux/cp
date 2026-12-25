@@ -1,35 +1,53 @@
 // cap_cp/src/main.cp
-// Stage 1 CLI entry for Next-Gen Pure-CP Package Manager (`cap_cp` v2.0.0-stage1):
-// - Monorepo `workspaces` (`packages`, `!exclude`, `catalog`, `catalogs`), `workspace:` & `catalog:` protocols
-// - `--filter <expr>` & `--workspaces` topological selection
-// - Atomic zero-copy local registry: `cap publish --local`, `cap link <pkg>[@ver-rN]`, `cap unlink <pkg|--all>`
-// - Private `.cap/local-overrides.json` (never mutates `cap.json`, never clobbered by `cap install`)
+// Stage 2 CLI entry for Next-Gen Pure-CP Package Manager (`cap_cp` v2.0.0-stage2):
+// - Monorepo `workspaces` (`packages`, `!exclude`, `catalog`, `catalogs`), `workspace:` & `catalog:`
+// - `install [--frozen-lockfile] [--prod] [--filter <expr>] [--workspaces]`
+// - `add <pkg>[@spec]` / `remove <pkg>`
+// - `run <script> [--filter <expr>] [--workspaces] [--dry-run]`
+// - `publish --local` / `link <pkg>[@ver-rN]` / `unlink <pkg|--all>` / `link --list`
+// - `ws list [root] [--filter <expr>]` / `search <query>`
 
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
 import { println } from "cap:io";
-import { parseManifest } from "./manifest.cp";
-import { WorkspaceMember, discoverWorkspaces, selectWorkspacesTopo } from "./workspace.cp";
+import { parseManifest, deinitKvVec } from "./manifest.cp";
+import { WorkspaceMember, discoverWorkspaces, selectWorkspacesTopo, deinitMembersVec } from "./workspace.cp";
 import {
     publishLocal,
     linkLocal,
     unlinkLocal,
     loadLocalOverrides,
-    resolveEffectiveDependency,
-    ResolveSource,
+    splitPkgAndTag,
 } from "./localStore.cp";
+import {
+    defaultInstallOptions,
+    installProject,
+    addDependency,
+    removeDependency,
+} from "./installer.cp";
+import {
+    planScriptRun,
+    deinitRunPlan,
+    searchLocalRegistry,
+    deinitSearchHits,
+} from "./runner.cp";
 import { joinPath2, readFileOwned } from "./fastfs.cp";
 
-pub const CAP_CP_VERSION: string = "2.0.0-stage1";
+pub const CAP_CP_VERSION: string = "2.0.0-stage2";
 
 fn printUsage() {
     println("cap_cp v" + CAP_CP_VERSION + " — Next-Gen Pure-CP Package Manager");
     println("Usage:");
-    println("  cap_cp publish --local [dir]             Publish clean snapshot to ~/.cap/local & atomically swap current/");
-    println("  cap_cp link <pkg>[@ver-rN] [project]     Link local pkg via .cap/local-overrides.json (zero cap.json edits)");
-    println("  cap_cp unlink <pkg|--all> [project]      Remove local override & restore cloud capdux.org dependency");
+    println("  cap_cp install [dir] [--frozen-lockfile] [--prod] [--filter <expr>] [--workspaces]");
+    println("  cap_cp add <pkg>[@spec] [dir]            Add dependency to cap.json & install");
+    println("  cap_cp remove <pkg> [dir]                Remove dependency from cap.json & cap_modules");
+    println("  cap_cp run <script> [dir] [--filter <expr>] [--workspaces] [--dry-run]");
+    println("  cap_cp publish --local [dir]             Publish clean snapshot to ~/.cap/local & swap current/");
+    println("  cap_cp link <pkg>[@ver-rN] [project]     Link local pkg via .cap/local-overrides.json (0 cap.json edits)");
+    println("  cap_cp unlink <pkg|--all> [project]      Remove local override & restore cloud dependency");
     println("  cap_cp link --list [project]             List active local overrides");
     println("  cap_cp ws list [root] [--filter <expr>]  Discover workspaces (with !exclude) in topological order");
+    println("  cap_cp search <query> [registry.json]    Fast local package search");
 }
 
 fn defaultCapHome(alloc: std.mem.Allocator): OwnedBytes {
@@ -74,10 +92,124 @@ fn main() {
         return;
     }
 
+    if (std.mem.eql(u8, cmd, "install") || std.mem.eql(u8, cmd, "i")) {
+        let dir: []const u8 = ".";
+        let opts = defaultInstallOptions();
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "--frozen-lockfile")) {
+                opts.frozen_lockfile = true;
+            } else if (std.mem.eql(u8, arg, "--prod") || std.mem.eql(u8, arg, "--production")) {
+                opts.production = true;
+            } else if (std.mem.eql(u8, arg, "--workspaces")) {
+                opts.all_workspaces = true;
+            } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
+                opts.filter_expr = args_iter.next() ?? "";
+                opts.all_workspaces = false;
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                dir = arg;
+            }
+        }
+        const sum = installProject(alloc, dir, cap_home.asSlice(), opts) catch {
+            println("Error: cap_cp install failed (check cap.json or --frozen-lockfile).");
+            return;
+        };
+        std.debug.print(
+            "✓ Installed {d} dep(s) [local_overrides={d}, workspaces={d}, catalog={d}, ecosystem={d}, cloud={d}]\n",
+            .{
+                sum.total_installed,
+                sum.local_overrides_applied,
+                sum.workspaces_linked,
+                sum.catalog_resolved,
+                sum.ecosystem_linked,
+                sum.cloud_pending,
+            },
+        );
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "add")) {
+        const spec_arg = args_iter.next() ?? "";
+        if (spec_arg.len == 0) {
+            printUsage();
+            return;
+        }
+        const dir = args_iter.next() ?? ".";
+        const parts = splitPkgAndTag(spec_arg);
+        const ver_spec = if (parts.tag.len == 0) "latest" else parts.tag;
+        const sum = addDependency(alloc, dir, parts.name, ver_spec, cap_home.asSlice(), defaultInstallOptions()) catch {
+            println("Error: cap_cp add failed.");
+            return;
+        };
+        std.debug.print("✓ Added {s}@{s} (total installed: {d})\n", .{ parts.name, ver_spec, sum.total_installed });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "remove") || std.mem.eql(u8, cmd, "rm")) {
+        const pkg = args_iter.next() ?? "";
+        if (pkg.len == 0) {
+            printUsage();
+            return;
+        }
+        const dir = args_iter.next() ?? ".";
+        const sum = removeDependency(alloc, dir, pkg, cap_home.asSlice(), defaultInstallOptions()) catch {
+            println("Error: cap_cp remove failed.");
+            return;
+        };
+        std.debug.print("✓ Removed {s} (remaining installed: {d})\n", .{ pkg, sum.total_installed });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "run")) {
+        const script = args_iter.next() ?? "";
+        if (script.len == 0) {
+            printUsage();
+            return;
+        }
+        let dir: []const u8 = ".";
+        let filter_expr: []const u8 = "";
+        let all_ws = false;
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "--workspaces")) {
+                all_ws = true;
+            } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
+                filter_expr = args_iter.next() ?? "";
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                dir = arg;
+            }
+        }
+        let plan = planScriptRun(alloc, dir, script, filter_expr, all_ws) catch {
+            println("Error: script not found or invalid workspace.");
+            return;
+        };
+        defer deinitRunPlan(&plan);
+        let i: usize = 0;
+        while (i < plan.items.len) : (i += 1) {
+            const p = &plan.items[i];
+            std.debug.print("▶ [{s}] ({s}): {s}\n", .{ p.pkg_name.asSlice(), p.work_dir.asSlice(), p.script_cmd.asSlice() });
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "search")) {
+        const query = args_iter.next() ?? "";
+        const reg_path = args_iter.next() ?? "/data/dev/cp/packages/registry.json";
+        let hits = searchLocalRegistry(alloc, reg_path, query, 20) catch {
+            println("Error: failed to read registry.json");
+            return;
+        };
+        defer deinitSearchHits(&hits);
+        let i: usize = 0;
+        while (i < hits.items.len) : (i += 1) {
+            const h = &hits.items[i];
+            std.debug.print("  {s} — {s}\n", .{ h.pkg_target.asSlice(), h.description.asSlice() });
+        }
+        return;
+    }
+
     if (std.mem.eql(u8, cmd, "publish")) {
         const flag = args_iter.next() ?? "";
         if (!std.mem.eql(u8, flag, "--local")) {
-            println("Stage 1 supports `cap_cp publish --local [dir]` (cloud publish migrates in Stage 2).");
+            println("Use `cap_cp publish --local [dir]` for local multi-version registry.");
             return;
         }
         const dir = args_iter.next() ?? ".";
@@ -104,11 +236,12 @@ fn main() {
         }
         if (std.mem.eql(u8, arg1, "--list")) {
             const proj = args_iter.next() ?? ".";
-            const ovs = loadLocalOverrides(alloc, proj) catch {
+            let ovs = loadLocalOverrides(alloc, proj) catch {
                 println("Error: could not read .cap/local-overrides.json");
                 return;
             };
-            if (ovs.length() == 0) {
+            defer deinitKvVec(&ovs);
+            if (ovs.items.len == 0) {
                 println("No active local overrides.");
                 return;
             }
@@ -121,6 +254,7 @@ fn main() {
         }
         const proj = args_iter.next() ?? ".";
         let members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&members);
         const mf_path = joinPath2(alloc, proj, "cap.json") catch return;
         const raw_opt = readFileOwned(alloc, mf_path.asSlice()) catch null;
         if (raw_opt != null) {
@@ -128,7 +262,7 @@ fn main() {
             if (mf_opt != null) {
                 const discovered = discoverWorkspaces(alloc, proj, &mf_opt.?.workspaces) catch null;
                 if (discovered != null) {
-                    members.~init();
+                    deinitMembersVec(&members);
                     members = discovered.?;
                 }
             }
@@ -149,6 +283,7 @@ fn main() {
         }
         const proj = args_iter.next() ?? ".";
         let members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&members);
         const pkg_filter = if (std.mem.eql(u8, arg1, "--all")) "" else arg1;
         const count = unlinkLocal(alloc, proj, pkg_filter, &members) catch {
             println("Error: unlink failed.");
@@ -176,10 +311,11 @@ fn main() {
                 println("Error: invalid cap.json");
                 return;
             };
-            const members = discoverWorkspaces(alloc, root, &mf.workspaces) catch {
+            let members = discoverWorkspaces(alloc, root, &mf.workspaces) catch {
                 println("Error: workspace discovery failed");
                 return;
             };
+            defer deinitMembersVec(&members);
             const order = selectWorkspacesTopo(alloc, &members, filter_expr, filter_expr.len == 0) catch {
                 println("Error: workspace topological sort failed");
                 return;
@@ -194,7 +330,5 @@ fn main() {
         }
     }
 
-    * = ResolveSource.CloudRegistry;
-    * = resolveEffectiveDependency;
     printUsage();
 }
