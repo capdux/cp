@@ -4478,9 +4478,10 @@ fn collectSubgridContributions(
             markRegion(occ.items, max_lc, local_items.items[k].col_start, local_items.items[k].row_start, local_items.items[k].col_span, local_items.items[k].row_span);
         }
     }
+    // Pass 2b: CSS Grid §8.5 Step 2 — place items locked to the primary axis only
     k = 0;
     while (k < local_items.items.len) : (k += 1) {
-        if (local_items.items[k].has_row && !local_items.items[k].has_col) {
+        if (!is_col_flow && local_items.items[k].has_row && !local_items.items[k].has_col) {
             let placed = false;
             let c: usize = 0;
             while (c + local_items.items[k].col_span <= max_lc) : (c += 1) {
@@ -4500,7 +4501,7 @@ fn collectSubgridContributions(
                 local_items.items[k].col_end = cs + local_items.items[k].col_span;
                 local_items.items[k].has_col = true;
             }
-        } else if (local_items.items[k].has_col && !local_items.items[k].has_row) {
+        } else if (is_col_flow && local_items.items[k].has_col && !local_items.items[k].has_row) {
             let placed = false;
             let r: usize = 0;
             while (r + local_items.items[k].row_span <= max_lr) : (r += 1) {
@@ -4522,11 +4523,62 @@ fn collectSubgridContributions(
             }
         }
     }
+    // Pass 2c: CSS Grid §8.5 Step 4 — place secondary-axis-locked and fully-auto items in DOM order
     let cur_c: usize = 0;
     let cur_r: usize = 0;
     k = 0;
     while (k < local_items.items.len) : (k += 1) {
-        if (!local_items.items[k].has_col && !local_items.items[k].has_row) {
+        if (!is_col_flow && local_items.items[k].has_col && !local_items.items[k].has_row) {
+            const target_c = local_items.items[k].col_start;
+            let r: usize = if (is_dense) 0 else (if (target_c < cur_c) (cur_r + 1) else cur_r);
+            let placed = false;
+            while (r + local_items.items[k].row_span <= max_lr) : (r += 1) {
+                if (isRegionFree(occ.items, max_lc, max_lr, target_c, r, local_items.items[k].col_span, local_items.items[k].row_span)) {
+                    local_items.items[k].row_start = r;
+                    local_items.items[k].row_end = r + local_items.items[k].row_span;
+                    local_items.items[k].has_row = true;
+                    markRegion(occ.items, max_lc, target_c, r, local_items.items[k].col_span, local_items.items[k].row_span);
+                    if (!share_rows && local_items.items[k].row_end > loc_rows) loc_rows = local_items.items[k].row_end;
+                    if (!is_dense) {
+                        cur_r = r;
+                        cur_c = target_c;
+                    }
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                const rs = if (max_lr >= local_items.items[k].row_span) (max_lr - local_items.items[k].row_span) else 0;
+                local_items.items[k].row_start = rs;
+                local_items.items[k].row_end = rs + local_items.items[k].row_span;
+                local_items.items[k].has_row = true;
+            }
+        } else if (is_col_flow && local_items.items[k].has_row && !local_items.items[k].has_col) {
+            const target_r = local_items.items[k].row_start;
+            let c: usize = if (is_dense) 0 else (if (target_r < cur_r) (cur_c + 1) else cur_c);
+            let placed = false;
+            while (c + local_items.items[k].col_span <= max_lc) : (c += 1) {
+                if (isRegionFree(occ.items, max_lc, max_lr, c, target_r, local_items.items[k].col_span, local_items.items[k].row_span)) {
+                    local_items.items[k].col_start = c;
+                    local_items.items[k].col_end = c + local_items.items[k].col_span;
+                    local_items.items[k].has_col = true;
+                    markRegion(occ.items, max_lc, c, target_r, local_items.items[k].col_span, local_items.items[k].row_span);
+                    if (!share_cols && local_items.items[k].col_end > loc_cols) loc_cols = local_items.items[k].col_end;
+                    if (!is_dense) {
+                        cur_c = c;
+                        cur_r = target_r;
+                    }
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                const cs = if (max_lc >= local_items.items[k].col_span) (max_lc - local_items.items[k].col_span) else 0;
+                local_items.items[k].col_start = cs;
+                local_items.items[k].col_end = cs + local_items.items[k].col_span;
+                local_items.items[k].has_col = true;
+            }
+        } else if (!local_items.items[k].has_col && !local_items.items[k].has_row) {
             if (is_dense) {
                 cur_c = 0;
                 cur_r = 0;
@@ -5631,10 +5683,10 @@ fn computeGridLayoutInternal(
         k += 1;
     }
 
-    // Pass 2b: Definite one axis (locked on primary axis, search secondary axis)
+    // Pass 2b: CSS Grid §8.5 Step 2 — place items locked to a given primary-axis track only
     k = 0;
     while (k < direct_item_count) {
-        if (items_vec.items[k].has_row && !items_vec.items[k].has_col) {
+        if (!is_col_flow && items_vec.items[k].has_row && !items_vec.items[k].has_col) {
             let placed = false;
             let c: usize = 0;
             while (c + items_vec.items[k].col_span <= max_cols) {
@@ -5657,7 +5709,7 @@ fn computeGridLayoutInternal(
                 items_vec.items[k].col_end = cs + items_vec.items[k].col_span;
                 items_vec.items[k].has_col = true;
             }
-        } else if (items_vec.items[k].has_col && !items_vec.items[k].has_row) {
+        } else if (is_col_flow && items_vec.items[k].has_col && !items_vec.items[k].has_row) {
             let placed = false;
             let r: usize = 0;
             while (r + items_vec.items[k].row_span <= max_rows) {
@@ -5684,12 +5736,69 @@ fn computeGridLayoutInternal(
         k += 1;
     }
 
-    // Pass 2c: Auto-placed items (sparse cursor vs dense hole-filling, clamped on subgridded axes)
+    // Pass 2c: CSS Grid §8.5 Step 4 — place secondary-axis-locked and fully-auto items in DOM order
+    // (sparse cursor vs dense hole-filling, clamped on subgridded axes)
     let cur_c: usize = 0;
     let cur_r: usize = 0;
     k = 0;
     while (k < direct_item_count) {
-        if (!items_vec.items[k].has_col && !items_vec.items[k].has_row) {
+        if (!is_col_flow && items_vec.items[k].has_col && !items_vec.items[k].has_row) {
+            const target_c = items_vec.items[k].col_start;
+            let r: usize = if (is_dense) 0 else (if (target_c < cur_c) (cur_r + 1) else cur_r);
+            let placed = false;
+            while (r + items_vec.items[k].row_span <= max_rows) {
+                if (isRegionFree(occ, max_cols, max_rows, target_c, r, items_vec.items[k].col_span, items_vec.items[k].row_span)) {
+                    items_vec.items[k].row_start = r;
+                    items_vec.items[k].row_end = r + items_vec.items[k].row_span;
+                    items_vec.items[k].has_row = true;
+                    markRegion(occ, max_cols, target_c, r, items_vec.items[k].col_span, items_vec.items[k].row_span);
+                    if (!sg_has_rows && items_vec.items[k].row_end > num_rows) {
+                        num_rows = items_vec.items[k].row_end;
+                    }
+                    if (!is_dense) {
+                        cur_r = r;
+                        cur_c = target_c;
+                    }
+                    placed = true;
+                    break;
+                }
+                r += 1;
+            }
+            if (!placed) {
+                const rs = if (max_rows >= items_vec.items[k].row_span) (max_rows - items_vec.items[k].row_span) else 0;
+                items_vec.items[k].row_start = rs;
+                items_vec.items[k].row_end = rs + items_vec.items[k].row_span;
+                items_vec.items[k].has_row = true;
+            }
+        } else if (is_col_flow && items_vec.items[k].has_row && !items_vec.items[k].has_col) {
+            const target_r = items_vec.items[k].row_start;
+            let c: usize = if (is_dense) 0 else (if (target_r < cur_r) (cur_c + 1) else cur_c);
+            let placed = false;
+            while (c + items_vec.items[k].col_span <= max_cols) {
+                if (isRegionFree(occ, max_cols, max_rows, c, target_r, items_vec.items[k].col_span, items_vec.items[k].row_span)) {
+                    items_vec.items[k].col_start = c;
+                    items_vec.items[k].col_end = c + items_vec.items[k].col_span;
+                    items_vec.items[k].has_col = true;
+                    markRegion(occ, max_cols, c, target_r, items_vec.items[k].col_span, items_vec.items[k].row_span);
+                    if (!sg_has_cols && items_vec.items[k].col_end > num_cols) {
+                        num_cols = items_vec.items[k].col_end;
+                    }
+                    if (!is_dense) {
+                        cur_c = c;
+                        cur_r = target_r;
+                    }
+                    placed = true;
+                    break;
+                }
+                c += 1;
+            }
+            if (!placed) {
+                const cs = if (max_cols >= items_vec.items[k].col_span) (max_cols - items_vec.items[k].col_span) else 0;
+                items_vec.items[k].col_start = cs;
+                items_vec.items[k].col_end = cs + items_vec.items[k].col_span;
+                items_vec.items[k].has_col = true;
+            }
+        } else if (!items_vec.items[k].has_col && !items_vec.items[k].has_row) {
             if (is_dense) {
                 cur_c = 0;
                 cur_r = 0;

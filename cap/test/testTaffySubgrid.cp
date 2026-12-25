@@ -1993,6 +1993,152 @@ fn testRowSubgridStandaloneColMinMaxWrapping(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 13: WPT repeat-auto-fill-001 ALL 28 patterns (0a..0m, 1a..1e, 2a..2d, 3a..3c, 4a..4b, 5)
+// ----------------------------------------------------------------------------
+fn testSubgridRepeatAutoFill001MissingLine(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    const patterns: [28]string = [
+        "repeat(auto-fill, [y]) [z] [z] [z] [z] [z]", // 0a
+        "[x] repeat(auto-fill, [y]) [z] [z] [z] [z]", // 0b
+        "[x] [x] repeat(auto-fill, [y]) [z] [z] [z]", // 0c
+        "[x] [x] [x] repeat(auto-fill, [y]) [z] [z]", // 0d
+        "[x] [x] [x] [x] repeat(auto-fill, [y]) [z]", // 0e
+        "[x] [x] [x] [x] [x] repeat(auto-fill, [y])", // 0f
+        "[x] [x] [x] [x] [x] repeat(auto-fill, [y]) [z] [z]", // 0g
+        "[x] [x] [x] [x] [x] [x] [x] repeat(auto-fill, [y]) [z] [z]", // 0h
+        "[x] [x] [x] [x] [x] [x] [x] repeat(auto-fill, [y]) [z]", // 0i
+        "[x] [x] [x] [x] [x] [x] [x] repeat(auto-fill, [y])", // 0j
+        "repeat(auto-fill, [y]) repeat(100, [z])", // 0k
+        "[x] repeat(auto-fill, [y]) repeat(100, [z])", // 0l
+        "repeat(100, [x]) repeat(auto-fill, [y])", // 0m
+        "repeat(auto-fill, [y]) [z] [z] [z] [z]", // 1a
+        "[x] repeat(auto-fill, [y]) [z] [z] [z]", // 1b
+        "[x] [x] repeat(auto-fill, [y]) [z] [z]", // 1c
+        "[x] [x] [x] repeat(auto-fill, [y]) [z]", // 1d
+        "[x] [x] [x] [x] repeat(auto-fill, [y])", // 1e
+        "repeat(auto-fill, [y]) [z] [z] [z]", // 2a
+        "[x] repeat(auto-fill, [y]) [z] [z]", // 2b
+        "[x] [x] repeat(auto-fill, [y]) [z]", // 2c
+        "[x] [x] [x] repeat(auto-fill, [y])", // 2d
+        "repeat(auto-fill, [y]) [z] [z]", // 3a
+        "[x] repeat(auto-fill, [y]) [z]", // 3b
+        "[x] [x] repeat(auto-fill, [y])", // 3c
+        "repeat(auto-fill, [y]) [z]", // 4a
+        "[x] repeat(auto-fill, [y])", // 4b
+        "repeat(auto-fill, [y])", // 5
+    ];
+
+    // Expected 1-based column for each of the 10 children (y 5,4,3,2,1,-1,-2,-3,-4,-5) from repeat-auto-fill-001-ref.html
+    const ref_cols: [28][10]i16 = [
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0a
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0b
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0c
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0d
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0e
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0f
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0g
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0h
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0i
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0j
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0k
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0l
+        [4, 4, 4, 4, 4, 1, 1, 1, 1, 1], // 0m
+        [4, 4, 4, 4, 1, 1, 1, 1, 1, 1], // 1a
+        [4, 4, 4, 4, 2, 2, 1, 1, 1, 1], // 1b
+        [4, 4, 4, 4, 3, 3, 1, 1, 1, 1], // 1c
+        [4, 4, 4, 4, 4, 4, 1, 1, 1, 1], // 1d
+        [4, 4, 4, 4, 4, 4, 1, 1, 1, 1], // 1e
+        [4, 4, 4, 2, 1, 2, 1, 1, 1, 1], // 2a
+        [4, 4, 4, 3, 2, 3, 2, 1, 1, 1], // 2b
+        [4, 4, 4, 4, 3, 4, 3, 1, 1, 1], // 2c
+        [4, 4, 4, 4, 4, 4, 4, 1, 1, 1], // 2d
+        [4, 4, 3, 2, 1, 3, 2, 1, 1, 1], // 3a
+        [4, 4, 4, 3, 2, 4, 3, 2, 1, 1], // 3b
+        [4, 4, 4, 4, 3, 4, 4, 3, 1, 1], // 3c
+        [4, 4, 3, 2, 1, 4, 3, 2, 1, 1], // 4a
+        [4, 4, 4, 3, 2, 4, 4, 3, 2, 1], // 4b
+        [4, 4, 3, 2, 1, 4, 4, 3, 2, 1], // 5
+    ];
+
+    const vals: [10]i16 = [5, 4, 3, 2, 1, -1, -2, -3, -4, -5];
+    let pi: usize = 0;
+    while (pi < 28) : (pi += 1) {
+        let sg_kids: [10]u32 = [0; 10];
+        let ref_kids: [10]u32 = [0; 10];
+        let ki: usize = 0;
+        while (ki < 10) : (ki += 1) {
+            let ks = Style.default();
+            ks.grid_column = Line<GridPlacement>{
+                start: GridPlacement.namedLine("y", vals[ki]),
+                end: GridPlacement.auto(),
+            };
+            sg_kids[ki] = try tree.newLeaf(ks);
+
+            let rks = Style.default();
+            rks.grid_column = Line<GridPlacement>{
+                start: GridPlacement.line(ref_cols[pi][ki]),
+                end: GridPlacement.auto(),
+            };
+            ref_kids[ki] = try tree.newLeaf(rks);
+        }
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.grid_subgrid_column_line_names_raw = patterns[pi];
+        sg_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(3), end: GridPlacement.span(4) };
+        sg_s.grid_auto_rows = TrackSizingFunction.length(8.0);
+        const sg = try tree.newWithChildren(sg_s, &sg_kids);
+
+        let rsg_s = sg_s;
+        rsg_s.grid_subgrid_column_line_names_raw = "";
+        const rsg = try tree.newWithChildren(rsg_s, &ref_kids);
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_auto_columns = TrackSizingFunction.length(15.0);
+        gs.border = Rect<LengthPercentage>{
+            left: LengthPercentage.length(1.0),
+            right: LengthPercentage.length(1.0),
+            top: LengthPercentage.length(1.0),
+            bottom: LengthPercentage.length(1.0),
+        };
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+        let rg_ch: [1]u32 = [rsg];
+        const rroot = try tree.newWithChildren(gs, &rg_ch);
+
+        try tree.computeLayout(root, Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() });
+        try tree.computeLayout(rroot, Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() });
+
+        const rl = try tree.layout(root);
+        const rrl = try tree.layout(rroot);
+        try std.testing.expectApproxEqAbs(rrl.size.width, rl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(rrl.size.height, rl.size.height, 0.01);
+        if (pi == 0) {
+            // fill-0a under CSS Grid §8.5 Step 4 sparse cursor:
+            // y 5..y 1 at col 4 rows 0..4, then y -1..y -5 at col 1 rows 5..9 -> 10 rows * 8px + 2px border = 82px!
+            try std.testing.expectApproxEqAbs(@as(f32, 92.0), rl.size.width, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 82.0), rl.size.height, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 45.0), (try tree.layout(sg_kids[4])).location.x, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 32.0), (try tree.layout(sg_kids[4])).location.y, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(sg_kids[5])).location.x, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 40.0), (try tree.layout(sg_kids[5])).location.y, 0.01);
+        }
+
+        ki = 0;
+        while (ki < 10) : (ki += 1) {
+            const l = try tree.layout(sg_kids[ki]);
+            const rkl = try tree.layout(ref_kids[ki]);
+            try std.testing.expectApproxEqAbs(rkl.location.x, l.location.x, 0.01);
+            try std.testing.expectApproxEqAbs(rkl.location.y, l.location.y, 0.01);
+        }
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2006,5 +2152,6 @@ pub fn main(): !void {
     try testSubgridGapVariationsAbsPosDeficitAndBaselineOrder();
     try testSubgridLastThreeParityCases();
     try testRowSubgridStandaloneColMinMaxWrapping();
-    std.debug.print("testTaffySubgrid: ALL 12 SUITES PASSED\n", .{});
+    try testSubgridRepeatAutoFill001MissingLine();
+    std.debug.print("testTaffySubgrid: ALL 13 SUITES PASSED\n", .{});
 }
