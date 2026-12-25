@@ -7,19 +7,33 @@ import {
 
 import {
     defaultPortForProtocol,
+    isSpecialProtocol,
     stripTrailingColon,
     stripLeadingQuestion,
     stripLeadingHash,
     escapePatternString,
+    isAbsolutePathname,
+    isIPv6HostnamePattern,
     canonicalizeProtocol,
-    canonicalizePort,
+    canonicalizeUsername,
+    canonicalizePassword,
     canonicalizeHostname,
+    canonicalizePort,
+    canonicalizePathname,
+    canonicalizeOpaquePathname,
+    canonicalizeSearch,
+    canonicalizeHash,
     resolveRelativePatternPath,
-} from "./_pattern/url_parser.cp";
+    resolveRelativeUrlPath,
+} from "./_pattern/canonicalize.cp";
 
 import {
+    EncodingKind,
+    PartKind,
+    PartModifier,
     CompiledComponent,
-    compileComponent,
+    compileComponentWithEncoding,
+    protocolMatchesSpecialScheme,
     execComponent,
 } from "./_pattern/matcher.cp";
 
@@ -75,6 +89,7 @@ pub struct URLPattern {
             search: "",
             hash: "",
             ok: false,
+            has_opaque_path: false,
         };
         if (init.baseURL != null) {
             base = parseAbsoluteUrl(init.baseURL.?);
@@ -94,10 +109,13 @@ pub struct URLPattern {
             escapePatternString(base.protocol)
         else
             "*";
-        const proto_pat = canonicalizeProtocol(proto_raw) ?? return null;
+        const c_proto = compileComponentWithEncoding(proto_raw, 0, false, EncodingKind.Protocol);
+        if (!c_proto.ok) return null;
 
-        const user_pat = if (init.username != null) init.username.? else "*";
-        const pass_pat = if (init.password != null) init.password.? else "*";
+        const proto_is_special = protocolMatchesSpecialScheme(c_proto);
+
+        const user_raw = if (init.username != null) init.username.? else "*";
+        const pass_raw = if (init.password != null) init.password.? else "*";
 
         const host_raw = if (init.hostname != null)
             init.hostname.?
@@ -105,68 +123,81 @@ pub struct URLPattern {
             escapePatternString(base.hostname)
         else
             "*";
-        const host_pat = canonicalizeHostname(host_raw) ?? return null;
 
-        const port_raw = if (init.port != null)
+        let port_raw = if (init.port != null)
             init.port.?
         else if (has_base && !has_proto && !has_host)
             escapePatternString(base.port)
         else
             "*";
-        const port_pat = canonicalizePort(port_raw, proto_pat) ?? return null;
 
-        let path_pat: string = "*";
-        if (init.pathname != null) {
-            const rp = init.pathname.?;
-            if (has_base && !has_proto && !has_host && !has_port && rp.len > 0 && rp[0] != '/') {
-                path_pat = resolveRelativePatternPath(base.pathname, rp);
-            } else {
-                path_pat = rp;
+        // WHATWG URLPattern §2.2: strip default port only when protocol is a single fixed special scheme
+        // and port_raw exactly equals that scheme's default port (before encoding callback).
+        if (c_proto.part_count == 1 &&
+            c_proto.parts[0].kind == PartKind.FixedText &&
+            c_proto.parts[0].modifier == PartModifier.None) {
+            const def_port = defaultPortForProtocol(c_proto.parts[0].value);
+            if (def_port.len > 0 && upEq(port_raw, def_port)) {
+                port_raw = "";
             }
-        } else if (has_base && !has_proto && !has_host && !has_port) {
-            path_pat = escapePatternString(base.pathname);
         }
 
-        const search_pat = if (init.search != null)
+        let path_raw: string = "*";
+        if (init.pathname != null) {
+            const rp = init.pathname.?;
+            if (has_base && !has_proto && !has_host && !has_port && !base.has_opaque_path && !isAbsolutePathname(rp)) {
+                path_raw = resolveRelativePatternPath(base.pathname, rp);
+            } else {
+                path_raw = rp;
+            }
+        } else if (has_base && !has_proto && !has_host && !has_port) {
+            path_raw = escapePatternString(base.pathname);
+        }
+
+        const search_raw = if (init.search != null)
             stripLeadingQuestion(init.search.?)
         else if (has_base && !has_proto && !has_host && !has_port && !has_path)
             escapePatternString(base.search)
         else
             "*";
 
-        const hash_pat = if (init.hash != null)
+        const hash_raw = if (init.hash != null)
             stripLeadingHash(init.hash.?)
         else if (has_base && !has_proto && !has_host && !has_port && !has_path && !has_search)
             escapePatternString(base.hash)
         else
             "*";
 
-        const c_proto = compileComponent(proto_pat, 0, true);
-        if (!c_proto.ok) return null;
-        const c_user = compileComponent(user_pat, 0, opts.ignoreCase);
+        // Per WHATWG URLPattern §2.2 & moli: ignoreCase applies ONLY to pathname, search, and hash.
+        const c_user = compileComponentWithEncoding(user_raw, 0, false, EncodingKind.Username);
         if (!c_user.ok) return null;
-        const c_pass = compileComponent(pass_pat, 0, opts.ignoreCase);
+        const c_pass = compileComponentWithEncoding(pass_raw, 0, false, EncodingKind.Password);
         if (!c_pass.ok) return null;
-        const c_host = compileComponent(host_pat, '.', true);
+        const host_enc = if (isIPv6HostnamePattern(host_raw)) EncodingKind.IPv6Hostname else EncodingKind.Hostname;
+        const c_host = compileComponentWithEncoding(host_raw, '.', false, host_enc);
         if (!c_host.ok) return null;
-        const c_port = compileComponent(port_pat, 0, opts.ignoreCase);
+        const c_port = compileComponentWithEncoding(port_raw, 0, false, EncodingKind.Port);
         if (!c_port.ok) return null;
-        const c_path = compileComponent(path_pat, '/', opts.ignoreCase);
+
+        const path_delim: u8 = if (proto_is_special) '/' else 0;
+        const path_enc = if (proto_is_special) EncodingKind.Pathname else EncodingKind.OpaquePathname;
+        const c_path = compileComponentWithEncoding(path_raw, path_delim, opts.ignoreCase, path_enc);
         if (!c_path.ok) return null;
-        const c_search = compileComponent(search_pat, 0, opts.ignoreCase);
+
+        const c_search = compileComponentWithEncoding(search_raw, 0, opts.ignoreCase, EncodingKind.Search);
         if (!c_search.ok) return null;
-        const c_hash = compileComponent(hash_pat, 0, opts.ignoreCase);
+        const c_hash = compileComponentWithEncoding(hash_raw, 0, opts.ignoreCase, EncodingKind.Hash);
         if (!c_hash.ok) return null;
 
         return URLPattern{
-            protocol: proto_pat,
-            username: user_pat,
-            password: pass_pat,
-            hostname: host_pat,
-            port: port_pat,
-            pathname: path_pat,
-            search: search_pat,
-            hash: hash_pat,
+            protocol: c_proto.pattern_string,
+            username: c_user.pattern_string,
+            password: c_pass.pattern_string,
+            hostname: c_host.pattern_string,
+            port: c_port.pattern_string,
+            pathname: c_path.pattern_string,
+            search: c_search.pattern_string,
+            hash: c_hash.pattern_string,
             ignore_case: opts.ignoreCase,
             c_protocol: c_proto,
             c_username: c_user,
@@ -262,6 +293,7 @@ pub struct URLPattern {
 
     /// Match a `URLPatternInit` dictionary against this pattern and return per-component match results.
     pub fn execInit(init: URLPatternInit): URLPatternResult? {
+        let has_base = false;
         let base = ParsedUrlComponents{
             protocol: "",
             username: "",
@@ -272,10 +304,12 @@ pub struct URLPattern {
             search: "",
             hash: "",
             ok: true,
+            has_opaque_path: false,
         };
         if (init.baseURL != null) {
             base = parseAbsoluteUrl(init.baseURL.?);
             if (!base.ok) return null;
+            has_base = true;
         }
 
         const has_proto = init.protocol != null;
@@ -287,18 +321,70 @@ pub struct URLPattern {
         const has_search = init.search != null;
         const has_hash = init.hash != null;
 
-        const proto = if (has_proto) stripTrailingColon(init.protocol.?) else base.protocol;
-        const user = if (has_user) init.username.? else if (!has_proto) base.username else "";
-        const pass = if (has_pass) init.password.? else if (!has_proto) base.password else "";
-        const host = if (has_host) init.hostname.? else if (!has_proto) base.hostname else "";
-        let port = if (has_port) init.port.? else if (!has_proto && !has_host) base.port else "";
-        const def_port = defaultPortForProtocol(proto);
-        if (def_port.len > 0 && upEq(port, def_port)) {
-            port = "";
+        const proto = if (has_proto)
+            (canonicalizeProtocol(stripTrailingColon(init.protocol.?)) ?? return null)
+        else
+            base.protocol;
+
+        const user = if (has_user)
+            canonicalizeUsername(init.username.?)
+        else if (!has_proto)
+            base.username
+        else
+            "";
+
+        const pass = if (has_pass)
+            canonicalizePassword(init.password.?)
+        else if (!has_proto)
+            base.password
+        else
+            "";
+
+        const host = if (has_host)
+            (canonicalizeHostname(init.hostname.?) ?? return null)
+        else if (!has_proto)
+            base.hostname
+        else
+            "";
+
+        const port = if (has_port)
+            (canonicalizePort(init.port.?, proto) ?? return null)
+        else if (!has_proto && !has_host)
+            base.port
+        else
+            "";
+
+        const is_special = proto.len == 0 || isSpecialProtocol(proto);
+        let path: string = "";
+        if (has_path) {
+            const rp = init.pathname.?;
+            if (is_special) {
+                if (has_base && !has_proto && !has_host && !has_port && !base.has_opaque_path && (rp.len == 0 || rp[0] != '/')) {
+                    const resolved = resolveRelativeUrlPath(base.pathname, rp);
+                    path = canonicalizePathname(resolved);
+                } else {
+                    path = canonicalizePathname(rp);
+                }
+            } else {
+                path = canonicalizeOpaquePathname(rp);
+            }
+        } else if (!has_proto && !has_host && !has_port) {
+            path = base.pathname;
         }
-        const path = if (has_path) init.pathname.? else if (!has_proto && !has_host && !has_port) base.pathname else "";
-        const search = if (has_search) stripLeadingQuestion(init.search.?) else if (!has_proto && !has_host && !has_port && !has_path) base.search else "";
-        const hash = if (has_hash) stripLeadingHash(init.hash.?) else if (!has_proto && !has_host && !has_port && !has_path && !has_search) base.hash else "";
+
+        const search = if (has_search)
+            canonicalizeSearch(stripLeadingQuestion(init.search.?))
+        else if (!has_proto && !has_host && !has_port && !has_path)
+            base.search
+        else
+            "";
+
+        const hash = if (has_hash)
+            canonicalizeHash(stripLeadingHash(init.hash.?))
+        else if (!has_proto && !has_host && !has_port && !has_path && !has_search)
+            base.hash
+        else
+            "";
 
         return _.execComponents(ParsedUrlComponents{
             protocol: proto,
@@ -310,6 +396,7 @@ pub struct URLPattern {
             search: search,
             hash: hash,
             ok: true,
+            has_opaque_path: !is_special,
         });
     }
 

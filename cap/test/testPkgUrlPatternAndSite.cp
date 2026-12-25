@@ -39,7 +39,7 @@ fn eqOptStr(a: ([]const u8)?, b: []const u8): bool {
 
 fn main() {
     test("1. URLPattern — String pattern with named groups, host wildcard, search & hash", () => {
-        const pat = URLPattern.fromString("https://*.example.com/books/:category/:id?page=:page#sec", null).?;
+        const pat = URLPattern.fromString("https://*.example.com/books/:category/:id\\?page=:page#sec", null).?;
         expect_eq(pat.hasRegExpGroups(), false);
 
         expect_eq(pat.testUrl("https://api.example.com/books/sci-fi/42?page=3#sec", null), true);

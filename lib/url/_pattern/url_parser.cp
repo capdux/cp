@@ -1,202 +1,50 @@
 // Source: Clean-room pure-CP implementation of WHATWG URLPattern Standard (https://urlpattern.spec.whatwg.org/)
-// packages/urlpattern/src/url_parser.cp — URL component parser, baseURL resolver & constructor string parser.
+// lib/url/_pattern/url_parser.cp — URL component parser, baseURL resolver & WHATWG §2.2.2 constructor string parser.
 
 const std = @import("std");
 import { OwnedBytes } from "../../col/raiiContainers.cp";
-import { toAscii as idnaToAscii } from "../../text/idna.cp";
 import {
     URLPatternInit,
     ParsedUrlComponents,
-    upToLower,
     upEq,
-    upEqCI,
     upIsAlpha,
-    upIsDigit,
 } from "./types.cp";
-
-pub fn defaultPortForProtocol(proto: string): string {
-    if (upEqCI(proto, "http") || upEqCI(proto, "ws")) return "80";
-    if (upEqCI(proto, "https") || upEqCI(proto, "wss")) return "443";
-    if (upEqCI(proto, "ftp")) return "21";
-    return "";
-}
-
-pub fn isSpecialProtocol(proto: string): bool {
-    return upEqCI(proto, "http") ||
-        upEqCI(proto, "https") ||
-        upEqCI(proto, "ws") ||
-        upEqCI(proto, "wss") ||
-        upEqCI(proto, "ftp") ||
-        upEqCI(proto, "file");
-}
-
-fn isSchemeChar(c: u8): bool {
-    return upIsAlpha(c) || upIsDigit(c) || c == '+' || c == '-' || c == '.';
-}
-
-/// Normalize protocol string by stripping optional trailing `:`.
-pub fn stripTrailingColon(s: string): string {
-    if (s.len > 0 && s[s.len - 1] == ':') {
-        return s[0 .. s.len - 1];
-    }
-    return s;
-}
-
-/// Normalize search string by stripping optional leading `?`.
-pub fn stripLeadingQuestion(s: string): string {
-    if (s.len > 0 && s[0] == '?') {
-        return s[1..];
-    }
-    return s;
-}
-
-/// Normalize hash string by stripping optional leading `#`.
-pub fn stripLeadingHash(s: string): string {
-    if (s.len > 0 && s[0] == '#') {
-        return s[1..];
-    }
-    return s;
-}
-
-/// Returns true if `s` contains any URLPattern syntax metacharacter.
-pub fn hasPatternMeta(s: string): bool {
-    let i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '+' || c == '*' || c == '?' || c == ':' || c == '{' || c == '}' || c == '(' || c == ')' || c == '\\') {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// WHATWG URLPattern §3 "escape a pattern string":
-/// Escapes `+`, `*`, `?`, `:`, `{`, `}`, `(`, `)`, `\` with a leading `\`.
-/// Zero-allocation fast path when `s` contains no metacharacters.
-pub fn escapePatternString(s: string): string {
-    if (!hasPatternMeta(s)) return s;
-    let out = OwnedBytes.init(std.heap.page_allocator);
-    let i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '+' || c == '*' || c == '?' || c == ':' || c == '{' || c == '}' || c == '(' || c == ')' || c == '\\') {
-            out.appendByte('\\') catch return s;
-        }
-        out.appendByte(c) catch return s;
-    }
-    return out.toOwnedSlice() catch return s;
-}
-
-fn hasUppercaseAscii(s: string): bool {
-    let i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        if (s[i] >= 'A' && s[i] <= 'Z') return true;
-    }
-    return false;
-}
-
-fn toLowerAllocIfNeeded(s: string): string {
-    if (!hasUppercaseAscii(s)) return s;
-    let out = OwnedBytes.init(std.heap.page_allocator);
-    let i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        out.appendByte(upToLower(s[i])) catch return s;
-    }
-    return out.toOwnedSlice() catch return s;
-}
-
-fn hasNonAscii(s: string): bool {
-    let i: usize = 0;
-    while (i < s.len) : (i += 1) {
-        if (s[i] >= 0x80) return true;
-    }
-    return false;
-}
-
-fn isForbiddenHostChar(c: u8): bool {
-    return c == 0x00 || c == '\t' || c == '\n' || c == '\r' || c == ' ' ||
-        c == '#' || c == '/' || c == ':' || c == '<' || c == '>' ||
-        c == '?' || c == '@' || c == '[' || c == '\\' || c == ']' ||
-        c == '^' || c == '|';
-}
-
-/// Validate & canonicalize a literal protocol (no pattern metacharacters).
-pub fn canonicalizeProtocol(proto: string): string? {
-    if (proto.len == 0) return "";
-    if (hasPatternMeta(proto)) return proto;
-    if (!upIsAlpha(proto[0])) return null;
-    let i: usize = 1;
-    while (i < proto.len) : (i += 1) {
-        if (!isSchemeChar(proto[i])) return null;
-    }
-    return toLowerAllocIfNeeded(proto);
-}
-
-/// Validate & canonicalize a literal port string (digits only, <= 65535, strips leading zeros and default port).
-pub fn canonicalizePort(port: string, proto: string): string? {
-    if (port.len == 0) return "";
-    if (hasPatternMeta(port)) return port;
-
-    let val: u32 = 0;
-    let i: usize = 0;
-    while (i < port.len) : (i += 1) {
-        const c = port[i];
-        if (!upIsDigit(c)) return null;
-        val = val * 10 + ((c - '0') as u32);
-        if (val > 65535) return null;
-    }
-
-    // Strip leading zeros (keeping single "0" if val == 0)
-    let start: usize = 0;
-    while (start + 1 < port.len && port[start] == '0') : (start += 1) {}
-    const norm = port[start..];
-
-    const def_port = defaultPortForProtocol(proto);
-    if (def_port.len > 0 && upEq(norm, def_port)) {
-        return "";
-    }
-    return norm;
-}
-
-/// Validate & canonicalize a literal hostname (IPv6 bracketed, ASCII lowercase, or IDNA punycode).
-pub fn canonicalizeHostname(host: string): string? {
-    if (host.len == 0) return "";
-    if (hasPatternMeta(host)) return host;
-
-    // Bracketed IPv6 literal `[...]`
-    if (host[0] == '[') {
-        if (host.len < 3 || host[host.len - 1] != ']') return null;
-        return toLowerAllocIfNeeded(host);
-    }
-
-    // Non-ASCII domain -> IDNA/punycode toAscii
-    if (hasNonAscii(host)) {
-        const ascii = idnaToAscii(std.heap.page_allocator, host) catch return null;
-        return ascii;
-    }
-
-    let i: usize = 0;
-    while (i < host.len) : (i += 1) {
-        if (isForbiddenHostChar(host[i])) return null;
-    }
-    return toLowerAllocIfNeeded(host);
-}
-
-/// Resolve a relative URLPattern pathname (not starting with `/`) against an escaped `base_path` directory.
-pub fn resolveRelativePatternPath(base_path: string, rel_pat: string): string {
-    let dir_end: usize = 0;
-    let i: usize = 0;
-    while (i < base_path.len) : (i += 1) {
-        if (base_path[i] == '/') dir_end = i + 1;
-    }
-    const base_dir = if (dir_end > 0) base_path[0..dir_end] else "/";
-    const esc_dir = escapePatternString(base_dir);
-
-    let out = OwnedBytes.init(std.heap.page_allocator);
-    out.appendSlice(esc_dir) catch return rel_pat;
-    out.appendSlice(rel_pat) catch return rel_pat;
-    return out.toOwnedSlice() catch return rel_pat;
-}
+import {
+    defaultPortForProtocol,
+    isSpecialProtocol,
+    isSchemeChar,
+    stripTrailingColon,
+    stripLeadingQuestion,
+    stripLeadingHash,
+    hasPatternMeta,
+    escapePatternString,
+    isAbsolutePathname,
+    isIPv6HostnamePattern,
+    toLowerAllocIfNeeded,
+    stripTabAndNewline,
+    canonicalizeProtocol,
+    canonicalizeUsername,
+    canonicalizePassword,
+    canonicalizeHostname,
+    canonicalizeIPv6Hostname,
+    canonicalizePort,
+    canonicalizePathname,
+    canonicalizeOpaquePathname,
+    canonicalizeSearch,
+    canonicalizeHash,
+    resolveRelativePatternPath,
+} from "./canonicalize.cp";
+import {
+    Token,
+    TokenKind,
+    TokenizePolicy,
+    tokenize,
+} from "./tokenizer.cp";
+import {
+    EncodingKind,
+    compileComponentWithEncoding,
+    protocolMatchesSpecialScheme,
+} from "./matcher.cp";
 
 fn failParsed(): ParsedUrlComponents {
     return ParsedUrlComponents{
@@ -209,11 +57,13 @@ fn failParsed(): ParsedUrlComponents {
         search: "",
         hash: "",
         ok: false,
+        has_opaque_path: false,
     };
 }
 
-/// Parse an absolute URL into its 8 WHATWG URLPattern components (zero-allocation).
-pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
+/// Parse an absolute URL into its 8 canonicalized WHATWG URLPattern components.
+pub fn parseAbsoluteUrl(raw_input: string): ParsedUrlComponents {
+    const input = stripTabAndNewline(raw_input);
     if (input.len == 0 || !upIsAlpha(input[0])) {
         return failParsed();
     }
@@ -225,6 +75,7 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
     }
 
     const protocol = toLowerAllocIfNeeded(input[0..i]);
+    const is_special = isSpecialProtocol(protocol);
     let pos: usize = i + 1;
 
     let username: string = "";
@@ -236,20 +87,29 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
     let hash: string = "";
 
     let has_authority = false;
-    if (pos + 1 < input.len && input[pos] == '/' && input[pos + 1] == '/') {
+    if (pos + 1 < input.len && (input[pos] == '/' || (is_special && input[pos] == '\\')) &&
+        (input[pos + 1] == '/' || (is_special && input[pos + 1] == '\\'))) {
         has_authority = true;
         pos += 2;
+        // Skip extra leading slashes for special schemes (e.g. `https:///...`)
+        if (is_special && !upEq(protocol, "file")) {
+            while (pos < input.len && (input[pos] == '/' || input[pos] == '\\')) : (pos += 1) {}
+        }
+    } else if (is_special && !upEq(protocol, "file")) {
+        // WHATWG URL standard: special scheme without `//` (e.g. `https:foo:bar@example.com`) still parses authority
+        has_authority = true;
+        while (pos < input.len && (input[pos] == '/' || input[pos] == '\\')) : (pos += 1) {}
+    }
 
-        // Find end of authority: '/', '?', '#', or end
+    if (has_authority) {
         let auth_end = pos;
         while (auth_end < input.len) : (auth_end += 1) {
             const c = input[auth_end];
-            if (c == '/' || c == '?' || c == '#') break;
+            if (c == '/' || c == '?' || c == '#' || (is_special && c == '\\')) break;
         }
         const auth = input[pos..auth_end];
         pos = auth_end;
 
-        // Split userinfo@hostport (last '@')
         let hostport = auth;
         let last_at: usize? = null;
         let k: usize = 0;
@@ -268,14 +128,13 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
                 }
             }
             if (colon != null) {
-                username = userinfo[0..colon.?];
-                password = userinfo[colon.? + 1 ..];
+                username = canonicalizeUsername(userinfo[0..colon.?]);
+                password = canonicalizePassword(userinfo[colon.? + 1 ..]);
             } else {
-                username = userinfo;
+                username = canonicalizeUsername(userinfo);
             }
         }
 
-        // Split host[:port] (IPv6 bracket-aware)
         if (hostport.len > 0 && hostport[0] == '[') {
             let rb: usize? = null;
             let j: usize = 1;
@@ -291,7 +150,7 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
                     port = hostport[rb.? + 2 ..];
                 }
             } else {
-                hostname = hostport;
+                return failParsed();
             }
         } else {
             let colon: usize? = null;
@@ -310,7 +169,6 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
             }
         }
 
-        // Validate & canonicalize hostname + port
         if (hostname.len > 0) {
             hostname = canonicalizeHostname(hostname) ?? return failParsed();
         }
@@ -319,12 +177,18 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
         }
     }
 
+    const has_opaque_path = !is_special && !has_authority;
+
     // Parse pathname up to '?' or '#'
     let path_end = pos;
     while (path_end < input.len && input[path_end] != '?' && input[path_end] != '#') : (path_end += 1) {}
-    pathname = input[pos..path_end];
-    if (has_authority && pathname.len == 0) {
+    const raw_path = input[pos..path_end];
+    if (has_opaque_path) {
+        pathname = canonicalizeOpaquePathname(raw_path);
+    } else if (has_authority && raw_path.len == 0) {
         pathname = "/";
+    } else {
+        pathname = canonicalizePathname(raw_path);
     }
     pos = path_end;
 
@@ -333,13 +197,13 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
         pos += 1;
         let q_end = pos;
         while (q_end < input.len && input[q_end] != '#') : (q_end += 1) {}
-        search = input[pos..q_end];
+        search = canonicalizeSearch(input[pos..q_end]);
         pos = q_end;
     }
 
     // Parse hash (without leading '#')
     if (pos < input.len && input[pos] == '#') {
-        hash = input[pos + 1 ..];
+        hash = canonicalizeHash(input[pos + 1 ..]);
     }
 
     return ParsedUrlComponents{
@@ -352,11 +216,11 @@ pub fn parseAbsoluteUrl(input: string): ParsedUrlComponents {
         search: search,
         hash: hash,
         ok: true,
+        has_opaque_path: has_opaque_path,
     };
 }
 
 fn resolveRelativePath(base_path: string, rel_path: string, out: []u8): string {
-    // Find last '/' in base_path
     let dir_end: usize = 0;
     let i: usize = 0;
     while (i < base_path.len) : (i += 1) {
@@ -382,23 +246,55 @@ fn resolveRelativePath(base_path: string, rel_path: string, out: []u8): string {
         out[p] = rel_path[k];
         p += 1;
     }
-    return out[0..p];
+    return canonicalizePathname(out[0..p]);
 }
 
 /// Parse an input URL string (with optional `base_url` for relative resolution) into `ParsedUrlComponents`.
 pub fn parseUrlComponents(input: string, base_url: string?, path_buf: []u8): ParsedUrlComponents {
-    // 1. Try absolute URL first
     const abs = parseAbsoluteUrl(input);
     if (abs.ok) return abs;
 
-    // 2. Otherwise require base_url
     if (base_url == null) return failParsed();
     const base = parseAbsoluteUrl(base_url.?);
     if (!base.ok) return failParsed();
 
-    // 3. Protocol-relative `//host/path`
+    // Empty input inherits base minus hash
+    if (input.len == 0) {
+        return ParsedUrlComponents{
+            protocol: base.protocol,
+            username: base.username,
+            password: base.password,
+            hostname: base.hostname,
+            port: base.port,
+            pathname: base.pathname,
+            search: base.search,
+            hash: "",
+            ok: true,
+            has_opaque_path: base.has_opaque_path,
+        };
+    }
+
+    // Hash-only `#...` is allowed even on opaque-path base URLs
+    if (input[0] == '#') {
+        return ParsedUrlComponents{
+            protocol: base.protocol,
+            username: base.username,
+            password: base.password,
+            hostname: base.hostname,
+            port: base.port,
+            pathname: base.pathname,
+            search: base.search,
+            hash: canonicalizeHash(input[1..]),
+            ok: true,
+            has_opaque_path: base.has_opaque_path,
+        };
+    }
+
+    // Non-hash relative URLs CANNOT be resolved against an opaque-path base URL (e.g. `data:...`)
+    if (base.has_opaque_path) return failParsed();
+
+    // Protocol-relative `//host/path`
     if (input.len >= 2 && input[0] == '/' && input[1] == '/') {
-        // Combine base.protocol + ":" + input into path_buf
         const needed = base.protocol.len + 1 + input.len;
         if (needed <= path_buf.len) {
             let p: usize = 0;
@@ -419,42 +315,12 @@ pub fn parseUrlComponents(input: string, base_url: string?, path_buf: []u8): Par
         return failParsed();
     }
 
-    // 4. Empty input inherits base minus hash
-    if (input.len == 0) {
-        return ParsedUrlComponents{
-            protocol: base.protocol,
-            username: base.username,
-            password: base.password,
-            hostname: base.hostname,
-            port: base.port,
-            pathname: base.pathname,
-            search: base.search,
-            hash: "",
-            ok: true,
-        };
-    }
-
-    // 5. Hash-only `#...`
-    if (input[0] == '#') {
-        return ParsedUrlComponents{
-            protocol: base.protocol,
-            username: base.username,
-            password: base.password,
-            hostname: base.hostname,
-            port: base.port,
-            pathname: base.pathname,
-            search: base.search,
-            hash: input[1..],
-            ok: true,
-        };
-    }
-
-    // 6. Query-only `?q[#h]`
+    // Query-only `?q[#h]`
     if (input[0] == '?') {
         let q_end: usize = 1;
         while (q_end < input.len && input[q_end] != '#') : (q_end += 1) {}
-        const search = input[1..q_end];
-        const hash = if (q_end < input.len && input[q_end] == '#') input[q_end + 1 ..] else "";
+        const search = canonicalizeSearch(input[1..q_end]);
+        const hash = if (q_end < input.len && input[q_end] == '#') canonicalizeHash(input[q_end + 1 ..]) else "";
         return ParsedUrlComponents{
             protocol: base.protocol,
             username: base.username,
@@ -465,15 +331,16 @@ pub fn parseUrlComponents(input: string, base_url: string?, path_buf: []u8): Par
             search: search,
             hash: hash,
             ok: true,
+            has_opaque_path: false,
         };
     }
 
-    // 7. Root-relative `/path[?q][#h]` or path-relative `rel[?q][#h]`
+    // Root-relative `/path[?q][#h]` or path-relative `rel[?q][#h]`
     let path_end: usize = 0;
     while (path_end < input.len && input[path_end] != '?' && input[path_end] != '#') : (path_end += 1) {}
     const raw_path = input[0..path_end];
     const pathname = if (raw_path.len > 0 && raw_path[0] == '/')
-        raw_path
+        canonicalizePathname(raw_path)
     else
         resolveRelativePath(base.pathname, raw_path, path_buf);
 
@@ -484,11 +351,11 @@ pub fn parseUrlComponents(input: string, base_url: string?, path_buf: []u8): Par
         pos += 1;
         let q_end = pos;
         while (q_end < input.len && input[q_end] != '#') : (q_end += 1) {}
-        search = input[pos..q_end];
+        search = canonicalizeSearch(input[pos..q_end]);
         pos = q_end;
     }
     if (pos < input.len && input[pos] == '#') {
-        hash = input[pos + 1 ..];
+        hash = canonicalizeHash(input[pos + 1 ..]);
     }
 
     return ParsedUrlComponents{
@@ -501,177 +368,148 @@ pub fn parseUrlComponents(input: string, base_url: string?, path_buf: []u8): Par
         search: search,
         hash: hash,
         ok: true,
+        has_opaque_path: false,
     };
 }
 
-/// Find the first index of `ch` in `s` starting at `start` at nesting depth 0 (outside `(...)`, `{...}`, and `\x`).
-fn findAtDepth0(s: string, start: usize, ch: u8): usize? {
-    let i = start;
-    let paren_depth: usize = 0;
-    let brace_depth: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '(') {
-            paren_depth += 1;
-        } else if (c == ')' && paren_depth > 0) {
-            paren_depth -= 1;
-        } else if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' && brace_depth > 0) {
-            brace_depth -= 1;
-        } else if (paren_depth == 0 && brace_depth == 0 && c == ch) {
-            return i;
-        }
-    }
-    return null;
+// ============================================================================
+// WHATWG URLPattern §2.2.2 Constructor String Parser (Token-Based State Machine)
+// ============================================================================
+
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+enum CtorState {
+    Init,
+    Protocol,
+    Authority,
+    Username,
+    Password,
+    Hostname,
+    Port,
+    Pathname,
+    Search,
+    Hash,
+    Done,
 }
 
-/// Find the first index of any of `/`, `?`, `#` at depth 0.
-fn findAuthEndDepth0(s: string, start: usize): usize {
-    let i = start;
-    let paren_depth: usize = 0;
-    let brace_depth: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '(') {
-            paren_depth += 1;
-        } else if (c == ')' && paren_depth > 0) {
-            paren_depth -= 1;
-        } else if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' && brace_depth > 0) {
-            brace_depth -= 1;
-        } else if (paren_depth == 0 && brace_depth == 0) {
-            if (c == '/' || c == '?' || c == '#') return i;
-        }
-    }
-    return s.len;
+fn stateOrder(s: CtorState): u8 {
+    if (s == CtorState.Init) return 0;
+    if (s == CtorState.Protocol) return 1;
+    if (s == CtorState.Authority) return 2;
+    if (s == CtorState.Username) return 3;
+    if (s == CtorState.Password) return 4;
+    if (s == CtorState.Hostname) return 5;
+    if (s == CtorState.Port) return 6;
+    if (s == CtorState.Pathname) return 7;
+    if (s == CtorState.Search) return 8;
+    if (s == CtorState.Hash) return 9;
+    return 10;
 }
 
-/// Find the first index of `?` or `#` at depth 0 (note: `?` right after `:id`, `)`, `}`, or `*` is a modifier, NOT search start!).
-fn findPathEndDepth0(s: string, start: usize): usize {
-    let i = start;
-    let paren_depth: usize = 0;
-    let brace_depth: usize = 0;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '(') {
-            paren_depth += 1;
-        } else if (c == ')' && paren_depth > 0) {
-            paren_depth -= 1;
-        } else if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' && brace_depth > 0) {
-            brace_depth -= 1;
-        } else if (paren_depth == 0 && brace_depth == 0) {
-            if (c == '#') return i;
-            if (c == '?') {
-                // Distinguish optional modifier `?` on a group/param (e.g. `/:id?`, `{/a}?`, `(\d+)?`)
-                // from query string delimiter `?page=:page`.
-                // If `?` is at end of string or followed by `/` or `#` or `?`, it's a modifier!
-                // If preceded by `)` or `}` and followed by `/` or end or `#`, it's a modifier.
-                // If preceded by an identifier inside `:name?` and followed by `/` or end or `#` or `?`, it's a modifier!
-                const next_is_sep = (i + 1 >= s.len) || (s[i + 1] == '/') || (s[i + 1] == '#') || (s[i + 1] == '?');
-                if (next_is_sep && i > start) {
-                    const prev = s[i - 1];
-                    if (prev == ')' || prev == '}' || prev == '*' || upIsAlpha(prev) || upIsDigit(prev) || prev == '_') {
-                        // Check if `?` is modifying a `:name` or group
-                        if (prev == ')' || prev == '}' || prev == '*') {
-                            continue;
-                        }
-                        // Scan back over identifier to see if preceded by `:`
-                        let b = i;
-                        while (b > start && (upIsAlpha(s[b - 1]) || upIsDigit(s[b - 1]) || s[b - 1] == '_' || s[b - 1] == '$')) {
-                            b -= 1;
-                        }
-                        if (b > start && s[b - 1] == ':') {
-                            continue;
-                        }
-                    }
-                }
-                return i;
-            }
-        }
-    }
-    return s.len;
+fn isNonSpecialChar(tok: Token, ch: u8): bool {
+    if (tok.value.len != 1 || tok.value[0] != ch) return false;
+    return tok.kind == TokenKind.Char || tok.kind == TokenKind.EscapedChar || tok.kind == TokenKind.InvalidChar;
 }
 
-/// Find the last `@` at depth 0 inside an authority slice.
-fn findLastAtDepth0(s: string): usize? {
-    let i: usize = 0;
-    let paren_depth: usize = 0;
-    let brace_depth: usize = 0;
-    let found: usize? = null;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '\\') {
-            i += 1;
-            continue;
+fn isSearchPrefix(tokens: []const Token, idx: usize): bool {
+    const tok = tokens[idx];
+    if (tok.value.len != 1 || tok.value[0] != '?') return false;
+    if (tok.kind == TokenKind.Char || tok.kind == TokenKind.EscapedChar) return true;
+    if (tok.kind == TokenKind.OtherModifier) {
+        if (idx == 0) return true;
+        const prev = tokens[idx - 1];
+        if (prev.kind == TokenKind.Name || prev.kind == TokenKind.Regexp ||
+            prev.kind == TokenKind.Close || prev.kind == TokenKind.Asterisk) {
+            return false;
         }
-        if (c == '(') {
-            paren_depth += 1;
-        } else if (c == ')' && paren_depth > 0) {
-            paren_depth -= 1;
-        } else if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' && brace_depth > 0) {
-            brace_depth -= 1;
-        } else if (paren_depth == 0 && brace_depth == 0 && c == '@') {
-            found = i;
-        }
+        return true;
     }
-    return found;
+    return false;
 }
 
-/// Find host:port colon at depth 0 (outside `[...]` IPv6 and NOT a `:name` parameter at start of host or after `.`).
-fn findPortColonDepth0(s: string): usize? {
-    let i: usize = 0;
-    let paren_depth: usize = 0;
-    let brace_depth: usize = 0;
-    let in_bracket = false;
-    while (i < s.len) : (i += 1) {
-        const c = s[i];
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '[') {
-            in_bracket = true;
-        } else if (c == ']') {
-            in_bracket = false;
-        } else if (c == '(') {
-            paren_depth += 1;
-        } else if (c == ')' && paren_depth > 0) {
-            paren_depth -= 1;
-        } else if (c == '{') {
-            brace_depth += 1;
-        } else if (c == '}' && brace_depth > 0) {
-            brace_depth -= 1;
-        } else if (!in_bracket && paren_depth == 0 && brace_depth == 0 && c == ':') {
-            // A `:` at index 0 or right after `.` is a `:name` hostname param (e.g. `:sub.example.com` or `a.:b.com`), NOT port!
-            if (i == 0 || s[i - 1] == '.') {
-                continue;
-            }
-            return i;
-        }
-    }
-    return null;
+fn isAuthoritySlashes(tokens: []const Token, idx: usize): bool {
+    if (idx + 1 >= tokens.len) return false;
+    return isNonSpecialChar(tokens[idx], '/') && isNonSpecialChar(tokens[idx + 1], '/');
 }
 
-/// Parse a WHATWG URLPattern constructor string (e.g. `"https://*.example.com/books/:id(\\d+)?page=:page"`)
-/// into a `URLPatternInit`.
+struct CtorParser {
+    input: string,
+    tokens: []const Token,
+    init: URLPatternInit,
+    state: CtorState,
+    token_index: usize,
+    component_start: usize,
+    group_depth: usize,
+    hostname_ipv6_depth: usize,
+    protocol_matches_special: bool,
+}
+
+fn makeComponentString(p: *CtorParser): string {
+    const start_byte = p.tokens[p.component_start].index;
+    const end_byte = p.tokens[p.token_index].index;
+    if (end_byte <= start_byte) return "";
+    return p.input[start_byte..end_byte];
+}
+
+fn setComponentByState(init: *URLPatternInit, st: CtorState, val: string) {
+    if (st == CtorState.Protocol) {
+        init.protocol = val;
+    } else if (st == CtorState.Username) {
+        init.username = val;
+    } else if (st == CtorState.Password) {
+        init.password = val;
+    } else if (st == CtorState.Hostname) {
+        init.hostname = val;
+    } else if (st == CtorState.Port) {
+        init.port = val;
+    } else if (st == CtorState.Pathname) {
+        init.pathname = val;
+    } else if (st == CtorState.Search) {
+        init.search = val;
+    } else if (st == CtorState.Hash) {
+        init.hash = val;
+    }
+}
+
+fn changeCtorState(p: *CtorParser, new_state: CtorState, skip: usize) {
+    const old_state = p.state;
+
+    if (old_state != CtorState.Init && old_state != CtorState.Authority && old_state != CtorState.Done) {
+        setComponentByState(&p.init, old_state, makeComponentString(p));
+    }
+
+    if (old_state != CtorState.Init && new_state != CtorState.Done) {
+        const old_ord = stateOrder(old_state);
+        const new_ord = stateOrder(new_state);
+        if (old_ord < stateOrder(CtorState.Hostname) && new_ord > stateOrder(CtorState.Hostname) && p.init.hostname == null) {
+            p.init.hostname = "";
+        }
+        if (old_ord < stateOrder(CtorState.Port) && new_ord > stateOrder(CtorState.Port) && p.init.port == null) {
+            p.init.port = "";
+        }
+        if (old_ord < stateOrder(CtorState.Pathname) && new_ord > stateOrder(CtorState.Pathname) && p.init.pathname == null) {
+            p.init.pathname = if (p.protocol_matches_special) "/" else "";
+        }
+        if (old_ord < stateOrder(CtorState.Search) && new_ord > stateOrder(CtorState.Search) && p.init.search == null) {
+            p.init.search = "";
+        }
+    }
+
+    // When ending directly from Hostname (e.g. `https://example.com` or `foo://bar`), port is `""` (not `*`).
+    if (old_state == CtorState.Hostname && new_state == CtorState.Done && p.init.port == null) {
+        p.init.port = "";
+    }
+
+    p.state = new_state;
+    p.token_index += skip;
+    p.component_start = p.token_index;
+}
+
+fn rewindAndSetState(p: *CtorParser, new_state: CtorState) {
+    p.token_index = p.component_start;
+    p.state = new_state;
+}
+
+/// Parse a WHATWG URLPattern constructor string into a `URLPatternInit` per §2.2.2.
 pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit? {
     if (input.len == 0) {
         if (base_url != null) {
@@ -680,138 +518,212 @@ pub fn parseConstructorString(input: string, base_url: string?): URLPatternInit?
         return null;
     }
 
-    let init = URLPatternInit{ baseURL: base_url };
+    const tlist = tokenize(input, TokenizePolicy.Lenient);
+    if (!tlist.ok) return null;
 
-    // Case A: Hash-only `#...` (relative — requires baseURL)
-    if (input[0] == '#') {
-        if (base_url == null) return null;
-        init.hash = input[1..];
-        return init;
+    let base_special = false;
+    if (bu := base_url) {
+        const bp = parseAbsoluteUrl(bu);
+        if (!bp.ok) return null;
+        base_special = isSpecialProtocol(bp.protocol);
     }
 
-    // Case B: Search-only `?q[#h]` (relative — requires baseURL; absent hash stays null -> "*")
-    if (input[0] == '?') {
-        if (base_url == null) return null;
-        const hash_idx = findAtDepth0(input, 1, '#');
-        if (hash_idx != null) {
-            init.search = input[1..hash_idx.?];
-            init.hash = input[hash_idx.? + 1 ..];
-        } else {
-            init.search = input[1..];
-        }
-        return init;
-    }
+    let p = CtorParser{
+        input: input,
+        tokens: tlist.tokens[0..tlist.count],
+        init: URLPatternInit{ baseURL: base_url },
+        state: CtorState.Init,
+        token_index: 0,
+        component_start: 0,
+        group_depth: 0,
+        hostname_ipv6_depth: 0,
+        protocol_matches_special: false,
+    };
 
-    // Case C: Root-relative pathname `/path[?q][#h]` (relative — requires baseURL; absent search/hash stay null -> "*")
-    if (input[0] == '/' && !(input.len >= 2 && input[1] == '/')) {
-        if (base_url == null) return null;
-        const path_end = findPathEndDepth0(input, 0);
-        init.pathname = input[0..path_end];
-        let pos = path_end;
-        if (pos < input.len && input[pos] == '?') {
-            const hash_idx = findAtDepth0(input, pos + 1, '#');
-            if (hash_idx != null) {
-                init.search = input[pos + 1 .. hash_idx.?];
-                init.hash = input[hash_idx.? + 1 ..];
-            } else {
-                init.search = input[pos + 1 ..];
+    while (p.token_index < p.tokens.len) {
+        const tok = p.tokens[p.token_index];
+
+        if (tok.kind == TokenKind.End) {
+            if (p.state == CtorState.Init) {
+                if (base_url == null) return null;
+                p.protocol_matches_special = base_special;
+                rewindAndSetState(&p, CtorState.Pathname);
+                continue;
             }
-        } else if (pos < input.len && input[pos] == '#') {
-            init.hash = input[pos + 1 ..];
+            if (p.state == CtorState.Authority) {
+                rewindAndSetState(&p, CtorState.Hostname);
+                continue;
+            }
+            changeCtorState(&p, CtorState.Done, 0);
+            break;
         }
-        return init;
-    }
 
-    // Case D: Protocol-relative `//host[:port][/path][?q][#h]` or Full `protocol://...` or `protocol:opaque`
-    let pos: usize = 0;
-    let has_authority = false;
+        if (tok.kind == TokenKind.Open) {
+            p.group_depth += 1;
+            p.token_index += 1;
+            continue;
+        }
 
-    if (input.len >= 2 && input[0] == '/' && input[1] == '/') {
-        if (base_url == null) return null;
-        has_authority = true;
-        pos = 2;
-    } else {
-        // Look for protocol `:` at depth 0 before any `/`, `?`, `#`
-        const proto_end = findAuthEndDepth0(input, 0);
-        const colon_idx = findAtDepth0(input[0..proto_end], 0, ':');
-        if (colon_idx == null || colon_idx.? == 0) {
-            // Relative path without leading `/` (only valid with baseURL)
-            if (base_url == null) return null;
-            const path_end = findPathEndDepth0(input, 0);
-            init.pathname = input[0..path_end];
-            let p2 = path_end;
-            if (p2 < input.len && input[p2] == '?') {
-                const hash_idx = findAtDepth0(input, p2 + 1, '#');
-                if (hash_idx != null) {
-                    init.search = input[p2 + 1 .. hash_idx.?];
-                    init.hash = input[hash_idx.? + 1 ..];
+        if (p.group_depth > 0) {
+            if (tok.kind == TokenKind.Close) {
+                p.group_depth -= 1;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        if (p.state == CtorState.Init) {
+            if (isNonSpecialChar(tok, ':')) {
+                rewindAndSetState(&p, CtorState.Protocol);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '/') || isSearchPrefix(p.tokens, p.token_index) || isNonSpecialChar(tok, '#')) {
+                if (base_url == null) return null;
+                p.protocol_matches_special = base_special;
+                rewindAndSetState(&p, CtorState.Init);
+                const first_tok = p.tokens[0];
+                if (isAuthoritySlashes(p.tokens, 0)) {
+                    changeCtorState(&p, CtorState.Authority, 2);
+                } else if (isNonSpecialChar(first_tok, '#')) {
+                    changeCtorState(&p, CtorState.Hash, 1);
+                } else if (isSearchPrefix(p.tokens, 0)) {
+                    changeCtorState(&p, CtorState.Search, 1);
                 } else {
-                    init.search = input[p2 + 1 ..];
+                    changeCtorState(&p, CtorState.Pathname, 0);
                 }
-            } else if (p2 < input.len && input[p2] == '#') {
-                init.hash = input[p2 + 1 ..];
+                continue;
             }
-            return init;
+            p.token_index += 1;
+            continue;
         }
 
-        init.protocol = input[0..colon_idx.?];
-        pos = colon_idx.? + 1;
-        if (pos + 1 < input.len && input[pos] == '/' && input[pos + 1] == '/') {
-            has_authority = true;
-            pos += 2;
-        }
-    }
+        if (p.state == CtorState.Protocol) {
+            if (isNonSpecialChar(tok, ':')) {
+                const proto_str = makeComponentString(&p);
+                const c_proto = compileComponentWithEncoding(proto_str, 0, false, EncodingKind.Protocol);
+                if (!c_proto.ok) return null;
+                p.protocol_matches_special = protocolMatchesSpecialScheme(c_proto);
 
-    if (has_authority) {
-        const auth_end = findAuthEndDepth0(input, pos);
-        const auth = input[pos..auth_end];
-        pos = auth_end;
-
-        let hostport = auth;
-        const last_at = findLastAtDepth0(auth);
-        if (last_at != null) {
-            const userinfo = auth[0..last_at.?];
-            hostport = auth[last_at.? + 1 ..];
-            const ucolon = findAtDepth0(userinfo, 0, ':');
-            if (ucolon != null) {
-                init.username = userinfo[0..ucolon.?];
-                init.password = userinfo[ucolon.? + 1 ..];
-            } else {
-                init.username = userinfo;
+                if (p.token_index + 2 < p.tokens.len && isAuthoritySlashes(p.tokens, p.token_index + 1)) {
+                    changeCtorState(&p, CtorState.Authority, 3);
+                } else if (p.protocol_matches_special) {
+                    changeCtorState(&p, CtorState.Authority, 1);
+                } else {
+                    changeCtorState(&p, CtorState.Pathname, 1);
+                }
+                continue;
             }
+            p.token_index += 1;
+            continue;
         }
 
-        const port_colon = findPortColonDepth0(hostport);
-        if (port_colon != null) {
-            init.hostname = hostport[0..port_colon.?];
-            init.port = hostport[port_colon.? + 1 ..];
-        } else {
-            init.hostname = hostport;
-            init.port = "";
+        if (p.state == CtorState.Authority) {
+            if (isNonSpecialChar(tok, '@')) {
+                rewindAndSetState(&p, CtorState.Username);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '/') || isSearchPrefix(p.tokens, p.token_index) || isNonSpecialChar(tok, '#')) {
+                rewindAndSetState(&p, CtorState.Hostname);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
         }
-    }
 
-    // Parse pathname, search, hash (absent search/hash remain null -> "*")
-    const path_end = findPathEndDepth0(input, pos);
-    const raw_path = input[pos..path_end];
-    if (has_authority && raw_path.len == 0) {
-        init.pathname = "/";
-    } else {
-        init.pathname = raw_path;
-    }
-    pos = path_end;
-
-    if (pos < input.len && input[pos] == '?') {
-        const hash_idx = findAtDepth0(input, pos + 1, '#');
-        if (hash_idx != null) {
-            init.search = input[pos + 1 .. hash_idx.?];
-            init.hash = input[hash_idx.? + 1 ..];
-        } else {
-            init.search = input[pos + 1 ..];
+        if (p.state == CtorState.Username) {
+            if (isNonSpecialChar(tok, ':')) {
+                changeCtorState(&p, CtorState.Password, 1);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '@')) {
+                changeCtorState(&p, CtorState.Hostname, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
         }
-    } else if (pos < input.len && input[pos] == '#') {
-        init.hash = input[pos + 1 ..];
+
+        if (p.state == CtorState.Password) {
+            if (isNonSpecialChar(tok, '@')) {
+                changeCtorState(&p, CtorState.Hostname, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        if (p.state == CtorState.Hostname) {
+            if (isNonSpecialChar(tok, '[')) {
+                p.hostname_ipv6_depth += 1;
+                p.token_index += 1;
+                continue;
+            }
+            if (isNonSpecialChar(tok, ']') && p.hostname_ipv6_depth > 0) {
+                p.hostname_ipv6_depth -= 1;
+                p.token_index += 1;
+                continue;
+            }
+            if (p.hostname_ipv6_depth == 0 && isNonSpecialChar(tok, ':')) {
+                changeCtorState(&p, CtorState.Port, 1);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '/')) {
+                changeCtorState(&p, CtorState.Pathname, 0);
+                continue;
+            }
+            if (isSearchPrefix(p.tokens, p.token_index)) {
+                changeCtorState(&p, CtorState.Search, 1);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '#')) {
+                changeCtorState(&p, CtorState.Hash, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        if (p.state == CtorState.Port) {
+            if (isNonSpecialChar(tok, '/')) {
+                changeCtorState(&p, CtorState.Pathname, 0);
+                continue;
+            }
+            if (isSearchPrefix(p.tokens, p.token_index)) {
+                changeCtorState(&p, CtorState.Search, 1);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '#')) {
+                changeCtorState(&p, CtorState.Hash, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        if (p.state == CtorState.Pathname) {
+            if (isSearchPrefix(p.tokens, p.token_index)) {
+                changeCtorState(&p, CtorState.Search, 1);
+                continue;
+            }
+            if (isNonSpecialChar(tok, '#')) {
+                changeCtorState(&p, CtorState.Hash, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        if (p.state == CtorState.Search) {
+            if (isNonSpecialChar(tok, '#')) {
+                changeCtorState(&p, CtorState.Hash, 1);
+                continue;
+            }
+            p.token_index += 1;
+            continue;
+        }
+
+        p.token_index += 1;
     }
 
-    return init;
+    return p.init;
 }

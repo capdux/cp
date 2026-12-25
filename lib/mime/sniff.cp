@@ -1,4 +1,14 @@
 // Source: Absorbed from /data/dev/bun/src/http/MimeType.zig | Synced: 2026-11-22T11:12:13Z (WHATWG MIME Sniffing)
+const std = @import("std");
+import { OwnedBytes } from "cap:col";
+import {
+    WhatwgMimeError,
+    essence as whatwgEssence,
+    isHtml as whatwgIsHtml,
+    isXml as whatwgIsXml,
+    isImage as whatwgIsImage,
+    isAudioOrVideo as whatwgIsAudioOrVideo,
+} from "./whatwg.cp";
 
 type MimeVec16 = @Vector(16, u8);
 
@@ -359,4 +369,345 @@ pub fn sniffMime(buf: []const u8): []const u8 {
     }
 
     return "application/octet-stream";
+}
+
+// ============================================================================
+// WHATWG MIME Sniffing Standard Context-Aware Sniffing (aligned with moli-web-mime/sniffing.rs)
+// ============================================================================
+
+/// WHATWG MIME Sniffing §5.1 recommended resource header prefix length (1445 bytes).
+pub const RESOURCE_HEADER_BYTE_LIMIT: usize = 1445;
+
+/// Context for WHATWG computed MIME type sniffing.
+pub enum MimeSniffingContext {
+    browsing,
+    image,
+    audio_video,
+    plugin,
+    style,
+    script,
+    font,
+    text_track,
+    cache_manifest,
+}
+
+/// Returns the first `min(data.len, RESOURCE_HEADER_BYTE_LIMIT)` bytes.
+pub fn resourceHeader(data: []const u8): []const u8 {
+    const limit = if (data.len < RESOURCE_HEADER_BYTE_LIMIT) data.len else RESOURCE_HEADER_BYTE_LIMIT;
+    return data[0..limit];
+}
+
+fn isWhatwgBinaryDataByte(b: u8): bool {
+    return b <= 0x08 || b == 0x0B || (b >= 0x0E && b <= 0x1A) || (b >= 0x1C && b <= 0x1F);
+}
+
+fn isWhatwgWsByte(b: u8): bool {
+    return b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D || b == 0x20;
+}
+
+fn skipWhatwgWs(data: []const u8): []const u8 {
+    let i: usize = 0;
+    while (i < data.len && isWhatwgWsByte(data[i])) : (i += 1) {}
+    return data[i..];
+}
+
+fn riffFormMatches(input: []const u8, form_type: []const u8): bool {
+    return input.len >= 12 && startsWith(input, "RIFF") && eqlBytes(input[8..12], form_type);
+}
+
+fn matchesWhatwgMp4(input: []const u8): bool {
+    if (input.len < 12) return false;
+    const box_size: usize = ((input[0] as usize) << 24)
+        | ((input[1] as usize) << 16)
+        | ((input[2] as usize) << 8)
+        | (input[3] as usize);
+    if (box_size < 12 || input.len < box_size || (box_size % 4) != 0) return false;
+    if (!eqlBytes(input[4..8], "ftyp")) return false;
+    if (eqlBytes(input[8..11], "mp4")) return true;
+    let bytes_read: usize = 16;
+    while (bytes_read + 3 <= box_size) : (bytes_read += 4) {
+        if (eqlBytes(input[bytes_read .. bytes_read + 3], "mp4")) return true;
+    }
+    return false;
+}
+
+fn ebmlVintSize(input: []const u8): usize? {
+    if (input.len == 0) return null;
+    const first = input[0];
+    let mask: u8 = 0x80;
+    let size: usize = 1;
+    while (size <= 8) : (size += 1) {
+        if ((first & mask) != 0) return size;
+        mask >>= 1;
+    }
+    return null;
+}
+
+fn matchesWhatwgWebm(input: []const u8): bool {
+    if (input.len < 4 || input[0] != 0x1A || input[1] != 0x45 || input[2] != 0xDF || input[3] != 0xA3) {
+        return false;
+    }
+    let idx: usize = 4;
+    while (idx + 1 < input.len && idx < 38) : (idx += 1) {
+        if (input[idx] == 0x42 && input[idx + 1] == 0x82) {
+            idx += 2;
+            const vsz = ebmlVintSize(input[idx..]) ?? return false;
+            idx += vsz;
+            if (idx + 4 > input.len) return false;
+            while (idx < input.len && input[idx] == 0x00) : (idx += 1) {}
+            if (idx + 4 > input.len) return false;
+            return eqlBytes(input[idx .. idx + 4], "webm");
+        }
+    }
+    return false;
+}
+
+fn matchesWhatwgMp3Header(input: []const u8): bool {
+    if (input.len < 4) return false;
+    if (input[0] != 0xFF || (input[1] & 0xE0) != 0xE0) return false;
+    const layer = (input[1] & 0x06) >> 1;
+    if (layer == 0) return false;
+    const bitrate = (input[2] & 0xF0) >> 4;
+    if (bitrate == 0 || bitrate == 15) return false;
+    const sample_rate = (input[2] & 0x0C) >> 2;
+    return sample_rate != 3;
+}
+
+fn startsWithTagPattern(input: []const u8, pattern: []const u8): bool {
+    if (input.len <= pattern.len) return false;
+    if (!startsWithIgnoreCaseAscii(input, pattern)) return false;
+    const next_b = input[pattern.len];
+    return isWhatwgWsByte(next_b) || next_b == '/' || next_b == '>';
+}
+
+fn sniffScriptableMime(data: []const u8): ([]const u8)? {
+    const hdr = skipWhatwgWs(data);
+    if (startsWithTagPattern(hdr, "<!DOCTYPE HTML")
+        || startsWithTagPattern(hdr, "<HTML")
+        || startsWithTagPattern(hdr, "<HEAD")
+        || startsWithTagPattern(hdr, "<SCRIPT")
+        || startsWithTagPattern(hdr, "<IFRAME")
+        || startsWithTagPattern(hdr, "<H1")
+        || startsWithTagPattern(hdr, "<DIV")
+        || startsWithTagPattern(hdr, "<FONT")
+        || startsWithTagPattern(hdr, "<TABLE")
+        || startsWithTagPattern(hdr, "<A")
+        || startsWithTagPattern(hdr, "<STYLE")
+        || startsWithTagPattern(hdr, "<TITLE")
+        || startsWithTagPattern(hdr, "<B")
+        || startsWithTagPattern(hdr, "<BODY")
+        || startsWithTagPattern(hdr, "<BR")
+        || startsWithTagPattern(hdr, "<P")
+        || startsWithTagPattern(hdr, "<!--"))
+    {
+        return "text/html";
+    }
+    if (startsWith(hdr, "<?xml")) return "text/xml";
+    if (startsWith(hdr, "%PDF-")) return "application/pdf";
+    if (startsWith(hdr, "%!PS-Adobe-")) return "application/postscript";
+    if ((hdr.len >= 2 && ((hdr[0] == 0xFE && hdr[1] == 0xFF) || (hdr[0] == 0xFF && hdr[1] == 0xFE)))
+        || (hdr.len >= 3 && hdr[0] == 0xEF && hdr[1] == 0xBB && hdr[2] == 0xBF))
+    {
+        return "text/plain";
+    }
+    return null;
+}
+
+/// WHATWG MIME Sniffing §6.1 Image type pattern matching table.
+pub fn sniffWhatwgImageMime(data: []const u8): ([]const u8)? {
+    const hdr = resourceHeader(data);
+    if (hdr.len >= 4 && hdr[0] == 0x00 && hdr[1] == 0x00 && (hdr[2] == 0x01 || hdr[2] == 0x02) && hdr[3] == 0x00) {
+        return "image/x-icon";
+    }
+    if (startsWith(hdr, "BM")) return "image/bmp";
+    if (startsWith(hdr, "GIF87a") || startsWith(hdr, "GIF89a")) return "image/gif";
+    if (hdr.len >= 14 && startsWith(hdr, "RIFF") && eqlBytes(hdr[8..14], "WEBPVP")) {
+        return "image/webp";
+    }
+    if (startsWith(hdr, "\x89PNG\r\n\x1A\n")) return "image/png";
+    if (hdr.len >= 3 && hdr[0] == 0xFF && hdr[1] == 0xD8 && hdr[2] == 0xFF) {
+        return "image/jpeg";
+    }
+    return null;
+}
+
+/// WHATWG MIME Sniffing §6.2 Audio or video type pattern matching table.
+pub fn sniffWhatwgAudioVideoMime(data: []const u8): ([]const u8)? {
+    const hdr = resourceHeader(data);
+    if (riffFormMatches(hdr, "AIFF")) return "audio/aiff";
+    if (startsWith(hdr, "ID3") || matchesWhatwgMp3Header(hdr)) return "audio/mpeg";
+    if (startsWith(hdr, "OggS\x00")) return "application/ogg";
+    if (startsWith(hdr, "MThd\x00\x00\x00\x06")) return "audio/midi";
+    if (riffFormMatches(hdr, "AVI ")) return "video/avi";
+    if (riffFormMatches(hdr, "WAVE")) return "audio/wave";
+    if (matchesWhatwgMp4(hdr)) return "video/mp4";
+    if (matchesWhatwgWebm(hdr)) return "video/webm";
+    return null;
+}
+
+/// WHATWG MIME Sniffing §6.3 Font type pattern matching table.
+pub fn sniffFontMime(data: []const u8): ([]const u8)? {
+    const hdr = resourceHeader(data);
+    if (hdr.len >= 36 && hdr[34] == 'L' && hdr[35] == 'P') {
+        return "application/vnd.ms-fontobject";
+    }
+    if (hdr.len >= 4 && hdr[0] == 0x00 && hdr[1] == 0x01 && hdr[2] == 0x00 && hdr[3] == 0x00) {
+        return "font/ttf";
+    }
+    if (startsWith(hdr, "OTTO")) return "font/otf";
+    if (startsWith(hdr, "ttcf")) return "font/collection";
+    if (startsWith(hdr, "wOFF")) return "font/woff";
+    if (startsWith(hdr, "wOF2")) return "font/woff2";
+    return null;
+}
+
+/// WHATWG MIME Sniffing §6.4 Archive type pattern matching table.
+pub fn sniffArchiveMime(data: []const u8): ([]const u8)? {
+    const hdr = resourceHeader(data);
+    if (hdr.len >= 3 && hdr[0] == 0x1F && hdr[1] == 0x8B && hdr[2] == 0x08) {
+        return "application/x-gzip";
+    }
+    if (startsWith(hdr, "PK\x03\x04")) return "application/zip";
+    if (startsWith(hdr, "Rar!\x1A\x07\x00")) return "application/x-rar-compressed";
+    return null;
+}
+
+/// WHATWG MIME Sniffing §7.2 Rules for distinguishing if a resource is text or binary.
+pub fn sniffTextOrBinary(data: []const u8): []const u8 {
+    const hdr = resourceHeader(data);
+    if (hdr.len >= 2 && ((hdr[0] == 0xFE && hdr[1] == 0xFF) || (hdr[0] == 0xFF && hdr[1] == 0xFE))) {
+        return "text/plain";
+    }
+    if (hdr.len >= 3 && hdr[0] == 0xEF && hdr[1] == 0xBB && hdr[2] == 0xBF) {
+        return "text/plain";
+    }
+    for (b of hdr) {
+        if (isWhatwgBinaryDataByte(b)) {
+            return "application/octet-stream";
+        }
+    }
+    return "text/plain";
+}
+
+/// WHATWG MIME Sniffing §7.1 Rules for identifying an unknown MIME type.
+pub fn sniffUnknownMimeType(data: []const u8, sniff_scriptable: bool): []const u8 {
+    const hdr = resourceHeader(data);
+    if (sniff_scriptable) {
+        if (m := sniffScriptableMime(hdr)) return m;
+    }
+    if (m := sniffWhatwgImageMime(hdr)) return m;
+    if (m := sniffWhatwgAudioVideoMime(hdr)) return m;
+    if (m := sniffArchiveMime(hdr)) return m;
+    return sniffTextOrBinary(hdr);
+}
+
+fn isUnknownSuppliedMime(ess: []const u8): bool {
+    return std.mem.eql(u8, ess, "unknown/unknown")
+        || std.mem.eql(u8, ess, "application/unknown")
+        || std.mem.eql(u8, ess, "*/*");
+}
+
+fn isApacheBugPlainText(raw: []const u8): bool {
+    return std.mem.eql(u8, raw, "text/plain")
+        || std.mem.eql(u8, raw, "text/plain; charset=ISO-8859-1")
+        || std.mem.eql(u8, raw, "text/plain; charset=iso-8859-1")
+        || std.mem.eql(u8, raw, "text/plain; charset=UTF-8");
+}
+
+fn ownedFromSlice(alloc: std.mem.Allocator, s: []const u8): OwnedBytes ! WhatwgMimeError {
+    return OwnedBytes.fromSlice(alloc, s) catch return WhatwgMimeError.OutOfMemory;
+}
+
+/// WHATWG MIME Sniffing §7 / §8 context-aware computed MIME type.
+pub fn computedMimeType(
+    alloc: std.mem.Allocator,
+    supplied_content_type: ([]const u8)?,
+    no_sniff: bool,
+    context: MimeSniffingContext,
+    data: []const u8,
+): OwnedBytes ! WhatwgMimeError {
+    const hdr = resourceHeader(data);
+    let supplied_opt: OwnedBytes? = null;
+    if (raw_ct := supplied_content_type) {
+        supplied_opt = whatwgEssence(alloc, raw_ct);
+    }
+    defer {
+        if (*s := supplied_opt) {
+            s.deinit();
+        }
+    }
+    const supplied: ([]const u8)? = if (s := supplied_opt) s.asSlice() else null;
+
+    return switch (context) {
+        .browsing => {
+            if (sup := supplied) {
+                if (whatwgIsXml(sup) || whatwgIsHtml(sup)) {
+                    return ownedFromSlice(alloc, sup);
+                }
+                if (isUnknownSuppliedMime(sup)) {
+                    return ownedFromSlice(alloc, sniffUnknownMimeType(hdr, !no_sniff));
+                }
+                if (no_sniff) {
+                    return ownedFromSlice(alloc, sup);
+                }
+                if (raw_ct := supplied_content_type) {
+                    if (isApacheBugPlainText(raw_ct)) {
+                        return ownedFromSlice(alloc, sniffTextOrBinary(hdr));
+                    }
+                }
+                if (whatwgIsImage(sup)) {
+                    if (sniffed := sniffWhatwgImageMime(hdr)) {
+                        return ownedFromSlice(alloc, sniffed);
+                    }
+                }
+                if (whatwgIsAudioOrVideo(sup)) {
+                    if (sniffed := sniffWhatwgAudioVideoMime(hdr)) {
+                        return ownedFromSlice(alloc, sniffed);
+                    }
+                }
+                return ownedFromSlice(alloc, sup);
+            } else {
+                return ownedFromSlice(alloc, sniffUnknownMimeType(hdr, !no_sniff));
+            }
+        },
+        .image => {
+            if (sup := supplied) {
+                if (whatwgIsXml(sup)) return ownedFromSlice(alloc, sup);
+            }
+            if (sniffed := sniffWhatwgImageMime(hdr)) return ownedFromSlice(alloc, sniffed);
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            return ownedFromSlice(alloc, "application/octet-stream");
+        },
+        .audio_video => {
+            if (sup := supplied) {
+                if (whatwgIsXml(sup)) return ownedFromSlice(alloc, sup);
+            }
+            if (sniffed := sniffWhatwgAudioVideoMime(hdr)) return ownedFromSlice(alloc, sniffed);
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            return ownedFromSlice(alloc, "application/octet-stream");
+        },
+        .plugin => {
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            return ownedFromSlice(alloc, "application/octet-stream");
+        },
+        .style => {
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            if (no_sniff) return ownedFromSlice(alloc, "application/octet-stream");
+            return ownedFromSlice(alloc, "text/css");
+        },
+        .script => {
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            return ownedFromSlice(alloc, "text/javascript");
+        },
+        .font => {
+            if (sup := supplied) {
+                if (whatwgIsXml(sup)) return ownedFromSlice(alloc, sup);
+            }
+            if (sniffed := sniffFontMime(hdr)) return ownedFromSlice(alloc, sniffed);
+            if (sup := supplied) return ownedFromSlice(alloc, sup);
+            return ownedFromSlice(alloc, "application/octet-stream");
+        },
+        .text_track => ownedFromSlice(alloc, "text/vtt"),
+        .cache_manifest => ownedFromSlice(alloc, "text/cache-manifest"),
+    };
 }

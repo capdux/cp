@@ -59,3 +59,4 @@ export {
 } from "./fileType.cp";
 
 export * from "./constants.cp";
+export * from "./whatwg.cp";
