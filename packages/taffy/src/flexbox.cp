@@ -112,6 +112,10 @@ struct FlexItem {
     baseline: f32 = 0.0;
     // Whether `baseline` came from an intrinsic child baseline (vs synthesized from pre-stretch cross size)
     has_intrinsic_baseline: bool = false;
+    last_baseline_y: f32 = 0.0;
+    has_intrinsic_last_baseline: bool = false;
+    first_baseline_x: f32? = null;
+    last_baseline_x: f32? = null;
     // A temporary value for the main offset
     //
     // Offset is the relative position from the item's natural flow position based on
@@ -1563,6 +1567,17 @@ fn flexChildFirstBaseline(measured_bl: f32?, height: f32, overflow_y: Overflow):
     return measured_bl orelse height;
 }
 
+fn flexChildLastBaseline(first_bl: f32?, last_bl: f32?, height: f32, overflow_y: Overflow): f32 {
+    // Scroll containers (overflow != visible) synthesize their baseline at the bottom margin edge.
+    if (overflow_y != .Visible) {
+        return height;
+    }
+    if (lb := last_bl) {
+        return lb;
+    }
+    return first_bl orelse height;
+}
+
 fn flexOofMainEdge(jc: JustifyContent, main_is_rtl: bool, main_axis_flex_start_reversed: bool): AxisStaticEdge {
     switch (jc) {
         .Start, .Stretch => return if (main_is_rtl) .End else .Start,
@@ -2689,7 +2704,10 @@ pub fn computeFlexboxLayout(
         let k: usize = start_i;
         while (k < end_i) {
             let cross_sz: f32 = 0.0;
-            let measured_baseline: f32? = null;
+            let measured_first_bl_y: f32? = null;
+            let measured_last_bl_y: f32? = null;
+            let measured_fb_x: f32? = null;
+            let measured_lb_x: f32? = null;
             // Returns true if the item participates in first- or last-baseline alignment:
             // it has `align-self: baseline` or `align-self: last baseline` and neither of its
             // cross-axis margins are `auto`. First-baseline and last-baseline form two SEPARATE
@@ -2697,13 +2715,15 @@ pub fn computeFlexboxLayout(
             const no_auto_cross_margins = !items[k].margin_cross_start_auto && !items[k].margin_cross_end_auto;
             const participates_baseline = is_row && items[k].align_self == .Baseline && no_auto_cross_margins;
             const participates_last_baseline = is_row && items[k].align_self == .LastBaseline && no_auto_cross_margins;
-            // Only calculate baselines for children participating in baseline alignment
+            const is_boundary_item = (li == 0 || li == line_count - 1) && (k == start_i || k == end_i - 1);
+            const has_children_or_vertical = store.nodes[items[k].node as usize].children_len > 0 || style.writing_mode.isVertical();
+            // Only calculate baselines for children participating in baseline alignment or container boundary baselines
             const needs_baseline_probe = participates_baseline
                 || participates_last_baseline
-                || (li == 0 && k == start_i && store.nodes[items[k].node as usize].children_len > 0);
+                || (is_boundary_item && has_children_or_vertical);
             if (ec := items[k].explicit_cross) {
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(ec, items[k].min_cross, items[k].max_cross));
-                if (needs_baseline_probe && items[k].overflow_y == .Visible) {
+                if (needs_baseline_probe && (items[k].overflow_y == .Visible || items[k].overflow_x == .Visible)) {
                     const b_w = if (is_row) items[k].target_main_size else cross_sz;
                     const b_h = if (is_row) cross_sz else items[k].target_main_size;
                     const binput = LayoutInput{
@@ -2716,7 +2736,12 @@ pub fn computeFlexboxLayout(
                         avail_height: AvailableSpace.definite(b_h),
                     };
                     const bout = compute_child(store, items[k].node, binput);
-                    measured_baseline = bout.first_baseline_y;
+                    measured_first_bl_y = bout.first_baseline_y;
+                    measured_last_bl_y = bout.last_baseline_y;
+                    if (items[k].overflow_x == .Visible) {
+                        measured_fb_x = bout.first_baseline_x;
+                        measured_lb_x = bout.last_baseline_x orelse bout.first_baseline_x;
+                    }
                 }
             } else if (ar := items[k].aspect_ratio) {
                 if (ar > 0.0) {
@@ -2729,7 +2754,7 @@ pub fn computeFlexboxLayout(
                         items[k].box_sizing
                     );
                     cross_sz = f32Max(items[k].pb_cross, f32Clamp(derived, items[k].min_cross, items[k].max_cross));
-                    if (needs_baseline_probe && items[k].overflow_y == .Visible) {
+                    if (needs_baseline_probe && (items[k].overflow_y == .Visible || items[k].overflow_x == .Visible)) {
                         const b_w = if (is_row) items[k].target_main_size else cross_sz;
                         const b_h = if (is_row) cross_sz else items[k].target_main_size;
                         const binput = LayoutInput{
@@ -2742,7 +2767,12 @@ pub fn computeFlexboxLayout(
                             avail_height: AvailableSpace.definite(b_h),
                         };
                         const bout = compute_child(store, items[k].node, binput);
-                        measured_baseline = bout.first_baseline_y;
+                        measured_first_bl_y = bout.first_baseline_y;
+                        measured_last_bl_y = bout.last_baseline_y;
+                        if (items[k].overflow_x == .Visible) {
+                            measured_fb_x = bout.first_baseline_x;
+                            measured_lb_x = bout.last_baseline_x orelse bout.first_baseline_x;
+                        }
                     }
                 }
             } else {
@@ -2796,20 +2826,30 @@ pub fn computeFlexboxLayout(
                 const cout = compute_child(store, items[k].node, cinput);
                 const measured = if (is_row) cout.size.height else cout.size.width;
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(measured, items[k].min_cross, items[k].max_cross));
-                measured_baseline = cout.first_baseline_y;
+                measured_first_bl_y = cout.first_baseline_y;
+                measured_last_bl_y = cout.last_baseline_y;
+                if (items[k].overflow_x == .Visible) {
+                    measured_fb_x = cout.first_baseline_x;
+                    measured_lb_x = cout.last_baseline_x orelse cout.first_baseline_x;
+                }
             }
             items[k].target_cross_size = cross_sz;
             // The size that this item wants to be
             // The size that this item wants to be, plus any padding and border
             const item_h_for_bl = if (is_row) cross_sz else items[k].target_main_size;
-            items[k].has_intrinsic_baseline = (measured_baseline != null && items[k].overflow_y == .Visible);
-            const item_bl = flexChildFirstBaseline(measured_baseline, item_h_for_bl, items[k].overflow_y);
-            items[k].baseline = item_bl;
+            items[k].has_intrinsic_baseline = (measured_first_bl_y != null && items[k].overflow_y == .Visible);
+            items[k].has_intrinsic_last_baseline = ((measured_last_bl_y != null || measured_first_bl_y != null) && items[k].overflow_y == .Visible);
+            const item_first_bl = flexChildFirstBaseline(measured_first_bl_y, item_h_for_bl, items[k].overflow_y);
+            const item_last_bl = flexChildLastBaseline(measured_first_bl_y, measured_last_bl_y, item_h_for_bl, items[k].overflow_y);
+            items[k].baseline = if (participates_last_baseline) item_last_bl else item_first_bl;
+            items[k].last_baseline_y = item_last_bl;
+            items[k].first_baseline_x = measured_fb_x;
+            items[k].last_baseline_x = measured_lb_x;
 
             const outer_cross = cross_sz + items[k].margin_cross_start + items[k].margin_cross_end;
             if (participates_baseline) {
                 baseline_count += 1;
-                const ascent = items[k].margin_cross_start + item_bl;
+                const ascent = items[k].margin_cross_start + item_first_bl;
                 const descent = outer_cross - ascent;
                 if (ascent > max_ascent) {
                     max_ascent = ascent;
@@ -2819,7 +2859,7 @@ pub fn computeFlexboxLayout(
                 }
             } else if (participates_last_baseline) {
                 last_baseline_count += 1;
-                const last_ascent = items[k].margin_cross_start + item_bl;
+                const last_ascent = items[k].margin_cross_start + item_last_bl;
                 const last_descent = outer_cross - last_ascent;
                 if (last_ascent > max_last_ascent) {
                     max_last_ascent = last_ascent;
@@ -2900,35 +2940,32 @@ pub fn computeFlexboxLayout(
     // We have the container size.
     // If our caller does not care about performing layout we are done now.
     if (input.run_mode == .ComputeSize) {
-        // Propagate first baseline even during ComputeSize so outer baseline alignment works accurately
+        // Propagate all 4 baselines (first/last Y and first/last X) even during ComputeSize
+        // so outer flex/grid baseline alignment works accurately (CSS Flexbox §9.4).
         let est_bl: f32? = null;
+        let est_last_bl_y: f32? = null;
+        let est_fb_x: f32? = null;
+        let est_lb_x: f32? = null;
         const container_suppresses_bl_est = style.contain.suppressesBaseline() || style.overflow.y != .Visible;
-        if (item_count > 0 && !container_suppresses_bl_est) {
+        const container_suppresses_bl_x_est = style.contain.suppressesBaseline() || style.overflow.x != .Visible;
+        const ac_est: AlignContent = style.align_content orelse .Stretch;
+        const free_cross_est = container_inner_cross - total_lines_cross;
+        const extra_cross_per_line: f32 = if (ac_est == .Stretch && free_cross_est > 0.0 && line_count > 0)
+            (free_cross_est / (line_count as f32))
+        else
+            0.0;
+        const cross_flex_rev_est = is_wrap_reverse != is_cross_rtl;
+
+        if (item_count > 0 && line_count > 0 && !container_suppresses_bl_est) {
             if (is_row) {
-                const first_line_idx: usize = if (is_wrap_reverse && line_count > 0) (line_count - 1) else 0;
+                const first_line_idx: usize = if (is_wrap_reverse) (line_count - 1) else 0;
+                const last_line_idx: usize = if (is_wrap_reverse) 0 else (line_count - 1);
                 if (lines[first_line_idx].has_baseline) {
-                    // If a flex line has one or zero items participating in baseline alignment then baseline alignment is a no-op so we skip
-                    // Otherwise, for each flex line:
-                    //
-                    //    1. Collect all the flex items whose inline-axis is parallel to the main-axis, whose
-                    //       align-self is baseline, and whose cross-axis margins are both non-auto. Find the
-                    //       largest of the distances between each item’s baseline and its hypothetical outer
-                    //       cross-start edge, and the largest of the distances between each item’s baseline
-                    //       and its hypothetical outer cross-end edge, and sum these two values.
-                    //    2. Among all the items not collected by the previous step, find the largest
-                    //       outer hypothetical cross size.
                     est_bl = border.top + padding.top + lines[first_line_idx].max_baseline;
                 } else {
                     const fi = lines[first_line_idx].start_idx;
                     if (!items[fi].contain.suppressesBaseline()) {
-                        // Account for align-content: stretch on line cross size and align-self: stretch on item cross size
-                        // so empty stretched children synthesize baseline from their stretched border-box height (not 0.0).
-                        const ac_est: AlignContent = style.align_content orelse .Stretch;
-                        const free_cross_est = container_inner_cross - total_lines_cross;
-                        let first_line_cross = lines[first_line_idx].cross_size;
-                        if (ac_est == .Stretch && free_cross_est > 0.0 && line_count > 0) {
-                            first_line_cross += free_cross_est / (line_count as f32);
-                        }
+                        const first_line_cross = lines[first_line_idx].cross_size + extra_cross_per_line;
                         let item_cross = items[fi].target_cross_size;
                         if (items[fi].align_self == .Stretch
                             && items[fi].explicit_cross == null
@@ -2960,16 +2997,161 @@ pub fn computeFlexboxLayout(
                         est_bl = border.top + padding.top + align_off + items[fi].margin_cross_start + eff_bl;
                     }
                 }
+
+                // Estimate last_baseline_y from visually bottommost line
+                const eff_total_cross_y = if (ac_est == .Stretch && free_cross_est > 0.0)
+                    container_inner_cross
+                else
+                    total_lines_cross;
+                const last_line_cross = lines[last_line_idx].cross_size + extra_cross_per_line;
+                const last_line_top = border.top + padding.top + f32Max(0.0, eff_total_cross_y - last_line_cross);
+                if (lines[last_line_idx].has_last_baseline) {
+                    est_last_bl_y = if (is_wrap_reverse)
+                        (last_line_top + lines[last_line_idx].max_last_baseline)
+                    else
+                        (last_line_top + last_line_cross - lines[last_line_idx].max_last_baseline_to_bottom);
+                } else {
+                    const li_last = if (is_reverse) lines[last_line_idx].start_idx else (lines[last_line_idx].end_idx - 1);
+                    if (!items[li_last].contain.suppressesBaseline()) {
+                        let item_cross = items[li_last].target_cross_size;
+                        if (items[li_last].align_self == .Stretch
+                            && items[li_last].explicit_cross == null
+                            && items[li_last].aspect_ratio == null
+                            && !items[li_last].is_replaced
+                            && !items[li_last].margin_cross_start_auto
+                            && !items[li_last].margin_cross_end_auto)
+                        {
+                            const stretched = f32Max(
+                                items[li_last].pb_cross,
+                                last_line_cross - items[li_last].margin_cross_start - items[li_last].margin_cross_end
+                            );
+                            item_cross = f32Max(items[li_last].pb_cross, f32Clamp(stretched, items[li_last].min_cross, items[li_last].max_cross));
+                        }
+                        const eff_lbl = if (items[li_last].has_intrinsic_last_baseline) items[li_last].last_baseline_y else item_cross;
+                        const free_item_cross = last_line_cross - item_cross - items[li_last].margin_cross_start - items[li_last].margin_cross_end;
+                        let align_off: f32 = 0.0;
+                        if (items[li_last].margin_cross_start_auto && items[li_last].margin_cross_end_auto) {
+                            align_off = f32Max(0.0, free_item_cross) * 0.5;
+                        } else if (items[li_last].margin_cross_start_auto) {
+                            align_off = f32Max(0.0, free_item_cross);
+                        } else if (!items[li_last].margin_cross_end_auto) {
+                            align_off = switch (items[li_last].align_self) {
+                                .Center => free_item_cross * 0.5,
+                                .FlexEnd, .End => free_item_cross,
+                                else => 0.0,
+                            };
+                        }
+                        est_last_bl_y = last_line_top + align_off + items[li_last].margin_cross_start + eff_lbl;
+                    }
+                }
             } else {
-                if (!items[0].contain.suppressesBaseline()) {
-                    est_bl = border.top + padding.top + items[0].margin_main_start + items[0].baseline;
+                const first_col_li: usize = if (cross_flex_rev_est) (line_count - 1) else 0;
+                const last_col_li: usize = if (cross_flex_rev_est) 0 else (line_count - 1);
+                const top_idx = if (is_reverse) (lines[first_col_li].end_idx - 1) else lines[first_col_li].start_idx;
+                if (!items[top_idx].contain.suppressesBaseline()) {
+                    est_bl = border.top + padding.top + items[top_idx].margin_main_start + items[top_idx].baseline;
+                }
+                let y_acc: f32 = border.top + padding.top;
+                const col_n: usize = lines[last_col_li].end_idx - lines[last_col_li].start_idx;
+                let s_i: usize = 0;
+                while (s_i < col_n) : (s_i += 1) {
+                    const idx_c = if (is_reverse) (lines[last_col_li].end_idx - 1 - s_i) else (lines[last_col_li].start_idx + s_i);
+                    const y_top = y_acc + items[idx_c].margin_main_start;
+                    if (!items[idx_c].contain.suppressesBaseline()) {
+                        est_last_bl_y = y_top + items[idx_c].last_baseline_y;
+                    }
+                    y_acc += items[idx_c].margin_main_start + items[idx_c].target_main_size + items[idx_c].margin_main_end + main_gap;
+                }
+            }
+        }
+
+        if (item_count > 0 && line_count > 0 && !container_suppresses_bl_x_est) {
+            const x_first_is_right_est = style.writing_mode == .VerticalRl;
+            if (!is_row) {
+                let x_cur: f32 = border.left + padding.left;
+                let lx_i: usize = 0;
+                while (lx_i < line_count) : (lx_i += 1) {
+                    const target_li = if (cross_flex_rev_est) (line_count - 1 - lx_i) else lx_i;
+                    const line_w_est = lines[target_li].cross_size + extra_cross_per_line;
+                    const is_first_x_li = if (x_first_is_right_est) (lx_i == line_count - 1) else (lx_i == 0);
+                    const is_last_x_li = if (x_first_is_right_est) (lx_i == 0) else (lx_i == line_count - 1);
+                    const ln_n: usize = lines[target_li].end_idx - lines[target_li].start_idx;
+                    let s_i: usize = 0;
+                    while (s_i < ln_n) : (s_i += 1) {
+                        const idx_c = if (is_reverse) (lines[target_li].end_idx - 1 - s_i) else (lines[target_li].start_idx + s_i);
+                        if (!items[idx_c].contain.suppressesBaseline() && items[idx_c].overflow_x == .Visible) {
+                            if (fbx := items[idx_c].first_baseline_x) {
+                                const free_x = line_w_est - items[idx_c].target_cross_size - items[idx_c].margin_cross_start - items[idx_c].margin_cross_end;
+                                let align_x: f32 = 0.0;
+                                if (items[idx_c].margin_cross_start_auto && items[idx_c].margin_cross_end_auto) {
+                                    align_x = f32Max(0.0, free_x) * 0.5;
+                                } else if (items[idx_c].margin_cross_start_auto) {
+                                    align_x = f32Max(0.0, free_x);
+                                } else if (!items[idx_c].margin_cross_end_auto) {
+                                    align_x = switch (items[idx_c].align_self) {
+                                        .Center => free_x * 0.5,
+                                        .FlexEnd, .End => free_x,
+                                        else => 0.0,
+                                    };
+                                }
+                                const item_x = x_cur + align_x + items[idx_c].margin_cross_start;
+                                if (is_first_x_li && est_fb_x == null) {
+                                    est_fb_x = item_x + fbx;
+                                }
+                                if (is_last_x_li) {
+                                    est_lb_x = item_x + (items[idx_c].last_baseline_x orelse fbx);
+                                }
+                            }
+                        }
+                    }
+                    x_cur += line_w_est + cross_gap;
+                }
+            } else {
+                const first_y_li: usize = if (is_wrap_reverse) (line_count - 1) else 0;
+                const last_y_li: usize = if (is_wrap_reverse) 0 else (line_count - 1);
+                let lx_i: usize = 0;
+                while (lx_i < line_count) : (lx_i += 1) {
+                    if (lx_i != first_y_li && lx_i != last_y_li) {
+                        continue;
+                    }
+                    let x_cur: f32 = border.left + padding.left;
+                    const ln_n: usize = lines[lx_i].end_idx - lines[lx_i].start_idx;
+                    let s_i: usize = 0;
+                    while (s_i < ln_n) : (s_i += 1) {
+                        const idx_c = if (is_reverse) (lines[lx_i].end_idx - 1 - s_i) else (lines[lx_i].start_idx + s_i);
+                        const item_x = x_cur + items[idx_c].margin_main_start;
+                        if (!items[idx_c].contain.suppressesBaseline() && items[idx_c].overflow_x == .Visible) {
+                            if (fbx := items[idx_c].first_baseline_x) {
+                                const lbx = items[idx_c].last_baseline_x orelse fbx;
+                                if (x_first_is_right_est) {
+                                    if (lx_i == first_y_li) {
+                                        est_fb_x = item_x + fbx;
+                                    }
+                                    if (lx_i == last_y_li && est_lb_x == null) {
+                                        est_lb_x = item_x + lbx;
+                                    }
+                                } else {
+                                    if (lx_i == first_y_li && est_fb_x == null) {
+                                        est_fb_x = item_x + fbx;
+                                    }
+                                    if (lx_i == last_y_li) {
+                                        est_lb_x = item_x + lbx;
+                                    }
+                                }
+                            }
+                        }
+                        x_cur += items[idx_c].margin_main_start + items[idx_c].target_main_size + items[idx_c].margin_main_end + main_gap;
+                    }
                 }
             }
         }
         return LayoutOutput{
             size: Size<f32>{ width: final_w, height: final_h },
             content_size: Size<f32>{ width: final_w, height: final_h },
+            first_baseline_x: est_fb_x,
             first_baseline_y: est_bl,
+            last_baseline_x: est_lb_x,
+            last_baseline_y: est_last_bl_y,
         };
     }
 
@@ -3095,7 +3277,14 @@ pub fn computeFlexboxLayout(
     // The justify_content property of this node
     const jc: JustifyContent = style.justify_content orelse .FlexStart;
     let first_baseline_y: f32? = null;
+    let last_baseline_y: f32? = null;
+    let first_baseline_x: f32? = null;
+    let last_baseline_x: f32? = null;
     let found_explicit_baseline = false;
+    let found_explicit_last_baseline = false;
+    const x_first_is_right = style.writing_mode == .VerticalRl;
+    const container_suppresses_bl_y = style.contain.suppressesBaseline() || style.overflow.y != .Visible;
+    const container_suppresses_bl_x = style.contain.suppressesBaseline() || style.overflow.x != .Visible;
     let max_overflow_x: f32 = final_w;
     let max_overflow_y: f32 = final_h;
 
@@ -3289,6 +3478,7 @@ pub fn computeFlexboxLayout(
             // 11. Determine the used cross size of each flex item.
             const actual_cross = if (is_row) cout.size.height else cout.size.width;
             const actual_bl = flexChildFirstBaseline(cout.first_baseline_y, cout.size.height, items[item_idx].overflow_y);
+            const actual_last_bl = flexChildLastBaseline(cout.first_baseline_y, cout.last_baseline_y, cout.size.height, items[item_idx].overflow_y);
 
             // Cross-axis auto margins & alignment within line (CSS Flexbox §9.6)
             // Distribute any remaining free space.
@@ -3350,23 +3540,71 @@ pub fn computeFlexboxLayout(
                 max_overflow_y = child_bottom_edge;
             }
 
-            // Propagate container first baseline (from top-most line unless container suppresses baseline or is scroll container)
-            // 8.5. Flex Container Baselines: calculate the flex container's first baseline
-            // See https://www.w3.org/TR/css-flexbox-1/#flex-baselines
-            // The baselines are generated from the startmost flex line, where "startmost" refers to the
-            // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
-            // startmost line is the last line in flex-line order rather than the first.
-            const is_first_visual_line = if (is_wrap_reverse) (li == line_count - 1) else (li == 0);
-            // Layout containment suppresses the box's baseline for baseline-alignment purposes
-            const container_suppresses_bl = style.contain.suppressesBaseline() || style.overflow.y != .Visible;
-            // For column containers the baseline is generated from the startmost item in the line,
-            // which for reverse-direction containers is the last item in flex order.
-            if (is_first_visual_line && !container_suppresses_bl && !items[item_idx].contain.suppressesBaseline()) {
-                if (is_row && items[item_idx].align_self == .Baseline && !found_explicit_baseline) {
-                    first_baseline_y = base_y + actual_bl;
-                    found_explicit_baseline = true;
-                } else if (first_baseline_y == null) {
-                    first_baseline_y = base_y + actual_bl;
+            // Propagate container baselines (CSS Flexbox §9.4):
+            // - first_baseline_y / last_baseline_y (physical Y from border-box top)
+            // - first_baseline_x / last_baseline_x (physical X from border-box left; vertical writing modes & real X baselines)
+            const is_first_visual_line = if (is_row)
+                (if (is_wrap_reverse) (li == line_count - 1) else (li == 0))
+            else
+                (if (cross_flex_reversed) (li == line_count - 1) else (li == 0));
+            const is_last_visual_line = if (is_row)
+                (if (is_wrap_reverse) (li == 0) else (li == line_count - 1))
+            else
+                (if (cross_flex_reversed) (li == 0) else (li == line_count - 1));
+            if (!items[item_idx].contain.suppressesBaseline()) {
+                if (!container_suppresses_bl_y) {
+                    if (is_first_visual_line) {
+                        if (is_row && items[item_idx].align_self == .Baseline && !found_explicit_baseline) {
+                            first_baseline_y = base_y + actual_bl;
+                            found_explicit_baseline = true;
+                        } else if (first_baseline_y == null) {
+                            first_baseline_y = base_y + actual_bl;
+                        }
+                    }
+                    if (is_last_visual_line) {
+                        if (is_row && items[item_idx].align_self == .LastBaseline) {
+                            if (!found_explicit_last_baseline) {
+                                last_baseline_y = base_y + actual_last_bl;
+                                found_explicit_last_baseline = true;
+                            }
+                        } else if (!found_explicit_last_baseline) {
+                            last_baseline_y = base_y + actual_last_bl;
+                        }
+                    }
+                }
+                if (!container_suppresses_bl_x && items[item_idx].overflow_x == .Visible) {
+                    if (fbx := cout.first_baseline_x) {
+                        const cand_fb_x = base_x + fbx;
+                        const cand_lb_x = base_x + (cout.last_baseline_x orelse fbx);
+                        if (!is_row) {
+                            // Column flex: lines stack along physical X (left-to-right unless cross_flex_reversed).
+                            const is_first_x_line = if (x_first_is_right) is_last_visual_line else is_first_visual_line;
+                            const is_last_x_line = if (x_first_is_right) is_first_visual_line else is_last_visual_line;
+                            if (is_first_x_line && first_baseline_x == null) {
+                                first_baseline_x = cand_fb_x;
+                            }
+                            if (is_last_x_line) {
+                                last_baseline_x = cand_lb_x;
+                            }
+                        } else {
+                            // Row flex: items within each line advance left-to-right along physical X.
+                            if (x_first_is_right) {
+                                if (is_first_visual_line) {
+                                    first_baseline_x = cand_fb_x;
+                                }
+                                if (is_last_visual_line && last_baseline_x == null) {
+                                    last_baseline_x = cand_lb_x;
+                                }
+                            } else {
+                                if (is_first_visual_line && first_baseline_x == null) {
+                                    first_baseline_x = cand_fb_x;
+                                }
+                                if (is_last_visual_line) {
+                                    last_baseline_x = cand_lb_x;
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -3417,6 +3655,9 @@ pub fn computeFlexboxLayout(
     return LayoutOutput{
         size: Size<f32>{ width: final_w, height: final_h },
         content_size: Size<f32>{ width: content_w, height: content_h },
+        first_baseline_x: first_baseline_x,
         first_baseline_y: first_baseline_y,
+        last_baseline_x: last_baseline_x,
+        last_baseline_y: last_baseline_y,
     };
 }

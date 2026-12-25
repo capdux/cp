@@ -14,6 +14,8 @@ import {
     Dimension,
     Direction,
     Display,
+    FlexDirection,
+    FlexWrap,
     GridPlacement,
     JustifyContent,
     LeafMeasureOutput,
@@ -1002,11 +1004,335 @@ fn testColumnBaselineUsesDefiniteRowTrackHeight(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 6: Flex container 4-baseline propagation (first/last Y & first/last X)
+// into outer CSS Grid (row/column, wrap/wrap-reverse, vertical-lr/rl, contain)
+// ----------------------------------------------------------------------------
+fn testFlexContainerBaselinesInGrid(): !void {
+    let mctx = TestMeasureCtx{};
+    // 6a. Row Flex (FirstBaseline) + Column Flex (LastBaseline) inside CSS Grid
+    {
+        // Row flex children: A (h=20, fb_y=14), B (h=30, fb_y=24) -> aligned at 24 + pad_top(10) = 34, h=60
+        mctx.specs[0] = LeafSpec{ w: 40.0, h: 20.0, fb_y: 14.0, lb_y: 14.0 };
+        mctx.specs[1] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 24.0, lb_y: 24.0 };
+        // Row 1 peer: h=40, fb_y=12, lb_y=32
+        mctx.specs[2] = LeafSpec{ w: 40.0, h: 40.0, fb_y: 12.0, lb_y: 32.0 };
+        // Column flex children: C (h=20, fb_y=15, lb_y=15), D (h=30, fb_y=10, lb_y=20)
+        // With pad_top=5, pad_bottom=15 -> total h=70, first_bl_y=20, last_bl_y=5+20+20=45 (descent=25)
+        mctx.specs[3] = LeafSpec{ w: 40.0, h: 20.0, fb_y: 15.0, lb_y: 15.0 };
+        mctx.specs[4] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 10.0, lb_y: 20.0 };
+        // Row 2 peer: h=40, fb_y=10, lb_y=35 (descent=5)
+        mctx.specs[5] = LeafSpec{ w: 40.0, h: 40.0, fb_y: 10.0, lb_y: 35.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let bl_leaf = Style.default();
+        bl_leaf.align_self = .Baseline;
+        const fa = try tree.newLeafWithContext(bl_leaf, specCtx(&mctx, 0));
+        const fb = try tree.newLeafWithContext(bl_leaf, specCtx(&mctx, 1));
+        let row_flex_s = Style.default();
+        row_flex_s.display = .Flex;
+        row_flex_s.flex_direction = .Row;
+        row_flex_s.align_self = .Baseline;
+        row_flex_s.padding = Rect<LengthPercentage>{
+            left: LengthPercentage.zero(),
+            right: LengthPercentage.zero(),
+            top: LengthPercentage.length(10.0),
+            bottom: LengthPercentage.length(20.0),
+        };
+        let rf_ch: [2]u32 = [fa, fb];
+        const row_flex = try tree.newWithChildren(row_flex_s, &rf_ch);
+
+        let r1_peer_s = Style.default();
+        r1_peer_s.align_self = .Baseline;
+        const r1_peer = try tree.newLeafWithContext(r1_peer_s, specCtx(&mctx, 2));
+
+        const fc = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 3));
+        const fd = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 4));
+        let col_flex_s = Style.default();
+        col_flex_s.display = .Flex;
+        col_flex_s.flex_direction = .Column;
+        col_flex_s.align_self = .LastBaseline;
+        col_flex_s.padding = Rect<LengthPercentage>{
+            left: LengthPercentage.zero(),
+            right: LengthPercentage.zero(),
+            top: LengthPercentage.length(5.0),
+            bottom: LengthPercentage.length(15.0),
+        };
+        let cf_ch: [2]u32 = [fc, fd];
+        const col_flex = try tree.newWithChildren(col_flex_s, &cf_ch);
+
+        let r2_peer_s = Style.default();
+        r2_peer_s.align_self = .LastBaseline;
+        const r2_peer = try tree.newLeafWithContext(r2_peer_s, specCtx(&mctx, 5));
+
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.length(100.0), TrackSizingFunction.length(100.0)];
+        let rows: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let gch: [4]u32 = [row_flex, r1_peer, col_flex, r2_peer];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(200.0), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+
+        const gl = try tree.layout(grid);
+        const rfl = try tree.layout(row_flex);
+        const r1pl = try tree.layout(r1_peer);
+        const cfl = try tree.layout(col_flex);
+        const r2pl = try tree.layout(r2_peer);
+
+        // Row 1: row_flex first_bl=34 (h=60), r1_peer first_bl=12 (h=40) -> r1_peer shim=22 -> row1 h=62
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), rfl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 22.0), r1pl.location.y, 0.01);
+        // Row 2 starts at y=62: col_flex last_bl=45 (h=70, desc=25), r2_peer last_bl=35 (h=40, desc=5)
+        // -> r2_peer shim=20 -> row2 h=70, col_flex y=62, r2_peer y=62 + (70 - 20 - 40) = 72
+        try std.testing.expectApproxEqAbs(@as(f32, 132.0), gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 62.0), cfl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 72.0), r2pl.location.y, 0.01);
+    }
+
+    // 6b. Multi-line flex-wrap: wrap & wrap-reverse propagate true first/last visual line baselines
+    {
+        // Line A: w=50, h=20, fb_y=12, lb_y=12; Line B: w=50, h=30, fb_y=10, lb_y=22
+        mctx.specs[6] = LeafSpec{ w: 50.0, h: 20.0, fb_y: 12.0, lb_y: 12.0 };
+        mctx.specs[7] = LeafSpec{ w: 50.0, h: 30.0, fb_y: 10.0, lb_y: 22.0 };
+        // Peer: h=30, fb_y=20, lb_y=10 (descent=20)
+        mctx.specs[8] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 20.0, lb_y: 10.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const w1 = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 6));
+        const w2 = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 7));
+        let wf_s = Style.default();
+        wf_s.display = .Flex;
+        wf_s.flex_direction = .Row;
+        wf_s.flex_wrap = .Wrap;
+        wf_s.size.width = Dimension.length(60.0);
+        wf_s.align_self = .LastBaseline;
+        let wf_ch: [2]u32 = [w1, w2];
+        const wf = try tree.newWithChildren(wf_s, &wf_ch);
+
+        let peer_lb_s = Style.default();
+        peer_lb_s.align_self = .LastBaseline;
+        const peer_lb = try tree.newLeafWithContext(peer_lb_s, specCtx(&mctx, 8));
+
+        // Wrap-reverse container (Line B on top y=0..30 fb_y=10, Line A on bottom y=30..50 lb_y=42)
+        const wr1 = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 6));
+        const wr2 = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 7));
+        let wrf_s = Style.default();
+        wrf_s.display = .Flex;
+        wrf_s.flex_direction = .Row;
+        wrf_s.flex_wrap = .WrapReverse;
+        wrf_s.size.width = Dimension.length(60.0);
+        wrf_s.align_self = .Baseline;
+        let wrf_ch: [2]u32 = [wr1, wr2];
+        const wrf = try tree.newWithChildren(wrf_s, &wrf_ch);
+
+        let peer_fb_s = Style.default();
+        peer_fb_s.align_self = .Baseline;
+        const peer_fb = try tree.newLeafWithContext(peer_fb_s, specCtx(&mctx, 8));
+
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.length(80.0), TrackSizingFunction.length(80.0)];
+        let rows: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let gch: [4]u32 = [wf, peer_lb, wrf, peer_fb];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(160.0), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+
+        const wfl = try tree.layout(wf);
+        const plbl = try tree.layout(peer_lb);
+        const wrfl = try tree.layout(wrf);
+        const pfbl = try tree.layout(peer_fb);
+
+        // Row 1 (LastBaseline): wf h=50 last_bl=20+22=42 (desc=8), peer h=30 last_bl=10 (desc=20)
+        // -> wf shim=12 -> row1 h=62; wf y=0 (last_bl=42), peer y=62-30=32 (last_bl=42)
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), wfl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 32.0), plbl.location.y, 0.01);
+        // Row 2 (FirstBaseline, starts at y=62): wrf (wrap-reverse) first_bl=10 (Line B on top!),
+        // peer first_bl=20 -> wrf shim=10 -> wrf y=62+10=72, peer y=62
+        try std.testing.expectApproxEqAbs(@as(f32, 72.0), wrfl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 62.0), pfbl.location.y, 0.01);
+    }
+
+    // 6c. Vertical-lr & vertical-rl Flex wrappers (CapSurf IFC flex pattern) propagate first/last_baseline_x
+    {
+        // vertical-lr leaf 1: w=24, h=24, fb_x=12, lb_x=12 inside flex with border_left=4, pad_left=30, pad_right=6
+        // -> flex w=64, fb_x=4+30+12=46
+        mctx.specs[9] = LeafSpec{ w: 24.0, h: 24.0, fb_x: 12.0, lb_x: 12.0 };
+        // vertical-lr leaf 2: w=48, h=48, fb_x=24, lb_x=24 inside flex with pad_left=6
+        // -> flex w=54, fb_x=6+24=30
+        mctx.specs[10] = LeafSpec{ w: 48.0, h: 48.0, fb_x: 24.0, lb_x: 24.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let vl_leaf_s = Style.default();
+        vl_leaf_s.writing_mode = .VerticalLr;
+        const vl1 = try tree.newLeafWithContext(vl_leaf_s, specCtx(&mctx, 9));
+        const vl2 = try tree.newLeafWithContext(vl_leaf_s, specCtx(&mctx, 10));
+
+        let flex_vl1_s = Style.default();
+        flex_vl1_s.display = .Flex;
+        flex_vl1_s.flex_direction = .Column;
+        flex_vl1_s.writing_mode = .VerticalLr;
+        flex_vl1_s.justify_self = .Baseline;
+        flex_vl1_s.align_self = .Start;
+        flex_vl1_s.border.left = LengthPercentage.length(4.0);
+        flex_vl1_s.padding.left = LengthPercentage.length(30.0);
+        flex_vl1_s.padding.right = LengthPercentage.length(6.0);
+        let fv1_ch: [1]u32 = [vl1];
+        const flex_vl1 = try tree.newWithChildren(flex_vl1_s, &fv1_ch);
+
+        let flex_vl2_s = Style.default();
+        flex_vl2_s.display = .Flex;
+        flex_vl2_s.flex_direction = .Column;
+        flex_vl2_s.writing_mode = .VerticalLr;
+        flex_vl2_s.justify_self = .Baseline;
+        flex_vl2_s.align_self = .Start;
+        flex_vl2_s.padding.left = LengthPercentage.length(6.0);
+        let fv2_ch: [1]u32 = [vl2];
+        const flex_vl2 = try tree.newWithChildren(flex_vl2_s, &fv2_ch);
+
+        let cols1: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let rows2: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols1;
+        gs.grid_template_rows = &rows2;
+        let gch: [2]u32 = [flex_vl1, flex_vl2];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+
+        const gl = try tree.layout(grid);
+        const l1 = try tree.layout(flex_vl1);
+        const l2 = try tree.layout(flex_vl2);
+        // max_fb_x = max(46, 30) = 46 -> l2 shim = 16 -> col width = max(64, 54+16) = 70
+        try std.testing.expectApproxEqAbs(@as(f32, 70.0), gl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), l1.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), l2.location.x, 0.01);
+
+        // Multi-line vertical-rl column-wrap flex:
+        // Left line (line 0, x=0..20): w=20, h=25, fb_x=10 -> bl=10
+        // Right line (line 1, x=20..40): w=20, h=25, fb_x=10 -> bl=30
+        // In vertical-rl: first_baseline_x = 30 (from right = 10), last_baseline_x = 10 (from left = 10).
+        mctx.specs[11] = LeafSpec{ w: 20.0, h: 25.0, fb_x: 10.0, lb_x: 10.0 };
+        mctx.specs[12] = LeafSpec{ w: 30.0, h: 25.0, fb_x: 5.0, lb_x: 5.0 };
+
+        let vrl_leaf_s = Style.default();
+        vrl_leaf_s.writing_mode = .VerticalRl;
+        const vr1 = try tree.newLeafWithContext(vrl_leaf_s, specCtx(&mctx, 11));
+        const vr2 = try tree.newLeafWithContext(vrl_leaf_s, specCtx(&mctx, 11));
+        let vrl_flex_s = Style.default();
+        vrl_flex_s.display = .Flex;
+        vrl_flex_s.flex_direction = .Column;
+        vrl_flex_s.flex_wrap = .Wrap;
+        vrl_flex_s.writing_mode = .VerticalRl;
+        vrl_flex_s.size.height = Dimension.length(30.0);
+        vrl_flex_s.justify_self = .Baseline;
+        vrl_flex_s.align_self = .Start;
+        let vrl_fch: [2]u32 = [vr1, vr2];
+        const vrl_flex = try tree.newWithChildren(vrl_flex_s, &vrl_fch);
+
+        let vrl_peer_s = Style.default();
+        vrl_peer_s.writing_mode = .VerticalRl;
+        vrl_peer_s.justify_self = .Baseline;
+        vrl_peer_s.align_self = .Start;
+        const vrl_peer = try tree.newLeafWithContext(vrl_peer_s, specCtx(&mctx, 12));
+
+        let gch2: [2]u32 = [vrl_flex, vrl_peer];
+        const grid_vrl = try tree.newWithChildren(gs, &gch2);
+        try tree.computeLayoutWithBaselines(
+            grid_vrl,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        const gvrl_l = try tree.layout(grid_vrl);
+        const vrl_fl = try tree.layout(vrl_flex);
+        const vrl_pl = try tree.layout(vrl_peer);
+        // vrl_flex: w=40, first_bl_x=30 -> from right = 10
+        // vrl_peer: w=30, first_bl_x=5  -> from right = 25
+        // max_from_right = 25 -> vrl_flex shim = 15 -> col width = max(40+15, 30) = 55!
+        // vrl_flex x = 55 - 15 - 40 = 0 (bl = 30); vrl_peer x = 55 - 0 - 30 = 25 (bl = 25+5 = 30)!
+        try std.testing.expectApproxEqAbs(@as(f32, 55.0), gvrl_l.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), vrl_fl.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 25.0), vrl_pl.location.x, 0.01);
+    }
+
+    // 6d. contain: layout on Flex container suppresses all 4 baselines (grid synthesizes border-box edge)
+    {
+        mctx.specs[13] = LeafSpec{ w: 40.0, h: 60.0, fb_x: 20.0, lb_x: 20.0, fb_y: 10.0, lb_y: 10.0 };
+        mctx.specs[14] = LeafSpec{ w: 40.0, h: 30.0, fb_x: 15.0, lb_x: 15.0, fb_y: 20.0, lb_y: 20.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const inner = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 13));
+        let cflex_s = Style.default();
+        cflex_s.display = .Flex;
+        cflex_s.contain = Contain.layout();
+        cflex_s.align_self = .Baseline;
+        let cf_ch: [1]u32 = [inner];
+        const cflex = try tree.newWithChildren(cflex_s, &cf_ch);
+
+        let peer_s = Style.default();
+        peer_s.align_self = .Baseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 14));
+
+        let cols2: [2]TrackSizingFunction = [TrackSizingFunction.length(60.0), TrackSizingFunction.length(60.0)];
+        let rows1: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols2;
+        gs.grid_template_rows = &rows1;
+        let gch: [2]u32 = [cflex, peer];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(120.0), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // contain:layout flex (h=60) synthesizes baseline=60 (NOT inner fb_y=10);
+        // peer (fb_y=20, h=30) gets shim = 60 - 20 = 40 -> y = 40, row h = 70!
+        const gl = try tree.layout(grid);
+        const pl = try tree.layout(peer);
+        try std.testing.expectApproxEqAbs(@as(f32, 70.0), gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), pl.location.y, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
     try testVerticalWritingModesAndSynthesis();
     try testOrthogonalMultiSpanAndSkipRules();
     try testColumnBaselineUsesDefiniteRowTrackHeight();
-    std.debug.print("testTaffyGridBaseline: ALL 5 SUITES PASSED\n", .{});
+    try testFlexContainerBaselinesInGrid();
+    std.debug.print("testTaffyGridBaseline: ALL 6 SUITES PASSED\n", .{});
 }
