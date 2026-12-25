@@ -341,7 +341,13 @@ fn main() {
 
         // 2-4. FullWildcard serialization after non-FixedText part must remain `(.*)` (not `*`)
         expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: "(foo)(.*)" }).?.pathname, "(foo)(.*)"), true);
-        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: "*{}**?" }).?.pathname, "*(.*)?"), true);
+        const p_star_opt = URLPattern.fromInit(URLPatternInit{ pathname: "*{}**?" }).?;
+        expect_eq(eqStr(p_star_opt.pathname, "*(.*)?"), true);
+        // ECMAScript 262 §22.2.2.5.1: Optional zero-width FullWildcard rejects empty match -> group "1" is null (undefined)
+        const r_star_opt = p_star_opt.execInit(URLPatternInit{ pathname: "foobar" }).?;
+        expect_eq(eqOptStr(r_star_opt.pathname.get("0"), "foobar"), true);
+        expect_eq(r_star_opt.pathname.has("1"), true);
+        expect_eq(r_star_opt.pathname.get("1") == null, true);
         expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: ":foo(baz)(.*)" }).?.pathname, ":foo(baz)(.*)"), true);
     });
 }

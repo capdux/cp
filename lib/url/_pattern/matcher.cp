@@ -1120,10 +1120,17 @@ fn matchParts(
             let end = input.len;
             while (true) {
                 if (after_suffix := matchLiteral(part.suffix, input, end, comp.ignore_case)) {
-                    res.group_count = saved_gc;
-                    setGroup(res, part.name, input[val_start..end]);
-                    if (matchParts(comp, idx + 1, input, after_suffix, res)) {
-                        return true;
+                    // ECMAScript 262 §22.2.2.5.1 RepeatMatcher:
+                    // For Optional (`?`) or ZeroOrMore (`*`), a zero-width match (`after_suffix == pos`)
+                    // is rejected in favor of the 0-repetition branch (group = null / undefined).
+                    const is_zero_width_opt = (after_suffix == pos) &&
+                        (part.modifier == PartModifier.Optional || part.modifier == PartModifier.ZeroOrMore);
+                    if (!is_zero_width_opt) {
+                        res.group_count = saved_gc;
+                        setGroup(res, part.name, input[val_start..end]);
+                        if (matchParts(comp, idx + 1, input, after_suffix, res)) {
+                            return true;
+                        }
                     }
                 }
                 if (end == val_start) break;
@@ -1214,6 +1221,9 @@ fn matchSingleValueAndContinue(
     let k: usize = 0;
     while (k < n) : (k += 1) {
         if (after_suffix := matchLiteral(part.suffix, input, ends[k], comp.ignore_case)) {
+            if (part.modifier == PartModifier.Optional && part.prefix.len == 0 && after_suffix == val_start) {
+                continue;
+            }
             res.group_count = saved_gc;
             setGroup(res, part.name, input[val_start..ends[k]]);
             if (matchParts(comp, idx + 1, input, after_suffix, res)) {
