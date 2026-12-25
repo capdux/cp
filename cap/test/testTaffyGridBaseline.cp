@@ -1327,6 +1327,204 @@ fn testFlexContainerBaselinesInGrid(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 7: Container Baseline Exclusion for Auto Margins (WPT grid-baseline-001)
+//          & Vertical-RL Column Baseline Justify Parity (WPT grid-baseline-justify-001 .self)
+// ----------------------------------------------------------------------------
+fn testContainerBaselineAutoMarginExclusion(): !void {
+    let mctx = TestMeasureCtx{};
+
+    // 7a. WPT grid-baseline-001: inner grid has row height=40;
+    //     child 0: regular item (h=16, fb_y=12) at y=0 -> baseline = 12
+    //     child 1: align-self: baseline + margin-top: auto (h=16, fb_y=12) -> pushed to y=24, baseline=36
+    //     Because child 1 has margin-top: auto, it MUST NOT participate as an explicit baseline item,
+    //     so inner grid's container first_baseline_y = 12 (child 0), NOT 36 (child 1)!
+    //     Verified by nesting inner grid inside an outer baseline-aligned grid alongside a peer (fb_y=20):
+    //     inner grid shim = 20 - 12 = 8 (if bug existed: inner grid bl=36 -> peer shimmed by 16 instead!).
+    {
+        mctx.specs[0] = LeafSpec{ w: 40.0, h: 16.0, fb_y: 12.0, lb_y: 12.0 };
+        mctx.specs[1] = LeafSpec{ w: 40.0, h: 16.0, fb_y: 12.0, lb_y: 12.0 };
+        mctx.specs[2] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 20.0, lb_y: 20.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let c0_s = Style.default();
+        c0_s.align_self = .Start;
+        const c0 = try tree.newLeafWithContext(c0_s, specCtx(&mctx, 0));
+
+        let c1_s = Style.default();
+        c1_s.align_self = .Baseline;
+        c1_s.margin.top = LengthPercentageAuto.auto();
+        const c1 = try tree.newLeafWithContext(c1_s, specCtx(&mctx, 1));
+
+        let ig_cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let ig_rows: [1]TrackSizingFunction = [TrackSizingFunction.length(40.0)];
+        let ig_s = Style.default();
+        ig_s.display = .Grid;
+        ig_s.grid_template_columns = &ig_cols;
+        ig_s.grid_template_rows = &ig_rows;
+        ig_s.align_self = .Baseline;
+        let ig_ch: [2]u32 = [c0, c1];
+        const inner_grid = try tree.newWithChildren(ig_s, &ig_ch);
+
+        let peer_s = Style.default();
+        peer_s.align_self = .Baseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 2));
+
+        let og_cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let og_rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let og_s = Style.default();
+        og_s.display = .Grid;
+        og_s.grid_template_columns = &og_cols;
+        og_s.grid_template_rows = &og_rows;
+        let og_ch: [2]u32 = [inner_grid, peer];
+        const outer_grid = try tree.newWithChildren(og_s, &og_ch);
+
+        try tree.computeLayoutWithBaselines(
+            outer_grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        const igl = try tree.layout(inner_grid);
+        const pl = try tree.layout(peer);
+        const c1l = try tree.layout(c1);
+        // c1 is pushed to bottom of 40px row by margin-top: auto (y=24)
+        try std.testing.expectApproxEqAbs(@as(f32, 24.0), c1l.location.y, 0.01);
+        // inner_grid baseline is 12 (from c0, ignoring auto-margin c1) -> shifted down by 20-12 = 8; peer stays at y=0!
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), igl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), pl.location.y, 0.01);
+    }
+
+    // 7b. LastBaseline exclusion with margin-bottom: auto:
+    //     child 0: align-self: last-baseline, margin-bottom: 0 (h=16, lb_y=12) -> at bottom y=24, bl=36 (descent=4)
+    //     child 1: align-self: last-baseline, margin-bottom: auto (h=16, lb_y=12) -> pushed to top y=0, bl=12 (descent=28)
+    //     Because child 1 has margin-bottom: auto, it MUST NOT override inner grid's last_baseline_y (36, descent=4)!
+    {
+        mctx.specs[3] = LeafSpec{ w: 40.0, h: 16.0, fb_y: 12.0, lb_y: 12.0 };
+        mctx.specs[4] = LeafSpec{ w: 40.0, h: 16.0, fb_y: 12.0, lb_y: 12.0 };
+        mctx.specs[5] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 10.0, lb_y: 10.0 }; // descent = 20
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let c0_s = Style.default();
+        c0_s.align_self = .LastBaseline;
+        const c0 = try tree.newLeafWithContext(c0_s, specCtx(&mctx, 3));
+
+        let c1_s = Style.default();
+        c1_s.align_self = .LastBaseline;
+        c1_s.margin.bottom = LengthPercentageAuto.auto();
+        const c1 = try tree.newLeafWithContext(c1_s, specCtx(&mctx, 4));
+
+        let ig_cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let ig_rows: [1]TrackSizingFunction = [TrackSizingFunction.length(40.0)];
+        let ig_s = Style.default();
+        ig_s.display = .Grid;
+        ig_s.grid_template_columns = &ig_cols;
+        ig_s.grid_template_rows = &ig_rows;
+        ig_s.align_self = .LastBaseline;
+        let ig_ch: [2]u32 = [c0, c1];
+        const inner_grid = try tree.newWithChildren(ig_s, &ig_ch);
+
+        let peer_s = Style.default();
+        peer_s.align_self = .LastBaseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 5));
+
+        let og_cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let og_rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let og_s = Style.default();
+        og_s.display = .Grid;
+        og_s.grid_template_columns = &og_cols;
+        og_s.grid_template_rows = &og_rows;
+        let og_ch: [2]u32 = [inner_grid, peer];
+        const outer_grid = try tree.newWithChildren(og_s, &og_ch);
+
+        try tree.computeLayoutWithBaselines(
+            outer_grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // inner_grid (h=40, lb_y=36, descent=4) vs peer (h=30, lb_y=10, descent=20):
+        // max_descent = 20 -> inner_grid shim = 16 -> outer row h = max(40+16, 30) = 56!
+        // inner_grid y = 56 - 16 - 40 = 0 (lb = 36); peer y = 56 - 0 - 30 = 26 (lb = 26+10 = 36)!
+        const ogl = try tree.layout(outer_grid);
+        const igl = try tree.layout(inner_grid);
+        const pl = try tree.layout(peer);
+        try std.testing.expectApproxEqAbs(@as(f32, 56.0), ogl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), igl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 26.0), pl.location.y, 0.01);
+    }
+
+    // 7c. WPT grid-baseline-justify-001 (.self): vertical-rl items in horizontal-tb auto-width grid
+    //     Item 1: w=80, fb_x=54 (from_right=26) -> shim=16 -> right=16, x=0
+    //     Item 2: w=60, fb_x=18 (from_right=42) -> shim=0  -> right=0,  x=36
+    //     Item 3: w=30, fb_x=12 (from_right=18) -> shim=24 -> right=24, x=42
+    //     Total column width = 96px!
+    {
+        mctx.specs[6] = LeafSpec{ w: 80.0, h: 20.0, fb_x: 54.0, lb_x: 54.0 };
+        mctx.specs[7] = LeafSpec{ w: 60.0, h: 40.0, fb_x: 18.0, lb_x: 18.0 };
+        mctx.specs[8] = LeafSpec{ w: 30.0, h: 10.0, fb_x: 12.0, lb_x: 12.0 };
+        mctx.specs[9] = LeafSpec{ w: 20.0, h: 10.0 };
+
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalRl;
+        s1.justify_self = .Baseline;
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 6));
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalRl;
+        s2.justify_self = .Baseline;
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 7));
+
+        let s3 = Style.default();
+        s3.writing_mode = .VerticalRl;
+        s3.justify_self = .Baseline;
+        const n3 = try tree.newLeafWithContext(s3, specCtx(&mctx, 8));
+
+        let s4 = Style.default();
+        s4.writing_mode = .VerticalRl;
+        s4.justify_self = .Stretch;
+        const n4 = try tree.newLeafWithContext(s4, specCtx(&mctx, 9));
+
+        let cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let rows: [4]TrackSizingFunction = [
+            TrackSizingFunction.maxContent(),
+            TrackSizingFunction.maxContent(),
+            TrackSizingFunction.maxContent(),
+            TrackSizingFunction.maxContent(),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let gch: [4]u32 = [n1, n2, n3, n4];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        const gl = try tree.layout(grid);
+        const l1 = try tree.layout(n1);
+        const l2 = try tree.layout(n2);
+        const l3 = try tree.layout(n3);
+        const l4 = try tree.layout(n4);
+        try std.testing.expectApproxEqAbs(@as(f32, 96.0), gl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), l1.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), l2.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 42.0), l3.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 96.0), l4.size.width, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1334,5 +1532,6 @@ pub fn main(): !void {
     try testOrthogonalMultiSpanAndSkipRules();
     try testColumnBaselineUsesDefiniteRowTrackHeight();
     try testFlexContainerBaselinesInGrid();
-    std.debug.print("testTaffyGridBaseline: ALL 6 SUITES PASSED\n", .{});
+    try testContainerBaselineAutoMarginExclusion();
+    std.debug.print("testTaffyGridBaseline: ALL 7 SUITES PASSED\n", .{});
 }
