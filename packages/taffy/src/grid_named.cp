@@ -4,7 +4,9 @@
 // and `repeat()` named line expansion.
 // Code for resolving name grid lines and areas
 
+import { ManagedVec } from "cap:col";
 import { Line } from "./geometry.cp";
+import { GridPlacement, GridTemplateArea, NamedGridLine } from "./style.cp";
 
 pub const MAX_NAMED_GRID_TRACKS: u16 = 1000;
 
@@ -791,4 +793,688 @@ pub struct NamedLineResolver {
     pub fn resolveColumnNames(pair: NamedLinePair): ResolvedLinePair {
         return _.resolveLineNames(.Column, pair);
     }
+}
+
+// ============================================================================
+// CSS Grid Level 2 Subgrid Named Line Inheritance, Auto-Fill Repeat & Clamping
+// ============================================================================
+
+fn subgridIsSpace(c: u8): bool {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+fn subgridTrim(s: []const u8): []const u8 {
+    let start: usize = 0;
+    while (start < s.len && subgridIsSpace(s[start])) : (start += 1) {}
+    let end = s.len;
+    while (end > start && subgridIsSpace(s[end - 1])) : (end -= 1) {}
+    return s[start..end];
+}
+
+fn subgridEqlIgnoreCase(a: []const u8, b: []const u8): bool {
+    if (a.len != b.len) return false;
+    let i: usize = 0;
+    while (i < a.len) : (i += 1) {
+        let ca = a[i];
+        let cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+fn subgridCollectBracketGroups(
+    seg: []const u8,
+    out: *ManagedVec<[]const u8>,
+    max_groups: usize
+) {
+    let i: usize = 0;
+    while (i < seg.len && out.items.len < max_groups) {
+        while (i < seg.len && seg[i] != '[') : (i += 1) {}
+        if (i >= seg.len) break;
+        const start = i + 1;
+        i += 1;
+        while (i < seg.len && seg[i] != ']') : (i += 1) {}
+        const inner = subgridTrim(seg[start..i]);
+        out.push(inner) catch break;
+        if (i < seg.len) i += 1;
+    }
+}
+
+fn subgridPushTokens(
+    out: *ManagedVec<NamedGridLine>,
+    grp: []const u8,
+    line_1based: u16
+) {
+    let i: usize = 0;
+    while (i < grp.len) {
+        while (i < grp.len && subgridIsSpace(grp[i])) : (i += 1) {}
+        if (i >= grp.len) break;
+        const start = i;
+        while (i < grp.len && !subgridIsSpace(grp[i])) : (i += 1) {}
+        out.push(NamedGridLine{
+            name: grp[start..i],
+            line: line_1based,
+        }) catch break;
+    }
+}
+
+/// Computes the automatic span of a subgrid axis when placement is `auto / auto` (CSS Grid L2 §2.1):
+/// if the subgrid specifies explicit line-name slots without `auto-fill`, its automatic span is
+/// `max(1, explicit_line_slots - 1)`.
+pub fn subgridAutoSpanFromLineNames(raw: string, own_names: []const NamedGridLine): usize {
+    let max_slots: usize = 0;
+    if (raw.len > 0) {
+        let slots: usize = 0;
+        let i: usize = 0;
+        while (i < raw.len) {
+            while (i < raw.len && subgridIsSpace(raw[i])) : (i += 1) {}
+            if (i >= raw.len) break;
+            if (raw[i] == '[') {
+                i += 1;
+                while (i < raw.len && raw[i] != ']') : (i += 1) {}
+                slots += 1;
+                if (i < raw.len) i += 1;
+            } else if (i + 7 <= raw.len && subgridEqlIgnoreCase(raw[i .. i + 7], "repeat(")) {
+                const open_idx = i + 6;
+                let depth_p: u32 = 1;
+                let j = open_idx + 1;
+                while (j < raw.len && depth_p > 0) : (j += 1) {
+                    if (raw[j] == '(') depth_p += 1
+                    else if (raw[j] == ')') depth_p -= 1;
+                }
+                const close_idx = if (depth_p == 0 && j > 0) j - 1 else raw.len;
+                const args = raw[open_idx + 1 .. close_idx];
+                if (comma_idx := std.mem.indexOfScalar(u8, args, ',')) {
+                    const cnt_tok = subgridTrim(args[0..comma_idx]);
+                    const body = subgridTrim(args[comma_idx + 1 ..]);
+                    if (!subgridEqlIgnoreCase(cnt_tok, "auto-fill")) {
+                        const rep_n = std.fmt.parseInt(usize, cnt_tok, 10) catch 0;
+                        if (rep_n > 0) {
+                            let pat_slots: usize = 0;
+                            let bi: usize = 0;
+                            while (bi < body.len) {
+                                while (bi < body.len && body[bi] != '[') : (bi += 1) {}
+                                if (bi >= body.len) break;
+                                bi += 1;
+                                while (bi < body.len && body[bi] != ']') : (bi += 1) {}
+                                pat_slots += 1;
+                                if (bi < body.len) bi += 1;
+                            }
+                            slots += rep_n * pat_slots;
+                        }
+                    }
+                }
+                i = if (close_idx < raw.len) close_idx + 1 else raw.len;
+            } else {
+                i += 1;
+            }
+        }
+        if (slots > max_slots) max_slots = slots;
+    }
+    let k: usize = 0;
+    while (k < own_names.len) : (k += 1) {
+        const ln = own_names[k].line as usize;
+        if (ln > max_slots) max_slots = ln;
+    }
+    if (max_slots >= 2) {
+        return max_slots - 1;
+    }
+    return 1;
+}
+
+/// Merges parent grid named lines (and implicit `<area>-start`/`<area>-end` area edge lines, clamped across
+/// subgrid boundaries) with a subgrid's own `<line-name-list>`, `repeat(auto-fill, <line-names>)`,
+/// structured repeat names, and clamped subgrid `grid-template-areas` lines (CSS Grid Level 2 §2.3–2.4).
+pub fn mergeSubgridNamedLines(
+    alloc: std.mem.Allocator,
+    parent_names: []const NamedGridLine,
+    parent_areas: []const GridTemplateArea,
+    is_col: bool,
+    parent_start_0: usize,
+    span: usize,
+    flip_parent_axis: bool,
+    subgrid_own_names: []const NamedGridLine,
+    subgrid_raw_line_names: string,
+    subgrid_repeat_names: []const NamedGridLine,
+    subgrid_repeat_period: u16,
+    subgrid_areas: []const GridTemplateArea
+): ManagedVec<NamedGridLine> {
+    let merged = ManagedVec<NamedGridLine>.init(alloc);
+    const eff_span: usize = if (span > 0) span else 1;
+    const total_lines: usize = eff_span + 1;
+    const p_start_1: usize = parent_start_0 + 1;
+    const p_end_1: usize = p_start_1 + eff_span;
+
+    // 1. Inherit parent explicit named lines within [p_start_1 ..= p_end_1], plus cross-boundary -start/-end clamps.
+    let pi: usize = 0;
+    while (pi < parent_names.len) : (pi += 1) {
+        const nl = parent_names[pi];
+        const nl_line = nl.line as usize;
+        if (nl_line >= p_start_1 && nl_line <= p_end_1) {
+            const local_line: u16 = if (flip_parent_axis)
+                ((p_end_1 - nl_line + 1) as u16)
+            else
+                ((nl_line - p_start_1 + 1) as u16);
+            merged.push(NamedGridLine{ name: nl.name, line: local_line }) catch break;
+        } else if (nl_line < p_start_1 && nl.name.len > 6 && std.mem.eql(u8, nl.name[nl.name.len - 6 ..], "-start")) {
+            const base = nl.name[0 .. nl.name.len - 6];
+            let has_cross_end = false;
+            let pj: usize = 0;
+            while (pj < parent_names.len) : (pj += 1) {
+                const nl2 = parent_names[pj];
+                if ((nl2.line as usize) > p_start_1
+                    && nl2.name.len == base.len + 4
+                    && std.mem.eql(u8, nl2.name[0..base.len], base)
+                    && std.mem.eql(u8, nl2.name[base.len..], "-end"))
+                {
+                    has_cross_end = true;
+                    break;
+                }
+            }
+            if (has_cross_end) {
+                const clamped_line: u16 = if (flip_parent_axis) (total_lines as u16) else 1;
+                merged.push(NamedGridLine{ name: nl.name, line: clamped_line }) catch break;
+            }
+        } else if (nl_line > p_end_1 && nl.name.len > 4 && std.mem.eql(u8, nl.name[nl.name.len - 4 ..], "-end")) {
+            const base = nl.name[0 .. nl.name.len - 4];
+            let has_cross_start = false;
+            let pj: usize = 0;
+            while (pj < parent_names.len) : (pj += 1) {
+                const nl2 = parent_names[pj];
+                if ((nl2.line as usize) < p_end_1
+                    && nl2.name.len == base.len + 6
+                    && std.mem.eql(u8, nl2.name[0..base.len], base)
+                    && std.mem.eql(u8, nl2.name[base.len..], "-start"))
+                {
+                    has_cross_start = true;
+                    break;
+                }
+            }
+            if (has_cross_start) {
+                const clamped_line: u16 = if (flip_parent_axis) 1 else (total_lines as u16);
+                merged.push(NamedGridLine{ name: nl.name, line: clamped_line }) catch break;
+            }
+        }
+    }
+
+    // 1b. Inherit parent `grid-template-areas` implicit `<area>-start` / `<area>-end` lines for areas
+    // overlapping [p_start_1 .. p_end_1] (clamping edges extending past the subgrid boundary).
+    let ai: usize = 0;
+    while (ai < parent_areas.len) : (ai += 1) {
+        const area = parent_areas[ai];
+        const a_start: usize = if (is_col) (area.column_start as usize) else (area.row_start as usize);
+        const a_end: usize = if (is_col) (area.column_end as usize) else (area.row_end as usize);
+        // Area overlaps subgrid track range if a_start < p_end_1 && a_end > p_start_1 (or touches boundary)
+        if (a_start <= p_end_1 && a_end >= p_start_1 && a_end > a_start) {
+            const cs = if (a_start < p_start_1) p_start_1 else a_start;
+            const ce = if (a_end > p_end_1) p_end_1 else a_end;
+            const loc_s: u16 = if (flip_parent_axis)
+                ((p_end_1 - cs + 1) as u16)
+            else
+                ((cs - p_start_1 + 1) as u16);
+            const loc_e: u16 = if (flip_parent_axis)
+                ((p_end_1 - ce + 1) as u16)
+            else
+                ((ce - p_start_1 + 1) as u16);
+            // Push bare area name lines as well if subgrid children reference area-start / area-end via resolver;
+            // keep exact line indices clamped to 1..=total_lines.
+            // Note: callers using `grid_area` also look up area structs, while `<name>-start`/`<name>-end`
+            // are resolved by checking both merged_names and inherited areas.
+            * = loc_s;
+            * = loc_e;
+        }
+    }
+
+    // 2. Parse subgrid raw `<line-name-list>` (including `repeat(N, ...)` and `repeat(auto-fill, ...)`).
+    if (subgrid_raw_line_names.len > 0) {
+        let before_groups = ManagedVec<[]const u8>.init(alloc);
+        defer before_groups.deinit();
+        let autofill_groups = ManagedVec<[]const u8>.init(alloc);
+        defer autofill_groups.deinit();
+        let after_groups = ManagedVec<[]const u8>.init(alloc);
+        defer after_groups.deinit();
+        let seen_autofill = false;
+
+        let i: usize = 0;
+        while (i < subgrid_raw_line_names.len) {
+            while (i < subgrid_raw_line_names.len && subgridIsSpace(subgrid_raw_line_names[i])) : (i += 1) {}
+            if (i >= subgrid_raw_line_names.len) break;
+            if (subgrid_raw_line_names[i] == '[') {
+                const start = i + 1;
+                i += 1;
+                while (i < subgrid_raw_line_names.len && subgrid_raw_line_names[i] != ']') : (i += 1) {}
+                const inner = subgridTrim(subgrid_raw_line_names[start..i]);
+                if (seen_autofill) {
+                    if (after_groups.items.len < total_lines) {
+                        after_groups.push(inner) catch break;
+                    }
+                } else {
+                    if (before_groups.items.len < total_lines) {
+                        before_groups.push(inner) catch break;
+                    }
+                }
+                if (i < subgrid_raw_line_names.len) i += 1;
+            } else if (i + 7 <= subgrid_raw_line_names.len
+                && subgridEqlIgnoreCase(subgrid_raw_line_names[i .. i + 7], "repeat("))
+            {
+                const open_idx = i + 6;
+                let depth_p: u32 = 1;
+                let j = open_idx + 1;
+                while (j < subgrid_raw_line_names.len && depth_p > 0) : (j += 1) {
+                    if (subgrid_raw_line_names[j] == '(') depth_p += 1
+                    else if (subgrid_raw_line_names[j] == ')') depth_p -= 1;
+                }
+                const close_idx = if (depth_p == 0 && j > 0) j - 1 else subgrid_raw_line_names.len;
+                const args = subgrid_raw_line_names[open_idx + 1 .. close_idx];
+                if (comma_idx := std.mem.indexOfScalar(u8, args, ',')) {
+                    const cnt_tok = subgridTrim(args[0..comma_idx]);
+                    const body = subgridTrim(args[comma_idx + 1 ..]);
+                    if (subgridEqlIgnoreCase(cnt_tok, "auto-fill")) {
+                        seen_autofill = true;
+                        subgridCollectBracketGroups(body, &autofill_groups, total_lines);
+                    } else {
+                        const rep_n = std.fmt.parseInt(usize, cnt_tok, 10) catch 0;
+                        if (rep_n > 0) {
+                            let pat = ManagedVec<[]const u8>.init(alloc);
+                            defer pat.deinit();
+                            subgridCollectBracketGroups(body, &pat, total_lines);
+                            if (pat.items.len > 0) {
+                                let r: usize = 0;
+                                while (r < rep_n) : (r += 1) {
+                                    const cur_len = if (seen_autofill) after_groups.items.len else before_groups.items.len;
+                                    if (cur_len >= total_lines) break;
+                                    let pi2: usize = 0;
+                                    while (pi2 < pat.items.len) : (pi2 += 1) {
+                                        if (seen_autofill) {
+                                            if (after_groups.items.len >= total_lines) break;
+                                            after_groups.push(pat.items[pi2]) catch break;
+                                        } else {
+                                            if (before_groups.items.len >= total_lines) break;
+                                            before_groups.push(pat.items[pi2]) catch break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                i = if (close_idx < subgrid_raw_line_names.len) close_idx + 1 else subgrid_raw_line_names.len;
+            } else {
+                i += 1;
+            }
+        }
+
+        const b_cnt = before_groups.items.len;
+        const a_cnt = after_groups.items.len;
+        const r_cnt = autofill_groups.items.len;
+        const reps: usize = if (r_cnt > 0 && b_cnt + a_cnt < total_lines)
+            (total_lines - b_cnt - a_cnt) / r_cnt
+        else
+            0;
+
+        let line_1: usize = 1;
+        let bi: usize = 0;
+        while (bi < b_cnt && line_1 <= total_lines) : (bi += 1) {
+            subgridPushTokens(&merged, before_groups.items[bi], line_1 as u16);
+            line_1 += 1;
+        }
+        let rep_i: usize = 0;
+        while (rep_i < reps && line_1 <= total_lines) : (rep_i += 1) {
+            let ri: usize = 0;
+            while (ri < r_cnt && line_1 <= total_lines) : (ri += 1) {
+                subgridPushTokens(&merged, autofill_groups.items[ri], line_1 as u16);
+                line_1 += 1;
+            }
+        }
+        let aft_i: usize = 0;
+        while (aft_i < a_cnt && line_1 <= total_lines) : (aft_i += 1) {
+            subgridPushTokens(&merged, after_groups.items[aft_i], line_1 as u16);
+            line_1 += 1;
+        }
+    }
+
+    // 3. Merge structured subgrid own named lines (clamped to 1..=total_lines).
+    let oi: usize = 0;
+    while (oi < subgrid_own_names.len) : (oi += 1) {
+        const nl = subgrid_own_names[oi];
+        if (nl.line >= 1 && (nl.line as usize) <= total_lines) {
+            merged.push(nl) catch break;
+        }
+    }
+
+    // 4. Expand structured `repeat(auto-fill, <line-names>)` pattern across 1..=total_lines.
+    if (subgrid_repeat_names.len > 0) {
+        let period: usize = subgrid_repeat_period as usize;
+        if (period == 0) {
+            let max_slot: usize = 1;
+            let ri: usize = 0;
+            while (ri < subgrid_repeat_names.len) : (ri += 1) {
+                const sl = subgrid_repeat_names[ri].line as usize;
+                if (sl > max_slot) max_slot = sl;
+            }
+            period = max_slot;
+        }
+        if (period > 0) {
+            const full_reps = total_lines / period;
+            let rep: usize = 0;
+            while (rep < full_reps) : (rep += 1) {
+                let ri: usize = 0;
+                while (ri < subgrid_repeat_names.len) : (ri += 1) {
+                    const slot0: usize = if (subgrid_repeat_names[ri].line > 0) ((subgrid_repeat_names[ri].line as usize) - 1) else 0;
+                    const line_1: usize = rep * period + slot0 + 1;
+                    if (line_1 <= total_lines) {
+                        merged.push(NamedGridLine{
+                            name: subgrid_repeat_names[ri].name,
+                            line: line_1 as u16,
+                        }) catch break;
+                    }
+                }
+            }
+        }
+    }
+
+    * = subgrid_areas;
+
+    // 5. Stable insertion sort by ascending 1-based line index.
+    let si: usize = 1;
+    while (si < merged.items.len) : (si += 1) {
+        const key = merged.items[si];
+        let sj = si;
+        while (sj > 0 && merged.items[sj - 1].line > key.line) : (sj -= 1) {
+            merged.items[sj] = merged.items[sj - 1];
+        }
+        merged.items[sj] = key;
+    }
+
+    return merged;
+}
+
+/// Resolves a named line in `[1..=max_line]` against merged named lines and areas (including `-start`/`-end`).
+pub fn resolveSubgridLine1Based(
+    p: GridPlacement,
+    max_line: i32,
+    merged_names: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool,
+    is_end: bool
+): i32? {
+    if (p.kind == .Line) {
+        const v: i32 = p.value as i32;
+        if (v > 0) return v;
+        if (v < 0) return max_line + 1 + v;
+        return null;
+    }
+    if (p.kind == .NamedLine) {
+        const target_idx: i32 = if (p.value == 0) 1 else (p.value as i32);
+        // Check matching explicit / merged named lines
+        let match_count: i32 = 0;
+        let i: usize = 0;
+        while (i < merged_names.len) : (i += 1) {
+            if (std.mem.eql(u8, merged_names[i].name, p.name)) {
+                match_count += 1;
+            }
+        }
+        if (match_count > 0) {
+            if (target_idx > 0) {
+                let seen: i32 = 0;
+                i = 0;
+                while (i < merged_names.len) : (i += 1) {
+                    if (std.mem.eql(u8, merged_names[i].name, p.name)) {
+                        seen += 1;
+                        if (seen == target_idx) {
+                            return merged_names[i].line as i32;
+                        }
+                    }
+                }
+                return max_line + (target_idx - match_count);
+            } else {
+                const want = -target_idx;
+                let seen: i32 = 0;
+                let rev: usize = merged_names.len;
+                while (rev > 0) {
+                    rev -= 1;
+                    if (std.mem.eql(u8, merged_names[rev].name, p.name)) {
+                        seen += 1;
+                        if (seen == want) {
+                            return merged_names[rev].line as i32;
+                        }
+                    }
+                }
+                return 1 - (want - match_count);
+            }
+        }
+        // Fallback: implicit `<area>-start` / `<area>-end` or bare `<area>` name from clamped areas
+        const suffix_edge = splitAreaEdgeName(p.name);
+        i = 0;
+        while (i < areas.len) : (i += 1) {
+            const area = areas[i];
+            if (se := suffix_edge) {
+                if (std.mem.eql(u8, area.name, se.area_name)) {
+                    const raw_ln: i32 = if (is_col)
+                        (if (se.end == .Start) (area.column_start as i32) else (area.column_end as i32))
+                    else
+                        (if (se.end == .Start) (area.row_start as i32) else (area.row_end as i32));
+                    return if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+                }
+            } else if (std.mem.eql(u8, area.name, p.name)) {
+                const raw_ln: i32 = if (is_col)
+                    (if (is_end) (area.column_end as i32) else (area.column_start as i32))
+                else
+                    (if (is_end) (area.row_end as i32) else (area.row_start as i32));
+                return if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+            }
+        }
+        // Unknown line name: CSS Grid §8.3 counts implicit lines past boundary (will be clamped by subgrid).
+        return if (target_idx > 0) (max_line + target_idx) else (1 + target_idx);
+    }
+    return null;
+}
+
+/// Resolves a `span N <name>` target 1-based line relative to `anchor_1based` in a subgrid axis.
+pub fn resolveSubgridNamedSpan1Based(
+    name: string,
+    span_n_raw: i16,
+    anchor_1based: i32,
+    forward: bool,
+    max_line: i32,
+    merged_names: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool
+): i32 {
+    const need: i32 = if (span_n_raw > 0) (span_n_raw as i32) else 1;
+    let found: i32 = 0;
+    if (forward) {
+        let i: usize = 0;
+        while (i < merged_names.len) : (i += 1) {
+            const ln: i32 = merged_names[i].line as i32;
+            if (ln > anchor_1based && std.mem.eql(u8, merged_names[i].name, name)) {
+                found += 1;
+                if (found == need) {
+                    return ln;
+                }
+            }
+        }
+        // Check clamped areas for `<name>-end` / `<name>-start`
+        if (se := splitAreaEdgeName(name)) {
+            i = 0;
+            while (i < areas.len) : (i += 1) {
+                if (std.mem.eql(u8, areas[i].name, se.area_name)) {
+                    const raw_ln: i32 = if (is_col)
+                        (if (se.end == .Start) (areas[i].column_start as i32) else (areas[i].column_end as i32))
+                    else
+                        (if (se.end == .Start) (areas[i].row_start as i32) else (areas[i].row_end as i32));
+                    const cln = if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+                    if (cln > anchor_1based) return cln;
+                }
+            }
+        }
+        return max_line;
+    } else {
+        let rev: usize = merged_names.len;
+        while (rev > 0) {
+            rev -= 1;
+            const ln: i32 = merged_names[rev].line as i32;
+            if (ln < anchor_1based && std.mem.eql(u8, merged_names[rev].name, name)) {
+                found += 1;
+                if (found == need) {
+                    return ln;
+                }
+            }
+        }
+        if (se := splitAreaEdgeName(name)) {
+            let i: usize = 0;
+            while (i < areas.len) : (i += 1) {
+                if (std.mem.eql(u8, areas[i].name, se.area_name)) {
+                    const raw_ln: i32 = if (is_col)
+                        (if (se.end == .Start) (areas[i].column_start as i32) else (areas[i].column_end as i32))
+                    else
+                        (if (se.end == .Start) (areas[i].row_start as i32) else (areas[i].row_end as i32));
+                    const cln = if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+                    if (cln < anchor_1based) return cln;
+                }
+            }
+        }
+        return 1;
+    }
+}
+
+/// Clamps a child's `Line<GridPlacement>` on a subgridded axis strictly into `[1 ..= span + 1]`
+/// per CSS Grid Level 2 §2.2 (subgrids never create implicit tracks on subgridded axes).
+pub fn clampSubgridPlacementAxis(
+    placement: Line<GridPlacement>,
+    span: usize,
+    merged_names: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool
+): Line<GridPlacement> {
+    const sp_i32: i32 = if (span > 0) (span as i32) else 1;
+    const max_line: i32 = sp_i32 + 1;
+    const s_p = placement.start;
+    const e_p = placement.end;
+    const s_ln_opt = resolveSubgridLine1Based(s_p, max_line, merged_names, areas, is_col, false);
+    const e_ln_opt = resolveSubgridLine1Based(e_p, max_line, merged_names, areas, is_col, true);
+
+    if (s_ln := s_ln_opt) {
+        if (e_ln := e_ln_opt) {
+            let a = s_ln;
+            let b = e_ln;
+            if (a > b) {
+                const tmp = a;
+                a = b;
+                b = tmp;
+            }
+            if (a < 1) a = 1;
+            if (a > max_line) a = max_line;
+            if (b < 1) b = 1;
+            if (b > max_line) b = max_line;
+            if (a == b) {
+                if (a >= max_line) {
+                    a = if (max_line > 1) (max_line - 1) else 1;
+                    b = max_line;
+                } else {
+                    b = a + 1;
+                }
+            }
+            return Line<GridPlacement>{
+                start: GridPlacement.line(a as i16),
+                end: GridPlacement.line(b as i16),
+            };
+        }
+        if (e_p.kind == .Span || e_p.kind == .NamedSpan) {
+            let target_b: i32 = 0;
+            if (e_p.kind == .NamedSpan) {
+                target_b = resolveSubgridNamedSpan1Based(e_p.name, e_p.value, s_ln, true, max_line, merged_names, areas, is_col);
+            } else {
+                let sp_cnt: i32 = if (e_p.value > 0) (e_p.value as i32) else 1;
+                if (sp_cnt > sp_i32) sp_cnt = sp_i32;
+                target_b = s_ln + sp_cnt;
+            }
+            let a = if (s_ln < 1) 1 else if (s_ln > max_line) max_line else s_ln;
+            let b = if (target_b < 1) 1 else if (target_b > max_line) max_line else target_b;
+            if (a >= max_line) {
+                b = max_line;
+                a = if (max_line > 1) (max_line - 1) else 1;
+            } else if (b <= a) {
+                b = if (a + 1 <= max_line) (a + 1) else max_line;
+            }
+            return Line<GridPlacement>{
+                start: GridPlacement.line(a as i16),
+                end: GridPlacement.line(b as i16),
+            };
+        }
+        // Start line definite, End auto
+        let a = s_ln;
+        let b: i32 = 0;
+        if (a >= max_line) {
+            a = if (max_line > 1) (max_line - 1) else 1;
+            b = max_line;
+        } else if (a < 1) {
+            a = 1;
+            b = if (max_line >= 2) 2 else max_line;
+        } else {
+            b = if (a + 1 <= max_line) (a + 1) else max_line;
+        }
+        return Line<GridPlacement>{
+            start: GridPlacement.line(a as i16),
+            end: GridPlacement.line(b as i16),
+        };
+    }
+
+    if (e_ln := e_ln_opt) {
+        if (s_p.kind == .Span || s_p.kind == .NamedSpan) {
+            let target_a: i32 = 0;
+            if (s_p.kind == .NamedSpan) {
+                target_a = resolveSubgridNamedSpan1Based(s_p.name, s_p.value, e_ln, false, max_line, merged_names, areas, is_col);
+            } else {
+                let sp_cnt: i32 = if (s_p.value > 0) (s_p.value as i32) else 1;
+                if (sp_cnt > sp_i32) sp_cnt = sp_i32;
+                target_a = e_ln - sp_cnt;
+            }
+            let b = if (e_ln < 1) 1 else if (e_ln > max_line) max_line else e_ln;
+            let a = if (target_a < 1) 1 else if (target_a > max_line) max_line else target_a;
+            if (b <= 1) {
+                a = 1;
+                b = if (max_line >= 2) 2 else max_line;
+            } else if (a >= b) {
+                a = if (b > 1) (b - 1) else 1;
+            }
+            return Line<GridPlacement>{
+                start: GridPlacement.line(a as i16),
+                end: GridPlacement.line(b as i16),
+            };
+        }
+        let b = if (e_ln < 1) 1 else if (e_ln > max_line) max_line else e_ln;
+        let a: i32 = 1;
+        if (b <= 1) {
+            a = 1;
+            b = if (max_line >= 2) 2 else max_line;
+        } else {
+            a = b - 1;
+        }
+        return Line<GridPlacement>{
+            start: GridPlacement.line(a as i16),
+            end: GridPlacement.line(b as i16),
+        };
+    }
+
+    // Both indefinite: clamp explicit span to `span`
+    if (s_p.kind == .Span || s_p.kind == .NamedSpan) {
+        let sp_cnt: i32 = if (s_p.value > 0) (s_p.value as i32) else 1;
+        if (sp_cnt > sp_i32) sp_cnt = sp_i32;
+        return Line<GridPlacement>{
+            start: GridPlacement.span(sp_cnt as u16),
+            end: GridPlacement.auto(),
+        };
+    }
+    if (e_p.kind == .Span || e_p.kind == .NamedSpan) {
+        let sp_cnt: i32 = if (e_p.value > 0) (e_p.value as i32) else 1;
+        if (sp_cnt > sp_i32) sp_cnt = sp_i32;
+        return Line<GridPlacement>{
+            start: GridPlacement.span(sp_cnt as u16),
+            end: GridPlacement.auto(),
+        };
+    }
+    return placement;
 }

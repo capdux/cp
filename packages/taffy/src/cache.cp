@@ -120,9 +120,12 @@ pub struct LayoutOutput {
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
     // The scrollable overflow size of the node (width and height of its content).
     content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
-    // The first baseline of the node in each dimension, if any.
+    // The first baseline of the node in each dimension, if any (measured from border-box left/top).
     first_baseline_x: f32? = null;
     first_baseline_y: f32? = null;
+    // The last baseline of the node in each dimension, if any (measured from border-box left/top).
+    last_baseline_x: f32? = null;
+    last_baseline_y: f32? = null;
     // Top margin that can be collapsed with. This is used for CSS block layout and can be set to
     // `CollapsibleMarginSet::ZERO` for other layout modes that don't support margin collapsing
     top_margin: CollapsibleMarginSet = CollapsibleMarginSet{ positive: 0.0, negative: 0.0 };

@@ -106,6 +106,26 @@ pub enum Direction {
     Rtl,
 }
 
+// Sets the CSS `writing-mode` block flow and inline base direction for baseline alignment.
+// <https://www.w3.org/TR/css-writing-modes-3/#writing-mode>
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum WritingMode {
+    // Horizontal lines stacked top-to-bottom (default).
+    HorizontalTb,
+    // Vertical lines stacked left-to-right.
+    VerticalLr,
+    // Vertical lines stacked right-to-left.
+    VerticalRl,
+
+    fn isVertical(): bool {
+        return _ == .VerticalLr || _ == .VerticalRl;
+    }
+
+    fn isVerticalRl(): bool {
+        return _ == .VerticalRl;
+    }
+}
+
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TableLayout {
     Auto,
@@ -348,6 +368,11 @@ pub struct Contain {
     // (both layout and paint containment do)
     fn establishesIndependentFormattingContext(): bool {
         return (_.bits & (Contain.LAYOUT | Contain.PAINT)) != 0;
+    }
+
+    // Returns true if containment prohibits CSS Grid Level 2 subgrid (size or layout containment).
+    fn prohibitsSubgrid(): bool {
+        return (_.bits & (Contain.SIZE | Contain.INLINE_SIZE | Contain.LAYOUT)) != 0;
     }
 
     // Whether this containment suppresses the box's baseline for baseline-alignment purposes
@@ -880,6 +905,8 @@ pub enum TrackSizingKind {
     Fr,
     MinContent,
     MaxContent,
+    FitContentPx,
+    FitContentPercent,
     MinMax,
     RepeatCount,
     RepeatAutoFill,
@@ -937,6 +964,16 @@ pub struct TrackSizingFunction {
     // This is the smallest size that can fit the item's contents with NO soft line-wrapping opportunities taken
     static fn maxContent(): TrackSizingFunction {
         return TrackSizingFunction{ kind: .MaxContent };
+    }
+
+    // CSS Grid `fit-content(<length>)`: behaves as `minmax(auto, max-content)` with growth limit clamped to `v`.
+    static fn fitContentPx(v: f32): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .FitContentPx, value: v };
+    }
+
+    // CSS Grid `fit-content(<percentage>)`: behaves as `minmax(auto, max-content)` with growth limit clamped to `v * container_inner`.
+    static fn fitContentPercent(v: f32): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .FitContentPercent, value: v };
     }
 
     static fn minmax(min_fn: TrackSizingFunction, max_fn: TrackSizingFunction): TrackSizingFunction {
@@ -1293,8 +1330,12 @@ pub struct Style {
     grid_template_row_names: []const NamedGridLine = [];
     // Defined the size of implicitly created columns
     grid_auto_columns: TrackSizingFunction = TrackSizingFunction.auto();
+    // Optional list of sizing functions for implicitly created columns (cycles modulo len)
+    grid_auto_columns_list: []const TrackSizingFunction = [];
     // Defines the size of implicitly created rows
     grid_auto_rows: TrackSizingFunction = TrackSizingFunction.auto();
+    // Optional list of sizing functions for implicitly created rows (cycles modulo len)
+    grid_auto_rows_list: []const TrackSizingFunction = [];
     // Controls how items get placed into the grid for auto-placed items
     grid_auto_flow: GridAutoFlow = .Row;
     grid_area: string = "";
@@ -1308,9 +1349,30 @@ pub struct Style {
         start: GridPlacement.auto(),
         end: GridPlacement.auto(),
     };
+    // CSS Grid Level 2 Subgrid properties:
+    // When true on an in-flow Grid child of a Grid container, that axis shares its parent's tracks.
+    grid_subgrid_columns: bool = false;
+    grid_subgrid_rows: bool = false;
+    // When true on a vertical writing-mode Grid/Subgrid, automatically transposes logical CSS
+    // columns/rows/placements/gaps onto Taffy's physical X/Y axes (false = caller passes physical X/Y).
+    grid_subgrid_logical_axes: bool = false;
+    // When true (CSS `gap: normal` default), the subgrid inherits its parent's gutter on that axis.
+    // Set to false when the subgrid declares an explicit gutter overriding the parent's gutter.
+    grid_subgrid_column_gap_inherit: bool = true;
+    grid_subgrid_row_gap_inherit: bool = true;
+    // Optional raw CSS `<line-name-list>` after `subgrid` (supports `[a b]`, `repeat(N, ...)`, `repeat(auto-fill, ...)`).
+    grid_subgrid_column_line_names_raw: string = "";
+    grid_subgrid_row_line_names_raw: string = "";
+    // Optional structured `repeat(auto-fill, <line-names>)` pattern for subgrid axes:
+    // `NamedGridLine.line` holds the 1-based slot index within one repetition (1..=period).
+    grid_subgrid_column_repeat_names: []const NamedGridLine = [];
+    grid_subgrid_column_repeat_period: u16 = 0;
+    grid_subgrid_row_repeat_names: []const NamedGridLine = [];
+    grid_subgrid_row_repeat_period: u16 = 0;
 
-    // Direction & CSS Table properties
+    // Direction, Writing Mode & CSS Table properties
     direction: Direction = .Ltr;
+    writing_mode: WritingMode = .HorizontalTb;
     table_layout: TableLayout = .Auto;
     border_collapse: BorderCollapse = .Separate;
     caption_side: CaptionSide = .Top;

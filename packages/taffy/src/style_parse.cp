@@ -11,6 +11,7 @@ import {
     BoxSizing,
     Overflow,
     Direction,
+    WritingMode,
     Contain,
     TextAlign,
     Float,
@@ -738,6 +739,61 @@ pub fn parseDirection(input: string): Direction ! CssParseError {
     const val = parseDirectionFromParser(&parser)?;
     parser.expectExhausted()?;
     return val;
+}
+
+/// Parse a CSS `writing-mode` keyword from a `CssParser`.
+/// Supports `"horizontal-tb"`, `"vertical-lr"`, and `"vertical-rl"`.
+pub fn parseWritingModeFromParser(parser: *CssParser): WritingMode ! CssParseError {
+    const ident = parser.expectIdent()?;
+    if (asciiEqIgnoreCase(ident, "horizontal-tb")) {
+        return .HorizontalTb;
+    }
+    if (asciiEqIgnoreCase(ident, "vertical-lr")) {
+        return .VerticalLr;
+    }
+    if (asciiEqIgnoreCase(ident, "vertical-rl")) {
+        return .VerticalRl;
+    }
+    return CssParseError.UnexpectedToken;
+}
+
+/// Parse a CSS `writing-mode` string completely, ensuring the entire input is consumed.
+pub fn parseWritingMode(input: string): WritingMode ! CssParseError {
+    let parser = CssParser.init(input);
+    const val = parseWritingModeFromParser(&parser)?;
+    parser.expectExhausted()?;
+    return val;
+}
+
+/// Returns true if a CSS `grid-template-columns` / `grid-template-rows` value starts with the `subgrid` keyword.
+pub fn isSubgridTemplate(input: string): bool {
+    let i: usize = 0;
+    while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) : (i += 1) {}
+    if (i + 7 > input.len) {
+        return false;
+    }
+    if (!asciiEqIgnoreCase(input[i .. i + 7], "subgrid")) {
+        return false;
+    }
+    if (i + 7 == input.len) {
+        return true;
+    }
+    const next = input[i + 7];
+    return next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '[';
+}
+
+/// Returns the `<line-name-list>` slice following the `subgrid` keyword (empty if none).
+pub fn subgridLineNamesAfterKeyword(input: string): string {
+    let i: usize = 0;
+    while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) : (i += 1) {}
+    if (!isSubgridTemplate(input[i..])) {
+        return "";
+    }
+    i += 7;
+    while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) : (i += 1) {}
+    let end = input.len;
+    while (end > i && (input[end - 1] == ' ' || input[end - 1] == '\t' || input[end - 1] == '\r' || input[end - 1] == '\n')) : (end -= 1) {}
+    return input[i..end];
 }
 
 /// Parse the layout-affecting parts of the CSS `contain` property from a `CssParser`.
@@ -1905,17 +1961,11 @@ fn compactMaxToTrackSizing(compact: CompactLength): TrackSizingFunction {
         return TrackSizingFunction.maxContent();
     }
     if (compact.isFitContentPx()) {
-        // fit-content(limit) behaves as minmax(auto, limit) when represented in TrackSizingFunction.
-        return TrackSizingFunction.minmax(
-            TrackSizingFunction.auto(),
-            TrackSizingFunction.length(compact.value())
-        );
+        // CSS Grid §7.2: fit-content(limit) behaves as minmax(auto, max-content) clamped at limit.
+        return TrackSizingFunction.fitContentPx(compact.value());
     }
     if (compact.isFitContentPercent()) {
-        return TrackSizingFunction.minmax(
-            TrackSizingFunction.auto(),
-            TrackSizingFunction.percent(compact.value())
-        );
+        return TrackSizingFunction.fitContentPercent(compact.value());
     }
     return TrackSizingFunction.auto();
 }
@@ -2044,20 +2094,20 @@ pub fn parseRepetitionCount(input: string): RepetitionCount ! CssParseError {
 }
 
 /// Maximum number of top-level track components supported by stack-allocated `GridTemplateTrackList`.
-pub const MAX_PARSED_GRID_TRACKS: usize = 64;
+pub const MAX_PARSED_GRID_TRACKS: usize = 128;
 /// Maximum number of inner tracks supported inside a single `repeat(...)` expression.
 pub const MAX_PARSED_REPEAT_TRACKS: usize = 16;
 /// Maximum number of named grid line entries supported by `GridTemplateTrackList`.
-pub const MAX_PARSED_GRID_LINE_NAMES: usize = 64;
+pub const MAX_PARSED_GRID_LINE_NAMES: usize = 128;
 
 /// Zero-allocation parsed result of `grid-template-columns` / `grid-template-rows`,
 /// containing top-level tracks (including `repeat(N | auto-fill | auto-fit, ...)`),
 /// optional multi-track repeat storage, and positional `[line-name ...]` declarations.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridTemplateTrackList {
-    tracks: [64]TrackSizingFunction = [TrackSizingFunction.auto(); 64];
+    tracks: [128]TrackSizingFunction = [TrackSizingFunction.auto(); 128];
     track_len: usize = 0;
-    line_names: [64]NamedGridLine = [NamedGridLine{}; 64];
+    line_names: [128]NamedGridLine = [NamedGridLine{}; 128];
     line_name_len: usize = 0;
 
     /// Returns true if no tracks were parsed.
@@ -2113,7 +2163,7 @@ pub struct GridTemplateTrackList {
 /// Zero-allocation parsed result of `grid-auto-columns` / `grid-auto-rows`.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridAutoTrackList {
-    tracks: [64]TrackSizingFunction = [TrackSizingFunction.auto(); 64];
+    tracks: [128]TrackSizingFunction = [TrackSizingFunction.auto(); 128];
     track_len: usize = 0;
 
     /// Returns true if no tracks were parsed.

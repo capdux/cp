@@ -463,6 +463,9 @@ struct InFlowLayoutResult {
     first_child_top_margin: CollapsibleMarginSet;
     last_child_bottom_margin: CollapsibleMarginSet;
     first_baseline: f32?;
+    last_baseline: f32?;
+    first_baseline_x: f32?;
+    last_baseline_x: f32?;
 }
 
 fn clampOptVal(val: f32?, lo: f32?, hi: f32?): f32? {
@@ -736,6 +739,9 @@ fn performFinalLayoutOnInFlowChildren(
     let active_margin_set = CollapsibleMarginSet.zero();
     let is_collapsing_with_first = true;
     let first_baseline: f32? = null;
+    let last_baseline: f32? = null;
+    let first_baseline_x: f32? = null;
+    let last_baseline_x: f32? = null;
     // Whether the active margin set contains the margins of a self-collapsing element with
     // clearance. Such margins collapse with the margins of following siblings but the resulting
     // margin does not collapse with the bottom margin of the parent block.
@@ -1204,17 +1210,37 @@ fn performFinalLayoutOnInFlowChildren(
             }
         }
 
-        // First baseline propagation (excludes relative offset; scroll containers use border-box bottom)
-        // A block container's first baseline is the first baseline of its first in-flow child
-        // that has one. The child's relative offset does not affect it.
-        if (first_baseline == null) {
-            let child_bl: f32 = final_size.height;
+        // First & last baseline propagation (excludes relative offset; scroll containers use border-box bottom)
+        // A block container's first baseline is the first baseline of its first in-flow child,
+        // and its last baseline is the last baseline of its last in-flow child.
+        {
+            let child_first_bl: f32 = final_size.height;
+            let child_last_bl: f32 = final_size.height;
             if (!items[i].overflow.y.isScrollContainer()) {
                 if (fb := item_out.first_baseline_y) {
-                    child_bl = fb;
+                    child_first_bl = fb;
+                }
+                if (lb := item_out.last_baseline_y) {
+                    child_last_bl = lb;
+                } else if (fb := item_out.first_baseline_y) {
+                    child_last_bl = fb;
                 }
             }
-            first_baseline = (loc_y - inset_offset.y) + child_bl;
+            if (first_baseline == null) {
+                first_baseline = (loc_y - inset_offset.y) + child_first_bl;
+            }
+            last_baseline = (loc_y - inset_offset.y) + child_last_bl;
+
+            if (!items[i].overflow.x.isScrollContainer()) {
+                if (fbx := item_out.first_baseline_x) {
+                    const bx_pos = (loc_x - inset_offset.x) + fbx;
+                    if (first_baseline_x == null) {
+                        first_baseline_x = bx_pos;
+                    }
+                    const lbx_pos = (loc_x - inset_offset.x) + (item_out.last_baseline_x orelse fbx);
+                    last_baseline_x = lbx_pos;
+                }
+            }
         }
 
         // Used auto margins include float-avoidance offsets
@@ -1337,6 +1363,9 @@ fn performFinalLayoutOnInFlowChildren(
         first_child_top_margin: first_child_top_margin,
         last_child_bottom_margin: last_child_bottom_margin,
         first_baseline: first_baseline,
+        last_baseline: last_baseline,
+        first_baseline_x: first_baseline_x,
+        last_baseline_x: last_baseline_x,
     };
 }
 
@@ -1592,6 +1621,9 @@ pub fn computeBlockLayoutWithCtx(
 
     let intrinsic_outer_height = inflow.content_height;
     let first_baseline = inflow.first_baseline;
+    let last_baseline = inflow.last_baseline;
+    const first_baseline_x = inflow.first_baseline_x;
+    const last_baseline_x = inflow.last_baseline_x;
     let inflow_overflow = inflow.overflow_rect;
 
     // Root BFCs and new BFCs contain floats
@@ -1648,10 +1680,14 @@ pub fn computeBlockLayoutWithCtx(
     if (ac := style.align_content) {
         const container_inner_h = container_outer_height - rectVerticalSum(resolved_content_box_inset);
         const inflow_content_h = intrinsic_outer_height - rectVerticalSum(resolved_content_box_inset);
-        const free_y = container_inner_h - inflow_content_h;
+        const raw_free_y = container_inner_h - inflow_content_h;
+        const free_y = if (style.align_content_unsafe) raw_free_y else @max(raw_free_y, @as(f32, 0.0));
         const group_offset = computeBlockAlignContentOffset(ac, free_y);
         if (fb := first_baseline) {
             first_baseline = fb + group_offset;
+        }
+        if (lb := last_baseline) {
+            last_baseline = lb + group_offset;
         }
         let ai: usize = 0;
         while (ai < items.items.len) {
@@ -1726,7 +1762,10 @@ pub fn computeBlockLayoutWithCtx(
         return LayoutOutput{
             size: Size<f32>{ width: container_outer_width, height: container_outer_height },
             content_size: Size<f32>{ width: content_w, height: content_h },
+            first_baseline_x: first_baseline_x,
             first_baseline_y: first_baseline,
+            last_baseline_x: last_baseline_x,
+            last_baseline_y: last_baseline,
             top_margin: out_top_margin,
             bottom_margin: out_bottom_margin,
             margins_can_collapse_through: can_be_collapsed_through,
@@ -1848,7 +1887,10 @@ pub fn computeBlockLayoutWithCtx(
     return LayoutOutput{
         size: Size<f32>{ width: container_outer_width, height: container_outer_height },
         content_size: Size<f32>{ width: content_w, height: content_h },
+        first_baseline_x: first_baseline_x,
         first_baseline_y: first_baseline,
+        last_baseline_x: last_baseline_x,
+        last_baseline_y: last_baseline,
         top_margin: out_top_margin,
         bottom_margin: out_bottom_margin,
         margins_can_collapse_through: can_be_collapsed_through,

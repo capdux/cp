@@ -559,6 +559,8 @@ export {
     isValidCssMathSyntax,
 } from "./mathFunc.cp";
 
+export * from "./mathAst.cp";
+
 export {
     CssBoxAlignError,
     CssOverflowPosition,
@@ -779,3 +781,5 @@ export {
     generateTailwindCss,
     resolveUtilityDecl,
 } from "./tailwindGen.cp";
+
+export * from "./gridTemplate.cp";

@@ -8,6 +8,7 @@
 // Layouts are composed of multiple nodes, which live in a tree-like data structure.
 // Final data structures that represent the high-level UI layout
 
+import { ManagedVec } from "cap:col";
 import {
     Point,
     Size,
@@ -20,6 +21,7 @@ import {
     rectHorizontalSum,
     rectVerticalSum,
 } from "./geometry.cp";
+import { ManagedVec } from "cap:col";
 import {
     Overflow,
     Display,
@@ -32,6 +34,7 @@ import {
     resolveRectLp,
     resolveRectLpa,
 } from "./style.cp";
+import { ManagedVec } from "cap:col";
 import {
     CACHE_SIZE,
     RunMode,
@@ -93,6 +96,28 @@ pub type MeasureFn = fn (
     context: MeasureContext?
 ) Size<f32>;
 
+/// Extended leaf measure result carrying content-box size and optional first/last baselines.
+/// Baselines are measured in content-box coordinates from the physical left (x) and top (y) edges.
+@[Copy, Clone, PartialEq, Debug]
+pub struct LeafMeasureOutput {
+    size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    first_baseline_x: f32? = null;
+    first_baseline_y: f32? = null;
+    last_baseline_x: f32? = null;
+    last_baseline_y: f32? = null;
+}
+
+/// Custom leaf measure callback returning both content-box size and first/last baselines.
+/// Enables CSS Grid and Flexbox baseline alignment with true text baselines without post-layout shims.
+pub type MeasureWithBaselinesFn = fn (
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+) LeafMeasureOutput;
+
 // Layout information for a given [`Node`](crate::node::Node)
 //
 // Stored in a [`TaffyTree`].
@@ -117,6 +142,8 @@ pub struct NodeData {
     owned_areas: []string = [];
     owned_col_names: []NamedGridLine = [];
     owned_row_names: []NamedGridLine = [];
+    owned_subgrid_col_repeat_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
+    owned_subgrid_row_repeat_names: ManagedVec<NamedGridLine> = ManagedVec<NamedGridLine>.init(std.heap.page_allocator);
     // The cached results of the layout computation
     cache: LayoutCache = LayoutCache.init();
     node_context: MeasureContext? = null;
@@ -139,6 +166,7 @@ pub struct TaffyStore {
     nodes_len: usize = 0;
     live_nodes: usize = 0;
     active_measure_fn: MeasureFn? = null;
+    active_measure_baselines_fn: MeasureWithBaselinesFn? = null;
     active_measure_ctx: MeasureContext? = null;
     cache_hits: u64 = 0;
     cache_misses: u64 = 0;
@@ -200,6 +228,10 @@ pub struct TaffyStore {
             _.allocator.free(_.nodes[idx].owned_row_names);
             _.nodes[idx].owned_row_names = [];
         }
+        _.nodes[idx].owned_subgrid_col_repeat_names.deinit();
+        _.nodes[idx].owned_subgrid_col_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
+        _.nodes[idx].owned_subgrid_row_repeat_names.deinit();
+        _.nodes[idx].owned_subgrid_row_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
     }
 
     fn deinit(*_) {
@@ -384,6 +416,26 @@ pub struct TaffyStore {
         const row_names = _.cloneNamedLineList(style.grid_template_row_names);
         _.nodes[node_idx].owned_row_names = row_names;
         _.nodes[node_idx].style.grid_template_row_names = row_names;
+
+        _.nodes[node_idx].owned_subgrid_col_repeat_names.deinit();
+        _.nodes[node_idx].owned_subgrid_col_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
+        {
+            let ri: usize = 0;
+            while (ri < style.grid_subgrid_column_repeat_names.len) : (ri += 1) {
+                _.nodes[node_idx].owned_subgrid_col_repeat_names.push(style.grid_subgrid_column_repeat_names[ri]) catch break;
+            }
+        }
+        _.nodes[node_idx].style.grid_subgrid_column_repeat_names = _.nodes[node_idx].owned_subgrid_col_repeat_names.items;
+
+        _.nodes[node_idx].owned_subgrid_row_repeat_names.deinit();
+        _.nodes[node_idx].owned_subgrid_row_repeat_names = ManagedVec<NamedGridLine>.init(_.allocator);
+        {
+            let ri: usize = 0;
+            while (ri < style.grid_subgrid_row_repeat_names.len) : (ri += 1) {
+                _.nodes[node_idx].owned_subgrid_row_repeat_names.push(style.grid_subgrid_row_repeat_names[ri]) catch break;
+            }
+        }
+        _.nodes[node_idx].style.grid_subgrid_row_repeat_names = _.nodes[node_idx].owned_subgrid_row_repeat_names.items;
     }
 
     // Marks the layout of this node and its ancestors as outdated
@@ -932,7 +984,11 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     node_h = ar_merged.height;
 
     let measured = Size<f32>{ width: 0.0, height: 0.0 };
-    if (mfn := store.active_measure_fn) {
+    let leaf_fb_x: f32? = null;
+    let leaf_fb_y: f32? = null;
+    let leaf_lb_x: f32? = null;
+    let leaf_lb_y: f32? = null;
+    if (store.active_measure_baselines_fn != null || store.active_measure_fn != null) {
         // Compute content-box available space for measure callback
         let m_avail_w = input.avail_width;
         if (nw := node_w) {
@@ -956,7 +1012,32 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
         const m_known_h: f32? = if (nh := node_h) f32Max(0.0, nh - inset_h) else null;
         const ctx: MeasureContext? = store.nodes[node_id as usize].node_context orelse store.active_measure_ctx;
         // Measure node
-        measured = mfn(m_known_w, m_known_h, m_avail_w, m_avail_h, node_id, ctx);
+        if (mbfn := store.active_measure_baselines_fn) {
+            const mout = mbfn(m_known_w, m_known_h, m_avail_w, m_avail_h, node_id, ctx);
+            measured = mout.size;
+            if (!style.contain.suppressesBaseline() && !style.is_replaced) {
+                const x_origin = border.left + padding.left + (if (style.direction == .Rtl) scrollbar.width else 0.0);
+                const y_origin = border.top + padding.top;
+                if (bx := mout.first_baseline_x) {
+                    leaf_fb_x = x_origin + bx;
+                }
+                if (lbx := mout.last_baseline_x) {
+                    leaf_lb_x = x_origin + lbx;
+                } else {
+                    leaf_lb_x = leaf_fb_x;
+                }
+                if (by := mout.first_baseline_y) {
+                    leaf_fb_y = y_origin + by;
+                }
+                if (lby := mout.last_baseline_y) {
+                    leaf_lb_y = y_origin + lby;
+                } else {
+                    leaf_lb_y = leaf_fb_y;
+                }
+            }
+        } else if (mfn := store.active_measure_fn) {
+            measured = mfn(m_known_w, m_known_h, m_avail_w, m_avail_h, node_id, ctx);
+        }
     }
 
     let w: f32 = node_w orelse (measured.width + inset_w);
@@ -1000,6 +1081,10 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     return LayoutOutput{
         size: Size<f32>{ width: w, height: h },
         content_size: Size<f32>{ width: f32Max(w, measured.width + inset_w), height: f32Max(h, measured.height + inset_h) },
+        first_baseline_x: leaf_fb_x,
+        first_baseline_y: leaf_fb_y,
+        last_baseline_x: leaf_lb_x,
+        last_baseline_y: leaf_lb_y,
         margins_can_collapse_through: !prevents_collapse_through,
     };
 }

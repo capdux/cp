@@ -1067,3 +1067,5 @@ pub fn isValidCssMathSyntax(expr: []const u8): bool {
     v.skipWs();
     return v.pos == v.src.len;
 }
+
+export * from "./mathAst.cp";

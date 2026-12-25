@@ -61,6 +61,8 @@ import {
     LayoutOutput,
     MeasureContext,
     MeasureFn,
+    LeafMeasureOutput,
+    MeasureWithBaselinesFn,
     TaffyStore,
     computeLeafLayout,
     markHiddenSubtree,
@@ -310,6 +312,7 @@ pub struct TaffyTree {
             return error.InvalidNode;
         }
         _.store.active_measure_fn = null;
+        _.store.active_measure_baselines_fn = null;
         _.store.active_measure_ctx = null;
         const root_input = LayoutInput{
             run_mode: .PerformLayout,
@@ -339,6 +342,7 @@ pub struct TaffyTree {
             return error.InvalidNode;
         }
         _.store.active_measure_fn = measure_fn;
+        _.store.active_measure_baselines_fn = null;
         _.store.active_measure_ctx = ctx;
         const root_input = LayoutInput{
             run_mode: .PerformLayout,
@@ -355,6 +359,40 @@ pub struct TaffyTree {
             roundLayoutTree(TaffyTree, _, root);
         }
         _.store.active_measure_fn = null;
+        _.store.active_measure_baselines_fn = null;
+        _.store.active_measure_ctx = null;
+    }
+
+    // Updates the stored layout of the provided `node` and its children using a baseline-aware leaf measure callback.
+    fn computeLayoutWithBaselines(
+        *_,
+        root: NodeId,
+        available_space: Size<AvailableSpace>,
+        measure_fn: MeasureWithBaselinesFn,
+        ctx: MeasureContext?
+    ): void!TaffyError {
+        if (!_.store.isValid(root)) {
+            return error.InvalidNode;
+        }
+        _.store.active_measure_fn = null;
+        _.store.active_measure_baselines_fn = measure_fn;
+        _.store.active_measure_ctx = ctx;
+        const root_input = LayoutInput{
+            run_mode: .PerformLayout,
+            known_width: null,
+            known_height: null,
+            parent_width: available_space.width.intoOption(),
+            parent_height: available_space.height.intoOption(),
+            avail_width: available_space.width,
+            avail_height: available_space.height,
+        };
+        * = dispatchComputeNode(*_.store, root, root_input);
+        _.store.setLocation(root, 0.0, 0.0);
+        if (_.use_rounding) {
+            roundLayoutTree(TaffyTree, _, root);
+        }
+        _.store.active_measure_fn = null;
+        _.store.active_measure_baselines_fn = null;
         _.store.active_measure_ctx = null;
     }
 
