@@ -23,6 +23,14 @@ Pure-CP, zero-FFI multi-tenant long-horizon **Agent Harness** orchestration engi
 - **RFC 8878 Zstd (`"HRN1"`) Self-Verifying Checkpoint & Cross-Instance Resume**:
   - `checkpointRun` serializes the complete `PlanRun` (nodes, edges, outputs, critique history, budgets) and compresses it via `cap:pack` Zstd into a 36-byte `"HRN1"` header frame with raw & full-frame FNV-1a checksums.
   - `resumeRun` validates magic, version, checksums, and `tenant_id` binding before losslessly restoring the Run in any fresh `HarnessOrchestrator` instance.
+- **DeepSeek Harness Modular Kernel (`pluginKernel.cp`)**:
+  - Everything-is-a-Plugin slot lifecycle container (`PluginKernel`, `PluginSlotKind`, `SlotConflictPolicy`, `HookPhase`, `HookVerdict`) with dependency cycle detection, topological activation, priority hook short-circuiting (`PauseForHuman`/`Abort`), hot enable/disable, and reverse-order disposal.
+- **Context Compaction & Tool Output Spill Vault (`compactionSpill.cp`)**:
+  - `stripCotLeakage` strips `<think>`/`<reasoning>`/`<scratchpad>` blocks; `ContextCompactor` folds mid-run turns under token budgets while preserving pinned system/goal prompts and recent turns; `ToolSpillVault` spills oversized tool outputs to content-addressed `spill_<fnv1a64>` records with head/tail previews and paginated slice reads.
+- **Zero-Trust Pre-Tool Guard & Structured HITL Broker (`guardInteraction.cp`)**:
+  - `ToolGuardPipeline` evaluates prioritized wildcard tool/arg rules (`Deny > AskHuman > Allow`) with session-scoped approval caching; `InteractionBroker` manages `AskUser`/`ApprovalPrompt`/`BrowserTakeover`/`SecretInput` tickets with constant-time anti-replay `continuation_token` verification and TTL expiry.
+- **Dynamic Goal Re-planner, Deliverables & Budget-Capped Subagent Team (`subagentTeam.cp`)**:
+  - `GoalTracker` supports mid-run `insertTodoAfter` and `replanSupersede`; `DeliverableVault` tracks FNV-1a64 verified output artifacts; `SubagentTeamHub` enforces max recursion depth, carves child budgets from parent remaining quotas, halts overspending children (`BudgetHalted`), and rolls up usage to the parent run.
 
 ## Quick Example
 

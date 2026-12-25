@@ -23,6 +23,14 @@
 - **RFC 8878 Zstd（`"HRN1"`）自校验检查点与跨实例续跑**：
   - `checkpointRun` 基于 `cap:pack` 将整个 `PlanRun`（节点、依赖边、产出文本、Critique 历史、预算计数）压缩为带 36 字节 `"HRN1"` 魔数头与双层 FNV-1a 校验和的归档。
   - `resumeRun` 校验魔数、版本、帧校验和、原文校验和与 `tenant_id` 绑定，在全新 `HarnessOrchestrator` 实例中无损恢复并继续执行剩余 DAG 节点。
+- **DeepSeek Harness 模块化插件内核（`pluginKernel.cp`）**：
+  - 对标 DeepSeek Harness「Everything-is-a-Plugin」Cordis 架构：`PluginKernel`、`PluginSlotKind`、`SlotConflictPolicy`、`HookPhase`、`HookVerdict`，支持依赖拓扑激活、环检测、优先级 Hook 短路（`PauseForHuman`/`Abort`）、热启停与逆拓扑序释放。
+- **上下文压缩、CoT 剥离与大工具输出溢出仓（`compactionSpill.cp`）**：
+  - `stripCotLeakage` 剥离 `<think>`/`<reasoning>`/`<scratchpad>` 等思维链泄露；`ContextCompactor` 按 Token 预算滑窗折叠中间历史同时保留 pinned 系统提示与近期轮次；`ToolSpillVault` 将超大工具输出落盘为内容寻址 `spill_<fnv1a64>` 句柄与头尾预览并支持分页回读。
+- **零信任前置工具守卫与结构化 HITL 接管（`guardInteraction.cp`）**：
+  - `ToolGuardPipeline` 支持高优先级规则与通配匹配（故障安全 `Deny > AskHuman > Allow`）及会话级审批缓存；`InteractionBroker` 管理 `AskUser`/`ApprovalPrompt`/`BrowserTakeover`/`SecretInput` 工单，内置常量时间防重放 `continuation_token` 校验与 TTL 过期清理。
+- **动态目标重规划、可验证交付物与限预算子智能体团队（`subagentTeam.cp`）**：
+  - `GoalTracker` 支持运行中 `insertTodoAfter` 插单与 `replanSupersede` 动态重规划；`DeliverableVault` 提供 FNV-1a64 交付物完整性校验；`SubagentTeamHub` 强制最大递归深度与父剩余配额扣减，超额自动 `BudgetHalted` 并向父任务汇总用量。
 
 ## 快速上手
 

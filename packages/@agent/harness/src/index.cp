@@ -1965,3 +1965,12 @@ pub struct HarnessOrchestrator {
         }
     }
 }
+
+// ============================================================================
+// 5. DeepSeek Harness Modular Base Subsystems (Pure-CP Zero-FFI Strict-RAII)
+// ============================================================================
+export * from "./pluginKernel.cp";
+export * from "./compactionSpill.cp";
+export * from "./guardInteraction.cp";
+export * from "./subagentTeam.cp";
+
