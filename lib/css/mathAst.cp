@@ -30,8 +30,11 @@ import {
     CssMathAst,
     cssMathCloneNodeInto,
     cssMathScaleNodeInPlace,
+    cssMathScaleNodeWithMode,
     cssMathSimplifyNodeInto,
+    cssMathSimplifyNodeWithMode,
     cssMathSubstituteSizeInto,
+    cssMathSubstituteSizeWithMode,
     cssMathEvalNodeWithCtx,
     cssMathSerializeRootNode,
 } from "./mathAstCore.cp";
@@ -384,12 +387,32 @@ pub fn normalizeCalcSizeString(
     });
 }
 
-/// 将单层/嵌套 `calc-size()` 归约为插值规范形：
-/// - 展平所有嵌套层
+/// 非分配式展平（用于 `calc-size()` 插值展开，对齐 WPT `calc-size-interpolation-expansion.html`）：
+/// 将内层 `E1` 代入外层 `E2` 时，标量系数乘以非单项 `Sum` 保持 `(k * (sum))` 乘积结构不分配展开。
+fn flattenCalcSizeNoDistrib(alloc: std.mem.Allocator, cs: &CssCalcSizeExpr): CssCalcSizeExpr ! CssMathAstError {
+    if (cs.layer_roots.len == 0) return err.EmptyExpression;
+    let out = CssCalcSizeExpr.init(alloc);
+    out.base_kind = cs.base_kind;
+    if (br := cs.base_root) {
+        out.base_root = cssMathSimplifyNodeWithMode(&out.arena, &cs.arena, br, false, false)?;
+    }
+
+    let acc = cssMathSimplifyNodeWithMode(&out.arena, &cs.arena, cs.layer_roots.items[0], false, false)?;
+    for (i of 1..cs.layer_roots.len) {
+        let step_ast = CssMathAst.init(alloc);
+        const sub = cssMathSubstituteSizeWithMode(&step_ast, &cs.arena, cs.layer_roots.items[i], &out.arena, acc, false)?;
+        acc = cssMathSimplifyNodeWithMode(&out.arena, &step_ast, sub, false, false)?;
+    }
+    out.layer_roots.push(acc) catch return err.OutOfMemory;
+    return out;
+}
+
+/// 将单层/嵌套 `calc-size()` 归约为插值规范形（非分配模式，对齐 WPT `calc-size-interpolation-expansion.html`）：
+/// - 展平所有嵌套层（非单项 `Sum` 乘积保持未分配结构）
 /// - 纯定长 basis（不含 `%`）直接代入 `size` 并归约 basis 为 `any`（如 `calc-size(80px, size)` -> `calc-size(any, 80px)`）
 /// - 含 `%` 的 basis（如 `40%`、`calc(50% + 10px)`）归约为 basis = `100%` 并缩放 `size`（如 `calc-size(100%, 0.4 * size)`）
 fn reduceCalcSizeForInterp(alloc: std.mem.Allocator, cs: &CssCalcSizeExpr): CssCalcSizeExpr ! CssMathAstError {
-    const flat = flattenCalcSize(alloc, cs)?;
+    const flat = flattenCalcSizeNoDistrib(alloc, cs)?;
     if (flat.base_kind != .LengthExpr) {
         return flat;
     }
@@ -402,8 +425,8 @@ fn reduceCalcSizeForInterp(alloc: std.mem.Allocator, cs: &CssCalcSizeExpr): CssC
         out.base_kind = .Any;
         out.base_root = null;
         let tmp = CssMathAst.init(alloc);
-        const sub = cssMathSubstituteSizeInto(&tmp, &flat.arena, expr_r, &flat.arena, br)?;
-        const simp = cssMathSimplifyNodeInto(&out.arena, &tmp, sub, false)?;
+        const sub = cssMathSubstituteSizeWithMode(&tmp, &flat.arena, expr_r, &flat.arena, br, false)?;
+        const simp = cssMathSimplifyNodeWithMode(&out.arena, &tmp, sub, false, false)?;
         out.layer_roots.push(simp) catch return err.OutOfMemory;
         return out;
     }
@@ -411,14 +434,14 @@ fn reduceCalcSizeForInterp(alloc: std.mem.Allocator, cs: &CssCalcSizeExpr): CssC
     // 情况 2：basis 含 `%` -> 将 basis 中 `k%` 替换为 `(k/100) * size`，结果 basis = `100%`
     let rep_ast = CssMathAst.init(alloc);
     const rep_root = replacePercentWithSize(&rep_ast, &flat.arena, br)?;
-    rep_ast.root = cssMathSimplifyNodeInto(&rep_ast, &rep_ast, rep_root, false)?;
+    rep_ast.root = cssMathSimplifyNodeWithMode(&rep_ast, &rep_ast, rep_root, false, false)?;
 
     let out = CssCalcSizeExpr.init(alloc);
     out.base_kind = .LengthExpr;
     out.base_root = out.arena.addTerm(100.0, .Percent)?;
     let tmp = CssMathAst.init(alloc);
-    const sub = cssMathSubstituteSizeInto(&tmp, &flat.arena, expr_r, &rep_ast, rep_ast.root)?;
-    const simp = cssMathSimplifyNodeInto(&out.arena, &tmp, sub, false)?;
+    const sub = cssMathSubstituteSizeWithMode(&tmp, &flat.arena, expr_r, &rep_ast, rep_ast.root, false)?;
+    const simp = cssMathSimplifyNodeWithMode(&out.arena, &tmp, sub, false, false)?;
     out.layer_roots.push(simp) catch return err.OutOfMemory;
     return out;
 }
@@ -628,7 +651,7 @@ fn copyNormalizedInnerBasis(dst: *CssCalcSizeExpr, src: &CssCalcSizeExpr): void 
     }
 }
 
-/// 构造外层表达式线性插值 `(1 - p) * E_a + p * E_b` 并化简写入 `out_cs.layer_roots`
+/// 构造外层表达式线性插值 `(1 - p) * E_a + p * E_b` 并以非分配模式化简写入 `out_cs.layer_roots`
 fn appendInterpolatedOuterExpr(
     alloc: std.mem.Allocator,
     out_cs: *CssCalcSizeExpr,
@@ -641,9 +664,9 @@ fn appendInterpolatedOuterExpr(
 ): void ! CssMathAstError {
     let tmp = CssMathAst.init(alloc);
     const qa = cssMathCloneNodeInto(&tmp, a_arena, a_root)?;
-    const scaled_a = cssMathScaleNodeInPlace(&tmp, qa, 1.0 - p, preserve_zero_terms)?;
+    const scaled_a = cssMathScaleNodeWithMode(&tmp, qa, 1.0 - p, preserve_zero_terms, false)?;
     const qb = cssMathCloneNodeInto(&tmp, b_arena, b_root)?;
-    const scaled_b = cssMathScaleNodeInPlace(&tmp, qb, p, preserve_zero_terms)?;
+    const scaled_b = cssMathScaleNodeWithMode(&tmp, qb, p, preserve_zero_terms, false)?;
     const pair: [2]u32 = [scaled_a, scaled_b];
     const cstart = tmp.addChildren(pair[0..])?;
     const sum_id = tmp.addNode(CssMathNode{
@@ -652,7 +675,7 @@ fn appendInterpolatedOuterExpr(
         child_start: cstart,
         child_len: 2,
     })?;
-    const simp_expr = cssMathSimplifyNodeInto(&out_cs.arena, &tmp, sum_id, preserve_zero_terms)?;
+    const simp_expr = cssMathSimplifyNodeWithMode(&out_cs.arena, &tmp, sum_id, preserve_zero_terms, false)?;
     out_cs.layer_roots.push(simp_expr) catch return err.OutOfMemory;
 }
 

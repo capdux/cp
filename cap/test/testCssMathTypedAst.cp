@@ -384,7 +384,19 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     expect(r_kw2.serialized.asSlice()).toEqual("calc-size(fit-content, 50px + (0.5 * size))");
     expect(approxEq(r_kw2.expr.evalPx(CssMathEvalContext{ basis_px: 200.0 })?, 150.0, 1e-6)).toBe(true);
 
-    // 4. WPT calc-size-interpolation-expansion.html subtests 4, 5, 6, 9, 10, 11 精确展开断言
+    // 4. WPT calc-size-interpolation-expansion.html 全量 11 条 subtest 精确字符串断言
+    // subtest 3 (task-capsurf-20261226-css-math-nested-nodistrib): 非分配乘积 `(1.5 * (20px + size))`
+    const r_exp_s3 = interpolateCalcSize(
+        alloc,
+        "calc-size(min-content, size * 4)",
+        "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_exp_s3.discrete).toBe(false);
+    expect(r_exp_s3.serialized.asSlice()).toEqual("calc-size(min-content, size + (1.5 * (20px + size)))");
+    expect(approxEq(r_exp_s3.expr.evalPx(CssMathEvalContext{ basis_px: 100.0 })?, 280.0, 1e-6)).toBe(true);
+
     // subtest 4: start: calc-size(fit-content, 20px), end: calc-size(calc-size(fit-content, 40px), size), p=0.75 -> calc-size(fit-content, 35px)
     const r_exp2 = interpolateCalcSize(
         alloc,
@@ -417,6 +429,33 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     )?;
     expect(r_exp_s6.discrete).toBe(false);
     expect(r_exp_s6.serialized.asSlice()).toEqual("calc-size(fit-content, 35px)");
+
+    // subtest 7: 嵌套 min() 与多重非分配乘积精确字符串对齐 WPT line 73
+    const r_exp_s7 = interpolateCalcSize(
+        alloc,
+        "calc-size(fit-content, 20px)",
+        "calc-size(calc-size(fit-content, 3 * size + 10px), min(size + 20px, 2 * size - 30px) + ((2 * size) + 80px))",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_exp_s7.discrete).toBe(false);
+    expect(r_exp_s7.serialized.asSlice()).toEqual(
+        "calc-size(fit-content, 5px + (0.75 * (80px + min(30px + (3 * size), -30px + (2 * (10px + (3 * size)))) + (2 * (10px + (3 * size))))))",
+    );
+    expect(approxEq(r_exp_s7.expr.evalPx(CssMathEvalContext{ basis_px: 100.0 })?, 777.5, 1e-6)).toBe(true);
+
+    // subtest 8 (task-capsurf-20261226-css-math-nested-nodistrib 用例 2):
+    // calc-size(50%, size) <-> calc-size(calc-size(45%, (2 * size)), size + 20px) at p=0.75
+    const r_exp_s8 = interpolateCalcSize(
+        alloc,
+        "calc-size(50%, size)",
+        "calc-size(calc-size(45%, (2 * size)), size + 20px)",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_exp_s8.discrete).toBe(false);
+    expect(r_exp_s8.serialized.asSlice()).toEqual("calc-size(100%, (0.125 * size) + (0.75 * (20px + (0.9 * size))))");
+    expect(approxEq(r_exp_s8.expr.evalPx(CssMathEvalContext{ percent_base_px: 200.0 })?, 175.0, 1e-6)).toBe(true);
 
     // start: calc-size(40%, size), end: calc-size(calc-size(10px, (2 * size)), size + 20px), p=0.75
     // -> calc-size(100%, 30px + (0.1 * size))

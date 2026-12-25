@@ -796,6 +796,16 @@ pub fn cssMathScaleNodeInPlace(
     factor: f64,
     preserve_zero_terms: bool,
 ): u32 ! CssMathAstError {
+    return cssMathScaleNodeWithMode(ast, idx, factor, preserve_zero_terms, true);
+}
+
+pub fn cssMathScaleNodeWithMode(
+    ast: *CssMathAst,
+    idx: u32,
+    factor: f64,
+    preserve_zero_terms: bool,
+    distribute_sums: bool,
+): u32 ! CssMathAstError {
     const n = ast.getNode(idx);
     if (n.kind == .Term) {
         return ast.addNode(CssMathNode{
@@ -806,23 +816,40 @@ pub fn cssMathScaleNodeInPlace(
         });
     }
     if (n.kind == .Sum) {
-        let new_kids = ManagedVec<u32>.init(ast.alloc);
-        for (ci of 0..(n.child_len as usize)) {
-            const cid = ast.children.items[(n.child_start as usize) + ci];
-            const sk = cssMathScaleNodeInPlace(ast, cid, factor, preserve_zero_terms)?;
-            new_kids.push(sk) catch return err.OutOfMemory;
+        if (distribute_sums) {
+            let new_kids = ManagedVec<u32>.init(ast.alloc);
+            for (ci of 0..(n.child_len as usize)) {
+                const cid = ast.children.items[(n.child_start as usize) + ci];
+                const sk = cssMathScaleNodeWithMode(ast, cid, factor, preserve_zero_terms, true)?;
+                new_kids.push(sk) catch return err.OutOfMemory;
+            }
+            const cstart = ast.addChildren(new_kids.asSlice())?;
+            return ast.addNode(CssMathNode{
+                kind: .Sum,
+                dim: n.dim,
+                child_start: cstart,
+                child_len: new_kids.len as u32,
+            });
         }
-        const cstart = ast.addChildren(new_kids.asSlice())?;
+        if (@abs(factor - 1.0) < CSS_MATH_AST_EPS) {
+            return idx;
+        }
+        if (@abs(factor) < CSS_MATH_AST_EPS && !std.math.isNan(factor)) {
+            return ast.addTerm(0.0, .Size);
+        }
+        const fnode = ast.addTerm(cssMathAstCleanFloat(factor), .Number)?;
+        const pair: [2]u32 = [fnode, idx];
+        const cstart = ast.addChildren(pair[0..])?;
         return ast.addNode(CssMathNode{
-            kind: .Sum,
+            kind: .Product,
             dim: n.dim,
             child_start: cstart,
-            child_len: new_kids.len as u32,
+            child_len: 2,
         });
     }
     if (n.kind == .Negate) {
         const c0 = ast.children.items[n.child_start as usize];
-        return cssMathScaleNodeInPlace(ast, c0, -factor, preserve_zero_terms);
+        return cssMathScaleNodeWithMode(ast, c0, -factor, preserve_zero_terms, distribute_sums);
     }
     if (@abs(factor - 1.0) < CSS_MATH_AST_EPS) {
         return idx;
@@ -835,6 +862,9 @@ pub fn cssMathScaleNodeInPlace(
             const new_c = cssMathAstCleanFloat(k0.value * factor);
             if (@abs(new_c - 1.0) < CSS_MATH_AST_EPS) {
                 return c1;
+            }
+            if (!distribute_sums && @abs(new_c) < CSS_MATH_AST_EPS && !std.math.isNan(new_c)) {
+                return ast.addTerm(0.0, .Size);
             }
             const cnode = ast.addTerm(new_c, .Number)?;
             const pair: [2]u32 = [cnode, c1];
@@ -875,11 +905,19 @@ fn defaultZeroUnitForDim(dim: CssMathDimension): CssMathUnit {
     };
 }
 
+fn nodeSortRank(n: CssMathNode): u8 {
+    return switch (n.kind) {
+        .Term => n.unit.sortRank(),
+        .Func => 4,
+        else => 5,
+    };
+}
+
 fn nodeSortBefore(ast: &CssMathAst, a_id: u32, b_id: u32): bool {
     const a = ast.getNode(a_id);
     const b = ast.getNode(b_id);
-    const ra: u8 = if (a.kind == .Term) a.unit.sortRank() else 4;
-    const rb: u8 = if (b.kind == .Term) b.unit.sortRank() else 4;
+    const ra = nodeSortRank(a);
+    const rb = nodeSortRank(b);
     if (ra != rb) return ra < rb;
     if (ra == 2) {
         return cssMathAstCmpAsciiLower(a.unit.asStr(), b.unit.asStr()) < 0;
@@ -892,10 +930,11 @@ fn collectFlatSumChildren(
     src: &CssMathAst,
     idx: u32,
     preserve_zero_terms: bool,
+    distribute_sums: bool,
     out_terms: *ManagedVec<CssMathTerm>,
     out_others: *ManagedVec<u32>,
 ): void ! CssMathAstError {
-    const simp_id = cssMathSimplifyNodeInto(dst, src, idx, preserve_zero_terms)?;
+    const simp_id = cssMathSimplifyNodeWithMode(dst, src, idx, preserve_zero_terms, distribute_sums)?;
     const sn = dst.getNode(simp_id);
     if (sn.kind == .Sum) {
         const kids = dst.nodeChildren(sn);
@@ -1110,6 +1149,16 @@ pub fn cssMathSimplifyNodeInto(
     idx: u32,
     preserve_zero_terms: bool,
 ): u32 ! CssMathAstError {
+    return cssMathSimplifyNodeWithMode(dst, src, idx, preserve_zero_terms, true);
+}
+
+pub fn cssMathSimplifyNodeWithMode(
+    dst: *CssMathAst,
+    src: &CssMathAst,
+    idx: u32,
+    preserve_zero_terms: bool,
+    distribute_sums: bool,
+): u32 ! CssMathAstError {
     const n = src.getNode(idx);
     switch (n.kind) {
         .Term => {
@@ -1124,28 +1173,28 @@ pub fn cssMathSimplifyNodeInto(
         },
         .Negate => {
             const c0 = src.children.items[n.child_start as usize];
-            const inner = cssMathSimplifyNodeInto(dst, src, c0, preserve_zero_terms)?;
-            return cssMathScaleNodeInPlace(dst, inner, -1.0, preserve_zero_terms);
+            const inner = cssMathSimplifyNodeWithMode(dst, src, c0, preserve_zero_terms, distribute_sums)?;
+            return cssMathScaleNodeWithMode(dst, inner, -1.0, preserve_zero_terms, distribute_sums);
         },
         .Product => {
             const c0 = src.children.items[n.child_start as usize];
             const c1 = src.children.items[(n.child_start as usize) + 1];
-            const lhs = cssMathSimplifyNodeInto(dst, src, c0, preserve_zero_terms)?;
-            const rhs = cssMathSimplifyNodeInto(dst, src, c1, preserve_zero_terms)?;
+            const lhs = cssMathSimplifyNodeWithMode(dst, src, c0, preserve_zero_terms, distribute_sums)?;
+            const rhs = cssMathSimplifyNodeWithMode(dst, src, c1, preserve_zero_terms, distribute_sums)?;
             const ln = dst.getNode(lhs);
             const rn = dst.getNode(rhs);
 
             if (ln.kind == .Term && ln.unit == .Number) {
-                const scaled = cssMathScaleNodeInPlace(dst, rhs, ln.value, preserve_zero_terms)?;
-                if (rn.kind == .Sum || rn.kind == .Negate) {
-                    return cssMathSimplifyNodeInto(dst, dst, scaled, preserve_zero_terms);
+                const scaled = cssMathScaleNodeWithMode(dst, rhs, ln.value, preserve_zero_terms, distribute_sums)?;
+                if (distribute_sums && (rn.kind == .Sum || rn.kind == .Negate)) {
+                    return cssMathSimplifyNodeWithMode(dst, dst, scaled, preserve_zero_terms, true);
                 }
                 return scaled;
             }
             if (rn.kind == .Term && rn.unit == .Number) {
-                const scaled = cssMathScaleNodeInPlace(dst, lhs, rn.value, preserve_zero_terms)?;
-                if (ln.kind == .Sum || ln.kind == .Negate) {
-                    return cssMathSimplifyNodeInto(dst, dst, scaled, preserve_zero_terms);
+                const scaled = cssMathScaleNodeWithMode(dst, lhs, rn.value, preserve_zero_terms, distribute_sums)?;
+                if (distribute_sums && (ln.kind == .Sum || ln.kind == .Negate)) {
+                    return cssMathSimplifyNodeWithMode(dst, dst, scaled, preserve_zero_terms, true);
                 }
                 return scaled;
             }
@@ -1161,16 +1210,16 @@ pub fn cssMathSimplifyNodeInto(
         .Quotient => {
             const c0 = src.children.items[n.child_start as usize];
             const c1 = src.children.items[(n.child_start as usize) + 1];
-            const lhs = cssMathSimplifyNodeInto(dst, src, c0, preserve_zero_terms)?;
-            const rhs = cssMathSimplifyNodeInto(dst, src, c1, preserve_zero_terms)?;
+            const lhs = cssMathSimplifyNodeWithMode(dst, src, c0, preserve_zero_terms, distribute_sums)?;
+            const rhs = cssMathSimplifyNodeWithMode(dst, src, c1, preserve_zero_terms, distribute_sums)?;
             const ln = dst.getNode(lhs);
             const rn = dst.getNode(rhs);
 
             if (rn.kind == .Term && rn.unit == .Number) {
                 if (rn.value == 0.0) return err.DivisionByZero;
-                const scaled = cssMathScaleNodeInPlace(dst, lhs, 1.0 / rn.value, preserve_zero_terms)?;
-                if (ln.kind == .Sum || ln.kind == .Negate) {
-                    return cssMathSimplifyNodeInto(dst, dst, scaled, preserve_zero_terms);
+                const scaled = cssMathScaleNodeWithMode(dst, lhs, 1.0 / rn.value, preserve_zero_terms, distribute_sums)?;
+                if (distribute_sums && (ln.kind == .Sum || ln.kind == .Negate)) {
+                    return cssMathSimplifyNodeWithMode(dst, dst, scaled, preserve_zero_terms, true);
                 }
                 return scaled;
             }
@@ -1192,7 +1241,7 @@ pub fn cssMathSimplifyNodeInto(
             let others = ManagedVec<u32>.init(dst.alloc);
             for (ci of 0..(n.child_len as usize)) {
                 const cid = src.children.items[(n.child_start as usize) + ci];
-                collectFlatSumChildren(dst, src, cid, preserve_zero_terms, &terms, &others)?;
+                collectFlatSumChildren(dst, src, cid, preserve_zero_terms, distribute_sums, &terms, &others)?;
             }
 
             let final_ids = ManagedVec<u32>.init(dst.alloc);
@@ -1277,7 +1326,7 @@ pub fn cssMathSimplifyNodeInto(
             let simp_args = ManagedVec<u32>.init(dst.alloc);
             for (ci of 0..(n.child_len as usize)) {
                 const cid = src.children.items[(n.child_start as usize) + ci];
-                const sa = cssMathSimplifyNodeInto(dst, src, cid, false)?;
+                const sa = cssMathSimplifyNodeWithMode(dst, src, cid, false, distribute_sums)?;
                 simp_args.push(sa) catch return err.OutOfMemory;
             }
             const folded = foldFuncNode(dst, n.func_kind, n.rounding, n.dim, simp_args.asSlice())?;
@@ -1304,6 +1353,17 @@ pub fn cssMathSubstituteSizeInto(
     rep_ast: &CssMathAst,
     rep_root: u32,
 ): u32 ! CssMathAstError {
+    return cssMathSubstituteSizeWithMode(dst, src, idx, rep_ast, rep_root, true);
+}
+
+pub fn cssMathSubstituteSizeWithMode(
+    dst: *CssMathAst,
+    src: &CssMathAst,
+    idx: u32,
+    rep_ast: &CssMathAst,
+    rep_root: u32,
+    distribute_sums: bool,
+): u32 ! CssMathAstError {
     const n = src.getNode(idx);
     if (n.kind == .Term) {
         if (n.unit == .Size) {
@@ -1311,14 +1371,14 @@ pub fn cssMathSubstituteSizeInto(
             if (@abs(n.value - 1.0) < CSS_MATH_AST_EPS) {
                 return rep_copy;
             }
-            return cssMathScaleNodeInPlace(dst, rep_copy, n.value, false);
+            return cssMathScaleNodeWithMode(dst, rep_copy, n.value, false, distribute_sums);
         }
         return dst.addNode(n);
     }
     let new_kids = ManagedVec<u32>.init(dst.alloc);
     for (ci of 0..(n.child_len as usize)) {
         const cid = src.children.items[(n.child_start as usize) + ci];
-        const sk = cssMathSubstituteSizeInto(dst, src, cid, rep_ast, rep_root)?;
+        const sk = cssMathSubstituteSizeWithMode(dst, src, cid, rep_ast, rep_root, distribute_sums)?;
         new_kids.push(sk) catch return err.OutOfMemory;
     }
     const cstart = dst.addChildren(new_kids.asSlice())?;
