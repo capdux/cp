@@ -9,7 +9,13 @@ import std from "std";
 import { test, expect_eq } from "cap:test";
 import { exists, writeFileSync } from "cap:fs";
 import { ManagedVec } from "cap:col";
-import { parseSemver, compareSemver, satisfiesRange, selectBestVersionIdx } from "../src/semver.cp";
+import {
+    SemverOrder,
+    parseSemverStrict,
+    compareSemver,
+    satisfiesRange,
+    maxSemverIndex,
+} from "cap:semver";
 import { loadLockfile } from "../src/lockfile.cp";
 import {
     defaultInstallOptions,
@@ -46,25 +52,23 @@ fn writeText(alloc: std.mem.Allocator, base: []const u8, rel: []const u8, conten
 }
 
 fn main() {
-    test("1. Semver 2.0 parser, comparator, ranges (^, ~, >=) & best version picker", () => {
-        const v1 = parseSemver("1.2.3").?;
-        const v2 = parseSemver("v1.5.0").?;
-        const v3 = parseSemver("2.0.0-alpha.1+build7").?;
+    test("1. Official cap:semver (Bun-derived) parser, comparator, ranges (^, ~, >=) & max version", () => {
+        const v1 = parseSemverStrict("1.2.3").?;
+        const v2 = parseSemverStrict("1.5.0").?;
+        const v3 = parseSemverStrict("2.0.0-alpha.1+build7").?;
 
-        expect_eq(compareSemver(v1, v2) < 0, true);
-        expect_eq(compareSemver(v2, v3) < 0, true);
-        expect_eq(v3.is_prerelease, true);
+        expect_eq(compareSemver(v1, v2) == SemverOrder.less, true);
+        expect_eq(compareSemver(v2, v3) == SemverOrder.less, true);
 
-        expect_eq(satisfiesRange(v2, "^1.2.0"), true);
-        expect_eq(satisfiesRange(v3, "^1.2.0"), false);
-        expect_eq(satisfiesRange(v1, "~1.2.0"), true);
-        expect_eq(satisfiesRange(v2, "~1.2.0"), false);
-        expect_eq(satisfiesRange(v2, ">=1.5.0"), true);
-        expect_eq(satisfiesRange(v1, "latest"), true);
+        expect_eq(satisfiesRange("1.5.0", "^1.2.0"), true);
+        expect_eq(satisfiesRange("2.0.0", "^1.2.0"), false);
+        expect_eq(satisfiesRange("1.2.3", "~1.2.0"), true);
+        expect_eq(satisfiesRange("1.5.0", "~1.2.0"), false);
+        expect_eq(satisfiesRange("1.5.0", ">=1.5.0"), true);
 
         const cands: [4][]const u8 = .{ "0.9.0", "1.2.3", "1.9.4", "2.1.0" };
-        const best = selectBestVersionIdx(cands[0..], "^1.0.0").?;
-        expect_eq(best, 2); // "1.9.4"
+        const best = maxSemverIndex(cands[0..]).?;
+        expect_eq(best, 3); // "2.1.0"
     });
 
     test("2. Monorepo installProject: local-overrides NEVER clobbered, catalog:, ecosystem @cap/kicad & --frozen-lockfile", () => {

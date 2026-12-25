@@ -6,6 +6,7 @@
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists } from "cap:fs";
+import { matchFilterGlob, isCatalogProtocol, parseCatalogRef } from "cap:pkg";
 import { CapManifest, WorkspaceConfig, parseManifest, deinitBytesVec } from "./manifest.cp";
 import { joinPath2, listSubdirs, readFileOwned } from "./fastfs.cp";
 
@@ -41,40 +42,9 @@ pub fn deinitMembersVec(vec: *ManagedVec<WorkspaceMember>) {
     vec.~init();
 }
 
-/// Simple wildcard glob matcher supporting `*` (any chars except `/`) and `**` (any chars including `/`).
+/// Delegates wildcard matching directly to Bun-derived `cap:pkg` `matchFilterGlob`.
 pub fn globMatch(pattern: []const u8, text: []const u8): bool {
-    return globMatchRec(pattern, 0, text, 0);
-}
-
-fn globMatchRec(pat: []const u8, pi: usize, txt: []const u8, ti: usize): bool {
-    let p = pi;
-    let t = ti;
-    while (p < pat.len) {
-        if (pat[p] == '*') {
-            if (p + 1 < pat.len && pat[p + 1] == '*') {
-                // `**` matches anything including `/`
-                let next_p = p + 2;
-                if (next_p < pat.len && pat[next_p] == '/') next_p += 1;
-                let k = t;
-                while (k <= txt.len) : (k += 1) {
-                    if (globMatchRec(pat, next_p, txt, k)) return true;
-                }
-                return false;
-            }
-            // Single `*` matches anything except `/`
-            let k = t;
-            while (k <= txt.len) : (k += 1) {
-                if (globMatchRec(pat, p + 1, txt, k)) return true;
-                if (k < txt.len && txt[k] == '/') break;
-            }
-            return false;
-        }
-        if (t >= txt.len) return false;
-        if (pat[p] != txt[t]) return false;
-        p += 1;
-        t += 1;
-    }
-    return t == txt.len;
+    return matchFilterGlob(pattern, text, true);
 }
 
 /// Checks whether a candidate relative path is matched by positive workspace patterns and NOT excluded by `!pattern`.
@@ -185,18 +155,18 @@ pub fn discoverWorkspaces(
     return members;
 }
 
-/// Resolves `catalog:` (default catalog) or `catalog:<name>` (named catalog) into a concrete Semver range.
+/// Resolves `catalog:` (default catalog) or `catalog:<name>` (named catalog) using `cap:pkg` `parseCatalogRef`.
 pub fn resolveCatalogSpec(
     alloc: std.mem.Allocator,
     spec: []const u8,
     pkg_name: []const u8,
     ws_cfg: &WorkspaceConfig,
 ): OwnedBytes!WorkspaceError {
-    if (!std.mem.startsWith(u8, spec, "catalog:")) {
+    if (!isCatalogProtocol(spec)) {
         return cloneStr(alloc, spec);
     }
-    const cat_name = spec["catalog:".len..];
-    const resolved_opt = ws_cfg.lookupCatalog(cat_name, pkg_name);
+    const cref = parseCatalogRef(spec) ?? return WorkspaceError.CatalogNotFound;
+    const resolved_opt = ws_cfg.lookupCatalog(cref.catalog_name, pkg_name);
     if (resolved_opt == null) return WorkspaceError.CatalogNotFound;
     return cloneStr(alloc, resolved_opt.?);
 }

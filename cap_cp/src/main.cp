@@ -10,7 +10,7 @@
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
 import { println } from "cap:io";
-import { parseManifest, deinitKvVec } from "./manifest.cp";
+import { WorkspaceConfig, parseManifest, deinitKvVec } from "./manifest.cp";
 import { WorkspaceMember, discoverWorkspaces, selectWorkspacesTopo, deinitMembersVec } from "./workspace.cp";
 import {
     publishLocal,
@@ -31,9 +31,10 @@ import {
     searchLocalRegistry,
     deinitSearchHits,
 } from "./runner.cp";
+import { prepareCloudPublishPlan } from "./cloudPublish.cp";
 import { joinPath2, readFileOwned } from "./fastfs.cp";
 
-pub const CAP_CP_VERSION: string = "2.0.0-stage2";
+pub const CAP_CP_VERSION: string = "2.0.0-stage3";
 
 fn printUsage() {
     println("cap_cp v" + CAP_CP_VERSION + " — Next-Gen Pure-CP Package Manager");
@@ -207,24 +208,37 @@ fn main() {
     }
 
     if (std.mem.eql(u8, cmd, "publish")) {
-        const flag = args_iter.next() ?? "";
-        if (!std.mem.eql(u8, flag, "--local")) {
-            println("Use `cap_cp publish --local [dir]` for local multi-version registry.");
+        const flag = args_iter.next() ?? "--dry-run";
+        if (std.mem.eql(u8, flag, "--local")) {
+            const dir = args_iter.next() ?? ".";
+            const res = publishLocal(alloc, dir, cap_home.asSlice()) catch {
+                println("Error: failed to publish local package from directory.");
+                return;
+            };
+            std.debug.print(
+                "✓ Published local snapshot {s}@{s} ({d} files) -> {s}\n",
+                .{ res.pkg_name.asSlice(), res.rev_tag.asSlice(), res.copied_files, res.store_path.asSlice() },
+            );
+            std.debug.print("  ↻ Atomic current pointer: {s}\n", .{res.current_link.asSlice()});
+            if (res.deps_changed) {
+                println("  ⚠ Dependency graph changed: linked projects may need `cap install` to fetch new transitive deps.");
+            }
             return;
         }
-        const dir = args_iter.next() ?? ".";
-        const res = publishLocal(alloc, dir, cap_home.asSlice()) catch {
-            println("Error: failed to publish local package from directory.");
+        // Cloud publish preflight (`--dry-run` or default): rewrites `workspace:` & `catalog:` via `cap:pkg`
+        const dir = if (std.mem.startsWith(u8, flag, "-")) (args_iter.next() ?? ".") else flag;
+        let empty_ws = WorkspaceConfig.init(alloc);
+        let empty_members = ManagedVec<WorkspaceMember>.init(alloc);
+        defer deinitMembersVec(&empty_members);
+        const plan = prepareCloudPublishPlan(alloc, dir, "", &empty_ws, &empty_members) catch {
+            println("Error: cloud publish preflight failed (invalid package name/semver or unresolved protocol dep).");
             return;
         };
-        std.debug.print(
-            "✓ Published local snapshot {s}@{s} ({d} files) -> {s}\n",
-            .{ res.pkg_name.asSlice(), res.rev_tag.asSlice(), res.copied_files, res.store_path.asSlice() },
-        );
-        std.debug.print("  ↻ Atomic current pointer: {s}\n", .{res.current_link.asSlice()});
-        if (res.deps_changed) {
-            println("  ⚠ Dependency graph changed: linked projects may need `cap install` to fetch new transitive deps.");
-        }
+        std.debug.print("✓ Cloud publish plan ready: {s}@{s} -> PUT {s}\n", .{
+            plan.pkg_name.asSlice(),
+            plan.version.asSlice(),
+            plan.put_url.asSlice(),
+        });
         return;
     }
 
