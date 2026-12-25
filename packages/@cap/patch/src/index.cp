@@ -1404,3 +1404,5 @@ pub fn applyPatchToDir(
 
     return plan.stats;
 }
+
+export * from "./aiderSearchReplace.cp";

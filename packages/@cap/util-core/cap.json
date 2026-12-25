@@ -1,0 +1,7 @@
+{
+  "name": "@cap/util-core",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII core utility suite: path normalization, sampled checksums, base64/slug/color helpers, file-lock coordinator, binary/text inspection, and bounded queues",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

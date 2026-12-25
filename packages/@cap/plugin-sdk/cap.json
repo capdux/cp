@@ -1,0 +1,7 @@
+{
+  "name": "@cap/plugin-sdk",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII Plugin SDK: definePlugin capability bitmasks, ToolSchemaBuilder Draft-07 validation, 23-scope priority hook dispatcher, and PluginKvStorage",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

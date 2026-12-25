@@ -45,3 +45,5 @@ export {
     handleAuditScan,
     scanSource,
 } from "./audit.cp";
+
+export * from "./redact.cp";

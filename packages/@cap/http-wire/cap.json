@@ -1,0 +1,7 @@
+{
+  "name": "@cap/http-wire",
+  "ver": "0.1.0",
+  "description": "Zero-dependency RFC 9112 HTTP/1.1 wire parser/serializer and POSIX loopback TCP listener in Pure Safe Strict-RAII CP",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

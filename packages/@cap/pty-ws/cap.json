@@ -1,0 +1,7 @@
+{
+  "name": "@cap/pty-ws",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII RFC 6455 WebSocket PTY protocol, stream multiplexer with cursor/replay & handoff coordinator, Persistent PTY v9 framing, RPC dispatcher, and MemoryFsDriver with symlink-loop protection",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

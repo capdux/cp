@@ -46560,5 +46560,40 @@
       "sculta",
       "sculta-3d"
     ]
+  },
+  "@cap/http-wire": {
+    "version": "0.1.0",
+    "description": "Zero-copy RFC 9112 HTTP/1.1 request/response wire parser & serializer + POSIX loopback TCP listener with ephemeral port resolution (Strict-RAII Pure-CP)",
+    "path": "packages/@cap/http-wire",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/util-core": {
+    "version": "0.1.0",
+    "description": "Zero-coupling Strict-RAII CP utility core: globstar/wildcard matching, Base64/Base64URL, FNV-1a/SHA-1/SHA-256, UUIDv4, UTF-8 text-boundary truncation, retry/deadline/flock lease, bounded queue, fsFindUp & Git URL parser",
+    "path": "packages/@cap/util-core",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/pty-ws": {
+    "version": "0.1.0",
+    "description": "RFC 6455 WebSocket PTY cursor/replay transport, Persistent PTY v9 length-prefixed framing & restart handoff, and in-memory POSIX MemoryFsDriver with symlink-loop protection (Strict-RAII Pure-CP)",
+    "path": "packages/@cap/pty-ws",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/codemode-engine": {
+    "version": "0.1.0",
+    "description": "Static AST tool-call scanner, field-weighted BM25 tool catalog search with camelCase/plural stemming, OpenAPI 3.x path/query/auth planner, and Photon image header/resize planner (Strict-RAII Pure-CP)",
+    "path": "packages/@cap/codemode-engine",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/plugin-sdk": {
+    "version": "0.1.0",
+    "description": "Declarative plugin SDK with definePlugin capability bitmasks, ToolSchemaBuilder Draft-07 JSON Schema & runtime arg validator, 23 priority-ordered scoped hooks, and PluginKvStorage (Strict-RAII Pure-CP)",
+    "path": "packages/@cap/plugin-sdk",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

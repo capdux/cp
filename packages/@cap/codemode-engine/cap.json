@@ -1,0 +1,7 @@
+{
+  "name": "@cap/codemode-engine",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII CodeMode execution engine: AST tool-call scanner, BM25 tool search, OpenAPI 3.x request planner, browser tunnel tickets, and Photon image header parser",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
