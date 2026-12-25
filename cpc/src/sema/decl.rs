@@ -243,6 +243,7 @@ impl Analyzer {
                 let old_unsafe = self.current_fn_is_unsafe;
                 let old_ret = self.current_fn_return_type.clone();
                 let old_uninit = std::mem::take(&mut self.uninit_vars);
+                let old_moved = std::mem::take(&mut self.moved_vars);
                 let old_try_depth = self.try_depth;
                 self.current_fn_is_async = f.is_async;
                 self.current_fn_is_unsafe = f.is_unsafe;
@@ -375,6 +376,7 @@ impl Analyzer {
                 self.current_fn_is_unsafe = old_unsafe;
                 self.current_fn_return_type = old_ret;
                 self.uninit_vars = old_uninit;
+                self.moved_vars = old_moved;
                 self.try_depth = old_try_depth;
             }
             Decl::Class(c) => {
@@ -615,6 +617,7 @@ impl Analyzer {
                     let old_method_val_recv = self.current_method_is_value_receiver;
                     let old_ret = self.current_fn_return_type.clone();
                     let old_uninit = std::mem::take(&mut self.uninit_vars);
+                    let old_moved = std::mem::take(&mut self.moved_vars);
                     let old_try_depth = self.try_depth;
                     self.current_method_is_mut = is_mut;
                     self.current_method_is_value_receiver = !is_static && !is_mut;
@@ -672,6 +675,7 @@ impl Analyzer {
                     self.current_method_is_value_receiver = old_method_val_recv;
                     self.current_fn_return_type = old_ret;
                     self.uninit_vars = old_uninit;
+                    self.moved_vars = old_moved;
                     self.try_depth = old_try_depth;
                     self.exit_scope();
                     self.exit_scope();
@@ -695,6 +699,7 @@ impl Analyzer {
                     self.validate_meta_items(&m.meta, "method")?;
                     let old_async = self.current_fn_is_async;
                     let old_unsafe = self.current_fn_is_unsafe;
+                    let old_moved = std::mem::take(&mut self.moved_vars);
                     self.current_fn_is_async = m.is_async;
                     self.current_fn_is_unsafe = m.is_unsafe;
                     if self.strict_raii && !self.is_in_unsafe() {
@@ -745,6 +750,7 @@ impl Analyzer {
                     }
                     self.analyze_block(&m.body)?;
                     self.exit_scope();
+                    self.moved_vars = old_moved;
                     self.current_fn_is_async = old_async;
                     self.current_fn_is_unsafe = old_unsafe;
                 }

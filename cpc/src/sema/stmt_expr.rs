@@ -191,6 +191,8 @@ impl Analyzer {
                 self.analyze_pattern(&var.pat, ty.clone(), &var.kind)?;
                 if let Pattern::Ident(ident) = &var.pat {
                     let var_name = ident.sym.clone();
+                    // A fresh variable declaration resets any prior moved state for this identifier.
+                    self.moved_vars.remove(&var_name);
                     let is_undef_init = matches!(&var.init, Some(Expr::Lit(Lit::Undefined)))
                         || matches!(
                             &var.init,

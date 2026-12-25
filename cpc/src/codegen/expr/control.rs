@@ -591,7 +591,7 @@ impl Codegen {
                     }
                     if member.prop.sym == "name" {
                         return format!(
-                            "(if (comptime @typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else if (comptime @typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"union\")) @tagName({0}.*) else {0}.name)",
+                            "(if (@typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else if (@typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"union\")) @tagName({0}.*) else {0}.name)",
                             obj
                         );
                     }
@@ -863,7 +863,17 @@ impl Codegen {
                 self.current_case_content = saved;
                 format!("({}: {{\n{}\n}})", lbl, body_str)
             }
-            Expr::ComptimeExpr(e) => format!("(comptime {})", self.generate_expr(e)),
+            Expr::ComptimeExpr(e) => {
+                if self.is_comptime {
+                    self.generate_expr(e)
+                } else {
+                    let saved_comptime = self.is_comptime;
+                    self.is_comptime = true;
+                    let inner = self.generate_expr(e);
+                    self.is_comptime = saved_comptime;
+                    format!("(comptime {})", inner)
+                }
+            }
             Expr::Comptime(b) => {
                 let lbl_id = self.tmp_counter;
                 self.tmp_counter += 1;
