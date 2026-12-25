@@ -3901,9 +3901,14 @@ fn buildInheritedSubgridTracks(
         const pt_end = pt.offset + pt.base_size;
         const is_phys_first = if (parent_is_rtl) (pi == clamped_p1 - 1) else (pi == p0);
         const is_phys_last = if (parent_is_rtl) (pi == p0) else (pi == clamped_p1 - 1);
-        const raw_start = if (is_phys_first) phys_left else (pt_start + half_diff);
+        // Clamp parent track start into [phys_left, phys_right] for MBP deficit carry (abs-pos-002),
+        // then add half_diff without re-clamping above phys_right so large subgrid gaps > 2x track
+        // size keep exact shifted offsets (WPT grid-gap-012).
+        const adj_start = if (is_phys_first)
+            phys_left
+        else
+            f32Max(phys_left, f32Min(phys_right, pt_start) + half_diff);
         const raw_end = if (is_phys_last) phys_right else (pt_end - half_diff);
-        const adj_start = f32Min(phys_right, f32Max(phys_left, raw_start));
         const adj_end = f32Max(adj_start, f32Min(phys_right, f32Max(phys_left, raw_end)));
         const local_sz = f32Max(0.0, adj_end - adj_start);
         out.push(GridTrack{
@@ -5224,7 +5229,9 @@ fn computeGridLayoutInternal(
                 item.exp_w = null;
                 item.min_w = null;
                 item.max_w = null;
-                item.justify_self = .Stretch;
+                if (item.justify_self != .Baseline && item.justify_self != .LastBaseline) {
+                    item.justify_self = .Stretch;
+                }
                 item.margin_left_auto = false;
                 item.margin_right_auto = false;
                 if (cstyle.margin.left.isAuto()) item.margin.left = 0.0;
@@ -5235,7 +5242,9 @@ fn computeGridLayoutInternal(
                 item.exp_h = null;
                 item.min_h = null;
                 item.max_h = null;
-                item.align_self = .Stretch;
+                if (item.align_self != .Baseline && item.align_self != .LastBaseline) {
+                    item.align_self = .Stretch;
+                }
                 item.margin_top_auto = false;
                 item.margin_bottom_auto = false;
                 if (cstyle.margin.top.isAuto()) item.margin.top = 0.0;
@@ -6042,7 +6051,12 @@ fn computeGridLayoutInternal(
                             let min_out = LayoutOutput.zero();
                             let max_out = LayoutOutput.zero();
                             if (!items[idx].is_virtual_subgrid && !items[idx].subgrid_cols && items[idx].subgrid_rows) {
-                                // Single-axis row-subgrid: pass row span count so `grid-auto-flow: column` wraps across rows!
+                                // Single-axis row-subgrid: pass row span count so `grid-auto-flow: column` wraps across rows,
+                                // while respecting definite `exp_w` / `min_w` / `max_w_eff` so overflowing children do not leak!
+                                const sg_known_w: f32? = if (!cyclic_pct_w)
+                                    (if (ew := items[idx].exp_w) f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, max_w_eff)) else null)
+                                else
+                                    null;
                                 const rs_n = if (items[idx].row_end > items[idx].row_start) (items[idx].row_end - items[idx].row_start) else 1;
                                 let ph_rows = ManagedVec<GridTrack>.init(store.allocator);
                                 defer ph_rows.deinit();
@@ -6059,21 +6073,30 @@ fn computeGridLayoutInternal(
                                         gap: row_gap,
                                     },
                                 };
-                                min_out = computeGridLayoutInternal(store, items[idx].node, min_in, &rs_ctx, compute_child);
+                                const sg_min_in = LayoutInput{
+                                    run_mode: .ComputeSize,
+                                    known_width: sg_known_w,
+                                    known_height: items[idx].exp_h,
+                                    parent_width: if (cyclic_pct_w) null else inner_w,
+                                    parent_height: col_parent_h,
+                                    avail_width: if (kw := sg_known_w) AvailableSpace.definite(kw) else AvailableSpace.minContent(),
+                                    avail_height: col_avail_h,
+                                };
+                                min_out = computeGridLayoutInternal(store, items[idx].node, sg_min_in, &rs_ctx, compute_child);
                                 min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, max_w_eff)) + m_h);
                                 if (items[idx].has_col_baseline_measured) {
                                     max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
                                 } else {
-                                    const max_in = LayoutInput{
+                                    const sg_max_in = LayoutInput{
                                         run_mode: .ComputeSize,
-                                        known_width: null,
+                                        known_width: sg_known_w,
                                         known_height: items[idx].exp_h,
                                         parent_width: if (cyclic_pct_w) null else inner_w,
                                         parent_height: col_parent_h,
-                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_width: if (kw := sg_known_w) AvailableSpace.definite(kw) else AvailableSpace.maxContent(),
                                         avail_height: col_avail_h,
                                     };
-                                    max_out = computeGridLayoutInternal(store, items[idx].node, max_in, &rs_ctx, compute_child);
+                                    max_out = computeGridLayoutInternal(store, items[idx].node, sg_max_in, &rs_ctx, compute_child);
                                     max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, max_w_eff)) + m_h));
                                 }
                             } else {
@@ -6189,10 +6212,13 @@ fn computeGridLayoutInternal(
                         const c1 = items[idx].col_end;
                         const col_shim = itemColBaselineShim(items[idx], col_bl_groups.items);
                         const m_h = items[idx].margin.left + items[idx].margin.right + col_shim;
+                        const cyclic_pct_w_m = if (items[idx].is_edge_strut) false else (store.getStyle(items[idx].node).size.width.kind == .Percent);
+                        const max_w_eff_m: f32? = if (cyclic_pct_w_m && !items[idx].is_edge_strut && store.getStyle(items[idx].node).max_size.width.kind == .Percent) null else items[idx].max_w;
                         let min_c_w: f32 = 0.0;
                         let max_c_w: f32 = 0.0;
-                        if (ew := items[idx].exp_w) {
-                            const cw = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, items[idx].max_w)) + m_h);
+                        if (items[idx].exp_w != null && !cyclic_pct_w_m) {
+                            const ew = items[idx].exp_w.?;
+                            const cw = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, max_w_eff_m)) + m_h);
                             min_c_w = cw;
                             max_c_w = cw;
                         } else {
@@ -6206,12 +6232,16 @@ fn computeGridLayoutInternal(
                                 run_mode: .ComputeSize,
                                 known_width: null,
                                 known_height: items[idx].exp_h,
-                                parent_width: inner_w,
+                                parent_width: if (cyclic_pct_w_m) null else inner_w,
                                 parent_height: col_parent_h,
                                 avail_width: AvailableSpace.minContent(),
                                 avail_height: col_avail_h,
                             };
                             if (!items[idx].is_virtual_subgrid && !items[idx].subgrid_cols && items[idx].subgrid_rows) {
+                                const sg_known_w_m: f32? = if (!cyclic_pct_w_m)
+                                    (if (ew := items[idx].exp_w) f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, max_w_eff_m)) else null)
+                                else
+                                    null;
                                 const rs_n = if (items[idx].row_end > items[idx].row_start) (items[idx].row_end - items[idx].row_start) else 1;
                                 let ph_rows = ManagedVec<GridTrack>.init(store.allocator);
                                 defer ph_rows.deinit();
@@ -6228,22 +6258,31 @@ fn computeGridLayoutInternal(
                                         gap: row_gap,
                                     },
                                 };
-                                const min_out = computeGridLayoutInternal(store, items[idx].node, min_in, &rs_ctx, compute_child);
-                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h);
+                                const sg_min_in_m = LayoutInput{
+                                    run_mode: .ComputeSize,
+                                    known_width: sg_known_w_m,
+                                    known_height: items[idx].exp_h,
+                                    parent_width: if (cyclic_pct_w_m) null else inner_w,
+                                    parent_height: col_parent_h,
+                                    avail_width: if (kw := sg_known_w_m) AvailableSpace.definite(kw) else AvailableSpace.minContent(),
+                                    avail_height: col_avail_h,
+                                };
+                                const min_out = computeGridLayoutInternal(store, items[idx].node, sg_min_in_m, &rs_ctx, compute_child);
+                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, max_w_eff_m)) + m_h);
                                 if (items[idx].has_col_baseline_measured) {
                                     max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
                                 } else {
-                                    const max_in = LayoutInput{
+                                    const sg_max_in_m = LayoutInput{
                                         run_mode: .ComputeSize,
-                                        known_width: null,
+                                        known_width: sg_known_w_m,
                                         known_height: items[idx].exp_h,
-                                        parent_width: inner_w,
+                                        parent_width: if (cyclic_pct_w_m) null else inner_w,
                                         parent_height: col_parent_h,
-                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_width: if (kw := sg_known_w_m) AvailableSpace.definite(kw) else AvailableSpace.maxContent(),
                                         avail_height: col_avail_h,
                                     };
-                                    const max_out = computeGridLayoutInternal(store, items[idx].node, max_in, &rs_ctx, compute_child);
-                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h));
+                                    const max_out = computeGridLayoutInternal(store, items[idx].node, sg_max_in_m, &rs_ctx, compute_child);
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, max_w_eff_m)) + m_h));
                                 }
                             } else {
                                 const min_out = compute_child(store, items[idx].node, min_in);
@@ -7122,7 +7161,7 @@ fn computeGridLayoutInternal(
             let child_known_w: f32? = if (items[k].subgrid_cols) null else cexp.width;
             if (cw := child_known_w) {
                 child_known_w = f32Max(items[k].pb_w, f32Clamp(cw, cmin.width, cmax.width));
-            } else if (items[k].justify_self == .Stretch && !items[k].margin_left_auto && !items[k].margin_right_auto) {
+            } else if ((items[k].subgrid_cols || items[k].justify_self == .Stretch) && !items[k].margin_left_auto && !items[k].margin_right_auto) {
                 const stretched = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
                 child_known_w = if (items[k].subgrid_cols)
                     stretched
@@ -7133,7 +7172,7 @@ fn computeGridLayoutInternal(
             let child_known_h: f32? = if (items[k].subgrid_rows) null else cexp.height;
             if (ch := child_known_h) {
                 child_known_h = f32Max(items[k].pb_h, f32Clamp(ch, cmin.height, cmax.height));
-            } else if (items[k].align_self == .Stretch && !items[k].margin_top_auto && !items[k].margin_bottom_auto) {
+            } else if ((items[k].subgrid_rows || items[k].align_self == .Stretch) && !items[k].margin_top_auto && !items[k].margin_bottom_auto) {
                 const stretched = f32Max(items[k].pb_h, area_h - items[k].margin.top - items[k].margin.bottom);
                 child_known_h = if (items[k].subgrid_rows)
                     stretched
