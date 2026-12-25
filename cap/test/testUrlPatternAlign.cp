@@ -324,4 +324,24 @@ fn main() {
         expect_eq(URLPattern.fromInit(URLPatternInit{ pathname: "/foo/([^\\/]+?)" }).?.hasRegExpGroups(), false);
         expect_eq(URLPattern.fromInit(URLPatternInit{ pathname: "/foo/(\\d+)" }).?.hasRegExpGroups(), true);
     });
+
+    test("6. WPT last-4: WTF-8 lone surrogates -> U+FFFD & FullWildcard (.*) serialization", () => {
+        // 1. Lone UTF-16 surrogates in WTF-8 (`\ud83d \udeb2` = 0xED 0xA0 0xBD 0x20 0xED 0xBA 0xB2)
+        // must normalize to U+FFFD (`%EF%BF%BD%20%EF%BF%BD`) across pathname/username/password/search/hash
+        const lone_surr_bytes: [7]u8 = [0xED, 0xA0, 0xBD, 0x20, 0xED, 0xBA, 0xB2];
+        const lone_surr: string = lone_surr_bytes[0..];
+        const p_ls_path = URLPattern.fromInit(URLPatternInit{ pathname: lone_surr }).?;
+        expect_eq(eqStr(p_ls_path.pathname, "%EF%BF%BD%20%EF%BF%BD"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ username: lone_surr }).?.username, "%EF%BF%BD%20%EF%BF%BD"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ password: lone_surr }).?.password, "%EF%BF%BD%20%EF%BF%BD"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ search: lone_surr }).?.search, "%EF%BF%BD%20%EF%BF%BD"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ hash: lone_surr }).?.hash, "%EF%BF%BD%20%EF%BF%BD"), true);
+        // Hostname with lone surrogates must fail (U+FFFD is invalid in hostname)
+        expect_eq(URLPattern.fromInit(URLPatternInit{ hostname: lone_surr }) == null, true);
+
+        // 2-4. FullWildcard serialization after non-FixedText part must remain `(.*)` (not `*`)
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: "(foo)(.*)" }).?.pathname, "(foo)(.*)"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: "*{}**?" }).?.pathname, "*(.*)?"), true);
+        expect_eq(eqStr(URLPattern.fromInit(URLPatternInit{ pathname: ":foo(baz)(.*)" }).?.pathname, ":foo(baz)(.*)"), true);
+    });
 }

@@ -127,23 +127,44 @@ pub fn toLowerAllocIfNeeded(s: string): string {
     return out.toOwnedSlice() catch return s;
 }
 
-fn hasTabOrNewline(s: string): bool {
+fn isWtf8LoneSurrogateAt(s: string, i: usize): bool {
+    return i + 2 < s.len &&
+        s[i] == 0xED &&
+        s[i + 1] >= 0xA0 && s[i + 1] <= 0xBF &&
+        (s[i + 2] & 0xC0) == 0x80;
+}
+
+fn needsSanitize(s: string): bool {
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '\t' || c == '\n' || c == '\r') return true;
+        if (c == 0xED && isWtf8LoneSurrogateAt(s, i)) return true;
     }
     return false;
 }
 
+/// Strip ASCII tab/newline (`\t`, `\n`, `\r`) and map WTF-8 lone UTF-16 surrogates
+/// (`0xED 0xA0..0xBF 0x80..0xBF`) to UTF-8 U+FFFD (`0xEF 0xBF 0xBD`) per WebIDL USVString.
 pub fn stripTabAndNewline(s: string): string {
-    if (!hasTabOrNewline(s)) return s;
+    if (!needsSanitize(s)) return s;
     let out = OwnedBytes.init(std.heap.page_allocator);
     let i: usize = 0;
-    while (i < s.len) : (i += 1) {
+    while (i < s.len) {
         const c = s[i];
-        if (c == '\t' || c == '\n' || c == '\r') continue;
+        if (c == '\t' || c == '\n' || c == '\r') {
+            i += 1;
+            continue;
+        }
+        if (c == 0xED && isWtf8LoneSurrogateAt(s, i)) {
+            out.appendByte(0xEF) catch return s;
+            out.appendByte(0xBF) catch return s;
+            out.appendByte(0xBD) catch return s;
+            i += 3;
+            continue;
+        }
         out.appendByte(c) catch return s;
+        i += 1;
     }
     return out.toOwnedSlice() catch return s;
 }

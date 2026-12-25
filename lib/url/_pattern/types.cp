@@ -176,7 +176,10 @@ pub fn decodeUtf8(s: string, pos: usize): Utf8Decoded {
         const b2 = s[pos + 2];
         if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
             const cp = ((@as(u32, b0 & 0x0F)) << 12) | ((@as(u32, b1 & 0x3F)) << 6) | @as(u32, b2 & 0x3F);
-            if (cp >= 0x800 && !(cp >= 0xD800 && cp <= 0xDFFF)) {
+            if (cp >= 0xD800 && cp <= 0xDFFF) {
+                return Utf8Decoded{ cp: 0xFFFD, len: 3 };
+            }
+            if (cp >= 0x800) {
                 return Utf8Decoded{ cp: cp, len: 3 };
             }
         }
