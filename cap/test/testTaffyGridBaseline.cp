@@ -1525,6 +1525,141 @@ fn testContainerBaselineAutoMarginExclusion(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 8: ComputeSize Container Baseline Estimation with Stretched Grid Items
+//          (WPT css/css-grid/subgrid/repeat-auto-fill-{001,002,003}.html)
+// ----------------------------------------------------------------------------
+fn testComputeSizeBaselineStretchedItem(): !void {
+    let mctx = TestMeasureCtx{};
+    // Sibling whitespace text leaf: font 10px/1 monospace -> h=10, first_baseline_y=8.0
+    mctx.specs[0] = LeafSpec{ w: 10.0, h: 10.0, fb_y: 8.0, lb_y: 8.0 };
+
+    // 8a. repeat-auto-fill-001-ref.html chain:
+    //     Row Flex (align-items: baseline) containing:
+    //       - text leaf (h=10, fb_y=8.0)
+    //       - .grid (border-top: 1px) -> .subgrid (grid-template-columns: subgrid, grid-auto-rows: 8px, height: auto)
+    //           -> empty <div> (height: auto, align-self: stretch)
+    //     Under ComputeSize, empty <div> stretches to area_h=8.0 -> .subgrid est_fb_y=8.0 -> .grid est_fb_y=9.0.
+    //     In the row Flex, max_bl = max(8.0, 9.0) = 9.0 -> .grid sits at y=0.0 (NOT pushed down 7px!), text at y=1.0!
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const text_leaf = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 0));
+
+        // Empty <div> with height: auto and default stretch alignment
+        const empty_div = try tree.newLeaf(Style.default());
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.span(2) };
+        sg_s.grid_auto_rows = TrackSizingFunction.length(8.0);
+        let sg_ch: [1]u32 = [empty_div];
+        const subgrid = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let g_cols: [2]TrackSizingFunction = [
+            TrackSizingFunction.length(20.0),
+            TrackSizingFunction.length(20.0),
+        ];
+        let g_s = Style.default();
+        g_s.display = .Grid;
+        g_s.grid_template_columns = &g_cols;
+        g_s.border.top = LengthPercentage.length(1.0);
+        let g_ch: [1]u32 = [subgrid];
+        const grid = try tree.newWithChildren(g_s, &g_ch);
+
+        let flex_s = Style.default();
+        flex_s.display = .Flex;
+        flex_s.flex_direction = .Row;
+        flex_s.align_items = .Baseline;
+        let f_ch: [2]u32 = [text_leaf, grid];
+        const row_flex = try tree.newWithChildren(flex_s, &f_ch);
+
+        try tree.computeLayoutWithBaselines(
+            row_flex,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(200.0), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+
+        const tl = try tree.layout(text_leaf);
+        const gl = try tree.layout(grid);
+        const sgl = try tree.layout(subgrid);
+        const dl = try tree.layout(empty_div);
+
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), dl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), sgl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 9.0), gl.size.height, 0.01);
+        // .grid est_fb_y == 9.0 >= text fb_y == 8.0 -> .grid y == 0.0 (not pushed down 7px), text y == 1.0!
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), gl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 1.0), tl.location.y, 0.01);
+    }
+
+    // 8b. Stretch clamping with max-height (5px) vs non-stretched align-self: start (0px)
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const text_leaf = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 0));
+
+        // Clamped stretched child: max-height=5px inside 8px row -> est_fb_y = 1 + 5 = 6.0 -> pushed down by 8 - 6 = 2px
+        let clamped_s = Style.default();
+        clamped_s.max_size.height = Dimension.length(5.0);
+        const clamped_div = try tree.newLeaf(clamped_s);
+
+        let sg1_s = Style.default();
+        sg1_s.display = .Grid;
+        sg1_s.grid_subgrid_columns = true;
+        sg1_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.span(2) };
+        sg1_s.grid_auto_rows = TrackSizingFunction.length(8.0);
+        let sg1_ch: [1]u32 = [clamped_div];
+        const sg1 = try tree.newWithChildren(sg1_s, &sg1_ch);
+
+        // Non-stretched child: align-self: start -> height=0 inside 8px row -> est_fb_y = 1 + 0 = 1.0 -> pushed down by 7px
+        let unstretched_s = Style.default();
+        unstretched_s.align_self = .Start;
+        const unstretched_div = try tree.newLeaf(unstretched_s);
+
+        let sg2_ch: [1]u32 = [unstretched_div];
+        const sg2 = try tree.newWithChildren(sg1_s, &sg2_ch);
+
+        let g_cols: [2]TrackSizingFunction = [
+            TrackSizingFunction.length(20.0),
+            TrackSizingFunction.length(20.0),
+        ];
+        let g_s = Style.default();
+        g_s.display = .Grid;
+        g_s.grid_template_columns = &g_cols;
+        g_s.border.top = LengthPercentage.length(1.0);
+        let g1_ch: [1]u32 = [sg1];
+        const grid1 = try tree.newWithChildren(g_s, &g1_ch);
+        let g2_ch: [1]u32 = [sg2];
+        const grid2 = try tree.newWithChildren(g_s, &g2_ch);
+
+        let flex_s = Style.default();
+        flex_s.display = .Flex;
+        flex_s.flex_direction = .Row;
+        flex_s.align_items = .Baseline;
+        let f_ch: [3]u32 = [text_leaf, grid1, grid2];
+        const row_flex = try tree.newWithChildren(flex_s, &f_ch);
+
+        try tree.computeLayoutWithBaselines(
+            row_flex,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(200.0), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+
+        const tl = try tree.layout(text_leaf);
+        const g1l = try tree.layout(grid1);
+        const g2l = try tree.layout(grid2);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), tl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 2.0), g1l.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 7.0), g2l.location.y, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1533,5 +1668,6 @@ pub fn main(): !void {
     try testColumnBaselineUsesDefiniteRowTrackHeight();
     try testFlexContainerBaselinesInGrid();
     try testContainerBaselineAutoMarginExclusion();
-    std.debug.print("testTaffyGridBaseline: ALL 7 SUITES PASSED\n", .{});
+    try testComputeSizeBaselineStretchedItem();
+    std.debug.print("testTaffyGridBaseline: ALL 8 SUITES PASSED\n", .{});
 }

@@ -7072,10 +7072,35 @@ fn computeGridLayoutInternal(
                         const area_h = row_b.end - row_b.start;
                         const cstyle = store.getStyle(items[bk].node);
                         const cexp = resolveNodeExplicitSize(cstyle, area_w, area_h, items[bk].pb_w, items[bk].pb_h);
+                        const cmin = resolveNodeMinSize(cstyle, area_w, area_h, items[bk].pb_w, items[bk].pb_h);
+                        const cmax = resolveNodeMaxSize(cstyle, area_w, area_h, items[bk].pb_w, items[bk].pb_h);
+
+                        let child_known_w: f32? = if (items[bk].subgrid_cols) null else cexp.width;
+                        if (cw := child_known_w) {
+                            child_known_w = f32Max(items[bk].pb_w, f32Clamp(cw, cmin.width, cmax.width));
+                        } else if ((items[bk].subgrid_cols || items[bk].justify_self == .Stretch) && !items[bk].margin_left_auto && !items[bk].margin_right_auto) {
+                            const stretched = f32Max(items[bk].pb_w, area_w - items[bk].margin.left - items[bk].margin.right);
+                            child_known_w = if (items[bk].subgrid_cols)
+                                stretched
+                            else
+                                f32Max(items[bk].pb_w, f32Clamp(stretched, cmin.width, cmax.width));
+                        }
+
+                        let child_known_h: f32? = if (items[bk].subgrid_rows) null else cexp.height;
+                        if (ch := child_known_h) {
+                            child_known_h = f32Max(items[bk].pb_h, f32Clamp(ch, cmin.height, cmax.height));
+                        } else if ((items[bk].subgrid_rows || items[bk].align_self == .Stretch) && !items[bk].margin_top_auto && !items[bk].margin_bottom_auto) {
+                            const stretched = f32Max(items[bk].pb_h, area_h - items[bk].margin.top - items[bk].margin.bottom);
+                            child_known_h = if (items[bk].subgrid_rows)
+                                stretched
+                            else
+                                f32Max(items[bk].pb_h, f32Clamp(stretched, cmin.height, cmax.height));
+                        }
+
                         const cinput = LayoutInput{
                             run_mode: .ComputeSize,
-                            known_width: cexp.width,
-                            known_height: cexp.height,
+                            known_width: child_known_w,
+                            known_height: child_known_h,
                             parent_width: area_w,
                             parent_height: area_h,
                             avail_width: AvailableSpace.definite(area_w),
