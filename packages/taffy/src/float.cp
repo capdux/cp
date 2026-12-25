@@ -534,11 +534,11 @@ pub struct FloatContext {
         let hwm: usize = float_start;
         switch (clear) {
             .Left => {
-                const candidate = _.last_placed_left.end + 1;
+                const candidate = _.last_placed_left.end;
                 hwm = if (candidate > float_start) candidate else float_start;
             }
             .Right => {
-                const candidate = _.last_placed_right.end + 1;
+                const candidate = _.last_placed_right.end;
                 hwm = if (candidate > float_start) candidate else float_start;
             }
             .Both => {
@@ -546,7 +546,7 @@ pub struct FloatContext {
                     _.last_placed_left.end
                 else
                     _.last_placed_right.end;
-                hwm = max_end + 1;
+                hwm = if (max_end > float_start) max_end else float_start;
             }
             .None => {
                 hwm = float_start;

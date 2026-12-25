@@ -6,6 +6,7 @@
 // - Full scrollable overflow tracking and OOF absolute children delegation via oof.cp
 // Computes the CSS block layout algorithm in the case that the block container being laid out contains only block-level boxes
 
+import { ManagedVec } from "cap:col";
 import {
     Point,
     Size,
@@ -32,6 +33,7 @@ import {
     Float,
     FloatDirection,
     Clear,
+    WritingMode,
     Style,
     resolveRectLp,
     resolveRectLpa,
@@ -1369,6 +1371,619 @@ fn performFinalLayoutOnInFlowChildren(
     };
 }
 
+struct VerticalPlacedRecord {
+    item_idx: usize = 0;
+    is_float: bool = false;
+    inline_pos: f32 = 0.0;
+    block_pos: f32 = 0.0;
+    size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    scrollbar_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    margin: Rect<f32> = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
+    rel_offset: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
+    first_baseline_x: f32? = null;
+    last_baseline_x: f32? = null;
+    first_baseline_y: f32? = null;
+    last_baseline_y: f32? = null;
+}
+
+/// Compute content-based inline size (physical height) for a vertical writing-mode block container
+/// when its height is auto (mirrors `determineContentBasedContainerWidth` along the physical Y axis).
+fn determineVerticalContentBasedHeight(
+    store: *TaffyStore,
+    items: []const BlockItem,
+    available_height: AvailableSpace,
+    known_inner_w: f32?,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): f32 {
+    let max_child_height: f32 = 0.0;
+    let float_calc = FloatIntrinsicWidthCalculator.init(available_height);
+    const avail_h_opt = available_height.intoOption();
+    const margin_basis = known_inner_w orelse avail_h_opt;
+
+    let i: usize = 0;
+    while (i < items.len) : (i += 1) {
+        const item = items[i];
+        if (item.position == .Absolute) {
+            continue;
+        }
+        const cstyle = store.getStyle(item.node_id);
+        const known_w = clampOptVal(item.size.width, item.min_size.width, item.max_size.width);
+        const known_h = clampOptVal(item.size.height, item.min_size.height, item.max_size.height);
+        const cmargin = resolveRectLpa(cstyle.margin, margin_basis);
+        const y_margin_sum = cmargin.top + cmargin.bottom;
+
+        let height: f32 = 0.0;
+        if (kh := known_h) {
+            height = kh;
+        } else {
+            let item_avail_h = available_height;
+            if (ah := avail_h_opt) {
+                item_avail_h = AvailableSpace.definite(f32Max(0.0, ah - y_margin_sum));
+            }
+            const item_avail_w = if (kw := known_inner_w) AvailableSpace.definite(kw) else AvailableSpace.maxContent();
+            const minput = LayoutInput{
+                run_mode: .ComputeSize,
+                sizing_mode: .InherentSize,
+                known_width: known_w,
+                known_height: null,
+                parent_width: known_inner_w,
+                parent_height: avail_h_opt,
+                avail_width: item_avail_w,
+                avail_height: item_avail_h,
+                vertical_margins_collapsible_start: false,
+                vertical_margins_collapsible_end: false,
+            };
+            const mout = compute_child(store, item.node_id, minput);
+            height = mout.size.height;
+        }
+
+        const outer_h = f32Max(height, item.padding_border_sum.height) + y_margin_sum;
+        if (fdir := item.float.floatDirection()) {
+            float_calc.addFloat(outer_h, fdir, item.clear);
+            continue;
+        }
+        max_child_height = f32Max(max_child_height, outer_h);
+    }
+
+    return f32Max(max_child_height, float_calc.result());
+}
+
+/// CSS Writing Modes 3 §7.5 & CSS 2.2 §9.5 vertical writing-mode (`vertical-lr` / `vertical-rl`)
+/// block layout with full vertical float placement, clearance, BFC slot avoidance, and baseline propagation.
+///
+/// Axis mapping:
+/// - Inline axis = physical Y (`float: left` -> top/line-left, `float: right` -> bottom/line-right)
+/// - Block progression axis = physical X (`vertical-lr`: left-to-right; `vertical-rl`: right-to-left)
+fn computeVerticalBlockLayout(
+    store: *TaffyStore,
+    node_id: NodeId,
+    input: LayoutInput,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): LayoutOutput {
+    const style = store.getStyle(node_id);
+    const is_vrl = style.writing_mode == .VerticalRl;
+    const direction = style.direction;
+    const padding = resolveRectLp(style.padding, input.parent_width);
+    const border = resolveRectLp(style.border, input.parent_width);
+    const scrollbar = resolveScrollbarGutter(style);
+    const scrollbar_gutter = if (direction == .Rtl)
+        Rect<f32>{ left: scrollbar.width, right: 0.0, top: 0.0, bottom: scrollbar.height }
+    else
+        Rect<f32>{ left: 0.0, right: scrollbar.width, top: 0.0, bottom: scrollbar.height };
+
+    const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
+    const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    const content_box_inset = Rect<f32>{
+        left: padding.left + border.left + scrollbar_gutter.left,
+        right: padding.right + border.right + scrollbar_gutter.right,
+        top: padding.top + border.top + scrollbar_gutter.top,
+        bottom: padding.bottom + border.bottom + scrollbar_gutter.bottom,
+    };
+    const inset_w = rectHorizontalSum(content_box_inset);
+    const inset_h = rectVerticalSum(content_box_inset);
+
+    let exp_s = Size<f32?>{ width: null, height: null };
+    let min_s = Size<f32?>{ width: null, height: null };
+    let max_s = Size<f32?>{ width: null, height: null };
+    let aspect_ratio: f32? = null;
+    if (input.sizing_mode == .InherentSize) {
+        aspect_ratio = style.aspect_ratio;
+        exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        const raw_max = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        max_s = applyAspectRatioToSize(raw_max, aspect_ratio, pb_w, pb_h, style.box_sizing);
+    }
+
+    let min_max_def_w: f32? = null;
+    if (mn := min_s.width) {
+        if (mx := max_s.width) {
+            if (mx <= mn) min_max_def_w = mn;
+        }
+    }
+    let min_max_def_h: f32? = null;
+    if (mn := min_s.height) {
+        if (mx := max_s.height) {
+            if (mx <= mn) min_max_def_h = mn;
+        }
+    }
+
+    const clamped_exp_w = clampOptVal(exp_s.width, min_s.width, max_s.width);
+    const clamped_exp_h = clampOptVal(exp_s.height, min_s.height, max_s.height);
+    let known_w: f32? = input.known_width orelse (min_max_def_w orelse clamped_exp_w);
+    let known_h: f32? = input.known_height orelse (min_max_def_h orelse clamped_exp_h);
+
+    const derived_ar = applyAspectRatioToSize(
+        Size<f32?>{ width: known_w, height: known_h },
+        aspect_ratio,
+        pb_w,
+        pb_h,
+        style.box_sizing
+    );
+    if (known_w == null) known_w = clampOptVal(derived_ar.width, min_s.width, max_s.width);
+    if (known_h == null) known_h = clampOptVal(derived_ar.height, min_s.height, max_s.height);
+    if (kw := known_w) known_w = f32Max(pb_w, kw);
+    if (kh := known_h) known_h = f32Max(pb_h, kh);
+
+    if (input.run_mode == .ComputeSize) {
+        if (kw := known_w) {
+            if (kh := known_h) {
+                return LayoutOutput.fromSize(kw, kh);
+            }
+        }
+    }
+
+    let container_content_w: f32? = null;
+    if (kw := known_w) {
+        container_content_w = f32Max(0.0, kw - inset_w);
+    }
+    let container_content_h: f32? = null;
+    if (kh := known_h) {
+        container_content_h = f32Max(0.0, kh - inset_h);
+    }
+
+    let items = generateItemList(store, node_id, container_content_w, container_content_h);
+    defer items.deinit(store.allocator);
+
+    // Determine container outer height (inline axis size in vertical writing mode)
+    let container_outer_height: f32 = 0.0;
+    if (kh := known_h) {
+        container_outer_height = kh;
+    } else {
+        let child_avail_h = input.avail_height;
+        if (ah := input.avail_height.intoOption()) {
+            child_avail_h = AvailableSpace.definite(f32Max(0.0, ah - inset_h));
+        }
+        const intrinsic_h = determineVerticalContentBasedHeight(
+            store,
+            items.items,
+            child_avail_h,
+            container_content_w,
+            compute_child
+        ) + inset_h;
+        container_outer_height = f32Max(pb_h, f32Clamp(intrinsic_h, min_s.height, max_s.height));
+    }
+
+    const container_inner_h = f32Max(0.0, container_outer_height - inset_h);
+    const pct_res_w = input.parent_width orelse (known_w orelse 0.0);
+    const resolved_padding = resolveRectLp(style.padding, pct_res_w);
+    const resolved_border = resolveRectLp(style.border, pct_res_w);
+    const resolved_content_box_inset = Rect<f32>{
+        left: resolved_padding.left + resolved_border.left + scrollbar_gutter.left,
+        right: resolved_padding.right + resolved_border.right + scrollbar_gutter.right,
+        top: resolved_padding.top + resolved_border.top + scrollbar_gutter.top,
+        bottom: resolved_padding.bottom + resolved_border.bottom + scrollbar_gutter.bottom,
+    };
+
+    // Local vertical FloatContext: FloatContext.x = inline (physical Y), FloatContext.y = block (physical X progression)
+    let vfc = FloatContext.initWithAllocator(store.allocator);
+    defer vfc.deinit();
+    vfc.setWidth(container_inner_h);
+
+    let records = ManagedVec<VerticalPlacedRecord>.init(store.allocator);
+    defer records.deinit();
+
+    let committed_block_offset: f32 = 0.0;
+    let max_block_extent: f32 = 0.0;
+    let max_inline_extent: f32 = container_inner_h;
+
+    let i: usize = 0;
+    while (i < items.items.len) : (i += 1) {
+        if (items.items[i].position == .Absolute) {
+            items.items[i].static_position = Point<f32>{
+                x: committed_block_offset,
+                y: resolved_content_box_inset.top,
+            };
+            continue;
+        }
+
+        const cid = items.items[i].node_id;
+        const cstyle = store.getStyle(cid);
+        const margin_basis = container_content_w orelse container_inner_h;
+
+        const m_left_opt = cstyle.margin.left.resolve(margin_basis);
+        const m_right_opt = cstyle.margin.right.resolve(margin_basis);
+        const m_top_opt = cstyle.margin.top.resolve(margin_basis);
+        const m_bottom_opt = cstyle.margin.bottom.resolve(margin_basis);
+
+        const non_auto_margin = Rect<f32>{
+            left: m_left_opt orelse 0.0,
+            right: m_right_opt orelse 0.0,
+            top: m_top_opt orelse 0.0,
+            bottom: m_bottom_opt orelse 0.0,
+        };
+        const non_auto_x_margin_sum = non_auto_margin.left + non_auto_margin.right;
+        const non_auto_y_margin_sum = non_auto_margin.top + non_auto_margin.bottom;
+        const scrollbar_size = resolveScrollbarGutter(cstyle);
+        const rel_off = resolveRelativeOffset(cstyle, container_content_w, container_inner_h, direction);
+
+        // --- Branch A: Floated child along vertical inline axis (physical Y) ---
+        if (float_dir := items.items[i].float.floatDirection()) {
+            const float_avail_h = f32Max(0.0, container_inner_h - non_auto_y_margin_sum);
+            const float_avail_w = if (cw := container_content_w)
+                AvailableSpace.definite(f32Max(0.0, cw - non_auto_x_margin_sum))
+            else
+                AvailableSpace.maxContent();
+            const finput = LayoutInput{
+                run_mode: input.run_mode,
+                sizing_mode: .InherentSize,
+                known_width: clampOptVal(items.items[i].size.width, items.items[i].min_size.width, items.items[i].max_size.width),
+                known_height: clampOptVal(items.items[i].size.height, items.items[i].min_size.height, items.items[i].max_size.height),
+                parent_width: container_content_w,
+                parent_height: container_inner_h,
+                avail_width: float_avail_w,
+                avail_height: AvailableSpace.definite(float_avail_h),
+                vertical_margins_collapsible_start: false,
+                vertical_margins_collapsible_end: false,
+            };
+            const flayout = compute_child(store, cid, finput);
+            const margin_box_w = flayout.size.width + non_auto_x_margin_sum;
+            const margin_box_h = flayout.size.height + non_auto_y_margin_sum;
+            // Transposed into FloatContext: inline size (height) -> width, block size (width) -> height
+            const logical_box = Size<f32>{ width: margin_box_h, height: margin_box_w };
+
+            const floc = vfc.placeFloatedBox(
+                cid as u64,
+                logical_box,
+                committed_block_offset,
+                FloatInsets.zero(),
+                float_dir,
+                items.items[i].clear
+            );
+
+            max_block_extent = f32Max(max_block_extent, floc.y + margin_box_w);
+            max_inline_extent = f32Max(max_inline_extent, floc.x + margin_box_h);
+
+            records.push(VerticalPlacedRecord{
+                item_idx: i,
+                is_float: true,
+                inline_pos: floc.x,
+                block_pos: floc.y,
+                size: flayout.size,
+                content_size: flayout.content_size,
+                scrollbar_size: scrollbar_size,
+                margin: non_auto_margin,
+                rel_offset: rel_off,
+                first_baseline_x: flayout.first_baseline_x,
+                last_baseline_x: flayout.last_baseline_x,
+                first_baseline_y: flayout.first_baseline_y,
+                last_baseline_y: flayout.last_baseline_y,
+            }) catch {};
+            continue;
+        }
+
+        // --- Branch B: Non-floated in-flow child advancing along physical X ---
+        const block_m_start = if (is_vrl) non_auto_margin.right else non_auto_margin.left;
+        const block_m_end = if (is_vrl) non_auto_margin.left else non_auto_margin.right;
+
+        let item_block_start = committed_block_offset;
+        if (items.items[i].clear != .None) {
+            if (ct := vfc.clearedThreshold(items.items[i].clear)) {
+                if (ct > item_block_start + block_m_start) {
+                    item_block_start = ct - block_m_start;
+                }
+            }
+        }
+        const min_block = item_block_start + block_m_start;
+
+        let inline_slot_start: f32 = 0.0;
+        let inline_stretch_h: f32 = f32Max(0.0, container_inner_h - non_auto_y_margin_sum);
+        let item_avoids_floats = false;
+        let final_block_pos = item_block_start;
+
+        if (!items.items[i].is_in_same_bfc && vfc.hasActiveFloats(min_block)) {
+            const y_margins = FloatInsets.new(non_auto_margin.top, non_auto_margin.bottom);
+            const min_auto_h = -non_auto_y_margin_sum;
+            let item_min_block_w: f32 = items.items[i].padding_border_sum.width;
+            if (sw := clampOptVal(items.items[i].size.width, items.items[i].min_size.width, items.items[i].max_size.width)) {
+                item_min_block_w = f32Max(item_min_block_w, sw);
+            } else if (mw := items.items[i].min_size.width) {
+                item_min_block_w = f32Max(item_min_block_w, mw);
+            }
+
+            let slot_seg: usize? = null;
+            let chosen_slot = BfcSlot{};
+            while (true) {
+                const slot = vfc.findBfcSlot(
+                    min_block,
+                    item_min_block_w,
+                    FloatInsets.zero(),
+                    y_margins,
+                    .Ltr,
+                    items.items[i].clear,
+                    slot_seg
+                );
+                if (seg_id := slot.segment_id) {
+                    const auto_h = f32Max(f32Max(slot.stretch_width, min_auto_h), 0.0);
+                    const cand_h = f32Clamp(items.items[i].size.height orelse auto_h, items.items[i].min_size.height, items.items[i].max_size.height);
+                    if (cand_h <= slot.border_width + FIT_TOLERANCE) {
+                        chosen_slot = slot;
+                        break;
+                    }
+                    slot_seg = seg_id;
+                } else {
+                    chosen_slot = slot;
+                    break;
+                }
+            }
+            item_avoids_floats = true;
+            inline_slot_start = chosen_slot.x;
+            inline_stretch_h = f32Max(f32Max(chosen_slot.stretch_width, min_auto_h), 0.0);
+            final_block_pos = f32Max(item_block_start, chosen_slot.y - block_m_start);
+        }
+
+        const base_h = items.items[i].size.height orelse inline_stretch_h;
+        const known_item_h: f32? = if (items.items[i].is_table)
+            clampOptVal(items.items[i].size.height, items.items[i].min_size.height, items.items[i].max_size.height)
+        else
+            f32Max(items.items[i].padding_border_sum.height, f32Clamp(base_h, items.items[i].min_size.height, items.items[i].max_size.height));
+        const known_item_w = clampOptVal(items.items[i].size.width, items.items[i].min_size.width, items.items[i].max_size.width);
+
+        const cinput = LayoutInput{
+            run_mode: input.run_mode,
+            sizing_mode: .InherentSize,
+            known_width: known_item_w,
+            known_height: known_item_h,
+            parent_width: container_content_w,
+            parent_height: container_inner_h,
+            avail_width: if (cw := container_content_w) AvailableSpace.definite(cw) else AvailableSpace.maxContent(),
+            avail_height: AvailableSpace.definite(inline_stretch_h),
+            vertical_margins_collapsible_start: false,
+            vertical_margins_collapsible_end: false,
+        };
+        const item_out = compute_child(store, cid, cinput);
+        const final_size = item_out.size;
+
+        // Inline auto margins along physical Y
+        const free_y_for_margin = f32Max(0.0, inline_stretch_h - final_size.height);
+        let auto_y_cnt: f32 = 0.0;
+        if (m_top_opt == null) auto_y_cnt += 1.0;
+        if (m_bottom_opt == null) auto_y_cnt += 1.0;
+        const auto_y_val: f32 = if (auto_y_cnt > 0.0) (free_y_for_margin / auto_y_cnt) else 0.0;
+        const resolved_margin = Rect<f32>{
+            left: non_auto_margin.left,
+            right: non_auto_margin.right,
+            top: m_top_opt orelse auto_y_val,
+            bottom: m_bottom_opt orelse auto_y_val,
+        };
+        const eff_inline_pos = if (item_avoids_floats)
+            (inline_slot_start + (resolved_margin.top - non_auto_margin.top) - resolved_margin.top)
+        else
+            0.0;
+
+        committed_block_offset = final_block_pos + block_m_start + final_size.width + block_m_end;
+        max_block_extent = f32Max(max_block_extent, committed_block_offset);
+        max_inline_extent = f32Max(max_inline_extent, eff_inline_pos + resolved_margin.top + final_size.height + resolved_margin.bottom);
+
+        records.push(VerticalPlacedRecord{
+            item_idx: i,
+            is_float: false,
+            inline_pos: eff_inline_pos,
+            block_pos: final_block_pos,
+            size: final_size,
+            content_size: item_out.content_size,
+            scrollbar_size: scrollbar_size,
+            margin: resolved_margin,
+            rel_offset: rel_off,
+            first_baseline_x: item_out.first_baseline_x,
+            last_baseline_x: item_out.last_baseline_x,
+            first_baseline_y: item_out.first_baseline_y,
+            last_baseline_y: item_out.last_baseline_y,
+        }) catch {};
+    }
+
+    // Include float block extent in BFC auto width
+    if (ct_both := vfc.clearedThreshold(.Both)) {
+        max_block_extent = f32Max(max_block_extent, ct_both);
+    }
+
+    // Finalize container outer width (block axis size in vertical writing mode)
+    let container_outer_width: f32 = max_block_extent + rectHorizontalSum(resolved_content_box_inset);
+    if (kw := known_w) {
+        container_outer_width = kw;
+    } else {
+        if (ar := aspect_ratio) {
+            if (ar > 0.0) {
+                const ar_w = if (style.box_sizing == .ContentBox)
+                    (f32Max(0.0, container_outer_height - pb_h) * ar + pb_w)
+                else
+                    (container_outer_height * ar);
+                container_outer_width = f32Max(container_outer_width, ar_w);
+            }
+        }
+        container_outer_width = f32Clamp(container_outer_width, min_s.width, max_s.width);
+    }
+    container_outer_width = f32Max(pb_w, container_outer_width);
+
+    // Back-project logical (inline_pos, block_pos) into physical (x, y)
+    const content_left = resolved_content_box_inset.left;
+    const content_right = container_outer_width - resolved_content_box_inset.right;
+    const content_top = resolved_content_box_inset.top;
+
+    let align_block_offset: f32 = 0.0;
+    if (ac := style.align_content) {
+        const container_inner_w = container_outer_width - rectHorizontalSum(resolved_content_box_inset);
+        const raw_free_x = container_inner_w - max_block_extent;
+        const free_x = if (style.align_content_unsafe) raw_free_x else @max(raw_free_x, @as(f32, 0.0));
+        align_block_offset = computeBlockAlignContentOffset(ac, free_x);
+    }
+
+    let inflow_overflow = OverflowRect.zero();
+    let first_baseline_y: f32? = null;
+    let last_baseline_y: f32? = null;
+    let first_baseline_x: f32? = null;
+    let last_baseline_x: f32? = null;
+
+    let ri: usize = 0;
+    while (ri < records.items.len) : (ri += 1) {
+        const rec = records.items[ri];
+        const idx = rec.item_idx;
+        const phys_x = if (is_vrl)
+            (content_right - (rec.block_pos + align_block_offset) - rec.margin.right - rec.size.width + rec.rel_offset.x)
+        else
+            (content_left + (rec.block_pos + align_block_offset) + rec.margin.left + rec.rel_offset.x);
+        const phys_y = content_top + rec.inline_pos + rec.margin.top + rec.rel_offset.y;
+
+        items.items[idx].has_final_layout = true;
+        items.items[idx].final_layout = Layout{
+            order: items.items[idx].order,
+            location: Point<f32>{ x: phys_x, y: phys_y },
+            size: rec.size,
+            content_size: rec.content_size,
+            scrollbar_size: rec.scrollbar_size,
+            border: items.items[idx].border,
+            padding: items.items[idx].padding,
+            margin: rec.margin,
+        };
+
+        const contrib_x = phys_x - resolved_content_box_inset.left + resolved_padding.left;
+        const contrib_y = phys_y - resolved_border.top;
+        inflow_overflow = inflow_overflow.unionBox(
+            contrib_x,
+            contrib_y,
+            f32Max(rec.size.width, rec.content_size.width),
+            f32Max(rec.size.height, rec.content_size.height)
+        );
+
+        if (!rec.is_float) {
+            if (!items.items[idx].overflow.y.isScrollContainer()) {
+                const cfb = rec.first_baseline_y orelse rec.size.height;
+                const clb = rec.last_baseline_y orelse cfb;
+                if (first_baseline_y == null) first_baseline_y = (phys_y - rec.rel_offset.y) + cfb;
+                last_baseline_y = (phys_y - rec.rel_offset.y) + clb;
+            }
+            if (!items.items[idx].overflow.x.isScrollContainer()) {
+                if (fbx := rec.first_baseline_x) {
+                    const bx_pos = (phys_x - rec.rel_offset.x) + fbx;
+                    if (first_baseline_x == null) first_baseline_x = bx_pos;
+                    last_baseline_x = (phys_x - rec.rel_offset.x) + (rec.last_baseline_x orelse fbx);
+                }
+            }
+        }
+    }
+
+    const margin = resolveRectLpa(style.margin, input.parent_width);
+    const out_top_margin = CollapsibleMarginSet.fromMargin(margin.top);
+    const out_bottom_margin = CollapsibleMarginSet.fromMargin(margin.bottom);
+    let content_w = f32Max(container_outer_width, inflow_overflow.right + resolved_border.left + resolved_border.right);
+    let content_h = f32Max(container_outer_height, f32Max(max_inline_extent + inset_h, inflow_overflow.bottom + resolved_border.top + resolved_border.bottom));
+
+    if (input.run_mode == .ComputeSize) {
+        return LayoutOutput{
+            size: Size<f32>{ width: container_outer_width, height: container_outer_height },
+            content_size: Size<f32>{ width: content_w, height: content_h },
+            first_baseline_x: first_baseline_x,
+            first_baseline_y: first_baseline_y,
+            last_baseline_x: last_baseline_x,
+            last_baseline_y: last_baseline_y,
+            top_margin: out_top_margin,
+            bottom_margin: out_bottom_margin,
+            margins_can_collapse_through: false,
+        };
+    }
+
+    // Commit deferred child layouts
+    let ki: usize = 0;
+    while (ki < items.items.len) : (ki += 1) {
+        if (items.items[ki].has_final_layout) {
+            store.setLayout(items.items[ki].node_id, items.items[ki].final_layout);
+        }
+    }
+
+    // Out-of-flow (position: absolute) children
+    let oof_candidates = ManagedVec<OofCandidate>.init(store.allocator);
+    defer oof_candidates.deinit();
+    const inline_area_y = Line<f32>{
+        start: resolved_content_box_inset.top,
+        end: container_outer_height - resolved_content_box_inset.bottom,
+    };
+    let oi: usize = 0;
+    while (oi < items.items.len) : (oi += 1) {
+        if (items.items[oi].position == .Absolute) {
+            const sp_x_pos = if (is_vrl)
+                (content_right - items.items[oi].static_position.x - align_block_offset)
+            else
+                (content_left + items.items[oi].static_position.x + align_block_offset);
+            const block_area_x = Line<f32>{ start: sp_x_pos, end: sp_x_pos };
+            const sp_x = AxisStaticPosition.fromAlignment(items.items[oi].justify_self, style.justify_items, block_area_x, is_vrl);
+            const sp_y = AxisStaticPosition.fromAlignment(items.items[oi].align_self, null, inline_area_y, false);
+            oof_candidates.push(OofCandidate{
+                node: items.items[oi].node_id,
+                order: items.items[oi].order,
+                position: items.items[oi].position,
+                static_position: Point<AxisStaticPosition>{ x: sp_x, y: sp_y },
+            }) catch {};
+        }
+    }
+    if (oof_candidates.items.len > 0) {
+        const abs_inset_l = resolved_border.left + scrollbar_gutter.left;
+        const abs_inset_r = resolved_border.right + scrollbar_gutter.right;
+        const abs_inset_t = resolved_border.top + scrollbar_gutter.top;
+        const abs_inset_b = resolved_border.bottom + scrollbar_gutter.bottom;
+        const abs_area = OofPositioningArea{
+            size: Size<f32>{
+                width: f32Max(0.0, container_outer_width - abs_inset_l - abs_inset_r),
+                height: f32Max(0.0, container_outer_height - abs_inset_t - abs_inset_b),
+            },
+            offset: Point<f32>{ x: abs_inset_l, y: abs_inset_t },
+        };
+        const oof_overflow = layoutOofChildren(store, oof_candidates.items, abs_area, direction, style.overflow, compute_child);
+        content_w = f32Max(content_w, oof_overflow.width + abs_inset_l + abs_inset_r);
+        content_h = f32Max(content_h, oof_overflow.height + abs_inset_t + abs_inset_b);
+    }
+
+    // Mark hidden children
+    const total_children = store.nodes[node_id as usize].children_len;
+    let hi: usize = 0;
+    while (hi < total_children) : (hi += 1) {
+        const cid = store.nodes[node_id as usize].children[hi];
+        if (store.getStyle(cid).display == .None) {
+            markHiddenSubtree(store, cid);
+        }
+    }
+
+    let lay = Layout.zero();
+    lay.size = Size<f32>{ width: container_outer_width, height: container_outer_height };
+    lay.content_size = Size<f32>{ width: content_w, height: content_h };
+    lay.scrollbar_size = scrollbar;
+    lay.padding = resolved_padding;
+    lay.border = resolved_border;
+    lay.margin = margin;
+    store.setLayout(node_id, lay);
+
+    return LayoutOutput{
+        size: Size<f32>{ width: container_outer_width, height: container_outer_height },
+        content_size: Size<f32>{ width: content_w, height: content_h },
+        first_baseline_x: first_baseline_x,
+        first_baseline_y: first_baseline_y,
+        last_baseline_x: last_baseline_x,
+        last_baseline_y: last_baseline_y,
+        top_margin: out_top_margin,
+        bottom_margin: out_bottom_margin,
+        margins_can_collapse_through: false,
+    };
+}
+
 /// Internal block layout entry point that participates in an existing BlockFormattingContext.
 // Computes the layout of [`LayoutBlockContainer`] according to the block layout algorithm
 pub fn computeBlockLayoutWithCtx(
@@ -1380,6 +1995,9 @@ pub fn computeBlockLayoutWithCtx(
     block_ctx: *BlockContext
 ): LayoutOutput {
     const style = store.getStyle(node_id);
+    if (style.writing_mode.isVertical()) {
+        return computeVerticalBlockLayout(store, node_id, input, compute_child);
+    }
     const padding = resolveRectLp(style.padding, input.parent_width);
     const border = resolveRectLp(style.border, input.parent_width);
     const scrollbar = resolveScrollbarGutter(style);
