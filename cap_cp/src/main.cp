@@ -59,10 +59,16 @@ import {
     slimTarget,
     formatBinaryReleaseSnippet,
 } from "./slim.cp";
-import { joinPath2, readFileOwned } from "./fastfs.cp";
+import {
+    joinPath2,
+    readFileOwned,
+    resolveCapHome,
+    resolveCapRoot,
+    resolveCpcBin,
+    resolveEcosystemDir,
+} from "./fastfs.cp";
 
 pub const CAP_CP_VERSION: string = "2.0.0";
-pub const DEFAULT_CP_ROOT: string = "/data/dev/cp";
 
 @c {
     fn system(command: [*c]const u8): c_int;
@@ -176,7 +182,10 @@ fn main() {
         return;
     }
     const cmd = cmd_opt.?;
-    const cap_home = defaultCapHome(alloc);
+    const cap_home = resolveCapHome(alloc);
+    const cap_root = resolveCapRoot(alloc);
+    const cpc_bin = resolveCpcBin(alloc);
+    const eco_dir = resolveEcosystemDir(alloc);
 
     if (std.mem.eql(u8, cmd, "version") || std.mem.eql(u8, cmd, "--version") || std.mem.eql(u8, cmd, "-V")) {
         println("cap " + CAP_CP_VERSION + " (pure-cp)");
@@ -192,6 +201,7 @@ fn main() {
         let dir: []const u8 = ".";
         let opts = defaultInstallOptions();
         opts.fetch_binaries = true;
+        opts.ecosystem_dir = eco_dir.asSlice();
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "--frozen-lockfile")) {
                 opts.frozen_lockfile = true;
@@ -230,6 +240,7 @@ fn main() {
         const ver_spec = if (parts.tag.len == 0) "latest" else parts.tag;
         let opts = defaultInstallOptions();
         opts.fetch_binaries = true;
+        opts.ecosystem_dir = eco_dir.asSlice();
         const sum = addDependency(alloc, dir, parts.name, ver_spec, cap_home.asSlice(), opts) catch {
             println("Error: cap add failed.");
             return;
@@ -510,7 +521,7 @@ fn main() {
     if (std.mem.eql(u8, cmd, "fuzz")) {
         const target = args_iter.next() ?? "fuzz/main.cp";
         let fcmd = OwnedBytes.init(alloc);
-        fcmd.appendFmt("/root/.cap/bin/cpc --fuzz '{s}'", .{target}) catch return;
+        fcmd.appendFmt("'{s}' --fuzz '{s}'", .{ cpc_bin.asSlice(), target }) catch return;
         * = runShellRaw(alloc, fcmd.asSlice());
         return;
     }
@@ -584,7 +595,8 @@ fn main() {
 
     if (std.mem.eql(u8, cmd, "search")) {
         const query = args_iter.next() ?? "";
-        const reg_path = args_iter.next() ?? "/data/dev/cp/packages/registry.json";
+        const default_reg = joinPath2(alloc, cap_root.asSlice(), "packages/registry.json") catch return;
+        const reg_path = args_iter.next() ?? default_reg.asSlice();
         let hits = searchLocalRegistry(alloc, reg_path, query, 20) catch return;
         defer deinitSearchHits(&hits);
         let i: usize = 0;
@@ -596,7 +608,7 @@ fn main() {
 
     if (std.mem.eql(u8, cmd, "info")) {
         const pkg = args_iter.next() ?? "";
-        const info = formatPackageInfo(alloc, DEFAULT_CP_ROOT, pkg) catch {
+        const info = formatPackageInfo(alloc, cap_root.asSlice(), pkg) catch {
             println("Error: package not found.");
             return;
         };
@@ -606,7 +618,7 @@ fn main() {
 
     if (std.mem.eql(u8, cmd, "brief")) {
         const target = args_iter.next() ?? "src/main.cp";
-        * = runBriefCommand(alloc, DEFAULT_CP_ROOT, target) catch false;
+        * = runBriefCommand(alloc, cap_root.asSlice(), target) catch false;
         return;
     }
     if (std.mem.eql(u8, cmd, "check") || std.mem.eql(u8, cmd, "lint")) {
@@ -617,14 +629,14 @@ fn main() {
     if (std.mem.eql(u8, cmd, "fix")) {
         const target = args_iter.next() ?? "src/main.cp";
         let c = OwnedBytes.init(alloc);
-        c.appendFmt("/root/.cap/bin/cpc fix '{s}'", .{target}) catch return;
+        c.appendFmt("'{s}' fix '{s}'", .{ cpc_bin.asSlice(), target }) catch return;
         * = runShellRaw(alloc, c.asSlice());
         return;
     }
     if (std.mem.eql(u8, cmd, "fmt")) {
         const target = args_iter.next() ?? "src/main.cp";
         let c = OwnedBytes.init(alloc);
-        c.appendFmt("/root/.cap/bin/cpc fmt '{s}'", .{target}) catch return;
+        c.appendFmt("'{s}' fmt '{s}'", .{ cpc_bin.asSlice(), target }) catch return;
         * = runShellRaw(alloc, c.asSlice());
         return;
     }
@@ -634,7 +646,9 @@ fn main() {
         return;
     }
     if (std.mem.eql(u8, cmd, "demangle")) {
-        * = runShellRaw(alloc, "/root/.cap/bin/cpc demangle");
+        let c = OwnedBytes.init(alloc);
+        c.appendFmt("'{s}' demangle", .{cpc_bin.asSlice()}) catch return;
+        * = runShellRaw(alloc, c.asSlice());
         return;
     }
     if (std.mem.eql(u8, cmd, "sniff")) {

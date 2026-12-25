@@ -83,6 +83,7 @@ fn main() {
             // 1) Run installProject with fetch_binaries = true -> downloads from GitHub Releases, verifies SHA-256, extracts & links `.cap/bins/@cap__sculta`
             let opts = defaultInstallOptions();
             opts.fetch_binaries = true;
+            opts.ecosystem_dir = "/data/dev/cp/packages";
             const sum = installProject(alloc, proj_dir, cap_home, opts) catch {
                 expect_eq(true, false);
                 return;

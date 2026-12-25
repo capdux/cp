@@ -10,6 +10,7 @@ import {
     joinPath2,
     ensureDir,
     readFileOwned,
+    resolveCpcBin,
 } from "./fastfs.cp";
 
 pub err ProjectOpsError {
@@ -126,12 +127,13 @@ pub fn formatPackageInfo(
 
 /// Runs `cap brief`:
 /// - If `target` starts with `cap:`, extracts public API outline from `<cp_root>/lib/<mod>`;
-/// - If `target` ends with `.cp`, delegates to `/root/.cap/bin/cpc brief --strict-raii <target>`;
+/// - If `target` ends with `.cp`, delegates to `cpc brief --strict-raii <target>`;
 /// - Otherwise checks `<cp_root>/packages/<target>/src/`.
 pub fn runBriefCommand(alloc: std.mem.Allocator, cp_root: []const u8, target: []const u8): bool!ProjectOpsError {
+    const cpc_bin = resolveCpcBin(alloc);
     let cmd = OwnedBytes.init(alloc);
     if (std.mem.endsWith(u8, target, ".cp")) {
-        cmd.appendFmt("/root/.cap/bin/cpc brief --strict-raii '{s}'", .{target}) catch return ProjectOpsError.OutOfMemory;
+        cmd.appendFmt("'{s}' brief --strict-raii '{s}'", .{ cpc_bin.asSlice(), target }) catch return ProjectOpsError.OutOfMemory;
         return runShell(alloc, cmd.asSlice());
     }
     if (std.mem.startsWith(u8, target, "cap:")) {
@@ -149,17 +151,24 @@ pub fn runBriefCommand(alloc: std.mem.Allocator, cp_root: []const u8, target: []
 
 /// Runs `cpc check` / `cpc brief` / `zig fmt` / `from` / `sniff` / `demangle` toolchain diagnostics.
 pub fn runCheckCommand(alloc: std.mem.Allocator, target: []const u8): bool!ProjectOpsError {
+    const cpc_bin = resolveCpcBin(alloc);
     let cmd = OwnedBytes.init(alloc);
-    cmd.appendFmt("/root/.cap/bin/cpc check --brief '{s}'", .{target}) catch return ProjectOpsError.OutOfMemory;
+    cmd.appendFmt("'{s}' check --brief '{s}'", .{ cpc_bin.asSlice(), target }) catch return ProjectOpsError.OutOfMemory;
     return runShell(alloc, cmd.asSlice());
 }
 
 pub fn runSniffHardware(alloc: std.mem.Allocator): bool!ProjectOpsError {
-    return runShell(alloc, "echo \"OS: $(uname -srm)\" && echo \"CPU cores: $(nproc)\" && echo \"Zig: $(zig version)\" && echo \"CPC: $(/root/.cap/bin/cpc --version 2>/dev/null || echo installed)\"");
+    const cpc_bin = resolveCpcBin(alloc);
+    let cmd = OwnedBytes.init(alloc);
+    cmd.appendFmt("echo \"OS: $(uname -srm)\" && echo \"CPU cores: $(nproc)\" && echo \"Zig: $(zig version)\" && echo \"CPC: $('{s}' --version 2>/dev/null || echo installed)\"", .{cpc_bin.asSlice()}) catch {
+        return ProjectOpsError.OutOfMemory;
+    };
+    return runShell(alloc, cmd.asSlice());
 }
 
 pub fn runFromConvert(alloc: std.mem.Allocator, src_file: []const u8): bool!ProjectOpsError {
+    const cpc_bin = resolveCpcBin(alloc);
     let cmd = OwnedBytes.init(alloc);
-    cmd.appendFmt("/root/.cap/bin/cpc --from '{s}'", .{src_file}) catch return ProjectOpsError.OutOfMemory;
+    cmd.appendFmt("'{s}' from '{s}'", .{ cpc_bin.asSlice(), src_file }) catch return ProjectOpsError.OutOfMemory;
     return runShell(alloc, cmd.asSlice());
 }

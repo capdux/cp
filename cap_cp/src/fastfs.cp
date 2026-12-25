@@ -274,3 +274,76 @@ pub fn sanitizePkgName(alloc: std.mem.Allocator, pkg_name: []const u8): OwnedByt
     }
     return out;
 }
+
+fn envSlice(name_z: [*:0]const u8): ([]const u8)? {
+    const ptr = unsafe { std.c.getenv(name_z) };
+    if (ptr == null) return null;
+    return std.mem.span(ptr.?);
+}
+
+/// Resolves user `~/.cap` home (`CAP_HOME` > `$HOME/.cap` > `/tmp/.cap`). Zero hardcoded dev paths.
+pub fn resolveCapHome(alloc: std.mem.Allocator): OwnedBytes {
+    let out = OwnedBytes.init(alloc);
+    if (v := envSlice("CAP_HOME")) {
+        if (v.len > 0) {
+            out.appendSlice(v) catch {};
+            return out;
+        }
+    }
+    if (h := envSlice("HOME")) {
+        if (h.len > 0) {
+            out.appendSlice(h) catch {};
+            out.appendSlice("/.cap") catch {};
+            return out;
+        }
+    }
+    out.appendSlice("/tmp/.cap") catch {};
+    return out;
+}
+
+/// Resolves `cpc` compiler executable (`$CAP_HOME/bin/cpc` if present, otherwise `cpc` on PATH).
+pub fn resolveCpcBin(alloc: std.mem.Allocator): OwnedBytes {
+    const home = resolveCapHome(alloc);
+    const cand = joinPath2(alloc, home.asSlice(), "bin/cpc") catch {
+        let fb = OwnedBytes.init(alloc);
+        fb.appendSlice("cpc") catch {};
+        return fb;
+    };
+    if (exists(cand.asSlice())) return cand;
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice("cpc") catch {};
+    return out;
+}
+
+/// Resolves CP root for stdlib/registry lookup (`CAP_ROOT` > local repo `.`/`..` > `$CAP_HOME`).
+pub fn resolveCapRoot(alloc: std.mem.Allocator): OwnedBytes {
+    if (v := envSlice("CAP_ROOT")) {
+        if (v.len > 0) {
+            let out = OwnedBytes.init(alloc);
+            out.appendSlice(v) catch {};
+            return out;
+        }
+    }
+    if (exists("lib/fs.cp") || exists("packages/registry.json")) {
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(".") catch {};
+        return out;
+    }
+    if (exists("../lib/fs.cp") || exists("../packages/registry.json")) {
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("..") catch {};
+        return out;
+    }
+    return resolveCapHome(alloc);
+}
+
+/// Resolves optional developer local ecosystem packages dir (`CAP_ECOSYSTEM_DIR` env only; empty for end users).
+pub fn resolveEcosystemDir(alloc: std.mem.Allocator): OwnedBytes {
+    let out = OwnedBytes.init(alloc);
+    if (v := envSlice("CAP_ECOSYSTEM_DIR")) {
+        if (v.len > 0) {
+            out.appendSlice(v) catch {};
+        }
+    }
+    return out;
+}

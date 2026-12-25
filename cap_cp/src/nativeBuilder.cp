@@ -1,6 +1,6 @@
 // cap_cp/src/nativeBuilder.cp
 // Stage 6 Standalone Native CP Builder, Runner, Test Runner, Bench & Fuzz Engine.
-// 100% independent of legacy Zig `cap` — directly orchestrates `/root/.cap/bin/cpc --emit-dir` + `zig build-exe`.
+// 100% independent of legacy Zig `cap` — directly orchestrates `cpc --emit-dir` + `zig build-exe`.
 // Strict-RAII compliant (zero raw manual heap allocations).
 
 import std from "std";
@@ -12,6 +12,7 @@ import {
     ensureDir,
     readFileOwned,
     listDirEntries,
+    resolveCpcBin,
 } from "./fastfs.cp";
 
 pub err BuilderError {
@@ -54,7 +55,7 @@ fn runShellCode(alloc: std.mem.Allocator, cmd: []const u8): i32!BuilderError {
     return unsafe { system(@ptrCast(buf.asSlice().ptr)) };
 }
 
-/// Transpiles `entry_cp` via `/root/.cap/bin/cpc --emit-dir` and compiles native binary via `zig build-exe`.
+/// Transpiles `entry_cp` via `cpc --emit-dir` and compiles native binary via `zig build-exe`.
 pub fn buildSingleCp(
     alloc: std.mem.Allocator,
     entry_cp: []const u8,
@@ -75,8 +76,9 @@ pub fn buildSingleCp(
     }
 
     // 1. Transpile CP -> modular Zig via `cpc --emit-dir`
+    const cpc_bin = resolveCpcBin(alloc);
     let cpc_cmd = OwnedBytes.init(alloc);
-    cpc_cmd.appendFmt("/root/.cap/bin/cpc --emit-dir '{s}'", .{opts.emit_dir}) catch return BuilderError.OutOfMemory;
+    cpc_cmd.appendFmt("'{s}' --emit-dir '{s}'", .{ cpc_bin.asSlice(), opts.emit_dir }) catch return BuilderError.OutOfMemory;
     if (opts.force) cpc_cmd.appendSlice(" --force") catch return BuilderError.OutOfMemory;
     if (opts.nest) cpc_cmd.appendSlice(" --nest") catch return BuilderError.OutOfMemory;
     cpc_cmd.appendFmt(" '{s}'", .{entry_cp}) catch return BuilderError.OutOfMemory;

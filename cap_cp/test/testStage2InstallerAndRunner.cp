@@ -127,7 +127,9 @@ fn main() {
             expect_eq(linked_path.asSlice().len > 0, true);
 
             // Run full `installProject` -> MUST preserve `@cap/hot-mod` local override, link `@cap/kicad` from ecosystem, link `@s2/lib` & `@s2/app`
-            const sum = installProject(alloc, mono, cap_home, defaultInstallOptions()) catch {
+            let eco_opts = defaultInstallOptions();
+            eco_opts.ecosystem_dir = "/data/dev/cp/packages";
+            const sum = installProject(alloc, mono, cap_home, eco_opts) catch {
                 expect_eq(true, false);
                 return;
             };
@@ -147,6 +149,7 @@ fn main() {
             expect_eq(lk.entries.items.len >= 4, true);
 
             let frozen_opts = defaultInstallOptions();
+            frozen_opts.ecosystem_dir = "/data/dev/cp/packages";
             frozen_opts.frozen_lockfile = true;
             const sum_frozen = installProject(alloc, mono, cap_home, frozen_opts) catch {
                 expect_eq(true, false);
@@ -176,14 +179,16 @@ fn main() {
             ensureDir(alloc, app_dir) catch {};
             writeText(alloc, app_dir, "cap.json", "{\"name\":\"single-app\",\"ver\":\"0.1.0\",\"dep\":{}}\n");
 
-            const s_add = addDependency(alloc, app_dir, "@cap/sculta", "^0.7.0", cap_home, defaultInstallOptions()) catch {
+            let add_opts = defaultInstallOptions();
+            add_opts.ecosystem_dir = "/data/dev/cp/packages";
+            const s_add = addDependency(alloc, app_dir, "@cap/sculta", "^0.7.0", cap_home, add_opts) catch {
                 expect_eq(true, false);
                 return;
             };
             expect_eq(s_add.ecosystem_linked, 1);
             expect_eq(exists("/tmp/cap_cp_s2_single_app/cap_modules/@cap/sculta/cap.json"), true);
 
-            const s_rm = removeDependency(alloc, app_dir, "@cap/sculta", cap_home, defaultInstallOptions()) catch {
+            const s_rm = removeDependency(alloc, app_dir, "@cap/sculta", cap_home, add_opts) catch {
                 expect_eq(true, false);
                 return;
             };

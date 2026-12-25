@@ -2,7 +2,7 @@
 // Unified Strict-RAII Installer for `cap_cp` Stage 2:
 // - `installProject`: Monorepo workspaces + `!exclude` + `catalog:` + `--filter` + `--frozen-lockfile`
 // - Native highest-priority `.cap/local-overrides.json` preservation (`cap install` NEVER clobbers local links!)
-// - Local ecosystem fallback (`/data/dev/cp/packages/<pkg>`) + global cache (`~/.cap/cache/pkgs/<pkg>@<ver>`)
+// - Optional developer local ecosystem fallback (`CAP_ECOSYSTEM_DIR`) + global cache (`~/.cap/cache/pkgs/<pkg>@<ver>`)
 // - `addDependency` / `removeDependency`: clean `cap.json` updates + incremental lockfile sync
 
 import std from "std";
@@ -71,11 +71,11 @@ pub fn defaultInstallOptions(): InstallOptions {
         fetch_binaries: false,
         filter_expr: "",
         all_workspaces: true,
-        ecosystem_dir: "/data/dev/cp/packages",
+        ecosystem_dir: "",
     };
 }
 
-/// Checks if a package exists in local CP ecosystem directory (e.g. `/data/dev/cp/packages/@cap/kicad`).
+/// Checks if a package exists in optional developer ecosystem directory (set via `CAP_ECOSYSTEM_DIR`).
 fn findEcosystemPkgDir(
     alloc: std.mem.Allocator,
     ecosystem_dir: []const u8,
