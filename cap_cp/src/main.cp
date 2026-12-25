@@ -51,9 +51,13 @@ import {
 import {
     buildProjectNative,
     runCpFileNative,
-    runTestSuiteNative,
     proxyCapduxRun,
 } from "./nativeBuilder.cp";
+import {
+    defaultTestOptions,
+    runTestCommand,
+} from "./testRunner.cp";
+import { deinitBytesVec } from "./manifest.cp";
 import {
     defaultSlimOptions,
     slimTarget,
@@ -458,19 +462,53 @@ fn main() {
     }
 
     if (std.mem.eql(u8, cmd, "test")) {
-        let target: []const u8 = "";
+        let opts = defaultTestOptions();
+        let targets = ManagedVec<OwnedBytes>.init(alloc);
+        defer deinitBytesVec(&targets);
+
         while (arg := args_iter.next()) {
-            if (std.mem.eql(u8, arg, "--jobs") || std.mem.eql(u8, arg, "-j")) {
-                * = args_iter.next();
+            if (std.mem.eql(u8, arg, "-h") || std.mem.eql(u8, arg, "--help")) {
+                opts.show_help = true;
+            } else if (std.mem.eql(u8, arg, "--json")) {
+                opts.json_output = true;
+            } else if (std.mem.eql(u8, arg, "-x") || std.mem.eql(u8, arg, "--bail")) {
+                opts.bail = true;
+            } else if (std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--modular")) {
+                opts.is_modular = true;
+            } else if (std.mem.eql(u8, arg, "-o") || std.mem.eql(u8, arg, "--obj")) {
+                opts.parallel_obj = true;
+            } else if (std.mem.eql(u8, arg, "--jobs") || std.mem.eql(u8, arg, "-j")) {
+                const jv = args_iter.next() ?? "1";
+                opts.jobs = std.fmt.parseInt(usize, jv, 10) catch 1;
+            } else if (std.mem.startsWith(u8, arg, "--jobs=")) {
+                opts.jobs = std.fmt.parseInt(usize, arg["--jobs=".len..], 10) catch 1;
+            } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-k")) {
+                opts.filter = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--filter=")) {
+                opts.filter = arg["--filter=".len..];
+            } else if (std.mem.startsWith(u8, arg, "-k=")) {
+                opts.filter = arg["-k=".len..];
+            } else if (std.mem.eql(u8, arg, "--timeout")) {
+                const tv = args_iter.next() ?? "0";
+                opts.timeout_sec = std.fmt.parseInt(usize, tv, 10) catch 0;
+            } else if (std.mem.startsWith(u8, arg, "--timeout=")) {
+                opts.timeout_sec = std.fmt.parseInt(usize, arg["--timeout=".len..], 10) catch 0;
             } else if (!std.mem.startsWith(u8, arg, "-")) {
-                target = arg;
+                let t = OwnedBytes.init(alloc);
+                t.appendSlice(arg) catch {
+                    println("Error: out of memory.");
+                    unsafe { exit(1); }
+                };
+                targets.push(move t) catch {
+                    println("Error: out of memory.");
+                    unsafe { exit(1); }
+                };
             }
         }
-        const res = runTestSuiteNative(alloc, ".", target) catch {
-            println("Error: native test run failed.");
+
+        const res = runTestCommand(alloc, &targets, opts) catch {
             unsafe { exit(1); }
         };
-        std.debug.print("Tests: {d} passed, {d} failed\n", .{ res.passed, res.failed });
         if (res.failed > 0) {
             unsafe { exit(1); }
         }
