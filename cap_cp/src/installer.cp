@@ -25,6 +25,7 @@ import {
     saveLockfile,
     verifyFrozenMatch,
 } from "./lockfile.cp";
+import { syncPackageBinaryRelease } from "./binaryRelease.cp";
 import {
     joinPath2,
     joinPath3,
@@ -47,6 +48,7 @@ pub err InstallerError {
 pub struct InstallOptions {
     pub frozen_lockfile: bool,
     pub production: bool,
+    pub fetch_binaries: bool,
     pub filter_expr: []const u8,
     pub all_workspaces: bool,
     pub ecosystem_dir: []const u8,
@@ -59,12 +61,14 @@ pub struct InstallSummary {
     pub catalog_resolved: usize,
     pub ecosystem_linked: usize,
     pub cloud_pending: usize,
+    pub binaries_fetched: usize,
 }
 
 pub fn defaultInstallOptions(): InstallOptions {
     return InstallOptions{
         frozen_lockfile: false,
         production: false,
+        fetch_binaries: false,
         filter_expr: "",
         all_workspaces: true,
         ecosystem_dir: "/data/dev/cp/packages",
@@ -163,6 +167,16 @@ fn installOneDep(
         let eco_dir = eco_opt.?;
         defer eco_dir.~init();
         atomicSymlinkSwap(alloc, eco_dir.asSlice(), dst_link.asSlice()) catch return InstallerError.IoFailed;
+        if (opts.fetch_binaries) {
+            const bin_opt = syncPackageBinaryRelease(alloc, project_root, eco_dir.asSlice(), cap_home) catch {
+                return InstallerError.IoFailed;
+            };
+            if (bin_opt != null) {
+                let bin_res = bin_opt.?;
+                defer bin_res.~init();
+                summary.binaries_fetched += 1;
+            }
+        }
         let res_str = OwnedBytes.init(alloc);
         res_str.appendFmt("ecosystem:{s}", .{eco_dir.asSlice()}) catch return InstallerError.OutOfMemory;
         lk.upsert(alloc, pkg_name, eff.resolved_spec.asSlice(), res_str.asSlice(), "local-eco") catch return InstallerError.OutOfMemory;
@@ -217,6 +231,7 @@ pub fn installProject(
         catalog_resolved: 0,
         ecosystem_linked: 0,
         cloud_pending: 0,
+        binaries_fetched: 0,
     };
 
     // 1. Auto-link all discovered workspace members into root `cap_modules/`

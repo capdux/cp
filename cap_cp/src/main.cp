@@ -32,23 +32,28 @@ import {
     deinitSearchHits,
 } from "./runner.cp";
 import { prepareCloudPublishPlan } from "./cloudPublish.cp";
+import { syncPackageBinaryRelease } from "./binaryRelease.cp";
+import { runStrictBrief, runProjectTests, runProjectBuild } from "./toolchain.cp";
 import { joinPath2, readFileOwned } from "./fastfs.cp";
 
-pub const CAP_CP_VERSION: string = "2.0.0-stage3";
+pub const CAP_CP_VERSION: string = "2.0.0-stage4";
 
 fn printUsage() {
     println("cap_cp v" + CAP_CP_VERSION + " — Next-Gen Pure-CP Package Manager");
     println("Usage:");
-    println("  cap_cp install [dir] [--frozen-lockfile] [--prod] [--filter <expr>] [--workspaces]");
-    println("  cap_cp add <pkg>[@spec] [dir]            Add dependency to cap.json & install");
+    println("  cap_cp install [dir] [--frozen-lockfile] [--prod] [--no-binaries] [--filter <expr>] [--workspaces]");
+    println("  cap_cp add <pkg>[@spec] [dir]            Add dependency to cap.json & install (auto-downloads GitHub Release binaries)");
     println("  cap_cp remove <pkg> [dir]                Remove dependency from cap.json & cap_modules");
-    println("  cap_cp run <script> [dir] [--filter <expr>] [--workspaces] [--dry-run]");
-    println("  cap_cp publish --local [dir]             Publish clean snapshot to ~/.cap/local & swap current/");
+    println("  cap_cp fetch-bin <pkg_dir> [project]     Download & SHA-256 verify GitHub Release binary_release asset");
+    println("  cap_cp run <script> [dir] [--filter <expr>] [--workspaces]");
+    println("  cap_cp publish --local|--dry-run [dir]   Local atomic snapshot OR cloud publish preflight");
     println("  cap_cp link <pkg>[@ver-rN] [project]     Link local pkg via .cap/local-overrides.json (0 cap.json edits)");
     println("  cap_cp unlink <pkg|--all> [project]      Remove local override & restore cloud dependency");
     println("  cap_cp link --list [project]             List active local overrides");
     println("  cap_cp ws list [root] [--filter <expr>]  Discover workspaces (with !exclude) in topological order");
     println("  cap_cp search <query> [registry.json]    Fast local package search");
+    println("  cap_cp brief <file.cp>                   Run Strict-RAII static gate");
+    println("  cap_cp build [-r] | test [file.cp]       Build native binary or run modular parallel tests");
 }
 
 fn defaultCapHome(alloc: std.mem.Allocator): OwnedBytes {
@@ -96,11 +101,14 @@ fn main() {
     if (std.mem.eql(u8, cmd, "install") || std.mem.eql(u8, cmd, "i")) {
         let dir: []const u8 = ".";
         let opts = defaultInstallOptions();
+        opts.fetch_binaries = true;
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "--frozen-lockfile")) {
                 opts.frozen_lockfile = true;
             } else if (std.mem.eql(u8, arg, "--prod") || std.mem.eql(u8, arg, "--production")) {
                 opts.production = true;
+            } else if (std.mem.eql(u8, arg, "--no-binaries")) {
+                opts.fetch_binaries = false;
             } else if (std.mem.eql(u8, arg, "--workspaces")) {
                 opts.all_workspaces = true;
             } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
@@ -111,20 +119,61 @@ fn main() {
             }
         }
         const sum = installProject(alloc, dir, cap_home.asSlice(), opts) catch {
-            println("Error: cap_cp install failed (check cap.json or --frozen-lockfile).");
+            println("Error: cap_cp install failed (check cap.json, binary SHA-256, or --frozen-lockfile).");
             return;
         };
         std.debug.print(
-            "✓ Installed {d} dep(s) [local_overrides={d}, workspaces={d}, catalog={d}, ecosystem={d}, cloud={d}]\n",
+            "✓ Installed {d} dep(s) [local_overrides={d}, workspaces={d}, catalog={d}, ecosystem={d}, binaries={d}, cloud={d}]\n",
             .{
                 sum.total_installed,
                 sum.local_overrides_applied,
                 sum.workspaces_linked,
                 sum.catalog_resolved,
                 sum.ecosystem_linked,
+                sum.binaries_fetched,
                 sum.cloud_pending,
             },
         );
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "fetch-bin")) {
+        const pkg_dir = args_iter.next() ?? ".";
+        const proj = args_iter.next() ?? ".";
+        const res_opt = syncPackageBinaryRelease(alloc, proj, pkg_dir, cap_home.asSlice()) catch {
+            println("Error: failed to download or verify GitHub Release binary_release asset.");
+            return;
+        };
+        if (res_opt == null) {
+            println("No binary_release declared in cap.json.");
+            return;
+        }
+        let res = res_opt.?;
+        defer res.~init();
+        std.debug.print("✓ Binary ready ({s}) sha256={s} -> {s}\n", .{
+            if (res.cache_hit) "cache-hit" else "downloaded",
+            res.verified_sha256.asSlice(),
+            res.cache_dir.asSlice(),
+        });
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "brief")) {
+        const target = args_iter.next() ?? "src/main.cp";
+        * = runStrictBrief(alloc, target) catch false;
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "test")) {
+        const target = args_iter.next() ?? "";
+        * = runProjectTests(alloc, target) catch false;
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "build")) {
+        const flag = args_iter.next() ?? "";
+        const is_rel = std.mem.eql(u8, flag, "-r") || std.mem.eql(u8, flag, "--release");
+        * = runProjectBuild(alloc, is_rel) catch false;
         return;
     }
 
