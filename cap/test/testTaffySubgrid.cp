@@ -12,6 +12,7 @@ import {
     AlignItems,
     AlignSelf,
     AvailableSpace,
+    Contain,
     Dimension,
     Direction,
     Display,
@@ -2139,6 +2140,81 @@ fn testSubgridRepeatAutoFill001MissingLine(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 14: CSS Grid L2 §2.1 Containment & Subgrid (WPT independent-formatting-context.html)
+//           contain: size / inline-size KEEP subgrid; contain: layout / paint PROHIBIT subgrid
+// ----------------------------------------------------------------------------
+fn testSubgridContainmentRules(): !void {
+    // Direct Contain.prohibitsSubgrid() unit assertions
+    try std.testing.expect(!Contain.none().prohibitsSubgrid());
+    try std.testing.expect(!Contain.size().prohibitsSubgrid());
+    try std.testing.expect(!Contain.inlineSize().prohibitsSubgrid());
+    try std.testing.expect(!Contain.style().prohibitsSubgrid());
+    try std.testing.expect(Contain.layout().prohibitsSubgrid());
+    try std.testing.expect(Contain.paint().prohibitsSubgrid());
+    try std.testing.expect(Contain.content().prohibitsSubgrid());
+    try std.testing.expect(Contain.strict().prohibitsSubgrid());
+
+    // Layout check: parent grid has 2 columns [30px, 70px]; subgrid spans both cols (100px total)
+    // with 2 children placed in col 1 and col 2.
+    // - With contain: size / inline-size: subgrid stays ACTIVE -> child 0 width=30, child 1 at x=30 width=70!
+    // - With contain: layout / paint: subgrid is PROHIBITED (falls back to standalone grid without
+    //   inheriting parent [30px, 70px] tracks) -> child 0 & child 1 do NOT inherit [30px, 70px]!
+    const modes: [4]Contain = [Contain.size(), Contain.inlineSize(), Contain.layout(), Contain.paint()];
+    const expect_subgrid: [4]bool = [true, true, false, false];
+    let mi: usize = 0;
+    while (mi < 4) : (mi += 1) {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let c0_s = Style.default();
+        c0_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(20.0) };
+        c0_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        const c0 = try tree.newLeaf(c0_s);
+
+        let c1_s = Style.default();
+        c1_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(20.0) };
+        c1_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.line(3) };
+        const c1 = try tree.newLeaf(c1_s);
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.contain = modes[mi];
+        sg_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.span(2) };
+        let sg_ch: [2]u32 = [c0, c1];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_cols: [2]TrackSizingFunction = [
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(70.0),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &p_cols;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.maxContent() }
+        );
+
+        const l0 = try tree.layout(c0);
+        const l1 = try tree.layout(c1);
+        if (expect_subgrid[mi]) {
+            try std.testing.expectApproxEqAbs(@as(f32, 30.0), l0.size.width, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.location.x, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 70.0), l1.size.width, 0.01);
+        } else {
+            // Independent grid splits 100px across 2 auto tracks equally (50px / 50px) instead of [30px, 70px]
+            try std.testing.expectApproxEqAbs(@as(f32, 50.0), l0.size.width, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 50.0), l1.location.x, 0.01);
+            try std.testing.expectApproxEqAbs(@as(f32, 50.0), l1.size.width, 0.01);
+        }
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2153,5 +2229,6 @@ pub fn main(): !void {
     try testSubgridLastThreeParityCases();
     try testRowSubgridStandaloneColMinMaxWrapping();
     try testSubgridRepeatAutoFill001MissingLine();
-    std.debug.print("testTaffySubgrid: ALL 13 SUITES PASSED\n", .{});
+    try testSubgridContainmentRules();
+    std.debug.print("testTaffySubgrid: ALL 14 SUITES PASSED\n", .{});
 }

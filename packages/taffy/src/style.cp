@@ -370,9 +370,11 @@ pub struct Contain {
         return (_.bits & (Contain.LAYOUT | Contain.PAINT)) != 0;
     }
 
-    // Returns true if containment prohibits CSS Grid Level 2 subgrid (size or layout containment).
+    // Returns true if containment prohibits CSS Grid Level 2 subgrid per CSS Grid L2 §2.1:
+    // only containment establishing an independent formatting context (`layout` or `paint`)
+    // prohibits subgrid; `contain: size` / `contain: inline-size` keep subgrid active.
     fn prohibitsSubgrid(): bool {
-        return (_.bits & (Contain.SIZE | Contain.INLINE_SIZE | Contain.LAYOUT)) != 0;
+        return (_.bits & (Contain.LAYOUT | Contain.PAINT)) != 0;
     }
 
     // Whether this containment suppresses the box's baseline for baseline-alignment purposes
