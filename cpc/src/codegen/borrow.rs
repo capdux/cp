@@ -1631,8 +1631,18 @@ impl Codegen {
                         }
                     }
                     if let Some(sig) = self.fn_sigs.get(&fid.sym).cloned() {
+                        let is_comptime_or_type_param = |p: &Param| {
+                            p.is_comptime
+                                || matches!(
+                                    &p.ty,
+                                    Type::Ref(id) if id.sym == "type" || id.sym == "anytype"
+                                )
+                        };
                         // Also check param modifiers (`mut` / `move`) at call site
                         for (idx, param) in sig.params.iter().enumerate() {
+                            if is_comptime_or_type_param(param) {
+                                continue;
+                            }
                             if idx < call.args.len() {
                                 if let Expr::Ident(arg_id) = &call.args[idx] {
                                     if param.is_mut {
@@ -1674,6 +1684,9 @@ impl Codegen {
                                     } else {
                                         // Tier 1 & Tier 2: Automatic Elision (single ref param) or Default Union (all object/ref params)
                                         for (pos, param) in sig.params.iter().enumerate() {
+                                            if is_comptime_or_type_param(param) {
+                                                continue;
+                                            }
                                             let is_obj_param = matches!(
                                                 param.ty,
                                                 Type::Ref(_)
@@ -1683,6 +1696,11 @@ impl Codegen {
                                             );
                                             if is_obj_param && pos < call.args.len() {
                                                 if let Expr::Ident(arg_id) = &call.args[pos] {
+                                                    if !self.locals.contains_key(&arg_id.sym)
+                                                        && Self::is_builtin_type_name(&arg_id.sym)
+                                                    {
+                                                        continue;
+                                                    }
                                                     if let Some((orig, _)) =
                                                         self.var_borrow_sources.get(&arg_id.sym)
                                                     {
@@ -1698,9 +1716,17 @@ impl Codegen {
                                 }
                                 Type::Ref(cid) if self.ref_classes.contains(&cid.sym) => {
                                     let mut sources = Vec::new();
-                                    for (pos, _) in sig.params.iter().enumerate() {
+                                    for (pos, param) in sig.params.iter().enumerate() {
+                                        if is_comptime_or_type_param(param) {
+                                            continue;
+                                        }
                                         if pos < call.args.len() {
                                             if let Expr::Ident(arg_id) = &call.args[pos] {
+                                                if !self.locals.contains_key(&arg_id.sym)
+                                                    && Self::is_builtin_type_name(&arg_id.sym)
+                                                {
+                                                    continue;
+                                                }
                                                 if let Some((orig, _)) =
                                                     self.var_borrow_sources.get(&arg_id.sym)
                                                 {

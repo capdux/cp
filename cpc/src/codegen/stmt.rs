@@ -684,10 +684,11 @@ impl Codegen {
                             ));
                             if !self.is_state_machine && !is_var_borrow {
                                 if let Some(src_sym) = Self::extract_raii_move_source(init) {
-                                    let src_is_borrow = self.var_borrow_sources.contains_key(src_sym)
-                                        || self.mut_borrow_loop_vars.contains(src_sym)
-                                        || (self.current_fn_params.contains(src_sym)
-                                            && !self.move_fn_params.contains(src_sym));
+                                    let src_is_borrow =
+                                        self.var_borrow_sources.contains_key(src_sym)
+                                            || self.mut_borrow_loop_vars.contains(src_sym)
+                                            || (self.current_fn_params.contains(src_sym)
+                                                && !self.move_fn_params.contains(src_sym));
                                     if src_sym != ident.sym
                                         && !src_is_borrow
                                         && self.drop_flag_vars.contains(src_sym)
@@ -2967,7 +2968,12 @@ impl Codegen {
                             || self.globals.contains(src)
                             || self.global_var_types.contains_key(src)
                             || self.is_static_class_field(src)
-                            || (self.class_defs.contains_key(src) && !self.locals.contains_key(src))
+                            || (!self.locals.contains_key(src)
+                                && (self.class_defs.contains_key(src)
+                                    || self.enum_defs.contains_key(src)
+                                    || self.type_aliases.contains_key(src)
+                                    || self.fn_sigs.contains_key(src)
+                                    || Self::is_builtin_type_name(src)))
                         {
                             continue;
                         }
@@ -3557,6 +3563,48 @@ impl Codegen {
             }
             _ => {}
         }
+    }
+
+    pub(crate) fn is_builtin_type_name(name: &str) -> bool {
+        if matches!(
+            name,
+            "bool"
+                | "void"
+                | "noreturn"
+                | "type"
+                | "anyerror"
+                | "anyopaque"
+                | "anytype"
+                | "comptime_int"
+                | "comptime_float"
+                | "usize"
+                | "isize"
+                | "f16"
+                | "f32"
+                | "f64"
+                | "f80"
+                | "f128"
+                | "c_char"
+                | "c_short"
+                | "c_ushort"
+                | "c_int"
+                | "c_uint"
+                | "c_long"
+                | "c_ulong"
+                | "c_longlong"
+                | "c_ulonglong"
+                | "c_longdouble"
+                | "string"
+                | "number"
+        ) {
+            return true;
+        }
+        if let Some(rest) = name.strip_prefix('u').or_else(|| name.strip_prefix('i')) {
+            if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+                return true;
+            }
+        }
+        false
     }
 
     pub(crate) fn is_type_namespace_expr(expr: &Expr) -> bool {
