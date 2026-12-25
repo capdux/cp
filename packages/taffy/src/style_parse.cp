@@ -775,11 +775,69 @@ pub fn isSubgridTemplate(input: string): bool {
     if (!asciiEqIgnoreCase(input[i .. i + 7], "subgrid")) {
         return false;
     }
-    if (i + 7 == input.len) {
-        return true;
+    i += 7;
+    if (i < input.len) {
+        const next = input[i];
+        if (!(next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '[')) {
+            return false;
+        }
     }
-    const next = input[i + 7];
-    return next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '[';
+    // CSS Grid L2 §2: After `subgrid`, only `<line-name-list>` (`[...]` and `repeat(N | auto-fill, [...]...)`)
+    // is valid. Stray track sizing tokens (e.g. `subgrid [a][a] 30px`) invalidate the declaration.
+    let seen_autofill = false;
+    while (i < input.len) {
+        while (i < input.len && (input[i] == ' ' || input[i] == '\t' || input[i] == '\r' || input[i] == '\n')) : (i += 1) {}
+        if (i >= input.len) break;
+        if (input[i] == '[') {
+            i += 1;
+            while (i < input.len && input[i] != ']') : (i += 1) {}
+            if (i >= input.len) return false;
+            i += 1;
+        } else if (i + 7 <= input.len && asciiEqIgnoreCase(input[i .. i + 7], "repeat(")) {
+            const open_idx = i + 6;
+            let depth_p: u32 = 1;
+            let j = open_idx + 1;
+            while (j < input.len && depth_p > 0) : (j += 1) {
+                if (input[j] == '(') depth_p += 1
+                else if (input[j] == ')') depth_p -= 1;
+            }
+            if (depth_p != 0) return false;
+            const close_idx = j - 1;
+            const args = input[open_idx + 1 .. close_idx];
+            const comma_idx = std.mem.indexOfScalar(u8, args, ',') orelse return false;
+            let cs: usize = 0;
+            let ce: usize = comma_idx;
+            while (cs < ce && (args[cs] == ' ' || args[cs] == '\t' || args[cs] == '\r' || args[cs] == '\n')) : (cs += 1) {}
+            while (ce > cs && (args[ce - 1] == ' ' || args[ce - 1] == '\t' || args[ce - 1] == '\r' || args[ce - 1] == '\n')) : (ce -= 1) {}
+            const cnt_tok = args[cs..ce];
+            if (asciiEqIgnoreCase(cnt_tok, "auto-fill")) {
+                if (seen_autofill) return false;
+                seen_autofill = true;
+            } else {
+                const rep_n = std.fmt.parseInt(usize, cnt_tok, 10) catch return false;
+                if (rep_n == 0) return false;
+            }
+            // Validate repeat body contains at least one `[...]` and NO track-sizing tokens
+            const body = args[comma_idx + 1 ..];
+            let bi: usize = 0;
+            let grp_cnt: usize = 0;
+            while (bi < body.len) {
+                while (bi < body.len && (body[bi] == ' ' || body[bi] == '\t' || body[bi] == '\r' || body[bi] == '\n')) : (bi += 1) {}
+                if (bi >= body.len) break;
+                if (body[bi] != '[') return false;
+                bi += 1;
+                while (bi < body.len && body[bi] != ']') : (bi += 1) {}
+                if (bi >= body.len) return false;
+                bi += 1;
+                grp_cnt += 1;
+            }
+            if (grp_cnt == 0) return false;
+            i = close_idx + 1;
+        } else {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// Returns the `<line-name-list>` slice following the `subgrid` keyword (empty if none).

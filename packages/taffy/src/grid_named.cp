@@ -1177,21 +1177,56 @@ pub fn mergeSubgridNamedLines(
 
     * = subgrid_areas;
 
-    // 5. Stable insertion sort by ascending 1-based line index.
-    let si: usize = 1;
-    while (si < merged.items.len) : (si += 1) {
-        const key = merged.items[si];
-        let sj = si;
-        while (sj > 0 && merged.items[sj - 1].line > key.line) : (sj -= 1) {
-            merged.items[sj] = merged.items[sj - 1];
+    // 5. Sort by ascending 1-based line index (fast-path when already sorted) and deduplicate `(name, line)`.
+    if (merged.items.len > 1) {
+        let already_sorted = true;
+        let chk: usize = 1;
+        while (chk < merged.items.len) : (chk += 1) {
+            if (merged.items[chk - 1].line > merged.items[chk].line) {
+                already_sorted = false;
+                break;
+            }
         }
-        merged.items[sj] = key;
+        if (!already_sorted) {
+            let si: usize = 1;
+            while (si < merged.items.len) : (si += 1) {
+                const key = merged.items[si];
+                let sj = si;
+                while (sj > 0 && merged.items[sj - 1].line > key.line) : (sj -= 1) {
+                    merged.items[sj] = merged.items[sj - 1];
+                }
+                merged.items[sj] = key;
+            }
+        }
+        // Deduplicate identical `(name, line)` entries within each same-line group in O(N).
+        let write_idx: usize = 0;
+        let read_idx: usize = 0;
+        while (read_idx < merged.items.len) : (read_idx += 1) {
+            const cur = merged.items[read_idx];
+            let dup = false;
+            let bk = write_idx;
+            while (bk > 0 && merged.items[bk - 1].line == cur.line) {
+                bk -= 1;
+                if (std.mem.eql(u8, merged.items[bk].name, cur.name)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                merged.items[write_idx] = cur;
+                write_idx += 1;
+            }
+        }
+        merged.len = write_idx;
+        merged.items = merged.items[0..write_idx];
     }
 
     return merged;
 }
 
-/// Resolves a named line in `[1..=max_line]` against merged named lines and areas (including `-start`/`-end`).
+/// Resolves a named line in `[1..=max_line]` against merged named lines AND clamped areas
+/// (merging explicit `<name>`, implicit `<area>-start`/`<area>-end`, and bare `<area>`,
+/// sorted ascending and deduplicated by 1-based line index per CSS Grid L2 §2.3–2.4).
 pub fn resolveSubgridLine1Based(
     p: GridPlacement,
     max_line: i32,
@@ -1208,62 +1243,100 @@ pub fn resolveSubgridLine1Based(
     }
     if (p.kind == .NamedLine) {
         const target_idx: i32 = if (p.value == 0) 1 else (p.value as i32);
-        // Check matching explicit / merged named lines
-        let match_count: i32 = 0;
+        let matches: [128]i32 = [0; 128];
+        let m_len: usize = 0;
+        let overflow_count: i32 = 0;
+
+        // 1. Collect deduplicated matching explicit/inherited named lines (merged_names is sorted by line).
         let i: usize = 0;
         while (i < merged_names.len) : (i += 1) {
             if (std.mem.eql(u8, merged_names[i].name, p.name)) {
-                match_count += 1;
-            }
-        }
-        if (match_count > 0) {
-            if (target_idx > 0) {
-                let seen: i32 = 0;
-                i = 0;
-                while (i < merged_names.len) : (i += 1) {
-                    if (std.mem.eql(u8, merged_names[i].name, p.name)) {
-                        seen += 1;
-                        if (seen == target_idx) {
-                            return merged_names[i].line as i32;
-                        }
+                const ln: i32 = merged_names[i].line as i32;
+                let dup = false;
+                let k: usize = 0;
+                while (k < m_len) : (k += 1) {
+                    if (matches[k] == ln) {
+                        dup = true;
+                        break;
                     }
                 }
-                return max_line + (target_idx - match_count);
-            } else {
-                const want = -target_idx;
-                let seen: i32 = 0;
-                let rev: usize = merged_names.len;
-                while (rev > 0) {
-                    rev -= 1;
-                    if (std.mem.eql(u8, merged_names[rev].name, p.name)) {
-                        seen += 1;
-                        if (seen == want) {
-                            return merged_names[rev].line as i32;
-                        }
+                if (!dup) {
+                    if (m_len < 128) {
+                        matches[m_len] = ln;
+                        m_len += 1;
+                    } else {
+                        overflow_count += 1;
                     }
                 }
-                return 1 - (want - match_count);
             }
         }
-        // Fallback: implicit `<area>-start` / `<area>-end` or bare `<area>` name from clamped areas
+
+        // 2. Also collect matching implicit `<area>-start` / `<area>-end` or bare `<area>` lines from clamped areas.
         const suffix_edge = splitAreaEdgeName(p.name);
         i = 0;
         while (i < areas.len) : (i += 1) {
             const area = areas[i];
+            let area_ln_opt: i32? = null;
             if (se := suffix_edge) {
                 if (std.mem.eql(u8, area.name, se.area_name)) {
                     const raw_ln: i32 = if (is_col)
                         (if (se.end == .Start) (area.column_start as i32) else (area.column_end as i32))
                     else
                         (if (se.end == .Start) (area.row_start as i32) else (area.row_end as i32));
-                    return if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+                    if (raw_ln >= 1) {
+                        area_ln_opt = if (raw_ln > max_line) max_line else raw_ln;
+                    }
                 }
             } else if (std.mem.eql(u8, area.name, p.name)) {
                 const raw_ln: i32 = if (is_col)
                     (if (is_end) (area.column_end as i32) else (area.column_start as i32))
                 else
                     (if (is_end) (area.row_end as i32) else (area.row_start as i32));
-                return if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
+                if (raw_ln >= 1) {
+                    area_ln_opt = if (raw_ln > max_line) max_line else raw_ln;
+                }
+            }
+            if (aln := area_ln_opt) {
+                let dup = false;
+                let k: usize = 0;
+                while (k < m_len) : (k += 1) {
+                    if (matches[k] == aln) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup && m_len < 128) {
+                    matches[m_len] = aln;
+                    m_len += 1;
+                }
+            }
+        }
+
+        // Sort combined unique matches ascending.
+        let si: usize = 1;
+        while (si < m_len) : (si += 1) {
+            const key = matches[si];
+            let sj = si;
+            while (sj > 0 && matches[sj - 1] > key) : (sj -= 1) {
+                matches[sj] = matches[sj - 1];
+            }
+            matches[sj] = key;
+        }
+
+        const total_matches: i32 = (m_len as i32) + overflow_count;
+        if (total_matches > 0) {
+            if (target_idx > 0) {
+                const idx = (target_idx - 1) as usize;
+                if (idx < m_len) {
+                    return matches[idx];
+                }
+                return max_line + (target_idx - total_matches);
+            } else {
+                const want = (-target_idx) as usize;
+                if (want <= m_len) {
+                    return matches[m_len - want];
+                }
+                return 1 - ((-target_idx) - total_matches);
             }
         }
         // Unknown line name: CSS Grid §8.3 counts implicit lines past boundary (will be clamped by subgrid).
@@ -1272,7 +1345,8 @@ pub fn resolveSubgridLine1Based(
     return null;
 }
 
-/// Resolves a `span N <name>` target 1-based line relative to `anchor_1based` in a subgrid axis.
+/// Resolves a `span N <name>` target 1-based line relative to `anchor_1based` in a subgrid axis
+/// (deduplicating combined explicit named lines and clamped area edge lines).
 pub fn resolveSubgridNamedSpan1Based(
     name: string,
     span_n_raw: i16,
@@ -1284,59 +1358,78 @@ pub fn resolveSubgridNamedSpan1Based(
     is_col: bool
 ): i32 {
     const need: i32 = if (span_n_raw > 0) (span_n_raw as i32) else 1;
-    let found: i32 = 0;
-    if (forward) {
-        let i: usize = 0;
-        while (i < merged_names.len) : (i += 1) {
+    let matches: [128]i32 = [0; 128];
+    let m_len: usize = 0;
+
+    let i: usize = 0;
+    while (i < merged_names.len) : (i += 1) {
+        if (std.mem.eql(u8, merged_names[i].name, name)) {
             const ln: i32 = merged_names[i].line as i32;
-            if (ln > anchor_1based && std.mem.eql(u8, merged_names[i].name, name)) {
-                found += 1;
-                if (found == need) {
-                    return ln;
+            const ok = if (forward) (ln > anchor_1based) else (ln < anchor_1based);
+            if (!ok) continue;
+            let dup = false;
+            let k: usize = 0;
+            while (k < m_len) : (k += 1) {
+                if (matches[k] == ln) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup && m_len < 128) {
+                matches[m_len] = ln;
+                m_len += 1;
+            }
+        }
+    }
+
+    if (se := splitAreaEdgeName(name)) {
+        i = 0;
+        while (i < areas.len) : (i += 1) {
+            if (std.mem.eql(u8, areas[i].name, se.area_name)) {
+                const raw_ln: i32 = if (is_col)
+                    (if (se.end == .Start) (areas[i].column_start as i32) else (areas[i].column_end as i32))
+                else
+                    (if (se.end == .Start) (areas[i].row_start as i32) else (areas[i].row_end as i32));
+                if (raw_ln >= 1) {
+                    const cln = if (raw_ln > max_line) max_line else raw_ln;
+                    const ok = if (forward) (cln > anchor_1based) else (cln < anchor_1based);
+                    if (ok) {
+                        let dup = false;
+                        let k: usize = 0;
+                        while (k < m_len) : (k += 1) {
+                            if (matches[k] == cln) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (!dup && m_len < 128) {
+                            matches[m_len] = cln;
+                            m_len += 1;
+                        }
+                    }
                 }
             }
         }
-        // Check clamped areas for `<name>-end` / `<name>-start`
-        if (se := splitAreaEdgeName(name)) {
-            i = 0;
-            while (i < areas.len) : (i += 1) {
-                if (std.mem.eql(u8, areas[i].name, se.area_name)) {
-                    const raw_ln: i32 = if (is_col)
-                        (if (se.end == .Start) (areas[i].column_start as i32) else (areas[i].column_end as i32))
-                    else
-                        (if (se.end == .Start) (areas[i].row_start as i32) else (areas[i].row_end as i32));
-                    const cln = if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
-                    if (cln > anchor_1based) return cln;
-                }
-            }
+    }
+
+    let si: usize = 1;
+    while (si < m_len) : (si += 1) {
+        const key = matches[si];
+        let sj = si;
+        while (sj > 0 && matches[sj - 1] > key) : (sj -= 1) {
+            matches[sj] = matches[sj - 1];
         }
-        return max_line;
+        matches[sj] = key;
+    }
+
+    if (forward) {
+        const idx = (need - 1) as usize;
+        if (idx < m_len) return matches[idx];
+        return max_line + (need - (m_len as i32));
     } else {
-        let rev: usize = merged_names.len;
-        while (rev > 0) {
-            rev -= 1;
-            const ln: i32 = merged_names[rev].line as i32;
-            if (ln < anchor_1based && std.mem.eql(u8, merged_names[rev].name, name)) {
-                found += 1;
-                if (found == need) {
-                    return ln;
-                }
-            }
-        }
-        if (se := splitAreaEdgeName(name)) {
-            let i: usize = 0;
-            while (i < areas.len) : (i += 1) {
-                if (std.mem.eql(u8, areas[i].name, se.area_name)) {
-                    const raw_ln: i32 = if (is_col)
-                        (if (se.end == .Start) (areas[i].column_start as i32) else (areas[i].column_end as i32))
-                    else
-                        (if (se.end == .Start) (areas[i].row_start as i32) else (areas[i].row_end as i32));
-                    const cln = if (raw_ln < 1) 1 else if (raw_ln > max_line) max_line else raw_ln;
-                    if (cln < anchor_1based) return cln;
-                }
-            }
-        }
-        return 1;
+        const from_end = need as usize;
+        if (from_end <= m_len) return matches[m_len - from_end];
+        return 1 - (need - (m_len as i32));
     }
 }
 

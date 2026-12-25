@@ -127,6 +127,8 @@ import {
 import {
     subgridAutoSpanFromLineNames,
     mergeSubgridNamedLines,
+    resolveSubgridLine1Based,
+    resolveSubgridNamedSpan1Based,
     clampSubgridPlacementAxis,
 } from "./grid_named.cp";
 
@@ -242,9 +244,13 @@ struct GridItem {
     skip_col_sizing: bool = false;
     skip_row_sizing: bool = false;
     standalone_area_w: f32? = null;
+    standalone_area_h: f32? = null;
     owner_subgrid_item_idx: usize = 0;
+    owner_subgrid_node: NodeId = 0;
     local_col_start: usize = 0;
     local_col_end: usize = 1;
+    local_row_start: usize = 0;
+    local_row_end: usize = 1;
 }
 
 // Internal sizing information for a single grid track (row/column)
@@ -289,8 +295,12 @@ struct GridTrack {
 }
 
 struct ExpandedTracks {
-    tracks: []GridTrack = [];
+    tracks: ManagedVec<GridTrack>;
     len: usize = 0;
+
+    fn deinit(*_) {
+        _.tracks.deinit();
+    }
 }
 
 // Simple pass-through function to `LayoutPartialTreeExt::calc`
@@ -652,104 +662,53 @@ fn expandTemplateTracks(
     gap: f32,
     strategy: AutoRepeatStrategy
 ): ExpandedTracks {
+    let out = ManagedVec<GridTrack>.init(allocator);
     if (template.len == 0) {
-        return ExpandedTracks{ tracks: [], len: 0 };
+        return ExpandedTracks{ tracks: out, len: 0 };
     }
 
-    // First pass: calculate total expanded track count
-    let total: usize = 0;
     let i: usize = 0;
     while (i < template.len) {
         const tf = template[i];
         if (tf.kind == .RepeatCount) {
             const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
-            const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
-            // Create negative implicit tracks
-            total += reps * unit_len;
-        } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
-            // Extract styles
-            const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap, strategy);
-            const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
-            total += reps * unit_len;
-        } else {
-            total += 1;
-        }
-        i += 1;
-    }
-
-    if (total == 0) {
-        // Clear vector (in case this is a re-layout), reserve space for all tracks ahead of time to reduce allocations,
-        // and push the initial gutter
-        return ExpandedTracks{ tracks: [], len: 0 };
-    }
-
-    // The maximum index up to which explicit tracks may be created. The explicit track count is clamped
-    // to MAX_GRID_TRACKS, so track creation from the template must be truncated to match.
-    // Create explicit tracks
-    // An explicit check against the count (rather than just relying on track_template being empty) is required here
-    // because a count of zero can result from the track_template being invalid, in which case it should be ignored.
-    // Is this auto-repeat at the very end of the track list?
-    let out = allocator.alloc(GridTrack, total) catch return ExpandedTracks{ tracks: [], len: 0 };
-    let pos: usize = 0;
-    i = 0;
-    while (i < template.len) {
-        const tf = template[i];
-        if (tf.kind == .RepeatCount) {
-            const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
             let r: usize = 0;
             while (r < reps) {
                 if (tf.repeat_tracks.len > 0) {
                     let j: usize = 0;
                     while (j < tf.repeat_tracks.len) {
-                        out[pos] = initGridTrack(tf.repeat_tracks[j], container_inner, false);
-                        pos += 1;
+                        out.push(initGridTrack(tf.repeat_tracks[j], container_inner, false)) catch break;
                         j += 1;
                     }
                 } else {
-                    out[pos] = initGridTrack(tf.inlineRepeatedTrack(), container_inner, false);
-                    pos += 1;
+                    out.push(initGridTrack(tf.inlineRepeatedTrack(), container_inner, false)) catch break;
                 }
                 r += 1;
             }
         } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
-            // Auto-fit tracks that don't contain should be collapsed.
-            // When collapsing auto-fit tracks (in the loop just above), we collapse the gutter after collapsed
-            // tracks but not the gutter before. This is correct so long as there is another non-collapsed track
-            // somewhere in the track list after the collapsed track.
-            //
-            // However, if the auto-fit repeat is at the very end of the track list, then there will be no such track.
-            // In this case we need to iterate backwards through the track list until we find a non-collapsed track and
-            // collapse the gutter just after that track.
-            //
-            // As all of the other tracks and gutters we find along the way will already be collapsed, we simplify the
-            // implementation to collapsing all tracks and gutters until we find the first non-collapsed track.
             const is_fit = tf.kind == .RepeatAutoFit;
-            // Create positive implicit tracks
             const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap, strategy);
             let r: usize = 0;
             while (r < reps) {
                 if (tf.repeat_tracks.len > 0) {
                     let j: usize = 0;
-                    // Mark first and last grid lines as collapsed
                     while (j < tf.repeat_tracks.len) {
-                        out[pos] = initGridTrack(tf.repeat_tracks[j], container_inner, is_fit);
-                        pos += 1;
+                        out.push(initGridTrack(tf.repeat_tracks[j], container_inner, is_fit)) catch break;
                         j += 1;
                     }
                 } else {
-                    out[pos] = initGridTrack(tf.inlineRepeatedTrack(), container_inner, is_fit);
-                    pos += 1;
+                    out.push(initGridTrack(tf.inlineRepeatedTrack(), container_inner, is_fit)) catch break;
                 }
                 r += 1;
             }
         } else {
-            out[pos] = initGridTrack(tf, container_inner, false);
-            pos += 1;
+            out.push(initGridTrack(tf, container_inner, false)) catch break;
         }
         i += 1;
     }
 
-    return ExpandedTracks{ tracks: out, len: pos };
+    const total = out.items.len;
+    return ExpandedTracks{ tracks: out, len: total };
 }
 
 fn strEq(a: string, b: string): bool {
@@ -960,7 +919,7 @@ fn findNamedArea(areas: []const GridTemplateArea, area_name: string): GridTempla
     }
     let i: usize = 0;
     while (i < areas.len) {
-        if (strEq(areas[i].name, area_name)) {
+        if (strEq(areas[i].name, area_name) && areas[i].column_start >= 1 && areas[i].row_start >= 1) {
             return areas[i];
         }
         i += 1;
@@ -976,38 +935,73 @@ fn collectMatchingLineIndex(
     is_col: bool,
     is_end: bool
 ): usize? {
-    let matches_buf: [64]usize = undefined;
+    let matches_buf: [256]usize = undefined;
     let mlen: usize = 0;
+    let overflow_count: usize = 0;
 
-    // 1. Explicit named grid lines
+    // 1. Explicit named grid lines (deduplicated by 0-based line index)
     let i: usize = 0;
-    while (i < named_lines.len && mlen < 64) {
+    while (i < named_lines.len) {
         if (strEq(named_lines[i].name, name) && named_lines[i].line >= 1) {
-            matches_buf[mlen] = (named_lines[i].line - 1) as usize;
-            mlen += 1;
+            const ln = (named_lines[i].line - 1) as usize;
+            let dup = false;
+            let k: usize = 0;
+            while (k < mlen) : (k += 1) {
+                if (matches_buf[k] == ln) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                if (mlen < 256) {
+                    matches_buf[mlen] = ln;
+                    mlen += 1;
+                } else {
+                    overflow_count += 1;
+                }
+            }
         }
         i += 1;
     }
 
     // 2. Implicit <area>-start / <area>-end (and direct <area> shorthand) from grid-template-areas
     i = 0;
-    while (i < areas.len && mlen < 64) {
-        const a_start: usize = if (is_col) ((areas[i].column_start - 1) as usize) else ((areas[i].row_start - 1) as usize);
-        const a_end: usize = if (is_col) ((areas[i].column_end - 1) as usize) else ((areas[i].row_end - 1) as usize);
+    while (i < areas.len) {
+        const raw_s: u16 = if (is_col) areas[i].column_start else areas[i].row_start;
+        const raw_e: u16 = if (is_col) areas[i].column_end else areas[i].row_end;
+        if (raw_s < 1 || raw_e < 1) {
+            i += 1;
+            continue;
+        }
+        const a_start: usize = (raw_s - 1) as usize;
+        const a_end: usize = (raw_e - 1) as usize;
+        let cand_opt: usize? = null;
         if (strMatchesWithSuffix(name, areas[i].name, "-start")) {
-            matches_buf[mlen] = a_start;
-            mlen += 1;
+            cand_opt = a_start;
         } else if (strMatchesWithSuffix(name, areas[i].name, "-end")) {
-            matches_buf[mlen] = a_end;
-            mlen += 1;
+            cand_opt = a_end;
         } else if (strEq(name, areas[i].name)) {
-            matches_buf[mlen] = if (is_end) a_end else a_start;
-            mlen += 1;
+            cand_opt = if (is_end) a_end else a_start;
+        }
+        if (ln := cand_opt) {
+            let dup = false;
+            let k: usize = 0;
+            while (k < mlen) : (k += 1) {
+                if (matches_buf[k] == ln) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup && mlen < 256) {
+                matches_buf[mlen] = ln;
+                mlen += 1;
+            }
         }
         i += 1;
     }
 
-    if (mlen == 0) {
+    const total_m = mlen + overflow_count;
+    if (total_m == 0) {
         return null;
     }
 
@@ -1029,7 +1023,7 @@ fn collectMatchingLineIndex(
         if (idx < mlen) {
             return matches_buf[idx];
         }
-        return matches_buf[mlen - 1] + (idx - (mlen - 1));
+        return matches_buf[mlen - 1] + (idx - (total_m - 1));
     }
     if (nth < 0) {
         const back = (-nth) as usize;
@@ -1081,30 +1075,59 @@ fn resolveNamedSpanForward(
     let found: usize = 0;
     let best: usize = start_line + count;
 
-    // Collect all candidate lines strictly greater than start_line
-    let cands: [64]usize = undefined;
+    // Collect all unique candidate lines strictly greater than start_line
+    let cands: [256]usize = undefined;
     let clen: usize = 0;
     let i: usize = 0;
-    while (i < named_lines.len && clen < 64) {
+    while (i < named_lines.len) {
         if (strEq(named_lines[i].name, p.name) && named_lines[i].line >= 1) {
             const l = (named_lines[i].line - 1) as usize;
             if (l > start_line) {
-                cands[clen] = l;
-                clen += 1;
+                let dup = false;
+                let dk: usize = 0;
+                while (dk < clen) : (dk += 1) {
+                    if (cands[dk] == l) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup && clen < 256) {
+                    cands[clen] = l;
+                    clen += 1;
+                }
             }
         }
         i += 1;
     }
     i = 0;
-    while (i < areas.len && clen < 64) {
-        const a_start: usize = if (is_col) ((areas[i].column_start - 1) as usize) else ((areas[i].row_start - 1) as usize);
-        const a_end: usize = if (is_col) ((areas[i].column_end - 1) as usize) else ((areas[i].row_end - 1) as usize);
+    while (i < areas.len) {
+        const raw_s: u16 = if (is_col) areas[i].column_start else areas[i].row_start;
+        const raw_e: u16 = if (is_col) areas[i].column_end else areas[i].row_end;
+        if (raw_s < 1 || raw_e < 1) {
+            i += 1;
+            continue;
+        }
+        const a_start: usize = (raw_s - 1) as usize;
+        const a_end: usize = (raw_e - 1) as usize;
+        let cand_l: usize? = null;
         if (strMatchesWithSuffix(p.name, areas[i].name, "-start") && a_start > start_line) {
-            cands[clen] = a_start;
-            clen += 1;
+            cand_l = a_start;
         } else if (strMatchesWithSuffix(p.name, areas[i].name, "-end") && a_end > start_line) {
-            cands[clen] = a_end;
-            clen += 1;
+            cand_l = a_end;
+        }
+        if (l := cand_l) {
+            let dup = false;
+            let dk: usize = 0;
+            while (dk < clen) : (dk += 1) {
+                if (cands[dk] == l) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup && clen < 256) {
+                cands[clen] = l;
+                clen += 1;
+            }
         }
         i += 1;
     }
@@ -3359,6 +3382,42 @@ fn resolveAbsoluteGridTrackLine(
     return null;
 }
 
+fn normalizeAbsoluteSubgridAxis(
+    pl: Line<GridPlacement>,
+    explicit_count: usize,
+    names: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool
+): Line<GridPlacement> {
+    const max_ln: i32 = (explicit_count as i32) + 1;
+    let s = pl.start;
+    let e = pl.end;
+    if (s.kind == .NamedLine) {
+        if (ln := resolveSubgridLine1Based(s, max_ln, names, areas, is_col, false)) {
+            s = if (ln >= 1 && ln <= max_ln) GridPlacement.line(ln as i16) else GridPlacement.auto();
+        } else {
+            s = GridPlacement.auto();
+        }
+    }
+    if (e.kind == .NamedLine) {
+        if (ln := resolveSubgridLine1Based(e, max_ln, names, areas, is_col, true)) {
+            e = if (ln >= 1 && ln <= max_ln) GridPlacement.line(ln as i16) else GridPlacement.auto();
+        } else {
+            e = GridPlacement.auto();
+        }
+    }
+    if (s.kind == .Line && e.kind == .NamedSpan) {
+        const s_ln: i32 = if (s.value > 0) (s.value as i32) else (max_ln + 1 + (s.value as i32));
+        const t_ln = resolveSubgridNamedSpan1Based(e.name, e.value, s_ln, true, max_ln, names, areas, is_col);
+        e = if (t_ln >= 1 && t_ln <= max_ln) GridPlacement.line(t_ln as i16) else GridPlacement.auto();
+    } else if (e.kind == .Line && s.kind == .NamedSpan) {
+        const e_ln: i32 = if (e.value > 0) (e.value as i32) else (max_ln + 1 + (e.value as i32));
+        const t_ln = resolveSubgridNamedSpan1Based(s.name, s.value, e_ln, false, max_ln, names, areas, is_col);
+        s = if (t_ln >= 1 && t_ln <= max_ln) GridPlacement.line(t_ln as i16) else GridPlacement.auto();
+    }
+    return Line<GridPlacement>{ start: s, end: e };
+}
+
 fn layoutGridAbsoluteChildren(
     store: *TaffyStore,
     node_id: NodeId,
@@ -3380,6 +3439,8 @@ fn layoutGridAbsoluteChildren(
     eff_row_names: []const NamedGridLine,
     areas_slice: []const GridTemplateArea,
     transposed_axes: bool,
+    sg_has_cols: bool,
+    sg_has_rows: bool,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): Size<f32> {
     const child_count = store.nodes[node_id as usize].children_len;
@@ -3409,9 +3470,15 @@ fn layoutGridAbsoluteChildren(
             continue;
         }
 
-        // Resolve explicit grid-area bounds for this absolute item (CSS Grid §9 & mod.rs:1068-1097)
-        const c_col_pl = if (transposed_axes) cstyle.grid_row else cstyle.grid_column;
-        const c_row_pl = if (transposed_axes) cstyle.grid_column else cstyle.grid_row;
+        // Resolve explicit grid-area bounds for this absolute item (CSS Grid §9 & CSS Grid L2 §2.3)
+        let c_col_pl = if (transposed_axes) cstyle.grid_row else cstyle.grid_column;
+        let c_row_pl = if (transposed_axes) cstyle.grid_column else cstyle.grid_row;
+        if (sg_has_cols && explicit_cols > 0) {
+            c_col_pl = normalizeAbsoluteSubgridAxis(c_col_pl, explicit_cols, eff_col_names, areas_slice, true);
+        }
+        if (sg_has_rows && explicit_rows > 0) {
+            c_row_pl = normalizeAbsoluteSubgridAxis(c_row_pl, explicit_rows, eff_row_names, areas_slice, false);
+        }
         const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
         let col_start_pos = resolveAbsoluteGridTrackLine(
             c_col_pl.start,
@@ -3633,6 +3700,24 @@ fn normalizeGridStyleForPhysicalAxes(store: *TaffyStore, node_id: NodeId): Norma
     s.align_items = s.justify_items;
     s.justify_items = tmp_ai;
 
+    const orig_jc = s.justify_content;
+    const orig_ac = s.align_content;
+    s.align_content = if (jc := orig_jc) justifyToAlignContent(jc) else null;
+    s.justify_content = if (ac := orig_ac)
+        switch (ac) {
+            .Start => JustifyContent.Start,
+            .End => JustifyContent.End,
+            .FlexStart => JustifyContent.FlexStart,
+            .FlexEnd => JustifyContent.FlexEnd,
+            .Center => JustifyContent.Center,
+            .Stretch => JustifyContent.Stretch,
+            .SpaceBetween => JustifyContent.SpaceBetween,
+            .SpaceEvenly => JustifyContent.SpaceEvenly,
+            .SpaceAround => JustifyContent.SpaceAround,
+        }
+    else
+        null;
+
     s.grid_auto_flow = switch (s.grid_auto_flow) {
         .Row => .Column,
         .Column => .Row,
@@ -3723,7 +3808,9 @@ fn mergeSubgridAreas(
         out.push(a) catch break;
     }
 
-    // 2. Inherit parent areas overlapping subgrid's spanned range on subgridded axes
+    // 2. Inherit parent areas per subgridded axis independently (CSS Grid L2 §2.3):
+    // e.g. a subgrid in row 2 of a parent with `grid-template-areas: 'a b c d'` still inherits
+    // column line names `c-start`/`c-end` even though row 2 does not overlap row 1 (WPT line-names-010).
     const pc_start_1 = p_c0 + 1;
     const pc_end_1 = pc_start_1 + (if (c_span > 0) c_span else 1);
     const pr_start_1 = p_r0 + 1;
@@ -3731,14 +3818,19 @@ fn mergeSubgridAreas(
     i = 0;
     while (i < parent_areas.len) : (i += 1) {
         const pa = parent_areas[i];
-        let a = pa;
-        let ok = true;
-        if (has_sub_cols) {
+        let a = GridTemplateArea{
+            name: pa.name,
+            column_start: 0,
+            column_end: 0,
+            row_start: 0,
+            row_end: 0,
+        };
+        let col_ok = false;
+        let row_ok = false;
+        if (has_sub_cols && pa.column_start >= 1 && pa.column_end > pa.column_start) {
             const acs = pa.column_start as usize;
             const ace = pa.column_end as usize;
-            if (ace <= pc_start_1 || acs >= pc_end_1) {
-                ok = false;
-            } else {
+            if (ace > pc_start_1 && acs < pc_end_1) {
                 const cs_c = if (acs < pc_start_1) pc_start_1 else acs;
                 const ce_c = if (ace > pc_end_1) pc_end_1 else ace;
                 if (flip_col) {
@@ -3748,14 +3840,13 @@ fn mergeSubgridAreas(
                     a.column_start = (cs_c - pc_start_1 + 1) as u16;
                     a.column_end = (ce_c - pc_start_1 + 1) as u16;
                 }
+                col_ok = true;
             }
         }
-        if (ok && has_sub_rows) {
+        if (has_sub_rows && pa.row_start >= 1 && pa.row_end > pa.row_start) {
             const ars = pa.row_start as usize;
             const are = pa.row_end as usize;
-            if (are <= pr_start_1 || ars >= pr_end_1) {
-                ok = false;
-            } else {
+            if (are > pr_start_1 && ars < pr_end_1) {
                 const rs_c = if (ars < pr_start_1) pr_start_1 else ars;
                 const re_c = if (are > pr_end_1) pr_end_1 else are;
                 if (flip_row) {
@@ -3765,9 +3856,10 @@ fn mergeSubgridAreas(
                     a.row_start = (rs_c - pr_start_1 + 1) as u16;
                     a.row_end = (re_c - pr_start_1 + 1) as u16;
                 }
+                row_ok = true;
             }
         }
-        if (ok) {
+        if (col_ok || row_ok) {
             out.push(a) catch break;
         }
     }
@@ -3775,8 +3867,9 @@ fn mergeSubgridAreas(
 }
 
 /// Builds the adjusted local `GridTrack` slice inherited by a subgrid from parent tracks `[p0..p1)`.
-/// Accounts for subgrid margin+border+padding+scrollbar at physical first/last edges, custom subgrid gap
-/// deltas (`(s_gap - p_gap) * 0.5`), and axis flipping (CSS Grid Level 2 §2.5).
+/// Accounts for subgrid margin+border+padding+scrollbar at physical first/last edges (carrying MBP
+/// deficits cleanly into adjacent tracks by clamping every track edge into `[phys_left, phys_right]`),
+/// custom subgrid gap deltas (`(s_gap - p_gap) * 0.5`), and axis flipping (CSS Grid Level 2 §2.5).
 fn buildInheritedSubgridTracks(
     alloc: std.mem.Allocator,
     parent_tracks: []const GridTrack,
@@ -3796,7 +3889,8 @@ fn buildInheritedSubgridTracks(
     const clamped_p1 = if (p1 > parent_tracks.len) parent_tracks.len else p1;
     const span = clamped_p1 - p0;
     const area_b = spanAreaBounds(parent_tracks, p0, clamped_p1);
-    const content_origin_phys = area_b.start + s_mbp_start_phys;
+    const phys_left = area_b.start + s_mbp_start_phys;
+    const phys_right = f32Max(phys_left, area_b.end - s_mbp_end_phys);
     const half_diff = (s_gap - p_gap) * 0.5;
 
     let li: usize = 0;
@@ -3807,16 +3901,16 @@ fn buildInheritedSubgridTracks(
         const pt_end = pt.offset + pt.base_size;
         const is_phys_first = if (parent_is_rtl) (pi == clamped_p1 - 1) else (pi == p0);
         const is_phys_last = if (parent_is_rtl) (pi == p0) else (pi == clamped_p1 - 1);
-        const inset_start = if (is_phys_first) s_mbp_start_phys else half_diff;
-        const inset_end = if (is_phys_last) s_mbp_end_phys else half_diff;
-        const adj_start = pt_start + inset_start;
-        const adj_end = f32Max(adj_start, pt_end - inset_end);
+        const raw_start = if (is_phys_first) phys_left else (pt_start + half_diff);
+        const raw_end = if (is_phys_last) phys_right else (pt_end - half_diff);
+        const adj_start = f32Min(phys_right, f32Max(phys_left, raw_start));
+        const adj_end = f32Max(adj_start, f32Min(phys_right, f32Max(phys_left, raw_end)));
         const local_sz = f32Max(0.0, adj_end - adj_start);
         out.push(GridTrack{
             func: TrackSizingFunction.length(local_sz),
             base_size: local_sz,
             growth_limit: local_sz,
-            offset: adj_start - content_origin_phys,
+            offset: adj_start - phys_left,
             is_collapsed: pt.is_collapsed,
         }) catch break;
     }
@@ -3824,12 +3918,15 @@ fn buildInheritedSubgridTracks(
 }
 
 /// Builds inherited baseline sharing groups for a subgrid axis from parent's finalized baseline groups,
-/// subtracting subgrid MBP on physical boundary tracks so baselines align across subgrid boundaries.
+/// subtracting subgrid MBP on physical boundary tracks and `half_diff` on interior tracks so baselines
+/// align seamlessly across subgrid boundaries (CSS Grid Level 2 §2.5).
 fn buildInheritedSubgridBaselineGroups(
     alloc: std.mem.Allocator,
     parent_groups: []const TrackBaselineGroup,
     p0: usize,
     p1: usize,
+    p_gap: f32,
+    s_gap: f32,
     s_mbp_start_phys: f32,
     s_mbp_end_phys: f32,
     parent_is_rtl: bool,
@@ -3841,20 +3938,21 @@ fn buildInheritedSubgridBaselineGroups(
     }
     const clamped_p1 = if (p1 > parent_groups.len) parent_groups.len else p1;
     const span = clamped_p1 - p0;
+    const half_diff = (s_gap - p_gap) * 0.5;
     let li: usize = 0;
     while (li < span) : (li += 1) {
         const pi: usize = if (flip_axis) (clamped_p1 - 1 - li) else (p0 + li);
         let g = parent_groups[pi];
         const is_phys_first = if (parent_is_rtl) (pi == clamped_p1 - 1) else (pi == p0);
         const is_phys_last = if (parent_is_rtl) (pi == p0) else (pi == clamped_p1 - 1);
-        if (is_phys_first) {
-            g.first_max = f32Max(0.0, g.first_max - s_mbp_start_phys);
-            g.fin_first_max = f32Max(0.0, g.fin_first_max - s_mbp_start_phys);
-        }
-        if (is_phys_last) {
-            g.last_max = f32Max(0.0, g.last_max - s_mbp_end_phys);
-            g.fin_last_max = f32Max(0.0, g.fin_last_max - s_mbp_end_phys);
-        }
+        const start_sub = if (is_phys_first) s_mbp_start_phys else half_diff;
+        const end_sub = if (is_phys_last) s_mbp_end_phys else half_diff;
+        g.first_max = f32Max(0.0, g.first_max - start_sub);
+        g.fin_first_max = f32Max(0.0, g.fin_first_max - start_sub);
+        g.last_max = f32Max(0.0, g.last_max - end_sub);
+        g.fin_last_max = f32Max(0.0, g.fin_last_max - end_sub);
+        g.fin_first_seen = g.first_has;
+        g.fin_last_seen = g.last_has;
         out.push(g) catch break;
     }
     return out;
@@ -3871,14 +3969,20 @@ fn collectSubgridContributions(
     parent_c1: usize,
     parent_r0: usize,
     parent_r1: usize,
+    imm_c0: usize,
+    imm_r0: usize,
     share_cols: bool,
     share_rows: bool,
-    parent_is_rtl: bool,
-    parent_y_rtl: bool,
+    root_is_rtl: bool,
+    root_y_rtl: bool,
+    imm_is_rtl: bool,
+    imm_y_rtl: bool,
     parent_col_gap: f32,
     parent_row_gap: f32,
     parent_inner_w: f32?,
     parent_inner_h: f32?,
+    spanned_w_opt: f32?,
+    spanned_h_opt: f32?,
     parent_col_names: []const NamedGridLine,
     parent_row_names: []const NamedGridLine,
     parent_areas: []const GridTemplateArea,
@@ -3909,24 +4013,41 @@ fn collectSubgridContributions(
     const mbp_t = s_m_t + s_border.top + s_pad.top;
     const mbp_b = s_m_b + s_border.bottom + s_pad.bottom + s_sb.height;
 
+    // CSS Grid L2 §2.5 / CSS Align §8: `%` gap on a subgrid resolves against the subgrid's own inner size.
+    const sub_span_inner_w: f32? = if (sw := spanned_w_opt)
+        f32Max(0.0, sw - mbp_l - mbp_r)
+    else if (pw := parent_inner_w)
+        f32Max(0.0, pw - mbp_l - mbp_r)
+    else
+        null;
+    const sub_span_inner_h: f32? = if (sh := spanned_h_opt)
+        f32Max(0.0, sh - mbp_t - mbp_b)
+    else if (ph := parent_inner_h)
+        f32Max(0.0, ph - mbp_t - mbp_b)
+    else
+        null;
     const s_col_gap: f32 = if (share_cols && s_style.grid_subgrid_column_gap_inherit)
         parent_col_gap
     else
-        s_style.gap.width.resolveOrZero(parent_inner_w);
+        s_style.gap.width.resolveOrZero(if (s_style.gap.width.kind == .Percent) sub_span_inner_w else parent_inner_w);
     const s_row_gap: f32 = if (share_rows && s_style.grid_subgrid_row_gap_inherit)
         parent_row_gap
     else
-        s_style.gap.height.resolveOrZero(parent_inner_h);
+        s_style.gap.height.resolveOrZero(if (s_style.gap.height.kind == .Percent) sub_span_inner_h else parent_inner_h);
     const col_half_diff: f32 = if (share_cols) (s_col_gap - parent_col_gap) * 0.5 else 0.0;
     const row_half_diff: f32 = if (share_rows) (s_row_gap - parent_row_gap) * 0.5 else 0.0;
 
-    const flip_col = share_cols && (s_is_rtl != parent_is_rtl);
-    const flip_row = share_rows && (s_y_rtl != parent_y_rtl);
+    // Line-name / area flip is relative to the immediate parent; physical coordinate mapping is relative to root.
+    const flip_col_imm = share_cols && (s_is_rtl != imm_is_rtl);
+    const flip_row_imm = share_rows && (s_y_rtl != imm_y_rtl);
+    const flip_col_root = share_cols && (s_is_rtl != root_is_rtl);
+    const flip_row_root = share_rows && (s_y_rtl != root_y_rtl);
 
     const c_span: usize = if (parent_c1 > parent_c0) (parent_c1 - parent_c0) else 1;
     const r_span: usize = if (parent_r1 > parent_r0) (parent_r1 - parent_r0) else 1;
 
     // Emit edge struts for this subgrid's own MBP on each shared axis so empty / sparse subgrids size auto tracks.
+    // Note: `half_diff` is only contributed by actual subgrid items, never unconditionally on empty tracks (CSS Grid L2 §2.5).
     if (share_cols && (mbp_l + acc_extra_m.left > 0.0 || mbp_r + acc_extra_m.right > 0.0)) {
         if (c_span == 1) {
             const total_mbp_x = mbp_l + acc_extra_m.left + mbp_r + acc_extra_m.right;
@@ -3945,12 +4066,13 @@ fn collectSubgridContributions(
                 skip_col_sizing: false,
                 skip_row_sizing: true,
                 owner_subgrid_item_idx: owner_direct_idx,
+                owner_subgrid_node: sub_node,
             }) catch {};
         } else {
-            const phys_left_col = if (parent_is_rtl) (parent_c1 - 1) else parent_c0;
-            const phys_right_col = if (parent_is_rtl) parent_c0 else (parent_c1 - 1);
+            const phys_left_col = if (root_is_rtl) (parent_c1 - 1) else parent_c0;
+            const phys_right_col = if (root_is_rtl) parent_c0 else (parent_c1 - 1);
             if (mbp_l + acc_extra_m.left > 0.0) {
-                const lw = mbp_l + acc_extra_m.left + f32Max(0.0, col_half_diff);
+                const lw = mbp_l + acc_extra_m.left;
                 out_items.push(GridItem{
                     node: sub_node,
                     col_start: phys_left_col,
@@ -3966,10 +4088,11 @@ fn collectSubgridContributions(
                     skip_col_sizing: false,
                     skip_row_sizing: true,
                     owner_subgrid_item_idx: owner_direct_idx,
+                    owner_subgrid_node: sub_node,
                 }) catch {};
             }
             if (mbp_r + acc_extra_m.right > 0.0) {
-                const rw = mbp_r + acc_extra_m.right + f32Max(0.0, col_half_diff);
+                const rw = mbp_r + acc_extra_m.right;
                 out_items.push(GridItem{
                     node: sub_node,
                     col_start: phys_right_col,
@@ -3985,6 +4108,7 @@ fn collectSubgridContributions(
                     skip_col_sizing: false,
                     skip_row_sizing: true,
                     owner_subgrid_item_idx: owner_direct_idx,
+                    owner_subgrid_node: sub_node,
                 }) catch {};
             }
         }
@@ -4007,10 +4131,11 @@ fn collectSubgridContributions(
                 skip_col_sizing: true,
                 skip_row_sizing: false,
                 owner_subgrid_item_idx: owner_direct_idx,
+                owner_subgrid_node: sub_node,
             }) catch {};
         } else {
             if (mbp_t + acc_extra_m.top > 0.0) {
-                const th = mbp_t + acc_extra_m.top + f32Max(0.0, row_half_diff);
+                const th = mbp_t + acc_extra_m.top;
                 out_items.push(GridItem{
                     node: sub_node,
                     col_start: parent_c0,
@@ -4026,10 +4151,11 @@ fn collectSubgridContributions(
                     skip_col_sizing: true,
                     skip_row_sizing: false,
                     owner_subgrid_item_idx: owner_direct_idx,
+                    owner_subgrid_node: sub_node,
                 }) catch {};
             }
             if (mbp_b + acc_extra_m.bottom > 0.0) {
-                const bh = mbp_b + acc_extra_m.bottom + f32Max(0.0, row_half_diff);
+                const bh = mbp_b + acc_extra_m.bottom;
                 out_items.push(GridItem{
                     node: sub_node,
                     col_start: parent_c0,
@@ -4045,6 +4171,7 @@ fn collectSubgridContributions(
                     skip_col_sizing: true,
                     skip_row_sizing: false,
                     owner_subgrid_item_idx: owner_direct_idx,
+                    owner_subgrid_node: sub_node,
                 }) catch {};
             }
         }
@@ -4053,7 +4180,7 @@ fn collectSubgridContributions(
     const s_child_count = store.nodes[sub_node as usize].children_len;
     if (s_child_count == 0) return;
 
-    // Parse subgrid's own areas & merge inherited named lines + areas
+    // Parse subgrid's own areas & merge inherited named lines + areas using immediate parent's local offset
     const own_parsed_areas = parseGridTemplateAreasDetailed(store.allocator, s_style.grid_template_areas);
     defer {
         if (own_parsed_areas.areas.len > 0) {
@@ -4067,13 +4194,13 @@ fn collectSubgridContributions(
         own_areas_slice,
         parent_areas,
         share_cols,
-        parent_c0,
+        imm_c0,
         c_span,
-        flip_col,
+        flip_col_imm,
         share_rows,
-        parent_r0,
+        imm_r0,
         r_span,
-        flip_row
+        flip_row_imm
     );
     defer merged_areas.deinit();
 
@@ -4083,9 +4210,9 @@ fn collectSubgridContributions(
             parent_col_names,
             parent_areas,
             true,
-            parent_c0,
+            imm_c0,
             c_span,
-            flip_col,
+            flip_col_imm,
             s_style.grid_template_column_names,
             s_style.grid_subgrid_column_line_names_raw,
             s_style.grid_subgrid_column_repeat_names,
@@ -4103,9 +4230,9 @@ fn collectSubgridContributions(
             parent_row_names,
             parent_areas,
             false,
-            parent_r0,
+            imm_r0,
             r_span,
-            flip_row,
+            flip_row_imm,
             s_style.grid_template_row_names,
             s_style.grid_subgrid_row_line_names_raw,
             s_style.grid_subgrid_row_repeat_names,
@@ -4468,15 +4595,19 @@ fn collectSubgridContributions(
     k = 0;
     while (k < local_items.items.len) : (k += 1) {
         let li = local_items.items[k];
-        const pc0: usize = if (share_cols) (if (flip_col) (parent_c1 - li.col_end) else (parent_c0 + li.col_start)) else parent_c0;
-        const pc1: usize = if (share_cols) (if (flip_col) (parent_c1 - li.col_start) else (parent_c0 + li.col_end)) else parent_c1;
-        const pr0: usize = if (share_rows) (if (flip_row) (parent_r1 - li.row_end) else (parent_r0 + li.row_start)) else parent_r0;
-        const pr1: usize = if (share_rows) (if (flip_row) (parent_r1 - li.row_start) else (parent_r0 + li.row_end)) else parent_r1;
+        const loc_c0 = li.col_start;
+        const loc_c1 = li.col_end;
+        const loc_r0 = li.row_start;
+        const loc_r1 = li.row_end;
+        const pc0: usize = if (share_cols) (if (flip_col_root) (parent_c1 - loc_c1) else (parent_c0 + loc_c0)) else parent_c0;
+        const pc1: usize = if (share_cols) (if (flip_col_root) (parent_c1 - loc_c0) else (parent_c0 + loc_c1)) else parent_c1;
+        const pr0: usize = if (share_rows) (if (flip_row_root) (parent_r1 - loc_r1) else (parent_r0 + loc_r0)) else parent_r0;
+        const pr1: usize = if (share_rows) (if (flip_row_root) (parent_r1 - loc_r0) else (parent_r0 + loc_r1)) else parent_r1;
 
         let child_extra = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
         if (share_cols) {
-            const touches_phys_left = if (parent_is_rtl) (pc1 == parent_c1) else (pc0 == parent_c0);
-            const touches_phys_right = if (parent_is_rtl) (pc0 == parent_c0) else (pc1 == parent_c1);
+            const touches_phys_left = if (root_is_rtl) (pc1 == parent_c1) else (pc0 == parent_c0);
+            const touches_phys_right = if (root_is_rtl) (pc0 == parent_c0) else (pc1 == parent_c1);
             child_extra.left = if (touches_phys_left) (acc_extra_m.left + mbp_l) else col_half_diff;
             child_extra.right = if (touches_phys_right) (acc_extra_m.right + mbp_r) else col_half_diff;
         }
@@ -4498,14 +4629,20 @@ fn collectSubgridContributions(
                 pc1,
                 pr0,
                 pr1,
+                loc_c0,
+                loc_r0,
                 child_share_cols,
                 child_share_rows,
-                parent_is_rtl,
-                parent_y_rtl,
+                root_is_rtl,
+                root_y_rtl,
+                s_is_rtl,
+                s_y_rtl,
                 s_col_gap,
                 s_row_gap,
                 parent_inner_w,
                 parent_inner_h,
+                sub_span_inner_w,
+                sub_span_inner_h,
                 eff_col_names,
                 eff_row_names,
                 merged_areas.items,
@@ -4514,46 +4651,197 @@ fn collectSubgridContributions(
                 depth + 1
             );
             if ((share_cols && !child_share_cols) || (share_rows && !child_share_rows)) {
+                li.local_col_start = loc_c0;
+                li.local_col_end = loc_c1;
+                li.local_row_start = loc_r0;
+                li.local_row_end = loc_r1;
                 li.col_start = pc0;
                 li.col_end = pc1;
                 li.col_span = if (pc1 > pc0) (pc1 - pc0) else 1;
                 li.row_start = pr0;
                 li.row_end = pr1;
                 li.row_span = if (pr1 > pr0) (pr1 - pr0) else 1;
-                li.margin.left = f32Max(0.0, li.margin.left + child_extra.left);
-                li.margin.right = f32Max(0.0, li.margin.right + child_extra.right);
-                li.margin.top = f32Max(0.0, li.margin.top + child_extra.top);
-                li.margin.bottom = f32Max(0.0, li.margin.bottom + child_extra.bottom);
+                li.margin.left = li.margin.left + child_extra.left;
+                li.margin.right = li.margin.right + child_extra.right;
+                li.margin.top = li.margin.top + child_extra.top;
+                li.margin.bottom = li.margin.bottom + child_extra.bottom;
                 li.is_virtual_subgrid = true;
                 li.skip_col_sizing = !(share_cols && !child_share_cols);
                 li.skip_row_sizing = !(share_rows && !child_share_rows);
                 li.owner_subgrid_item_idx = owner_direct_idx;
+                li.owner_subgrid_node = sub_node;
                 out_items.push(li) catch {};
             }
         } else {
-            li.local_col_start = li.col_start;
-            li.local_col_end = li.col_end;
+            li.local_col_start = loc_c0;
+            li.local_col_end = loc_c1;
+            li.local_row_start = loc_r0;
+            li.local_row_end = loc_r1;
             li.col_start = pc0;
             li.col_end = pc1;
             li.col_span = if (pc1 > pc0) (pc1 - pc0) else 1;
             li.row_start = pr0;
             li.row_end = pr1;
             li.row_span = if (pr1 > pr0) (pr1 - pr0) else 1;
-            li.margin.left = f32Max(0.0, li.margin.left + child_extra.left);
-            li.margin.right = f32Max(0.0, li.margin.right + child_extra.right);
-            li.margin.top = f32Max(0.0, li.margin.top + child_extra.top);
-            li.margin.bottom = f32Max(0.0, li.margin.bottom + child_extra.bottom);
+            li.margin.left = li.margin.left + child_extra.left;
+            li.margin.right = li.margin.right + child_extra.right;
+            li.margin.top = li.margin.top + child_extra.top;
+            li.margin.bottom = li.margin.bottom + child_extra.bottom;
             li.is_virtual_subgrid = true;
             li.skip_col_sizing = !share_cols;
             li.skip_row_sizing = !share_rows;
             li.owner_subgrid_item_idx = owner_direct_idx;
+            li.owner_subgrid_node = sub_node;
             out_items.push(li) catch {};
         }
     }
 }
 
-/// Resolves standalone column widths for a single-axis row-subgrid (`!sub_cols && sub_rows`) once the
-/// parent grid's columns have finalized, updating `standalone_area_w` on its virtual row-sizing items.
+/// Resolves standalone row track heights for a column-only subgrid (`subgrid_cols && !subgrid_rows`,
+/// recursively descending into nested column-only subgrids) BEFORE parent Step 3.5 / Step 4 column
+/// sizing so orthogonal (`vertical-lr`/`vertical-rl`) virtual items wrap at exact standalone row heights.
+fn resolveColSubgridStandaloneRowHeights(
+    store: *TaffyStore,
+    sub_node: NodeId,
+    owner_idx: usize,
+    parent_area_h_opt: f32?,
+    items: []GridItem,
+    direct_item_count: usize,
+    depth: u32
+) {
+    if (depth > 16) return;
+    const s_norm = normalizeGridStyleForPhysicalAxes(store, sub_node);
+    const s_style = s_norm.style;
+    if (s_style.grid_subgrid_rows) {
+        // Shared rows: propagate definite parent row span minus MBP into nested column-only subgrids
+        const s_pad = resolveRectLp(s_style.padding, null);
+        const s_border = resolveRectLp(s_style.border, null);
+        const s_margin = resolveRectLpa(s_style.margin, null);
+        const s_sb = resolveScrollbarGutter(s_style);
+        const s_inset_h = rectVerticalSum(s_pad) + rectVerticalSum(s_border) + s_sb.height;
+        const inner_h_opt: f32? = if (ph := parent_area_h_opt)
+            f32Max(0.0, ph - s_margin.top - s_margin.bottom - s_inset_h)
+        else
+            null;
+        if (ih := inner_h_opt) {
+            let vi = direct_item_count;
+            while (vi < items.len) : (vi += 1) {
+                if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
+                    items[vi].standalone_area_h = ih;
+                }
+            }
+        }
+        const ch_cnt = store.nodes[sub_node as usize].children_len;
+        let ci: usize = 0;
+        while (ci < ch_cnt) : (ci += 1) {
+            const cid = store.nodes[sub_node as usize].children[ci];
+            const cst = store.getStyle(cid);
+            if (cst.display == .Grid && !cst.contain.prohibitsSubgrid()) {
+                const cn = normalizeGridStyleForPhysicalAxes(store, cid);
+                if (cn.style.grid_subgrid_columns) {
+                    resolveColSubgridStandaloneRowHeights(store, cid, owner_idx, inner_h_opt, items, direct_item_count, depth + 1);
+                }
+            }
+        }
+        return;
+    }
+
+    const s_pad = resolveRectLp(s_style.padding, null);
+    const s_border = resolveRectLp(s_style.border, null);
+    const s_margin = resolveRectLpa(s_style.margin, null);
+    const s_sb = resolveScrollbarGutter(s_style);
+    const s_pb_h = rectVerticalSum(s_pad) + rectVerticalSum(s_border);
+    const s_inset_h = s_pb_h + s_sb.height;
+    const s_exp = resolveNodeExplicitSize(s_style, null, parent_area_h_opt, 0.0, s_pb_h);
+    const s_min = resolveNodeMinSize(s_style, null, parent_area_h_opt, 0.0, s_pb_h);
+    const s_max = resolveNodeMaxSize(s_style, null, parent_area_h_opt, 0.0, s_pb_h);
+    let sub_inner_h_opt: f32? = null;
+    if (eh := s_exp.height) {
+        const clamped_h = f32Max(s_inset_h, f32Clamp(eh, s_min.height, s_max.height));
+        sub_inner_h_opt = f32Max(0.0, clamped_h - s_inset_h);
+    } else if (ph := parent_area_h_opt) {
+        const stretched_h = f32Max(s_inset_h, f32Clamp(ph - s_margin.top - s_margin.bottom, s_min.height, s_max.height));
+        sub_inner_h_opt = f32Max(0.0, stretched_h - s_inset_h);
+    }
+    const sub_row_gap = s_style.gap.height.resolveOrZero(sub_inner_h_opt);
+    const auto_rep = resolveAutoRepeatConstraint(sub_inner_h_opt, s_min.height, s_max.height, sub_inner_h_opt, s_inset_h);
+    let exp_rows = expandTemplateTracks(store.allocator, s_style.grid_template_rows, sub_inner_h_opt, auto_rep.size, sub_row_gap, auto_rep.strategy);
+    defer exp_rows.deinit();
+
+    let max_r: usize = if (exp_rows.len > 0) exp_rows.len else 1;
+    let vi = direct_item_count;
+    while (vi < items.len) : (vi += 1) {
+        if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && items[vi].local_row_end > max_r) {
+            max_r = items[vi].local_row_end;
+        }
+    }
+    let s_tracks = ManagedVec<GridTrack>.init(store.allocator);
+    defer s_tracks.deinit();
+    let ri: usize = 0;
+    while (ri < max_r) : (ri += 1) {
+        if (ri < exp_rows.tracks.items.len) {
+            s_tracks.push(exp_rows.tracks.items[ri]) catch return;
+        } else {
+            const imp = ri - exp_rows.tracks.items.len;
+            const afn = if (s_style.grid_auto_rows_list.len > 0) s_style.grid_auto_rows_list[imp % s_style.grid_auto_rows_list.len] else s_style.grid_auto_rows;
+            s_tracks.push(initGridTrack(afn, sub_inner_h_opt, false)) catch return;
+        }
+    }
+
+    // Resolve definite / fr / stretched standalone row track heights when subgrid inner height is known
+    let has_resolved_tracks = false;
+    if (sih := sub_inner_h_opt) {
+        const s_align = s_style.align_content orelse .Stretch;
+        maximizeTracks(s_tracks.items, AvailableSpace.definite(sih), sub_row_gap);
+        resolveFrTracks(s_tracks.items, sih, sub_row_gap, 0.0);
+        stretchAutoTracks(s_tracks.items, null, sih, sub_row_gap, s_align);
+        * = computeTrackOffsetsWithAlignment(s_tracks.items, sub_row_gap, sih, s_align, false);
+        has_resolved_tracks = true;
+    }
+
+    vi = direct_item_count;
+    while (vi < items.len) : (vi += 1) {
+        if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
+            const lr0 = items[vi].local_row_start;
+            const lr1 = items[vi].local_row_end;
+            if (lr1 > lr0 && lr1 <= s_tracks.items.len) {
+                if (has_resolved_tracks) {
+                    const b = spanAreaBounds(s_tracks.items, lr0, lr1);
+                    items[vi].standalone_area_h = f32Max(0.0, b.end - b.start);
+                } else if (dh := definiteTrackSpanSize(s_tracks.items, lr0, lr1, sub_row_gap, sub_inner_h_opt, false)) {
+                    items[vi].standalone_area_h = dh;
+                }
+            }
+        }
+    }
+
+    // Recurse into direct child column-subgrids passing their resolved standalone row track height
+    const ch_cnt = store.nodes[sub_node as usize].children_len;
+    let ci: usize = 0;
+    while (ci < ch_cnt) : (ci += 1) {
+        const cid = store.nodes[sub_node as usize].children[ci];
+        const cst = store.getStyle(cid);
+        if (cst.display == .Grid && !cst.contain.prohibitsSubgrid()) {
+            const cn = normalizeGridStyleForPhysicalAxes(store, cid);
+            if (cn.style.grid_subgrid_columns) {
+                let child_row_h: f32? = sub_inner_h_opt;
+                if (s_tracks.items.len > 0) {
+                    if (has_resolved_tracks) {
+                        const b = spanAreaBounds(s_tracks.items, 0, 1);
+                        child_row_h = f32Max(0.0, b.end - b.start);
+                    } else if (dh := definiteTrackSpanSize(s_tracks.items, 0, 1, sub_row_gap, sub_inner_h_opt, false)) {
+                        child_row_h = dh;
+                    }
+                }
+                resolveColSubgridStandaloneRowHeights(store, cid, owner_idx, child_row_h, items, direct_item_count, depth + 1);
+            }
+        }
+    }
+}
+
+/// Recursively resolves standalone column widths for row-subgrids (including nested subgrids that
+/// mix `subgrid` and standalone column tracks, e.g. WPT `auto-track-sizing-002`) once parent columns
+/// have finalized, updating `standalone_area_w` on virtual row-sizing items.
 fn resolveRowSubgridStandaloneColWidths(
     store: *TaffyStore,
     sub_node: NodeId,
@@ -4561,8 +4849,10 @@ fn resolveRowSubgridStandaloneColWidths(
     parent_area_w: f32,
     items: []GridItem,
     direct_item_count: usize,
-    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput,
+    depth: u32
 ) {
+    if (depth > 16) return;
     const s_norm = normalizeGridStyleForPhysicalAxes(store, sub_node);
     const s_style = s_norm.style;
     const s_pad = resolveRectLp(s_style.padding, parent_area_w);
@@ -4571,6 +4861,33 @@ fn resolveRowSubgridStandaloneColWidths(
     const s_sb = resolveScrollbarGutter(s_style);
     const s_pb_w = rectHorizontalSum(s_pad) + rectHorizontalSum(s_border);
     const s_inset_w = s_pb_w + s_sb.width;
+
+    if (s_style.grid_subgrid_columns) {
+        // Shared columns: subtract this subgrid's MBP from inherited width and recurse into nested row-subgrids.
+        const m_l: f32 = if (s_style.margin.left.isAuto()) 0.0 else s_margin.left;
+        const m_r: f32 = if (s_style.margin.right.isAuto()) 0.0 else s_margin.right;
+        const sub_inner_w = f32Max(0.0, parent_area_w - m_l - m_r - s_inset_w);
+        let vi = direct_item_count;
+        while (vi < items.len) : (vi += 1) {
+            if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && depth > 0) {
+                items[vi].standalone_area_w = sub_inner_w;
+            }
+        }
+        const ch_cnt = store.nodes[sub_node as usize].children_len;
+        let ci: usize = 0;
+        while (ci < ch_cnt) : (ci += 1) {
+            const cid = store.nodes[sub_node as usize].children[ci];
+            const cst = store.getStyle(cid);
+            if (cst.display == .Grid && !cst.contain.prohibitsSubgrid()) {
+                const cn = normalizeGridStyleForPhysicalAxes(store, cid);
+                if (cn.style.grid_subgrid_rows) {
+                    resolveRowSubgridStandaloneColWidths(store, cid, owner_idx, sub_inner_w, items, direct_item_count, compute_child, depth + 1);
+                }
+            }
+        }
+        return;
+    }
+
     const s_exp = resolveNodeExplicitSize(s_style, parent_area_w, null, s_pb_w, 0.0);
     const s_min = resolveNodeMinSize(s_style, parent_area_w, null, s_pb_w, 0.0);
     const s_max = resolveNodeMaxSize(s_style, parent_area_w, null, s_pb_w, 0.0);
@@ -4582,16 +4899,12 @@ fn resolveRowSubgridStandaloneColWidths(
     const sub_col_gap = s_style.gap.width.resolveOrZero(sub_inner_w);
 
     const auto_rep = resolveAutoRepeatConstraint(sub_inner_w, s_min.width, s_max.width, sub_inner_w, s_inset_w);
-    const exp_cols = expandTemplateTracks(store.allocator, s_style.grid_template_columns, sub_inner_w, auto_rep.size, sub_col_gap, auto_rep.strategy);
-    defer {
-        if (exp_cols.tracks.len > 0) {
-            store.allocator.free(exp_cols.tracks);
-        }
-    }
+    let exp_cols = expandTemplateTracks(store.allocator, s_style.grid_template_columns, sub_inner_w, auto_rep.size, sub_col_gap, auto_rep.strategy);
+    defer exp_cols.deinit();
     let max_c: usize = if (exp_cols.len > 0) exp_cols.len else 1;
     let vi = direct_item_count;
     while (vi < items.len) : (vi += 1) {
-        if (items[vi].owner_subgrid_item_idx == owner_idx && !items[vi].is_edge_strut && items[vi].local_col_end > max_c) {
+        if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && items[vi].local_col_end > max_c) {
             max_c = items[vi].local_col_end;
         }
     }
@@ -4599,24 +4912,24 @@ fn resolveRowSubgridStandaloneColWidths(
     defer s_tracks.deinit();
     let ci: usize = 0;
     while (ci < max_c) : (ci += 1) {
-        if (ci < exp_cols.tracks.len) {
-            s_tracks.push(exp_cols.tracks[ci]) catch return;
+        if (ci < exp_cols.tracks.items.len) {
+            s_tracks.push(exp_cols.tracks.items[ci]) catch return;
         } else {
-            const imp = ci - exp_cols.tracks.len;
+            const imp = ci - exp_cols.tracks.items.len;
             const afn = if (s_style.grid_auto_columns_list.len > 0) s_style.grid_auto_columns_list[imp % s_style.grid_auto_columns_list.len] else s_style.grid_auto_columns;
             s_tracks.push(initGridTrack(afn, sub_inner_w, false)) catch return;
         }
     }
     vi = direct_item_count;
     while (vi < items.len) : (vi += 1) {
-        if (items[vi].owner_subgrid_item_idx == owner_idx && !items[vi].is_edge_strut) {
+        if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
             const lc0 = items[vi].local_col_start;
             const lc1 = items[vi].local_col_end;
             if (lc1 == lc0 + 1 && lc0 < s_tracks.items.len && isIntrinsicMinTrack(s_tracks.items[lc0].func, sub_inner_w)) {
                 const m_h = items[vi].margin.left + items[vi].margin.right;
                 let cw: f32 = 0.0;
                 if (ew := items[vi].exp_w) {
-                    cw = f32Max(items[vi].pb_w, f32Clamp(ew, items[vi].min_w, items[vi].max_w)) + m_h;
+                    cw = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(ew, items[vi].min_w, items[vi].max_w)) + m_h);
                 } else {
                     const mout = compute_child(store, items[vi].node, LayoutInput{
                         run_mode: .ComputeSize,
@@ -4627,7 +4940,7 @@ fn resolveRowSubgridStandaloneColWidths(
                         avail_width: AvailableSpace.maxContent(),
                         avail_height: AvailableSpace.maxContent(),
                     });
-                    cw = f32Max(items[vi].pb_w, f32Clamp(mout.size.width, items[vi].min_w, items[vi].max_w)) + m_h;
+                    cw = f32Max(0.0, f32Max(items[vi].pb_w, f32Clamp(mout.size.width, items[vi].min_w, items[vi].max_w)) + m_h);
                 }
                 if (cw > s_tracks.items[lc0].base_size) {
                     s_tracks.items[lc0].base_size = cw;
@@ -4646,9 +4959,27 @@ fn resolveRowSubgridStandaloneColWidths(
 
     vi = direct_item_count;
     while (vi < items.len) : (vi += 1) {
-        if (items[vi].owner_subgrid_item_idx == owner_idx && !items[vi].is_edge_strut) {
+        if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
             const b = spanAreaBounds(s_tracks.items, items[vi].local_col_start, items[vi].local_col_end);
             items[vi].standalone_area_w = f32Max(0.0, b.end - b.start);
+        }
+    }
+
+    // Recurse into direct child row-subgrids with their resolved standalone column width
+    const ch_cnt = store.nodes[sub_node as usize].children_len;
+    let cki: usize = 0;
+    while (cki < ch_cnt) : (cki += 1) {
+        const cid = store.nodes[sub_node as usize].children[cki];
+        const cst = store.getStyle(cid);
+        if (cst.display == .Grid && !cst.contain.prohibitsSubgrid()) {
+            const cn = normalizeGridStyleForPhysicalAxes(store, cid);
+            if (cn.style.grid_subgrid_rows) {
+                const c_area_w = if (s_tracks.items.len > 0)
+                    f32Max(0.0, spanAreaBounds(s_tracks.items, 0, 1).end - spanAreaBounds(s_tracks.items, 0, 1).start)
+                else
+                    sub_inner_w;
+                resolveRowSubgridStandaloneColWidths(store, cid, owner_idx, c_area_w, items, direct_item_count, compute_child, depth + 1);
+            }
         }
     }
 }
@@ -4753,8 +5084,8 @@ fn computeGridLayoutInternal(
     const row_gap = if (sg_has_rows) subgrid_ctx_opt.?.rows.gap else style.gap.height.resolveOrZero(inner_h);
 
     // 0. Expand explicit column & row templates (or adopt inherited subgrid track count)
-    const exp_col_tracks = if (sg_has_cols)
-        ExpandedTracks{ tracks: [], len: subgrid_ctx_opt.?.cols.tracks.len }
+    let exp_col_tracks = if (sg_has_cols)
+        ExpandedTracks{ tracks: ManagedVec<GridTrack>.init(store.allocator), len: subgrid_ctx_opt.?.cols.tracks.len }
     else
         expandTemplateTracks(
             store.allocator,
@@ -4764,13 +5095,9 @@ fn computeGridLayoutInternal(
             col_gap,
             auto_rep_w.strategy
         );
-    defer {
-        if (exp_col_tracks.tracks.len > 0) {
-            store.allocator.free(exp_col_tracks.tracks);
-        }
-    }
-    const exp_row_tracks = if (sg_has_rows)
-        ExpandedTracks{ tracks: [], len: subgrid_ctx_opt.?.rows.tracks.len }
+    defer exp_col_tracks.deinit();
+    let exp_row_tracks = if (sg_has_rows)
+        ExpandedTracks{ tracks: ManagedVec<GridTrack>.init(store.allocator), len: subgrid_ctx_opt.?.rows.tracks.len }
     else
         expandTemplateTracks(
             store.allocator,
@@ -4780,11 +5107,7 @@ fn computeGridLayoutInternal(
             row_gap,
             auto_rep_h.strategy
         );
-    defer {
-        if (exp_row_tracks.tracks.len > 0) {
-            store.allocator.free(exp_row_tracks.tracks);
-        }
-    }
+    defer exp_row_tracks.deinit();
 
     // 0b. Parse grid-template-areas & resolve effective named lines (including inherited subgrid lines/areas)
     const parsed_areas = parseGridTemplateAreasDetailed(store.allocator, style.grid_template_areas);
@@ -5359,15 +5682,51 @@ fn computeGridLayoutInternal(
         k += 1;
     }
 
-    // 2d. Flatten subgrid children into virtual sizing contributions for non-inherited parent axes (CSS Grid L2 §2.5)
+    // 3. Build final column and row track lists (inherited subgrid tracks, or explicit expanded + implicit auto tracks)
     const is_rtl = style.direction == .Rtl;
     const self_y_rtl = norm_self.transposed && norm_self.orig_dir_rtl;
+    let col_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
+    defer col_tracks_vec.deinit();
+    let row_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
+    defer row_tracks_vec.deinit();
+    {
+        let ci_t: usize = 0;
+        while (ci_t < num_cols) : (ci_t += 1) {
+            if (sg_has_cols) {
+                col_tracks_vec.push(subgrid_ctx_opt.?.cols.tracks[ci_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            } else if (ci_t < exp_col_tracks.tracks.items.len) {
+                col_tracks_vec.push(exp_col_tracks.tracks.items[ci_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            } else {
+                const imp_c = if (ci_t >= exp_col_tracks.tracks.items.len) ci_t - exp_col_tracks.tracks.items.len else 0;
+                const ac_fn = if (style.grid_auto_columns_list.len > 0) style.grid_auto_columns_list[imp_c % style.grid_auto_columns_list.len] else style.grid_auto_columns;
+                col_tracks_vec.push(initGridTrack(ac_fn, inner_w, false)) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            }
+        }
+        let ri_t: usize = 0;
+        while (ri_t < num_rows) : (ri_t += 1) {
+            if (sg_has_rows) {
+                row_tracks_vec.push(subgrid_ctx_opt.?.rows.tracks[ri_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            } else if (ri_t < exp_row_tracks.tracks.items.len) {
+                row_tracks_vec.push(exp_row_tracks.tracks.items[ri_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            } else {
+                const imp_r = if (ri_t >= exp_row_tracks.tracks.items.len) ri_t - exp_row_tracks.tracks.items.len else 0;
+                const ar_fn = if (style.grid_auto_rows_list.len > 0) style.grid_auto_rows_list[imp_r % style.grid_auto_rows_list.len] else style.grid_auto_rows;
+                row_tracks_vec.push(initGridTrack(ar_fn, inner_h, false)) catch return LayoutOutput.fromSize(inset_w, inset_h);
+            }
+        }
+    }
+    let col_tracks = col_tracks_vec.items;
+    let row_tracks = row_tracks_vec.items;
+
+    // 3b. Flatten subgrid children into virtual sizing contributions for non-inherited parent axes (CSS Grid L2 §2.5)
     if (has_any_subgrid_child) {
         let sk: usize = 0;
         while (sk < direct_item_count) : (sk += 1) {
             const sc = items_vec.items[sk].subgrid_cols && !sg_has_cols;
             const sr = items_vec.items[sk].subgrid_rows && !sg_has_rows;
             if (sc || sr) {
+                const span_w_opt = definiteTrackSpanSize(col_tracks, items_vec.items[sk].col_start, items_vec.items[sk].col_end, col_gap, inner_w, sg_has_cols);
+                const span_h_opt = definiteTrackSpanSize(row_tracks, items_vec.items[sk].row_start, items_vec.items[sk].row_end, row_gap, inner_h, sg_has_rows);
                 collectSubgridContributions(
                     store,
                     items_vec.items[sk].node,
@@ -5376,14 +5735,20 @@ fn computeGridLayoutInternal(
                     items_vec.items[sk].col_end,
                     items_vec.items[sk].row_start,
                     items_vec.items[sk].row_end,
+                    items_vec.items[sk].col_start,
+                    items_vec.items[sk].row_start,
                     sc,
                     sr,
+                    is_rtl,
+                    self_y_rtl,
                     is_rtl,
                     self_y_rtl,
                     col_gap,
                     row_gap,
                     inner_w,
                     inner_h,
+                    span_w_opt,
+                    span_h_opt,
                     eff_col_names,
                     eff_row_names,
                     areas_slice,
@@ -5397,39 +5762,25 @@ fn computeGridLayoutInternal(
     let items = items_vec.items;
     const item_count = items_vec.items.len;
 
-    // 3. Build final column and row track lists (inherited subgrid tracks, or explicit expanded + implicit auto tracks)
-    let col_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
-    defer col_tracks_vec.deinit();
-    let row_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
-    defer row_tracks_vec.deinit();
-    {
-        let ci_t: usize = 0;
-        while (ci_t < num_cols) : (ci_t += 1) {
-            if (sg_has_cols) {
-                col_tracks_vec.push(subgrid_ctx_opt.?.cols.tracks[ci_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
-            } else if (ci_t < exp_col_tracks.tracks.len) {
-                col_tracks_vec.push(exp_col_tracks.tracks[ci_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
-            } else {
-                const imp_c = if (ci_t >= exp_col_tracks.tracks.len) ci_t - exp_col_tracks.tracks.len else 0;
-                const ac_fn = if (style.grid_auto_columns_list.len > 0) style.grid_auto_columns_list[imp_c % style.grid_auto_columns_list.len] else style.grid_auto_columns;
-                col_tracks_vec.push(initGridTrack(ac_fn, inner_w, false)) catch return LayoutOutput.fromSize(inset_w, inset_h);
-            }
-        }
-        let ri_t: usize = 0;
-        while (ri_t < num_rows) : (ri_t += 1) {
-            if (sg_has_rows) {
-                row_tracks_vec.push(subgrid_ctx_opt.?.rows.tracks[ri_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
-            } else if (ri_t < exp_row_tracks.tracks.len) {
-                row_tracks_vec.push(exp_row_tracks.tracks[ri_t]) catch return LayoutOutput.fromSize(inset_w, inset_h);
-            } else {
-                const imp_r = if (ri_t >= exp_row_tracks.tracks.len) ri_t - exp_row_tracks.tracks.len else 0;
-                const ar_fn = if (style.grid_auto_rows_list.len > 0) style.grid_auto_rows_list[imp_r % style.grid_auto_rows_list.len] else style.grid_auto_rows;
-                row_tracks_vec.push(initGridTrack(ar_fn, inner_h, false)) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    // 3c. For column-subgrids (`subgrid_cols`), resolve standalone row track heights before Step 3.5 / Step 4
+    // so orthogonal (`vertical-lr`/`vertical-rl`) virtual items measure width at their exact standalone row height.
+    if (has_any_subgrid_child && !sg_has_cols) {
+        let sk: usize = 0;
+        while (sk < direct_item_count) : (sk += 1) {
+            if (items[sk].subgrid_cols) {
+                const p_rh_opt = definiteTrackSpanSize(row_tracks, items[sk].row_start, items[sk].row_end, row_gap, inner_h, sg_has_rows);
+                resolveColSubgridStandaloneRowHeights(
+                    store,
+                    items[sk].node,
+                    sk,
+                    p_rh_opt,
+                    items,
+                    direct_item_count,
+                    0
+                );
             }
         }
     }
-    let col_tracks = col_tracks_vec.items;
-    let row_tracks = row_tracks_vec.items;
 
     // Collapse empty repeat(auto-fit) tracks (tracks with no items placed in them; skipped on subgridded axes)
     if (!sg_has_cols || !sg_has_rows) {
@@ -5536,7 +5887,7 @@ fn computeGridLayoutInternal(
 
             const r0 = items[k].row_start;
             const r1 = items[k].row_end;
-            const row_span_h = definiteTrackSpanSize(row_tracks, r0, r1, row_gap, inner_h, sg_has_rows);
+            const row_span_h = items[k].standalone_area_h orelse definiteTrackSpanSize(row_tracks, r0, r1, row_gap, inner_h, sg_has_rows);
             const eff_parent_h: f32? = row_span_h orelse inner_h;
             const cstyle_x = store.getStyle(items[k].node);
             const cyclic_pct_w = (cstyle_x.size.width.kind == .Percent) && !spanHasDefiniteTracks(col_tracks, c0, c1, inner_w);
@@ -5669,11 +6020,11 @@ fn computeGridLayoutInternal(
                         let max_c_w: f32 = 0.0;
                         if (items[idx].exp_w != null && !cyclic_pct_w) {
                             const ew = items[idx].exp_w.?;
-                            const cw = f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, max_w_eff)) + m_h;
+                            const cw = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, max_w_eff)) + m_h);
                             min_c_w = cw;
                             max_c_w = cw;
                         } else {
-                            const row_span_h_col = definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
+                            const row_span_h_col = items[idx].standalone_area_h orelse definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
                             const col_parent_h: f32? = row_span_h_col orelse inner_h;
                             const col_avail_h = if (rsh := row_span_h_col)
                                 AvailableSpace.definite(f32Max(0.0, rsh - items[idx].margin.top - items[idx].margin.bottom))
@@ -5688,35 +6039,78 @@ fn computeGridLayoutInternal(
                                 avail_width: AvailableSpace.minContent(),
                                 avail_height: col_avail_h,
                             };
-                            const min_out = compute_child(store, items[idx].node, min_in);
-                            min_c_w = f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, max_w_eff)) + m_h;
-
-                            if (items[idx].has_col_baseline_measured) {
-                                max_c_w = f32Max(min_c_w, items[idx].measured_w + m_h);
-                            } else {
-                                const max_in = LayoutInput{
-                                    run_mode: .ComputeSize,
-                                    known_width: null,
-                                    known_height: items[idx].exp_h,
-                                    parent_width: if (cyclic_pct_w) null else inner_w,
-                                    parent_height: col_parent_h,
-                                    avail_width: AvailableSpace.maxContent(),
-                                    avail_height: col_avail_h,
+                            let min_out = LayoutOutput.zero();
+                            let max_out = LayoutOutput.zero();
+                            if (!items[idx].is_virtual_subgrid && !items[idx].subgrid_cols && items[idx].subgrid_rows) {
+                                // Single-axis row-subgrid: pass row span count so `grid-auto-flow: column` wraps across rows!
+                                const rs_n = if (items[idx].row_end > items[idx].row_start) (items[idx].row_end - items[idx].row_start) else 1;
+                                let ph_rows = ManagedVec<GridTrack>.init(store.allocator);
+                                defer ph_rows.deinit();
+                                let pr_i: usize = 0;
+                                while (pr_i < rs_n) : (pr_i += 1) {
+                                    const pr_idx = items[idx].row_start + pr_i;
+                                    const rsz = if (pr_idx < row_tracks.len) row_tracks[pr_idx].base_size else 0.0;
+                                    ph_rows.push(GridTrack{ func: TrackSizingFunction.length(rsz), base_size: rsz, growth_limit: rsz }) catch break;
+                                }
+                                const rs_ctx = SubgridContext{
+                                    rows: SubgridAxisOverride{
+                                        active: true,
+                                        tracks: ph_rows.items,
+                                        gap: row_gap,
+                                    },
                                 };
-                                const max_out = compute_child(store, items[idx].node, max_in);
-                                max_c_w = f32Max(min_c_w, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, max_w_eff)) + m_h);
+                                min_out = computeGridLayoutInternal(store, items[idx].node, min_in, &rs_ctx, compute_child);
+                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, max_w_eff)) + m_h);
+                                if (items[idx].has_col_baseline_measured) {
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
+                                } else {
+                                    const max_in = LayoutInput{
+                                        run_mode: .ComputeSize,
+                                        known_width: null,
+                                        known_height: items[idx].exp_h,
+                                        parent_width: if (cyclic_pct_w) null else inner_w,
+                                        parent_height: col_parent_h,
+                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_height: col_avail_h,
+                                    };
+                                    max_out = computeGridLayoutInternal(store, items[idx].node, max_in, &rs_ctx, compute_child);
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, max_w_eff)) + m_h));
+                                }
+                            } else {
+                                min_out = compute_child(store, items[idx].node, min_in);
+                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, max_w_eff)) + m_h);
+                                if (items[idx].has_col_baseline_measured) {
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
+                                } else {
+                                    const max_in = LayoutInput{
+                                        run_mode: .ComputeSize,
+                                        known_width: null,
+                                        known_height: items[idx].exp_h,
+                                        parent_width: if (cyclic_pct_w) null else inner_w,
+                                        parent_height: col_parent_h,
+                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_height: col_avail_h,
+                                    };
+                                    max_out = compute_child(store, items[idx].node, max_in);
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, max_w_eff)) + m_h));
+                                }
                             }
                         }
 
                         const is_scroll_x = items[idx].overflow_x.isScrollContainer();
-                        const auto_min_w: f32 = if (mw := items[idx].min_w)
-                            (f32Max(items[idx].pb_w, mw) + m_h)
+                        const tr = col_tracks[c0];
+                        const has_fixed_max_col = !tr.func.isFlexible() && tr.fit_content_limit == null && !isIntrinsicMaxTrack(tr.func, inner_w) && tr.growth_limit < INF_TRACK * 0.5;
+                        let auto_min_w: f32 = if (mw := items[idx].min_w)
+                            f32Max(0.0, f32Max(items[idx].pb_w, mw) + m_h)
                         else if (is_scroll_x)
-                            (items[idx].pb_w + m_h)
+                            f32Max(0.0, items[idx].pb_w + m_h)
                         else
                             min_c_w;
+                        // CSS Grid §6.6: Automatic minimum size is clamped by the track's fixed max track sizing function.
+                        if (items[idx].min_w == null && has_fixed_max_col) {
+                            auto_min_w = f32Min(auto_min_w, tr.growth_limit);
+                        }
 
-                        const tr = col_tracks[c0];
                         if (!tr.is_collapsed) {
                             const mk = trackMinKind(tr.func);
                             if (mk == .MinContent) {
@@ -5730,7 +6124,7 @@ fn computeGridLayoutInternal(
                                     col_tracks[c0].planned_base_increase = d;
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_w)) {
-                                const target_b = if (input.avail_width.isMaxContent() && !is_scroll_x) max_c_w else auto_min_w;
+                                const target_b = if (input.avail_width.isMaxContent() && !is_scroll_x && !has_fixed_max_col) max_c_w else auto_min_w;
                                 const d = target_b - tr.base_size;
                                 if (d > col_tracks[c0].planned_base_increase) {
                                     col_tracks[c0].planned_base_increase = d;
@@ -5741,7 +6135,7 @@ fn computeGridLayoutInternal(
                                 const fc_lim = tr.fitContentLimitedGrowthLimit();
                                 const fc_target = f32Min(max_c_w, fc_lim);
                                 if (tr.fit_content_limit == null) {
-                                    const d = f32Max(if (!is_scroll_x) min_c_w else 0.0, fc_target) - tr.base_size;
+                                    const d = f32Max(if (!is_scroll_x) auto_min_w else 0.0, fc_target) - tr.base_size;
                                     if (d > col_tracks[c0].planned_base_increase) {
                                         col_tracks[c0].planned_base_increase = d;
                                     }
@@ -5798,11 +6192,11 @@ fn computeGridLayoutInternal(
                         let min_c_w: f32 = 0.0;
                         let max_c_w: f32 = 0.0;
                         if (ew := items[idx].exp_w) {
-                            const cw = f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, items[idx].max_w)) + m_h;
+                            const cw = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(ew, items[idx].min_w, items[idx].max_w)) + m_h);
                             min_c_w = cw;
                             max_c_w = cw;
                         } else {
-                            const row_span_h_col = definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
+                            const row_span_h_col = items[idx].standalone_area_h orelse definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
                             const col_parent_h: f32? = row_span_h_col orelse inner_h;
                             const col_avail_h = if (rsh := row_span_h_col)
                                 AvailableSpace.definite(f32Max(0.0, rsh - items[idx].margin.top - items[idx].margin.bottom))
@@ -5817,30 +6211,65 @@ fn computeGridLayoutInternal(
                                 avail_width: AvailableSpace.minContent(),
                                 avail_height: col_avail_h,
                             };
-                            const min_out = compute_child(store, items[idx].node, min_in);
-                            min_c_w = f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h;
-
-                            if (items[idx].has_col_baseline_measured) {
-                                max_c_w = f32Max(min_c_w, items[idx].measured_w + m_h);
-                            } else {
-                                const max_in = LayoutInput{
-                                    run_mode: .ComputeSize,
-                                    known_width: null,
-                                    known_height: items[idx].exp_h,
-                                    parent_width: inner_w,
-                                    parent_height: col_parent_h,
-                                    avail_width: AvailableSpace.maxContent(),
-                                    avail_height: col_avail_h,
+                            if (!items[idx].is_virtual_subgrid && !items[idx].subgrid_cols && items[idx].subgrid_rows) {
+                                const rs_n = if (items[idx].row_end > items[idx].row_start) (items[idx].row_end - items[idx].row_start) else 1;
+                                let ph_rows = ManagedVec<GridTrack>.init(store.allocator);
+                                defer ph_rows.deinit();
+                                let pr_i: usize = 0;
+                                while (pr_i < rs_n) : (pr_i += 1) {
+                                    const pr_idx = items[idx].row_start + pr_i;
+                                    const rsz = if (pr_idx < row_tracks.len) row_tracks[pr_idx].base_size else 0.0;
+                                    ph_rows.push(GridTrack{ func: TrackSizingFunction.length(rsz), base_size: rsz, growth_limit: rsz }) catch break;
+                                }
+                                const rs_ctx = SubgridContext{
+                                    rows: SubgridAxisOverride{
+                                        active: true,
+                                        tracks: ph_rows.items,
+                                        gap: row_gap,
+                                    },
                                 };
-                                const max_out = compute_child(store, items[idx].node, max_in);
-                                max_c_w = f32Max(min_c_w, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h);
+                                const min_out = computeGridLayoutInternal(store, items[idx].node, min_in, &rs_ctx, compute_child);
+                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h);
+                                if (items[idx].has_col_baseline_measured) {
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
+                                } else {
+                                    const max_in = LayoutInput{
+                                        run_mode: .ComputeSize,
+                                        known_width: null,
+                                        known_height: items[idx].exp_h,
+                                        parent_width: inner_w,
+                                        parent_height: col_parent_h,
+                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_height: col_avail_h,
+                                    };
+                                    const max_out = computeGridLayoutInternal(store, items[idx].node, max_in, &rs_ctx, compute_child);
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h));
+                                }
+                            } else {
+                                const min_out = compute_child(store, items[idx].node, min_in);
+                                min_c_w = f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h);
+                                if (items[idx].has_col_baseline_measured) {
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, items[idx].measured_w + m_h));
+                                } else {
+                                    const max_in = LayoutInput{
+                                        run_mode: .ComputeSize,
+                                        known_width: null,
+                                        known_height: items[idx].exp_h,
+                                        parent_width: inner_w,
+                                        parent_height: col_parent_h,
+                                        avail_width: AvailableSpace.maxContent(),
+                                        avail_height: col_avail_h,
+                                    };
+                                    const max_out = compute_child(store, items[idx].node, max_in);
+                                    max_c_w = f32Max(min_c_w, f32Max(0.0, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h));
+                                }
                             }
                         }
                         const is_scroll_x = items[idx].overflow_x.isScrollContainer();
                         const auto_min_w: f32 = if (mw := items[idx].min_w)
-                            (f32Max(items[idx].pb_w, mw) + m_h)
+                            f32Max(0.0, f32Max(items[idx].pb_w, mw) + m_h)
                         else if (is_scroll_x)
-                            (items[idx].pb_w + m_h)
+                            f32Max(0.0, items[idx].pb_w + m_h)
                         else
                             min_c_w;
                         s_c0[sc] = c0;
@@ -5918,7 +6347,7 @@ fn computeGridLayoutInternal(
                 }
                 const col_shim = itemColBaselineShim(items[idx], col_bl_groups.items);
                 const m_h = items[idx].margin.left + items[idx].margin.right + col_shim;
-                const row_span_h_flex = definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
+                const row_span_h_flex = items[idx].standalone_area_h orelse definiteTrackSpanSize(row_tracks, items[idx].row_start, items[idx].row_end, row_gap, inner_h, sg_has_rows);
                 const flex_parent_h: f32? = row_span_h_flex orelse inner_h;
                 const flex_avail_h = if (rsh := row_span_h_flex)
                     AvailableSpace.definite(f32Max(0.0, rsh - items[idx].margin.top - items[idx].margin.bottom))
@@ -6007,12 +6436,12 @@ fn computeGridLayoutInternal(
         total_cols_w = computeTrackOffsetsWithAlignment(col_tracks, col_gap, inner_w, col_content_align, is_rtl);
     }
 
-    // 4c. For single-axis row-subgrids (`!subgrid_cols && subgrid_rows`), now that parent columns are finalized,
-    // resolve each subgrid's standalone column widths so its virtual items measure height at exact widths.
+    // 4c. For row-subgrids (including nested subgrids with mixed subgrid/standalone columns), now that
+    // parent columns are finalized, recursively resolve standalone column widths for virtual row-sizing items.
     if (has_any_subgrid_child && !sg_has_rows) {
         let sk: usize = 0;
         while (sk < direct_item_count) : (sk += 1) {
-            if (!items[sk].subgrid_cols && items[sk].subgrid_rows) {
+            if (items[sk].subgrid_rows) {
                 const sc_b = spanAreaBounds(col_tracks, items[sk].col_start, items[sk].col_end);
                 resolveRowSubgridStandaloneColWidths(
                     store,
@@ -6021,7 +6450,8 @@ fn computeGridLayoutInternal(
                     sc_b.end - sc_b.start,
                     items,
                     direct_item_count,
-                    compute_child
+                    compute_child,
+                    0
                 );
             }
         }
@@ -6221,7 +6651,9 @@ fn computeGridLayoutInternal(
                             const cs_is_rtl = cs_st.direction == .Rtl;
                             const cs_mbp_l = items[idx].margin.left + cs_bdr.left + cs_pad.left + (if (cs_is_rtl) cs_sb.width else 0.0);
                             const cs_mbp_r = items[idx].margin.right + cs_bdr.right + cs_pad.right + (if (cs_is_rtl) 0.0 else cs_sb.width);
-                            const cs_cgap = if (cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(area_w);
+                            const cs_spanned_w = f32Max(0.0, area_w - cs_mbp_l - cs_mbp_r);
+                            const cs_cgap_basis = if (cs_st.gap.width.kind == .Percent && cs_spanned_w > 0.0) cs_spanned_w else area_w;
+                            const cs_cgap = if (cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
                             let inh_c = buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[idx].subgrid_flip_col);
                             defer inh_c.deinit();
                             const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
@@ -6269,19 +6701,23 @@ fn computeGridLayoutInternal(
                     }
                     const row_shim = itemRowBaselineShim(items[idx], row_bl_groups.items);
                     const m_v = items[idx].margin.top + items[idx].margin.bottom + row_shim;
-                    min_c_h += m_v;
-                    max_c_h += m_v;
+                    min_c_h = f32Max(0.0, min_c_h + m_v);
+                    max_c_h = f32Max(0.0, max_c_h + m_v);
 
                     const is_scroll_y = items[idx].overflow_y.isScrollContainer();
-                    const auto_min_h: f32 = if (mh := items[idx].min_h)
-                        (f32Max(items[idx].pb_h, mh) + m_v)
+                    let auto_min_h: f32 = if (mh := items[idx].min_h)
+                        f32Max(0.0, f32Max(items[idx].pb_h, mh) + m_v)
                     else if (is_scroll_y)
-                        (items[idx].pb_h + m_v)
+                        f32Max(0.0, items[idx].pb_h + m_v)
                     else
                         min_c_h;
 
                     if (batch.span == 1) {
                         const tr = row_tracks[r0];
+                        const has_fixed_max_row = !tr.func.isFlexible() && tr.fit_content_limit == null && !isIntrinsicMaxTrack(tr.func, inner_h) && tr.growth_limit < INF_TRACK * 0.5;
+                        if (items[idx].min_h == null && has_fixed_max_row) {
+                            auto_min_h = f32Min(auto_min_h, tr.growth_limit);
+                        }
                         if (!tr.is_collapsed) {
                             const mk = trackMinKind(tr.func);
                             if (mk == .MinContent) {
@@ -6332,7 +6768,7 @@ fn computeGridLayoutInternal(
                                 const fc_lim = tr.fitContentLimitedGrowthLimit();
                                 const fc_target = f32Min(max_c_h, fc_lim);
                                 if (tr.fit_content_limit == null) {
-                                    const d = f32Max(if (!is_scroll_y) min_c_h else 0.0, fc_target) - tr.base_size;
+                                    const d = f32Max(if (!is_scroll_y) auto_min_h else 0.0, fc_target) - tr.base_size;
                                     if (d > row_tracks[r0].planned_base_increase) {
                                         row_tracks[r0].planned_base_increase = d;
                                     }
@@ -6622,266 +7058,281 @@ fn computeGridLayoutInternal(
 
     let item_finals = ManagedVec<GridItemFinalMetrics>.init(store.allocator);
     defer item_finals.deinit();
-
-    // Pass 7a: Lay out each direct grid item (passing SubgridContext to subgrid children)
-    // and accumulate exact final baseline sharing-group max metrics
-    k = 0;
-    while (k < direct_item_count) {
-        const c0 = items[k].col_start;
-        const c1 = items[k].col_end;
-        const r0 = items[k].row_start;
-        const r1 = items[k].row_end;
-
-        const col_b = spanAreaBounds(col_tracks, c0, c1);
-        const row_b = spanAreaBounds(row_tracks, r0, r1);
-        const area_w = col_b.end - col_b.start;
-        const area_h = row_b.end - row_b.start;
-
-        const cstyle = store.getStyle(items[k].node);
-        const cexp = resolveNodeExplicitSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
-        const cmin = resolveNodeMinSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
-        const cmax = resolveNodeMaxSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
-
-        let child_known_w: f32? = if (items[k].subgrid_cols) null else cexp.width;
-        if (cw := child_known_w) {
-            child_known_w = f32Max(items[k].pb_w, f32Clamp(cw, cmin.width, cmax.width));
-        } else if (items[k].justify_self == .Stretch && !items[k].margin_left_auto && !items[k].margin_right_auto) {
-            const stretched = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
-            child_known_w = if (items[k].subgrid_cols)
-                stretched
-            else
-                f32Max(items[k].pb_w, f32Clamp(stretched, cmin.width, cmax.width));
+    {
+        let fi_init: usize = 0;
+        while (fi_init < direct_item_count) : (fi_init += 1) {
+            item_finals.push(GridItemFinalMetrics{}) catch return LayoutOutput.fromSize(inset_w, inset_h);
         }
-
-        let child_known_h: f32? = if (items[k].subgrid_rows) null else cexp.height;
-        if (ch := child_known_h) {
-            child_known_h = f32Max(items[k].pb_h, f32Clamp(ch, cmin.height, cmax.height));
-        } else if (items[k].align_self == .Stretch && !items[k].margin_top_auto && !items[k].margin_bottom_auto) {
-            const stretched = f32Max(items[k].pb_h, area_h - items[k].margin.top - items[k].margin.bottom);
-            child_known_h = if (items[k].subgrid_rows)
-                stretched
-            else
-                f32Max(items[k].pb_h, f32Clamp(stretched, cmin.height, cmax.height));
-        }
-
-        const cinput = LayoutInput{
-            run_mode: .PerformLayout,
-            known_width: child_known_w,
-            known_height: child_known_h,
-            parent_width: area_w,
-            parent_height: area_h,
-            avail_width: AvailableSpace.definite(area_w),
-            avail_height: AvailableSpace.definite(area_h),
-        };
-        let cout = LayoutOutput.zero();
-        if (items[k].subgrid_cols || items[k].subgrid_rows) {
-            const cs_n = normalizeGridStyleForPhysicalAxes(store, items[k].node);
-            const cs_st = cs_n.style;
-            const cs_pad = resolveRectLp(cs_st.padding, area_w);
-            const cs_bdr = resolveRectLp(cs_st.border, area_w);
-            const cs_sb = resolveScrollbarGutter(cs_st);
-            const cs_is_rtl = cs_st.direction == .Rtl;
-            const cs_mbp_l = items[k].margin.left + cs_bdr.left + cs_pad.left + (if (cs_is_rtl) cs_sb.width else 0.0);
-            const cs_mbp_r = items[k].margin.right + cs_bdr.right + cs_pad.right + (if (cs_is_rtl) 0.0 else cs_sb.width);
-            const cs_mbp_t = items[k].margin.top + cs_bdr.top + cs_pad.top;
-            const cs_mbp_b = items[k].margin.bottom + cs_bdr.bottom + cs_pad.bottom + cs_sb.height;
-            const cs_cgap = if (items[k].subgrid_cols && cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(area_w);
-            const cs_rgap = if (items[k].subgrid_rows && cs_st.grid_subgrid_row_gap_inherit) row_gap else cs_st.gap.height.resolveOrZero(area_h);
-
-            const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
-            defer {
-                if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
-            }
-            const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
-            let cs_ma = mergeSubgridAreas(
-                store.allocator,
-                cs_own_as,
-                areas_slice,
-                items[k].subgrid_cols,
-                c0,
-                c1 - c0,
-                items[k].subgrid_flip_col,
-                items[k].subgrid_rows,
-                r0,
-                r1 - r0,
-                items[k].subgrid_flip_row
-            );
-            defer cs_ma.deinit();
-
-            let inh_cols = if (items[k].subgrid_cols)
-                buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
-            else
-                ManagedVec<GridTrack>.init(store.allocator);
-            defer inh_cols.deinit();
-            let inh_col_names = if (items[k].subgrid_cols)
-                mergeSubgridNamedLines(store.allocator, eff_col_names, areas_slice, true, c0, c1 - c0, items[k].subgrid_flip_col, cs_st.grid_template_column_names, cs_st.grid_subgrid_column_line_names_raw, cs_st.grid_subgrid_column_repeat_names, cs_st.grid_subgrid_column_repeat_period, cs_ma.items)
-            else
-                ManagedVec<NamedGridLine>.init(store.allocator);
-            defer inh_col_names.deinit();
-            let inh_col_bl = if (items[k].subgrid_cols)
-                buildInheritedSubgridBaselineGroups(store.allocator, col_bl_groups.items, c0, c1, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
-            else
-                ManagedVec<TrackBaselineGroup>.init(store.allocator);
-            defer inh_col_bl.deinit();
-
-            let inh_rows = if (items[k].subgrid_rows)
-                buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
-            else
-                ManagedVec<GridTrack>.init(store.allocator);
-            defer inh_rows.deinit();
-            let inh_row_names = if (items[k].subgrid_rows)
-                mergeSubgridNamedLines(store.allocator, eff_row_names, areas_slice, false, r0, r1 - r0, items[k].subgrid_flip_row, cs_st.grid_template_row_names, cs_st.grid_subgrid_row_line_names_raw, cs_st.grid_subgrid_row_repeat_names, cs_st.grid_subgrid_row_repeat_period, cs_ma.items)
-            else
-                ManagedVec<NamedGridLine>.init(store.allocator);
-            defer inh_row_names.deinit();
-            let inh_row_bl = if (items[k].subgrid_rows)
-                buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups.items, r0, r1, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
-            else
-                ManagedVec<TrackBaselineGroup>.init(store.allocator);
-            defer inh_row_bl.deinit();
-
-            const child_sg_ctx = SubgridContext{
-                cols: SubgridAxisOverride{
-                    active: items[k].subgrid_cols,
-                    tracks: inh_cols.items,
-                    gap: cs_cgap,
-                    names: inh_col_names.items,
-                    areas: cs_ma.items,
-                    flip_axis: items[k].subgrid_flip_col,
-                    bl_groups: inh_col_bl.items,
-                },
-                rows: SubgridAxisOverride{
-                    active: items[k].subgrid_rows,
-                    tracks: inh_rows.items,
-                    gap: cs_rgap,
-                    names: inh_row_names.items,
-                    areas: cs_ma.items,
-                    flip_axis: items[k].subgrid_flip_row,
-                    bl_groups: inh_row_bl.items,
-                },
-            };
-            cout = computeGridLayoutInternal(store, items[k].node, cinput, &child_sg_ctx, compute_child);
-        } else {
-            cout = compute_child(store, items[k].node, cinput);
-        }
-
-        const actual_first_bl_y = gridChildBaselineY(
-            cout.first_baseline_y,
-            cout.last_baseline_y,
-            cout.size.height,
-            items[k].overflow_y,
-            items[k].writing_mode,
-            items[k].is_replaced,
-            items[k].suppresses_baseline,
-            false
-        );
-        const actual_last_bl_y = gridChildBaselineY(
-            cout.first_baseline_y,
-            cout.last_baseline_y,
-            cout.size.height,
-            items[k].overflow_y,
-            items[k].writing_mode,
-            items[k].is_replaced,
-            items[k].suppresses_baseline,
-            true
-        );
-        const actual_first_bl_x = gridChildBaselineX(
-            cout.first_baseline_x,
-            cout.last_baseline_x,
-            cout.size.width,
-            items[k].overflow_x,
-            items[k].writing_mode,
-            items[k].is_replaced,
-            items[k].suppresses_baseline,
-            false
-        );
-        const actual_last_bl_x = gridChildBaselineX(
-            cout.first_baseline_x,
-            cout.last_baseline_x,
-            cout.size.width,
-            items[k].overflow_x,
-            items[k].writing_mode,
-            items[k].is_replaced,
-            items[k].suppresses_baseline,
-            true
-        );
-        const is_last_x = items[k].justify_self == .LastBaseline;
-        const actual_bl_x = if (is_last_x) actual_last_bl_x else actual_first_bl_x;
-
-        item_finals.push(GridItemFinalMetrics{
-            w: cout.size.width,
-            h: cout.size.height,
-            cw: cout.content_size.width,
-            ch: cout.content_size.height,
-            fb_y: actual_first_bl_y,
-            lb_y: actual_last_bl_y,
-            bl_x: actual_bl_x,
-            fb_x: actual_first_bl_x,
-            lb_x: actual_last_bl_x,
-        }) catch return LayoutOutput.fromSize(inset_w, inset_h);
-
-        if (items[k].row_baseline_participates) {
-            const rt = items[k].row_baseline_track;
-            if (items[k].row_baseline_is_last) {
-                const descent = items[k].margin.bottom + f32Max(0.0, cout.size.height - actual_last_bl_y);
-                if (!row_bl_groups.items[rt].fin_last_seen || descent > row_bl_groups.items[rt].fin_last_max) {
-                    row_bl_groups.items[rt].fin_last_max = descent;
-                    row_bl_groups.items[rt].fin_last_seen = true;
-                }
-            } else {
-                const ascent = items[k].margin.top + actual_first_bl_y;
-                if (!row_bl_groups.items[rt].fin_first_seen || ascent > row_bl_groups.items[rt].fin_first_max) {
-                    row_bl_groups.items[rt].fin_first_max = ascent;
-                    row_bl_groups.items[rt].fin_first_seen = true;
-                }
-            }
-        }
-        if (items[k].col_baseline_participates) {
-            const ct = items[k].col_baseline_track;
-            if (items[k].col_baseline_align_right) {
-                const metric = items[k].margin.right + f32Max(0.0, cout.size.width - actual_bl_x);
-                if (!col_bl_groups.items[ct].fin_last_seen || metric > col_bl_groups.items[ct].fin_last_max) {
-                    col_bl_groups.items[ct].fin_last_max = metric;
-                    col_bl_groups.items[ct].fin_last_seen = true;
-                }
-            } else {
-                const metric = items[k].margin.left + actual_bl_x;
-                if (!col_bl_groups.items[ct].fin_first_seen || metric > col_bl_groups.items[ct].fin_first_max) {
-                    col_bl_groups.items[ct].fin_first_max = metric;
-                    col_bl_groups.items[ct].fin_first_seen = true;
-                }
-            }
-        }
-        k += 1;
     }
 
-    // Seed final baseline maxes from pre-pass for tracks where virtual subgrid items contributed
-    // (or inherited parent baseline groups on subgridded axes).
-    {
-        let ri_s: usize = 0;
-        while (ri_s < num_rows) : (ri_s += 1) {
-            if (!row_bl_groups.items[ri_s].fin_first_seen && row_bl_groups.items[ri_s].first_has) {
-                row_bl_groups.items[ri_s].fin_first_max = row_bl_groups.items[ri_s].first_max;
-            } else if (row_bl_groups.items[ri_s].first_has && row_bl_groups.items[ri_s].first_max > row_bl_groups.items[ri_s].fin_first_max) {
-                row_bl_groups.items[ri_s].fin_first_max = row_bl_groups.items[ri_s].first_max;
+    // Pass 7a-1: Lay out all non-subgrid direct items FIRST so their finalized baseline metrics
+    // are committed to `row_bl_groups`/`col_bl_groups` before any subgrid child inherits them.
+    // Pass 7a-2: Seed baseline groups from pre-pass (virtual subgrid contributions), then lay out subgrid children.
+    let p7_phase: u8 = 0;
+    while (p7_phase < 2) : (p7_phase += 1) {
+        if (p7_phase == 1) {
+            let ri_s: usize = 0;
+            while (ri_s < num_rows) : (ri_s += 1) {
+                if (!row_bl_groups.items[ri_s].fin_first_seen && row_bl_groups.items[ri_s].first_has) {
+                    row_bl_groups.items[ri_s].fin_first_max = row_bl_groups.items[ri_s].first_max;
+                } else if (row_bl_groups.items[ri_s].first_has && row_bl_groups.items[ri_s].first_max > row_bl_groups.items[ri_s].fin_first_max) {
+                    row_bl_groups.items[ri_s].fin_first_max = row_bl_groups.items[ri_s].first_max;
+                }
+                if (!row_bl_groups.items[ri_s].fin_last_seen && row_bl_groups.items[ri_s].last_has) {
+                    row_bl_groups.items[ri_s].fin_last_max = row_bl_groups.items[ri_s].last_max;
+                } else if (row_bl_groups.items[ri_s].last_has && row_bl_groups.items[ri_s].last_max > row_bl_groups.items[ri_s].fin_last_max) {
+                    row_bl_groups.items[ri_s].fin_last_max = row_bl_groups.items[ri_s].last_max;
+                }
             }
-            if (!row_bl_groups.items[ri_s].fin_last_seen && row_bl_groups.items[ri_s].last_has) {
-                row_bl_groups.items[ri_s].fin_last_max = row_bl_groups.items[ri_s].last_max;
-            } else if (row_bl_groups.items[ri_s].last_has && row_bl_groups.items[ri_s].last_max > row_bl_groups.items[ri_s].fin_last_max) {
-                row_bl_groups.items[ri_s].fin_last_max = row_bl_groups.items[ri_s].last_max;
+            let ci_s: usize = 0;
+            while (ci_s < num_cols) : (ci_s += 1) {
+                if (!col_bl_groups.items[ci_s].fin_first_seen && col_bl_groups.items[ci_s].first_has) {
+                    col_bl_groups.items[ci_s].fin_first_max = col_bl_groups.items[ci_s].first_max;
+                } else if (col_bl_groups.items[ci_s].first_has && col_bl_groups.items[ci_s].first_max > col_bl_groups.items[ci_s].fin_first_max) {
+                    col_bl_groups.items[ci_s].fin_first_max = col_bl_groups.items[ci_s].first_max;
+                }
+                if (!col_bl_groups.items[ci_s].fin_last_seen && col_bl_groups.items[ci_s].last_has) {
+                    col_bl_groups.items[ci_s].fin_last_max = col_bl_groups.items[ci_s].last_max;
+                } else if (col_bl_groups.items[ci_s].last_has && col_bl_groups.items[ci_s].last_max > col_bl_groups.items[ci_s].fin_last_max) {
+                    col_bl_groups.items[ci_s].fin_last_max = col_bl_groups.items[ci_s].last_max;
+                }
             }
+            if (!has_any_subgrid_child) break;
         }
-        let ci_s: usize = 0;
-        while (ci_s < num_cols) : (ci_s += 1) {
-            if (!col_bl_groups.items[ci_s].fin_first_seen && col_bl_groups.items[ci_s].first_has) {
-                col_bl_groups.items[ci_s].fin_first_max = col_bl_groups.items[ci_s].first_max;
-            } else if (col_bl_groups.items[ci_s].first_has && col_bl_groups.items[ci_s].first_max > col_bl_groups.items[ci_s].fin_first_max) {
-                col_bl_groups.items[ci_s].fin_first_max = col_bl_groups.items[ci_s].first_max;
+        k = 0;
+        while (k < direct_item_count) : (k += 1) {
+            const is_sg_item = items[k].subgrid_cols || items[k].subgrid_rows;
+            if ((p7_phase == 0 && is_sg_item) || (p7_phase == 1 && !is_sg_item)) continue;
+
+            const c0 = items[k].col_start;
+            const c1 = items[k].col_end;
+            const r0 = items[k].row_start;
+            const r1 = items[k].row_end;
+
+            const col_b = spanAreaBounds(col_tracks, c0, c1);
+            const row_b = spanAreaBounds(row_tracks, r0, r1);
+            const area_w = col_b.end - col_b.start;
+            const area_h = row_b.end - row_b.start;
+
+            const cstyle = store.getStyle(items[k].node);
+            const cexp = resolveNodeExplicitSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
+            const cmin = resolveNodeMinSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
+            const cmax = resolveNodeMaxSize(cstyle, area_w, area_h, items[k].pb_w, items[k].pb_h);
+
+            let child_known_w: f32? = if (items[k].subgrid_cols) null else cexp.width;
+            if (cw := child_known_w) {
+                child_known_w = f32Max(items[k].pb_w, f32Clamp(cw, cmin.width, cmax.width));
+            } else if (items[k].justify_self == .Stretch && !items[k].margin_left_auto && !items[k].margin_right_auto) {
+                const stretched = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
+                child_known_w = if (items[k].subgrid_cols)
+                    stretched
+                else
+                    f32Max(items[k].pb_w, f32Clamp(stretched, cmin.width, cmax.width));
             }
-            if (!col_bl_groups.items[ci_s].fin_last_seen && col_bl_groups.items[ci_s].last_has) {
-                col_bl_groups.items[ci_s].fin_last_max = col_bl_groups.items[ci_s].last_max;
-            } else if (col_bl_groups.items[ci_s].last_has && col_bl_groups.items[ci_s].last_max > col_bl_groups.items[ci_s].fin_last_max) {
-                col_bl_groups.items[ci_s].fin_last_max = col_bl_groups.items[ci_s].last_max;
+
+            let child_known_h: f32? = if (items[k].subgrid_rows) null else cexp.height;
+            if (ch := child_known_h) {
+                child_known_h = f32Max(items[k].pb_h, f32Clamp(ch, cmin.height, cmax.height));
+            } else if (items[k].align_self == .Stretch && !items[k].margin_top_auto && !items[k].margin_bottom_auto) {
+                const stretched = f32Max(items[k].pb_h, area_h - items[k].margin.top - items[k].margin.bottom);
+                child_known_h = if (items[k].subgrid_rows)
+                    stretched
+                else
+                    f32Max(items[k].pb_h, f32Clamp(stretched, cmin.height, cmax.height));
+            }
+
+            const cinput = LayoutInput{
+                run_mode: .PerformLayout,
+                known_width: child_known_w,
+                known_height: child_known_h,
+                parent_width: area_w,
+                parent_height: area_h,
+                avail_width: AvailableSpace.definite(area_w),
+                avail_height: AvailableSpace.definite(area_h),
+            };
+            let cout = LayoutOutput.zero();
+            if (is_sg_item) {
+                const cs_n = normalizeGridStyleForPhysicalAxes(store, items[k].node);
+                const cs_st = cs_n.style;
+                const cs_pad = resolveRectLp(cs_st.padding, area_w);
+                const cs_bdr = resolveRectLp(cs_st.border, area_w);
+                const cs_sb = resolveScrollbarGutter(cs_st);
+                const cs_is_rtl = cs_st.direction == .Rtl;
+                const cs_mbp_l = items[k].margin.left + cs_bdr.left + cs_pad.left + (if (cs_is_rtl) cs_sb.width else 0.0);
+                const cs_mbp_r = items[k].margin.right + cs_bdr.right + cs_pad.right + (if (cs_is_rtl) 0.0 else cs_sb.width);
+                const cs_mbp_t = items[k].margin.top + cs_bdr.top + cs_pad.top;
+                const cs_mbp_b = items[k].margin.bottom + cs_bdr.bottom + cs_pad.bottom + cs_sb.height;
+                // CSS Grid L2 §2.5 / CSS Align §8: `%` gap on a subgrid resolves against its spanned inner box size.
+                const cs_spanned_inner_w = f32Max(0.0, area_w - cs_mbp_l - cs_mbp_r);
+                const cs_spanned_inner_h = f32Max(0.0, area_h - cs_mbp_t - cs_mbp_b);
+                const cs_cgap_basis = if (cs_st.gap.width.kind == .Percent && cs_spanned_inner_w > 0.0) cs_spanned_inner_w else area_w;
+                const cs_rgap_basis = if (cs_st.gap.height.kind == .Percent && cs_spanned_inner_h > 0.0) cs_spanned_inner_h else area_h;
+                const cs_cgap = if (items[k].subgrid_cols && cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
+                const cs_rgap = if (items[k].subgrid_rows && cs_st.grid_subgrid_row_gap_inherit) row_gap else cs_st.gap.height.resolveOrZero(cs_rgap_basis);
+
+                const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
+                defer {
+                    if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
+                }
+                const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
+                let cs_ma = mergeSubgridAreas(
+                    store.allocator,
+                    cs_own_as,
+                    areas_slice,
+                    items[k].subgrid_cols,
+                    c0,
+                    c1 - c0,
+                    items[k].subgrid_flip_col,
+                    items[k].subgrid_rows,
+                    r0,
+                    r1 - r0,
+                    items[k].subgrid_flip_row
+                );
+                defer cs_ma.deinit();
+
+                let inh_cols = if (items[k].subgrid_cols)
+                    buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
+                else
+                    ManagedVec<GridTrack>.init(store.allocator);
+                defer inh_cols.deinit();
+                let inh_col_names = if (items[k].subgrid_cols)
+                    mergeSubgridNamedLines(store.allocator, eff_col_names, areas_slice, true, c0, c1 - c0, items[k].subgrid_flip_col, cs_st.grid_template_column_names, cs_st.grid_subgrid_column_line_names_raw, cs_st.grid_subgrid_column_repeat_names, cs_st.grid_subgrid_column_repeat_period, cs_ma.items)
+                else
+                    ManagedVec<NamedGridLine>.init(store.allocator);
+                defer inh_col_names.deinit();
+                let inh_col_bl = if (items[k].subgrid_cols)
+                    buildInheritedSubgridBaselineGroups(store.allocator, col_bl_groups.items, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
+                else
+                    ManagedVec<TrackBaselineGroup>.init(store.allocator);
+                defer inh_col_bl.deinit();
+
+                let inh_rows = if (items[k].subgrid_rows)
+                    buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
+                else
+                    ManagedVec<GridTrack>.init(store.allocator);
+                defer inh_rows.deinit();
+                let inh_row_names = if (items[k].subgrid_rows)
+                    mergeSubgridNamedLines(store.allocator, eff_row_names, areas_slice, false, r0, r1 - r0, items[k].subgrid_flip_row, cs_st.grid_template_row_names, cs_st.grid_subgrid_row_line_names_raw, cs_st.grid_subgrid_row_repeat_names, cs_st.grid_subgrid_row_repeat_period, cs_ma.items)
+                else
+                    ManagedVec<NamedGridLine>.init(store.allocator);
+                defer inh_row_names.deinit();
+                let inh_row_bl = if (items[k].subgrid_rows)
+                    buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups.items, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
+                else
+                    ManagedVec<TrackBaselineGroup>.init(store.allocator);
+                defer inh_row_bl.deinit();
+
+                const child_sg_ctx = SubgridContext{
+                    cols: SubgridAxisOverride{
+                        active: items[k].subgrid_cols,
+                        tracks: inh_cols.items,
+                        gap: cs_cgap,
+                        names: inh_col_names.items,
+                        areas: cs_ma.items,
+                        flip_axis: items[k].subgrid_flip_col,
+                        bl_groups: inh_col_bl.items,
+                    },
+                    rows: SubgridAxisOverride{
+                        active: items[k].subgrid_rows,
+                        tracks: inh_rows.items,
+                        gap: cs_rgap,
+                        names: inh_row_names.items,
+                        areas: cs_ma.items,
+                        flip_axis: items[k].subgrid_flip_row,
+                        bl_groups: inh_row_bl.items,
+                    },
+                };
+                cout = computeGridLayoutInternal(store, items[k].node, cinput, &child_sg_ctx, compute_child);
+            } else {
+                cout = compute_child(store, items[k].node, cinput);
+            }
+
+            const actual_first_bl_y = gridChildBaselineY(
+                cout.first_baseline_y,
+                cout.last_baseline_y,
+                cout.size.height,
+                items[k].overflow_y,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                false
+            );
+            const actual_last_bl_y = gridChildBaselineY(
+                cout.first_baseline_y,
+                cout.last_baseline_y,
+                cout.size.height,
+                items[k].overflow_y,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                true
+            );
+            const actual_first_bl_x = gridChildBaselineX(
+                cout.first_baseline_x,
+                cout.last_baseline_x,
+                cout.size.width,
+                items[k].overflow_x,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                false
+            );
+            const actual_last_bl_x = gridChildBaselineX(
+                cout.first_baseline_x,
+                cout.last_baseline_x,
+                cout.size.width,
+                items[k].overflow_x,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                true
+            );
+            const is_last_x = items[k].justify_self == .LastBaseline;
+            const actual_bl_x = if (is_last_x) actual_last_bl_x else actual_first_bl_x;
+
+            item_finals.items[k] = GridItemFinalMetrics{
+                w: cout.size.width,
+                h: cout.size.height,
+                cw: cout.content_size.width,
+                ch: cout.content_size.height,
+                fb_y: actual_first_bl_y,
+                lb_y: actual_last_bl_y,
+                bl_x: actual_bl_x,
+                fb_x: actual_first_bl_x,
+                lb_x: actual_last_bl_x,
+            };
+
+            if (items[k].row_baseline_participates) {
+                const rt = items[k].row_baseline_track;
+                if (items[k].row_baseline_is_last) {
+                    const descent = items[k].margin.bottom + f32Max(0.0, cout.size.height - actual_last_bl_y);
+                    if (!row_bl_groups.items[rt].fin_last_seen || descent > row_bl_groups.items[rt].fin_last_max) {
+                        row_bl_groups.items[rt].fin_last_max = descent;
+                        row_bl_groups.items[rt].fin_last_seen = true;
+                    }
+                } else {
+                    const ascent = items[k].margin.top + actual_first_bl_y;
+                    if (!row_bl_groups.items[rt].fin_first_seen || ascent > row_bl_groups.items[rt].fin_first_max) {
+                        row_bl_groups.items[rt].fin_first_max = ascent;
+                        row_bl_groups.items[rt].fin_first_seen = true;
+                    }
+                }
+            }
+            if (items[k].col_baseline_participates) {
+                const ct = items[k].col_baseline_track;
+                if (items[k].col_baseline_align_right) {
+                    const metric = items[k].margin.right + f32Max(0.0, cout.size.width - actual_bl_x);
+                    if (!col_bl_groups.items[ct].fin_last_seen || metric > col_bl_groups.items[ct].fin_last_max) {
+                        col_bl_groups.items[ct].fin_last_max = metric;
+                        col_bl_groups.items[ct].fin_last_seen = true;
+                    }
+                } else {
+                    const metric = items[k].margin.left + actual_bl_x;
+                    if (!col_bl_groups.items[ct].fin_first_seen || metric > col_bl_groups.items[ct].fin_first_max) {
+                        col_bl_groups.items[ct].fin_first_max = metric;
+                        col_bl_groups.items[ct].fin_first_seen = true;
+                    }
+                }
             }
         }
     }
@@ -7023,6 +7474,8 @@ fn computeGridLayoutInternal(
         eff_row_names,
         areas_slice,
         norm_self.transposed,
+        sg_has_cols,
+        sg_has_rows,
         compute_child
     );
     if (oof_overflow.width > max_overflow_x) {
@@ -7639,18 +8092,10 @@ pub fn computeDetailedGridInfo(
     const col_gap = style.gap.width.resolveOrZero(inner_w);
     const row_gap = style.gap.height.resolveOrZero(inner_h);
 
-    const exp_col_tracks = expandTemplateTracks(store.allocator, style.grid_template_columns, inner_w, auto_rep_w.size, col_gap, auto_rep_w.strategy);
-    defer {
-        if (exp_col_tracks.tracks.len > 0) {
-            store.allocator.free(exp_col_tracks.tracks);
-        }
-    }
-    const exp_row_tracks = expandTemplateTracks(store.allocator, style.grid_template_rows, inner_h, auto_rep_h.size, row_gap, auto_rep_h.strategy);
-    defer {
-        if (exp_row_tracks.tracks.len > 0) {
-            store.allocator.free(exp_row_tracks.tracks);
-        }
-    }
+    let exp_col_tracks = expandTemplateTracks(store.allocator, style.grid_template_columns, inner_w, auto_rep_w.size, col_gap, auto_rep_w.strategy);
+    defer exp_col_tracks.deinit();
+    let exp_row_tracks = expandTemplateTracks(store.allocator, style.grid_template_rows, inner_h, auto_rep_h.size, row_gap, auto_rep_h.strategy);
+    defer exp_row_tracks.deinit();
 
     const parsed_areas = parseGridTemplateAreasDetailed(store.allocator, style.grid_template_areas);
     const areas_slice: []const GridTemplateArea = if (parsed_areas.len > 0) parsed_areas.areas[0..parsed_areas.len] else [];
@@ -7928,10 +8373,10 @@ pub fn computeDetailedGridInfo(
 
     let t: usize = 0;
     while (t < num_cols) {
-        if (t < exp_col_tracks.tracks.len) {
-            col_tracks[t] = exp_col_tracks.tracks[t];
+        if (t < exp_col_tracks.tracks.items.len) {
+            col_tracks[t] = exp_col_tracks.tracks.items[t];
         } else {
-            const imp_c = if (t >= exp_col_tracks.tracks.len) t - exp_col_tracks.tracks.len else 0;
+            const imp_c = if (t >= exp_col_tracks.tracks.items.len) t - exp_col_tracks.tracks.items.len else 0;
             const ac_fn = if (style.grid_auto_columns_list.len > 0) style.grid_auto_columns_list[imp_c % style.grid_auto_columns_list.len] else style.grid_auto_columns;
             col_tracks[t] = initGridTrack(ac_fn, inner_w, false);
         }
@@ -7939,10 +8384,10 @@ pub fn computeDetailedGridInfo(
     }
     t = 0;
     while (t < num_rows) {
-        if (t < exp_row_tracks.tracks.len) {
-            row_tracks[t] = exp_row_tracks.tracks[t];
+        if (t < exp_row_tracks.tracks.items.len) {
+            row_tracks[t] = exp_row_tracks.tracks.items[t];
         } else {
-            const imp_r = if (t >= exp_row_tracks.tracks.len) t - exp_row_tracks.tracks.len else 0;
+            const imp_r = if (t >= exp_row_tracks.tracks.items.len) t - exp_row_tracks.tracks.items.len else 0;
             const ar_fn = if (style.grid_auto_rows_list.len > 0) style.grid_auto_rows_list[imp_r % style.grid_auto_rows_list.len] else style.grid_auto_rows;
             row_tracks[t] = initGridTrack(ar_fn, inner_h, false);
         }
