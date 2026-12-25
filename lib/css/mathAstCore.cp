@@ -1197,6 +1197,13 @@ pub fn cssMathSimplifyNodeInto(
 
             let final_ids = ManagedVec<u32>.init(dst.alloc);
             let first_zero_unit: CssMathUnit? = null;
+            let has_px_term = false;
+            for (i of 0..terms.len) {
+                if (terms.items[i].unit == .Px) {
+                    has_px_term = true;
+                    break;
+                }
+            }
 
             for (i of 0..terms.len) {
                 const t = terms.items[i];
@@ -1205,8 +1212,11 @@ pub fn cssMathSimplifyNodeInto(
                 }
                 const is_zero = !std.math.isNan(t.value) && !std.math.isInf(t.value) && @abs(t.value) < CSS_MATH_AST_EPS;
                 if (is_zero) {
-                    // `0 * size` 永不保留为冗余项；其他单位在 `preserve_zero_terms` 模式下保留
-                    if (preserve_zero_terms && t.unit != .Size) {
+                    // `0 * size` 永不保留为冗余项；
+                    // `0<相对长度>`（如 `0em`）在同和已含 `px` 时折并省略（`0em + 50px` -> `50px`）；
+                    // `0%` 与 `0px` 在 `preserve_zero_terms` 模式下保留（对齐 WPT `calc(0% + 50px)` / `0px + (1.5 * size)`）。
+                    const drop_zero_rel_len = has_px_term && t.unit.isRelativeLength();
+                    if (preserve_zero_terms && t.unit != .Size && !drop_zero_rel_len) {
                         const tid = dst.addNode(CssMathNode{
                             kind: .Term,
                             dim: t.unit.dimension(),
@@ -1734,8 +1744,8 @@ pub fn interpolateCalcExprWithOptions(
         return err.IncompatibleDimensions;
     }
 
-    // 边界 p == 0 / p == 1（非 preserve_zero_terms 模式）直接化简端点，避免 0 * infinity -> NaN
-    if (!opts.preserve_zero_terms && @abs(p) < CSS_MATH_AST_EPS && !eff_f_zero_coerce) {
+    // 边界 p == 0 直接化简 `from` 端点，避免 `0 * infinity -> NaN` 并对齐 WPT `0%` at `p=0` => `0%`
+    if (@abs(p) < CSS_MATH_AST_EPS && !eff_f_zero_coerce) {
         let s0 = from_ast.simplify(alloc, false)?;
         if (opts.clamp_non_negative) {
             if (st := s0.getSingleTerm()) {
@@ -1779,19 +1789,14 @@ pub fn interpolateCalcExprWithOptions(
         t_node = cssMathScaleNodeInPlace(&combined, tc, p, opts.preserve_zero_terms)?;
     }
 
-    // 在 `p == 0` 且开启 `preserve_zero_terms` 时，`from` 直接生效（如 WPT `0%` -> `100px` at `p=0` => `0%`）
-    if (opts.preserve_zero_terms && @abs(p) < CSS_MATH_AST_EPS && !eff_f_zero_coerce) {
-        combined.root = f_node;
-    } else {
-        const pair: [2]u32 = [f_node, t_node];
-        const cstart = combined.addChildren(pair[0..])?;
-        combined.root = combined.addNode(CssMathNode{
-            kind: .Sum,
-            dim: res_dim,
-            child_start: cstart,
-            child_len: 2,
-        })?;
-    }
+    const pair: [2]u32 = [f_node, t_node];
+    const cstart = combined.addChildren(pair[0..])?;
+    combined.root = combined.addNode(CssMathNode{
+        kind: .Sum,
+        dim: res_dim,
+        child_start: cstart,
+        child_len: 2,
+    })?;
 
     let simplified = combined.simplify(alloc, opts.preserve_zero_terms)?;
     if (opts.clamp_non_negative) {

@@ -730,10 +730,283 @@ fn testOrthogonalMultiSpanAndSkipRules(): !void {
     try std.testing.expectApproxEqAbs(@as(f32, 60.0), txtl.location.y, 0.01);
 }
 
+// ----------------------------------------------------------------------------
+// Suite 5: Column-baseline pre-pass uses definite row track span height (WPT
+// grid-self-baseline-changes-grid-area-size-007 / 010 + multi-row span with gap)
+// ----------------------------------------------------------------------------
+struct WrapMeasureCtx {
+    seen_first_avail_h: [8]f32 = [-1.0; 8];
+    seen_any_definite: [8]bool = [false; 8];
+}
+
+fn verticalWrapMeasureWithBaselines(
+    known_w: f32?,
+    known_h: f32?,
+    avail_w: AvailableSpace,
+    avail_h: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): LeafMeasureOutput {
+    * = avail_w;
+    * = node_id;
+    let tag: usize = 0;
+    if (mc := context) {
+        tag = mc.tag as usize;
+        if (mc.user_data != 0 && tag < 8) {
+            const ctx: *WrapMeasureCtx = unsafe { @ptrFromInt(mc.user_data) };
+            if (!ctx.seen_any_definite[tag]) {
+                if (ah := avail_h.intoOption()) {
+                    ctx.seen_first_avail_h[tag] = ah;
+                    ctx.seen_any_definite[tag] = true;
+                }
+            }
+        }
+    }
+    let max_inline_h: f32 = 10000.0;
+    if (kh := known_h) {
+        max_inline_h = kh;
+    } else if (ah := avail_h.intoOption()) {
+        max_inline_h = ah;
+    } else if (avail_h.kind == .MinContent) {
+        max_inline_h = 0.0;
+    }
+
+    if (tag == 0) {
+        // Simulates vertical-lr 10px Ahem text "XX XXXX XX" (words: 20, 40, 20; space: 10):
+        // - Under max_inline_h = 50px: wraps to 3 lines ("XX" | "XXXX" | "XX") -> w=30, h=40, fb_x=5, lb_x=25.
+        // - Under max_inline_h >= 100px: fits on 1 line -> w=10, h=100, fb_x=5, lb_x=5.
+        let lines: f32 = 1.0;
+        let max_line_h: f32 = 20.0;
+        let cur_h: f32 = 20.0;
+        // word 2: "XXXX" (40px) + 10px space
+        if (cur_h + 10.0 + 40.0 <= max_inline_h) {
+            cur_h += 50.0;
+        } else {
+            lines += 1.0;
+            cur_h = 40.0;
+        }
+        if (cur_h > max_line_h) {
+            max_line_h = cur_h;
+        }
+        // word 3: "XX" (20px) + 10px space
+        if (cur_h + 10.0 + 20.0 <= max_inline_h) {
+            cur_h += 30.0;
+        } else {
+            lines += 1.0;
+            cur_h = 20.0;
+        }
+        if (cur_h > max_line_h) {
+            max_line_h = cur_h;
+        }
+        const content_w = lines * 10.0;
+        return LeafMeasureOutput{
+            size: Size<f32>{
+                width: known_w orelse content_w,
+                height: known_h orelse max_line_h,
+            },
+            first_baseline_x: 5.0,
+            last_baseline_x: content_w - 5.0,
+        };
+    }
+    if (tag == 1) {
+        // Simulates vertical-lr 20px Ahem text "X" -> w=20, h=20, central baseline fb_x=10
+        return LeafMeasureOutput{
+            size: Size<f32>{
+                width: known_w orelse 20.0,
+                height: known_h orelse 20.0,
+            },
+            first_baseline_x: 10.0,
+            last_baseline_x: 10.0,
+        };
+    }
+    // tag == 2: Simulates vertical-lr 10px Ahem text "XX X" (40px <= 50px -> 1 line, w=10, fb_x=5)
+    const lines2: f32 = if (40.0 <= max_inline_h) 1.0 else 2.0;
+    const w2 = lines2 * 10.0;
+    const h2: f32 = if (40.0 <= max_inline_h) 40.0 else 20.0;
+    return LeafMeasureOutput{
+        size: Size<f32>{
+            width: known_w orelse w2,
+            height: known_h orelse h2,
+        },
+        first_baseline_x: 5.0,
+        last_baseline_x: w2 - 5.0,
+    };
+}
+
+fn testColumnBaselineUsesDefiniteRowTrackHeight(): !void {
+    // 5a. WPT grid-self-baseline-changes-grid-area-size-007:
+    // width: 100px; height: 100px; grid-auto-rows: 50px; justify-items: baseline; justify-content: start;
+    // Item 1 (r1, c1): vertical-lr "XX XXXX XX" -> must receive avail_height == 50.0 (NOT container 100.0!),
+    //   wrapping into 3 lines (w=30, fb_x=5).
+    // Item 2 (r2, c1): vertical-lr 20px "X" -> w=20, fb_x=10.
+    // Col 1 baseline group: max_fb_x=10 -> Item 1 shim = 5 -> Col 1 width = 30 + 5 = 35!
+    // Item 3 (r1, c2): vertical-lr "XX X" -> w=10 placed at x = 35!
+    {
+        let wctx = WrapMeasureCtx{};
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalLr;
+        s1.justify_self = .Baseline;
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n1 = try tree.newLeafWithContext(s1, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 0));
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalLr;
+        s2.justify_self = .Baseline;
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n2 = try tree.newLeafWithContext(s2, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 1));
+
+        let s3 = Style.default();
+        s3.writing_mode = .VerticalLr;
+        s3.justify_self = .Baseline;
+        s3.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        s3.grid_column = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        const n3 = try tree.newLeafWithContext(s3, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 2));
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(100.0), height: Dimension.length(100.0) };
+        gs.grid_auto_rows = TrackSizingFunction.length(50.0);
+        gs.justify_content = .Start;
+        let ch: [3]u32 = [n1, n2, n3];
+        const grid = try tree.newWithChildren(gs, &ch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.definite(100.0) },
+            verticalWrapMeasureWithBaselines,
+            null
+        );
+
+        const l1 = try tree.layout(n1);
+        const l2 = try tree.layout(n2);
+        const l3 = try tree.layout(n3);
+        try std.testing.expect(wctx.seen_any_definite[0]);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), wctx.seen_first_avail_h[0], 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 5.0), l1.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), l2.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), l2.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 35.0), l3.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), l3.size.width, 0.01);
+    }
+
+    // 5b. Auto-sized grid (WPT 010: height: auto; grid-auto-rows: 50px;) under both MaxContent and MinContent width
+    {
+        let wctx = WrapMeasureCtx{};
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalLr;
+        s1.justify_self = .Baseline;
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n1 = try tree.newLeafWithContext(s1, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 0));
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalLr;
+        s2.justify_self = .Baseline;
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n2 = try tree.newLeafWithContext(s2, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 1));
+
+        let s3 = Style.default();
+        s3.writing_mode = .VerticalLr;
+        s3.justify_self = .Baseline;
+        s3.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        s3.grid_column = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        const n3 = try tree.newLeafWithContext(s3, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 2));
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_auto_rows = TrackSizingFunction.length(50.0);
+        gs.justify_content = .Start;
+        let ch: [3]u32 = [n1, n2, n3];
+        const grid = try tree.newWithChildren(gs, &ch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.minContent(), height: AvailableSpace.maxContent() },
+            verticalWrapMeasureWithBaselines,
+            null
+        );
+
+        const gl = try tree.layout(grid);
+        const l1 = try tree.layout(n1);
+        const l3 = try tree.layout(n3);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), wctx.seen_first_avail_h[0], 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 45.0), gl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 5.0), l1.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 35.0), l3.location.x, 0.01);
+    }
+
+    // 5c. Multi-row definite span with row-gap (20px + 10px gap + 20px = 50px inside 120px tall grid)
+    {
+        let wctx = WrapMeasureCtx{};
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalLr;
+        s1.justify_self = .Baseline;
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(3) };
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n1 = try tree.newLeafWithContext(s1, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 0));
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalLr;
+        s2.justify_self = .Baseline;
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(3), end: GridPlacement.auto() };
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.auto() };
+        const n2 = try tree.newLeafWithContext(s2, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 1));
+
+        let s3 = Style.default();
+        s3.writing_mode = .VerticalLr;
+        s3.justify_self = .Baseline;
+        s3.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(3) };
+        s3.grid_column = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        const n3 = try tree.newLeafWithContext(s3, MeasureContext.withTag(unsafe { @intFromPtr(&wctx) }, 2));
+
+        let rows3: [3]TrackSizingFunction = [
+            TrackSizingFunction.length(20.0),
+            TrackSizingFunction.length(20.0),
+            TrackSizingFunction.length(30.0),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(100.0), height: Dimension.length(120.0) };
+        gs.grid_template_rows = &rows3;
+        gs.gap = Size<LengthPercentage>{ width: LengthPercentage.zero(), height: LengthPercentage.length(10.0) };
+        gs.justify_content = .Start;
+        let ch: [3]u32 = [n1, n2, n3];
+        const grid = try tree.newWithChildren(gs, &ch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.definite(120.0) },
+            verticalWrapMeasureWithBaselines,
+            null
+        );
+
+        const l1 = try tree.layout(n1);
+        const l3 = try tree.layout(n3);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), wctx.seen_first_avail_h[0], 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 5.0), l1.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 35.0), l3.location.x, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
     try testVerticalWritingModesAndSynthesis();
     try testOrthogonalMultiSpanAndSkipRules();
-    std.debug.print("testTaffyGridBaseline: ALL 4 SUITES PASSED\n", .{});
+    try testColumnBaselineUsesDefiniteRowTrackHeight();
+    std.debug.print("testTaffyGridBaseline: ALL 5 SUITES PASSED\n", .{});
 }

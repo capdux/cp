@@ -304,24 +304,79 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     // 2. `any` 与具体 basis 融合：calc-size(any, 0px) <-> calc-size(auto, size)
     const r_any = interpolateCalcSize(alloc, "calc-size(any, 0px)", "calc-size(auto, size)", 0.5, CssMathInterpOptions{})?;
     expect(r_any.discrete).toBe(false);
-    expect(r_any.serialized.asSlice()).toEqual("calc-size(auto, 0.5 * size)");
+    expect(r_any.serialized.asSlice()).toEqual("calc-size(auto, 0px + (0.5 * size))");
 
-    // WPT calc-size-interpolation-expansion.html: start 'auto', end 'calc-size(any, 0px)', p=0.75
-    const r_exp1 = interpolateCalcSize(
+    const r_any_compact = interpolateCalcSize(
         alloc,
-        "auto",
         "calc-size(any, 0px)",
-        0.75,
-        CssMathInterpOptions{ preserve_zero_terms: true },
+        "calc-size(auto, size)",
+        0.5,
+        CssMathInterpOptions{ preserve_zero_terms: false },
     )?;
+    expect(r_any_compact.discrete).toBe(false);
+    expect(r_any_compact.serialized.asSlice()).toEqual("calc-size(auto, 0.5 * size)");
+
+    // WPT calc-size-interpolation-expansion.html subtest 1: start 'auto', end 'calc-size(any, 0px)', p=0.75（默认选项即匹配）
+    const r_exp1 = interpolateCalcSize(alloc, "auto", "calc-size(any, 0px)", 0.75, CssMathInterpOptions{})?;
     expect(r_exp1.discrete).toBe(false);
     expect(r_exp1.serialized.asSlice()).toEqual("calc-size(auto, 0px + (0.25 * size))");
+
+    // WPT calc-size-interpolation-expansion.html subtest 2 (task-capsurf-20261226-css-math-nested-calc-size):
+    // 保留嵌套 basis `calc-size(min-content, 20px + size)` 不提前展平！
+    const r_nested_sub2 = interpolateCalcSize(
+        alloc,
+        "0px",
+        "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_nested_sub2.discrete).toBe(false);
+    expect(r_nested_sub2.expr.nestingDepth()).toBe(2);
+    expect(r_nested_sub2.serialized.asSlice()).toEqual("calc-size(calc-size(min-content, 20px + size), 0px + (1.5 * size))");
+    expect(approxEq(r_nested_sub2.expr.evalPx(CssMathEvalContext{ basis_px: 100.0 })?, 180.0, 1e-6)).toBe(true);
+
+    // 反向（左嵌套、右 0px）同样保留嵌套 basis
+    const r_nested_rev = interpolateCalcSize(
+        alloc,
+        "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+        "0px",
+        0.25,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_nested_rev.discrete).toBe(false);
+    expect(r_nested_rev.serialized.asSlice()).toEqual("calc-size(calc-size(min-content, 20px + size), 0px + (1.5 * size))");
+
+    // 两侧均为嵌套 calc-size 且内层 basis 结构等价 -> 保留嵌套结构仅插值外层表达式
+    const r_nested_both = interpolateCalcSize(
+        alloc,
+        "calc-size(calc-size(min-content, size + 20px), size)",
+        "calc-size(calc-size(min-content, 20px + size), 3 * size)",
+        0.5,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_nested_both.discrete).toBe(false);
+    expect(r_nested_both.expr.nestingDepth()).toBe(2);
+    expect(r_nested_both.serialized.asSlice()).toEqual("calc-size(calc-size(min-content, 20px + size), 2 * size)");
+    expect(approxEq(r_nested_both.expr.evalPx(CssMathEvalContext{ basis_px: 100.0 })?, 240.0, 1e-6)).toBe(true);
+
+    // 3 层嵌套与 0px 插值：保留完整 2 层内嵌 basis
+    const r_nested3 = interpolateCalcSize(
+        alloc,
+        "0px",
+        "calc-size(calc-size(calc-size(auto, size + 10px), 2 * size), 3 * size)",
+        0.5,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_nested3.discrete).toBe(false);
+    expect(r_nested3.expr.nestingDepth()).toBe(3);
+    expect(r_nested3.serialized.asSlice()).toEqual("calc-size(calc-size(calc-size(auto, 10px + size), 2 * size), 0px + (1.5 * size))");
+    expect(approxEq(r_nested3.expr.evalPx(CssMathEvalContext{ basis_px: 50.0 })?, 180.0, 1e-6)).toBe(true);
 
     // 3. `interpolate-size: allow-keywords`：裸 auto <-> 0px、fit-content <-> 100px
     const kw_opts = CssMathInterpOptions{ allow_keywords: true };
     const r_kw1 = interpolateCalcSize(alloc, "auto", "0px", 0.25, kw_opts)?;
     expect(r_kw1.discrete).toBe(false);
-    expect(r_kw1.serialized.asSlice()).toEqual("calc-size(auto, 0.75 * size)");
+    expect(r_kw1.serialized.asSlice()).toEqual("calc-size(auto, 0px + (0.75 * size))");
     expect(approxEq(r_kw1.expr.evalPx(CssMathEvalContext{ basis_px: 200.0 })?, 150.0, 1e-6)).toBe(true);
 
     const r_kw2 = interpolateCalcSize(alloc, "fit-content", "100px", 0.5, kw_opts)?;
@@ -329,8 +384,8 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     expect(r_kw2.serialized.asSlice()).toEqual("calc-size(fit-content, 50px + (0.5 * size))");
     expect(approxEq(r_kw2.expr.evalPx(CssMathEvalContext{ basis_px: 200.0 })?, 150.0, 1e-6)).toBe(true);
 
-    // 4. WPT calc-size-interpolation-expansion.html 精确展开断言
-    // start: calc-size(fit-content, 20px), end: calc-size(calc-size(fit-content, 40px), size), p=0.75 -> calc-size(fit-content, 35px)
+    // 4. WPT calc-size-interpolation-expansion.html subtests 4, 5, 6, 9, 10, 11 精确展开断言
+    // subtest 4: start: calc-size(fit-content, 20px), end: calc-size(calc-size(fit-content, 40px), size), p=0.75 -> calc-size(fit-content, 35px)
     const r_exp2 = interpolateCalcSize(
         alloc,
         "calc-size(fit-content, 20px)",
@@ -340,6 +395,28 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     )?;
     expect(r_exp2.discrete).toBe(false);
     expect(r_exp2.serialized.asSlice()).toEqual("calc-size(fit-content, 35px)");
+
+    // subtest 5: start: calc-size(any, 20px), end: calc-size(calc-size(fit-content, 40px), size), p=0.75 -> calc-size(fit-content, 35px)
+    const r_exp_s5 = interpolateCalcSize(
+        alloc,
+        "calc-size(any, 20px)",
+        "calc-size(calc-size(fit-content, 40px), size)",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_exp_s5.discrete).toBe(false);
+    expect(r_exp_s5.serialized.asSlice()).toEqual("calc-size(fit-content, 35px)");
+
+    // subtest 6: start: calc-size(calc-size(any, 30px), 20px), end: calc-size(calc-size(fit-content, 40px), size), p=0.75 -> calc-size(fit-content, 35px)
+    const r_exp_s6 = interpolateCalcSize(
+        alloc,
+        "calc-size(calc-size(any, 30px), 20px)",
+        "calc-size(calc-size(fit-content, 40px), size)",
+        0.75,
+        CssMathInterpOptions{},
+    )?;
+    expect(r_exp_s6.discrete).toBe(false);
+    expect(r_exp_s6.serialized.asSlice()).toEqual("calc-size(fit-content, 35px)");
 
     // start: calc-size(40%, size), end: calc-size(calc-size(10px, (2 * size)), size + 20px), p=0.75
     // -> calc-size(100%, 30px + (0.1 * size))
@@ -485,6 +562,24 @@ test("cssMathTypedAst: WPT infinity interpolation, nested min() calc-size & Debu
         expect(r_complex.discrete).toBe(false);
         expect(approxEq(r_complex.expr.evalPx(CssMathEvalContext{ basis_px: 100.0 })?, 777.5, 1e-6)).toBe(true);
         expect(approxEq(r_complex.expr.evalPx(CssMathEvalContext{ basis_px: 10.0 })?, 162.5, 1e-6)).toBe(true);
+
+        // 嵌套 calc-size 保留插值路径（路径 A & 路径 B）零泄漏审计
+        const r_keep_a = interpolateCalcSize(
+            alloc,
+            "0px",
+            "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+            0.75,
+            CssMathInterpOptions{},
+        )?;
+        expect(r_keep_a.serialized.asSlice()).toEqual("calc-size(calc-size(min-content, 20px + size), 0px + (1.5 * size))");
+        const r_keep_b = interpolateCalcSize(
+            alloc,
+            "calc-size(calc-size(min-content, size + 20px), size)",
+            "calc-size(calc-size(min-content, 20px + size), 3 * size)",
+            0.5,
+            CssMathInterpOptions{},
+        )?;
+        expect(r_keep_b.serialized.asSlice()).toEqual("calc-size(calc-size(min-content, 20px + size), 2 * size)");
 
         // CssCalcSizeExpr.flatten 方法覆盖
         const nested_cs = parseCalcSize(alloc, "calc-size(calc-size(fit-content, size + 10px), 3 * size)")?;

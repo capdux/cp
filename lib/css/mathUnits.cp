@@ -524,8 +524,8 @@ pub struct CssMathSerializeOptions {
 
 /// `calc()` 与 `calc-size()` 插值选项
 pub struct CssMathInterpOptions {
-    /// 混合单位插值时保留显式零系数项（对齐 WPT `calc-interpolation.html` / `calc-size-interpolation-expansion.html`）
-    pub preserve_zero_terms: bool = false,
+    /// 混合单位插值时保留显式零系数项（默认 `true`，对齐 WPT `calc-interpolation.html` / `calc-size-interpolation-expansion.html`）
+    pub preserve_zero_terms: bool = true,
     /// 是否启用 `interpolate-size: allow-keywords`（允许裸 `auto`/`fit-content` 与长度插值）
     pub allow_keywords: bool = false,
     /// 可选：将 `em` 单位按当前字号折算为 `px`

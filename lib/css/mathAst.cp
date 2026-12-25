@@ -564,6 +564,98 @@ fn basesCompatible(a: &CssCalcSizeExpr, b: &CssCalcSizeExpr): bool {
     return false;
 }
 
+/// 判断嵌套 `calc-size(inner_cs, E_outer)` 是否应保留其完整内层 `calc-size` basis（不提前展平）：
+/// - 要求至少 2 层嵌套，最内层 basis 为具体内在尺寸关键字（非 `any`、非定长/百分比）；
+/// - 且每个内层表达式 `layer_roots[0 .. N - 1]` 均引用 `size`（若内层为常量如 `calc-size(fit-content, 40px)`，则按 WPT subtest 5 展开合并）。
+fn hasPreservableNestedBasis(cs: &CssCalcSizeExpr): bool {
+    if (cs.layer_roots.len < 2) return false;
+    if (!cs.base_kind.isIntrinsicKeyword()) return false;
+    for (i of 0..(cs.layer_roots.len - 1)) {
+        if (!cs.arena.subtreeContainsUnit(cs.layer_roots.items[i], .Size)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// 判断是否为单层 `any` 端点（含普通长度/百分比 `0px` 与单层 `calc-size(any, E)`）
+fn isSingleLayerAny(cs: &CssCalcSizeExpr): bool {
+    return cs.layer_roots.len == 1 && cs.base_kind == .Any;
+}
+
+/// 判断两个嵌套 `calc-size` 的内层 basis 链 `layer_roots[0 .. N - 1]` 是否规范等价
+fn innerBasesStructurallyEqual(
+    alloc: std.mem.Allocator,
+    a: &CssCalcSizeExpr,
+    b: &CssCalcSizeExpr,
+): bool ! CssMathAstError {
+    if (a.layer_roots.len < 2 || a.layer_roots.len != b.layer_roots.len) return false;
+    if (a.base_kind != b.base_kind) return false;
+    const ser_opts = CssMathSerializeOptions{ wrap_calc: false };
+    if (a.base_kind == .LengthExpr) {
+        const abr = a.base_root ?? return false;
+        const bbr = b.base_root ?? return false;
+        let sa = OwnedBytes.init(alloc);
+        let sb = OwnedBytes.init(alloc);
+        cssMathSerializeRootNode(&sa, &a.arena, abr, ser_opts)?;
+        cssMathSerializeRootNode(&sb, &b.arena, bbr, ser_opts)?;
+        if (!std.mem.eql(u8, sa.asSlice(), sb.asSlice())) return false;
+    }
+    const inner_layers = a.layer_roots.len - 1;
+    for (i of 0..inner_layers) {
+        let sa = OwnedBytes.init(alloc);
+        let sb = OwnedBytes.init(alloc);
+        cssMathSerializeRootNode(&sa, &a.arena, a.layer_roots.items[i], ser_opts)?;
+        cssMathSerializeRootNode(&sb, &b.arena, b.layer_roots.items[i], ser_opts)?;
+        if (!std.mem.eql(u8, sa.asSlice(), sb.asSlice())) return false;
+    }
+    return true;
+}
+
+/// 将 `src` 的内层 basis 链（`base_kind`, `base_root`, `layer_roots[0 .. N - 1]`）规范化复制到 `dst`
+fn copyNormalizedInnerBasis(dst: *CssCalcSizeExpr, src: &CssCalcSizeExpr): void ! CssMathAstError {
+    dst.base_kind = src.base_kind;
+    if (br := src.base_root) {
+        dst.base_root = cssMathSimplifyNodeInto(&dst.arena, &src.arena, br, false)?;
+    } else {
+        dst.base_root = null;
+    }
+    if (src.layer_roots.len >= 2) {
+        for (i of 0..(src.layer_roots.len - 1)) {
+            const norm_layer = cssMathSimplifyNodeInto(&dst.arena, &src.arena, src.layer_roots.items[i], false)?;
+            dst.layer_roots.push(norm_layer) catch return err.OutOfMemory;
+        }
+    }
+}
+
+/// 构造外层表达式线性插值 `(1 - p) * E_a + p * E_b` 并化简写入 `out_cs.layer_roots`
+fn appendInterpolatedOuterExpr(
+    alloc: std.mem.Allocator,
+    out_cs: *CssCalcSizeExpr,
+    a_arena: &CssMathAst,
+    a_root: u32,
+    b_arena: &CssMathAst,
+    b_root: u32,
+    p: f64,
+    preserve_zero_terms: bool,
+): void ! CssMathAstError {
+    let tmp = CssMathAst.init(alloc);
+    const qa = cssMathCloneNodeInto(&tmp, a_arena, a_root)?;
+    const scaled_a = cssMathScaleNodeInPlace(&tmp, qa, 1.0 - p, preserve_zero_terms)?;
+    const qb = cssMathCloneNodeInto(&tmp, b_arena, b_root)?;
+    const scaled_b = cssMathScaleNodeInPlace(&tmp, qb, p, preserve_zero_terms)?;
+    const pair: [2]u32 = [scaled_a, scaled_b];
+    const cstart = tmp.addChildren(pair[0..])?;
+    const sum_id = tmp.addNode(CssMathNode{
+        kind: .Sum,
+        dim: .LengthPercentage,
+        child_start: cstart,
+        child_len: 2,
+    })?;
+    const simp_expr = cssMathSimplifyNodeInto(&out_cs.arena, &tmp, sum_id, preserve_zero_terms)?;
+    out_cs.layer_roots.push(simp_expr) catch return err.OutOfMemory;
+}
+
 /// 快速判断两个尺寸/calc-size 值是否可平滑插值（可直接替代 CapSurf `animCanInterpolateSizing`）
 pub fn canInterpolateCalcSize(
     alloc: std.mem.Allocator,
@@ -581,10 +673,10 @@ pub fn canInterpolateCalcSize(
 ///
 /// 支持规则：
 /// 1. 相同关键词 basis（如 `auto` 与 `auto`） -> `calc-size(auto, (1 - p) * E1 + p * E2)`；
-/// 2. 一侧 `any` 与另一侧具体 basis `B` -> 以 `B` 为结果 basis（支持 `auto` <-> `0px`/`calc-size(any, 0px)`）；
-/// 3. 不同非 `any` 关键词（如 `auto` vs `min-content`） -> 离散回退（`discrete: true`）；
-/// 4. 具体长度/百分比 basis（如 `calc-size(80px, size)` 与 `calc-size(10px, 2 * size)`） -> 归约为 `any` 或 `100%` 并平滑插值；
-/// 5. 嵌套 `calc-size(calc-size(B, E1), E2)` 自动展平并受最大嵌套/展开预算保护。
+/// 2. 一侧 `any`/普通长度（如 `0px`）与另一侧嵌套 `calc-size(inner_cs, E2)` -> 保留规范化后的完整嵌套 `inner_cs` 作为结果 basis，仅对外层表达式插值；
+/// 3. 两侧均为嵌套 `calc-size` 且内层 basis 结构等价 -> 保留嵌套结构，仅对外层表达式插值；
+/// 4. 不同非 `any` 关键词（如 `auto` vs `min-content`） -> 离散回退（`discrete: true`）；
+/// 5. 其他需对齐 basis 的嵌套/定长/百分比场景 -> 规范归约为共同 basis（如 `min-content`/`100%`/`any`）并平滑插值，受最大嵌套/展开预算保护。
 pub fn interpolateCalcSize(
     alloc: std.mem.Allocator,
     from_raw: []const u8,
@@ -614,6 +706,82 @@ pub fn interpolateCalcSize(
         }
     }
 
+    // 路径 A：一侧为单层 `any`（或裸长度如 `0px`），另一侧为需保留的嵌套 `calc-size(inner_cs, E2)`
+    // 按 CSS Values 5 / WPT `calc-size-interpolation-expansion.html` subtest 2：
+    // 保留完整规范化后的 `inner_cs` 作为结果 basis，仅对外层表达式做 `(1 - p) * E_a + p * E_b` 插值。
+    if (isSingleLayerAny(&ep_a.cs) && hasPreservableNestedBasis(&ep_b.cs)) {
+        let out_cs = CssCalcSizeExpr.init(alloc);
+        copyNormalizedInnerBasis(&out_cs, &ep_b.cs)?;
+        appendInterpolatedOuterExpr(
+            alloc,
+            &out_cs,
+            &ep_a.cs.arena,
+            ep_a.cs.layer_roots.items[0],
+            &ep_b.cs.arena,
+            ep_b.cs.layer_roots.items[ep_b.cs.layer_roots.len - 1],
+            p,
+            opts.preserve_zero_terms,
+        )?;
+        const ser = out_cs.serializeWithOptions(alloc, CssMathSerializeOptions{
+            wrap_calc: false,
+            preserve_zero_terms: opts.preserve_zero_terms,
+        })?;
+        return CssCalcSizeInterpResult{
+            discrete: false,
+            expr: out_cs,
+            serialized: ser,
+        };
+    }
+    if (isSingleLayerAny(&ep_b.cs) && hasPreservableNestedBasis(&ep_a.cs)) {
+        let out_cs = CssCalcSizeExpr.init(alloc);
+        copyNormalizedInnerBasis(&out_cs, &ep_a.cs)?;
+        appendInterpolatedOuterExpr(
+            alloc,
+            &out_cs,
+            &ep_a.cs.arena,
+            ep_a.cs.layer_roots.items[ep_a.cs.layer_roots.len - 1],
+            &ep_b.cs.arena,
+            ep_b.cs.layer_roots.items[0],
+            p,
+            opts.preserve_zero_terms,
+        )?;
+        const ser = out_cs.serializeWithOptions(alloc, CssMathSerializeOptions{
+            wrap_calc: false,
+            preserve_zero_terms: opts.preserve_zero_terms,
+        })?;
+        return CssCalcSizeInterpResult{
+            discrete: false,
+            expr: out_cs,
+            serialized: ser,
+        };
+    }
+
+    // 路径 B：两侧均为嵌套 `calc-size` 且内层 basis 结构等价 -> 保留嵌套结构，仅对外层表达式插值
+    if (innerBasesStructurallyEqual(alloc, &ep_a.cs, &ep_b.cs)?) {
+        let out_cs = CssCalcSizeExpr.init(alloc);
+        copyNormalizedInnerBasis(&out_cs, &ep_a.cs)?;
+        appendInterpolatedOuterExpr(
+            alloc,
+            &out_cs,
+            &ep_a.cs.arena,
+            ep_a.cs.layer_roots.items[ep_a.cs.layer_roots.len - 1],
+            &ep_b.cs.arena,
+            ep_b.cs.layer_roots.items[ep_b.cs.layer_roots.len - 1],
+            p,
+            opts.preserve_zero_terms,
+        )?;
+        const ser = out_cs.serializeWithOptions(alloc, CssMathSerializeOptions{
+            wrap_calc: false,
+            preserve_zero_terms: opts.preserve_zero_terms,
+        })?;
+        return CssCalcSizeInterpResult{
+            discrete: false,
+            expr: out_cs,
+            serialized: ser,
+        };
+    }
+
+    // 路径 C：需要对齐不同层/定长/百分比 basis 时归约到共同 basis 后插值
     const red_a = reduceCalcSizeForInterp(alloc, &ep_a.cs) catch {
         return makeDiscreteCalcSizeResult(alloc, from_raw, to_raw, p);
     };
@@ -638,22 +806,16 @@ pub fn interpolateCalcSize(
         }
     }
 
-    // 构造 `(1 - p) * E_a + p * E_b` 并化简合并同类项
-    let tmp = CssMathAst.init(alloc);
-    const qa = cssMathCloneNodeInto(&tmp, &red_a.arena, red_a.layer_roots.items[0])?;
-    const scaled_a = cssMathScaleNodeInPlace(&tmp, qa, 1.0 - p, opts.preserve_zero_terms)?;
-    const qb = cssMathCloneNodeInto(&tmp, &red_b.arena, red_b.layer_roots.items[0])?;
-    const scaled_b = cssMathScaleNodeInPlace(&tmp, qb, p, opts.preserve_zero_terms)?;
-    const pair: [2]u32 = [scaled_a, scaled_b];
-    const cstart = tmp.addChildren(pair[0..])?;
-    const sum_id = tmp.addNode(CssMathNode{
-        kind: .Sum,
-        dim: .LengthPercentage,
-        child_start: cstart,
-        child_len: 2,
-    })?;
-    const simp_expr = cssMathSimplifyNodeInto(&out_cs.arena, &tmp, sum_id, opts.preserve_zero_terms)?;
-    out_cs.layer_roots.push(simp_expr) catch return err.OutOfMemory;
+    appendInterpolatedOuterExpr(
+        alloc,
+        &out_cs,
+        &red_a.arena,
+        red_a.layer_roots.items[0],
+        &red_b.arena,
+        red_b.layer_roots.items[0],
+        p,
+        opts.preserve_zero_terms,
+    )?;
 
     const ser = out_cs.serializeWithOptions(alloc, CssMathSerializeOptions{
         wrap_calc: false,
