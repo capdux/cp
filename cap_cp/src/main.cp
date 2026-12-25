@@ -55,6 +55,11 @@ import {
     runTestSuiteNative,
     proxyCapduxRun,
 } from "./nativeBuilder.cp";
+import {
+    defaultSlimOptions,
+    slimTarget,
+    formatBinaryReleaseSnippet,
+} from "./slim.cp";
 import { joinPath2, readFileOwned } from "./fastfs.cp";
 
 pub const CAP_CP_VERSION: string = "2.0.0";
@@ -81,6 +86,7 @@ fn printUsage() {
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
     println("  build [-r] [-f] [-n] [dir] | test [file|dir] | run <script|file.cp> [--filter <expr>] [--workspaces]");
+    println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
     println("  deploy [dir] | login <user> <token> | logout | whoami");
@@ -452,6 +458,47 @@ fn main() {
         let fcmd = OwnedBytes.init(alloc);
         fcmd.appendFmt("/root/.cap/bin/cpc --fuzz '{s}'", .{target}) catch return;
         * = runShellRaw(alloc, fcmd.asSlice());
+        return;
+    }
+
+    if (std.mem.eql(u8, cmd, "slim")) {
+        let target: []const u8 = "bin";
+        let opts = defaultSlimOptions();
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "--pack")) {
+                opts.pack_zst = true;
+            } else if (std.mem.eql(u8, arg, "--manifest")) {
+                opts.emit_manifest = true;
+                opts.pack_zst = true;
+            } else if (std.mem.eql(u8, arg, "--upx")) {
+                opts.use_upx = true;
+            } else if (std.mem.eql(u8, arg, "-o") || std.mem.eql(u8, arg, "--out")) {
+                opts.out_dir = args_iter.next() ?? ".";
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                target = arg;
+            }
+        }
+        const res = slimTarget(alloc, target, opts) catch {
+            println("Error: cap slim failed (verify target exists and strip/zstd are installed).");
+            return;
+        };
+        const saved = if (res.bytes_before > res.bytes_after) res.bytes_before - res.bytes_after else 0;
+        const pct: u64 = if (res.bytes_before > 0) (saved * 100) / res.bytes_before else 0;
+        std.debug.print(
+            "✓ Slimmed {d} binary file(s): {d} B -> {d} B (-{d}%)\n",
+            .{ res.files_slimmed, res.bytes_before, res.bytes_after, pct },
+        );
+        if (opts.pack_zst && res.archive_path.asSlice().len > 0) {
+            std.debug.print("✓ Packed {s} ({d} B)\n  sha256: {s}\n", .{
+                res.archive_path.asSlice(),
+                res.archive_bytes,
+                res.archive_sha256.asSlice(),
+            });
+            if (opts.emit_manifest) {
+                const snippet = formatBinaryReleaseSnippet(alloc, res.archive_path.asSlice(), res.archive_sha256.asSlice()) catch return;
+                std.debug.print("\n{s}", .{snippet.asSlice()});
+            }
+        }
         return;
     }
 
