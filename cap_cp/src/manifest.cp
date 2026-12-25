@@ -1,0 +1,292 @@
+// cap_cp/src/manifest.cp
+// Strict-RAII CP manifest parser for `cap.json` with full Monorepo support:
+// - `workspaces`: array `["packages/*"]` OR object `{ packages: [...], catalog: {...}, catalogs: {...} }`
+// - Negative exclusions (`!packages/ignored`)
+// - `dep` / `dependencies`, `dev_dep` / `devDependencies`, `scripts`, `registry`
+
+import std from "std";
+import { OwnedBytes, ManagedVec } from "cap:col";
+
+pub err ManifestError {
+    OutOfMemory,
+    InvalidJson,
+    MissingField,
+}
+
+pub struct KvEntry {
+    pub key: OwnedBytes,
+    pub val: OwnedBytes,
+
+    ~init() {
+        _.key.~init();
+        _.val.~init();
+    }
+}
+
+pub fn deinitKvVec(vec: *ManagedVec<KvEntry>) {
+    let i: usize = 0;
+    while (i < vec.items.len) : (i += 1) {
+        vec.items[i].~init();
+    }
+    vec.~init();
+}
+
+pub fn deinitBytesVec(vec: *ManagedVec<OwnedBytes>) {
+    let i: usize = 0;
+    while (i < vec.items.len) : (i += 1) {
+        vec.items[i].~init();
+    }
+    vec.~init();
+}
+
+pub struct NamedCatalog {
+    pub name: OwnedBytes,
+    pub entries: ManagedVec<KvEntry>,
+
+    ~init() {
+        _.name.~init();
+        deinitKvVec(&_.entries);
+    }
+
+    pub fn get(key: []const u8): ([]const u8)? {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = &_.entries.items[i];
+            if (std.mem.eql(u8, e.key.asSlice(), key)) {
+                return e.val.asSlice();
+            }
+        }
+        return null;
+    }
+}
+
+pub struct WorkspaceConfig {
+    pub patterns: ManagedVec<OwnedBytes>,
+    pub default_catalog: ManagedVec<KvEntry>,
+    pub named_catalogs: ManagedVec<NamedCatalog>,
+
+    pub static fn init(alloc: std.mem.Allocator): WorkspaceConfig {
+        return WorkspaceConfig{
+            patterns: ManagedVec<OwnedBytes>.init(alloc),
+            default_catalog: ManagedVec<KvEntry>.init(alloc),
+            named_catalogs: ManagedVec<NamedCatalog>.init(alloc),
+        };
+    }
+
+    ~init() {
+        deinitBytesVec(&_.patterns);
+        deinitKvVec(&_.default_catalog);
+        let i: usize = 0;
+        while (i < _.named_catalogs.items.len) : (i += 1) {
+            _.named_catalogs.items[i].~init();
+        }
+        _.named_catalogs.~init();
+    }
+
+    pub fn isEmpty(): bool {
+        return _.patterns.items.len == 0;
+    }
+
+    pub fn lookupCatalog(catalog_name: []const u8, pkg_name: []const u8): ([]const u8)? {
+        if (catalog_name.len == 0) {
+            let i: usize = 0;
+            while (i < _.default_catalog.items.len) : (i += 1) {
+                const e = &_.default_catalog.items[i];
+                if (std.mem.eql(u8, e.key.asSlice(), pkg_name)) {
+                    return e.val.asSlice();
+                }
+            }
+            return null;
+        }
+        let c: usize = 0;
+        while (c < _.named_catalogs.items.len) : (c += 1) {
+            const nc = &_.named_catalogs.items[c];
+            if (std.mem.eql(u8, nc.name.asSlice(), catalog_name)) {
+                return nc.get(pkg_name);
+            }
+        }
+        return null;
+    }
+}
+
+pub struct CapManifest {
+    pub name: OwnedBytes,
+    pub version: OwnedBytes,
+    pub registry: OwnedBytes,
+    pub deps: ManagedVec<KvEntry>,
+    pub dev_deps: ManagedVec<KvEntry>,
+    pub scripts: ManagedVec<KvEntry>,
+    pub workspaces: WorkspaceConfig,
+
+    pub static fn init(alloc: std.mem.Allocator): CapManifest {
+        return CapManifest{
+            name: OwnedBytes.init(alloc),
+            version: OwnedBytes.init(alloc),
+            registry: OwnedBytes.init(alloc),
+            deps: ManagedVec<KvEntry>.init(alloc),
+            dev_deps: ManagedVec<KvEntry>.init(alloc),
+            scripts: ManagedVec<KvEntry>.init(alloc),
+            workspaces: WorkspaceConfig.init(alloc),
+        };
+    }
+
+    ~init() {
+        _.name.~init();
+        _.version.~init();
+        _.registry.~init();
+        deinitKvVec(&_.deps);
+        deinitKvVec(&_.dev_deps);
+        deinitKvVec(&_.scripts);
+        _.workspaces.~init();
+    }
+
+    pub fn getDep(pkg_name: []const u8): ([]const u8)? {
+        let i: usize = 0;
+        while (i < _.deps.items.len) : (i += 1) {
+            const e = &_.deps.items[i];
+            if (std.mem.eql(u8, e.key.asSlice(), pkg_name)) return e.val.asSlice();
+        }
+        return null;
+    }
+
+    pub fn getScript(script_name: []const u8): ([]const u8)? {
+        let i: usize = 0;
+        while (i < _.scripts.items.len) : (i += 1) {
+            const e = &_.scripts.items[i];
+            if (std.mem.eql(u8, e.key.asSlice(), script_name)) return e.val.asSlice();
+        }
+        return null;
+    }
+}
+
+fn cloneBytes(alloc: std.mem.Allocator, s: []const u8): OwnedBytes!ManifestError {
+    let out = OwnedBytes.init(alloc);
+    out.appendSlice(s) catch return ManifestError.OutOfMemory;
+    return out;
+}
+
+fn appendKvMap(alloc: std.mem.Allocator, dst: *ManagedVec<KvEntry>, obj: std.json.ObjectMap): void!ManifestError {
+    let it = obj.iterator();
+    while (entry := it.next()) {
+        if (entry.value_ptr.* == .string) {
+            const k = cloneBytes(alloc, entry.key_ptr.*)?;
+            const v = cloneBytes(alloc, entry.value_ptr.*.string)?;
+            dst.push(KvEntry{ key: move k, val: move v }) catch return ManifestError.OutOfMemory;
+        }
+    }
+}
+
+/// Parses a `cap.json` payload into a Strict-RAII `CapManifest`.
+pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifest!ManifestError {
+    const parsed = std.json.parseFromSlice(std.json.Value, alloc, raw_json, .{}) catch {
+        return ManifestError.InvalidJson;
+    };
+    defer parsed.deinit();
+
+    if (parsed.value != .object) return ManifestError.InvalidJson;
+    const root = parsed.value.object;
+
+    let mf = CapManifest.init(alloc);
+
+    if (v := root.get("name")) {
+        if (v == .string) {
+            mf.name.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    }
+    if (v := (root.get("ver") ?? root.get("version"))) {
+        if (v == .string) {
+            mf.version.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    } else {
+        mf.version.appendSlice("0.1.0") catch return ManifestError.OutOfMemory;
+    }
+    if (v := root.get("registry")) {
+        if (v == .string) {
+            mf.registry.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    }
+
+    if (v := root.get("dep")) {
+        if (v == .object) appendKvMap(alloc, &mf.deps, v.object)?;
+    }
+    if (v := root.get("dependencies")) {
+        if (v == .object) appendKvMap(alloc, &mf.deps, v.object)?;
+    }
+    if (v := root.get("dev_dep")) {
+        if (v == .object) appendKvMap(alloc, &mf.dev_deps, v.object)?;
+    }
+    if (v := root.get("devDependencies")) {
+        if (v == .object) appendKvMap(alloc, &mf.dev_deps, v.object)?;
+    }
+    if (v := root.get("scripts")) {
+        if (v == .object) appendKvMap(alloc, &mf.scripts, v.object)?;
+    }
+
+    // Workspaces: supports both array `["packages/*"]` and Bun/pnpm object `{ packages, catalog, catalogs }`
+    if (ws_val := (root.get("workspaces") ?? root.get("ws"))) {
+        if (ws_val == .array) {
+            for (item of ws_val.array.items) {
+                if (item == .string) {
+                    const pat = cloneBytes(alloc, item.string)?;
+                    mf.workspaces.patterns.push(move pat) catch return ManifestError.OutOfMemory;
+                }
+            }
+        } else if (ws_val == .object) {
+            const ws_obj = ws_val.object;
+            if (pkgs_val := ws_obj.get("packages")) {
+                if (pkgs_val == .array) {
+                    for (item of pkgs_val.array.items) {
+                        if (item == .string) {
+                            const pat = cloneBytes(alloc, item.string)?;
+                            mf.workspaces.patterns.push(move pat) catch return ManifestError.OutOfMemory;
+                        }
+                    }
+                }
+            }
+            if (cat_val := ws_obj.get("catalog")) {
+                if (cat_val == .object) {
+                    appendKvMap(alloc, &mf.workspaces.default_catalog, cat_val.object)?;
+                }
+            }
+            if (cats_val := ws_obj.get("catalogs")) {
+                if (cats_val == .object) {
+                    let it = cats_val.object.iterator();
+                    while (ce := it.next()) {
+                        if (ce.value_ptr.* == .object) {
+                            let nc = NamedCatalog{
+                                name: cloneBytes(alloc, ce.key_ptr.*)?,
+                                entries: ManagedVec<KvEntry>.init(alloc),
+                            };
+                            appendKvMap(alloc, &nc.entries, ce.value_ptr.*.object)?;
+                            mf.workspaces.named_catalogs.push(move nc) catch return ManifestError.OutOfMemory;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Also accept top-level `catalog` / `catalogs` (pnpm/Bun compatibility)
+    if (cat_val := root.get("catalog")) {
+        if (cat_val == .object) {
+            appendKvMap(alloc, &mf.workspaces.default_catalog, cat_val.object)?;
+        }
+    }
+    if (cats_val := root.get("catalogs")) {
+        if (cats_val == .object) {
+            let it = cats_val.object.iterator();
+            while (ce := it.next()) {
+                if (ce.value_ptr.* == .object) {
+                    let nc = NamedCatalog{
+                        name: cloneBytes(alloc, ce.key_ptr.*)?,
+                        entries: ManagedVec<KvEntry>.init(alloc),
+                    };
+                    appendKvMap(alloc, &nc.entries, ce.value_ptr.*.object)?;
+                    mf.workspaces.named_catalogs.push(move nc) catch return ManifestError.OutOfMemory;
+                }
+            }
+        }
+    }
+
+    return mf;
+}

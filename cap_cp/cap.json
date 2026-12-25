@@ -1,0 +1,20 @@
+{
+  "name": "cap_cp",
+  "ver": "2.0.0-stage1",
+  "license": "MIT",
+  "description": "Next-generation Pure-CP Package Manager & Build Tool (Monorepo workspaces/catalog/--filter + Atomic Zero-Copy Local Registry & Overrides)",
+  "main": "src/main.cp",
+  "scripts": {
+    "test": "cap test -m --jobs 4",
+    "build": "cap build -r -f"
+  },
+  "dep": {},
+  "build": {
+    "entry": "src/main.cp",
+    "opt": "fast",
+    "out_dir": "bin",
+    "targets": [
+      "native"
+    ]
+  }
+}
