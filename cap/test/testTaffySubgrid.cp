@@ -1864,6 +1864,133 @@ fn testRowSubgridStandaloneColMinMaxWrapping(): !void {
         try std.testing.expectApproxEqAbs(@as(f32, 80.0), tl.size.height, 0.01);
         try std.testing.expectApproxEqAbs(@as(f32, 100.0), rl.size.height, 0.01);
     }
+
+    // 12c. Exact 3-column WPT subgrid-item-block-size-001.html (test) parity:
+    //      Card 1 (col 1, empty h2=4px, inner=68px, footer=36px), Items 1..3 (col 2, 18px),
+    //      Card 2 (col 3, h2=28px, inner=132px, footer=20px), gap=40px, grid-auto-flow: dense.
+    //      Verify BOTH Card 1 (empty h2) AND Card 2 share IDENTICAL parent row boundaries:
+    //      Row 1 y=0..28 (28px), Row 2 y=68..200 (132px), Row 3 y=240..276 (36px), total=276px!
+    {
+        let h2_1_s = Style.default();
+        h2_1_s.border.bottom = LengthPercentage.length(4.0);
+        const h2_1 = try tree.newLeaf(h2_1_s);
+        const p_1 = try fixedLeaf(&tree, 100.0, 48.0);
+        let inner_1_s = Style.default();
+        inner_1_s.display = .Block;
+        inner_1_s.padding = Rect<LengthPercentage>{
+            left: LengthPercentage.length(10.0),
+            right: LengthPercentage.length(10.0),
+            top: LengthPercentage.length(10.0),
+            bottom: LengthPercentage.length(10.0),
+        };
+        let i1_ch: [1]u32 = [p_1];
+        const inner_1 = try tree.newWithChildren(inner_1_s, &i1_ch);
+        let footer_1_s = Style.default();
+        footer_1_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(36.0) };
+        const footer_1 = try tree.newLeaf(footer_1_s);
+
+        let sg_cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let card1_s = Style.default();
+        card1_s.display = .Grid;
+        card1_s.grid_subgrid_rows = true;
+        card1_s.grid_template_columns = &sg_cols;
+        card1_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(3) };
+        let c1_ch: [3]u32 = [h2_1, inner_1, footer_1];
+        const card1 = try tree.newWithChildren(card1_s, &c1_ch);
+
+        let item_s = Style.default();
+        item_s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.auto() };
+        item_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(18.0) };
+        const it1 = try tree.newLeaf(item_s);
+        const it2 = try tree.newLeaf(item_s);
+        const it3 = try tree.newLeaf(item_s);
+
+        let h2_2_s = Style.default();
+        h2_2_s.border.bottom = LengthPercentage.length(4.0);
+        h2_2_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(28.0) };
+        const h2_2 = try tree.newLeaf(h2_2_s);
+        const inner_2 = try fixedLeaf(&tree, 150.0, 132.0);
+        const footer_2 = try fixedLeaf(&tree, 20.0, 20.0);
+        let c2_ch: [3]u32 = [h2_2, inner_2, footer_2];
+        const card2 = try tree.newWithChildren(card1_s, &c2_ch);
+
+        let p_cols: [3]TrackSizingFunction = [
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(600.0), height: Dimension.auto() };
+        gs.gap = Size<LengthPercentage>{ width: LengthPercentage.length(40.0), height: LengthPercentage.length(40.0) };
+        gs.grid_auto_flow = .RowDense;
+        gs.grid_template_columns = &p_cols;
+        let g_ch: [5]u32 = [card1, it1, it2, it3, card2];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(600.0), height: AvailableSpace.maxContent() }
+        );
+        const rl = try tree.layout(root);
+        try std.testing.expectApproxEqAbs(@as(f32, 276.0), rl.size.height, 0.01);
+        // Card 1 (col 1, empty h2) MUST have identical row boundaries to Card 2 & Col 2!
+        const h2_1_l = try tree.layout(h2_1);
+        const inner_1_l = try tree.layout(inner_1);
+        const footer_1_l = try tree.layout(footer_1);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), h2_1_l.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 28.0), h2_1_l.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 68.0), inner_1_l.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 132.0), inner_1_l.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 240.0), footer_1_l.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), footer_1_l.size.height, 0.01);
+    }
+
+    // 12d. Exact 3-column WPT subgrid-item-block-size-001-ref.html (ref) parity:
+    //      Outer grid: repeat(3, 1fr), col_gap=40, row_gap=0, grid-auto-flow: dense.
+    //      3 non-subgrid cards spanning 3 rows each with `grid-template-rows: repeat(3, auto); row-gap: 40px;`
+    //      and children (28px, 132px, 36px) -> total height MUST be 276px (NO +16px inflation)!
+    {
+        let card_rows_unit: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let card_rows: [1]TrackSizingFunction = [TrackSizingFunction.repeatTracks(3, &card_rows_unit)];
+        let card_cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let card_s = Style.default();
+        card_s.display = .Grid;
+        card_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(3) };
+        card_s.grid_template_rows = &card_rows;
+        card_s.grid_template_columns = &card_cols;
+        card_s.gap.height = LengthPercentage.length(40.0);
+
+        let cards: [3]u32 = undefined;
+        let ci: usize = 0;
+        while (ci < 3) : (ci += 1) {
+            const r1 = try fixedLeaf(&tree, 120.0, 28.0);
+            const r2 = try fixedLeaf(&tree, 150.0, 132.0);
+            const r3 = try fixedLeaf(&tree, 120.0, 36.0);
+            let ch: [3]u32 = [r1, r2, r3];
+            cards[ci] = try tree.newWithChildren(card_s, &ch);
+        }
+
+        let p_cols: [3]TrackSizingFunction = [
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+            TrackSizingFunction.fr(1.0),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.size = Size<Dimension>{ width: Dimension.length(600.0), height: Dimension.auto() };
+        gs.gap = Size<LengthPercentage>{ width: LengthPercentage.length(40.0), height: LengthPercentage.length(0.0) };
+        gs.grid_auto_flow = .RowDense;
+        gs.grid_template_columns = &p_cols;
+        const root = try tree.newWithChildren(gs, &cards);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(600.0), height: AvailableSpace.maxContent() }
+        );
+        const rl = try tree.layout(root);
+        try std.testing.expectApproxEqAbs(@as(f32, 276.0), rl.size.height, 0.01);
+    }
 }
 
 pub fn main(): !void {
