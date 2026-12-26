@@ -6604,7 +6604,7 @@ fn computeGridLayoutInternal(
                                     col_tracks[c0].planned_base_increase = d;
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_w)) {
-                                const target_b = if (input.avail_width.isMaxContent() && !is_scroll_x && !has_fixed_max_col) max_c_w else auto_min_w;
+                                const target_b = if (inner_w == null && input.avail_width.isMaxContent() && !is_scroll_x && !has_fixed_max_col) max_c_w else auto_min_w;
                                 const d = target_b - tr.base_size;
                                 if (d > col_tracks[c0].planned_base_increase) {
                                     col_tracks[c0].planned_base_increase = d;
@@ -6788,7 +6788,7 @@ fn computeGridLayoutInternal(
                     distributePlannedToBaseSize(col_tracks, s_c0[si], s_c1[si], s_min[si], col_gap, .ContentBasedMin, inner_w, s_scroll[si]);
                 }
                 flushPlannedBaseIncreases(col_tracks);
-                const max_filter: TrackDistFilter = if (input.avail_width.isMaxContent()) .MaxContentOrAutoMin else .MaxContentMin;
+                const max_filter: TrackDistFilter = if (inner_w == null && input.avail_width.isMaxContent()) .MaxContentOrAutoMin else .MaxContentMin;
                 si = 0;
                 while (si < sc) : (si += 1) {
                     distributePlannedToBaseSize(col_tracks, s_c0[si], s_c1[si], s_max[si], col_gap, max_filter, inner_w, s_scroll[si]);
@@ -7249,7 +7249,7 @@ fn computeGridLayoutInternal(
                                     row_tracks[r0].planned_base_increase = d;
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_h)) {
-                                const target_b = if ((input.avail_height.isMaxContent() || input.avail_height.isMinContent()) && !is_scroll_y && !has_fixed_max_row)
+                                const target_b = if (inner_h == null && (input.avail_height.isMaxContent() || input.avail_height.isMinContent()) && !is_scroll_y && !has_fixed_max_row)
                                     (if (fc_lim := tr.fit_content_limit) f32Max(auto_min_h, f32Min(min_c_h, fc_lim)) else min_c_h)
                                 else
                                     auto_min_h;
@@ -7339,14 +7339,14 @@ fn computeGridLayoutInternal(
                     distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.auto_min, row_gap, .IntrinsicMin, inner_h, it.is_scroll);
                 }
                 flushPlannedBaseIncreases(row_tracks);
-                const min_row_filter: TrackDistFilter = if (input.avail_height.isMinContent()) .IntrinsicMin else .ContentBasedMin;
+                const min_row_filter: TrackDistFilter = if (inner_h == null && input.avail_height.isMinContent()) .IntrinsicMin else .ContentBasedMin;
                 si = 0;
                 while (si < sc) : (si += 1) {
                     const it = batch_items.items[si];
                     distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.min_c, row_gap, min_row_filter, inner_h, it.is_scroll);
                 }
                 flushPlannedBaseIncreases(row_tracks);
-                const max_row_filter: TrackDistFilter = if (input.avail_height.isMaxContent()) .MaxContentOrAutoMin else .MaxContentMin;
+                const max_row_filter: TrackDistFilter = if (inner_h == null && input.avail_height.isMaxContent()) .MaxContentOrAutoMin else .MaxContentMin;
                 si = 0;
                 while (si < sc) : (si += 1) {
                     const it = batch_items.items[si];
