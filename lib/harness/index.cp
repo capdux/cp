@@ -1204,7 +1204,7 @@ struct JsonCursor {
             return;
         }
         if (ch == 't' || ch == 'f') {
-            const _b = _.parseBool()?;
+            * = _.parseBool()?;
             return;
         }
         if (ch == 'n') {
