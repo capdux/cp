@@ -1,0 +1,24 @@
+{
+  "name": "@cap/opentui",
+  "ver": "0.1.0",
+  "description": "OpenTUI native terminal UI engine (Yoga layout, scene graph, text/editor buffers, incremental Markdown) C-ABI & Strict-RAII bindings for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "opentui": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "github",
+    "name": "anomalyco/opentui",
+    "version": "0.9.19",
+    "commit": "56d3791",
+    "repo": "https://github.com/anomalyco/opentui",
+    "license": "MIT"
+  }
+}

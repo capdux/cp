@@ -52,3 +52,6 @@
 ## 2026-12-27 — Orca Batch 2 P0/P1 Host-Daemon Assets (`@agent/acp` v0.2.0, `@cap/host-io` v0.2.0, `@cap/machine-link` v0.3.0)
 - Executed 5-way zero-conflict parallel Pure-CP Strict-RAII absorption (`hookInstaller.cp`, `processHost.cp`, `vtSnapshot.cp`, `fsWatch.cp`, `vaultHandoff.cp`; all carrying MIT Orca `// Origin:` provenance headers, 0 FFI, 0 `unsafe`, 0 leaks).
 - Verified `cap/test/testOrcaHostdAssets.cp` 5/5 PASS & `testCapcodeUpstreamPartB1.cp` 4/4 PASS (`std.testing.allocator` 0B leaked) + 8/8 ecosystem CI gates PASS.
+
+## 2026-12-27 — `@cap/opentui` v0.1.0 Official Native Package (`task-capcode-20261227-cap-opentui-pkg`)
+- Shipped `/data/dev/cp/packages/@cap/opentui` v0.1.0 (MIT, upstream `anomalyco/opentui` `56d3791` unmodified) with 5.6 MB stripped `prebuilt/linux-x86_64/libopentui.so`, 228/228 Phase 1 C-ABI symbols isolated in `src/{_sys,_consts,_bridge}.cp`, and 100% Safe Strict-RAII public layer (`src/{context,scene,textEditor,markdown,index}.cp`). Verified `cap/test/testCapOpentui.cp` linked live against `libopentui.so` with 0B leaked & 0 active native allocations + 8/8 ecosystem CI gates PASS.

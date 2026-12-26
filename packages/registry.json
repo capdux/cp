@@ -46670,5 +46670,21 @@
       "orca-acp",
       "@cap/agent-acp"
     ]
+  },
+  "@cap/opentui": {
+    "name": "@cap/opentui",
+    "version": "0.1.0",
+    "description": "OpenTUI native terminal UI engine (Yoga layout, scene graph, text/editor buffers, incremental Markdown) C-ABI & Strict-RAII bindings for CP",
+    "path": "packages/@cap/opentui",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "github",
+    "source_name": "anomalyco/opentui",
+    "cp_target": "@cap/opentui",
+    "aliases": [
+      "opentui",
+      "@opentui/native",
+      "opentui-sys"
+    ]
   }
 }
