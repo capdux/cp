@@ -1255,7 +1255,7 @@ struct JsonCursor {
                 }
             }
         }
-        const _num = _.parseU64()?;
+        * = _.parseU64()?;
     }
 }
 
@@ -1849,7 +1849,7 @@ pub fn initDeepResearch(
     const s2 = g.addStepWithDep("FanOut", "research_workers", 2, s1, false)?;
     const s3 = g.addStepWithDep("Synthesize", "synthesizer", 2, s2, false)?;
     const s4 = g.addStepWithDep("Critique", "critic", 2, s3, false)?;
-    const _s5 = g.addStepWithDep("Verify", "verifier", 1, s4, false)?;
+    * = g.addStepWithDep("Verify", "verifier", 1, s4, false)?;
     return g;
 }
 
@@ -1876,7 +1876,7 @@ pub fn initCodingLoop(
     const s2 = g.addStepWithDep("Plan", "architect", 2, s1, false)?;
     const s3 = g.addStepWithDep("Patch", "editor", 3, s2, false)?;
     const s4 = g.addStepWithDep("Test/LSP", "test_runner", 3, s3, false)?;
-    const _s5 = g.addStepWithDep("Verify", "verifier", 1, s4, false)?;
+    * = g.addStepWithDep("Verify", "verifier", 1, s4, false)?;
     return g;
 }
 
@@ -1902,7 +1902,7 @@ pub fn initBrowserUse(
     const s1 = g.addStepWithDep("Observe", "dom_observer", 2, 0, false)?;
     const s2 = g.addStepWithDep("Plan", "browser_planner", 2, s1, false)?;
     const s3 = g.addStepWithDep("Act", "browser_actor", 2, s2, false)?;
-    const _s4 = g.addStepWithDep("Verify", "browser_verifier", 1, s3, false)?;
+    * = g.addStepWithDep("Verify", "browser_verifier", 1, s3, false)?;
     return g;
 }
 
