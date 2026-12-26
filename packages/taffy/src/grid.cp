@@ -7249,7 +7249,13 @@ fn computeGridLayoutInternal(
                                     row_tracks[r0].planned_base_increase = d;
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_h)) {
-                                const d = auto_min_h - tr.base_size;
+                                const target_b = if (input.avail_height.isMaxContent() && !is_scroll_y && !has_fixed_max_row)
+                                    max_c_h
+                                else if (input.avail_height.isMinContent() && !is_scroll_y && !has_fixed_max_row)
+                                    min_c_h
+                                else
+                                    auto_min_h;
+                                const d = target_b - tr.base_size;
                                 if (d > row_tracks[r0].planned_base_increase) {
                                     row_tracks[r0].planned_base_increase = d;
                                 }
@@ -7335,16 +7341,18 @@ fn computeGridLayoutInternal(
                     distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.auto_min, row_gap, .IntrinsicMin, inner_h, it.is_scroll);
                 }
                 flushPlannedBaseIncreases(row_tracks);
+                const min_row_filter: TrackDistFilter = if (input.avail_height.isMinContent()) .IntrinsicMin else .ContentBasedMin;
                 si = 0;
                 while (si < sc) : (si += 1) {
                     const it = batch_items.items[si];
-                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.min_c, row_gap, .ContentBasedMin, inner_h, it.is_scroll);
+                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.min_c, row_gap, min_row_filter, inner_h, it.is_scroll);
                 }
                 flushPlannedBaseIncreases(row_tracks);
+                const max_row_filter: TrackDistFilter = if (input.avail_height.isMaxContent()) .MaxContentOrAutoMin else .MaxContentMin;
                 si = 0;
                 while (si < sc) : (si += 1) {
                     const it = batch_items.items[si];
-                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.max_c, row_gap, .MaxContentMin, inner_h, it.is_scroll);
+                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.max_c, row_gap, max_row_filter, inner_h, it.is_scroll);
                 }
                 flushPlannedBaseIncreases(row_tracks);
                 si = 0;
