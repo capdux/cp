@@ -3190,8 +3190,8 @@ pub fn computeFlexboxLayout(
     if (ac != .Stretch) {
         if (free_cross_lines > 0.0) {
             switch (ac) {
-                .Start, .Stretch => cross_cursor = if (is_cross_rtl) free_cross_lines else 0.0,
-                .End => cross_cursor = if (is_cross_rtl) 0.0 else free_cross_lines,
+                .Start, .Stretch, .Baseline => cross_cursor = if (is_cross_rtl) free_cross_lines else 0.0,
+                .End, .LastBaseline => cross_cursor = if (is_cross_rtl) 0.0 else free_cross_lines,
                 .FlexStart => cross_cursor = if (cross_flex_reversed) free_cross_lines else 0.0,
                 .FlexEnd => cross_cursor = if (cross_flex_reversed) 0.0 else free_cross_lines,
                 .Center => cross_cursor = free_cross_lines * 0.5,
@@ -3225,8 +3225,8 @@ pub fn computeFlexboxLayout(
             }
         } else if (free_cross_lines < 0.0) {
             switch (ac) {
-                .Start, .Stretch => cross_cursor = if (is_cross_rtl) free_cross_lines else 0.0,
-                .End => cross_cursor = if (is_cross_rtl) 0.0 else free_cross_lines,
+                .Start, .Stretch, .Baseline => cross_cursor = if (is_cross_rtl) free_cross_lines else 0.0,
+                .End, .LastBaseline => cross_cursor = if (is_cross_rtl) 0.0 else free_cross_lines,
                 // The auto margins have absorbed all of the free space, leaving none for `justify-content`
                 .FlexStart, .SpaceBetween => cross_cursor = if (cross_flex_reversed) free_cross_lines else 0.0,
                 .FlexEnd => cross_cursor = if (cross_flex_reversed) 0.0 else free_cross_lines,

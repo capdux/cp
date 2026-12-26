@@ -97,6 +97,7 @@ import {
     NamedGridLine,
     GridAutoFlow,
     // The item's border style
+    LengthPercentage,
     LengthPercentageAuto,
     Style,
     resolveAlignSelf,
@@ -206,6 +207,9 @@ struct GridItem {
     justify_self: AlignItems = .Stretch;
     // The item's align_self property, or the parent's align_items property if it is `None`
     align_self: AlignItems = .Stretch;
+    // The item's own align_content property (applies along the item's own block axis for content-baseline)
+    align_content: AlignContent? = null;
+    is_block_container: bool = false;
     // Writing mode, replaced status, and baseline containment of the grid item
     writing_mode: WritingMode = .HorizontalTb;
     is_replaced: bool = false;
@@ -220,6 +224,7 @@ struct GridItem {
     has_baseline_measured: bool = false;
     row_baseline_participates: bool = false;
     row_baseline_is_last: bool = false;
+    row_baseline_is_content: bool = false;
     row_baseline_track: usize = 0;
     // The item's vertical baseline (physical X), measured from the left of its border box.
     baseline_x: f32 = 0.0;
@@ -227,7 +232,10 @@ struct GridItem {
     has_col_baseline_measured: bool = false;
     has_real_baseline_x: bool = false;
     col_baseline_participates: bool = false;
+    col_baseline_is_last: bool = false;
+    col_baseline_is_content: bool = false;
     col_baseline_align_right: bool = false;
+    col_baseline_margin_right: bool = false;
     col_baseline_track: usize = 0;
     crosses_flex_col: bool = false;
     crosses_intrinsic_col: bool = false;
@@ -1903,6 +1911,17 @@ pub fn gridItemXBaselineAlignsRight(
     return if (grid_x_is_rtl) !is_last else is_last;
 }
 
+/// Determines which physical horizontal margin edge (right = true, left = false) contributes
+/// to a column-axis baseline metric, based on the grid container's alignment side.
+pub fn gridXBaselineMarginIsRight(
+    grid_wm: WritingMode,
+    grid_dir: Direction,
+    is_last: bool
+): bool {
+    const grid_x_is_rtl = (grid_wm == .VerticalRl) || (grid_wm == .HorizontalTb && grid_dir == .Rtl);
+    return if (grid_x_is_rtl) !is_last else is_last;
+}
+
 fn spanHasDefiniteTracks(tracks: []const GridTrack, start_t: usize, end_t: usize, container_inner: f32?): bool {
     let t = start_t;
     while (t < end_t && t < tracks.len) {
@@ -2012,15 +2031,16 @@ fn itemColBaselineShim(
     if (ti >= col_groups.len) {
         return 0.0;
     }
+    const bl_margin = if (item.col_baseline_margin_right) item.margin.right else item.margin.left;
     if (item.col_baseline_align_right) {
         if (col_groups[ti].last_has) {
-            const metric = item.margin.right + f32Max(0.0, item.measured_w - item.baseline_x);
+            const metric = bl_margin + f32Max(0.0, item.measured_w - item.baseline_x);
             return f32Max(0.0, col_groups[ti].last_max - metric);
         }
         return 0.0;
     }
     if (col_groups[ti].first_has) {
-        const metric = item.margin.left + item.baseline_x;
+        const metric = bl_margin + item.baseline_x;
         return f32Max(0.0, col_groups[ti].first_max - metric);
     }
     return 0.0;
@@ -3103,7 +3123,7 @@ fn computeTrackOffsetsWithAlignment(
         const free = ci - total_used;
         if (active_count > 0) {
             switch (align_mode) {
-                .End, .FlexEnd => start_offset = free,
+                .End, .FlexEnd, .LastBaseline => start_offset = free,
                 .Center => start_offset = free * 0.5,
                 .SpaceBetween => {
                     if (free > 0.0 && active_count > 1) {
@@ -3354,12 +3374,13 @@ fn alignAndPositionItem(
                 const is_last_x = item.justify_self == .LastBaseline;
                 const align_right = gridItemXBaselineAlignsRight(item.writing_mode, grid_writing_mode, direction, is_last_x);
                 if (item.col_baseline_participates && col_has_bl) {
+                    const bl_margin = if (item.col_baseline_margin_right) item.margin.right else item.margin.left;
                     if (align_right) {
-                        const metric = item.margin.right + f32Max(0.0, child_w - actual_bl_x);
+                        const metric = bl_margin + f32Max(0.0, child_w - actual_bl_x);
                         const shim = f32Max(0.0, col_max_metric - metric);
                         x = area_x + area_w - item.margin.right - shim - child_w;
                     } else {
-                        const metric = item.margin.left + actual_bl_x;
+                        const metric = bl_margin + actual_bl_x;
                         const shim = f32Max(0.0, col_max_metric - metric);
                         x = area_x + item.margin.left + shim;
                     }
@@ -3785,6 +3806,8 @@ fn normalizeGridStyleForPhysicalAxes(store: *TaffyStore, node_id: NodeId): Norma
             .SpaceBetween => JustifyContent.SpaceBetween,
             .SpaceEvenly => JustifyContent.SpaceEvenly,
             .SpaceAround => JustifyContent.SpaceAround,
+            .Baseline => JustifyContent.Start,
+            .LastBaseline => JustifyContent.End,
         }
     else
         null;
@@ -4384,6 +4407,8 @@ fn collectSubgridContributions(
         li.max_h = cmax.height;
         li.justify_self = resolveAlignSelf(c_justify_s, s_style.justify_items, .Stretch);
         li.align_self = resolveAlignSelf(c_align_s, s_style.align_items, .Stretch);
+        li.align_content = cstyle.align_content;
+        li.is_block_container = cstyle.display == .Block;
         li.writing_mode = cstyle.writing_mode;
         li.is_replaced = cstyle.is_replaced;
         li.suppresses_baseline = cstyle.contain.suppressesBaseline();
@@ -5543,6 +5568,8 @@ fn computeGridLayoutInternal(
         const c_align_s = if (norm_self.transposed) cstyle.justify_self else cstyle.align_self;
         item.justify_self = resolveAlignSelf(c_justify_s, style.justify_items, .Stretch);
         item.align_self = resolveAlignSelf(c_align_s, style.align_items, .Stretch);
+        item.align_content = cstyle.align_content;
+        item.is_block_container = cstyle.display == .Block;
         item.writing_mode = cstyle.writing_mode;
         item.is_replaced = cstyle.is_replaced;
         item.suppresses_baseline = cstyle.contain.suppressesBaseline();
@@ -6284,14 +6311,24 @@ fn computeGridLayoutInternal(
     }
     k = 0;
     while (k < item_count) {
+        const self_col_bl = (items[k].justify_self == .Baseline || items[k].justify_self == .LastBaseline)
+            && !items[k].margin_left_auto
+            && !items[k].margin_right_auto;
+        const content_col_bl = !self_col_bl
+            && items[k].is_block_container
+            && !items[k].is_replaced
+            && items[k].writing_mode.isVertical()
+            && (items[k].align_content == .Baseline || items[k].align_content == .LastBaseline);
         if (!items[k].skip_col_sizing
             && !items[k].is_edge_strut
-            && (items[k].justify_self == .Baseline || items[k].justify_self == .LastBaseline)
-            && !items[k].margin_left_auto
-            && !items[k].margin_right_auto)
+            && (self_col_bl || content_col_bl))
         {
-            const is_last_x = items[k].justify_self == .LastBaseline;
+            const is_last_x = if (self_col_bl) (items[k].justify_self == .LastBaseline) else (items[k].align_content == .LastBaseline);
             const align_right = gridItemXBaselineAlignsRight(items[k].writing_mode, style.writing_mode, style.direction, is_last_x);
+            const margin_right = if (content_col_bl)
+                gridXBaselineMarginIsRight(style.writing_mode, style.direction, is_last_x)
+            else
+                align_right;
             const c0 = items[k].col_start;
             const c1 = items[k].col_end;
             const c_track: usize = if (align_right)
@@ -6366,18 +6403,22 @@ fn computeGridLayoutInternal(
                 items[k].has_col_baseline_measured = true;
                 items[k].has_real_baseline_x = has_real_x;
                 items[k].col_baseline_participates = true;
+                items[k].col_baseline_is_last = is_last_x;
+                items[k].col_baseline_is_content = content_col_bl;
                 items[k].col_baseline_align_right = align_right;
+                items[k].col_baseline_margin_right = margin_right;
                 items[k].col_baseline_track = c_track;
 
+                const bl_margin = if (margin_right) items[k].margin.right else items[k].margin.left;
                 if (align_right) {
-                    const metric = items[k].margin.right + f32Max(0.0, mw - bl_x);
+                    const metric = bl_margin + f32Max(0.0, mw - bl_x);
                     col_bl_groups.items[c_track].last_count += 1;
                     if (!col_bl_groups.items[c_track].last_has || metric > col_bl_groups.items[c_track].last_max) {
                         col_bl_groups.items[c_track].last_max = metric;
                         col_bl_groups.items[c_track].last_has = true;
                     }
                 } else {
-                    const metric = items[k].margin.left + bl_x;
+                    const metric = bl_margin + bl_x;
                     col_bl_groups.items[c_track].first_count += 1;
                     if (!col_bl_groups.items[c_track].first_has || metric > col_bl_groups.items[c_track].first_max) {
                         col_bl_groups.items[c_track].first_max = metric;
@@ -6919,13 +6960,19 @@ fn computeGridLayoutInternal(
 
     k = 0;
     while (k < item_count) {
+        const self_row_bl = (items[k].align_self == .Baseline || items[k].align_self == .LastBaseline)
+            && !items[k].margin_top_auto
+            && !items[k].margin_bottom_auto;
+        const content_row_bl = !self_row_bl
+            && items[k].is_block_container
+            && !items[k].is_replaced
+            && !items[k].writing_mode.isVertical()
+            && (items[k].align_content == .Baseline || items[k].align_content == .LastBaseline);
         if (!items[k].skip_row_sizing
             && !items[k].is_edge_strut
-            && (items[k].align_self == .Baseline || items[k].align_self == .LastBaseline)
-            && !items[k].margin_top_auto
-            && !items[k].margin_bottom_auto)
+            && (self_row_bl || content_row_bl))
         {
-            const is_last_y = items[k].align_self == .LastBaseline;
+            const is_last_y = if (self_row_bl) (items[k].align_self == .LastBaseline) else (items[k].align_content == .LastBaseline);
             const c0 = items[k].col_start;
             const c1 = items[k].col_end;
             const r0 = items[k].row_start;
@@ -6998,6 +7045,7 @@ fn computeGridLayoutInternal(
                 items[k].has_baseline_measured = true;
                 items[k].row_baseline_participates = true;
                 items[k].row_baseline_is_last = is_last_y;
+                items[k].row_baseline_is_content = content_row_bl;
                 items[k].row_baseline_track = r_track;
 
                 if (is_last_y) {
@@ -7766,7 +7814,7 @@ fn computeGridLayoutInternal(
                 items[k].suppresses_baseline,
                 true
             );
-            const is_last_x = items[k].justify_self == .LastBaseline;
+            const is_last_x = items[k].col_baseline_is_last;
             const actual_bl_x = if (is_last_x) actual_last_bl_x else actual_first_bl_x;
 
             item_finals.items[k] = GridItemFinalMetrics{
@@ -7783,14 +7831,21 @@ fn computeGridLayoutInternal(
 
             if (items[k].row_baseline_participates) {
                 const rt = items[k].row_baseline_track;
+                const use_unstretched_y = items[k].row_baseline_is_content
+                    && items[k].align_self == .Stretch
+                    && items[k].exp_h == null
+                    && items[k].has_baseline_measured;
+                const eff_h_y = if (use_unstretched_y) items[k].measured_h else cout.size.height;
+                const eff_fb_y = if (use_unstretched_y) items[k].baseline else actual_first_bl_y;
+                const eff_lb_y = if (use_unstretched_y) items[k].last_baseline_y else actual_last_bl_y;
                 if (items[k].row_baseline_is_last) {
-                    const descent = items[k].margin.bottom + f32Max(0.0, cout.size.height - actual_last_bl_y);
+                    const descent = items[k].margin.bottom + f32Max(0.0, eff_h_y - eff_lb_y);
                     if (!row_bl_groups.items[rt].fin_last_seen || descent > row_bl_groups.items[rt].fin_last_max) {
                         row_bl_groups.items[rt].fin_last_max = descent;
                         row_bl_groups.items[rt].fin_last_seen = true;
                     }
                 } else {
-                    const ascent = items[k].margin.top + actual_first_bl_y;
+                    const ascent = items[k].margin.top + eff_fb_y;
                     if (!row_bl_groups.items[rt].fin_first_seen || ascent > row_bl_groups.items[rt].fin_first_max) {
                         row_bl_groups.items[rt].fin_first_max = ascent;
                         row_bl_groups.items[rt].fin_first_seen = true;
@@ -7799,20 +7854,199 @@ fn computeGridLayoutInternal(
             }
             if (items[k].col_baseline_participates) {
                 const ct = items[k].col_baseline_track;
+                const bl_margin = if (items[k].col_baseline_margin_right) items[k].margin.right else items[k].margin.left;
+                const use_unstretched_x = items[k].col_baseline_is_content
+                    && items[k].justify_self == .Stretch
+                    && items[k].exp_w == null
+                    && items[k].has_col_baseline_measured;
+                const eff_w_x = if (use_unstretched_x) items[k].measured_w else cout.size.width;
+                const eff_bl_x = if (use_unstretched_x) items[k].baseline_x else actual_bl_x;
                 if (items[k].col_baseline_align_right) {
-                    const metric = items[k].margin.right + f32Max(0.0, cout.size.width - actual_bl_x);
+                    const metric = bl_margin + f32Max(0.0, eff_w_x - eff_bl_x);
                     if (!col_bl_groups.items[ct].fin_last_seen || metric > col_bl_groups.items[ct].fin_last_max) {
                         col_bl_groups.items[ct].fin_last_max = metric;
                         col_bl_groups.items[ct].fin_last_seen = true;
                     }
                 } else {
-                    const metric = items[k].margin.left + actual_bl_x;
+                    const metric = bl_margin + eff_bl_x;
                     if (!col_bl_groups.items[ct].fin_first_seen || metric > col_bl_groups.items[ct].fin_first_max) {
                         col_bl_groups.items[ct].fin_first_max = metric;
                         col_bl_groups.items[ct].fin_first_seen = true;
                     }
                 }
             }
+        }
+    }
+
+    // Pass 7a-3: Apply content-baseline (align-content: baseline / last baseline) padding shims
+    // by re-laying out participating block-container items with their temporary baseline padding.
+    k = 0;
+    while (k < direct_item_count) : (k += 1) {
+        if (!items[k].row_baseline_is_content && !items[k].col_baseline_is_content) continue;
+        let extra_pad_top: f32 = 0.0;
+        let extra_pad_bottom: f32 = 0.0;
+        let extra_pad_left: f32 = 0.0;
+        let extra_pad_right: f32 = 0.0;
+
+        const fm_cur = item_finals.items[k];
+        if (items[k].row_baseline_is_content && items[k].row_baseline_participates) {
+            const rt = items[k].row_baseline_track;
+            const use_unstretched_y = items[k].align_self == .Stretch
+                && items[k].exp_h == null
+                && items[k].has_baseline_measured;
+            const eff_h_y = if (use_unstretched_y) items[k].measured_h else fm_cur.h;
+            const eff_fb_y = if (use_unstretched_y) items[k].baseline else fm_cur.fb_y;
+            const eff_lb_y = if (use_unstretched_y) items[k].last_baseline_y else fm_cur.lb_y;
+            if (items[k].row_baseline_is_last) {
+                if (row_bl_groups.items[rt].last_has) {
+                    const descent = items[k].margin.bottom + f32Max(0.0, eff_h_y - eff_lb_y);
+                    extra_pad_bottom = f32Max(0.0, row_bl_groups.items[rt].fin_last_max - descent);
+                }
+            } else {
+                if (row_bl_groups.items[rt].first_has) {
+                    const ascent = items[k].margin.top + eff_fb_y;
+                    extra_pad_top = f32Max(0.0, row_bl_groups.items[rt].fin_first_max - ascent);
+                }
+            }
+        }
+        if (items[k].col_baseline_is_content && items[k].col_baseline_participates) {
+            const ct = items[k].col_baseline_track;
+            const bl_margin = if (items[k].col_baseline_margin_right) items[k].margin.right else items[k].margin.left;
+            const use_unstretched_x = items[k].justify_self == .Stretch
+                && items[k].exp_w == null
+                && items[k].has_col_baseline_measured;
+            const eff_w_x = if (use_unstretched_x) items[k].measured_w else fm_cur.w;
+            const eff_bl_x = if (use_unstretched_x) items[k].baseline_x else fm_cur.bl_x;
+            if (items[k].col_baseline_align_right) {
+                if (col_bl_groups.items[ct].last_has) {
+                    const metric = bl_margin + f32Max(0.0, eff_w_x - eff_bl_x);
+                    extra_pad_right = f32Max(0.0, col_bl_groups.items[ct].fin_last_max - metric);
+                }
+            } else {
+                if (col_bl_groups.items[ct].first_has) {
+                    const metric = bl_margin + eff_bl_x;
+                    extra_pad_left = f32Max(0.0, col_bl_groups.items[ct].fin_first_max - metric);
+                }
+            }
+        }
+
+        if (extra_pad_top > 0.001 || extra_pad_bottom > 0.001 || extra_pad_left > 0.001 || extra_pad_right > 0.001) {
+            const cid = items[k].node;
+            const c0 = items[k].col_start;
+            const c1 = items[k].col_end;
+            const r0 = items[k].row_start;
+            const r1 = items[k].row_end;
+            const col_b = spanAreaBounds(col_tracks, c0, c1);
+            const row_b = spanAreaBounds(row_tracks, r0, r1);
+            const area_w = col_b.end - col_b.start;
+            const area_h = row_b.end - row_b.start;
+
+            const orig_pad = store.nodes[cid as usize].style.padding;
+            const base_pad = resolveRectLp(orig_pad, area_w);
+            if (extra_pad_top > 0.001) {
+                store.nodes[cid as usize].style.padding.top = LengthPercentage.length(base_pad.top + extra_pad_top);
+            }
+            if (extra_pad_bottom > 0.001) {
+                store.nodes[cid as usize].style.padding.bottom = LengthPercentage.length(base_pad.bottom + extra_pad_bottom);
+            }
+            if (extra_pad_left > 0.001) {
+                store.nodes[cid as usize].style.padding.left = LengthPercentage.length(base_pad.left + extra_pad_left);
+            }
+            if (extra_pad_right > 0.001) {
+                store.nodes[cid as usize].style.padding.right = LengthPercentage.length(base_pad.right + extra_pad_right);
+            }
+            store.nodes[cid as usize].cache.clear();
+
+            const cstyle_cb = store.getStyle(cid);
+            const pb_w_cb = items[k].pb_w + extra_pad_left + extra_pad_right;
+            const pb_h_cb = items[k].pb_h + extra_pad_top + extra_pad_bottom;
+            const cexp_cb = resolveNodeExplicitSize(cstyle_cb, area_w, area_h, pb_w_cb, pb_h_cb);
+            const cmin_cb = resolveNodeMinSize(cstyle_cb, area_w, area_h, pb_w_cb, pb_h_cb);
+            const cmax_cb = resolveNodeMaxSize(cstyle_cb, area_w, area_h, pb_w_cb, pb_h_cb);
+
+            let child_known_w_cb: f32? = cexp_cb.width;
+            if (cw := child_known_w_cb) {
+                child_known_w_cb = f32Max(pb_w_cb, f32Clamp(cw, cmin_cb.width, cmax_cb.width));
+            } else if (items[k].justify_self == .Stretch && !items[k].margin_left_auto && !items[k].margin_right_auto) {
+                const stretched = f32Max(pb_w_cb, area_w - items[k].margin.left - items[k].margin.right);
+                child_known_w_cb = f32Max(pb_w_cb, f32Clamp(stretched, cmin_cb.width, cmax_cb.width));
+            }
+
+            let child_known_h_cb: f32? = cexp_cb.height;
+            if (ch := child_known_h_cb) {
+                child_known_h_cb = f32Max(pb_h_cb, f32Clamp(ch, cmin_cb.height, cmax_cb.height));
+            } else if (items[k].align_self == .Stretch && !items[k].margin_top_auto && !items[k].margin_bottom_auto) {
+                const stretched = f32Max(pb_h_cb, area_h - items[k].margin.top - items[k].margin.bottom);
+                child_known_h_cb = f32Max(pb_h_cb, f32Clamp(stretched, cmin_cb.height, cmax_cb.height));
+            }
+
+            const cinput_cb = LayoutInput{
+                run_mode: .PerformLayout,
+                known_width: child_known_w_cb,
+                known_height: child_known_h_cb,
+                parent_width: area_w,
+                parent_height: area_h,
+                avail_width: AvailableSpace.definite(area_w),
+                avail_height: AvailableSpace.definite(area_h),
+            };
+            const cout_cb = compute_child(store, cid, cinput_cb);
+
+            store.nodes[cid as usize].style.padding = orig_pad;
+            store.nodes[cid as usize].cache.clear();
+
+            const fb_y_cb = gridChildBaselineY(
+                cout_cb.first_baseline_y,
+                cout_cb.last_baseline_y,
+                cout_cb.size.height,
+                items[k].overflow_y,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                false
+            );
+            const lb_y_cb = gridChildBaselineY(
+                cout_cb.first_baseline_y,
+                cout_cb.last_baseline_y,
+                cout_cb.size.height,
+                items[k].overflow_y,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                true
+            );
+            const fb_x_cb = gridChildBaselineX(
+                cout_cb.first_baseline_x,
+                cout_cb.last_baseline_x,
+                cout_cb.size.width,
+                items[k].overflow_x,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                false
+            );
+            const lb_x_cb = gridChildBaselineX(
+                cout_cb.first_baseline_x,
+                cout_cb.last_baseline_x,
+                cout_cb.size.width,
+                items[k].overflow_x,
+                items[k].writing_mode,
+                items[k].is_replaced,
+                items[k].suppresses_baseline,
+                true
+            );
+            const bl_x_cb = if (items[k].col_baseline_is_last) lb_x_cb else fb_x_cb;
+
+            item_finals.items[k] = GridItemFinalMetrics{
+                w: cout_cb.size.width,
+                h: cout_cb.size.height,
+                cw: cout_cb.content_size.width,
+                ch: cout_cb.content_size.height,
+                fb_y: fb_y_cb,
+                lb_y: lb_y_cb,
+                bl_x: bl_x_cb,
+                fb_x: fb_x_cb,
+                lb_x: lb_x_cb,
+            };
         }
     }
 
@@ -7916,7 +8150,7 @@ fn computeGridLayoutInternal(
             else
                 (if (is_rtl) c0 == 0 else c1 == num_cols);
             if (is_first_col) {
-                if (items[k].col_baseline_participates && items[k].justify_self == .Baseline && !found_explicit_first_bl_x) {
+                if (items[k].col_baseline_participates && !items[k].col_baseline_is_last && !found_explicit_first_bl_x) {
                     first_baseline_x = pos.x_without_relative_offset + fm.fb_x;
                     found_explicit_first_bl_x = true;
                 } else if (first_baseline_x == null) {
@@ -7924,7 +8158,7 @@ fn computeGridLayoutInternal(
                 }
             }
             if (is_last_col) {
-                if (items[k].col_baseline_participates && items[k].justify_self == .LastBaseline) {
+                if (items[k].col_baseline_participates && items[k].col_baseline_is_last) {
                     last_baseline_x = pos.x_without_relative_offset + fm.lb_x;
                     found_explicit_last_bl_x = true;
                 } else if (!found_explicit_last_bl_x) {

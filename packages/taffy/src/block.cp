@@ -82,9 +82,9 @@ import {
 // externally to Taffy.
 pub fn computeBlockAlignContentOffset(align_content: AlignContent, free_space: f32): f32 {
     switch (align_content) {
-        .Start, .FlexStart, .Stretch, .SpaceBetween => return 0.0,
+        .Start, .FlexStart, .Stretch, .SpaceBetween, .Baseline => return 0.0,
         .Center, .SpaceAround, .SpaceEvenly => return free_space * 0.5,
-        .End, .FlexEnd => return free_space,
+        .End, .FlexEnd, .LastBaseline => return free_space,
     }
 }
 

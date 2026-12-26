@@ -371,7 +371,9 @@ export enum AlignContent {
     Stretch,
     SpaceBetween,
     SpaceEvenly,
-    SpaceAround
+    SpaceAround,
+    Baseline,
+    LastBaseline
 }
 
 export enum GridAutoFlow {

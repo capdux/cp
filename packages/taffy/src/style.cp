@@ -638,6 +638,10 @@ pub enum AlignContent {
     SpaceEvenly,
     // The gap between the first and last items is half the gap between items.
     SpaceAround,
+    // Content is aligned such that its first baseline aligns with the baseline-sharing group.
+    Baseline,
+    // Content is aligned such that its last baseline aligns with the baseline-sharing group.
+    LastBaseline,
 }
 
 // Controls whether grid items are placed row-wise or column-wise. And whether the sparse or dense packing algorithm is used.

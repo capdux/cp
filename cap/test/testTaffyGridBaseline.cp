@@ -32,6 +32,7 @@ import {
     TaffyTree,
     TrackSizingFunction,
     WritingMode,
+    parseAlignContent,
     parseWritingMode,
 } from "../../packages/taffy/src/index.cp";
 
@@ -1881,6 +1882,328 @@ fn testCyclicPercentBaselineExcludedFromContainerBaseline(): !void {
     try std.testing.expectApproxEqAbs(@as(f32, 0.0), gl.location.y, 0.01);
 }
 
+// ----------------------------------------------------------------------------
+// Suite 12: Native content-baseline (align-content: baseline / last baseline)
+// & mixed self-baseline / content-baseline sharing groups (WPT
+// grid-item-content-baseline-001..004 & grid-item-mixed-baseline-001..004)
+// ----------------------------------------------------------------------------
+fn testContentBaselineAndMixedBaseline(): !void {
+    try std.testing.expectEqual(AlignContent.Baseline, try parseAlignContent("baseline"));
+    try std.testing.expectEqual(AlignContent.Baseline, try parseAlignContent("first baseline"));
+    try std.testing.expectEqual(AlignContent.LastBaseline, try parseAlignContent("last baseline"));
+
+    let mctx = TestMeasureCtx{};
+    // Horizontal Ahem specs: 20px (fb=16, lb=16), 30px 2-line (fb=24, lb=54), 10px (fb=8, lb=8), 15px 2-line (fb=12, lb=27)
+    mctx.specs[0] = LeafSpec{ w: 20.0, h: 20.0, fb_y: 16.0, lb_y: 16.0 };
+    mctx.specs[1] = LeafSpec{ w: 30.0, h: 60.0, fb_y: 24.0, lb_y: 54.0 };
+    mctx.specs[2] = LeafSpec{ w: 10.0, h: 10.0, fb_y: 8.0, lb_y: 8.0 };
+    mctx.specs[3] = LeafSpec{ w: 15.0, h: 30.0, fb_y: 12.0, lb_y: 27.0 };
+    // Vertical-LR sideways specs
+    mctx.specs[4] = LeafSpec{ w: 20.0, h: 20.0, fb_x: 4.0, lb_x: 4.0 };
+    mctx.specs[5] = LeafSpec{ w: 60.0, h: 30.0, fb_x: 6.0, lb_x: 36.0 };
+    mctx.specs[6] = LeafSpec{ w: 10.0, h: 10.0, fb_x: 2.0, lb_x: 2.0 };
+    mctx.specs[7] = LeafSpec{ w: 30.0, h: 15.0, fb_x: 3.0, lb_x: 18.0 };
+    // Vertical-RL sideways specs
+    mctx.specs[8] = LeafSpec{ w: 20.0, h: 20.0, fb_x: 4.0, lb_x: 4.0 };
+    mctx.specs[9] = LeafSpec{ w: 60.0, h: 30.0, fb_x: 36.0, lb_x: 6.0 };
+    mctx.specs[10] = LeafSpec{ w: 10.0, h: 10.0, fb_x: 2.0, lb_x: 2.0 };
+    mctx.specs[11] = LeafSpec{ w: 30.0, h: 15.0, fb_x: 18.0, lb_x: 3.0 };
+
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    const b1 = Rect<LengthPercentage>{
+        left: LengthPercentage.length(1.0),
+        right: LengthPercentage.length(1.0),
+        top: LengthPercentage.length(1.0),
+        bottom: LengthPercentage.length(1.0),
+    };
+
+    // 12a. Horizontal content-baseline (first & last baseline + stretch)
+    {
+        let s1 = Style.default();
+        s1.border = b1;
+        s1.align_content = .Baseline;
+        s1.align_self = .Start;
+        let s2 = Style.default();
+        s2.border = b1;
+        s2.align_content = .Baseline;
+        s2.align_self = .Start;
+        let s3 = Style.default();
+        s3.border = b1;
+        s3.align_content = .Baseline;
+        s3.align_self = .Stretch;
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 0));
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 1));
+        const n3 = try tree.newLeafWithContext(s3, specCtx(&mctx, 2));
+        let cols: [3]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [3]u32 = [n1, n2, n3];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        const l1 = try tree.layout(n1);
+        const l2 = try tree.layout(n2);
+        const l3 = try tree.layout(n3);
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), l1.padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), l2.padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), l3.padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 62.0), l3.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 44.0), l3.contentBoxHeight(), 0.01);
+
+        // Idempotency: second layout pass must not double-apply padding shim
+        try tree.markDirty(g);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), (try tree.layout(n1)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), (try tree.layout(n3)).padding.top, 0.01);
+    }
+
+    // 12b. Vertical-LR & Vertical-RL last baseline (WPT content-baseline-003 Row 2)
+    {
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalLr;
+        s1.border = b1;
+        s1.align_content = .LastBaseline;
+        s1.justify_self = .End;
+        s1.align_self = .End;
+        s1.padding.left = LengthPercentage.length(15.0);
+        s1.margin.left = LengthPercentageAuto.length(5.0);
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalLr;
+        s2.border = b1;
+        s2.align_content = .LastBaseline;
+        s2.justify_self = .End;
+        s2.align_self = .End;
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.line(3) };
+
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 4));
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 5));
+        let cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let rows: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.writing_mode = .VerticalLr;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [2]u32 = [n1, n2];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // .pbs on left does not affect right-side last-baseline alignment: pad.right = 8px on A, 0px on M<br>N
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), (try tree.layout(n1)).padding.right, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(n2)).padding.right, 0.01);
+    }
+
+    // 12c. Opposite writing-mode content-baseline: grid vl + vr fb pbs & grid vr + vl lb pbe
+    {
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalRl;
+        s1.border = b1;
+        s1.align_content = .Baseline;
+        s1.justify_self = .End;
+        s1.align_self = .End;
+        s1.padding.right = LengthPercentage.length(15.0);
+        s1.margin.right = LengthPercentageAuto.length(5.0);
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalRl;
+        s2.border = b1;
+        s2.align_content = .Baseline;
+        s2.justify_self = .End;
+        s2.align_self = .End;
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.line(3) };
+
+        let s3 = Style.default();
+        s3.writing_mode = .VerticalRl;
+        s3.border = b1;
+        s3.align_content = .Baseline;
+        s3.justify_self = .Stretch;
+        s3.align_self = .Stretch;
+        s3.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s3.grid_row = Line<GridPlacement>{ start: GridPlacement.line(3), end: GridPlacement.line(4) };
+
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 8));
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 9));
+        const n3 = try tree.newLeafWithContext(s3, specCtx(&mctx, 10));
+        let cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let rows: [3]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.writing_mode = .VerticalLr;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [3]u32 = [n1, n2, n3];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        try std.testing.expectApproxEqAbs(@as(f32, 15.0), (try tree.layout(n1)).padding.right, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 7.0), (try tree.layout(n2)).padding.right, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 23.0), (try tree.layout(n3)).padding.right, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 44.0), (try tree.layout(n3)).contentBoxWidth(), 0.01);
+    }
+
+    // 12d. Mixed self-baseline & content-baseline sharing a SINGLE group (both directions + last baseline)
+    {
+        // Horizontal last baseline: .slb pbe (30px, pad.bottom=7, margin.bottom=3 -> descent=17) + .lb (15px -> descent=4)
+        let s1 = Style.default();
+        s1.border = b1;
+        s1.align_self = .LastBaseline;
+        s1.padding.bottom = LengthPercentage.length(7.0);
+        s1.margin.bottom = LengthPercentageAuto.length(3.0);
+        let s2 = Style.default();
+        s2.border = b1;
+        s2.align_content = .LastBaseline;
+        s2.align_self = .End;
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 1));
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 3));
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [2]u32 = [n1, n2];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        try std.testing.expectApproxEqAbs(@as(f32, 7.0), (try tree.layout(n1)).padding.bottom, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 13.0), (try tree.layout(n2)).padding.bottom, 0.01);
+    }
+    {
+        // Vertical-LR mixed last baseline: .slb (30px, metric=25) + .lb (15px, metric=13) -> .lb pad.right=12
+        let s1 = Style.default();
+        s1.writing_mode = .VerticalLr;
+        s1.border = b1;
+        s1.justify_self = .LastBaseline;
+        s1.align_self = .End;
+        s1.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s1.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        let s2 = Style.default();
+        s2.writing_mode = .VerticalLr;
+        s2.border = b1;
+        s2.align_content = .LastBaseline;
+        s2.justify_self = .End;
+        s2.align_self = .End;
+        s2.grid_column = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.line(2) };
+        s2.grid_row = Line<GridPlacement>{ start: GridPlacement.line(2), end: GridPlacement.line(3) };
+        const n1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 5));
+        const n2 = try tree.newLeafWithContext(s2, specCtx(&mctx, 7));
+        let cols: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let rows: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.writing_mode = .VerticalLr;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [2]u32 = [n1, n2];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        try std.testing.expectApproxEqAbs(@as(f32, 12.0), (try tree.layout(n2)).padding.right, 0.01);
+    }
+    {
+        // Reverse direction: content-baseline item drives max ascent (25), self-baseline item (ascent=9) gets y=16 shim!
+        let s_cb = Style.default();
+        s_cb.border = b1;
+        s_cb.align_content = .Baseline;
+        s_cb.align_self = .Start;
+        let s_sb = Style.default();
+        s_sb.border = b1;
+        s_sb.align_self = .Baseline;
+        const n_cb = try tree.newLeafWithContext(s_cb, specCtx(&mctx, 1));
+        const n_sb = try tree.newLeafWithContext(s_sb, specCtx(&mctx, 2));
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [2]u32 = [n_cb, n_sb];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(n_cb)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(n_cb)).location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(n_sb)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), (try tree.layout(n_sb)).location.y, 0.01);
+    }
+
+    // 12e. Non-leaf Block container item with align-content: baseline shifts inner child location.y by shim
+    {
+        const inner_small = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2));
+        let blk_s = Style.default();
+        blk_s.display = .Block;
+        blk_s.border = b1;
+        blk_s.align_content = .Baseline;
+        blk_s.align_self = .Start;
+        let bch: [1]u32 = [inner_small];
+        const blk_item = try tree.newWithChildren(blk_s, &bch);
+
+        let peer_s = Style.default();
+        peer_s.border = b1;
+        peer_s.align_self = .Baseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 1));
+
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let ch: [2]u32 = [blk_item, peer];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // peer ascent = 25, blk_item ascent = 9 -> shim = 16 -> blk_item pad.top = 16, inner_small.y = 1 (border) + 16 = 17!
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), (try tree.layout(blk_item)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 17.0), (try tree.layout(inner_small)).location.y, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1893,5 +2216,6 @@ pub fn main(): !void {
     try testBlockSkipsEmptyChildForRealBaseline();
     try testComputeSizePrefersSingleBaselineItemInRow0();
     try testCyclicPercentBaselineExcludedFromContainerBaseline();
-    std.debug.print("testTaffyGridBaseline: ALL 11 SUITES PASSED\n", .{});
+    try testContentBaselineAndMixedBaseline();
+    std.debug.print("testTaffyGridBaseline: ALL 12 SUITES PASSED\n", .{});
 }

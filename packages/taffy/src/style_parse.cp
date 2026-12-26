@@ -1679,6 +1679,23 @@ pub fn parseAlignContentWithSafetyFromParser(parser: *CssParser): ParsedAlignCon
     if (asciiEqIgnoreCase(first, "space-around")) {
         return ParsedAlignContent{ keyword: .SpaceAround, safety: .Default };
     }
+    if (asciiEqIgnoreCase(first, "baseline")) {
+        return ParsedAlignContent{ keyword: .Baseline, safety: .Default };
+    }
+    if (asciiEqIgnoreCase(first, "first")) {
+        const second = parser.expectIdent()?;
+        if (asciiEqIgnoreCase(second, "baseline")) {
+            return ParsedAlignContent{ keyword: .Baseline, safety: .Default };
+        }
+        return CssParseError.UnexpectedToken;
+    }
+    if (asciiEqIgnoreCase(first, "last")) {
+        const second = parser.expectIdent()?;
+        if (asciiEqIgnoreCase(second, "baseline")) {
+            return ParsedAlignContent{ keyword: .LastBaseline, safety: .Default };
+        }
+        return CssParseError.UnexpectedToken;
+    }
     return CssParseError.UnexpectedToken;
 }
 
@@ -1707,6 +1724,8 @@ fn alignContentToJustify(ac: AlignContent): JustifyContent {
         .SpaceBetween => return .SpaceBetween,
         .SpaceEvenly => return .SpaceEvenly,
         .SpaceAround => return .SpaceAround,
+        .Baseline => return .Start,
+        .LastBaseline => return .End,
     }
 }
 
