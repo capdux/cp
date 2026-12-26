@@ -29,7 +29,7 @@ import { OwnedBytes, ManagedVec } from "cap:col";
 /// 数学表达式递归最大深度上限
 pub const CSS_MATH_AST_MAX_DEPTH: usize = 32;
 /// `calc-size()` 最大嵌套层数上限（对齐 WPT #10369 展开保护）
-pub const CSS_MATH_AST_MAX_CALC_SIZE_DEPTH: usize = 16;
+pub const CSS_MATH_AST_MAX_CALC_SIZE_DEPTH: usize = 32;
 /// 单棵 AST 展开允许的最大节点总数（防指数级 `size` 替换爆炸）
 pub const CSS_MATH_AST_MAX_NODES: usize = 2048;
 

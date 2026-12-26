@@ -526,8 +526,10 @@ test("cssMathTypedAst: WPT calc-size/animation interpolation matrix & expansion 
     // numeric-only 模式下裸 auto 不能与 calc-size(50px, size) 插值
     expect(canInterpolateCalcSize(alloc, "auto", "calc-size(50px, size)", false)).toBe(false);
 
-    // 7. WPT #10369: 超过 16 层深嵌套 calc-size() 触发离散回退保护
+    // 7. WPT #10369: 20 层嵌套 calc-size() 可原生解析求值（上限 32），但 2^20 指数展开在插值时触发离散回退保护
     const deep20 = "calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(calc-size(auto, size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2), size / 2 + size / 2)";
+    const deep20_px = evaluateCalcSizePx(alloc, deep20, 100.0, 200.0)?;
+    expect(approxEq(deep20_px, 100.0, 1e-6)).toBe(true);
     const d_deep = interpolateCalcSize(alloc, deep20, "calc-size(auto, size * 3)", 0.5, CssMathInterpOptions{})?;
     expect(d_deep.discrete).toBe(true);
 });

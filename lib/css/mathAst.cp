@@ -9,7 +9,9 @@ export * from "./mathUnits.cp";
 export * from "./mathAstCore.cp";
 
 import {
+    CSS_MATH_AST_MAX_DEPTH,
     CSS_MATH_AST_MAX_CALC_SIZE_DEPTH,
+    CSS_MATH_AST_MAX_NODES,
     CSS_MATH_AST_EPS,
     CssMathAstError,
     CssMathDimension,
@@ -104,6 +106,8 @@ pub struct CssCalcSizeExpr {
     pub base_kind: CssCalcSizeBasisKind = .Any,
     pub base_root: u32? = null,
     pub layer_roots: ManagedVec<u32>,
+    /// W3C CSSWG #10369: 估算未化简前的 `size` 关键字展开倍增因子（拦截 `2^20` 级插值展开爆炸）
+    pub raw_size_expansion: usize = 1,
 
     pub static fn init(alloc: std.mem.Allocator): CssCalcSizeExpr {
         return CssCalcSizeExpr{
@@ -112,6 +116,7 @@ pub struct CssCalcSizeExpr {
             base_kind: .Any,
             base_root: null,
             layer_roots: ManagedVec<u32>.init(alloc),
+            raw_size_expansion: 1,
         };
     }
 
@@ -260,6 +265,32 @@ fn splitCalcSizeArgs(raw: []const u8): CalcSizeSplit? {
     };
 }
 
+fn isCssIdentChar(c: u8): bool {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+}
+
+fn countRawSizeTokens(expr_raw: []const u8): usize {
+    let count: usize = 0;
+    let i: usize = 0;
+    while (i + 4 <= expr_raw.len) {
+        const b0 = expr_raw[i] | 0x20;
+        const b1 = expr_raw[i + 1] | 0x20;
+        const b2 = expr_raw[i + 2] | 0x20;
+        const b3 = expr_raw[i + 3] | 0x20;
+        if (b0 == 's' && b1 == 'i' && b2 == 'z' && b3 == 'e') {
+            const left_ok = i == 0 || !isCssIdentChar(expr_raw[i - 1]);
+            const right_ok = (i + 4 == expr_raw.len) || !isCssIdentChar(expr_raw[i + 4]);
+            if (left_ok && right_ok) {
+                count += 1;
+                i += 4;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    return count;
+}
+
 fn parseCalcSizeInto(
     cs: *CssCalcSizeExpr,
     raw: []const u8,
@@ -308,6 +339,15 @@ fn parseCalcSizeInto(
         }
         cs.base_kind = .LengthExpr;
         cs.base_root = cssMathCloneNodeInto(&cs.arena, &b_ast, b_ast.root)?;
+    }
+
+    const raw_refs = countRawSizeTokens(expr_raw);
+    if (raw_refs > 1) {
+        if (cs.raw_size_expansion > CSS_MATH_AST_MAX_NODES / raw_refs) {
+            cs.raw_size_expansion = CSS_MATH_AST_MAX_NODES + 1;
+        } else {
+            cs.raw_size_expansion *= raw_refs;
+        }
     }
 
     const e_ast = CssMathAst.parseWithOptions(cs.alloc, expr_raw, CssMathParseOptions{
@@ -391,6 +431,10 @@ pub fn normalizeCalcSizeString(
 /// 将内层 `E1` 代入外层 `E2` 时，标量系数乘以非单项 `Sum` 保持 `(k * (sum))` 乘积结构不分配展开。
 fn flattenCalcSizeNoDistrib(alloc: std.mem.Allocator, cs: &CssCalcSizeExpr): CssCalcSizeExpr ! CssMathAstError {
     if (cs.layer_roots.len == 0) return err.EmptyExpression;
+    // W3C CSSWG #10369: 拦截未化简前的指数级 `size` 替换展开（如 20 层 `size/2 + size/2`）并触发离散回退
+    if (cs.raw_size_expansion > CSS_MATH_AST_MAX_NODES) {
+        return err.ExpansionLimitExceeded;
+    }
     let out = CssCalcSizeExpr.init(alloc);
     out.base_kind = cs.base_kind;
     if (br := cs.base_root) {
