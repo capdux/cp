@@ -460,12 +460,19 @@ impl Codegen {
                                 let is_borrow_returning_call = match init {
                                     Expr::Call(call) => {
                                         if let Expr::Ident(fid) = &*call.callee {
-                                            self.fn_sigs.get(&fid.sym).map_or(false, |sig| {
-                                                matches!(
-                                                    sig.return_type.as_ref(),
-                                                    Some(Type::BorrowType { .. })
-                                                )
-                                            })
+                                            self.fn_sigs.get(&fid.sym).map_or(
+                                                false,
+                                                |sig| match sig.return_type.as_ref() {
+                                                    Some(
+                                                        ret_ty @ Type::BorrowType {
+                                                            is_mut: false,
+                                                            ..
+                                                        },
+                                                    ) => !self
+                                                        .is_ffi_opaque_or_raw_ptr_borrow(ret_ty),
+                                                    _ => false,
+                                                },
+                                            )
                                         } else {
                                             false
                                         }
@@ -2087,12 +2094,30 @@ impl Codegen {
                     };
                     self.current_scope_depth += 1;
                     self.narrowed_null_vars.extend(not_null_vars);
+                    let scoped_cons_last_uses = self.compute_scoped_var_last_uses_in_branch(
+                        &i.cons,
+                        i.capture.as_ref().map(|c| c.sym.as_str()),
+                        self.current_stmt_idx,
+                    );
+                    let mut saved_cons_last_uses: Vec<(String, Option<usize>)> =
+                        Vec::with_capacity(scoped_cons_last_uses.len());
+                    for (var_name, scoped_lu) in scoped_cons_last_uses {
+                        let prev_lu = self.last_use_map.insert(var_name.clone(), scoped_lu);
+                        saved_cons_last_uses.push((var_name, prev_lu));
+                    }
                     if let Stmt::Block(b) = &*i.cons {
                         for s in &b.body {
                             self.generate_stmt(s);
                         }
                     } else {
                         self.generate_stmt(&i.cons);
+                    }
+                    for (var_name, prev_lu) in saved_cons_last_uses {
+                        if let Some(lu) = prev_lu {
+                            self.last_use_map.insert(var_name, lu);
+                        } else {
+                            self.last_use_map.remove(&var_name);
+                        }
                     }
                     if let Some((l, v, d, c, bl, lr)) = saved_cons_scope {
                         self.locals = l;

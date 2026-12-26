@@ -8,6 +8,206 @@ impl Codegen {
         }
     }
 
+    pub(crate) fn compute_scoped_var_last_uses_in_branch(
+        &self,
+        branch: &Stmt,
+        extra_var: Option<&str>,
+        start_stmt_idx: usize,
+    ) -> HashMap<String, usize> {
+        let mut names: HashSet<String> = HashSet::new();
+        if let Some(v) = extra_var {
+            names.insert(v.to_string());
+        }
+        if let Stmt::Block(b) = branch {
+            for s in &b.body {
+                if let Stmt::Var(v) = s {
+                    if let Pattern::Ident(id) = &v.pat {
+                        names.insert(id.sym.clone());
+                    }
+                }
+            }
+        } else if let Stmt::Var(v) = branch {
+            if let Pattern::Ident(id) = &v.pat {
+                names.insert(id.sym.clone());
+            }
+        }
+        let mut out = HashMap::new();
+        for name in names {
+            let lu = self.compute_scoped_var_last_use_in_if_cons(branch, &name, start_stmt_idx);
+            out.insert(name, lu);
+        }
+        out
+    }
+
+    /// Compute the exact last-use statement index of `var_name` scoped to a single `if (cap := ...)`
+    /// consequent branch, so another later `if (cap := ...)` with the same capture name does not
+    /// extend NLL liveness of the earlier capture.
+    pub(crate) fn compute_scoped_var_last_use_in_if_cons(
+        &self,
+        cons: &Stmt,
+        var_name: &str,
+        start_stmt_idx: usize,
+    ) -> usize {
+        let mut counter = start_stmt_idx;
+        let mut last_use = start_stmt_idx;
+        if let Stmt::Block(b) = cons {
+            for s in &b.body {
+                Self::scan_var_last_use_stmt(s, var_name, &mut counter, &mut last_use);
+            }
+        } else {
+            Self::scan_var_last_use_stmt(cons, var_name, &mut counter, &mut last_use);
+        }
+        last_use
+    }
+
+    fn scan_var_last_use_stmt(
+        stmt: &Stmt,
+        var_name: &str,
+        counter: &mut usize,
+        last_use: &mut usize,
+    ) {
+        *counter += 1;
+        let idx = *counter;
+        let mut refs = HashSet::new();
+        match stmt {
+            Stmt::Var(v) => {
+                if let Some(init) = &v.init {
+                    crate::ast_visitor::find_referenced_vars_in_expr(init, &mut refs);
+                }
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+            }
+            Stmt::Expr(e) => {
+                if let Expr::Bin(bin) = e {
+                    if bin.op == BinaryOp::Assign {
+                        crate::ast_visitor::find_referenced_vars_in_expr(&bin.right, &mut refs);
+                        match &*bin.left {
+                            Expr::Member(mem) => {
+                                crate::ast_visitor::find_referenced_vars_in_expr(
+                                    &mem.obj, &mut refs,
+                                );
+                            }
+                            Expr::Index { obj, index } => {
+                                crate::ast_visitor::find_referenced_vars_in_expr(obj, &mut refs);
+                                crate::ast_visitor::find_referenced_vars_in_expr(index, &mut refs);
+                            }
+                            Expr::Deref(inner) => {
+                                crate::ast_visitor::find_referenced_vars_in_expr(inner, &mut refs);
+                            }
+                            _ => {}
+                        }
+                        if refs.contains(var_name) {
+                            *last_use = idx;
+                        }
+                        return;
+                    }
+                }
+                crate::ast_visitor::find_referenced_vars_in_expr(e, &mut refs);
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+            }
+            Stmt::Return(ret) => {
+                if let Some(arg) = &ret.arg {
+                    crate::ast_visitor::find_referenced_vars_in_expr(arg, &mut refs);
+                }
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+            }
+            Stmt::Break | Stmt::Continue => {}
+            Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
+                for s in &b.body {
+                    Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                }
+            }
+            Stmt::If(i) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&i.test, &mut refs);
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+                if let Stmt::Block(b) = &*i.cons {
+                    for s in &b.body {
+                        Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                    }
+                } else {
+                    Self::scan_var_last_use_stmt(&i.cons, var_name, counter, last_use);
+                }
+                if let Some(alt) = &i.alt {
+                    if let Stmt::Block(b) = &**alt {
+                        for s in &b.body {
+                            Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                        }
+                    } else {
+                        Self::scan_var_last_use_stmt(alt, var_name, counter, last_use);
+                    }
+                }
+            }
+            Stmt::While(w) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&w.test, &mut refs);
+                if let Some(c) = &w.continue_expr {
+                    crate::ast_visitor::find_referenced_vars_in_expr(c, &mut refs);
+                }
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+                if let Stmt::Block(b) = &*w.body {
+                    for s in &b.body {
+                        Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                    }
+                } else {
+                    Self::scan_var_last_use_stmt(&w.body, var_name, counter, last_use);
+                }
+            }
+            Stmt::For(f) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&f.expr, &mut refs);
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+                if let Stmt::Block(b) = &*f.body {
+                    for s in &b.body {
+                        Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                    }
+                } else {
+                    Self::scan_var_last_use_stmt(&f.body, var_name, counter, last_use);
+                }
+            }
+            Stmt::Match(m) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&m.disc, &mut refs);
+                if refs.contains(var_name) {
+                    *last_use = idx;
+                }
+                for arm in &m.arms {
+                    if let Some(g) = &arm.guard {
+                        let mut grefs = HashSet::new();
+                        crate::ast_visitor::find_referenced_vars_in_expr(g, &mut grefs);
+                        if grefs.contains(var_name) {
+                            *last_use = idx;
+                        }
+                    }
+                    Self::scan_var_last_use_stmt(&arm.body, var_name, counter, last_use);
+                }
+            }
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => {
+                Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+            }
+            Stmt::TryCatch {
+                try_block,
+                catch_body,
+                ..
+            } => {
+                for s in &try_block.body {
+                    Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
+                }
+                if let Some(cb) = catch_body {
+                    Self::scan_var_last_use_stmt(cb, var_name, counter, last_use);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn compute_last_uses_stmt(&mut self, stmt: &Stmt, counter: &mut usize) {
         *counter += 1;
         let idx = *counter;
@@ -224,6 +424,14 @@ impl Codegen {
                 last_use > self.current_stmt_idx
             };
             if is_active {
+                // Copying a mutable slice header (`let cur: []u8 = raw;`) onto a cursor variable
+                // should not block read-only inspection (`raw.len`, `raw[i]`) of the original slice.
+                if !req_mut
+                    && matches!(self.var_cp_types.get(target_var), Some(Type::Array(_)))
+                    && matches!(self.var_cp_types.get(borrower), Some(Type::Array(_)))
+                {
+                    continue;
+                }
                 for (src_var, src_field) in sources {
                     if Self::targets_conflict(
                         target_var,
@@ -1378,7 +1586,7 @@ impl Codegen {
         sources
     }
 
-    fn is_ffi_opaque_or_raw_ptr_borrow(&self, ty: &Type) -> bool {
+    pub(crate) fn is_ffi_opaque_or_raw_ptr_borrow(&self, ty: &Type) -> bool {
         let inner = match ty {
             Type::Optional(opt_inner) => opt_inner.as_ref(),
             Type::ErrorUnion(ok_inner) => ok_inner.as_ref(),
@@ -1412,6 +1620,968 @@ impl Codegen {
         }
     }
 
+    fn is_allocator_type(ty: &Type) -> bool {
+        match ty {
+            Type::Ref(id) => {
+                id.sym == "Allocator"
+                    || id.sym == "std.mem.Allocator"
+                    || id.sym.ends_with(".Allocator")
+            }
+            Type::BorrowType { inner, .. }
+            | Type::RawPtr { inner, .. }
+            | Type::Optional(inner)
+            | Type::ErrorUnion(inner) => Self::is_allocator_type(inner),
+            _ => false,
+        }
+    }
+
+    fn is_scalar_primitive_type(ty: &Type) -> bool {
+        matches!(
+            ty,
+            Type::U8
+                | Type::I8
+                | Type::U16
+                | Type::I16
+                | Type::I32
+                | Type::U32
+                | Type::I64
+                | Type::U64
+                | Type::I128
+                | Type::U128
+                | Type::ISize
+                | Type::USize
+                | Type::F32
+                | Type::F64
+                | Type::Bool
+                | Type::Void
+        )
+    }
+
+    fn is_enum_or_scalar_value_param(&self, ty: &Type) -> bool {
+        match ty {
+            t if Self::is_scalar_primitive_type(t) => true,
+            Type::Ref(id) => {
+                if self.enum_defs.contains_key(&id.sym) {
+                    return true;
+                }
+                if let Some(cls) = self.class_defs.get(&id.sym) {
+                    if cls.meta.iter().any(|m| {
+                        m.name.sym == "c" || m.name.sym == "extern" || m.name.sym == "opaque"
+                    }) {
+                        return true;
+                    }
+                }
+                if let Some(alias_decl) = self.type_aliases.get(&id.sym) {
+                    return Self::is_scalar_primitive_type(&alias_decl.target_ty)
+                        || matches!(&alias_decl.target_ty, Type::Ref(aid) if self.enum_defs.contains_key(&aid.sym));
+                }
+                false
+            }
+            Type::Optional(inner) => self.is_enum_or_scalar_value_param(inner),
+            _ => false,
+        }
+    }
+
+    fn is_allocating_member_call(mem: &MemberExpr) -> bool {
+        matches!(
+            mem.prop.sym.as_str(),
+            "alloc"
+                | "allocSentinel"
+                | "alignedAlloc"
+                | "dupe"
+                | "dupeZ"
+                | "realloc"
+                | "create"
+                | "allocPrint"
+                | "allocPrintZ"
+                | "toOwnedSlice"
+                | "toOwnedSliceSentinel"
+                | "clone"
+        )
+    }
+
+    fn is_slice_passthrough_member_call(prop_name: &str) -> bool {
+        matches!(
+            prop_name,
+            "trim"
+                | "trimLeft"
+                | "trimRight"
+                | "trimStart"
+                | "trimEnd"
+                | "sliceTo"
+                | "span"
+                | "asBytes"
+                | "bytesAsSlice"
+                | "sliceAsBytes"
+                | "dirname"
+                | "basename"
+                | "extension"
+                | "stem"
+        )
+    }
+
+    fn is_struct_slice_or_ptr_field(&self, param_ty: &Type, field_name: &str) -> bool {
+        let mut cur = param_ty;
+        loop {
+            match cur {
+                Type::BorrowType { inner, .. }
+                | Type::RawPtr { inner, .. }
+                | Type::Optional(inner) => cur = inner,
+                _ => break,
+            }
+        }
+        let struct_name = match cur {
+            Type::Ref(id) => &id.sym,
+            _ => return false,
+        };
+        let Some(cls) = self.class_defs.get(struct_name) else {
+            return false;
+        };
+        let Some(field) = cls.fields.iter().find(|f| f.ident.sym == field_name) else {
+            return false;
+        };
+        let mut fty = &field.ty;
+        if let Type::Optional(inner) = fty {
+            fty = inner;
+        }
+        Self::is_allocator_type(fty)
+            || self.is_ffi_opaque_or_raw_ptr_borrow(fty)
+            || self.is_enum_or_scalar_value_param(fty)
+            || matches!(
+                fty,
+                Type::String
+                    | Type::Array(_)
+                    | Type::RawPtr { .. }
+                    | Type::ManyRawPtr(_)
+                    | Type::CPtr(_)
+                    | Type::SentinelPtr(_, _)
+            )
+            || matches!(
+                fty,
+                Type::BorrowType { inner, .. }
+                    if matches!(inner.as_ref(), Type::Array(_) | Type::String)
+            )
+    }
+
+    fn find_fn_returned_borrow_params(
+        &self,
+        sig: &Function,
+        depth: usize,
+        visited: &mut HashSet<String>,
+    ) -> Option<Vec<usize>> {
+        if sig.body.body.is_empty() || depth > 2 || !visited.insert(sig.ident.sym.clone()) {
+            return None;
+        }
+        let mut local_deps: HashMap<String, HashSet<usize>> = HashMap::new();
+        for (idx, param) in sig.params.iter().enumerate() {
+            let is_comptime_or_type = param.is_comptime
+                || matches!(
+                    &param.ty,
+                    Type::Ref(id) if id.sym == "type" || id.sym == "anytype"
+                );
+            if is_comptime_or_type
+                || Self::is_allocator_type(&param.ty)
+                || self.is_enum_or_scalar_value_param(&param.ty)
+                || self.is_ffi_opaque_or_raw_ptr_borrow(&param.ty)
+            {
+                continue;
+            }
+            let mut s = HashSet::new();
+            s.insert(idx);
+            local_deps.insert(param.ident.sym.clone(), s);
+        }
+        let mut returned_params: HashSet<usize> = HashSet::new();
+        self.analyze_fn_block_return_deps(
+            &sig.body,
+            sig,
+            &mut local_deps,
+            &mut returned_params,
+            depth,
+            0,
+            visited,
+        );
+        visited.remove(&sig.ident.sym);
+        let mut out: Vec<usize> = returned_params.into_iter().collect();
+        out.sort_unstable();
+        Some(out)
+    }
+
+    fn analyze_fn_block_return_deps(
+        &self,
+        block: &BlockStmt,
+        sig: &Function,
+        local_deps: &mut HashMap<String, HashSet<usize>>,
+        returned_params: &mut HashSet<usize>,
+        depth: usize,
+        ast_depth: usize,
+        visited: &mut HashSet<String>,
+    ) {
+        if ast_depth > 48 {
+            return;
+        }
+        for stmt in &block.body {
+            self.analyze_fn_stmt_return_deps(
+                stmt,
+                sig,
+                local_deps,
+                returned_params,
+                depth,
+                ast_depth + 1,
+                visited,
+            );
+        }
+    }
+
+    fn analyze_fn_stmt_return_deps(
+        &self,
+        stmt: &Stmt,
+        sig: &Function,
+        local_deps: &mut HashMap<String, HashSet<usize>>,
+        returned_params: &mut HashSet<usize>,
+        depth: usize,
+        ast_depth: usize,
+        visited: &mut HashSet<String>,
+    ) {
+        if ast_depth > 48 {
+            return;
+        }
+        match stmt {
+            Stmt::Var(v) => {
+                let deps = v
+                    .init
+                    .as_ref()
+                    .map(|e| {
+                        self.analyze_fn_expr_param_deps(
+                            e,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        )
+                    })
+                    .unwrap_or_default();
+                if let Pattern::Ident(id) = &v.pat {
+                    local_deps.insert(id.sym.clone(), deps);
+                }
+            }
+            Stmt::Return(ret) => {
+                if let Some(arg) = &ret.arg {
+                    let deps = self.analyze_fn_expr_param_deps(
+                        arg,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                    returned_params.extend(deps);
+                }
+            }
+            Stmt::Expr(e) => {
+                if let Expr::Bin(bin) = e {
+                    if bin.op == BinaryOp::Assign {
+                        let rhs_deps = self.analyze_fn_expr_param_deps(
+                            &bin.right,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        );
+                        if let Expr::Ident(lhs_id) = &*bin.left {
+                            local_deps
+                                .entry(lhs_id.sym.clone())
+                                .or_default()
+                                .extend(rhs_deps);
+                        }
+                        return;
+                    }
+                }
+                let _ = self.analyze_fn_expr_param_deps(
+                    e,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+            }
+            Stmt::If(first_if) => {
+                // Iteratively walk else-if chains to avoid deep recursion on large dispatch functions.
+                let mut cur_if = first_if;
+                loop {
+                    let test_deps = self.analyze_fn_expr_param_deps(
+                        &cur_if.test,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                    if let Some(cap) = &cur_if.capture {
+                        local_deps.insert(cap.sym.clone(), test_deps);
+                    }
+                    self.analyze_fn_stmt_return_deps(
+                        &cur_if.cons,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                    match cur_if.alt.as_deref() {
+                        Some(Stmt::If(next_if)) => {
+                            cur_if = next_if;
+                        }
+                        Some(other_alt) => {
+                            self.analyze_fn_stmt_return_deps(
+                                other_alt,
+                                sig,
+                                local_deps,
+                                returned_params,
+                                depth,
+                                ast_depth + 1,
+                                visited,
+                            );
+                            break;
+                        }
+                        None => break,
+                    }
+                }
+            }
+            Stmt::While(w) => {
+                let test_deps = self.analyze_fn_expr_param_deps(
+                    &w.test,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Some(cap) = &w.capture {
+                    local_deps
+                        .entry(cap.sym.clone())
+                        .or_default()
+                        .extend(test_deps);
+                }
+                self.analyze_fn_stmt_return_deps(
+                    &w.body,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Some(cont) = &w.continue_expr {
+                    let _ = self.analyze_fn_expr_param_deps(
+                        cont,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                }
+            }
+            Stmt::For(f) => {
+                let iter_deps = self.analyze_fn_expr_param_deps(
+                    &f.expr,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Pattern::Ident(id) = &f.pat {
+                    local_deps
+                        .entry(id.sym.clone())
+                        .or_default()
+                        .extend(iter_deps);
+                }
+                self.analyze_fn_stmt_return_deps(
+                    &f.body,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+            }
+            Stmt::Match(m) => {
+                let disc_deps = self.analyze_fn_expr_param_deps(
+                    &m.disc,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                for arm in &m.arms {
+                    if let Some(cap) = &arm.capture {
+                        local_deps
+                            .entry(cap.sym.clone())
+                            .or_default()
+                            .extend(disc_deps.iter().copied());
+                    }
+                    self.analyze_fn_stmt_return_deps(
+                        &arm.body,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                }
+            }
+            Stmt::Block(b)
+            | Stmt::UnsafeBlock(b)
+            | Stmt::ComptimeBlock(b)
+            | Stmt::ArenaBlock(b) => {
+                self.analyze_fn_block_return_deps(
+                    b,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+            }
+            Stmt::TryCatch {
+                try_block,
+                catch_body,
+                ..
+            } => {
+                self.analyze_fn_block_return_deps(
+                    try_block,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Some(cb) = catch_body {
+                    self.analyze_fn_stmt_return_deps(
+                        cb,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                }
+            }
+            Stmt::Defer(_)
+            | Stmt::ErrDefer(_)
+            | Stmt::Break
+            | Stmt::Continue
+            | Stmt::Spawn(_)
+            | Stmt::Func(_)
+            | Stmt::Fuzz(_) => {}
+        }
+    }
+
+    fn analyze_fn_expr_param_deps(
+        &self,
+        expr: &Expr,
+        sig: &Function,
+        local_deps: &mut HashMap<String, HashSet<usize>>,
+        returned_params: &mut HashSet<usize>,
+        depth: usize,
+        ast_depth: usize,
+        visited: &mut HashSet<String>,
+    ) -> HashSet<usize> {
+        if ast_depth > 48 {
+            return HashSet::new();
+        }
+        match expr {
+            Expr::Lit(_) => HashSet::new(),
+            Expr::Ident(id) => local_deps.get(&id.sym).cloned().unwrap_or_default(),
+            Expr::Slice(s) => self.analyze_fn_expr_param_deps(
+                &s.obj,
+                sig,
+                local_deps,
+                returned_params,
+                depth,
+                ast_depth + 1,
+                visited,
+            ),
+            Expr::Index { obj, .. } => self.analyze_fn_expr_param_deps(
+                obj,
+                sig,
+                local_deps,
+                returned_params,
+                depth,
+                ast_depth + 1,
+                visited,
+            ),
+            Expr::Member(mem) | Expr::OptMember(mem) => {
+                // Accessing a slice/pointer field on a struct parameter (e.g. `it.input[a..b]`
+                // where `it: *RegoIter` and `RegoIter.input: []const u8`) borrows the external
+                // backing buffer stored in that field, not the stack slot of `it` itself.
+                if let Expr::Ident(obj_id) = &*mem.obj {
+                    if let Some(param) = sig.params.iter().find(|p| p.ident.sym == obj_id.sym) {
+                        if self.is_struct_slice_or_ptr_field(&param.ty, &mem.prop.sym) {
+                            return HashSet::new();
+                        }
+                    }
+                }
+                self.analyze_fn_expr_param_deps(
+                    &mem.obj,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                )
+            }
+            Expr::Borrow(inner, _)
+            | Expr::Deref(inner)
+            | Expr::Question(inner)
+            | Expr::Unwrap(inner)
+            | Expr::Move(inner)
+            | Expr::Await(inner)
+            | Expr::ComptimeExpr(inner)
+            | Expr::Cast { expr: inner, .. }
+            | Expr::Downcast { obj: inner, .. }
+            | Expr::ErrWrap(inner) => self.analyze_fn_expr_param_deps(
+                inner,
+                sig,
+                local_deps,
+                returned_params,
+                depth,
+                ast_depth + 1,
+                visited,
+            ),
+            Expr::QuestionFallback { expr, fallback, .. } => {
+                let mut out = self.analyze_fn_expr_param_deps(
+                    expr,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                out.extend(self.analyze_fn_expr_param_deps(
+                    fallback,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                ));
+                out
+            }
+            Expr::NullCoalesce { left, right } => {
+                let mut out = self.analyze_fn_expr_param_deps(
+                    left,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                out.extend(self.analyze_fn_expr_param_deps(
+                    right,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                ));
+                out
+            }
+            Expr::Catch { expr, body, .. } => {
+                let mut out = self.analyze_fn_expr_param_deps(
+                    expr,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                match &**body {
+                    Stmt::Expr(fb) => {
+                        out.extend(self.analyze_fn_expr_param_deps(
+                            fb,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        ));
+                    }
+                    other => {
+                        self.analyze_fn_stmt_return_deps(
+                            other,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        );
+                    }
+                }
+                out
+            }
+            Expr::Return(_, arg) => {
+                if let Some(a) = arg {
+                    let deps = self.analyze_fn_expr_param_deps(
+                        a,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                    returned_params.extend(deps);
+                }
+                HashSet::new()
+            }
+            Expr::If {
+                test,
+                cons,
+                alt,
+                capture,
+                ..
+            } => {
+                let test_deps = self.analyze_fn_expr_param_deps(
+                    test,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Some(cap) = capture {
+                    local_deps.insert(cap.sym.clone(), test_deps);
+                }
+                let mut out = self.analyze_fn_expr_param_deps(
+                    cons,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                if let Some(a) = alt {
+                    out.extend(self.analyze_fn_expr_param_deps(
+                        a,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    ));
+                }
+                out
+            }
+            Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => self
+                .analyze_fn_block_expr_deps(
+                    b,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                ),
+            Expr::LabeledBlock { block, .. } => self.analyze_fn_block_expr_deps(
+                block,
+                sig,
+                local_deps,
+                returned_params,
+                depth,
+                ast_depth + 1,
+                visited,
+            ),
+            Expr::Match(m) => {
+                let disc_deps = self.analyze_fn_expr_param_deps(
+                    &m.disc,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+                let mut out = HashSet::new();
+                for arm in &m.arms {
+                    if let Some(cap) = &arm.capture {
+                        local_deps
+                            .entry(cap.sym.clone())
+                            .or_default()
+                            .extend(disc_deps.iter().copied());
+                    }
+                    match &*arm.body {
+                        Stmt::Expr(e) => {
+                            out.extend(self.analyze_fn_expr_param_deps(
+                                e,
+                                sig,
+                                local_deps,
+                                returned_params,
+                                depth,
+                                ast_depth + 1,
+                                visited,
+                            ));
+                        }
+                        other => {
+                            self.analyze_fn_stmt_return_deps(
+                                other,
+                                sig,
+                                local_deps,
+                                returned_params,
+                                depth,
+                                ast_depth + 1,
+                                visited,
+                            );
+                        }
+                    }
+                }
+                out
+            }
+            Expr::Call(call) | Expr::OptCall(call) => match &*call.callee {
+                Expr::Member(mem) => {
+                    if Self::is_allocating_member_call(mem) {
+                        return HashSet::new();
+                    }
+                    let mut out = self.analyze_fn_expr_param_deps(
+                        &mem.obj,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    );
+                    for arg in &call.args {
+                        out.extend(self.analyze_fn_expr_param_deps(
+                            arg,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        ));
+                    }
+                    out
+                }
+                Expr::Ident(fid) => {
+                    if fid.sym == "@as" {
+                        return call
+                            .args
+                            .get(1)
+                            .map(|a| {
+                                self.analyze_fn_expr_param_deps(
+                                    a,
+                                    sig,
+                                    local_deps,
+                                    returned_params,
+                                    depth,
+                                    ast_depth + 1,
+                                    visited,
+                                )
+                            })
+                            .unwrap_or_default();
+                    }
+                    if fid.sym == "@ptrCast"
+                        || fid.sym == "@alignCast"
+                        || fid.sym == "@fieldParentPtr"
+                    {
+                        return call
+                            .args
+                            .last()
+                            .map(|a| {
+                                self.analyze_fn_expr_param_deps(
+                                    a,
+                                    sig,
+                                    local_deps,
+                                    returned_params,
+                                    depth,
+                                    ast_depth + 1,
+                                    visited,
+                                )
+                            })
+                            .unwrap_or_default();
+                    }
+                    if fid.sym == sig.ident.sym || visited.contains(&fid.sym) {
+                        // Self-recursive or mutually recursive call: any borrowed parameter
+                        // returned via recursion must originate from a non-recursive base return.
+                        return HashSet::new();
+                    }
+                    if let Some(callee_sig) = self.fn_sigs.get(&fid.sym).cloned() {
+                        if let Some(ret_params) =
+                            self.find_fn_returned_borrow_params(&callee_sig, depth + 1, visited)
+                        {
+                            let mut out = HashSet::new();
+                            for p_idx in ret_params {
+                                if let Some(arg) = call.args.get(p_idx) {
+                                    out.extend(self.analyze_fn_expr_param_deps(
+                                        arg,
+                                        sig,
+                                        local_deps,
+                                        returned_params,
+                                        depth,
+                                        ast_depth + 1,
+                                        visited,
+                                    ));
+                                }
+                            }
+                            return out;
+                        }
+                        if callee_sig
+                            .params
+                            .iter()
+                            .any(|p| Self::is_allocator_type(&p.ty))
+                        {
+                            return HashSet::new();
+                        }
+                    }
+                    let mut out = HashSet::new();
+                    for arg in &call.args {
+                        out.extend(self.analyze_fn_expr_param_deps(
+                            arg,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        ));
+                    }
+                    out
+                }
+                _ => {
+                    let mut out = HashSet::new();
+                    for arg in &call.args {
+                        out.extend(self.analyze_fn_expr_param_deps(
+                            arg,
+                            sig,
+                            local_deps,
+                            returned_params,
+                            depth,
+                            ast_depth + 1,
+                            visited,
+                        ));
+                    }
+                    out
+                }
+            },
+            Expr::Array(elems) => {
+                let mut out = HashSet::new();
+                for elem in elems {
+                    out.extend(self.analyze_fn_expr_param_deps(
+                        elem,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    ));
+                }
+                out
+            }
+            Expr::Break(_, Some(val)) | Expr::LabeledBreak(_, _, Some(val)) => self
+                .analyze_fn_expr_param_deps(
+                    val,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                ),
+            _ => HashSet::new(),
+        }
+    }
+
+    fn analyze_fn_block_expr_deps(
+        &self,
+        block: &BlockStmt,
+        sig: &Function,
+        local_deps: &mut HashMap<String, HashSet<usize>>,
+        returned_params: &mut HashSet<usize>,
+        depth: usize,
+        ast_depth: usize,
+        visited: &mut HashSet<String>,
+    ) -> HashSet<usize> {
+        if ast_depth > 48 {
+            return HashSet::new();
+        }
+        let mut out = HashSet::new();
+        for (i, stmt) in block.body.iter().enumerate() {
+            let is_last = i + 1 == block.body.len();
+            if is_last {
+                if let Stmt::Expr(e) = stmt {
+                    out.extend(self.analyze_fn_expr_param_deps(
+                        e,
+                        sig,
+                        local_deps,
+                        returned_params,
+                        depth,
+                        ast_depth + 1,
+                        visited,
+                    ));
+                    continue;
+                }
+            }
+            if let Stmt::Expr(Expr::Break(_, Some(val)) | Expr::LabeledBreak(_, _, Some(val))) =
+                stmt
+            {
+                out.extend(self.analyze_fn_expr_param_deps(
+                    val,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                ));
+            } else {
+                self.analyze_fn_stmt_return_deps(
+                    stmt,
+                    sig,
+                    local_deps,
+                    returned_params,
+                    depth,
+                    ast_depth + 1,
+                    visited,
+                );
+            }
+        }
+        out
+    }
+
     fn collect_call_arg_borrow_sources(
         &self,
         arg: &Expr,
@@ -1419,6 +2589,12 @@ impl Codegen {
         ret_ty: &Type,
         sources: &mut Vec<(String, Option<String>)>,
     ) {
+        if Self::is_allocator_type(param_ty)
+            || self.is_enum_or_scalar_value_param(param_ty)
+            || self.is_ffi_opaque_or_raw_ptr_borrow(param_ty)
+        {
+            return;
+        }
         let unwrapped_ret = match ret_ty {
             Type::Optional(inner) => inner.as_ref(),
             Type::ErrorUnion(ok_ty) => ok_ty.as_ref(),
@@ -1436,28 +2612,8 @@ impl Codegen {
         if ret_is_mut_ref_or_slice && param_is_immut_ref_or_slice {
             return;
         }
-        let is_scalar_primitive = |t: &Type| {
-            matches!(
-                t,
-                Type::U8
-                    | Type::I8
-                    | Type::U16
-                    | Type::I16
-                    | Type::I32
-                    | Type::U32
-                    | Type::I64
-                    | Type::U64
-                    | Type::I128
-                    | Type::U128
-                    | Type::ISize
-                    | Type::USize
-                    | Type::F32
-                    | Type::F64
-                    | Type::Bool
-            )
-        };
         let is_scalar_borrow_param = match param_ty {
-            Type::BorrowType { inner, .. } => is_scalar_primitive(inner),
+            Type::BorrowType { inner, .. } => Self::is_scalar_primitive_type(inner),
             _ => false,
         };
         let is_slice_like_ret = match unwrapped_ret {
@@ -1469,6 +2625,50 @@ impl Codegen {
         };
         if is_scalar_borrow_param && is_slice_like_ret {
             return;
+        }
+        let unwrapped_param = match param_ty {
+            Type::Optional(inner) => inner.as_ref(),
+            other => other,
+        };
+        let param_is_slice = matches!(unwrapped_param, Type::String | Type::Array(_))
+            || matches!(
+                unwrapped_param,
+                Type::BorrowType { inner, .. }
+                    if matches!(inner.as_ref(), Type::Array(_) | Type::String)
+            );
+        let ret_is_immut_primitive_slice = match unwrapped_ret {
+            Type::String => true,
+            Type::BorrowType {
+                is_mut: false,
+                inner,
+                ..
+            } => match inner.as_ref() {
+                Type::Array(elem) => {
+                    Self::is_scalar_primitive_type(elem) || matches!(elem.as_ref(), Type::String)
+                }
+                Type::String => true,
+                _ => false,
+            },
+            _ => false,
+        };
+        let param_is_mut_struct_borrow = match param_ty {
+            Type::BorrowType {
+                is_mut: true,
+                inner,
+                ..
+            } => matches!(inner.as_ref(), Type::Ref(_)),
+            _ => false,
+        };
+        if ret_is_immut_primitive_slice && param_is_mut_struct_borrow {
+            if let Expr::Ident(arg_id) = arg {
+                if self.current_fn_params.contains(&arg_id.sym) {
+                    // Consistent with method return lifetime elision (`is_slice_of_primitive`):
+                    // a helper taking a state pointer param `st: *State` and returning a read-only
+                    // primitive slice (`[]const u8` / `([]const u8)?`) should not lock `st` against
+                    // subsequent state operations (E0202).
+                    return;
+                }
+            }
         }
         let derefs_to_elem = Self::type_ref_depth(ret_ty) < Self::type_ref_depth(param_ty);
         match arg {
@@ -1486,6 +2686,19 @@ impl Codegen {
                 if let Some((orig, _)) = self.var_borrow_sources.get(&arg_id.sym) {
                     sources.extend(orig.clone());
                 } else {
+                    // Passing a local slice/pointer variable by value (not `&x`) copies its fat
+                    // pointer header `{ ptr, len }` and never takes the address of the local slot
+                    // itself. If it is not a stack `FixedArray` and not tracked in
+                    // `var_borrow_sources`, its backing storage is non-local (static/heap/external).
+                    if param_is_slice && !self.current_fn_params.contains(&arg_id.sym) {
+                        let is_local_stack_buf = matches!(
+                            self.var_cp_types.get(&arg_id.sym),
+                            Some(Type::FixedArray(_, _))
+                        );
+                        if !is_local_stack_buf {
+                            return;
+                        }
+                    }
                     sources.push((arg_id.sym.clone(), None));
                 }
             }
@@ -1686,7 +2899,15 @@ impl Codegen {
                             );
                         return (vec![(id.sym.clone(), None)], is_m, false);
                     }
-                    if matches!(self.var_cp_types.get(&id.sym), Some(Type::FixedArray(_, _))) {
+                    if let Some(Type::FixedArray(_, sz)) = self.var_cp_types.get(&id.sym) {
+                        let is_zero_len_slice = sz.as_usize() == Some(0)
+                            || matches!(
+                                (s.start.as_deref(), s.end.as_deref()),
+                                (Some(Expr::Lit(Lit::Int(a))), Some(Expr::Lit(Lit::Int(b)))) if a == b
+                            );
+                        if is_zero_len_slice {
+                            return (vec![], false, false);
+                        }
                         let is_m = !self.const_vars.contains(&id.sym);
                         return (vec![(id.sym.clone(), None)], is_m, false);
                     }
@@ -1887,6 +3108,29 @@ impl Codegen {
                             }
                         }
                     }
+                    // Propagate borrow sources through known external/Zig slice-passthrough helpers
+                    // (e.g. `std.mem.trim(u8, ref_raw, " \t\r\n")`, `std.fs.path.dirname(p)`).
+                    // These helpers return a shared read-only view, never an exclusive mutable borrow.
+                    if Self::is_slice_passthrough_member_call(&mem.prop.sym) {
+                        let mut sources = Vec::new();
+                        for arg in &call.args {
+                            if let Expr::Ident(aid) = arg {
+                                if !self.locals.contains_key(&aid.sym)
+                                    && Self::is_builtin_type_name(&aid.sym)
+                                {
+                                    continue;
+                                }
+                            }
+                            if matches!(arg, Expr::Lit(_)) {
+                                continue;
+                            }
+                            let (sub, _, _) = self.extract_expr_borrow_info(arg);
+                            sources.extend(sub);
+                        }
+                        if !sources.is_empty() {
+                            return (sources, false, false);
+                        }
+                    }
                 } else if let Expr::Ident(fid) = &*call.callee {
                     if fid.sym == "@fieldParentPtr"
                         || fid.sym == "@alignCast"
@@ -1965,12 +3209,14 @@ impl Codegen {
                                     Type::BorrowType {
                                         is_mut, lifetimes, ..
                                     } => Some((*is_mut, lifetimes.as_slice())),
-                                    Type::Optional(inner) => match &**inner {
-                                        Type::BorrowType {
-                                            is_mut, lifetimes, ..
-                                        } => Some((*is_mut, lifetimes.as_slice())),
-                                        _ => None,
-                                    },
+                                    Type::Optional(inner) | Type::ErrorUnion(inner) => {
+                                        match &**inner {
+                                            Type::BorrowType {
+                                                is_mut, lifetimes, ..
+                                            } => Some((*is_mut, lifetimes.as_slice())),
+                                            _ => None,
+                                        }
+                                    }
                                     _ => None,
                                 }
                             };
@@ -1992,6 +3238,35 @@ impl Codegen {
                                             }
                                         }
                                     }
+                                } else if let Some(ret_param_indices) = {
+                                    let mut visited = HashSet::new();
+                                    self.find_fn_returned_borrow_params(&sig, 0, &mut visited)
+                                } {
+                                    // Exact intra-module return-borrow summary: only collect borrow
+                                    // sources from parameters actually returned by the callee body
+                                    // (eliminates false positives for allocator-returning functions,
+                                    // global pool interners, and literal-returning enum mappers).
+                                    for pos in ret_param_indices {
+                                        if pos < sig.params.len() && pos < call.args.len() {
+                                            let param = &sig.params[pos];
+                                            if is_comptime_or_type_param(param)
+                                                || Self::is_allocator_type(&param.ty)
+                                                || self.is_enum_or_scalar_value_param(&param.ty)
+                                            {
+                                                continue;
+                                            }
+                                            self.collect_call_arg_borrow_sources(
+                                                &call.args[pos],
+                                                &param.ty,
+                                                ret_ty,
+                                                &mut sources,
+                                            );
+                                        }
+                                    }
+                                } else if sig.params.iter().any(|p| Self::is_allocator_type(&p.ty))
+                                {
+                                    // External/bodyless function taking an Allocator returns heap
+                                    // memory rather than borrowing input slices.
                                 } else {
                                     // If a function returns a read-only slice (`[]const T` / `string`)
                                     // and accepts a mutable output buffer slice (`[]T`) of the same
@@ -2030,7 +3305,10 @@ impl Codegen {
                                         });
                                     // Tier 1 & Tier 2: Automatic Elision (single ref param) or Default Union (all object/ref params)
                                     for (pos, param) in sig.params.iter().enumerate() {
-                                        if is_comptime_or_type_param(param) {
+                                        if is_comptime_or_type_param(param)
+                                            || Self::is_allocator_type(&param.ty)
+                                            || self.is_enum_or_scalar_value_param(&param.ty)
+                                        {
                                             continue;
                                         }
                                         if has_matching_mut_out_slice {

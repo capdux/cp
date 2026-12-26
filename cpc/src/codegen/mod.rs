@@ -3243,4 +3243,155 @@ pub fn runWasm(active_mod: *WasmMod): (*WasmExecEnv)? {
         let zig_ffi = transpile_lib(ok_ffi_opaque);
         assert!(zig_ffi.contains("pub fn runWasm("));
     }
+
+    #[test]
+    fn test_borrow_allocator_pool_enum_and_param_reslice() {
+        let transpile_lib = |src: &str| -> String {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse should succeed");
+            let mut cg = Codegen::new();
+            cg.is_lib_mode = true;
+            cg.generate_module(&module)
+        };
+
+        // 1. Allocator-returning helper + std.mem.trim on parameter + helper reslice must NOT trigger E0200.
+        let ok_alloc_and_param = r#"
+fn stripFrag(url: []const u8): []const u8 {
+    if (hash := std.mem.indexOfScalar(u8, url, '#')) {
+        return url[0..hash];
+    }
+    return url;
+}
+
+fn concat3(allocator: std.mem.Allocator, a: []const u8, b: []const u8, c: []const u8): ([]const u8)? {
+    const buf = unsafe { allocator.alloc(u8, a.len + b.len + c.len) } catch return null;
+    return buf;
+}
+
+pub fn resolveUrl(allocator: std.mem.Allocator, base_url: []const u8, ref_raw: []const u8): ([]const u8)? {
+    const ref_url = std.mem.trim(u8, ref_raw, " \t\r\n");
+    const base_no_frag = stripFrag(base_url);
+    const ref_no_frag = stripFrag(ref_url);
+    if (ref_no_frag.len == 0) {
+        return ref_no_frag;
+    }
+    return concat3(allocator, base_no_frag[0..1], ":", ref_no_frag);
+}
+"#;
+        let zig1 = transpile_lib(ok_alloc_and_param);
+        assert!(zig1.contains("pub fn resolveUrl("));
+
+        // 2. Global pool interning helper copying a local stack slice must NOT trigger E0200.
+        let ok_global_pool = r#"
+let g_pool: [64]u8 = @splat(0);
+let g_pos: usize = 0;
+
+fn internPool(val: []const u8): []const u8 {
+    if (val.len == 0) return " ";
+    const n = @min(val.len, g_pool.len);
+    const start = g_pos;
+    @memcpy(g_pool[start .. start + n], val[0..n]);
+    return g_pool[start .. start + n];
+}
+
+pub fn makePooled(): []const u8 {
+    let tmp: [16]u8 = @splat(65);
+    return internPool(tmp[0..4]);
+}
+"#;
+        let zig2 = transpile_lib(ok_global_pool);
+        assert!(zig2.contains("pub fn makePooled("));
+
+        // 3. By-value enum parameter returning static literal must NOT trigger E0200.
+        let ok_enum_literal = r#"
+enum Preset {
+    daily,
+    hourly,
+}
+
+fn presetToStr(p: Preset): ([]const u8)? {
+    if (p == Preset.daily) return "0 0 * * *";
+    if (p == Preset.hourly) return "0 * * * *";
+    return null;
+}
+
+pub fn normPreset(flag: bool): ([]const u8)? {
+    const p = if (flag) Preset.daily else Preset.hourly;
+    return presetToStr(p);
+}
+"#;
+        let zig3 = transpile_lib(ok_enum_literal);
+        assert!(zig3.contains("pub fn normPreset("));
+
+        // 4. Local iterator struct returning a slice field (`it.input[..]`) must NOT trigger E0200.
+        let ok_iter_slice_field = r#"
+struct Iter {
+    input: []const u8,
+    pos: usize,
+}
+
+fn scanToken(it: *Iter): ([]const u8)? {
+    if (it.pos >= it.input.len) return null;
+    return it.input[it.pos..it.input.len];
+}
+
+pub fn extractPkg(input: []const u8): ([]const u8)? {
+    let it = Iter{ .input = input, .pos = 0 };
+    return scanToken(*it);
+}
+"#;
+        let zig4 = transpile_lib(ok_iter_slice_field);
+        assert!(zig4.contains("pub fn extractPkg("));
+
+        // 5. Safety redline: std.mem.trim on a local stack array slice MUST still trigger E0200.
+        let bad_trim_local = r#"
+pub fn badTrim(): []const u8 {
+    let buf: [16]u8 = @splat(65);
+    const s = std.mem.trim(u8, buf[0..16], " ");
+    return s;
+}
+"#;
+        let err_trim = std::panic::catch_unwind(|| transpile_lib(bad_trim_local))
+            .expect_err("returning trimmed local stack buffer must fail with E0200");
+        let msg_trim = err_trim
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err_trim.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg_trim.contains("Cannot return reference to local variable")
+                && msg_trim.contains("buf"),
+            "unexpected error for badTrim: {}",
+            msg_trim
+        );
+
+        // 6. Safety redline: returning a FixedArray field (`it.buf[0..4]`) from a local struct MUST still trigger E0200.
+        let bad_iter_fixed_buf = r#"
+struct BufIter {
+    buf: [16]u8,
+}
+
+fn scanBuf(it: *BufIter): []const u8 {
+    return it.buf[0..4];
+}
+
+pub fn badBufIter(): []const u8 {
+    let it = BufIter{ .buf = @splat(65) };
+    return scanBuf(*it);
+}
+"#;
+        let err_iter = std::panic::catch_unwind(|| transpile_lib(bad_iter_fixed_buf))
+            .expect_err("returning FixedArray field of local struct must fail with E0200");
+        let msg_iter = err_iter
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err_iter.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg_iter.contains("Cannot return reference to local variable")
+                && msg_iter.contains("it"),
+            "unexpected error for badBufIter: {}",
+            msg_iter
+        );
+    }
 }
