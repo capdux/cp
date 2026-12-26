@@ -172,6 +172,10 @@ pub struct Parser<'a> {
     in_switch_arm: usize,
     in_paren_pattern: usize,
     recursion_depth: usize,
+    expr_depth: usize,
+    type_depth: usize,
+    stmt_depth: usize,
+    token_count: usize,
     pub errors: Vec<Diagnostic>,
 }
 
@@ -188,8 +192,81 @@ impl<'a> Parser<'a> {
             in_switch_arm: 0,
             in_paren_pattern: 0,
             recursion_depth: 0,
+            expr_depth: 0,
+            type_depth: 0,
+            stmt_depth: 0,
+            token_count: 0,
             errors: Vec::new(),
         }
+    }
+
+    pub(super) fn with_expr_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> ParseResult<T>,
+    ) -> ParseResult<T> {
+        let max = crate::limits::active_limits().max_expr_depth;
+        let next = self.expr_depth + 1;
+        if next > max {
+            return Err(ParseError::Diagnostic(crate::limits::limit_diagnostic(
+                crate::limits::LimitKind::ExprDepth,
+                next,
+                max,
+                Some(self.peek_span()),
+            )));
+        }
+        self.expr_depth = next;
+        let saved_rec = self.recursion_depth;
+        self.recursion_depth = 0;
+        let res = f(self);
+        self.recursion_depth = saved_rec;
+        self.expr_depth -= 1;
+        res
+    }
+
+    pub(super) fn with_type_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> ParseResult<T>,
+    ) -> ParseResult<T> {
+        let max = crate::limits::active_limits().max_type_depth;
+        let next = self.type_depth + 1;
+        if next > max {
+            return Err(ParseError::Diagnostic(crate::limits::limit_diagnostic(
+                crate::limits::LimitKind::TypeDepth,
+                next,
+                max,
+                Some(self.peek_span()),
+            )));
+        }
+        self.type_depth = next;
+        let saved_rec = self.recursion_depth;
+        self.recursion_depth = 0;
+        let res = f(self);
+        self.recursion_depth = saved_rec;
+        self.type_depth -= 1;
+        res
+    }
+
+    pub(super) fn with_stmt_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> ParseResult<T>,
+    ) -> ParseResult<T> {
+        let max = crate::limits::active_limits().max_stmt_depth;
+        let next = self.stmt_depth + 1;
+        if next > max {
+            return Err(ParseError::Diagnostic(crate::limits::limit_diagnostic(
+                crate::limits::LimitKind::StmtDepth,
+                next,
+                max,
+                Some(self.peek_span()),
+            )));
+        }
+        self.stmt_depth = next;
+        let saved_rec = self.recursion_depth;
+        self.recursion_depth = 0;
+        let res = f(self);
+        self.recursion_depth = saved_rec;
+        self.stmt_depth -= 1;
+        res
     }
 
     pub(super) fn bump(&mut self) -> ParseResult<(Token, Span)> {
@@ -207,6 +284,16 @@ impl<'a> Parser<'a> {
             )
         };
         self.prev_token_end = span.end;
+        self.token_count += 1;
+        let max_tokens = crate::limits::active_limits().max_tokens;
+        if self.token_count > max_tokens {
+            return Err(ParseError::Diagnostic(crate::limits::limit_diagnostic(
+                crate::limits::LimitKind::Tokens,
+                self.token_count,
+                max_tokens,
+                Some(span),
+            )));
+        }
         Ok((token, span))
     }
 
@@ -275,7 +362,8 @@ impl<'a> Parser<'a> {
                 return;
             }
         }
-        if self.errors.len() < 200 {
+        let max_diags = crate::limits::active_limits().max_diagnostics;
+        if self.errors.len() < max_diags {
             self.errors.push(diag);
         }
     }
@@ -397,6 +485,16 @@ impl<'a> Parser<'a> {
     }
 
     pub fn parse_module_with_recovery(&mut self) -> (Module, Vec<Diagnostic>) {
+        if let Err(diag) = crate::limits::check_source_size(self.input.len()) {
+            self.push_error(diag);
+            return (
+                Module {
+                    span: Span { start: 0, end: 0 },
+                    body: Vec::new(),
+                },
+                self.errors.clone(),
+            );
+        }
         let mut body = Vec::new();
         let start = self.peek_span().start;
         while self.peek().is_some() {
@@ -404,7 +502,12 @@ impl<'a> Parser<'a> {
             match self.parse_module_item() {
                 Ok(items) => body.extend(items),
                 Err(err) => {
-                    self.push_error(err.to_diagnostic());
+                    let diag = err.to_diagnostic();
+                    let is_limit_err = diag.code == "E0198";
+                    self.push_error(diag);
+                    if is_limit_err {
+                        break;
+                    }
                     self.recover_module_item();
                     if let Some(_) = self.peek() {
                         if self.peek_span().start == start_pos {
@@ -556,6 +659,10 @@ impl<'a> Parser<'a> {
             in_switch_arm: self.in_switch_arm,
             in_paren_pattern: self.in_paren_pattern,
             recursion_depth: self.recursion_depth,
+            expr_depth: self.expr_depth,
+            type_depth: self.type_depth,
+            stmt_depth: self.stmt_depth,
+            token_count: self.token_count,
             errors: Vec::new(),
         }
     }

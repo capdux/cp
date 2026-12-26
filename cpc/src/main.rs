@@ -103,6 +103,12 @@ enum Commands {
         /// Strict RAII memory-safety gate: forbid manual alloc/free (E0230) and unmanaged Zig containers (E0231) outside unsafe blocks (also enabled via CPC_STRICT_RAII=1)
         #[arg(long)]
         strict_raii: bool,
+        /// Use Red-Green incremental checker via resident daemon (with local fallback)
+        #[arg(long)]
+        incremental: bool,
+        /// Override Unix domain socket path for --incremental daemon
+        #[arg(long)]
+        socket: Option<PathBuf>,
     },
     /// Automatically apply mechanical syntax fixes in-place (alias for 'check --fix')
     Fix {
@@ -203,6 +209,21 @@ enum Commands {
     Lsp,
     /// Run Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio
     Mcp,
+    /// Run or control the resident incremental checker daemon
+    Daemon {
+        /// Unix domain socket path (default: /tmp/cpc-daemon-<uid>.sock)
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        /// Idle timeout in seconds before auto-exit
+        #[arg(long, default_value_t = 1800)]
+        idle_timeout: u64,
+        /// Query running daemon status
+        #[arg(long)]
+        status: bool,
+        /// Stop running daemon
+        #[arg(long)]
+        stop: bool,
+    },
 }
 
 fn compile_embedded_cap_module(
@@ -700,9 +721,23 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 fix,
                 strict,
                 strict_raii,
+                incremental,
+                socket,
             } => {
                 let effective_strict_raii = strict_raii || cpc::sema::env_strict_raii();
-                run_check(&input, json, brief, max, fix, strict, effective_strict_raii)?;
+                if incremental && !fix {
+                    run_check_incremental(
+                        &input,
+                        json,
+                        brief,
+                        max,
+                        strict,
+                        effective_strict_raii,
+                        socket.as_deref(),
+                    )?;
+                } else {
+                    run_check(&input, json, brief, max, fix, strict, effective_strict_raii)?;
+                }
             }
             Commands::Fix { input, json, brief } => {
                 run_check(
@@ -913,6 +948,43 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             Commands::Mcp => {
                 cpc::mcp::run_mcp_stdio_server()?;
             }
+            Commands::Daemon {
+                socket,
+                idle_timeout,
+                status,
+                stop,
+            } => {
+                let sock = socket.unwrap_or_else(cpc::daemon::default_socket_path);
+                if status {
+                    match cpc::daemon::client_status(&sock) {
+                        Ok(resp) => {
+                            println!("{}", serde_json::to_string(&resp)?);
+                        }
+                        Err(e) => {
+                            return Err(anyhow::anyhow!(
+                                "daemon not running at '{}': {}",
+                                sock.display(),
+                                e
+                            ));
+                        }
+                    }
+                } else if stop {
+                    match cpc::daemon::client_stop(&sock) {
+                        Ok(resp) => {
+                            println!("{}", serde_json::to_string(&resp)?);
+                        }
+                        Err(e) => {
+                            return Err(anyhow::anyhow!(
+                                "failed to stop daemon at '{}': {}",
+                                sock.display(),
+                                e
+                            ));
+                        }
+                    }
+                } else {
+                    cpc::daemon::run_daemon(&sock, idle_timeout)?;
+                }
+            }
         }
     } else if let Some(input) = cli.input {
         if let Some(ref dir) = cli.emit_dir {
@@ -994,6 +1066,119 @@ fn collect_cp_files_recursive(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             out.push(path);
         }
     }
+}
+
+fn run_check_incremental(
+    input: &PathBuf,
+    json: bool,
+    brief: bool,
+    max: Option<usize>,
+    strict: bool,
+    strict_raii: bool,
+    socket_override: Option<&Path>,
+) -> anyhow::Result<()> {
+    let sock = socket_override
+        .map(PathBuf::from)
+        .unwrap_or_else(cpc::daemon::default_socket_path);
+    let show_stats = !json && std::env::var("CPC_INC_STATS").ok().as_deref() == Some("1");
+
+    let files: Vec<PathBuf> = if input.is_dir() {
+        let mut v = Vec::new();
+        collect_cp_files_recursive(input, &mut v);
+        v
+    } else {
+        vec![input.clone()]
+    };
+
+    let mut all_json_diags = Vec::new();
+    let mut all_rendered = Vec::new();
+    let mut total_errors = 0usize;
+    let mut root_errors = 0usize;
+    let mut total_us = 0u64;
+    let mut hit_count = 0usize;
+    let mut early_cutoff_count = 0usize;
+
+    for file in &files {
+        let req = cpc::daemon::DaemonRequest::Check {
+            path: file.clone(),
+            strict,
+            strict_raii,
+            brief,
+            json,
+            max,
+        };
+        let res = cpc::daemon::client_check(&sock, req, true)?;
+        total_us += res.elapsed_us;
+        if res.cache_hit {
+            hit_count += 1;
+        }
+        if res.early_cutoff {
+            early_cutoff_count += 1;
+        }
+        if res.error_count > 0 || !res.json_diagnostics.is_empty() {
+            total_errors += res.json_diagnostics.len().max(res.error_count);
+            root_errors += res.diagnostics.len();
+            if json {
+                all_json_diags.extend(res.json_diagnostics);
+            } else {
+                for d in res.diagnostics {
+                    all_rendered.push(d.rendered);
+                }
+            }
+        }
+    }
+
+    if show_stats {
+        let mode = if hit_count == files.len() && early_cutoff_count > 0 {
+            "hit(early-cutoff)"
+        } else if hit_count == files.len() {
+            "hit"
+        } else if hit_count == 0 {
+            "miss"
+        } else {
+            "partial-hit"
+        };
+        eprintln!("[incremental: {}, {:.2}ms]", mode, total_us as f64 / 1000.0);
+    }
+
+    if total_errors > 0 {
+        if json {
+            if let Some(limit) = max {
+                all_json_diags.truncate(limit);
+            }
+            let report = cpc::diagnostic::DiagnosticReport {
+                status: "error".to_string(),
+                errors: total_errors,
+                root_errors,
+                diagnostics: all_json_diags,
+            };
+            println!(
+                "{}",
+                serde_json::to_string(&report)
+                    .unwrap_or_else(|_| "{\"status\":\"error\",\"diagnostics\":[]}".to_string())
+            );
+            std::process::exit(1);
+        } else {
+            if let Some(limit) = max {
+                all_rendered.truncate(limit);
+            }
+            if brief {
+                eprint!("{}", all_rendered.join("\n"));
+                std::process::exit(1);
+            }
+            return Err(anyhow::anyhow!("{}", all_rendered.join("\n")));
+        }
+    }
+
+    if json {
+        println!("{}", cpc::diagnostic::DiagnosticReport::ok_json());
+        std::process::exit(0);
+    } else if input.is_dir() {
+        println!("Check successful ({} files)", files.len());
+    } else {
+        println!("Check successful");
+    }
+    Ok(())
 }
 
 fn run_check(

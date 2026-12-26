@@ -28,6 +28,8 @@ pub struct ModularOptions<'a> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CachedFileScan {
     content_hash: u64,
+    #[serde(default)]
+    interface_hash: u64,
     raw_imports: Vec<String>,
     c_includes: Vec<String>,
     link_libs: Vec<String>,
@@ -287,7 +289,9 @@ fn extract_zig_pub_names(zig_code: &str, out: &mut Vec<String>) {
 fn scan_cp_module(path: &Path, raw_bytes: &[u8]) -> anyhow::Result<(CachedFileScan, Module)> {
     let code = String::from_utf8(raw_bytes.to_vec())
         .map_err(|e| anyhow::anyhow!("Invalid UTF-8 in {}: {}", path.display(), e))?;
-    let content_hash = fnv1a64(raw_bytes);
+    let fp = crate::incremental::compute_file_fingerprint(&code);
+    let content_hash = fp.content_hash;
+    let interface_hash = fp.interface_hash;
 
     let mut parser = CPParser::new(&code);
     let (module, p_diags) = parser.parse_module_with_recovery();
@@ -435,6 +439,7 @@ fn scan_cp_module(path: &Path, raw_bytes: &[u8]) -> anyhow::Result<(CachedFileSc
 
     let scan = CachedFileScan {
         content_hash,
+        interface_hash,
         raw_imports,
         c_includes,
         link_libs,
@@ -466,18 +471,59 @@ fn check_parallel_cap_json(project_root: &Path) -> bool {
     false
 }
 
+fn hash_dep_interface_transitive(
+    dep_path: &Path,
+    nodes: &HashMap<PathBuf, ModuleNode>,
+    visited: &mut HashSet<PathBuf>,
+    h: &mut u64,
+) {
+    if !visited.insert(dep_path.to_path_buf()) {
+        return;
+    }
+    let Some(dep_node) = nodes.get(dep_path) else {
+        return;
+    };
+    fnv1a_update(h, &dep_node.scan.interface_hash.to_le_bytes());
+    for sym in &dep_node.scan.exported_symbols {
+        fnv1a_update(h, sym.as_bytes());
+        fnv1a_update(h, &[0x1e]);
+    }
+    if !dep_node.scan.reexport_stars.is_empty() || !dep_node.scan.reexport_named.is_empty() {
+        for star_src in &dep_node.scan.reexport_stars {
+            if let Some((_, ResolvedTarget::CpFile(target_abs))) =
+                dep_node.resolved_edges.iter().find(|(s, _)| s == star_src)
+            {
+                hash_dep_interface_transitive(target_abs, nodes, visited, h);
+            }
+        }
+        for (named_src, syms) in &dep_node.scan.reexport_named {
+            for sym in syms {
+                fnv1a_update(h, sym.as_bytes());
+                fnv1a_update(h, &[0x1d]);
+            }
+            if let Some((_, ResolvedTarget::CpFile(target_abs))) =
+                dep_node.resolved_edges.iter().find(|(s, _)| s == named_src)
+            {
+                hash_dep_interface_transitive(target_abs, nodes, visited, h);
+            }
+        }
+    }
+}
+
 fn compute_module_inc_hash(
     scan: &CachedFileScan,
     resolved_edges: &[(String, ResolvedTarget)],
+    nodes: &HashMap<PathBuf, ModuleNode>,
+    mounted_cap_ns: &BTreeMap<String, PathBuf>,
     is_entry: bool,
     is_parallel_entry: bool,
     opts: &ModularOptions,
 ) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     if is_entry {
-        fnv1a_update(&mut h, b"cpc-modular-v3:");
+        fnv1a_update(&mut h, b"cpc-modular-v4:");
     } else {
-        fnv1a_update(&mut h, b"cpc-modular-v2:");
+        fnv1a_update(&mut h, b"cpc-modular-v4-sub:");
     }
     fnv1a_update(&mut h, env!("CARGO_PKG_VERSION").as_bytes());
     fnv1a_update(
@@ -493,15 +539,34 @@ fn compute_module_inc_hash(
     if let Some(ref ft) = opts.fuzz_target {
         fnv1a_update(&mut h, ft.as_bytes());
     }
+    // Own module uses full content_hash; dependencies use interface_hash (Red-Green early cutoff).
     fnv1a_update(&mut h, &scan.content_hash.to_le_bytes());
     for (raw, target) in resolved_edges {
         fnv1a_update(&mut h, raw.as_bytes());
         fnv1a_update(&mut h, b"->");
         match target {
             ResolvedTarget::Std => fnv1a_update(&mut h, b"std"),
-            ResolvedTarget::CapHub => fnv1a_update(&mut h, b"cap_hub"),
-            ResolvedTarget::CpFile(p) => fnv1a_update(&mut h, p.to_string_lossy().as_bytes()),
-            ResolvedTarget::ZigFile(p) => fnv1a_update(&mut h, p.to_string_lossy().as_bytes()),
+            ResolvedTarget::CapHub => {
+                fnv1a_update(&mut h, b"cap_hub");
+                for ns in &scan.cap_hub_members {
+                    fnv1a_update(&mut h, ns.as_bytes());
+                    if let Some(sub_abs) = mounted_cap_ns.get(ns) {
+                        let mut vis = HashSet::new();
+                        hash_dep_interface_transitive(sub_abs, nodes, &mut vis, &mut h);
+                    }
+                }
+            }
+            ResolvedTarget::CpFile(p) => {
+                fnv1a_update(&mut h, p.to_string_lossy().as_bytes());
+                let mut vis = HashSet::new();
+                hash_dep_interface_transitive(p, nodes, &mut vis, &mut h);
+            }
+            ResolvedTarget::ZigFile(p) => {
+                fnv1a_update(&mut h, p.to_string_lossy().as_bytes());
+                if let Ok(bytes) = fs::read(p) {
+                    fnv1a_update(&mut h, &fnv1a64(&bytes).to_le_bytes());
+                }
+            }
             ResolvedTarget::External(s) => fnv1a_update(&mut h, s.as_bytes()),
         }
         fnv1a_update(&mut h, b";");
@@ -894,9 +959,9 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
     let mut cache: IncCacheFile = fs::read_to_string(&cache_path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .filter(|c: &IncCacheFile| c.version == 3)
+        .filter(|c: &IncCacheFile| c.version == 4)
         .unwrap_or_else(|| IncCacheFile {
-            version: 3,
+            version: 4,
             files: HashMap::new(),
         });
     let mut cache_modified = false;
@@ -921,7 +986,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         let key_str = abs_path.to_string_lossy().to_string();
 
         let scan = if let Some(cached_scan) = cache.files.get(&key_str) {
-            if cached_scan.content_hash == content_hash {
+            if cached_scan.content_hash == content_hash && cached_scan.interface_hash != 0 {
                 cached_scan.clone()
             } else {
                 let (s, module) = scan_cp_module(&abs_path, &raw_bytes)?;
@@ -981,19 +1046,6 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         }
 
         let rel_zig_path = map_module_rel_path(&abs_path, &project_root, &lib_roots);
-        let is_entry = abs_path == entry_abs;
-        let inc_hash = compute_module_inc_hash(
-            &scan,
-            &resolved_edges,
-            is_entry,
-            is_entry && is_parallel_entry,
-            opts,
-        );
-        let out_zig_path = opts.emit_dir.join(&rel_zig_path);
-        let expected_header = format!("// @cp_inc_hash:{}", inc_hash);
-        let is_dirty = opts.force
-            || !out_zig_path.exists()
-            || read_first_line(&out_zig_path).as_deref() != Some(expected_header.as_str());
 
         order.push(abs_path.clone());
         nodes.insert(
@@ -1003,10 +1055,41 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                 rel_zig_path,
                 scan,
                 resolved_edges,
-                inc_hash,
-                is_dirty,
+                inc_hash: String::new(),
+                is_dirty: true,
             },
         );
+    }
+
+    // Second pass: compute Red-Green incremental hashes using dependencies' interface_hash
+    // so body-only edits in a dependency keep all downstream modules GREEN.
+    let computed_hashes: Vec<(PathBuf, String, bool)> = order
+        .iter()
+        .map(|mod_path| {
+            let node = nodes.get(mod_path).unwrap();
+            let is_entry = node.abs_path == entry_abs;
+            let inc_hash = compute_module_inc_hash(
+                &node.scan,
+                &node.resolved_edges,
+                &nodes,
+                &mounted_cap_ns,
+                is_entry,
+                is_entry && is_parallel_entry,
+                opts,
+            );
+            let out_zig_path = opts.emit_dir.join(&node.rel_zig_path);
+            let expected_header = format!("// @cp_inc_hash:{}", inc_hash);
+            let is_dirty = opts.force
+                || !out_zig_path.exists()
+                || read_first_line(&out_zig_path).as_deref() != Some(expected_header.as_str());
+            (mod_path.clone(), inc_hash, is_dirty)
+        })
+        .collect();
+    for (mod_path, inc_hash, is_dirty) in computed_hashes {
+        if let Some(node) = nodes.get_mut(&mod_path) {
+            node.inc_hash = inc_hash;
+            node.is_dirty = is_dirty;
+        }
     }
 
     // Sync shared runtime __cp_runtime.zig (only writes if content differs or --force)

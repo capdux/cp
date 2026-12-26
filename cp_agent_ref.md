@@ -1086,6 +1086,16 @@ switch (msg) {
 }
 ```
 
+### 11.4 多线程 Worker 池控制与增量编译工具链 `[SYNC_PENDING: 2026-12-26]`
+- **入口并行度装饰器**：`main()` 默认按需懒启动工作线程池（未派发 `@spawn` / 跨线程 Actor 任务时仅 1 个主线程，空载 RSS ~2 MB，7 个运行时 `threadlocal` 大数组按需懒堆分配）：
+  - `@parallel` / `@parallel(4)`：声明多线程运行时及目标 worker 数（首次派发任务时懒启动）；
+  - `@single_thread`：显式禁用后台 worker 线程池；
+  - **运行时环境变量 `CP_WORKER_COUNT`**：可随时覆写 worker 数量（`CP_WORKER_COUNT=0` 强制单线程、`CP_WORKER_COUNT=N` 限制为 N 线程，优先级高于 `@parallel(N)`，无需修改 `cap.json` 或重编）。
+- **增量检查与护栏 CLI**：
+  - `cpc check --incremental [--socket <path>] <file.cp>`：接入常驻红绿增量守护进程（`cpc daemon [--idle-timeout 1800] [--status] [--stop]`），未改动/仅改下游无关函数体时 `<1ms` 命中返回；
+  - `cpc compile --emit-dir`：内置项级 `interface_hash` 红绿早停，仅改函数体不触发下游模块重吐；
+  - **编译器安全护栏（`E0198`）**：默认限制 `expr_depth=128` / `stmt_depth=128` / `type_depth=128` / `source_bytes=32MiB` / `tokens=2M`，可通过 `CPC_MAX_*` 环境变量覆写。
+
 ---
 
 ## 十二、 官方标准库协议矩阵 (`cap:*`)

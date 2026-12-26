@@ -6,16 +6,7 @@ use crate::Span;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_stmt(&mut self) -> ParseResult<Stmt> {
-        if self.recursion_depth >= 64 {
-            return Err(ParseError::Generic(
-                "maximum statement nesting depth exceeded".to_string(),
-                self.peek_span(),
-            ));
-        }
-        self.recursion_depth += 1;
-        let res = self.parse_stmt_inner();
-        self.recursion_depth -= 1;
-        res
+        self.with_stmt_depth(|p| p.parse_stmt_inner())
     }
 
     fn parse_stmt_inner(&mut self) -> ParseResult<Stmt> {

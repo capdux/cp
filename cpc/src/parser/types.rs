@@ -470,6 +470,10 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_base_type(&mut self) -> ParseResult<Type> {
+        self.with_type_depth(|p| p.parse_base_type_inner())
+    }
+
+    fn parse_base_type_inner(&mut self) -> ParseResult<Type> {
         let is_inline_container = matches!(
             self.peek(),
             Some(Token::Switch | Token::Struct | Token::Union | Token::Enum)
@@ -1864,16 +1868,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_type(&mut self) -> ParseResult<Type> {
-        if self.recursion_depth >= 64 {
-            return Err(ParseError::Generic(
-                "maximum type nesting depth exceeded".to_string(),
-                self.peek_span(),
-            ));
-        }
-        self.recursion_depth += 1;
-        let res = self.parse_type_inner();
-        self.recursion_depth -= 1;
-        res
+        self.with_type_depth(|p| p.parse_type_inner())
     }
 
     fn parse_type_inner(&mut self) -> ParseResult<Type> {
@@ -1945,7 +1940,7 @@ impl<'a> Parser<'a> {
             let inner = self.parse_type()?;
             return Ok(Type::ErrorUnion(Box::new(inner)));
         }
-        let base = self.parse_base_type()?;
+        let base = self.parse_base_type_inner()?;
         if self.peek() == Some(&Token::Bang) {
             self.bump()?;
             // Check if LHS is an error set (Zig-style: anyerror!T or SomeSet.Error!T or error{...}!T)

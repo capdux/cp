@@ -32,6 +32,30 @@ impl OutputBuffer {
         }
     }
 
+    pub fn with_capacity(cap: usize) -> Self {
+        Self {
+            content: String::with_capacity(cap),
+            newline_count: 0,
+        }
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.content.capacity()
+    }
+
+    pub fn from_scratch(scratch: &mut crate::scratch::ScratchString) -> Self {
+        Self {
+            content: scratch.take_buf(),
+            newline_count: 0,
+        }
+    }
+
+    pub fn recycle_into(&mut self, scratch: &mut crate::scratch::ScratchString) {
+        let buf = std::mem::take(&mut self.content);
+        self.newline_count = 0;
+        scratch.recycle(buf);
+    }
+
     pub fn push_str(&mut self, s: &str) {
         self.newline_count += s.bytes().filter(|&b| b == b'\n').count();
         self.content.push_str(s);
@@ -118,6 +142,7 @@ pub struct Codegen {
     pub(crate) tmp_counter: u32,
     pub(crate) lambda_counter: u32,
     pub(crate) current_case_content: OutputBuffer,
+    pub(crate) scratch_buf: crate::scratch::ScratchString,
     pub(crate) is_comptime: bool,
     pub(crate) in_container_const: bool,
     pub(crate) in_type_expr_ctx: bool,
@@ -237,13 +262,14 @@ impl Codegen {
             fuzz_target_filter: None,
             fuzz_targets: Vec::new(),
             agent_classes: Vec::new(),
-            output: OutputBuffer::new(),
+            output: OutputBuffer::with_capacity(8192),
             cases: Vec::new(),
             indent_level: 0,
             pc_counter: 0,
             tmp_counter: 0,
             lambda_counter: 0,
-            current_case_content: OutputBuffer::new(),
+            current_case_content: OutputBuffer::with_capacity(1024),
+            scratch_buf: crate::scratch::ScratchString::with_capacity(1024),
             is_comptime: false,
             in_container_const: false,
             in_type_expr_ctx: false,
