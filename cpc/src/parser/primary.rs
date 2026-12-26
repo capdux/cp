@@ -955,7 +955,7 @@ impl<'a> Parser<'a> {
                     }
                 }
                 if sym.starts_with('@') && !sym.starts_with("@\"") {
-                    if sym == "@is_beam" || sym == "@is_nest" {
+                    if sym == "@is_beam" || sym == "@is_nest" || sym == "@build_profile" {
                         return Ok(Expr::Ident(Ident { span, sym }));
                     }
                     let name = sym.clone();
@@ -1039,7 +1039,11 @@ impl<'a> Parser<'a> {
                         ) | None
                     )
                 {
-                    let inner = self.parse_bin_expr(4)?;
+                    let mut inner = self.parse_bin_expr(4)?;
+                    if let Expr::If(ref mut if_expr) = inner {
+                        if_expr.is_comptime = true;
+                        return Ok(inner);
+                    }
                     Ok(Expr::ComptimeExpr(Box::new(inner)))
                 } else {
                     Ok(Expr::Ident(Ident { span, sym }))
@@ -1077,7 +1081,7 @@ impl<'a> Parser<'a> {
                 }
                 let ident = self.parse_ident()?;
                 let name = format!("@{}", ident.sym);
-                if name == "@is_beam" || name == "@is_nest" {
+                if name == "@is_beam" || name == "@is_nest" || name == "@build_profile" {
                     return Ok(Expr::Ident(Ident {
                         span: Span {
                             start: span.start,

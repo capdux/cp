@@ -616,6 +616,7 @@ impl Codegen {
                 lambda_gen.modular_mode = self.modular_mode;
                 lambda_gen.is_lib_mode = self.is_lib_mode;
                 lambda_gen.is_beam_mode = self.is_beam_mode;
+                lambda_gen.build_profile = self.build_profile.clone();
                 lambda_gen.globals = self.globals.clone();
                 lambda_gen.class_defs = self.class_defs.clone();
                 lambda_gen.ambiguous_class_names = self.ambiguous_class_names.clone();

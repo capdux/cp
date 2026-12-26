@@ -38,6 +38,12 @@ impl Codegen {
                         "false".to_string()
                     };
                 }
+                if i.sym == "@build_profile" {
+                    return format!(
+                        "@as([]const u8, \"{}\")",
+                        Self::escape_zig_string(&self.build_profile)
+                    );
+                }
                 if i.sym == "@self" {
                     return if self.is_state_machine {
                         "ctx._self".to_string()

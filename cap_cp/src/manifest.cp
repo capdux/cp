@@ -109,6 +109,49 @@ pub struct WorkspaceConfig {
     }
 }
 
+pub struct BuildProfileConfig {
+    pub name: OwnedBytes,
+    pub exclude_libs: ManagedVec<OwnedBytes>,
+    pub link_libs: ManagedVec<OwnedBytes>,
+    pub ldflags: OwnedBytes,
+    pub entry: OwnedBytes,
+    pub out_bin: OwnedBytes,
+    pub workers: OwnedBytes,
+
+    pub static fn init(alloc: std.mem.Allocator): BuildProfileConfig {
+        return BuildProfileConfig{
+            name: OwnedBytes.init(alloc),
+            exclude_libs: ManagedVec<OwnedBytes>.init(alloc),
+            link_libs: ManagedVec<OwnedBytes>.init(alloc),
+            ldflags: OwnedBytes.init(alloc),
+            entry: OwnedBytes.init(alloc),
+            out_bin: OwnedBytes.init(alloc),
+            workers: OwnedBytes.init(alloc),
+        };
+    }
+
+    ~init() {
+        _.name.~init();
+        deinitBytesVec(&_.exclude_libs);
+        deinitBytesVec(&_.link_libs);
+        _.ldflags.~init();
+        _.entry.~init();
+        _.out_bin.~init();
+        _.workers.~init();
+    }
+
+    pub fn isLibExcluded(lib_name: []const u8): bool {
+        const clean_target = if (std.mem.startsWith(u8, lib_name, "-l")) lib_name[2..] else lib_name;
+        let i: usize = 0;
+        while (i < _.exclude_libs.items.len) : (i += 1) {
+            const ex = _.exclude_libs.items[i].asSlice();
+            const clean_ex = if (std.mem.startsWith(u8, ex, "-l")) ex[2..] else ex;
+            if (std.mem.eql(u8, clean_ex, clean_target)) return true;
+        }
+        return false;
+    }
+}
+
 pub struct CapManifest {
     pub name: OwnedBytes,
     pub version: OwnedBytes,
@@ -122,6 +165,7 @@ pub struct CapManifest {
     pub dev_deps: ManagedVec<KvEntry>,
     pub scripts: ManagedVec<KvEntry>,
     pub workspaces: WorkspaceConfig,
+    pub profiles: ManagedVec<BuildProfileConfig>,
 
     pub static fn init(alloc: std.mem.Allocator): CapManifest {
         return CapManifest{
@@ -137,6 +181,7 @@ pub struct CapManifest {
             dev_deps: ManagedVec<KvEntry>.init(alloc),
             scripts: ManagedVec<KvEntry>.init(alloc),
             workspaces: WorkspaceConfig.init(alloc),
+            profiles: ManagedVec<BuildProfileConfig>.init(alloc),
         };
     }
 
@@ -153,6 +198,11 @@ pub struct CapManifest {
         deinitKvVec(&_.dev_deps);
         deinitKvVec(&_.scripts);
         _.workspaces.~init();
+        let i: usize = 0;
+        while (i < _.profiles.items.len) : (i += 1) {
+            _.profiles.items[i].~init();
+        }
+        _.profiles.~init();
     }
 
     pub fn getDep(pkg_name: []const u8): ([]const u8)? {
@@ -172,12 +222,29 @@ pub struct CapManifest {
         }
         return null;
     }
+
+    pub fn findProfile(name: []const u8): usize? {
+        let i: usize = 0;
+        while (i < _.profiles.items.len) : (i += 1) {
+            if (std.mem.eql(u8, _.profiles.items[i].name.asSlice(), name)) return i;
+        }
+        return null;
+    }
 }
 
 fn cloneBytes(alloc: std.mem.Allocator, s: []const u8): OwnedBytes!ManifestError {
     let out = OwnedBytes.init(alloc);
     out.appendSlice(s) catch return ManifestError.OutOfMemory;
     return out;
+}
+
+fn appendStringArray(alloc: std.mem.Allocator, dst: *ManagedVec<OwnedBytes>, arr: std.json.Array): void!ManifestError {
+    for (item of arr.items) {
+        if (item == .string) {
+            const s = cloneBytes(alloc, item.string)?;
+            dst.push(move s) catch return ManifestError.OutOfMemory;
+        }
+    }
 }
 
 fn appendKvMap(alloc: std.mem.Allocator, dst: *ManagedVec<KvEntry>, obj: std.json.ObjectMap): void!ManifestError {
@@ -357,6 +424,58 @@ pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifes
                     };
                     appendKvMap(alloc, &nc.entries, ce.value_ptr.*.object)?;
                     mf.workspaces.named_catalogs.push(move nc) catch return ManifestError.OutOfMemory;
+                }
+            }
+        }
+    }
+
+    // Build profiles: `"profiles": { "<name>": { "exclude_libs": [...], "link_libs": [...], "ldflags": "...", "entry": "...", "out_bin": "...", "workers": "..." } }`
+    if (profs_val := root.get("profiles")) {
+        if (profs_val == .object) {
+            let it = profs_val.object.iterator();
+            while (pe := it.next()) {
+                if (pe.value_ptr.* == .object) {
+                    const p_obj = pe.value_ptr.*.object;
+                    let prof = BuildProfileConfig.init(alloc);
+                    prof.name.appendSlice(pe.key_ptr.*) catch return ManifestError.OutOfMemory;
+                    if (ex := p_obj.get("exclude_libs")) {
+                        if (ex == .array) {
+                            appendStringArray(alloc, &prof.exclude_libs, ex.array)?;
+                        }
+                    }
+                    if (ll := p_obj.get("link_libs")) {
+                        if (ll == .array) {
+                            appendStringArray(alloc, &prof.link_libs, ll.array)?;
+                        }
+                    }
+                    if (ld := p_obj.get("ldflags")) {
+                        if (ld == .string) {
+                            prof.ldflags.appendSlice(ld.string) catch return ManifestError.OutOfMemory;
+                        } else if (ld == .array) {
+                            for (item of ld.array.items) {
+                                if (item == .string && item.string.len > 0) {
+                                    if (prof.ldflags.asSlice().len > 0) {
+                                        prof.ldflags.appendByte(' ') catch return ManifestError.OutOfMemory;
+                                    }
+                                    prof.ldflags.appendSlice(item.string) catch return ManifestError.OutOfMemory;
+                                }
+                            }
+                        }
+                    }
+                    if (en := p_obj.get("entry")) {
+                        if (en == .string) {
+                            prof.entry.appendSlice(en.string) catch return ManifestError.OutOfMemory;
+                        }
+                    }
+                    if (ob := p_obj.get("out_bin")) {
+                        if (ob == .string) {
+                            prof.out_bin.appendSlice(ob.string) catch return ManifestError.OutOfMemory;
+                        }
+                    }
+                    if (wv := p_obj.get("workers")) {
+                        * = appendWorkersValue(&prof.workers, wv)?;
+                    }
+                    mf.profiles.push(move prof) catch return ManifestError.OutOfMemory;
                 }
             }
         }

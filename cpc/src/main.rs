@@ -59,6 +59,10 @@ struct Cli {
     #[arg(long, allow_hyphen_values = true)]
     workers: Option<String>,
 
+    /// Compile-time build profile exposed via @build_profile
+    #[arg(long, default_value = "full")]
+    profile: String,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -88,6 +92,8 @@ enum Commands {
         fuzz_target: Option<String>,
         #[arg(long, allow_hyphen_values = true)]
         workers: Option<String>,
+        #[arg(long, default_value = "full")]
+        profile: String,
     },
     /// Perform static syntax and borrow-checker check
     Check {
@@ -236,6 +242,7 @@ fn compile_embedded_cap_module(
     sub_path: &Path,
     include: &[PathBuf],
     beam: bool,
+    profile: &str,
     rt_import: &str,
     cap_hub: &mut CapHubResolution,
 ) -> anyhow::Result<String> {
@@ -277,9 +284,11 @@ fn compile_embedded_cap_module(
     let code_str = fs::read_to_string(sub_path).ok();
     let sub_path_owned = sub_path.to_path_buf();
     let rt_import_owned = rt_import.to_string();
+    let profile_owned = profile.to_string();
     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut cg = Codegen::new();
         cg.is_beam_mode = beam;
+        cg.build_profile = profile_owned;
         cg.is_lib_mode = false;
         cg.modular_mode = true;
         cg.modular_is_entry = false;
@@ -344,6 +353,7 @@ fn build_single_file_cap_hub_prelude(
     include: &[PathBuf],
     cap_hub: &mut CapHubResolution,
     beam: bool,
+    profile: &str,
 ) -> anyhow::Result<String> {
     let rt_import = if output.is_some() {
         "./__cp_runtime.zig"
@@ -353,7 +363,8 @@ fn build_single_file_cap_hub_prelude(
 
     let mut core_zig = String::new();
     if let Some(core_abs) = find_cap_core_file(include) {
-        core_zig = compile_embedded_cap_module(&core_abs, include, beam, rt_import, cap_hub)?;
+        core_zig =
+            compile_embedded_cap_module(&core_abs, include, beam, profile, rt_import, cap_hub)?;
     }
 
     let mut compiled_ns: BTreeMap<String, String> = BTreeMap::new();
@@ -368,7 +379,8 @@ fn build_single_file_cap_hub_prelude(
             break;
         }
         for (ns, sub_abs) in pending {
-            let sub_zig = compile_embedded_cap_module(&sub_abs, include, beam, rt_import, cap_hub)?;
+            let sub_zig =
+                compile_embedded_cap_module(&sub_abs, include, beam, profile, rt_import, cap_hub)?;
             compiled_ns.insert(ns, sub_zig);
         }
     }
@@ -474,6 +486,7 @@ fn compile_file(
     fuzz: bool,
     fuzz_target: Option<String>,
     workers: Option<String>,
+    profile: String,
 ) -> anyhow::Result<()> {
     let mut all_items = Vec::new();
     let mut processed_sources = HashSet::new();
@@ -531,6 +544,7 @@ fn compile_file(
             include,
             &mut cap_hub,
             beam,
+            &profile,
         )?)
     } else {
         None
@@ -594,6 +608,7 @@ fn compile_file(
     let zig_code_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut codegen = Codegen::new();
         codegen.is_beam_mode = beam;
+        codegen.build_profile = profile;
         codegen.is_lib_mode = lib;
         codegen.is_fuzz_mode = is_fuzz;
         codegen.fuzz_target_filter = fuzz_tgt;
@@ -698,6 +713,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 fuzz,
                 fuzz_target,
                 workers,
+                profile,
             } => {
                 if let Some(ref dir) = emit_dir {
                     cpc::modular::compile_modular(&cpc::modular::ModularOptions {
@@ -710,6 +726,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         fuzz_target,
                         workers,
                         force,
+                        profile,
                     })?;
                 } else {
                     compile_file(
@@ -721,6 +738,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         fuzz,
                         fuzz_target,
                         workers,
+                        profile,
                     )?;
                 }
             }
@@ -1009,6 +1027,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 fuzz_target: cli.fuzz_target,
                 workers: cli.workers,
                 force: cli.force,
+                profile: cli.profile,
             })?;
         } else {
             compile_file(
@@ -1020,6 +1039,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 cli.fuzz,
                 cli.fuzz_target,
                 cli.workers,
+                cli.profile,
             )?;
         }
     } else {

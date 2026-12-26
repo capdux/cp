@@ -32,6 +32,8 @@ pub struct BuildOptions {
     pub out_bin: []const u8,
     pub link_libs: []const u8,
     pub workers: []const u8,
+    pub profile: []const u8 = "",
+    pub extra_ldflags: []const u8 = "",
 }
 
 pub fn defaultBuildOptions(): BuildOptions {
@@ -43,6 +45,8 @@ pub fn defaultBuildOptions(): BuildOptions {
         out_bin: "bin/app",
         link_libs: "",
         workers: "",
+        profile: "",
+        extra_ldflags: "",
     };
 }
 
@@ -205,13 +209,15 @@ fn computeBuildStamp(
 
     let stamp = OwnedBytes.init(alloc);
     stamp.appendFmt(
-        "v1\nentry_cp={s}\nrelease={d}\nnest={d}\nworkers={s}\nlink_libs={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
+        "v2\nentry_cp={s}\nrelease={d}\nnest={d}\nworkers={s}\nlink_libs={s}\nprofile={s}\nextra_ldflags={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
         .{
             entry_cp,
             if (opts.release) @as(u8, 1) else @as(u8, 0),
             if (opts.nest) @as(u8, 1) else @as(u8, 0),
             opts.workers,
             opts.link_libs,
+            opts.profile,
+            opts.extra_ldflags,
             entry_zig_path,
             entry_bytes.asSlice().len,
             entry_hash,
@@ -256,6 +262,9 @@ pub fn buildSingleCp(
     if (opts.nest) cpc_cmd.appendSlice(" --nest") catch return BuilderError.OutOfMemory;
     if (opts.workers.len > 0) {
         cpc_cmd.appendFmt(" --workers '{s}'", .{opts.workers}) catch return BuilderError.OutOfMemory;
+    }
+    if (opts.profile.len > 0) {
+        cpc_cmd.appendFmt(" --profile '{s}'", .{opts.profile}) catch return BuilderError.OutOfMemory;
     }
     cpc_cmd.appendFmt(" '{s}' > '{s}'", .{ entry_cp, cpc_out_path.asSlice() }) catch return BuilderError.OutOfMemory;
 
@@ -309,9 +318,13 @@ pub fn buildSingleCp(
     const opt_flag: []const u8 = if (opts.release) "-O ReleaseFast" else "-O Debug";
     let zig_cmd = OwnedBytes.init(alloc);
     zig_cmd.appendFmt(
-        "zig build-exe '{s}' {s} -lc {s} -femit-bin='{s}'",
-        .{ entry_zig.asSlice(), opt_flag, opts.link_libs, opts.out_bin },
+        "zig build-exe '{s}' {s} -lc {s}",
+        .{ entry_zig.asSlice(), opt_flag, opts.link_libs },
     ) catch return BuilderError.OutOfMemory;
+    if (opts.extra_ldflags.len > 0) {
+        zig_cmd.appendFmt(" {s}", .{opts.extra_ldflags}) catch return BuilderError.OutOfMemory;
+    }
+    zig_cmd.appendFmt(" -femit-bin='{s}'", .{opts.out_bin}) catch return BuilderError.OutOfMemory;
 
     const rc_zig = runShellCode(alloc, zig_cmd.asSlice())?;
     if (rc_zig != 0) return BuilderError.CompileFailed;
@@ -323,47 +336,65 @@ pub fn buildSingleCp(
     return out;
 }
 
-/// Builds `-l<lib>` flags string from `<project_root>/cap.json` `build.link_libs`.
-fn readProjectLinkFlags(alloc: std.mem.Allocator, project_root: []const u8): OwnedBytes {
-    let flags = OwnedBytes.init(alloc);
-    const mf_path = joinPath2(alloc, project_root, "cap.json") catch return flags;
-    if (!exists(mf_path.asSlice())) return flags;
-    const raw = readFileOwned(alloc, mf_path.asSlice()) catch return flags;
-    const mf = parseManifest(alloc, raw.asSlice()) catch return flags;
-    let i: usize = 0;
-    while (i < mf.link_libs.items.len) : (i += 1) {
-        flags.appendFmt(" -l{s}", .{mf.link_libs.items[i].asSlice()}) catch {};
+struct ResolvedProjectBuild {
+    entry_rel: OwnedBytes,
+    out_dir_rel: OwnedBytes,
+    bin_name: OwnedBytes,
+    out_bin_override: OwnedBytes,
+    link_flags: OwnedBytes,
+    extra_ldflags: OwnedBytes,
+    workers: OwnedBytes,
+
+    static fn init(alloc: std.mem.Allocator): ResolvedProjectBuild {
+        return ResolvedProjectBuild{
+            entry_rel: OwnedBytes.init(alloc),
+            out_dir_rel: OwnedBytes.init(alloc),
+            bin_name: OwnedBytes.init(alloc),
+            out_bin_override: OwnedBytes.init(alloc),
+            link_flags: OwnedBytes.init(alloc),
+            extra_ldflags: OwnedBytes.init(alloc),
+            workers: OwnedBytes.init(alloc),
+        };
     }
-    return flags;
+
+    ~init() {
+        _.entry_rel.~init();
+        _.out_dir_rel.~init();
+        _.bin_name.~init();
+        _.out_bin_override.~init();
+        _.link_flags.~init();
+        _.extra_ldflags.~init();
+        _.workers.~init();
+    }
 }
 
-/// Reads `runtime.workers` (or top-level `workers`) from `<project_root>/cap.json`.
-fn readProjectRuntimeWorkers(alloc: std.mem.Allocator, project_root: []const u8): OwnedBytes {
+fn sanitizeProfileTag(alloc: std.mem.Allocator, profile_name: []const u8): OwnedBytes!BuilderError {
     let out = OwnedBytes.init(alloc);
-    const mf_path = joinPath2(alloc, project_root, "cap.json") catch return out;
-    if (!exists(mf_path.asSlice())) return out;
-    const raw = readFileOwned(alloc, mf_path.asSlice()) catch return out;
-    const mf = parseManifest(alloc, raw.asSlice()) catch return out;
-    if (mf.runtime_workers.asSlice().len > 0) {
-        out.appendSlice(mf.runtime_workers.asSlice()) catch {};
+    let i: usize = 0;
+    while (i < profile_name.len) : (i += 1) {
+        const c = profile_name[i];
+        const ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        out.appendByte(if (ok) c else '_') catch return BuilderError.OutOfMemory;
     }
     return out;
 }
 
-/// Builds a project rooted at `project_root` reading `cap.json` (`build.entry`/`main`, `build.out_dir`, `build.link_libs`, `runtime.workers`).
-pub fn buildProjectNative(
+fn appendLinkLibFlag(dst: *OwnedBytes, lib_nm: []const u8): void!BuilderError {
+    if (lib_nm.len == 0) return;
+    if (std.mem.startsWith(u8, lib_nm, "-")) {
+        dst.appendFmt(" {s}", .{lib_nm}) catch return BuilderError.OutOfMemory;
+    } else {
+        dst.appendFmt(" -l{s}", .{lib_nm}) catch return BuilderError.OutOfMemory;
+    }
+}
+
+/// Resolves effective build configuration from `<project_root>/cap.json`, applying `profiles.<profile_name>` overrides.
+fn resolveProjectBuildConfig(
     alloc: std.mem.Allocator,
     project_root: []const u8,
-    release: bool,
-    force: bool,
-    nest: bool,
-): OwnedBytes!BuilderError {
-    const link_flags = readProjectLinkFlags(alloc, project_root);
-    let entry_rel = OwnedBytes.init(alloc);
-    let out_dir_rel = OwnedBytes.init(alloc);
-    let bin_name = OwnedBytes.init(alloc);
-    let runtime_workers = OwnedBytes.init(alloc);
-
+    profile_name: []const u8,
+): ResolvedProjectBuild!BuilderError {
+    let cfg = ResolvedProjectBuild.init(alloc);
     const mf_path = joinPath2(alloc, project_root, "cap.json") catch return BuilderError.OutOfMemory;
     if (exists(mf_path.asSlice())) {
         const raw_opt = readFileOwned(alloc, mf_path.asSlice()) catch null;
@@ -374,61 +405,187 @@ pub fn buildProjectNative(
             if (mf_opt != null) {
                 let mf = mf_opt.?;
                 defer mf.~init();
-                if (mf.build_entry.asSlice().len > 0) {
-                    entry_rel.appendSlice(mf.build_entry.asSlice()) catch return BuilderError.OutOfMemory;
-                } else if (mf.main_entry.asSlice().len > 0) {
-                    entry_rel.appendSlice(mf.main_entry.asSlice()) catch return BuilderError.OutOfMemory;
+
+                const prof_idx_opt: usize? = if (profile_name.len > 0) mf.findProfile(profile_name) else null;
+
+                let has_entry = false;
+                if (pidx := prof_idx_opt) {
+                    const pe = mf.profiles.items[pidx].entry.asSlice();
+                    if (pe.len > 0) {
+                        cfg.entry_rel.appendSlice(pe) catch return BuilderError.OutOfMemory;
+                        has_entry = true;
+                    }
                 }
+                if (!has_entry) {
+                    if (mf.build_entry.asSlice().len > 0) {
+                        cfg.entry_rel.appendSlice(mf.build_entry.asSlice()) catch return BuilderError.OutOfMemory;
+                    } else if (mf.main_entry.asSlice().len > 0) {
+                        cfg.entry_rel.appendSlice(mf.main_entry.asSlice()) catch return BuilderError.OutOfMemory;
+                    }
+                }
+
                 if (mf.build_out_dir.asSlice().len > 0) {
-                    out_dir_rel.appendSlice(mf.build_out_dir.asSlice()) catch return BuilderError.OutOfMemory;
+                    cfg.out_dir_rel.appendSlice(mf.build_out_dir.asSlice()) catch return BuilderError.OutOfMemory;
                 }
                 if (mf.name.asSlice().len > 0) {
-                    bin_name.appendSlice(mf.name.asSlice()) catch return BuilderError.OutOfMemory;
+                    cfg.bin_name.appendSlice(mf.name.asSlice()) catch return BuilderError.OutOfMemory;
                 }
-                if (mf.runtime_workers.asSlice().len > 0) {
-                    runtime_workers.appendSlice(mf.runtime_workers.asSlice()) catch return BuilderError.OutOfMemory;
+
+                let has_workers = false;
+                if (pidx := prof_idx_opt) {
+                    const pw = mf.profiles.items[pidx].workers.asSlice();
+                    if (pw.len > 0) {
+                        cfg.workers.appendSlice(pw) catch return BuilderError.OutOfMemory;
+                        has_workers = true;
+                    }
+                }
+                if (!has_workers && mf.runtime_workers.asSlice().len > 0) {
+                    cfg.workers.appendSlice(mf.runtime_workers.asSlice()) catch return BuilderError.OutOfMemory;
+                }
+
+                let i: usize = 0;
+                while (i < mf.link_libs.items.len) : (i += 1) {
+                    const lib_nm = mf.link_libs.items[i].asSlice();
+                    if (lib_nm.len == 0) continue;
+                    let excluded = false;
+                    if (pidx := prof_idx_opt) {
+                        if (mf.profiles.items[pidx].isLibExcluded(lib_nm)) {
+                            excluded = true;
+                        }
+                    }
+                    if (!excluded) {
+                        appendLinkLibFlag(&cfg.link_flags, lib_nm)?;
+                    }
+                }
+
+                if (pidx := prof_idx_opt) {
+                    const prof = &mf.profiles.items[pidx];
+                    let j: usize = 0;
+                    while (j < prof.link_libs.items.len) : (j += 1) {
+                        const plib = prof.link_libs.items[j].asSlice();
+                        if (plib.len == 0) continue;
+                        if (prof.isLibExcluded(plib)) continue;
+                        appendLinkLibFlag(&cfg.link_flags, plib)?;
+                    }
+                    if (prof.ldflags.asSlice().len > 0) {
+                        cfg.extra_ldflags.appendSlice(prof.ldflags.asSlice()) catch return BuilderError.OutOfMemory;
+                    }
+                    if (prof.out_bin.asSlice().len > 0) {
+                        cfg.out_bin_override.appendSlice(prof.out_bin.asSlice()) catch return BuilderError.OutOfMemory;
+                    }
                 }
             }
         }
     }
+    return cfg;
+}
 
-    if (entry_rel.asSlice().len == 0) entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
-    if (out_dir_rel.asSlice().len == 0) out_dir_rel.appendSlice("bin") catch return BuilderError.OutOfMemory;
-    if (bin_name.asSlice().len == 0) bin_name.appendSlice("app") catch return BuilderError.OutOfMemory;
+fn resolveRelativeOrAbs(alloc: std.mem.Allocator, base: []const u8, path: []const u8): OwnedBytes!BuilderError {
+    if (std.mem.startsWith(u8, path, "/")) {
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice(path) catch return BuilderError.OutOfMemory;
+        return out;
+    }
+    return joinPath2(alloc, base, path) catch return BuilderError.OutOfMemory;
+}
 
-    const entry_abs = joinPath2(alloc, project_root, entry_rel.asSlice()) catch return BuilderError.OutOfMemory;
-    const emit_abs = joinPath2(alloc, project_root, ".cap/zig") catch return BuilderError.OutOfMemory;
-    const bin_dir = joinPath2(alloc, project_root, out_dir_rel.asSlice()) catch return BuilderError.OutOfMemory;
-    const out_abs = joinPath2(alloc, bin_dir.asSlice(), bin_name.asSlice()) catch return BuilderError.OutOfMemory;
+/// Builds a project rooted at `project_root` reading `cap.json` (`build.*`, `runtime.workers`, and optional `profiles.<profile_name>`).
+pub fn buildProjectNative(
+    alloc: std.mem.Allocator,
+    project_root: []const u8,
+    release: bool,
+    force: bool,
+    nest: bool,
+    profile_name: []const u8 = "",
+    out_bin_override: []const u8 = "",
+): OwnedBytes!BuilderError {
+    let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
+    if (cfg.entry_rel.asSlice().len == 0) cfg.entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
+    if (cfg.out_dir_rel.asSlice().len == 0) cfg.out_dir_rel.appendSlice("bin") catch return BuilderError.OutOfMemory;
+    if (cfg.bin_name.asSlice().len == 0) cfg.bin_name.appendSlice("app") catch return BuilderError.OutOfMemory;
+
+    const entry_abs = resolveRelativeOrAbs(alloc, project_root, cfg.entry_rel.asSlice())?;
+
+    let emit_rel = OwnedBytes.init(alloc);
+    emit_rel.appendSlice(".cap/zig") catch return BuilderError.OutOfMemory;
+    if (profile_name.len > 0) {
+        const tag = sanitizeProfileTag(alloc, profile_name)?;
+        emit_rel.appendFmt("-{s}", .{tag.asSlice()}) catch return BuilderError.OutOfMemory;
+    }
+    const emit_abs = joinPath2(alloc, project_root, emit_rel.asSlice()) catch return BuilderError.OutOfMemory;
+
+    const bin_dir = resolveRelativeOrAbs(alloc, project_root, cfg.out_dir_rel.asSlice())?;
+    let out_abs = OwnedBytes.init(alloc);
+    if (out_bin_override.len > 0) {
+        const resolved = resolveRelativeOrAbs(alloc, project_root, out_bin_override)?;
+        out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
+    } else if (cfg.out_bin_override.asSlice().len > 0) {
+        const po = cfg.out_bin_override.asSlice();
+        const has_slash = std.mem.indexOf(u8, po, "/") != null;
+        const resolved = if (has_slash)
+            resolveRelativeOrAbs(alloc, project_root, po)?
+        else
+            joinPath2(alloc, bin_dir.asSlice(), po) catch return BuilderError.OutOfMemory;
+        out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
+    } else if (profile_name.len > 0) {
+        const tag = sanitizeProfileTag(alloc, profile_name)?;
+        let prof_bin = OwnedBytes.init(alloc);
+        prof_bin.appendFmt("{s}-{s}", .{ cfg.bin_name.asSlice(), tag.asSlice() }) catch return BuilderError.OutOfMemory;
+        const resolved = joinPath2(alloc, bin_dir.asSlice(), prof_bin.asSlice()) catch return BuilderError.OutOfMemory;
+        out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
+    } else {
+        const resolved = joinPath2(alloc, bin_dir.asSlice(), cfg.bin_name.asSlice()) catch return BuilderError.OutOfMemory;
+        out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
+    }
+
     return buildSingleCp(alloc, entry_abs.asSlice(), BuildOptions{
         release: release,
         force: force,
         nest: nest,
         emit_dir: emit_abs.asSlice(),
         out_bin: out_abs.asSlice(),
-        link_libs: link_flags.asSlice(),
-        workers: runtime_workers.asSlice(),
+        link_libs: cfg.link_flags.asSlice(),
+        workers: cfg.workers.asSlice(),
+        profile: profile_name,
+        extra_ldflags: cfg.extra_ldflags.asSlice(),
     });
 }
 
-/// Compiles and executes a single `.cp` file directly using `project_root/cap.json`.
+/// Compiles and executes a single `.cp` file directly using `project_root/cap.json` (with optional `profiles.<profile_name>`).
 pub fn runCpFileInProjectNative(
     alloc: std.mem.Allocator,
     project_root: []const u8,
     file_path: []const u8,
+    profile_name: []const u8 = "",
 ): bool!BuilderError {
-    const link_flags = readProjectLinkFlags(alloc, project_root);
-    const workers = readProjectRuntimeWorkers(alloc, project_root);
-    const emit_dir = joinPath2(alloc, project_root, ".cap/run-mod") catch return BuilderError.OutOfMemory;
-    const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), file_path)?;
-    const built = buildSingleCp(alloc, file_path, BuildOptions{
+    let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
+    let target_file = OwnedBytes.init(alloc);
+    if (file_path.len > 0) {
+        target_file.appendSlice(file_path) catch return BuilderError.OutOfMemory;
+    } else {
+        if (cfg.entry_rel.asSlice().len == 0) cfg.entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
+        const resolved_entry = resolveRelativeOrAbs(alloc, project_root, cfg.entry_rel.asSlice())?;
+        target_file.appendSlice(resolved_entry.asSlice()) catch return BuilderError.OutOfMemory;
+    }
+
+    let emit_rel = OwnedBytes.init(alloc);
+    emit_rel.appendSlice(".cap/run-mod") catch return BuilderError.OutOfMemory;
+    if (profile_name.len > 0) {
+        const tag = sanitizeProfileTag(alloc, profile_name)?;
+        emit_rel.appendFmt("-{s}", .{tag.asSlice()}) catch return BuilderError.OutOfMemory;
+    }
+    const emit_dir = joinPath2(alloc, project_root, emit_rel.asSlice()) catch return BuilderError.OutOfMemory;
+    const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), target_file.asSlice())?;
+    const built = buildSingleCp(alloc, target_file.asSlice(), BuildOptions{
         release: false,
         force: false,
         nest: false,
         emit_dir: emit_dir.asSlice(),
         out_bin: out_bin.asSlice(),
-        link_libs: link_flags.asSlice(),
-        workers: workers.asSlice(),
+        link_libs: cfg.link_flags.asSlice(),
+        workers: cfg.workers.asSlice(),
+        profile: profile_name,
+        extra_ldflags: cfg.extra_ldflags.asSlice(),
     })?;
     let exec_cmd = OwnedBytes.init(alloc);
     exec_cmd.appendFmt("'{s}'", .{built.asSlice()}) catch return BuilderError.OutOfMemory;
@@ -437,7 +594,11 @@ pub fn runCpFileInProjectNative(
 }
 
 /// Compiles and executes a single `.cp` file directly (for `cap foo.cp`).
-pub fn runCpFileNative(alloc: std.mem.Allocator, file_path: []const u8): bool!BuilderError {
+pub fn runCpFileNative(
+    alloc: std.mem.Allocator,
+    file_path: []const u8,
+    profile_name: []const u8 = "",
+): bool!BuilderError {
     let last_slash: usize? = null;
     let i: usize = 0;
     while (i < file_path.len) : (i += 1) {
@@ -445,12 +606,24 @@ pub fn runCpFileNative(alloc: std.mem.Allocator, file_path: []const u8): bool!Bu
     }
     if (last_slash != null && last_slash.? > 0) {
         const parent = file_path[0..last_slash.?];
-        const parent_mf = joinPath2(alloc, parent, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path);
+        const parent_mf = joinPath2(alloc, parent, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
         if (exists(parent_mf.asSlice())) {
-            return runCpFileInProjectNative(alloc, parent, file_path);
+            return runCpFileInProjectNative(alloc, parent, file_path, profile_name);
+        }
+        let gp_slash: usize? = null;
+        let j: usize = 0;
+        while (j < parent.len) : (j += 1) {
+            if (parent[j] == '/') gp_slash = j;
+        }
+        if (gp_slash != null && gp_slash.? > 0) {
+            const grand = parent[0..gp_slash.?];
+            const grand_mf = joinPath2(alloc, grand, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
+            if (exists(grand_mf.asSlice())) {
+                return runCpFileInProjectNative(alloc, grand, file_path, profile_name);
+            }
         }
     }
-    return runCpFileInProjectNative(alloc, ".", file_path);
+    return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
 }
 
 /// Compiles and runs a single CP test file natively via `cpc --emit-dir` + `zig build-exe` (zero legacy `cap`!).
@@ -459,8 +632,7 @@ pub fn runTestFileNative(
     test_file: []const u8,
     work_dir: []const u8,
 ): bool!BuilderError {
-    const link_flags = readProjectLinkFlags(alloc, work_dir);
-    const workers = readProjectRuntimeWorkers(alloc, work_dir);
+    const cfg = resolveProjectBuildConfig(alloc, work_dir, "")?;
     const emit_dir = joinPath2(alloc, work_dir, ".cap/test-native") catch return BuilderError.OutOfMemory;
     const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), test_file)?;
     const built = buildSingleCp(alloc, test_file, BuildOptions{
@@ -469,8 +641,10 @@ pub fn runTestFileNative(
         nest: false,
         emit_dir: emit_dir.asSlice(),
         out_bin: out_bin.asSlice(),
-        link_libs: link_flags.asSlice(),
-        workers: workers.asSlice(),
+        link_libs: cfg.link_flags.asSlice(),
+        workers: cfg.workers.asSlice(),
+        profile: "",
+        extra_ldflags: cfg.extra_ldflags.asSlice(),
     })?;
     let exec_cmd = OwnedBytes.init(alloc);
     exec_cmd.appendFmt("'{s}'", .{built.asSlice()}) catch return BuilderError.OutOfMemory;

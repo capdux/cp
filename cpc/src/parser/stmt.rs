@@ -17,6 +17,12 @@ impl<'a> Parser<'a> {
             if clone.peek() == Some(&Token::LBrace) {
                 self.bump()?; // consume 'comptime'
                 return Ok(Stmt::ComptimeBlock(self.parse_block_stmt()?));
+            } else if !is_inline
+                && (clone.peek() == Some(&Token::If)
+                    || matches!(clone.peek(), Some(Token::Ident(id)) if id == "if"))
+            {
+                self.bump()?; // consume 'comptime'
+                return Ok(Stmt::If(Box::new(self.parse_if_stmt_with_comptime(true)?)));
             } else if clone.peek() == Some(&Token::For)
                 || matches!(clone.peek(), Some(Token::Ident(id)) if id == "for")
             {

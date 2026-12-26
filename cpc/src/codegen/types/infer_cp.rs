@@ -55,6 +55,9 @@ impl Codegen {
                 if let Some(t) = mock_types.get(&id.sym) {
                     return Some(t.clone());
                 }
+                if id.sym == "@build_profile" {
+                    return Some(Type::String);
+                }
                 if id.sym == "Managed" {
                     return Some(Type::Ref(Ident {
                         sym: "Managed".to_string(),

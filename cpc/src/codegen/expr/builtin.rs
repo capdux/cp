@@ -768,6 +768,7 @@ impl Codegen {
                                     h_gen.modular_mode = self.modular_mode;
                                     h_gen.is_lib_mode = self.is_lib_mode;
                                     h_gen.is_beam_mode = self.is_beam_mode;
+                                    h_gen.build_profile = self.build_profile.clone();
                                     h_gen.globals = self.globals.clone();
                                     h_gen.class_defs = self.class_defs.clone();
                                     h_gen.ambiguous_class_names =

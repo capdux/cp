@@ -108,6 +108,7 @@ impl Codegen {
         let mut sub = Codegen::new();
         sub.is_lib_mode = self.is_lib_mode;
         sub.is_beam_mode = self.is_beam_mode;
+        sub.build_profile = self.build_profile.clone();
         sub.has_imported_ptr = self.has_imported_ptr;
         sub.modular_mode = self.modular_mode;
         sub.globals = self.globals.clone();

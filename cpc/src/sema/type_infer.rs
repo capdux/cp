@@ -21,6 +21,9 @@ impl Analyzer {
                 if ident.sym == "null" {
                     return Ok(Type::Optional(Box::new(Type::Unknown)));
                 }
+                if ident.sym == "@build_profile" {
+                    return Ok(Type::String);
+                }
                 if ident.sym.starts_with('@')
                     || ident.sym == "super"
                     || ident.sym == "Box"

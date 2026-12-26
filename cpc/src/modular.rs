@@ -24,6 +24,7 @@ pub struct ModularOptions<'a> {
     pub fuzz_target: Option<String>,
     pub workers: Option<String>,
     pub force: bool,
+    pub profile: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -540,6 +541,8 @@ fn compute_module_inc_hash(
     if let Some(ref ft) = opts.fuzz_target {
         fnv1a_update(&mut h, ft.as_bytes());
     }
+    fnv1a_update(&mut h, b"profile:");
+    fnv1a_update(&mut h, opts.profile.as_bytes());
     if is_entry {
         if let Some(ref w) = opts.workers {
             fnv1a_update(&mut h, b"workers:");
@@ -1421,6 +1424,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         let node_hash_clone = node.inc_hash.clone();
         let beam = opts.beam;
         let lib = opts.lib;
+        let profile = opts.profile.clone();
         let parallel_entry = is_entry && is_parallel_entry;
         let workers_spec = if is_entry { opts.workers.clone() } else { None };
         let mod_used_packages: BTreeSet<String> = if is_entry {
@@ -1435,6 +1439,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         let zig_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut codegen = Codegen::new();
             codegen.is_beam_mode = beam;
+            codegen.build_profile = profile;
             codegen.is_lib_mode = lib;
             codegen.is_fuzz_mode = is_fuzz;
             codegen.fuzz_target_filter = fuzz_tgt;

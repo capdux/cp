@@ -129,6 +129,7 @@ impl From<String> for OutputBuffer {
 
 pub struct Codegen {
     pub is_beam_mode: bool,
+    pub build_profile: String,
     pub is_lib_mode: bool,
     pub is_brief_mode: bool,
     pub is_fuzz_mode: bool,
@@ -266,6 +267,7 @@ impl Codegen {
         }
         Self {
             is_beam_mode: false,
+            build_profile: "full".to_string(),
             is_lib_mode: false,
             is_brief_mode: false,
             is_fuzz_mode: false,
@@ -3587,6 +3589,87 @@ pub fn use_pick_many(x: []const u8, y: []const u8): []const u8 {
             cg.fn_borrow_summary_cache_hits.get() >= 3,
             "expected >= 3 cache hits across 4 calls, got {}",
             cg.fn_borrow_summary_cache_hits.get()
+        );
+    }
+
+    #[test]
+    fn test_build_profile_macro_full_and_lite() {
+        let src = r#"
+import std from "std";
+
+pub const P = @build_profile;
+
+pub fn check_profile(): i32 {
+    if (comptime std.mem.eql(u8, @build_profile, "lite")) {
+        return 1;
+    }
+    comptime if (std.mem.eql(u8, @build_profile, "full")) {
+        return 2;
+    }
+    if (comptime @build_profile == "custom") {
+        return 3;
+    }
+    return 0;
+}
+
+pub class ProfileBox {
+    pub fn get(): string {
+        return @build_profile;
+    }
+}
+"#;
+        // 1. Default profile ("full")
+        let mut parser_full = Parser::new(src);
+        let module_full = parser_full.parse_module().expect("parse failed");
+        let mut cg_full = Codegen::new();
+        cg_full.is_lib_mode = true;
+        let zig_full = cg_full.generate_module(&module_full);
+        assert!(
+            zig_full.contains("pub const P = @as([]const u8, \"full\");"),
+            "expected default full profile const, got:\n{}",
+            zig_full
+        );
+        assert!(
+            zig_full
+                .contains("if (comptime std.mem.eql(u8, @as([]const u8, \"full\"), \"lite\")) {"),
+            "expected if (comptime std.mem.eql(...)) for full, got:\n{}",
+            zig_full
+        );
+        assert!(
+            zig_full
+                .contains("if (comptime std.mem.eql(u8, @as([]const u8, \"full\"), \"full\")) {"),
+            "expected comptime if (...) for full, got:\n{}",
+            zig_full
+        );
+        assert!(
+            zig_full
+                .contains("if (comptime std.mem.eql(u8, @as([]const u8, \"full\"), \"custom\")) {"),
+            "expected == comptime folding to std.mem.eql, got:\n{}",
+            zig_full
+        );
+
+        // 2. Custom profile ("lite"), including class method sub-codegen propagation
+        let mut parser_lite = Parser::new(src);
+        let module_lite = parser_lite.parse_module().expect("parse failed");
+        let mut cg_lite = Codegen::new();
+        cg_lite.is_lib_mode = true;
+        cg_lite.build_profile = "lite".to_string();
+        let zig_lite = cg_lite.generate_module(&module_lite);
+        assert!(
+            zig_lite.contains("pub const P = @as([]const u8, \"lite\");"),
+            "expected lite profile const, got:\n{}",
+            zig_lite
+        );
+        assert!(
+            zig_lite
+                .contains("if (comptime std.mem.eql(u8, @as([]const u8, \"lite\"), \"lite\")) {"),
+            "expected lite profile in comptime if, got:\n{}",
+            zig_lite
+        );
+        assert!(
+            zig_lite.contains("return @as([]const u8, \"lite\");"),
+            "expected lite profile propagated into class method, got:\n{}",
+            zig_lite
         );
     }
 }

@@ -129,7 +129,7 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r] [-f] [-n] [dir] | test [file|dir] | run <script|file.cp> [--filter <expr>] [--workspaces]");
+    println("  build [-r] [-f] [-n] [-o <bin>] [--profile <name>] [dir] | test [file|dir] | run <script|file.cp> [--profile <name>] [--filter <expr>] [--workspaces]");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
@@ -446,6 +446,8 @@ fn main() {
         let release = false;
         let force = false;
         let nest = false;
+        let profile: []const u8 = "";
+        let out_override: []const u8 = "";
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "-r") || std.mem.eql(u8, arg, "--release")) {
                 release = true;
@@ -453,11 +455,19 @@ fn main() {
                 force = true;
             } else if (std.mem.eql(u8, arg, "-n") || std.mem.eql(u8, arg, "--nest") || std.mem.eql(u8, arg, "-b")) {
                 nest = true;
+            } else if (std.mem.eql(u8, arg, "-o") || std.mem.eql(u8, arg, "--out")) {
+                out_override = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--out=")) {
+                out_override = arg["--out=".len..];
+            } else if (std.mem.eql(u8, arg, "--profile")) {
+                profile = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--profile=")) {
+                profile = arg["--profile=".len..];
             } else if (!std.mem.startsWith(u8, arg, "-")) {
                 dir = arg;
             }
         }
-        const out_bin = buildProjectNative(alloc, dir, release, force, nest) catch {
+        const out_bin = buildProjectNative(alloc, dir, release, force, nest, profile, out_override) catch {
             println("Error: native build failed.");
             unsafe { exit(1); }
         };
@@ -527,28 +537,50 @@ fn main() {
     }
 
     if (std.mem.eql(u8, cmd, "run") || std.mem.eql(u8, cmd, "task")) {
-        const script = args_iter.next() ?? "";
-        if (script.len == 0) {
-            printUsage();
-            return;
-        }
-        if (std.mem.endsWith(u8, script, ".cp")) {
-            * = runCpFileNative(alloc, script) catch false;
-            return;
-        }
+        let target: []const u8 = "";
         let dir: []const u8 = ".";
         let filter_expr: []const u8 = "";
+        let profile: []const u8 = "";
         let all_ws = false;
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "--workspaces")) {
                 all_ws = true;
             } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
                 filter_expr = args_iter.next() ?? "";
+            } else if (std.mem.eql(u8, arg, "--profile")) {
+                profile = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--profile=")) {
+                profile = arg["--profile=".len..];
             } else if (!std.mem.startsWith(u8, arg, "-")) {
-                dir = arg;
+                if (target.len == 0) {
+                    target = arg;
+                } else {
+                    dir = arg;
+                }
             }
         }
-        let plan = planScriptRun(alloc, dir, script, filter_expr, all_ws) catch {
+        if (target.len == 0 && profile.len > 0 && exists("cap.json")) {
+            const ok = runCpFileInProjectNative(alloc, dir, "", profile) catch false;
+            if (!ok) {
+                unsafe { exit(1); }
+            }
+            return;
+        }
+        if (target.len == 0) {
+            printUsage();
+            return;
+        }
+        if (std.mem.endsWith(u8, target, ".cp")) {
+            const ok = (if (std.mem.eql(u8, dir, "."))
+                runCpFileNative(alloc, target, profile)
+            else
+                runCpFileInProjectNative(alloc, dir, target, profile)) catch false;
+            if (!ok) {
+                unsafe { exit(1); }
+            }
+            return;
+        }
+        let plan = planScriptRun(alloc, dir, target, filter_expr, all_ws) catch {
             println("Error: script not found.");
             return;
         };
