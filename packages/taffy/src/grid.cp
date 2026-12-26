@@ -2202,7 +2202,7 @@ fn trackMatchesFilter(track: GridTrack, filter: TrackDistFilter, container_inner
         .MaxContentOrAutoMin => {
             const mk = trackMinKind(track.func);
             const xk = trackMaxKind(track.func);
-            return mk == .MaxContent || (mk == .Auto && xk != .MinContent);
+            return mk == .MaxContent || (mk == .Auto && xk != .MinContent && track.fit_content_limit == null);
         }
         .IntrinsicMax => return isIntrinsicMaxTrack(track.func, container_inner),
         .MaxContentMax => return isMaxContentMaxTrack(track.func, container_inner),
@@ -7250,7 +7250,7 @@ fn computeGridLayoutInternal(
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_h)) {
                                 const target_b = if (input.avail_height.isMaxContent() && !is_scroll_y && !has_fixed_max_row)
-                                    max_c_h
+                                    (if (fc_lim := tr.fit_content_limit) f32Max(auto_min_h, f32Min(max_c_h, fc_lim)) else max_c_h)
                                 else if (input.avail_height.isMinContent() && !is_scroll_y && !has_fixed_max_row)
                                     min_c_h
                                 else
