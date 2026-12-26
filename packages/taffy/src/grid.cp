@@ -957,6 +957,45 @@ fn collectMatchingLineIndex(
     is_col: bool,
     is_end: bool
 ): usize? {
+    // CSS Grid §8.3: for bare `<custom-ident>` (`nth == 0 || nth == 1` without `-start`/`-end`),
+    // prioritize `<ident>-start` (start) / `<ident>-end` (end) from explicit named lines & areas
+    // before falling back to literal `<ident>` lines.
+    const is_edge_suffixed = (name.len > 6 && strEq(name[name.len - 6 ..], "-start"))
+        || (name.len > 4 && strEq(name[name.len - 4 ..], "-end"));
+    if (!is_edge_suffixed && (nth == 0 || nth == 1)) {
+        const want_suffix: string = if (is_end) "-end" else "-start";
+        let best_edge: usize? = null;
+        let ei: usize = 0;
+        while (ei < named_lines.len) : (ei += 1) {
+            if (named_lines[ei].line >= 1 && strMatchesWithSuffix(named_lines[ei].name, name, want_suffix)) {
+                const ln = (named_lines[ei].line - 1) as usize;
+                if (be := best_edge) {
+                    if (ln < be) best_edge = ln;
+                } else {
+                    best_edge = ln;
+                }
+            }
+        }
+        ei = 0;
+        while (ei < areas.len) : (ei += 1) {
+            if (strEq(name, areas[ei].name)) {
+                const raw_s: u16 = if (is_col) areas[ei].column_start else areas[ei].row_start;
+                const raw_e: u16 = if (is_col) areas[ei].column_end else areas[ei].row_end;
+                if (raw_s >= 1 && raw_e >= 1) {
+                    const ln: usize = if (is_end) ((raw_e - 1) as usize) else ((raw_s - 1) as usize);
+                    if (be := best_edge) {
+                        if (ln < be) best_edge = ln;
+                    } else {
+                        best_edge = ln;
+                    }
+                }
+            }
+        }
+        if (be := best_edge) {
+            return be;
+        }
+    }
+
     let matches_buf: [256]usize = undefined;
     let mlen: usize = 0;
     let overflow_count: usize = 0;
@@ -986,40 +1025,40 @@ fn collectMatchingLineIndex(
         i += 1;
     }
 
-    // 2. Implicit <area>-start / <area>-end (and direct <area> shorthand) from grid-template-areas
-    i = 0;
-    while (i < areas.len) {
-        const raw_s: u16 = if (is_col) areas[i].column_start else areas[i].row_start;
-        const raw_e: u16 = if (is_col) areas[i].column_end else areas[i].row_end;
-        if (raw_s < 1 || raw_e < 1) {
-            i += 1;
-            continue;
-        }
-        const a_start: usize = (raw_s - 1) as usize;
-        const a_end: usize = (raw_e - 1) as usize;
-        let cand_opt: usize? = null;
-        if (strMatchesWithSuffix(name, areas[i].name, "-start")) {
-            cand_opt = a_start;
-        } else if (strMatchesWithSuffix(name, areas[i].name, "-end")) {
-            cand_opt = a_end;
-        } else if (strEq(name, areas[i].name)) {
-            cand_opt = if (is_end) a_end else a_start;
-        }
-        if (ln := cand_opt) {
-            let dup = false;
-            let k: usize = 0;
-            while (k < mlen) : (k += 1) {
-                if (matches_buf[k] == ln) {
-                    dup = true;
-                    break;
+    // 2. Implicit <area>-start / <area>-end from grid-template-areas
+    if (is_edge_suffixed) {
+        i = 0;
+        while (i < areas.len) {
+            const raw_s: u16 = if (is_col) areas[i].column_start else areas[i].row_start;
+            const raw_e: u16 = if (is_col) areas[i].column_end else areas[i].row_end;
+            if (raw_s < 1 || raw_e < 1) {
+                i += 1;
+                continue;
+            }
+            const a_start: usize = (raw_s - 1) as usize;
+            const a_end: usize = (raw_e - 1) as usize;
+            let cand_opt: usize? = null;
+            if (strMatchesWithSuffix(name, areas[i].name, "-start")) {
+                cand_opt = a_start;
+            } else if (strMatchesWithSuffix(name, areas[i].name, "-end")) {
+                cand_opt = a_end;
+            }
+            if (ln := cand_opt) {
+                let dup = false;
+                let k: usize = 0;
+                while (k < mlen) : (k += 1) {
+                    if (matches_buf[k] == ln) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup && mlen < 256) {
+                    matches_buf[mlen] = ln;
+                    mlen += 1;
                 }
             }
-            if (!dup && mlen < 256) {
-                matches_buf[mlen] = ln;
-                mlen += 1;
-            }
+            i += 1;
         }
-        i += 1;
     }
 
     const total_m = mlen + overflow_count;

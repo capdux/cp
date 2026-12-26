@@ -2906,6 +2906,106 @@ fn testSubgridAutoTrackSizing002NoDoubleMargin(): !void {
     }
 }
 
+// Suite 20: WPT line-names-010.html Case 10 & CSS Grid §8.3 bare `<custom-ident>` priority
+//           (`a-start`/`a-end` take precedence over explicit `[a]` on start/end edges).
+// ----------------------------------------------------------------------------
+fn testSubgridLineNames010Case10BareIdentPriority(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // 20a. Case 10: outer `grid-template-areas: 'a a a'` (cols 1..4), subgrid at cols 2 / span 2
+    //      with `grid: auto / subgrid [a]` (explicit `[a]` at line 1, inherited area 'a' at 1..3).
+    //      `<x style="grid-column: a">` must resolve to 1 / 3 (width 60.0), NOT 1 / 2 (width 30.0)!
+    {
+        let xs = Style.default();
+        xs.size.height = Dimension.length(10.0);
+        xs.grid_column = Line<GridPlacement>{
+            start: GridPlacement.namedLine("a", 1),
+            end: GridPlacement.namedLine("a", 1),
+        };
+        const x = try tree.newLeaf(xs);
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.grid_subgrid_column_line_names_raw = "[a]";
+        sg_s.grid_column = Line<GridPlacement>{
+            start: GridPlacement.line(2),
+            end: GridPlacement.span(2),
+        };
+        let sg_ch: [1]u32 = [x];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let cols: [4]TrackSizingFunction = [
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(30.0),
+        ];
+        let areas_raw: [1]string = ["a a a ."];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_areas = &areas_raw;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(120.0), height: AvailableSpace.maxContent() }
+        );
+        const xl = try tree.layout(x);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), xl.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 60.0), xl.size.width, 0.01);
+    }
+
+    // 20b. Symmetric start-edge check: outer `grid-template-areas: '. a a'` (cols 2..4),
+    //      subgrid at cols 1 / 4 with `grid: auto / subgrid [a]` (explicit `[a]` at line 1,
+    //      inherited area 'a' at 2..4). `<x style="grid-column: a">` must prioritize `a-start` (line 2)
+    //      over explicit `[a]` (line 1), landing at x=30.0 with width=60.0 (2 / 4)!
+    {
+        let xs = Style.default();
+        xs.size.height = Dimension.length(10.0);
+        xs.grid_column = Line<GridPlacement>{
+            start: GridPlacement.namedLine("a", 1),
+            end: GridPlacement.namedLine("a", 1),
+        };
+        const x = try tree.newLeaf(xs);
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.grid_subgrid_column_line_names_raw = "[a]";
+        sg_s.grid_column = Line<GridPlacement>{
+            start: GridPlacement.line(1),
+            end: GridPlacement.line(4),
+        };
+        let sg_ch: [1]u32 = [x];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let cols: [3]TrackSizingFunction = [
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(30.0),
+            TrackSizingFunction.length(30.0),
+        ];
+        let areas_raw: [1]string = [". a a"];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_areas = &areas_raw;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(90.0), height: AvailableSpace.maxContent() }
+        );
+        const xl = try tree.layout(x);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), xl.location.x, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 60.0), xl.size.width, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2926,5 +3026,6 @@ pub fn main(): !void {
     try testSubgridNestedGapHalfDiffAndOrtho004();
     try testSubgridLineNames010Case12PerAxisArea();
     try testSubgridAutoTrackSizing002NoDoubleMargin();
-    std.debug.print("testTaffySubgrid: ALL 19 SUITES PASSED\n", .{});
+    try testSubgridLineNames010Case10BareIdentPriority();
+    std.debug.print("testTaffySubgrid: ALL 20 SUITES PASSED\n", .{});
 }
