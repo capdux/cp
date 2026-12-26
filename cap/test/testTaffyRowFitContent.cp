@@ -25,6 +25,7 @@ import {
     Style,
     TaffyTree,
     TrackSizingFunction,
+    WritingMode,
 } from "../../packages/taffy/src/index.cp";
 
 // Encodes (min_h, max_h) in MeasureContext.user_data for vertical-lr inline items:
@@ -529,6 +530,181 @@ fn testFitContentTracksDontStretchConstrainedAndUnconstrained(): !void {
     }
 }
 
+// Orthogonal vertical-lr wrapping item for Suite 8:
+// Encodes (min_h, max_h) in MeasureContext.user_data.
+// Under definite avail_height < max_h, wraps into 2 vertical columns (width = 20px);
+// under max-content or avail_height >= max_h, fits in 1 vertical column (width = 10px).
+fn orthoVerticalWrapMeasure(
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): Size<f32> {
+    * = avail_width;
+    * = node_id;
+    const raw: usize = if (c := context) c.user_data else 0;
+    const min_h: f32 = ((raw >> 16) & 0xFFFF) as f32;
+    const max_h: f32 = (raw & 0xFFFF) as f32;
+    let out_h: f32 = max_h;
+    let out_w: f32 = 10.0;
+    if (kh := known_height) {
+        out_h = kh;
+        out_w = if (kh < max_h) 20.0 else 10.0;
+    } else if (avail_height.isMinContent()) {
+        out_h = min_h;
+        out_w = if (min_h < max_h) 20.0 else 10.0;
+    } else if (avail_height.isMaxContent()) {
+        out_h = max_h;
+        out_w = 10.0;
+    } else if (ah := avail_height.intoOption()) {
+        out_h = if (ah < min_h) min_h else if (ah > max_h) max_h else ah;
+        out_w = if (ah < max_h) 20.0 else 10.0;
+    }
+    return Size<f32>{
+        width: known_width orelse out_w,
+        height: out_h,
+    };
+}
+
+fn makeOrthoGridItem(tree: *TaffyTree, row_start: i16, row_end: i16, col_start: i16, min_h: usize, max_h: usize): !NodeId {
+    let s = Style.default();
+    s.writing_mode = .VerticalLr;
+    s.grid_row = Line<GridPlacement>{
+        start: GridPlacement.line(row_start),
+        end: GridPlacement.line(row_end),
+    };
+    s.grid_column = Line<GridPlacement>{
+        start: GridPlacement.line(col_start),
+        end: GridPlacement.auto(),
+    };
+    return tree.newLeafWithContext(s, encodeMinMax(min_h, max_h));
+}
+
+// ----------------------------------------------------------------------------
+// Suite 8: Orthogonal items in fit-content() / auto row tracks (CSS Grid §11.1 Step 3 & needs_min_row_probe)
+// ----------------------------------------------------------------------------
+fn testOrthogonalStep3AndAutoRowProbe(): !void {
+    // 8a. Single fit-content(40px) row + implicit auto column:
+    // Orthogonal vertical-lr item (min_h=30, max_h=70) wraps to 2 columns (20px wide)
+    // once Step 5 resolves the row track to 40px and Step 3 re-runs column track sizing.
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeOrthoGridItem(&tree, 1, 2, 1, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const rows: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(40.0)];
+        let ch: [2]NodeId = [item, p1];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            orthoVerticalWrapMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const li = try tree.layout(item);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), li.size.width, 0.01);
+    }
+
+    // 8b. repeat(2, fit-content(40px)) with 5px row gap:
+    // Row 1 = 40px, Row 2 = 25px -> span(1..3) = 40 + 5 + 25 = 70px.
+    // Item 1 (row 1, area_h=40px < 70px) wraps to 20px width;
+    // Item 2 (row 1/3, area_h=70px >= 70px) stays 10px width.
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeOrthoGridItem(&tree, 1, 2, 1, 30, 70);
+        const span_item = try makeOrthoGridItem(&tree, 1, 3, 2, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(40.0),
+            TrackSizingFunction.fitContentPx(40.0),
+        ];
+        let ch: [4]NodeId = [item, span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            orthoVerticalWrapMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        const li1 = try tree.layout(item);
+        const li2 = try tree.layout(span_item);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 25.0), l2.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), li1.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), li2.size.width, 0.01);
+    }
+
+    // 8c. needs_min_row_probe for orthogonal items spanning .Auto row tracks:
+    // `auto fit-content(110px) auto` MUST match `auto auto auto` (30px, 30px, 30px inside 100px container with 2x5px gaps).
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const s1a = try makeOrthoGridItem(&tree, 1, 4, 1, 20, 110);
+        const s2a = try makeOrthoGridItem(&tree, 1, 4, 2, 30, 70);
+        const p1a = try makeRowProbe(&tree, 1, 2);
+        const p2a = try makeRowProbe(&tree, 2, 3);
+        const p3a = try makeRowProbe(&tree, 3, 4);
+        const rows_fc: [3]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.fitContentPx(110.0),
+            TrackSizingFunction.auto(),
+        ];
+        let ch_fc: [5]NodeId = [s1a, s2a, p1a, p2a, p3a];
+        const root_fc = try tree.newWithChildren(makeGridStyle(rows_fc[0..]), &ch_fc);
+        try tree.computeLayoutWithMeasure(
+            root_fc,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            orthoVerticalWrapMeasure,
+            null
+        );
+
+        const s1b = try makeOrthoGridItem(&tree, 1, 4, 1, 20, 110);
+        const s2b = try makeOrthoGridItem(&tree, 1, 4, 2, 30, 70);
+        const p1b = try makeRowProbe(&tree, 1, 2);
+        const p2b = try makeRowProbe(&tree, 2, 3);
+        const p3b = try makeRowProbe(&tree, 3, 4);
+        const rows_auto: [3]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let ch_auto: [5]NodeId = [s1b, s2b, p1b, p2b, p3b];
+        const root_auto = try tree.newWithChildren(makeGridStyle(rows_auto[0..]), &ch_auto);
+        try tree.computeLayoutWithMeasure(
+            root_auto,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            orthoVerticalWrapMeasure,
+            null
+        );
+
+        const r1a = try tree.layout(p1a);
+        const r2a = try tree.layout(p2a);
+        const r3a = try tree.layout(p3a);
+        const r1b = try tree.layout(p1b);
+        const r2b = try tree.layout(p2b);
+        const r3b = try tree.layout(p3b);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), r1a.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), r2a.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), r3a.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(r1a.size.height, r1b.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(r2a.size.height, r2b.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(r3a.size.height, r3b.size.height, 0.01);
+        // Step 3 re-run: s1a (max_h=110 > area_h=100) wraps to 20px width; s2a (max_h=70 <= 100) stays 10px
+        const ls1a = try tree.layout(s1a);
+        const ls2a = try tree.layout(s2a);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), ls1a.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), ls2a.size.width, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFitContentZero();
     try testFitContent40();
@@ -537,5 +713,6 @@ pub fn main(): !void {
     try testSpanTwoMultiItemBatch();
     try testWrappingItemHorizontalMarginInFitContentRow();
     try testFitContentTracksDontStretchConstrainedAndUnconstrained();
-    std.debug.print("testTaffyRowFitContent: ALL 7 SUITES PASSED\n", .{});
+    try testOrthogonalStep3AndAutoRowProbe();
+    std.debug.print("testTaffyRowFitContent: ALL 8 SUITES PASSED\n", .{});
 }

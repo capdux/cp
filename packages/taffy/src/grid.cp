@@ -6309,6 +6309,22 @@ fn computeGridLayoutInternal(
             ci_bl += 1;
         }
     }
+    let sorted_indices_vec = ManagedVec<usize>.init(store.allocator);
+    defer sorted_indices_vec.deinit();
+    {
+        let si_n = if (item_count > 0) item_count else 1;
+        let si_i: usize = 0;
+        while (si_i < si_n) : (si_i += 1) {
+            sorted_indices_vec.push(0) catch return LayoutOutput.fromSize(inset_w, inset_h);
+        }
+    }
+    let sorted_indices = sorted_indices_vec.items;
+    let row_bl_groups = ManagedVec<TrackBaselineGroup>.init(store.allocator);
+    defer row_bl_groups.deinit();
+    let total_cols_w: f32 = 0.0;
+    let total_rows_h: f32 = 0.0;
+    let col_pass: u8 = 0;
+    while (col_pass < 2) {
     k = 0;
     while (k < item_count) {
         const self_col_bl = (items[k].justify_self == .Baseline || items[k].justify_self == .LastBaseline)
@@ -6450,16 +6466,6 @@ fn computeGridLayoutInternal(
     }
 
     // It's a minimum size's space being distributed
-    let sorted_indices_vec = ManagedVec<usize>.init(store.allocator);
-    defer sorted_indices_vec.deinit();
-    {
-        let si_n = if (item_count > 0) item_count else 1;
-        let si_i: usize = 0;
-        while (si_i < si_n) : (si_i += 1) {
-            sorted_indices_vec.push(0) catch return LayoutOutput.fromSize(inset_w, inset_h);
-        }
-    }
-    let sorted_indices = sorted_indices_vec.items;
     sortItemIndicesForBatching(sorted_indices, item_count, items, true);
 
     let col_batcher = ItemBatcher.init(true);
@@ -6910,7 +6916,7 @@ fn computeGridLayoutInternal(
     }
 
     // §11.6 Maximize tracks, §11.7 Expand flexible (fr) tracks, §11.8 Stretch auto tracks, & aligned offsets (with RTL mirroring)
-    let total_cols_w: f32 = 0.0;
+    total_cols_w = 0.0;
     if (sg_has_cols) {
         if (num_cols > 0) {
             const cb_all = spanAreaBounds(col_tracks, 0, num_cols);
@@ -6946,11 +6952,12 @@ fn computeGridLayoutInternal(
             }
         }
     }
+    if (col_pass == 1) {
+        break;
+    }
 
     // 5. Compute per-row first-baseline (top-aligned, grouped by row_start) and last-baseline
     // (bottom-aligned, grouped by row_end - 1) sharing groups (CSS Box Alignment §9 + CSS Grid §11.5.1).
-    let row_bl_groups = ManagedVec<TrackBaselineGroup>.init(store.allocator);
-    defer row_bl_groups.deinit();
     {
         let ri: usize = 0;
         while (ri < num_rows) {
@@ -7125,7 +7132,8 @@ fn computeGridLayoutInternal(
                             const r_mk = trackMinKind(rtf);
                             const r_xk = trackMaxKind(rtf);
                             if ((isFitContentLikeTrack(row_tracks[rt_chk]) && row_tracks[rt_chk].fit_content_limit != null)
-                                || r_mk == .MinContent || r_xk == .MinContent) {
+                                || r_mk == .MinContent || r_xk == .MinContent
+                                || (r_mk == .Auto && items[idx].writing_mode.isVertical() != style.writing_mode.isVertical())) {
                                 needs_min_row_probe = true;
                                 break;
                             }
@@ -7446,7 +7454,7 @@ fn computeGridLayoutInternal(
     }
 
     // §11.6 Maximize tracks, §11.7 Expand flexible (fr) tracks, §11.8 Stretch auto tracks, & aligned row offsets
-    let total_rows_h: f32 = 0.0;
+    total_rows_h = 0.0;
     if (sg_has_rows) {
         if (num_rows > 0) {
             const rb_all = spanAreaBounds(row_tracks, 0, num_rows);
@@ -7465,6 +7473,74 @@ fn computeGridLayoutInternal(
         resolveFrTracks(row_tracks, inner_h, row_gap, row_indef_flex_frac);
         stretchAutoTracks(row_tracks, row_min_inner, inner_h, row_gap, row_content_align);
         total_rows_h = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, row_content_align, self_y_rtl);
+    }
+
+    // CSS Grid §11.1 Step 3: Re-run Step 4 column track sizing once if any orthogonal item crosses
+    // an intrinsic column track and spans a non-definite row track whose height is now finalized.
+    let needs_ortho_col_rerun = false;
+    if (!sg_has_cols) {
+        let ok: usize = 0;
+        while (ok < item_count) : (ok += 1) {
+            if (!items[ok].skip_col_sizing
+                && !items[ok].is_edge_strut
+                && items[ok].crosses_intrinsic_col
+                && items[ok].writing_mode.isVertical() != style.writing_mode.isVertical())
+            {
+                const or0 = items[ok].row_start;
+                const or1 = items[ok].row_end;
+                let spans_indef_row = false;
+                if (!sg_has_rows && items[ok].standalone_area_h == null) {
+                    if (definiteTrackSpanSize(row_tracks, or0, or1, row_gap, inner_h, false) == null) {
+                        spans_indef_row = true;
+                    } else {
+                        let ort = or0;
+                        while (ort < or1 && ort < row_tracks.len) : (ort += 1) {
+                            if (!row_tracks[ort].is_collapsed) {
+                                const init_r = initGridTrack(row_tracks[ort].func, inner_h, false);
+                                if (init_r.growth_limit >= INF_TRACK * 0.5 || @abs(init_r.growth_limit - init_r.base_size) > 0.0001) {
+                                    spans_indef_row = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (spans_indef_row) {
+                    const orb = spanAreaBounds(row_tracks, or0, or1);
+                    items[ok].standalone_area_h = f32Max(0.0, orb.end - orb.start);
+                    needs_ortho_col_rerun = true;
+                }
+            }
+        }
+    }
+    if (!needs_ortho_col_rerun) {
+        break;
+    }
+    // Reset col_tracks & col_bl_groups to initial state before the single Step 4 re-run
+    {
+        let rci: usize = 0;
+        while (rci < col_tracks.len) : (rci += 1) {
+            const was_collapsed = col_tracks[rci].is_collapsed;
+            const was_auto_fit = col_tracks[rci].is_auto_fit;
+            let reset_tr = initGridTrack(col_tracks[rci].func, inner_w, was_auto_fit);
+            if (was_collapsed) {
+                reset_tr.is_collapsed = true;
+                reset_tr.base_size = 0.0;
+                reset_tr.growth_limit = 0.0;
+            }
+            col_tracks[rci] = reset_tr;
+        }
+        let rbi: usize = 0;
+        while (rbi < num_cols) : (rbi += 1) {
+            col_bl_groups.items[rbi] = TrackBaselineGroup{};
+        }
+        let rki: usize = 0;
+        while (rki < item_count) : (rki += 1) {
+            items[rki].has_col_baseline_measured = false;
+            items[rki].col_baseline_participates = false;
+        }
+    }
+    col_pass += 1;
     }
 
     // 6. Final container size
