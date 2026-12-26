@@ -1250,8 +1250,7 @@ pub struct LspDiagnosticStore {
             }
             i += 1;
         }
-        const empty: [0]LspDiagnostic = [];
-        return empty[0..];
+        return [];
     }
 
     /// Parse a `textDocument/publishDiagnostics` JSON-RPC notification and atomically
