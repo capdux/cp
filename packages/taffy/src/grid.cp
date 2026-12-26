@@ -4552,6 +4552,8 @@ fn collectSubgridContributions(
                 local_items.items[k].row_start = rs;
                 local_items.items[k].row_end = rs + local_items.items[k].row_span;
                 local_items.items[k].has_row = true;
+                markRegion(occ.items, max_lc, target_c, rs, local_items.items[k].col_span, local_items.items[k].row_span);
+                if (!share_rows && local_items.items[k].row_end > loc_rows) loc_rows = local_items.items[k].row_end;
             }
         } else if (is_col_flow && local_items.items[k].has_row && !local_items.items[k].has_col) {
             const target_r = local_items.items[k].row_start;
@@ -4577,6 +4579,8 @@ fn collectSubgridContributions(
                 local_items.items[k].col_start = cs;
                 local_items.items[k].col_end = cs + local_items.items[k].col_span;
                 local_items.items[k].has_col = true;
+                markRegion(occ.items, max_lc, cs, target_r, local_items.items[k].col_span, local_items.items[k].row_span);
+                if (!share_cols && local_items.items[k].col_end > loc_cols) loc_cols = local_items.items[k].col_end;
             }
         } else if (!local_items.items[k].has_col && !local_items.items[k].has_row) {
             if (is_dense) {
@@ -5769,6 +5773,10 @@ fn computeGridLayoutInternal(
                 items_vec.items[k].row_start = rs;
                 items_vec.items[k].row_end = rs + items_vec.items[k].row_span;
                 items_vec.items[k].has_row = true;
+                markRegion(occ, max_cols, target_c, rs, items_vec.items[k].col_span, items_vec.items[k].row_span);
+                if (!sg_has_rows && items_vec.items[k].row_end > num_rows) {
+                    num_rows = items_vec.items[k].row_end;
+                }
             }
         } else if (is_col_flow && items_vec.items[k].has_row && !items_vec.items[k].has_col) {
             const target_r = items_vec.items[k].row_start;
@@ -5797,6 +5805,10 @@ fn computeGridLayoutInternal(
                 items_vec.items[k].col_start = cs;
                 items_vec.items[k].col_end = cs + items_vec.items[k].col_span;
                 items_vec.items[k].has_col = true;
+                markRegion(occ, max_cols, cs, target_r, items_vec.items[k].col_span, items_vec.items[k].row_span);
+                if (!sg_has_cols && items_vec.items[k].col_end > num_cols) {
+                    num_cols = items_vec.items[k].col_end;
+                }
             }
         } else if (!items_vec.items[k].has_col && !items_vec.items[k].has_row) {
             if (is_dense) {
@@ -7184,26 +7196,20 @@ fn computeGridLayoutInternal(
                         const cmin = resolveNodeMinSize(cstyle, area_w, area_h, items[bk].pb_w, items[bk].pb_h);
                         const cmax = resolveNodeMaxSize(cstyle, area_w, area_h, items[bk].pb_w, items[bk].pb_h);
 
-                        let child_known_w: f32? = if (items[bk].subgrid_cols) null else cexp.width;
+                        let child_known_w: f32? = cexp.width;
                         if (cw := child_known_w) {
                             child_known_w = f32Max(items[bk].pb_w, f32Clamp(cw, cmin.width, cmax.width));
-                        } else if ((items[bk].subgrid_cols || items[bk].justify_self == .Stretch) && !items[bk].margin_left_auto && !items[bk].margin_right_auto) {
+                        } else if (items[bk].justify_self == .Stretch && !items[bk].margin_left_auto && !items[bk].margin_right_auto) {
                             const stretched = f32Max(items[bk].pb_w, area_w - items[bk].margin.left - items[bk].margin.right);
-                            child_known_w = if (items[bk].subgrid_cols)
-                                stretched
-                            else
-                                f32Max(items[bk].pb_w, f32Clamp(stretched, cmin.width, cmax.width));
+                            child_known_w = f32Max(items[bk].pb_w, f32Clamp(stretched, cmin.width, cmax.width));
                         }
 
-                        let child_known_h: f32? = if (items[bk].subgrid_rows) null else cexp.height;
+                        let child_known_h: f32? = cexp.height;
                         if (ch := child_known_h) {
                             child_known_h = f32Max(items[bk].pb_h, f32Clamp(ch, cmin.height, cmax.height));
-                        } else if ((items[bk].subgrid_rows || items[bk].align_self == .Stretch) && !items[bk].margin_top_auto && !items[bk].margin_bottom_auto) {
+                        } else if (items[bk].align_self == .Stretch && !items[bk].margin_top_auto && !items[bk].margin_bottom_auto) {
                             const stretched = f32Max(items[bk].pb_h, area_h - items[bk].margin.top - items[bk].margin.bottom);
-                            child_known_h = if (items[bk].subgrid_rows)
-                                stretched
-                            else
-                                f32Max(items[bk].pb_h, f32Clamp(stretched, cmin.height, cmax.height));
+                            child_known_h = f32Max(items[bk].pb_h, f32Clamp(stretched, cmin.height, cmax.height));
                         }
 
                         const cinput = LayoutInput{

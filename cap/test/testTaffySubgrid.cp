@@ -2215,6 +2215,127 @@ fn testSubgridContainmentRules(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 15: Subgrid Regression Guards (standalone-axis-size-007 exact 100x100,
+//           baseline-001 non-stretch subgrid ComputeSize, auto-track-sizing-002 nesting)
+// ----------------------------------------------------------------------------
+fn testSubgridRegressionGuards(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // 15a. WPT standalone-axis-size-007 exact: auto-row parent + row-subgrid (span 2, auto-flow: column)
+    //      with two 100x50 children -> 1 col x 2 rows = 100x100!
+    {
+        const w1 = try fixedLeaf(&tree, 100.0, 50.0);
+        const w2 = try fixedLeaf(&tree, 100.0, 50.0);
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_rows = true;
+        sg_s.grid_auto_flow = .Column;
+        sg_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        let sg_ch: [2]u32 = [w1, w2];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() }
+        );
+        const rl = try tree.layout(root);
+        const sgl = try tree.layout(sg);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), rl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), rl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), sgl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), sgl.size.height, 0.01);
+    }
+
+    // 15b. WPT baseline-001 guard: non-stretch (align-self: baseline, justify-self: start) row-subgrid
+    //      under ComputeSize does NOT get force-stretched in ComputeSize baseline estimation
+    {
+        let c0_s = Style.default();
+        c0_s.size = Size<Dimension>{ width: Dimension.length(20.0), height: Dimension.length(10.0) };
+        c0_s.align_self = .Baseline;
+        c0_s.justify_self = .Start;
+        const c0 = try tree.newLeaf(c0_s);
+
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.grid_subgrid_rows = true;
+        sg_s.align_self = .Baseline;
+        sg_s.justify_self = .Start;
+        sg_s.grid_row = Line<GridPlacement>{ start: GridPlacement.line(1), end: GridPlacement.span(2) };
+        let sg_ch: [1]u32 = [c0];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_rows: [2]TrackSizingFunction = [TrackSizingFunction.length(30.0), TrackSizingFunction.length(40.0)];
+        let p_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        gs.align_items = .Baseline;
+        gs.justify_items = .Start;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.maxContent() }
+        );
+        const sgl = try tree.layout(sg);
+        const l0 = try tree.layout(c0);
+        try std.testing.expectApproxEqAbs(@as(f32, 70.0), sgl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), l0.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), l0.size.height, 0.01);
+    }
+
+    // 15c. WPT auto-track-sizing-002 Article 1..5: 100px col + margins totaling 20px -> 80px inner width -> 2 lines (40px)
+    {
+        let p_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+        let p_rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let inner_cols_100: [1]TrackSizingFunction = [TrackSizingFunction.percent(1.0)];
+
+        // Article 2: outer subgrid (rows: subgrid, cols: 100%, margin 0 5 0 10) -> inner (rows: subgrid, cols: 100%, margin 0 5 0 0)
+        const leaf = try tree.newLeafWithContext(Style.default(), MeasureContext{});
+        let inner_s = Style.default();
+        inner_s.display = .Grid;
+        inner_s.grid_subgrid_rows = true;
+        inner_s.grid_template_columns = &inner_cols_100;
+        inner_s.margin.right = LengthPercentageAuto.length(5.0);
+        let in_ch: [1]u32 = [leaf];
+        const inner = try tree.newWithChildren(inner_s, &in_ch);
+
+        let outer_sg_s = Style.default();
+        outer_sg_s.display = .Grid;
+        outer_sg_s.grid_subgrid_rows = true;
+        outer_sg_s.grid_template_columns = &inner_cols_100;
+        outer_sg_s.margin.left = LengthPercentageAuto.length(10.0);
+        outer_sg_s.margin.right = LengthPercentageAuto.length(5.0);
+        let osg_ch: [1]u32 = [inner];
+        const outer_sg = try tree.newWithChildren(outer_sg_s, &osg_ch);
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [outer_sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayoutWithBaselines(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.maxContent() },
+            sgMeasureHorizWrap,
+            null
+        );
+        const rl = try tree.layout(root);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), rl.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2230,5 +2351,6 @@ pub fn main(): !void {
     try testRowSubgridStandaloneColMinMaxWrapping();
     try testSubgridRepeatAutoFill001MissingLine();
     try testSubgridContainmentRules();
-    std.debug.print("testTaffySubgrid: ALL 14 SUITES PASSED\n", .{});
+    try testSubgridRegressionGuards();
+    std.debug.print("testTaffySubgrid: ALL 15 SUITES PASSED\n", .{});
 }
