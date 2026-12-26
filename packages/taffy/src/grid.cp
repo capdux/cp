@@ -6394,7 +6394,11 @@ fn computeGridLayoutInternal(
                 avail_width: AvailableSpace.maxContent(),
                 avail_height: xb_avail_h,
             };
+            const saved_xb_lay = if (input.run_mode == .ComputeSize) store.getLayout(items[k].node) else Layout.zero();
             const xbout = compute_child(store, items[k].node, xb_input);
+            if (input.run_mode == .ComputeSize) {
+                store.setLayout(items[k].node, saved_xb_lay);
+            }
             const mw = f32Max(items[k].pb_w, f32Clamp(xbout.size.width, items[k].min_w, max_w_eff));
             const has_real_x = gridChildHasRealBaselineX(
                 xbout.first_baseline_x,
@@ -7019,7 +7023,11 @@ fn computeGridLayoutInternal(
                 avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[k].margin.left - items[k].margin.right)),
                 avail_height: AvailableSpace.maxContent(),
             };
+            const saved_b_lay = if (input.run_mode == .ComputeSize) store.getLayout(items[k].node) else Layout.zero();
             const bout = compute_child(store, items[k].node, binput);
+            if (input.run_mode == .ComputeSize) {
+                store.setLayout(items[k].node, saved_b_lay);
+            }
             const mh = f32Max(items[k].pb_h, f32Clamp(bout.size.height, items[k].min_h, max_h_eff));
             const has_real_y = gridChildHasRealBaselineY(
                 bout.first_baseline_y,
@@ -7624,7 +7632,7 @@ fn computeGridLayoutInternal(
                         const cinput = LayoutInput{
                             run_mode: .ComputeSize,
                             known_width: child_known_w,
-                            known_height: child_known_h,
+                            known_height: null,
                             parent_width: area_w,
                             parent_height: area_h,
                             avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[bk].margin.left - items[bk].margin.right)),
@@ -7655,8 +7663,8 @@ fn computeGridLayoutInternal(
                         if (items[bk].subgrid_cols) {
                             if (cw := child_known_w) bout.size.width = cw;
                         }
-                        if (items[bk].subgrid_rows) {
-                            if (ch := child_known_h) bout.size.height = ch;
+                        if (ch := child_known_h) {
+                            bout.size.height = ch;
                         }
                         const actual_bl = gridChildBaselineY(
                             bout.first_baseline_y,
