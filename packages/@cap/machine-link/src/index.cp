@@ -1229,3 +1229,4 @@ pub struct BrowserTunnelRouter {
 export * from "./relay.cp";
 export * from "./callers.cp";
 export * from "./ptyHandover.cp";
+export * from "./vtSnapshot.cp";

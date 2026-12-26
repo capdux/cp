@@ -46598,8 +46598,8 @@
   },
   "@cap/host-io": {
     "name": "@cap/host-io",
-    "version": "0.1.0",
-    "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1) with capability policy, virtual shell allowlist, and wire protocol payload builders for VfsDux, ShellDux, EgressDux, WasmDux, PtyDux, and EdgeWebDux",
+    "version": "0.2.0",
+    "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1), bounded process-tree host & kill gate, zero-stat FS & shallow .git watcher with 50ms coalescer and delivery canary",
     "path": "packages/@cap/host-io",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46626,8 +46626,8 @@
   },
   "@cap/machine-link": {
     "name": "@cap/machine-link",
-    "version": "0.2.0",
-    "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & bidirectional frame splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, remote workspace mounts, signed file tickets, and SSRF-guarded BrowserTunnelRouter",
+    "version": "0.3.0",
+    "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, headless VT100/ANSI screen & replay snapshotter, remote mounts, file tickets, and BrowserTunnelRouter",
     "path": "packages/@cap/machine-link",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46656,8 +46656,8 @@
   },
   "@agent/acp": {
     "name": "@agent/acp",
-    "version": "0.1.0",
-    "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, Chat<->Terminal session state machine, OpenCode/Antigravity/ClaudeCode dialect adapters, Agent Hooks NeedsYou tracker, multi-account quota pool, and AG-UI SSE streaming bridge",
+    "version": "0.2.0",
+    "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, Chat<->Terminal session state machine, OpenCode/Antigravity/ClaudeCode dialect adapters, Agent Hooks NeedsYou tracker + idempotent hook auto-installer, multi-account quota pool, AI Vault scanner + session handoff snapshots, and AG-UI SSE streaming bridge",
     "path": "packages/@agent/acp",
     "main": "src/index.cp",
     "license": "MIT",

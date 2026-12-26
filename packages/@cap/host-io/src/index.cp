@@ -336,3 +336,6 @@ pub fn formatHostIoCapabilitiesJson(alloc: std.mem.Allocator, policy: HostIoPoli
     ) catch {};
     return out;
 }
+
+export * from "./processHost.cp";
+export * from "./fsWatch.cp";

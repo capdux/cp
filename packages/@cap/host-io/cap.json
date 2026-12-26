@@ -1,7 +1,7 @@
 {
   "name": "@cap/host-io",
-  "ver": "0.1.0",
-  "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1) with capability policy, virtual shell allowlist, and wire protocol payload builders for VfsDux, ShellDux, EgressDux, WasmDux, PtyDux, and EdgeWebDux",
+  "ver": "0.2.0",
+  "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1), bounded process-tree host & kill gate, zero-stat FS & shallow .git watcher with 50ms coalescer and delivery canary",
   "main": "src/index.cp",
   "license": "MIT"
 }
