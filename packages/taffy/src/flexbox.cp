@@ -3554,7 +3554,7 @@ pub fn computeFlexboxLayout(
             if (!items[item_idx].contain.suppressesBaseline()) {
                 if (!container_suppresses_bl_y) {
                     if (is_first_visual_line) {
-                        if (is_row && items[item_idx].align_self == .Baseline && !found_explicit_baseline) {
+                        if (is_row && items[item_idx].align_self == .Baseline && !items[item_idx].margin_cross_start_auto && !items[item_idx].margin_cross_end_auto && !found_explicit_baseline) {
                             first_baseline_y = base_y + actual_bl;
                             found_explicit_baseline = true;
                         } else if (first_baseline_y == null) {
@@ -3562,7 +3562,7 @@ pub fn computeFlexboxLayout(
                         }
                     }
                     if (is_last_visual_line) {
-                        if (is_row && items[item_idx].align_self == .LastBaseline) {
+                        if (is_row && items[item_idx].align_self == .LastBaseline && !items[item_idx].margin_cross_start_auto && !items[item_idx].margin_cross_end_auto) {
                             if (!found_explicit_last_baseline) {
                                 last_baseline_y = base_y + actual_last_bl;
                                 found_explicit_last_baseline = true;
