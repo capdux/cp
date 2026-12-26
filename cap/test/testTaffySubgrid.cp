@@ -3006,6 +3006,136 @@ fn testSubgridLineNames010Case10BareIdentPriority(): !void {
     }
 }
 
+// Suite 21: WPT auto-track-sizing-002.html — ALL 5 inline-grid <article> boxes inside a
+//           baseline-aligned Row Flex must propagate identical `first_baseline_y` through
+//           ComputeSize subgrid context inheritance and sit flush at `location.y == 0.0`!
+// ----------------------------------------------------------------------------
+fn measureAutoTrack002BaselineText(
+    known_w: f32?,
+    known_h: f32?,
+    avail_w: AvailableSpace,
+    avail_h: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): LeafMeasureOutput {
+    * = avail_h;
+    * = node_id;
+    * = context;
+    const eff_w: f32 = known_w orelse (avail_w.intoOption() orelse 304.0);
+    const lines = @ceil(304.0 / @max(@as(f32, 8.0), eff_w));
+    const h = known_h orelse (lines * 16.0);
+    // First-line baseline at 12px (last-line baseline at h - 4px)
+    return LeafMeasureOutput{
+        size: Size<f32>{
+            width: known_w orelse @min(@as(f32, 304.0), eff_w),
+            height: h,
+        },
+        first_baseline_y: 12.0,
+        last_baseline_y: @max(@as(f32, 12.0), h - 4.0),
+    };
+}
+
+fn testSubgridAutoTrackSizing002BaselineAlignment(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    let outer_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+    let pct_cols: [1]TrackSizingFunction = [TrackSizingFunction.percent(1.0)];
+    const grid_pad = Rect<LengthPercentage>{
+        top: LengthPercentage.length(1.0),
+        bottom: LengthPercentage.length(1.0),
+        left: LengthPercentage.length(5.0),
+        right: LengthPercentage.length(5.0),
+    };
+    const grid_bdr = Rect<LengthPercentage>{
+        top: LengthPercentage.length(1.0),
+        bottom: LengthPercentage.length(1.0),
+        left: LengthPercentage.length(1.0),
+        right: LengthPercentage.length(1.0),
+    };
+
+    let articles: [5]u32 = [0; 5];
+    let ai: usize = 0;
+    while (ai < 5) : (ai += 1) {
+        const leaf = try tree.newLeaf(Style.default());
+        let g_child: u32 = 0;
+        if (ai == 0) {
+            // Article 1: single subgrid (rows:subgrid, cols:100%, margin: 0 10 0 10)
+            let sg_s = Style.default();
+            sg_s.display = .Grid;
+            sg_s.grid_subgrid_rows = true;
+            sg_s.grid_template_columns = &pct_cols;
+            sg_s.margin = Rect<LengthPercentageAuto>{
+                left: LengthPercentageAuto.length(10.0),
+                right: LengthPercentageAuto.length(10.0),
+                top: LengthPercentageAuto.length(0.0),
+                bottom: LengthPercentageAuto.length(0.0),
+            };
+            let ch: [1]u32 = [leaf];
+            g_child = try tree.newWithChildren(sg_s, &ch);
+        } else {
+            // Articles 2..5: nested outer (m: 0 5 0 10) -> inner (m: 0 5 0 0)
+            const outer_sub_cols = (ai == 2 || ai == 4);
+            const inner_sub_cols = (ai == 3 || ai == 4);
+            let inner_s = Style.default();
+            inner_s.display = .Grid;
+            inner_s.grid_subgrid_rows = true;
+            inner_s.grid_subgrid_columns = inner_sub_cols;
+            if (!inner_sub_cols) inner_s.grid_template_columns = &pct_cols;
+            inner_s.margin = Rect<LengthPercentageAuto>{
+                left: LengthPercentageAuto.length(0.0),
+                right: LengthPercentageAuto.length(5.0),
+                top: LengthPercentageAuto.length(0.0),
+                bottom: LengthPercentageAuto.length(0.0),
+            };
+            let ich: [1]u32 = [leaf];
+            const inner_sg = try tree.newWithChildren(inner_s, &ich);
+
+            let outer_s = Style.default();
+            outer_s.display = .Grid;
+            outer_s.grid_subgrid_rows = true;
+            outer_s.grid_subgrid_columns = outer_sub_cols;
+            if (!outer_sub_cols) outer_s.grid_template_columns = &pct_cols;
+            outer_s.margin = Rect<LengthPercentageAuto>{
+                left: LengthPercentageAuto.length(10.0),
+                right: LengthPercentageAuto.length(5.0),
+                top: LengthPercentageAuto.length(0.0),
+                bottom: LengthPercentageAuto.length(0.0),
+            };
+            let och: [1]u32 = [inner_sg];
+            g_child = try tree.newWithChildren(outer_s, &och);
+        }
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.padding = grid_pad;
+        gs.border = grid_bdr;
+        gs.grid_template_columns = &outer_cols;
+        let gch: [1]u32 = [g_child];
+        articles[ai] = try tree.newWithChildren(gs, &gch);
+    }
+
+    let flex_s = Style.default();
+    flex_s.display = .Flex;
+    flex_s.align_items = .Baseline;
+    const row_flex = try tree.newWithChildren(flex_s, &articles);
+
+    try tree.computeLayoutWithBaselines(
+        row_flex,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() },
+        measureAutoTrack002BaselineText,
+        null
+    );
+
+    ai = 0;
+    while (ai < 5) : (ai += 1) {
+        const al = try tree.layout(articles[ai]);
+        try std.testing.expectApproxEqAbs(@as(f32, 112.0), al.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 68.0), al.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), al.location.y, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -3027,5 +3157,6 @@ pub fn main(): !void {
     try testSubgridLineNames010Case12PerAxisArea();
     try testSubgridAutoTrackSizing002NoDoubleMargin();
     try testSubgridLineNames010Case10BareIdentPriority();
-    std.debug.print("testTaffySubgrid: ALL 20 SUITES PASSED\n", .{});
+    try testSubgridAutoTrackSizing002BaselineAlignment();
+    std.debug.print("testTaffySubgrid: ALL 21 SUITES PASSED\n", .{});
 }

@@ -5204,6 +5204,124 @@ pub fn computeGridLayout(
     return computeGridLayoutInternal(store, node_id, input, null, compute_child);
 }
 
+/// Builds a `SubgridContext` inheriting finalized parent tracks, gaps, named lines, areas,
+/// and baseline-sharing groups for a direct subgrid child, and invokes `computeGridLayoutInternal`.
+fn computeSubgridChildWithContext(
+    store: *TaffyStore,
+    item: GridItem,
+    cinput: LayoutInput,
+    area_w: f32,
+    area_h: f32,
+    col_tracks: []const GridTrack,
+    row_tracks: []const GridTrack,
+    col_gap: f32,
+    row_gap: f32,
+    eff_col_names: []const NamedGridLine,
+    eff_row_names: []const NamedGridLine,
+    areas_slice: []const GridTemplateArea,
+    col_bl_groups: []const TrackBaselineGroup,
+    row_bl_groups: []const TrackBaselineGroup,
+    is_rtl: bool,
+    self_y_rtl: bool,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): LayoutOutput {
+    const c0 = item.col_start;
+    const c1 = item.col_end;
+    const r0 = item.row_start;
+    const r1 = item.row_end;
+    const cs_n = normalizeGridStyleForPhysicalAxes(store, item.node);
+    const cs_st = cs_n.style;
+    const cs_pad = resolveRectLp(cs_st.padding, area_w);
+    const cs_bdr = resolveRectLp(cs_st.border, area_w);
+    const cs_sb = resolveScrollbarGutter(cs_st);
+    const cs_is_rtl = cs_st.direction == .Rtl;
+    const cs_mbp_l = item.margin.left + cs_bdr.left + cs_pad.left + (if (cs_is_rtl) cs_sb.width else 0.0);
+    const cs_mbp_r = item.margin.right + cs_bdr.right + cs_pad.right + (if (cs_is_rtl) 0.0 else cs_sb.width);
+    const cs_mbp_t = item.margin.top + cs_bdr.top + cs_pad.top;
+    const cs_mbp_b = item.margin.bottom + cs_bdr.bottom + cs_pad.bottom + cs_sb.height;
+    // CSS Grid L2 §2.5 / CSS Align §8: `%` gap on a subgrid resolves against its spanned inner box size.
+    const cs_spanned_inner_w = f32Max(0.0, area_w - cs_mbp_l - cs_mbp_r);
+    const cs_spanned_inner_h = f32Max(0.0, area_h - cs_mbp_t - cs_mbp_b);
+    const cs_cgap_basis = if (cs_st.gap.width.kind == .Percent && cs_spanned_inner_w > 0.0) cs_spanned_inner_w else area_w;
+    const cs_rgap_basis = if (cs_st.gap.height.kind == .Percent && cs_spanned_inner_h > 0.0) cs_spanned_inner_h else area_h;
+    const cs_cgap = if (item.subgrid_cols && cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
+    const cs_rgap = if (item.subgrid_rows && cs_st.grid_subgrid_row_gap_inherit) row_gap else cs_st.gap.height.resolveOrZero(cs_rgap_basis);
+
+    const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
+    defer {
+        if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
+    }
+    const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
+    let cs_ma = mergeSubgridAreas(
+        store.allocator,
+        cs_own_as,
+        areas_slice,
+        item.subgrid_cols,
+        c0,
+        c1 - c0,
+        item.subgrid_flip_col,
+        item.subgrid_rows,
+        r0,
+        r1 - r0,
+        item.subgrid_flip_row
+    );
+    defer cs_ma.deinit();
+
+    let inh_cols = if (item.subgrid_cols)
+        buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, item.subgrid_flip_col)
+    else
+        ManagedVec<GridTrack>.init(store.allocator);
+    defer inh_cols.deinit();
+    let inh_col_names = if (item.subgrid_cols)
+        mergeSubgridNamedLines(store.allocator, eff_col_names, areas_slice, true, c0, c1 - c0, item.subgrid_flip_col, cs_st.grid_template_column_names, cs_st.grid_subgrid_column_line_names_raw, cs_st.grid_subgrid_column_repeat_names, cs_st.grid_subgrid_column_repeat_period, cs_ma.items)
+    else
+        ManagedVec<NamedGridLine>.init(store.allocator);
+    defer inh_col_names.deinit();
+    let inh_col_bl = if (item.subgrid_cols)
+        buildInheritedSubgridBaselineGroups(store.allocator, col_bl_groups, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, item.subgrid_flip_col)
+    else
+        ManagedVec<TrackBaselineGroup>.init(store.allocator);
+    defer inh_col_bl.deinit();
+
+    let inh_rows = if (item.subgrid_rows)
+        buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, item.subgrid_flip_row)
+    else
+        ManagedVec<GridTrack>.init(store.allocator);
+    defer inh_rows.deinit();
+    let inh_row_names = if (item.subgrid_rows)
+        mergeSubgridNamedLines(store.allocator, eff_row_names, areas_slice, false, r0, r1 - r0, item.subgrid_flip_row, cs_st.grid_template_row_names, cs_st.grid_subgrid_row_line_names_raw, cs_st.grid_subgrid_row_repeat_names, cs_st.grid_subgrid_row_repeat_period, cs_ma.items)
+    else
+        ManagedVec<NamedGridLine>.init(store.allocator);
+    defer inh_row_names.deinit();
+    let inh_row_bl = if (item.subgrid_rows)
+        buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, item.subgrid_flip_row)
+    else
+        ManagedVec<TrackBaselineGroup>.init(store.allocator);
+    defer inh_row_bl.deinit();
+
+    const child_sg_ctx = SubgridContext{
+        cols: SubgridAxisOverride{
+            active: item.subgrid_cols,
+            tracks: inh_cols.items,
+            gap: cs_cgap,
+            names: inh_col_names.items,
+            areas: cs_ma.items,
+            flip_axis: item.subgrid_flip_col,
+            bl_groups: inh_col_bl.items,
+        },
+        rows: SubgridAxisOverride{
+            active: item.subgrid_rows,
+            tracks: inh_rows.items,
+            gap: cs_rgap,
+            names: inh_row_names.items,
+            areas: cs_ma.items,
+            flip_axis: item.subgrid_flip_row,
+            bl_groups: inh_row_bl.items,
+        },
+    };
+    return computeGridLayoutInternal(store, item.node, cinput, &child_sg_ctx, compute_child);
+}
+
 fn computeGridLayoutInternal(
     store: *TaffyStore,
     node_id: NodeId,
@@ -7304,10 +7422,31 @@ fn computeGridLayoutInternal(
                             known_height: child_known_h,
                             parent_width: area_w,
                             parent_height: area_h,
-                            avail_width: AvailableSpace.definite(area_w),
-                            avail_height: AvailableSpace.definite(area_h),
+                            avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[bk].margin.left - items[bk].margin.right)),
+                            avail_height: AvailableSpace.definite(f32Max(0.0, area_h - items[bk].margin.top - items[bk].margin.bottom)),
                         };
-                        let bout = compute_child(store, items[bk].node, cinput);
+                        let bout = if (items[bk].subgrid_cols || items[bk].subgrid_rows)
+                            computeSubgridChildWithContext(
+                                store,
+                                items[bk],
+                                cinput,
+                                area_w,
+                                area_h,
+                                col_tracks,
+                                row_tracks,
+                                col_gap,
+                                row_gap,
+                                eff_col_names,
+                                eff_row_names,
+                                areas_slice,
+                                col_bl_groups.items,
+                                row_bl_groups.items,
+                                is_rtl,
+                                self_y_rtl,
+                                compute_child
+                            )
+                        else
+                            compute_child(store, items[bk].node, cinput);
                         if (items[bk].subgrid_cols) {
                             if (cw := child_known_w) bout.size.width = cw;
                         }
@@ -7498,102 +7637,28 @@ fn computeGridLayoutInternal(
                 avail_width: AvailableSpace.definite(area_w),
                 avail_height: AvailableSpace.definite(area_h),
             };
-            let cout = LayoutOutput.zero();
-            if (is_sg_item) {
-                const cs_n = normalizeGridStyleForPhysicalAxes(store, items[k].node);
-                const cs_st = cs_n.style;
-                const cs_pad = resolveRectLp(cs_st.padding, area_w);
-                const cs_bdr = resolveRectLp(cs_st.border, area_w);
-                const cs_sb = resolveScrollbarGutter(cs_st);
-                const cs_is_rtl = cs_st.direction == .Rtl;
-                const cs_mbp_l = items[k].margin.left + cs_bdr.left + cs_pad.left + (if (cs_is_rtl) cs_sb.width else 0.0);
-                const cs_mbp_r = items[k].margin.right + cs_bdr.right + cs_pad.right + (if (cs_is_rtl) 0.0 else cs_sb.width);
-                const cs_mbp_t = items[k].margin.top + cs_bdr.top + cs_pad.top;
-                const cs_mbp_b = items[k].margin.bottom + cs_bdr.bottom + cs_pad.bottom + cs_sb.height;
-                // CSS Grid L2 §2.5 / CSS Align §8: `%` gap on a subgrid resolves against its spanned inner box size.
-                const cs_spanned_inner_w = f32Max(0.0, area_w - cs_mbp_l - cs_mbp_r);
-                const cs_spanned_inner_h = f32Max(0.0, area_h - cs_mbp_t - cs_mbp_b);
-                const cs_cgap_basis = if (cs_st.gap.width.kind == .Percent && cs_spanned_inner_w > 0.0) cs_spanned_inner_w else area_w;
-                const cs_rgap_basis = if (cs_st.gap.height.kind == .Percent && cs_spanned_inner_h > 0.0) cs_spanned_inner_h else area_h;
-                const cs_cgap = if (items[k].subgrid_cols && cs_st.grid_subgrid_column_gap_inherit) col_gap else cs_st.gap.width.resolveOrZero(cs_cgap_basis);
-                const cs_rgap = if (items[k].subgrid_rows && cs_st.grid_subgrid_row_gap_inherit) row_gap else cs_st.gap.height.resolveOrZero(cs_rgap_basis);
-
-                const cs_own_a = parseGridTemplateAreasDetailed(store.allocator, cs_st.grid_template_areas);
-                defer {
-                    if (cs_own_a.areas.len > 0) store.allocator.free(cs_own_a.areas);
-                }
-                const cs_own_as: []const GridTemplateArea = if (cs_own_a.len > 0) cs_own_a.areas[0..cs_own_a.len] else [];
-                let cs_ma = mergeSubgridAreas(
-                    store.allocator,
-                    cs_own_as,
+            let cout = if (is_sg_item)
+                computeSubgridChildWithContext(
+                    store,
+                    items[k],
+                    cinput,
+                    area_w,
+                    area_h,
+                    col_tracks,
+                    row_tracks,
+                    col_gap,
+                    row_gap,
+                    eff_col_names,
+                    eff_row_names,
                     areas_slice,
-                    items[k].subgrid_cols,
-                    c0,
-                    c1 - c0,
-                    items[k].subgrid_flip_col,
-                    items[k].subgrid_rows,
-                    r0,
-                    r1 - r0,
-                    items[k].subgrid_flip_row
-                );
-                defer cs_ma.deinit();
-
-                let inh_cols = if (items[k].subgrid_cols)
-                    buildInheritedSubgridTracks(store.allocator, col_tracks, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
-                else
-                    ManagedVec<GridTrack>.init(store.allocator);
-                defer inh_cols.deinit();
-                let inh_col_names = if (items[k].subgrid_cols)
-                    mergeSubgridNamedLines(store.allocator, eff_col_names, areas_slice, true, c0, c1 - c0, items[k].subgrid_flip_col, cs_st.grid_template_column_names, cs_st.grid_subgrid_column_line_names_raw, cs_st.grid_subgrid_column_repeat_names, cs_st.grid_subgrid_column_repeat_period, cs_ma.items)
-                else
-                    ManagedVec<NamedGridLine>.init(store.allocator);
-                defer inh_col_names.deinit();
-                let inh_col_bl = if (items[k].subgrid_cols)
-                    buildInheritedSubgridBaselineGroups(store.allocator, col_bl_groups.items, c0, c1, col_gap, cs_cgap, cs_mbp_l, cs_mbp_r, is_rtl, items[k].subgrid_flip_col)
-                else
-                    ManagedVec<TrackBaselineGroup>.init(store.allocator);
-                defer inh_col_bl.deinit();
-
-                let inh_rows = if (items[k].subgrid_rows)
-                    buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, items[k].subgrid_flip_row)
-                else
-                    ManagedVec<GridTrack>.init(store.allocator);
-                defer inh_rows.deinit();
-                let inh_row_names = if (items[k].subgrid_rows)
-                    mergeSubgridNamedLines(store.allocator, eff_row_names, areas_slice, false, r0, r1 - r0, items[k].subgrid_flip_row, cs_st.grid_template_row_names, cs_st.grid_subgrid_row_line_names_raw, cs_st.grid_subgrid_row_repeat_names, cs_st.grid_subgrid_row_repeat_period, cs_ma.items)
-                else
-                    ManagedVec<NamedGridLine>.init(store.allocator);
-                defer inh_row_names.deinit();
-                let inh_row_bl = if (items[k].subgrid_rows)
-                    buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups.items, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, items[k].subgrid_flip_row)
-                else
-                    ManagedVec<TrackBaselineGroup>.init(store.allocator);
-                defer inh_row_bl.deinit();
-
-                const child_sg_ctx = SubgridContext{
-                    cols: SubgridAxisOverride{
-                        active: items[k].subgrid_cols,
-                        tracks: inh_cols.items,
-                        gap: cs_cgap,
-                        names: inh_col_names.items,
-                        areas: cs_ma.items,
-                        flip_axis: items[k].subgrid_flip_col,
-                        bl_groups: inh_col_bl.items,
-                    },
-                    rows: SubgridAxisOverride{
-                        active: items[k].subgrid_rows,
-                        tracks: inh_rows.items,
-                        gap: cs_rgap,
-                        names: inh_row_names.items,
-                        areas: cs_ma.items,
-                        flip_axis: items[k].subgrid_flip_row,
-                        bl_groups: inh_row_bl.items,
-                    },
-                };
-                cout = computeGridLayoutInternal(store, items[k].node, cinput, &child_sg_ctx, compute_child);
-            } else {
-                cout = compute_child(store, items[k].node, cinput);
-            }
+                    col_bl_groups.items,
+                    row_bl_groups.items,
+                    is_rtl,
+                    self_y_rtl,
+                    compute_child
+                )
+            else
+                compute_child(store, items[k].node, cinput);
 
             const actual_first_bl_y = gridChildBaselineY(
                 cout.first_baseline_y,
