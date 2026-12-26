@@ -1099,7 +1099,7 @@ switch (msg) {
     - `spawn.cpu`（OS 物理 Worker 线程池，适合 CPU 密集矩阵/解析/编解码计算，不阻塞协程调度器）；
     - `@spawn`（编译器内建 Actor 原语，独立信箱零拷贝消息通信，共享底层工作窃取池）。
   - **统一规格值**：`0`（纯单线程，替代旧 `@single_thread`/`mode: "single"`）、`N`（固定 N 个 worker，如 `@worker(8)`）、`-k`（相对核数 `max(1, nproc - k)`，如 `-1`）、`"a/b"` 或 `1 / 2`（分数向下取整 `max(1, floor(nproc * a / b))`，如 `@worker(1/2)` / `@worker("1/2")`）、`"max"`（全部 CPU 核 `nproc`）、`"auto"`（默认懒启 `min(max(nproc, 2), 16)`）。
-  - **严格优先级（高 → 低）**：环境变量 `CP_WORKER_COUNT` > 入口源码 `@worker(...)`（兼容旧别名 `@parallel(N)` / `@single_thread`） > `cap.json` 的 `runtime.workers`（兼顶层 `workers`，由 `cap build`/`cap run` 自动透传 `--workers`） > 默认 `"auto"`。
+  - **严格优先级（高 → 低）**：环境变量 `CP_WORKER_COUNT` > 入口源码 `@worker(...)`（兼容旧别名 `@parallel(N)` / `@single_thread`） > 命令行 `cap build/run -w/--workers <spec>`（覆盖 `cap.json`） > `cap.json` 的 `profiles.<name>.workers` / `runtime.workers`（兼顶层 `workers`，由 `cap build`/`cap run` 自动透传 `--workers`） > 默认 `"auto"`。
 
 ```typescript
 // 1. 源码入口注解示例（src/main.cp）：按物理核数一半懒启动 Worker 池

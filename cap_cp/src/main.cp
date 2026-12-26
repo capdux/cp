@@ -129,7 +129,7 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r] [-f] [-n] [-o <bin>] [--profile <name>] [dir] | test [file|dir] | run <script|file.cp> [--profile <name>] [--filter <expr>] [--workspaces]");
+    println("  build [-r|-d] [-m] [-f] [-n] [-w <spec>] [-o <bin>] [--profile <name>] [dir] | test [file|dir] | run [-w <spec>] <script|file.cp> [--profile <name>] [--filter <expr>] [--workspaces]");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
@@ -448,13 +448,22 @@ fn main() {
         let nest = false;
         let profile: []const u8 = "";
         let out_override: []const u8 = "";
+        let workers_override: []const u8 = "";
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "-r") || std.mem.eql(u8, arg, "--release")) {
                 release = true;
+            } else if (std.mem.eql(u8, arg, "-d") || std.mem.eql(u8, arg, "--debug")) {
+                release = false;
+            } else if (std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--modular")) {
+                // Modular incremental compilation is always enabled in cap_cp.
             } else if (std.mem.eql(u8, arg, "-f") || std.mem.eql(u8, arg, "--force")) {
                 force = true;
             } else if (std.mem.eql(u8, arg, "-n") || std.mem.eql(u8, arg, "--nest") || std.mem.eql(u8, arg, "-b")) {
                 nest = true;
+            } else if (std.mem.eql(u8, arg, "-w") || std.mem.eql(u8, arg, "--workers")) {
+                workers_override = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--workers=")) {
+                workers_override = arg["--workers=".len..];
             } else if (std.mem.eql(u8, arg, "-o") || std.mem.eql(u8, arg, "--out")) {
                 out_override = args_iter.next() ?? "";
             } else if (std.mem.startsWith(u8, arg, "--out=")) {
@@ -467,7 +476,7 @@ fn main() {
                 dir = arg;
             }
         }
-        const out_bin = buildProjectNative(alloc, dir, release, force, nest, profile, out_override) catch {
+        const out_bin = buildProjectNative(alloc, dir, release, force, nest, profile, out_override, workers_override) catch {
             println("Error: native build failed.");
             unsafe { exit(1); }
         };
@@ -541,10 +550,17 @@ fn main() {
         let dir: []const u8 = ".";
         let filter_expr: []const u8 = "";
         let profile: []const u8 = "";
+        let workers_override: []const u8 = "";
         let all_ws = false;
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "--workspaces")) {
                 all_ws = true;
+            } else if (std.mem.eql(u8, arg, "-d") || std.mem.eql(u8, arg, "--debug") || std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--modular")) {
+                // Modular debug execution is the default in cap run.
+            } else if (std.mem.eql(u8, arg, "-w") || std.mem.eql(u8, arg, "--workers")) {
+                workers_override = args_iter.next() ?? "";
+            } else if (std.mem.startsWith(u8, arg, "--workers=")) {
+                workers_override = arg["--workers=".len..];
             } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
                 filter_expr = args_iter.next() ?? "";
             } else if (std.mem.eql(u8, arg, "--profile")) {
@@ -560,7 +576,7 @@ fn main() {
             }
         }
         if (target.len == 0 && profile.len > 0 && exists("cap.json")) {
-            const ok = runCpFileInProjectNative(alloc, dir, "", profile) catch false;
+            const ok = runCpFileInProjectNative(alloc, dir, "", profile, workers_override) catch false;
             if (!ok) {
                 unsafe { exit(1); }
             }
@@ -572,9 +588,9 @@ fn main() {
         }
         if (std.mem.endsWith(u8, target, ".cp")) {
             const ok = (if (std.mem.eql(u8, dir, "."))
-                runCpFileNative(alloc, target, profile)
+                runCpFileNative(alloc, target, profile, workers_override)
             else
-                runCpFileInProjectNative(alloc, dir, target, profile)) catch false;
+                runCpFileInProjectNative(alloc, dir, target, profile, workers_override)) catch false;
             if (!ok) {
                 unsafe { exit(1); }
             }

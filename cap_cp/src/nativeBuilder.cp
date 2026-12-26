@@ -498,6 +498,7 @@ pub fn buildProjectNative(
     nest: bool,
     profile_name: []const u8 = "",
     out_bin_override: []const u8 = "",
+    workers_override: []const u8 = "",
 ): OwnedBytes!BuilderError {
     let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
     if (cfg.entry_rel.asSlice().len == 0) cfg.entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
@@ -538,6 +539,7 @@ pub fn buildProjectNative(
         out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
     }
 
+    const effective_workers = if (workers_override.len > 0) workers_override else cfg.workers.asSlice();
     return buildSingleCp(alloc, entry_abs.asSlice(), BuildOptions{
         release: release,
         force: force,
@@ -545,7 +547,7 @@ pub fn buildProjectNative(
         emit_dir: emit_abs.asSlice(),
         out_bin: out_abs.asSlice(),
         link_libs: cfg.link_flags.asSlice(),
-        workers: cfg.workers.asSlice(),
+        workers: effective_workers,
         profile: profile_name,
         extra_ldflags: cfg.extra_ldflags.asSlice(),
     });
@@ -557,6 +559,7 @@ pub fn runCpFileInProjectNative(
     project_root: []const u8,
     file_path: []const u8,
     profile_name: []const u8 = "",
+    workers_override: []const u8 = "",
 ): bool!BuilderError {
     let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
     let target_file = OwnedBytes.init(alloc);
@@ -576,6 +579,7 @@ pub fn runCpFileInProjectNative(
     }
     const emit_dir = joinPath2(alloc, project_root, emit_rel.asSlice()) catch return BuilderError.OutOfMemory;
     const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), target_file.asSlice())?;
+    const effective_workers = if (workers_override.len > 0) workers_override else cfg.workers.asSlice();
     const built = buildSingleCp(alloc, target_file.asSlice(), BuildOptions{
         release: false,
         force: false,
@@ -583,7 +587,7 @@ pub fn runCpFileInProjectNative(
         emit_dir: emit_dir.asSlice(),
         out_bin: out_bin.asSlice(),
         link_libs: cfg.link_flags.asSlice(),
-        workers: cfg.workers.asSlice(),
+        workers: effective_workers,
         profile: profile_name,
         extra_ldflags: cfg.extra_ldflags.asSlice(),
     })?;
@@ -598,6 +602,7 @@ pub fn runCpFileNative(
     alloc: std.mem.Allocator,
     file_path: []const u8,
     profile_name: []const u8 = "",
+    workers_override: []const u8 = "",
 ): bool!BuilderError {
     let last_slash: usize? = null;
     let i: usize = 0;
@@ -606,9 +611,9 @@ pub fn runCpFileNative(
     }
     if (last_slash != null && last_slash.? > 0) {
         const parent = file_path[0..last_slash.?];
-        const parent_mf = joinPath2(alloc, parent, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
+        const parent_mf = joinPath2(alloc, parent, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name, workers_override);
         if (exists(parent_mf.asSlice())) {
-            return runCpFileInProjectNative(alloc, parent, file_path, profile_name);
+            return runCpFileInProjectNative(alloc, parent, file_path, profile_name, workers_override);
         }
         let gp_slash: usize? = null;
         let j: usize = 0;
@@ -617,13 +622,13 @@ pub fn runCpFileNative(
         }
         if (gp_slash != null && gp_slash.? > 0) {
             const grand = parent[0..gp_slash.?];
-            const grand_mf = joinPath2(alloc, grand, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
+            const grand_mf = joinPath2(alloc, grand, "cap.json") catch return runCpFileInProjectNative(alloc, ".", file_path, profile_name, workers_override);
             if (exists(grand_mf.asSlice())) {
-                return runCpFileInProjectNative(alloc, grand, file_path, profile_name);
+                return runCpFileInProjectNative(alloc, grand, file_path, profile_name, workers_override);
             }
         }
     }
-    return runCpFileInProjectNative(alloc, ".", file_path, profile_name);
+    return runCpFileInProjectNative(alloc, ".", file_path, profile_name, workers_override);
 }
 
 /// Compiles and runs a single CP test file natively via `cpc --emit-dir` + `zig build-exe` (zero legacy `cap`!).

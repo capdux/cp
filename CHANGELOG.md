@@ -100,3 +100,6 @@
   - `@agent/acp` **v0.3.0**: added `diffReview.cp` (790 LOC, unified diff hunk extractor & line-level annotation feedback prompt builder).
   - `@agent/browser` **v0.4.0**: added `elementGrab.cp` (848 LOC, Design Mode element grabber, minimal CSS selector generator & secret-redacting HTML sanitizer).
   - Verified `cap/test/testOrcaTier1And2.cp` **5/5 PASS** (`std.testing.allocator` 0B leaked) + 8/8 ecosystem CI gates PASS; upgraded standalone `/data/dev/caphostd` to **v0.2.0** (`cap-hostd doctor`, `cap-hostd ports`, `cap-hostd deploy-plan`).
+- **Upgraded `cap` CLI (`cap_cp` v2.0, `/root/.cap/bin/cap` 1.1M) Build & Run Flags**:
+  - Added `-w <spec>` / `--workers <spec>` / `--workers=<spec>` to both `cap build` and `cap run` (overrides `cap.json` `profiles.<name>.workers` and `runtime.workers`, passed directly to `cpc --workers '<spec>'` and hashed into `.stamp`).
+  - Restored full `-d` / `--debug` (explicit Debug build) and `-m` / `--modular` (modular incremental build, enabled by default in `cap_cp`) compatibility alongside `-o` / `--out <bin>` and `-r` / `--release`; synced `cp_agent_ref.md`.
