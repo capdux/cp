@@ -6395,9 +6395,11 @@ fn computeGridLayoutInternal(
                 avail_height: xb_avail_h,
             };
             const saved_xb_lay = if (input.run_mode == .ComputeSize) store.getLayout(items[k].node) else Layout.zero();
+            const saved_xb_cache = store.nodes[items[k].node as usize].cache;
             const xbout = compute_child(store, items[k].node, xb_input);
             if (input.run_mode == .ComputeSize) {
                 store.setLayout(items[k].node, saved_xb_lay);
+                store.nodes[items[k].node as usize].cache = saved_xb_cache;
             }
             const mw = f32Max(items[k].pb_w, f32Clamp(xbout.size.width, items[k].min_w, max_w_eff));
             const has_real_x = gridChildHasRealBaselineX(
@@ -7024,9 +7026,11 @@ fn computeGridLayoutInternal(
                 avail_height: AvailableSpace.maxContent(),
             };
             const saved_b_lay = if (input.run_mode == .ComputeSize) store.getLayout(items[k].node) else Layout.zero();
+            const saved_b_cache = store.nodes[items[k].node as usize].cache;
             const bout = compute_child(store, items[k].node, binput);
             if (input.run_mode == .ComputeSize) {
                 store.setLayout(items[k].node, saved_b_lay);
+                store.nodes[items[k].node as usize].cache = saved_b_cache;
             }
             const mh = f32Max(items[k].pb_h, f32Clamp(bout.size.height, items[k].min_h, max_h_eff));
             const has_real_y = gridChildHasRealBaselineY(

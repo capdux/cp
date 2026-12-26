@@ -2729,7 +2729,7 @@ pub fn computeFlexboxLayout(
                     const binput = LayoutInput{
                         run_mode: .ComputeSize,
                         known_width: b_w,
-                        known_height: b_h,
+                        known_height: null,
                         parent_width: inner_w,
                         parent_height: inner_h,
                         avail_width: AvailableSpace.definite(b_w),
@@ -2760,7 +2760,7 @@ pub fn computeFlexboxLayout(
                         const binput = LayoutInput{
                             run_mode: .ComputeSize,
                             known_width: b_w,
-                            known_height: b_h,
+                            known_height: null,
                             parent_width: inner_w,
                             parent_height: inner_h,
                             avail_width: AvailableSpace.definite(b_w),
@@ -2831,6 +2831,24 @@ pub fn computeFlexboxLayout(
                 if (items[k].overflow_x == .Visible) {
                     measured_fb_x = cout.first_baseline_x;
                     measured_lb_x = cout.last_baseline_x orelse cout.first_baseline_x;
+                }
+                if (!is_row && needs_baseline_probe && measured_first_bl_y == null && items[k].overflow_y == .Visible) {
+                    const bl_input = LayoutInput{
+                        run_mode: .ComputeSize,
+                        known_width: cross_sz,
+                        known_height: null,
+                        parent_width: inner_w,
+                        parent_height: inner_h,
+                        avail_width: AvailableSpace.definite(cross_sz),
+                        avail_height: c_ah,
+                    };
+                    const bl_out = compute_child(store, items[k].node, bl_input);
+                    measured_first_bl_y = bl_out.first_baseline_y;
+                    measured_last_bl_y = bl_out.last_baseline_y;
+                    if (items[k].overflow_x == .Visible && measured_fb_x == null) {
+                        measured_fb_x = bl_out.first_baseline_x;
+                        measured_lb_x = bl_out.last_baseline_x orelse bl_out.first_baseline_x;
+                    }
                 }
             }
             items[k].target_cross_size = cross_sz;
