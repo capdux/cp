@@ -583,7 +583,7 @@ fn appendJsonEscapedString(out: *OwnedBytes, text: []const u8): void ! PortDisco
             out.appendSlice("\\\"") catch return PortDiscoveryError.OutOfMemory;
         } else if (c == '\\') {
             out.appendSlice("\\\\") catch return PortDiscoveryError.OutOfMemory;
-        } else if (c == '\b') {
+        } else if (c == 0x08) {
             out.appendSlice("\\b") catch return PortDiscoveryError.OutOfMemory;
         } else if (c == '\x0c') {
             out.appendSlice("\\f") catch return PortDiscoveryError.OutOfMemory;

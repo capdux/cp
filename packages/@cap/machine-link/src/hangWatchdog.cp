@@ -194,7 +194,7 @@ fn appendJsonEscapedString(out: *OwnedBytes, text: []const u8): void ! HangWatch
             out.appendSlice("\\\"") catch return HangWatchdogError.OutOfMemory;
         } else if (c == '\\') {
             out.appendSlice("\\\\") catch return HangWatchdogError.OutOfMemory;
-        } else if (c == '\b') {
+        } else if (c == 0x08) {
             out.appendSlice("\\b") catch return HangWatchdogError.OutOfMemory;
         } else if (c == '\x0c') {
             out.appendSlice("\\f") catch return HangWatchdogError.OutOfMemory;
