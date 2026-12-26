@@ -1,7 +1,7 @@
 {
   "name": "@cap/machine-link",
-  "ver": "0.3.0",
-  "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, headless VT100/ANSI screen & replay snapshotter, remote mounts, file tickets, and BrowserTunnelRouter",
+  "ver": "0.4.0",
+  "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live handover, headless VT100/ANSI replay, dev-server port auto-discovery, zero-false-kill hang watchdog, zero-touch SSH deploy/upgrade planner, remote mounts, file tickets, and BrowserTunnelRouter",
   "main": "src/index.cp",
   "license": "MIT"
 }

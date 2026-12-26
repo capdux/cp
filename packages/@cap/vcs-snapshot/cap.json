@@ -1,7 +1,7 @@
 {
   "name": "@cap/vcs-snapshot",
-  "ver": "0.1.0",
-  "description": "Pure-CP Strict-RAII VCS worktree lifecycle manager, .gitignore matcher, unified diff generator, file status tracker, and Zstd wire-frame incremental workspace snapshot & point-in-time rollback engine",
+  "ver": "0.2.0",
+  "description": "Pure-CP Strict-RAII VCS worktree lifecycle manager, FICLONE CoW reflink worktree cloner, .gitignore matcher, unified diff generator, file status tracker, and Zstd wire-frame incremental workspace snapshot & rollback engine",
   "main": "src/index.cp",
   "license": "MIT"
 }

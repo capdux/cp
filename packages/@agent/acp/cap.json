@@ -1,7 +1,7 @@
 {
   "name": "@agent/acp",
-  "ver": "0.2.0",
-  "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, multi-agent dialect adapters, Chat<->Terminal session state machine, quota/hooks control plane + idempotent hook auto-installer, AI Vault scanner + session handoff snapshots, and AG-UI event bridge",
+  "ver": "0.3.0",
+  "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, multi-agent dialect adapters, Chat<->Terminal session state machine, quota/hooks control plane + idempotent hook auto-installer, AI Vault scanner + session handoff snapshots, line-level Diff review annotations, and AG-UI event bridge",
   "main": "src/index.cp",
   "license": "MIT",
   "dep": {

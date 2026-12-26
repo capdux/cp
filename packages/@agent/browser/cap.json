@@ -1,7 +1,7 @@
 {
   "name": "@agent/browser",
-  "ver": "0.3.0",
-  "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression, geometric/z-index semantic DOM pruning, Set-of-Mark (SoM) annotation, multi-signal self-healing element locator, CDP network-idle tracker, page state snapshot/diff & screenshot deduplicator, browser context-loss error classifier, read-only AwaitHuman gate detector, Unicode AX text normalizer, native date/time/color/range control recognizer, zero-trust URL/SSRF policy engine, multi-tenant session hub, and RFC 8878 Zstd (BRK1) cold archive",
+  "ver": "0.4.0",
+  "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression, geometric/z-index semantic DOM pruning, Set-of-Mark (SoM) annotation, Design Mode element grabber & minimal CSS selector generator, multi-signal self-healing locator, CDP network-idle tracker, page state snapshot/diff, context-loss classifier, read-only AwaitHuman gate detector, zero-trust URL/SSRF policy engine, multi-tenant session hub, and Zstd cold archive",
   "main": "src/index.cp",
   "license": "MIT"
 }

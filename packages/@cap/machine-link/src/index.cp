@@ -1230,3 +1230,6 @@ export * from "./relay.cp";
 export * from "./callers.cp";
 export * from "./ptyHandover.cp";
 export * from "./vtSnapshot.cp";
+export * from "./portDiscovery.cp";
+export * from "./hangWatchdog.cp";
+export * from "./sshDeploy.cp";

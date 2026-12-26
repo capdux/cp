@@ -55,3 +55,7 @@
 
 ## 2026-12-27 — `@cap/opentui` v0.1.0 Official Native Package (`task-capcode-20261227-cap-opentui-pkg`)
 - Shipped `/data/dev/cp/packages/@cap/opentui` v0.1.0 (MIT, upstream `anomalyco/opentui` `56d3791` unmodified) with 5.6 MB stripped `prebuilt/linux-x86_64/libopentui.so`, 228/228 Phase 1 C-ABI symbols isolated in `src/{_sys,_consts,_bridge}.cp`, and 100% Safe Strict-RAII public layer (`src/{context,scene,textEditor,markdown,index}.cp`). Verified `cap/test/testCapOpentui.cp` linked live against `libopentui.so` with 0B leaked & 0 active native allocations + 8/8 ecosystem CI gates PASS.
+
+## 2026-12-27 — Orca Tier 1 & Tier 2 Final Sweep (8 Pure-CP Strict-RAII Modules + `cap-hostd` v0.2.0)
+- Completed full absorption of all remaining high-leverage Orca engineering gems (`cowClone.cp`, `shellEnvDoctor.cp`, `fileLock.cp`, `portDiscovery.cp`, `diffReview.cp`, `elementGrab.cp`, `hangWatchdog.cp`, `sshDeploy.cp` — all MIT Orca `// Origin:` tagged, 0 FFI, 0 `unsafe`, 0 leaks).
+- Verified `cap/test/testOrcaTier1And2.cp` 5/5 PASS (`std.testing.allocator` 0B leaked) + 8/8 ecosystem CI gates PASS, and upgraded standalone `/data/dev/caphostd` to v0.2.0 (`doctor`, `ports`, `deploy-plan`).

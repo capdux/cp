@@ -46386,8 +46386,8 @@
     ]
   },
   "@agent/browser": {
-    "version": "0.3.0",
-    "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX tree extreme compression, geometric/z-index semantic DOM pruning, Set-of-Mark (SoM) annotation, multi-signal self-healing element locator, CDP network-idle tracker, page state snapshot/diff & screenshot deduplicator, browser context-loss error classifier, read-only AwaitHuman gate detector, Unicode AX text normalizer, native date/time/color/range control recognizer, zero-trust URL/SSRF policy engine, multi-tenant session hub, and RFC 8878 Zstd (BRK1) cold archive",
+    "version": "0.4.0",
+    "description": "Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with DOM/AX compression, semantic DOM pruning, SoM annotation, Design Mode element grabber & minimal CSS selector generator, self-healing locator, CDP network-idle, page state snapshot/diff, AwaitHuman detector, SSRF policy, and Zstd archive",
     "path": "packages/@agent/browser",
     "main": "src/index.cp",
     "license": "MIT",
@@ -46598,8 +46598,8 @@
   },
   "@cap/host-io": {
     "name": "@cap/host-io",
-    "version": "0.2.0",
-    "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1), bounded process-tree host & kill gate, zero-stat FS & shallow .git watcher with 50ms coalescer and delivery canary",
+    "version": "0.3.0",
+    "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction, bounded process-tree host & kill gate, zero-stat FS & shallow .git watcher, login-shell PATH resolver & environment doctor, and POSIX flock advisory file lock + atomic writer",
     "path": "packages/@cap/host-io",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46612,8 +46612,8 @@
   },
   "@cap/vcs-snapshot": {
     "name": "@cap/vcs-snapshot",
-    "version": "0.1.0",
-    "description": "Pure-CP Strict-RAII VCS worktree lifecycle manager, .gitignore matcher, unified diff generator, file status tracker, and Zstd wire-frame incremental workspace snapshot & point-in-time rollback engine",
+    "version": "0.2.0",
+    "description": "Pure-CP Strict-RAII VCS worktree lifecycle manager, FICLONE CoW reflink worktree cloner, .gitignore matcher, unified diff generator, file status tracker, and Zstd wire-frame incremental workspace snapshot & rollback engine",
     "path": "packages/@cap/vcs-snapshot",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46626,8 +46626,8 @@
   },
   "@cap/machine-link": {
     "name": "@cap/machine-link",
-    "version": "0.3.0",
-    "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, headless VT100/ANSI screen & replay snapshotter, remote mounts, file tickets, and BrowserTunnelRouter",
+    "version": "0.4.0",
+    "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live handover, headless VT100/ANSI replay, dev-server port auto-discovery, zero-false-kill hang watchdog, zero-touch SSH deploy/upgrade planner, remote mounts, file tickets, and BrowserTunnelRouter",
     "path": "packages/@cap/machine-link",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46656,8 +46656,8 @@
   },
   "@agent/acp": {
     "name": "@agent/acp",
-    "version": "0.2.0",
-    "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, Chat<->Terminal session state machine, OpenCode/Antigravity/ClaudeCode dialect adapters, Agent Hooks NeedsYou tracker + idempotent hook auto-installer, multi-account quota pool, AI Vault scanner + session handoff snapshots, and AG-UI SSE streaming bridge",
+    "version": "0.3.0",
+    "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, multi-agent dialect adapters, Chat<->Terminal session state machine, quota/hooks control plane + idempotent hook auto-installer, AI Vault scanner + session handoff snapshots, line-level Diff review annotations, and AG-UI event bridge",
     "path": "packages/@agent/acp",
     "main": "src/index.cp",
     "license": "MIT",

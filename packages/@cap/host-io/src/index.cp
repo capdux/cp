@@ -339,3 +339,5 @@ pub fn formatHostIoCapabilitiesJson(alloc: std.mem.Allocator, policy: HostIoPoli
 
 export * from "./processHost.cp";
 export * from "./fsWatch.cp";
+export * from "./shellEnvDoctor.cp";
+export * from "./fileLock.cp";

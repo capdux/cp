@@ -12,3 +12,4 @@ export * from "./hooksQuota.cp";
 export * from "./aguiBridge.cp";
 export * from "./hookInstaller.cp";
 export * from "./vaultHandoff.cp";
+export * from "./diffReview.cp";

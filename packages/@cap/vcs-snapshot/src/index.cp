@@ -1846,3 +1846,5 @@ fn buildDiffReport(
 
     return report;
 }
+
+export * from "./cowClone.cp";
