@@ -46626,8 +46626,8 @@
   },
   "@cap/machine-link": {
     "name": "@cap/machine-link",
-    "version": "0.1.0",
-    "description": "Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-write remote workspace mounts, HMAC-SHA256 one-time file tickets, and loopback SSRF-guarded BrowserTunnelRouter",
+    "version": "0.2.0",
+    "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & bidirectional frame splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, remote workspace mounts, signed file tickets, and SSRF-guarded BrowserTunnelRouter",
     "path": "packages/@cap/machine-link",
     "license": "MIT",
     "source_registry": "capcode",
@@ -46635,7 +46635,9 @@
     "cp_target": "@cap/machine-link",
     "aliases": [
       "machine-link",
-      "remote-machine-link"
+      "remote-machine-link",
+      "orca-relay",
+      "pty-handover"
     ]
   },
   "@cap/cappage-builder": {
@@ -46650,6 +46652,23 @@
     "aliases": [
       "cappage-builder",
       "pwa-builder"
+    ]
+  },
+  "@agent/acp": {
+    "name": "@agent/acp",
+    "version": "0.1.0",
+    "description": "Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, Chat<->Terminal session state machine, OpenCode/Antigravity/ClaudeCode dialect adapters, Agent Hooks NeedsYou tracker, multi-account quota pool, and AG-UI SSE streaming bridge",
+    "path": "packages/@agent/acp",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "orca",
+    "source_name": "src/main/acp + src/main/native-chat + src/main/agent-hooks",
+    "cp_target": "@agent/acp",
+    "aliases": [
+      "agent-acp",
+      "acp-protocol",
+      "orca-acp",
+      "@cap/agent-acp"
     ]
   }
 }

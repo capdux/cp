@@ -42,3 +42,9 @@
 
 ## 2026-12-27 — `cap:css` HWB 1-ULP, LCH 6-SigFig & Font Math Validation (`task-capsurf-20261227-css-color4-hwb-lch-font-sign`)
 - Fixed 1-ULP underflow in `lib/css/color4.cp` (`hwbToSrgbVec` + `c4ClampU8`), switched `appendC4Num` to CSSOM 6 significant digits (`lch(10 20 1.28rad)` -> `lch(10 20 73.3386)`), and hardened `lib/css/font.cp` `checkFontMathUnits` for unary `-sign(...)`, `container-progress`/`media-progress`, and `sin`/`cos`/`tan` angle-only inner validation (`testCssPageAndColor4.cp` 7/7 PASS, `testCssValidationAndColor4.cp` 13/13 PASS).
+
+## 2026-12-27 — Orca Core Asset Absorption (`@cap/machine-link` v0.2.0 + `@agent/acp` v0.1.0)
+- Executed 5-way zero-conflict parallel Pure-CP Strict-RAII absorption of Orca's highest-leverage architectural pillars (`stablyai/orca` MIT, all files tagged with `// Origin:` provenance headers):
+  1. `@cap/machine-link` v0.2.0 (`relay.cp`, `callers.cp`, `ptyHandover.cp`): X25519 Relay host proof & bidirectional frame splice + disconnect ring buffer (never dropping critical control frames) + fail-closed RPC caller admission matrix + `pty-bridge-v1` 4 MiB live daemon handover & atomic `.p<hex>` socket ownership.
+  2. `@agent/acp` v0.1.0 (`protocol.cp`, `session.cp`, `dialects.cp`, `hooksQuota.cp`, `aguiBridge.cp`): JSON-RPC 2.0 ACP core + Chat↔Terminal session state machine + OpenCode / Antigravity (`agy`) / Claude Code dialects + Agent Hooks "Needs You" detector + multi-account quota rotation pool + direct AG-UI SSE/RFC 6902 bridge.
+- Verified 15/15 tests PASS (`testCapcodeUpstreamPartB2.cp` 7/7, `testCapMachineLinkRelay.cp` 4/4, `testAgentAcp.cp` 4/4, `std.testing.allocator` 0B leaked), 8/8 ecosystem CI gates PASS, and submitted integration handoff tickets to `capdux_agy` and `capcode_agy`.

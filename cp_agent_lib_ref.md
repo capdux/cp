@@ -1,7 +1,7 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
 > **更新日期**：2026-12-27 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
-> **覆盖规模**：内置标准库 **219 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方多租户 AI Agent 平台套件 **40 包**（`@agent/*`）+ 官方纯 CP/原生包 **2225 包**（`@cap/*`）+ 上游映射 **2612 条**（npm 1358 / crates.io 1188）。
+> **覆盖规模**：内置标准库 **219 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方多租户 AI Agent 平台套件 **41 包**（`@agent/*`）+ 官方纯 CP/原生包 **2225 包**（`@cap/*`）+ 上游映射 **2612 条**（npm 1358 / crates.io 1188）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `@agent/<name>`（AI Agent 平台）或 `@cap/<name>`，**严禁重复造轮子**；
 > 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@agent/*` / `@cap/*` 直接读 **`packages/@agent/<name>/src/index.cp`** 或 **`packages/@cap/<name>/src/index.d.cp`**；
@@ -245,7 +245,7 @@
 
 ## 四、 官方多租户 AI Agent 平台套件 (`@agent/*`)
 
-共 **40 个**（纯 CP 零 FFI，位于 `packages/@agent/*`，`import { ... } from "@agent/<name>"`，精确导出查 `cap brief @agent/<name>`）：`@agent/approval` · `@agent/artifactVault` · `@agent/audit` · `@agent/billing` · `@agent/browser` · `@agent/channel` · `@agent/codeSession` · `@agent/codeWorkspace` · `@agent/contextRouter` · `@agent/cron` · `@agent/docChunker` · `@agent/egressRelay` · `@agent/eval` · `@agent/eventBus` · `@agent/flags` · `@agent/gateway` · `@agent/guardrail` · `@agent/handoff` · `@agent/harness` · `@agent/mcp` · `@agent/memoryGraph` · `@agent/memorySync` · `@agent/modelRouter` · `@agent/oauthVault` · `@agent/promptRegistry` · `@agent/quota` · `@agent/rag` · `@agent/rateShield` · `@agent/rbac` · `@agent/replay` · `@agent/saga` · `@agent/scheduler` · `@agent/schemaGuard` · `@agent/sdk` · `@agent/secrets` · `@agent/skillSandbox` · `@agent/telemetry` · `@agent/toolCache` · `@agent/usageLedger` · `@agent/webhook`
+共 **41 个**（纯 CP 零 FFI，位于 `packages/@agent/*`，`import { ... } from "@agent/<name>"`，精确导出查 `cap brief @agent/<name>`）：`@agent/acp` · `@agent/approval` · `@agent/artifactVault` · `@agent/audit` · `@agent/billing` · `@agent/browser` · `@agent/channel` · `@agent/codeSession` · `@agent/codeWorkspace` · `@agent/contextRouter` · `@agent/cron` · `@agent/docChunker` · `@agent/egressRelay` · `@agent/eval` · `@agent/eventBus` · `@agent/flags` · `@agent/gateway` · `@agent/guardrail` · `@agent/handoff` · `@agent/harness` · `@agent/mcp` · `@agent/memoryGraph` · `@agent/memorySync` · `@agent/modelRouter` · `@agent/oauthVault` · `@agent/promptRegistry` · `@agent/quota` · `@agent/rag` · `@agent/rateShield` · `@agent/rbac` · `@agent/replay` · `@agent/saga` · `@agent/scheduler` · `@agent/schemaGuard` · `@agent/sdk` · `@agent/secrets` · `@agent/skillSandbox` · `@agent/telemetry` · `@agent/toolCache` · `@agent/usageLedger` · `@agent/webhook`
 
 ## 五、 生态包分类索引（裸包名 + 原生 C/C++ `@cap/*`，共 2225 包）
 

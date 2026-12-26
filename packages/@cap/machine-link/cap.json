@@ -1,7 +1,7 @@
 {
   "name": "@cap/machine-link",
-  "ver": "0.1.0",
-  "description": "Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-write remote workspace mounts, HMAC-SHA256 one-time file tickets, and loopback SSRF-guarded BrowserTunnelRouter",
+  "ver": "0.2.0",
+  "description": "Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & bidirectional frame splice, disconnect ring buffer, fail-closed RPC caller admission, pty-bridge-v1 live daemon handover, remote workspace mounts, signed file tickets, and SSRF-guarded BrowserTunnelRouter",
   "main": "src/index.cp",
   "license": "MIT"
 }
