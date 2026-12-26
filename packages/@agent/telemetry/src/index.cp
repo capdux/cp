@@ -1876,3 +1876,4 @@ export {
     TraceRollup,
     TraceRollupBuilder,
 } from "./rollup.cp";
+export * from "./otelGenAi.cp";

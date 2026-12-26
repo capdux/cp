@@ -3040,3 +3040,5 @@ pub fn renderDiffMarkdown(out_alloc: std.mem.Allocator, report: TrajectoryDiffRe
     };
     return owned;
 }
+
+export * from "./traceToEval.cp";

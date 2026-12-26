@@ -4280,3 +4280,5 @@ export {
     resolveBordaRanking,
 } from "./borda.cp";
 
+export * from "./a2a.cp";
+

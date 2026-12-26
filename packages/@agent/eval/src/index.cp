@@ -2201,3 +2201,5 @@ export {
     evaluateTraceBatch,
     TraceSuiteAccumulator,
 } from "./traceEval.cp";
+
+export * from "./harnessCompiler.cp";
