@@ -178,6 +178,8 @@ pub const PageMarginEdge = _pagerule.PageMarginEdge;
 pub const PageMarginBox = _pagerule.PageMarginBox;
 pub const PageSelector = _pagerule.PageSelector;
 pub const PagePosition = _pagerule.Position;
+pub const CssPageBoxGeometry = _pagerule.CssPageBoxGeometry;
+pub const parseAtPageGeometry = _pagerule.parseAtPageGeometry;
 
 import _primitives from "./primitives.cp";
 pub const Percentage = _primitives.Percentage;

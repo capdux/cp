@@ -1507,3 +1507,5 @@ pub fn isValidCssColorSyntax(val: []const u8): bool {
     if (s.len == 0) return false;
     return isValidCssColorSyntaxInner(s, 0);
 }
+
+export * from "./color4.cp";
