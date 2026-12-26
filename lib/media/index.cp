@@ -1015,3 +1015,29 @@ export {
     Vp8DepacketizeOutcome,
     Vp8RtpDepacketizer,
 } from "./webmMux.cp";
+
+// --- Magic-Byte Sniffer, SVG XSS Guard, PNG/Image Dims, ICNS Extractor & Blob Cache ---
+export {
+    DEFAULT_MAX_SNIFF_MEDIA_BYTES,
+    SNIFF_MAX_RASTER_SIDE,
+    MediaSniffError,
+    SniffedMediaKind,
+    SvgSafetyViolation,
+    SvgSafetyReport,
+    PngDimensions,
+    SniffedImageDims,
+    IcnsFrame,
+    IcnsFrameIter,
+    SniffedBlobMeta,
+    SniffedBlobRecord,
+    MediaSniffStore,
+    isSvgDocument,
+    sniffMediaKind,
+    inspectSvgSafety,
+    isSafeSvg,
+    sniffSafeMediaKind,
+    parsePngDimensions,
+    detectImageDimensions,
+    extractIcnsPng,
+    matchesIfNoneMatch,
+} from "./sniff.cp";

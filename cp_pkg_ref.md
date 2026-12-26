@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-27 | 收录可安装包：**2294** 个（本地 `packages/` 实装：**2296** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-27 | 收录可安装包：**2298** 个（本地 `packages/` 实装：**2300** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -29,22 +29,22 @@ cap from -rs ./my-rs-project
 
 ## 二、功能域目录
 
-1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **28** 个包
+1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **29** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **121** 个包
-3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **318** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **646** 个包
+3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **319** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **647** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **318** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **106** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **148** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **178** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
-11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **95** 个包
+11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **96** 个包
 12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **136** 个包
 
 ## 1. Browser & Automation
 
-> 浏览器自动化 / CDP / DOM / 爬虫（共 28 个包）
+> 浏览器自动化 / CDP / DOM / 爬虫（共 29 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -52,6 +52,7 @@ cap from -rs ./my-rs-project
 | `@cap/browser-use` | cp-native | - | Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness (initBrows… | `std`, `BROWSER_USE_VERSION`, `MAX_JSON_DEPTH`, `TRACKER_RING_CAPACITY`, `FNV1A_OFFSET_BASIS` |
 | `@cap/codemode-engine` | cp-native | - | Pure-CP Strict-RAII CodeMode execution engine: AST tool-call scanner, BM25 tool search, O… | `std`, `MAX_VALUE_DEPTH`, `BM25_K1`, `OPENAPI_MAX_ERROR_BODY_CHARS`, `BROWSER_TUNNEL_DEFAULT_TTL_MS` |
 | `@cap/html5ever` | crates.io:html5ever | `html5ever`, `parse5` | html5ever native Rust Servo HTML5 parser, RcDom rewriter & serializer C-ABI bindings for… | `version`, `parseAndSerialize`, `rewriteIndexHtml`, `extractAssetLinks` |
+| `@cap/machine-link` | cp-native | - | Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-writ… | `std`, `MAX_TUNNELS`, `MAX_HANDSHAKES`, `DEFAULT_PAIRING_TTL_MS`, `DEFAULT_HEARTBEAT_TIMEOUT_MS` |
 | `browserslist` | npm:browserslist | `browserslist-query` | Zero-heap Browserslist query clause parser and browser version matcher | `BrowserOp`, `BrowserClause`, `blqStartsWithWord`, `blqParseU32`, `blqIsDeadBrowser` |
 | `caniuse-api` | npm:caniuse-api | - | Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, get… | `BrowserStat`, `FeatureData`, `BrowserSupport`, `contains`, `parseLeftVersion` |
 | `cheerio-select` | npm:cheerio-select | - | CSS selector engine supporting jQuery positional pseudo-selectors (:first, :last, :eq, :g… | `isFilterName`, `findMatchingParen`, `hasPositionalFilter`, `parseIntArg`, `getLimit` |
@@ -207,10 +208,11 @@ cap from -rs ./my-rs-project
 
 ## 3. Crypto, Hashing & Security
 
-> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 318 个包）
+> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 319 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/cappage-builder` | cp-native | - | Pure-CP Strict-RAII declarative CapPage Card/Page/App scaffolder, static contract & sandb… | `std`, `ArtifactKind`, `artifactKindName`, `isValidArtifactId`, `first` |
 | `@cap/json-schema` | cp-native | - | Pure-CP JSON Schema Draft 2020-12 validator & LLM tool-call argument repair-diagnostic ge… | `std`, `MAX_DEPTH`, `DEFAULT_MAX_ERRORS`, `ValidationOptions`, `ValidationErrorItem` |
 | `@cap/kicad` | github:kicad | `kicad`, `kicad-headless` | Strict-RAII CP bindings for KiCad S-Expression AST, verified SQLite PartStore, headless E… | - |
 | `@cap/less` | crates.io:undercoat | `gulp-less`, `less`, `undercoat` | Less 4.x native Rust compiler (undercoat) C-ABI bindings & cap:task plugin for CP (zero N… | `LessOutput`, `deinit`, `version`, `compile`, `lessVinyl` |
@@ -532,13 +534,14 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 646 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 647 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@atproto/syntax` | npm:@atproto/syntax, crates.io:atrium-api | `at-uri` | Zero-allocation AT Protocol / Bluesky at:// URI, NSID, and Record Key (rkey) validator, p… | `AtUri`, `invalidAtUri`, `isLowerAlpha`, `isAlpha`, `isDigit` |
 | `@aws-sdk/util-arn-parser` | npm:@aws-sdk/util-arn-parser, crates.io:aws-arn | `arn-parser` | Zero-heap AWS ARN (Amazon Resource Name) parser, formatter, partition validator, resource… | `Arn`, `bytesEq`, `isValidPartition`, `parseArn`, `appendSlice` |
 | `@cap/curl` | c:curl | `curl` | libcurl (v8.23.0) multiprotocol network transfer library (HTTP/FTP/Proxy/Multipart) for C… | `cp_curl_version`, `cp_curl_global_init`, `cp_curl_global_cleanup`, `cp_curl_http_get`, `cp_curl_free` |
+| `@cap/host-io` | cp-native | - | Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1)… | `std`, `HostIoMode`, `asStr`, `DuxCapability`, `name` |
 | `@cap/http-wire` | cp-native | - | Zero-dependency RFC 9112 HTTP/1.1 wire parser/serializer and POSIX loopback TCP listener… | `std`, `MAX_HTTP_WIRE_BYTES`, `ParsedHttp1Request`, `Http1Response`, `deinit` |
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
@@ -2177,11 +2180,12 @@ cap from -rs ./my-rs-project
 
 ## 11. Testing, Validation & Diagnostics
 
-> 测试 / 断言 / Schema 校验 / 诊断与错误处理（共 95 个包）
+> 测试 / 断言 / Schema 校验 / 诊断与错误处理（共 96 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/oxlint` | crates.io:oxc | `oxc`, `oxlint` | Oxlint (Oxc Rust parser + semantic + AST linter) native C-ABI bindings & cap:task plugin | `LintResult`, `deinit`, `version`, `lint`, `oxlintVinyl` |
+| `@cap/vcs-snapshot` | cp-native | - | Pure-CP Strict-RAII VCS worktree lifecycle manager, .gitignore matcher, unified diff gene… | `std`, `PATCH_CONTEXT_LINES`, `MAX_PATCH_BYTES`, `MAX_TOTAL_PATCH_BYTES`, `SNAPSHOT_MAGIC` |
 | `@faker-js/faker` | npm:@faker-js/faker | `chance`, `fake`, `fake-rs`, `faker` | Zero-allocation deterministic fake data generator (xoshiro256** PRNG, person/network/text… | `splitmixStep`, `rotl7`, `rotl45`, `appendByte`, `appendBytes` |
 | `aggregate-error` | npm:aggregate-error | - | Create an error from multiple errors with cleaned, indented stack traces in pure CP | `ErrorItem`, `cleanInternalStack`, `AggregateError`, `init`, `errors` |
 | `ajv-draft-04` | npm:ajv-draft-04 | - | Ajv JSON Schema Draft-04 validator with id schemaId and boolean exclusiveMinimum/exclusiv… | `AjvOptions`, `ValidationError`, `LimitCheckResult`, `checkMaximum`, `checkMinimum` |

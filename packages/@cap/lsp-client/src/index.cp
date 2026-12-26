@@ -1541,3 +1541,6 @@ pub struct LspDiagnosticStore {
         return out.toOwnedSlice() catch return LspError.OutOfMemory;
     }
 }
+
+export * from "./diagnosticsLoop.cp";
+

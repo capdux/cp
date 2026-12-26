@@ -477,16 +477,14 @@ pub struct Sys {
 
     /// Bind the current thread to a specific CPU core using Zig 0.17 std.os.linux.
     static fn setAffinity(core_id: usize): !void {
-        zig {
-            var cpu_set = std.mem.zeroes(std.os.linux.cpu_set_t);
-            const word_idx = core_id / @bitSizeOf(usize);
-            const bit_idx: u6 = @intCast(core_id % @bitSizeOf(usize));
-            if (word_idx < cpu_set.len) {
-                cpu_set[word_idx] |= (@as(usize, 1) << bit_idx);
-            }
-            const tid: std.os.linux.pid_t = @intCast(std.os.linux.syscall0(.gettid));
-            try std.os.linux.sched_setaffinity(tid, &cpu_set);
+        let cpu_set = std.mem.zeroes(std.os.linux.cpu_set_t);
+        const word_idx = core_id / @bitSizeOf(usize);
+        const bit_idx: u6 = @intCast(core_id % @bitSizeOf(usize));
+        if (word_idx < cpu_set.len) {
+            cpu_set[word_idx] |= (@as(usize, 1) << bit_idx);
         }
+        const tid: std.os.linux.pid_t = @intCast(std.os.linux.syscall0(.gettid));
+        try std.os.linux.sched_setaffinity(tid, &cpu_set);
     }
 
     /// Load a dynamic library (e.g., .so/.dylib).
@@ -1473,4 +1471,13 @@ export {
     checkLiuLaylandSchedulable,
     simulateEdfSchedule,
 } from "./drfSched.cp";
+
+// --- pty (Pure Safe Strict-RAII POSIX PTY Driver) ---
+export {
+    PtyError,
+    PtySize,
+    PtySpawnOptions,
+    PtyExitStatus,
+    PtySession,
+} from "./pty.cp";
 

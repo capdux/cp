@@ -130,3 +130,19 @@ export {
 } from "./plist.cp";
 
 export * from "./crontab.cp";
+
+export {
+    LAYERED_DEFAULT_MAX_EXPAND_DEPTH,
+    LAYERED_DEFAULT_MAX_FILE_BYTES,
+    LayeredConfigError,
+    ConfigLayer,
+    LayeredValueKind,
+    LayeredDiagnosticKind,
+    SchemaMigrationAction,
+    LayeredDiagnostic,
+    ConfigLayerSource,
+    SchemaMigrationRule,
+    SchemaMigrationHookFn,
+    LayeredConfigOptions,
+    LayeredConfig,
+} from "./layered.cp";

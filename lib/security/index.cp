@@ -47,3 +47,29 @@ export {
 } from "./audit.cp";
 
 export * from "./redact.cp";
+
+export {
+    SsrfError,
+    IpClass,
+    SsrfPolicyMode,
+    Ipv4Addr,
+    Ipv4Cidr,
+    Ipv6Addr,
+    Ipv6Cidr,
+    ParsedTargetUrl,
+    SsrfPolicy,
+    SsrfValidator,
+    isObfuscatedIpv4Host,
+    isLoopbackHost,
+    classifyHost,
+    isPrivateOrReservedIp,
+} from "./ssrf.cp";
+
+export {
+    DEFAULT_TICKET_TTL_MS,
+    DEFAULT_TICKET_DOMAIN,
+    TicketError,
+    IssuedTicket,
+    VerifiedTicket,
+    TicketService,
+} from "./ticket.cp";

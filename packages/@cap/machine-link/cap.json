@@ -1,0 +1,7 @@
+{
+  "name": "@cap/machine-link",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-write remote workspace mounts, HMAC-SHA256 one-time file tickets, and loopback SSRF-guarded BrowserTunnelRouter",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

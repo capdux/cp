@@ -1,0 +1,7 @@
+{
+  "name": "@cap/cappage-builder",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII declarative CapPage Card/Page/App scaffolder, static contract & sandbox auditor, zero-build ESM preview manifest generator, and installable SPA/PWA bundler",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

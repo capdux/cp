@@ -328,3 +328,24 @@ export {
     validateAgentProfile,
     mergeWorkspaceMarkdown,
 } from "./profiles.cp";
+
+export {
+    DialectBridgeError,
+    DialectWireKind,
+    DialectEndpointConfig,
+    DialectSseChunkKind,
+    DialectSseChunk,
+    DialectSseStreamBridge,
+    LlmBridgeConfig,
+    LlmBridgeTurnOutput,
+    resolveDialectEndpoint,
+    resolveDialectDefaultBaseUrl,
+    mapDialectToLlmProviderKind,
+    appendDialectJsonEscaped,
+    buildDialectMessagesJson,
+    buildDialectRequestBody,
+    parseDialectSseLine,
+    collectDialectSseText,
+    parseLlmBridgeSseBuffer,
+    executeLlmBridgeTurn,
+} from "./dialectBridge.cp";

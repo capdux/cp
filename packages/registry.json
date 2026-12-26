@@ -46136,7 +46136,7 @@
     ]
   },
   "@agent/codeSession": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Pure-CP multi-tenant coding agent session tree with branching & rewind, token-budgeted linear history, content-hashed LSP diagnostic cache, multi-provider model router with 3-strike circuit breaker, and Zstd (CSN1) session hibernation for CapCode on Capdux",
     "path": "packages/@agent/codeSession",
     "main": "src/index.cp",
@@ -46595,5 +46595,61 @@
     "path": "packages/@cap/plugin-sdk",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "@cap/host-io": {
+    "name": "@cap/host-io",
+    "version": "0.1.0",
+    "description": "Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1) with capability policy, virtual shell allowlist, and wire protocol payload builders for VfsDux, ShellDux, EgressDux, WasmDux, PtyDux, and EdgeWebDux",
+    "path": "packages/@cap/host-io",
+    "license": "MIT",
+    "source_registry": "capcode",
+    "source_name": "src/io/hostIo.cp",
+    "cp_target": "@cap/host-io",
+    "aliases": [
+      "host-io",
+      "capdux-host-io"
+    ]
+  },
+  "@cap/vcs-snapshot": {
+    "name": "@cap/vcs-snapshot",
+    "version": "0.1.0",
+    "description": "Pure-CP Strict-RAII VCS worktree lifecycle manager, .gitignore matcher, unified diff generator, file status tracker, and Zstd wire-frame incremental workspace snapshot & point-in-time rollback engine",
+    "path": "packages/@cap/vcs-snapshot",
+    "license": "MIT",
+    "source_registry": "capcode",
+    "source_name": "src/opencode/core/vcsCore.cp",
+    "cp_target": "@cap/vcs-snapshot",
+    "aliases": [
+      "vcs-snapshot",
+      "workspace-snapshot"
+    ]
+  },
+  "@cap/machine-link": {
+    "name": "@cap/machine-link",
+    "version": "0.1.0",
+    "description": "Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-write remote workspace mounts, HMAC-SHA256 one-time file tickets, and loopback SSRF-guarded BrowserTunnelRouter",
+    "path": "packages/@cap/machine-link",
+    "license": "MIT",
+    "source_registry": "capcode",
+    "source_name": "src/opencode/core/machineLink.cp",
+    "cp_target": "@cap/machine-link",
+    "aliases": [
+      "machine-link",
+      "remote-machine-link"
+    ]
+  },
+  "@cap/cappage-builder": {
+    "name": "@cap/cappage-builder",
+    "version": "0.1.0",
+    "description": "Pure-CP Strict-RAII declarative CapPage Card/Page/App scaffolder, static contract & sandbox auditor, zero-build ESM preview manifest generator, and installable SPA/PWA bundler",
+    "path": "packages/@cap/cappage-builder",
+    "license": "MIT",
+    "source_registry": "capcode",
+    "source_name": "src/cappage/builder.cp",
+    "cp_target": "@cap/cappage-builder",
+    "aliases": [
+      "cappage-builder",
+      "pwa-builder"
+    ]
   }
 }

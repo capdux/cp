@@ -74,3 +74,17 @@ export {
     GitProvider,
     HostedGitInfo,
 } from "./hostedGitInfo.cp";
+
+// === Multi-File Unified Diff / Git Patch Splitter ===
+export {
+    PatchSplitError,
+    PatchLineCounts,
+    GitPatchChunkView,
+    OwnedGitPatchChunk,
+    GitPatchSplitResult,
+    GitPatchChunkIter,
+    countPatchLines,
+    extractFileFromPatchChunk,
+    splitGitPatchViews,
+    splitGitPatch,
+} from "./patchSplit.cp";
