@@ -6341,7 +6341,11 @@ fn computeGridLayoutInternal(
             const row_span_h = items[k].standalone_area_h orelse definiteTrackSpanSize(row_tracks, r0, r1, row_gap, inner_h, sg_has_rows);
             const eff_parent_h: f32? = row_span_h orelse inner_h;
             const cstyle_x = store.getStyle(items[k].node);
-            const cyclic_pct_w = (cstyle_x.size.width.kind == .Percent) && !spanHasDefiniteTracks(col_tracks, c0, c1, inner_w);
+            const col_tracks_definite = spanHasDefiniteTracks(col_tracks, c0, c1, inner_w);
+            const cyclic_pct_w = (cstyle_x.size.width.kind == .Percent) && !col_tracks_definite;
+            const cyclic_pct_w_content = (cstyle_x.size.width.kind == .Percent
+                || cstyle_x.min_size.width.kind == .Percent
+                || cstyle_x.max_size.width.kind == .Percent) && !col_tracks_definite;
             const max_w_eff: f32? = if (cyclic_pct_w && cstyle_x.max_size.width.kind == .Percent) null else items[k].max_w;
             let known_child_w: f32? = if (cyclic_pct_w) null else items[k].exp_w;
             if (cw := known_child_w) {
@@ -6386,8 +6390,9 @@ fn computeGridLayoutInternal(
                 is_last_x
             );
             // CSS Align 3 §9.3 / CSS Grid §10.6: Items with cyclic percentage width in non-definite
-            // columns whose vertical baseline is synthesized do not participate in baseline alignment.
-            if (!cyclic_pct_w || has_real_x) {
+            // columns do not participate in baseline alignment if their baseline depends on their
+            // size (synthesized vertical baseline, or any content-baseline padding shim).
+            if ((!content_col_bl || !cyclic_pct_w_content) && (!cyclic_pct_w || has_real_x)) {
                 const bl_x = gridChildBaselineX(
                     xbout.first_baseline_x,
                     xbout.last_baseline_x,
@@ -6988,7 +6993,11 @@ fn computeGridLayoutInternal(
                 known_child_w = f32Max(items[k].pb_w, f32Clamp(cw, items[k].min_w, items[k].max_w));
             }
             const cstyle_y = store.getStyle(items[k].node);
-            const cyclic_pct_h = (cstyle_y.size.height.kind == .Percent) && !spanHasDefiniteTracks(row_tracks, r0, r1, inner_h);
+            const row_tracks_definite = spanHasDefiniteTracks(row_tracks, r0, r1, inner_h);
+            const cyclic_pct_h = (cstyle_y.size.height.kind == .Percent) && !row_tracks_definite;
+            const cyclic_pct_h_content = (cstyle_y.size.height.kind == .Percent
+                || cstyle_y.min_size.height.kind == .Percent
+                || cstyle_y.max_size.height.kind == .Percent) && !row_tracks_definite;
             const max_h_eff: f32? = if (cyclic_pct_h && cstyle_y.max_size.height.kind == .Percent) null else items[k].max_h;
             let known_child_h: f32? = if (cyclic_pct_h) null else items[k].exp_h;
             if (ch := known_child_h) {
@@ -7016,8 +7025,8 @@ fn computeGridLayoutInternal(
             );
             // CSS Align 3 §9.3 / CSS Grid §10.6: Items with cyclic percentage height in non-definite
             // rows do not participate in baseline alignment if their baseline depends on their size
-            // (synthesized first baseline or any last baseline).
-            if (!cyclic_pct_h || (!is_last_y && has_real_y)) {
+            // (synthesized first baseline, any last baseline, or any content-baseline padding shim).
+            if ((!content_row_bl || !cyclic_pct_h_content) && (!cyclic_pct_h || (!is_last_y && has_real_y))) {
                 const first_bl = gridChildBaselineY(
                     bout.first_baseline_y,
                     bout.last_baseline_y,
