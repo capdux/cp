@@ -1823,6 +1823,64 @@ fn testComputeSizePrefersSingleBaselineItemInRow0(): !void {
     try std.testing.expectApproxEqAbs(@as(f32, 13.0), gl.location.y, 0.01);
 }
 
+// Regression test for CSS Grid §10.6 cyclic baseline exclusion in ComputeSize & PerformLayout:
+// An orthogonal item with percentage height (`height: 20%`, `writing-mode: vertical-rl`) in an
+// intrinsic `auto` row does NOT participate in baseline alignment and MUST NOT be preferred over
+// an earlier non-baseline item in row 0 when selecting the grid container's baseline.
+fn testCyclicPercentBaselineExcludedFromContainerBaseline(): !void {
+    let mctx = TestMeasureCtx{};
+    // 0: item0 (col 0, align-self: start, height 40, baseline 30)
+    mctx.specs[0] = LeafSpec{ w: 30.0, h: 40.0, fb_y: 30.0, lb_y: 30.0 };
+    // 1: item1 (col 1, align-self: baseline, vertical-rl + height: 20% -> cyclic, excluded!)
+    mctx.specs[1] = LeafSpec{ w: 20.0, h: 20.0, fb_y: null, lb_y: null };
+    // 2: peer in outer baseline-aligned flex row (height 40, baseline 30)
+    mctx.specs[2] = LeafSpec{ w: 20.0, h: 40.0, fb_y: 30.0, lb_y: 30.0 };
+
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    let s0 = Style.default();
+    s0.align_self = .Start;
+    const item0 = try tree.newLeafWithContext(s0, specCtx(&mctx, 0));
+
+    let s1 = Style.default();
+    s1.align_self = .Baseline;
+    s1.writing_mode = .VerticalRl;
+    s1.size.height = Dimension.percent(0.2);
+    const item1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 1));
+
+    let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+    let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+    let gs = Style.default();
+    gs.display = .Grid;
+    gs.size.height = Dimension.length(100.0);
+    gs.grid_template_columns = &cols;
+    gs.grid_template_rows = &rows;
+    let gch: [2]u32 = [item0, item1];
+    const inner_grid = try tree.newWithChildren(gs, &gch);
+
+    const peer = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2));
+
+    let flex_s = Style.default();
+    flex_s.display = .Flex;
+    flex_s.align_items = .Baseline;
+    let fch: [2]u32 = [peer, inner_grid];
+    const row_flex = try tree.newWithChildren(flex_s, &fch);
+
+    try tree.computeLayoutWithBaselines(
+        row_flex,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(300.0), height: AvailableSpace.maxContent() },
+        testMeasureWithBaselines,
+        null
+    );
+
+    const pl = try tree.layout(peer);
+    const gl = try tree.layout(inner_grid);
+    // item1 is cyclic and excluded -> inner_grid uses item0's baseline (30), matching peer (30) -> y=0!
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), pl.location.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), gl.location.y, 0.01);
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1834,5 +1892,6 @@ pub fn main(): !void {
     try testComputeSizeBaselineStretchedItem();
     try testBlockSkipsEmptyChildForRealBaseline();
     try testComputeSizePrefersSingleBaselineItemInRow0();
-    std.debug.print("testTaffyGridBaseline: ALL 10 SUITES PASSED\n", .{});
+    try testCyclicPercentBaselineExcludedFromContainerBaseline();
+    std.debug.print("testTaffyGridBaseline: ALL 11 SUITES PASSED\n", .{});
 }

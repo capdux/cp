@@ -6968,8 +6968,9 @@ fn computeGridLayoutInternal(
                 is_last_y
             );
             // CSS Align 3 §9.3 / CSS Grid §10.6: Items with cyclic percentage height in non-definite
-            // rows whose horizontal baseline is synthesized do not participate in baseline alignment.
-            if (!cyclic_pct_h || has_real_y) {
+            // rows do not participate in baseline alignment if their baseline depends on their size
+            // (synthesized first baseline or any last baseline).
+            if (!cyclic_pct_h || (!is_last_y && has_real_y)) {
                 const first_bl = gridChildBaselineY(
                     bout.first_baseline_y,
                     bout.last_baseline_y,
@@ -7436,9 +7437,7 @@ fn computeGridLayoutInternal(
                     let ki: usize = 0;
                     while (ki < direct_item_count) {
                         if (items[ki].row_start == 0) {
-                            const is_bl = items[ki].align_self == .Baseline
-                                && !items[ki].margin_top_auto
-                                && !items[ki].margin_bottom_auto;
+                            const is_bl = items[ki].row_baseline_participates && !items[ki].row_baseline_is_last;
                             if (bk := best_k) {
                                 if ((is_bl && !best_is_bl) || (is_bl == best_is_bl && items[ki].col_start < items[bk].col_start)) {
                                     best_k = ki;
@@ -7554,7 +7553,7 @@ fn computeGridLayoutInternal(
                     }
                 }
                 const last_row_idx = num_rows - 1;
-                if (row_bl_groups.items[last_row_idx].last_has) {
+                if (row_bl_groups.items[last_row_idx].last_has || row_bl_groups.items[last_row_idx].last_count > 0) {
                     est_lb_y = origin_y + row_tracks[last_row_idx].offset + row_tracks[last_row_idx].base_size - row_bl_groups.items[last_row_idx].last_max;
                 } else {
                     est_lb_y = est_fb_y;
@@ -7890,9 +7889,8 @@ fn computeGridLayoutInternal(
         }
 
         if (!container_suppresses_bl && style.overflow.y == .Visible) {
-            const y_auto_margin = items[k].margin_top_auto || items[k].margin_bottom_auto;
             if (r0 == 0) {
-                if (items[k].align_self == .Baseline && !y_auto_margin && !found_explicit_first_bl_y) {
+                if (items[k].row_baseline_participates && !items[k].row_baseline_is_last && !found_explicit_first_bl_y) {
                     first_baseline_y = pos.y_without_relative_offset + fm.fb_y;
                     found_explicit_first_bl_y = true;
                 } else if (first_baseline_y == null) {
@@ -7900,7 +7898,7 @@ fn computeGridLayoutInternal(
                 }
             }
             if (r1 == num_rows) {
-                if (items[k].align_self == .LastBaseline && !y_auto_margin) {
+                if (items[k].row_baseline_participates && items[k].row_baseline_is_last) {
                     last_baseline_y = pos.y_without_relative_offset + fm.lb_y;
                     found_explicit_last_bl_y = true;
                 } else if (!found_explicit_last_bl_y) {
@@ -7909,7 +7907,6 @@ fn computeGridLayoutInternal(
             }
         }
         if (!container_suppresses_bl && style.overflow.x == .Visible && style.writing_mode.isVertical()) {
-            const x_auto_margin = items[k].margin_left_auto || items[k].margin_right_auto;
             const is_first_col = if (style.writing_mode == .VerticalRl)
                 (if (is_rtl) c0 == 0 else c1 == num_cols)
             else
@@ -7919,7 +7916,7 @@ fn computeGridLayoutInternal(
             else
                 (if (is_rtl) c0 == 0 else c1 == num_cols);
             if (is_first_col) {
-                if (items[k].justify_self == .Baseline && !x_auto_margin && !found_explicit_first_bl_x) {
+                if (items[k].col_baseline_participates && items[k].justify_self == .Baseline && !found_explicit_first_bl_x) {
                     first_baseline_x = pos.x_without_relative_offset + fm.fb_x;
                     found_explicit_first_bl_x = true;
                 } else if (first_baseline_x == null) {
@@ -7927,7 +7924,7 @@ fn computeGridLayoutInternal(
                 }
             }
             if (is_last_col) {
-                if (items[k].justify_self == .LastBaseline && !x_auto_margin) {
+                if (items[k].col_baseline_participates && items[k].justify_self == .LastBaseline) {
                     last_baseline_x = pos.x_without_relative_offset + fm.lb_x;
                     found_explicit_last_bl_x = true;
                 } else if (!found_explicit_last_bl_x) {

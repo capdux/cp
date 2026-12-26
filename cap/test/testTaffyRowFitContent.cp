@@ -451,6 +451,84 @@ fn testWrappingItemHorizontalMarginInFitContentRow(): !void {
     try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
 }
 
+// Regression test for WPT grid-fit-content-tracks-dont-stretch-001 (.grid 4/10/16/22/28/34):
+// Constrained 20x10 container with fit-content(200px) / fit-content(100px) MUST stay at
+// min-content 100x75 (never expand to 200x50) under normal/stretch/start; unconstrained 400x200
+// expands to 200x50 (clamped at 200px, never stretched to 400px).
+fn ahemWordsMeasure(
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): Size<f32> {
+    * = avail_height;
+    * = node_id;
+    * = context;
+    let w: f32 = 325.0;
+    if (kw := known_width) {
+        w = kw;
+    } else if (avail_width.isMinContent()) {
+        w = 100.0;
+    } else if (avail_width.isMaxContent()) {
+        w = 325.0;
+    } else if (aw := avail_width.intoOption()) {
+        w = if (aw < 100.0) 100.0 else if (aw > 325.0) 325.0 else aw;
+    }
+    const h: f32 = known_height orelse (if (w >= 325.0) @as(f32, 25.0) else if (w >= 200.0) @as(f32, 50.0) else @as(f32, 75.0));
+    return Size<f32>{ width: w, height: h };
+}
+
+fn testFitContentTracksDontStretchConstrainedAndUnconstrained(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    const jc_modes: [3]JustifyContent? = [null, .Stretch, .Start];
+    const ac_modes: [3]AlignContent? = [null, .Stretch, .Start];
+    let mi: usize = 0;
+    while (mi < 3) : (mi += 1) {
+        // Constrained 20x10 container -> child must stay at min-content 100x75
+        const c1 = try tree.newLeafWithContext(Style.default(), MeasureContext.fromId(1));
+        const cols: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(200.0)];
+        const rows: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(100.0)];
+        let gs1 = Style.default();
+        gs1.display = .Grid;
+        gs1.size = Size<Dimension>{ width: Dimension.length(20.0), height: Dimension.length(10.0) };
+        gs1.justify_content = jc_modes[mi];
+        gs1.align_content = ac_modes[mi];
+        gs1.grid_template_columns = cols[0..];
+        gs1.grid_template_rows = rows[0..];
+        let g1_ch: [1]NodeId = [c1];
+        const g1 = try tree.newWithChildren(gs1, &g1_ch);
+        try tree.computeLayoutWithMeasure(
+            g1,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.definite(600.0) },
+            ahemWordsMeasure,
+            null
+        );
+        const l1 = try tree.layout(c1);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), l1.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 75.0), l1.size.height, 0.01);
+
+        // Unconstrained 400x200 container -> child expands up to fit-content limit 200x50 (never 400x200)
+        const c2 = try tree.newLeafWithContext(Style.default(), MeasureContext.fromId(1));
+        let gs2 = gs1;
+        gs2.size = Size<Dimension>{ width: Dimension.length(400.0), height: Dimension.length(200.0) };
+        let g2_ch: [1]NodeId = [c2];
+        const g2 = try tree.newWithChildren(gs2, &g2_ch);
+        try tree.computeLayoutWithMeasure(
+            g2,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.definite(600.0) },
+            ahemWordsMeasure,
+            null
+        );
+        const l2 = try tree.layout(c2);
+        try std.testing.expectApproxEqAbs(@as(f32, 200.0), l2.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), l2.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFitContentZero();
     try testFitContent40();
@@ -458,5 +536,6 @@ pub fn main(): !void {
     try testMinContentSingleTrackAndThreeTrackSpan();
     try testSpanTwoMultiItemBatch();
     try testWrappingItemHorizontalMarginInFitContentRow();
-    std.debug.print("testTaffyRowFitContent: ALL 6 SUITES PASSED\n", .{});
+    try testFitContentTracksDontStretchConstrainedAndUnconstrained();
+    std.debug.print("testTaffyRowFitContent: ALL 7 SUITES PASSED\n", .{});
 }
