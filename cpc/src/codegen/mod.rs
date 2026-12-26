@@ -3141,4 +3141,106 @@ pub fn bad(from_: []const u8, to_: []const u8): []const []const u8 {
             );
         }
     }
+
+    #[test]
+    fn test_borrow_out_buf_slice_and_ffi_opaque_ptr_no_false_positive() {
+        let transpile_lib = |src: &str| -> String {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse should succeed");
+            let mut cg = Codegen::new();
+            cg.is_lib_mode = true;
+            cg.generate_module(&module)
+        };
+
+        // 1. normalizePosix(temp[0..t_len], buf) must NOT trigger E0200 because result borrows `buf`, not `temp`.
+        let ok_out_buf = r#"
+pub fn normalizePosix(filepath: []const u8, buf: []u8): []const u8 {
+    if (filepath.len == 0 or buf.len == 0) return "";
+    buf[0] = filepath[0];
+    return buf[0 .. 1];
+}
+
+pub fn joinPosix(buf: []u8): []const u8 {
+    let temp: [64]u8 = @splat(0);
+    let t_len: usize = 4;
+    return normalizePosix(temp[0 .. t_len], buf);
+}
+"#;
+        let zig = transpile_lib(ok_out_buf);
+        assert!(zig.contains("pub fn joinPosix("));
+
+        // 2. Direct return of local slice `temp[0..t_len]` must still trigger E0200.
+        let bad_local_slice = r#"
+pub fn badSlice(): []const u8 {
+    let temp: [64]u8 = @splat(0);
+    let t_len: usize = 4;
+    return temp[0 .. t_len];
+}
+"#;
+        let err = std::panic::catch_unwind(|| transpile_lib(bad_local_slice))
+            .expect_err("direct local slice return must fail with E0200");
+        let msg = err
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg.contains("Cannot return reference to local variable") && msg.contains("temp"),
+            "unexpected error for badSlice: {}",
+            msg
+        );
+
+        // 3. Returning local buffer passed as `buf` to normalizePosix must still trigger E0200.
+        let bad_local_buf = r#"
+pub fn normalizePosix(filepath: []const u8, buf: []u8): []const u8 {
+    if (filepath.len == 0 or buf.len == 0) return "";
+    buf[0] = filepath[0];
+    return buf[0 .. 1];
+}
+
+pub fn badOutBuf(input: []const u8): []const u8 {
+    let local_buf: [64]u8 = @splat(0);
+    return normalizePosix(input, local_buf[0 .. 64]);
+}
+"#;
+        let err2 = std::panic::catch_unwind(|| transpile_lib(bad_local_buf))
+            .expect_err("local output buffer escape must fail with E0200");
+        let msg2 = err2
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err2.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg2.contains("Cannot return reference to local variable")
+                && msg2.contains("local_buf"),
+            "unexpected error for badOutBuf: {}",
+            msg2
+        );
+
+        // 4. FFI opaque pointer returns (`(*Opaque)?`) must NOT be treated as exclusive mutable borrows of arguments (E0202).
+        let ok_ffi_opaque = r#"
+pub @c {
+    @opaque struct WasmMod {}
+    @opaque struct WasmInst {}
+    @opaque struct WasmExecEnv {}
+    fn c_instantiate(m: *WasmMod): (*WasmInst)?;
+    fn c_create_ee(inst: *WasmInst): (*WasmExecEnv)?;
+    fn c_register(inst: *WasmInst, m: *WasmMod);
+}
+
+pub fn runWasm(active_mod: *WasmMod): (*WasmExecEnv)? {
+    const inst_opt = unsafe { c_instantiate(active_mod) };
+    if (inst := inst_opt) {
+        const ee_opt = unsafe { c_create_ee(inst) };
+        if (ee_opt != null) {
+            unsafe { c_register(inst, active_mod); }
+            return ee_opt;
+        }
+    }
+    return null;
+}
+"#;
+        let zig_ffi = transpile_lib(ok_ffi_opaque);
+        assert!(zig_ffi.contains("pub fn runWasm("));
+    }
 }

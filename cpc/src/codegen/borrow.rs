@@ -1378,6 +1378,40 @@ impl Codegen {
         sources
     }
 
+    fn is_ffi_opaque_or_raw_ptr_borrow(&self, ty: &Type) -> bool {
+        let inner = match ty {
+            Type::Optional(opt_inner) => opt_inner.as_ref(),
+            Type::ErrorUnion(ok_inner) => ok_inner.as_ref(),
+            other => other,
+        };
+        match inner {
+            Type::RawPtr { .. }
+            | Type::ManyRawPtr(_)
+            | Type::CPtr(_)
+            | Type::SentinelPtr(_, _)
+            | Type::Any
+            | Type::USize => true,
+            Type::BorrowType { inner: b_inner, .. } => match b_inner.as_ref() {
+                Type::Any => true,
+                Type::Ref(id) => {
+                    if id.sym == "anyopaque" || id.sym == "any" || id.sym.starts_with("c.") {
+                        return true;
+                    }
+                    if let Some(cls) = self.class_defs.get(&id.sym) {
+                        if cls.meta.iter().any(|m| {
+                            m.name.sym == "opaque" || m.name.sym == "extern" || m.name.sym == "c"
+                        }) {
+                            return true;
+                        }
+                    }
+                    false
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     fn collect_call_arg_borrow_sources(
         &self,
         arg: &Expr,
@@ -1385,6 +1419,23 @@ impl Codegen {
         ret_ty: &Type,
         sources: &mut Vec<(String, Option<String>)>,
     ) {
+        let unwrapped_ret = match ret_ty {
+            Type::Optional(inner) => inner.as_ref(),
+            Type::ErrorUnion(ok_ty) => ok_ty.as_ref(),
+            other => other,
+        };
+        // A mutable return reference/slice cannot borrow from a read-only input parameter.
+        let ret_is_mut_ref_or_slice = matches!(
+            unwrapped_ret,
+            Type::Array(_) | Type::BorrowType { is_mut: true, .. }
+        );
+        let param_is_immut_ref_or_slice = matches!(
+            param_ty,
+            Type::String | Type::BorrowType { is_mut: false, .. }
+        );
+        if ret_is_mut_ref_or_slice && param_is_immut_ref_or_slice {
+            return;
+        }
         let is_scalar_primitive = |t: &Type| {
             matches!(
                 t,
@@ -1408,11 +1459,6 @@ impl Codegen {
         let is_scalar_borrow_param = match param_ty {
             Type::BorrowType { inner, .. } => is_scalar_primitive(inner),
             _ => false,
-        };
-        let unwrapped_ret = match ret_ty {
-            Type::Optional(inner) => inner.as_ref(),
-            Type::ErrorUnion(ok_ty) => ok_ty.as_ref(),
-            other => other,
         };
         let is_slice_like_ret = match unwrapped_ret {
             Type::Array(_) | Type::String => true,
@@ -1912,17 +1958,21 @@ impl Codegen {
                             }
                         }
                         if let Some(ret_ty) = &sig.return_type {
-                            let borrow_ret_info = match ret_ty {
-                                Type::BorrowType {
-                                    is_mut, lifetimes, ..
-                                } => Some((*is_mut, lifetimes.as_slice())),
-                                Type::Optional(inner) => match &**inner {
+                            let borrow_ret_info = if self.is_ffi_opaque_or_raw_ptr_borrow(ret_ty) {
+                                None
+                            } else {
+                                match ret_ty {
                                     Type::BorrowType {
                                         is_mut, lifetimes, ..
                                     } => Some((*is_mut, lifetimes.as_slice())),
+                                    Type::Optional(inner) => match &**inner {
+                                        Type::BorrowType {
+                                            is_mut, lifetimes, ..
+                                        } => Some((*is_mut, lifetimes.as_slice())),
+                                        _ => None,
+                                    },
                                     _ => None,
-                                },
-                                _ => None,
+                                }
                             };
                             if let Some((is_mut, lifetimes)) = borrow_ret_info {
                                 let mut sources = Vec::new();
@@ -1943,10 +1993,61 @@ impl Codegen {
                                         }
                                     }
                                 } else {
+                                    // If a function returns a read-only slice (`[]const T` / `string`)
+                                    // and accepts a mutable output buffer slice (`[]T`) of the same
+                                    // element type (e.g. `normalizePosix(path: []const u8, buf: []u8): []const u8`),
+                                    // the returned slice comes from the output buffer rather than read-only inputs.
+                                    let ret_immut_slice_elem: Option<&Type> = match match ret_ty {
+                                        Type::Optional(inner) => inner.as_ref(),
+                                        Type::ErrorUnion(ok_ty) => ok_ty.as_ref(),
+                                        other => other,
+                                    } {
+                                        Type::String => Some(&Type::U8),
+                                        Type::BorrowType {
+                                            is_mut: false,
+                                            inner,
+                                            ..
+                                        } => match inner.as_ref() {
+                                            Type::Array(elem) => Some(elem.as_ref()),
+                                            _ => None,
+                                        },
+                                        _ => None,
+                                    };
+                                    let has_matching_mut_out_slice =
+                                        ret_immut_slice_elem.map_or(false, |ret_elem| {
+                                            sig.params.iter().any(|p| match &p.ty {
+                                                Type::Array(elem) => elem.as_ref() == ret_elem,
+                                                Type::BorrowType {
+                                                    is_mut: true,
+                                                    inner,
+                                                    ..
+                                                } => matches!(
+                                                    inner.as_ref(),
+                                                    Type::Array(elem) if elem.as_ref() == ret_elem
+                                                ),
+                                                _ => false,
+                                            })
+                                        });
                                     // Tier 1 & Tier 2: Automatic Elision (single ref param) or Default Union (all object/ref params)
                                     for (pos, param) in sig.params.iter().enumerate() {
                                         if is_comptime_or_type_param(param) {
                                             continue;
+                                        }
+                                        if has_matching_mut_out_slice {
+                                            let is_immut_slice_param = matches!(
+                                                &param.ty,
+                                                Type::String
+                                            ) || matches!(
+                                                &param.ty,
+                                                Type::BorrowType {
+                                                    is_mut: false,
+                                                    inner,
+                                                    ..
+                                                } if matches!(inner.as_ref(), Type::Array(_))
+                                            );
+                                            if is_immut_slice_param {
+                                                continue;
+                                            }
                                         }
                                         let is_obj_param = matches!(
                                             param.ty,
