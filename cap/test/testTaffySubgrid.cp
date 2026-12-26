@@ -3136,6 +3136,121 @@ fn testSubgridAutoTrackSizing002BaselineAlignment(): !void {
     }
 }
 
+// Suite 22: WPT grid-gap-008.html & grid-gap-009.html — vertical-lr + direction:rtl
+//           orthogonal subgrids with percentage column-gap / row-gap & exact physical Y mirroring!
+// ----------------------------------------------------------------------------
+fn testSubgridGridGap008And009VlrRtl(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    const g_bdr = Rect<LengthPercentage>{
+        top: LengthPercentage.length(3.0),
+        bottom: LengthPercentage.length(3.0),
+        left: LengthPercentage.length(3.0),
+        right: LengthPercentage.length(3.0),
+    };
+
+    // 22a. WPT grid-gap-008.html:
+    //   .grid { width: 300px; height: 500px; border: 3px; grid: 100px auto / 200px auto }
+    //   .subgrid.vlr { writing-mode: vertical-lr; direction: rtl; grid: 50px / subgrid;
+    //                  column-gap: 10%; grid-area: span 2 / span 2; justify-content: end; }
+    //   span (hl) -> width=50px, y = 3 + 100 + 25 = 128px (relative to subgrid: y = 125px)!
+    {
+        let sp8_s = Style.default();
+        sp8_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.length(24.0) };
+        const span_leaf = try tree.newLeaf(sp8_s);
+        let sg_rows: [1]TrackSizingFunction = [TrackSizingFunction.length(50.0)];
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.writing_mode = .VerticalLr;
+        sg_s.direction = .Rtl;
+        sg_s.grid_subgrid_logical_axes = true;
+        sg_s.grid_subgrid_columns = true;
+        sg_s.grid_subgrid_column_gap_inherit = false;
+        sg_s.gap.width = LengthPercentage.percent(0.10);
+        sg_s.grid_template_rows = &sg_rows;
+        sg_s.justify_content = .End;
+        sg_s.align_content = .Start;
+        sg_s.grid_column = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        sg_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        let sg_ch: [1]u32 = [span_leaf];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_cols: [2]TrackSizingFunction = [TrackSizingFunction.length(200.0), TrackSizingFunction.auto()];
+        let p_rows: [2]TrackSizingFunction = [TrackSizingFunction.length(100.0), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.border = g_bdr;
+        gs.size = Size<Dimension>{ width: Dimension.length(306.0), height: Dimension.length(506.0) };
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() }
+        );
+        const sgl = try tree.layout(sg);
+        const sl = try tree.layout(span_leaf);
+        try std.testing.expectApproxEqAbs(@as(f32, 3.0), sgl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 125.0), sl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 128.0), sgl.location.y + sl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), sl.size.width, 0.01);
+    }
+
+    // 22b. WPT grid-gap-009.html:
+    //   .grid { width: 300px; height: 400px; border: 3px; grid: 100px auto / 200px auto }
+    //   .subgrid.vlr { writing-mode: vertical-lr; direction: rtl; grid: subgrid / 50px;
+    //                  row-gap: 10%; grid-area: span 2 / span 2; }
+    //   span (hl) -> width = 200 - 15 = 185px, height = 50px, y = 3 + 400 - 50 = 353px (rel y = 350px)!
+    {
+        let sp_s = Style.default();
+        sp_s.size = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
+        const span_leaf = try tree.newLeaf(sp_s);
+
+        let sg_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(50.0)];
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        sg_s.writing_mode = .VerticalLr;
+        sg_s.direction = .Rtl;
+        sg_s.grid_subgrid_logical_axes = true;
+        sg_s.grid_subgrid_rows = true;
+        sg_s.grid_subgrid_row_gap_inherit = false;
+        sg_s.gap.height = LengthPercentage.percent(0.10);
+        sg_s.grid_template_columns = &sg_cols;
+        sg_s.justify_content = .Stretch;
+        sg_s.align_content = .Stretch;
+        sg_s.grid_column = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        sg_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        let sg_ch: [1]u32 = [span_leaf];
+        const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+        let p_cols: [2]TrackSizingFunction = [TrackSizingFunction.length(200.0), TrackSizingFunction.auto()];
+        let p_rows: [2]TrackSizingFunction = [TrackSizingFunction.length(100.0), TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.border = g_bdr;
+        gs.size = Size<Dimension>{ width: Dimension.length(306.0), height: Dimension.length(406.0) };
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [sg];
+        const root = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() }
+        );
+        const sgl = try tree.layout(sg);
+        const sl = try tree.layout(span_leaf);
+        try std.testing.expectApproxEqAbs(@as(f32, 3.0), sgl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 350.0), sl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 353.0), sgl.location.y + sl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 185.0), sl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 50.0), sl.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -3158,5 +3273,6 @@ pub fn main(): !void {
     try testSubgridAutoTrackSizing002NoDoubleMargin();
     try testSubgridLineNames010Case10BareIdentPriority();
     try testSubgridAutoTrackSizing002BaselineAlignment();
-    std.debug.print("testTaffySubgrid: ALL 21 SUITES PASSED\n", .{});
+    try testSubgridGridGap008And009VlrRtl();
+    std.debug.print("testTaffySubgrid: ALL 22 SUITES PASSED\n", .{});
 }
