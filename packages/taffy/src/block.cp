@@ -742,6 +742,8 @@ fn performFinalLayoutOnInFlowChildren(
     let is_collapsing_with_first = true;
     let first_baseline: f32? = null;
     let last_baseline: f32? = null;
+    let first_fallback_baseline: f32? = null;
+    let last_fallback_baseline: f32? = null;
     let first_baseline_x: f32? = null;
     let last_baseline_x: f32? = null;
     // Whether the active margin set contains the margins of a self-collapsing element with
@@ -1212,26 +1214,25 @@ fn performFinalLayoutOnInFlowChildren(
             }
         }
 
-        // First & last baseline propagation (excludes relative offset; scroll containers use border-box bottom)
-        // A block container's first baseline is the first baseline of its first in-flow child,
-        // and its last baseline is the last baseline of its last in-flow child.
+        // First & last baseline propagation (CSS Box Alignment §9.3 / CSS 2.1 §10.8.1):
+        // Prefer in-flow children with a real baseline (skipping empty blocks with null baseline);
+        // only fall back to synthesized child bottom edges when no child provides a real baseline.
         {
-            let child_first_bl: f32 = final_size.height;
-            let child_last_bl: f32 = final_size.height;
-            if (!items[i].overflow.y.isScrollContainer()) {
-                if (fb := item_out.first_baseline_y) {
-                    child_first_bl = fb;
+            const child_y = loc_y - inset_offset.y;
+            if (!items[i].overflow.y.isScrollContainer() && item_out.first_baseline_y != null) {
+                const fb = item_out.first_baseline_y.?;
+                const lb = item_out.last_baseline_y orelse fb;
+                if (first_baseline == null) {
+                    first_baseline = child_y + fb;
                 }
-                if (lb := item_out.last_baseline_y) {
-                    child_last_bl = lb;
-                } else if (fb := item_out.first_baseline_y) {
-                    child_last_bl = fb;
+                last_baseline = child_y + lb;
+            } else {
+                const synth_bl = child_y + final_size.height;
+                if (first_fallback_baseline == null) {
+                    first_fallback_baseline = synth_bl;
                 }
+                last_fallback_baseline = synth_bl;
             }
-            if (first_baseline == null) {
-                first_baseline = (loc_y - inset_offset.y) + child_first_bl;
-            }
-            last_baseline = (loc_y - inset_offset.y) + child_last_bl;
 
             if (!items[i].overflow.x.isScrollContainer()) {
                 if (fbx := item_out.first_baseline_x) {
@@ -1364,8 +1365,8 @@ fn performFinalLayoutOnInFlowChildren(
         max_child_outer_width: max_child_outer_width,
         first_child_top_margin: first_child_top_margin,
         last_child_bottom_margin: last_child_bottom_margin,
-        first_baseline: first_baseline,
-        last_baseline: last_baseline,
+        first_baseline: first_baseline orelse first_fallback_baseline,
+        last_baseline: last_baseline orelse last_fallback_baseline,
         first_baseline_x: first_baseline_x,
         last_baseline_x: last_baseline_x,
     };
@@ -1831,6 +1832,8 @@ fn computeVerticalBlockLayout(
     let inflow_overflow = OverflowRect.zero();
     let first_baseline_y: f32? = null;
     let last_baseline_y: f32? = null;
+    let first_fallback_y: f32? = null;
+    let last_fallback_y: f32? = null;
     let first_baseline_x: f32? = null;
     let last_baseline_x: f32? = null;
 
@@ -1866,11 +1869,16 @@ fn computeVerticalBlockLayout(
         );
 
         if (!rec.is_float) {
-            if (!items.items[idx].overflow.y.isScrollContainer()) {
-                const cfb = rec.first_baseline_y orelse rec.size.height;
-                const clb = rec.last_baseline_y orelse cfb;
-                if (first_baseline_y == null) first_baseline_y = (phys_y - rec.rel_offset.y) + cfb;
-                last_baseline_y = (phys_y - rec.rel_offset.y) + clb;
+            const child_y = phys_y - rec.rel_offset.y;
+            if (!items.items[idx].overflow.y.isScrollContainer() && rec.first_baseline_y != null) {
+                const fb = rec.first_baseline_y.?;
+                const lb = rec.last_baseline_y orelse fb;
+                if (first_baseline_y == null) first_baseline_y = child_y + fb;
+                last_baseline_y = child_y + lb;
+            } else {
+                const synth_bl = child_y + rec.size.height;
+                if (first_fallback_y == null) first_fallback_y = synth_bl;
+                last_fallback_y = synth_bl;
             }
             if (!items.items[idx].overflow.x.isScrollContainer()) {
                 if (fbx := rec.first_baseline_x) {
@@ -1881,6 +1889,8 @@ fn computeVerticalBlockLayout(
             }
         }
     }
+    first_baseline_y = first_baseline_y orelse first_fallback_y;
+    last_baseline_y = last_baseline_y orelse last_fallback_y;
 
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const out_top_margin = CollapsibleMarginSet.fromMargin(margin.top);

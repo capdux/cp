@@ -1660,6 +1660,111 @@ fn testComputeSizeBaselineStretchedItem(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 9: Block Container Baseline Propagation Skips Empty Blocks
+//          (CSS Box Alignment §9.3 / WPT subgrid-baseline-001-ref.html)
+// ----------------------------------------------------------------------------
+fn testBlockSkipsEmptyChildForRealBaseline(): !void {
+    let mctx = TestMeasureCtx{};
+    // 9a. Leading empty block <z> (h=10, no baseline) + <x> (h=128, fb_y=102.4, lb_y=102.4)
+    //     inside Block container with padding-top: 20 -> real first_baseline_y = 20 + 10 + 102.4 = 132.4!
+    //     Verified against baseline-aligned peer (h=16, fb_y=12.8) in outer Grid:
+    //     peer shifts down by 132.4 - 12.8 = 119.6 (NOT 30 - 12.8 = 17.2 from empty <z>!).
+    mctx.specs[0] = LeafSpec{ w: 60.0, h: 128.0, fb_y: 102.4, lb_y: 102.4 };
+    mctx.specs[1] = LeafSpec{ w: 40.0, h: 16.0, fb_y: 12.8, lb_y: 12.8 };
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        let empty_z_s = Style.default();
+        empty_z_s.display = .Block;
+        empty_z_s.size = Size<Dimension>{ width: Dimension.length(60.0), height: Dimension.length(10.0) };
+        const empty_z = try tree.newLeaf(empty_z_s);
+
+        const real_x = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 0));
+
+        let blk_s = Style.default();
+        blk_s.display = .Block;
+        blk_s.padding.top = LengthPercentage.length(20.0);
+        blk_s.align_self = .Baseline;
+        let blk_ch: [2]u32 = [empty_z, real_x];
+        const blk = try tree.newWithChildren(blk_s, &blk_ch);
+
+        let peer_s = Style.default();
+        peer_s.align_self = .Baseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 1));
+
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let gch: [2]u32 = [peer, blk];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        const pl = try tree.layout(peer);
+        const bl = try tree.layout(blk);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), bl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 119.6), pl.location.y, 0.05);
+    }
+
+    // 9b. Trailing empty block <z> (h=30) after real-baseline child <x> (h=20, fb_y=12, lb_y=12):
+    //     Block total h=50, real last_baseline_y = 12 (descent = 38), NOT overwritten by trailing empty <z> (50, descent = 0)!
+    mctx.specs[2] = LeafSpec{ w: 40.0, h: 20.0, fb_y: 12.0, lb_y: 12.0 };
+    mctx.specs[3] = LeafSpec{ w: 40.0, h: 30.0, fb_y: 20.0, lb_y: 20.0 }; // descent = 10
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const real_x = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2));
+        let empty_z_s = Style.default();
+        empty_z_s.display = .Block;
+        empty_z_s.size = Size<Dimension>{ width: Dimension.length(40.0), height: Dimension.length(30.0) };
+        const empty_z = try tree.newLeaf(empty_z_s);
+
+        let blk_s = Style.default();
+        blk_s.display = .Block;
+        blk_s.align_self = .LastBaseline;
+        let blk_ch: [2]u32 = [real_x, empty_z];
+        const blk = try tree.newWithChildren(blk_s, &blk_ch);
+
+        let peer_s = Style.default();
+        peer_s.align_self = .LastBaseline;
+        const peer = try tree.newLeafWithContext(peer_s, specCtx(&mctx, 3));
+
+        let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let gch: [2]u32 = [blk, peer];
+        const grid = try tree.newWithChildren(gs, &gch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // blk descent = 50 - 12 = 38, peer descent = 30 - 20 = 10 -> peer shim = 28 -> row h = max(50, 30+28) = 58!
+        // blk y = 58 - 0 - 50 = 8 (lb at 8+12=20); peer y = 58 - 28 - 30 = 0 (lb at 20)!
+        const gl = try tree.layout(grid);
+        const bl = try tree.layout(blk);
+        const pl = try tree.layout(peer);
+        try std.testing.expectApproxEqAbs(@as(f32, 58.0), gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 8.0), bl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), pl.location.y, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1669,5 +1774,6 @@ pub fn main(): !void {
     try testFlexContainerBaselinesInGrid();
     try testContainerBaselineAutoMarginExclusion();
     try testComputeSizeBaselineStretchedItem();
-    std.debug.print("testTaffyGridBaseline: ALL 8 SUITES PASSED\n", .{});
+    try testBlockSkipsEmptyChildForRealBaseline();
+    std.debug.print("testTaffyGridBaseline: ALL 9 SUITES PASSED\n", .{});
 }
