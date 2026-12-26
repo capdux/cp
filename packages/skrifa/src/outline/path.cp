@@ -4,7 +4,7 @@
 // Ported from `skrifa::outline::{pen, path, hint, metrics}` (crates.io/skrifa@0.50.0).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import {
     BoundingBoxF32,
@@ -73,10 +73,10 @@ pub struct PathCommand {
 }
 
 /// Concrete outline pen that records `moveTo`, `lineTo`, `quadTo`, `curveTo`,
-/// and `close` commands into an owned `ArrayListUnmanaged(PathCommand)` and
+/// and `close` commands into an owned `ManagedVec<PathCommand>` and
 /// tracks bounding box and contour statistics.
 pub struct OutlinePen {
-    commands: std.ArrayListUnmanaged(PathCommand),
+    commands: ManagedVec<PathCommand>,
     allocator: std.mem.Allocator,
     hasPoints: bool,
     minX: f32,
@@ -88,7 +88,7 @@ pub struct OutlinePen {
     /// Creates a new empty `OutlinePen`.
     pub static fn init(allocator: std.mem.Allocator): OutlinePen {
         return OutlinePen {
-            .commands = std.ArrayListUnmanaged(PathCommand).empty,
+            .commands = ManagedVec<PathCommand>.init(allocator),
             .allocator = allocator,
             .hasPoints = false,
             .minX = 0.0,
@@ -101,7 +101,7 @@ pub struct OutlinePen {
 
     /// Releases recorded command buffer.
     pub fn deinit(*_) {
-        _.commands.deinit(_.allocator);
+        _.commands.deinit();
     }
 
     /// Clears recorded commands and resets bounds while retaining capacity.
@@ -134,20 +134,20 @@ pub struct OutlinePen {
     pub fn moveTo(*_, x: f32, y: f32): void! {
         _.expandBounds(x, y);
         _.contourCount += 1;
-        try _.commands.append(_.allocator, PathCommand.makeMoveTo(x, y));
+        _.commands.push(PathCommand.makeMoveTo(x, y))?;
     }
 
     /// Draws a straight line from the current point to `(x, y)`.
     pub fn lineTo(*_, x: f32, y: f32): void! {
         _.expandBounds(x, y);
-        try _.commands.append(_.allocator, PathCommand.makeLineTo(x, y));
+        _.commands.push(PathCommand.makeLineTo(x, y))?;
     }
 
     /// Draws a quadratic Bézier curve with control point `(cx, cy)` to `(x, y)`.
     pub fn quadTo(*_, cx: f32, cy: f32, x: f32, y: f32): void! {
         _.expandBounds(cx, cy);
         _.expandBounds(x, y);
-        try _.commands.append(_.allocator, PathCommand.makeQuadTo(cx, cy, x, y));
+        _.commands.push(PathCommand.makeQuadTo(cx, cy, x, y))?;
     }
 
     /// Draws a cubic Bézier curve with control points `(cx0, cy0)`, `(cx1, cy1)` to `(x, y)`.
@@ -155,12 +155,12 @@ pub struct OutlinePen {
         _.expandBounds(cx0, cy0);
         _.expandBounds(cx1, cy1);
         _.expandBounds(x, y);
-        try _.commands.append(_.allocator, PathCommand.makeCurveTo(cx0, cy0, cx1, cy1, x, y));
+        _.commands.push(PathCommand.makeCurveTo(cx0, cy0, cx1, cy1, x, y))?;
     }
 
     /// Closes the current subpath.
     pub fn close(*_): void! {
-        try _.commands.append(_.allocator, PathCommand.makeClose());
+        _.commands.push(PathCommand.makeClose())?;
     }
 
     /// Returns the slice of recorded `PathCommand`s.
@@ -210,7 +210,7 @@ pub struct OutlinePen {
         let first = true;
         for (cmd of _.commands.items) {
             if (!first) {
-                try buf.appendByte(' ');
+                buf.appendByte(' ')?;
             }
             first = false;
             const part = switch (cmd.kind) {
@@ -220,7 +220,7 @@ pub struct OutlinePen {
                 .CurveTo => std.fmt.bufPrint(&tmp, "C{d:.2},{d:.2} {d:.2},{d:.2} {d:.2},{d:.2}", .{ cmd.x0, cmd.y0, cmd.x1, cmd.y1, cmd.x2, cmd.y2 }) catch "",
                 .Close => "Z",
             };
-            try buf.appendSlice(part);
+            buf.appendSlice(part)?;
         }
         return buf.toOwnedSlice();
     }
@@ -333,11 +333,11 @@ pub struct Target {
     }
 
     pub fn isLight(): bool {
-        return _.kind == .smooth and _.smoothMode == .light;
+        return _.kind == .smooth && _.smoothMode == .light;
     }
 
     pub fn isLcd(): bool {
-        return _.kind == .smooth and (_.smoothMode == .lcd or _.smoothMode == .verticalLcd);
+        return _.kind == .smooth && (_.smoothMode == .lcd || _.smoothMode == .verticalLcd);
     }
 }
 

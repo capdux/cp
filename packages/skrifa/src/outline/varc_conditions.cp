@@ -81,19 +81,19 @@ pub fn applyVarcAxisValueDeltas(
     store: MultiItemVariationStore,
     varIdx: u32,
     parentCoords: []const F2Dot14,
-    axisValues: *[]F2Dot14,
+    axisValues: []F2Dot14,
 ) {
-    if (axisValues.*.len == 0 or parentCoords.len == 0) return;
+    if (axisValues.len == 0 || parentCoords.len == 0) return;
     let deltaBuf: [32]f32 = std.mem.zeroes([32]f32);
-    const n = @min(axisValues.*.len, deltaBuf.len);
+    const n = @min(axisValues.len, deltaBuf.len);
     let deltaSlice = deltaBuf[0..n];
-    evalMultiVarDeltas(store, varIdx, parentCoords, &deltaSlice);
+    evalMultiVarDeltas(store, varIdx, parentCoords, deltaSlice);
 
     let i: usize = 0;
     while (i < n) : (i += 1) {
         const deltaBits: i32 = @intFromFloat(@round(deltaBuf[i]));
-        const sum: i32 = @as(i32, axisValues.*[i].toBits()) +% deltaBits;
+        const sum: i32 = @as(i32, axisValues[i].toBits()) +% deltaBits;
         const clamped: i16 = @intCast(std.math.clamp(sum, -16384, 16384));
-        axisValues.*[i] = F2Dot14.fromBits(clamped);
+        axisValues[i] = F2Dot14.fromBits(clamped);
     }
 }

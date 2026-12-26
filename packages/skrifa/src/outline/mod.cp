@@ -57,7 +57,7 @@ pub struct HintingInstance {
             .autohintOpt = null,
             .useCffHinting = false,
         };
-        try inst.reconfigure(outlines, sizeArg, location, modeArg);
+        inst.reconfigure(outlines, sizeArg, location, modeArg)?;
         return inst;
     }
 
@@ -84,13 +84,13 @@ pub struct HintingInstance {
         _.modeVal = modeArg;
         _.useCffHinting = false;
 
-        if (!modeArg.isHinted() or sizeArg.isUnscaled()) return;
+        if (!modeArg.isHinted() || sizeArg.isUnscaled()) return;
 
         const fmt = outlines.format() orelse return DrawError.NoSources;
         _.formatVal = fmt;
 
-        const wantAutohint = (modeArg.engine == .autohint) or
-            (modeArg.engine == .auto and modeArg.target.isLight());
+        const wantAutohint = (modeArg.engine == .autohint) ||
+            (modeArg.engine == .auto && modeArg.target.isLight());
 
         if (wantAutohint) {
             if (_.autohintOpt != null) {
@@ -110,7 +110,7 @@ pub struct HintingInstance {
             _.ttEngineOpt.?.configure(outlines.font, sizeArg, location, modeArg.target) catch {
                 return DrawError.HintError;
             };
-        } else if (fmt == .cff or fmt == .cff2) {
+        } else if (fmt == .cff || fmt == .cff2) {
             _.useCffHinting = true;
         }
     }
@@ -153,16 +153,16 @@ pub struct OutlineGlyph {
         settings: DrawSettings,
         pen: *OutlinePen,
     ): AdjustedMetrics! {
-        if (settings.hinting.isHinted() and !settings.size.isUnscaled()) {
-            let inst = try HintingInstance.new(
+        if (settings.hinting.isHinted() && !settings.size.isUnscaled()) {
+            let inst = HintingInstance.new(
                 allocator,
                 _.collection,
                 settings.size,
                 settings.location,
                 settings.hinting,
-            );
+            )?;
             defer inst.deinit();
-            return _.drawWithHinting(allocator, settings.location, &inst, pen);
+            return _.drawWithHinting(allocator, settings.location, *inst, pen);
         }
         return _.collection.drawUnhinted(allocator, _.gid, settings.size, settings.location, pen);
     }
@@ -177,13 +177,13 @@ pub struct OutlineGlyph {
         if (hinting.autohintOpt != null) {
             let unscaledPen = OutlinePen.init(allocator);
             defer unscaledPen.deinit();
-            const metrics = try _.collection.drawUnhinted(
+            const metrics = _.collection.drawUnhinted(
                 allocator,
                 _.gid,
                 Size.unscaled(),
                 location,
-                &unscaledPen,
-            );
+                *unscaledPen,
+            )?;
             hinting.autohintOpt.?.hintOutline(_.gid, unscaledPen, pen) catch return DrawError.HintError;
             return metrics;
         }
@@ -255,13 +255,13 @@ pub struct OutlineGlyphCollection {
 
     /// Returns true if the font has no supported outline tables.
     pub fn isEmpty(): bool {
-        return _.formatOpt == null or _.glyphCountVal == 0;
+        return _.formatOpt == null || _.glyphCountVal == 0;
     }
 
     /// Returns an `OutlineGlyph` handle for `gid`, or `null` if out of bounds.
     pub fn get(gid: GlyphId): OutlineGlyph? {
         if (_.formatOpt == null) return null;
-        if (_.glyphCountVal > 0 and gid.toU32() >= _.glyphCountVal) return null;
+        if (_.glyphCountVal > 0 && gid.toU32() >= _.glyphCountVal) return null;
         return OutlineGlyph {
             .collection = _,
             .gid = gid,

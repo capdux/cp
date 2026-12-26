@@ -88,7 +88,7 @@ pub struct Shaper {
     pub fn assignFeatureStyles(
         allocator: std.mem.Allocator,
         baseScripts: []const ScriptId,
-        styleIds: *[]StyleClassId,
+        styleIds: []StyleClassId,
     ): void! {
         if (_.gsubOpt == null) return;
         const n = @min(baseScripts.len, styleIds.len);

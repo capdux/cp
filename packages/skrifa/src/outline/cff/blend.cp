@@ -24,13 +24,13 @@ import { HintState, FIXED_ONE, fixedMul, fixedDiv } from "./hint.cp";
 /// Stack layout after `blend`:
 ///   `[... blended_0 .. blended_{n-1}]`.
 pub fn execCff2Blend(
-    stack: *[]i32,
+    stack: []i32,
     stackLen: *usize,
     blendState: BlendState,
 ): void! {
     if (stackLen.* == 0) return DrawError.CharStringError;
     stackLen.* -= 1;
-    const nArgsRaw = @divTrunc(stack.*[stackLen.*], FIXED_ONE);
+    const nArgsRaw = @divTrunc(stack[stackLen.*], FIXED_ONE);
     if (nArgsRaw <= 0) return DrawError.CharStringError;
     const nArgs: usize = @intCast(nArgsRaw);
     const numScalars = blendState.numScalars();
@@ -42,14 +42,14 @@ pub fn execCff2Blend(
 
     let i: usize = 0;
     while (i < nArgs) : (i += 1) {
-        let accum: i32 = stack.*[baseStart + i];
+        let accum: i32 = stack[baseStart + i];
         let k: usize = 0;
         while (k < numScalars) : (k += 1) {
             const scalar = blendState.scalar(k);
-            const d = stack.*[deltaStart + i * numScalars + k];
+            const d = stack[deltaStart + i * numScalars + k];
             accum +%= fixedMul(d, scalar.toBits());
         }
-        stack.*[baseStart + i] = accum;
+        stack[baseStart + i] = accum;
     }
     stackLen.* = baseStart + nArgs;
 }
@@ -271,56 +271,56 @@ pub fn execFlexOperator(
 /// `stack[0..stackLen.*]` (and optional 32-slot transient array).
 pub fn execCffEscapeArith(
     escOp: u8,
-    stack: *[]i32,
+    stack: []i32,
     stackLen: *usize,
     transient: *[32]i32,
 ): bool! {
     switch (escOp) {
         3 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            const b = stack.*[stackLen.* - 1];
-            const a = stack.*[stackLen.* - 2];
-            stack.*[stackLen.* - 2] = if (a != 0 and b != 0) FIXED_ONE else 0;
+            const b = stack[stackLen.* - 1];
+            const a = stack[stackLen.* - 2];
+            stack[stackLen.* - 2] = if (a != 0 && b != 0) FIXED_ONE else 0;
             stackLen.* -= 1;
         },
         4 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            const b = stack.*[stackLen.* - 1];
-            const a = stack.*[stackLen.* - 2];
-            stack.*[stackLen.* - 2] = if (a != 0 or b != 0) FIXED_ONE else 0;
+            const b = stack[stackLen.* - 1];
+            const a = stack[stackLen.* - 2];
+            stack[stackLen.* - 2] = if (a != 0 || b != 0) FIXED_ONE else 0;
             stackLen.* -= 1;
         },
         5 => {
             if (stackLen.* < 1) return DrawError.CharStringError;
-            stack.*[stackLen.* - 1] = if (stack.*[stackLen.* - 1] == 0) FIXED_ONE else 0;
+            stack[stackLen.* - 1] = if (stack[stackLen.* - 1] == 0) FIXED_ONE else 0;
         },
         9 => {
             if (stackLen.* < 1) return DrawError.CharStringError;
-            const v = stack.*[stackLen.* - 1];
-            stack.*[stackLen.* - 1] = if (v < 0) -v else v;
+            const v = stack[stackLen.* - 1];
+            stack[stackLen.* - 1] = if (v < 0) -v else v;
         },
         10 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            stack.*[stackLen.* - 2] +%= stack.*[stackLen.* - 1];
+            stack[stackLen.* - 2] +%= stack[stackLen.* - 1];
             stackLen.* -= 1;
         },
         11 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            stack.*[stackLen.* - 2] -%= stack.*[stackLen.* - 1];
+            stack[stackLen.* - 2] -%= stack[stackLen.* - 1];
             stackLen.* -= 1;
         },
         12 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            stack.*[stackLen.* - 2] = fixedDiv(stack.*[stackLen.* - 2], stack.*[stackLen.* - 1]);
+            stack[stackLen.* - 2] = fixedDiv(stack[stackLen.* - 2], stack[stackLen.* - 1]);
             stackLen.* -= 1;
         },
         14 => {
             if (stackLen.* < 1) return DrawError.CharStringError;
-            stack.*[stackLen.* - 1] = 0 -% stack.*[stackLen.* - 1];
+            stack[stackLen.* - 1] = 0 -% stack[stackLen.* - 1];
         },
         15 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            stack.*[stackLen.* - 2] = if (stack.*[stackLen.* - 2] == stack.*[stackLen.* - 1]) FIXED_ONE else 0;
+            stack[stackLen.* - 2] = if (stack[stackLen.* - 2] == stack[stackLen.* - 1]) FIXED_ONE else 0;
             stackLen.* -= 1;
         },
         18 => {
@@ -328,57 +328,57 @@ pub fn execCffEscapeArith(
         },
         20 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            const idxRaw = @divTrunc(stack.*[stackLen.* - 1], FIXED_ONE);
-            const val = stack.*[stackLen.* - 2];
+            const idxRaw = @divTrunc(stack[stackLen.* - 1], FIXED_ONE);
+            const val = stack[stackLen.* - 2];
             stackLen.* -= 2;
-            if (idxRaw >= 0 and idxRaw < 32) {
+            if (idxRaw >= 0 && idxRaw < 32) {
                 transient[@intCast(idxRaw)] = val;
             }
         },
         21 => {
             if (stackLen.* < 1) return DrawError.CharStringError;
-            const idxRaw = @divTrunc(stack.*[stackLen.* - 1], FIXED_ONE);
-            if (idxRaw >= 0 and idxRaw < 32) {
+            const idxRaw = @divTrunc(stack[stackLen.* - 1], FIXED_ONE);
+            if (idxRaw >= 0 && idxRaw < 32) {
                 const idxU: usize = @intCast(idxRaw);
-                stack.*[stackLen.* - 1] = transient[idxU];
+                stack[stackLen.* - 1] = transient[idxU];
             } else {
-                stack.*[stackLen.* - 1] = 0;
+                stack[stackLen.* - 1] = 0;
             }
         },
         22 => {
             if (stackLen.* < 4) return DrawError.CharStringError;
-            const v2 = stack.*[stackLen.* - 1];
-            const v1 = stack.*[stackLen.* - 2];
-            const s2 = stack.*[stackLen.* - 3];
-            const s1 = stack.*[stackLen.* - 4];
-            stack.*[stackLen.* - 4] = if (v1 <= v2) s1 else s2;
+            const v2 = stack[stackLen.* - 1];
+            const v1 = stack[stackLen.* - 2];
+            const s2 = stack[stackLen.* - 3];
+            const s1 = stack[stackLen.* - 4];
+            stack[stackLen.* - 4] = if (v1 <= v2) s1 else s2;
             stackLen.* -= 3;
         },
         24 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            stack.*[stackLen.* - 2] = fixedMul(stack.*[stackLen.* - 2], stack.*[stackLen.* - 1]);
+            stack[stackLen.* - 2] = fixedMul(stack[stackLen.* - 2], stack[stackLen.* - 1]);
             stackLen.* -= 1;
         },
         26 => {
             if (stackLen.* < 1) return DrawError.CharStringError;
-            const v = stack.*[stackLen.* - 1];
+            const v = stack[stackLen.* - 1];
             if (v <= 0) {
-                stack.*[stackLen.* - 1] = 0;
+                stack[stackLen.* - 1] = 0;
             } else {
                 const vf: f64 = @as(f64, @floatFromInt(v)) / 65536.0;
-                stack.*[stackLen.* - 1] = @intFromFloat(@round(@sqrt(vf) * 65536.0));
+                stack[stackLen.* - 1] = @intFromFloat(@round(@sqrt(vf) * 65536.0));
             }
         },
         27 => {
-            if (stackLen.* < 1 or stackLen.* >= stack.*.len) return DrawError.CharStringError;
-            stack.*[stackLen.*] = stack.*[stackLen.* - 1];
+            if (stackLen.* < 1 || stackLen.* >= stack.len) return DrawError.CharStringError;
+            stack[stackLen.*] = stack[stackLen.* - 1];
             stackLen.* += 1;
         },
         28 => {
             if (stackLen.* < 2) return DrawError.CharStringError;
-            const tmp = stack.*[stackLen.* - 1];
-            stack.*[stackLen.* - 1] = stack.*[stackLen.* - 2];
-            stack.*[stackLen.* - 2] = tmp;
+            const tmp = stack[stackLen.* - 1];
+            stack[stackLen.* - 1] = stack[stackLen.* - 2];
+            stack[stackLen.* - 2] = tmp;
         },
         else => return false,
     }

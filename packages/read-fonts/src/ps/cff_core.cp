@@ -90,12 +90,12 @@ fn readOffsetBytes(bytes: []const u8, offSize: u8): usize! {
 
 fn readBeU16Slice(bytes: []const u8, pos: usize): u16! {
     if (pos + 2 > bytes.len) { return PsError.OutOfBounds; }
-    return readBeU16(bytes[pos..(pos + 2)]);
+    return std.mem.readInt(u16, bytes[pos..][0..2], .big);
 }
 
 fn readBeU32Slice(bytes: []const u8, pos: usize): u32! {
     if (pos + 4 > bytes.len) { return PsError.OutOfBounds; }
-    return readBeU32(bytes[pos..(pos + 4)]);
+    return std.mem.readInt(u32, bytes[pos..][0..4], .big);
 }
 
 // ============================================================================
@@ -144,7 +144,7 @@ pub struct Index1 {
     pub static fn read(data: FontData): Index1! {
         const bytes = data.asBytes();
         if (bytes.len < 2) { return PsError.OutOfBounds; }
-        const count = readBeU16(bytes[0..2]);
+        const count = std.mem.readInt(u16, bytes[0..][0..2], .big);
         if (count == 0) {
             return Index1 {
                 count: 0,
@@ -222,7 +222,7 @@ pub struct Index1 {
     }
 
     pub fn toCffIndex(): CffIndex {
-        return CffIndex.fromIndex1(_);
+        return CffIndex.fromIndex1(_.*);
     }
 }
 
@@ -247,7 +247,7 @@ pub struct Index2 {
     pub static fn read(data: FontData): Index2! {
         const bytes = data.asBytes();
         if (bytes.len < 4) { return PsError.OutOfBounds; }
-        const count = readBeU32(bytes[0..4]);
+        const count = std.mem.readInt(u32, bytes[0..][0..4], .big);
         if (count == 0) {
             return Index2 {
                 count: 0,
@@ -328,7 +328,7 @@ pub struct Index2 {
     }
 
     pub fn toCffIndex(): CffIndex {
-        return CffIndex.fromIndex2(_);
+        return CffIndex.fromIndex2(_.*);
     }
 }
 
@@ -501,11 +501,11 @@ pub struct StringId {
     }
 
     pub fn resolveStandard(): ([]const u8)? {
-        return standardString(_);
+        return standardString(_.*);
     }
 
     pub fn resolve(strings: CffIndex): ([]const u8)? {
-        if (stdStr := standardString(_)) {
+        if (stdStr := standardString(_.*)) {
             return stdStr;
         }
         if (customIdx := _.customIndex()) {
@@ -686,7 +686,7 @@ pub struct Charset {
                 let target: u32 = gid - 1;
                 let pos: usize = 0;
                 while (pos + 3 <= _.rawData.len) {
-                    const first = @as(u32, readBeU16(_.rawData[pos..(pos + 2)]));
+                    const first = @as(u32, std.mem.readInt(u16, _.rawData[pos..][0..2], .big));
                     const nLeft = @as(u32, _.rawData[pos + 2]);
                     if (target <= nLeft) {
                         const sid = first + target;
@@ -702,8 +702,8 @@ pub struct Charset {
                 let target: u32 = gid - 1;
                 let pos: usize = 0;
                 while (pos + 4 <= _.rawData.len) {
-                    const first = @as(u32, readBeU16(_.rawData[pos..(pos + 2)]));
-                    const nLeft = @as(u32, readBeU16(_.rawData[(pos + 2)..(pos + 4)]));
+                    const first = @as(u32, std.mem.readInt(u16, _.rawData[pos..][0..2], .big));
+                    const nLeft = @as(u32, std.mem.readInt(u16, _.rawData[(pos + 2)..][0..2], .big));
                     if (target <= nLeft) {
                         const sid = first + target;
                         if (sid <= 65535) { return StringId.new(@intCast(sid)); }
@@ -750,7 +750,7 @@ pub struct Charset {
                 let gid: u32 = 1;
                 let pos: usize = 0;
                 while (gid < _.numGlyphs && pos + 2 <= _.rawData.len) {
-                    const val = readBeU16(_.rawData[pos..(pos + 2)]);
+                    const val = std.mem.readInt(u16, _.rawData[pos..][0..2], .big);
                     if (val == rawSid) { return GlyphId.new(gid); }
                     gid += 1;
                     pos += 2;
@@ -761,7 +761,7 @@ pub struct Charset {
                 let gid: u32 = 1;
                 let pos: usize = 0;
                 while (gid < _.numGlyphs && pos + 3 <= _.rawData.len) {
-                    const first = @as(u32, readBeU16(_.rawData[pos..(pos + 2)]));
+                    const first = @as(u32, std.mem.readInt(u16, _.rawData[pos..][0..2], .big));
                     const nLeft = @as(u32, _.rawData[pos + 2]);
                     const target = @as(u32, rawSid);
                     if (target >= first && target <= first + nLeft) {
@@ -778,8 +778,8 @@ pub struct Charset {
                 let gid: u32 = 1;
                 let pos: usize = 0;
                 while (gid < _.numGlyphs && pos + 4 <= _.rawData.len) {
-                    const first = @as(u32, readBeU16(_.rawData[pos..(pos + 2)]));
-                    const nLeft = @as(u32, readBeU16(_.rawData[(pos + 2)..(pos + 4)]));
+                    const first = @as(u32, std.mem.readInt(u16, _.rawData[pos..][0..2], .big));
+                    const nLeft = @as(u32, std.mem.readInt(u16, _.rawData[(pos + 2)..][0..2], .big));
                     const target = @as(u32, rawSid);
                     if (target >= first && target <= first + nLeft) {
                         const found = gid + (target - first);
@@ -1031,7 +1031,7 @@ pub struct CffEncoding {
             const pos = i * 3;
             if (pos + 3 > _.supplementData.len) { break; }
             if (_.supplementData[pos] == code) {
-                const sid = readBeU16(_.supplementData[(pos + 1)..(pos + 3)]);
+                const sid = std.mem.readInt(u16, _.supplementData[(pos + 1)..][0..2], .big);
                 return StringId.new(sid);
             }
             i += 1;
@@ -1135,11 +1135,11 @@ pub struct FdSelect {
         }
         if (fmt == 3) {
             if (bytes.len < 5) { return PsError.OutOfBounds; }
-            const nRanges = @as(u32, readBeU16(bytes[1..3]));
+            const nRanges = @as(u32, std.mem.readInt(u16, bytes[1..][0..2], .big));
             const rangesLen = @as(usize, nRanges) * 3;
             const sentinelPos = 3 + rangesLen;
             if (sentinelPos + 2 > bytes.len) { return PsError.OutOfBounds; }
-            const sentinel = @as(u32, readBeU16(bytes[sentinelPos..(sentinelPos + 2)]));
+            const sentinel = @as(u32, std.mem.readInt(u16, bytes[sentinelPos..][0..2], .big));
             return FdSelect {
                 kind: FdSelectKind.Format3,
                 nRanges: nRanges,
@@ -1149,11 +1149,11 @@ pub struct FdSelect {
         }
         if (fmt == 4) {
             if (bytes.len < 9) { return PsError.OutOfBounds; }
-            const nRanges = readBeU32(bytes[1..5]);
+            const nRanges = std.mem.readInt(u32, bytes[1..][0..4], .big);
             const rangesLen = @as(usize, nRanges) * 6;
             const sentinelPos = 5 + rangesLen;
             if (sentinelPos + 4 > bytes.len) { return PsError.OutOfBounds; }
-            const sentinel = readBeU32(bytes[sentinelPos..(sentinelPos + 4)]);
+            const sentinel = std.mem.readInt(u32, bytes[sentinelPos..][0..4], .big);
             return FdSelect {
                 kind: FdSelectKind.Format4,
                 nRanges: nRanges,
@@ -1179,7 +1179,7 @@ pub struct FdSelect {
                 while (lo < hi) {
                     const mid = lo + (hi - lo) / 2;
                     const pos = mid * 3;
-                    const first = @as(u32, readBeU16(_.rawData[pos..(pos + 2)]));
+                    const first = @as(u32, std.mem.readInt(u16, _.rawData[pos..][0..2], .big));
                     if (gid < first) {
                         hi = mid;
                     } else {
@@ -1197,7 +1197,7 @@ pub struct FdSelect {
                 while (lo < hi) {
                     const mid = lo + (hi - lo) / 2;
                     const pos = mid * 6;
-                    const first = readBeU32(_.rawData[pos..(pos + 4)]);
+                    const first = std.mem.readInt(u32, _.rawData[pos..][0..4], .big);
                     if (gid < first) {
                         hi = mid;
                     } else {
@@ -1206,7 +1206,7 @@ pub struct FdSelect {
                 }
                 if (lo == 0) { return null; }
                 const idx = lo - 1;
-                return readBeU16(_.rawData[(idx * 6 + 4)..(idx * 6 + 6)]);
+                return std.mem.readInt(u16, _.rawData[(idx * 6 + 4)..][0..2], .big);
             }
         }
     }

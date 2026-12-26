@@ -32,6 +32,10 @@ export {
     FOREGROUND_COLOR_INDEX,
     MapVariant,
     CmapMapping,
+    Cmap,
+    OtFeatureSetting,
+    hasGsubFeature,
+    shapeGsubGlyphs,
 } from "../../read-fonts/src/index.cp";
 
 // Core metadata & font instance types
@@ -559,6 +563,11 @@ export {
     AlphaMask,
     Rasterizer,
 } from "./outline/raster.cp";
+
+export {
+    RasterizedGlyph,
+    rasterizeGlyph,
+} from "./rasterize.cp";
 
 export {
     quadTightBounds,

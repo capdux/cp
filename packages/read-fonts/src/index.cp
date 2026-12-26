@@ -608,6 +608,12 @@ export {
 } from "./tables/gsub.cp";
 
 export {
+    OtFeatureSetting,
+    hasGsubFeature,
+    shapeGsubGlyphs,
+} from "./tables/gsub_shape.cp";
+
+export {
     GposLookupType,
     gposLookupTypeFromU16,
     gposLookupTypeToU16,

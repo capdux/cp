@@ -234,13 +234,13 @@ pub struct Charmap {
 
     /// Collects all mapped codepoints that map to `targetGid` into `out`.
     /// Returns the number of codepoints written.
-    pub fn codepointsForGlyph(targetGid: GlyphId, out: *[]u32): usize {
+    pub fn codepointsForGlyph(targetGid: GlyphId, out: []u32): usize {
         let it = _.mappings();
         let written: usize = 0;
         while (entry := it.next()) {
             if (entry.glyphId.eql(targetGid)) {
-                if (written < out.*.len) {
-                    out.*[written] = entry.codepoint;
+                if (written < out.len) {
+                    out[written] = entry.codepoint;
                     written += 1;
                 } else {
                     break;

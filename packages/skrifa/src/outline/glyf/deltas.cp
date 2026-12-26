@@ -28,11 +28,11 @@ pub fn applySimpleGlyphDeltas(
     gvar: Gvar,
     gid: GlyphId,
     coords: []const F2Dot14,
-    points: *[]PointI32,
+    points: []PointI32,
     contourEnds: []const u16,
 ): void! {
     const n = points.len;
-    if (coords.len == 0 or n == 0) return;
+    if (coords.len == 0 || n == 0) return;
     const gvdOpt = gvar.glyphVariationData(gid) catch return DrawError.InvalidVariation;
     const gvd = gvdOpt orelse return;
     if (gvd.isEmpty()) return;
@@ -82,7 +82,7 @@ pub fn computeCompositeGlyphDeltas(
     while (i < outDeltas.len) : (i += 1) {
         outDeltas[i] = PointI32.ZERO;
     }
-    if (coords.len == 0 or outDeltas.len == 0) return;
+    if (coords.len == 0 || outDeltas.len == 0) return;
 
     const gvdOpt = gvar.glyphVariationData(gid) catch return DrawError.InvalidVariation;
     const gvd = gvdOpt orelse return;
@@ -102,12 +102,12 @@ pub fn computeCompositeGlyphDeltas(
 /// delta accumulators `deltas`, and `touched` flags.
 pub fn interpolateUntouchedContour1D(
     orig: []const i32,
-    deltas: *[]i32,
+    deltas: []i32,
     touched: []const bool,
     start: usize,
     end: usize,
 ) {
-    if (end <= start or end > orig.len or end > deltas.*.len or end > touched.len) return;
+    if (end <= start || end > orig.len || end > deltas.len || end > touched.len) return;
 
     let firstTouched: usize? = null;
     let i = start;
@@ -131,10 +131,10 @@ pub fn interpolateUntouchedContour1D(
     }
 
     if (cur == first) {
-        const d = deltas.*[first];
+        const d = deltas[first];
         let k = start;
         while (k < end) : (k += 1) {
-            if (k != first) deltas.*[k] = d;
+            if (k != first) deltas[k] = d;
         }
     } else {
         iupSpan(orig, deltas, cur + 1, end, cur, first);
@@ -144,7 +144,7 @@ pub fn interpolateUntouchedContour1D(
 
 fn iupSpan(
     orig: []const i32,
-    deltas: *[]i32,
+    deltas: []i32,
     pStart: usize,
     pEnd: usize,
     ref1: usize,
@@ -153,8 +153,8 @@ fn iupSpan(
     if (pStart >= pEnd) return;
     let o1 = orig[ref1];
     let o2 = orig[ref2];
-    let d1 = deltas.*[ref1];
-    let d2 = deltas.*[ref2];
+    let d1 = deltas[ref1];
+    let d2 = deltas[ref2];
     if (o1 > o2) {
         const to = o1;
         o1 = o2;
@@ -168,16 +168,16 @@ fn iupSpan(
     while (p < pEnd) : (p += 1) {
         const o = orig[p];
         if (o <= o1) {
-            deltas.*[p] = d1;
+            deltas[p] = d1;
         } else if (o >= o2) {
-            deltas.*[p] = d2;
+            deltas[p] = d2;
         } else if (span != 0) {
             const num: i64 = (@as(i64, o) - @as(i64, o1)) * (@as(i64, d2) - @as(i64, d1));
             const half: i64 = @divTrunc(span, 2);
             const q: i64 = if (num >= 0) @divTrunc(num + half, span) else @divTrunc(num - half, span);
-            deltas.*[p] = d1 +% @as(i32, @intCast(q));
+            deltas[p] = d1 +% @as(i32, @intCast(q));
         } else {
-            deltas.*[p] = d1;
+            deltas[p] = d1;
         }
     }
 }

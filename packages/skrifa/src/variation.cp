@@ -201,7 +201,7 @@ pub struct AxisCollection {
 
     /// Normalizes a slice of user-space `VariationSetting`s into a caller-supplied
     /// slice of `NormalizedCoord`s.
-    pub fn locationToSlice(settings: []const VariationSetting, out: *[]NormalizedCoord) {
+    pub fn locationToSlice(settings: []const VariationSetting, out: []NormalizedCoord) {
         const fvarTable = _.fvarOpt orelse {
             let k: usize = 0;
             while (k < out.len) : (k += 1) {
@@ -247,7 +247,7 @@ pub struct AxisCollection {
 
     /// Normalizes an ordered slice of user-space `Fixed` coordinates (one per axis)
     /// into `out` normalized `F2Dot14` coordinates.
-    pub fn normalizeUserCoords(userCoords: []const Fixed, out: *[]NormalizedCoord) {
+    pub fn normalizeUserCoords(userCoords: []const Fixed, out: []NormalizedCoord) {
         const fvarTable = _.fvarOpt orelse {
             let k: usize = 0;
             while (k < out.len) : (k += 1) {
@@ -323,12 +323,12 @@ pub struct NamedInstance {
         const count = axes.len();
         let loc = try Location.new(allocator, count);
         let dst = loc.coordsMut();
-        _.locationToSlice(&dst);
+        _.locationToSlice(dst);
         return loc;
     }
 
     /// Computes the normalized coordinates for this named instance into `out`.
-    pub fn locationToSlice(out: *[]NormalizedCoord) {
+    pub fn locationToSlice(out: []NormalizedCoord) {
         const count = @min(_.fvarTable.numAxes(), out.len);
         let i: usize = 0;
         while (i < count) : (i += 1) {

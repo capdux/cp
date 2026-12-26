@@ -113,7 +113,7 @@ pub fn findNearestNamedInstance(
     let it = instances.iter();
     while (inst := it.next()) {
         let slice = buf[0..axisCount];
-        inst.locationToSlice(&slice);
+        inst.locationToSlice(slice);
         let distSq: f32 = 0.0;
         let i: usize = 0;
         while (i < axisCount) : (i += 1) {

@@ -138,7 +138,7 @@ pub struct CffOutlines {
         const sf = _.cffRef.subfont(subfontIdx, coords) catch return DrawError.InvalidSubfont;
         const scaleF32 = size.linearScale(_.unitsPerEmVal);
         const scaleFixed = f32ToFixed(scaleF32);
-        const hp = if (isHinted and !size.isUnscaled())
+        const hp = if (isHinted && !size.isUnscaled())
             HintParams.fromPrivateDict(sf.privateDict, scaleFixed, scaleFixed, true)
         else
             HintParams.unhinted(scaleFixed, scaleFixed);
@@ -164,7 +164,7 @@ pub struct CffOutlines {
             return DrawError.GlyphNotFound;
         }
         const sfIdx = _.subfontIndex(gid);
-        const sf = try _.subfont(sfIdx, size, location, isHinted);
+        const sf = _.subfont(sfIdx, size, location, isHinted)?;
         return _.drawWithSubfont(allocator, gid, sf, size, location, pen);
     }
 
@@ -181,7 +181,7 @@ pub struct CffOutlines {
         const coords = location.effectiveCoords();
 
         let blend = BlendState.none();
-        if (_.isCff2Val and coords.len > 0) {
+        if (_.isCff2Val && coords.len > 0) {
             blend = _.cffRef.blendState(coords, sf.subfont.privateDict.variationStoreIndex) catch BlendState.none();
         }
 
@@ -195,10 +195,10 @@ pub struct CffOutlines {
         let sink = CharStringSink.init(allocator);
         defer sink.deinit();
 
-        const res = eval.evaluate(csBytes, &sink) catch return DrawError.CharStringError;
+        const res = eval.evaluate(csBytes, *sink) catch return DrawError.CharStringError;
 
         let hintState = HintState.init(sf.hintParams);
-        try hintState.emitToPen(sink, pen);
+        hintState.emitToPen(sink, pen)?;
 
         // Compute adjusted metrics from hmtx + hvar (or charstring width fallback)
         let metrics = AdjustedMetrics.defaultVal();

@@ -28,7 +28,7 @@ pub struct AlphaMask {
 
     /// Returns the coverage byte `[0..255]` at `(x, y)` (top-down row order).
     pub fn coverageAt(x: u32, y: u32): u8 {
-        if (x >= _.width or y >= _.height) return 0;
+        if (x >= _.width || y >= _.height) return 0;
         return _.pixels[@as(usize, y) * @as(usize, _.width) + @as(usize, x)];
     }
 
@@ -66,7 +66,7 @@ pub struct Rasterizer {
     pub static fn init(allocator: std.mem.Allocator, width: usize, height: usize): Rasterizer! {
         const w = @max(width, 1);
         const h = @max(height, 1);
-        let buf = try unsafe { allocator.alloc(f32, w * h + 1) };
+        let buf = unsafe { allocator.alloc(f32, w * h + 1) }?;
         @memset(buf, 0.0);
         return Rasterizer {
             .allocator = allocator,
@@ -104,7 +104,7 @@ pub struct Rasterizer {
         }
 
         const hF: f32 = @floatFromInt(_.height);
-        if (y1 <= 0.0 or y0 >= hF) return;
+        if (y1 <= 0.0 || y0 >= hF) return;
 
         const dxdy = (x1 - x0) / (y1 - y0);
         let yCur = @max(y0, 0.0);
@@ -164,7 +164,7 @@ pub struct Rasterizer {
     }
 
     /// Integrates accumulated row deltas into an 8-bit `pixels` buffer.
-    pub fn finishToPixels(outPixels: *[]u8) {
+    pub fn finishToPixels(outPixels: []u8) {
         let y: usize = 0;
         while (y < _.height) : (y += 1) {
             let acc: f32 = 0.0;
@@ -186,11 +186,11 @@ pub struct Rasterizer {
         const bottom: i32 = @intFromFloat(@floor(bbox.yMin));
         const right: i32 = @intFromFloat(@ceil(bbox.xMax));
         const top: i32 = @intFromFloat(@ceil(bbox.yMax));
-        if (right <= left or top <= bottom) return null;
+        if (right <= left || top <= bottom) return null;
 
         const w: usize = @intCast(right - left);
         const h: usize = @intCast(top - bottom);
-        let rast = try Rasterizer.init(allocator, w, h);
+        let rast = Rasterizer.init(allocator, w, h)?;
         defer rast.deinit();
 
         const offX: f32 = @floatFromInt(left);
@@ -234,7 +234,7 @@ pub struct Rasterizer {
             }
         }
 
-        let pixels = try unsafe { allocator.alloc(u8, w * h) };
+        let pixels = unsafe { allocator.alloc(u8, w * h) }?;
         rast.finishToPixels(pixels);
         return AlphaMask {
             .width = @intCast(w),

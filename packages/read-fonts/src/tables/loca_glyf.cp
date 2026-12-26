@@ -1344,7 +1344,7 @@ pub struct SimpleGlyph {
         errdefer allocator.free(points);
         let flags = allocator.alloc(PointFlags, nPoints) catch return ReadError.OutOfMemory;
         errdefer allocator.free(flags);
-        try _.readPointsFast(&points, &flags);
+        try _.readPointsFast(points, flags);
         return DecodedSimplePoints { points: points, flags: flags };
     }
 }

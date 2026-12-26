@@ -284,17 +284,17 @@ pub struct LocalizedString {
 
     /// Writes the UTF-8 representation into a caller-supplied fixed buffer and
     /// returns the written slice (truncating safely on UTF-8 codepoint boundaries).
-    pub fn copyToBuf(buf: *[]u8): []const u8 {
+    pub fn copyToBuf(buf: []u8): []const u8 {
         let it = _.chars();
         let pos: usize = 0;
         let tmp: [4]u8 = undefined;
         while (cp := it.next()) {
             const len = std.unicode.utf8Encode(cp, &tmp) catch continue;
-            if (pos + len > buf.*.len) break;
-            @memcpy(buf.*[pos .. pos + len], tmp[0..len]);
+            if (pos + len > buf.len) break;
+            @memcpy(buf[pos .. pos + len], tmp[0..len]);
             pos += len;
         }
-        return buf.*[0..pos];
+        return buf[0..pos];
     }
 }
 
