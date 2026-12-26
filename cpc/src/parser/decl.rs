@@ -312,6 +312,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_module_item(&mut self) -> ParseResult<Vec<ModuleItem>> {
         let mut is_pub = false;
         let mut is_export = false;
+        let mut has_explicit_pub = false;
         let mut has_pub_or_priv = false;
         while matches!(
             self.peek(),
@@ -323,9 +324,11 @@ impl<'a> Parser<'a> {
                 is_export = true;
             } else if self.peek() == Some(&Token::Pub) {
                 is_pub = true;
+                has_explicit_pub = true;
             } else if self.peek() == Some(&Token::Private) {
                 is_pub = false;
                 is_export = false;
+                has_explicit_pub = false;
             }
             self.bump()?;
         }
@@ -422,6 +425,7 @@ impl<'a> Parser<'a> {
                     let mut item_meta = self.parse_meta_list()?;
                     let mut item_is_pub = is_pub;
                     let mut item_is_export = is_export;
+                    let mut item_has_explicit_pub = has_explicit_pub;
                     while matches!(
                         self.peek(),
                         Some(Token::Export) | Some(Token::Pub) | Some(Token::Private)
@@ -431,9 +435,11 @@ impl<'a> Parser<'a> {
                             item_is_export = true;
                         } else if self.peek() == Some(&Token::Pub) {
                             item_is_pub = true;
+                            item_has_explicit_pub = true;
                         } else {
                             item_is_pub = false;
                             item_is_export = false;
+                            item_has_explicit_pub = false;
                         }
                         self.bump()?;
                     }
@@ -504,6 +510,7 @@ impl<'a> Parser<'a> {
                             v.init.is_none() || matches!(v.init, Some(Expr::Lit(Lit::Undefined)));
                         v.is_pub = item_is_pub;
                         v.is_export = item_is_export;
+                        v.is_pub_export = item_has_explicit_pub && item_is_export;
                         items.push(ModuleItem::Stmt(Stmt::Var(v)));
                     } else if matches!(self.peek(), Some(Token::Ident(s)) if s == "extern")
                         && matches!(
@@ -520,6 +527,7 @@ impl<'a> Parser<'a> {
                         v.is_extern = true;
                         v.is_pub = item_is_pub;
                         v.is_export = item_is_export;
+                        v.is_pub_export = item_has_explicit_pub && item_is_export;
                         items.push(ModuleItem::Stmt(Stmt::Var(v)));
                     } else {
                         let mut f = self.parse_function()?;
@@ -622,9 +630,11 @@ impl<'a> Parser<'a> {
                             is_export = true;
                         } else if self.peek() == Some(&Token::Pub) {
                             is_pub = true;
+                            has_explicit_pub = true;
                         } else {
                             is_pub = false;
                             is_export = false;
+                            has_explicit_pub = false;
                         }
                         self.bump()?;
                     }
@@ -639,6 +649,7 @@ impl<'a> Parser<'a> {
                     if has_pub_or_priv {
                         v.is_pub = is_pub;
                         v.is_export = is_export;
+                        v.is_pub_export = has_explicit_pub && is_export;
                     }
                     if is_tl {
                         v.is_threadlocal = true;
@@ -669,6 +680,7 @@ impl<'a> Parser<'a> {
                 if has_pub_or_priv {
                     v.is_pub = is_pub;
                     v.is_export = is_export;
+                    v.is_pub_export = has_explicit_pub && is_export;
                 }
                 v.is_threadlocal = true;
                 Ok(vec![ModuleItem::Stmt(Stmt::Var(v))])
@@ -678,6 +690,7 @@ impl<'a> Parser<'a> {
                 if has_pub_or_priv {
                     v.is_pub = is_pub;
                     v.is_export = is_export;
+                    v.is_pub_export = has_explicit_pub && is_export;
                 }
                 if v.kind == VarDeclKind::Const && v.ty.is_none() {
                     if let Pattern::Ident(ident) = &v.pat {
@@ -749,6 +762,7 @@ impl<'a> Parser<'a> {
                     if has_pub_or_priv {
                         v.is_pub = is_pub;
                         v.is_export = is_export;
+                        v.is_pub_export = has_explicit_pub && is_export;
                     }
                     return Ok(vec![ModuleItem::Stmt(Stmt::Var(v))]);
                 }

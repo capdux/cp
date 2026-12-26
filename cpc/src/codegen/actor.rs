@@ -258,6 +258,7 @@ impl Codegen {
                     is_threadlocal: false,
                     is_pub: false,
                     is_export: false,
+                    is_pub_export: false,
                     is_comptime: false,
                     is_extern: false,
                     is_c: false,

@@ -2156,7 +2156,7 @@ impl Codegen {
                 };
                 let is_var_pub = var.is_pub || ident_pub;
                 let pub_prefix = if is_var_pub { "pub " } else { "" };
-                let is_c_export = var.is_export && var.is_c;
+                let is_c_export = self.is_var_c_export(var);
                 let export_prefix = if is_c_export { "export " } else { "" };
                 let kind_kw = if var.is_threadlocal {
                     "threadlocal var"
@@ -2644,5 +2644,184 @@ impl Codegen {
                 }
             }
         }
+    }
+
+    pub(crate) fn is_var_c_export(&self, var: &VarDecl) -> bool {
+        if !var.is_export || var.is_extern {
+            return false;
+        }
+        if var.is_pub_export || var.is_c {
+            return true;
+        }
+        if var.kind == VarDeclKind::Let {
+            return var.ty.as_ref().map_or(true, |t| self.is_c_abi_type(t, 0));
+        }
+        if let Some(ty) = &var.ty {
+            self.is_c_abi_type(ty, 0)
+        } else {
+            matches!(&var.init, Some(Expr::Lit(Lit::Bool(_))))
+                || matches!(&var.init, Some(Expr::Ident(id)) if id.sym == "true" || id.sym == "false")
+        }
+    }
+}
+
+#[cfg(test)]
+mod export_const_tests {
+    use super::*;
+    use crate::parser::Parser;
+
+    fn transpile_lib(src: &str) -> String {
+        let mut parser = Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        cg.generate_module(&module)
+    }
+
+    #[test]
+    fn test_top_level_export_const_and_let() {
+        let src = r#"
+export const MY_EXPORT_CONST: u8 = 42;
+pub export const MY_PUB_EXPORT_CONST: u32 = 100;
+pub export let my_export_let: bool = false;
+export let my_untyped_export_let = false;
+pub export let my_ext_var: ExternalStruct = ExternalStruct{};
+pub export const MY_CSTR: [*:0]const u8 = "hello";
+export const MY_BOOL_CONST = false;
+"#;
+        let zig = transpile_lib(src);
+        assert!(
+            zig.contains("export const MY_EXPORT_CONST: u8 = 42;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export const MY_PUB_EXPORT_CONST: u32 = 100;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export var my_export_let: bool = false;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("export var my_untyped_export_let = false;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export var my_ext_var: ExternalStruct ="),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export const MY_CSTR: [*:0]const u8 = \"hello\";"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("export const MY_BOOL_CONST = false;"),
+            "got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_ts_style_non_c_abi_export_const_stays_pub_const() {
+        let src = r#"
+export const SLICE_CONST: []const u8 = "PRI * HTTP/2.0";
+export const U24_CONST: u24 = 0xFFFFFF;
+export const TYPE_ALIAS = SomeOtherType;
+export const ERR_SET = error { Boom };
+export const STR_UNTYPED = "hello";
+"#;
+        let zig = transpile_lib(src);
+        assert!(
+            !zig.contains("export const SLICE_CONST"),
+            "slice must not be C-exported:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub const SLICE_CONST: []const u8 ="),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("export const U24_CONST"),
+            "u24 must not be C-exported:\n{}",
+            zig
+        );
+        assert!(zig.contains("pub const U24_CONST: u24 ="), "got:\n{}", zig);
+        assert!(
+            !zig.contains("export const TYPE_ALIAS"),
+            "type alias must not be C-exported:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub const TYPE_ALIAS = SomeOtherType;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("export const ERR_SET"),
+            "error set must not be C-exported:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("export const STR_UNTYPED"),
+            "untyped string must not be C-exported:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_struct_inner_export_const_and_extern_preserved() {
+        let src = r#"
+pub extern const EXT_C: u32;
+pub extern let EXT_V: i32;
+pub struct Ns {
+    pub export const INNER_PUB_CONST: u32 = 7;
+    pub export let inner_pub_let: bool = true;
+    export const INNER_C_CONST: u8 = 1;
+    export const INNER_SLICE: []const u8 = "abc";
+}
+"#;
+        let zig = transpile_lib(src);
+        assert!(
+            zig.contains("pub extern \"c\" const EXT_C: u32;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub extern \"c\" var EXT_V: i32;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export const INNER_PUB_CONST: u32 = 7;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub export var inner_pub_let: bool = true;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("export const INNER_C_CONST: u8 = 1;"),
+            "got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("export const INNER_SLICE"),
+            "inner slice must not be C-exported:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub const INNER_SLICE: []const u8 = \"abc\";"),
+            "got:\n{}",
+            zig
+        );
     }
 }

@@ -170,6 +170,11 @@ impl Codegen {
                     if let Pattern::Ident(ident) = &var.pat {
                         if let Some(init) = &var.init {
                             let pub_prefix = if var.is_pub { "pub " } else { "" };
+                            let export_prefix = if self.is_var_c_export(var) {
+                                "export "
+                            } else {
+                                ""
+                            };
                             let tls_prefix = if var.is_threadlocal {
                                 "threadlocal "
                             } else {
@@ -207,8 +212,14 @@ impl Codegen {
                                 raw_init
                             };
                             return format!(
-                                "{}{}{} {}{} = {};",
-                                pub_prefix, tls_prefix, kw, ident.sym, ty_str, init_str
+                                "{}{}{}{} {}{} = {};",
+                                pub_prefix,
+                                export_prefix,
+                                tls_prefix,
+                                kw,
+                                ident.sym,
+                                ty_str,
+                                init_str
                             );
                         }
                     }

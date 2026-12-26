@@ -151,16 +151,24 @@ impl<'a> Parser<'a> {
         }
         let mut meta_list = self.parse_meta_list()?;
         let mut member_is_pub = default_member_pub;
+        let mut member_is_export = false;
+        let mut member_has_explicit_pub = false;
         let mut has_pub_or_priv = false;
         while self.peek() == Some(&Token::Export)
             || self.peek() == Some(&Token::Pub)
             || self.peek() == Some(&Token::Private)
         {
             has_pub_or_priv = true;
-            if self.peek() == Some(&Token::Export) || self.peek() == Some(&Token::Pub) {
+            if self.peek() == Some(&Token::Export) {
                 member_is_pub = true;
+                member_is_export = true;
+            } else if self.peek() == Some(&Token::Pub) {
+                member_is_pub = true;
+                member_has_explicit_pub = true;
             } else if self.peek() == Some(&Token::Private) {
                 member_is_pub = false;
+                member_is_export = false;
+                member_has_explicit_pub = false;
             }
             self.bump()?;
         }
@@ -247,6 +255,7 @@ impl<'a> Parser<'a> {
         if self.peek_next() != Some(&Token::Colon)
             && (self.peek() == Some(&Token::Const)
                 || self.peek() == Some(&Token::Var)
+                || (member_is_export && self.peek() == Some(&Token::Let))
                 || self.peek() == Some(&Token::ThreadLocal)
                 || self.peek() == Some(&Token::TypeKw)
                 || self.peek() == Some(&Token::Enum)
@@ -322,7 +331,13 @@ impl<'a> Parser<'a> {
                 end_idx = span.end;
             }
             let raw_code = &self.input[start_idx..end_idx];
-            let pub_prefix = if member_is_pub
+            let prefix = if member_is_export && !is_brace_terminated_decl {
+                if member_has_explicit_pub {
+                    "pub export "
+                } else {
+                    "export "
+                }
+            } else if member_is_pub
                 && (has_pub_or_priv || in_static_block)
                 && !is_brace_terminated_decl
             {
@@ -330,8 +345,7 @@ impl<'a> Parser<'a> {
             } else {
                 ""
             };
-            acc.extra_zig
-                .push(format!("{}{}", pub_prefix, raw_code.trim()));
+            acc.extra_zig.push(format!("{}{}", prefix, raw_code.trim()));
             return Ok(());
         }
         if self.peek() == Some(&Token::Let) {
@@ -759,14 +773,22 @@ impl<'a> Parser<'a> {
             }
             let meta_list = self.parse_meta_list()?;
             let mut method_is_pub = true;
+            let mut method_is_export = false;
+            let mut method_has_explicit_pub = false;
             while self.peek() == Some(&Token::Export)
                 || self.peek() == Some(&Token::Pub)
                 || self.peek() == Some(&Token::Private)
             {
-                if self.peek() == Some(&Token::Export) || self.peek() == Some(&Token::Pub) {
+                if self.peek() == Some(&Token::Export) {
                     method_is_pub = true;
+                    method_is_export = true;
+                } else if self.peek() == Some(&Token::Pub) {
+                    method_is_pub = true;
+                    method_has_explicit_pub = true;
                 } else {
                     method_is_pub = false;
+                    method_is_export = false;
+                    method_has_explicit_pub = false;
                 }
                 self.bump()?;
             }
@@ -785,6 +807,7 @@ impl<'a> Parser<'a> {
             if self.peek_next() != Some(&Token::Colon)
                 && (self.peek() == Some(&Token::Const)
                     || self.peek() == Some(&Token::Var)
+                    || (method_is_export && self.peek() == Some(&Token::Let))
                     || self.peek() == Some(&Token::ThreadLocal)
                     || self.peek() == Some(&Token::TypeKw)
                     || self.peek() == Some(&Token::Union)
@@ -867,12 +890,18 @@ impl<'a> Parser<'a> {
                     end_idx = span.end;
                 }
                 let raw_code = &self.input[start_idx..end_idx];
-                let pub_prefix = if method_is_pub && !is_brace_terminated_decl {
+                let prefix = if method_is_export && !is_brace_terminated_decl {
+                    if method_has_explicit_pub {
+                        "pub export "
+                    } else {
+                        "export "
+                    }
+                } else if method_is_pub && !is_brace_terminated_decl {
                     "pub "
                 } else {
                     ""
                 };
-                extra_zig.push(format!("{}{}", pub_prefix, raw_code.trim()));
+                extra_zig.push(format!("{}{}", prefix, raw_code.trim()));
                 continue;
             }
             if self.peek() == Some(&Token::Static) && self.peek_next() == Some(&Token::LBrace) {
