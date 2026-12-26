@@ -612,6 +612,7 @@ impl Codegen {
         self.current_scope_depth = 1;
         self.var_scope_depth.clear();
         self.var_borrow_sources.clear();
+        self.var_elem_borrow_sources.clear();
         self.var_is_ref_struct.clear();
         self.loop_borrowed_containers.clear();
         self.current_fn_params.clear();

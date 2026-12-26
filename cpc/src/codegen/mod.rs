@@ -191,6 +191,7 @@ pub struct Codegen {
     pub current_scope_depth: usize,
     pub var_scope_depth: HashMap<String, usize>,
     pub var_borrow_sources: HashMap<String, (Vec<(String, Option<String>)>, bool)>,
+    pub var_elem_borrow_sources: HashMap<String, Vec<(String, Option<String>)>>,
     pub var_is_ref_struct: HashSet<String>,
     pub current_fn_params: HashSet<String>,
     pub param_shadow_renames: HashMap<String, String>,
@@ -318,6 +319,7 @@ impl Codegen {
             current_scope_depth: 0,
             var_scope_depth: HashMap::new(),
             var_borrow_sources: HashMap::new(),
+            var_elem_borrow_sources: HashMap::new(),
             var_is_ref_struct: HashSet::new(),
             current_fn_params: HashSet::new(),
             param_shadow_renames: HashMap::new(),
@@ -2836,5 +2838,122 @@ pub struct Ns {
             "got:\n{}",
             zig
         );
+    }
+
+    #[test]
+    fn test_borrow_local_slice_array_passed_to_helper_no_false_e0200() {
+        let src = r#"
+fn first(items: []const []const u8): []const u8 {
+    return items[0];
+}
+
+fn identity(a: []const u8, b: []const u8, buf: []u8): []const u8 {
+    return a;
+}
+
+pub fn foo(from_: []const u8, to_: []const u8, buf: []u8): []const u8 {
+    const two: [2][]const u8 = [from_, to_];
+    const common_path = first(&two);
+    return identity(common_path, from_, buf);
+}
+
+pub fn foo_static(from_: []const u8, buf: []u8): []const u8 {
+    const two: [2][]const u8 = ["abc", "def"];
+    const common_path = first(&two);
+    return identity(common_path, from_, buf);
+}
+"#;
+        let zig = transpile_lib(src);
+        assert!(zig.contains("pub fn foo("), "got:\n{}", zig);
+        assert!(zig.contains("pub fn foo_static("), "got:\n{}", zig);
+    }
+
+    #[test]
+    fn test_borrow_local_u8_array_escape_still_errors_with_span() {
+        let cases = [
+            (
+                "slice_escape",
+                r#"
+pub fn bad(): []const u8 {
+    const arr: [4]u8 = [1, 2, 3, 4];
+    return arr[0..];
+}
+"#,
+                "arr",
+                "arr[0..]",
+            ),
+            (
+                "helper_u8_array_escape",
+                r#"
+fn id_slice(s: []const u8): []const u8 {
+    return s;
+}
+pub fn bad(): []const u8 {
+    const arr: [4]u8 = [1, 2, 3, 4];
+    const s = id_slice(&arr);
+    return s;
+}
+"#,
+                "arr",
+                "s",
+            ),
+            (
+                "local_elem_in_slice_array_escape",
+                r#"
+fn first(items: []const []const u8): []const u8 {
+    return items[0];
+}
+pub fn bad(to_: []const u8): []const u8 {
+    const local_buf: [4]u8 = [1, 2, 3, 4];
+    const two: [2][]const u8 = [&local_buf, to_];
+    const p = first(&two);
+    return p;
+}
+"#,
+                "local_buf",
+                "p",
+            ),
+            (
+                "same_depth_outer_slice_escape",
+                r#"
+fn id_outer(items: []const []const u8): []const []const u8 {
+    return items;
+}
+pub fn bad(from_: []const u8, to_: []const u8): []const []const u8 {
+    const two: [2][]const u8 = [from_, to_];
+    return id_outer(&two);
+}
+"#,
+                "two",
+                "id_outer(&two)",
+            ),
+        ];
+
+        for (name, src, expected_var, expected_span_text) in cases {
+            let res = std::panic::catch_unwind(|| transpile_lib(src));
+            let err = res.expect_err(&format!("case '{}' should fail with E0200", name));
+            let msg = err
+                .downcast_ref::<String>()
+                .map(|s| s.as_str())
+                .or_else(|| err.downcast_ref::<&str>().copied())
+                .unwrap_or("");
+            assert!(
+                msg.contains("Cannot return reference to local variable")
+                    && msg.contains(expected_var),
+                "case '{}' unexpected error: {}",
+                name,
+                msg
+            );
+            let diag = crate::diagnostic::from_compiler_error_msg(msg, Some(src));
+            let sp = diag
+                .span
+                .expect(&format!("case '{}' should have diagnostic span", name));
+            assert_eq!(
+                &src[sp.start..sp.end],
+                expected_span_text,
+                "case '{}' span pointed to wrong slice",
+                name
+            );
+        }
     }
 }

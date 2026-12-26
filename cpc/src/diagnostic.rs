@@ -1214,7 +1214,7 @@ pub fn from_compiler_error_msg(raw_msg: &str, source_code: Option<&str>) -> Diag
         }
         if diag.span.is_none() {
             if let Some(target) = msg.split('\'').nth(1).and_then(|s| s.split('\'').next()) {
-                if let Some(pos) = code.find(target) {
+                if let Some(pos) = find_ident_occurrence(code, target) {
                     diag.span = Some(crate::Span {
                         start: pos,
                         end: pos + target.len(),
@@ -1225,6 +1225,33 @@ pub fn from_compiler_error_msg(raw_msg: &str, source_code: Option<&str>) -> Diag
     }
 
     diag
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn find_ident_occurrence(code: &str, target: &str) -> Option<usize> {
+    if target.is_empty() {
+        return None;
+    }
+    let bytes = code.as_bytes();
+    let tbytes = target.as_bytes();
+    let check_bounds = is_ident_byte(tbytes[0]) && is_ident_byte(tbytes[tbytes.len() - 1]);
+    if check_bounds {
+        let mut offset = 0;
+        while let Some(rel) = code[offset..].find(target) {
+            let pos = offset + rel;
+            let left_ok = pos == 0 || !is_ident_byte(bytes[pos - 1]);
+            let right_pos = pos + target.len();
+            let right_ok = right_pos >= bytes.len() || !is_ident_byte(bytes[right_pos]);
+            if left_ok && right_ok {
+                return Some(pos);
+            }
+            offset = pos + 1;
+        }
+    }
+    code.find(target)
 }
 
 #[cfg(test)]
@@ -1274,5 +1301,18 @@ mod tests {
         let (fixed, count) = apply_fixes(src, &[diag]);
         assert_eq!(count, 1);
         assert!(fixed.contains("const x = 1;\nfn f() {\n    let x = 2;"));
+    }
+
+    #[test]
+    fn test_fallback_span_uses_whole_word_ident_match() {
+        let src = "pub fn relative_to_common_path_buf() {}\nfn f() { const common_path = 1; }\n";
+        let diag = from_compiler_error_msg(
+            "CP Compile Error: Cannot return reference to local variable 'common_path'",
+            Some(src),
+        );
+        let sp = diag.span.expect("expected span");
+        let expected_start = src.find("const common_path").unwrap() + "const ".len();
+        assert_eq!(sp.start, expected_start);
+        assert_eq!(&src[sp.start..sp.end], "common_path");
     }
 }

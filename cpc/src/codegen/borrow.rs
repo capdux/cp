@@ -1263,6 +1263,120 @@ impl Codegen {
         }
     }
 
+    pub(crate) fn type_ref_depth(ty: &Type) -> usize {
+        match ty {
+            Type::BorrowType { inner, .. } => match &**inner {
+                Type::Array(elem) | Type::FixedArray(elem, _) | Type::SentinelSlice(elem, _) => {
+                    1 + Self::type_ref_depth(elem)
+                }
+                other => 1 + Self::type_ref_depth(other),
+            },
+            Type::Array(elem) | Type::FixedArray(elem, _) | Type::SentinelSlice(elem, _) => {
+                1 + Self::type_ref_depth(elem)
+            }
+            Type::RawPtr { inner, depth } => *depth + Self::type_ref_depth(inner),
+            Type::ManyRawPtr(inner) | Type::CPtr(inner) | Type::SentinelPtr(inner, _) => {
+                1 + Self::type_ref_depth(inner)
+            }
+            Type::Optional(inner) | Type::ErrorUnion(inner) => Self::type_ref_depth(inner),
+            Type::ResultType { ok, .. } => Self::type_ref_depth(ok),
+            Type::String => 1,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn extract_array_elem_borrow_sources(
+        &self,
+        elems: &[Expr],
+    ) -> Vec<(String, Option<String>)> {
+        let mut sources = Vec::new();
+        for elem in elems {
+            let (elem_srcs, _, _) = self.extract_expr_borrow_info(elem);
+            for src in elem_srcs {
+                if !sources.contains(&src) {
+                    sources.push(src);
+                }
+            }
+        }
+        sources
+    }
+
+    fn collect_call_arg_borrow_sources(
+        &self,
+        arg: &Expr,
+        param_ty: &Type,
+        ret_ty: &Type,
+        sources: &mut Vec<(String, Option<String>)>,
+    ) {
+        let derefs_to_elem = Self::type_ref_depth(ret_ty) < Self::type_ref_depth(param_ty);
+        match arg {
+            Expr::Ident(arg_id) => {
+                if !self.locals.contains_key(&arg_id.sym) && Self::is_builtin_type_name(&arg_id.sym)
+                {
+                    return;
+                }
+                if derefs_to_elem {
+                    if let Some(elem_srcs) = self.var_elem_borrow_sources.get(&arg_id.sym) {
+                        sources.extend(elem_srcs.clone());
+                        return;
+                    }
+                }
+                if let Some((orig, _)) = self.var_borrow_sources.get(&arg_id.sym) {
+                    sources.extend(orig.clone());
+                } else {
+                    sources.push((arg_id.sym.clone(), None));
+                }
+            }
+            Expr::Borrow(inner, _) => match &**inner {
+                Expr::Ident(arg_id) => {
+                    if self.local_trampolines.contains(&arg_id.sym)
+                        || self.is_static_class_field(&arg_id.sym)
+                    {
+                        return;
+                    }
+                    if derefs_to_elem {
+                        if let Some(elem_srcs) = self.var_elem_borrow_sources.get(&arg_id.sym) {
+                            sources.extend(elem_srcs.clone());
+                            return;
+                        }
+                    }
+                    if let Some((orig, _)) = self.var_borrow_sources.get(&arg_id.sym) {
+                        if !orig.is_empty() {
+                            sources.extend(orig.clone());
+                            return;
+                        }
+                    }
+                    sources.push((arg_id.sym.clone(), None));
+                }
+                Expr::Array(elems) => {
+                    if derefs_to_elem {
+                        sources.extend(self.extract_array_elem_borrow_sources(elems));
+                    }
+                }
+                _ => {
+                    let (sub, _, _) = self.extract_expr_borrow_info(arg);
+                    sources.extend(sub);
+                }
+            },
+            Expr::Slice(s) => {
+                if derefs_to_elem {
+                    if let Expr::Ident(arg_id) = &*s.obj {
+                        if let Some(elem_srcs) = self.var_elem_borrow_sources.get(&arg_id.sym) {
+                            sources.extend(elem_srcs.clone());
+                            return;
+                        }
+                    }
+                }
+                let (sub, _, _) = self.extract_expr_borrow_info(arg);
+                sources.extend(sub);
+            }
+            _ => {
+                let (sub, _, _) = self.extract_expr_borrow_info(arg);
+                sources.extend(sub);
+            }
+        }
+    }
+
     pub(crate) fn extract_expr_borrow_info(
         &self,
         expr: &Expr,
@@ -1389,6 +1503,20 @@ impl Codegen {
                     _ => {}
                 }
                 (vec![], *is_mut, false)
+            }
+            Expr::Slice(s) => {
+                if let Expr::Ident(id) = &*s.obj {
+                    if let Some((sources, is_m)) = self.var_borrow_sources.get(&id.sym) {
+                        return (sources.clone(), *is_m, false);
+                    }
+                    if self.current_fn_params.contains(&id.sym) {
+                        return (vec![(id.sym.clone(), None)], false, false);
+                    }
+                    if matches!(self.var_cp_types.get(&id.sym), Some(Type::FixedArray(_, _))) {
+                        return (vec![(id.sym.clone(), None)], false, false);
+                    }
+                }
+                (vec![], false, false)
             }
             Expr::Ident(id) => {
                 let is_ref_st = self.var_is_ref_struct.contains(&id.sym);
@@ -1654,67 +1782,63 @@ impl Codegen {
                             }
                         }
                         if let Some(ret_ty) = &sig.return_type {
-                            match ret_ty {
+                            let borrow_ret_info = match ret_ty {
                                 Type::BorrowType {
                                     is_mut, lifetimes, ..
-                                } => {
-                                    let mut sources = Vec::new();
-                                    if !lifetimes.is_empty() {
-                                        // Tier 3: Explicit parameter name binding (&x T or &(x | y) T)
-                                        for lt_name in lifetimes {
-                                            if let Some(pos) = sig
-                                                .params
-                                                .iter()
-                                                .position(|p| &p.ident.sym == lt_name)
-                                            {
-                                                if pos < call.args.len() {
-                                                    if let Expr::Ident(arg_id) = &call.args[pos] {
-                                                        if let Some((orig, _)) =
-                                                            self.var_borrow_sources.get(&arg_id.sym)
-                                                        {
-                                                            sources.extend(orig.clone());
-                                                        } else {
-                                                            sources
-                                                                .push((arg_id.sym.clone(), None));
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        // Tier 1 & Tier 2: Automatic Elision (single ref param) or Default Union (all object/ref params)
-                                        for (pos, param) in sig.params.iter().enumerate() {
-                                            if is_comptime_or_type_param(param) {
-                                                continue;
-                                            }
-                                            let is_obj_param = matches!(
-                                                param.ty,
-                                                Type::Ref(_)
-                                                    | Type::BorrowType { .. }
-                                                    | Type::String
-                                                    | Type::Array(_)
-                                            );
-                                            if is_obj_param && pos < call.args.len() {
-                                                if let Expr::Ident(arg_id) = &call.args[pos] {
-                                                    if !self.locals.contains_key(&arg_id.sym)
-                                                        && Self::is_builtin_type_name(&arg_id.sym)
-                                                    {
-                                                        continue;
-                                                    }
-                                                    if let Some((orig, _)) =
-                                                        self.var_borrow_sources.get(&arg_id.sym)
-                                                    {
-                                                        sources.extend(orig.clone());
-                                                    } else {
-                                                        sources.push((arg_id.sym.clone(), None));
-                                                    }
-                                                }
+                                } => Some((*is_mut, lifetimes.as_slice())),
+                                Type::Optional(inner) => match &**inner {
+                                    Type::BorrowType {
+                                        is_mut, lifetimes, ..
+                                    } => Some((*is_mut, lifetimes.as_slice())),
+                                    _ => None,
+                                },
+                                _ => None,
+                            };
+                            if let Some((is_mut, lifetimes)) = borrow_ret_info {
+                                let mut sources = Vec::new();
+                                if !lifetimes.is_empty() {
+                                    // Tier 3: Explicit parameter name binding (&x T or &(x | y) T)
+                                    for lt_name in lifetimes {
+                                        if let Some(pos) =
+                                            sig.params.iter().position(|p| &p.ident.sym == lt_name)
+                                        {
+                                            if pos < call.args.len() {
+                                                self.collect_call_arg_borrow_sources(
+                                                    &call.args[pos],
+                                                    &sig.params[pos].ty,
+                                                    ret_ty,
+                                                    &mut sources,
+                                                );
                                             }
                                         }
                                     }
-                                    return (sources, *is_mut, false);
+                                } else {
+                                    // Tier 1 & Tier 2: Automatic Elision (single ref param) or Default Union (all object/ref params)
+                                    for (pos, param) in sig.params.iter().enumerate() {
+                                        if is_comptime_or_type_param(param) {
+                                            continue;
+                                        }
+                                        let is_obj_param = matches!(
+                                            param.ty,
+                                            Type::Ref(_)
+                                                | Type::BorrowType { .. }
+                                                | Type::String
+                                                | Type::Array(_)
+                                        );
+                                        if is_obj_param && pos < call.args.len() {
+                                            self.collect_call_arg_borrow_sources(
+                                                &call.args[pos],
+                                                &param.ty,
+                                                ret_ty,
+                                                &mut sources,
+                                            );
+                                        }
+                                    }
                                 }
-                                Type::Ref(cid) if self.ref_classes.contains(&cid.sym) => {
+                                return (sources, is_mut, false);
+                            }
+                            if let Type::Ref(cid) = ret_ty {
+                                if self.ref_classes.contains(&cid.sym) {
                                     let mut sources = Vec::new();
                                     for (pos, param) in sig.params.iter().enumerate() {
                                         if is_comptime_or_type_param(param) {
@@ -1739,7 +1863,6 @@ impl Codegen {
                                     }
                                     return (sources, false, true);
                                 }
-                                _ => {}
                             }
                         }
                     }

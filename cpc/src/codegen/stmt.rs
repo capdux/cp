@@ -436,11 +436,58 @@ impl Codegen {
                                     ident.sym.clone(),
                                     (borrow_sources.clone(), is_mut_borrow),
                                 );
+                            } else if borrow_sources.is_empty() {
+                                // Track static/non-local borrow returned from a borrow-returning call
+                                // (e.g. `const s = first(&["a", "b"])`) so passing `s` to another
+                                // borrow-returning helper does not misattribute it to local stack `s`.
+                                let is_borrow_returning_call = match init {
+                                    Expr::Call(call) => {
+                                        if let Expr::Ident(fid) = &*call.callee {
+                                            self.fn_sigs.get(&fid.sym).map_or(false, |sig| {
+                                                matches!(
+                                                    sig.return_type.as_ref(),
+                                                    Some(Type::BorrowType { .. })
+                                                )
+                                            })
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    _ => false,
+                                };
+                                if is_borrow_returning_call {
+                                    self.var_borrow_sources
+                                        .insert(ident.sym.clone(), (vec![], is_mut_borrow));
+                                }
                             }
                             let resolved_val_ty = var
                                 .ty
                                 .clone()
                                 .or_else(|| self.var_cp_types.get(&ident.sym).cloned());
+                            if let Expr::Array(elems) = init {
+                                let has_ref_elems = match resolved_val_ty.as_ref() {
+                                    Some(Type::FixedArray(elem_ty, _))
+                                    | Some(Type::Array(elem_ty)) => {
+                                        Self::type_ref_depth(elem_ty) >= 1
+                                    }
+                                    Some(Type::BorrowType { inner, .. }) => match &**inner {
+                                        Type::FixedArray(elem_ty, _) | Type::Array(elem_ty) => {
+                                            Self::type_ref_depth(elem_ty) >= 1
+                                        }
+                                        _ => false,
+                                    },
+                                    _ => false,
+                                };
+                                if has_ref_elems {
+                                    let elem_srcs = self.extract_array_elem_borrow_sources(elems);
+                                    self.var_elem_borrow_sources
+                                        .insert(ident.sym.clone(), elem_srcs);
+                                } else {
+                                    self.var_elem_borrow_sources.remove(&ident.sym);
+                                }
+                            } else {
+                                self.var_elem_borrow_sources.remove(&ident.sym);
+                            }
                             let is_raw_or_borrow_ty = resolved_val_ty
                                 .as_ref()
                                 .map_or(false, Self::is_raw_ptr_or_borrow_type);
@@ -2977,16 +3024,29 @@ impl Codegen {
                         {
                             continue;
                         }
+                        let ret_err_span = {
+                            let sp = arg.span();
+                            if sp.start != 0 || sp.end != 0 {
+                                sp
+                            } else {
+                                ret.span
+                            }
+                        };
+                        let ret_span_prefix = if ret_err_span.start != 0 || ret_err_span.end != 0 {
+                            format!(" [@span:{}..{}]: ", ret_err_span.start, ret_err_span.end)
+                        } else {
+                            ": ".to_string()
+                        };
                         if !self.current_fn_params.contains(src) {
                             if is_ref_st {
                                 panic!(
-                                    "CP Compile Error: Cannot return stack-bound ref struct borrowing local variable '{}'",
-                                    src
+                                    "CP Compile Error{}Cannot return stack-bound ref struct borrowing local variable '{}'",
+                                    ret_span_prefix, src
                                 );
                             } else {
                                 panic!(
-                                    "CP Compile Error: Cannot return reference to local variable '{}'",
-                                    src
+                                    "CP Compile Error{}Cannot return reference to local variable '{}'",
+                                    ret_span_prefix, src
                                 );
                             }
                         }
@@ -2999,7 +3059,8 @@ impl Codegen {
                                 };
                                 if !matches_lt {
                                     panic!(
-                                        "CP Compile Error: Returned reference borrows from '{}', which does not match lifetime annotation '&{}'",
+                                        "CP Compile Error{}Returned reference borrows from '{}', which does not match lifetime annotation '&{}'",
+                                        ret_span_prefix,
                                         src,
                                         lifetimes.join(" | ")
                                     );
@@ -3008,7 +3069,23 @@ impl Codegen {
                         }
                     }
                     if is_ref_st && borrow_sources.is_empty() {
-                        panic!("CP Compile Error: Stack-bound ref struct cannot escape function via return");
+                        let ret_err_span = {
+                            let sp = arg.span();
+                            if sp.start != 0 || sp.end != 0 {
+                                sp
+                            } else {
+                                ret.span
+                            }
+                        };
+                        let ret_span_prefix = if ret_err_span.start != 0 || ret_err_span.end != 0 {
+                            format!(" [@span:{}..{}]: ", ret_err_span.start, ret_err_span.end)
+                        } else {
+                            ": ".to_string()
+                        };
+                        panic!(
+                            "CP Compile Error{}Stack-bound ref struct cannot escape function via return",
+                            ret_span_prefix
+                        );
                     }
                     // If returning an owned local variable or move receiver/param, mark it as moved so defer doesn't release it before caller uses it!
                     let ret_ident_opt = match arg {
