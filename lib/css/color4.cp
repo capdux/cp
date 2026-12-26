@@ -267,7 +267,7 @@ fn c4IsWs(c: u8): bool {
 fn c4ClampU8(v: f64): u8 {
     if (std.math.isNan(v) || v <= 0.0) return 0;
     if (v >= 255.0) return 255;
-    return @intFromFloat(@round(v));
+    return @intFromFloat(@round(v + 1e-10));
 }
 
 fn c4NormHue(h_in: f64): f64 {
@@ -782,18 +782,16 @@ fn srgbToHslVec(rgb: Vec3): Vec3 {
 }
 
 fn hwbToSrgbVec(h_deg: f64, w_pct: f64, b_pct: f64): Vec3 {
-    const w = w_pct / 100.0;
-    const b = b_pct / 100.0;
-    if (w + b >= 1.0) {
-        const gray = w / (w + b);
+    if (w_pct + b_pct >= 100.0) {
+        const gray = w_pct / (w_pct + b_pct);
         return Vec3{ x: gray, y: gray, z: gray };
     }
     const pure = hslToSrgbVec(h_deg, 100.0, 50.0);
-    const scale = 1.0 - w - b;
+    const scale_pct = 100.0 - w_pct - b_pct;
     return Vec3{
-        x: pure.x * scale + w,
-        y: pure.y * scale + w,
-        z: pure.z * scale + w,
+        x: (pure.x * scale_pct + w_pct) / 100.0,
+        y: (pure.y * scale_pct + w_pct) / 100.0,
+        z: (pure.z * scale_pct + w_pct) / 100.0,
     };
 }
 
@@ -2297,12 +2295,38 @@ fn parseColor4Inner(raw: []const u8, depth: usize): CssColor4! {
 // ============================================================================
 
 fn appendC4Num(out: *OwnedBytes, val_in: f64): void! {
-    let val = val_in;
+    const val = val_in;
     if (!std.math.isFinite(val) || @abs(val) < 0.0000005) {
-        val = 0.0;
+        out.appendByte('0')?;
+        return;
     }
-    let buf: [48]u8 = undefined;
-    let s = std.fmt.bufPrint(&buf, "{d:.6}", .{val}) catch "0";
+    const abs_val = @abs(val);
+    // CSSOM 6 significant digits (matching Blink/WPT serialization without scientific notation)
+    const decimals: u8 = if (abs_val >= 100000.0) 0
+        else if (abs_val >= 10000.0) 1
+        else if (abs_val >= 1000.0) 2
+        else if (abs_val >= 100.0) 3
+        else if (abs_val >= 10.0) 4
+        else if (abs_val >= 1.0) 5
+        else if (abs_val >= 0.1) 6
+        else if (abs_val >= 0.01) 7
+        else if (abs_val >= 0.001) 8
+        else if (abs_val >= 0.0001) 9
+        else 10;
+    let buf: [64]u8 = undefined;
+    let s: []const u8 = switch (decimals) {
+        0 => std.fmt.bufPrint(&buf, "{d:.0}", .{val}) catch "0",
+        1 => std.fmt.bufPrint(&buf, "{d:.1}", .{val}) catch "0",
+        2 => std.fmt.bufPrint(&buf, "{d:.2}", .{val}) catch "0",
+        3 => std.fmt.bufPrint(&buf, "{d:.3}", .{val}) catch "0",
+        4 => std.fmt.bufPrint(&buf, "{d:.4}", .{val}) catch "0",
+        5 => std.fmt.bufPrint(&buf, "{d:.5}", .{val}) catch "0",
+        6 => std.fmt.bufPrint(&buf, "{d:.6}", .{val}) catch "0",
+        7 => std.fmt.bufPrint(&buf, "{d:.7}", .{val}) catch "0",
+        8 => std.fmt.bufPrint(&buf, "{d:.8}", .{val}) catch "0",
+        9 => std.fmt.bufPrint(&buf, "{d:.9}", .{val}) catch "0",
+        else => std.fmt.bufPrint(&buf, "{d:.10}", .{val}) catch "0",
+    };
     if (std.mem.indexOfScalar(u8, s, '.') != null) {
         while (s.len > 1 && s[s.len - 1] == '0') {
             s = s[0 .. s.len - 1];

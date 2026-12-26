@@ -848,18 +848,94 @@ fn skipFontParenGroup(s: []const u8, open_paren_pos: usize): usize {
     return i;
 }
 
-fn checkFontMathUnits(s: []const u8, allow_percent: bool): bool {
+fn isFontUnitlessReturnFn(ident: []const u8): bool {
+    return std.ascii.eqlIgnoreCase(ident, "var") ||
+        std.ascii.eqlIgnoreCase(ident, "env") ||
+        std.ascii.eqlIgnoreCase(ident, "sign") ||
+        std.ascii.eqlIgnoreCase(ident, "progress") ||
+        std.ascii.eqlIgnoreCase(ident, "container-progress") ||
+        std.ascii.eqlIgnoreCase(ident, "media-progress");
+}
+
+fn isFontTrigReturnNumberFn(ident: []const u8): bool {
+    return std.ascii.eqlIgnoreCase(ident, "sin") ||
+        std.ascii.eqlIgnoreCase(ident, "cos") ||
+        std.ascii.eqlIgnoreCase(ident, "tan");
+}
+
+fn isFontAngleUnit(unit: []const u8): bool {
+    return std.ascii.eqlIgnoreCase(unit, "deg") ||
+        std.ascii.eqlIgnoreCase(unit, "rad") ||
+        std.ascii.eqlIgnoreCase(unit, "grad") ||
+        std.ascii.eqlIgnoreCase(unit, "turn");
+}
+
+fn checkFontTrigAngleUnits(s: []const u8): bool {
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
-        if (isFontIdentStart(c) || (c == '-' && i + 1 < s.len && (isFontIdentStart(s[i + 1]) || s[i + 1] == '-'))) {
+        if (isFontIdentStart(c)) {
             const start = i;
             i += 1;
             while (i < s.len && isFontIdentChar(s[i])) i += 1;
             const ident = s[start..i];
-            if (i < s.len && s[i] == '(' && (std.ascii.eqlIgnoreCase(ident, "var") || std.ascii.eqlIgnoreCase(ident, "env") || std.ascii.eqlIgnoreCase(ident, "sign") || std.ascii.eqlIgnoreCase(ident, "progress"))) {
+            if (i < s.len && s[i] == '(' &&
+                (isFontUnitlessReturnFn(ident) || std.ascii.eqlIgnoreCase(ident, "atan2"))) {
                 i = skipFontParenGroup(s, i);
             }
+            continue;
+        }
+        if (isFontDigit(c) || (c == '.' && i + 1 < s.len && isFontDigit(s[i + 1]))) {
+            while (i < s.len && isFontDigit(s[i])) i += 1;
+            if (i < s.len && s[i] == '.') {
+                i += 1;
+                while (i < s.len && isFontDigit(s[i])) i += 1;
+            }
+            if (i < s.len && (s[i] == 'e' || s[i] == 'E')) {
+                let exp_i = i + 1;
+                if (exp_i < s.len && (s[exp_i] == '+' || s[exp_i] == '-')) exp_i += 1;
+                if (exp_i < s.len && isFontDigit(s[exp_i])) {
+                    i = exp_i;
+                    while (i < s.len && isFontDigit(s[i])) i += 1;
+                }
+            }
+            if (i < s.len && s[i] == '%') return false;
+            if (i < s.len && isFontIdentStart(s[i])) {
+                const u_start = i;
+                while (i < s.len && isFontIdentChar(s[i])) i += 1;
+                if (!isFontAngleUnit(s[u_start..i])) return false;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+fn checkFontMathUnits(s: []const u8, allow_percent: bool): bool {
+    let i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        if (isFontIdentStart(c)) {
+            const start = i;
+            i += 1;
+            while (i < s.len && isFontIdentChar(s[i])) i += 1;
+            const ident = s[start..i];
+            if (i < s.len && s[i] == '(') {
+                if (isFontUnitlessReturnFn(ident)) {
+                    i = skipFontParenGroup(s, i);
+                } else if (isFontTrigReturnNumberFn(ident)) {
+                    const end = skipFontParenGroup(s, i);
+                    const inner_end = if (end > i + 1 && s[end - 1] == ')') (end - 1) else end;
+                    if (!checkFontTrigAngleUnits(s[i + 1 .. inner_end])) return false;
+                    i = end;
+                }
+            }
+            continue;
+        }
+        if (c == '-' && i + 1 < s.len && s[i + 1] == '-') {
+            i += 2;
+            while (i < s.len && isFontIdentChar(s[i])) i += 1;
             continue;
         }
         if (isFontDigit(c) || (c == '.' && i + 1 < s.len && isFontDigit(s[i + 1]))) {

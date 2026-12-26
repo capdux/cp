@@ -74,3 +74,9 @@
   - `lib/col/raiiContainers.cp`: added `OwnedBytes.print(alloc, fmt, args)`, `OwnedBytes.truncate(new_len)`, `ManagedVec<T>.appendSlice(data)`, and `ManagedVec<T>.truncate(new_len)`.
   - Fixed `lib/pkg/npm.cp:382` (`*(ManagedVec<NpmDepPair>?)`, resolved `task-capclaw-20261221-lib-pkg-npm-e0201`), `packages/@cap/rolldown/src/plugins.cp` (resolved `task-capclaw-20261221-lib-pkg-plugins-return-opt`), `packages/@agent/{memorySync,flags,handoff,skillSandbox,schemaGuard}/src/index.cp`, `lib/image/parkable.cp`, `cap/test/testCapAgentRagContextE2E.cp`, and `cap/test/testCapAgentTenantQuota.cp`.
   - Verified **181 / 181 (100%)** core regression test files PASS (107 `@agent/*` + 23 `@cap/*` & `acme` + 51 core `lib/` stdlib) + **8 / 8** ecosystem integrity CI gates PASS.
+
+## 2026-12-27
+- **Fixed `cap:css` WPT Color 4 Precision & Font Math Unit Validation — Resolved `task-capsurf-20261227-css-color4-hwb-lch-font-sign`**:
+  - `lib/css/color4.cp`: switched `hwbToSrgbVec` to exact percentage-domain math `(pure * (100 - w - b) + w) / 100` + `1e-10` rounding guard in `c4ClampU8` (`hwb(120 30% 50%)` -> `rgb(77, 128, 77)`), and updated `appendC4Num` to CSSOM 6 significant digits without scientific notation (`lch(10 20 1.28rad)` -> `lch(10 20 73.3386)`).
+  - `lib/css/font.cp`: fixed unary-minus prefix handling (`-sign(...)`) in `checkFontMathUnits`, added `container-progress`/`media-progress`, and added `sin`/`cos`/`tan` angle-unit validation (`checkFontTrigAngleUnits`) so unitless-returning trig/sign functions pass while invalid length units (`sin(10px)`) stay rejected.
+  - Verified `cpc brief --strict-raii` 0 violations across all 3 files; `cap/test/testCssPageAndColor4.cp` **7/7 PASS** & `cap/test/testCssValidationAndColor4.cp` **13/13 PASS** (0B leaked).

@@ -14,6 +14,10 @@ import {
     CssColorSpace,
     CssColor4,
 } from "../../lib/css/color.cp";
+import {
+    isValidCssFontWeightValue,
+    isValidCssFontStretchValue,
+} from "../../lib/css/font.cp";
 
 fn approxF32(a: f32, b: f32, eps: f32): bool {
     const d = if (a >= b) (a - b) else (b - a);
@@ -281,7 +285,7 @@ test("color4: lab/lch/oklab/oklch and color(...) spaces parsing, conversion and 
     expect(nearU8(uxyz[1], 255, 1)).toBe(true);
     expect(nearU8(uxyz[2], 255, 1)).toBe(true);
     const s_xyz = xyz.serializeComputed(alloc)?;
-    expect(s_xyz.asSlice()).toEqual("color(xyz-d65 0.950456 1 1.089058)");
+    expect(s_xyz.asSlice()).toEqual("color(xyz-d65 0.950456 1 1.08906)");
 
     // D50 white in xyz-d50 -> sRGB (255, 255, 255)
     const xyz50 = CssColor4.parse("color(xyz-d50 0.9642957 1.0 0.8251046)")?;
@@ -452,4 +456,62 @@ test("color4: malformed input rejection and zero-leak serialization loop", () =>
         expect(sp.len > 0).toBe(true);
         expect(cp.len > 0).toBe(true);
     }
+});
+
+// ============================================================================
+// 7. WPT Precision & CSS Values 4 Regression: HWB 1-ULP, LCH 6-SigFig, Font sign()/trig
+// ============================================================================
+
+test("color4 & font: WPT HWB 1-ULP rounding, LCH 6-sig-fig CSSOM serialization & font-weight sign()/trig", () => {
+    const alloc = std.testing.allocator;
+
+    // 1. HWB exact percentage-domain conversion (fixes 1-ULP 127.49999999999999 -> 127)
+    const hwb_30_50 = CssColor4.parse("hwb(120 30% 50%)")?;
+    const uh1 = hwb_30_50.toSrgbU8();
+    expect(uh1[0]).toBe(77);
+    expect(uh1[1]).toBe(128);
+    expect(uh1[2]).toBe(77);
+    const sh1_spec = hwb_30_50.serializeSpecified(alloc)?;
+    expect(sh1_spec.asSlice()).toEqual("rgb(77, 128, 77)");
+    const sh1_comp = hwb_30_50.serializeComputed(alloc)?;
+    expect(sh1_comp.asSlice()).toEqual("rgb(77, 128, 77)");
+
+    const hwb_15_35 = CssColor4.parse("hwb(240 15% 35%)")?;
+    const sh2 = hwb_15_35.serializeSpecified(alloc)?;
+    expect(sh2.asSlice()).toEqual("rgb(38, 38, 166)");
+
+    const hwb_50_50 = CssColor4.parse("hwb(120 50% 50%)")?;
+    const sh3 = hwb_50_50.serializeSpecified(alloc)?;
+    expect(sh3.asSlice()).toEqual("rgb(128, 128, 128)");
+
+    // 2. CSSOM 6 significant digits (lch(10 20 1.28rad) -> 73.3386, not 73.338598)
+    const lch_rad = CssColor4.parse("lch(10 20 1.28rad)")?;
+    const sl_spec = lch_rad.serializeSpecified(alloc)?;
+    expect(sl_spec.asSlice()).toEqual("lch(10 20 73.3386)");
+    const sl_comp = lch_rad.serializeComputed(alloc)?;
+    expect(sl_comp.asSlice()).toEqual("lch(10 20 73.3386)");
+
+    const oklch_rad = CssColor4.parse("oklch(0.5 0.1 1.28rad)")?;
+    const sok_rad = oklch_rad.serializeComputed(alloc)?;
+    expect(sok_rad.asSlice()).toEqual("oklch(0.5 0.1 73.3386)");
+
+    // Small non-zero values preserve 6 significant digits without scientific notation
+    const small_p3 = CssColor4.parse("color(display-p3 0.01234567 0.001234567 123.4567)")?;
+    const s_small = small_p3.serializeComputed(alloc)?;
+    expect(s_small.asSlice()).toEqual("color(display-p3 0.0123457 0.00123457 123.457)");
+
+    // 3. font-weight & font-stretch CSS Values 4/5 unitless-returning functions
+    expect(isValidCssFontWeightValue("calc(100 + (sign(20cqw - 10px) * 5))")).toBe(true);
+    expect(isValidCssFontWeightValue("calc(100 + (-sign(20cqw - 10px) * 5))")).toBe(true);
+    expect(isValidCssFontWeightValue("calc(400 + (sin(30deg) * 100))")).toBe(true);
+    expect(isValidCssFontWeightValue("calc(400 + (cos(0.5rad) * 100))")).toBe(true);
+    expect(isValidCssFontWeightValue("calc(400 + (tan(0.1turn) * 100))")).toBe(true);
+    expect(isValidCssFontWeightValue("calc(400 + (sin(atan2(10px, 20px)) * 100))")).toBe(true);
+    // Reject invalid dimensioned math in font-weight
+    expect(isValidCssFontWeightValue("calc(100 + 20px)")).toBe(false);
+    expect(isValidCssFontWeightValue("calc(100 + (abs(20px) * 5))")).toBe(false);
+    expect(isValidCssFontWeightValue("calc(100 + (sin(10px) * 5))")).toBe(false);
+    expect(isValidCssFontWeightValue("calc(100 + 50%)")).toBe(false);
+    // font-stretch still allows percentage & unitless sign/trig
+    expect(isValidCssFontStretchValue("calc(100% + (sign(20cqw - 10px) * 5%))")).toBe(true);
 });
