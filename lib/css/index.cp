@@ -785,3 +785,5 @@ export {
 } from "./tailwindGen.cp";
 
 export * from "./gridTemplate.cp";
+export * from "./shorthand.cp";
+export * from "./shapes.cp";
