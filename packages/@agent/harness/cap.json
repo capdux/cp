@@ -1,7 +1,7 @@
 {
   "name": "@agent/harness",
-  "ver": "0.2.0",
-  "description": "Pure-CP, zero-FFI multi-tenant long-horizon Agent Harness (DeepSeek Harness modular plugin kernel, context compaction & tool spill vault, zero-trust tool guard & HITL interaction broker, dynamic goal/todo replanner, deliverables & budget-capped subagent team coordinator, DAG planning, Critique & Verify loop, and RFC 8878 Zstd HRN1 checkpoint/resume)",
+  "ver": "0.3.0",
+  "description": "Pure-CP, zero-FFI multi-tenant long-horizon Agent Harness (DeepSeek Harness plugin kernel, compaction & spill vault, zero-trust tool guard & HITL broker, subagent team hub + Google Harness2 8-component HarnessSpec, ExperienceLedger/DomainLibrary with mandatory cue+lesson+evidence triplets, and Task-Level Propose-Probe-Compose search)",
   "main": "src/index.cp",
   "license": "MIT"
 }

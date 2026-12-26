@@ -1974,3 +1974,10 @@ export * from "./compactionSpill.cp";
 export * from "./guardInteraction.cp";
 export * from "./subagentTeam.cp";
 
+// ============================================================================
+// 6. Google Harness2 Self-Evolution & Comparative Search Subsystems (v0.3.0)
+// ============================================================================
+export * from "./harnessSpec.cp";
+export * from "./experienceLedger.cp";
+export * from "./proposeProbeCompose.cp";
+
