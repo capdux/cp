@@ -14,6 +14,27 @@ import { exists, isDirectory } from "cap:fs";
 import { deinitBytesVec } from "./manifest.cp";
 import { joinPath2, listDirEntries } from "./fastfs.cp";
 import { runTestFileNative } from "./nativeBuilder.cp";
+import { runJsTestZeroNode, ZeroNodeOutcome } from "./jsZeroNodeRunner.cp";
+
+pub const RUNTIME_AUTO: u8 = 0;
+pub const RUNTIME_QUICKJS: u8 = 1;
+pub const RUNTIME_NODE: u8 = 2;
+
+pub fn parseRuntimeMode(s: []const u8): u8 {
+    if (std.mem.eql(u8, s, "quickjs") || std.mem.eql(u8, s, "zero-node") || std.mem.eql(u8, s, "qjs")) {
+        return RUNTIME_QUICKJS;
+    }
+    if (std.mem.eql(u8, s, "node")) {
+        return RUNTIME_NODE;
+    }
+    return RUNTIME_AUTO;
+}
+
+fn defaultRuntimeModeFromEnv(): u8 {
+    const ptr = unsafe { std.c.getenv("CAP_TEST_RUNTIME") };
+    if (ptr == null) return RUNTIME_AUTO;
+    return parseRuntimeMode(std.mem.span(ptr.?));
+}
 
 pub err TestRunnerError {
     OutOfMemory,
@@ -30,6 +51,7 @@ pub struct TestOptions {
     pub jobs: usize,
     pub timeout_sec: usize,
     pub filter: []const u8,
+    pub runtime_mode: u8,
 }
 
 pub fn defaultTestOptions(): TestOptions {
@@ -42,6 +64,7 @@ pub fn defaultTestOptions(): TestOptions {
         jobs: 1,
         timeout_sec: 0,
         filter: "",
+        runtime_mode: defaultRuntimeModeFromEnv(),
     };
 }
 
@@ -98,6 +121,9 @@ pub fn printTestHelp() {
         "  -x, --bail                Stop running remaining test files immediately on first failure\n" +
         "  --json                    Emit machine-readable JSON test report to stdout\n" +
         "  -j, --jobs <n>            Number of parallel workers (1..16)\n" +
+        "  --zero-node               Force built-in zero-Node JS/TS engine (QuickJS-NG + SWC)\n" +
+        "  --runtime <mode>          JS/TS test runtime: auto (default), quickjs, or node\n" +
+        "                            (also configurable via CAP_TEST_RUNTIME env var)\n" +
         "  -h, --help                Show this help message\n"
     );
 }
@@ -225,8 +251,12 @@ fn runShellCmd(alloc: std.mem.Allocator, cmd: []const u8): i32!TestRunnerError {
     return unsafe { system(@ptrCast(buf.asSlice().ptr)) };
 }
 
-/// Runs a single JS/TS test file via `node --test` (or `bun test` for JSX/TSX / fallback).
-pub fn runJsTestFile(
+fn hasSystemNode(alloc: std.mem.Allocator): bool {
+    const rc = runShellCmd(alloc, "command -v node >/dev/null 2>&1") catch return false;
+    return rc == 0;
+}
+
+fn runJsTestViaNode(
     alloc: std.mem.Allocator,
     file_path: []const u8,
     timeout_sec: usize,
@@ -249,6 +279,31 @@ pub fn runJsTestFile(
 
     const rc = runShellCmd(alloc, cmd.asSlice()) catch return false;
     return rc == 0;
+}
+
+/// Runs a single JS/TS test file via built-in Zero-Node QuickJS+SWC engine (default/auto),
+/// with optional graceful fallback to `node --test` when unsupported Node system builtins are needed.
+pub fn runJsTestFile(
+    alloc: std.mem.Allocator,
+    file_path: []const u8,
+    timeout_sec: usize,
+    quiet: bool,
+    runtime_mode: u8,
+): bool {
+    if (runtime_mode == RUNTIME_NODE) {
+        return runJsTestViaNode(alloc, file_path, timeout_sec, quiet);
+    }
+
+    const outcome = runJsTestZeroNode(alloc, file_path, timeout_sec, quiet);
+    if (outcome == .Passed) return true;
+    if (runtime_mode == RUNTIME_QUICKJS) return false;
+
+    if (outcome == .UnsupportedBuiltin || outcome == .RuntimeUnavailable) {
+        if (hasSystemNode(alloc)) {
+            return runJsTestViaNode(alloc, file_path, timeout_sec, quiet);
+        }
+    }
+    return false;
 }
 
 fn appendJsonEscaped(out: *OwnedBytes, s: []const u8): void!TestRunnerError {
@@ -321,6 +376,7 @@ struct FrontendWorkerCtx {
     files: []const OwnedBytes,
     results: []TestFileResult,
     timeout_sec: usize,
+    runtime_mode: u8,
     next_idx: *std.atomic.Value(usize),
 }
 
@@ -332,7 +388,7 @@ fn frontendWorkerRun(ctx: *const FrontendWorkerCtx) {
         if (idx >= ctx.files.len) break;
         const tfile = ctx.files[idx].asSlice();
         const t0 = nowMonotonicMs();
-        const ok = runJsTestFile(arena.allocator(), tfile, ctx.timeout_sec, true);
+        const ok = runJsTestFile(arena.allocator(), tfile, ctx.timeout_sec, true, ctx.runtime_mode);
         const dt = nowMonotonicMs() - t0;
         ctx.results[idx] = TestFileResult{
             passed: ok,
@@ -480,6 +536,7 @@ pub fn runTestCommand(
             files: test_files.items,
             results: results.items,
             timeout_sec: opts.timeout_sec,
+            runtime_mode: opts.runtime_mode,
             next_idx: &next_idx,
         };
         let threads: [16](std.Thread?) = [null; 16];
@@ -509,7 +566,7 @@ pub fn runTestCommand(
                 if (!opts.json_output) {
                     std.debug.print("  ▶ Running {s} ... ✗ FAILED ({d}ms)\n", .{ test_files.items[idx].asSlice(), r.duration_ms });
                     // Re-run failed test verbosely so caller sees assertion details
-                    * = runJsTestFile(alloc, test_files.items[idx].asSlice(), opts.timeout_sec, false);
+                    * = runJsTestFile(alloc, test_files.items[idx].asSlice(), opts.timeout_sec, false, opts.runtime_mode);
                 }
             }
         }
@@ -527,7 +584,7 @@ pub fn runTestCommand(
             }
             const t0 = nowMonotonicMs();
             const ok = if (is_fe)
-                runJsTestFile(alloc, tfile, opts.timeout_sec, opts.json_output)
+                runJsTestFile(alloc, tfile, opts.timeout_sec, opts.json_output, opts.runtime_mode)
             else
                 runTestFileNative(alloc, tfile, ".") catch false;
             const dt_raw = nowMonotonicMs() - t0;

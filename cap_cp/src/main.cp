@@ -55,6 +55,8 @@ import {
 } from "./nativeBuilder.cp";
 import {
     defaultTestOptions,
+    parseRuntimeMode,
+    RUNTIME_QUICKJS,
     runTestCommand,
 } from "./testRunner.cp";
 import { deinitBytesVec } from "./manifest.cp";
@@ -493,6 +495,13 @@ fn main() {
                 opts.timeout_sec = std.fmt.parseInt(usize, tv, 10) catch 0;
             } else if (std.mem.startsWith(u8, arg, "--timeout=")) {
                 opts.timeout_sec = std.fmt.parseInt(usize, arg["--timeout=".len..], 10) catch 0;
+            } else if (std.mem.eql(u8, arg, "--zero-node")) {
+                opts.runtime_mode = RUNTIME_QUICKJS;
+            } else if (std.mem.eql(u8, arg, "--runtime")) {
+                const rv = args_iter.next() ?? "auto";
+                opts.runtime_mode = parseRuntimeMode(rv);
+            } else if (std.mem.startsWith(u8, arg, "--runtime=")) {
+                opts.runtime_mode = parseRuntimeMode(arg["--runtime=".len..]);
             } else if (!std.mem.startsWith(u8, arg, "-")) {
                 let t = OwnedBytes.init(alloc);
                 t.appendSlice(arg) catch {
