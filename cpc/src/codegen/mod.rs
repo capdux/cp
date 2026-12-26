@@ -2354,22 +2354,23 @@ impl Codegen {
                 self.fn_sigs.contains_key("main") && (!self.modular_mode || self.modular_is_entry);
             if !self.is_lib_mode && !self.is_fuzz_mode && has_main {
                 let rt_global_io = self.rt_sym("global_io");
-                let rt_shutdown = self.rt_sym("global_runtime_shutdown");
-                let rt_worker_pool = self.rt_sym("_WorkerPoolRunner");
+                let rt_workers_enabled = self.rt_sym("global_workers_enabled");
+                let rt_workers_target = self.rt_sym("global_workers_target_count");
+                let rt_shutdown_workers = self.rt_sym("__cp_shutdown_workers");
                 let rt_pid = self.rt_sym("PID");
                 let rt_next_local_id = self.rt_sym("next_local_id");
                 let rt_drain = self.rt_sym("drain_cross_thread_mailbox");
                 let rt_gtq = self.rt_sym("global_task_queue");
                 let rt_running_workers = self.rt_sym("global_running_workers");
                 let rt_queue_len = self.rt_sym("queue_len");
-                let rt_task_queue = self.rt_sym("task_queue");
+                let rt_get_task_queue = self.rt_sym("get_task_queue");
                 let rt_active_fds = self.rt_sym("active_fds");
                 let rt_waiting_count = self.rt_sym("waiting_count");
                 let rt_active_tasks = self.rt_sym("global_active_tasks");
-                let rt_poll_fds = self.rt_sym("poll_fds");
+                let rt_get_poll_fds = self.rt_sym("get_poll_fds");
                 let rt_schedule = self.rt_sym("schedule");
-                let rt_fd_to_run = self.rt_sym("fd_to_run");
-                let rt_fd_to_ctx = self.rt_sym("fd_to_ctx");
+                let rt_get_fd_to_run = self.rt_sym("get_fd_to_run");
+                let rt_get_fd_to_ctx = self.rt_sym("get_fd_to_ctx");
                 let rt_test_total = self.rt_sym("__cap_test_total");
                 let rt_test_passed = self.rt_sym("__cap_test_passed");
                 let rt_test_failed = self.rt_sym("__cap_test_failed");
@@ -2379,17 +2380,12 @@ impl Codegen {
                 self.writeln(&format!("{} = init.io;", rt_global_io));
                 self.writeln("var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator); defer arena.deinit();");
                 if self.is_parallel_runtime {
-                    let wc_expr = if self.parallel_worker_count > 0 {
-                        format!("{}", self.parallel_worker_count)
-                    } else {
-                        "@min(@max(std.Thread.getCpuCount() catch 4, 2), 16)".to_string()
-                    };
-                    self.writeln(&format!("const __worker_count: usize = {};", wc_expr));
-                    self.writeln(
-                        "var __workers = try arena.allocator().alloc(std.Thread, __worker_count);",
-                    );
-                    self.writeln(&format!("for (0..__worker_count) |wi| {{ __workers[wi] = try std.Thread.spawn(.{{}}, {}.run, .{{}}); }}", rt_worker_pool));
-                    self.writeln(&format!("defer {{ {}.store(true, .release); for (__workers) |wt| {{ wt.join(); }} }}", rt_shutdown));
+                    self.writeln(&format!(
+                        "{} = {};",
+                        rt_workers_target, self.parallel_worker_count
+                    ));
+                    self.writeln(&format!("{}.store(true, .release);", rt_workers_enabled));
+                    self.writeln(&format!("defer {}();", rt_shutdown_workers));
                 }
                 self.writeln(&format!("var ctx: cp_main_Context = undefined; ctx.pc = 0; ctx._self = {}{{ .node_id = 0, .local_id = 1 }}; {} = 2; ctx.arena = &arena; ctx._parent = null; ctx._parent_fn = null; ctx.received_msg = null; ctx.received_sender = null;", rt_pid, rt_next_local_id));
                 self.writeln("try cp_main(&ctx);");
@@ -2397,39 +2393,30 @@ impl Codegen {
                 self.indent();
                 self.writeln(&format!("{}();", rt_drain));
                 self.writeln(&format!("while ({}.pop()) |task| {{ _ = {}.fetchAdd(1, .acquire); try task.run(task.ctx); _ = {}.fetchSub(1, .release); }}", rt_gtq, rt_running_workers, rt_running_workers));
-                self.writeln(&format!("while ({0} > 0) {{ const task = {1}[0]; for ({1}[1..{0}], 0..) |t, j| {{ {1}[j] = t; }} {0} -= 1; try task.run(task.ctx); }}", rt_queue_len, rt_task_queue));
+                self.writeln(&format!("while ({0} > 0) {{ const __tq = {1}(); const task = __tq[0]; for (__tq[1..{0}], 0..) |t, j| {{ __tq[j] = t; }} {0} -= 1; try task.run(task.ctx); }}", rt_queue_len, rt_get_task_queue));
                 self.writeln(&format!("{}();", rt_drain));
                 self.writeln(&format!("if ({} == 0 and {} == 0 and {}.len() == 0 and {} == 0 and {}.load(.acquire) == 0 and {}.load(.acquire) == 0) break;", rt_active_fds, rt_queue_len, rt_gtq, rt_waiting_count, rt_active_tasks, rt_running_workers));
                 self.writeln(&format!("if ({} == 0 and {}.len() == 0 and ({} > 0 or {}.load(.acquire) > 0 or {}.load(.acquire) > 0) and {} == 0) {{ const ts = std.os.linux.timespec{{ .sec = 0, .nsec = 500_000 }}; _ = std.os.linux.nanosleep(&ts, null); }}", rt_queue_len, rt_gtq, rt_waiting_count, rt_active_tasks, rt_running_workers, rt_active_fds));
                 self.writeln(&format!("if ({} > 0) {{", rt_active_fds));
                 self.indent();
+                self.writeln(&format!("const __pfds = {}();", rt_get_poll_fds));
+                self.writeln(&format!("const __fctx = {}();", rt_get_fd_to_ctx));
+                self.writeln(&format!("const __frun = {}();", rt_get_fd_to_run));
                 self.writeln(&format!(
-                    "const ready_count = try std.posix.poll({}[0..{}], 10);",
-                    rt_poll_fds, rt_active_fds
+                    "const ready_count = try std.posix.poll(__pfds[0..{}], 10);",
+                    rt_active_fds
                 ));
                 self.writeln("if (ready_count > 0) {");
                 self.indent();
                 self.writeln("var i: usize = 0;");
                 self.writeln(&format!("while (i < {}) {{", rt_active_fds));
                 self.indent();
-                self.writeln(&format!("if ({}[i].revents != 0) {{", rt_poll_fds));
+                self.writeln("if (__pfds[i].revents != 0) {");
                 self.indent();
-                self.writeln(&format!(
-                    "{}({}[i], {}[i]);",
-                    rt_schedule, rt_fd_to_run, rt_fd_to_ctx
-                ));
-                self.writeln(&format!(
-                    "{0}[i] = {0}[{1} - 1];",
-                    rt_poll_fds, rt_active_fds
-                ));
-                self.writeln(&format!(
-                    "{0}[i] = {0}[{1} - 1];",
-                    rt_fd_to_ctx, rt_active_fds
-                ));
-                self.writeln(&format!(
-                    "{0}[i] = {0}[{1} - 1];",
-                    rt_fd_to_run, rt_active_fds
-                ));
+                self.writeln(&format!("{}(__frun[i], __fctx[i]);", rt_schedule));
+                self.writeln(&format!("__pfds[i] = __pfds[{} - 1];", rt_active_fds));
+                self.writeln(&format!("__fctx[i] = __fctx[{} - 1];", rt_active_fds));
+                self.writeln(&format!("__frun[i] = __frun[{} - 1];", rt_active_fds));
                 self.writeln(&format!("{} -= 1;", rt_active_fds));
                 self.dedent();
                 self.writeln("} else { i += 1; }");

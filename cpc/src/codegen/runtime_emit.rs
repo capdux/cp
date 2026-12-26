@@ -1173,19 +1173,22 @@ impl Codegen {
             self.writeln("};");
             self.writeln("");
             self.writeln("// --- Native Reactor Registry ---");
-            self.writeln("threadlocal var poll_fds: [1024]std.posix.pollfd = undefined;");
-            self.writeln("threadlocal var fd_to_ctx: [1024]*anyopaque = undefined;");
+            self.writeln("threadlocal var poll_fds: ?*[1024]std.posix.pollfd = null;");
+            self.writeln("threadlocal var fd_to_ctx: ?*[1024]*anyopaque = null;");
             self.writeln(
-                "threadlocal var fd_to_run: [1024]*const fn(*anyopaque) anyerror!void = undefined;",
+                "threadlocal var fd_to_run: ?*[1024]*const fn(*anyopaque) anyerror!void = null;",
             );
             self.writeln("threadlocal var active_fds: usize = 0;");
+            self.writeln("inline fn get_poll_fds() *[1024]std.posix.pollfd { if (poll_fds) |p| return p; const p = std.heap.page_allocator.create([1024]std.posix.pollfd) catch unreachable; poll_fds = p; return p; }");
+            self.writeln("inline fn get_fd_to_ctx() *[1024]*anyopaque { if (fd_to_ctx) |p| return p; const p = std.heap.page_allocator.create([1024]*anyopaque) catch unreachable; fd_to_ctx = p; return p; }");
+            self.writeln("inline fn get_fd_to_run() *[1024]*const fn(*anyopaque) anyerror!void { if (fd_to_run) |p| return p; const p = std.heap.page_allocator.create([1024]*const fn(*anyopaque) anyerror!void) catch unreachable; fd_to_run = p; return p; }");
             self.writeln("fn register_fd(__cp_fd: i32, __cp_run: *const fn(*anyopaque) anyerror!void, __cp_ctx: *anyopaque, __cp_events: i16) void {");
             self.writeln("    if (active_fds < 1024) {");
             self.writeln(
-                "        poll_fds[active_fds] = .{ .fd = __cp_fd, .events = __cp_events, .revents = 0 };",
+                "        get_poll_fds()[active_fds] = .{ .fd = __cp_fd, .events = __cp_events, .revents = 0 };",
             );
-            self.writeln("        fd_to_ctx[active_fds] = __cp_ctx;");
-            self.writeln("        fd_to_run[active_fds] = __cp_run;");
+            self.writeln("        get_fd_to_ctx()[active_fds] = __cp_ctx;");
+            self.writeln("        get_fd_to_run()[active_fds] = __cp_run;");
             self.writeln("        active_fds += 1;");
             self.writeln("    }");
             self.writeln("}");
@@ -1234,11 +1237,21 @@ impl Codegen {
                 "var global_active_tasks: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);",
             );
             self.writeln("var global_running_workers: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);");
-            self.writeln("threadlocal var task_queue: [1000]_Task = undefined;");
+            self.writeln("var global_workers_enabled: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);");
+            self.writeln("var global_workers_started: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);");
+            self.writeln("var global_workers_init_lock: Spinlock = .{};");
+            self.writeln("var global_workers_target_count: usize = 0;");
+            self.writeln("var global_worker_threads_buf: []std.Thread = &.{};");
+            self.writeln("var global_worker_thread_count: usize = 0;");
+            self.writeln("threadlocal var task_queue: ?*[1000]_Task = null;");
             self.writeln("threadlocal var queue_len: usize = 0;");
             self.writeln("threadlocal var current_node_id: u32 = 0;");
             self.writeln("threadlocal var next_local_id: u32 = 1;");
-            self.writeln("fn schedule(__cp_run: *const fn(*anyopaque) anyerror!void, __cp_ctx: *anyopaque) void { if (current_node_id == 0) { global_task_queue.push(.{ .run = __cp_run, .ctx = __cp_ctx }); } else { if (queue_len < 1000) { task_queue[queue_len] = .{ .run = __cp_run, .ctx = __cp_ctx }; queue_len += 1; } } }");
+            self.writeln("inline fn get_task_queue() *[1000]_Task { if (task_queue) |p| return p; const p = std.heap.page_allocator.create([1000]_Task) catch unreachable; task_queue = p; return p; }");
+            self.writeln("fn __cp_resolve_worker_count(default_count: usize) usize { if (comptime @import(\"builtin\").link_libc) { if (std.c.getenv(\"CP_WORKER_COUNT\")) |raw_env| { const s = std.mem.span(raw_env); if (std.fmt.parseInt(usize, s, 10)) |n| return @min(n, 128) else |_| {} } } else if (comptime @hasDecl(std.os, \"environ\")) { for (std.os.environ) |entry| { const s = std.mem.span(entry); if (std.mem.startsWith(u8, s, \"CP_WORKER_COUNT=\")) { if (std.fmt.parseInt(usize, s[\"CP_WORKER_COUNT=\".len..], 10)) |n| return @min(n, 128) else |_| {} } } } if (default_count > 0) return default_count; return @min(@max(std.Thread.getCpuCount() catch 4, 2), 16); }");
+            self.writeln("fn __cp_ensure_workers_started() void { if (!global_workers_enabled.load(.acquire)) return; if (global_workers_started.load(.acquire)) return; global_workers_init_lock.acquire(); defer global_workers_init_lock.release(); if (global_workers_started.load(.acquire)) return; if (global_runtime_shutdown.load(.acquire)) return; const __wc = __cp_resolve_worker_count(global_workers_target_count); if (__wc > 0) { const __buf = std.heap.page_allocator.alloc(std.Thread, __wc) catch { global_workers_started.store(true, .release); return; }; var __spawned: usize = 0; for (0..__wc) |_| { if (std.Thread.spawn(.{}, _WorkerPoolRunner.run, .{})) |t| { __buf[__spawned] = t; __spawned += 1; } else |_| break; } global_worker_threads_buf = __buf; global_worker_thread_count = __spawned; } global_workers_started.store(true, .release); }");
+            self.writeln("fn __cp_shutdown_workers() void { global_runtime_shutdown.store(true, .release); global_workers_init_lock.acquire(); const __buf = global_worker_threads_buf; const __cnt = global_worker_thread_count; global_worker_threads_buf = &.{}; global_worker_thread_count = 0; global_workers_init_lock.release(); for (__buf[0..__cnt]) |wt| { wt.join(); } if (__buf.len > 0) { std.heap.page_allocator.free(__buf); } }");
+            self.writeln("fn schedule(__cp_run: *const fn(*anyopaque) anyerror!void, __cp_ctx: *anyopaque) void { if (current_node_id == 0) { __cp_ensure_workers_started(); global_task_queue.push(.{ .run = __cp_run, .ctx = __cp_ctx }); } else { if (queue_len < 1000) { get_task_queue()[queue_len] = .{ .run = __cp_run, .ctx = __cp_ctx }; queue_len += 1; } } }");
             self.writeln("const _WorkerPoolRunner = struct { pub fn run() void { while (!global_runtime_shutdown.load(.acquire)) { if (global_task_queue.pop()) |task| { _ = global_running_workers.fetchAdd(1, .acquire); task.run(task.ctx) catch {}; _ = global_running_workers.fetchSub(1, .release); } else { const ts = std.os.linux.timespec{ .sec = 0, .nsec = 100_000 }; _ = std.os.linux.nanosleep(&ts, null); } } } };");
             self.writeln("");
             self.writeln("// --- Cross-Thread Channels & Mailboxes ---");
@@ -1252,11 +1265,14 @@ impl Codegen {
                 "var global_next_worker_id: std.atomic.Value(u32) = std.atomic.Value(u32).init(1);",
             );
             self.writeln("const LocalMailbox = struct { items: [16]MailboxItem = undefined, head: usize = 0, tail: usize = 0, count: usize = 0, pub fn push(self: *LocalMailbox, item: MailboxItem) bool { if (self.count >= 16) return false; self.items[self.tail] = item; self.tail = (self.tail + 1) % 16; self.count += 1; return true; } pub fn pop(self: *LocalMailbox) ?MailboxItem { if (self.count == 0) return null; const item = self.items[self.head]; self.head = (self.head + 1) % 16; self.count -= 1; return item; } };");
-            self.writeln("threadlocal var local_mailboxes: [1024]LocalMailbox = @splat(.{});");
-            self.writeln("threadlocal var waiting_actors: [1024]?*anyopaque = @splat(null);");
-            self.writeln("threadlocal var waiting_actor_fns: [1024]?*const fn(*anyopaque) anyerror!void = @splat(null);");
+            self.writeln("threadlocal var local_mailboxes: ?*[1024]LocalMailbox = null;");
+            self.writeln("threadlocal var waiting_actors: ?*[1024]?*anyopaque = null;");
+            self.writeln("threadlocal var waiting_actor_fns: ?*[1024]?*const fn(*anyopaque) anyerror!void = null;");
             self.writeln("threadlocal var waiting_count: usize = 0;");
-            self.writeln("fn deliver_local(target_local_id: u32, sender_pid: PID, msg: Message) void { const slot = target_local_id % 1024; _ = local_mailboxes[slot].push(.{ .sender = sender_pid, .msg = msg }); if (waiting_actors[slot]) |w_ctx| { const w_fn = waiting_actor_fns[slot].?; waiting_actors[slot] = null; waiting_actor_fns[slot] = null; if (waiting_count > 0) waiting_count -= 1; schedule(w_fn, w_ctx); } }");
+            self.writeln("inline fn get_local_mailboxes() *[1024]LocalMailbox { if (local_mailboxes) |p| return p; const p = std.heap.page_allocator.create([1024]LocalMailbox) catch unreachable; p.* = @splat(.{}); local_mailboxes = p; return p; }");
+            self.writeln("inline fn get_waiting_actors() *[1024]?*anyopaque { if (waiting_actors) |p| return p; const p = std.heap.page_allocator.create([1024]?*anyopaque) catch unreachable; p.* = @splat(null); waiting_actors = p; return p; }");
+            self.writeln("inline fn get_waiting_actor_fns() *[1024]?*const fn(*anyopaque) anyerror!void { if (waiting_actor_fns) |p| return p; const p = std.heap.page_allocator.create([1024]?*const fn(*anyopaque) anyerror!void) catch unreachable; p.* = @splat(null); waiting_actor_fns = p; return p; }");
+            self.writeln("fn deliver_local(target_local_id: u32, sender_pid: PID, msg: Message) void { const slot = target_local_id % 1024; _ = get_local_mailboxes()[slot].push(.{ .sender = sender_pid, .msg = msg }); const __wa = get_waiting_actors(); if (__wa[slot]) |w_ctx| { const __wf = get_waiting_actor_fns(); const w_fn = __wf[slot].?; __wa[slot] = null; __wf[slot] = null; if (waiting_count > 0) waiting_count -= 1; schedule(w_fn, w_ctx); } }");
             self.writeln("fn drain_cross_thread_mailbox() void { const slot = current_node_id % 128; while (global_worker_mailboxes[slot].pop()) |item| { deliver_local(item.target.local_id, item.sender, item.msg); } }");
             self.writeln("fn cp_send(sender_pid: PID, target: PID, msg: Message) bool { if (target.node_id == current_node_id) { deliver_local(target.local_id, sender_pid, msg); return true; } else { const slot = target.node_id % 128; return global_worker_mailboxes[slot].push(.{ .target = target, .sender = sender_pid, .msg = msg }); } }");
             self.writeln("");

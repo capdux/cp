@@ -431,13 +431,13 @@ impl Codegen {
                     let rt_cur_nid = self.rt_sym("current_node_id");
                     let rt_next_lid = self.rt_sym("next_local_id");
                     let rt_q_len = self.rt_sym("queue_len");
-                    let rt_tq = self.rt_sym("task_queue");
+                    let rt_tq = self.rt_sym("get_task_queue");
                     let rt_active_fds = self.rt_sym("active_fds");
                     let rt_wait_cnt = self.rt_sym("waiting_count");
-                    let rt_poll_fds = self.rt_sym("poll_fds");
-                    let rt_fd_run = self.rt_sym("fd_to_run");
-                    let rt_fd_ctx = self.rt_sym("fd_to_ctx");
-                    format!("(blk: {{ const wid = {1}.fetchAdd(1, .monotonic); const _Runner = struct {{ pub fn run(w_id: u32) void {{ {2} = w_id; {3} = 2; const worker_ctx = std.heap.page_allocator.create({0}_Context) catch unreachable; worker_ctx.* = undefined; worker_ctx.pc = 0; worker_ctx._self = PID{{ .node_id = w_id, .local_id = 1 }}; worker_ctx.arena = null; worker_ctx._parent = null; worker_ctx._parent_fn = null; worker_ctx.received_msg = null; worker_ctx.received_sender = null; schedule(@ptrCast(&{0}), @ptrCast(worker_ctx)); while (true) {{ drain_cross_thread_mailbox(); while ({4} > 0) {{ const task = {5}[0]; for ({5}[1..{4}], 0..) |t, j| {{ {5}[j] = t; }} {4} -= 1; task.run(task.ctx) catch unreachable; }} drain_cross_thread_mailbox(); if ({6} == 0 and {4} == 0 and {7} == 0) break; if ({4} == 0 and {7} > 0 and {6} == 0) {{ const ts = std.os.linux.timespec{{ .sec = 0, .nsec = 500_000 }}; _ = std.os.linux.nanosleep(&ts, null); }} if ({6} > 0) {{ const ready_count = std.posix.poll({8}[0..{6}], 10) catch 0; if (ready_count > 0) {{ var i: usize = 0; while (i < {6}) {{ if ({8}[i].revents != 0) {{ schedule({9}[i], {10}[i]); {8}[i] = {8}[{6} - 1]; {10}[i] = {10}[{6} - 1]; {9}[i] = {9}[{6} - 1]; {6} -= 1; }} else {{ i += 1; }} }} }} }} }} }} }}; const _t = @import(\"std\").Thread.spawn(.{{}}, _Runner.run, .{{wid}}) catch unreachable; _t.detach(); break :blk PID{{ .node_id = wid, .local_id = 1 }}; }})", entry, rt_next_wid, rt_cur_nid, rt_next_lid, rt_q_len, rt_tq, rt_active_fds, rt_wait_cnt, rt_poll_fds, rt_fd_run, rt_fd_ctx)
+                    let rt_poll_fds = self.rt_sym("get_poll_fds");
+                    let rt_fd_run = self.rt_sym("get_fd_to_run");
+                    let rt_fd_ctx = self.rt_sym("get_fd_to_ctx");
+                    format!("(blk: {{ const wid = {1}.fetchAdd(1, .monotonic); const _Runner = struct {{ pub fn run(w_id: u32) void {{ {2} = w_id; {3} = 2; const worker_ctx = std.heap.page_allocator.create({0}_Context) catch unreachable; worker_ctx.* = undefined; worker_ctx.pc = 0; worker_ctx._self = PID{{ .node_id = w_id, .local_id = 1 }}; worker_ctx.arena = null; worker_ctx._parent = null; worker_ctx._parent_fn = null; worker_ctx.received_msg = null; worker_ctx.received_sender = null; schedule(@ptrCast(&{0}), @ptrCast(worker_ctx)); while (true) {{ drain_cross_thread_mailbox(); while ({4} > 0) {{ const __tq = {5}(); const task = __tq[0]; for (__tq[1..{4}], 0..) |t, j| {{ __tq[j] = t; }} {4} -= 1; task.run(task.ctx) catch unreachable; }} drain_cross_thread_mailbox(); if ({6} == 0 and {4} == 0 and {7} == 0) break; if ({4} == 0 and {7} > 0 and {6} == 0) {{ const ts = std.os.linux.timespec{{ .sec = 0, .nsec = 500_000 }}; _ = std.os.linux.nanosleep(&ts, null); }} if ({6} > 0) {{ const __pfds = {8}(); const __frun = {9}(); const __fctx = {10}(); const ready_count = std.posix.poll(__pfds[0..{6}], 10) catch 0; if (ready_count > 0) {{ var i: usize = 0; while (i < {6}) {{ if (__pfds[i].revents != 0) {{ schedule(__frun[i], __fctx[i]); __pfds[i] = __pfds[{6} - 1]; __fctx[i] = __fctx[{6} - 1]; __frun[i] = __frun[{6} - 1]; {6} -= 1; }} else {{ i += 1; }} }} }} }} }} }} }}; const _t = @import(\"std\").Thread.spawn(.{{}}, _Runner.run, .{{wid}}) catch unreachable; _t.detach(); break :blk PID{{ .node_id = wid, .local_id = 1 }}; }})", entry, rt_next_wid, rt_cur_nid, rt_next_lid, rt_q_len, rt_tq, rt_active_fds, rt_wait_cnt, rt_poll_fds, rt_fd_run, rt_fd_ctx)
                 }
                 "@create_pending_task" => {
                     format!("(blk: {{ const task_ptr = std.heap.page_allocator.create(CpTask) catch unreachable; task_ptr.* = .{{}}; break :blk task_ptr; }})")
@@ -484,8 +484,8 @@ impl Codegen {
                         format!("ctx.pc = {}; const ctx_bin = try beam.Beam.makeBinary(ctx.self.env.?, std.mem.asBytes(ctx)); return beam.Beam.makeTuple(ctx.self.env.?, &[_]beam.Term{{ beam.Beam.makeAtom(ctx.self.env.?, \"yield\"), beam.Beam.makeAtom(ctx.self.env.?, \"receive\"), ctx_bin }});", resume_pc)
                     } else {
                         format!(
-                            "if ({3}[ctx._self.local_id % 1024].pop()) |item| {{ ctx.received_msg = item.msg; ctx.received_sender = item.sender; ctx.pc = {0}; continue; }} else {{ ctx.received_msg = null; ctx.received_sender = null; {4}[ctx._self.local_id % 1024] = ctx; {5}[ctx._self.local_id % 1024] = @ptrCast(&{1}); {6} += 1; ctx.pc = {2}; return; }}",
-                            resume_pc, self.current_zig_fn_name, check_pc, self.rt_sym("local_mailboxes"), self.rt_sym("waiting_actors"), self.rt_sym("waiting_actor_fns"), self.rt_sym("waiting_count")
+                            "if ({3}()[ctx._self.local_id % 1024].pop()) |item| {{ ctx.received_msg = item.msg; ctx.received_sender = item.sender; ctx.pc = {0}; continue; }} else {{ ctx.received_msg = null; ctx.received_sender = null; {4}()[ctx._self.local_id % 1024] = ctx; {5}()[ctx._self.local_id % 1024] = @ptrCast(&{1}); {6} += 1; ctx.pc = {2}; return; }}",
+                            resume_pc, self.current_zig_fn_name, check_pc, self.rt_sym("get_local_mailboxes"), self.rt_sym("get_waiting_actors"), self.rt_sym("get_waiting_actor_fns"), self.rt_sym("waiting_count")
                         )
                     };
                     self.write_to_case(&logic);
