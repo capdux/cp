@@ -7371,15 +7371,21 @@ fn computeGridLayoutInternal(
                     est_fb_y = origin_y + row_tracks[0].offset + row_bl_groups.items[0].first_max;
                 } else if (direct_item_count > 0) {
                     let best_k: usize? = null;
+                    let best_is_bl = false;
                     let ki: usize = 0;
                     while (ki < direct_item_count) {
                         if (items[ki].row_start == 0) {
+                            const is_bl = items[ki].align_self == .Baseline
+                                && !items[ki].margin_top_auto
+                                && !items[ki].margin_bottom_auto;
                             if (bk := best_k) {
-                                if (items[ki].col_start < items[bk].col_start) {
+                                if ((is_bl && !best_is_bl) || (is_bl == best_is_bl && items[ki].col_start < items[bk].col_start)) {
                                     best_k = ki;
+                                    best_is_bl = is_bl;
                                 }
                             } else {
                                 best_k = ki;
+                                best_is_bl = is_bl;
                             }
                         }
                         ki += 1;
@@ -7497,10 +7503,10 @@ fn computeGridLayoutInternal(
                 if (style.writing_mode == .VerticalRl) {
                     const first_c = if (is_rtl) @as(usize, 0) else (num_cols - 1);
                     const last_c = if (is_rtl) (num_cols - 1) else @as(usize, 0);
-                    if (col_bl_groups.items[first_c].last_has) {
+                    if (col_bl_groups.items[first_c].last_has || col_bl_groups.items[first_c].last_count > 0) {
                         est_fb_x = origin_x + col_tracks[first_c].offset + col_tracks[first_c].base_size - col_bl_groups.items[first_c].last_max;
                     }
-                    if (col_bl_groups.items[last_c].first_has) {
+                    if (col_bl_groups.items[last_c].first_has || col_bl_groups.items[last_c].first_count > 0) {
                         est_lb_x = origin_x + col_tracks[last_c].offset + col_bl_groups.items[last_c].first_max;
                     } else {
                         est_lb_x = est_fb_x;
@@ -7508,10 +7514,10 @@ fn computeGridLayoutInternal(
                 } else {
                     const first_c = if (is_rtl) (num_cols - 1) else @as(usize, 0);
                     const last_c = if (is_rtl) @as(usize, 0) else (num_cols - 1);
-                    if (col_bl_groups.items[first_c].first_has) {
+                    if (col_bl_groups.items[first_c].first_has || col_bl_groups.items[first_c].first_count > 0) {
                         est_fb_x = origin_x + col_tracks[first_c].offset + col_bl_groups.items[first_c].first_max;
                     }
-                    if (col_bl_groups.items[last_c].last_has) {
+                    if (col_bl_groups.items[last_c].last_has || col_bl_groups.items[last_c].last_count > 0) {
                         est_lb_x = origin_x + col_tracks[last_c].offset + col_tracks[last_c].base_size - col_bl_groups.items[last_c].last_max;
                     } else {
                         est_lb_x = est_fb_x;

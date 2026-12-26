@@ -1765,6 +1765,64 @@ fn testBlockSkipsEmptyChildForRealBaseline(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 10: WPT grid-baseline-001.html Case 1 & 2 — ComputeSize baseline estimation
+//           must prefer the single `align-self: baseline` item in row 0 over an earlier
+//           `align-self: end` item (even when `first_count == 1` cleared `first_has`)!
+// ----------------------------------------------------------------------------
+fn testComputeSizePrefersSingleBaselineItemInRow0(): !void {
+    let mctx = TestMeasureCtx{};
+    // item 0 ("below"): align-self: end, h=20, fb_y=15 inside a 50px row -> y=30, baseline=45
+    // item 1 (single baseline item): align-self: baseline, h=20, fb_y=12 -> y=0, baseline=12
+    // peer in outer baseline-aligned Row Flex: h=40, fb_y=25 -> if grid returns 12, grid shifts to y=13;
+    // if grid wrongly picked item 0 (baseline=45), peer would shift down by 20px and grid would sit at y=0!
+    mctx.specs[0] = LeafSpec{ w: 40.0, h: 20.0, fb_y: 15.0, lb_y: 15.0 };
+    mctx.specs[1] = LeafSpec{ w: 40.0, h: 20.0, fb_y: 12.0, lb_y: 12.0 };
+    mctx.specs[2] = LeafSpec{ w: 40.0, h: 40.0, fb_y: 25.0, lb_y: 25.0 };
+
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    let s0 = Style.default();
+    s0.align_self = .End;
+    const item0 = try tree.newLeafWithContext(s0, specCtx(&mctx, 0));
+
+    let s1 = Style.default();
+    s1.align_self = .Baseline;
+    const item1 = try tree.newLeafWithContext(s1, specCtx(&mctx, 1));
+
+    let cols: [2]TrackSizingFunction = [TrackSizingFunction.auto(), TrackSizingFunction.auto()];
+    let rows: [1]TrackSizingFunction = [TrackSizingFunction.length(50.0)];
+    let gs = Style.default();
+    gs.display = .Grid;
+    gs.grid_template_columns = &cols;
+    gs.grid_template_rows = &rows;
+    let gch: [2]u32 = [item0, item1];
+    const inner_grid = try tree.newWithChildren(gs, &gch);
+
+    const peer = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2));
+
+    let flex_s = Style.default();
+    flex_s.display = .Flex;
+    flex_s.align_items = .Baseline;
+    let fch: [2]u32 = [peer, inner_grid];
+    const row_flex = try tree.newWithChildren(flex_s, &fch);
+
+    try tree.computeLayoutWithBaselines(
+        row_flex,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(300.0), height: AvailableSpace.maxContent() },
+        testMeasureWithBaselines,
+        null
+    );
+
+    const pl = try tree.layout(peer);
+    const gl = try tree.layout(inner_grid);
+    // Peer baseline = 25, inner_grid baseline = 12 (from item1, NOT 45 from item0) ->
+    // peer sits at y=0, inner_grid shifts down by 25 - 12 = 13!
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), pl.location.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 13.0), gl.location.y, 0.01);
+}
+
 pub fn main(): !void {
     try testFirstAndLastBaselineRowShim();
     try testColumnAxisJustifyBaselineAndShim();
@@ -1775,5 +1833,6 @@ pub fn main(): !void {
     try testContainerBaselineAutoMarginExclusion();
     try testComputeSizeBaselineStretchedItem();
     try testBlockSkipsEmptyChildForRealBaseline();
-    std.debug.print("testTaffyGridBaseline: ALL 9 SUITES PASSED\n", .{});
+    try testComputeSizePrefersSingleBaselineItemInRow0();
+    std.debug.print("testTaffyGridBaseline: ALL 10 SUITES PASSED\n", .{});
 }
