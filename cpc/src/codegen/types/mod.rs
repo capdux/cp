@@ -242,8 +242,9 @@ impl Codegen {
                 false
             }
             Expr::BitNot(inner) | Expr::Neg(inner) => self.is_vector_expr(inner),
-            Expr::If { cons, alt, .. } => {
-                self.is_vector_expr(cons) || alt.as_ref().is_some_and(|a| self.is_vector_expr(a))
+            Expr::If(i) => {
+                self.is_vector_expr(&i.cons)
+                    || i.alt.as_ref().is_some_and(|a| self.is_vector_expr(a))
             }
             _ => self
                 .infer_cp_type(expr)
@@ -759,15 +760,11 @@ impl Codegen {
                     self.scan_stmt_types(&arm.body);
                 }
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                for s in &try_block.body {
+            Stmt::TryCatch(tc) => {
+                for s in &tc.try_block.body {
                     self.scan_stmt_types(s);
                 }
-                if let Some(cb) = catch_body {
+                if let Some(cb) = &tc.catch_body {
                     self.scan_stmt_types(cb);
                 }
             }

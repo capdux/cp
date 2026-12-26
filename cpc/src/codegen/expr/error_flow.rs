@@ -1443,7 +1443,7 @@ impl Codegen {
     pub(crate) fn generate_discard_catch_stmt(
         &mut self,
         inner: &Expr,
-        err_ident: &Option<Ident>,
+        err_ident: &Option<Box<Ident>>,
         body: &Stmt,
     ) {
         let old_in_try = self.in_try_region;

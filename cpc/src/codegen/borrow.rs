@@ -2,6 +2,423 @@ use super::*;
 use std::collections::HashSet;
 
 impl Codegen {
+    /// Fast read-only AST pre-scan: returns `false` when a function is guaranteed to be
+    /// free of borrows/slices/pointers/moves/async so codegen can take the Borrow Checker
+    /// Fast-Path (skipping `compute_last_uses_block`, `var_borrow_sources`, etc.).
+    /// Any borrow/slice/pointer/move/spawn/await/local-ref short-circuits to `true` (Slow-Path).
+    pub(crate) fn fn_needs_full_borrow_analysis(
+        params: &[Param],
+        ret_ty: &Option<Type>,
+        body: &[Stmt],
+    ) -> bool {
+        if let Some(rt) = ret_ty {
+            if Self::type_contains_borrow_or_ref(rt) {
+                return true;
+            }
+        }
+        for p in params {
+            if p.is_mut || p.is_move || Self::type_contains_borrow_or_ref(&p.ty) {
+                return true;
+            }
+            if let Some(def) = &p.default {
+                if Self::expr_needs_full_borrow_analysis(def) {
+                    return true;
+                }
+            }
+        }
+        Self::stmts_need_full_borrow_analysis(body)
+    }
+
+    fn type_contains_borrow_or_ref(ty: &Type) -> bool {
+        if Self::type_ref_depth(ty) > 0 {
+            return true;
+        }
+        match ty {
+            Type::Tuple(ts) => ts.iter().any(Self::type_contains_borrow_or_ref),
+            Type::Object(fields) => fields
+                .iter()
+                .any(|f| Self::type_contains_borrow_or_ref(&f.ty)),
+            Type::Aligned { inner, .. } => Self::type_contains_borrow_or_ref(inner),
+            Type::Conditional(cond, t_ty, f_ty) => {
+                Self::expr_needs_full_borrow_analysis(cond)
+                    || Self::type_contains_borrow_or_ref(t_ty)
+                    || Self::type_contains_borrow_or_ref(f_ty)
+            }
+            Type::Map(_, _)
+            | Type::Dict(_, _)
+            | Type::Set(_)
+            | Type::Shared(_)
+            | Type::BoxDyn(_)
+            | Type::BareDyn(_)
+            | Type::CStr
+            | Type::Fn(_, _)
+            | Type::CFn(_, _)
+            | Type::Any
+            | Type::Unknown => true,
+            _ => false,
+        }
+    }
+
+    fn stmts_need_full_borrow_analysis(stmts: &[Stmt]) -> bool {
+        stmts.iter().any(Self::stmt_needs_full_borrow_analysis)
+    }
+
+    fn stmt_needs_full_borrow_analysis(stmt: &Stmt) -> bool {
+        match stmt {
+            Stmt::Expr(e) => Self::expr_needs_full_borrow_analysis(e),
+            Stmt::Var(v) => {
+                if let Some(ty) = &v.ty {
+                    if Self::type_contains_borrow_or_ref(ty) {
+                        return true;
+                    }
+                }
+                v.init
+                    .as_ref()
+                    .is_some_and(Self::expr_needs_full_borrow_analysis)
+            }
+            Stmt::Return(r) => r
+                .arg
+                .as_ref()
+                .is_some_and(Self::expr_needs_full_borrow_analysis),
+            Stmt::Break | Stmt::Continue => false,
+            Stmt::If(i) => {
+                i.is_ptr_capture
+                    || Self::expr_needs_full_borrow_analysis(&i.test)
+                    || Self::stmt_needs_full_borrow_analysis(&i.cons)
+                    || i.alt
+                        .as_deref()
+                        .is_some_and(Self::stmt_needs_full_borrow_analysis)
+            }
+            Stmt::While(w) => {
+                w.is_ptr_capture
+                    || Self::expr_needs_full_borrow_analysis(&w.test)
+                    || w.continue_expr
+                        .as_ref()
+                        .is_some_and(Self::expr_needs_full_borrow_analysis)
+                    || Self::stmt_needs_full_borrow_analysis(&w.body)
+            }
+            Stmt::For(f) => {
+                if !matches!(f.mode, IterMode::Borrow)
+                    || f.raw_header.is_some()
+                    || !matches!(f.expr, Expr::Range { .. })
+                {
+                    return true;
+                }
+                Self::expr_needs_full_borrow_analysis(&f.expr)
+                    || Self::stmt_needs_full_borrow_analysis(&f.body)
+            }
+            Stmt::Match(m) => {
+                Self::expr_needs_full_borrow_analysis(&m.disc)
+                    || m.arms.iter().any(|arm| {
+                        arm.is_capture_ptr
+                            || arm
+                                .guard
+                                .as_ref()
+                                .is_some_and(Self::expr_needs_full_borrow_analysis)
+                            || Self::stmt_needs_full_borrow_analysis(&arm.body)
+                    })
+            }
+            Stmt::Spawn(_) | Stmt::Func(_) | Stmt::Fuzz(_) => true,
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => Self::stmt_needs_full_borrow_analysis(s),
+            Stmt::Block(b)
+            | Stmt::ComptimeBlock(b)
+            | Stmt::UnsafeBlock(b)
+            | Stmt::ArenaBlock(b) => Self::stmts_need_full_borrow_analysis(&b.body),
+            Stmt::TryCatch(tc) => {
+                Self::stmts_need_full_borrow_analysis(&tc.try_block.body)
+                    || tc
+                        .catch_body
+                        .as_deref()
+                        .is_some_and(Self::stmt_needs_full_borrow_analysis)
+            }
+        }
+    }
+
+    fn expr_needs_full_borrow_analysis(expr: &Expr) -> bool {
+        match expr {
+            Expr::Borrow(_, _)
+            | Expr::Slice(_)
+            | Expr::Deref(_)
+            | Expr::Move(_)
+            | Expr::Spawn(_)
+            | Expr::Await(_)
+            | Expr::Receive(_)
+            | Expr::BoxNew(_)
+            | Expr::Downcast { .. }
+            | Expr::Arrow(_)
+            | Expr::Zig(_)
+            | Expr::Array(_)
+            | Expr::ArrayRepeat(_, _)
+            | Expr::Dict(_)
+            | Expr::ComptimeMap { .. } => true,
+            Expr::Ident(_)
+            | Expr::Lit(_)
+            | Expr::PipePlaceholder(_)
+            | Expr::Continue(_)
+            | Expr::LabeledContinue(_, _)
+            | Expr::InlineAsm { .. } => false,
+            Expr::ReflectType { target_ty, .. } | Expr::TypeVal { ty: target_ty, .. } => {
+                Self::type_contains_borrow_or_ref(target_ty)
+            }
+            Expr::ReflectOf { expr, .. }
+            | Expr::Question(expr)
+            | Expr::ErrWrap(expr)
+            | Expr::Unwrap(expr)
+            | Expr::BitNot(expr)
+            | Expr::Neg(expr)
+            | Expr::ComptimeExpr(expr) => Self::expr_needs_full_borrow_analysis(expr),
+            Expr::Cast {
+                expr, target_ty, ..
+            } => {
+                Self::type_contains_borrow_or_ref(target_ty)
+                    || Self::expr_needs_full_borrow_analysis(expr)
+            }
+            Expr::Bin(b) => {
+                Self::expr_needs_full_borrow_analysis(&b.left)
+                    || Self::expr_needs_full_borrow_analysis(&b.right)
+            }
+            Expr::Call(c) | Expr::New(c) | Expr::OptCall(c) => {
+                Self::expr_needs_full_borrow_analysis(&c.callee)
+                    || c.args.iter().any(Self::expr_needs_full_borrow_analysis)
+            }
+            Expr::Member(m) | Expr::OptMember(m) => Self::expr_needs_full_borrow_analysis(&m.obj),
+            Expr::Index { obj, index } => {
+                Self::expr_needs_full_borrow_analysis(obj)
+                    || Self::expr_needs_full_borrow_analysis(index)
+            }
+            Expr::Match(m) => {
+                Self::expr_needs_full_borrow_analysis(&m.disc)
+                    || m.arms.iter().any(|arm| {
+                        arm.is_capture_ptr
+                            || arm
+                                .guard
+                                .as_ref()
+                                .is_some_and(Self::expr_needs_full_borrow_analysis)
+                            || Self::stmt_needs_full_borrow_analysis(&arm.body)
+                    })
+            }
+            Expr::QuestionFallback { expr, fallback, .. } => {
+                Self::expr_needs_full_borrow_analysis(expr)
+                    || Self::expr_needs_full_borrow_analysis(fallback)
+            }
+            Expr::NullCoalesce { left, right } => {
+                Self::expr_needs_full_borrow_analysis(left)
+                    || Self::expr_needs_full_borrow_analysis(right)
+            }
+            Expr::Catch { expr, body, .. } => {
+                Self::expr_needs_full_borrow_analysis(expr)
+                    || Self::stmt_needs_full_borrow_analysis(body)
+            }
+            Expr::Object(fields) => fields
+                .iter()
+                .any(|f| Self::expr_needs_full_borrow_analysis(&f.val)),
+            Expr::EnumInit(ei) => {
+                ei.fields.as_ref().is_some_and(|fs| {
+                    fs.iter()
+                        .any(|f| Self::expr_needs_full_borrow_analysis(&f.val))
+                }) || ei
+                    .tuple_args
+                    .as_ref()
+                    .is_some_and(|args| args.iter().any(Self::expr_needs_full_borrow_analysis))
+            }
+            Expr::Template(t) => t
+                .expressions
+                .iter()
+                .any(Self::expr_needs_full_borrow_analysis),
+            Expr::Builtin(b) => b.args.iter().any(Self::expr_needs_full_borrow_analysis),
+            Expr::Range { start, end, .. } => {
+                Self::expr_needs_full_borrow_analysis(start)
+                    || Self::expr_needs_full_borrow_analysis(end)
+            }
+            Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => {
+                Self::stmts_need_full_borrow_analysis(&b.body)
+            }
+            Expr::LabeledBlock { block, .. } => Self::stmts_need_full_borrow_analysis(&block.body),
+            Expr::If(i) => {
+                i.is_ptr_capture
+                    || Self::expr_needs_full_borrow_analysis(&i.test)
+                    || Self::expr_needs_full_borrow_analysis(&i.cons)
+                    || i.alt
+                        .as_deref()
+                        .is_some_and(Self::expr_needs_full_borrow_analysis)
+            }
+            Expr::While { stmt, else_expr } => {
+                stmt.is_ptr_capture
+                    || Self::expr_needs_full_borrow_analysis(&stmt.test)
+                    || stmt
+                        .continue_expr
+                        .as_ref()
+                        .is_some_and(Self::expr_needs_full_borrow_analysis)
+                    || Self::stmt_needs_full_borrow_analysis(&stmt.body)
+                    || else_expr
+                        .as_deref()
+                        .is_some_and(Self::expr_needs_full_borrow_analysis)
+            }
+            Expr::Break(_, val) | Expr::LabeledBreak(_, _, val) | Expr::Return(_, val) => val
+                .as_deref()
+                .is_some_and(Self::expr_needs_full_borrow_analysis),
+        }
+    }
+
+    fn block_needs_fast_ident_check(stmts: &[Stmt]) -> bool {
+        for s in stmts {
+            match s {
+                Stmt::Var(v) if v.kind == VarDeclKind::Const => return true,
+                Stmt::While(w) => {
+                    if w.capture.is_some() || Self::stmt_needs_fast_ident_check(&w.body) {
+                        return true;
+                    }
+                }
+                Stmt::If(i) => {
+                    if Self::stmt_needs_fast_ident_check(&i.cons)
+                        || i.alt
+                            .as_deref()
+                            .is_some_and(Self::stmt_needs_fast_ident_check)
+                    {
+                        return true;
+                    }
+                }
+                Stmt::For(f) => {
+                    if Self::stmt_needs_fast_ident_check(&f.body) {
+                        return true;
+                    }
+                }
+                Stmt::Match(m) => {
+                    if m.arms
+                        .iter()
+                        .any(|a| Self::stmt_needs_fast_ident_check(&a.body))
+                    {
+                        return true;
+                    }
+                }
+                Stmt::Block(b)
+                | Stmt::UnsafeBlock(b)
+                | Stmt::ArenaBlock(b)
+                | Stmt::ComptimeBlock(b) => {
+                    if Self::block_needs_fast_ident_check(&b.body) {
+                        return true;
+                    }
+                }
+                Stmt::TryCatch(tc) => {
+                    if Self::block_needs_fast_ident_check(&tc.try_block.body)
+                        || tc
+                            .catch_body
+                            .as_deref()
+                            .is_some_and(Self::stmt_needs_fast_ident_check)
+                    {
+                        return true;
+                    }
+                }
+                Stmt::Defer(inner) | Stmt::ErrDefer(inner) => {
+                    if Self::stmt_needs_fast_ident_check(inner) {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn stmt_needs_fast_ident_check(stmt: &Stmt) -> bool {
+        match stmt {
+            Stmt::Block(b)
+            | Stmt::UnsafeBlock(b)
+            | Stmt::ArenaBlock(b)
+            | Stmt::ComptimeBlock(b) => Self::block_needs_fast_ident_check(&b.body),
+            other => Self::block_needs_fast_ident_check(std::slice::from_ref(other)),
+        }
+    }
+
+    /// Lightweight single-pass referenced-identifier collection for Fast-Path functions that
+    /// declare `const` locals or `while` captures (avoids per-statement HashSet allocations
+    /// and statement-index tracking while preserving identical Zig unused-local discards).
+    pub(crate) fn collect_fast_used_idents_if_needed(block: &BlockStmt, out: &mut HashSet<String>) {
+        if !Self::block_needs_fast_ident_check(&block.body) {
+            return;
+        }
+        Self::collect_fast_used_idents_stmts(&block.body, out);
+    }
+
+    fn collect_fast_used_idents_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
+        for s in stmts {
+            Self::collect_fast_used_idents_stmt(s, out);
+        }
+    }
+
+    fn collect_fast_used_idents_stmt(stmt: &Stmt, out: &mut HashSet<String>) {
+        match stmt {
+            Stmt::Var(v) => {
+                if let Some(init) = &v.init {
+                    crate::ast_visitor::find_referenced_vars_in_expr(init, out);
+                }
+            }
+            Stmt::Expr(e) => {
+                if let Expr::Bin(bin) = e {
+                    if bin.op == BinaryOp::Assign {
+                        crate::ast_visitor::find_referenced_vars_in_expr(&bin.right, out);
+                        match &*bin.left {
+                            Expr::Member(mem) => {
+                                crate::ast_visitor::find_referenced_vars_in_expr(&mem.obj, out);
+                            }
+                            Expr::Index { obj, index } => {
+                                crate::ast_visitor::find_referenced_vars_in_expr(obj, out);
+                                crate::ast_visitor::find_referenced_vars_in_expr(index, out);
+                            }
+                            _ => {}
+                        }
+                        return;
+                    }
+                }
+                crate::ast_visitor::find_referenced_vars_in_expr(e, out);
+            }
+            Stmt::Return(r) => {
+                if let Some(arg) = &r.arg {
+                    crate::ast_visitor::find_referenced_vars_in_expr(arg, out);
+                }
+            }
+            Stmt::Block(b)
+            | Stmt::UnsafeBlock(b)
+            | Stmt::ArenaBlock(b)
+            | Stmt::ComptimeBlock(b) => Self::collect_fast_used_idents_stmts(&b.body, out),
+            Stmt::If(i) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&i.test, out);
+                Self::collect_fast_used_idents_stmt(&i.cons, out);
+                if let Some(alt) = &i.alt {
+                    Self::collect_fast_used_idents_stmt(alt, out);
+                }
+            }
+            Stmt::While(w) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&w.test, out);
+                if let Some(c) = &w.continue_expr {
+                    crate::ast_visitor::find_referenced_vars_in_expr(c, out);
+                }
+                Self::collect_fast_used_idents_stmt(&w.body, out);
+            }
+            Stmt::For(f) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&f.expr, out);
+                Self::collect_fast_used_idents_stmt(&f.body, out);
+            }
+            Stmt::Match(m) => {
+                crate::ast_visitor::find_referenced_vars_in_expr(&m.disc, out);
+                for arm in &m.arms {
+                    if let Some(g) = &arm.guard {
+                        crate::ast_visitor::find_referenced_vars_in_expr(g, out);
+                    }
+                    Self::collect_fast_used_idents_stmt(&arm.body, out);
+                }
+            }
+            Stmt::TryCatch(tc) => {
+                Self::collect_fast_used_idents_stmts(&tc.try_block.body, out);
+                if let Some(cb) = &tc.catch_body {
+                    Self::collect_fast_used_idents_stmt(cb, out);
+                }
+            }
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => Self::collect_fast_used_idents_stmt(s, out),
+            _ => {}
+        }
+    }
+
     pub(crate) fn compute_last_uses_block(&mut self, block: &BlockStmt, counter: &mut usize) {
         for s in &block.body {
             self.compute_last_uses_stmt(s, counter);
@@ -192,15 +609,11 @@ impl Codegen {
             Stmt::Defer(s) | Stmt::ErrDefer(s) => {
                 Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                for s in &try_block.body {
+            Stmt::TryCatch(tc) => {
+                for s in &tc.try_block.body {
                     Self::scan_var_last_use_stmt(s, var_name, counter, last_use);
                 }
-                if let Some(cb) = catch_body {
+                if let Some(cb) = &tc.catch_body {
                     Self::scan_var_last_use_stmt(cb, var_name, counter, last_use);
                 }
             }
@@ -326,13 +739,9 @@ impl Codegen {
                     }
                 }
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                self.compute_last_uses_block(try_block, counter);
-                if let Some(cb) = catch_body {
+            Stmt::TryCatch(tc) => {
+                self.compute_last_uses_block(&tc.try_block, counter);
+                if let Some(cb) = &tc.catch_body {
                     if let Stmt::Block(b) = &**cb {
                         self.compute_last_uses_block(b, counter);
                     } else {
@@ -347,6 +756,9 @@ impl Codegen {
     }
 
     pub(crate) fn check_active_borrows_before_move(&self, var_name: &str) {
+        if self.fast_borrow_path {
+            return;
+        }
         for (borrower, (sources, _)) in &self.var_borrow_sources {
             if sources.iter().any(|(s, _)| {
                 s == var_name
@@ -413,6 +825,9 @@ impl Codegen {
         req_mut: bool,
         conflict_on_same_stmt: bool,
     ) {
+        if self.fast_borrow_path {
+            return;
+        }
         for (borrower, (sources, is_mut_borrow)) in &self.var_borrow_sources {
             if borrower == exclude_borrower {
                 continue;
@@ -943,15 +1358,15 @@ impl Codegen {
                 }
                 true
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
+            Stmt::TryCatch(tc) => {
                 let try_ok = self.collect_mutated_fields_in_block(
-                    try_block, class_name, depth, visited, mutated,
+                    &tc.try_block,
+                    class_name,
+                    depth,
+                    visited,
+                    mutated,
                 );
-                let catch_ok = if let Some(cb) = catch_body {
+                let catch_ok = if let Some(cb) = &tc.catch_body {
                     self.collect_mutated_fields_in_stmt(cb, class_name, depth, visited, mutated)
                 } else {
                     true
@@ -1082,13 +1497,12 @@ impl Codegen {
                     && self
                         .collect_mutated_fields_in_expr(index, class_name, depth, visited, mutated)
             }
-            Expr::If {
-                test, cons, alt, ..
-            } => {
-                self.collect_mutated_fields_in_expr(test, class_name, depth, visited, mutated)
-                    && self
-                        .collect_mutated_fields_in_expr(cons, class_name, depth, visited, mutated)
-                    && alt.as_ref().map_or(true, |a| {
+            Expr::If(i) => {
+                self.collect_mutated_fields_in_expr(&i.test, class_name, depth, visited, mutated)
+                    && self.collect_mutated_fields_in_expr(
+                        &i.cons, class_name, depth, visited, mutated,
+                    )
+                    && i.alt.as_ref().map_or(true, |a| {
                         self.collect_mutated_fields_in_expr(a, class_name, depth, visited, mutated)
                     })
             }
@@ -1769,7 +2183,17 @@ impl Codegen {
         depth: usize,
         visited: &mut HashSet<String>,
     ) -> Option<Vec<usize>> {
+        if let Some(cached) = self.fn_borrow_summary_cache.borrow().get(&sig.ident.sym) {
+            self.fn_borrow_summary_cache_hits
+                .set(self.fn_borrow_summary_cache_hits.get() + 1);
+            return cached.clone();
+        }
         if sig.body.body.is_empty() || depth > 2 || !visited.insert(sig.ident.sym.clone()) {
+            if sig.body.body.is_empty() && depth == 0 {
+                self.fn_borrow_summary_cache
+                    .borrow_mut()
+                    .insert(sig.ident.sym.clone(), None);
+            }
             return None;
         }
         let mut local_deps: HashMap<String, HashSet<usize>> = HashMap::new();
@@ -1803,7 +2227,13 @@ impl Codegen {
         visited.remove(&sig.ident.sym);
         let mut out: Vec<usize> = returned_params.into_iter().collect();
         out.sort_unstable();
-        Some(out)
+        let res = Some(out);
+        if depth == 0 {
+            self.fn_borrow_summary_cache
+                .borrow_mut()
+                .insert(sig.ident.sym.clone(), res.clone());
+        }
+        res
     }
 
     fn analyze_fn_block_return_deps(
@@ -2061,11 +2491,12 @@ impl Codegen {
                     visited,
                 );
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
+            Stmt::TryCatch(tc) => {
+                let TryCatchStmt {
+                    try_block,
+                    catch_body,
+                    ..
+                } = tc.as_ref();
                 self.analyze_fn_block_return_deps(
                     try_block,
                     sig,
@@ -2263,13 +2694,14 @@ impl Codegen {
                 }
                 HashSet::new()
             }
-            Expr::If {
-                test,
-                cons,
-                alt,
-                capture,
-                ..
-            } => {
+            Expr::If(if_e) => {
+                let IfExpr {
+                    test,
+                    cons,
+                    alt,
+                    capture,
+                    ..
+                } = if_e.as_ref();
                 let test_deps = self.analyze_fn_expr_param_deps(
                     test,
                     sig,
@@ -2756,6 +3188,9 @@ impl Codegen {
         &self,
         expr: &Expr,
     ) -> (Vec<(String, Option<String>)>, bool, bool) {
+        if self.fast_borrow_path {
+            return (vec![], false, false);
+        }
         // Returns: (source_vars, is_mut_borrow, is_ref_struct)
         match expr {
             Expr::Downcast { obj, is_mut, .. } => {

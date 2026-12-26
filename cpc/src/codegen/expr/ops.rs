@@ -956,19 +956,19 @@ impl Codegen {
                 if let Expr::Ident(id) = &**expr {
                     self.uninitialized_vars.remove(&id.sym);
                 }
-                let resolved_ty = if let Type::RawPtr { inner, .. } = target_ty {
+                let resolved_ty = if let Type::RawPtr { inner, .. } = target_ty.as_ref() {
                     if **inner == Type::Any {
                         self.infer_cp_type(&Expr::Cast {
                             span: *span,
                             expr: expr.clone(),
                             target_ty: target_ty.clone(),
                         })
-                        .unwrap_or_else(|| target_ty.clone())
+                        .unwrap_or_else(|| (**target_ty).clone())
                     } else {
-                        target_ty.clone()
+                        (**target_ty).clone()
                     }
                 } else {
-                    target_ty.clone()
+                    (**target_ty).clone()
                 };
                 let target_zig_ty = self.map_type(&resolved_ty);
                 fn unwrap_aligned(mut ty: &Type) -> &Type {

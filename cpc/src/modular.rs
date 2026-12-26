@@ -685,7 +685,7 @@ fn collect_exported_env_from_module(
             ModuleItem::Stmt(Stmt::Var(v)) => {
                 if let Pattern::Ident(id) = &v.pat {
                     if allow(&id.sym) {
-                        env.vars.push(v.clone());
+                        env.vars.push((**v).clone());
                     }
                 }
             }

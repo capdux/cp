@@ -782,12 +782,10 @@ impl Analyzer {
                         scan_expr(e, mutated);
                     }
                 }
-                Expr::If {
-                    test, cons, alt, ..
-                } => {
-                    scan_expr(test, mutated);
-                    scan_expr(cons, mutated);
-                    if let Some(a) = alt {
+                Expr::If(i) => {
+                    scan_expr(&i.test, mutated);
+                    scan_expr(&i.cons, mutated);
+                    if let Some(a) = &i.alt {
                         scan_expr(a, mutated);
                     }
                 }
@@ -859,13 +857,9 @@ impl Analyzer {
                     }
                 }
                 Stmt::Defer(s) | Stmt::ErrDefer(s) => scan_stmt(s, mutated),
-                Stmt::TryCatch {
-                    try_block,
-                    catch_body,
-                    ..
-                } => {
-                    scan_block(try_block, mutated);
-                    if let Some(cb) = catch_body {
+                Stmt::TryCatch(tc) => {
+                    scan_block(&tc.try_block, mutated);
+                    if let Some(cb) = &tc.catch_body {
                         scan_stmt(cb, mutated);
                     }
                 }

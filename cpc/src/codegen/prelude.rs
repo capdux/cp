@@ -425,14 +425,10 @@ impl ModuleFeatures {
                     self.scan_stmt(&arm.body);
                 }
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
+            Stmt::TryCatch(tc) => {
                 self.needs_result_error = true;
-                self.scan_block(try_block);
-                if let Some(cb) = catch_body {
+                self.scan_block(&tc.try_block);
+                if let Some(cb) = &tc.catch_body {
                     self.scan_stmt(cb);
                 }
             }
@@ -587,12 +583,10 @@ impl ModuleFeatures {
             Expr::Dict(_) => self.needs_collections = true,
             Expr::Spawn(_) | Expr::Receive(_) => self.needs_actors = true,
             Expr::ReflectType { .. } | Expr::ReflectOf { .. } => self.needs_reflection = true,
-            Expr::If {
-                test, cons, alt, ..
-            } => {
-                self.scan_expr(test);
-                self.scan_expr(cons);
-                if let Some(a) = alt {
+            Expr::If(i) => {
+                self.scan_expr(&i.test);
+                self.scan_expr(&i.cons);
+                if let Some(a) = &i.alt {
                     self.scan_expr(a);
                 }
             }

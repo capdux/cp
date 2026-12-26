@@ -692,7 +692,7 @@ impl Analyzer {
                             }
                             if mem.prop.sym == "parse" || mem.prop.sym == "decode" {
                                 if let Some(Expr::TypeVal { ty, .. }) = call.args.first() {
-                                    return Ok(Type::ErrorUnion(Box::new(ty.clone())));
+                                    return Ok(Type::ErrorUnion(ty.clone()));
                                 }
                                 if let Some(Expr::Ident(id)) = call.args.first() {
                                     let is_type = matches!(
@@ -1090,7 +1090,7 @@ impl Analyzer {
                 }
                 "@extern" => {
                     if let Some(Expr::TypeVal { ty, .. }) = call.args.first() {
-                        Ok(ty.clone())
+                        Ok((**ty).clone())
                     } else {
                         Ok(Type::Any)
                     }
@@ -1181,7 +1181,7 @@ impl Analyzer {
             Expr::Cast {
                 expr, target_ty, ..
             } => {
-                if let Type::RawPtr { inner, depth } = target_ty {
+                if let Type::RawPtr { inner, depth } = target_ty.as_ref() {
                     if **inner == Type::Any {
                         if let Expr::Borrow(b, _) = &**expr {
                             let mut base_ty = self.infer_type(b)?;
@@ -1208,7 +1208,7 @@ impl Analyzer {
                         }
                     }
                 }
-                Ok(target_ty.clone())
+                Ok((**target_ty).clone())
             }
             Expr::Neg(inner) | Expr::BitNot(inner) => self.infer_type(inner),
             Expr::Deref(inner) => {
@@ -1345,9 +1345,10 @@ impl Analyzer {
                 }
                 Ok(Type::Any)
             }
-            Expr::If {
-                test, cons, alt, ..
-            } => {
+            Expr::If(if_e) => {
+                let IfExpr {
+                    test, cons, alt, ..
+                } = if_e.as_ref();
                 let not_null_vars = Self::extract_not_null_vars(test);
                 let is_null_vars = Self::extract_is_null_vars(test);
                 let cons_ty = if !not_null_vars.is_empty() {
@@ -1505,7 +1506,7 @@ impl Analyzer {
                 "cstr" => Some(Type::CStr),
                 _ => Some(Type::Ref(id.clone())),
             },
-            Expr::ReflectType { target_ty, .. } => Some(target_ty.clone()),
+            Expr::ReflectType { target_ty, .. } => Some((**target_ty).clone()),
             _ => None,
         }
     }

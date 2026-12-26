@@ -1541,7 +1541,7 @@ impl Codegen {
                         };
                         return self.generate_expr(&Expr::Cast {
                             expr: Box::new(call.args[0].clone()),
-                            target_ty,
+                            target_ty: Box::new(target_ty),
                             span: call.span,
                         });
                     }
@@ -1555,7 +1555,7 @@ impl Codegen {
                     {
                         return self.generate_expr(&Expr::Cast {
                             expr: Box::new(call.args[0].clone()),
-                            target_ty: Type::Ref(ident.clone()),
+                            target_ty: Box::new(Type::Ref(ident.clone())),
                             span: call.span,
                         });
                     }
@@ -2466,7 +2466,7 @@ impl Codegen {
             };
             if let Some(val_arg) = call.args.get(val_idx) {
                 return matches!(val_arg, Expr::Ident(id) if id.sym == "void")
-                    || matches!(val_arg, Expr::TypeVal { ty: Type::Void, .. });
+                    || matches!(val_arg, Expr::TypeVal { ty, .. } if matches!(ty.as_ref(), Type::Void));
             }
         }
         false

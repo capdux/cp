@@ -735,7 +735,7 @@ pub(super) fn left_span(expr: &Expr) -> Span {
         Expr::Neg(d) => left_span(d),
         Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => b.span,
         Expr::ComptimeExpr(e) => left_span(e),
-        Expr::If { span, .. } => *span,
+        Expr::If(i) => i.span,
         Expr::Continue(span) | Expr::LabeledContinue(span, _) => *span,
         Expr::Break(span, _) | Expr::LabeledBreak(span, _, _) => *span,
         Expr::LabeledBlock { block, .. } => block.span,
@@ -787,7 +787,7 @@ pub(super) fn right_span(expr: &Expr) -> Span {
         Expr::Neg(d) => right_span(d),
         Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => b.span,
         Expr::ComptimeExpr(e) => right_span(e),
-        Expr::If { span, .. } => *span,
+        Expr::If(i) => i.span,
         Expr::Continue(span) | Expr::LabeledContinue(span, _) => *span,
         Expr::Break(span, val) | Expr::LabeledBreak(span, _, val) => {
             val.as_ref().map(|v| right_span(v)).unwrap_or(*span)

@@ -165,14 +165,14 @@ impl Analyzer {
                         init_stmts.push(Stmt::Expr(Expr::Bin(BinExpr {
                             span: mock_span,
                             op: BinaryOp::Assign,
-                            left: Box::new(Expr::Member(MemberExpr {
+                            left: Box::new(Expr::Member(Box::new(MemberExpr {
                                 span: mock_span,
                                 obj: Box::new(Expr::Ident(Ident {
                                     span: mock_span,
                                     sym: "_".to_string(),
                                 })),
                                 prop: f.ident.clone(),
-                            })),
+                            }))),
                             right: Box::new(Expr::Ident(f.ident.clone())),
                         })));
                     }
@@ -275,13 +275,13 @@ impl Analyzer {
             return_type: Some(Type::Ref(en.ident.clone())),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(Expr::Ident(Ident {
                         span: mock_span,
                         sym: "_".to_string(),
                     })),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -293,7 +293,7 @@ impl Analyzer {
 
     pub(super) fn derive_enum_eq_method(&self, en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@eql_raw".to_string(),
             args: vec![
@@ -306,7 +306,7 @@ impl Analyzer {
                     sym: "__cp_other".to_string(),
                 }),
             ],
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -331,10 +331,10 @@ impl Analyzer {
             return_type: Some(Type::Bool),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -346,7 +346,7 @@ impl Analyzer {
 
     pub(super) fn derive_enum_cmp_method(&self, en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@cmp_raw".to_string(),
             args: vec![
@@ -359,7 +359,7 @@ impl Analyzer {
                     sym: "__cp_other".to_string(),
                 }),
             ],
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -384,10 +384,10 @@ impl Analyzer {
             return_type: Some(Type::I32),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -399,14 +399,14 @@ impl Analyzer {
 
     pub(super) fn derive_enum_hash_method(&self, _en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@hash_raw".to_string(),
             args: vec![Expr::Ident(Ident {
                 span: mock_span,
                 sym: "_".to_string(),
             })],
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -418,10 +418,10 @@ impl Analyzer {
             return_type: Some(Type::USize),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -433,14 +433,14 @@ impl Analyzer {
 
     pub(super) fn derive_enum_tostring_method(&self, _en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@tagName".to_string(),
             args: vec![Expr::Ident(Ident {
                 span: mock_span,
                 sym: "_".to_string(),
             })],
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -452,10 +452,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -467,14 +467,14 @@ impl Analyzer {
 
     pub(super) fn derive_enum_json_method(&self, _en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let tag_expr = Expr::Builtin(BuiltinCall {
+        let tag_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@tagName".to_string(),
             args: vec![Expr::Ident(Ident {
                 span: mock_span,
                 sym: "_".to_string(),
             })],
-        });
+        }));
         let ret_expr = Expr::Bin(BinExpr {
             span: mock_span,
             op: BinaryOp::Add,
@@ -497,10 +497,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -512,11 +512,11 @@ impl Analyzer {
 
     pub(super) fn derive_enum_default_method(&self, en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@cp_default_raw".to_string(),
             args: vec![Expr::Ident(en.ident.clone())],
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -528,10 +528,10 @@ impl Analyzer {
             return_type: Some(Type::Ref(en.ident.clone())),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: true,
@@ -555,28 +555,28 @@ impl Analyzer {
     pub(super) fn derive_clone_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let ret_expr = if Self::is_value_struct(cls) {
-            Expr::Builtin(BuiltinCall {
+            Expr::Builtin(Box::new(BuiltinCall {
                 span: mock_span,
                 name: "@cp_clone".to_string(),
                 args: vec![Expr::Ident(Ident {
                     span: mock_span,
                     sym: "_".to_string(),
                 })],
-            })
+            }))
         } else {
             let mut args = Vec::new();
             for f in &cls.fields {
                 if f.is_static {
                     continue;
                 }
-                args.push(Expr::Member(MemberExpr {
+                args.push(Expr::Member(Box::new(MemberExpr {
                     span: mock_span,
                     obj: Box::new(Expr::Ident(Ident {
                         span: mock_span,
                         sym: "_".to_string(),
                     })),
                     prop: f.ident.clone(),
-                }));
+                })));
             }
             Expr::New(CallExpr {
                 span: mock_span,
@@ -596,10 +596,10 @@ impl Analyzer {
             return_type: Some(Type::Ref(cls.ident.clone())),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -612,11 +612,11 @@ impl Analyzer {
     pub(super) fn derive_default_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let ret_expr = if Self::is_value_struct(cls) {
-            Expr::Builtin(BuiltinCall {
+            Expr::Builtin(Box::new(BuiltinCall {
                 span: mock_span,
                 name: "@cp_default_raw".to_string(),
                 args: vec![Expr::Ident(cls.ident.clone())],
-            })
+            }))
         } else {
             let mut args = Vec::new();
             for f in &cls.fields {
@@ -657,10 +657,10 @@ impl Analyzer {
             return_type: Some(Type::Ref(cls.ident.clone())),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: true,
@@ -681,49 +681,49 @@ impl Analyzer {
             if f.is_static {
                 continue;
             }
-            let self_access = Expr::Member(MemberExpr {
+            let self_access = Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "_".to_string(),
                 })),
                 prop: f.ident.clone(),
-            });
-            let other_access = Expr::Member(MemberExpr {
+            }));
+            let other_access = Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "__cp_other".to_string(),
                 })),
                 prop: f.ident.clone(),
-            });
-            let eq_call = Expr::Builtin(BuiltinCall {
+            }));
+            let eq_call = Expr::Builtin(Box::new(BuiltinCall {
                 span: mock_span,
                 name: "@eql".to_string(),
                 args: vec![self_access, other_access],
-            });
-            let not_eq = Expr::Builtin(BuiltinCall {
+            }));
+            let not_eq = Expr::Builtin(Box::new(BuiltinCall {
                 span: mock_span,
                 name: "@not".to_string(),
                 args: vec![eq_call],
-            });
-            body.push(Stmt::If(IfStmt {
+            }));
+            body.push(Stmt::If(Box::new(IfStmt {
                 span: mock_span,
                 test: not_eq,
-                cons: Box::new(Stmt::Return(crate::ast::ReturnStmt {
+                cons: Box::new(Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(Expr::Lit(Lit::Bool(false))),
-                })),
+                }))),
                 alt: None,
                 is_comptime: false,
                 capture: None,
                 is_ptr_capture: false,
-            }));
+            })));
         }
-        body.push(Stmt::Return(crate::ast::ReturnStmt {
+        body.push(Stmt::Return(Box::new(crate::ast::ReturnStmt {
             span: mock_span,
             arg: Some(Expr::Lit(Lit::Bool(true))),
-        }));
+        })));
         Function {
             span: mock_span,
             ident: Ident {
@@ -762,32 +762,32 @@ impl Analyzer {
         let mock_span = Span { start: 0, end: 0 };
         let mut body = Vec::new();
         for (idx, f) in cls.fields.iter().filter(|f| !f.is_static).enumerate() {
-            let self_access = Expr::Member(MemberExpr {
+            let self_access = Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "_".to_string(),
                 })),
                 prop: f.ident.clone(),
-            });
-            let other_access = Expr::Member(MemberExpr {
+            }));
+            let other_access = Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "__cp_other".to_string(),
                 })),
                 prop: f.ident.clone(),
-            });
+            }));
             let cmp_var = Ident {
                 span: mock_span,
                 sym: format!("__cp_cmp_{}", idx),
             };
-            let cmp_call = Expr::Builtin(BuiltinCall {
+            let cmp_call = Expr::Builtin(Box::new(BuiltinCall {
                 span: mock_span,
                 name: "@cmp".to_string(),
                 args: vec![self_access, other_access],
-            });
-            body.push(Stmt::Var(VarDecl {
+            }));
+            body.push(Stmt::Var(Box::new(VarDecl {
                 span: mock_span,
                 kind: VarDeclKind::Const,
                 pat: Pattern::Ident(cmp_var.clone()),
@@ -800,8 +800,8 @@ impl Analyzer {
                 is_comptime: false,
                 is_extern: false,
                 is_c: false,
-            }));
-            body.push(Stmt::If(IfStmt {
+            })));
+            body.push(Stmt::If(Box::new(IfStmt {
                 span: mock_span,
                 test: Expr::Bin(BinExpr {
                     span: mock_span,
@@ -809,20 +809,20 @@ impl Analyzer {
                     left: Box::new(Expr::Ident(cmp_var.clone())),
                     right: Box::new(Expr::Lit(Lit::Int(0))),
                 }),
-                cons: Box::new(Stmt::Return(crate::ast::ReturnStmt {
+                cons: Box::new(Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(Expr::Ident(cmp_var)),
-                })),
+                }))),
                 alt: None,
                 is_comptime: false,
                 capture: None,
                 is_ptr_capture: false,
-            }));
+            })));
         }
-        body.push(Stmt::Return(crate::ast::ReturnStmt {
+        body.push(Stmt::Return(Box::new(crate::ast::ReturnStmt {
             span: mock_span,
             arg: Some(Expr::Lit(Lit::Int(0))),
-        }));
+        })));
         Function {
             span: mock_span,
             ident: Ident {
@@ -864,20 +864,20 @@ impl Analyzer {
             if f.is_static {
                 continue;
             }
-            args.push(Expr::Member(MemberExpr {
+            args.push(Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "_".to_string(),
                 })),
                 prop: f.ident.clone(),
-            }));
+            })));
         }
-        let ret_expr = Expr::Builtin(BuiltinCall {
+        let ret_expr = Expr::Builtin(Box::new(BuiltinCall {
             span: mock_span,
             name: "@hash".to_string(),
             args,
-        });
+        }));
         Function {
             span: mock_span,
             ident: Ident {
@@ -889,10 +889,10 @@ impl Analyzer {
             return_type: Some(Type::USize),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -947,14 +947,14 @@ impl Analyzer {
                     right: Box::new(Expr::Lit(Lit::Str(prefix))),
                 });
 
-                let field_access = Expr::Member(MemberExpr {
+                let field_access = Expr::Member(Box::new(MemberExpr {
                     span: mock_span,
                     obj: Box::new(Expr::Ident(Ident {
                         span: mock_span,
                         sym: "_".to_string(),
                     })),
                     prop: f.ident.clone(),
-                });
+                }));
 
                 let val_expr = match &f.ty {
                     Type::String => Expr::Bin(BinExpr {
@@ -975,14 +975,14 @@ impl Analyzer {
                         if has_json_macro {
                             Expr::Call(CallExpr {
                                 span: mock_span,
-                                callee: Box::new(Expr::Member(MemberExpr {
+                                callee: Box::new(Expr::Member(Box::new(MemberExpr {
                                     span: mock_span,
                                     obj: Box::new(field_access),
                                     prop: Ident {
                                         span: mock_span,
                                         sym: "toJson".to_string(),
                                     },
-                                })),
+                                }))),
                                 args: vec![],
                                 is_comptime: false,
                             })
@@ -1020,10 +1020,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(ret_expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -1055,10 +1055,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(Expr::Lit(Lit::Str(table_name))),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -1083,14 +1083,14 @@ impl Analyzer {
                 left: Box::new(expr),
                 right: Box::new(Expr::Lit(Lit::Str(prefix))),
             });
-            let field_access = Expr::Member(MemberExpr {
+            let field_access = Expr::Member(Box::new(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
                     sym: "_".to_string(),
                 })),
                 prop: f.ident.clone(),
-            });
+            }));
             expr = Expr::Bin(BinExpr {
                 span: mock_span,
                 op: BinaryOp::Add,
@@ -1115,10 +1115,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(expr),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,
@@ -1156,10 +1156,10 @@ impl Analyzer {
             return_type: Some(Type::String),
             body: BlockStmt {
                 span: mock_span,
-                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                body: vec![Stmt::Return(Box::new(crate::ast::ReturnStmt {
                     span: mock_span,
                     arg: Some(Expr::Lit(Lit::Str(return_val))),
-                })],
+                }))],
             },
             is_async: false,
             is_static: false,

@@ -35,9 +35,9 @@ impl Analyzer {
                 c.args.iter().any(Self::expr_takes_addr_of_receiver)
             }
             Expr::Array(els) => els.iter().any(Self::expr_takes_addr_of_receiver),
-            Expr::If { cons, alt, .. } => {
-                Self::expr_takes_addr_of_receiver(cons)
-                    || alt
+            Expr::If(i) => {
+                Self::expr_takes_addr_of_receiver(&i.cons)
+                    || i.alt
                         .as_ref()
                         .map_or(false, |a| Self::expr_takes_addr_of_receiver(a))
             }
@@ -575,12 +575,13 @@ impl Analyzer {
                     before_uninit
                 };
             }
-            Stmt::TryCatch {
-                try_block,
-                err_ident,
-                catch_body,
-                ..
-            } => {
+            Stmt::TryCatch(tc) => {
+                let TryCatchStmt {
+                    try_block,
+                    err_ident,
+                    catch_body,
+                    ..
+                } = tc.as_ref();
                 self.try_depth += 1;
                 let try_res = self.analyze_block(try_block);
                 self.try_depth -= 1;
@@ -1665,7 +1666,7 @@ impl Analyzer {
                 }
             }
             Expr::ReflectType { span, target_ty } => {
-                let type_name = match target_ty {
+                let type_name = match target_ty.as_ref() {
                     Type::Ref(id) => id.sym.clone(),
                     _ => {
                         return Err(SemaError::ReflectNotEnabled(
@@ -1733,7 +1734,7 @@ impl Analyzer {
 
                 // Layer 3: Raw pointer casting is only allowed inside unsafe block
                 let is_src_ptr = matches!(src_ty, Type::RawPtr { .. });
-                let is_target_ptr = matches!(target_ty, Type::RawPtr { .. });
+                let is_target_ptr = matches!(target_ty.as_ref(), Type::RawPtr { .. });
                 if (is_src_ptr || is_target_ptr) && !self.is_in_unsafe() {
                     return Err(SemaError::UnsafeRequired(
                         "Raw pointer casting is only allowed inside unsafe block".to_string(),
@@ -1752,7 +1753,7 @@ impl Analyzer {
                         *span,
                     ));
                 }
-                if Self::is_numeric_type(&src_ty) && *target_ty == Type::String {
+                if Self::is_numeric_type(&src_ty) && **target_ty == Type::String {
                     return Err(SemaError::InvalidCast(
                         format!(
                             "Cannot cast numeric type '{}' to 'string' via 'as'; use '.to_string()' instead",
@@ -1797,13 +1798,14 @@ impl Analyzer {
                     self.analyze_expr(e)?;
                 }
             }
-            Expr::If {
-                test,
-                cons,
-                alt,
-                span,
-                ..
-            } => {
+            Expr::If(if_e) => {
+                let IfExpr {
+                    test,
+                    cons,
+                    alt,
+                    span,
+                    ..
+                } = if_e.as_ref();
                 if alt.is_none() {
                     self.errors.push(SemaError::MissingElseInValueIf(*span));
                 }
@@ -1857,7 +1859,7 @@ impl Analyzer {
                 self.analyze_block(block)?;
             }
             Expr::While { stmt, else_expr } => {
-                self.analyze_stmt(&Stmt::While((**stmt).clone()))?;
+                self.analyze_stmt(&Stmt::While(stmt.clone()))?;
                 if let Some(e) = else_expr {
                     self.analyze_expr(e)?;
                 }
@@ -2028,13 +2030,10 @@ fn stmt_uses_instance_state(
             .init
             .as_ref()
             .map_or(false, |e| expr_uses_instance_state(e, inst_names, shadowed)),
-        Stmt::TryCatch {
-            try_block,
-            catch_body,
-            ..
-        } => {
-            block_uses_instance_state(try_block, inst_names, shadowed)
-                || catch_body
+        Stmt::TryCatch(tc) => {
+            block_uses_instance_state(&tc.try_block, inst_names, shadowed)
+                || tc
+                    .catch_body
                     .as_ref()
                     .map_or(false, |b| stmt_uses_instance_state(b, inst_names, shadowed))
         }
@@ -2094,20 +2093,15 @@ fn expr_uses_instance_state(
         Expr::Object(fields) | Expr::Dict(fields) => fields
             .iter()
             .any(|f| expr_uses_instance_state(&f.val, inst_names, shadowed)),
-        Expr::If {
-            test,
-            cons,
-            alt,
-            capture,
-            ..
-        } => {
+        Expr::If(if_e) => {
             let mut inner = shadowed.clone();
-            if let Some(cap) = capture {
+            if let Some(cap) = &if_e.capture {
                 inner.insert(cap.sym.clone());
             }
-            expr_uses_instance_state(test, inst_names, shadowed)
-                || expr_uses_instance_state(cons, inst_names, &inner)
-                || alt
+            expr_uses_instance_state(&if_e.test, inst_names, shadowed)
+                || expr_uses_instance_state(&if_e.cons, inst_names, &inner)
+                || if_e
+                    .alt
                     .as_ref()
                     .map_or(false, |a| expr_uses_instance_state(a, inst_names, shadowed))
         }
@@ -2170,7 +2164,7 @@ fn expr_uses_instance_state(
             expr_uses_instance_state(e, inst_names, shadowed)
         }
         Expr::While { stmt, else_expr } => {
-            stmt_uses_instance_state(&Stmt::While((**stmt).clone()), inst_names, shadowed)
+            stmt_uses_instance_state(&Stmt::While(stmt.clone()), inst_names, shadowed)
                 || else_expr
                     .as_ref()
                     .map_or(false, |e| expr_uses_instance_state(e, inst_names, shadowed))

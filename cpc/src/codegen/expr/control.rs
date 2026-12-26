@@ -7,18 +7,16 @@ impl Codegen {
             Expr::Lit(Lit::Float(_)) => Some(true),
             Expr::Lit(Lit::Int(_)) => Some(false),
             Expr::Neg(inner) => Self::is_untyped_numeric_lit(inner),
-            Expr::If {
-                cons,
-                alt: Some(alt),
-                is_comptime: false,
-                ..
-            } => match (
-                Self::is_untyped_numeric_lit(cons),
-                Self::is_untyped_numeric_lit(alt),
-            ) {
-                (Some(c_float), Some(a_float)) => Some(c_float || a_float),
-                _ => None,
-            },
+            Expr::If(i) if i.alt.is_some() && !i.is_comptime => {
+                let alt = i.alt.as_ref().unwrap();
+                match (
+                    Self::is_untyped_numeric_lit(&i.cons),
+                    Self::is_untyped_numeric_lit(alt),
+                ) {
+                    (Some(c_float), Some(a_float)) => Some(c_float || a_float),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -28,14 +26,7 @@ impl Codegen {
         ty: &Type,
         if_expr: &Expr,
     ) -> Option<String> {
-        if !matches!(
-            if_expr,
-            Expr::If {
-                alt: Some(_),
-                is_comptime: false,
-                ..
-            }
-        ) {
+        if !matches!(if_expr, Expr::If(i) if i.alt.is_some() && !i.is_comptime) {
             return None;
         }
         if !Self::is_numeric_type(ty) {
@@ -53,18 +44,19 @@ impl Codegen {
         expr: &Expr,
         target_zig_ty: &str,
     ) -> Option<String> {
-        let Expr::If {
-            test,
-            cons,
-            alt: Some(alt),
-            is_comptime: false,
-            capture,
-            is_ptr_capture,
-            ..
-        } = expr
-        else {
+        let Expr::If(if_e) = expr else {
             return None;
         };
+        if if_e.is_comptime {
+            return None;
+        }
+        let Some(alt) = if_e.alt.as_ref() else {
+            return None;
+        };
+        let test = &if_e.test;
+        let cons = &if_e.cons;
+        let capture = &if_e.capture;
+        let is_ptr_capture = &if_e.is_ptr_capture;
         Self::is_untyped_numeric_lit(cons)?;
         Self::is_untyped_numeric_lit(alt)?;
 
@@ -149,15 +141,16 @@ impl Codegen {
                 }
             }
             Expr::Match(m) => self.generate_switch(m, true),
-            Expr::If {
-                test,
-                cons,
-                alt,
-                is_comptime,
-                capture,
-                is_ptr_capture,
-                ..
-            } => {
+            Expr::If(if_e) => {
+                let IfExpr {
+                    test,
+                    cons,
+                    alt,
+                    is_comptime,
+                    capture,
+                    is_ptr_capture,
+                    ..
+                } = if_e.as_ref();
                 let not_null_vars = Self::extract_not_null_vars(test);
                 let is_null_vars = Self::extract_is_null_vars(test);
                 let test_s = self.generate_expr(test);

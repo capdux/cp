@@ -2570,12 +2570,10 @@ impl Codegen {
             Expr::Cast { expr, .. } => {
                 Self::walk_capture_usage_expr(expr, name, has_deref_use, has_bare_use);
             }
-            Expr::If {
-                test, cons, alt, ..
-            } => {
-                Self::walk_capture_usage_expr(test, name, has_deref_use, has_bare_use);
-                Self::walk_capture_usage_expr(cons, name, has_deref_use, has_bare_use);
-                if let Some(a) = alt {
+            Expr::If(i) => {
+                Self::walk_capture_usage_expr(&i.test, name, has_deref_use, has_bare_use);
+                Self::walk_capture_usage_expr(&i.cons, name, has_deref_use, has_bare_use);
+                if let Some(a) = &i.alt {
                     Self::walk_capture_usage_expr(a, name, has_deref_use, has_bare_use);
                 }
             }

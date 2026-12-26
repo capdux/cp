@@ -200,6 +200,13 @@ pub struct Codegen {
     pub current_fn_contracts_ret: Vec<crate::ast::MetaItem>,
     pub current_stmt_idx: usize,
     pub last_use_map: HashMap<String, usize>,
+    pub(crate) fast_borrow_path: bool,
+    pub(crate) force_slow_borrow_path: bool,
+    pub(crate) fast_borrow_path_hits: usize,
+    pub(crate) slow_borrow_path_hits: usize,
+    pub(crate) fast_used_idents: HashSet<String>,
+    pub(crate) fn_borrow_summary_cache: std::cell::RefCell<HashMap<String, Option<Vec<usize>>>>,
+    pub(crate) fn_borrow_summary_cache_hits: std::cell::Cell<usize>,
     pub dec_defs: HashMap<String, DecDef>,
     pub current_next_callee: Option<String>,
     pub current_forward_params: Vec<String>,
@@ -330,6 +337,13 @@ impl Codegen {
             current_fn_contracts_ret: Vec::new(),
             current_stmt_idx: 0,
             last_use_map: HashMap::new(),
+            fast_borrow_path: false,
+            force_slow_borrow_path: false,
+            fast_borrow_path_hits: 0,
+            slow_borrow_path_hits: 0,
+            fast_used_idents: HashSet::new(),
+            fn_borrow_summary_cache: std::cell::RefCell::new(HashMap::new()),
+            fn_borrow_summary_cache_hits: std::cell::Cell::new(0),
             dec_defs: HashMap::new(),
             current_next_callee: None,
             current_forward_params: Vec::new(),
@@ -1057,7 +1071,7 @@ impl Codegen {
                                 TypeAliasDecl {
                                     span: v.span,
                                     ident: id.clone(),
-                                    target_ty: alias_ty.clone(),
+                                    target_ty: (**alias_ty).clone(),
                                     is_pub: v.is_pub,
                                 },
                             );
@@ -1184,11 +1198,19 @@ impl Codegen {
                             // `Type`, keep the inherent implementation to prevent infinite recursion!
                             let is_self_forward = m.body.body.len() == 1
                                 && match &m.body.body[0] {
-                                    Stmt::Return(ReturnStmt {
-                                        arg: Some(Expr::Call(c)),
-                                        ..
-                                    })
-                                    | Stmt::Expr(Expr::Call(c)) => match &*c.callee {
+                                    Stmt::Return(r) if matches!(&r.arg, Some(Expr::Call(_))) => {
+                                        let Some(Expr::Call(c)) = &r.arg else {
+                                            unreachable!()
+                                        };
+                                        match &*c.callee {
+                                            Expr::Member(mem) => {
+                                                mem.prop.sym == m.ident.sym
+                                                    && matches!(&*mem.obj, Expr::Ident(id) if id.sym == "_" || id.sym == "this" || id.sym == "self")
+                                            }
+                                            _ => false,
+                                        }
+                                    }
+                                    Stmt::Expr(Expr::Call(c)) => match &*c.callee {
                                         Expr::Member(mem) => {
                                             mem.prop.sym == m.ident.sym
                                                 && matches!(&*mem.obj, Expr::Ident(id) if id.sym == "_" || id.sym == "this" || id.sym == "self")
@@ -3392,6 +3414,179 @@ pub fn badBufIter(): []const u8 {
                 && msg_iter.contains("it"),
             "unexpected error for badBufIter: {}",
             msg_iter
+        );
+    }
+
+    #[test]
+    fn test_fast_borrow_path_pure_value_fns_hit_and_equiv_zig() {
+        let src = r#"
+struct Vec2 {
+    x: f64,
+    y: f64,
+}
+
+enum Mode {
+    add,
+    mul,
+}
+
+pub fn arith(a: i32, b: i32): i32 {
+    const sum = a + b;
+    let acc: i32 = 0;
+    for (i of 0..4) {
+        acc = acc + i;
+    }
+    if (sum > 10) {
+        return sum + acc;
+    }
+    return sum - acc;
+}
+
+pub fn combine(v: Vec2, m: Mode): f64 {
+    if (m == Mode.add) {
+        return v.x + v.y;
+    }
+    return v.x * v.y;
+}
+
+pub fn make_vec(x: f64, y: f64): Vec2 {
+    return Vec2{ .x = x, .y = y };
+}
+"#;
+        let mut parser_fast = Parser::new(src);
+        let module_fast = parser_fast.parse_module().expect("parse failed");
+        let mut cg_fast = Codegen::new();
+        cg_fast.is_lib_mode = true;
+        let zig_fast = cg_fast.generate_module(&module_fast);
+
+        let mut parser_slow = Parser::new(src);
+        let module_slow = parser_slow.parse_module().expect("parse failed");
+        let mut cg_slow = Codegen::new();
+        cg_slow.is_lib_mode = true;
+        cg_slow.force_slow_borrow_path = true;
+        let zig_slow = cg_slow.generate_module(&module_slow);
+
+        assert_eq!(
+            cg_fast.fast_borrow_path_hits, 3,
+            "expected all 3 pure value functions to hit fast borrow path"
+        );
+        assert_eq!(
+            cg_fast.slow_borrow_path_hits, 0,
+            "expected 0 slow borrow path hits for pure value functions"
+        );
+        assert!(
+            cg_fast.last_use_map.is_empty(),
+            "fast path must skip building last_use_map"
+        );
+        assert_eq!(cg_slow.fast_borrow_path_hits, 0);
+        assert_eq!(cg_slow.slow_borrow_path_hits, 3);
+        assert_eq!(
+            zig_fast, zig_slow,
+            "fast borrow path must emit identical Zig code to slow path"
+        );
+    }
+
+    #[test]
+    fn test_slow_borrow_path_still_catches_e0200_and_e0202() {
+        // 1. Function taking/returning slice must take slow path.
+        let ok_borrow_src = r#"
+pub fn take_prefix(s: []const u8, n: usize): []const u8 {
+    return s[0..n];
+}
+"#;
+        let mut parser = Parser::new(ok_borrow_src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+        assert!(zig.contains("pub fn take_prefix("));
+        assert_eq!(cg.fast_borrow_path_hits, 0);
+        assert_eq!(cg.slow_borrow_path_hits, 1);
+
+        // 2. E0200: returning reference to local variable must still be rejected.
+        let e0200_src = r#"
+pub fn bad_ret_local(): &i32 {
+    let x: i32 = 42;
+    return &x;
+}
+"#;
+        let err_e0200 = std::panic::catch_unwind(|| transpile_lib(e0200_src))
+            .expect_err("returning &local must fail with E0200");
+        let msg_e0200 = err_e0200
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err_e0200.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg_e0200.contains("Cannot return reference to local variable")
+                && msg_e0200.contains("x"),
+            "unexpected E0200 error: {}",
+            msg_e0200
+        );
+
+        // 3. E0202: simultaneous mutable and immutable borrow conflict must still be rejected.
+        let e0202_src = r#"
+pub fn bad_borrow_conflict(): i32 {
+    let x: i32 = 10;
+    const r1 = &x;
+    const r2 = &*x;
+    *r2 = 20;
+    return *r1;
+}
+"#;
+        let err_e0202 = std::panic::catch_unwind(|| transpile_lib(e0202_src))
+            .expect_err("mutable borrow while immutable borrow is active must fail with E0202");
+        let msg_e0202 = err_e0202
+            .downcast_ref::<String>()
+            .map(|s| s.as_str())
+            .or_else(|| err_e0202.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            msg_e0202.contains("Borrow conflict on 'x'"),
+            "unexpected E0202 error: {}",
+            msg_e0202
+        );
+    }
+
+    #[test]
+    fn test_fn_borrow_summary_cache_hits() {
+        let src = r#"
+fn pick_first(a: []const u8, b: []const u8): []const u8 {
+    if (a.len > 0) {
+        return a;
+    }
+    return a;
+}
+
+pub fn use_pick_many(x: []const u8, y: []const u8): []const u8 {
+    const r1 = pick_first(x, y);
+    const r2 = pick_first(r1, y);
+    const r3 = pick_first(r2, y);
+    return pick_first(r3, y);
+}
+"#;
+        let mut parser = Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+        assert!(zig.contains("pub fn use_pick_many("));
+        assert!(
+            cg.fn_borrow_summary_cache
+                .borrow()
+                .get("pick_first")
+                .is_some(),
+            "expected pick_first summary to be cached"
+        );
+        assert_eq!(
+            cg.fn_borrow_summary_cache.borrow().get("pick_first"),
+            Some(&Some(vec![0])),
+            "expected pick_first to return borrow of param 0"
+        );
+        assert!(
+            cg.fn_borrow_summary_cache_hits.get() >= 3,
+            "expected >= 3 cache hits across 4 calls, got {}",
+            cg.fn_borrow_summary_cache_hits.get()
         );
     }
 }

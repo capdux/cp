@@ -452,7 +452,7 @@ impl Codegen {
                 }
             }
             Expr::ReflectType { target_ty, .. } => {
-                if let Type::Ref(id) = target_ty {
+                if let Type::Ref(id) = target_ty.as_ref() {
                     format!("_get_typeinfo_{}()", id.sym)
                 } else {
                     "@panic(\"Cannot reflect non-class type\")".to_string()
@@ -567,7 +567,7 @@ impl Codegen {
                 self.current_case_content.clear();
                 let old_blk = self.current_block_label.clone();
                 self.current_block_label = None;
-                self.generate_stmt(&Stmt::While((**stmt).clone()));
+                self.generate_stmt(&Stmt::While(stmt.clone()));
                 let while_code = self.current_case_content.trim().to_string();
                 self.current_case_content = saved;
                 self.current_block_label = old_blk;

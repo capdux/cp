@@ -513,9 +513,9 @@ impl Analyzer {
                         return true;
                     }
                 }
-                Expr::If { cons, alt, .. } => {
-                    let cons_ok = self.can_coerce(target, src, Some(cons));
-                    let alt_ok = match alt {
+                Expr::If(i) => {
+                    let cons_ok = self.can_coerce(target, src, Some(&i.cons));
+                    let alt_ok = match &i.alt {
                         Some(a) => self.can_coerce(target, src, Some(a)),
                         None => true,
                     };

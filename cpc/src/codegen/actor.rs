@@ -204,10 +204,10 @@ impl Codegen {
                         inner_stmts = b.body.clone();
                     }
                     ArrowBody::Expr(e) => {
-                        inner_stmts = vec![Stmt::Return(ReturnStmt {
+                        inner_stmts = vec![Stmt::Return(Box::new(ReturnStmt {
                             span: Span { start: 0, end: 0 },
                             arg: Some(e.clone()),
-                        })];
+                        }))];
                     }
                 }
             }
@@ -249,7 +249,7 @@ impl Codegen {
             }
 
             if let Some(val) = arg_val {
-                stmts.push(Stmt::Var(VarDecl {
+                stmts.push(Stmt::Var(Box::new(VarDecl {
                     span: p.span,
                     pat: Pattern::Ident(p.ident.clone()),
                     ty: Some(p.ty.clone()),
@@ -262,7 +262,7 @@ impl Codegen {
                     is_comptime: false,
                     is_extern: false,
                     is_c: false,
-                }));
+                })));
             }
         }
 
@@ -501,6 +501,14 @@ impl Codegen {
         raw_func: &Function,
         class_name: Option<&String>,
     ) {
+        let prev_fast_borrow_path = self.fast_borrow_path;
+        let prev_fast_used_idents = std::mem::take(&mut self.fast_used_idents);
+        self.generate_function_logic_inner(raw_func, class_name);
+        self.fast_borrow_path = prev_fast_borrow_path;
+        self.fast_used_idents = prev_fast_used_idents;
+    }
+
+    fn generate_function_logic_inner(&mut self, raw_func: &Function, class_name: Option<&String>) {
         if class_name.is_none() && Self::is_builtin_runtime_stub_fn(raw_func) {
             return;
         }
@@ -623,8 +631,25 @@ impl Codegen {
         self.current_fn_ret_ty = func.return_type.clone();
         self.current_stmt_idx = 0;
         self.last_use_map.clear();
-        let mut stmt_counter = 0;
-        self.compute_last_uses_block(&func.body, &mut stmt_counter);
+        let use_fast_borrow_path = !self.force_slow_borrow_path
+            && !func.is_async
+            && self.current_receiver_mode != ReceiverMode::Mut
+            && self.current_receiver_mode != ReceiverMode::Move
+            && !Self::fn_needs_full_borrow_analysis(
+                &func.params,
+                &func.return_type,
+                &func.body.body,
+            );
+        self.fast_borrow_path = use_fast_borrow_path;
+        self.fast_used_idents.clear();
+        if use_fast_borrow_path {
+            self.fast_borrow_path_hits += 1;
+            Self::collect_fast_used_idents_if_needed(&func.body, &mut self.fast_used_idents);
+        } else {
+            self.slow_borrow_path_hits += 1;
+            let mut stmt_counter = 0;
+            self.compute_last_uses_block(&func.body, &mut stmt_counter);
+        }
 
         if let Some(c) = class_name {
             if self.current_receiver_mode != ReceiverMode::Static {
@@ -2093,11 +2118,12 @@ impl Codegen {
                         self.extract_locals_simple(b);
                     }
                 }
-                Stmt::TryCatch {
-                    try_block,
-                    catch_body,
-                    ..
-                } => {
+                Stmt::TryCatch(tc) => {
+                    let TryCatchStmt {
+                        try_block,
+                        catch_body,
+                        ..
+                    } = tc.as_ref();
                     let old_v = if !self.is_state_machine {
                         Some(self.var_cp_types.clone())
                     } else {
@@ -2588,13 +2614,9 @@ impl Codegen {
                         self.extract_local_vars_to_str(b, output);
                     }
                 }
-                Stmt::TryCatch {
-                    try_block,
-                    catch_body,
-                    ..
-                } => {
-                    self.extract_local_vars_to_str(try_block, output);
-                    if let Some(cb) = catch_body {
+                Stmt::TryCatch(tc) => {
+                    self.extract_local_vars_to_str(&tc.try_block, output);
+                    if let Some(cb) = &tc.catch_body {
                         match &**cb {
                             Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
                                 self.extract_local_vars_to_str(b, output)
@@ -2765,13 +2787,10 @@ impl Codegen {
                             || self.stmt_needs_state_machine(&arm.body)
                     })
             }
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                self.block_needs_state_machine(try_block)
-                    || catch_body
+            Stmt::TryCatch(tc) => {
+                self.block_needs_state_machine(&tc.try_block)
+                    || tc
+                        .catch_body
                         .as_deref()
                         .map_or(false, |c| self.stmt_needs_state_machine(c))
             }
@@ -2887,12 +2906,10 @@ impl Codegen {
             Expr::NullCoalesce { left, right } => {
                 self.expr_needs_state_machine(left) || self.expr_needs_state_machine(right)
             }
-            Expr::If {
-                test, cons, alt, ..
-            } => {
-                self.expr_needs_state_machine(test)
-                    || self.expr_needs_state_machine(cons)
-                    || alt
+            Expr::If(i) => {
+                self.expr_needs_state_machine(&i.test)
+                    || self.expr_needs_state_machine(&i.cons)
+                    || i.alt
                         .as_deref()
                         .map_or(false, |a| self.expr_needs_state_machine(a))
             }

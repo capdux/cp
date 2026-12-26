@@ -114,7 +114,7 @@ impl Codegen {
             Expr::Cast {
                 expr, target_ty, ..
             } => {
-                if let Type::RawPtr { inner, depth } = target_ty {
+                if let Type::RawPtr { inner, depth } = target_ty.as_ref() {
                     if **inner == Type::Any {
                         if let Expr::Borrow(b, _) = &**expr {
                             if let Some(mut base_ty) = self.infer_cp_type_with_mock(b, mock_types) {
@@ -142,7 +142,7 @@ impl Codegen {
                         }
                     }
                 }
-                Some(target_ty.clone())
+                Some((**target_ty).clone())
             }
             Expr::Deref(inner) => {
                 let inner_ty = self.infer_cp_type_with_mock(inner, mock_types)?;
@@ -671,7 +671,7 @@ impl Codegen {
                             }
                             if mem.prop.sym == "parse" || mem.prop.sym == "decode" {
                                 if let Some(Expr::TypeVal { ty, .. }) = c.args.first() {
-                                    return Some(Type::ErrorUnion(Box::new(ty.clone())));
+                                    return Some(Type::ErrorUnion(ty.clone()));
                                 }
                                 if let Some(Expr::Ident(id)) = c.args.first() {
                                     let is_type = matches!(
@@ -1413,7 +1413,7 @@ impl Codegen {
                 target_ty, entries, ..
             } => {
                 let val_ty = if let Some(ty) = target_ty {
-                    ty.clone()
+                    (**ty).clone()
                 } else if let Some(first) = entries.first() {
                     self.infer_cp_type_with_mock(&first.val, mock_types)
                         .unwrap_or(Type::Any)
@@ -1490,11 +1490,11 @@ impl Codegen {
                     other => other,
                 }
             }
-            Expr::If { cons, alt, .. } => {
-                if let Some(t) = self.infer_cp_type_with_mock(cons, mock_types) {
+            Expr::If(i) => {
+                if let Some(t) = self.infer_cp_type_with_mock(&i.cons, mock_types) {
                     return Some(t);
                 }
-                if let Some(a) = alt {
+                if let Some(a) = &i.alt {
                     return self.infer_cp_type_with_mock(a, mock_types);
                 }
                 None
@@ -1526,7 +1526,7 @@ impl Codegen {
             Expr::Builtin(call) => {
                 if call.name == "@as" && !call.args.is_empty() {
                     match &call.args[0] {
-                        Expr::TypeVal { ty, .. } => return Some(ty.clone()),
+                        Expr::TypeVal { ty, .. } => return Some((**ty).clone()),
                         Expr::Ident(id) => return Some(Type::Ref(id.clone())),
                         Expr::Builtin(inner) if inner.name == "@Vector" => {
                             return Some(Type::Ref(Ident {

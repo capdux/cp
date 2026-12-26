@@ -75,7 +75,7 @@ impl<'a> Parser<'a> {
                                 }
                             }
                             let end = self.expect(Token::RBrace)?.end;
-                            Ok(Expr::EnumInit(EnumInitExpr {
+                            Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                                 span: Span {
                                     start: span.start,
                                     end,
@@ -87,16 +87,16 @@ impl<'a> Parser<'a> {
                                 variant_name: prop,
                                 fields: Some(fields),
                                 tuple_args: None,
-                            }))
+                            })))
                         } else {
-                            Ok(Expr::Member(MemberExpr {
+                            Ok(Expr::Member(Box::new(MemberExpr {
                                 span: Span {
                                     start: span.start,
                                     end: prop.span.end,
                                 },
                                 obj: Box::new(Expr::PipePlaceholder(span)),
                                 prop,
-                            }))
+                            })))
                         }
                     } else {
                         Ok(Expr::PipePlaceholder(span))
@@ -153,7 +153,7 @@ impl<'a> Parser<'a> {
                             end = self.expect(Token::RParen)?.end;
                             tuple_args = Some(args);
                         }
-                        Ok(Expr::EnumInit(EnumInitExpr {
+                        Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                             span: Span {
                                 start: span.start,
                                 end,
@@ -165,7 +165,7 @@ impl<'a> Parser<'a> {
                             variant_name,
                             fields,
                             tuple_args,
-                        }))
+                        })))
                     } else {
                         return Err(ParseError::Generic(
                             "Pipeline placeholder '.' can only be used on the right-hand side of a pipeline ('|>') operator".to_string(),
@@ -200,7 +200,7 @@ impl<'a> Parser<'a> {
                                 start: span.start,
                                 end: self.peek_span().start,
                             },
-                            callee: Box::new(Expr::Member(MemberExpr {
+                            callee: Box::new(Expr::Member(Box::new(MemberExpr {
                                 span,
                                 obj: Box::new(Expr::Ident(Ident {
                                     span,
@@ -210,7 +210,7 @@ impl<'a> Parser<'a> {
                                     span,
                                     sym: "init".to_string(),
                                 },
-                            })),
+                            }))),
                             args: vec![first, second],
                             is_comptime: false,
                         }))));
@@ -316,7 +316,7 @@ impl<'a> Parser<'a> {
                             }
                         }
                         let end = self.expect(Token::RBrace)?.end;
-                        return Ok(Expr::EnumInit(EnumInitExpr {
+                        return Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                             span: Span {
                                 start: span.start,
                                 end,
@@ -328,7 +328,7 @@ impl<'a> Parser<'a> {
                             },
                             fields: Some(fields),
                             tuple_args: None,
-                        }));
+                        })));
                     }
                     Ok(Expr::Ident(Ident { span, sym }))
                 }
@@ -574,7 +574,7 @@ impl<'a> Parser<'a> {
                             start: span.start,
                             end,
                         },
-                        ty,
+                        ty: Box::new(ty),
                     });
                 }
                 if matches!(
@@ -626,7 +626,7 @@ impl<'a> Parser<'a> {
                             start: span.start,
                             end,
                         },
-                        ty,
+                        ty: Box::new(ty),
                     });
                 }
                 let inner = self.parse_postfix_expr()?;
@@ -650,7 +650,7 @@ impl<'a> Parser<'a> {
                             end,
                         },
                         expr: Box::new(Expr::Borrow(Box::new(inner), true)),
-                        target_ty,
+                        target_ty: Box::new(target_ty),
                     });
                 } else if self.peek() == Some(&Token::Question)
                     && self.peek_next() == Some(&Token::Bang)
@@ -667,18 +667,18 @@ impl<'a> Parser<'a> {
                             end,
                         },
                         expr: Box::new(Expr::Borrow(Box::new(inner), true)),
-                        target_ty,
+                        target_ty: Box::new(target_ty),
                     });
                 }
                 Ok(Expr::Borrow(Box::new(inner), true))
             }
             Token::Bang => {
                 let inner = self.parse_postfix_expr()?;
-                Ok(Expr::Builtin(BuiltinCall {
+                Ok(Expr::Builtin(Box::new(BuiltinCall {
                     span,
                     name: "@not".to_string(),
                     args: vec![inner],
-                }))
+                })))
             }
             Token::Tilde => {
                 let inner = self.parse_postfix_expr()?;
@@ -832,7 +832,7 @@ impl<'a> Parser<'a> {
                     self.bump()?; // consume ':'
                     let block = self.parse_block_stmt()?;
                     return Ok(Expr::LabeledBlock {
-                        label: Some(Ident { span, sym }),
+                        label: Some(Box::new(Ident { span, sym })),
                         block,
                     });
                 }
@@ -939,7 +939,7 @@ impl<'a> Parser<'a> {
                             }
                         }
                         let end = self.expect(Token::RBrace)?.end;
-                        return Ok(Expr::EnumInit(EnumInitExpr {
+                        return Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                             span: Span {
                                 start: span.start,
                                 end,
@@ -951,7 +951,7 @@ impl<'a> Parser<'a> {
                             },
                             fields: Some(fields),
                             tuple_args: None,
-                        }));
+                        })));
                     }
                 }
                 if sym.starts_with('@') && !sym.starts_with("@\"") {
@@ -996,7 +996,7 @@ impl<'a> Parser<'a> {
                             }
                         }
                         let init_end = self.expect(Token::RBrace)?.end;
-                        return Ok(Expr::EnumInit(EnumInitExpr {
+                        return Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                             span: Span {
                                 start: span.start,
                                 end: init_end,
@@ -1014,16 +1014,16 @@ impl<'a> Parser<'a> {
                             },
                             fields: Some(fields),
                             tuple_args: None,
-                        }));
+                        })));
                     }
-                    Ok(Expr::Builtin(BuiltinCall {
+                    Ok(Expr::Builtin(Box::new(BuiltinCall {
                         span: Span {
                             start: span.start,
                             end,
                         },
                         name,
                         args,
-                    }))
+                    })))
                 } else if sym == "comptime"
                     && !matches!(
                         self.peek(),
@@ -1062,7 +1062,7 @@ impl<'a> Parser<'a> {
                     self.expect(Token::Else)?;
                     let alt = self.parse_expr()?;
                     let end = right_span(&alt).end;
-                    return Ok(Expr::If {
+                    return Ok(Expr::If(Box::new(IfExpr {
                         span: Span {
                             start: span.start,
                             end,
@@ -1073,7 +1073,7 @@ impl<'a> Parser<'a> {
                         is_comptime: true,
                         capture: None,
                         is_ptr_capture: false,
-                    });
+                    })));
                 }
                 let ident = self.parse_ident()?;
                 let name = format!("@{}", ident.sym);
@@ -1095,7 +1095,7 @@ impl<'a> Parser<'a> {
                                 start: span.start,
                                 end,
                             },
-                            ty,
+                            ty: Box::new(ty),
                         });
                     }
                     if self.peek() == Some(&Token::LParen) {
@@ -1110,7 +1110,7 @@ impl<'a> Parser<'a> {
                                     start: span.start,
                                     end,
                                 },
-                                ty,
+                                ty: Box::new(ty),
                             });
                         }
                         let mut depth = 1i32;
@@ -1132,7 +1132,7 @@ impl<'a> Parser<'a> {
                                     start: span.start,
                                     end,
                                 },
-                                ty,
+                                ty: Box::new(ty),
                             });
                         }
                     }
@@ -1152,7 +1152,7 @@ impl<'a> Parser<'a> {
                             end,
                         },
                         expr: Box::new(expr),
-                        target_ty,
+                        target_ty: Box::new(target_ty),
                     });
                 }
                 if name == "@asm" {
@@ -1200,7 +1200,7 @@ impl<'a> Parser<'a> {
                             start: ty_start,
                             end: ty_end,
                         },
-                        ty: target_ty,
+                        ty: Box::new(target_ty),
                     }];
                     while self.peek() == Some(&Token::Comma) {
                         self.bump()?;
@@ -1210,14 +1210,14 @@ impl<'a> Parser<'a> {
                         args.push(self.parse_bin_expr(0)?);
                     }
                     let end = self.expect(Token::RParen)?.end;
-                    return Ok(Expr::Builtin(BuiltinCall {
+                    return Ok(Expr::Builtin(Box::new(BuiltinCall {
                         span: Span {
                             start: span.start,
                             end,
                         },
                         name,
                         args,
-                    }));
+                    })));
                 }
                 if name == "@map" || name == "@comptimeMap" || name == "@comptime_map" {
                     self.expect(Token::LParen)?;
@@ -1242,7 +1242,7 @@ impl<'a> Parser<'a> {
                             start: span.start,
                             end,
                         },
-                        target_ty,
+                        target_ty: target_ty.map(Box::new),
                         entries,
                     });
                 }
@@ -1280,7 +1280,7 @@ impl<'a> Parser<'a> {
                         }
                     }
                     let init_end = self.expect(Token::RBrace)?.end;
-                    return Ok(Expr::EnumInit(EnumInitExpr {
+                    return Ok(Expr::EnumInit(Box::new(EnumInitExpr {
                         span: Span {
                             start: span.start,
                             end: init_end,
@@ -1298,7 +1298,7 @@ impl<'a> Parser<'a> {
                         },
                         fields: Some(fields),
                         tuple_args: None,
-                    }));
+                    })));
                 }
                 let _is_known_builtin = matches!(
                     name.as_str(),
@@ -1362,14 +1362,14 @@ impl<'a> Parser<'a> {
                         | "@test"
                         | "@expect_eq"
                 );
-                Ok(Expr::Builtin(BuiltinCall {
+                Ok(Expr::Builtin(Box::new(BuiltinCall {
                     span: Span {
                         start: span.start,
                         end,
                     },
                     name,
                     args,
-                }))
+                })))
             }
             Token::Match | Token::Switch => {
                 let match_expr = self.parse_match_expr()?;
@@ -1408,7 +1408,7 @@ impl<'a> Parser<'a> {
                                 start: span.start,
                                 end: end_idx,
                             },
-                            ty: Type::Fn(param_types, Box::new(ret_ty)),
+                            ty: Box::new(Type::Fn(param_types, Box::new(ret_ty))),
                         });
                     }
                     let raw_code = self.input[span.start..end_idx].trim().to_string();
@@ -1636,7 +1636,7 @@ impl<'a> Parser<'a> {
                             end,
                         },
                         expr: Box::new(Expr::Borrow(Box::new(expr), is_mut)),
-                        target_ty,
+                        target_ty: Box::new(target_ty),
                     });
                 } else if self.peek() == Some(&Token::Question)
                     && self.peek_next() == Some(&Token::Bang)
@@ -1653,7 +1653,7 @@ impl<'a> Parser<'a> {
                             end,
                         },
                         expr: Box::new(Expr::Borrow(Box::new(expr), is_mut)),
-                        target_ty,
+                        target_ty: Box::new(target_ty),
                     });
                 }
                 Ok(Expr::Borrow(Box::new(expr), is_mut))
@@ -1740,14 +1740,14 @@ impl<'a> Parser<'a> {
                     }
                 }
                 quasis.push(current_quasi);
-                Ok(Expr::Template(TemplateLit {
+                Ok(Expr::Template(Box::new(TemplateLit {
                     span: Span {
                         start,
                         end: span.end,
                     },
                     quasis,
                     expressions,
-                }))
+                })))
             }
             Token::New => {
                 if !matches!(self.peek(), Some(Token::Ident(_))) {
@@ -1861,7 +1861,7 @@ impl<'a> Parser<'a> {
                                 start: span.start,
                                 end,
                             },
-                            ty,
+                            ty: Box::new(ty),
                         });
                     }
                     return Ok(Expr::Array(Vec::new()));
@@ -1917,7 +1917,7 @@ impl<'a> Parser<'a> {
                             start: span.start,
                             end,
                         },
-                        ty: Type::Ref(Ident { span, sym: ty_sym }),
+                        ty: Box::new(Type::Ref(Ident { span, sym: ty_sym })),
                     });
                 }
                 let size_start = self.peek_span().start;
@@ -2013,7 +2013,7 @@ impl<'a> Parser<'a> {
                                 start: span.start,
                                 end,
                             },
-                            ty: Type::FixedArray(Box::new(elem_ty), arr_size),
+                            ty: Box::new(Type::FixedArray(Box::new(elem_ty), arr_size)),
                         });
                     }
                 }
@@ -2033,7 +2033,7 @@ impl<'a> Parser<'a> {
                     } else {
                         None
                     };
-                    Ok(Expr::LabeledBreak(span, label, val))
+                    Ok(Expr::LabeledBreak(span, Box::new(label), val))
                 } else {
                     let has_val = !matches!(
                         self.peek(),
@@ -2165,7 +2165,7 @@ impl<'a> Parser<'a> {
                 } else {
                     right_span(&cons).end
                 };
-                Ok(Expr::If {
+                Ok(Expr::If(Box::new(IfExpr {
                     span: Span { start, end },
                     test: Box::new(test),
                     cons: Box::new(cons),
@@ -2173,7 +2173,7 @@ impl<'a> Parser<'a> {
                     is_comptime,
                     capture,
                     is_ptr_capture,
-                })
+                })))
             }
             Token::While => {
                 let w = self.parse_while_stmt_after_kw(span.start)?;

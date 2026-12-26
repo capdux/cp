@@ -1660,7 +1660,7 @@ impl Analyzer {
 
     pub(super) fn extract_const_type_alias(&self, init: &Expr) -> Option<Type> {
         match init {
-            Expr::TypeVal { ty, .. } => Some(ty.clone()),
+            Expr::TypeVal { ty, .. } => Some((**ty).clone()),
             Expr::Zig(z) => {
                 let trimmed = z.code.trim();
                 let fn_part = trimmed

@@ -289,13 +289,13 @@ pub struct Function {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Stmt {
     Expr(Expr),
-    Var(VarDecl),
-    Return(ReturnStmt),
+    Var(Box<VarDecl>),
+    Return(Box<ReturnStmt>),
     Break,
     Continue,
-    If(IfStmt),
-    While(WhileStmt),
-    For(ForStmt),
+    If(Box<IfStmt>),
+    While(Box<WhileStmt>),
+    For(Box<ForStmt>),
     Match(MatchExpr),
     Spawn(SpawnExpr),
     Defer(Box<Stmt>),
@@ -304,15 +304,18 @@ pub enum Stmt {
     Block(BlockStmt),
     UnsafeBlock(BlockStmt),
     ArenaBlock(BlockStmt),
-    TryCatch {
-        span: Span,
-        try_block: BlockStmt,
-        err_ident: Option<Ident>,
-        is_err_mut: bool,
-        catch_body: Option<Box<Stmt>>,
-    },
+    TryCatch(Box<TryCatchStmt>),
     Func(Box<Function>),
     Fuzz(Box<FuzzDecl>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TryCatchStmt {
+    pub span: Span,
+    pub try_block: BlockStmt,
+    pub err_ident: Option<Ident>,
+    pub is_err_mut: bool,
+    pub catch_body: Option<Box<Stmt>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -481,8 +484,8 @@ pub enum Expr {
     Bin(BinExpr),
     Call(CallExpr),
     New(CallExpr),
-    Member(MemberExpr),
-    OptMember(MemberExpr),
+    Member(Box<MemberExpr>),
+    OptMember(Box<MemberExpr>),
     OptCall(CallExpr),
     Slice(SliceExpr),
     Match(Box<MatchExpr>),
@@ -501,7 +504,7 @@ pub enum Expr {
     },
     Catch {
         expr: Box<Expr>,
-        err_ident: Option<Ident>,
+        err_ident: Option<Box<Ident>>,
         is_err_mut: bool,
         body: Box<Stmt>,
     },
@@ -521,19 +524,19 @@ pub enum Expr {
         index: Box<Expr>,
     },
     Arrow(Box<ArrowExpr>),
-    EnumInit(EnumInitExpr),
-    Template(TemplateLit),
+    EnumInit(Box<EnumInitExpr>),
+    Template(Box<TemplateLit>),
     Await(Box<Expr>),
     Move(Box<Expr>),
     Borrow(Box<Expr>, bool),
-    Builtin(BuiltinCall),
+    Builtin(Box<BuiltinCall>),
     ReflectType {
         span: Span,
-        target_ty: Type,
+        target_ty: Box<Type>,
     },
     TypeVal {
         span: Span,
-        ty: Type,
+        ty: Box<Type>,
     },
     ReflectOf {
         span: Span,
@@ -549,7 +552,7 @@ pub enum Expr {
     Cast {
         span: Span,
         expr: Box<Expr>,
-        target_ty: Type,
+        target_ty: Box<Type>,
     },
     Deref(Box<Expr>),
     Unwrap(Box<Expr>),
@@ -559,23 +562,13 @@ pub enum Expr {
     Comptime(BlockStmt),
     ComptimeExpr(Box<Expr>),
     Arena(BlockStmt),
-    If {
-        span: Span,
-        test: Box<Expr>,
-        cons: Box<Expr>,
-        alt: Option<Box<Expr>>,
-        is_comptime: bool,
-        #[serde(default)]
-        capture: Option<Ident>,
-        #[serde(default)]
-        is_ptr_capture: bool,
-    },
+    If(Box<IfExpr>),
     Continue(Span),
     LabeledContinue(Span, Ident),
     Break(Span, Option<Box<Expr>>),
-    LabeledBreak(Span, Ident, Option<Box<Expr>>),
+    LabeledBreak(Span, Box<Ident>, Option<Box<Expr>>),
     LabeledBlock {
-        label: Option<Ident>,
+        label: Option<Box<Ident>>,
         block: BlockStmt,
     },
     While {
@@ -590,9 +583,22 @@ pub enum Expr {
     },
     ComptimeMap {
         span: Span,
-        target_ty: Option<Type>,
+        target_ty: Option<Box<Type>>,
         entries: Vec<ObjectField>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IfExpr {
+    pub span: Span,
+    pub test: Box<Expr>,
+    pub cons: Box<Expr>,
+    pub alt: Option<Box<Expr>>,
+    pub is_comptime: bool,
+    #[serde(default)]
+    pub capture: Option<Ident>,
+    #[serde(default)]
+    pub is_ptr_capture: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1005,16 +1011,16 @@ pub fn substitute_pipe_placeholder(expr: &Expr, pipe_var: &str) -> Expr {
                 .collect(),
             is_comptime: c.is_comptime,
         }),
-        Expr::Member(m) => Expr::Member(MemberExpr {
+        Expr::Member(m) => Expr::Member(Box::new(MemberExpr {
             span: m.span,
             obj: Box::new(substitute_pipe_placeholder(&m.obj, pipe_var)),
             prop: m.prop.clone(),
-        }),
-        Expr::OptMember(m) => Expr::OptMember(MemberExpr {
+        })),
+        Expr::OptMember(m) => Expr::OptMember(Box::new(MemberExpr {
             span: m.span,
             obj: Box::new(substitute_pipe_placeholder(&m.obj, pipe_var)),
             prop: m.prop.clone(),
-        }),
+        })),
         Expr::Question(q) => Expr::Question(Box::new(substitute_pipe_placeholder(q, pipe_var))),
         Expr::Await(a) => Expr::Await(Box::new(substitute_pipe_placeholder(a, pipe_var))),
         Expr::Move(m) => Expr::Move(Box::new(substitute_pipe_placeholder(m, pipe_var))),
@@ -1035,7 +1041,7 @@ pub fn substitute_pipe_placeholder(expr: &Expr, pipe_var: &str) -> Expr {
             Box::new(substitute_pipe_placeholder(val, pipe_var)),
             Box::new(substitute_pipe_placeholder(count, pipe_var)),
         ),
-        Expr::Builtin(b) => Expr::Builtin(BuiltinCall {
+        Expr::Builtin(b) => Expr::Builtin(Box::new(BuiltinCall {
             span: b.span,
             name: b.name.clone(),
             args: b
@@ -1043,7 +1049,7 @@ pub fn substitute_pipe_placeholder(expr: &Expr, pipe_var: &str) -> Expr {
                 .iter()
                 .map(|a| substitute_pipe_placeholder(a, pipe_var))
                 .collect(),
-        }),
+        })),
         Expr::Deref(d) => Expr::Deref(Box::new(substitute_pipe_placeholder(d, pipe_var))),
         Expr::BitNot(d) => Expr::BitNot(Box::new(substitute_pipe_placeholder(d, pipe_var))),
         Expr::Neg(d) => Expr::Neg(Box::new(substitute_pipe_placeholder(d, pipe_var))),
@@ -1169,7 +1175,7 @@ impl Expr {
             Expr::Comptime(b) => b.span,
             Expr::ComptimeExpr(e) => e.span(),
             Expr::Arena(b) => b.span,
-            Expr::If { span, .. } => *span,
+            Expr::If(i) => i.span,
             Expr::Continue(span) => *span,
             Expr::LabeledContinue(span, _) => *span,
             Expr::Break(span, _) => *span,
@@ -1202,9 +1208,38 @@ impl Stmt {
             Stmt::Block(b) => b.span,
             Stmt::UnsafeBlock(b) => b.span,
             Stmt::ArenaBlock(b) => b.span,
-            Stmt::TryCatch { span, .. } => *span,
+            Stmt::TryCatch(tc) => tc.span,
             Stmt::Func(f) => f.span,
             Stmt::Fuzz(f) => f.span,
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+    use std::mem::size_of;
+
+    // Compile-time size guards (#6-lite AST boxing): prevent future enum bloat.
+    const _: () = assert!(size_of::<Expr>() <= 64);
+    const _: () = assert!(size_of::<Stmt>() <= 64);
+
+    #[test]
+    fn ast_enum_sizes_stay_compact() {
+        assert!(
+            size_of::<Expr>() <= 64,
+            "Expr grew to {} bytes (limit: 64)",
+            size_of::<Expr>()
+        );
+        assert!(
+            size_of::<Stmt>() <= 64,
+            "Stmt grew to {} bytes (limit: 64)",
+            size_of::<Stmt>()
+        );
+        assert!(
+            size_of::<Type>() <= 64,
+            "Type grew to {} bytes (limit: 64)",
+            size_of::<Type>()
+        );
     }
 }

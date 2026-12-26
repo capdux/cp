@@ -211,11 +211,7 @@ impl Codegen {
                             }
                         } else if matches!(
                             init,
-                            Expr::If {
-                                alt: Some(_),
-                                is_comptime: false,
-                                ..
-                            }
+                            Expr::If(i) if i.alt.is_some() && !i.is_comptime
                         ) {
                             match Self::is_untyped_numeric_lit(init) {
                                 Some(true) => self
@@ -291,7 +287,7 @@ impl Codegen {
                                         crate::ast::TypeAliasDecl {
                                             span: var.span,
                                             ident: ident.clone(),
-                                            target_ty: alias_ty.clone(),
+                                            target_ty: (**alias_ty).clone(),
                                             is_pub: var.is_pub,
                                         },
                                     );
@@ -448,72 +444,10 @@ impl Codegen {
                                 }
                                 _ => is_mut_borrow,
                             };
-                            if is_var_borrow && !borrow_sources.is_empty() {
-                                self.var_borrow_sources.insert(
-                                    ident.sym.clone(),
-                                    (borrow_sources.clone(), effective_is_mut_borrow),
-                                );
-                            } else if borrow_sources.is_empty() {
-                                // Track static/non-local borrow returned from a borrow-returning call
-                                // (e.g. `const s = first(&["a", "b"])`) so passing `s` to another
-                                // borrow-returning helper does not misattribute it to local stack `s`.
-                                let is_borrow_returning_call = match init {
-                                    Expr::Call(call) => {
-                                        if let Expr::Ident(fid) = &*call.callee {
-                                            self.fn_sigs.get(&fid.sym).map_or(
-                                                false,
-                                                |sig| match sig.return_type.as_ref() {
-                                                    Some(
-                                                        ret_ty @ Type::BorrowType {
-                                                            is_mut: false,
-                                                            ..
-                                                        },
-                                                    ) => !self
-                                                        .is_ffi_opaque_or_raw_ptr_borrow(ret_ty),
-                                                    _ => false,
-                                                },
-                                            )
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    _ => false,
-                                };
-                                if is_borrow_returning_call {
-                                    self.var_borrow_sources.insert(
-                                        ident.sym.clone(),
-                                        (vec![], effective_is_mut_borrow),
-                                    );
-                                }
-                            }
                             let resolved_val_ty = var
                                 .ty
                                 .clone()
                                 .or_else(|| self.var_cp_types.get(&ident.sym).cloned());
-                            if let Expr::Array(elems) = init {
-                                let has_ref_elems = match resolved_val_ty.as_ref() {
-                                    Some(Type::FixedArray(elem_ty, _))
-                                    | Some(Type::Array(elem_ty)) => {
-                                        Self::type_ref_depth(elem_ty) >= 1
-                                    }
-                                    Some(Type::BorrowType { inner, .. }) => match &**inner {
-                                        Type::FixedArray(elem_ty, _) | Type::Array(elem_ty) => {
-                                            Self::type_ref_depth(elem_ty) >= 1
-                                        }
-                                        _ => false,
-                                    },
-                                    _ => false,
-                                };
-                                if has_ref_elems {
-                                    let elem_srcs = self.extract_array_elem_borrow_sources(elems);
-                                    self.var_elem_borrow_sources
-                                        .insert(ident.sym.clone(), elem_srcs);
-                                } else {
-                                    self.var_elem_borrow_sources.remove(&ident.sym);
-                                }
-                            } else {
-                                self.var_elem_borrow_sources.remove(&ident.sym);
-                            }
                             let is_raw_or_borrow_ty = resolved_val_ty
                                 .as_ref()
                                 .map_or(false, Self::is_raw_ptr_or_borrow_type);
@@ -523,47 +457,112 @@ impl Codegen {
                                 Expr::Member(_) | Expr::Index { .. } | Expr::Deref(_)
                             );
                             let is_plain_ident_read = matches!(init, Expr::Ident(_));
-                            if is_explicit_move {
-                                is_var_borrow = false;
-                            } else if is_field_or_elem_read {
-                                is_var_borrow = true;
-                                if !is_raw_or_borrow_ty
-                                    && !self.is_copy_type(resolved_val_ty.as_ref())
-                                {
-                                    let (root_opt, field_opt) = self.extract_member_path(init);
-                                    if let Some(root) = root_opt {
-                                        self.check_borrow_conflict_field(
-                                            &root,
-                                            field_opt.as_deref(),
-                                            false,
-                                        );
-                                        if !self.var_borrow_sources.contains_key(&ident.sym) {
-                                            let resolved = self.resolve_borrow_source_field(
-                                                &root,
-                                                field_opt.as_deref(),
-                                            );
-                                            self.var_borrow_sources
-                                                .insert(ident.sym.clone(), (resolved, false));
+                            if !self.fast_borrow_path {
+                                if is_var_borrow && !borrow_sources.is_empty() {
+                                    self.var_borrow_sources.insert(
+                                        ident.sym.clone(),
+                                        (borrow_sources.clone(), effective_is_mut_borrow),
+                                    );
+                                } else if borrow_sources.is_empty() {
+                                    // Track static/non-local borrow returned from a borrow-returning call
+                                    // (e.g. `const s = first(&["a", "b"])`) so passing `s` to another
+                                    // borrow-returning helper does not misattribute it to local stack `s`.
+                                    let is_borrow_returning_call = match init {
+                                        Expr::Call(call) => {
+                                            if let Expr::Ident(fid) = &*call.callee {
+                                                self.fn_sigs.get(&fid.sym).map_or(false, |sig| {
+                                                    match sig.return_type.as_ref() {
+                                                        Some(
+                                                            ret_ty @ Type::BorrowType {
+                                                                is_mut: false,
+                                                                ..
+                                                            },
+                                                        ) => !self.is_ffi_opaque_or_raw_ptr_borrow(
+                                                            ret_ty,
+                                                        ),
+                                                        _ => false,
+                                                    }
+                                                })
+                                            } else {
+                                                false
+                                            }
                                         }
+                                        _ => false,
+                                    };
+                                    if is_borrow_returning_call {
+                                        self.var_borrow_sources.insert(
+                                            ident.sym.clone(),
+                                            (vec![], effective_is_mut_borrow),
+                                        );
                                     }
                                 }
-                            } else if is_plain_ident_read {
-                                if let Expr::Ident(id) = init {
+                                if let Expr::Array(elems) = init {
+                                    let has_ref_elems = match resolved_val_ty.as_ref() {
+                                        Some(Type::FixedArray(elem_ty, _))
+                                        | Some(Type::Array(elem_ty)) => {
+                                            Self::type_ref_depth(elem_ty) >= 1
+                                        }
+                                        Some(Type::BorrowType { inner, .. }) => match &**inner {
+                                            Type::FixedArray(elem_ty, _) | Type::Array(elem_ty) => {
+                                                Self::type_ref_depth(elem_ty) >= 1
+                                            }
+                                            _ => false,
+                                        },
+                                        _ => false,
+                                    };
+                                    if has_ref_elems {
+                                        let elem_srcs =
+                                            self.extract_array_elem_borrow_sources(elems);
+                                        self.var_elem_borrow_sources
+                                            .insert(ident.sym.clone(), elem_srcs);
+                                    } else {
+                                        self.var_elem_borrow_sources.remove(&ident.sym);
+                                    }
+                                } else {
+                                    self.var_elem_borrow_sources.remove(&ident.sym);
+                                }
+                                if is_explicit_move {
+                                    is_var_borrow = false;
+                                } else if is_field_or_elem_read {
+                                    is_var_borrow = true;
                                     if !is_raw_or_borrow_ty
                                         && !self.is_copy_type(resolved_val_ty.as_ref())
                                     {
-                                        is_var_borrow = true;
-                                        self.check_borrow_conflict(&id.sym, false);
-                                        if !self.var_borrow_sources.contains_key(&ident.sym) {
-                                            let src = if let Some((orig, _)) =
-                                                self.var_borrow_sources.get(&id.sym)
-                                            {
-                                                orig.clone()
-                                            } else {
-                                                vec![(id.sym.clone(), None)]
-                                            };
-                                            self.var_borrow_sources
-                                                .insert(ident.sym.clone(), (src, false));
+                                        let (root_opt, field_opt) = self.extract_member_path(init);
+                                        if let Some(root) = root_opt {
+                                            self.check_borrow_conflict_field(
+                                                &root,
+                                                field_opt.as_deref(),
+                                                false,
+                                            );
+                                            if !self.var_borrow_sources.contains_key(&ident.sym) {
+                                                let resolved = self.resolve_borrow_source_field(
+                                                    &root,
+                                                    field_opt.as_deref(),
+                                                );
+                                                self.var_borrow_sources
+                                                    .insert(ident.sym.clone(), (resolved, false));
+                                            }
+                                        }
+                                    }
+                                } else if is_plain_ident_read {
+                                    if let Expr::Ident(id) = init {
+                                        if !is_raw_or_borrow_ty
+                                            && !self.is_copy_type(resolved_val_ty.as_ref())
+                                        {
+                                            is_var_borrow = true;
+                                            self.check_borrow_conflict(&id.sym, false);
+                                            if !self.var_borrow_sources.contains_key(&ident.sym) {
+                                                let src = if let Some((orig, _)) =
+                                                    self.var_borrow_sources.get(&id.sym)
+                                                {
+                                                    orig.clone()
+                                                } else {
+                                                    vec![(id.sym.clone(), None)]
+                                                };
+                                                self.var_borrow_sources
+                                                    .insert(ident.sym.clone(), (src, false));
+                                            }
                                         }
                                     }
                                 }
@@ -811,7 +810,11 @@ impl Codegen {
                                 {
                                     self.write_to_case(&format!("_ = {};", zig_var_name));
                                 } else if !is_type_ns && !var.is_comptime {
-                                    let is_used = self.last_use_map.contains_key(&ident.sym);
+                                    let is_used = if self.fast_borrow_path {
+                                        self.fast_used_idents.contains(&ident.sym)
+                                    } else {
+                                        self.last_use_map.contains_key(&ident.sym)
+                                    };
                                     if !is_used {
                                         self.write_to_case(&format!("_ = &{};", zig_var_name));
                                     }
@@ -2094,16 +2097,18 @@ impl Codegen {
                     };
                     self.current_scope_depth += 1;
                     self.narrowed_null_vars.extend(not_null_vars);
-                    let scoped_cons_last_uses = self.compute_scoped_var_last_uses_in_branch(
-                        &i.cons,
-                        i.capture.as_ref().map(|c| c.sym.as_str()),
-                        self.current_stmt_idx,
-                    );
-                    let mut saved_cons_last_uses: Vec<(String, Option<usize>)> =
-                        Vec::with_capacity(scoped_cons_last_uses.len());
-                    for (var_name, scoped_lu) in scoped_cons_last_uses {
-                        let prev_lu = self.last_use_map.insert(var_name.clone(), scoped_lu);
-                        saved_cons_last_uses.push((var_name, prev_lu));
+                    let mut saved_cons_last_uses: Vec<(String, Option<usize>)> = Vec::new();
+                    if !self.fast_borrow_path {
+                        let scoped_cons_last_uses = self.compute_scoped_var_last_uses_in_branch(
+                            &i.cons,
+                            i.capture.as_ref().map(|c| c.sym.as_str()),
+                            self.current_stmt_idx,
+                        );
+                        saved_cons_last_uses.reserve(scoped_cons_last_uses.len());
+                        for (var_name, scoped_lu) in scoped_cons_last_uses {
+                            let prev_lu = self.last_use_map.insert(var_name.clone(), scoped_lu);
+                            saved_cons_last_uses.push((var_name, prev_lu));
+                        }
                     }
                     if let Stmt::Block(b) = &*i.cons {
                         for s in &b.body {
@@ -2298,7 +2303,12 @@ impl Codegen {
                     };
                 self.indent();
                 if let Some(cap) = &w.capture {
-                    if cap.sym != "_" && !self.last_use_map.contains_key(&cap.sym) {
+                    let cap_used = if self.fast_borrow_path {
+                        self.fast_used_idents.contains(&cap.sym)
+                    } else {
+                        self.last_use_map.contains_key(&cap.sym)
+                    };
+                    if cap.sym != "_" && !cap_used {
                         self.write_to_case(&format!(
                             "_ = &{};",
                             self.resolve_local_zig_name(&cap.sym)
@@ -3458,12 +3468,13 @@ impl Codegen {
                 let sw_code = self.generate_switch(m, false);
                 self.write_to_case(&sw_code);
             }
-            Stmt::TryCatch {
-                try_block,
-                err_ident,
-                catch_body,
-                ..
-            } => {
+            Stmt::TryCatch(tc) => {
+                let TryCatchStmt {
+                    try_block,
+                    err_ident,
+                    catch_body,
+                    ..
+                } = tc.as_ref();
                 if let Some(cb) = catch_body {
                     let mut err_tys = Vec::new();
                     for s in &try_block.body {
@@ -3798,9 +3809,9 @@ impl Codegen {
                     || t.starts_with("extern ")
                     || t.starts_with("opaque ")
             }
-            Expr::If { cons, alt, .. } => {
-                Self::is_type_namespace_expr(cons)
-                    || alt
+            Expr::If(i) => {
+                Self::is_type_namespace_expr(&i.cons)
+                    || i.alt
                         .as_ref()
                         .map_or(false, |a| Self::is_type_namespace_expr(a))
             }

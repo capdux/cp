@@ -511,7 +511,7 @@ impl<'a> Parser<'a> {
                         v.is_pub = item_is_pub;
                         v.is_export = item_is_export;
                         v.is_pub_export = item_has_explicit_pub && item_is_export;
-                        items.push(ModuleItem::Stmt(Stmt::Var(v)));
+                        items.push(ModuleItem::Stmt(Stmt::Var(Box::new(v))));
                     } else if matches!(self.peek(), Some(Token::Ident(s)) if s == "extern")
                         && matches!(
                             self.peek_next(),
@@ -528,7 +528,7 @@ impl<'a> Parser<'a> {
                         v.is_pub = item_is_pub;
                         v.is_export = item_is_export;
                         v.is_pub_export = item_has_explicit_pub && item_is_export;
-                        items.push(ModuleItem::Stmt(Stmt::Var(v)));
+                        items.push(ModuleItem::Stmt(Stmt::Var(Box::new(v))));
                     } else {
                         let mut f = self.parse_function()?;
                         f.is_pub = item_is_pub;
@@ -660,7 +660,7 @@ impl<'a> Parser<'a> {
                     } else if is_c {
                         v.is_c = true;
                     }
-                    return Ok(vec![ModuleItem::Stmt(Stmt::Var(v))]);
+                    return Ok(vec![ModuleItem::Stmt(Stmt::Var(Box::new(v)))]);
                 }
                 if Self::is_decl_keyword(tok) || is_extern {
                     has_decl = true;
@@ -683,7 +683,7 @@ impl<'a> Parser<'a> {
                     v.is_pub_export = has_explicit_pub && is_export;
                 }
                 v.is_threadlocal = true;
-                Ok(vec![ModuleItem::Stmt(Stmt::Var(v))])
+                Ok(vec![ModuleItem::Stmt(Stmt::Var(Box::new(v)))])
             }
             Some(Token::Let) | Some(Token::Const) | Some(Token::Var) => {
                 let mut v = self.parse_var_decl()?;
@@ -722,7 +722,7 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                Ok(vec![ModuleItem::Stmt(Stmt::Var(v))])
+                Ok(vec![ModuleItem::Stmt(Stmt::Var(Box::new(v)))])
             }
             Some(Token::Meta)
             | Some(Token::Dec)
@@ -764,7 +764,7 @@ impl<'a> Parser<'a> {
                         v.is_export = is_export;
                         v.is_pub_export = has_explicit_pub && is_export;
                     }
-                    return Ok(vec![ModuleItem::Stmt(Stmt::Var(v))]);
+                    return Ok(vec![ModuleItem::Stmt(Stmt::Var(Box::new(v)))]);
                 }
                 Ok(vec![ModuleItem::Decl(self.parse_decl(
                     vec![],
@@ -1406,13 +1406,10 @@ impl<'a> Parser<'a> {
                 .iter()
                 .any(|a| Self::stmt_assigns_ident_directly(&a.body, target)),
             Stmt::Defer(s) | Stmt::ErrDefer(s) => Self::stmt_assigns_ident_directly(s, target),
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                Self::block_assigns_ident_directly(try_block, target)
-                    || catch_body
+            Stmt::TryCatch(tc) => {
+                Self::block_assigns_ident_directly(&tc.try_block, target)
+                    || tc
+                        .catch_body
                         .as_ref()
                         .map_or(false, |c| Self::stmt_assigns_ident_directly(c, target))
             }
@@ -1487,13 +1484,10 @@ impl<'a> Parser<'a> {
                         .any(|a| Self::stmt_derefs_ident(&a.body, target))
             }
             Stmt::Defer(s) | Stmt::ErrDefer(s) => Self::stmt_derefs_ident(s, target),
-            Stmt::TryCatch {
-                try_block,
-                catch_body,
-                ..
-            } => {
-                Self::block_derefs_ident(try_block, target)
-                    || catch_body
+            Stmt::TryCatch(tc) => {
+                Self::block_derefs_ident(&tc.try_block, target)
+                    || tc
+                        .catch_body
                         .as_ref()
                         .map_or(false, |c| Self::stmt_derefs_ident(c, target))
             }
@@ -1569,12 +1563,10 @@ impl<'a> Parser<'a> {
             Expr::Range { start, end, .. } => {
                 Self::expr_derefs_ident(start, target) || Self::expr_derefs_ident(end, target)
             }
-            Expr::If {
-                test, cons, alt, ..
-            } => {
-                Self::expr_derefs_ident(test, target)
-                    || Self::expr_derefs_ident(cons, target)
-                    || alt
+            Expr::If(i) => {
+                Self::expr_derefs_ident(&i.test, target)
+                    || Self::expr_derefs_ident(&i.cons, target)
+                    || i.alt
                         .as_ref()
                         .map_or(false, |a| Self::expr_derefs_ident(a, target))
             }
@@ -1585,7 +1577,7 @@ impl<'a> Parser<'a> {
                         .any(|a| Self::stmt_derefs_ident(&a.body, target))
             }
             Expr::While { stmt, else_expr } => {
-                Self::stmt_derefs_ident(&Stmt::While((**stmt).clone()), target)
+                Self::stmt_derefs_ident(&Stmt::While(stmt.clone()), target)
                     || else_expr
                         .as_ref()
                         .map_or(false, |e| Self::expr_derefs_ident(e, target))

@@ -252,12 +252,10 @@ pub fn find_referenced_vars_in_expr(expr: &Expr, vars: &mut HashSet<String>) {
         Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => {
             find_referenced_vars_in_block(b, vars)
         }
-        Expr::If {
-            test, cons, alt, ..
-        } => {
-            find_referenced_vars_in_expr(test, vars);
-            find_referenced_vars_in_expr(cons, vars);
-            if let Some(a) = alt {
+        Expr::If(i) => {
+            find_referenced_vars_in_expr(&i.test, vars);
+            find_referenced_vars_in_expr(&i.cons, vars);
+            if let Some(a) = &i.alt {
                 find_referenced_vars_in_expr(a, vars);
             }
         }
@@ -354,13 +352,9 @@ pub fn find_referenced_vars_in_stmt(stmt: &Stmt, vars: &mut HashSet<String>) {
         Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
             find_referenced_vars_in_block(b, vars)
         }
-        Stmt::TryCatch {
-            try_block,
-            catch_body,
-            ..
-        } => {
-            find_referenced_vars_in_block(try_block, vars);
-            if let Some(cb) = catch_body {
+        Stmt::TryCatch(tc) => {
+            find_referenced_vars_in_block(&tc.try_block, vars);
+            if let Some(cb) = &tc.catch_body {
                 find_referenced_vars_in_stmt(cb, vars);
             }
         }
@@ -683,14 +677,9 @@ pub fn get_declared_vars_in_block(block: &BlockStmt) -> HashSet<String> {
         } else if let Stmt::Block(b) | Stmt::UnsafeBlock(b) = stmt {
             let inner = get_declared_vars_in_block(b);
             vars.extend(inner);
-        } else if let Stmt::TryCatch {
-            try_block,
-            catch_body,
-            ..
-        } = stmt
-        {
-            vars.extend(get_declared_vars_in_block(try_block));
-            if let Some(cb) = catch_body {
+        } else if let Stmt::TryCatch(tc) = stmt {
+            vars.extend(get_declared_vars_in_block(&tc.try_block));
+            if let Some(cb) = &tc.catch_body {
                 if let Stmt::Block(b) = &**cb {
                     vars.extend(get_declared_vars_in_block(b));
                 }

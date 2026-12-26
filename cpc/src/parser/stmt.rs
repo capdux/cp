@@ -21,17 +21,19 @@ impl<'a> Parser<'a> {
                 || matches!(clone.peek(), Some(Token::Ident(id)) if id == "for")
             {
                 self.bump()?; // consume 'comptime' or 'inline'
-                return Ok(Stmt::For(self.parse_for_stmt_with_comptime(true)?));
+                return Ok(Stmt::For(Box::new(
+                    self.parse_for_stmt_with_comptime(true)?,
+                )));
             } else if clone.peek() == Some(&Token::While) {
                 self.bump()?; // consume 'comptime' or 'inline'
                 let mut w = self.parse_while_stmt()?;
                 w.is_inline = is_inline;
-                return Ok(Stmt::While(w));
+                return Ok(Stmt::While(Box::new(w)));
             } else if matches!(
                 clone.peek(),
                 Some(Token::Var) | Some(Token::Let) | Some(Token::Const)
             ) {
-                return Ok(Stmt::Var(self.parse_var_decl()?));
+                return Ok(Stmt::Var(Box::new(self.parse_var_decl()?)));
             }
         }
         if matches!(self.peek(), Some(Token::Ident(id)) if id == "extern")
@@ -44,7 +46,7 @@ impl<'a> Parser<'a> {
             let mut v = self.parse_var_decl()?;
             v.is_extern = true;
             v.is_c = true;
-            return Ok(Stmt::Var(v));
+            return Ok(Stmt::Var(Box::new(v)));
         }
         if matches!(self.peek(), Some(Token::Ident(_))) && self.peek_next() == Some(&Token::Colon) {
             let mut clone = self.clone_lookahead();
@@ -56,7 +58,7 @@ impl<'a> Parser<'a> {
                         self.bump()?; // consume ':'
                         let mut w = self.parse_while_stmt()?;
                         w.label = Some(label);
-                        return Ok(Stmt::While(w));
+                        return Ok(Stmt::While(Box::new(w)));
                     } else if clone.peek() == Some(&Token::For)
                         || matches!(clone.peek(), Some(Token::Ident(id)) if id == "for")
                     {
@@ -64,13 +66,13 @@ impl<'a> Parser<'a> {
                         self.bump()?; // consume ':'
                         let mut f = self.parse_for_stmt()?;
                         f.label = Some(label);
-                        return Ok(Stmt::For(f));
+                        return Ok(Stmt::For(Box::new(f)));
                     } else if clone.peek() == Some(&Token::LBrace) {
                         self.bump()?; // consume ident
                         self.bump()?; // consume ':'
                         let block = self.parse_block_stmt()?;
                         return Ok(Stmt::Expr(Expr::LabeledBlock {
-                            label: Some(label),
+                            label: Some(Box::new(label)),
                             block,
                         }));
                     }
@@ -85,7 +87,7 @@ impl<'a> Parser<'a> {
                 self.bump()?;
             }
             let end = self.prev_token_end.max(star_span.end);
-            return Ok(Stmt::Var(VarDecl {
+            return Ok(Stmt::Var(Box::new(VarDecl {
                 span: Span {
                     start: star_span.start,
                     end,
@@ -101,7 +103,7 @@ impl<'a> Parser<'a> {
                 is_comptime: false,
                 is_extern: false,
                 is_c: false,
-            }));
+            })));
         }
         match self.peek() {
             Some(Token::Fn) => {
@@ -109,11 +111,11 @@ impl<'a> Parser<'a> {
                 Ok(Stmt::Func(Box::new(func)))
             }
             Some(Token::Let) | Some(Token::Const) | Some(Token::Var) | Some(Token::ThreadLocal) => {
-                Ok(Stmt::Var(self.parse_var_decl()?))
+                Ok(Stmt::Var(Box::new(self.parse_var_decl()?)))
             }
-            Some(Token::While) => Ok(Stmt::While(self.parse_while_stmt()?)),
-            Some(Token::For) => Ok(Stmt::For(self.parse_for_stmt()?)),
-            Some(Token::If) => Ok(Stmt::If(self.parse_if_stmt()?)),
+            Some(Token::While) => Ok(Stmt::While(Box::new(self.parse_while_stmt()?))),
+            Some(Token::For) => Ok(Stmt::For(Box::new(self.parse_for_stmt()?))),
+            Some(Token::If) => Ok(Stmt::If(Box::new(self.parse_if_stmt()?))),
             Some(Token::Switch) | Some(Token::Match) => {
                 self.bump()?;
                 let match_expr = self.parse_match_expr()?;
@@ -122,7 +124,7 @@ impl<'a> Parser<'a> {
                 }
                 Ok(Stmt::Expr(Expr::Match(Box::new(match_expr))))
             }
-            Some(Token::Return) => Ok(Stmt::Return(self.parse_return_stmt()?)),
+            Some(Token::Return) => Ok(Stmt::Return(Box::new(self.parse_return_stmt()?))),
             Some(Token::Break) => {
                 let start = self.bump()?.1.start;
                 // Check if followed by colon for label: break :label [value]
@@ -143,7 +145,7 @@ impl<'a> Parser<'a> {
                     let end = self.peek_span().start;
                     return Ok(Stmt::Expr(Expr::LabeledBreak(
                         Span { start, end },
-                        label,
+                        Box::new(label),
                         val,
                     )));
                 }
@@ -250,7 +252,7 @@ impl<'a> Parser<'a> {
                     let body = self.parse_stmt()?;
                     catch_body = Some(Box::new(body));
                 }
-                Ok(Stmt::TryCatch {
+                Ok(Stmt::TryCatch(Box::new(TryCatchStmt {
                     span: Span {
                         start,
                         end: self.peek_span().end,
@@ -259,7 +261,7 @@ impl<'a> Parser<'a> {
                     err_ident,
                     is_err_mut,
                     catch_body,
-                })
+                })))
             }
             Some(Token::Defer) => {
                 self.bump()?;
@@ -284,7 +286,7 @@ impl<'a> Parser<'a> {
             Some(Token::At) => {
                 if matches!(self.peek_next(), Some(Token::Ident(id)) if id == "tls" || id == "threadlocal")
                 {
-                    return Ok(Stmt::Var(self.parse_var_decl()?));
+                    return Ok(Stmt::Var(Box::new(self.parse_var_decl()?)));
                 }
                 if matches!(self.peek_next(), Some(Token::Ident(id)) if id == "comptime") {
                     let mut clone = self.clone_lookahead();
@@ -303,12 +305,14 @@ impl<'a> Parser<'a> {
                     || matches!(self.peek_next(), Some(Token::Ident(id)) if id == "if")
                 {
                     self.bump()?; // consume @
-                    Ok(Stmt::If(self.parse_if_stmt_with_comptime(true)?))
+                    Ok(Stmt::If(Box::new(self.parse_if_stmt_with_comptime(true)?)))
                 } else if self.peek_next() == Some(&Token::For)
                     || matches!(self.peek_next(), Some(Token::Ident(id)) if id == "for")
                 {
                     self.bump()?; // consume @
-                    Ok(Stmt::For(self.parse_for_stmt_with_comptime(true)?))
+                    Ok(Stmt::For(Box::new(
+                        self.parse_for_stmt_with_comptime(true)?,
+                    )))
                 } else {
                     let mut clone = self.clone_lookahead();
                     let mut is_local_fn = false;
@@ -383,7 +387,7 @@ impl<'a> Parser<'a> {
                         } else if is_c {
                             v.is_c = true;
                         }
-                        return Ok(Stmt::Var(v));
+                        return Ok(Stmt::Var(Box::new(v)));
                     }
                     if matches!(clone.peek(), Some(Token::Fn) | Some(Token::Async)) {
                         is_local_fn = true;
@@ -666,7 +670,7 @@ impl<'a> Parser<'a> {
             let body = if self.peek() == Some(&Token::LBrace) {
                 Stmt::Block(self.parse_block_stmt()?)
             } else if self.peek() == Some(&Token::Return) {
-                Stmt::Return(self.parse_return_stmt()?)
+                Stmt::Return(Box::new(self.parse_return_stmt()?))
             } else {
                 let expr = self.parse_expr()?;
                 Stmt::Expr(expr)
