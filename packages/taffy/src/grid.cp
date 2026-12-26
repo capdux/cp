@@ -7249,10 +7249,8 @@ fn computeGridLayoutInternal(
                                     row_tracks[r0].planned_base_increase = d;
                                 }
                             } else if (isIntrinsicMinTrack(tr.func, inner_h)) {
-                                const target_b = if (input.avail_height.isMaxContent() && !is_scroll_y && !has_fixed_max_row)
-                                    (if (fc_lim := tr.fit_content_limit) f32Max(auto_min_h, f32Min(max_c_h, fc_lim)) else max_c_h)
-                                else if (input.avail_height.isMinContent() && !is_scroll_y && !has_fixed_max_row)
-                                    min_c_h
+                                const target_b = if ((input.avail_height.isMaxContent() || input.avail_height.isMinContent()) && !is_scroll_y && !has_fixed_max_row)
+                                    (if (fc_lim := tr.fit_content_limit) f32Max(auto_min_h, f32Min(min_c_h, fc_lim)) else min_c_h)
                                 else
                                     auto_min_h;
                                 const d = target_b - tr.base_size;
