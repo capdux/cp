@@ -5,7 +5,7 @@
 
 import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
-import { exists } from "cap:fs";
+import { exists, writeFileSync, remove, statSize } from "cap:fs";
 import { parseManifest, deinitBytesVec } from "./manifest.cp";
 import {
     joinPath2,
@@ -57,7 +57,175 @@ fn runShellCode(alloc: std.mem.Allocator, cmd: []const u8): i32!BuilderError {
     return unsafe { system(@ptrCast(buf.asSlice().ptr)) };
 }
 
+fn fnv1a32(data: []const u8): u32 {
+    let h: u32 = 2166136261;
+    let i: usize = 0;
+    while (i < data.len) : (i += 1) {
+        h ^= @as(u32, data[i]);
+        h = h *% 16777619;
+    }
+    return h;
+}
+
+fn fnv1a64Feed(state: u64, data: []const u8): u64 {
+    let h: u64 = state;
+    let i: usize = 0;
+    while (i < data.len) : (i += 1) {
+        h ^= @as(u64, data[i]);
+        h = h *% 1099511628211;
+    }
+    return h;
+}
+
+fn fnv1a64(data: []const u8): u64 {
+    return fnv1a64Feed(14695981039346656037, data);
+}
+
+fn extractStem(path: []const u8): []const u8 {
+    let base_start: usize = 0;
+    let i: usize = 0;
+    while (i < path.len) : (i += 1) {
+        if (path[i] == '/') base_start = i + 1;
+    }
+    const base = path[base_start..];
+    if (std.mem.endsWith(u8, base, ".cp")) return base[0 .. base.len - 3];
+    return base;
+}
+
+fn isolatedBinPath(
+    alloc: std.mem.Allocator,
+    base_dir: []const u8,
+    target_file: []const u8,
+): OwnedBytes!BuilderError {
+    const stem = extractStem(target_file);
+    const h32 = fnv1a32(target_file);
+    let name = OwnedBytes.init(alloc);
+    name.appendFmt("{s}_{x:0>8}", .{ stem, h32 }) catch return BuilderError.OutOfMemory;
+    const bins_dir = joinPath2(alloc, base_dir, "bins") catch return BuilderError.OutOfMemory;
+    return joinPath2(alloc, bins_dir.asSlice(), name.asSlice()) catch return BuilderError.OutOfMemory;
+}
+
+fn readFileOrEmpty(alloc: std.mem.Allocator, path: []const u8): OwnedBytes {
+    if (!exists(path)) return OwnedBytes.init(alloc);
+    return readFileOwned(alloc, path) catch OwnedBytes.init(alloc);
+}
+
+fn parseEntryFromCpcOut(cpc_out: []const u8): ([]const u8)? {
+    const marker: []const u8 = "entry=";
+    const start_opt = std.mem.indexOf(u8, cpc_out, marker);
+    if (start_opt == null) return null;
+    const after = cpc_out[start_opt.? + marker.len ..];
+    let end: usize = after.len;
+    if (sp := std.mem.indexOf(u8, after, " (")) {
+        end = sp;
+    }
+    let i: usize = 0;
+    while (i < end) : (i += 1) {
+        if (after[i] == '\n' || after[i] == '\r') {
+            end = i;
+            break;
+        }
+    }
+    if (end == 0) return null;
+    return after[0..end];
+}
+
+fn foldIncCacheModuleHash(
+    alloc: std.mem.Allocator,
+    state: u64,
+    inc_cache: []const u8,
+    abs_path: []const u8,
+): u64 {
+    let h = state;
+    if (inc_cache.len == 0) return fnv1a64Feed(h, "|nocache");
+    let key_pat = OwnedBytes.init(alloc);
+    key_pat.appendFmt("\"{s}\":{{", .{abs_path}) catch return fnv1a64Feed(h, "|oom");
+    const pos_opt = std.mem.indexOf(u8, inc_cache, key_pat.asSlice());
+    if (pos_opt == null) return fnv1a64Feed(h, "|miss");
+    const after_start = pos_opt.? + key_pat.asSlice().len;
+    const win_end = if (after_start + 128 < inc_cache.len) after_start + 128 else inc_cache.len;
+    const win = inc_cache[after_start..win_end];
+    const ch_marker: []const u8 = "\"content_hash\":";
+    const ch_opt = std.mem.indexOf(u8, win, ch_marker);
+    if (ch_opt == null) return fnv1a64Feed(h, "|noch");
+    let d_start = ch_opt.? + ch_marker.len;
+    while (d_start < win.len && win[d_start] == ' ') : (d_start += 1) {}
+    let d_end = d_start;
+    while (d_end < win.len && win[d_end] >= '0' && win[d_end] <= '9') : (d_end += 1) {}
+    h = fnv1a64Feed(h, "|ch=");
+    h = fnv1a64Feed(h, win[d_start..d_end]);
+    return h;
+}
+
+fn computeDepsHash(alloc: std.mem.Allocator, emit_dir: []const u8): u64 {
+    let h: u64 = 14695981039346656037;
+    const manifest_path = joinPath2(alloc, emit_dir, ".cp_modular_manifest.txt") catch return h;
+    const manifest = readFileOrEmpty(alloc, manifest_path.asSlice());
+    const inc_path = joinPath2(alloc, emit_dir, ".cp_inc_cache.json") catch return h;
+    const inc_cache = readFileOrEmpty(alloc, inc_path.asSlice());
+
+    const mslice = manifest.asSlice();
+    h = fnv1a64Feed(h, mslice);
+    let pos: usize = 0;
+    while (pos < mslice.len) {
+        let nl = pos;
+        while (nl < mslice.len && mslice[nl] != '\n') : (nl += 1) {}
+        const line = std.mem.trim(u8, mslice[pos..nl], " \r\t");
+        pos = if (nl < mslice.len) nl + 1 else mslice.len;
+        if (!std.mem.startsWith(u8, line, "module=")) continue;
+        const body = line["module=".len..];
+        const arrow_opt = std.mem.indexOf(u8, body, " -> ");
+        if (arrow_opt == null) continue;
+        const abs_path = body[0..arrow_opt.?];
+        const rel_zig = body[arrow_opt.? + 4 ..];
+        h = foldIncCacheModuleHash(alloc, h, inc_cache.asSlice(), abs_path);
+        const zig_full = joinPath2(alloc, emit_dir, rel_zig) catch continue;
+        const sz = statSize(zig_full.asSlice());
+        let sz_buf: [32]u8 = [0; 32];
+        const sz_str = std.fmt.bufPrint(&sz_buf, "|sz={d}\n", .{sz}) catch "|sz=?\n";
+        h = fnv1a64Feed(h, sz_str);
+    }
+    return h;
+}
+
+fn computeBuildStamp(
+    alloc: std.mem.Allocator,
+    entry_cp: []const u8,
+    opts: BuildOptions,
+    entry_zig_path: []const u8,
+): OwnedBytes!BuilderError {
+    const entry_bytes = readFileOrEmpty(alloc, entry_zig_path);
+    const entry_hash = fnv1a64(entry_bytes.asSlice());
+
+    const rt_path = joinPath2(alloc, opts.emit_dir, "__cp_runtime.zig") catch return BuilderError.OutOfMemory;
+    const rt_bytes = readFileOrEmpty(alloc, rt_path.asSlice());
+    const rt_hash = fnv1a64(rt_bytes.asSlice());
+
+    const deps_hash = computeDepsHash(alloc, opts.emit_dir);
+
+    let stamp = OwnedBytes.init(alloc);
+    stamp.appendFmt(
+        "v1\nentry_cp={s}\nrelease={d}\nnest={d}\nworkers={s}\nlink_libs={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
+        .{
+            entry_cp,
+            if (opts.release) @as(u8, 1) else @as(u8, 0),
+            if (opts.nest) @as(u8, 1) else @as(u8, 0),
+            opts.workers,
+            opts.link_libs,
+            entry_zig_path,
+            entry_bytes.asSlice().len,
+            entry_hash,
+            rt_bytes.asSlice().len,
+            rt_hash,
+            deps_hash,
+        },
+    ) catch return BuilderError.OutOfMemory;
+    return stamp;
+}
+
 /// Transpiles `entry_cp` via `cpc --emit-dir` and compiles native binary via `zig build-exe`.
+/// Skips redundant `zig build-exe` when `!opts.force`, `cpc` reports `transpiled=0`, output binary
+/// and entry Zig exist, and content-addressed `<out_bin>.stamp` matches completely.
 pub fn buildSingleCp(
     alloc: std.mem.Allocator,
     entry_cp: []const u8,
@@ -77,37 +245,67 @@ pub fn buildSingleCp(
         ensureDir(alloc, opts.out_bin[0..last_slash.?]) catch return BuilderError.IoFailed;
     }
 
-    // 1. Transpile CP -> modular Zig via `cpc --emit-dir`
+    // 1. Transpile CP -> modular Zig via `cpc --emit-dir`, capturing stdout to `<out_bin>.cpc_out`
+    let cpc_out_path = OwnedBytes.init(alloc);
+    cpc_out_path.appendFmt("{s}.cpc_out", .{opts.out_bin}) catch return BuilderError.OutOfMemory;
+
     const cpc_bin = resolveCpcBin(alloc);
     let cpc_cmd = OwnedBytes.init(alloc);
-    cpc_cmd.appendFmt("rm -f '{s}/__cp_entry.zig' && '{s}' --emit-dir '{s}'", .{ opts.emit_dir, cpc_bin.asSlice(), opts.emit_dir }) catch return BuilderError.OutOfMemory;
+    cpc_cmd.appendFmt("'{s}' --emit-dir '{s}'", .{ cpc_bin.asSlice(), opts.emit_dir }) catch return BuilderError.OutOfMemory;
     if (opts.force) cpc_cmd.appendSlice(" --force") catch return BuilderError.OutOfMemory;
     if (opts.nest) cpc_cmd.appendSlice(" --nest") catch return BuilderError.OutOfMemory;
     if (opts.workers.len > 0) {
         cpc_cmd.appendFmt(" --workers '{s}'", .{opts.workers}) catch return BuilderError.OutOfMemory;
     }
-    cpc_cmd.appendFmt(" '{s}'", .{entry_cp}) catch return BuilderError.OutOfMemory;
+    cpc_cmd.appendFmt(" '{s}' > '{s}'", .{ entry_cp, cpc_out_path.asSlice() }) catch return BuilderError.OutOfMemory;
 
     const rc_cpc = runShellCode(alloc, cpc_cmd.asSlice())?;
+
+    const cpc_out = readFileOrEmpty(alloc, cpc_out_path.asSlice());
+    if (exists(cpc_out_path.asSlice())) {
+        remove(cpc_out_path.asSlice());
+    }
+    if (cpc_out.asSlice().len > 0) {
+        std.debug.print("{s}", .{cpc_out.asSlice()});
+    }
     if (rc_cpc != 0) return BuilderError.TranspileFailed;
 
-    let entry_zig = joinPath2(alloc, opts.emit_dir, "__cp_entry.zig") catch return BuilderError.OutOfMemory;
-    if (!exists(entry_zig.asSlice())) {
-        // Single-file entry without modular wrapper: derive `<stem>.zig` from `entry_cp`
-        let base_start: usize = 0;
-        let bi: usize = 0;
-        while (bi < entry_cp.len) : (bi += 1) {
-            if (entry_cp[bi] == '/') base_start = bi + 1;
+    let entry_zig = OwnedBytes.init(alloc);
+    if (parsed_entry := parseEntryFromCpcOut(cpc_out.asSlice())) {
+        if (exists(parsed_entry)) {
+            entry_zig.appendSlice(parsed_entry) catch return BuilderError.OutOfMemory;
         }
-        const base = entry_cp[base_start..];
-        const stem = if (std.mem.endsWith(u8, base, ".cp")) base[0 .. base.len - 3] else base;
-        let zig_name = OwnedBytes.init(alloc);
-        zig_name.appendFmt("{s}.zig", .{stem}) catch return BuilderError.OutOfMemory;
-        entry_zig = joinPath2(alloc, opts.emit_dir, zig_name.asSlice()) catch return BuilderError.OutOfMemory;
-        if (!exists(entry_zig.asSlice())) return BuilderError.TranspileFailed;
+    }
+    if (entry_zig.asSlice().len == 0) {
+        const wrapper_zig = joinPath2(alloc, opts.emit_dir, "__cp_entry.zig") catch return BuilderError.OutOfMemory;
+        if (exists(wrapper_zig.asSlice())) {
+            entry_zig.appendSlice(wrapper_zig.asSlice()) catch return BuilderError.OutOfMemory;
+        } else {
+            const stem = extractStem(entry_cp);
+            let zig_name = OwnedBytes.init(alloc);
+            zig_name.appendFmt("{s}.zig", .{stem}) catch return BuilderError.OutOfMemory;
+            const single_zig = joinPath2(alloc, opts.emit_dir, zig_name.asSlice()) catch return BuilderError.OutOfMemory;
+            if (!exists(single_zig.asSlice())) return BuilderError.TranspileFailed;
+            entry_zig.appendSlice(single_zig.asSlice()) catch return BuilderError.OutOfMemory;
+        }
     }
 
-    // 2. Compile modular Zig -> native executable via `zig build-exe`
+    // 2. Fast-path check: skip redundant `zig build-exe` only when all 5 freshness conditions hold
+    let stamp_path = OwnedBytes.init(alloc);
+    stamp_path.appendFmt("{s}.stamp", .{opts.out_bin}) catch return BuilderError.OutOfMemory;
+    const expected_stamp = computeBuildStamp(alloc, entry_cp, opts, entry_zig.asSlice())?;
+
+    const transpiled_zero = std.mem.indexOf(u8, cpc_out.asSlice(), "transpiled=0 ") != null;
+    if (!opts.force && transpiled_zero && exists(opts.out_bin) && exists(entry_zig.asSlice()) && exists(stamp_path.asSlice())) {
+        const saved_stamp = readFileOrEmpty(alloc, stamp_path.asSlice());
+        if (std.mem.eql(u8, saved_stamp.asSlice(), expected_stamp.asSlice())) {
+            let out_cached = OwnedBytes.init(alloc);
+            out_cached.appendSlice(opts.out_bin) catch return BuilderError.OutOfMemory;
+            return out_cached;
+        }
+    }
+
+    // 3. Compile modular Zig -> native executable via `zig build-exe`
     const opt_flag: []const u8 = if (opts.release) "-O ReleaseFast" else "-O Debug";
     let zig_cmd = OwnedBytes.init(alloc);
     zig_cmd.appendFmt(
@@ -117,6 +315,8 @@ pub fn buildSingleCp(
 
     const rc_zig = runShellCode(alloc, zig_cmd.asSlice())?;
     if (rc_zig != 0) return BuilderError.CompileFailed;
+
+    writeFileSync(stamp_path.asSlice(), expected_stamp.asSlice());
 
     let out = OwnedBytes.init(alloc);
     out.appendSlice(opts.out_bin) catch return BuilderError.OutOfMemory;
@@ -220,7 +420,7 @@ pub fn runCpFileInProjectNative(
     const link_flags = readProjectLinkFlags(alloc, project_root);
     const workers = readProjectRuntimeWorkers(alloc, project_root);
     const emit_dir = joinPath2(alloc, project_root, ".cap/run-mod") catch return BuilderError.OutOfMemory;
-    const out_bin = joinPath2(alloc, project_root, ".cap/run-mod/run_bin") catch return BuilderError.OutOfMemory;
+    const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), file_path)?;
     const built = buildSingleCp(alloc, file_path, BuildOptions{
         release: false,
         force: false,
@@ -262,7 +462,7 @@ pub fn runTestFileNative(
     const link_flags = readProjectLinkFlags(alloc, work_dir);
     const workers = readProjectRuntimeWorkers(alloc, work_dir);
     const emit_dir = joinPath2(alloc, work_dir, ".cap/test-native") catch return BuilderError.OutOfMemory;
-    const out_bin = joinPath2(alloc, work_dir, ".cap/test-native/test_bin") catch return BuilderError.OutOfMemory;
+    const out_bin = isolatedBinPath(alloc, emit_dir.asSlice(), test_file)?;
     const built = buildSingleCp(alloc, test_file, BuildOptions{
         release: false,
         force: false,

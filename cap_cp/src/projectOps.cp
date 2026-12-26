@@ -149,12 +149,56 @@ pub fn runBriefCommand(alloc: std.mem.Allocator, cp_root: []const u8, target: []
     return runShell(alloc, cmd.asSlice());
 }
 
-/// Runs `cpc check` / `cpc brief` / `zig fmt` / `from` / `sniff` / `demangle` toolchain diagnostics.
-pub fn runCheckCommand(alloc: std.mem.Allocator, target: []const u8): bool!ProjectOpsError {
+/// Options for `cap check` / `cap lint` forwarding to `cpc check`.
+pub struct CheckOptions {
+    pub incremental: bool,
+    pub strict: bool,
+    pub strict_raii: bool,
+    pub json_output: bool,
+    pub fix: bool,
+}
+
+pub fn defaultCheckOptions(): CheckOptions {
+    return CheckOptions{
+        incremental: true,
+        strict: false,
+        strict_raii: false,
+        json_output: false,
+        fix: false,
+    };
+}
+
+/// Runs `cpc check --brief` with incremental caching by default (unless disabled or `--fix` is set).
+pub fn runCheckCommandWithOptions(
+    alloc: std.mem.Allocator,
+    target: []const u8,
+    opts: CheckOptions,
+): bool!ProjectOpsError {
     const cpc_bin = resolveCpcBin(alloc);
     let cmd = OwnedBytes.init(alloc);
-    cmd.appendFmt("'{s}' check --brief '{s}'", .{ cpc_bin.asSlice(), target }) catch return ProjectOpsError.OutOfMemory;
+    cmd.appendFmt("'{s}' check --brief", .{cpc_bin.asSlice()}) catch return ProjectOpsError.OutOfMemory;
+    if (opts.incremental && !opts.fix) {
+        cmd.appendSlice(" --incremental") catch return ProjectOpsError.OutOfMemory;
+    }
+    if (opts.strict) {
+        cmd.appendSlice(" --strict") catch return ProjectOpsError.OutOfMemory;
+    }
+    if (opts.strict_raii) {
+        cmd.appendSlice(" --strict-raii") catch return ProjectOpsError.OutOfMemory;
+    }
+    if (opts.json_output) {
+        cmd.appendSlice(" --json") catch return ProjectOpsError.OutOfMemory;
+    }
+    if (opts.fix) {
+        cmd.appendSlice(" --fix") catch return ProjectOpsError.OutOfMemory;
+    }
+    cmd.appendFmt(" '{s}'", .{target}) catch return ProjectOpsError.OutOfMemory;
     return runShell(alloc, cmd.asSlice());
+}
+
+/// Runs `cpc check` / `cpc brief` / `zig fmt` / `from` / `sniff` / `demangle` toolchain diagnostics.
+pub fn runCheckCommand(alloc: std.mem.Allocator, target: []const u8): bool!ProjectOpsError {
+    return runCheckCommandWithOptions(alloc, target, defaultCheckOptions());
 }
 
 pub fn runSniffHardware(alloc: std.mem.Allocator): bool!ProjectOpsError {

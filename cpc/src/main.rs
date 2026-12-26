@@ -110,7 +110,7 @@ enum Commands {
         #[arg(long)]
         strict_raii: bool,
         /// Use Red-Green incremental checker via resident daemon (with local fallback)
-        #[arg(long)]
+        #[arg(short = 'i', long = "inc", visible_alias = "incremental")]
         incremental: bool,
         /// Override Unix domain socket path for --incremental daemon
         #[arg(long)]

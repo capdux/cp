@@ -1135,8 +1135,8 @@ CP_WORKER_COUNT=0 ./bin/my-service          # 运维临时降级为纯单线程�
 cpc --workers=1/2 src/main.cp -o out.zig    # 编译器级直接指定默认 Worker 规格
 ```
 - **增量检查与护栏 CLI**：
-  - `cpc check --incremental [--socket <path>] <file.cp>`：接入常驻红绿增量守护进程（`cpc daemon [--idle-timeout 1800] [--status] [--stop]`），未改动/仅改下游无关函数体时 `<1ms` 命中返回；
-  - `cpc compile --emit-dir`：内置项级 `interface_hash` 红绿早停，仅改函数体不触发下游模块重吐；
+  - `cpc check -i|--inc [--socket <path>] <file.cp>`（兼容 `--incremental`）：接入常驻红绿增量守护进程（`cpc daemon [--idle-timeout 1800] [--status] [--stop]`），未改动/仅改下游无关函数体时 `<1ms` 命中返回；`cap check <file.cp>` 默认开启增量（`-f`/`--force` 强制全量重检）；
+  - `cpc compile --emit-dir` + `cap test -m` / `cap run`：内置项级 `interface_hash` 红绿早停与内容哈希 stamp 校验，仅改函数体不触发下游重吐，`transpiled=0` 且产物新鲜时跳过冗余 `zig build-exe`；
   - **编译器安全护栏（`E0198`）**：默认限制 `expr_depth=128` / `stmt_depth=128` / `type_depth=128` / `source_bytes=32MiB` / `tokens=2M`，可通过 `CPC_MAX_*` 环境变量覆写。
 
 ---

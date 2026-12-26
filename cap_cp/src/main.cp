@@ -44,7 +44,8 @@ import {
     cleanProjectArtifacts,
     formatPackageInfo,
     runBriefCommand,
-    runCheckCommand,
+    defaultCheckOptions,
+    runCheckCommandWithOptions,
     runSniffHardware,
     runFromConvert,
 } from "./projectOps.cp";
@@ -133,7 +134,7 @@ fn printUsage() {
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
     println("  deploy [dir] | login <user> <token> | logout | whoami");
-    println("  search <query> | info <pkg> | brief <cap:mod|pkg|file.cp> | check <file> | fix <file>");
+    println("  search <query> | info <pkg> | brief <cap:mod|pkg|file.cp> | check [-f] [--strict-raii] <file> | fix <file>");
     println("  fmt <file> | lint <file> | from <src> | demangle | sniff | version | help");
 }
 
@@ -670,8 +671,27 @@ fn main() {
         return;
     }
     if (std.mem.eql(u8, cmd, "check") || std.mem.eql(u8, cmd, "lint")) {
-        const target = args_iter.next() ?? "src/main.cp";
-        * = runCheckCommand(alloc, target) catch false;
+        let target: []const u8 = "src/main.cp";
+        let opts = defaultCheckOptions();
+        while (arg := args_iter.next()) {
+            if (std.mem.eql(u8, arg, "-f") || std.mem.eql(u8, arg, "--force") || std.mem.eql(u8, arg, "--no-inc") || std.mem.eql(u8, arg, "--no-incremental")) {
+                opts.incremental = false;
+            } else if (std.mem.eql(u8, arg, "--incremental")) {
+                opts.incremental = true;
+            } else if (std.mem.eql(u8, arg, "--strict")) {
+                opts.strict = true;
+            } else if (std.mem.eql(u8, arg, "--strict-raii")) {
+                opts.strict_raii = true;
+            } else if (std.mem.eql(u8, arg, "--json")) {
+                opts.json_output = true;
+            } else if (std.mem.eql(u8, arg, "--fix")) {
+                opts.fix = true;
+                opts.incremental = false;
+            } else if (!std.mem.startsWith(u8, arg, "-")) {
+                target = arg;
+            }
+        }
+        * = runCheckCommandWithOptions(alloc, target, opts) catch false;
         return;
     }
     if (std.mem.eql(u8, cmd, "fix")) {
