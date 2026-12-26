@@ -240,6 +240,40 @@ const h = cap.hash.wyhash("hello");
 | `cap:harness` | `CHECKPOINT_SCHEMA_VERSION`, `HarnessError`, `fnv1a64`, `HarnessPhase`, `StepStatus`, `PlanStep`, `HarnessGraph`, `HarnessCheckpoint`, `serializeCheckpointJson`, `restoreCheckpointJson`, `JoinPolicy`, `SubTaskStatus`, `FanOutStatus`, `SubTaskSpec`, `SubTaskResult`, `FanOutBatch`, `HandoffDirective`, `HarnessBudget`, `BudgetGuard`, `ToolCallSig`, `LoopGuard`, `GuardVerdict`, `HarnessPreset`, `initDeepResearch`, `initCodingLoop`, `initBrowserUse`, `runner.cp`（`RunnerError`/`StepExecOutcome`/`StepHandlerFn`/`RunStopReason`/`runStopReasonName`/`CheckpointBytes`/`ToolRegistryBridge`/`HarnessRunner`） | 轻量级纯 CP 通用智能体编排标准库（L1 编排层）：Plan-Execute-Critique-Verify 状态机、可执行 `HarnessRunner` + `ToolRegistryBridge`、0B 休眠 JSON/Zstd Checkpoint、Sub-Agent Fan-Out/Handoff、循环/预算熔断护栏及三套内置预设（零外部依赖、确定性 `~init()` RAII，详见 `doc/lib/harness.md`） |
 | `cap:bidi` | `BidiError`, `BidiMessageType`, `BidiMessage`, `BidiCommand`, `BidiEvent`, `BidiFrameScanner`, `BidiConnection`, `BidiSession`, `BidiBrowser`, `BidiUserContext`, `BidiBrowsingContext`, `BidiRealm`, `BidiNetwork`, `BidiClient` | W3C WebDriver BiDi 跨浏览器协议栈与 16-lane SIMD JSON 帧扫描（详见 `doc/lib/bidi.md`） |
 | `cap:task` | `VinylFile`, `TaskFn`/`TaskKind`/`TaskSpec`/`fnTask`/`refTask`/`series`/`parallel`/`runSeriesFns`/`runParallelFns`, `Undertaker`/`TaskMeta`/`RunOptions`/`TaskHooks`, `VinylPipeline`/`TaskPlugin`/`SrcOptions`/`DestOptions`/`WatchOptions`/`src`/`srcMany`/`globMatch`/`globFiles`/`watch`/`watchIncremental`/`exec`, `ServeOptions`/`mimeTypeForPath`/`buildStaticHttpResponse`/`serveStatic`, `runTaskCli`/`runTaskCliFromOsArgv` | CP 原生多线程构建与任务编排引擎：整合 Vinyl 虚拟文件、Bach 串并行组合、Undertaker 任务注册/DAG 环检测/Action Digest 缓存、Vinyl-FS 插件流水线与零节点静态开发服务器（详见 `doc/lib/task.md`） |
+| `cap:parallel` | `Task`, `spawn`, `spawn.cpu`, `join` | 双轨并发派生（轻量协程池 `spawn` + OS 物理线程池 `spawn.cpu`）与多任务汇聚，配合 `@worker(...)` / `cap.json` `runtime.workers` / `CP_WORKER_COUNT` 按需懒启动工作窃取线程池（详见 `doc/lib/napi/runtime.md`） |
+| `cap:actor` | `yield`, `receive`, `sleep`, `join`, `self_pid`, `sender`, `send`, `reply` | 原生 Actor 信箱运行时辅助 API，与编译器内建原语 `@spawn`/`@send`/`@receive`/`@reply`/`@sender`/`@self` 协同工作（详见 `doc/lib/napi/runtime.md`） |
+| `cap:beam` | `SystemAction`, `PID`, `Message`, `Agent` | BEAM / Nest 分布式调度桥接协议、进程标识 `PID` 与系统操作码定义（详见 `doc/lib/napi/runtime.md`） |
+| `cap:worker` | `PID` | Worker 并发单元句柄与跨线程 `PID` 标识桥接（详见 `doc/lib/napi/runtime.md`） |
+
+### 并发 Worker 池控制与三轨派发示例（`@worker` / `cap:parallel` / `cap:actor`）
+
+`main()` 默认按需懒启动工作线程池（未派发 `spawn` / `spawn.cpu` / `@spawn` 时仅 1 个主线程，空载 RSS ~2 MB）；Worker 数量统一遵循 `CP_WORKER_COUNT` > `@worker(...)`（兼容旧 `@parallel(N)` / `@single_thread`） > `cap.json` `runtime.workers` > `"auto"` 严格优先级，支持 `0`、`N`、`-k`、`1/2`（或 `"1/2"`）、`"max"`、`"auto"`：
+
+```typescript
+import { spawn, join } from "cap:parallel";
+
+@worker(1/2) // 懒启动 max(1, floor(nproc / 2)) 个 Worker；@worker(0) 为纯单线程
+export async fn main() {
+    let io_task  = spawn fetchStatus("https://cp-lang.org");      // 协程池
+    let cpu_task = spawn.cpu () => heavyReduce(1024 * 1024);      // OS 物理线程池
+    let actor    = @spawn((msg) => @reply(@sender(), msg));       // Actor 内建原语
+
+    @send(actor, "ping");
+    let pong = @receive();
+    let total = await cpu_task;
+    await join(io_task);
+    print(`${pong} total=${total}`);
+}
+```
+```json
+// cap.json 项目级配置（替代已废除的 "mode": "parallel"|"single"）
+{ "name": "worker-demo", "main": "src/main.cp", "runtime": { "workers": "1/2" } }
+```
+```bash
+# 环境变量最高优先级覆盖（无需重新编译）
+CP_WORKER_COUNT=2 cap run src/main.cp
+CP_WORKER_COUNT=0 ./bin/worker-demo
+```
 
 ---
 

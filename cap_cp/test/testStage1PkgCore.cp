@@ -277,4 +277,77 @@ fn main() {
         }
         expect_eq(gpa.deinit() == .ok, true);
     });
+
+    test("3. Manifest runtime.workers & top-level workers parsing (int, string & precedence)", () => {
+        let gpa = std.heap.DebugAllocator(.{}){};
+        {
+            const alloc = gpa.allocator();
+
+            // Integer values: 0, 8, -1 under runtime.workers
+            const mf_zero = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":0}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_zero.runtime_workers.asSlice(), "0"), true);
+
+            const mf_eight = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":8}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_eight.runtime_workers.asSlice(), "8"), true);
+
+            const mf_neg = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":-1}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_neg.runtime_workers.asSlice(), "-1"), true);
+
+            // String values: "1/2", "max", "auto"
+            const mf_half = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":\"1/2\"}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_half.runtime_workers.asSlice(), "1/2"), true);
+
+            const mf_max = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":\"max\"}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_max.runtime_workers.asSlice(), "max"), true);
+
+            const mf_auto = parseManifest(alloc, "{\"name\":\"a\",\"runtime\":{\"workers\":\"auto\"}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_auto.runtime_workers.asSlice(), "auto"), true);
+
+            // Top-level `workers` fallback (int & string)
+            const mf_top_int = parseManifest(alloc, "{\"name\":\"a\",\"workers\":-1}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_top_int.runtime_workers.asSlice(), "-1"), true);
+
+            const mf_top_str = parseManifest(alloc, "{\"name\":\"a\",\"workers\":\"3/4\"}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_top_str.runtime_workers.asSlice(), "3/4"), true);
+
+            // Precedence: runtime.workers (even 0) overrides top-level workers
+            const mf_prec = parseManifest(alloc, "{\"name\":\"a\",\"workers\":\"max\",\"runtime\":{\"workers\":0}}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(eqStr(mf_prec.runtime_workers.asSlice(), "0"), true);
+
+            // Absent: empty string
+            const mf_empty = parseManifest(alloc, "{\"name\":\"a\"}") catch {
+                expect_eq(true, false);
+                return;
+            };
+            expect_eq(mf_empty.runtime_workers.asSlice().len, 0);
+        }
+        expect_eq(gpa.deinit() == .ok, true);
+    });
 }

@@ -256,8 +256,8 @@ pub struct FlightRecorder {
         writeU64Le(hdr_s, 0, _.next_seq_id);
         writeU64Le(hdr_s, 8, timestamp_ns);
         writeU16Le(hdr_s, 16, event_kind);
-        hdr_arr[18] = severity;
-        hdr_arr[19] = 0;
+        hdr_s[18] = severity;
+        hdr_s[19] = 0;
         writeU16Le(hdr_s, 20, payload.len as u16);
 
         _.ringWriteBytes(hdr_arr[0..]);

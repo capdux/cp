@@ -48,11 +48,14 @@
   - `await receive()` / `send(target, msg)` / `reply(target, msg)` / `self_pid()` / `sender()` / `await join(pid)`：一等公民 Actor 信箱原语。
 - **`cap:worker`**：引入 `PID` 作为独立 Worker 线程/隔离单元的基础通信标识。
 
-### 2. 单机多核并行编排（`cap:parallel`）
+### 2. 单机多核并行编排与 Worker 池控制（`cap:parallel` / `@worker`）
 
 - `Task`：封装异步任务指针句柄；
-- `spawn(task_fn)`：派发任务至多核 Worker 线程池，立即返回 `Task` 句柄；
-- `await join(t1, t2, t3, t4)`：挂起当前协程直至所有任务完成并返回元组结果（如 `let [r1, r2] = await join(t1, t2);`）。
+- `spawn(task_fn)`：派发轻量协程任务至协程池（CPS 状态机 + Reductions 调度），立即返回 `Task` 句柄；
+- `spawn.cpu(task_fn)`：派发重度计算任务至 OS 物理 Worker 线程池，不阻塞协程调度器；
+- `@spawn((msg) => ...)`：编译器内建 Actor 原语（无需 `import`），共享底层工作窃取池；
+- `await join(t1, t2, t3, t4)`：挂起当前协程直至所有任务完成并返回元组结果（如 `let [r1, r2] = await join(t1, t2);`）；
+- **按需懒启动与统一 Worker 规格**：`main()` 默认仅运行 1 个主线程（空载 RSS ~2 MB），首次调用 `spawn` / `spawn.cpu` / `@spawn` 时按规格懒初始化线程池；支持 `0`（纯单线程，替代旧 `@single_thread`/`mode: "single"`）、`N`、`-k`、`1/2`（或 `"1/2"`）、`"max"`、`"auto"`，严格遵循 **`CP_WORKER_COUNT` > `@worker(...)` > `cap.json` `runtime.workers` > `"auto"`** 优先级。
 
 ### 3. 零成本反射元数据（`cap:reflect`）
 
@@ -120,6 +123,43 @@ pub fn demoCoreRuntime(): !void {
     const cur = self_pid();
     expect_eq(cur.local_id >= 0, true);
 }
+```
+
+### Worker 池控制与三轨派发示例（`@worker` + `spawn` / `spawn.cpu` / `@spawn` + `CP_WORKER_COUNT`）
+
+```typescript
+import { spawn, join } from "cap:parallel";
+
+// 源码级入口注解（兼容旧别名 @parallel(N) / @single_thread）：
+// 支持 @worker(8) / @worker(0) / @worker(1/2) / @worker(-1) / @worker("max") / @worker("auto")
+@worker(1/2)
+export async fn main() {
+    let t_io  = spawn fetchStatus("https://cp-lang.org");      // 协程池
+    let t_cpu = spawn.cpu () => heavyCompute(1024 * 1024);     // OS 物理线程池
+    let actor = @spawn((msg) => @reply(@sender(), msg));       // Actor 内建原语
+
+    @send(actor, "ping");
+    let pong = @receive();
+    let res = await t_cpu;
+    await join(t_io);
+    print(`${pong} res=${res}`);
+}
+```
+```json
+// cap.json 项目级配置（废除旧 "mode": "parallel"|"single"）
+{
+  "name": "runtime-demo",
+  "main": "src/main.cp",
+  "runtime": {
+    "workers": "1/2"
+  }
+}
+```
+```bash
+# 运行时环境变量最高优先级覆盖与编译器透传
+CP_WORKER_COUNT=2 cap run src/main.cp
+CP_WORKER_COUNT=0 ./bin/runtime-demo
+cpc --workers=1/2 src/main.cp -o out.zig
 ```
 
 ---

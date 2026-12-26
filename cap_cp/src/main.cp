@@ -51,6 +51,7 @@ import {
 import {
     buildProjectNative,
     runCpFileNative,
+    runCpFileInProjectNative,
     proxyCapduxRun,
 } from "./nativeBuilder.cp";
 import {
@@ -739,7 +740,7 @@ fn main() {
     // Check if directory with src/main.cp
     const dir_entry = joinPath2(alloc, cmd, "src/main.cp") catch return;
     if (exists(dir_entry.asSlice())) {
-        * = runCpFileNative(alloc, dir_entry.asSlice()) catch false;
+        * = runCpFileInProjectNative(alloc, cmd, dir_entry.asSlice()) catch false;
         return;
     }
     // Otherwise try running as a script from `./cap.json`

@@ -523,7 +523,7 @@ CAP_REGISTRY=https://registry.npmjs.org cap add picohttp@1.0.0
 - **`sys`**：**动态原生库依赖（默认首选**，兼容读取 `sys_dependencies`），同时支持 OS 系统自带动态库与自带 C/C++ 源码/随包动态库，提供内容哈希增量缓存、便携 `lib/` 装配（带重名守卫）与相对 RPATH；
 - **`lib`**：**强制静态原生库依赖（配置大于约定**，100% 兼容读取旧键 `bin` / `bin_dependencies`），显式配置于此即强制静态链接，仅推荐无源码/无动态库仅有静态 `.a`/`.lib` 时使用；
 - **`workspaces`**：Monorepo 多包工作区支持（如 `["packages/*"]`，兼容 `ws`），各子包之间通过 `workspace:*` 自动创建内部软链接引用；
-- **`mode` / `nest` / `runtime`**：并发引擎模式（`"parallel"` / `"single"`）、Nest 智能体容器信箱容量与抢占式 Reductions 阈值、Worker 线程配置；
+- **`runtime` / `nest`**：并发运行时与 Worker 线程池配置（推荐使用 `"runtime": { "workers": "auto" | 0 | N | -k | "a/b" | "max" }`，亦兼容顶层 `"workers"`，已废除旧版 `"mode": "parallel" | "single"`，以 `0` 替代 `"single"`）；`nest` 配置 Nest 智能体容器信箱容量与抢占式 Reductions 阈值；
 - **`build`（向后兼容扩展块）**：仍兼容读取旧版 `out_dir`（默认 `"bin"`）、`target`、`targets`（`cap build -r` 多平台矩阵）、`c_flags` 与 `link_libs`。
 
 #### 3. 构建参数覆盖优先级裁定 (Precedence Hierarchy)
@@ -4128,32 +4128,92 @@ let t2: Task = spawn.cpu(() => {
 let res = join(t2);
 ```
 
+#### 三轨并发原语对比与按需懒启动机制
+
+CP 运行时在 `main()` 启动时**默认仅运行 1 个主线程**（空载 RSS 仅约 2 MB，7 个运行时 `threadlocal` 大数组按需懒堆分配），不会在纯单线程 CLI/脚本中产生多余线程与内存开销；仅当首次调用以下三类并发原语之一时，才按最终 Worker 规格懒初始化底层工作窃取线程池：
+
+| 派生原语 | 所属协议 | 调度模型与适用场景 | 与 Worker 池关系 |
+| :--- | :--- | :--- | :--- |
+| **`spawn(fn)`** | `cap:parallel` | **轻量级协程池**：CPS 无栈状态机 + Reductions 时间片抢占，纳秒级派发，适合百万级并发 I/O 与事件流 | 首次调用触发懒启动，在协程 Worker 间工作窃取调度 |
+| **`spawn.cpu(fn)`** | `cap:parallel` | **OS 物理线程池**：脱离协程调度器直接压榨多核算力，适合矩阵计算、编解码、重度解析，绝不阻塞协程循环 | 首次调用触发懒启动，独占物理 Worker 线程执行计算 |
+| **`@spawn((msg) => ...)`** | 编译器内建原语（无需 `import`） | **Actor 模型**：独立信箱 + 零拷贝消息通信（配合 `@send`/`@receive`/`@reply`/`@sender`/`@self`） | 首次调用触发懒启动，Actor 协程由底层工作窃取池统一调度 |
+
 ---
 
-### 10.3 并发运行时配置体系（注解与 `cap.json`）
+### 10.3 并发运行时与统一 Worker 池配置体系（`@worker` / `cap.json` / `cpc` / 环境变量）
 
-#### 10.3.1 项目级全局配置（`cap.json`）
+CP 提供**四层统一 Worker 规格体系**，在源码、工程配置、编译器参数与运行时环境变量之间共享完全一致的规格语法：
+
+#### 10.3.1 统一 Worker 规格值表
+
+| 规格写法 | 语义与计算公式 | 典型适用场景 |
+| :--- | :--- | :--- |
+| `0` | **纯单线程模式**（替代已废除的旧 `@single_thread` 与 `cap.json` `"mode": "single"`） | 确定性单线程调试、竞态隔离、极简 CLI 工具 |
+| `N`（正整数，如 `8`） | **固定 `N` 个 Worker 线程** | 明确绑定容器配额或固定并发度的服务端实例 |
+| `-k`（负整数，如 `-1`） | **相对核数保留**：`max(1, nproc - k)` | 桌面/宿主机常驻服务，为操作系统或 UI 保留 `k` 核 |
+| `a/b` 或 `"a/b"`（如 `1/2`） | **分数比例向下取整**：`max(1, floor(nproc * a / b))` | 多实例混部、批处理任务（占半核或 `3/4` 核） |
+| `"max"` | **全部逻辑 CPU 核**：`nproc` | 独占物理机的重度并行计算与压测节点 |
+| `"auto"`（默认） | **自适应懒启动**：`min(max(nproc, 2), 16)` | 未显式配置时的开箱即用平衡策略 |
+
+#### 10.3.2 严格优先级裁定链（高 → 低）
+
+当多个层级同时指定 Worker 规格时，运行时严格按以下优先级生效：
+
+1. **最高优先级 — 运行时环境变量 `CP_WORKER_COUNT`**：运维/容器部署时可零重编即时覆写（如 `CP_WORKER_COUNT=2`、`CP_WORKER_COUNT=0`、`CP_WORKER_COUNT=1/2`、`CP_WORKER_COUNT=-1`、`CP_WORKER_COUNT=max`）；
+2. **第二优先级 — 入口源码注解 `@worker(...)`**：代码级声明默认并发度（旧版 `@parallel(N)` 与 `@single_thread` 仍作为向后兼容别名保留）；
+3. **第三优先级 — 工程配置 `cap.json` 的 `runtime.workers`**（兼顶层 `workers`，由 `cap build` / `cap run` 自动透传为 `cpc --workers=<spec>`；旧版 `"mode": "parallel" | "single"` 已废除）；
+4. **内置默认值 — `"auto"`**（按需懒启动 `min(max(nproc, 2), 16)`）。
+
+#### 10.3.3 项目级配置（`cap.json`）
 
 ```json
 {
-  "mode": "parallel"
+  "name": "nexus-worker",
+  "main": "src/main.cp",
+  "runtime": {
+    "workers": "1/2"
+  }
 }
 ```
 
-#### 10.3.2 代码级入口注解声明
+#### 10.3.4 代码级入口注解声明（`@worker(...)`）
 
 ```typescript
-// 显式声明开启多核并行引擎，并指定 8 个 Worker 物理线程
-@parallel(8)
-fn main() {
-    print("Parallel runtime initialized with 8 OS workers.");
+import { spawn, join } from "cap:parallel";
+
+// 1. 按物理核数一半懒启动 Worker 池（支持字面量分数 1/2 或字符串 "1/2"）
+@worker(1/2)
+export async fn main() {
+    let io_task  = spawn fetch_agent_state();                      // 协程池
+    let cpu_task = spawn.cpu () => matrix_multiply(a, b);          // OS 物理线程池
+    let actor    = @spawn((msg) => @reply(@sender(), msg));        // Actor 内建原语
+
+    @send(actor, "ready");
+    let ack = @receive();
+    let prod = await cpu_task;
+    await join(io_task);
+    print(`actor=${ack}, prod=${prod}`);
 }
 
-// 亦可声明强制单线程模式，便于精准隔离调试与竞态分析
-@single_thread
-fn debug_main() {
-    // ...
-}
+// 2. 其他合法规格写法：
+// @worker(8)       —— 固定 8 个 Worker（兼容旧别名 @parallel(8)）
+// @worker(0)       —— 强制纯单线程模式（兼容旧别名 @single_thread）
+// @worker(-1)      —— 保留 1 核给系统：max(1, nproc - 1)
+// @worker("max")   —— 使用全部 CPU 核：nproc
+// @worker("auto")  —— 默认自适应懒启动：min(max(nproc, 2), 16)
+```
+
+#### 10.3.5 命令行透传与运行时环境变量覆盖
+
+```bash
+# 运行时零重编覆盖（最高优先级：覆盖源码 @worker(1/2) 与 cap.json）
+CP_WORKER_COUNT=2 cap run src/main.cp
+
+# 线上排障临时降级为纯单线程执行
+CP_WORKER_COUNT=0 ./bin/nexus-worker
+
+# 直接通过 cpc 编译器参数注入默认 Worker 规格
+cpc --workers=1/2 src/main.cp -o out.zig
 ```
 
 ---
@@ -10674,6 +10734,38 @@ flowchart TD
   - `cpc check --max <N>`：限制输出的根因诊断条数（或 `--brief` 下的错误码分组数）；
   - `cpc check --fix`（或 `cpc fix <file.cp>`）：为机械性语法错误（`E0101`..`E0104`, `E0115`, `E0116`, `E0118`, `E0119`..`E0123`, `E0126` 等）填充精确字节范围替换字段 `edits`（`{span_start, span_end, replacement}`），支持一键自动修复就地落盘；
   - 针对误写 `if (let v = opt)` / `while (let v = it.next())` 场景，精准报出 `E0126` 并通过 `--fix` 自动重写为标准海象解包语法 `if (v := opt)` / `while (v := it.next())`。
+
+##### 6. 红绿增量编译守护进程、项级早停与编译器安全护栏（Rattle #1–#4）
+
+为满足大型工程毫秒级编辑器反馈与极端畸形输入下的编译器稳定性，CP 工具链内置四项核心增量与防护能力：
+
+- **常驻增量守护进程（`cpc daemon`）与增量校验（`cpc check --incremental`）**：
+  - `cpc daemon [--idle-timeout 1800] [--status] [--stop]`：启动基于 Unix Domain Socket 的常驻内存缓存守护进程，默认空闲 1800 秒自动退出；
+  - `cpc check --incremental [--socket <path>] <file.cp>`：接入守护进程执行红绿增量校验，当文件未改动或仅修改下游无关函数体时，**`< 1ms` 命中缓存直接返回**；
+- **项级 `interface_hash` 红绿早停（`cpc compile --emit-dir`）**：
+  - 多模块转译时自动为每个模块计算公开签名接口哈希（`interface_hash`）；仅修改模块内部函数体而不改变导出签名时，自动触发红绿早停，**绝不引发下游依赖模块级联重吐 `.zig`**；
+- **编译器安全护栏（`E0198`）**：
+  - 为防止极端嵌套 AST 或恶意超大源码耗尽栈/内存，`cpc` 内置硬性安全上限并在越界时统一报出 **`E0198`** 诊断错误：
+    - 默认阈值：`expr_depth=128`、`stmt_depth=128`、`type_depth=128`、`source_bytes=32MiB`、`tokens=2M`；
+    - 合法超大规模代码生成场景可通过环境变量 `CPC_MAX_EXPR_DEPTH`、`CPC_MAX_STMT_DEPTH`、`CPC_MAX_TYPE_DEPTH`、`CPC_MAX_SOURCE_BYTES`、`CPC_MAX_TOKENS` 按需覆写。
+
+```bash
+# 1. 启动常驻增量守护进程并查看状态
+cpc daemon --idle-timeout 1800
+cpc daemon --status
+
+# 2. 毫秒级红绿增量类型与语法校验
+cpc check --incremental src/main.cp
+
+# 3. 项级 interface_hash 早停多模块输出
+cpc compile --emit-dir .cap/out src/main.cp
+
+# 4. 为超大自动生成代码临时放宽 E0198 安全护栏
+CPC_MAX_SOURCE_BYTES=67108864 CPC_MAX_EXPR_DEPTH=256 cpc check generated/huge_table.cp
+
+# 5. 停止守护进程
+cpc daemon --stop
+```
 
 #### 20.11 高频人体工程学优化、契约式设计与 SIMD 原语 【已全面实装】
 

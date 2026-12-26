@@ -1449,6 +1449,7 @@ impl Analyzer {
             Expr::Object(fields) => fields.iter().all(|f| Self::is_const_expr(&f.val)),
             Expr::Dict(fields) => fields.iter().all(|f| Self::is_const_expr(&f.val)),
             Expr::Neg(inner) | Expr::BitNot(inner) => Self::is_const_expr(inner),
+            Expr::Bin(b) => Self::is_const_expr(&b.left) && Self::is_const_expr(&b.right),
             _ => false,
         }
     }

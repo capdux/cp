@@ -1028,7 +1028,13 @@ let has_f = reflect.has(UserService, "listUsers");
 ```typescript
 import { spawn, join } from "cap:parallel";
 
-@parallel(8) // 入口注解：@parallel(N) 开启工作窃取多线程池；@single_thread 锁死单线程循环
+// 统一入口 Worker 注解（旧 @parallel(N) / @single_thread 为向后兼容别名）：
+// @worker(8)     -> 固定 8 个物理 Worker 线程
+// @worker(0)     -> 纯单线程（替代旧 @single_thread）
+// @worker(1/2)   -> 物理核数一半 max(1, floor(nproc * 1 / 2))（亦可写 @worker("1/2")）
+// @worker(-1)    -> 保留 1 核给系统 max(1, nproc - 1)
+// @worker("max") -> 全部 CPU 逻辑核 nproc（默认 "auto" = min(max(nproc, 2), 16)）
+@worker(8)
 export async fn main() {
     let t1 = spawn fetchBody("https://cp-lang.org");      // 协程轻量调度 (Reductions)
     let t2 = spawn.cpu heavyMatrixMultiply(mA, mB);       // Worker 物理线程池
@@ -1086,11 +1092,48 @@ switch (msg) {
 }
 ```
 
-### 11.4 多线程 Worker 池控制与增量编译工具链 `[SYNC_PENDING: 2026-12-26]`
-- **入口并行度装饰器**：`main()` 默认按需懒启动工作线程池（未派发 `@spawn` / 跨线程 Actor 任务时仅 1 个主线程，空载 RSS ~2 MB，7 个运行时 `threadlocal` 大数组按需懒堆分配）：
-  - `@parallel` / `@parallel(4)`：声明多线程运行时及目标 worker 数（首次派发任务时懒启动）；
-  - `@single_thread`：显式禁用后台 worker 线程池；
-  - **运行时环境变量 `CP_WORKER_COUNT`**：可随时覆写 worker 数量（`CP_WORKER_COUNT=0` 强制单线程、`CP_WORKER_COUNT=N` 限制为 N 线程，优先级高于 `@parallel(N)`，无需修改 `cap.json` 或重编）。
+### 11.4 多线程 Worker 池控制与增量编译工具链
+- **统一 Worker 规格（`@worker(...)` / `cap.json` `runtime.workers` / `cpc --workers` / `CP_WORKER_COUNT`）**：
+  - **按需懒启动与三轨派生关系**：`main()` 默认仅启动 1 个主线程（空载 RSS ~2 MB，7 个运行时 `threadlocal` 大数组按需懒堆分配）；仅当首次触发以下任一并发原语时才按最终规格懒初始化工作线程池：
+    - `spawn`（`cap:parallel` 轻量协程池，CPS 状态机 + Reductions 协作/抢占调度，适合高并发 I/O 与百万级轻量任务）；
+    - `spawn.cpu`（OS 物理 Worker 线程池，适合 CPU 密集矩阵/解析/编解码计算，不阻塞协程调度器）；
+    - `@spawn`（编译器内建 Actor 原语，独立信箱零拷贝消息通信，共享底层工作窃取池）。
+  - **统一规格值**：`0`（纯单线程，替代旧 `@single_thread`/`mode: "single"`）、`N`（固定 N 个 worker，如 `@worker(8)`）、`-k`（相对核数 `max(1, nproc - k)`，如 `-1`）、`"a/b"` 或 `1 / 2`（分数向下取整 `max(1, floor(nproc * a / b))`，如 `@worker(1/2)` / `@worker("1/2")`）、`"max"`（全部 CPU 核 `nproc`）、`"auto"`（默认懒启 `min(max(nproc, 2), 16)`）。
+  - **严格优先级（高 → 低）**：环境变量 `CP_WORKER_COUNT` > 入口源码 `@worker(...)`（兼容旧别名 `@parallel(N)` / `@single_thread`） > `cap.json` 的 `runtime.workers`（兼顶层 `workers`，由 `cap build`/`cap run` 自动透传 `--workers`） > 默认 `"auto"`。
+
+```typescript
+// 1. 源码入口注解示例（src/main.cp）：按物理核数一半懒启动 Worker 池
+import { spawn, join } from "cap:parallel";
+
+@worker(1/2)
+export async fn main() {
+    let io_task  = spawn fetchConfig("https://cp-lang.org/status");   // 协程池
+    let cpu_task = spawn.cpu () => computeHeavyDigest(1024 * 1024);   // 物理线程池
+    let actor    = @spawn((msg) => @reply(@sender(), msg));           // Actor 内建原语
+
+    @send(actor, "ping");
+    let pong = @receive();
+    let digest = await cpu_task;
+    await join(io_task);
+    print(`${pong} digest=${digest}`);
+}
+```
+```json
+// 2. 项目级默认配置（cap.json，替代已废除的 "mode": "parallel"|"single"）
+{
+  "name": "my-service",
+  "main": "src/main.cp",
+  "runtime": {
+    "workers": "1/2"
+  }
+}
+```
+```bash
+# 3. 运行时环境变量覆盖（最高优先级）与编译器透传
+CP_WORKER_COUNT=2 cap run src/main.cp       # 覆盖源码 @worker(1/2) 与 cap.json，强制 2 个 Worker
+CP_WORKER_COUNT=0 ./bin/my-service          # 运维临时降级为纯单线程模式排查问题
+cpc --workers=1/2 src/main.cp -o out.zig    # 编译器级直接指定默认 Worker 规格
+```
 - **增量检查与护栏 CLI**：
   - `cpc check --incremental [--socket <path>] <file.cp>`：接入常驻红绿增量守护进程（`cpc daemon [--idle-timeout 1800] [--status] [--stop]`），未改动/仅改下游无关函数体时 `<1ms` 命中返回；
   - `cpc compile --emit-dir`：内置项级 `interface_hash` 红绿早停，仅改函数体不触发下游模块重吐；

@@ -209,6 +209,8 @@ pub struct Codegen {
         std::rc::Rc<std::cell::RefCell<std::collections::BTreeMap<String, String>>>,
     pub is_parallel_runtime: bool,
     pub parallel_worker_count: usize,
+    pub cli_workers_spec: Option<String>,
+    pub resolved_workers_spec: String,
     pub inline_closure_blk: Option<String>,
     pub inline_closure_params: HashSet<String>,
     pub block_locals: HashSet<String>,
@@ -338,6 +340,8 @@ impl Codegen {
             )),
             is_parallel_runtime: false,
             parallel_worker_count: 0,
+            cli_workers_spec: None,
+            resolved_workers_spec: "auto".to_string(),
             inline_closure_blk: None,
             inline_closure_params: HashSet::new(),
             block_locals: HashSet::new(),
@@ -373,6 +377,43 @@ impl Codegen {
             single_file_cap_submod: false,
             emitted_extern_fns: HashSet::new(),
             emitted_top_consts: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn parse_worker_meta_arg(expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::Lit(Lit::Int(n)) => Some(n.to_string()),
+            Expr::Neg(inner) => match inner.as_ref() {
+                Expr::Lit(Lit::Int(k)) => {
+                    if *k == 0 {
+                        Some("0".to_string())
+                    } else {
+                        Some(format!("-{}", k))
+                    }
+                }
+                _ => None,
+            },
+            Expr::Lit(Lit::Str(s)) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    Some("auto".to_string())
+                } else {
+                    Some(t.to_string())
+                }
+            }
+            Expr::Bin(BinExpr {
+                op: BinaryOp::Div,
+                left,
+                right,
+                ..
+            }) => match (left.as_ref(), right.as_ref()) {
+                (Expr::Lit(Lit::Int(a)), Expr::Lit(Lit::Int(b))) if *a >= 0 && *b > 0 => {
+                    Some(format!("{}/{}", a, b))
+                }
+                _ => None,
+            },
+            Expr::Ident(id) if id.sym == "auto" || id.sym == "max" => Some(id.sym.clone()),
+            _ => None,
         }
     }
 
@@ -776,6 +817,7 @@ impl Codegen {
         let mut class_order = Vec::new();
         let mut impl_decls = Vec::new();
         let mut has_single_thread_meta = false;
+        let mut source_workers_spec: Option<String> = None;
         if let Some(ref sm) = synth_main {
             self.modular_imported_symbols.remove("main");
             self.globals.insert("main".to_string());
@@ -792,8 +834,23 @@ impl Codegen {
                     .push(f.clone());
                 if f.ident.sym == "main" {
                     for m in &f.meta {
-                        if m.name.sym == "parallel" {
+                        if m.name.sym == "worker" {
+                            if m.args.is_empty() {
+                                source_workers_spec = Some("auto".to_string());
+                            } else {
+                                for arg in &m.args {
+                                    let expr = match arg {
+                                        MetaArg::Positional(e) => e,
+                                        MetaArg::Named(_, e) => e,
+                                    };
+                                    if let Some(spec) = Self::parse_worker_meta_arg(expr) {
+                                        source_workers_spec = Some(spec);
+                                    }
+                                }
+                            }
+                        } else if m.name.sym == "parallel" {
                             self.is_parallel_runtime = true;
+                            let mut spec = "auto".to_string();
                             for arg in &m.args {
                                 let expr = match arg {
                                     MetaArg::Positional(e) => e,
@@ -802,12 +859,17 @@ impl Codegen {
                                 if let Expr::Lit(Lit::Int(n)) = expr {
                                     if *n > 0 {
                                         self.parallel_worker_count = *n as usize;
+                                        spec = n.to_string();
                                     }
+                                } else if let Some(parsed) = Self::parse_worker_meta_arg(expr) {
+                                    spec = parsed;
                                 }
                             }
+                            source_workers_spec = Some(spec);
                         } else if m.name.sym == "single_thread" {
                             has_single_thread_meta = true;
                             self.is_parallel_runtime = false;
+                            source_workers_spec = Some("0".to_string());
                         }
                     }
                 }
@@ -1321,8 +1383,27 @@ impl Codegen {
             }
         }
 
+        let compile_time_spec = if let Some(spec) = source_workers_spec {
+            spec
+        } else if let Some(ref cli_spec) = self.cli_workers_spec {
+            let trimmed = cli_spec.trim();
+            if trimmed.is_empty() {
+                "auto".to_string()
+            } else {
+                trimmed.to_string()
+            }
+        } else {
+            "auto".to_string()
+        };
+        self.resolved_workers_spec = compile_time_spec;
+        if self.resolved_workers_spec == "0" || has_single_thread_meta {
+            self.is_parallel_runtime = false;
+        } else {
+            self.is_parallel_runtime = true;
+        }
         if !self.is_parallel_runtime
             && !has_single_thread_meta
+            && self.resolved_workers_spec != "0"
             && (!self.modular_mode || self.modular_is_entry)
         {
             if let Ok(cap_content) = std::fs::read_to_string("cap.json") {
@@ -2383,7 +2464,7 @@ impl Codegen {
             if !self.is_lib_mode && !self.is_fuzz_mode && has_main {
                 let rt_global_io = self.rt_sym("global_io");
                 let rt_workers_enabled = self.rt_sym("global_workers_enabled");
-                let rt_workers_target = self.rt_sym("global_workers_target_count");
+                let rt_workers_default_spec = self.rt_sym("global_workers_default_spec");
                 let rt_shutdown_workers = self.rt_sym("__cp_shutdown_workers");
                 let rt_pid = self.rt_sym("PID");
                 let rt_next_local_id = self.rt_sym("next_local_id");
@@ -2407,14 +2488,16 @@ impl Codegen {
                 self.indent();
                 self.writeln(&format!("{} = init.io;", rt_global_io));
                 self.writeln("var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator); defer arena.deinit();");
-                if self.is_parallel_runtime {
-                    self.writeln(&format!(
-                        "{} = {};",
-                        rt_workers_target, self.parallel_worker_count
-                    ));
-                    self.writeln(&format!("{}.store(true, .release);", rt_workers_enabled));
-                    self.writeln(&format!("defer {}();", rt_shutdown_workers));
-                }
+                let escaped_spec = self
+                    .resolved_workers_spec
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"");
+                self.writeln(&format!(
+                    "{} = \"{}\";",
+                    rt_workers_default_spec, escaped_spec
+                ));
+                self.writeln(&format!("{}.store(true, .release);", rt_workers_enabled));
+                self.writeln(&format!("defer {}();", rt_shutdown_workers));
                 self.writeln(&format!("var ctx: cp_main_Context = undefined; ctx.pc = 0; ctx._self = {}{{ .node_id = 0, .local_id = 1 }}; {} = 2; ctx.arena = &arena; ctx._parent = null; ctx._parent_fn = null; ctx.received_msg = null; ctx.received_sender = null;", rt_pid, rt_next_local_id));
                 self.writeln("try cp_main(&ctx);");
                 self.writeln("while (true) {");
@@ -2952,6 +3035,108 @@ pub fn bad(from_: []const u8, to_: []const u8): []const []const u8 {
                 &src[sp.start..sp.end],
                 expected_span_text,
                 "case '{}' span pointed to wrong slice",
+                name
+            );
+        }
+    }
+
+    #[test]
+    fn test_worker_meta_specs_and_cli_priority() {
+        let transpile_with_workers = |src: &str, cli_workers: Option<&str>| -> String {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse should succeed");
+            let mut cg = Codegen::new();
+            cg.cli_workers_spec = cli_workers.map(|s| s.to_string());
+            cg.generate_module(&module)
+        };
+
+        let cases = vec![
+            (
+                "worker_zero",
+                "@worker(0)\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"0\";",
+            ),
+            (
+                "worker_fixed_8",
+                "@worker(8)\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"8\";",
+            ),
+            (
+                "worker_neg_1",
+                "@worker(-1)\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"-1\";",
+            ),
+            (
+                "worker_str_fraction",
+                "@worker(\"1/2\")\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"1/2\";",
+            ),
+            (
+                "worker_div_expr",
+                "@worker(1 / 2)\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"1/2\";",
+            ),
+            (
+                "worker_max",
+                "@worker(\"max\")\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"max\";",
+            ),
+            (
+                "worker_bare_auto",
+                "@worker\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"auto\";",
+            ),
+            (
+                "legacy_single_thread",
+                "@single_thread\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"0\";",
+            ),
+            (
+                "legacy_parallel_n",
+                "@parallel(4)\nfn main() {}\n",
+                None,
+                "global_workers_default_spec = \"4\";",
+            ),
+            (
+                "cli_workers_when_no_meta",
+                "fn main() {}\n",
+                Some("3/4"),
+                "global_workers_default_spec = \"3/4\";",
+            ),
+            (
+                "meta_overrides_cli_workers",
+                "@worker(8)\nfn main() {}\n",
+                Some("0"),
+                "global_workers_default_spec = \"8\";",
+            ),
+            (
+                "default_auto_when_neither",
+                "fn main() {}\n",
+                None,
+                "global_workers_default_spec = \"auto\";",
+            ),
+        ];
+
+        for (name, src, cli_workers, expected) in cases {
+            let zig = transpile_with_workers(src, cli_workers);
+            assert!(
+                zig.contains(expected),
+                "case '{}' expected `{}` in generated Zig",
+                name,
+                expected
+            );
+            assert!(
+                zig.contains("fn __cp_parse_worker_spec(")
+                    && zig.contains("fn __cp_resolve_worker_count()"),
+                "case '{}' missing worker spec resolver in generated Zig",
                 name
             );
         }

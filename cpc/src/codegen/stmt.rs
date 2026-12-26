@@ -431,10 +431,27 @@ impl Codegen {
                                     }
                                 }
                             }
+                            let effective_is_mut_borrow = match var.ty.as_ref() {
+                                Some(Type::BorrowType { is_mut: false, .. }) => false,
+                                Some(Type::Optional(inner))
+                                    if matches!(
+                                        &**inner,
+                                        Type::BorrowType { is_mut: false, .. }
+                                    ) =>
+                                {
+                                    false
+                                }
+                                None if var.kind == VarDeclKind::Const
+                                    && matches!(init, Expr::Slice(_)) =>
+                                {
+                                    false
+                                }
+                                _ => is_mut_borrow,
+                            };
                             if is_var_borrow && !borrow_sources.is_empty() {
                                 self.var_borrow_sources.insert(
                                     ident.sym.clone(),
-                                    (borrow_sources.clone(), is_mut_borrow),
+                                    (borrow_sources.clone(), effective_is_mut_borrow),
                                 );
                             } else if borrow_sources.is_empty() {
                                 // Track static/non-local borrow returned from a borrow-returning call
@@ -456,8 +473,10 @@ impl Codegen {
                                     _ => false,
                                 };
                                 if is_borrow_returning_call {
-                                    self.var_borrow_sources
-                                        .insert(ident.sym.clone(), (vec![], is_mut_borrow));
+                                    self.var_borrow_sources.insert(
+                                        ident.sym.clone(),
+                                        (vec![], effective_is_mut_borrow),
+                                    );
                                 }
                             }
                             let resolved_val_ty = var
@@ -1411,14 +1430,17 @@ impl Codegen {
             Stmt::Expr(expr) => match expr {
                 Expr::Bin(bin) if bin.op == BinaryOp::Assign => {
                     if let Expr::Member(mem) = &*bin.left {
-                        self.check_mutation_allowed(
+                        self.check_assignment_mutation_allowed(
                             &mem.obj,
                             &format!("field assignment '.{} ='", mem.prop.sym),
                         );
                     } else if let Expr::Deref(inner) = &*bin.left {
-                        self.check_mutation_allowed(inner, "dereference assignment '.* ='");
+                        self.check_assignment_mutation_allowed(
+                            inner,
+                            "dereference assignment '.* ='",
+                        );
                     } else if let Expr::Index { obj, .. } = &*bin.left {
-                        self.check_mutation_allowed(obj, "index assignment '[] ='");
+                        self.check_assignment_mutation_allowed(obj, "index assignment '[] ='");
                     } else if let Expr::Ident(lhs_id) = &*bin.left {
                         if lhs_id.sym != "_" {
                             if self.const_vars.contains(&lhs_id.sym) {
@@ -1448,10 +1470,20 @@ impl Codegen {
                                         lhs_id.sym
                                     );
                                 }
-                                self.check_borrow_conflict("this", true);
-                                self.check_borrow_conflict("_", true);
+                                self.check_borrow_conflict_field_excluding_with_strictness(
+                                    "this", None, "", true, false,
+                                );
+                                self.check_borrow_conflict_field_excluding_with_strictness(
+                                    "_", None, "", true, false,
+                                );
                             } else {
-                                self.check_borrow_conflict(&lhs_id.sym, true);
+                                self.check_borrow_conflict_field_excluding_with_strictness(
+                                    &lhs_id.sym,
+                                    None,
+                                    "",
+                                    true,
+                                    false,
+                                );
                             }
                         }
                     }
@@ -1930,54 +1962,95 @@ impl Codegen {
                         self.narrowed_null_vars = old_narrowed;
                     }
                 } else {
-                    let (saved_cap_local, saved_cap_cp, was_mut_loop, saved_cap_rename) =
-                        if let Some(cap) = &i.capture {
-                            let prev_rename = self.local_renames.get(&cap.sym).cloned();
-                            let cap_zig = if cap.sym == "_" {
-                                "_".to_string()
-                            } else {
-                                self.bind_local_zig_name(&cap.sym)
-                            };
-                            self.var_scope_depth
-                                .insert(cap.sym.clone(), self.current_scope_depth + 1);
-                            self.block_locals.insert(cap.sym.clone());
-                            let was_mut = if i.is_ptr_capture {
-                                !self.mut_borrow_loop_vars.insert(cap.sym.clone())
-                            } else {
-                                false
-                            };
-                            let ptr_prefix = if i.is_ptr_capture { "*" } else { "" };
-                            self.write_to_case(&format!(
-                                "if ({}) |{}{}| {{",
-                                test, ptr_prefix, cap_zig
-                            ));
-                            let test_cp_ty = self.infer_cp_type(&i.test).map(|t| match t {
-                                Type::BorrowType { inner, .. } => *inner,
-                                other => other,
-                            });
-                            let unwrapped_ty = match &test_cp_ty {
-                                Some(Type::Optional(inner)) => (**inner).clone(),
-                                Some(Type::ErrorUnion(inner)) => (**inner).clone(),
-                                Some(Type::ResultType { ok, .. }) => (**ok).clone(),
-                                Some(other) => other.clone(),
-                                None => Type::Any,
-                            };
-                            let zig_ty = if i.is_ptr_capture {
-                                self.map_type(&Type::BorrowType {
-                                    is_mut: true,
-                                    inner: Box::new(unwrapped_ty.clone()),
-                                    lifetimes: vec![],
-                                })
-                            } else {
-                                self.map_type(&unwrapped_ty)
-                            };
-                            let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
-                            let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
-                            (prev_l, prev_cp, was_mut, prev_rename)
+                    let (
+                        saved_cap_local,
+                        saved_cap_cp,
+                        was_mut_loop,
+                        saved_cap_rename,
+                        saved_cap_borrow,
+                    ) = if let Some(cap) = &i.capture {
+                        let prev_rename = self.local_renames.get(&cap.sym).cloned();
+                        let cap_zig = if cap.sym == "_" {
+                            "_".to_string()
                         } else {
-                            self.write_to_case(&format!("if ({}) {{", test));
-                            (None, None, false, None)
+                            self.bind_local_zig_name(&cap.sym)
                         };
+                        self.var_scope_depth
+                            .insert(cap.sym.clone(), self.current_scope_depth + 1);
+                        self.block_locals.insert(cap.sym.clone());
+                        let was_mut = if i.is_ptr_capture {
+                            !self.mut_borrow_loop_vars.insert(cap.sym.clone())
+                        } else {
+                            false
+                        };
+                        let ptr_prefix = if i.is_ptr_capture { "*" } else { "" };
+                        self.write_to_case(&format!(
+                            "if ({}) |{}{}| {{",
+                            test, ptr_prefix, cap_zig
+                        ));
+                        let test_cp_ty = self.infer_cp_type(&i.test).map(|t| match t {
+                            Type::BorrowType { inner, .. } => *inner,
+                            other => other,
+                        });
+                        let unwrapped_ty = match &test_cp_ty {
+                            Some(Type::Optional(inner)) => (**inner).clone(),
+                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
+                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
+                            Some(other) => other.clone(),
+                            None => Type::Any,
+                        };
+                        let zig_ty = if i.is_ptr_capture {
+                            self.map_type(&Type::BorrowType {
+                                is_mut: true,
+                                inner: Box::new(unwrapped_ty.clone()),
+                                lifetimes: vec![],
+                            })
+                        } else {
+                            self.map_type(&unwrapped_ty)
+                        };
+                        let is_member_test = matches!(&i.test, Expr::Member(_));
+                        let mut root_test_expr = &i.test;
+                        while let Expr::Member(m) = root_test_expr {
+                            root_test_expr = &m.obj;
+                        }
+                        let prev_borrow = if let Expr::Ident(test_id) = root_test_expr {
+                            if self.current_fn_params.contains(&test_id.sym) {
+                                let cap_is_mut = i.is_ptr_capture
+                                    || !matches!(
+                                        unwrapped_ty,
+                                        Type::BorrowType { is_mut: false, .. }
+                                    );
+                                let srcs = if is_member_test {
+                                    vec![]
+                                } else {
+                                    vec![(test_id.sym.clone(), None)]
+                                };
+                                self.var_borrow_sources
+                                    .insert(cap.sym.clone(), (srcs, cap_is_mut))
+                            } else if !is_member_test {
+                                if let Some((orig_srcs, orig_mut)) =
+                                    self.var_borrow_sources.get(&test_id.sym).cloned()
+                                {
+                                    self.var_borrow_sources.insert(
+                                        cap.sym.clone(),
+                                        (orig_srcs, i.is_ptr_capture || orig_mut),
+                                    )
+                                } else {
+                                    self.var_borrow_sources.get(&cap.sym).cloned()
+                                }
+                            } else {
+                                self.var_borrow_sources.get(&cap.sym).cloned()
+                            }
+                        } else {
+                            self.var_borrow_sources.get(&cap.sym).cloned()
+                        };
+                        let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
+                        let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
+                        (prev_l, prev_cp, was_mut, prev_rename, prev_borrow)
+                    } else {
+                        self.write_to_case(&format!("if ({}) {{", test));
+                        (None, None, false, None, None)
+                    };
                     self.indent();
                     if let Some(cap) = &i.capture {
                         let already_discarded = if let Stmt::Block(b) = &*i.cons {
@@ -2048,6 +2121,11 @@ impl Codegen {
                             self.local_renames.insert(cap.sym.clone(), prev_r);
                         } else {
                             self.local_renames.remove(&cap.sym);
+                        }
+                        if let Some(prev_b) = saved_cap_borrow {
+                            self.var_borrow_sources.insert(cap.sym.clone(), prev_b);
+                        } else {
+                            self.var_borrow_sources.remove(&cap.sym);
                         }
                     }
                     self.narrowed_null_vars = old_narrowed.clone();

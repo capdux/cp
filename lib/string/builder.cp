@@ -186,8 +186,7 @@ pub struct StringBuilder {
 
     pub fn writable(*_): []u8 {
         if (!_.allocated || _.len >= _.cap) {
-            let empty_buf: [0]u8 = undefined;
-            return empty_buf[0..0];
+            return [];
         }
         let out: []u8 = undefined;
         zig {
@@ -198,8 +197,7 @@ pub struct StringBuilder {
 
     pub fn allocatedSlice(*_): []u8 {
         if (!_.allocated || _.cap == 0) {
-            let empty_buf: [0]u8 = undefined;
-            return empty_buf[0..0];
+            return [];
         }
         let out: []u8 = undefined;
         zig {

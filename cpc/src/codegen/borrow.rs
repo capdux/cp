@@ -196,12 +196,34 @@ impl Codegen {
         exclude_borrower: &str,
         req_mut: bool,
     ) {
+        self.check_borrow_conflict_field_excluding_with_strictness(
+            target_var,
+            target_field,
+            exclude_borrower,
+            req_mut,
+            true,
+        );
+    }
+
+    pub(crate) fn check_borrow_conflict_field_excluding_with_strictness(
+        &self,
+        target_var: &str,
+        target_field: Option<&str>,
+        exclude_borrower: &str,
+        req_mut: bool,
+        conflict_on_same_stmt: bool,
+    ) {
         for (borrower, (sources, is_mut_borrow)) in &self.var_borrow_sources {
             if borrower == exclude_borrower {
                 continue;
             }
             let last_use = self.last_use_map.get(borrower).copied().unwrap_or(0);
-            if last_use >= self.current_stmt_idx {
+            let is_active = if conflict_on_same_stmt {
+                last_use >= self.current_stmt_idx
+            } else {
+                last_use > self.current_stmt_idx
+            };
+            if is_active {
                 for (src_var, src_field) in sources {
                     if Self::targets_conflict(
                         target_var,
@@ -1000,6 +1022,19 @@ impl Codegen {
     }
 
     pub(crate) fn check_mutation_allowed(&self, target_expr: &Expr, op_desc: &str) {
+        self.check_mutation_allowed_with_strictness(target_expr, op_desc, true);
+    }
+
+    pub(crate) fn check_assignment_mutation_allowed(&self, target_expr: &Expr, op_desc: &str) {
+        self.check_mutation_allowed_with_strictness(target_expr, op_desc, false);
+    }
+
+    fn check_mutation_allowed_with_strictness(
+        &self,
+        target_expr: &Expr,
+        op_desc: &str,
+        conflict_on_same_stmt: bool,
+    ) {
         if self.is_lib_mode {
             return;
         }
@@ -1043,8 +1078,20 @@ impl Codegen {
                             op_desc, id.sym
                         );
                     }
-                    self.check_borrow_conflict("this", true);
-                    self.check_borrow_conflict("_", true);
+                    self.check_borrow_conflict_field_excluding_with_strictness(
+                        "this",
+                        None,
+                        "",
+                        true,
+                        conflict_on_same_stmt,
+                    );
+                    self.check_borrow_conflict_field_excluding_with_strictness(
+                        "_",
+                        None,
+                        "",
+                        true,
+                        conflict_on_same_stmt,
+                    );
                     return;
                 }
                 if self.const_vars.contains(&id.sym) && !self.type_namespace_vars.contains(&id.sym)
@@ -1088,7 +1135,13 @@ impl Codegen {
                             op_desc, id.sym
                         );
                     }
-                    self.check_borrow_conflict(&id.sym, true);
+                    self.check_borrow_conflict_field_excluding_with_strictness(
+                        &id.sym,
+                        None,
+                        "",
+                        true,
+                        conflict_on_same_stmt,
+                    );
                     for (src, src_f) in sources {
                         if self.loop_borrowed_containers.contains(src) {
                             panic!(
@@ -1096,11 +1149,12 @@ impl Codegen {
                                 op_desc, id.sym, src
                             );
                         }
-                        self.check_borrow_conflict_field_excluding(
+                        self.check_borrow_conflict_field_excluding_with_strictness(
                             src,
                             src_f.as_deref(),
                             &id.sym,
                             true,
+                            conflict_on_same_stmt,
                         );
                     }
                 } else {
@@ -1139,7 +1193,13 @@ impl Codegen {
                             );
                         }
                     }
-                    self.check_borrow_conflict(&id.sym, true);
+                    self.check_borrow_conflict_field_excluding_with_strictness(
+                        &id.sym,
+                        None,
+                        "",
+                        true,
+                        conflict_on_same_stmt,
+                    );
                 }
             }
             Expr::Member(mem) => {
@@ -1176,7 +1236,13 @@ impl Codegen {
                                 op_desc, root
                             );
                         }
-                        self.check_borrow_conflict_field(&root, field_opt.as_deref(), true);
+                        self.check_borrow_conflict_field_excluding_with_strictness(
+                            &root,
+                            field_opt.as_deref(),
+                            "",
+                            true,
+                            conflict_on_same_stmt,
+                        );
                         for (src, src_f) in sources {
                             let combined_field = match (src_f, &field_opt) {
                                 (Some(sf), Some(f)) => Some(format!("{}.{}", sf, f)),
@@ -1184,11 +1250,12 @@ impl Codegen {
                                 (None, Some(f)) => Some(f.clone()),
                                 (None, None) => None,
                             };
-                            self.check_borrow_conflict_field_excluding(
+                            self.check_borrow_conflict_field_excluding_with_strictness(
                                 src,
                                 combined_field.as_deref(),
                                 &root,
                                 true,
+                                conflict_on_same_stmt,
                             );
                         }
                     } else {
@@ -1226,17 +1293,27 @@ impl Codegen {
                                 );
                             }
                         }
-                        self.check_borrow_conflict_field(&root, field_opt.as_deref(), true);
+                        self.check_borrow_conflict_field_excluding_with_strictness(
+                            &root,
+                            field_opt.as_deref(),
+                            "",
+                            true,
+                            conflict_on_same_stmt,
+                        );
                     }
                 } else {
-                    self.check_mutation_allowed(&mem.obj, op_desc);
+                    self.check_mutation_allowed_with_strictness(
+                        &mem.obj,
+                        op_desc,
+                        conflict_on_same_stmt,
+                    );
                 }
             }
             Expr::Deref(inner) | Expr::Unwrap(inner) => {
-                self.check_mutation_allowed(inner, op_desc);
+                self.check_mutation_allowed_with_strictness(inner, op_desc, conflict_on_same_stmt);
             }
             Expr::Index { obj, .. } => {
-                self.check_mutation_allowed(obj, op_desc);
+                self.check_mutation_allowed_with_strictness(obj, op_desc, conflict_on_same_stmt);
             }
             _ => {}
         }
@@ -1308,6 +1385,45 @@ impl Codegen {
         ret_ty: &Type,
         sources: &mut Vec<(String, Option<String>)>,
     ) {
+        let is_scalar_primitive = |t: &Type| {
+            matches!(
+                t,
+                Type::U8
+                    | Type::I8
+                    | Type::U16
+                    | Type::I16
+                    | Type::I32
+                    | Type::U32
+                    | Type::I64
+                    | Type::U64
+                    | Type::I128
+                    | Type::U128
+                    | Type::ISize
+                    | Type::USize
+                    | Type::F32
+                    | Type::F64
+                    | Type::Bool
+            )
+        };
+        let is_scalar_borrow_param = match param_ty {
+            Type::BorrowType { inner, .. } => is_scalar_primitive(inner),
+            _ => false,
+        };
+        let unwrapped_ret = match ret_ty {
+            Type::Optional(inner) => inner.as_ref(),
+            Type::ErrorUnion(ok_ty) => ok_ty.as_ref(),
+            other => other,
+        };
+        let is_slice_like_ret = match unwrapped_ret {
+            Type::Array(_) | Type::String => true,
+            Type::BorrowType { inner, .. } => {
+                matches!(inner.as_ref(), Type::Array(_) | Type::String)
+            }
+            _ => false,
+        };
+        if is_scalar_borrow_param && is_slice_like_ret {
+            return;
+        }
         let derefs_to_elem = Self::type_ref_depth(ret_ty) < Self::type_ref_depth(param_ty);
         match arg {
             Expr::Ident(arg_id) => {
@@ -1510,10 +1626,23 @@ impl Codegen {
                         return (sources.clone(), *is_m, false);
                     }
                     if self.current_fn_params.contains(&id.sym) {
-                        return (vec![(id.sym.clone(), None)], false, false);
+                        let is_m = self.mutable_fn_params.contains(&id.sym)
+                            || matches!(
+                                self.var_cp_types.get(&id.sym),
+                                Some(
+                                    Type::BorrowType { is_mut: true, .. }
+                                        | Type::Array(_)
+                                        | Type::RawPtr { .. }
+                                        | Type::ManyRawPtr(_)
+                                        | Type::CPtr(_)
+                                        | Type::SentinelPtr(_, _)
+                                )
+                            );
+                        return (vec![(id.sym.clone(), None)], is_m, false);
                     }
                     if matches!(self.var_cp_types.get(&id.sym), Some(Type::FixedArray(_, _))) {
-                        return (vec![(id.sym.clone(), None)], false, false);
+                        let is_m = !self.const_vars.contains(&id.sym);
+                        return (vec![(id.sym.clone(), None)], is_m, false);
                     }
                 }
                 (vec![], false, false)
@@ -1529,6 +1658,7 @@ impl Codegen {
                             self.var_cp_types.get(&id.sym),
                             Some(
                                 Type::BorrowType { is_mut: true, .. }
+                                    | Type::Array(_)
                                     | Type::RawPtr { .. }
                                     | Type::ManyRawPtr(_)
                                     | Type::CPtr(_)

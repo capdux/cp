@@ -115,6 +115,7 @@ pub struct CapManifest {
     pub main_entry: OwnedBytes,
     pub build_entry: OwnedBytes,
     pub build_out_dir: OwnedBytes,
+    pub runtime_workers: OwnedBytes,
     pub link_libs: ManagedVec<OwnedBytes>,
     pub registry: OwnedBytes,
     pub deps: ManagedVec<KvEntry>,
@@ -129,6 +130,7 @@ pub struct CapManifest {
             main_entry: OwnedBytes.init(alloc),
             build_entry: OwnedBytes.init(alloc),
             build_out_dir: OwnedBytes.init(alloc),
+            runtime_workers: OwnedBytes.init(alloc),
             link_libs: ManagedVec<OwnedBytes>.init(alloc),
             registry: OwnedBytes.init(alloc),
             deps: ManagedVec<KvEntry>.init(alloc),
@@ -144,6 +146,7 @@ pub struct CapManifest {
         _.main_entry.~init();
         _.build_entry.~init();
         _.build_out_dir.~init();
+        _.runtime_workers.~init();
         deinitBytesVec(&_.link_libs);
         _.registry.~init();
         deinitKvVec(&_.deps);
@@ -188,6 +191,26 @@ fn appendKvMap(alloc: std.mem.Allocator, dst: *ManagedVec<KvEntry>, obj: std.jso
     }
 }
 
+fn appendWorkersValue(dst: *OwnedBytes, v: std.json.Value): bool!ManifestError {
+    if (v == .integer) {
+        dst.appendFmt("{d}", .{v.integer}) catch return ManifestError.OutOfMemory;
+        return true;
+    } else if (v == .string) {
+        const trimmed = std.mem.trim(u8, v.string, " \t\r\n");
+        if (trimmed.len > 0) {
+            dst.appendSlice(trimmed) catch return ManifestError.OutOfMemory;
+            return true;
+        }
+    } else if (v == .number_string) {
+        const trimmed = std.mem.trim(u8, v.number_string, " \t\r\n");
+        if (trimmed.len > 0) {
+            dst.appendSlice(trimmed) catch return ManifestError.OutOfMemory;
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Parses a `cap.json` payload into a Strict-RAII `CapManifest`.
 pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifest!ManifestError {
     const parsed = std.json.parseFromSlice(std.json.Value, alloc, raw_json, .{}) catch {
@@ -220,6 +243,19 @@ pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifes
     if (v := root.get("main")) {
         if (v == .string) {
             mf.main_entry.appendSlice(v.string) catch return ManifestError.OutOfMemory;
+        }
+    }
+    let has_runtime_workers = false;
+    if (rt_val := root.get("runtime")) {
+        if (rt_val == .object) {
+            if (w_val := rt_val.object.get("workers")) {
+                has_runtime_workers = appendWorkersValue(&mf.runtime_workers, w_val)?;
+            }
+        }
+    }
+    if (!has_runtime_workers) {
+        if (w_val := root.get("workers")) {
+            * = appendWorkersValue(&mf.runtime_workers, w_val)?;
         }
     }
     if (b_val := root.get("build")) {

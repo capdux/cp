@@ -22,6 +22,7 @@ pub struct ModularOptions<'a> {
     pub lib: bool,
     pub fuzz: bool,
     pub fuzz_target: Option<String>,
+    pub workers: Option<String>,
     pub force: bool,
 }
 
@@ -521,9 +522,9 @@ fn compute_module_inc_hash(
 ) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     if is_entry {
-        fnv1a_update(&mut h, b"cpc-modular-v4:");
+        fnv1a_update(&mut h, b"cpc-modular-v5:");
     } else {
-        fnv1a_update(&mut h, b"cpc-modular-v4-sub:");
+        fnv1a_update(&mut h, b"cpc-modular-v5-sub:");
     }
     fnv1a_update(&mut h, env!("CARGO_PKG_VERSION").as_bytes());
     fnv1a_update(
@@ -538,6 +539,12 @@ fn compute_module_inc_hash(
     );
     if let Some(ref ft) = opts.fuzz_target {
         fnv1a_update(&mut h, ft.as_bytes());
+    }
+    if is_entry {
+        if let Some(ref w) = opts.workers {
+            fnv1a_update(&mut h, b"workers:");
+            fnv1a_update(&mut h, w.as_bytes());
+        }
     }
     // Own module uses full content_hash; dependencies use interface_hash (Red-Green early cutoff).
     fnv1a_update(&mut h, &scan.content_hash.to_le_bytes());
@@ -1415,6 +1422,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         let beam = opts.beam;
         let lib = opts.lib;
         let parallel_entry = is_entry && is_parallel_entry;
+        let workers_spec = if is_entry { opts.workers.clone() } else { None };
         let mod_used_packages: BTreeSet<String> = if is_entry {
             order
                 .iter()
@@ -1440,6 +1448,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
             if parallel_entry {
                 codegen.is_parallel_runtime = true;
             }
+            codegen.cli_workers_spec = workers_spec;
             populate_codegen_from_env(&mut codegen, &imported_env);
             for decl in &cap_ns_env.decls {
                 match decl {

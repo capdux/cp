@@ -55,6 +55,10 @@ struct Cli {
     #[arg(long)]
     fuzz_target: Option<String>,
 
+    /// Worker thread pool specification (0, N, -k, a/b, max, auto)
+    #[arg(long, allow_hyphen_values = true)]
+    workers: Option<String>,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -82,6 +86,8 @@ enum Commands {
         fuzz: bool,
         #[arg(long)]
         fuzz_target: Option<String>,
+        #[arg(long, allow_hyphen_values = true)]
+        workers: Option<String>,
     },
     /// Perform static syntax and borrow-checker check
     Check {
@@ -467,6 +473,7 @@ fn compile_file(
     lib: bool,
     fuzz: bool,
     fuzz_target: Option<String>,
+    workers: Option<String>,
 ) -> anyhow::Result<()> {
     let mut all_items = Vec::new();
     let mut processed_sources = HashSet::new();
@@ -590,6 +597,7 @@ fn compile_file(
         codegen.is_lib_mode = lib;
         codegen.is_fuzz_mode = is_fuzz;
         codegen.fuzz_target_filter = fuzz_tgt;
+        codegen.cli_workers_spec = workers;
         codegen.cap_hub_prelude = cap_hub_prelude;
         codegen.used_packages = used_packages;
         codegen.source_dir = input.parent().map(|p| p.to_path_buf());
@@ -689,6 +697,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 lib,
                 fuzz,
                 fuzz_target,
+                workers,
             } => {
                 if let Some(ref dir) = emit_dir {
                     cpc::modular::compile_modular(&cpc::modular::ModularOptions {
@@ -699,6 +708,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         lib,
                         fuzz,
                         fuzz_target,
+                        workers,
                         force,
                     })?;
                 } else {
@@ -710,6 +720,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         lib,
                         fuzz,
                         fuzz_target,
+                        workers,
                     )?;
                 }
             }
@@ -996,6 +1007,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 lib: cli.lib,
                 fuzz: cli.fuzz,
                 fuzz_target: cli.fuzz_target,
+                workers: cli.workers,
                 force: cli.force,
             })?;
         } else {
@@ -1007,6 +1019,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 cli.lib,
                 cli.fuzz,
                 cli.fuzz_target,
+                cli.workers,
             )?;
         }
     } else {
