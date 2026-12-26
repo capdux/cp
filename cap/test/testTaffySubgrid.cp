@@ -2795,6 +2795,117 @@ fn testSubgridLineNames010Case12PerAxisArea(): !void {
     try std.testing.expectApproxEqAbs(@as(f32, 0.0), l3.location.y, 0.01);
 }
 
+// Measure function recording the exact width constraint passed during row intrinsic sizing
+// (simulates monospace text wrapping at 8px/char, 16px line-height, 38 chars = 304px total).
+struct AutoTrack002Probe {
+    last_known_w: f32 = -1.0;
+    last_avail_w: f32 = -1.0;
+}
+
+fn measureAutoTrack002Text(
+    known_w: f32?,
+    known_h: f32?,
+    avail_w: AvailableSpace,
+    avail_h: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): LeafMeasureOutput {
+    * = avail_h;
+    * = node_id;
+    const eff_w: f32 = known_w orelse (avail_w.intoOption() orelse 304.0);
+    if (mc := context) {
+        if (mc.user_data != 0) {
+            const p: *AutoTrack002Probe = unsafe { @ptrFromInt(mc.user_data) };
+            if (kw := known_w) p.last_known_w = kw;
+            if (aw := avail_w.intoOption()) p.last_avail_w = aw;
+        }
+    }
+    const lines = @ceil(304.0 / @max(@as(f32, 8.0), eff_w));
+    return LeafMeasureOutput{
+        size: Size<f32>{
+            width: known_w orelse @min(@as(f32, 304.0), eff_w),
+            height: known_h orelse (lines * 16.0),
+        },
+    };
+}
+
+// Suite 19: WPT auto-track-sizing-002.html — ALL 5 articles (including Article 5 nested
+//           dual-axis subgrid_columns + ancestor margin accumulation must NOT double-subtract
+//           margin; leaf text measure must receive exact known_width == 80.0 & avail_width == 80.0).
+// ----------------------------------------------------------------------------
+fn testSubgridAutoTrackSizing002NoDoubleMargin(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    let outer_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+    let pct_cols: [1]TrackSizingFunction = [TrackSizingFunction.percent(1.0)];
+
+    // Test Articles 2..5 (Article 5 is outer_sub_cols=true, inner_sub_cols=true)
+    let mode: usize = 0;
+    while (mode < 4) : (mode += 1) {
+        const outer_sub_cols = (mode == 1 || mode == 3);
+        const inner_sub_cols = (mode == 2 || mode == 3);
+
+        let probe = AutoTrack002Probe{};
+        const p_addr: usize = unsafe { @intFromPtr(&probe) };
+        const leaf = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: p_addr, tag: 0 });
+
+        let inner_s = Style.default();
+        inner_s.display = .Grid;
+        inner_s.grid_subgrid_rows = true;
+        inner_s.grid_subgrid_columns = inner_sub_cols;
+        if (!inner_sub_cols) {
+            inner_s.grid_template_columns = &pct_cols;
+        }
+        inner_s.margin = Rect<LengthPercentageAuto>{
+            left: LengthPercentageAuto.length(0.0),
+            right: LengthPercentageAuto.length(5.0),
+            top: LengthPercentageAuto.length(0.0),
+            bottom: LengthPercentageAuto.length(0.0),
+        };
+        let inner_ch: [1]u32 = [leaf];
+        const inner_sg = try tree.newWithChildren(inner_s, &inner_ch);
+
+        let outer_s = Style.default();
+        outer_s.display = .Grid;
+        outer_s.grid_subgrid_rows = true;
+        outer_s.grid_subgrid_columns = outer_sub_cols;
+        if (!outer_sub_cols) {
+            outer_s.grid_template_columns = &pct_cols;
+        }
+        outer_s.margin = Rect<LengthPercentageAuto>{
+            left: LengthPercentageAuto.length(10.0),
+            right: LengthPercentageAuto.length(5.0),
+            top: LengthPercentageAuto.length(0.0),
+            bottom: LengthPercentageAuto.length(0.0),
+        };
+        let outer_ch: [1]u32 = [inner_sg];
+        const outer_sg = try tree.newWithChildren(outer_s, &outer_ch);
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &outer_cols;
+        let g_ch: [1]u32 = [outer_sg];
+        const grid = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayoutWithBaselines(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(260.0), height: AvailableSpace.maxContent() },
+            measureAutoTrack002Text,
+            null
+        );
+
+        const gl = try tree.layout(grid);
+        const ll = try tree.layout(leaf);
+        // 100px - outer(10+5) - inner(0+5) = 80px exact in ALL 4 combinations!
+        // 304px / 80px = ceil(3.8) = 4 lines * 16px = 64px (double-margin 60px would yield 6 lines = 96px!).
+        try std.testing.expectApproxEqAbs(@as(f32, 80.0), probe.last_known_w, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 80.0), probe.last_avail_w, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 80.0), ll.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 64.0), gl.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2814,5 +2925,6 @@ pub fn main(): !void {
     try testSubgridStretchAlwaysIgnoresSizeAndBaseline();
     try testSubgridNestedGapHalfDiffAndOrtho004();
     try testSubgridLineNames010Case12PerAxisArea();
-    std.debug.print("testTaffySubgrid: ALL 18 SUITES PASSED\n", .{});
+    try testSubgridAutoTrackSizing002NoDoubleMargin();
+    std.debug.print("testTaffySubgrid: ALL 19 SUITES PASSED\n", .{});
 }

@@ -4820,7 +4820,7 @@ fn resolveColSubgridStandaloneRowHeights(
         if (ih := inner_h_opt) {
             let vi = direct_item_count;
             while (vi < items.len) : (vi += 1) {
-                if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
+                if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && items[vi].skip_row_sizing) {
                     items[vi].standalone_area_h = ih;
                 }
             }
@@ -4963,7 +4963,7 @@ fn resolveRowSubgridStandaloneColWidths(
         const sub_inner_w = f32Max(0.0, parent_area_w - m_l - m_r - s_inset_w);
         let vi = direct_item_count;
         while (vi < items.len) : (vi += 1) {
-            if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && depth > 0) {
+            if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut && depth > 0 && items[vi].skip_col_sizing) {
                 items[vi].standalone_area_w = sub_inner_w;
             }
         }
@@ -6787,7 +6787,7 @@ fn computeGridLayoutInternal(
                 known_height: known_child_h,
                 parent_width: area_w,
                 parent_height: if (cyclic_pct_h) null else inner_h,
-                avail_width: AvailableSpace.definite(area_w),
+                avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[k].margin.left - items[k].margin.right)),
                 avail_height: AvailableSpace.maxContent(),
             };
             const bout = compute_child(store, items[k].node, binput);
@@ -6916,7 +6916,7 @@ fn computeGridLayoutInternal(
                             known_height: null,
                             parent_width: area_w,
                             parent_height: if (cyclic_pct_h) null else inner_h,
-                            avail_width: AvailableSpace.definite(area_w),
+                            avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[idx].margin.left - items[idx].margin.right)),
                             avail_height: AvailableSpace.maxContent(),
                         };
                         let mout = LayoutOutput.zero();
@@ -7132,7 +7132,7 @@ fn computeGridLayoutInternal(
                         known_height: null,
                         parent_width: area_w,
                         parent_height: inner_h,
-                        avail_width: AvailableSpace.definite(area_w),
+                        avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[idx].margin.left - items[idx].margin.right)),
                         // If the grid container is being sized under a max-content constraint, continue to increase the base size of tracks with
                         // a min track sizing function of auto or max-content by distributing extra space as needed to account for these items'
                         // limited max-content contributions.
