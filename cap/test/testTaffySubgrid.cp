@@ -2336,6 +2336,74 @@ fn testSubgridRegressionGuards(): !void {
     }
 }
 
+// ----------------------------------------------------------------------------
+// Suite 16: WPT subgrid-stretch.html (CSS Grid L2 §2.6 — subgrid ALWAYS stretches
+//           in its subgridded axis, ignoring explicit size/min/max & align-self: baseline,
+//           including under ComputeSize baseline estimation inside an outer row Flex!)
+// ----------------------------------------------------------------------------
+fn testSubgridStretchAlwaysIgnoresSizeAndBaseline(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // 4 row-subgrid cases inside 100x100 grids (height:50, height:150, max-height:50, min-height:150)
+    // with align-self: baseline, plus 4 col-subgrid cases (width:50, width:150, max-width:50, min-width:150)
+    // with justify-self: baseline — all placed side-by-side inside a baseline-aligned Row Flex!
+    // Every single grid MUST produce est_fb_y == 100.0 (so all 8 sit flush at y == 0.0) and every subgrid == 100x100!
+    let p_cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+    let p_rows: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+
+    let grids: [8]u32 = [0; 8];
+    let subgrids: [8]u32 = [0; 8];
+    let ci: usize = 0;
+    while (ci < 8) : (ci += 1) {
+        let sg_s = Style.default();
+        sg_s.display = .Grid;
+        if (ci < 4) {
+            sg_s.grid_subgrid_rows = true;
+            sg_s.align_self = .Baseline;
+            if (ci == 0) sg_s.size.height = Dimension.length(50.0)
+            else if (ci == 1) sg_s.size.height = Dimension.length(150.0)
+            else if (ci == 2) sg_s.max_size.height = Dimension.length(50.0)
+            else sg_s.min_size.height = Dimension.length(150.0);
+        } else {
+            sg_s.grid_subgrid_columns = true;
+            sg_s.justify_self = .Baseline;
+            if (ci == 4) sg_s.size.width = Dimension.length(50.0)
+            else if (ci == 5) sg_s.size.width = Dimension.length(150.0)
+            else if (ci == 6) sg_s.max_size.width = Dimension.length(50.0)
+            else sg_s.min_size.width = Dimension.length(150.0);
+        }
+        const sg = try tree.newLeaf(sg_s);
+        subgrids[ci] = sg;
+
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &p_cols;
+        gs.grid_template_rows = &p_rows;
+        let g_ch: [1]u32 = [sg];
+        grids[ci] = try tree.newWithChildren(gs, &g_ch);
+    }
+
+    let flex_s = Style.default();
+    flex_s.display = .Flex;
+    flex_s.align_items = .Baseline;
+    const row_flex = try tree.newWithChildren(flex_s, &grids);
+
+    try tree.computeLayout(
+        row_flex,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() }
+    );
+
+    ci = 0;
+    while (ci < 8) : (ci += 1) {
+        const gl = try tree.layout(grids[ci]);
+        const sgl = try tree.layout(subgrids[ci]);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), gl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), sgl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), sgl.size.height, 0.01);
+    }
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2352,5 +2420,6 @@ pub fn main(): !void {
     try testSubgridRepeatAutoFill001MissingLine();
     try testSubgridContainmentRules();
     try testSubgridRegressionGuards();
-    std.debug.print("testTaffySubgrid: ALL 15 SUITES PASSED\n", .{});
+    try testSubgridStretchAlwaysIgnoresSizeAndBaseline();
+    std.debug.print("testTaffySubgrid: ALL 16 SUITES PASSED\n", .{});
 }
