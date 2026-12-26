@@ -33,6 +33,7 @@
 | `lib/agentmem/retrieval.cp` | `// Origin: Pure-CP Stdlib (AI Agent Three-Factor Memory Retrieval, SIMD Dedup Merge & Prompt Packing)` | `MemoryRetrievalConfig`、`MemoryCandidate`、`MemoryScoredHit`、`MemoryMergeStats`、`MemoryPackResult`、`scoreAndRankMemoriesF32`、`mergeRedundantMemoriesF32`、`packMemoriesForPrompt` |
 | `lib/agentmem/entityGraph.cp` | `// Origin: Pure-CP Stdlib (AI Agent Zero-Alloc Temporal Entity Knowledge Graph & Two-Hop Recall Engine)` | `TemporalFactEdge`、`GraphHopHit`、`EntityGraphStats`、`TemporalEntityGraph`（半开时序区间事实管理、原子新旧事实更替 `supersedeFact`、时间点历史快照回溯与 1~2 跳环路去重扩展） |
 | `lib/agentmem/summaryTree.cp` | `// Origin: Pure-CP Stdlib (AI-Native Zero-Alloc Hierarchical Conversation Summary Tree & Context Compactor)` | `SUMMARY_TREE_MAX_NODES`、`SUMMARY_NO_NODE`、`SummaryNodeKind`、`SummaryTreeNode`、`ContextFrontierPlan`、`SummaryTreeStats`、`HierarchicalSummaryTree`（多级递归对话摘要折叠与零重叠 Token 预算上下文前沿规划） |
+| `lib/agentmem/mmr.cp` | `// Origin: Pure-CP Stdlib (Maximal Marginal Relevance Diversity Re-Ranking: Text Jaccard, SIMD @dot Dense Cosine & Precomputed Similarity Matrix)` | `MmrError`、`MmrConfig`、`MmrCandidate`、`MmrRankedItem`、`textJaccardSimilarity`、`cosineSimilarityF32`、`mmrRerankText`、`mmrRerankDense`、`mmrRerankMatrix`（Strict-RAII 双模态及自定义矩阵 MMR 多样性重排原语） |
 | `lib/agentmem/index.cp` | `// Source: cp/lib/agentmem/index.cp (Unified Exports for cap:agentmem)` | `cap:agentmem` 与 `cap.agentmem` 统一公开导出入口 |
 
 ---
@@ -1031,5 +1032,39 @@ pub fn demoPlaybookStore() {
         min_success_rate_bps: 6000,
     };
     * = store.matchTopK(q, *hits_s);
+}
+```
+
+### 22. 通用双模态 MMR 多样性重排引擎 (`mmr.cp`)
+
+面向 RAG / Agent 记忆召回后处理与去冗余排序的 100% 纯 CP Strict-RAII（零手动堆分配、无候选长度上限）**Maximal Marginal Relevance（MMR，`mmr(d) = lambda * rel(d) - (1 - lambda) * max_{s in S} sim(d, s)`）**多样性重排原语：
+
+- **错误与数据模型**：
+  - `MmrError`（`OutOfMemory | InvalidMatrixDimension`）
+  - `MmrConfig`（`lambda: f64 = 0.7` [自动 clamp 至 `[0.0, 1.0]`]、`top_k: usize = 10`、`min_score: f64 = -1.0e9`、`dedup_sim_threshold: f64 = 0.999`；提供 `defaults()`、`clampedLambda()`）
+  - `MmrCandidate`（`id: u64`、`relevance: f64`、`text: []const u8`、`embedding: []const f32`）
+  - `MmrRankedItem`（`candidate_idx: usize`、`id: u64`、`relevance: f64`、`max_similarity: f64`、`mmr_score: f64`）
+- **公开相似度原语**：
+  - `textJaccardSimilarity(a: []const u8, b: []const u8): f64`：零堆分配、无词数上限的大小写不敏感 ASCII + UTF-8 token-set Jaccard 相似度；
+  - `cosineSimilarityF32(a: []const f32, b: []const f32): f64`：基于原生 SIMD `@dot` 的 `f32` 余弦相似度（内置空切片、维度不匹配、零范数与非有限值防护）。
+- **双模态与自定义矩阵重排 API**：
+  - `mmrRerankText(alloc, candidates, config): ManagedVec<MmrRankedItem>!`：文本模式 MMR 重排；
+  - `mmrRerankDense(alloc, candidates, config): ManagedVec<MmrRankedItem>!`：稠密向量模式 MMR 重排（支持混合空向量自动退化回文本 Jaccard）；
+  - `mmrRerankMatrix(alloc, relevances, sim_matrix, config): ManagedVec<MmrRankedItem>!`：通用 `N x N` 行主序预计算相似度矩阵 MMR 重排，兼容任意自定义相似度度量。
+
+```cp
+const std = @import("std");
+import { MmrConfig, MmrCandidate, mmrRerankText } from "cap:agentmem";
+
+pub fn demoMmrRerank()! {
+    const alloc = std.heap.page_allocator;
+    const cands: [3]MmrCandidate = [
+        MmrCandidate{ id: 1, relevance: 0.95, text: "zig compiler memory safety zero copy" },
+        MmrCandidate{ id: 2, relevance: 0.94, text: "zig compiler memory safety zero copies" },
+        MmrCandidate{ id: 3, relevance: 0.80, text: "postgresql wal checkpoint vacuum tuning" },
+    ];
+    const ranked = mmrRerankText(alloc, cands[0..], MmrConfig{ lambda: 0.5, top_k: 3 })?;
+    // Top-2 排序为 [id=1, id=3]，冗余近重复项 id=2 被多样性惩罚降权至 #3
+    * = ranked.length();
 }
 ```

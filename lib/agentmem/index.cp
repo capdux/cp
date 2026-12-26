@@ -259,3 +259,15 @@ export {
     PlaybookStoreStats,
     PlaybookMemoryStore,
 } from "./playbook.cp";
+
+export {
+    MmrError,
+    MmrConfig,
+    MmrCandidate,
+    MmrRankedItem,
+    textJaccardSimilarity,
+    cosineSimilarityF32,
+    mmrRerankText,
+    mmrRerankDense,
+    mmrRerankMatrix,
+} from "./mmr.cp";
