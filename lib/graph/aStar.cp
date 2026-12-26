@@ -296,21 +296,21 @@ pub struct AStarGraph {
 
         g_score[s_idx] = 0.0;
         f_score[s_idx] = w * computeAStarHeuristic(coords[s_idx], coords[g_idx], cfg.heuristic);
-        heap_nodes[0] = start;
-        heap_pos[s_idx] = 0;
+        hn_s[0] = start;
+        hp_s[s_idx] = 0;
         heap_size = 1;
         res.nodes_pushed = 1;
 
         while (heap_size > 0) {
             // Pop minimum-f node from indexed binary min-heap
-            const u = heap_nodes[0];
+            const u = hn_s[0];
             const u_idx: usize = @as(usize, u);
-            heap_pos[u_idx] = ASTAR_NO_NODE;
+            hp_s[u_idx] = ASTAR_NO_NODE;
             heap_size -= 1;
             if (heap_size > 0) {
-                const last_node = heap_nodes[heap_size];
-                heap_nodes[0] = last_node;
-                heap_pos[@as(usize, last_node)] = 0;
+                const last_node = hn_s[heap_size];
+                hn_s[0] = last_node;
+                hp_s[@as(usize, last_node)] = 0;
                 heapSiftDown(hn_s, hp_s, heap_size, 0, f_score[0..], g_score[0..]);
             }
 
@@ -360,15 +360,15 @@ pub struct AStarGraph {
                         f_score[v_idx] = tentative_g + w * h;
                         parent[v_idx] = u;
 
-                        if (heap_pos[v_idx] == ASTAR_NO_NODE) {
+                        if (hp_s[v_idx] == ASTAR_NO_NODE) {
                             const ins_pos = heap_size;
-                            heap_nodes[ins_pos] = v;
-                            heap_pos[v_idx] = @as(u16, @intCast(ins_pos));
+                            hn_s[ins_pos] = v;
+                            hp_s[v_idx] = @as(u16, @intCast(ins_pos));
                             heap_size += 1;
                             res.nodes_pushed += 1;
                             heapSiftUp(hn_s, hp_s, ins_pos, f_score[0..], g_score[0..]);
                         } else {
-                            heapSiftUp(hn_s, hp_s, @as(usize, heap_pos[v_idx]), f_score[0..], g_score[0..]);
+                            heapSiftUp(hn_s, hp_s, @as(usize, hp_s[v_idx]), f_score[0..], g_score[0..]);
                         }
                     }
                 }

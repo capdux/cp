@@ -912,9 +912,14 @@ pub fn minimizeLbfgs(
     let x_prev: []f64 = work[(3 * n)..(4 * n)];
     let x_trial: []f64 = work[(4 * n)..(5 * n)];
     const s_base: usize = n * 5;
-    const y_base: usize = s_base + history_m * n;
-    const rho_base: usize = y_base + history_m * n;
+    const s_len: usize = history_m * n;
+    const y_base: usize = s_base + s_len;
+    const rho_base: usize = y_base + s_len;
     const alpha_base: usize = rho_base + history_m;
+    let s_hist: []f64 = work[s_base..(s_base + s_len)];
+    let y_hist: []f64 = work[y_base..(y_base + s_len)];
+    let rho_hist: []f64 = work[rho_base..(rho_base + history_m)];
+    let alpha_hist: []f64 = work[alpha_base..(alpha_base + history_m)];
 
     let f_val: f64 = f_fn(x);
     if (!isFinite(f_val)) return OptError.NonFiniteValue;
@@ -946,24 +951,22 @@ pub fn minimizeLbfgs(
             let step_b: usize = 0;
             while (step_b < hist_count) : (step_b += 1) {
                 const slot: usize = (hist_head + history_m - 1 - step_b) % history_m;
-                const s_off: usize = s_base + slot * n;
-                const y_off: usize = y_base + slot * n;
-                const s_dot_q: f64 = dotSlice(work[s_off..(s_off + n)], q_dir);
-                const a_i: f64 = work[rho_base + slot] * s_dot_q;
-                work[alpha_base + slot] = a_i;
+                const off: usize = slot * n;
+                const s_dot_q: f64 = dotSlice(s_hist[off..(off + n)], q_dir);
+                const a_i: f64 = rho_hist[slot] * s_dot_q;
+                alpha_hist[slot] = a_i;
 
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    q_dir[k] -= a_i * work[y_off + k];
+                    q_dir[k] -= a_i * y_hist[off + k];
                 }
             }
 
             // Initial Hessian scaling gamma = (s_{k-1}^T y_{k-1}) / (y_{k-1}^T y_{k-1})
             const newest: usize = (hist_head + history_m - 1) % history_m;
-            const s_new_off: usize = s_base + newest * n;
-            const y_new_off: usize = y_base + newest * n;
-            const sy: f64 = dotSlice(work[s_new_off..(s_new_off + n)], work[y_new_off..(y_new_off + n)]);
-            const yy: f64 = dotSlice(work[y_new_off..(y_new_off + n)], work[y_new_off..(y_new_off + n)]);
+            const new_off: usize = newest * n;
+            const sy: f64 = dotSlice(s_hist[new_off..(new_off + n)], y_hist[new_off..(new_off + n)]);
+            const yy: f64 = dotSlice(y_hist[new_off..(new_off + n)], y_hist[new_off..(new_off + n)]);
             const gamma: f64 = if (yy > 1.0e-30 && sy > 0.0) sy / yy else 1.0;
 
             let k_sc: usize = 0;
@@ -975,15 +978,14 @@ pub fn minimizeLbfgs(
             let step_f: usize = 0;
             while (step_f < hist_count) : (step_f += 1) {
                 const slot: usize = (hist_head + history_m - hist_count + step_f) % history_m;
-                const s_off: usize = s_base + slot * n;
-                const y_off: usize = y_base + slot * n;
-                const y_dot_r: f64 = dotSlice(work[y_off..(y_off + n)], q_dir);
-                const beta_i: f64 = work[rho_base + slot] * y_dot_r;
-                const diff: f64 = work[alpha_base + slot] - beta_i;
+                const off: usize = slot * n;
+                const y_dot_r: f64 = dotSlice(y_hist[off..(off + n)], q_dir);
+                const beta_i: f64 = rho_hist[slot] * y_dot_r;
+                const diff: f64 = alpha_hist[slot] - beta_i;
 
                 let k: usize = 0;
                 while (k < n) : (k += 1) {
-                    q_dir[k] += work[s_off + k] * diff;
+                    q_dir[k] += s_hist[off + k] * diff;
                 }
             }
         }
@@ -1054,8 +1056,7 @@ pub fn minimizeLbfgs(
         }
 
         // Store curvature pair (s_k, y_k) if positive curvature condition holds.
-        const s_off: usize = s_base + hist_head * n;
-        const y_off: usize = y_base + hist_head * n;
+        const hist_off: usize = hist_head * n;
         let sy: f64 = 0.0;
         let ss: f64 = 0.0;
         let yy: f64 = 0.0;
@@ -1063,14 +1064,14 @@ pub fn minimizeLbfgs(
         while (ku < n) : (ku += 1) {
             const sk: f64 = x[ku] - x_prev[ku];
             const yk: f64 = g[ku] - g_prev[ku];
-            work[s_off + ku] = sk;
-            work[y_off + ku] = yk;
+            s_hist[hist_off + ku] = sk;
+            y_hist[hist_off + ku] = yk;
             sy += sk * yk;
             ss += sk * sk;
             yy += yk * yk;
         }
         if (sy > 1.0e-14 * std.math.sqrt(ss * yy)) {
-            work[rho_base + hist_head] = (1.0 as f64) / sy;
+            rho_hist[hist_head] = (1.0 as f64) / sy;
             hist_head = (hist_head + 1) % history_m;
             if (hist_count < history_m) {
                 hist_count += 1;

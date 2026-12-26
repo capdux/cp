@@ -562,8 +562,8 @@ pub struct HnswFlatIndex {
         const entry_dist: f32 = distQueryToNode(query, q_inv_norm, @as(usize, entry));
         visited_marks[@as(usize, entry)] = stamp;
 
-        cand_ids[0] = entry;
-        cand_dists[0] = entry_dist;
+        cand_ids_s[0] = entry;
+        cand_dists_s[0] = entry_dist;
         let cand_len: usize = 1;
 
         out_ids[0] = entry;
@@ -572,12 +572,12 @@ pub struct HnswFlatIndex {
 
         while (cand_len > 0) {
             // Pop closest candidate (index 0) and shift left.
-            const cur_id: u32 = cand_ids[0];
-            const cur_dist: f32 = cand_dists[0];
+            const cur_id: u32 = cand_ids_s[0];
+            const cur_dist: f32 = cand_dists_s[0];
             let s: usize = 1;
             while (s < cand_len) : (s += 1) {
-                cand_ids[s - 1] = cand_ids[s];
-                cand_dists[s - 1] = cand_dists[s];
+                cand_ids_s[s - 1] = cand_ids_s[s];
+                cand_dists_s[s - 1] = cand_dists_s[s];
             }
             cand_len -= 1;
 

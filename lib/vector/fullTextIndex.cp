@@ -620,7 +620,7 @@ pub fn tokenizeText(
             let norm_slice: []u8 = norm_arr[0..FT_MAX_TOKEN_BYTES];
             let norm_len: usize = Simd.toLowerAscii(text[word_start..word_end], norm_slice);
             if (norm_len == 0) continue;
-            if (enable_stopwords && isEnglishStopword(norm_arr[0..norm_len])) {
+            if (enable_stopwords && isEnglishStopword(norm_slice[0..norm_len])) {
                 pos += 1;
                 continue;
             }
@@ -637,7 +637,7 @@ pub fn tokenizeText(
                 };
                 let k: usize = 0;
                 while (k < norm_len) : (k += 1) {
-                    sp.norm_buf[k] = norm_arr[k];
+                    sp.norm_buf[k] = norm_slice[k];
                 }
                 out_spans[out_count] = sp;
                 out_count += 1;
@@ -2348,11 +2348,15 @@ fn evalOrExpr(
             break;
         }
 
-        const rhs_base: usize = try allocAuxMask(parser, aux_buf, dc);
-        let rhs_mask: []u8 = aux_buf[rhs_base..rhs_base + dc];
-        const rhs_ok: bool = try evalAndExpr(idx, parser, scores, rhs_mask, matched_cnt, aux_buf);
+        if (aux_buf.len < dc) return FullTextError.BufferTooSmall;
+        let rhs_mask: []u8 = aux_buf[0..dc];
+        let rest_aux: []u8 = aux_buf[dc..];
+        let zi: usize = 0;
+        while (zi < dc) : (zi += 1) {
+            rhs_mask[zi] = 0;
+        }
+        const rhs_ok: bool = try evalAndExpr(idx, parser, scores, rhs_mask, matched_cnt, rest_aux);
         if (!rhs_ok) {
-            parser.aux_offset = rhs_base;
             if (explicit_or) return FullTextError.InvalidQuery;
             break;
         }
@@ -2361,7 +2365,6 @@ fn evalOrExpr(
         while (d < dc) : (d += 1) {
             if (rhs_mask[d] != 0) out_mask[d] = 1;
         }
-        parser.aux_offset = rhs_base;
     }
 
     return true;
@@ -2401,14 +2404,18 @@ fn evalAndExpr(
             break;
         }
 
-        const rhs_base: usize = try allocAuxMask(parser, aux_buf, dc);
-        let rhs_mask: []u8 = aux_buf[rhs_base..rhs_base + dc];
+        if (aux_buf.len < dc) return FullTextError.BufferTooSmall;
+        let rhs_mask: []u8 = aux_buf[0..dc];
+        let rest_aux: []u8 = aux_buf[dc..];
+        let zi: usize = 0;
+        while (zi < dc) : (zi += 1) {
+            rhs_mask[zi] = 0;
+        }
         const saved_score_en: bool = parser.score_enabled;
         if (is_must_not) parser.score_enabled = false;
-        const rhs_ok: bool = try evalNotExpr(idx, parser, scores, rhs_mask, matched_cnt, aux_buf);
+        const rhs_ok: bool = try evalNotExpr(idx, parser, scores, rhs_mask, matched_cnt, rest_aux);
         parser.score_enabled = saved_score_en;
         if (!rhs_ok) {
-            parser.aux_offset = rhs_base;
             return FullTextError.InvalidQuery;
         }
 
@@ -2426,7 +2433,6 @@ fn evalAndExpr(
                 }
             }
         }
-        parser.aux_offset = rhs_base;
     }
 
     return true;
@@ -2453,14 +2459,18 @@ fn evalNotExpr(
     }
     if (is_neg) {
         const dc: usize = idx.doc_count;
-        const sub_base: usize = try allocAuxMask(parser, aux_buf, dc);
-        let sub_mask: []u8 = aux_buf[sub_base..sub_base + dc];
+        if (aux_buf.len < dc) return FullTextError.BufferTooSmall;
+        let sub_mask: []u8 = aux_buf[0..dc];
+        let rest_aux: []u8 = aux_buf[dc..];
+        let zi: usize = 0;
+        while (zi < dc) : (zi += 1) {
+            sub_mask[zi] = 0;
+        }
         const saved_score_en: bool = parser.score_enabled;
         parser.score_enabled = false;
-        const ok: bool = try evalNotExpr(idx, parser, scores, sub_mask, matched_cnt, aux_buf);
+        const ok: bool = try evalNotExpr(idx, parser, scores, sub_mask, matched_cnt, rest_aux);
         parser.score_enabled = saved_score_en;
         if (!ok) {
-            parser.aux_offset = sub_base;
             return FullTextError.InvalidQuery;
         }
         let d: usize = 0;
@@ -2471,7 +2481,6 @@ fn evalNotExpr(
                 out_mask[d] = 0;
             }
         }
-        parser.aux_offset = sub_base;
         return true;
     }
 

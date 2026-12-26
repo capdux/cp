@@ -1122,8 +1122,7 @@ pub struct TransformList {
         if (slice := _.items_slice) {
             return slice;
         }
-        const empty: [0]Transform = [];
-        return empty[0..0];
+        return EMPTY_TRANSFORMS[0..0];
     }
 
     /// 按 CSS 规范从左到右合成最终 4x4 变换矩阵
@@ -1649,3 +1648,5 @@ pub fn isValidCssScaleValue(val: []const u8): bool {
     }
     return true;
 }
+
+const EMPTY_TRANSFORMS: [0]Transform = [];

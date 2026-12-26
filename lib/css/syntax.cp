@@ -295,8 +295,7 @@ pub struct SyntaxString {
         if (slice := _.components) {
             return slice;
         }
-        const empty: [0]SyntaxComponent = [];
-        return empty[0..0];
+        return EMPTY_SYNTAX_COMPONENTS[0..0];
     }
 
     /// 规范序列化（不含外层双引号），如 `"*"` 或 `"<length>+ | <color>"`
@@ -340,3 +339,5 @@ pub struct SyntaxString {
         return buf[0 .. inner.len + 2];
     }
 }
+
+const EMPTY_SYNTAX_COMPONENTS: [0]SyntaxComponent = [];

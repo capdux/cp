@@ -277,8 +277,8 @@ fn envComputeEnvelopeTag(
     prefix[5] = hdr.alg_id;
     let p_slice: []u8 = prefix[0..];
     envWriteBeU32(p_slice, 6, hdr.key_version);
-    prefix[10] = hdr.nonce_len;
-    prefix[11] = hdr.salt_len;
+    p_slice[10] = hdr.nonce_len;
+    p_slice[11] = hdr.salt_len;
     envWriteBeU32(p_slice, 12, hdr.aad_len);
     envWriteBeU32(p_slice, 16, hdr.ct_len);
 

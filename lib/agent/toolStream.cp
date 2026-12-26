@@ -275,15 +275,18 @@ pub fn closePartialJson(partial: string, out_buf: *[]u8): usize? {
                 // Find start of trailing lowercase token
                 let tok_start = out_pos;
                 while (tok_start > 0 && out_buf[tok_start - 1] >= 'a' && out_buf[tok_start - 1] <= 'z') : (tok_start -= 1) {}
-                const tok = out_buf[tok_start..out_pos];
-                if (isKeywordPrefix(tok, "true") && tok.len < 4) {
-                    const rem = "true"[tok.len..4];
-                    if (!appendBytes(out_buf, *out_pos, rem)) return null;
-                } else if (isKeywordPrefix(tok, "false") && tok.len < 5) {
-                    const rem = "false"[tok.len..5];
-                    if (!appendBytes(out_buf, *out_pos, rem)) return null;
-                } else if (isKeywordPrefix(tok, "null") && tok.len < 4) {
-                    const rem = "null"[tok.len..4];
+                let rem: string = "";
+                {
+                    const tok = out_buf[tok_start..out_pos];
+                    if (isKeywordPrefix(tok, "true") && tok.len < 4) {
+                        rem = "true"[tok.len..4];
+                    } else if (isKeywordPrefix(tok, "false") && tok.len < 5) {
+                        rem = "false"[tok.len..5];
+                    } else if (isKeywordPrefix(tok, "null") && tok.len < 4) {
+                        rem = "null"[tok.len..4];
+                    }
+                }
+                if (rem.len > 0) {
                     if (!appendBytes(out_buf, *out_pos, rem)) return null;
                 }
             }

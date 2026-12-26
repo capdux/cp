@@ -359,8 +359,8 @@ pub struct CssCompiler {
         }
 
         // At-rule handling (@media, @container, @supports, @layer, @keyframes, @scope)
+        let mq_buf: [512]u8 = undefined;
         if (prelude.len > 0 && prelude[0] == '@') {
-            let mq_buf: [512]u8 = undefined;
             if (std.ascii.startsWithIgnoreCase(prelude, "@media") || std.ascii.startsWithIgnoreCase(prelude, "@container")) {
                 const lowered_len = lowerMediaPrelude(prelude, opts, mq_buf[0..512]);
                 if (lowered_len > 0) {
