@@ -1,0 +1,462 @@
+// Unit tests for CSS Grid `grid-template-rows: fit-content()` parity (WPT grid-template-rows-fit-content-001):
+// 1. fit-content(0px) single & double track (min-content floor overrides 0px clamp)
+// 2. fit-content(40px) single & double track (spanning item & single+spanning item)
+// 3. fit-content(40px) + max-content & min-content + fit-content(40px)
+// 4. min-content + fit-content(30px) + max-content (span-1 min-content row probe + isMaxContentMaxTrack)
+// 5. span-2 multi-item batched distribution (max-content + fit-content(110px) & fit-content(110px) + min-content)
+// 6. Wrapping item with horizontal margins inside fit-content(0px) row track (avail_width margin subtraction)
+const std = @import("std");
+import {
+    AlignContent,
+    AlignItems,
+    AlignSelf,
+    AvailableSpace,
+    Dimension,
+    Display,
+    GridPlacement,
+    JustifyContent,
+    LengthPercentage,
+    LengthPercentageAuto,
+    Line,
+    MeasureContext,
+    NodeId,
+    Position,
+    Size,
+    Style,
+    TaffyTree,
+    TrackSizingFunction,
+} from "../../packages/taffy/src/index.cp";
+
+// Encodes (min_h, max_h) in MeasureContext.user_data for vertical-lr inline items:
+//   min_h = (user_data >> 16) & 0xFFFF
+//   max_h = user_data & 0xFFFF
+fn encodeMinMax(min_h: usize, max_h: usize): MeasureContext {
+    return MeasureContext.fromId((min_h << 16) | max_h);
+}
+
+fn verticalItemMeasure(
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): Size<f32> {
+    * = avail_width;
+    * = node_id;
+    const raw: usize = if (c := context) c.user_data else 0;
+    const min_h: f32 = ((raw >> 16) & 0xFFFF) as f32;
+    const max_h: f32 = (raw & 0xFFFF) as f32;
+    let out_h: f32 = max_h;
+    if (kh := known_height) {
+        out_h = kh;
+    } else if (avail_height.isMinContent()) {
+        out_h = min_h;
+    } else if (avail_height.isMaxContent()) {
+        out_h = max_h;
+    } else if (ah := avail_height.intoOption()) {
+        out_h = if (ah < min_h) min_h else if (ah > max_h) max_h else ah;
+    }
+    return Size<f32>{
+        width: known_width orelse 10.0,
+        height: out_h,
+    };
+}
+
+// Horizontal wrapping item: 8 chars * 10px = 80px unwrapped, 20px line height.
+// At avail_width = 60px -> 6 chars/line -> 2 lines -> 40px height.
+// At avail_width = 100px -> 10 chars/line -> 1 line -> 20px height.
+fn wrappingItemMeasure(
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+): Size<f32> {
+    * = avail_height;
+    * = node_id;
+    const chars: usize = if (c := context) c.user_data else 8;
+    const char_w: f32 = 10.0;
+    const line_h: f32 = 20.0;
+    const single_w: f32 = (chars as f32) * char_w;
+    let max_w: f32 = single_w;
+    if (kw := known_width) {
+        max_w = kw;
+    } else if (aw := avail_width.intoOption()) {
+        max_w = aw;
+    }
+    let cpl: usize = (max_w / char_w) as usize;
+    if (cpl < 1) {
+        cpl = 1;
+    }
+    const lines: usize = (chars + cpl - 1) / cpl;
+    const out_w: f32 = if (lines == 1) single_w else ((cpl as f32) * char_w);
+    const out_h: f32 = (lines as f32) * line_h;
+    return Size<f32>{
+        width: known_width orelse out_w,
+        height: known_height orelse out_h,
+    };
+}
+
+fn makeRowProbe(tree: *TaffyTree, row_start: i16, row_end: i16): !NodeId {
+    let s = Style.default();
+    s.position = .Absolute;
+    s.inset.left = LengthPercentageAuto.length(0.0);
+    s.inset.top = LengthPercentageAuto.length(0.0);
+    s.inset.bottom = LengthPercentageAuto.length(0.0);
+    s.size.width = Dimension.length(5.0);
+    s.grid_row = Line<GridPlacement>{
+        start: GridPlacement.line(row_start),
+        end: GridPlacement.line(row_end),
+    };
+    return tree.newLeaf(s);
+}
+
+fn makeGridStyle(rows: []const TrackSizingFunction): Style {
+    let s = Style.default();
+    s.display = .Grid;
+    s.justify_content = .Start;
+    s.align_content = .Start;
+    s.size = Size<Dimension>{ width: Dimension.length(40.0), height: Dimension.length(100.0) };
+    s.gap.height = LengthPercentage.length(5.0);
+    s.grid_template_rows = rows;
+    return s;
+}
+
+fn makeGridItem(tree: *TaffyTree, row_start: i16, row_end: i16, col_start: i16, min_h: usize, max_h: usize): !NodeId {
+    let s = Style.default();
+    s.grid_row = Line<GridPlacement>{
+        start: GridPlacement.line(row_start),
+        end: GridPlacement.line(row_end),
+    };
+    s.grid_column = Line<GridPlacement>{
+        start: GridPlacement.line(col_start),
+        end: GridPlacement.auto(),
+    };
+    return tree.newLeafWithContext(s, encodeMinMax(min_h, max_h));
+}
+
+// ----------------------------------------------------------------------------
+// Suite 1: fit-content(0px) single & double track
+// ----------------------------------------------------------------------------
+fn testFitContentZero(): !void {
+    // 1a. grid-template-rows: fit-content(0px); item "XXX" (30/30) -> 30px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeGridItem(&tree, 1, 2, 1, 30, 30);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const rows: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(0.0)];
+        let ch: [2]NodeId = [item, p1];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.size.height, 0.01);
+    }
+
+    // 1b. grid-template-rows: repeat(2, fit-content(0px)); item "XXX" (row 1) + spanningItem "XXX" (1/-1) -> 30px 0px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeGridItem(&tree, 1, 2, 1, 30, 30);
+        const span_item = try makeGridItem(&tree, 1, 3, 2, 30, 30);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(0.0),
+            TrackSizingFunction.fitContentPx(0.0),
+        ];
+        let ch: [4]NodeId = [item, span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), l2.size.height, 0.01);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Suite 2: fit-content(40px) single & double track
+// ----------------------------------------------------------------------------
+fn testFitContent40(): !void {
+    // 2a. fit-content(40px), item "XXX XXX" (min=30, max=70) -> 40px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeGridItem(&tree, 1, 2, 1, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const rows: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(40.0)];
+        let ch: [2]NodeId = [item, p1];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
+    }
+
+    // 2b. repeat(2, fit-content(40px)), spanningItem "XXX XXX" (min=30, max=70) -> 32.5px 32.5px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const span_item = try makeGridItem(&tree, 1, 3, 2, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(40.0),
+            TrackSizingFunction.fitContentPx(40.0),
+        ];
+        let ch: [3]NodeId = [span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 32.5), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 32.5), l2.size.height, 0.01);
+    }
+
+    // 2c. repeat(2, fit-content(40px)), item "XXX XXX" (row 1) + spanningItem "XXX XXX" (1/3) -> 40px 25px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const item = try makeGridItem(&tree, 1, 2, 1, 30, 70);
+        const span_item = try makeGridItem(&tree, 1, 3, 2, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(40.0),
+            TrackSizingFunction.fitContentPx(40.0),
+        ];
+        let ch: [4]NodeId = [item, span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 25.0), l2.size.height, 0.01);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Suite 3: fit-content(40px) + max-content & min-content + fit-content(40px)
+// ----------------------------------------------------------------------------
+fn testFitContentWithMaxAndMinContent(): !void {
+    // 3a. fit-content(40px) max-content; spanningItem "XXX XX XXX" (min=30, max=100) -> 12.5px 82.5px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const span_item = try makeGridItem(&tree, 1, 3, 2, 30, 100);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(40.0),
+            TrackSizingFunction.maxContent(),
+        ];
+        let ch: [3]NodeId = [span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 12.5), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 82.5), l2.size.height, 0.01);
+    }
+
+    // 3b. min-content fit-content(40px); spanningItem "XXX XX XXX" (min=30, max=100) -> 12.5px 40px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const span_item = try makeGridItem(&tree, 1, 3, 2, 30, 100);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.minContent(),
+            TrackSizingFunction.fitContentPx(40.0),
+        ];
+        let ch: [3]NodeId = [span_item, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 12.5), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 40.0), l2.size.height, 0.01);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Suite 4: min-content + fit-content(30px) + max-content (span-1 min-content)
+// ----------------------------------------------------------------------------
+fn testMinContentSingleTrackAndThreeTrackSpan(): !void {
+    // min-content fit-content(30px) max-content;
+    // item in row 1: "XXX XX" (min=30, max=60); spanningItem (1/4): "XXX XX XXX" (min=30, max=100)
+    // Expected: 30px 0px 60px
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+    const item = try makeGridItem(&tree, 1, 2, 1, 30, 60);
+    const span_item = try makeGridItem(&tree, 1, 4, 2, 30, 100);
+    const p1 = try makeRowProbe(&tree, 1, 2);
+    const p2 = try makeRowProbe(&tree, 2, 3);
+    const p3 = try makeRowProbe(&tree, 3, 4);
+    const rows: [3]TrackSizingFunction = [
+        TrackSizingFunction.minContent(),
+        TrackSizingFunction.fitContentPx(30.0),
+        TrackSizingFunction.maxContent(),
+    ];
+    let ch: [5]NodeId = [item, span_item, p1, p2, p3];
+    const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+    try tree.computeLayoutWithMeasure(
+        root,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+        verticalItemMeasure,
+        null
+    );
+    const l1 = try tree.layout(p1);
+    const l2 = try tree.layout(p2);
+    const l3 = try tree.layout(p3);
+    try std.testing.expectApproxEqAbs(@as(f32, 30.0), l1.size.height, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), l2.size.height, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 60.0), l3.size.height, 0.01);
+}
+
+// ----------------------------------------------------------------------------
+// Suite 5: span-2 multi-item batched distribution
+// ----------------------------------------------------------------------------
+fn testSpanTwoMultiItemBatch(): !void {
+    // 5a. max-content fit-content(110px);
+    // spanningItem 1 (col 1): "XX XX XX XX" (min=20, max=110)
+    // spanningItem 2 (col 2): "XXX XXX"     (min=30, max=70)
+    // Expected: 92.5px 12.5px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const s1 = try makeGridItem(&tree, 1, 3, 1, 20, 110);
+        const s2 = try makeGridItem(&tree, 1, 3, 2, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.maxContent(),
+            TrackSizingFunction.fitContentPx(110.0),
+        ];
+        let ch: [4]NodeId = [s1, s2, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 92.5), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 12.5), l2.size.height, 0.01);
+    }
+
+    // 5b. fit-content(110px) min-content;
+    // Same two spanning items (min=20/max=110, min=30/max=70) inside 100px container -> 82.5px 12.5px
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+        const s1 = try makeGridItem(&tree, 1, 3, 1, 20, 110);
+        const s2 = try makeGridItem(&tree, 1, 3, 2, 30, 70);
+        const p1 = try makeRowProbe(&tree, 1, 2);
+        const p2 = try makeRowProbe(&tree, 2, 3);
+        const rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.fitContentPx(110.0),
+            TrackSizingFunction.minContent(),
+        ];
+        let ch: [4]NodeId = [s1, s2, p1, p2];
+        const root = try tree.newWithChildren(makeGridStyle(rows[0..]), &ch);
+        try tree.computeLayoutWithMeasure(
+            root,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(40.0), height: AvailableSpace.definite(100.0) },
+            verticalItemMeasure,
+            null
+        );
+        const l1 = try tree.layout(p1);
+        const l2 = try tree.layout(p2);
+        try std.testing.expectApproxEqAbs(@as(f32, 82.5), l1.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 12.5), l2.size.height, 0.01);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Suite 6: Wrapping item with horizontal margins inside fit-content(0px) row
+// ----------------------------------------------------------------------------
+fn testWrappingItemHorizontalMarginInFitContentRow(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // 100px wide column, item has margin-left: 20px, margin-right: 20px -> avail_width = 60px!
+    // 8 chars * 10px = 80px -> at 60px wraps to 2 lines (40px height); at 100px would be 1 line (20px).
+    // Row track is fit-content(0px), so its height equals min_c_h (must be 40px, not 20px!).
+    let item_s = Style.default();
+    item_s.justify_self = .Start;
+    item_s.margin.left = LengthPercentageAuto.length(20.0);
+    item_s.margin.right = LengthPercentageAuto.length(20.0);
+    const item = try tree.newLeafWithContext(item_s, MeasureContext.fromId(8));
+    const p1 = try makeRowProbe(&tree, 1, 2);
+
+    let root_s = Style.default();
+    root_s.display = .Grid;
+    root_s.align_content = .Start;
+    root_s.size = Size<Dimension>{ width: Dimension.length(100.0), height: Dimension.length(100.0) };
+    const cols: [1]TrackSizingFunction = [TrackSizingFunction.length(100.0)];
+    const rows: [1]TrackSizingFunction = [TrackSizingFunction.fitContentPx(0.0)];
+    root_s.grid_template_columns = cols[0..];
+    root_s.grid_template_rows = rows[0..];
+    let ch: [2]NodeId = [item, p1];
+    const root = try tree.newWithChildren(root_s, &ch);
+
+    try tree.computeLayoutWithMeasure(
+        root,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(100.0), height: AvailableSpace.definite(100.0) },
+        wrappingItemMeasure,
+        null
+    );
+    const l1 = try tree.layout(p1);
+    try std.testing.expectApproxEqAbs(@as(f32, 40.0), l1.size.height, 0.01);
+}
+
+pub fn main(): !void {
+    try testFitContentZero();
+    try testFitContent40();
+    try testFitContentWithMaxAndMinContent();
+    try testMinContentSingleTrackAndThreeTrackSpan();
+    try testSpanTwoMultiItemBatch();
+    try testWrappingItemHorizontalMarginInFitContentRow();
+    std.debug.print("testTaffyRowFitContent: ALL 6 SUITES PASSED\n", .{});
+}

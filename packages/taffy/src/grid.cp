@@ -303,6 +303,15 @@ struct ExpandedTracks {
     }
 }
 
+struct RowSpanContrib {
+    r0: usize = 0;
+    r1: usize = 0;
+    auto_min: f32 = 0.0;
+    min_c: f32 = 0.0;
+    max_c: f32 = 0.0;
+    is_scroll: bool = false;
+}
+
 // Simple pass-through function to `LayoutPartialTreeExt::calc`
 // If the item is a compressible replaced element, and has a definite preferred size or maximum size in the
 // relevant axis, the size suggestion is capped by those sizes; for this purpose, any indefinite percentages
@@ -7030,6 +7039,8 @@ fn computeGridLayoutInternal(
     let row_indef_flex_frac: f32 = 0.0;
     if (!sg_has_rows) while (batch := row_batcher.next(sorted_indices[0..item_count], items)) {
         if (!batch.is_flex) {
+            let batch_items = ManagedVec<RowSpanContrib>.init(store.allocator);
+            defer batch_items.deinit();
             let bi = batch.start;
             while (bi < batch.end) {
                 const idx = sorted_indices[bi];
@@ -7048,12 +7059,18 @@ fn computeGridLayoutInternal(
 
                     const cyclic_pct_h = if (items[idx].is_edge_strut) false else (store.getStyle(items[idx].node).size.height.kind == .Percent);
                     const max_h_eff: f32? = if (cyclic_pct_h && !items[idx].is_edge_strut && store.getStyle(items[idx].node).max_size.height.kind == .Percent) null else items[idx].max_h;
-                    let has_fit_content_row = false;
+                    let needs_min_row_probe = false;
                     let rt_chk = r0;
                     while (rt_chk < r1) : (rt_chk += 1) {
-                        if (!row_tracks[rt_chk].is_collapsed && isFitContentLikeTrack(row_tracks[rt_chk]) && row_tracks[rt_chk].fit_content_limit != null) {
-                            has_fit_content_row = true;
-                            break;
+                        if (!row_tracks[rt_chk].is_collapsed) {
+                            const rtf = row_tracks[rt_chk].func;
+                            const r_mk = trackMinKind(rtf);
+                            const r_xk = trackMaxKind(rtf);
+                            if ((isFitContentLikeTrack(row_tracks[rt_chk]) && row_tracks[rt_chk].fit_content_limit != null)
+                                || r_mk == .MinContent || r_xk == .MinContent) {
+                                needs_min_row_probe = true;
+                                break;
+                            }
                         }
                     }
                     let min_c_h: f32 = 0.0;
@@ -7115,14 +7132,14 @@ fn computeGridLayoutInternal(
                             mout = compute_child(store, items[idx].node, minput);
                         }
                         max_c_h = f32Max(items[idx].pb_h, f32Clamp(mout.size.height, items[idx].min_h, max_h_eff));
-                        if (has_fit_content_row && !(items[idx].subgrid_cols && !items[idx].subgrid_rows)) {
+                        if (needs_min_row_probe && !(items[idx].subgrid_cols && !items[idx].subgrid_rows)) {
                             const min_in_h = LayoutInput{
                                 run_mode: .ComputeSize,
                                 known_width: known_child_w,
                                 known_height: null,
                                 parent_width: area_w,
                                 parent_height: if (cyclic_pct_h) null else inner_h,
-                                avail_width: AvailableSpace.definite(area_w),
+                                avail_width: AvailableSpace.definite(f32Max(0.0, area_w - items[idx].margin.left - items[idx].margin.right)),
                                 avail_height: AvailableSpace.minContent(),
                             };
                             const min_out_h = compute_child(store, items[idx].node, min_in_h);
@@ -7214,31 +7231,75 @@ fn computeGridLayoutInternal(
                                         row_tracks[r0].planned_limit_increase = dl;
                                     }
                                 }
-                            } else if (isIntrinsicMaxTrack(tr.func, inner_h)) {
+                            } else if (isMaxContentMaxTrack(tr.func, inner_h)) {
                                 const dl = max_c_h - eff_lim;
+                                if (dl > row_tracks[r0].planned_limit_increase) {
+                                    row_tracks[r0].planned_limit_increase = dl;
+                                }
+                            } else if (isIntrinsicMaxTrack(tr.func, inner_h)) {
+                                const dl = min_c_h - eff_lim;
                                 if (dl > row_tracks[r0].planned_limit_increase) {
                                     row_tracks[r0].planned_limit_increase = dl;
                                 }
                             }
                         }
                     } else {
-                        distributePlannedToBaseSize(row_tracks, r0, r1, auto_min_h, row_gap, .IntrinsicMin, inner_h, is_scroll_y);
-                        flushPlannedBaseIncreases(row_tracks);
-                        distributePlannedToBaseSize(row_tracks, r0, r1, min_c_h, row_gap, .ContentBasedMin, inner_h, is_scroll_y);
-                        flushPlannedBaseIncreases(row_tracks);
-                        distributePlannedToGrowthLimit(row_tracks, r0, r1, auto_min_h, row_gap, .IntrinsicMax, inner_h);
-                        flushPlannedLimitIncreases(row_tracks);
-                        distributePlannedToGrowthLimit(row_tracks, r0, r1, min_c_h, row_gap, .IntrinsicMax, inner_h);
-                        if (has_fit_content_row) {
-                            flushPlannedLimitIncreases(row_tracks);
-                            distributePlannedToGrowthLimit(row_tracks, r0, r1, max_c_h, row_gap, .MaxContentMax, inner_h);
-                        }
+                        batch_items.push(RowSpanContrib{
+                            r0: r0,
+                            r1: r1,
+                            auto_min: auto_min_h,
+                            min_c: min_c_h,
+                            max_c: max_c_h,
+                            is_scroll: is_scroll_y,
+                        }) catch {};
                     }
                 }
                 bi += 1;
             }
-            flushPlannedLimitIncreases(row_tracks);
-            flushPlannedBaseIncreases(row_tracks);
+            if (batch.span == 1) {
+                flushPlannedLimitIncreases(row_tracks);
+                flushPlannedBaseIncreases(row_tracks);
+            } else {
+                // Multi-track span > 1 batched distribution (CSS Grid §11.5):
+                // accumulate planned increases across ALL items in the batch per step before flushing.
+                const sc = batch_items.items.len;
+                let si: usize = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.auto_min, row_gap, .IntrinsicMin, inner_h, it.is_scroll);
+                }
+                flushPlannedBaseIncreases(row_tracks);
+                si = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.min_c, row_gap, .ContentBasedMin, inner_h, it.is_scroll);
+                }
+                flushPlannedBaseIncreases(row_tracks);
+                si = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToBaseSize(row_tracks, it.r0, it.r1, it.max_c, row_gap, .MaxContentMin, inner_h, it.is_scroll);
+                }
+                flushPlannedBaseIncreases(row_tracks);
+                si = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToGrowthLimit(row_tracks, it.r0, it.r1, it.auto_min, row_gap, .IntrinsicMax, inner_h);
+                }
+                flushPlannedLimitIncreases(row_tracks);
+                si = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToGrowthLimit(row_tracks, it.r0, it.r1, it.min_c, row_gap, .IntrinsicMax, inner_h);
+                }
+                flushPlannedLimitIncreases(row_tracks);
+                si = 0;
+                while (si < sc) : (si += 1) {
+                    const it = batch_items.items[si];
+                    distributePlannedToGrowthLimit(row_tracks, it.r0, it.r1, it.max_c, row_gap, .MaxContentMax, inner_h);
+                }
+                flushPlannedLimitIncreases(row_tracks);
+            }
             let ti_row: usize = 0;
             while (ti_row < row_tracks.len) {
                 row_tracks[ti_row].infinitely_growable = false;
