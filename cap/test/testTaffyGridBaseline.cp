@@ -2202,6 +2202,69 @@ fn testContentBaselineAndMixedBaseline(): !void {
         try std.testing.expectApproxEqAbs(@as(f32, 16.0), (try tree.layout(blk_item)).padding.top, 0.01);
         try std.testing.expectApproxEqAbs(@as(f32, 17.0), (try tree.layout(inner_small)).location.y, 0.01);
     }
+
+    // 12f. Flex-lowered IFC block container (`display: .Flex` + `is_block_container: true`)
+    // participates in Pass 7a-3 content-baseline padding shim without confusing flex_direction
+    {
+        const inner_a = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2)); // h=16, fb_y=8
+        let ifc_s = Style.default();
+        ifc_s.display = .Flex;
+        ifc_s.flex_direction = .Column;
+        ifc_s.is_block_container = true;
+        ifc_s.border = b1;
+        ifc_s.align_content = .Baseline;
+        ifc_s.align_self = .Start;
+        let ich: [1]u32 = [inner_a];
+        const ifc_item = try tree.newWithChildren(ifc_s, &ich);
+
+        const inner_b = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 1)); // h=40, fb_y=24
+        let ifc_peer_s = Style.default();
+        ifc_peer_s.display = .Flex;
+        ifc_peer_s.flex_direction = .Row;
+        ifc_peer_s.is_block_container = true;
+        ifc_peer_s.border = b1;
+        ifc_peer_s.align_content = .Baseline;
+        ifc_peer_s.align_self = .Start;
+        let ipch: [1]u32 = [inner_b];
+        const ifc_peer = try tree.newWithChildren(ifc_peer_s, &ipch);
+
+        // Plain Flex container (is_block_container = false) must NOT participate in content-baseline
+        const inner_plain = try tree.newLeafWithContext(Style.default(), specCtx(&mctx, 2));
+        let plain_flex_s = Style.default();
+        plain_flex_s.display = .Flex;
+        plain_flex_s.flex_direction = .Column;
+        plain_flex_s.border = b1;
+        plain_flex_s.align_content = .Baseline;
+        plain_flex_s.align_self = .Start;
+        let pfch: [1]u32 = [inner_plain];
+        const plain_flex = try tree.newWithChildren(plain_flex_s, &pfch);
+
+        let cols3: [3]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let rows: [1]TrackSizingFunction = [TrackSizingFunction.auto()];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols3;
+        gs.grid_template_rows = &rows;
+        let ch: [3]u32 = [ifc_item, ifc_peer, plain_flex];
+        const g = try tree.newWithChildren(gs, &ch);
+        try tree.computeLayoutWithBaselines(
+            g,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() },
+            testMeasureWithBaselines,
+            null
+        );
+        // ifc_peer ascent = 1 + 24 = 25, ifc_item ascent = 1 + 8 = 9 -> shim = 16
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), (try tree.layout(ifc_item)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(ifc_item)).location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 17.0), (try tree.layout(inner_a)).location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(ifc_peer)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 0.0), (try tree.layout(plain_flex)).padding.top, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 1.0), (try tree.layout(inner_plain)).location.y, 0.01);
+    }
 }
 
 pub fn main(): !void {

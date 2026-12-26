@@ -567,6 +567,7 @@ export class Style {
     contain: Contain,
     is_replaced: bool,
     is_compressible_replaced: bool,
+    is_block_container: bool,
     flex_line_count: u16,
     fn default(): Style;
     fn isReplaced(): bool;

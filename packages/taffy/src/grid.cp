@@ -4408,7 +4408,7 @@ fn collectSubgridContributions(
         li.justify_self = resolveAlignSelf(c_justify_s, s_style.justify_items, .Stretch);
         li.align_self = resolveAlignSelf(c_align_s, s_style.align_items, .Stretch);
         li.align_content = cstyle.align_content;
-        li.is_block_container = cstyle.display == .Block;
+        li.is_block_container = (cstyle.display == .Block || cstyle.is_block_container);
         li.writing_mode = cstyle.writing_mode;
         li.is_replaced = cstyle.is_replaced;
         li.suppresses_baseline = cstyle.contain.suppressesBaseline();
@@ -5569,7 +5569,7 @@ fn computeGridLayoutInternal(
         item.justify_self = resolveAlignSelf(c_justify_s, style.justify_items, .Stretch);
         item.align_self = resolveAlignSelf(c_align_s, style.align_items, .Stretch);
         item.align_content = cstyle.align_content;
-        item.is_block_container = cstyle.display == .Block;
+        item.is_block_container = (cstyle.display == .Block || cstyle.is_block_container);
         item.writing_mode = cstyle.writing_mode;
         item.is_replaced = cstyle.is_replaced;
         item.suppresses_baseline = cstyle.contain.suppressesBaseline();

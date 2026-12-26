@@ -1402,6 +1402,10 @@ pub struct Style {
     // block layout, and have a zero min-content contribution in grid layout.
     // <https://drafts.csswg.org/css-sizing-3/#compressible>
     is_compressible_replaced: bool = false;
+    // When true, marks a container lowered to another Taffy display mode (e.g. `.Flex` for an
+    // IFC-establishing CSS block/inline-block) as a CSS block container for grid content-baseline
+    // (`align-content: baseline` / `last baseline`) participation.
+    is_block_container: bool = false;
     // The minimum number of flex lines requested for a multi-line container. When items are
     // balanced ([`FlexWrap::Balance`] or [`FlexWrap::BalanceReverse`]) they are balanced into
     // at least this many lines. For any multi-line container, definite cross-axis available
