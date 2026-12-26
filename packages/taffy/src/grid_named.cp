@@ -999,33 +999,12 @@ pub fn mergeSubgridNamedLines(
         }
     }
 
-    // 1b. Inherit parent `grid-template-areas` implicit `<area>-start` / `<area>-end` lines for areas
-    // overlapping [p_start_1 .. p_end_1] (clamping edges extending past the subgrid boundary).
-    let ai: usize = 0;
-    while (ai < parent_areas.len) : (ai += 1) {
-        const area = parent_areas[ai];
-        const a_start: usize = if (is_col) (area.column_start as usize) else (area.row_start as usize);
-        const a_end: usize = if (is_col) (area.column_end as usize) else (area.row_end as usize);
-        // Area overlaps subgrid track range if a_start < p_end_1 && a_end > p_start_1 (or touches boundary)
-        if (a_start <= p_end_1 && a_end >= p_start_1 && a_end > a_start) {
-            const cs = if (a_start < p_start_1) p_start_1 else a_start;
-            const ce = if (a_end > p_end_1) p_end_1 else a_end;
-            const loc_s: u16 = if (flip_parent_axis)
-                ((p_end_1 - cs + 1) as u16)
-            else
-                ((cs - p_start_1 + 1) as u16);
-            const loc_e: u16 = if (flip_parent_axis)
-                ((p_end_1 - ce + 1) as u16)
-            else
-                ((ce - p_start_1 + 1) as u16);
-            // Push bare area name lines as well if subgrid children reference area-start / area-end via resolver;
-            // keep exact line indices clamped to 1..=total_lines.
-            // Note: callers using `grid_area` also look up area structs, while `<name>-start`/`<name>-end`
-            // are resolved by checking both merged_names and inherited areas.
-            * = loc_s;
-            * = loc_e;
-        }
-    }
+    // 1b. Implicit `<area>-start` / `<area>-end` and bare `<area>` lines from `parent_areas`
+    // are inherited per-axis in `mergeSubgridAreas` (with `column_start/end` and `row_start/end`
+    // clamped independently to `1..=total_lines`, or `0` on non-overlapping axes) and resolved
+    // zero-alloc by `resolveSubgridLine1Based`, `resolveSubgridNamedSpan1Based`,
+    // `collectMatchingLineIndex`, and `findNamedAreaForAxis`.
+    * = parent_areas;
 
     // 2. Parse subgrid raw `<line-name-list>` (including `repeat(N, ...)` and `repeat(auto-fill, ...)`).
     if (subgrid_raw_line_names.len > 0) {

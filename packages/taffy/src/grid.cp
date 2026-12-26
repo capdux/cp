@@ -927,6 +927,28 @@ fn findNamedArea(areas: []const GridTemplateArea, area_name: string): GridTempla
     return null;
 }
 
+/// Looks up a named grid area valid on a single axis (`is_col=true` for columns, `false` for rows),
+/// supporting subgrid per-axis inherited areas where only one axis overlaps (e.g. `row_start == 0`).
+fn findNamedAreaForAxis(areas: []const GridTemplateArea, area_name: string, is_col: bool): GridTemplateArea? {
+    if (area_name.len == 0) {
+        return null;
+    }
+    let i: usize = 0;
+    while (i < areas.len) {
+        if (strEq(areas[i].name, area_name)) {
+            const valid = if (is_col)
+                (areas[i].column_start >= 1 && areas[i].column_end > areas[i].column_start)
+            else
+                (areas[i].row_start >= 1 && areas[i].row_end > areas[i].row_start);
+            if (valid) {
+                return areas[i];
+            }
+        }
+        i += 1;
+    }
+    return null;
+}
+
 fn collectMatchingLineIndex(
     name: string,
     nth: i16,
@@ -3479,7 +3501,8 @@ fn layoutGridAbsoluteChildren(
         if (sg_has_rows && explicit_rows > 0) {
             c_row_pl = normalizeAbsoluteSubgridAxis(c_row_pl, explicit_rows, eff_row_names, areas_slice, false);
         }
-        const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+        const col_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, true);
+        const row_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, false);
         let col_start_pos = resolveAbsoluteGridTrackLine(
             c_col_pl.start,
             explicit_cols,
@@ -3505,7 +3528,7 @@ fn layoutGridAbsoluteChildren(
         let left_bound: f32? = if (is_rtl) col_end_pos else col_start_pos;
         let right_bound: f32? = if (is_rtl) col_start_pos else col_end_pos;
         if (left_bound == null && right_bound == null) {
-            if (area := area_opt) {
+            if (area := col_area_opt) {
                 const c0 = (area.column_start - 1) as usize;
                 const c1 = (area.column_end - 1) as usize;
                 const b = spanAreaBounds(col_tracks, c0, if (c1 > c0) c1 else c0 + 1);
@@ -3536,7 +3559,7 @@ fn layoutGridAbsoluteChildren(
             false
         );
         if (top_bound == null && bottom_bound == null) {
-            if (area := area_opt) {
+            if (area := row_area_opt) {
                 const r0 = (area.row_start - 1) as usize;
                 const r1 = (area.row_end - 1) as usize;
                 const b = spanAreaBounds(row_tracks, r0, if (r1 > r0) r1 else r0 + 1);
@@ -3992,6 +4015,8 @@ fn collectSubgridContributions(
     parent_row_names: []const NamedGridLine,
     parent_areas: []const GridTemplateArea,
     acc_extra_m: Rect<f32>,
+    acc_half_diff_x: f32,
+    acc_half_diff_y: f32,
     out_items: *ManagedVec<GridItem>,
     depth: u32
 ) {
@@ -4004,7 +4029,8 @@ fn collectSubgridContributions(
     const s_margin = resolveRectLpa(s_style.margin, parent_inner_w);
     const s_sb = resolveScrollbarGutter(s_style);
     const s_is_rtl = s_style.direction == .Rtl;
-    const s_y_rtl = s_norm.transposed && s_norm.orig_dir_rtl;
+    const s_y_rtl = (s_norm.transposed && s_norm.orig_dir_rtl)
+        || (!s_norm.transposed && s_style.writing_mode == .VerticalLr && s_style.direction == .Rtl);
     const s_sb_l: f32 = if (s_is_rtl) s_sb.width else 0.0;
     const s_sb_r: f32 = if (s_is_rtl) 0.0 else s_sb.width;
 
@@ -4041,6 +4067,8 @@ fn collectSubgridContributions(
         s_style.gap.height.resolveOrZero(if (s_style.gap.height.kind == .Percent) sub_span_inner_h else parent_inner_h);
     const col_half_diff: f32 = if (share_cols) (s_col_gap - parent_col_gap) * 0.5 else 0.0;
     const row_half_diff: f32 = if (share_rows) (s_row_gap - parent_row_gap) * 0.5 else 0.0;
+    const total_col_half_diff: f32 = if (share_cols) (acc_half_diff_x + col_half_diff) else 0.0;
+    const total_row_half_diff: f32 = if (share_rows) (acc_half_diff_y + row_half_diff) else 0.0;
 
     // Line-name / area flip is relative to the immediate parent; physical coordinate mapping is relative to root.
     const flip_col_imm = share_cols && (s_is_rtl != imm_is_rtl);
@@ -4139,14 +4167,16 @@ fn collectSubgridContributions(
                 owner_subgrid_node: sub_node,
             }) catch {};
         } else {
+            const phys_top_row = if (root_y_rtl) (parent_r1 - 1) else parent_r0;
+            const phys_bot_row = if (root_y_rtl) parent_r0 else (parent_r1 - 1);
             if (mbp_t + acc_extra_m.top > 0.0) {
                 const th = mbp_t + acc_extra_m.top;
                 out_items.push(GridItem{
                     node: sub_node,
                     col_start: parent_c0,
                     col_end: parent_c1,
-                    row_start: parent_r0,
-                    row_end: parent_r0 + 1,
+                    row_start: phys_top_row,
+                    row_end: phys_top_row + 1,
                     col_span: c_span,
                     row_span: 1,
                     pb_h: th,
@@ -4165,8 +4195,8 @@ fn collectSubgridContributions(
                     node: sub_node,
                     col_start: parent_c0,
                     col_end: parent_c1,
-                    row_start: parent_r1 - 1,
-                    row_end: parent_r1,
+                    row_start: phys_bot_row,
+                    row_end: phys_bot_row + 1,
                     col_span: c_span,
                     row_span: 1,
                     pb_h: bh,
@@ -4316,7 +4346,8 @@ fn collectSubgridContributions(
             li.subgrid_rows = cn.style.grid_subgrid_rows;
         }
 
-        const area_opt = findNamedArea(merged_areas.items, cstyle.grid_area);
+        const col_area_opt = findNamedAreaForAxis(merged_areas.items, cstyle.grid_area, true);
+        const row_area_opt = findNamedAreaForAxis(merged_areas.items, cstyle.grid_area, false);
         // Local column placement
         const cs_opt = resolveExplicitLineWithNames(c_col_pl.start, exp_c_cnt, eff_col_names, merged_areas.items, true, false);
         const ce_opt = resolveExplicitLineWithNames(c_col_pl.end, exp_c_cnt, eff_col_names, merged_areas.items, true, true);
@@ -4361,7 +4392,7 @@ fn collectSubgridContributions(
             li.col_span = li.col_end - li.col_start;
             li.has_col = true;
             if (!share_cols && li.col_end > loc_cols) loc_cols = li.col_end;
-        } else if (area := area_opt) {
+        } else if (area := col_area_opt) {
             li.col_start = (area.column_start - 1) as usize;
             li.col_end = (area.column_end - 1) as usize;
             if (li.col_end <= li.col_start) li.col_end = li.col_start + 1;
@@ -4422,7 +4453,7 @@ fn collectSubgridContributions(
             li.row_span = li.row_end - li.row_start;
             li.has_row = true;
             if (!share_rows && li.row_end > loc_rows) loc_rows = li.row_end;
-        } else if (area := area_opt) {
+        } else if (area := row_area_opt) {
             li.row_start = (area.row_start - 1) as usize;
             li.row_end = (area.row_end - 1) as usize;
             if (li.row_end <= li.row_start) li.row_end = li.row_start + 1;
@@ -4669,14 +4700,14 @@ fn collectSubgridContributions(
         if (share_cols) {
             const touches_phys_left = if (root_is_rtl) (pc1 == parent_c1) else (pc0 == parent_c0);
             const touches_phys_right = if (root_is_rtl) (pc0 == parent_c0) else (pc1 == parent_c1);
-            child_extra.left = if (touches_phys_left) (acc_extra_m.left + mbp_l) else col_half_diff;
-            child_extra.right = if (touches_phys_right) (acc_extra_m.right + mbp_r) else col_half_diff;
+            child_extra.left = if (touches_phys_left) (acc_extra_m.left + mbp_l) else total_col_half_diff;
+            child_extra.right = if (touches_phys_right) (acc_extra_m.right + mbp_r) else total_col_half_diff;
         }
         if (share_rows) {
-            const touches_top = (pr0 == parent_r0);
-            const touches_bottom = (pr1 == parent_r1);
-            child_extra.top = if (touches_top) (acc_extra_m.top + mbp_t) else row_half_diff;
-            child_extra.bottom = if (touches_bottom) (acc_extra_m.bottom + mbp_b) else row_half_diff;
+            const touches_top = if (root_y_rtl) (pr1 == parent_r1) else (pr0 == parent_r0);
+            const touches_bottom = if (root_y_rtl) (pr0 == parent_r0) else (pr1 == parent_r1);
+            child_extra.top = if (touches_top) (acc_extra_m.top + mbp_t) else total_row_half_diff;
+            child_extra.bottom = if (touches_bottom) (acc_extra_m.bottom + mbp_b) else total_row_half_diff;
         }
 
         const child_share_cols = share_cols && li.subgrid_cols;
@@ -4708,6 +4739,8 @@ fn collectSubgridContributions(
                 eff_row_names,
                 merged_areas.items,
                 child_extra,
+                total_col_half_diff,
+                total_row_half_diff,
                 out_items,
                 depth + 1
             );
@@ -5356,7 +5389,11 @@ fn computeGridLayoutInternal(
             if (item.subgrid_cols || item.subgrid_rows) {
                 has_any_subgrid_child = true;
                 item.subgrid_flip_col = (c_norm.style.direction == .Rtl) != (style.direction == .Rtl);
-                item.subgrid_flip_row = (c_norm.transposed && c_norm.orig_dir_rtl) != (norm_self.transposed && norm_self.orig_dir_rtl);
+                const self_y_rtl_chk = (norm_self.transposed && norm_self.orig_dir_rtl)
+                    || (!norm_self.transposed && style.writing_mode == .VerticalLr && style.direction == .Rtl);
+                const child_y_rtl_chk = (c_norm.transposed && c_norm.orig_dir_rtl)
+                    || (!c_norm.transposed && c_norm.style.writing_mode == .VerticalLr && c_norm.style.direction == .Rtl);
+                item.subgrid_flip_row = child_y_rtl_chk != self_y_rtl_chk;
             }
             if (item.subgrid_cols) {
                 item.exp_w = null;
@@ -5395,7 +5432,8 @@ fn computeGridLayoutInternal(
             c_row_pl = clampSubgridPlacementAxis(c_row_pl, explicit_rows, eff_row_names, areas_slice, false);
         }
 
-        const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+        const col_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, true);
+        const row_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, false);
 
         // Resolve column placement (explicit line / named line / area fallback)
         const cs_opt = resolveExplicitLineWithNames(
@@ -5468,7 +5506,7 @@ fn computeGridLayoutInternal(
             if (!sg_has_cols && item.col_end > num_cols) {
                 num_cols = item.col_end;
             }
-        } else if (area := area_opt) {
+        } else if (area := col_area_opt) {
             item.col_start = (area.column_start - 1) as usize;
             item.col_end = (area.column_end - 1) as usize;
             if (item.col_end <= item.col_start) {
@@ -5563,7 +5601,7 @@ fn computeGridLayoutInternal(
             if (!sg_has_rows && item.row_end > num_rows) {
                 num_rows = item.row_end;
             }
-        } else if (area := area_opt) {
+        } else if (area := row_area_opt) {
             item.row_start = (area.row_start - 1) as usize;
             item.row_end = (area.row_end - 1) as usize;
             if (item.row_end <= item.row_start) {
@@ -5891,7 +5929,8 @@ fn computeGridLayoutInternal(
 
     // 3. Build final column and row track lists (inherited subgrid tracks, or explicit expanded + implicit auto tracks)
     const is_rtl = style.direction == .Rtl;
-    const self_y_rtl = norm_self.transposed && norm_self.orig_dir_rtl;
+    const self_y_rtl = (norm_self.transposed && norm_self.orig_dir_rtl)
+        || (!norm_self.transposed && style.writing_mode == .VerticalLr && style.direction == .Rtl);
     let col_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
     defer col_tracks_vec.deinit();
     let row_tracks_vec = ManagedVec<GridTrack>.init(store.allocator);
@@ -5960,6 +5999,8 @@ fn computeGridLayoutInternal(
                     eff_row_names,
                     areas_slice,
                     Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 },
+                    0.0,
+                    0.0,
                     &items_vec,
                     0
                 );
@@ -7147,7 +7188,7 @@ fn computeGridLayoutInternal(
         maximizeTracks(row_tracks, row_avail_for_sizing, row_gap);
         resolveFrTracks(row_tracks, inner_h, row_gap, row_indef_flex_frac);
         stretchAutoTracks(row_tracks, row_min_inner, inner_h, row_gap, row_content_align);
-        total_rows_h = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, row_content_align, false);
+        total_rows_h = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, row_content_align, self_y_rtl);
     }
 
     // 6. Final container size
@@ -7475,7 +7516,7 @@ fn computeGridLayoutInternal(
                 defer inh_col_bl.deinit();
 
                 let inh_rows = if (items[k].subgrid_rows)
-                    buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
+                    buildInheritedSubgridTracks(store.allocator, row_tracks, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, items[k].subgrid_flip_row)
                 else
                     ManagedVec<GridTrack>.init(store.allocator);
                 defer inh_rows.deinit();
@@ -7485,7 +7526,7 @@ fn computeGridLayoutInternal(
                     ManagedVec<NamedGridLine>.init(store.allocator);
                 defer inh_row_names.deinit();
                 let inh_row_bl = if (items[k].subgrid_rows)
-                    buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups.items, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, false, items[k].subgrid_flip_row)
+                    buildInheritedSubgridBaselineGroups(store.allocator, row_bl_groups.items, r0, r1, row_gap, cs_rgap, cs_mbp_t, cs_mbp_b, self_y_rtl, items[k].subgrid_flip_row)
                 else
                     ManagedVec<TrackBaselineGroup>.init(store.allocator);
                 defer inh_row_bl.deinit();
@@ -8425,7 +8466,8 @@ pub fn computeDetailedGridInfo(
         // tracks adjacent to the line rather than to the raw gutter offset:
         //   - As a start edge, a line resolves to the start of the track that follows it
         //   - As an end edge, a line resolves to the end of the track that precedes it
-        const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+        const col_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, true);
+        const row_area_opt = findNamedAreaForAxis(areas_slice, cstyle.grid_area, false);
         // Create a new item from its style. Its placement (`row`/`column`) is filled in by the placement algorithm.
         const cs_opt = resolveExplicitLineWithNames(cstyle.grid_column.start, explicit_cols, style.grid_template_column_names, areas_slice, true, false);
         const ce_opt = resolveExplicitLineWithNames(cstyle.grid_column.end, explicit_cols, style.grid_template_column_names, areas_slice, true, true);
@@ -8457,7 +8499,7 @@ pub fn computeDetailedGridInfo(
             if (item.col_end > num_cols) {
                 num_cols = item.col_end;
             }
-        } else if (area := area_opt) {
+        } else if (area := col_area_opt) {
             item.col_start = (area.column_start - 1) as usize;
             item.col_end = (area.column_end - 1) as usize;
             if (item.col_end <= item.col_start) {
@@ -8504,7 +8546,7 @@ pub fn computeDetailedGridInfo(
             if (item.row_end > num_rows) {
                 num_rows = item.row_end;
             }
-        } else if (area := area_opt) {
+        } else if (area := row_area_opt) {
             item.row_start = (area.row_start - 1) as usize;
             item.row_end = (area.row_end - 1) as usize;
             if (item.row_end <= item.row_start) {
@@ -8715,6 +8757,7 @@ pub fn computeDetailedGridInfo(
     }
 
     const is_rtl = style.direction == .Rtl;
+    const is_y_rtl = (style.writing_mode == .VerticalLr && is_rtl);
     const col_avail_s = if (iw := inner_w) AvailableSpace.definite(iw) else input.avail_width;
     const row_avail_s = if (ih := inner_h) AvailableSpace.definite(ih) else input.avail_height;
     // Padding, border and scrollbar gutter combined
@@ -8731,7 +8774,7 @@ pub fn computeDetailedGridInfo(
     maximizeTracks(row_tracks, row_avail_s, row_gap);
     resolveFrTracks(row_tracks, inner_h, row_gap, 0.0);
     stretchAutoTracks(row_tracks, row_min_in, inner_h, row_gap, row_ac);
-    * = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, row_ac, false);
+    * = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, row_ac, is_y_rtl);
 
     const origin_x = border.left + padding.left + (if (is_rtl) scrollbar.width else 0.0);
     const origin_y = border.top + padding.top;

@@ -2404,6 +2404,397 @@ fn testSubgridStretchAlwaysIgnoresSizeAndBaseline(): !void {
     }
 }
 
+fn makeOrtho004SgStyle(
+    wm: WritingMode,
+    dir: Direction,
+    c0: i16,
+    c1: i16,
+    bdr: Rect<LengthPercentage>,
+    pad: Rect<LengthPercentage>,
+    mrg: Rect<LengthPercentageAuto>
+): Style {
+    let s = Style.default();
+    s.display = .Grid;
+    s.writing_mode = wm;
+    s.direction = dir;
+    s.grid_subgrid_logical_axes = true;
+    s.grid_subgrid_columns = true;
+    s.grid_subgrid_rows = true;
+    s.grid_column = Line<GridPlacement>{ start: GridPlacement.line(c0), end: GridPlacement.line(c1) };
+    s.grid_row = Line<GridPlacement>{ start: GridPlacement.line(3), end: GridPlacement.span(3) };
+    s.border = bdr;
+    s.padding = pad;
+    s.margin = mrg;
+    return s;
+}
+
+// Suite 17: WPT subgrid-no-items-on-edges-002 (multi-level inherited gap half_diff)
+//           & WPT orthogonal-writing-mode-004 Block 7 & 8 (vlr direction:rtl + vrl uneven rows)
+// ----------------------------------------------------------------------------
+fn testSubgridNestedGapHalfDiffAndOrtho004(): !void {
+    // 17a. WPT subgrid-no-items-on-edges-002.html:
+    //   Outer 2x4 auto grid (gap 0) -> L0 subgrid (4x2, gap 20px 10px, pad 11/3/9/7)
+    //   -> two L1 2x2 subgrids (inherit gap, pad 11/3/9/7)
+    //   -> eight L2 1x1 empty subgrids (inherit gap, pad 11/3/9/7).
+    //   Ancestor col_half_diff=5 / row_half_diff=10 must accumulate across L1 into L2 so
+    //   cols = 29+23+27+21 = 100px and rows = 52+48 = 100px (100x100 exact).
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const sg_pad = Rect<LengthPercentage>{
+            top: LengthPercentage.length(11.0),
+            right: LengthPercentage.length(3.0),
+            bottom: LengthPercentage.length(9.0),
+            left: LengthPercentage.length(7.0),
+        };
+
+        let l2_s = Style.default();
+        l2_s.display = .Grid;
+        l2_s.grid_subgrid_columns = true;
+        l2_s.grid_subgrid_rows = true;
+        l2_s.grid_subgrid_column_gap_inherit = true;
+        l2_s.grid_subgrid_row_gap_inherit = true;
+        l2_s.padding = sg_pad;
+
+        let l1_a_ch: [4]u32 = [
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+        ];
+        let l1_b_ch: [4]u32 = [
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+            try tree.newLeaf(l2_s),
+        ];
+
+        let l1_s = Style.default();
+        l1_s.display = .Grid;
+        l1_s.grid_subgrid_columns = true;
+        l1_s.grid_subgrid_rows = true;
+        l1_s.grid_subgrid_column_gap_inherit = true;
+        l1_s.grid_subgrid_row_gap_inherit = true;
+        l1_s.grid_column = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        l1_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        l1_s.padding = sg_pad;
+
+        const l1_a = try tree.newWithChildren(l1_s, &l1_a_ch);
+        const l1_b = try tree.newWithChildren(l1_s, &l1_b_ch);
+
+        let l0_s = Style.default();
+        l0_s.display = .Grid;
+        l0_s.grid_subgrid_columns = true;
+        l0_s.grid_subgrid_rows = true;
+        l0_s.grid_subgrid_column_gap_inherit = false;
+        l0_s.grid_subgrid_row_gap_inherit = false;
+        l0_s.gap = Size<LengthPercentage>{
+            width: LengthPercentage.length(10.0),
+            height: LengthPercentage.length(20.0),
+        };
+        l0_s.grid_column = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(4) };
+        l0_s.grid_row = Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.span(2) };
+        l0_s.padding = sg_pad;
+        let l0_ch: [2]u32 = [l1_a, l1_b];
+        const l0 = try tree.newWithChildren(l0_s, &l0_ch);
+
+        let cols: [4]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.grid_template_columns = &cols;
+        gs.grid_template_rows = &rows;
+        let g_ch: [1]u32 = [l0];
+        const grid = try tree.newWithChildren(gs, &g_ch);
+
+        try tree.computeLayout(
+            grid,
+            Size<AvailableSpace>{ width: AvailableSpace.maxContent(), height: AvailableSpace.maxContent() }
+        );
+        const gl = try tree.layout(grid);
+        const l0l = try tree.layout(l0);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), gl.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), l0l.size.width, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 100.0), l0l.size.height, 0.01);
+    }
+
+    // 17b. WPT orthogonal-writing-mode-004.html Block 7 & Block 8 + ref parity:
+    //   vlr (vertical-lr; direction: rtl; flip_row=true) & vrl (vertical-rl; direction: ltr)
+    //   sharing uneven row tracks (Block 7: 23/20/21, Block 8: 43/20/21).
+    {
+        let tree = TaffyTree.init();
+        defer tree.deinit();
+
+        const sg_border = Rect<LengthPercentage>{
+            top: LengthPercentage.length(1.0),
+            right: LengthPercentage.length(5.0),
+            bottom: LengthPercentage.length(3.0),
+            left: LengthPercentage.length(7.0),
+        };
+        const sg_pad = Rect<LengthPercentage>{
+            top: LengthPercentage.length(5.0),
+            right: LengthPercentage.length(7.0),
+            bottom: LengthPercentage.length(3.0),
+            left: LengthPercentage.length(1.0),
+        };
+        const sg_margin = Rect<LengthPercentageAuto>{
+            top: LengthPercentageAuto.length(7.0),
+            right: LengthPercentageAuto.length(3.0),
+            bottom: LengthPercentageAuto.length(5.0),
+            left: LengthPercentageAuto.length(1.0),
+        };
+
+        let mctx = SgMeasureCtx{};
+        mctx.specs[0] = SgLeafSpec{ w: 10.0, h: 10.0 };
+        mctx.specs[1] = SgLeafSpec{ w: 10.0, h: 20.0 };
+        mctx.specs[2] = SgLeafSpec{ w: 10.0, h: 30.0 };
+        const ctx_addr: usize = unsafe { @intFromPtr(&mctx) };
+
+        let rows: [5]TrackSizingFunction = [
+            TrackSizingFunction.length(2.0),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let cols: [12]TrackSizingFunction = [
+            TrackSizingFunction.length(10.0),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let gs = Style.default();
+        gs.display = .Grid;
+        gs.justify_content = .Start;
+        gs.align_content = .Start;
+        gs.grid_template_rows = &rows;
+        gs.grid_template_columns = &cols;
+
+        // Block 7: vlr (X=10x10, E=10x10) + vrl (X=10x10, EE=10x20) -> rows 2, 0, 23, 20, 21 (total 66)
+        const b7_vlr_x = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        const b7_vlr_e = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        let b7_vlr_ch: [2]u32 = [b7_vlr_x, b7_vlr_e];
+        const b7_vlr = try tree.newWithChildren(makeOrtho004SgStyle(.VerticalLr, .Rtl, 2, 5, sg_border, sg_pad, sg_margin), &b7_vlr_ch);
+
+        const b7_vrl_x = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        const b7_vrl_ee = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 1 });
+        let b7_vrl_ch: [2]u32 = [b7_vrl_x, b7_vrl_ee];
+        const b7_vrl = try tree.newWithChildren(makeOrtho004SgStyle(.VerticalRl, .Ltr, 5, 8, sg_border, sg_pad, sg_margin), &b7_vrl_ch);
+
+        let b7_ch: [2]u32 = [b7_vlr, b7_vrl];
+        const b7_grid = try tree.newWithChildren(gs, &b7_ch);
+        try tree.computeLayoutWithBaselines(
+            b7_grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() },
+            sgMeasureBaselines,
+            null
+        );
+        const b7_gl = try tree.layout(b7_grid);
+        const b7_vlr_l = try tree.layout(b7_vlr);
+        const b7_vlr_xl = try tree.layout(b7_vlr_x);
+        const b7_vlr_el = try tree.layout(b7_vlr_e);
+        const b7_vrl_xl = try tree.layout(b7_vrl_x);
+        const b7_vrl_eel = try tree.layout(b7_vrl_ee);
+        try std.testing.expectApproxEqAbs(@as(f32, 66.0), b7_gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 52.0), b7_vlr_l.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), b7_vlr_xl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), b7_vlr_xl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), b7_vlr_el.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), b7_vlr_el.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 6.0), b7_vrl_xl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 16.0), b7_vrl_eel.location.y, 0.01);
+
+        // Block 8: vlr (X, E) + vrl1 (X, EE) + vrl2 (XXX=10x30, E=10x10) -> rows 2, 0, 43, 20, 21 (total 86)
+        const b8_vlr_x = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        const b8_vlr_e = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        let b8_vlr_ch: [2]u32 = [b8_vlr_x, b8_vlr_e];
+        const b8_vlr = try tree.newWithChildren(makeOrtho004SgStyle(.VerticalLr, .Rtl, 2, 5, sg_border, sg_pad, sg_margin), &b8_vlr_ch);
+
+        const b8_vrl1_x = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        const b8_vrl1_ee = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 1 });
+        let b8_vrl1_ch: [2]u32 = [b8_vrl1_x, b8_vrl1_ee];
+        const b8_vrl1 = try tree.newWithChildren(makeOrtho004SgStyle(.VerticalRl, .Ltr, 5, 8, sg_border, sg_pad, sg_margin), &b8_vrl1_ch);
+
+        const b8_vrl2_xxx = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 2 });
+        const b8_vrl2_e = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        let b8_vrl2_ch: [2]u32 = [b8_vrl2_xxx, b8_vrl2_e];
+        const b8_vrl2 = try tree.newWithChildren(makeOrtho004SgStyle(.VerticalRl, .Ltr, 8, 11, sg_border, sg_pad, sg_margin), &b8_vrl2_ch);
+
+        let b8_ch: [3]u32 = [b8_vlr, b8_vrl1, b8_vrl2];
+        const b8_grid = try tree.newWithChildren(gs, &b8_ch);
+        try tree.computeLayoutWithBaselines(
+            b8_grid,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() },
+            sgMeasureBaselines,
+            null
+        );
+        const b8_gl = try tree.layout(b8_grid);
+        const b8_vlr_l = try tree.layout(b8_vlr);
+        const b8_vlr_xl = try tree.layout(b8_vlr_x);
+        const b8_vlr_el = try tree.layout(b8_vlr_e);
+        const b8_vrl1_xl = try tree.layout(b8_vrl1_x);
+        const b8_vrl1_eel = try tree.layout(b8_vrl1_ee);
+        const b8_vrl2_xxxl = try tree.layout(b8_vrl2_xxx);
+        const b8_vrl2_el = try tree.layout(b8_vrl2_e);
+        try std.testing.expectApproxEqAbs(@as(f32, 86.0), b8_gl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 72.0), b8_vlr_l.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 56.0), b8_vlr_xl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 10.0), b8_vlr_xl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), b8_vlr_el.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 20.0), b8_vlr_el.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 6.0), b8_vrl1_xl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), b8_vrl1_eel.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 6.0), b8_vrl2_xxxl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(@as(f32, 36.0), b8_vrl2_el.location.y, 0.01);
+
+        // Block 8 ref parity: pre-transposed non-subgrid vlr (grid-template-columns: 10px 20px)
+        // stretched to 72px height (60px inner) must place X at y=56..66 and E at y=36..56 (bottom-up)!
+        const ref_x = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        const ref_e = try tree.newLeafWithContext(Style.default(), MeasureContext{ user_data: ctx_addr, tag: 0 });
+        let ref_ch: [2]u32 = [ref_x, ref_e];
+        let ref_rows: [2]TrackSizingFunction = [
+            TrackSizingFunction.length(10.0),
+            TrackSizingFunction.length(20.0),
+        ];
+        let ref_cols: [4]TrackSizingFunction = [
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+            TrackSizingFunction.auto(),
+        ];
+        let ref_s = Style.default();
+        ref_s.display = .Grid;
+        ref_s.writing_mode = .VerticalLr;
+        ref_s.direction = .Rtl;
+        ref_s.grid_auto_flow = .Column;
+        ref_s.grid_template_rows = &ref_rows;
+        ref_s.grid_template_columns = &ref_cols;
+        ref_s.size.width = Dimension.length(30.0);
+        ref_s.size.height = Dimension.length(72.0);
+        ref_s.border = sg_border;
+        ref_s.padding = sg_pad;
+        const ref_vlr = try tree.newWithChildren(ref_s, &ref_ch);
+        try tree.computeLayoutWithBaselines(
+            ref_vlr,
+            Size<AvailableSpace>{ width: AvailableSpace.definite(800.0), height: AvailableSpace.maxContent() },
+            sgMeasureBaselines,
+            null
+        );
+        const ref_xl = try tree.layout(ref_x);
+        const ref_el = try tree.layout(ref_e);
+        try std.testing.expectApproxEqAbs(b8_vlr_xl.location.y, ref_xl.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(b8_vlr_xl.size.height, ref_xl.size.height, 0.01);
+        try std.testing.expectApproxEqAbs(b8_vlr_el.location.y, ref_el.location.y, 0.01);
+        try std.testing.expectApproxEqAbs(b8_vlr_el.size.height, ref_el.size.height, 0.01);
+    }
+}
+
+// Suite 18: WPT line-names-010.html Case 12 — per-axis inherited named area (`row_start == 0`)
+//           resolving `grid-column: c`, `grid-column: c-start / c-end`, and `grid-area: c`
+//           inside a dual-axis subgrid at `grid-column: a / d; grid-row: 2`.
+// ----------------------------------------------------------------------------
+fn testSubgridLineNames010Case12PerAxisArea(): !void {
+    let tree = TaffyTree.init();
+    defer tree.deinit();
+
+    // Test all 3 ways an item in row-2 subgrid can target column area 'c' (col 3 = x=60..90):
+    //   1) grid-column: c (NamedLine("c", 1) / NamedLine("c", 1))
+    //   2) grid-column: c-start / c-end
+    //   3) grid_area: "c" (single-axis valid inherited area where row_start == 0)
+    let x1_s = Style.default();
+    x1_s.size = Size<Dimension>{ width: Dimension.length(10.0), height: Dimension.length(10.0) };
+    x1_s.grid_column = Line<GridPlacement>{
+        start: GridPlacement.namedLine("c", 1),
+        end: GridPlacement.namedLine("c", 1),
+    };
+    const x1 = try tree.newLeaf(x1_s);
+
+    let x2_s = Style.default();
+    x2_s.size = Size<Dimension>{ width: Dimension.length(10.0), height: Dimension.length(10.0) };
+    x2_s.grid_column = Line<GridPlacement>{
+        start: GridPlacement.namedLine("c-start", 1),
+        end: GridPlacement.namedLine("c-end", 1),
+    };
+    const x2 = try tree.newLeaf(x2_s);
+
+    let x3_s = Style.default();
+    x3_s.size = Size<Dimension>{ width: Dimension.length(10.0), height: Dimension.length(10.0) };
+    x3_s.grid_area = "c";
+    const x3 = try tree.newLeaf(x3_s);
+
+    let sg_s = Style.default();
+    sg_s.display = .Grid;
+    sg_s.grid_subgrid_columns = true;
+    sg_s.grid_subgrid_rows = true;
+    sg_s.grid_column = Line<GridPlacement>{
+        start: GridPlacement.namedLine("a", 1),
+        end: GridPlacement.namedLine("d", 1),
+    };
+    sg_s.grid_row = Line<GridPlacement>{
+        start: GridPlacement.line(2),
+        end: GridPlacement.auto(),
+    };
+    let sg_ch: [3]u32 = [x1, x2, x3];
+    const sg = try tree.newWithChildren(sg_s, &sg_ch);
+
+    let cols: [4]TrackSizingFunction = [
+        TrackSizingFunction.length(30.0),
+        TrackSizingFunction.length(30.0),
+        TrackSizingFunction.length(30.0),
+        TrackSizingFunction.length(30.0),
+    ];
+    let rows: [2]TrackSizingFunction = [
+        TrackSizingFunction.length(20.0),
+        TrackSizingFunction.length(20.0),
+    ];
+    let areas_raw: [1]string = ["a b c d"];
+    let gs = Style.default();
+    gs.display = .Grid;
+    gs.grid_template_columns = &cols;
+    gs.grid_template_rows = &rows;
+    gs.grid_template_areas = &areas_raw;
+    let g_ch: [1]u32 = [sg];
+    const root = try tree.newWithChildren(gs, &g_ch);
+
+    try tree.computeLayout(
+        root,
+        Size<AvailableSpace>{ width: AvailableSpace.definite(120.0), height: AvailableSpace.definite(40.0) }
+    );
+
+    const sgl = try tree.layout(sg);
+    const l1 = try tree.layout(x1);
+    const l2 = try tree.layout(x2);
+    const l3 = try tree.layout(x3);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), sgl.location.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 20.0), sgl.location.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 120.0), sgl.size.width, 0.01);
+    // All 3 items must land in col 3 (x = 60.0) and stay in row 0 of subgrid (y = 0.0)!
+    try std.testing.expectApproxEqAbs(@as(f32, 60.0), l1.location.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), l1.location.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 60.0), l2.location.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), l2.location.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 60.0), l3.location.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), l3.location.y, 0.01);
+}
+
 pub fn main(): !void {
     try testSingleAndDualAxisSubgridWithMbp();
     try testNestedTwoLevelSubgrid();
@@ -2421,5 +2812,7 @@ pub fn main(): !void {
     try testSubgridContainmentRules();
     try testSubgridRegressionGuards();
     try testSubgridStretchAlwaysIgnoresSizeAndBaseline();
-    std.debug.print("testTaffySubgrid: ALL 16 SUITES PASSED\n", .{});
+    try testSubgridNestedGapHalfDiffAndOrtho004();
+    try testSubgridLineNames010Case12PerAxisArea();
+    std.debug.print("testTaffySubgrid: ALL 18 SUITES PASSED\n", .{});
 }
