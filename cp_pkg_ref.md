@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2247** 个（本地 `packages/` 实装：**2247** 个，含 `registry.json` 总映射 **2604** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-27 | 收录可安装包：**2294** 个（本地 `packages/` 实装：**2296** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -29,13 +29,13 @@ cap from -rs ./my-rs-project
 
 ## 二、功能域目录
 
-1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **25** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **82** 个包
-3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **316** 个包
+1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **28** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **121** 个包
+3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **318** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **646** 个包
-5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **317** 个包
-6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
-7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **147** 个包
+5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **318** 个包
+6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **106** 个包
+7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **148** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **178** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
@@ -44,11 +44,14 @@ cap from -rs ./my-rs-project
 
 ## 1. Browser & Automation
 
-> 浏览器自动化 / CDP / DOM / 爬虫（共 25 个包）
+> 浏览器自动化 / CDP / DOM / 爬虫（共 28 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@agent/browser` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent Browser-Use kit for CapSurf & Capdux/CapClaw with… | `NodeRole`, `InputKind`, `ActionKind`, `PolicyDecisionKind`, `DomainRuleKind` |
 | `@cap/browser-use` | cp-native | - | Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness (initBrows… | `std`, `BROWSER_USE_VERSION`, `MAX_JSON_DEPTH`, `TRACKER_RING_CAPACITY`, `FNV1A_OFFSET_BASIS` |
+| `@cap/codemode-engine` | cp-native | - | Pure-CP Strict-RAII CodeMode execution engine: AST tool-call scanner, BM25 tool search, O… | `std`, `MAX_VALUE_DEPTH`, `BM25_K1`, `OPENAPI_MAX_ERROR_BODY_CHARS`, `BROWSER_TUNNEL_DEFAULT_TTL_MS` |
+| `@cap/html5ever` | crates.io:html5ever | `html5ever`, `parse5` | html5ever native Rust Servo HTML5 parser, RcDom rewriter & serializer C-ABI bindings for… | `version`, `parseAndSerialize`, `rewriteIndexHtml`, `extractAssetLinks` |
 | `browserslist` | npm:browserslist | `browserslist-query` | Zero-heap Browserslist query clause parser and browser version matcher | `BrowserOp`, `BrowserClause`, `blqStartsWithWord`, `blqParseU32`, `blqIsDeadBrowser` |
 | `caniuse-api` | npm:caniuse-api | - | Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, get… | `BrowserStat`, `FeatureData`, `BrowserSupport`, `contains`, `parseLeftVersion` |
 | `cheerio-select` | npm:cheerio-select | - | CSS selector engine supporting jQuery positional pseudo-selectors (:first, :last, :eq, :g… | `isFilterName`, `findMatchingParen`, `hasPositionalFilter`, `parseIntArg`, `getLimit` |
@@ -76,14 +79,53 @@ cap from -rs ./my-rs-project
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 82 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 121 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@agent/approval` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent human-in-the-loop approval gate, wildcard policy… | `PolicyDecision`, `RiskTier`, `TicketStatus`, `VoteDecision`, `AuditEventKind` |
+| `@agent/artifactVault` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent content-addressed artifact vault with SHA-256 ded… | `StorageEncoding`, `CompressionMode`, `AccessPermission`, `VaultConfig`, `validate` |
+| `@agent/audit` | cp-native | - | Pure-CP, zero-FFI multi-tenant tamper-evident SHA-256 hash-chain audit trail for AI agent… | `AuditCategory`, `VerifyFailureReason`, `AuditEventInput`, `AuditEvent`, `clone` |
+| `@agent/billing` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent micro-USD integer double-entry billing ledger, to… | `LedgerEntryKind`, `AccountStatus`, `HoldStatus`, `AlertKind`, `BillingLedgerConfig` |
+| `@agent/channel` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent omnichannel IM/Web gateway router & session bindi… | `ChannelKind`, `DmPolicy`, `AccessListKind`, `SlashCommandKind`, `RouteAction` |
+| `@agent/codeSession` | cp-native | - | Pure-CP multi-tenant coding agent session tree with branching & rewind, token-budgeted li… | `MessageRole`, `DiagnosticSeverity`, `ModelProvider`, `CapabilityTier`, `dupeOrEmpty` |
+| `@agent/codeWorkspace` | cp-native | - | Pure-CP multi-tenant coding agent workspace, strict path sandbox jail, atomic Unified Dif… | `RevisionOp`, `SourceLang`, `TenantQuota`, `TenantStats`, `RepoMapOptions` |
+| `@agent/contextRouter` | cp-native | - | Pure-CP, zero-FFI multi-tenant LLM prompt prefix cache planner, exact + 3-gram Jaccard se… | `MessageRole`, `roleName`, `ChatMessage`, `OwnedChatMessage`, `deinit` |
+| `@agent/cron` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent proactive heartbeat, 5-field POSIX Cron wakeup &… | `ScheduleKind`, `MisfirePolicy`, `JobStatus`, `DeadLetterReason`, `CronSchedulerConfig` |
+| `@agent/docChunker` | cp-native | - | Pure-CP, zero-FFI multi-tenant structured document chunking, content-hash incremental ded… | `DocFormat`, `ChunkKind`, `DiffStatus`, `CitationFailureReason`, `ChunkConfig` |
+| `@agent/egressRelay` | cp-native | - | Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Pol… | `EdgeKind`, `RelayFrameKind`, `RouteDecision`, `EdgeNode`, `deinit` |
+| `@agent/eval` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI agent offline/online evaluation benchmark suite with un… | `AssertionKind`, `RegressionVerdict`, `verdictName`, `AssertionRuleSpec`, `EvalCaseSpec` |
+| `@agent/eventBus` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent wildcard topic event bus, independent consumer-gr… | `EventPriority`, `DeliveryStatus`, `EventBusConfig`, `validate`, `TenantQuota` |
+| `@agent/flags` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent feature flags, deterministic FNV-1a64 progressive… | `TenantTier`, `FlagStatus`, `MatchOp`, `OverrideKind`, `EvalReason` |
+| `@agent/gateway` | cp-native | - | Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chun… | `ChannelKind`, `InboundEnvelope`, `OutboundEnvelope`, `freeChunks`, `freeEnvelopes` |
+| `@agent/guardrail` | cp-native | - | Pure-CP, zero-FFI multi-tenant LLM input/output safety guardrail with prompt-injection ri… | `GuardDecision`, `OutputDecision`, `RuleCategory`, `PiiKind`, `GuardrailConfig` |
+| `@agent/handoff` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent swarm handoff bus, cycle-safe capability router… | `AgentStatus`, `HandoffStatus`, `HandoffPriority`, `BlackboardOp`, `ConsensusPolicy` |
+| `@agent/harness` | cp-native | - | Pure-CP, zero-FFI multi-tenant long-horizon Agent Harness (DeepSeek Harness plugin kernel… | `RunStatus`, `NodeStatus`, `CritiqueDecision`, `RunBudget`, `isExceeded` |
+| `@agent/mcp` | cp-native | - | Pure-CP, zero-FFI multi-tenant MCP tool catalog, shared read-only schema pool, 3-tier ris… | `ToolRiskLevel`, `AuthDecisionKind`, `McpServerSpec`, `McpToolSpec`, `TenantRiskPolicy` |
+| `@agent/memoryGraph` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent bi-temporal knowledge graph & episodic memory eng… | `EdgeStatus`, `TraversalDirection`, `MemoryGraphConfig`, `validate`, `AttrKv` |
+| `@agent/memorySync` | cp-native | - | Pure-CP, zero-FFI cross-platform (Linux/macOS/Windows) multi-tenant Hot/Warm/Cold tiered… | `MemoryTier`, `EntryPriority`, `PoolConfig`, `TenantPolicy`, `fnv1a64` |
+| `@agent/modelRouter` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent LLM model router with capability/context filterin… | `DataResidency`, `ModelHealth`, `RoutingStrategy`, `ExclusionReason`, `ParetoWeights` |
+| `@agent/oauthVault` | cp-native | - | Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + Cha… | `fillCsprngBytes`, `freeOwnedSlice`, `zeroAndFreeOwnedSlice`, `dupSlice`, `isRfc3986Unreserved` |
+| `@agent/promptRegistry` | cp-native | - | Pure-CP, zero-FFI multi-tenant versioned prompt template registry with shared read-only p… | `ExperimentVariant`, `PromptVar`, `RenderOptions`, `RenderedPrompt`, `deinit` |
+| `@agent/quota` | cp-native | - | Pure-CP, zero-FFI multi-tenant resource governance gate with 5-dimensional hard quotas (c… | `TenantTier`, `QuotaLimits`, `validate`, `equals`, `ClusterAdmissionPolicy` |
+| `@agent/rag` | cp-native | - | Pure-CP, zero-FFI multi-tenant hybrid RAG index engine with Okapi BM25 lexical ranking, I… | `ChunkConfig`, `TextChunk`, `deinit`, `ChunkList`, `QuantizedVec` |
+| `@agent/rateShield` | cp-native | - | Pure-CP, zero-FFI multi-tenant LLM upstream rate-limit shield and multi-key anti-429 rout… | `KeyTier`, `KeyHealthStatus`, `CircuitState`, `DenyReason`, `HeaderPair` |
+| `@agent/rbac` | cp-native | - | Pure-CP, zero-FFI multi-tenant enterprise RBAC + ABAC + Agent least-privilege time-bounde… | `PolicyEffect`, `DecisionReason`, `AttrScope`, `ConditionOp`, `PrincipalKind` |
+| `@agent/replay` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent deterministic flight recorder, time-travel replay… | `EventKind`, `GuardrailAction`, `SessionStatus`, `StubMatchMode`, `ToolDiffKind` |
+| `@agent/saga` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent durable execution engine with deterministic step… | `WorkflowStatus`, `StepStatus`, `StepBeginOutcome`, `CompensationStatus`, `SignalWaitOutcome` |
+| `@agent/scheduler` | cp-native | - | Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with 16-byte bitmask 5… | `UtcDateTime`, `isLeapYear`, `daysInMonth`, `daysFromCivil`, `utcToEpoch` |
+| `@agent/schemaGuard` | cp-native | - | Pure-CP, zero-FFI multi-tenant LLM structured-output JSON extraction & auto-repair, recur… | `ValidationMode`, `GuardOutcome`, `RepairActionKind`, `JsonType`, `ViolationKind` |
+| `@agent/sdk` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent Platform unified facade SDK & starter kit orchest… | `TurnOutcome`, `BundleSectionTag`, `AgentPlatformConfig`, `validate`, `ChannelSeed` |
+| `@agent/secrets` | cp-native | - | Pure-CP, zero-FFI multi-tenant secrets envelope broker with HKDF-SHA256 per-tenant DEK de… | `SecretsBrokerConfig`, `validate`, `SecretVersionMeta`, `RotateResult`, `PruneReport` |
+| `@agent/skillSandbox` | cp-native | - | Pure-CP, zero-FFI multi-tenant skill plugin manifest catalog, least-privilege capability… | `SkillPerm`, `fromMask`, `isValidMask`, `computeEffective`, `hasAll` |
+| `@agent/telemetry` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI agent telemetry hub with distributed Trace/Span trees… | `SpanKind`, `SpanStatus`, `AlertSeverity`, `AlertMetric`, `SpanInput` |
+| `@agent/toolCache` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent deterministic tool-call cache, hard byte-budget L… | `CacheScope`, `LookupOutcome`, `InFlightRole`, `EvictionReason`, `CacheAuditKind` |
+| `@agent/usageLedger` | cp-native | - | Pure-CP multi-tenant LLM usage metering and billing ledger with 128-bit micro-USD pricing… | `ModelPrice`, `UsageEntry`, `TenantRollup`, `ModelRollup`, `computeUsageCostMicroUsd` |
+| `@agent/webhook` | cp-native | - | Pure-CP, zero-FFI multi-tenant outbound webhook delivery engine with strict SSRF private… | `EndpointStatus`, `DeliveryStatus`, `UrlValidationOptions`, `ParsedWebhookUrl`, `hostSlice` |
 | `@cap/acp` | npm:@agentclientprotocol/sdk | `acp`, `agent-client-protocol` | Pure-CP Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec and session lifecycle bridge… | `AcpMethod`, `AcpMessageKind`, `AcpFrame`, `acpMethodFromString`, `acpMethodToString` |
-| `@cap/agent-eval` | cp-native | - | Pure-CP offline Agent trajectory evaluator, declarative assertion grader, unbiased pass@k… | `std`, `AGENT_EVAL_SCHEMA_VERSION`, `EMPTY_STR_LIST_BUF`, `EMPTY_STR_LIST`, `appendU64` |
+| `@cap/agent-eval` | cp-native | - | Pure-CP offline Agent trajectory evaluator, declarative assertion grader, unbiased pass@k… | `std`, `AGENT_EVAL_SCHEMA_VERSION`, `EMPTY_STR_LIST_BUF`, `EMPTY_STR_LIST`, `dupeStr` |
 | `@cap/agent-memory` | cp-native | - | Pure-CP hybrid BM25 + dense vector cosine-similarity memory store with Reciprocal Rank Fu… | `std`, `AGENT_MEMORY_SCHEMA_VERSION`, `DEFAULT_MAX_SNAPSHOT_BYTES`, `DEFAULT_BM25_K1`, `DEFAULT_BM25_B` |
-| `@cap/agent-sse` | cp-native | - | Pure-CP OpenCode-style Client/Server real-time SSE wire protocol & multi-tenant event bus… | `std`, `DEFAULT_MAX_EVENT_BYTES`, `DEFAULT_RING_CAPACITY`, `SseEvent`, `OwnedSseEvent` |
+| `@cap/agent-sse` | cp-native | - | Pure-CP OpenCode-style Client/Server real-time SSE wire protocol & multi-tenant event bus… | `std`, `DEFAULT_MAX_EVENT_BYTES`, `DEFAULT_RING_CAPACITY`, `SseEvent`, `dupeBytes` |
 | `@cap/agent-trace` | cp-native | - | Pure-CP OpenTelemetry GenAI Semantic Conventions (gen_ai.*) trace recorder, W3C tracepare… | `std`, `AGENT_TRACE_VERSION`, `TRACEPARENT_LEN`, `TRACE_FLAG_SAMPLED`, `HEX_LOWER` |
 | `@cap/llama` | c++:llama.cpp | `llama`, `llama.cpp` | llama.cpp (b12676) local LLM inference engine for CP via official prebuilt dynamic library | `cp_llama_backend_init`, `cp_llama_backend_free`, `cp_llama_max_devices`, `cp_llama_supports_mmap`, `cp_llama_supports_mlock` |
 | `@cap/llm-router` | cp-native | - | Pure-CP multi-provider LLM failover router, circuit breaker, Retry-After backoff manager… | `std`, `DEFAULT_BASE_BACKOFF_MS`, `DEFAULT_MAX_BACKOFF_MS`, `DEFAULT_OPEN_COOLDOWN_MS`, `DEFAULT_EWMA_ALPHA` |
@@ -165,11 +207,12 @@ cap from -rs ./my-rs-project
 
 ## 3. Crypto, Hashing & Security
 
-> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 316 个包）
+> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 318 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/json-schema` | cp-native | - | Pure-CP JSON Schema Draft 2020-12 validator & LLM tool-call argument repair-diagnostic ge… | `std`, `MAX_DEPTH`, `DEFAULT_MAX_ERRORS`, `ValidationOptions`, `ValidationErrorItem` |
+| `@cap/kicad` | github:kicad | `kicad`, `kicad-headless` | Strict-RAII CP bindings for KiCad S-Expression AST, verified SQLite PartStore, headless E… | - |
 | `@cap/less` | crates.io:undercoat | `gulp-less`, `less`, `undercoat` | Less 4.x native Rust compiler (undercoat) C-ABI bindings & cap:task plugin for CP (zero N… | `LessOutput`, `deinit`, `version`, `compile`, `lessVinyl` |
 | `@cap/mbedtls` | c:mbedtls | `mbedtls` | ARM Mbed TLS 3.6.2 core cryptography suite (SHA-256/512, AES-GCM, ChaCha20-Poly1305, Base… | `cp_mbedtls_version`, `cp_mbedtls_sha256`, `cp_mbedtls_aes_gcm_roundtrip_test`, `versionInto`, `sha256` |
 | `@cap/sodium` | c:libsodium | `libsodium`, `sodium` | libsodium 1.0.20 modern cryptography suite (Ed25519, XChaCha20-Poly1305 AEAD, BLAKE2b, CS… | `sodium_init`, `sodium_version_string`, `randombytes_buf`, `crypto_sign_ed25519_keypair`, `crypto_sign_ed25519_detached` |
@@ -181,6 +224,7 @@ cap from -rs ./my-rs-project
 | `@web/cache` | cp-native | - | Official zero-heap response caching and Stripe-style Idempotency-Key plugin for cap:web | `CacheConfig`, `CacheEntry`, `matches`, `bodySlice`, `ctSlice` |
 | `@web/jwt` | npm:jsonwebtoken, npm:jose | `jwa` | Official zero-heap HS256 JWT authentication plugin for cap:web (pure-CP SHA-256, HMAC-SHA… | `rotr32`, `sha256Compress`, `Sha256Hasher`, `init`, `update` |
 | `accept-header` | crates.io:accept-header | - | Zero-heap RFC 7231 HTTP Accept header parser and media-type negotiator with quality-facto… | `acphFindSlash`, `acphIsStar`, `acphMediaSpecificity`, `acphMatchesRange`, `acphEmptyEntry` |
+| `acme` | crates.io:instant-acme, npm:acme-client | `@cap/acme`, `acme-v2`, `letsencrypt`, `rfc8555` | Pure-CP zero-FFI RFC 8555 ACME v2 automated HTTPS/TLS certificate issuance and renewal li… | `base64UrlEncodeAlloc`, `buildP256JwkJson`, `computeJwkThumbprint`, `computeKeyAuthorization`, `computeDns01TxtValue` |
 | `adler-32` | npm:adler-32 | - | Pure CP Adler-32 checksum implementation modeled 1:1 after SheetJS adler-32 | `toSignedI32`, `initWithSeed`, `bstr`, `buf`, `str` |
 | `adler2` | crates.io:adler2 | `adler`, `adler-32`, `adler32` | Zero-heap RFC 1950 Adler-32 checksum with streaming, rolling window update, and combine i… | `Default`, `default`, `Hasher`, `finish`, `write` |
 | `aes` | crates.io:aes | - | Zero-allocation pure CP FIPS-197 AES-128, AES-192, and AES-256 block cipher (RustCrypto a… | `aesXtime`, `aesMul`, `aesSubBytes`, `aesInvSubBytes`, `aesShiftRows` |
@@ -495,13 +539,13 @@ cap from -rs ./my-rs-project
 | `@atproto/syntax` | npm:@atproto/syntax, crates.io:atrium-api | `at-uri` | Zero-allocation AT Protocol / Bluesky at:// URI, NSID, and Record Key (rkey) validator, p… | `AtUri`, `invalidAtUri`, `isLowerAlpha`, `isAlpha`, `isDigit` |
 | `@aws-sdk/util-arn-parser` | npm:@aws-sdk/util-arn-parser, crates.io:aws-arn | `arn-parser` | Zero-heap AWS ARN (Amazon Resource Name) parser, formatter, partition validator, resource… | `Arn`, `bytesEq`, `isValidPartition`, `parseArn`, `appendSlice` |
 | `@cap/curl` | c:curl | `curl` | libcurl (v8.23.0) multiprotocol network transfer library (HTTP/FTP/Proxy/Multipart) for C… | `cp_curl_version`, `cp_curl_global_init`, `cp_curl_global_cleanup`, `cp_curl_http_get`, `cp_curl_free` |
+| `@cap/http-wire` | cp-native | - | Zero-dependency RFC 9112 HTTP/1.1 wire parser/serializer and POSIX loopback TCP listener… | `std`, `MAX_HTTP_WIRE_BYTES`, `ParsedHttp1Request`, `Http1Response`, `deinit` |
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
-| `@cap/oauth-vault` | cp-native | - | Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + Cha… | `std`, `PKCE_MIN_VERIFIER_LEN`, `PKCE_MAX_VERIFIER_LEN`, `PKCE_DEFAULT_VERIFIER_BYTES`, `PKCE_S256_CHALLENGE_LEN` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
 | `@cap/proxyline` | npm:@openclaw/proxyline | `proxyline` | Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP… | `asciiLower`, `asciiEqlIgnoreCase`, `isAlphaNum`, `isValidHostnameSyntax`, `isNumericOrIpLiteral` |
+| `@cap/pty-ws` | cp-native | - | Pure-CP Strict-RAII RFC 6455 WebSocket PTY protocol, stream multiplexer with cursor/repla… | - |
 | `@cap/session-tree` | cp-native | - | Pure-CP OpenCode-style branching session DAG, token-budgeted context compaction engine, a… | `std`, `SESSION_TREE_SCHEMA_VERSION`, `DEFAULT_MAX_SNAPSHOT_BYTES`, `MAX_JSON_DEPTH`, `TOKEN_BASE_OVERHEAD` |
-| `@cap/usage-ledger` | cp-native | - | Pure-CP multi-tenant LLM usage metering and billing ledger with 128-bit micro-USD pricing… | `std`, `USAGE_LEDGER_SCHEMA_VERSION`, `DEFAULT_MAX_SNAPSHOT_BYTES`, `MICRO_USD_PER_USD`, `TOKENS_PER_PRICE_UNIT` |
 | `@cap/usrsctp` | c:usrsctp | `usrsctp` | Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP | `cp_usrsctp_init`, `cp_usrsctp_finish`, `cp_usrsctp_socket_create`, `cp_usrsctp_socket_close`, `cp_usrsctp_socket_create_and_close` |
 | `@web/a2a` | cp-native | - | Official Google Agent-to-Agent (A2A) protocol Agent Card & JSON-RPC 2.0 task plugin for c… | `A2aConfig`, `A2aTaskState`, `A2aTaskEntry`, `a2aBytesEql`, `a2aWriteByte` |
 | `@web/audit` | cp-native | - | Official enterprise compliance write-operation audit log plugin with 32-slot ring buffer… | `AuditConfig`, `AuditRecord`, `AudRingSlot`, `audAsciiLower`, `audAsciiEqlIgnoreCase` |
@@ -1141,7 +1185,7 @@ cap from -rs ./my-rs-project
 
 ## 5. JSON, YAML, XML, TOML & Parsers
 
-> JSON / YAML / XML / TOML / CSV / 语法解析（共 317 个包）
+> JSON / YAML / XML / TOML / CSV / 语法解析（共 318 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1155,6 +1199,7 @@ cap from -rs ./my-rs-project
 | `@cap/purgecss` | npm:purgecss | `@fullhuman/postcss-purgecss`, `purgecss` | Fast pure-CP CSS tree-shaker (PurgeCSS replacement) & cap:task plugin | `PurgeOptions`, `isIdentChar`, `isCssIdentChar`, `collectContentTokens`, `isSingleSelectorUsed` |
 | `@cap/quickjs` | c:quickjs-ng | `qjs`, `quickjs`, `quickjs-ng` | QuickJS-NG 0.18.0 pure-C ES2023/ES2024 JS engine (743 KB .so, ESM loader, Promise/JSON, t… | `toCString`, `version`, `allocModuleBuffer`, `JsEngine`, `init` |
 | `@cap/sass` | crates.io:undercoat | `dart-sass`, `sass`, `scss` | Sass/SCSS native Rust compiler (undercoat / Dart Sass 1.93.2 + SourceMap v3) C-ABI bindin… | `SassOutput`, `deinit`, `version`, `compile`, `compileFile` |
+| `@cap/sculta` | github:sculta | `sculta`, `sculta-3d` | Strict-RAII CP isolated OS worker bindings for pure-Rust Sculta headless 3D/STEP/3MF/GLB… | - |
 | `@cap/sqlparser` | crates.io:sqlparser | `sqlparser` | Apache DataFusion SQLParser native Rust C-ABI bindings for CP (multi-dialect SQL parser &… | `version`, `parseSql`, `formatSql`, `validateSql` |
 | `@cap/tool-exec` | cp-native | - | Pure-CP guarded LLM tool execution dispatcher unifying @cap/json-schema validation, @cap… | `std`, `builtin`, `DEFAULT_MAX_OUTPUT_BYTES`, `DEFAULT_SCHEMA_ERROR_MAX_CHARS`, `ToolExecKind` |
 | `@cap/xml5ever` | crates.io:xml5ever | `xml5ever` | xml5ever native Rust Servo XML5 streaming parser C-ABI bindings | `version`, `tokenize`, `extractText` |
@@ -1465,13 +1510,14 @@ cap from -rs ./my-rs-project
 
 ## 6. Compression, Archive & Binary Encoding
 
-> 压缩 / 归档 / 二进制编解码（共 105 个包）
+> 压缩 / 归档 / 二进制编解码（共 106 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/lz4` | c:lz4 | `lz4` | Extremely fast lossless compression (LZ4 & LZ4-HC) native C binding | `LZ4_versionNumber`, `LZ4_compressBound`, `LZ4_compress_default`, `LZ4_compress_fast`, `LZ4_compress_HC` |
 | `@cap/snappy` | c++:snappy | `snappy` | Google Snappy 1.2.1 fast compression/decompression library (Kafka/Parquet/LevelDB/RocksDB) | `snappy_compress`, `snappy_uncompress`, `snappy_max_compressed_length`, `snappy_uncompressed_length`, `snappy_validate_compressed_buffer` |
 | `@cap/utf8proc` | c:utf8proc | `utf8proc` | Clean Unicode 16.0 normalization (NFC/NFD/NFKC/NFKD), case-folding & charwidth library | `utf8proc_version`, `utf8proc_unicode_version`, `utf8proc_charwidth`, `utf8proc_tolower`, `utf8proc_toupper` |
+| `@cap/util-core` | cp-native | - | Pure-CP Strict-RAII core utility suite: path normalization, sampled checksums, base64/slu… | `std`, `MAX_LINE_NUMBER`, `DEFAULT_SAMPLED_CHECKSUM_LIMIT`, `SAMPLED_CHUNK_SIZE`, `DEFAULT_FLOCK_STALE_MS` |
 | `@jridgewell/sourcemap-codec` | npm:@jridgewell/sourcemap-codec, crates.io:vlq | `source-map-js`, `vlq` | Zero-heap Source Map v3 Base64 VLQ (Variable-Length Quantity) signed integer sequence enc… | `DecodeResult`, `b64Char`, `b64Val`, `encodeOne`, `decodeOne` |
 | `adm-zip` | npm:adm-zip | - | ZIP archive creation, manipulation, encryption, and extraction | `AdmZipOptions`, `AddFileOptions`, `EntryInfo`, `AdmZip`, `init` |
 | `aligned` | crates.io:aligned | - | A newtype with static alignment of at least A bytes (A1, A2, A4, A8, A16, A32, A64 and Al… | `A1`, `A2`, `A4`, `A8`, `A16` |
@@ -1577,7 +1623,7 @@ cap from -rs ./my-rs-project
 
 ## 7. CLI, Terminal, TUI & Logging
 
-> 命令行 / 终端样式 / TUI / 日志（共 147 个包）
+> 命令行 / 终端样式 / TUI / 日志（共 148 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1586,6 +1632,7 @@ cap from -rs ./my-rs-project
 | `@cap/openblas` | c:OpenBLAS | `OpenBLAS`, `openblas` | OpenBLAS (v0.3.29) high-performance BLAS matrix computation (SGEMM/DGEMM/SDOT/DDOT) for C… | `cblas_sgemm`, `cblas_dgemm`, `cblas_sdot`, `cblas_ddot`, `openblas_get_config` |
 | `@cap/opencv` | c++:opencv | `opencv` | OpenCV (v4.10.0) core + imgproc computer vision library for CP via prebuilt dynamic libra… | `cp_cv_version`, `cp_cv_gaussian_blur_u8`, `cp_cv_canny_u8`, `cp_cv_resize_u8`, `version` |
 | `@cap/patch` | cp-native | - | Pure-CP Codex-style apply_patch engine with V4A patch parser, unified diff support, multi… | `std`, `PatchLineKind`, `PatchLine`, `PatchHunk`, `PatchOpKind` |
+| `@cap/plugin-sdk` | cp-native | - | Pure-CP Strict-RAII Plugin SDK: definePlugin capability bitmasks, ToolSchemaBuilder Draft… | `std`, `CAP_TOOL`, `CAP_HOOK`, `CAP_AUTH`, `CAP_INTEGRATION` |
 | `@cap/rustybuzz` | crates.io:rustybuzz | `rustybuzz` | rustybuzz native Rust HarfBuzz-compatible OpenType text shaping engine C-ABI bindings | `ShapeMetrics`, `version`, `shapeTsv`, `measure` |
 | `@opentelemetry/core` | npm:@opentelemetry/core | `opentelemetry-baggage` | Zero-allocation W3C Baggage (OpenTelemetry) HTTP header parser, percent-codec, and serial… | `BaggageMember`, `isSpace`, `isTchar`, `isValidKey`, `trimSlice` |
 | `abstract-logging` | npm:abstract-logging | - | No-op structured logger interface (fatal, error, warn, info, debug, trace, child, levels) | `LogLevel`, `noop`, `AbstractLogger`, `fatal`, `err` |
@@ -2242,7 +2289,7 @@ cap from -rs ./my-rs-project
 | `@cap/icu-segmenter-data` | crates.io:icu_segmenter_data | `icu-segmenter-data`, `icu_segmenter_data` | ICU4X icu_segmenter_data native Rust C-ABI bindings (compiled UAX #29/#14 & LSTM/dictiona… | `version`, `hasBakedProvider` |
 | `@cap/mdx` | crates.io:mdxjs | `@mdx-js/mdx`, `mdx`, `mdxjs` | mdxjs-rs native Rust C-ABI bindings (MDX to JSX/JS compiler) & cap:task plugin | `MdxOutput`, `deinit`, `version`, `compile`, `mdxVinyl` |
 | `@cap/repomap` | cp-native | - | Pure-CP multi-language symbol & outline RepoMap indexer with query ranking and token-budg… | `std`, `SourceLang`, `toLowerAscii`, `eqlIgnoreCase`, `i` |
-| `@cap/rolldown` | crates.io:rolldown | `rolldown`, `rollup` | Rolldown native Rust ES/CJS bundler C-ABI bindings for CP (zero Node.js required) | `version`, `bundle`, `bundleEntry` |
+| `@cap/rolldown` | crates.io:rolldown | `rolldown`, `rollup` | Rolldown native Rust ES/CJS bundler C-ABI bindings for CP (zero Node.js required) | `AliasEntry`, `resolveAliasPath`, `AssetQueryKind`, `ParsedAssetQuery`, `parseAssetQuery` |
 | `@cap/rspack` | crates.io:rspack | `@rspack/core`, `rspack` | Rspack native Rust bundler C-ABI bindings & cap:task integration for CP (zero Node.js req… | `version`, `build`, `bundleEntry` |
 | `@cap/swc` | crates.io:swc | `@swc/core`, `swc` | SWC (Speedy Web Compiler) native Rust C-ABI bindings & cap:task plugins | `SwcOutput`, `deinit`, `version`, `transform`, `minify` |
 | `@cap/syntect` | crates.io:syntect | `syntect` | syntect native Rust TextMate syntax highlighting engine C-ABI bindings | `version`, `highlightHtml`, `listThemes` |
