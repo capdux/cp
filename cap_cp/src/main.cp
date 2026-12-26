@@ -50,6 +50,7 @@ import {
     runFromConvert,
 } from "./projectOps.cp";
 import {
+    BuildKind,
     buildProjectNative,
     runCpFileNative,
     runCpFileInProjectNative,
@@ -129,7 +130,7 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r|-d] [-m] [-f] [-n] [-w <spec>] [-o <bin>] [--profile <name>] [dir] | test [file|dir] | run [-w <spec>] <script|file.cp> [--profile <name>] [--filter <expr>] [--workspaces]");
+    println("  build [-r|-d] [-m] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [--profile <name>] [dir] | test [file|dir] | run [-w <spec>] <script|file.cp>");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
@@ -445,7 +446,8 @@ fn main() {
         let dir: []const u8 = ".";
         let release = false;
         let force = false;
-        let nest = false;
+        let kind: BuildKind = .Exe;
+        let kind_explicit = false;
         let profile: []const u8 = "";
         let out_override: []const u8 = "";
         let workers_override: []const u8 = "";
@@ -458,8 +460,24 @@ fn main() {
                 // Modular incremental compilation is always enabled in cap_cp.
             } else if (std.mem.eql(u8, arg, "-f") || std.mem.eql(u8, arg, "--force")) {
                 force = true;
-            } else if (std.mem.eql(u8, arg, "-n") || std.mem.eql(u8, arg, "--nest") || std.mem.eql(u8, arg, "-b")) {
-                nest = true;
+            } else if (std.mem.eql(u8, arg, "--lib") || std.mem.eql(u8, arg, "--static")) {
+                kind = .Lib;
+                kind_explicit = true;
+            } else if (std.mem.eql(u8, arg, "--shared") || std.mem.eql(u8, arg, "--dylib")) {
+                kind = .SharedLib;
+                kind_explicit = true;
+            } else if (std.mem.eql(u8, arg, "--cap") || std.mem.eql(u8, arg, "--capdux")) {
+                kind = .Cap;
+                kind_explicit = true;
+            } else if (std.mem.eql(u8, arg, "--exe")) {
+                kind = .Exe;
+                kind_explicit = true;
+            } else if (std.mem.eql(u8, arg, "-t") || std.mem.eql(u8, arg, "--target")) {
+                kind = BuildKind.parse(args_iter.next() ?? "exe");
+                kind_explicit = true;
+            } else if (std.mem.startsWith(u8, arg, "--target=")) {
+                kind = BuildKind.parse(arg["--target=".len..]);
+                kind_explicit = true;
             } else if (std.mem.eql(u8, arg, "-w") || std.mem.eql(u8, arg, "--workers")) {
                 workers_override = args_iter.next() ?? "";
             } else if (std.mem.startsWith(u8, arg, "--workers=")) {
@@ -476,7 +494,17 @@ fn main() {
                 dir = arg;
             }
         }
-        const out_bin = buildProjectNative(alloc, dir, release, force, nest, profile, out_override, workers_override) catch {
+        // If user passes `-o foo.cap` / `foo.a` / `foo.so` without an explicit kind flag, infer target cleanly.
+        if (!kind_explicit && out_override.len > 0) {
+            if (std.mem.endsWith(u8, out_override, ".cap")) {
+                kind = .Cap;
+            } else if (std.mem.endsWith(u8, out_override, ".a")) {
+                kind = .Lib;
+            } else if (std.mem.endsWith(u8, out_override, ".so") || std.mem.endsWith(u8, out_override, ".dylib")) {
+                kind = .SharedLib;
+            }
+        }
+        const out_bin = buildProjectNative(alloc, dir, release, force, kind, profile, out_override, workers_override) catch {
             println("Error: native build failed.");
             unsafe { exit(1); }
         };

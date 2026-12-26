@@ -103,3 +103,6 @@
 - **Upgraded `cap` CLI (`cap_cp` v2.0, `/root/.cap/bin/cap` 1.1M) Build & Run Flags**:
   - Added `-w <spec>` / `--workers <spec>` / `--workers=<spec>` to both `cap build` and `cap run` (overrides `cap.json` `profiles.<name>.workers` and `runtime.workers`, passed directly to `cpc --workers '<spec>'` and hashed into `.stamp`).
   - Restored full `-d` / `--debug` (explicit Debug build) and `-m` / `--modular` (modular incremental build, enabled by default in `cap_cp`) compatibility alongside `-o` / `--out <bin>` and `-r` / `--release`; synced `cp_agent_ref.md`.
+- **Removed deprecated `-n`/`--nest`/`-b` from `cap build` & Added Multi-Target Build Modes (`exe` / `--lib` / `--shared` / `--cap`)**:
+  - `cap_cp/src/{main.cp,nativeBuilder.cp}`: removed `-n`/`--nest`/`-b` completely; added `BuildKind` (`Exe` default, `--lib`/`-t lib` -> `lib<name>.a`, `--shared`/`-t shared` -> `lib<name>.so`, `--cap`/`--capdux`/`-t cap` -> `<name>.cap`, plus auto-inference from `-o *.a|*.so|*.cap`).
+  - Synthesizes `__cp_lib_entry.zig` with `std.testing.refAllDecls(__entry)` for non-`Exe` targets so Zig 0.17 exports all `pub export fn` symbols cleanly into `.a` / `.so` / `.cap` dynamic tables; verified with `file` & `nm -D`.

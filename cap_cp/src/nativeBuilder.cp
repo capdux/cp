@@ -24,10 +24,33 @@ pub err BuilderError {
     EntryNotFound,
 }
 
+pub enum BuildKind: u8 {
+    Exe = 0,
+    Lib = 1,
+    SharedLib = 2,
+    Cap = 3,
+
+    pub fn asStr(): []const u8 {
+        return switch (_) {
+            .Exe => "exe",
+            .Lib => "lib",
+            .SharedLib => "shared",
+            .Cap => "cap",
+        };
+    }
+
+    pub static fn parse(raw: []const u8): BuildKind {
+        if (std.mem.eql(u8, raw, "lib") || std.mem.eql(u8, raw, "static")) return .Lib;
+        if (std.mem.eql(u8, raw, "shared") || std.mem.eql(u8, raw, "dylib") || std.mem.eql(u8, raw, "so")) return .SharedLib;
+        if (std.mem.eql(u8, raw, "cap") || std.mem.eql(u8, raw, "capdux") || std.mem.eql(u8, raw, "dux")) return .Cap;
+        return .Exe;
+    }
+}
+
 pub struct BuildOptions {
     pub release: bool,
     pub force: bool,
-    pub nest: bool,
+    pub kind: BuildKind = .Exe,
     pub emit_dir: []const u8,
     pub out_bin: []const u8,
     pub link_libs: []const u8,
@@ -40,7 +63,7 @@ pub fn defaultBuildOptions(): BuildOptions {
     return BuildOptions{
         release: false,
         force: false,
-        nest: false,
+        kind: .Exe,
         emit_dir: ".cap/zig",
         out_bin: "bin/app",
         link_libs: "",
@@ -209,11 +232,11 @@ fn computeBuildStamp(
 
     let stamp = OwnedBytes.init(alloc);
     stamp.appendFmt(
-        "v2\nentry_cp={s}\nrelease={d}\nnest={d}\nworkers={s}\nlink_libs={s}\nprofile={s}\nextra_ldflags={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
+        "v3\nentry_cp={s}\nrelease={d}\nkind={s}\nworkers={s}\nlink_libs={s}\nprofile={s}\nextra_ldflags={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
         .{
             entry_cp,
             if (opts.release) @as(u8, 1) else @as(u8, 0),
-            if (opts.nest) @as(u8, 1) else @as(u8, 0),
+            opts.kind.asStr(),
             opts.workers,
             opts.link_libs,
             opts.profile,
@@ -259,7 +282,7 @@ pub fn buildSingleCp(
     let cpc_cmd = OwnedBytes.init(alloc);
     cpc_cmd.appendFmt("'{s}' --emit-dir '{s}'", .{ cpc_bin.asSlice(), opts.emit_dir }) catch return BuilderError.OutOfMemory;
     if (opts.force) cpc_cmd.appendSlice(" --force") catch return BuilderError.OutOfMemory;
-    if (opts.nest) cpc_cmd.appendSlice(" --nest") catch return BuilderError.OutOfMemory;
+    if (opts.kind != .Exe) cpc_cmd.appendSlice(" --lib") catch return BuilderError.OutOfMemory;
     if (opts.workers.len > 0) {
         cpc_cmd.appendFmt(" --workers '{s}'", .{opts.workers}) catch return BuilderError.OutOfMemory;
     }
@@ -314,13 +337,43 @@ pub fn buildSingleCp(
         }
     }
 
-    // 3. Compile modular Zig -> native executable via `zig build-exe`
+    // 3. For library / shared / Capdux `.cap` targets, emit `__cp_lib_entry.zig` with `refAllDecls`
+    // so Zig 0.17 exports all `pub export fn` symbols while keeping `emit_dir` as root module path.
+    let compile_zig = OwnedBytes.init(alloc);
+    if (opts.kind != .Exe && std.mem.endsWith(u8, entry_zig.asSlice(), "__cp_entry.zig")) {
+        const entry_src = readFileOrEmpty(alloc, entry_zig.asSlice());
+        const nl_idx = std.mem.indexOfScalar(u8, entry_src.asSlice(), '\n') orelse entry_src.asSlice().len;
+        const first_line = entry_src.asSlice()[0..nl_idx];
+        const lib_entry_path = joinPath2(alloc, opts.emit_dir, "__cp_lib_entry.zig") catch return BuilderError.OutOfMemory;
+        let lib_src = OwnedBytes.init(alloc);
+        lib_src.appendSlice(first_line) catch return BuilderError.OutOfMemory;
+        lib_src.appendSlice("\ncomptime {\n    @import(\"std\").testing.refAllDecls(__entry);\n}\n") catch return BuilderError.OutOfMemory;
+        writeFileSync(lib_entry_path.asSlice(), lib_src.asSlice());
+        compile_zig.appendSlice(lib_entry_path.asSlice()) catch return BuilderError.OutOfMemory;
+    } else {
+        compile_zig.appendSlice(entry_zig.asSlice()) catch return BuilderError.OutOfMemory;
+    }
+
+    // 4. Compile modular Zig -> native executable (`exe`), static/shared library (`lib`/`shared`), or Capdux `.cap`
     const opt_flag: []const u8 = if (opts.release) "-O ReleaseFast" else "-O Debug";
     let zig_cmd = OwnedBytes.init(alloc);
-    zig_cmd.appendFmt(
-        "zig build-exe '{s}' {s} -lc {s}",
-        .{ entry_zig.asSlice(), opt_flag, opts.link_libs },
-    ) catch return BuilderError.OutOfMemory;
+    if (opts.kind == .Exe) {
+        zig_cmd.appendFmt(
+            "zig build-exe '{s}' {s} -lc {s}",
+            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+        ) catch return BuilderError.OutOfMemory;
+    } else if (opts.kind == .Lib) {
+        zig_cmd.appendFmt(
+            "zig build-lib '{s}' {s} -lc {s}",
+            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+        ) catch return BuilderError.OutOfMemory;
+    } else {
+        // SharedLib (.so) and Capdux (.cap) compile as dynamic native libraries
+        zig_cmd.appendFmt(
+            "zig build-lib -dynamic '{s}' {s} -lc {s}",
+            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+        ) catch return BuilderError.OutOfMemory;
+    }
     if (opts.extra_ldflags.len > 0) {
         zig_cmd.appendFmt(" {s}", .{opts.extra_ldflags}) catch return BuilderError.OutOfMemory;
     }
@@ -495,7 +548,7 @@ pub fn buildProjectNative(
     project_root: []const u8,
     release: bool,
     force: bool,
-    nest: bool,
+    kind: BuildKind = .Exe,
     profile_name: []const u8 = "",
     out_bin_override: []const u8 = "",
     workers_override: []const u8 = "",
@@ -509,6 +562,9 @@ pub fn buildProjectNative(
 
     let emit_rel = OwnedBytes.init(alloc);
     emit_rel.appendSlice(".cap/zig") catch return BuilderError.OutOfMemory;
+    if (kind != .Exe) {
+        emit_rel.appendFmt("-{s}", .{kind.asStr()}) catch return BuilderError.OutOfMemory;
+    }
     if (profile_name.len > 0) {
         const tag = sanitizeProfileTag(alloc, profile_name)?;
         emit_rel.appendFmt("-{s}", .{tag.asSlice()}) catch return BuilderError.OutOfMemory;
@@ -520,7 +576,7 @@ pub fn buildProjectNative(
     if (out_bin_override.len > 0) {
         const resolved = resolveRelativeOrAbs(alloc, project_root, out_bin_override)?;
         out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
-    } else if (cfg.out_bin_override.asSlice().len > 0) {
+    } else if (kind == .Exe && cfg.out_bin_override.asSlice().len > 0) {
         const po = cfg.out_bin_override.asSlice();
         const has_slash = std.mem.indexOf(u8, po, "/") != null;
         const resolved = if (has_slash)
@@ -528,14 +584,25 @@ pub fn buildProjectNative(
         else
             joinPath2(alloc, bin_dir.asSlice(), po) catch return BuilderError.OutOfMemory;
         out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
-    } else if (profile_name.len > 0) {
-        const tag = sanitizeProfileTag(alloc, profile_name)?;
-        let prof_bin = OwnedBytes.init(alloc);
-        prof_bin.appendFmt("{s}-{s}", .{ cfg.bin_name.asSlice(), tag.asSlice() }) catch return BuilderError.OutOfMemory;
-        const resolved = joinPath2(alloc, bin_dir.asSlice(), prof_bin.asSlice()) catch return BuilderError.OutOfMemory;
-        out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
     } else {
-        const resolved = joinPath2(alloc, bin_dir.asSlice(), cfg.bin_name.asSlice()) catch return BuilderError.OutOfMemory;
+        let base_name = OwnedBytes.init(alloc);
+        if (profile_name.len > 0) {
+            const tag = sanitizeProfileTag(alloc, profile_name)?;
+            base_name.appendFmt("{s}-{s}", .{ cfg.bin_name.asSlice(), tag.asSlice() }) catch return BuilderError.OutOfMemory;
+        } else {
+            base_name.appendSlice(cfg.bin_name.asSlice()) catch return BuilderError.OutOfMemory;
+        }
+        let artifact_name = OwnedBytes.init(alloc);
+        if (kind == .Lib) {
+            artifact_name.appendFmt("lib{s}.a", .{base_name.asSlice()}) catch return BuilderError.OutOfMemory;
+        } else if (kind == .SharedLib) {
+            artifact_name.appendFmt("lib{s}.so", .{base_name.asSlice()}) catch return BuilderError.OutOfMemory;
+        } else if (kind == .Cap) {
+            artifact_name.appendFmt("{s}.cap", .{base_name.asSlice()}) catch return BuilderError.OutOfMemory;
+        } else {
+            artifact_name.appendSlice(base_name.asSlice()) catch return BuilderError.OutOfMemory;
+        }
+        const resolved = joinPath2(alloc, bin_dir.asSlice(), artifact_name.asSlice()) catch return BuilderError.OutOfMemory;
         out_abs.appendSlice(resolved.asSlice()) catch return BuilderError.OutOfMemory;
     }
 
@@ -543,7 +610,7 @@ pub fn buildProjectNative(
     return buildSingleCp(alloc, entry_abs.asSlice(), BuildOptions{
         release: release,
         force: force,
-        nest: nest,
+        kind: kind,
         emit_dir: emit_abs.asSlice(),
         out_bin: out_abs.asSlice(),
         link_libs: cfg.link_flags.asSlice(),
@@ -583,7 +650,7 @@ pub fn runCpFileInProjectNative(
     const built = buildSingleCp(alloc, target_file.asSlice(), BuildOptions{
         release: false,
         force: false,
-        nest: false,
+        kind: .Exe,
         emit_dir: emit_dir.asSlice(),
         out_bin: out_bin.asSlice(),
         link_libs: cfg.link_flags.asSlice(),
@@ -643,7 +710,7 @@ pub fn runTestFileNative(
     const built = buildSingleCp(alloc, test_file, BuildOptions{
         release: false,
         force: false,
-        nest: false,
+        kind: .Exe,
         emit_dir: emit_dir.asSlice(),
         out_bin: out_bin.asSlice(),
         link_libs: cfg.link_flags.asSlice(),
