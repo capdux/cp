@@ -131,7 +131,7 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r|-d] [-m] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [--profile <name>] [dir] | test [file|dir] | run [-w <spec>] <script|file.cp>");
+    println("  build [-r|-d] [-m] [-i|--no-inc] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [-p|--profile <name>] [dir] | test [file|dir] | run [-w <spec>] [-p|--profile <name>] <script|file.cp>");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
@@ -503,7 +503,7 @@ fn main() {
                 out_override = args_iter.next() ?? "";
             } else if (std.mem.startsWith(u8, arg, "--out=")) {
                 out_override = arg["--out=".len..];
-            } else if (std.mem.eql(u8, arg, "--profile")) {
+            } else if (std.mem.eql(u8, arg, "-p") || std.mem.eql(u8, arg, "--profile")) {
                 profile = args_iter.next() ?? "";
             } else if (std.mem.startsWith(u8, arg, "--profile=")) {
                 profile = arg["--profile=".len..];
@@ -608,7 +608,7 @@ fn main() {
                 workers_override = arg["--workers=".len..];
             } else if (std.mem.eql(u8, arg, "--filter") || std.mem.eql(u8, arg, "-F")) {
                 filter_expr = args_iter.next() ?? "";
-            } else if (std.mem.eql(u8, arg, "--profile")) {
+            } else if (std.mem.eql(u8, arg, "-p") || std.mem.eql(u8, arg, "--profile")) {
                 profile = args_iter.next() ?? "";
             } else if (std.mem.startsWith(u8, arg, "--profile=")) {
                 profile = arg["--profile=".len..];
