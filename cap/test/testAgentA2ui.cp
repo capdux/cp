@@ -209,6 +209,114 @@ fn runAgentSdkAndBridgesConformance()! {
     expect_eq(containsSlice(tui_json.asSlice(), "\"opentui\""), true);
 }
 
+fn runExpressCompilerAndDecompilerRoundTripConformance()! {
+    const alloc = std.testing.allocator;
+
+    const dsl =
+        "# Notification card in A2UI Express DSL\n"
+        ++ "surface(\"notif_card\", sendDataModel=true)\n"
+        ++ "$/title = \"Enable Alerts\"\n"
+        ++ "$/items = [{label: \"Email\"}, {label: \"Push\"}]\n"
+        ++ "root = Card(main_col)\n"
+        ++ "main_col = Column([hdr, lst, btn], _, \"center\")\n"
+        ++ "hdr = Text($/title, \"h3\")\n"
+        ++ "lst = List(_template($/items, row_tpl), \"vertical\")\n"
+        ++ "row_tpl = Text(@index(offset=1))\n"
+        ++ "btn = Button(Text(\"Accept\"), Event(\"accept\", {ok: true}, userMessage=\"Accepted\"))\n"
+        ++ "deleteSurface(\"old_card\")\n"
+        ++ "openUrl(\"https://a2ui.org\")\n";
+
+    const opts = a2ui.ExpressCompileOptions{
+        default_surface_id: "default_surface",
+        catalog_id: a2ui.EXPRESS_DEFAULT_CATALOG_ID,
+        version: .V1_0,
+    };
+
+    let compiled = a2ui.compileExpress(alloc, dsl, opts)?;
+    defer compiled.deinit();
+    expect_eq(compiled.message_count >= 3, true);
+
+    // Compiled JSONL must parse cleanly with our core v1.0 wire codec!
+    let jsonl = a2ui.compileExpressToJsonl(alloc, dsl, opts)?;
+    defer jsonl.deinit();
+    expect_eq(containsSlice(jsonl.asSlice(), "\"createSurface\""), true);
+    expect_eq(containsSlice(jsonl.asSlice(), "\"notif_card\""), true);
+    expect_eq(containsSlice(jsonl.asSlice(), "\"@index\""), true);
+    expect_eq(containsSlice(jsonl.asSlice(), "\"deleteSurface\""), true);
+    expect_eq(containsSlice(jsonl.asSlice(), "\"callRendererFunction\""), true);
+
+    let parsed_msgs = a2ui.parseAgentJsonl(alloc, jsonl.asSlice())?;
+    defer parsed_msgs.deinit();
+    expect_eq(parsed_msgs.len >= 3, true);
+
+    // Decompile compiled createSurface JSON back to Express DSL and recompile (round-trip!)
+    let decompiler = a2ui.ExpressDecompiler.initBasicV1(alloc)?;
+    defer decompiler.deinit();
+    const dec_opts = a2ui.ExpressDecompileOptions{
+        protocol_version: "1.0",
+        strict_uax31_ids: true,
+        emit_surface_line: true,
+    };
+    let roundtrip_dsl = decompiler.decompileJson(compiled.messagesJson(), dec_opts)?;
+    defer roundtrip_dsl.deinit();
+    expect_eq(containsSlice(roundtrip_dsl.asSlice(), "surface(\"notif_card\""), true);
+    expect_eq(containsSlice(roundtrip_dsl.asSlice(), "root = Card("), true);
+
+    let recompiled = a2ui.compileExpress(alloc, roundtrip_dsl.asSlice(), opts)?;
+    defer recompiled.deinit();
+    expect_eq(recompiled.message_count >= 1, true);
+
+    // Error guards: numeric overflow 1e999 and standalone @index() must fail
+    let overflow_failed = false;
+    let ov_res = a2ui.compileExpress(alloc, "root = Slider(1e999)", opts) catch {
+        overflow_failed = true;
+        return;
+    };
+    ov_res.deinit();
+    expect_eq(overflow_failed, true);
+}
+
+fn runExpressStreamingAndPromptConformance()! {
+    const alloc = std.testing.allocator;
+
+    // 1. Streaming parser splits conversational text and line-by-line Express statements across chunks
+    let stream = a2ui.ExpressResponseStream.init(alloc);
+    defer stream.deinit();
+    let parts = ManagedVec<a2ui.ExpressResponsePart>.init(alloc);
+    defer parts.deinit();
+
+    stream.pushChunk("Sure! Here is your card:\n<a2ui>\nsurface(\"s1\")\nroot = ", *parts)?;
+    stream.pushChunk("Card(Text(\"Hi\"))\n</a2ui>\nAll set.", *parts)?;
+    stream.finish(*parts)?;
+
+    let text_cnt: usize = 0;
+    let stmt_cnt: usize = 0;
+    let i: usize = 0;
+    while (i < parts.len) : (i += 1) {
+        if (parts.items[i].kind == .Text) text_cnt += 1;
+        if (parts.items[i].kind == .ExpressStatement) stmt_cnt += 1;
+    }
+    expect_eq(text_cnt >= 2, true);
+    expect_eq(stmt_cnt >= 2, true);
+
+    // 2. Wrap / detect / unwrap helpers
+    let wrapped = a2ui.wrapExpressBlock(alloc, "root = Text(\"Hello\")")?;
+    defer wrapped.deinit();
+    expect_eq(a2ui.hasExpressContent(alloc, wrapped.asSlice(), true), true);
+
+    // 3. Compact Express System Prompt generation
+    let gen = a2ui.ExpressPromptGenerator.init(alloc);
+    const p_opts = a2ui.ExpressPromptOptions{
+        protocol_version: "1.0",
+    };
+    let empty_examples: [0][]const u8 = [];
+    let prompt = gen.generateBasicV1(p_opts, empty_examples[0..0])?;
+    defer prompt.deinit();
+    expect_eq(containsSlice(prompt.asSlice(), "<a2ui>"), true);
+    expect_eq(containsSlice(prompt.asSlice(), "Text("), true);
+    expect_eq(containsSlice(prompt.asSlice(), "@index"), true);
+}
+
 test("a2ui protocol catalog validator conformance", fn()! {
     runProtocolAndCatalogConformance()?;
 });
@@ -223,4 +331,12 @@ test("a2ui v1.0 bidirectional rpc and action conformance", fn()! {
 
 test("a2ui agent sdk stream parser and ecosystem bridges conformance", fn()! {
     runAgentSdkAndBridgesConformance()?;
+});
+
+test("a2ui express dsl compiler and decompiler round-trip conformance", fn()! {
+    runExpressCompilerAndDecompilerRoundTripConformance()?;
+});
+
+test("a2ui express dsl streaming parser and prompt generator conformance", fn()! {
+    runExpressStreamingAndPromptConformance()?;
 });

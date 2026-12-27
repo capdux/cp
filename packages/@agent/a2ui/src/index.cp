@@ -15,3 +15,5 @@ export * from "./expressions.cp";
 export * from "./rpc.cp";
 export * from "./agentSdk.cp";
 export * from "./bridges.cp";
+export * from "./expressCompiler.cp";
+export * from "./expressStream.cp";
