@@ -45,6 +45,22 @@ fn runSpawnCpuStackAndJoinTest()! {
     t3.join();
 
     expect_eq(g_counter.load(.acquire), 61);
+
+    // 3. Optional Task handle array `[2]Task?` (regression for task-capsurf-20261227-spawn-cpu-task-opt-type)
+    let handles: [2]Task? = [null; 2];
+    handles[0] = spawn.cpu({ stack_size: 16 * 1024 * 1024 }, fn() {
+        * = g_counter.fetchAdd(100, .acq_rel);
+    });
+    handles[1] = spawn.cpu(fn() {
+        * = g_counter.fetchAdd(200, .acq_rel);
+    });
+    let idx: usize = 0;
+    while (idx < 2) : (idx += 1) {
+        if (h := handles[idx]) {
+            h.join();
+        }
+    }
+    expect_eq(g_counter.load(.acquire), 361);
 }
 
 test("spawn.cpu custom 64 MiB stack_size and deterministic synchronous join", fn()! {

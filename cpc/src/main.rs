@@ -667,11 +667,33 @@ fn compile_file(
     Ok(())
 }
 
+fn resolve_cpc_stack_size() -> usize {
+    const DEFAULT_CPC_STACK_SIZE: usize = 256 * 1024 * 1024;
+    const MIN_CPC_STACK_SIZE: usize = 16 * 1024 * 1024;
+    const MAX_CPC_STACK_SIZE: usize = 2048 * 1024 * 1024;
+    if let Ok(mb_str) = std::env::var("CPC_STACK_MB") {
+        if let Ok(mb) = mb_str.trim().parse::<usize>() {
+            let bytes = mb.saturating_mul(1024 * 1024);
+            if (MIN_CPC_STACK_SIZE..=MAX_CPC_STACK_SIZE).contains(&bytes) {
+                return bytes;
+            }
+        }
+    }
+    if let Ok(bytes_str) = std::env::var("RUST_MIN_STACK") {
+        if let Ok(bytes) = bytes_str.trim().parse::<usize>() {
+            if (MIN_CPC_STACK_SIZE..=MAX_CPC_STACK_SIZE).contains(&bytes) {
+                return bytes.max(DEFAULT_CPC_STACK_SIZE);
+            }
+        }
+    }
+    DEFAULT_CPC_STACK_SIZE
+}
+
 fn main() {
-    const CPC_STACK_SIZE: usize = 64 * 1024 * 1024;
+    let stack_size = resolve_cpc_stack_size();
     let handle = std::thread::Builder::new()
         .name("cpc-main".to_string())
-        .stack_size(CPC_STACK_SIZE)
+        .stack_size(stack_size)
         .spawn(run_main);
     match handle {
         Ok(h) => {
