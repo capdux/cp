@@ -72,3 +72,7 @@
 ## 2026-12-27 — `cap build` Default Resident Zig 0.17 Incremental Daemon (`cap_cp/src/zigDaemon.cp`)
 - Benchmarked Zig 0.17 `--listen=- -fincremental -fno-llvm -fno-lld -fstrip` on CapSurf's real 965-file `wpt_native_cli`: cold initial build 23.5s, warm 1-function edit in 15k-line `wpt_native_runner.zig` **224–243 ms** (vs 24.3s one-shot `-fno-llvm`, **>100× speedup**), smoke-run `rc=0`.
 - Implemented `cap_cp/src/zigDaemon.cp` (Strict-RAII 0 violations) and wired into `cap_cp/src/{nativeBuilder.cp,main.cp}` as the default Debug `Exe` build path (`cap build` / `cap build -d` / `-i`; bypass with `-f` / `--no-inc` / `CAP_NO_INC=1`; transparent fallback to one-shot `zig build-exe`). Verified live end-to-end warm rebuild in **32–36 ms** with atomic binary replacement (`VAL=100 -> 200 -> 300`), deployed `/root/.cap/bin/cap` (1.1M release), and broadcast to all downstream AGYs.
+
+## 2026-12-27 — Official `@cap/rvt` v0.1.0 & `@cap/bimcraft` v0.1.0 (`task-capbim-20261227-upstream-rvt-bimcraft`)
+- Upstreamed CapBIM's isolated OS subprocess worker bridges into `packages/@cap/rvt` (Apache-2.0) and `packages/@cap/bimcraft` (MIT OR Apache-2.0) with configurable `RvtClient`/`BimcraftClient` + backward-compatible top-level helpers and `_procExec.cp` timeout isolation.
+- Verified `cpc brief --strict-raii` 5/5 PASS, `cap/test/testCapBimPkgs.cp` 1/1 PASS (live `/data/dev/capbim/bin/rvt-info --version` + timeout enforcement, 0B leaked), registered in `packages/registry.json`, passed 8/8 CI gates, and resolved `task-capbim-20261227-upstream-rvt-bimcraft`.

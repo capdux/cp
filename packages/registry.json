@@ -46704,5 +46704,37 @@
       "@a2ui/core",
       "@a2ui/agent"
     ]
+  },
+  "@cap/rvt": {
+    "name": "@cap/rvt",
+    "version": "0.1.0",
+    "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust rvt-rs headless Revit (.rvt/.rfa) metadata, element extraction, IFC4, and glTF/GLB export",
+    "path": "packages/@cap/rvt",
+    "main": "src/index.cp",
+    "license": "Apache-2.0",
+    "source_registry": "github",
+    "source_name": "rvt-rs/rvt-rs",
+    "cp_target": "@cap/rvt",
+    "aliases": [
+      "rvt-rs",
+      "rvt",
+      "cap-rvt"
+    ]
+  },
+  "@cap/bimcraft": {
+    "name": "@cap/bimcraft",
+    "version": "0.1.0",
+    "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust BIMCraft headless BIM engine (info, format conversion, code compliance, clash detection, BCF, and sample export)",
+    "path": "packages/@cap/bimcraft",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source_registry": "github",
+    "source_name": "BIMCraft/BIMCraft",
+    "cp_target": "@cap/bimcraft",
+    "aliases": [
+      "bimcraft",
+      "bimcraft-cli",
+      "cap-bimcraft"
+    ]
   }
 }

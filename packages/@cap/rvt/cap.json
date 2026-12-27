@@ -1,0 +1,7 @@
+{
+  "name": "@cap/rvt",
+  "ver": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust rvt-rs headless Revit (.rvt/.rfa) metadata, element extraction, IFC4, and glTF/GLB export.",
+  "main": "src/index.cp"
+}

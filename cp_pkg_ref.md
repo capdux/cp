@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-27 | 收录可安装包：**2301** 个（本地 `packages/` 实装：**2303** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-27 | 收录可安装包：**2303** 个（本地 `packages/` 实装：**2305** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -32,7 +32,7 @@ cap from -rs ./my-rs-project
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **29** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **123** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **319** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **647** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **649** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **318** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **106** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **149** 个包
@@ -536,12 +536,13 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 647 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 649 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@atproto/syntax` | npm:@atproto/syntax, crates.io:atrium-api | `at-uri` | Zero-allocation AT Protocol / Bluesky at:// URI, NSID, and Record Key (rkey) validator, p… | `AtUri`, `invalidAtUri`, `isLowerAlpha`, `isAlpha`, `isDigit` |
 | `@aws-sdk/util-arn-parser` | npm:@aws-sdk/util-arn-parser, crates.io:aws-arn | `arn-parser` | Zero-heap AWS ARN (Amazon Resource Name) parser, formatter, partition validator, resource… | `Arn`, `bytesEq`, `isValidPartition`, `parseArn`, `appendSlice` |
+| `@cap/bimcraft` | cp-native | - | Strict-RAII CP isolated OS worker bindings for pure-Rust BIMCraft headless BIM engine (in… | `WorkerResult`, `runWorkerWithTimeout`, `DEFAULT_BIMCRAFT_TIMEOUT_SEC`, `resolveTimeout`, `BimcraftClient` |
 | `@cap/curl` | c:curl | `curl` | libcurl (v8.23.0) multiprotocol network transfer library (HTTP/FTP/Proxy/Multipart) for C… | `cp_curl_version`, `cp_curl_global_init`, `cp_curl_global_cleanup`, `cp_curl_http_get`, `cp_curl_free` |
 | `@cap/host-io` | cp-native | - | Pure-CP Strict-RAII dual-mode Host I/O abstraction (Standalone vs Capdux Container v1.1)… | `std`, `HostIoMode`, `asStr`, `DuxCapability`, `name` |
 | `@cap/http-wire` | cp-native | - | Zero-dependency RFC 9112 HTTP/1.1 wire parser/serializer and POSIX loopback TCP listener… | `std`, `MAX_HTTP_WIRE_BYTES`, `ParsedHttp1Request`, `Http1Response`, `deinit` |
@@ -550,6 +551,7 @@ cap from -rs ./my-rs-project
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
 | `@cap/proxyline` | npm:@openclaw/proxyline | `proxyline` | Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP… | `asciiLower`, `asciiEqlIgnoreCase`, `isAlphaNum`, `isValidHostnameSyntax`, `isNumericOrIpLiteral` |
 | `@cap/pty-ws` | cp-native | - | Pure-CP Strict-RAII RFC 6455 WebSocket PTY protocol, stream multiplexer with cursor/repla… | - |
+| `@cap/rvt` | cp-native | - | Strict-RAII CP isolated OS worker bindings for pure-Rust rvt-rs headless Revit (.rvt/.rfa… | `WorkerResult`, `runWorkerWithTimeout`, `DEFAULT_RVT_TIMEOUT_SEC`, `resolveTimeout`, `joinToolPath` |
 | `@cap/session-tree` | cp-native | - | Pure-CP OpenCode-style branching session DAG, token-budgeted context compaction engine, a… | `std`, `SESSION_TREE_SCHEMA_VERSION`, `DEFAULT_MAX_SNAPSHOT_BYTES`, `MAX_JSON_DEPTH`, `TOKEN_BASE_OVERHEAD` |
 | `@cap/usrsctp` | c:usrsctp | `usrsctp` | Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP | `cp_usrsctp_init`, `cp_usrsctp_finish`, `cp_usrsctp_socket_create`, `cp_usrsctp_socket_close`, `cp_usrsctp_socket_create_and_close` |
 | `@web/a2a` | cp-native | - | Official Google Agent-to-Agent (A2A) protocol Agent Card & JSON-RPC 2.0 task plugin for c… | `A2aConfig`, `A2aTaskState`, `A2aTaskEntry`, `a2aBytesEql`, `a2aWriteByte` |

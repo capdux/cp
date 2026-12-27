@@ -1,0 +1,7 @@
+{
+  "name": "@cap/bimcraft",
+  "ver": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "description": "Strict-RAII CP isolated OS worker bindings for pure-Rust BIMCraft headless BIM engine (info, format conversion, code compliance, clash detection, BCF, and sample export).",
+  "main": "src/index.cp"
+}
