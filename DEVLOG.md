@@ -59,3 +59,7 @@
 ## 2026-12-27 — Orca Tier 1 & Tier 2 Final Sweep (8 Pure-CP Strict-RAII Modules + `cap-hostd` v0.2.0)
 - Completed full absorption of all remaining high-leverage Orca engineering gems (`cowClone.cp`, `shellEnvDoctor.cp`, `fileLock.cp`, `portDiscovery.cp`, `diffReview.cp`, `elementGrab.cp`, `hangWatchdog.cp`, `sshDeploy.cp` — all MIT Orca `// Origin:` tagged, 0 FFI, 0 `unsafe`, 0 leaks).
 - Verified `cap/test/testOrcaTier1And2.cp` 5/5 PASS (`std.testing.allocator` 0B leaked) + 8/8 ecosystem CI gates PASS, and upgraded standalone `/data/dev/caphostd` to v0.2.0 (`doctor`, `ports`, `deploy-plan`).
+
+## 2026-12-27 — `@agent/a2ui` v0.1.0 Pure-CP Google A2UI v1.0 Generative UI Package
+- Completed 4-way parallel Pure-CP Strict-RAII absorption of `a2ui-project/a2ui` (Apache-2.0, `dcc9f18`) into `packages/@agent/a2ui` (10 files, 10,141 LOC, 0 FFI, 0 `unsafe`, 0 manual heap violations): wire codec + v0.9 compat, `basic/v1` + `mcp/v1` catalogs, URL security + DFS cycle validator, RFC 6901 JSON Pointer `DataModel` + `SurfaceGroupModel`, expression evaluator + `NodeResolver`, v1.0 bidirectional `RpcHandler` + `ActionDispatcher`, `CatalogPruner` + `CapabilityNegotiator` + incremental `DirectJsonStreamParser`, and `cap:a2a` / AG-UI SSE / `@cap/opentui` + WUI bridges.
+- Verified `cap/test/testAgentA2ui.cp` **4/4 PASS** (`std.testing.allocator` 0B leaked), registered in `packages/registry.json`, regenerated `cp_agent_lib_ref.md`, and passed 8/8 ecosystem CI gates.

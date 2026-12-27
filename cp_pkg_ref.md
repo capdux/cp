@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-27 | 收录可安装包：**2298** 个（本地 `packages/` 实装：**2300** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-27 | 收录可安装包：**2301** 个（本地 `packages/` 实装：**2303** 个，含 `registry.json` 总映射 **2612** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -30,12 +30,12 @@ cap from -rs ./my-rs-project
 ## 二、功能域目录
 
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **29** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **121** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **123** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **319** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **647** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **318** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **106** 个包
-7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **148** 个包
+7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **149** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **178** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
@@ -52,7 +52,7 @@ cap from -rs ./my-rs-project
 | `@cap/browser-use` | cp-native | - | Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness (initBrows… | `std`, `BROWSER_USE_VERSION`, `MAX_JSON_DEPTH`, `TRACKER_RING_CAPACITY`, `FNV1A_OFFSET_BASIS` |
 | `@cap/codemode-engine` | cp-native | - | Pure-CP Strict-RAII CodeMode execution engine: AST tool-call scanner, BM25 tool search, O… | `std`, `MAX_VALUE_DEPTH`, `BM25_K1`, `OPENAPI_MAX_ERROR_BODY_CHARS`, `BROWSER_TUNNEL_DEFAULT_TTL_MS` |
 | `@cap/html5ever` | crates.io:html5ever | `html5ever`, `parse5` | html5ever native Rust Servo HTML5 parser, RcDom rewriter & serializer C-ABI bindings for… | `version`, `parseAndSerialize`, `rewriteIndexHtml`, `extractAssetLinks` |
-| `@cap/machine-link` | cp-native | - | Pure-CP Strict-RAII cross-machine pairing handshake, heartbeat sweep, read-only/read-writ… | `std`, `MAX_TUNNELS`, `MAX_HANDSHAKES`, `DEFAULT_PAIRING_TTL_MS`, `DEFAULT_HEARTBEAT_TIMEOUT_MS` |
+| `@cap/machine-link` | cp-native | - | Pure-CP Strict-RAII cross-machine control plane: Orca-grade X25519 Relay pairing & splice… | `std`, `MAX_TUNNELS`, `MAX_HANDSHAKES`, `DEFAULT_PAIRING_TTL_MS`, `DEFAULT_HEARTBEAT_TIMEOUT_MS` |
 | `browserslist` | npm:browserslist | `browserslist-query` | Zero-heap Browserslist query clause parser and browser version matcher | `BrowserOp`, `BrowserClause`, `blqStartsWithWord`, `blqParseU32`, `blqIsDeadBrowser` |
 | `caniuse-api` | npm:caniuse-api | - | Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, get… | `BrowserStat`, `FeatureData`, `BrowserSupport`, `contains`, `parseLeftVersion` |
 | `cheerio-select` | npm:cheerio-select | - | CSS selector engine supporting jQuery positional pseudo-selectors (:first, :last, :eq, :g… | `isFilterName`, `findMatchingParen`, `hasPositionalFilter`, `parseIntArg`, `getLimit` |
@@ -80,10 +80,12 @@ cap from -rs ./my-rs-project
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 121 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 123 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@agent/a2ui` | cp-native | - | Pure-CP zero-FFI Google A2UI v1.0 (v0.9-compatible) generative UI protocol core: wire cod… | - |
+| `@agent/acp` | cp-native | - | Pure-CP zero-FFI Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec, multi-agent dialect… | - |
 | `@agent/approval` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent human-in-the-loop approval gate, wildcard policy… | `PolicyDecision`, `RiskTier`, `TicketStatus`, `VoteDecision`, `AuditEventKind` |
 | `@agent/artifactVault` | cp-native | - | Pure-CP, zero-FFI multi-tenant AI Agent content-addressed artifact vault with SHA-256 ded… | `StorageEncoding`, `CompressionMode`, `AccessPermission`, `VaultConfig`, `validate` |
 | `@agent/audit` | cp-native | - | Pure-CP, zero-FFI multi-tenant tamper-evident SHA-256 hash-chain audit trail for AI agent… | `AuditCategory`, `VerifyFailureReason`, `AuditEventInput`, `AuditEvent`, `clone` |
@@ -1626,7 +1628,7 @@ cap from -rs ./my-rs-project
 
 ## 7. CLI, Terminal, TUI & Logging
 
-> 命令行 / 终端样式 / TUI / 日志（共 148 个包）
+> 命令行 / 终端样式 / TUI / 日志（共 149 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1634,6 +1636,7 @@ cap from -rs ./my-rs-project
 | `@cap/lsp-client` | cp-native | - | Pure-CP LSP 3.17 JSON-RPC client framing, document sync, and diagnostics engine for CapCo… | `std`, `LSP_JSONRPC_VERSION`, `DEFAULT_MAX_FRAME_SIZE`, `DEFAULT_MAX_HEADER_SIZE`, `MAX_JSON_DEPTH` |
 | `@cap/openblas` | c:OpenBLAS | `OpenBLAS`, `openblas` | OpenBLAS (v0.3.29) high-performance BLAS matrix computation (SGEMM/DGEMM/SDOT/DDOT) for C… | `cblas_sgemm`, `cblas_dgemm`, `cblas_sdot`, `cblas_ddot`, `openblas_get_config` |
 | `@cap/opencv` | c++:opencv | `opencv` | OpenCV (v4.10.0) core + imgproc computer vision library for CP via prebuilt dynamic libra… | `cp_cv_version`, `cp_cv_gaussian_blur_u8`, `cp_cv_canny_u8`, `cp_cv_resize_u8`, `version` |
+| `@cap/opentui` | github:anomalyco/opentui | - | OpenTUI native terminal UI engine (Yoga layout, scene graph, text/editor buffers, increme… | - |
 | `@cap/patch` | cp-native | - | Pure-CP Codex-style apply_patch engine with V4A patch parser, unified diff support, multi… | `std`, `PatchLineKind`, `PatchLine`, `PatchHunk`, `PatchOpKind` |
 | `@cap/plugin-sdk` | cp-native | - | Pure-CP Strict-RAII Plugin SDK: definePlugin capability bitmasks, ToolSchemaBuilder Draft… | `std`, `CAP_TOOL`, `CAP_HOOK`, `CAP_AUTH`, `CAP_INTEGRATION` |
 | `@cap/rustybuzz` | crates.io:rustybuzz | `rustybuzz` | rustybuzz native Rust HarfBuzz-compatible OpenType text shaping engine C-ABI bindings | `ShapeMetrics`, `version`, `shapeTsv`, `measure` |
@@ -2185,7 +2188,7 @@ cap from -rs ./my-rs-project
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/oxlint` | crates.io:oxc | `oxc`, `oxlint` | Oxlint (Oxc Rust parser + semantic + AST linter) native C-ABI bindings & cap:task plugin | `LintResult`, `deinit`, `version`, `lint`, `oxlintVinyl` |
-| `@cap/vcs-snapshot` | cp-native | - | Pure-CP Strict-RAII VCS worktree lifecycle manager, .gitignore matcher, unified diff gene… | `std`, `PATCH_CONTEXT_LINES`, `MAX_PATCH_BYTES`, `MAX_TOTAL_PATCH_BYTES`, `SNAPSHOT_MAGIC` |
+| `@cap/vcs-snapshot` | cp-native | - | Pure-CP Strict-RAII VCS worktree lifecycle manager, FICLONE CoW reflink worktree cloner… | `std`, `PATCH_CONTEXT_LINES`, `MAX_PATCH_BYTES`, `MAX_TOTAL_PATCH_BYTES`, `SNAPSHOT_MAGIC` |
 | `@faker-js/faker` | npm:@faker-js/faker | `chance`, `fake`, `fake-rs`, `faker` | Zero-allocation deterministic fake data generator (xoshiro256** PRNG, person/network/text… | `splitmixStep`, `rotl7`, `rotl45`, `appendByte`, `appendBytes` |
 | `aggregate-error` | npm:aggregate-error | - | Create an error from multiple errors with cleaned, indented stack traces in pure CP | `ErrorItem`, `cleanInternalStack`, `AggregateError`, `init`, `errors` |
 | `ajv-draft-04` | npm:ajv-draft-04 | - | Ajv JSON Schema Draft-04 validator with id schemaId and boolean exclusiveMinimum/exclusiv… | `AjvOptions`, `ValidationError`, `LimitCheckResult`, `checkMaximum`, `checkMinimum` |

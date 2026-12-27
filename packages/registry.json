@@ -46686,5 +46686,23 @@
       "@opentui/native",
       "opentui-sys"
     ]
+  },
+  "@agent/a2ui": {
+    "name": "@agent/a2ui",
+    "version": "0.1.0",
+    "description": "Pure-CP zero-FFI Google A2UI v1.0 (v0.9-compatible) generative UI protocol core: wire codec, Catalog & URL security validator, reactive Surface/DataModel & RFC 6901 JSON Pointer, expression/NodeResolver, v1.0 bidirectional RPC & ActionDispatcher, Agent SDK streaming parser/prompt generator, and A2A/AG-UI/TUI bridges",
+    "path": "packages/@agent/a2ui",
+    "main": "src/index.cp",
+    "license": "Apache-2.0",
+    "source_registry": "github",
+    "source_name": "a2ui-project/a2ui",
+    "cp_target": "@agent/a2ui",
+    "aliases": [
+      "a2ui",
+      "google-a2ui",
+      "agent-a2ui",
+      "@a2ui/core",
+      "@a2ui/agent"
+    ]
   }
 }
