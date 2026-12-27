@@ -151,7 +151,7 @@ export * from "./sub_module.cp";
 | 工具指令 | 核心用途与行为 |
 | :--- | :--- |
 | `cpc brief [-n 8] [--zig <path>] [--require-backup] [--keep-zig] <file.cp ...>` | **⭐ 推荐首选：内置原生多文件省 Token 联合校验器**（自动探测 Zig 优先级：`--zig` > `$ZIG_BIN` > `./vendor/zig/zig` > `../vendor/zig/zig` > `/data/dev/cp/vendor/zig/zig` > `zig`）：直接复用内部诊断引擎按 `code` 统计去重前 `N` 条根因 + `--lib` 代码生成 + `zig ast-check` + 4 项纯净度静态门禁（`zig{}`/`var`/`tuple.@N`/`anyopaque`，`--require-backup` 校验 `_.zig` 与膨胀比 `<=1.2`） |
-| `cap <file>` / `cap run [-w\|--watch] <file>` | Debug 模式百毫秒级直接构建并运行（多级自动探测 `cpc`/`zig` + 按需链接已引用包 + 运行期自动注入随包 `sys` 动态库；`-w`/`--watch` 基于 Linux `inotify` 50ms 防抖事件驱动热重载） |
+| `cap <file>` / `cap run [-w <spec>] [-p\|--profile <name>] <file>` | Debug 模式直接构建并运行（多级自动探测 `cpc`/`zig` + 按需链接已引用包 + 运行期自动注入随包 `sys` 动态库；`-w`/`--workers` 指定 Worker 线程规格，`-p`/`--profile` 选择 `cap.json` profile） |
 | `cap lint [--dead\|--deadcode] [path...]` | 运行语法、借用与 4 门禁静态检查；`--dead`/`--deadcode` 静态扫描未引用导出符号与孤立文件 |
 | `cap from <-ts\|-rs> <src_dir> [-o <out_dir>] [--verify]` | 一键将 TypeScript / Rust 工程迁移为 CP（三层依赖解析：`cap:*` 内置 → `@cap/*` 官方 → 递归产出可发布 `cap_modules/<pkg>`；TS `Promise.all`/`Promise.race` 自动映射为 `joinAll`/`race`；`--verify` 自动串联 `cpc check --fix` 自愈闭环） |
 | `cap init [app\|agent\|lib\|web] [dir]` / `add [-d] [-g]` | 初始化脚手架工程（含 `web` 百万 QPS `cap:web` 生产模板）；`add`/`remove`/`update` 管理 `dep`/`dev` |
@@ -160,8 +160,8 @@ export * from "./sub_module.cp";
 | `cap pack [--npm] [--target=<os-arch\|all>] [--out=<dir>]` | 打包主包 `<pkg>-<ver>.tar.zst` + 分平台二进制包与 `pack-manifest.json`（`--npm` 产出 npm 兼容 `.tgz` + 合成 `package.json`） |
 | `cap publish [--registry=<url>] [--access=public\|restricted] [--tag=<tag>] [--otp=<code>] [--dry-run]` | 将 `cap.json` 合成 `package.json` 打包为标准 Gzip `.tgz`，读取 `CAP_TOKEN`/`NPM_TOKEN`/`~/.npmrc` 直发 npm / Verdaccio |
 | `cap pm ls [--filter <pkg>]` / `cap why <pkg>` / `cap cache <dir\|ls\|clean>` | 查看 `cap_modules/` 已安装包（含 `bin` 列表）、依赖溯源与 `~/.cap/cache` 缓存管理 |
-| `cap build [dir]` (`-r`/`-f`/`-s`/`-B`/`-n`/`--single`) | 构建产物（默认动态库优先并装配 `lib/` + 相对 RPATH）：`-r` 全平台矩阵、`-f` ReleaseFast、`-s` ReleaseSmall、`-B` 强制全量、`-n` Nest 动态库、`--single` 全静态单文件 |
-| `cap build --lib` / `--obj` | 输出原生库或底层 `.o` 目标文件；`cap rebuild [--write-prebuilt]` 自动产出静态（`.a`/`.lib`）+ 动态（`.so`/`.dylib`/`.dll`）双产物 |
+| `cap build [-d\|-r] [-m] [-i\|--no-inc] [-f] [-o <out>] [-w <spec>] [-p\|--profile <name>] [dir]` | 构建原生可执行产物（默认 Debug + 模块化 `-m` + **常驻 Zig 0.17 `-fincremental` 原地增量守护进程 `cap __zigd`**，二次热编仅 30–250ms；`-r`/`--release` 为 ReleaseFast，`-f`/`--force` 或 `--no-inc`/`CAP_NO_INC=1` 强制冷编，`-w` 覆盖 Worker 规格，`-p`/`--profile` 继承并覆写 `cap.json` 的 `profiles.<name>`） |
+| `cap build [--exe\|--lib\|--shared\|--cap\|-t <exe\|lib\|shared\|cap>] [-o <out>]` | 指定产物类型：默认 `--exe`（可执行文件）、`--lib`/`--static`（静态库 `.a`）、`--shared`/`--dylib`（动态库 `.so`）、`--cap`/`--capdux`（Capdux 可加载包 `.cap`，自动合成 `refAllDecls` 导出全部 `pub export fn`）；亦支持按 `-o *.a\|*.so\|*.cap` 后缀自动推导（旧 `-n`/`--nest`/`-b`/`-B` 已移除） |
 | `cap test [--filter\|-k <pat>] [dir]` / `bench` / `clean` | 运行测试（支持 `--filter`/`-k` 按名过滤与 `cap demangle` 崩溃堆栈反解提示）、`bench` 基准测试、`clean` 清理 `.cap/` 与 `bin/` |
 | `cpc [compile] <file.cp> -o <out.zig> [--lib] [--nest]` | 编译为 Zig 源码（`--lib` 省略 main；`--nest`/`-n` 开启 `@is_nest` 模式，整文件错误一次性输出） |
 | `cpc check [--json] <file.cp>` | 极速整文件静态语法与借用检查（自动折叠连锁错误 `cascade_of`，`--json` 输出含 `errors`/`root_errors` 与 `edits` 字节替换范围） |
@@ -1043,13 +1043,32 @@ export async fn main() {
     await join(t1);                                       // 协程/任务同步汇聚（规划中的 Task.all/race 见后续版本）
 }
 
-// 同步函数内使用 spawn.cpu 自定义栈大小 + 确定性 task.join() [SYNC_PENDING: 2026-12-27]
+// 同步函数内使用 spawn.cpu 自定义栈大小 + 确定性 task.join()
 // 支持 spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() { ... }) / spawn.cpu(bytes, fn() { ... }) / 环境变量 CP_THREAD_STACK_MB
-fn runHeavySync() {
-    let t = spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() {
-        deepRecursiveWork();
-    });
-    t.join(); // 幂等同步阻塞等待 OS 线程退出（异步函数内仍兼容 await t）
+// 返回句柄类型为 Task（底层等价 *CpTask，可直接存入 [N]Task? 或 ManagedVec<Task>）
+import { ManagedVec } from "cap:col";
+
+let g_next_idx: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
+
+fn runWptBatch(alloc: std.mem.Allocator, files: []const string, threads: usize)! {
+    g_next_idx.store(0, .release);
+    let tasks = ManagedVec<Task>.init(alloc); // 自带 ~init() RAII，无需手写 defer
+
+    for (t of 0..threads) {
+        let h = spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() {
+            while (true) {
+                const i = g_next_idx.fetchAdd(1, .monotonic);
+                if (i >= files.len) break;
+                runSingleWptFile(files[i]);
+            }
+        });
+        tasks.push(h)?;
+    }
+
+    // 确定性同步阻塞等待全部 OS 工作线程安全退出（幂等，异步函数内仍兼容 await h）
+    for (*h of tasks) {
+        h.join();
+    }
 }
 ```
 

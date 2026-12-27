@@ -349,15 +349,16 @@ CP对他们来说 = **保留Zig全部能力，叠加Rust安全检查 + TS风格�
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
 | `cap <file/dir>`                | Debug        | **日常极速运行**：直接运行 `.cp` 脚本或目录，百毫秒级 JIT 式极速构建并在内存/本地直接运行。                                                                                                                    | **已全面实装** |
 | `cap run <file/dir>`            | Debug        | **显式运行模式**：与 `cap <file>` 等价，支持透传参数给用户程序。                                                                                                                                               | **已全面实装** |
-| `cap build [dir]`               | ReleaseSafe  | **当前平台安全发布**：支持增量构建检查，仅编译变动文件，输出独立 Native 可执行文件至 `bin/`。                                                                                                                  | **已全面实装** |
-| `cap build -B` (或 `--force`)   | ReleaseSafe  | **强制全量编译**：忽略 mtime 与缓存状态，强制重新生成中间 Zig 代码与 Native 独立二进制。                                                                                                                       | **已全面实装** |
-| `cap build -r` (或 `--release`) | ReleaseSafe  | **终极矩阵跨平台构建**：单机一口气编译输出 Windows、macOS-ARM、macOS-Intel、Linux-x64、Linux-ARM 全套生产级二进制！                                                                                            | **已全面实装** |
-| `cap build -f`                  | ReleaseFast  | **极限计算性能优化**：榨干硬件算力，消除一切额外运行时检查（可结合 `-r`：`cap build -r -f`）。                                                                                                                 | **已全面实装** |
-| `cap build -s`                  | ReleaseSmall | **极小体积构建**：极限剔除调试信息与体积优化，专用于边缘计算、嵌入式设备与轻量容器（可结合 `-r`）。                                                                                                            | **已全面实装** |
-| `cap build --exe`               | -            | （默认行为）输出独立的系统原生可执行程序。                                                                                                                                                                     | **已全面实装** |
-| `cap build --obj`               | -            | 输出底层的 `.o` 机器码对象文件，供外部链接。                                                                                                                                                                   | **已全面实装** |
-| `cap build --lib`               | -            | 输出系统级静态库 `.a`，供 C/C++ 或宿主语言无缝桥接。                                                                                                                                                           | **已全面实装** |
-| `cap build -n` (或 `--nest` / `-b`) | ReleaseFast | **Nest 智能体容器动态库**：编译为导出标准 C-ABI 的纯状态机动态库（`.so`/`.dll`），供 Nest 容器原生动态热加载（`-b`/`--beam` 为兼容别名）。 | **已全面实装** |
+| `cap build [dir]`               | Debug（默认增量） | **默认极速原地增量构建**：默认开启模块化 `-m` 与常驻 Zig 0.17 `-fincremental` 守护进程（`cap __zigd`，Unix Socket `/tmp/cap-zigd-*.sock` + `/dev/shm` 缓存），二次改函数体仅 **30–250ms** 出原生二进制（亦兼容显式 `-d` / `-i` / `--inc`）。 | **已全面实装** |
+| `cap build -f` (或 `--force`)   | Debug / Release | **强制全量冷编译**：忽略 `.stamp` 缓存并跳过常驻增量守护进程，强制重新生成中间 Zig 代码与独立原生二进制（仅跳过常驻增量亦可用 `--no-inc` 或 `CAP_NO_INC=1`）。 | **已全面实装** |
+| `cap build -r` (或 `--release`) | ReleaseFast  | **生产优化构建**：开启 `ReleaseFast` 极限优化（推荐发布命令：`cap build -r -f`）。 | **已全面实装** |
+| `cap build -o <path>` (或 `--out`) | -         | **自定义输出路径**：指定目标产物路径；若未显式传目标类型参数，按 `.cap` / `.a` / `.so` / `.dylib` 后缀自动推导构建产物类型。 | **已全面实装** |
+| `cap build -w <spec>` (或 `--workers`) | -     | **指定 Worker 线程规格**：覆写 `cap.json` 的 `runtime.workers` / `profiles.<name>.workers`（支持 `0` / `N` / `-1` / `1/2` / `max` / `auto`）。 | **已全面实装** |
+| `cap build -p <name>` (或 `--profile`) | -     | **按 Profile 增量覆写构建**：继承根目录 `cap.json` 的 `dep` 与 `build.link_libs`，按 `profiles.<name>` 覆写 `entry` / `out_bin` / `exclude_libs` / `ldflags` / `workers` 并自动隔离 `.cap/zig-<name>/` 缓存。 | **已全面实装** |
+| `cap build --exe` / `-t exe`    | -            | （默认行为）输出独立的系统原生可执行程序（`./bin/<name>`）。 | **已全面实装** |
+| `cap build --lib` / `--static` / `-t lib` | -  | 输出系统级静态库（`./bin/lib<name>.a`），自动合成 `refAllDecls` 保留导出符号。 | **已全面实装** |
+| `cap build --shared` / `--dylib` / `-t shared` | - | 输出系统级动态共享库（`./bin/lib<name>.so`），支持宿主可执行程序 `std.DynLib.open` 动态热加载。 | **已全面实装** |
+| `cap build --cap` / `--capdux` / `-t cap` | -  | **Capdux 可加载动态包**（`./bin/<name>.cap`，标准 ELF 动态库并自动导出全部 `pub export fn`；旧版 `-n`/`--nest`/`-b`/`-B` 已废弃移除）。 | **已全面实装** |
 | `cap clean`                     | -            | **构建缓存清理**：一键安全清理 `.cap/zig/`、`.cap/zig-cache/`、`.cap/obj/` 与输出目录 `bin/`。                                                                                                                 | **已全面实装** |
 | `cap add <pkg>`                 | -            | **项目级依赖安装**：极速拉取并软链接到 `cap_modules/`，自动将依赖与 Semver 写入 `cap.json`。                                                                                                                   | **已全面实装** |
 | `cap add -g <pkg>`              | -            | **全局依赖注入**：将公共高频依赖安装到 `~/.cap/global/cap_modules/`，作为当前系统所有项目的公共兜底池。                                                                                                        | **已全面实装** |
@@ -4225,6 +4226,42 @@ cpc --workers=1/2 src/main.cp -o out.zig
 - **严禁捕获栈上引用结构体（`ref struct`）**；
 - **严禁捕获局部临时借用（`&T`）**；
 - 跨任务必须使用 `move` 显式转移所有权，或使用 `Shared<T>` / `SharedTensor` 走原子引用计数（`std.atomic`）。
+
+#### 10.4.3 `spawn.cpu` 自定义栈大小与确定性同步 `task.join()`
+
+对于需要**深递归栈**（如 Debug 模式下的浏览器 CSS 级联 / HTML 解析 / QuickJS 执行，默认 8 MiB OS 栈不足）或**纯同步多线程批跑**（无需外层 `async` 调度器）的场景，`spawn.cpu` 原生支持自定义栈大小与确定性阻塞等待 `task.join()`：
+
+- **可配置栈大小**：支持 `spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() { ... })`、`spawn.cpu(64 * 1024 * 1024, fn() { ... })`、单参默认 `spawn.cpu(fn() { ... })` 以及环境变量 `CP_THREAD_STACK_MB` 兜底；
+- **统一句柄类型 `Task`**：`spawn` / `spawn.cpu` 返回的句柄类型为 `Task`（底层等价 `*CpTask`），可直接存入 `[N]Task?` 或 `ManagedVec<Task>`；
+- **同步 `task.join()` 与异步 `await task` 共存**：同步函数内调用 `task.join()` 确定性阻塞等待 OS 线程安全退出（幂等可重入，不重复 join）；异步协程内仍可 `await task`（完成时自动 `detach` 零线程泄漏）。
+
+```cp
+import { ManagedVec } from "cap:col";
+
+let g_next_idx: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
+
+fn runWptBatch(alloc: std.mem.Allocator, files: []const string, threads: usize)! {
+    g_next_idx.store(0, .release);
+    let tasks = ManagedVec<Task>.init(alloc); // 自带 ~init() RAII，无需手写 defer
+
+    // 启动 N 个 64 MiB 栈的物理工作线程，从原子队列动态领活
+    for (t of 0..threads) {
+        let h = spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() {
+            while (true) {
+                const i = g_next_idx.fetchAdd(1, .monotonic);
+                if (i >= files.len) break;
+                runSingleWptFile(files[i]);
+            }
+        });
+        tasks.push(h)?;
+    }
+
+    // 确定性等待全部工作线程执行完毕并安全退出
+    for (*h of tasks) {
+        h.join();
+    }
+}
+```
 
 ---
 
