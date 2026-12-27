@@ -31,6 +31,7 @@ import {
 } from "./runner.cp";
 import { prepareCloudPublishPlan } from "./cloudPublish.cp";
 import { syncPackageBinaryRelease } from "./binaryRelease.cp";
+import { runZigDaemonServer } from "./zigDaemon.cp";
 import {
     saveCloudLogin,
     clearCloudLogin,
@@ -441,11 +442,23 @@ fn main() {
         return;
     }
 
+    // --- Internal Resident Zig Incremental Daemon (`cap __zigd`) ---
+    if (std.mem.eql(u8, cmd, "__zigd")) {
+        const sock_p = args_iter.next() ?? return;
+        const cache_d = args_iter.next() ?? return;
+        const idle_s = args_iter.next() ?? "1800";
+        const zig_cmd = args_iter.next() ?? return;
+        const idle_secs = std.fmt.parseInt(u64, idle_s, 10) catch 1800;
+        runZigDaemonServer(alloc, sock_p, cache_d, idle_secs, zig_cmd);
+        return;
+    }
+
     // --- Native Build, Test, Run, Bench, Fuzz, Task ---
     if (std.mem.eql(u8, cmd, "build")) {
         let dir: []const u8 = ".";
         let release = false;
         let force = false;
+        let incremental = true;
         let kind: BuildKind = .Exe;
         let kind_explicit = false;
         let profile: []const u8 = "";
@@ -458,6 +471,10 @@ fn main() {
                 release = false;
             } else if (std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--modular")) {
                 // Modular incremental compilation is always enabled in cap_cp.
+            } else if (std.mem.eql(u8, arg, "-i") || std.mem.eql(u8, arg, "--inc") || std.mem.eql(u8, arg, "--incremental")) {
+                incremental = true;
+            } else if (std.mem.eql(u8, arg, "--no-inc") || std.mem.eql(u8, arg, "--no-incremental")) {
+                incremental = false;
             } else if (std.mem.eql(u8, arg, "-f") || std.mem.eql(u8, arg, "--force")) {
                 force = true;
             } else if (std.mem.eql(u8, arg, "--lib") || std.mem.eql(u8, arg, "--static")) {
@@ -504,7 +521,7 @@ fn main() {
                 kind = .SharedLib;
             }
         }
-        const out_bin = buildProjectNative(alloc, dir, release, force, kind, profile, out_override, workers_override) catch {
+        const out_bin = buildProjectNative(alloc, dir, release, force, kind, profile, out_override, workers_override, incremental) catch {
             println("Error: native build failed.");
             unsafe { exit(1); }
         };

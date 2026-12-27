@@ -14,6 +14,7 @@ import {
     listDirEntries,
     resolveCpcBin,
 } from "./fastfs.cp";
+import { requestZigDaemonBuild } from "./zigDaemon.cp";
 
 pub err BuilderError {
     OutOfMemory,
@@ -50,6 +51,7 @@ pub enum BuildKind: u8 {
 pub struct BuildOptions {
     pub release: bool,
     pub force: bool,
+    pub incremental: bool = true,
     pub kind: BuildKind = .Exe,
     pub emit_dir: []const u8,
     pub out_bin: []const u8,
@@ -63,6 +65,7 @@ pub fn defaultBuildOptions(): BuildOptions {
     return BuildOptions{
         release: false,
         force: false,
+        incremental: true,
         kind: .Exe,
         emit_dir: ".cap/zig",
         out_bin: "bin/app",
@@ -354,7 +357,17 @@ pub fn buildSingleCp(
         compile_zig.appendSlice(entry_zig.asSlice()) catch return BuilderError.OutOfMemory;
     }
 
-    // 4. Compile modular Zig -> native executable (`exe`), static/shared library (`lib`/`shared`), or Capdux `.cap`
+    // 4. Fast resident incremental path (default for Debug Exe unless `-f`/`--no-inc`/`CAP_NO_INC=1`)
+    if (opts.kind == .Exe && !opts.release && !opts.force && opts.incremental) {
+        if (requestZigDaemonBuild(alloc, compile_zig.asSlice(), opts.link_libs, opts.extra_ldflags, opts.out_bin)) {
+            writeFileSync(stamp_path.asSlice(), expected_stamp.asSlice());
+            let out_inc = OwnedBytes.init(alloc);
+            out_inc.appendSlice(opts.out_bin) catch return BuilderError.OutOfMemory;
+            return out_inc;
+        }
+    }
+
+    // 5. Compile modular Zig -> native executable (`exe`), static/shared library (`lib`/`shared`), or Capdux `.cap`
     const opt_flag: []const u8 = if (opts.release) "-O ReleaseFast" else "-O Debug";
     let zig_cmd = OwnedBytes.init(alloc);
     if (opts.kind == .Exe) {
@@ -552,6 +565,7 @@ pub fn buildProjectNative(
     profile_name: []const u8 = "",
     out_bin_override: []const u8 = "",
     workers_override: []const u8 = "",
+    incremental: bool = true,
 ): OwnedBytes!BuilderError {
     let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
     if (cfg.entry_rel.asSlice().len == 0) cfg.entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
@@ -610,6 +624,7 @@ pub fn buildProjectNative(
     return buildSingleCp(alloc, entry_abs.asSlice(), BuildOptions{
         release: release,
         force: force,
+        incremental: incremental,
         kind: kind,
         emit_dir: emit_abs.asSlice(),
         out_bin: out_abs.asSlice(),
