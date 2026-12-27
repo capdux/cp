@@ -1042,6 +1042,15 @@ export async fn main() {
     let single = await t2;
     await join(t1);                                       // 协程/任务同步汇聚（规划中的 Task.all/race 见后续版本）
 }
+
+// 同步函数内使用 spawn.cpu 自定义栈大小 + 确定性 task.join() [SYNC_PENDING: 2026-12-27]
+// 支持 spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() { ... }) / spawn.cpu(bytes, fn() { ... }) / 环境变量 CP_THREAD_STACK_MB
+fn runHeavySync() {
+    let t = spawn.cpu({ stack_size: 64 * 1024 * 1024 }, fn() {
+        deepRecursiveWork();
+    });
+    t.join(); // 幂等同步阻塞等待 OS 线程退出（异步函数内仍兼容 await t）
+}
 ```
 
 ### 2. 多线程共享、闭包自动 RAII 锁与硬件原子原语 (`cap:sync`)

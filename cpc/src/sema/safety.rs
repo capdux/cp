@@ -293,6 +293,9 @@ impl Analyzer {
                     || name.starts_with("Shared<")
                     || name == "Atomic"
                     || name.starts_with("Atomic<")
+                    || name.starts_with("std.atomic.")
+                    || name == "std.Thread.Mutex"
+                    || name == "std.Thread.RwLock"
                     || name == "SharedTensor"
                     || name == "Mutex"
                     || name.starts_with("Mutex<")

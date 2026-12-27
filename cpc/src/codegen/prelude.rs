@@ -680,6 +680,13 @@ impl ModuleFeatures {
                 }
             }
             Expr::Call(c) => {
+                if let Expr::Member(m) = &*c.callee {
+                    if let Expr::Ident(obj_id) = &*m.obj {
+                        if obj_id.sym == "spawn" && m.prop.sym == "cpu" {
+                            self.needs_actors = true;
+                        }
+                    }
+                }
                 if let Expr::Ident(id) = &*c.callee {
                     if id.sym == "test" && (c.args.len() == 2 || c.args.len() == 3) {
                         self.needs_cap_test = true;
@@ -787,6 +794,7 @@ impl ModuleFeatures {
                         | "@create_pending_task"
                         | "@complete_task"
                         | "@task_spawn"
+                        | "@task_spawn_cpu"
                         | "@task_join"
                 ) {
                     self.needs_actors = true;

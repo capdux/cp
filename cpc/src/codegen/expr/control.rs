@@ -453,7 +453,10 @@ impl Codegen {
                         __single_task.lock.acquire(); \
                         if (__single_task.state == 2) {{ \
                             ctx.await_result = __single_task.base.await_result; \
+                            const __th_det = __single_task.os_thread; \
+                            __single_task.os_thread = null; \
                             __single_task.lock.release(); \
+                            if (__th_det) |__th| {{ __th.detach(); }} \
                             ctx.pc = {2}; \
                             continue; \
                         }} else {{ \

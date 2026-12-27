@@ -1801,12 +1801,34 @@ impl Codegen {
                         }
                     }
                 };
-                if (callee == "spawn" || callee == "@task_spawn" || callee == "@task_spawn_cpu")
-                    && call.args.len() == 1
+                if ((callee == "spawn" || callee == "@task_spawn") && call.args.len() == 1)
+                    || (callee == "@task_spawn_cpu"
+                        && (call.args.len() == 1 || call.args.len() == 2))
                 {
-                    let task_fn = match &call.args[0] {
+                    let (stack_size_expr, fn_arg) =
+                        if callee == "@task_spawn_cpu" && call.args.len() == 2 {
+                            let explicit_stack = match &call.args[0] {
+                                Expr::Object(fields) => {
+                                    let mut found: Option<String> = None;
+                                    for f in fields {
+                                        if let Some(ref k) = f.key {
+                                            if k.sym == "stack_size" || k.sym == "stackSize" {
+                                                found = Some(self.generate_expr(&f.val));
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    found.unwrap_or_else(|| "0".to_string())
+                                }
+                                other => self.generate_expr(other),
+                            };
+                            (explicit_stack, &call.args[1])
+                        } else {
+                            ("0".to_string(), &call.args[0])
+                        };
+                    let task_fn = match fn_arg {
                         Expr::Ident(id) => id.sym.clone(),
-                        Expr::Arrow(_) => self.generate_expr(&call.args[0]),
+                        Expr::Arrow(_) => self.generate_expr(fn_arg),
                         _ => "Unknown".to_string(),
                     };
                     let mut captures = String::new();
@@ -1841,7 +1863,7 @@ impl Codegen {
                     let rt_nid = self.rt_sym("current_node_id");
                     let rt_lid = self.rt_sym("next_local_id");
                     if callee == "@task_spawn_cpu" {
-                        return format!("(blk: {{ _ = {2}.fetchAdd(1, .acquire); const arena_ptr = std.heap.page_allocator.create(std.heap.ArenaAllocator) catch unreachable; arena_ptr.* = std.heap.ArenaAllocator.init(std.heap.page_allocator); const task_ptr = arena_ptr.allocator().create(CpTask) catch unreachable; task_ptr.* = .{{ .arena = arena_ptr }}; const sub_ctx = arena_ptr.allocator().create({0}_Context) catch unreachable; sub_ctx.* = undefined; sub_ctx.pc = 0; sub_ctx.arena = arena_ptr; sub_ctx._parent = @ptrCast(task_ptr); sub_ctx._parent_fn = @ptrCast(&__cp_task_bridge); {1} const p = PID{{ .node_id = {3}, .local_id = {4} }}; {4} += 1; sub_ctx._self = p; const _CpuRunner = struct {{ pub fn run(c: *anyopaque) void {{ {0}(c) catch {{}}; }} }}; const _th = std.Thread.spawn(.{{}}, _CpuRunner.run, .{{@as(*anyopaque, @ptrCast(sub_ctx))}}) catch unreachable; _th.detach(); break :blk task_ptr; }})", task_fn, captures, rt_act, rt_nid, rt_lid);
+                        return format!("(blk: {{ _ = {2}.fetchAdd(1, .acquire); const arena_ptr = std.heap.page_allocator.create(std.heap.ArenaAllocator) catch unreachable; arena_ptr.* = std.heap.ArenaAllocator.init(std.heap.page_allocator); const task_ptr = arena_ptr.allocator().create(CpTask) catch unreachable; task_ptr.* = .{{ .arena = arena_ptr }}; const sub_ctx = arena_ptr.allocator().create({0}_Context) catch unreachable; sub_ctx.* = undefined; sub_ctx.pc = 0; sub_ctx.arena = arena_ptr; sub_ctx._parent = @ptrCast(task_ptr); sub_ctx._parent_fn = @ptrCast(&__cp_task_bridge); {1} const p = PID{{ .node_id = {3}, .local_id = {4} }}; {4} += 1; sub_ctx._self = p; const _CpuRunner = struct {{ pub fn run(c: *anyopaque) void {{ {0}(c) catch {{}}; }} }}; const _stack_bytes: usize = cp_resolve_cpu_stack_size(@as(usize, @intCast({5}))); const _cfg: std.Thread.SpawnConfig = if (_stack_bytes > 0) .{{ .stack_size = _stack_bytes }} else .{{}}; const _th = std.Thread.spawn(_cfg, _CpuRunner.run, .{{@as(*anyopaque, @ptrCast(sub_ctx))}}) catch unreachable; task_ptr.lock.acquire(); task_ptr.os_thread = _th; task_ptr.lock.release(); break :blk task_ptr; }})", task_fn, captures, rt_act, rt_nid, rt_lid, stack_size_expr);
                     }
                     return format!("(blk: {{ _ = {2}.fetchAdd(1, .acquire); const arena_ptr = std.heap.page_allocator.create(std.heap.ArenaAllocator) catch unreachable; arena_ptr.* = std.heap.ArenaAllocator.init(std.heap.page_allocator); const task_ptr = arena_ptr.allocator().create(CpTask) catch unreachable; task_ptr.* = .{{ .arena = arena_ptr }}; const sub_ctx = arena_ptr.allocator().create({0}_Context) catch unreachable; sub_ctx.* = undefined; sub_ctx.pc = 0; sub_ctx.arena = arena_ptr; sub_ctx._parent = @ptrCast(task_ptr); sub_ctx._parent_fn = @ptrCast(&__cp_task_bridge); {1} const p = PID{{ .node_id = {3}, .local_id = {4} }}; {4} += 1; sub_ctx._self = p; schedule(@ptrCast(&{0}), @ptrCast(sub_ctx)); break :blk task_ptr; }})", task_fn, captures, rt_act, rt_nid, rt_lid);
                 }
