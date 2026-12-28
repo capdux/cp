@@ -1,0 +1,41 @@
+// Origin: Unified barrel for @cap/ui/src/terminal (Ported from _ref/blood/pkg/ui/terminal/*.blood, MIT, anomalyco/blood, commit 302a713fa5f2)
+
+import theme_mod from "./theme.cp";
+import input_mod from "./input.cp";
+import links_mod from "./links.cp";
+import shell_hooks_mod from "./shellHooks.cp";
+import transport_mod from "./transport.cp";
+import workspaces_mod from "./workspaces.cp";
+import session_state_mod from "./sessionState.cp";
+import session_parser_mod from "./sessionParser.cp";
+import session_core_mod from "./sessionCore.cp";
+import session_selection_mod from "./sessionSelection.cp";
+import cell_art_mod from "./cellArt.cp";
+import glyph_raster_mod from "./glyphRaster.cp";
+import kitty_transfer_mod from "./kittyTransfer.cp";
+import kitty_media_core_mod from "./kittyMediaCore.cp";
+import kitty_media_place_mod from "./kittyMediaPlace.cp";
+import kitty_media_anim_mod from "./kittyMediaAnim.cp";
+import render_core_mod from "./renderCore.cp";
+import render_draw_mod from "./renderDraw.cp";
+import render_overlay_mod from "./renderOverlay.cp";
+
+pub const theme = theme_mod;
+pub const input = input_mod;
+pub const links = links_mod;
+pub const shellHooks = shell_hooks_mod;
+pub const transport = transport_mod;
+pub const workspaces = workspaces_mod;
+pub const sessionState = session_state_mod;
+pub const sessionParser = session_parser_mod;
+pub const sessionCore = session_core_mod;
+pub const sessionSelection = session_selection_mod;
+pub const cellArt = cell_art_mod;
+pub const glyphRaster = glyph_raster_mod;
+pub const kittyTransfer = kitty_transfer_mod;
+pub const kittyMediaCore = kitty_media_core_mod;
+pub const kittyMediaPlace = kitty_media_place_mod;
+pub const kittyMediaAnim = kitty_media_anim_mod;
+pub const renderCore = render_core_mod;
+pub const renderDraw = render_draw_mod;
+pub const renderOverlay = render_overlay_mod;

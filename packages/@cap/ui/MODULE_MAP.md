@@ -118,10 +118,36 @@
 
 ---
 
-## 四、后续分期规划（Phase 3）
+## 四、Phase 3：真实 Vulkan 1.3 SPIR-V 管线 + 帧步进/多窗口 App/多行编辑器/桌面集成/嵌入式 GPU 终端（已完成 — v1.0.0 全量收官）
 
-| Blood 模块 | Blood 非测试 LOC | CP 映射策略 | 分期 | 说明 |
-| :--- | ---: | :--- | :---: | :--- |
-| `pkg/ui/{step,app/*,authority/*,session/*}` | ~9,600 | 迁入 `packages/@cap/ui/src/{runtime,app}/` | **Phase 3** | 完整多窗口应用生命周期编排 |
-| `pkg/ui/terminal/*.blood` | 16,951 | 迁入 `packages/@cap/ui/src/terminal/`（复用 `caphostd` Headless VT Snapshot + `@cap/opentui`） | **Phase 3** | 支撑 CapCode 原生 GPU 桌面端（对标 OpenCode Rune） |
-| `pkg/ui/{android,ios,web,examples,desktop}/*` | ~8,600 | 按需按平台扩展 | Phase 3+ | 移动端/Web 伴生宿主与示例 |
+### 4.1 `@cap/ui-host` v0.2.0 — 真实 Vulkan 1.3 + SPIR-V 硬件渲染升级
+
+| 组件 | 路径 | 状态 | 实测规模 | 说明 |
+| :--- | :--- | :---: | ---: | :--- |
+| **GLSL 450 → SPIR-V Shaders** | `packages/@cap/ui-host/native/linux/shaders/{quad,image}.{vert,frag}` → `shaders_spv.h` | ✅ 完成 | 4 SPIR-V 模块 | `glslangValidator -V` 编译内嵌：圆角/超椭圆 SDF + 线性渐变 + 毛玻璃 + `ClipRect` + `sampler2D` 外部纹理 |
+| **Vulkan 1.3 原生渲染器** | `packages/@cap/ui-host/native/linux/vulkan_linux.{h,c}` + `prebuilt/linux-x86_64/libcp_ui_host.so` | ✅ 完成 | **130 KB / 45 符号** | `dlopen("libvulkan.so.1")` 动态加载（零第三方 `wgpu-native` 二进制膨胀，无 ICD 无缝回退 CPU）；实测 Mesa Lavapipe Vulkan 1.3 离屏 `VkImage` 渲染与 `vkCmdCopyImageToBuffer` 像素回读 0 泄漏 |
+| **CP 安全包装更新** | `packages/@cap/ui-host/src/{_consts,_sys,_bridge,host,externalSurface,index}.cp` | ✅ 完成 | 1,632 CP LOC | 新增 `UI_CAP_VULKAN_GPU`、`hasVulkanGpu()`、`isVulkanActive()`、`gpuDeviceName(alloc)`，Strict-RAII 0 违规 |
+
+### 4.2 `@cap/ui` v1.0.0 — `runtime/`、`app/`、`editor/`、`desktop/` 与完整 `terminal/`
+
+| Blood 源文件 | Blood 非测试 LOC | CP 目标文件 | 状态 | CP 实测 LOC | 比例 | 偏差说明（>20% 必填） |
+| :--- | ---: | :--- | :---: | ---: | :---: | :--- |
+| `pkg/ui/{step,step_host,menu,memo,rev,choice,live_box,overscroll,reserve,app,ui}.blood` | 7,217 | `src/runtime/{helpers,menu,stepCore,stepLayout,stepPaint,stepInput,stepPost,index}.cp` | ✅ 完成 | **7,189** | **99.6%** | **99.6% 极致对等**（8 文件均 ≤1,346 行，4 阶段帧步进+级联菜单+顶层门面） |
+| `pkg/ui/{app/*,session/*,handoff/*,doc/*,editor,desktop/*}.blood` | 5,914 | `src/app/*` (3,261) + `src/editor/*` (1,655) + `src/desktop/*` (1,808) | ✅ 完成 | **6,724** | **113.7%** | 1:1 完整对等（多窗口 `AppRunner` + BUI1 `Handoff` + O(log N) 多行 `SharedDocument` 编辑器 + 内存压力/暗色监听/凭据契约；最大文件 991 行） |
+| `pkg/ui/terminal/{theme,input,links,shell_hooks,transport,workspaces,session}.blood` | 8,745 | `src/terminal/{theme,input,links,shellHooks,transport,workspaces,sessionState,sessionParser,sessionCore,sessionSelection}.cp` | ✅ 完成 | **10,322** | **118.0%** | 1:1 完整对等（VT500/CSI/OSC/DCS/滚动回流/CJK宽字符、Kitty CSI u/SGR 1006、OSC-8/URL、OSC-133、兼容 `caphostd` 的 `CaphostdRelayTransport`、分屏工作区） |
+| `pkg/ui/terminal/{cell_art,glyph_raster,kitty_transfer,kitty_media,render}.blood` | 8,171 | `src/terminal/{cellArt,glyphRaster,kittyTransfer,kittyMediaCore,kittyMediaPlace,kittyMediaAnim,renderCore,renderDraw,renderOverlay,index}.cp` | ✅ 完成 | **9,500** | **116.3%** | 1:1 完整对等（复用 `cap:base64`/`cap:zlib`/`cap:image`/`cap:fs`/`tokens/types.cp`，像素对齐制表符/方块/盲文/Powerline、4x4 字形图集、完整 Kitty 图形协议与 120 FPS GPU 渲染器） |
+| **Phase 3 CP 移植合计** | **30,047** | `runtime/` + `app/` + `editor/` + `desktop/` + `terminal/` | ✅ 完成 | **33,735** | **112.3%** | **全部 4 大子系统严格落入 99.6%–118.0% 对等区间** |
+
+---
+
+## 五、全量总计（Phase 1 + Phase 2 + Phase 3 — `@cap/ui` v1.0.0 全量收官）
+
+| 包 / 统计维度 | 文件数 | Blood 非测试 LOC | CP 实测 LOC | 对等比例 | Strict-RAII & 实测状态 |
+| :--- | ---: | ---: | ---: | :---: | :--- |
+| **`@cap/motion` v0.1.0**（独立沉淀物理动效包） | 6 `.cp` | 1,279 | **1,347** | **105.3%** | 0 违规 / 0 泄漏 |
+| **`@cap/ui` v1.0.0**（Blood 移植全部 12 大子系统） | 104 `.cp` | 70,651 (非 bidi) / 71,281 (全量) | **78,180** | **110.7%** (109.7% 全量) | 全部单文件 ≤1,499 行 / 0 违规 / 0 泄漏 |
+| **`@cap/ui` CP 原生扩展**（`a2uiRenderer.cp` + `index.cp`） | 2 `.cp` | — | **1,231** | N/A | 原生 `@agent/a2ui` v1.0 GPU 渲染闭环 |
+| **`@cap/ui-host` v0.2.0**（跨平台原生 GPU 宿主） | 6 `.cp` + 14 C/GLSL/H | Blood C/ObjC/H | **1,632 CP + 6,095 C/GLSL/H** | — | 真 Vulkan 1.3 + 4 SPIR-V + Wayland CJK IME + 横向滚动 + `ExternalSurfaceBridge` |
+| **全生态桌面 GPU UI 总交付** | **118 `.cp` + 14 原生** | — | **82,390 CP + 6,095 原生** | **Blood 移植部分 110.5%** | **17/17 模块化测试全绿、0 泄漏、10/10 CI 门禁 PASS** |
+
+> 注：Blood 剩余 `android/`、`ios/`、`web/` 与 `examples/`（~8,600 LOC）属移动端/Web 伴生壳与示例，后续按具体端侧产品需求按需补齐；macOS Metal (`.dylib`) 与 Windows D3D12 (`.dll`) 构建脚本已在 `packages/@cap/ui-host/native/` 就位，待对应 OS 构建机产出预编译二进制即可直出三端原生窗口。

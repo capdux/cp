@@ -46,6 +46,8 @@ type FnPresentFrame = *const fn (
     u64
 ) callconv(.c) u64;
 type FnReadbackRgba = *const fn (u64, ([*]u8)?, u64, (*u32)?, (*u32)?) callconv(.c) u64;
+type FnIsVulkanActive = *const fn (u64) callconv(.c) u32;
+type FnGpuDeviceName = *const fn (u64, ([*]u8)?, u32) callconv(.c) u32;
 
 type FnUploadImage = *const fn (u64, u64, ([*]const u8)?, u64, u64, u64) callconv(.c) u64;
 type FnSetExternalSurface = *const fn (u64, u64, ([*]const u8)?, u32, u32, u32, u32) callconv(.c) u64;
@@ -103,6 +105,8 @@ struct HostApiTable {
     present_frame: usize = 0;
     gpu_fence: usize = 0;
     readback_rgba: usize = 0;
+    is_vulkan_active: usize = 0;
+    gpu_device_name: usize = 0;
     upload_image: usize = 0;
     release_image: usize = 0;
     set_external_surface: usize = 0;
@@ -178,6 +182,8 @@ fn ensureLoaded(): bool {
     g_api.present_frame = unsafe { sys.dlsym(h, "cap_ui_present_frame") };
     g_api.gpu_fence = unsafe { sys.dlsym(h, "cap_ui_gpu_fence") };
     g_api.readback_rgba = unsafe { sys.dlsym(h, "cap_ui_readback_rgba") };
+    g_api.is_vulkan_active = unsafe { sys.dlsym(h, "cap_ui_is_vulkan_active") };
+    g_api.gpu_device_name = unsafe { sys.dlsym(h, "cap_ui_gpu_device_name") };
     g_api.upload_image = unsafe { sys.dlsym(h, "cap_ui_upload_image") };
     g_api.release_image = unsafe { sys.dlsym(h, "cap_ui_release_image") };
     g_api.set_external_surface = unsafe { sys.dlsym(h, "cap_ui_set_external_surface") };
@@ -416,6 +422,18 @@ pub fn readbackRgba(host: u64, dst: []u8, out_w: *u32, out_h: *u32): u64 {
     if (!ensureLoaded() || g_api.readback_rgba == 0) return 0;
     const f: FnReadbackRgba = unsafe { @ptrFromInt(g_api.readback_rgba) };
     return unsafe { f(host, optMutU8(dst), dst.len as u64, out_w, out_h) };
+}
+
+pub fn isVulkanActive(host: u64): bool {
+    if (!ensureLoaded() || g_api.is_vulkan_active == 0) return false;
+    const f: FnIsVulkanActive = unsafe { @ptrFromInt(g_api.is_vulkan_active) };
+    return unsafe { f(host) } != 0;
+}
+
+pub fn gpuDeviceName(host: u64, out_buf: []u8): u32 {
+    if (!ensureLoaded() || g_api.gpu_device_name == 0) return 0;
+    const f: FnGpuDeviceName = unsafe { @ptrFromInt(g_api.gpu_device_name) };
+    return unsafe { f(host, optMutU8(out_buf), out_buf.len as u32) };
 }
 
 pub fn uploadImage(host: u64, id: u64, rgba: []const u8, w: u64, h: u64): u64 {

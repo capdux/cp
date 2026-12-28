@@ -1,5 +1,5 @@
-// Origin: Unified barrel entry for @cap/ui (Phase 1 + Phase 2 Pure Safe CP GPU UI Engine, ported from _ref/blood/pkg/ui MIT commit 302a713fa5f2)
-// Exposes structured namespaces to avoid cross-submodule symbol collisions while preserving direct access.
+// Origin: Unified barrel entry for @cap/ui v1.0.0 (Phase 1 + Phase 2 + Phase 3 Pure Safe CP GPU UI Engine, ported from _ref/blood/pkg/ui MIT commit 302a713fa5f2)
+// Exposes structured namespaces across the complete desktop GPU UI stack (zero symbol collisions).
 
 import style_mod from "./style.cp";
 import gpu_mod from "./gpu/index.cp";
@@ -18,6 +18,11 @@ import a11y_mod from "./a11y.cp";
 import a11y_tree_mod from "./a11yTree.cp";
 import canvas_mod from "./canvas.cp";
 import tokens_mod from "./tokens/index.cp";
+import runtime_mod from "./runtime/index.cp";
+import app_mod from "./app/index.cp";
+import editor_mod from "./editor/index.cp";
+import desktop_mod from "./desktop/index.cp";
+import terminal_mod from "./terminal/index.cp";
 
 pub const style = style_mod;
 pub const gpu = gpu_mod;
@@ -36,7 +41,12 @@ pub const a11y = a11y_mod;
 pub const a11yTree = a11y_tree_mod;
 pub const canvas = canvas_mod;
 pub const tokens = tokens_mod;
+pub const runtime = runtime_mod;
+pub const app = app_mod;
+pub const editor = editor_mod;
+pub const desktop = desktop_mod;
+pub const terminal = terminal_mod;
 
 pub fn version(): []const u8 {
-    return "0.2.0";
+    return "1.0.0";
 }

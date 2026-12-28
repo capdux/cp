@@ -173,6 +173,7 @@ pub const UI_CAP_A11Y: u64 = 1 << 13;
 pub const UI_CAP_IME: u64 = 1 << 14;
 pub const UI_CAP_QUAD_FROST: u64 = 1 << 18;
 pub const UI_CAP_HSCROLL: u64 = 1 << 19;
+pub const UI_CAP_VULKAN_GPU: u64 = 1 << 20;
 
 // 2-Layer 6-Band GPU instance flags
 pub const UI_QUAD_RECT: u32 = 0;

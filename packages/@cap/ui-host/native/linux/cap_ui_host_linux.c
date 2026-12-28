@@ -6,6 +6,7 @@
 
 #include "cap_ui_host.h"
 #include "cap_ui_host_table.h"
+#include "vulkan_linux.h"
 
 #include <errno.h>
 #include <math.h>
@@ -286,6 +287,7 @@ typedef struct CapHostWindow {
     uint8_t        *fb_rgba;
     size_t          fb_cap;
     uint64_t        fence_counter;
+    CapVkRenderer  *vk;
 
     // External textures (1..64) and uploaded images (1..128)
     CapTextureSlot  ext_slots[UI_MAX_EXTERNAL];
@@ -1269,6 +1271,10 @@ static void cap_window_destroy_raw(void *ptr) {
         xcb_disconnect(w->xcb_conn);
     }
 
+    if (w->vk) {
+        cap_vk_destroy(w->vk);
+        w->vk = NULL;
+    }
     free(w->clipboard);
     free(w->fb_rgba);
     pthread_mutex_destroy(&w->mu);
@@ -1404,7 +1410,7 @@ uint32_t cap_ui_abi_version(void) {
 }
 
 uint64_t cap_ui_capabilities(void) {
-    return UI_CAP_TRIS
+    uint64_t caps = UI_CAP_TRIS
          | UI_CAP_GLASS
          | UI_CAP_EXTERNAL_TEX
          | UI_CAP_UI_SCALE
@@ -1412,6 +1418,10 @@ uint64_t cap_ui_capabilities(void) {
          | UI_CAP_IME
          | UI_CAP_QUAD_FROST
          | UI_CAP_HSCROLL;
+    if (cap_vk_probe_available()) {
+        caps |= UI_CAP_VULKAN_GPU;
+    }
+    return caps;
 }
 
 uint64_t cap_ui_now_ns(void) {
@@ -1449,6 +1459,7 @@ uint64_t cap_ui_open(uint64_t w_pt, uint64_t h_pt, const uint8_t *title_ptr, uin
         return 0uLL;
     }
     memset(win->fb_rgba, 0, (size_t)win->fb_w * (size_t)win->fb_h * 4u);
+    win->vk = cap_vk_create(win->fb_w, win->fb_h);
 
     uint64_t handle = cap_host_table_alloc(&g_host_table, win);
     if (handle == 0uLL) {
@@ -1797,16 +1808,12 @@ uint64_t cap_ui_present_frame(
         return 0uLL;
     }
 
-    // Clear framebuffer according to theme / window kind
+    // Clear color according to theme / window kind
     uint8_t bg_r = w->light_theme ? 245u : 20u;
     uint8_t bg_g = w->light_theme ? 245u : 20u;
     uint8_t bg_b = w->light_theme ? 247u : 24u;
     uint8_t bg_a = ((w->kind & UI_WINDOW_KIND_MASK) == UI_WINDOW_OVERLAY_HUD) ? 0u : 255u;
-    size_t px_count = (size_t)w->fb_w * (size_t)w->fb_h;
-    for (size_t i = 0u; i < px_count; i++) {
-        uint8_t *p = w->fb_rgba + i * 4u;
-        p[0] = bg_r; p[1] = bg_g; p[2] = bg_b; p[3] = bg_a;
-    }
+    uint8_t clear_rgba[4] = { bg_r, bg_g, bg_b, bg_a };
 
     // Determine highest active draw band (at least 6 bands: 0..5)
     uint32_t max_band = 5u;
@@ -1819,43 +1826,94 @@ uint64_t cap_ui_present_frame(
         if (b > max_band && b < 32u) max_band = b;
     }
 
+    // Attempt real Vulkan 1.3 + SPIR-V hardware GPU rendering for clear + Quads + Images
+    bool vk_rendered = false;
+    if (w->vk && cap_vk_is_active(w->vk)) {
+        CapVkTextureRef ext_refs[UI_MAX_EXTERNAL];
+        CapVkTextureRef img_refs[UI_MAX_IMAGES];
+        for (uint32_t i = 0u; i < UI_MAX_EXTERNAL; i++) {
+            ext_refs[i].pixels = w->ext_slots[i].pixels;
+            ext_refs[i].w = w->ext_slots[i].w;
+            ext_refs[i].h = w->ext_slots[i].h;
+            ext_refs[i].stride = w->ext_slots[i].stride;
+            ext_refs[i].order = w->ext_slots[i].order;
+            ext_refs[i].gen = w->ext_slots[i].gen;
+            ext_refs[i].used = w->ext_slots[i].used;
+        }
+        for (uint32_t i = 0u; i < UI_MAX_IMAGES; i++) {
+            img_refs[i].pixels = w->images[i].pixels;
+            img_refs[i].w = w->images[i].w;
+            img_refs[i].h = w->images[i].h;
+            img_refs[i].stride = w->images[i].stride;
+            img_refs[i].order = w->images[i].order;
+            img_refs[i].gen = w->images[i].gen;
+            img_refs[i].used = w->images[i].used;
+        }
+        vk_rendered = cap_vk_render_frame(
+            w->vk, w->fb_w, w->fb_h, w->scale, clear_rgba,
+            quads_ptr, quads_len,
+            images_ptr, images_len,
+            clips_ptr, clips_len,
+            ext_refs, UI_MAX_EXTERNAL,
+            img_refs, UI_MAX_IMAGES,
+            w->fb_rgba
+        );
+    }
+
+    if (!vk_rendered) {
+        size_t px_count = (size_t)w->fb_w * (size_t)w->fb_h;
+        for (size_t i = 0u; i < px_count; i++) {
+            uint8_t *p = w->fb_rgba + i * 4u;
+            p[0] = bg_r; p[1] = bg_g; p[2] = bg_b; p[3] = bg_a;
+        }
+    }
+
     // 2-Layer (layer=0 Base, layer=1 Overlay) x 6-Band pass execution
-    for (uint32_t layer = 0u; layer < 2u; layer++) {
-        bool want_ov = (layer == 1u);
-        for (uint32_t band = 0u; band <= max_band; band++) {
-            for (uint64_t i = 0uLL; i < quads_len && quads_ptr; i++) {
-                bool ov = (quads_ptr[i].flags & UI_QUAD_OVERLAY) != 0u;
-                uint32_t b = (quads_ptr[i].flags & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
-                if (ov == want_ov && b == band) {
-                    cap_draw_quad_locked(w, &quads_ptr[i], clips_ptr, clips_len);
+    // When Vulkan rendered clear + Quads + Images on GPU, only composite remaining Tri/Stroke/Text bands.
+    bool need_cpu_pass = !vk_rendered || (tris_len > 0uLL && tris_ptr) ||
+                         (strokes_len > 0uLL && strokes_ptr) || (runs_len > 0uLL && runs_ptr);
+    if (need_cpu_pass) {
+        for (uint32_t layer = 0u; layer < 2u; layer++) {
+            bool want_ov = (layer == 1u);
+            for (uint32_t band = 0u; band <= max_band; band++) {
+                if (!vk_rendered) {
+                    for (uint64_t i = 0uLL; i < quads_len && quads_ptr; i++) {
+                        bool ov = (quads_ptr[i].flags & UI_QUAD_OVERLAY) != 0u;
+                        uint32_t b = (quads_ptr[i].flags & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
+                        if (ov == want_ov && b == band) {
+                            cap_draw_quad_locked(w, &quads_ptr[i], clips_ptr, clips_len);
+                        }
+                    }
                 }
-            }
-            for (uint64_t i = 0uLL; i < tris_len && tris_ptr; i++) {
-                bool ov = (tris_ptr[i].meta[1] & UI_QUAD_OVERLAY) != 0u;
-                uint32_t b = (tris_ptr[i].meta[1] & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
-                if (ov == want_ov && b == band) {
-                    cap_draw_tri_locked(w, &tris_ptr[i], clips_ptr, clips_len);
+                for (uint64_t i = 0uLL; i < tris_len && tris_ptr; i++) {
+                    bool ov = (tris_ptr[i].meta[1] & UI_QUAD_OVERLAY) != 0u;
+                    uint32_t b = (tris_ptr[i].meta[1] & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
+                    if (ov == want_ov && b == band) {
+                        cap_draw_tri_locked(w, &tris_ptr[i], clips_ptr, clips_len);
+                    }
                 }
-            }
-            for (uint64_t i = 0uLL; i < images_len && images_ptr; i++) {
-                bool ov = (images_ptr[i].flags & UI_QUAD_OVERLAY) != 0u;
-                uint32_t b = (images_ptr[i].flags & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
-                if (ov == want_ov && b == band) {
-                    cap_draw_image_locked(w, &images_ptr[i], clips_ptr, clips_len);
+                if (!vk_rendered) {
+                    for (uint64_t i = 0uLL; i < images_len && images_ptr; i++) {
+                        bool ov = (images_ptr[i].flags & UI_QUAD_OVERLAY) != 0u;
+                        uint32_t b = (images_ptr[i].flags & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
+                        if (ov == want_ov && b == band) {
+                            cap_draw_image_locked(w, &images_ptr[i], clips_ptr, clips_len);
+                        }
+                    }
                 }
-            }
-            for (uint64_t i = 0uLL; i < strokes_len && strokes_ptr; i++) {
-                bool ov = (strokes_ptr[i].meta[2] & UI_STROKE_OVERLAY) != 0u;
-                uint32_t b = (strokes_ptr[i].meta[2] & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
-                if (ov == want_ov && b == band) {
-                    cap_draw_stroke_locked(w, &strokes_ptr[i], clips_ptr, clips_len);
+                for (uint64_t i = 0uLL; i < strokes_len && strokes_ptr; i++) {
+                    bool ov = (strokes_ptr[i].meta[2] & UI_STROKE_OVERLAY) != 0u;
+                    uint32_t b = (strokes_ptr[i].meta[2] & UI_DRAW_BAND_MASK) >> UI_DRAW_BAND_SHIFT;
+                    if (ov == want_ov && b == band) {
+                        cap_draw_stroke_locked(w, &strokes_ptr[i], clips_ptr, clips_len);
+                    }
                 }
-            }
-            for (uint64_t i = 0uLL; i < runs_len && runs_ptr; i++) {
-                bool ov = (runs_ptr[i].align & UI_RUN_OVERLAY) != 0u;
-                uint32_t b = (runs_ptr[i].align & UI_RUN_BANDED) != 0u ? (uint32_t)runs_ptr[i].clip[1] : 0u;
-                if (ov == want_ov && b == band) {
-                    cap_draw_text_run_locked(w, &runs_ptr[i], text_bytes_ptr, text_bytes_len, clips_ptr, clips_len);
+                for (uint64_t i = 0uLL; i < runs_len && runs_ptr; i++) {
+                    bool ov = (runs_ptr[i].align & UI_RUN_OVERLAY) != 0u;
+                    uint32_t b = (runs_ptr[i].align & UI_RUN_BANDED) != 0u ? (uint32_t)runs_ptr[i].clip[1] : 0u;
+                    if (ov == want_ov && b == band) {
+                        cap_draw_text_run_locked(w, &runs_ptr[i], text_bytes_ptr, text_bytes_len, clips_ptr, clips_len);
+                    }
                 }
             }
         }
@@ -1895,6 +1953,26 @@ uint64_t cap_ui_readback_rgba(uint64_t host, uint8_t *dst_ptr, uint64_t dst_cap,
     pthread_mutex_unlock(&w->mu);
     cap_host_table_end_borrow(&g_host_table, host);
     return written;
+}
+
+uint32_t cap_ui_is_vulkan_active(uint64_t host) {
+    CapHostWindow *w = (CapHostWindow *)cap_host_table_borrow(&g_host_table, host);
+    if (!w) return 0u;
+    pthread_mutex_lock(&w->mu);
+    uint32_t active = (w->vk && cap_vk_is_active(w->vk)) ? 1u : 0u;
+    pthread_mutex_unlock(&w->mu);
+    cap_host_table_end_borrow(&g_host_table, host);
+    return active;
+}
+
+uint32_t cap_ui_gpu_device_name(uint64_t host, char *dst, uint32_t cap) {
+    CapHostWindow *w = (CapHostWindow *)cap_host_table_borrow(&g_host_table, host);
+    if (!w) return 0u;
+    pthread_mutex_lock(&w->mu);
+    uint32_t n = cap_vk_device_name(w->vk, dst, cap);
+    pthread_mutex_unlock(&w->mu);
+    cap_host_table_end_borrow(&g_host_table, host);
+    return n;
 }
 
 static bool cap_store_texture(CapTextureSlot *slot, const uint8_t *px, uint32_t w, uint32_t h, uint32_t stride, uint32_t order) {
@@ -1938,6 +2016,7 @@ uint64_t cap_ui_release_image(uint64_t host, uint64_t id) {
     slot->pixels = NULL;
     slot->w = slot->h = slot->stride = 0u;
     slot->used = false;
+    if (w->vk) cap_vk_release_texture(w->vk, false, (uint32_t)(id - 1uLL));
     pthread_mutex_unlock(&w->mu);
     cap_host_table_end_borrow(&g_host_table, host);
     return 1uLL;
@@ -1965,6 +2044,7 @@ uint64_t cap_ui_clear_external_surface(uint64_t host, uint64_t slot) {
     s->pixels = NULL;
     s->w = s->h = s->stride = 0u;
     s->used = false;
+    if (w->vk) cap_vk_release_texture(w->vk, true, (uint32_t)(slot - 1uLL));
     pthread_mutex_unlock(&w->mu);
     cap_host_table_end_borrow(&g_host_table, host);
     return 1uLL;

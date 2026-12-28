@@ -163,6 +163,7 @@ extern "C" {
 #define UI_CAP_IME               (1uLL << 14)
 #define UI_CAP_QUAD_FROST        (1uLL << 18)
 #define UI_CAP_HSCROLL           (1uLL << 19)
+#define UI_CAP_VULKAN_GPU        (1uLL << 20)
 
 // Quad, Image, Stroke, Tri, TextRun encoding bits (parity with @cap/ui/src/gpu/abi.cp)
 #define UI_QUAD_RECT           0u
@@ -234,6 +235,8 @@ uint64_t cap_ui_present_frame(
 );
 uint64_t cap_ui_gpu_fence(uint64_t host, uint64_t token);
 uint64_t cap_ui_readback_rgba(uint64_t host, uint8_t *dst_ptr, uint64_t dst_cap, uint32_t *out_w, uint32_t *out_h);
+uint32_t cap_ui_is_vulkan_active(uint64_t host);
+uint32_t cap_ui_gpu_device_name(uint64_t host, char *dst, uint32_t cap);
 
 uint64_t cap_ui_upload_image(uint64_t host, uint64_t id, const uint8_t *rgba_ptr, uint64_t rgba_len, uint64_t w, uint64_t h);
 uint64_t cap_ui_release_image(uint64_t host, uint64_t id);

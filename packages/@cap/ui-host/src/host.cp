@@ -115,6 +115,7 @@ pub struct HostBackendCaps {
     pub fn hasIme(): bool { return (_.bits & sys.UI_CAP_IME) != 0; }
     pub fn hasQuadFrost(): bool { return (_.bits & sys.UI_CAP_QUAD_FROST) != 0; }
     pub fn hasHorizontalScroll(): bool { return (_.bits & sys.UI_CAP_HSCROLL) != 0; }
+    pub fn hasVulkanGpu(): bool { return (_.bits & sys.UI_CAP_VULKAN_GPU) != 0; }
 }
 
 pub struct HostDisplayMetrics {
@@ -262,6 +263,27 @@ pub struct NativeHostWindow {
 
     pub fn backendCapabilities(): HostBackendCaps {
         return capUiCapabilities();
+    }
+
+    /// Returns true if this window has an active Vulkan 1.3 + SPIR-V GPU rendering pipeline.
+    pub fn isVulkanActive(): bool {
+        if (!_.isAlive()) return false;
+        return bridge.isVulkanActive(_.handle);
+    }
+
+    /// Returns the active Vulkan GPU device name (e.g. hardware GPU or Mesa llvmpipe) in Strict-RAII `HostBytes`.
+    pub fn gpuDeviceName(alloc: std.mem.Allocator): HostBytes ! HostError {
+        if (!_.isAlive()) return HostError.NotAlive;
+        let empty: [0]u8 = undefined;
+        const needed = bridge.gpuDeviceName(_.handle, empty[0..]);
+        let out = OwnedBytes.init(alloc);
+        if (needed > 0) {
+            out.reserve(needed as usize) catch return HostError.OutOfMemory;
+            const got = bridge.gpuDeviceName(_.handle, out.buf[0..needed as usize]);
+            out.len = got as usize;
+            out.items = out.buf[0..out.len];
+        }
+        return HostBytes{ inner: move out };
     }
 
     pub fn setTitle(*_, title: string): void ! HostError {
