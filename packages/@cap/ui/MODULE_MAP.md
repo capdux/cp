@@ -84,12 +84,44 @@
 
 ---
 
-## 三、后续分期规划（Phase 2 / Phase 3）
+## 三、Phase 2：原生 GPU 宿主 (`@cap/ui-host`) + 窗口/路由/无障碍/2D画布/令牌（已完成）
+
+### 3.1 独立原生宿主包：`packages/@cap/ui-host` ← Blood C/ObjC/H 宿主 ABI
+
+| Blood 参考来源 | CP 目标文件 | 状态 | CP / C 实测 LOC | 重点升级与说明 |
+| :--- | :--- | :---: | ---: | :--- |
+| `ui_host_abi.h` + `ui_host_abi_gen.h` + `mac/ui_types.h` + `ui_host_table.h` | `packages/@cap/ui-host/native/include/{cap_ui_host,cap_ui_types,cap_ui_host_table}.h` | ✅ 完成 | 640 (C/H) | 完整 43 符号跨平台扁平 C ABI + 16 槽位 ABA-safe 代际窗口表 |
+| `pkg/ui/linux/{shell,wayland,x11,text}_linux.c` | `packages/@cap/ui-host/native/linux/cap_ui_host_linux.c` + `prebuilt/linux-x86_64/libcp_ui_host.so` (**72.8 KB**) | ✅ 完成 | 2,221 (C) + 101 (sh) | **两项超越 Blood 的 Linux 关键修复**：① 补齐 Wayland `zwp_text_input_manager_v3` CJK 输入法；② 补齐 Wayland + X11/XCB 横向滚动；内置 FreeType2+HarfBuzz+Fontconfig 真实排版、两层六带离屏 RGBA 合成器、像素回读与 **64 槽位 `ImageId.external` 外部纹理（赋能 `CapSurf`/`CapEDA`/`CapBIM`）**；另备齐 `build_macos.sh`（Metal）与 `build_windows.sh`（D3D12） |
+| *(CP Strict-RAII FFI 包装与外部纹理桥)* | `packages/@cap/ui-host/src/{_consts,_sys,_bridge,host,externalSurface,index}.cp` | ✅ 完成 | 1,591 (CP) | `_`-prefix 严格隔离 FFI，公开 `NativeHostWindow` & `ExternalSurfaceBridge` Strict-RAII 0 违规 |
+
+### 3.2 `@cap/ui` 窗口运行时、事件路由、无障碍、2D 矢量画布与令牌 (`window/`, `routing/`, `a11y`, `canvas`, `tokens/`)
+
+| Blood 源文件 | Blood 非测试 LOC | CP 目标文件 | 状态 | CP 实测 LOC | 比例 | 偏差说明（>20% 必填） |
+| :--- | ---: | :--- | :---: | ---: | :---: | :--- |
+| `pkg/ui/window/caps.blood` | 288 | `packages/@cap/ui/src/window/caps.cp` | ✅ 完成 | 407 | 141.3% | **偏差 +41.3%**：新增与 `host.Capabilities` 双向互操作、冲突自检与审计辅助 |
+| `pkg/ui/window/{display,live_box,surface}.blood` | 548 | `packages/@cap/ui/src/window/display.cp` | ✅ 完成 | 792 | 144.5% | **偏差 +44.5%**：合并 3 文件并包含 64B `WindowDisplayMetrics` 安全区、`SurfaceMode`、`LiveBoxTracker` 与零分配 `resolveTris` |
+| `pkg/ui/window/reserve.blood` | 735 | `packages/@cap/ui/src/window/reserve.cp` | ✅ 完成 | 1,057 | 143.8% | **偏差 +43.8%**：显式 `Allocator` 注入、几何增长/裁剪 `WindowSidecarCaps` 与 `AccessReserveSlab`/`RoutingReserveSlab` Strict-RAII 封装 |
+| `pkg/ui/window/core.blood` | 1,585 | `window/core.cp` (618) + `window/coreEvents.cp` (1,083) | ✅ 完成 | 1,701 | 107.3% | 按单文件 ≤1,500 行拆为 2 子模块，严格对等（107.3%） |
+| `pkg/ui/window/{shell,run}.blood` | 1,649 | `window/shell.cp` (1,190) + `window/run.cp` (472) + `window/index.cp` (80) | ✅ 完成 | 1,742 | 105.6% | 1:1 完整对等（零 `anyopaque` `WindowHostVTable` 可直插 `@cap/ui-host`） |
+| **小计 (`window/`)** | **4,805** | `packages/@cap/ui/src/window/*.cp` | ✅ 完成 | **5,699** | **118.6%** | **子系统总计 118.6% 精准落入 80%–120% 区间** |
+| `pkg/ui/routing/authority.blood` | 759 | `packages/@cap/ui/src/routing/authority.cp` | ✅ 完成 | 1,295 | 170.6% | **偏差 +70.6%**：同时纳入 `pkg/ui/authority/{authority,contract,picking}.blood` 关键拾取/遮挡契约，消除重复循环依赖 |
+| `pkg/ui/routing/ephemera.blood` | 993 | `packages/@cap/ui/src/routing/ephemera.cp` | ✅ 完成 | 1,186 | 119.4% | 1:1 对等（悬停/焦点/IME/弹层栈与焦点恢复） |
+| `pkg/ui/routing/overscroll.blood` | 636 | `packages/@cap/ui/src/routing/overscroll.cp` | ✅ 完成 | 529 | 83.2% | 1:1 对等（直接复用 `@cap/motion` 闭式弹簧实现双轴橡皮筋/EdgeEffect） |
+| `pkg/ui/routing/projection.blood` | 1,544 | `routing/projection.cp` (940) + `projectionHit.cp` (645) | ✅ 完成 | 1,585 | 102.7% | 按单文件 ≤1,500 行拆为 2 子模块，极致对等（102.7%） |
+| `pkg/ui/routing/routes.blood` | 1,106 | `routing/routes.cp` (1,312) + `routing/index.cp` (12) | ✅ 完成 | 1,324 | 119.7% | 1:1 对等（指针/滚轮/键盘/IME/拖拽全路径分发） |
+| **小计 (`routing/`)** | **5,038** | `packages/@cap/ui/src/routing/*.cp` | ✅ 完成 | **5,919** | **117.5%** | **子系统总计 117.5% 精准落入 80%–120% 区间** |
+| `pkg/ui/a11y.blood` | 1,507 | `a11y.cp` (731) + `a11yTree.cp` (864) | ✅ 完成 | 1,595 | 105.8% | 按单文件 ≤1,500 行拆为 2 文件，105.8% 对等（14 角色+6 标志+AX/UIA/AT-SPI 增量 diff） |
+| `pkg/ui/canvas.blood` | 792 | `packages/@cap/ui/src/canvas.cp` | ✅ 完成 | 718 | 90.7% | 1:1 对等（**复用 `cap:gfx.triangulate`** 耳切三角化 → `TriInst`/`StrokeInst`） |
+| `pkg/ui/tokens/*.blood` (含 `bidi.blood` 630L) | 3,725 (非 bidi 3,095) | `tokens/types.cp` (949) + `theme.cp` (546) + `richText.cp` (1,222) + `index.cp` (9) | ✅ 完成 | 2,726 | 88.1% (非 bidi) / 73.2% (全量) | **偏差说明（复用零重复）**：① `lib/bidi` 为 WebDriver BiDi，UAX #9 双向算法直接委托给 Phase 1 已实现的 `field/offsets.cp`（零重复表）；② `Pt64` 复用 `slab/fenwick.cp`；③ WCAG 2.1 复用 `cap:color.Wcag`，SIMD 显示宽度复用 `cap:unicode` |
+| **小计 (A11y + Canvas + Tokens)** | **5,394** (非 bidi) / **6,024** (全量) | `a11y*.cp` + `canvas.cp` + `tokens/*.cp` | ✅ 完成 | **5,039** | **93.4%** (83.6% 全量) | **完全落入 80%–120% 对等区间** |
+| **Phase 2 CP 移植合计** | **15,237** (非 bidi) / **15,867** (全量) | `window/*` + `routing/*` + `a11y*` + `canvas` + `tokens/*` | ✅ 完成 | **16,657** | **109.3%** (105.0% 全量) | **Phase 1+2 纯 CP 累计 48,607 LOC（`@cap/motion` 1,347 + `@cap/ui` 45,669 + `@cap/ui-host` 1,591），全部 Strict-RAII 0 违规** |
+
+---
+
+## 四、后续分期规划（Phase 3）
 
 | Blood 模块 | Blood 非测试 LOC | CP 映射策略 | 分期 | 说明 |
 | :--- | ---: | :--- | :---: | :--- |
-| `pkg/ui/tokens/{bidi,rich_text,text,theme,...}` | 3,725 | **优先复用** `lib/bidi`、`lib/unicode`、`packages/parley`、`packages/skrifa` + 轻量 `tokens` 桥接 | Phase 2 | 避免重复造 BiDi/字形整形轮子 |
-| `pkg/ui/mac/*.m` + `win/*.c` + `linux/*.c` + `ui_host_abi.h` | ~90,524 (C/ObjC/H) | 封装为 **`packages/@cap/ui-host`**（预编译 `.dylib`/`.so`/`.dll` + `_`-prefix FFI），补齐 Linux Wayland `text-input-v3` CJK IME & 横向滚动 | **Phase 2** | 同时赋能 `@cap/ui` 与 `CapSurf` 硬件加速窗口 |
-| `pkg/ui/{step,window/*,routing/*,app/*,a11y,canvas,authority/*,session/*}` | ~23,900 | 逐步迁入 `packages/@cap/ui/src/{runtime,window,routing,a11y,canvas}/` | **Phase 2/3** | 接入真实多窗口、路由与 OS 无障碍树 |
+| `pkg/ui/{step,app/*,authority/*,session/*}` | ~9,600 | 迁入 `packages/@cap/ui/src/{runtime,app}/` | **Phase 3** | 完整多窗口应用生命周期编排 |
 | `pkg/ui/terminal/*.blood` | 16,951 | 迁入 `packages/@cap/ui/src/terminal/`（复用 `caphostd` Headless VT Snapshot + `@cap/opentui`） | **Phase 3** | 支撑 CapCode 原生 GPU 桌面端（对标 OpenCode Rune） |
 | `pkg/ui/{android,ios,web,examples,desktop}/*` | ~8,600 | 按需按平台扩展 | Phase 3+ | 移动端/Web 伴生宿主与示例 |

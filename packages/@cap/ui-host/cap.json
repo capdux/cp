@@ -1,0 +1,24 @@
+{
+  "name": "@cap/ui-host",
+  "ver": "0.1.0",
+  "description": "Cross-platform native GPU Window & Compositor Host (Wayland/X11/Metal/D3D12, FreeType2+HarfBuzz+Fontconfig, Wayland text-input-v3 CJK IME, horizontal scroll, zero-copy ImageId.external surfaces) for @cap/ui and CapSurf",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_ui_host": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "github",
+    "name": "anomalyco/blood",
+    "version": "0.1.0",
+    "commit": "302a713fa5f2",
+    "repo": "https://github.com/anomalyco/blood",
+    "license": "MIT"
+  }
+}
