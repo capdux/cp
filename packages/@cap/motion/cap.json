@@ -1,0 +1,16 @@
+{
+  "name": "@cap/motion",
+  "ver": "0.1.0",
+  "description": "Pure Safe CP motion primitives: analytic easing curves, closed-form damped harmonic springs, designer motion tokens, continuous decimal odometer, and measured flow reaches & pulses.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "caps": [],
+  "allow_ffi": false,
+  "allow_unsafe": false,
+  "source": {
+    "repo": "https://github.com/anomalyco/blood",
+    "path": "pkg/motion",
+    "commit": "302a713fa5f2",
+    "license": "MIT"
+  }
+}

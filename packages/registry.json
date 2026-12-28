@@ -46736,5 +46736,36 @@
       "bimcraft-cli",
       "cap-bimcraft"
     ]
+  },
+  "@cap/motion": {
+    "name": "@cap/motion",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII closed-form spring physics, 23 easing curves, odometer rolling digits, flow choreography & motion tokens (ported from anomalyco/blood pkg/motion, MIT)",
+    "path": "packages/@cap/motion",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "github",
+    "source_name": "anomalyco/blood/pkg/motion",
+    "cp_target": "@cap/motion",
+    "aliases": [
+      "blood-motion",
+      "cap-motion"
+    ]
+  },
+  "@cap/ui": {
+    "name": "@cap/ui",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII native GPU UI engine: 2-layer 6-band GPU frame ABI/encoder (with ImageId.external), 4-phase Retained Slab + Taffy layout + Fenwick VList + @cap/motion tracks, View Builder, FakeShell/Tape/Audit/LayoutLint, 25 Kit widgets & native @agent/a2ui v1.0 renderer (ported from anomalyco/blood pkg/ui, MIT)",
+    "path": "packages/@cap/ui",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "github",
+    "source_name": "anomalyco/blood/pkg/ui",
+    "cp_target": "@cap/ui",
+    "aliases": [
+      "blood-ui",
+      "cap-ui",
+      "gpu-ui"
+    ]
   }
 }
