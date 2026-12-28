@@ -46783,5 +46783,21 @@
       "ui-host",
       "blood-ui-host"
     ]
+  },
+  "@agent/reach": {
+    "name": "@agent/reach",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII 15-channel Agent-Reach fetcher & compliant social/media connector (SSRF guard, zero-shell execv curl, CAP_REACH_PROXY_URL/CAPFLOW_PROXY_URL residential proxy, 24h bounded cache, GitHub/V2EX/HN/Web + Bilibili/YouTube/Xiaoyuzhou/Xueqiu + Xiaohongshu/BOSS/Reddit/Twitter/LinkedIn/Instagram/Facebook compliant cookie session with requires_human_login zero-bypass, promoted from CapFlow, MIT)",
+    "path": "packages/@agent/reach",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "capflow",
+    "source_name": "capflow/src/reach",
+    "cp_target": "@agent/reach",
+    "aliases": [
+      "agent-reach",
+      "cap-reach",
+      "reach"
+    ]
   }
 }

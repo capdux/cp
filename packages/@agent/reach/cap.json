@@ -1,0 +1,8 @@
+{
+  "name": "@agent/reach",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII Agent-Reach 15-channel web, media, finance & social intelligence engine: SSRF-safe public HTTPS fetcher (zero-shell POSIX pipe+fork+execv curl), CAP_REACH_PROXY_URL/CAPFLOW_PROXY_URL proxy support, 24h bounded shared cache, GitHub/V2EX/HackerNews/Web, Bilibili/YouTube/Xiaoyuzhou/Xueqiu, and compliance-first Xiaohongshu/BOSS/Reddit/Twitter/LinkedIn/Instagram/Facebook with zero-bypass requires_human_login gating",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dep": {}
+}
