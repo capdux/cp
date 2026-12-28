@@ -183,3 +183,20 @@ let drain: [32]u64 = [0; 32];
 const summary = sess.closeAndDrain(drain[0..]);
 * = diff; * = summary;
 ```
+
+8. **原生 TCP + TLS 1.2/1.3 RFC 6455 客户端（`lib/ws/client.cp` + `lib/ws/_wsNet.cp`）**：
+   - **导出符号**：`WsClientError`、`WsRecvKind`（`Text`/`Binary`/`Close`/`Pong`）、`WsRecvMessage`、`WsClientOptions`（`origin`、`user_agent`、`protocols`、`cookie`、`extra_headers`、`ca_file`、`ca_pem`、`insecure`、`verify_hostname`、`connect_timeout_ms`、`read_timeout_ms`、`max_message_bytes`）、`WsClient`（`connect`、`sendText`、`sendBinary`、`sendPing`、`sendPong`、`recv`、`close`、`isClosed`、`selectedProtocol`、`~init()`）；
+   - **安全与运行时特性**：零静态链接开销（运行时 `dlopen` `libssl.so.3` / `libssl.so.1.1` / `libssl.3.dylib`），默认严格证书链 + DNS/IP SAN 主机名验证；支持自定义 CA（`ca_file` 文件路径或内存 `ca_pem`）及显式测试开关 `insecure: true`；自动处理客户端随机 4B 掩码、16/64-bit 帧长、分片重组、穿插 `Ping` 自动回 `Pong` 及 `Close` 双向握手，Strict-RAII 0 泄漏。
+
+```cp
+import { WsClient, WsClientOptions, WsRecvKind } from "cap:ws";
+
+let client = WsClient.connect(alloc, "wss://127.0.0.1:8443/echo", WsClientOptions {
+    ca_file: "/path/to/cacert.pem", // 或本地测试使用 insecure: true
+})?;
+defer client.close(1000, "done");
+client.sendText("Hello")?;
+let msg = client.recv()?;
+defer msg.deinit();
+// msg.kind == WsRecvKind.Text && msg.payload.asSlice() == "Hello"
+```

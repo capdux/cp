@@ -59,6 +59,13 @@ export {
     WsClientUpgradeMachine,
 } from "./clientUp";
 export {
+    WsClientError,
+    WsRecvKind,
+    WsRecvMessage,
+    WsClientOptions,
+    WsClient,
+} from "./client";
+export {
     HMR_VERSION_FRAME_LEN,
     HMR_INIT_FRAME_LEN,
     HMR_MAX_REFERENCED_SOURCEMAPS,
@@ -77,10 +84,6 @@ export {
     decodeHmrInitFrame,
     HmrSocketSession,
 } from "./hmrSocket";
-
-import { FrameBuilder } from "./frame";
-import { Mask } from "./mask";
-import { WebSocketHandshake } from "./handshake";
 
 pub const ws = struct {
     pub const buildText = FrameBuilder.buildText;
