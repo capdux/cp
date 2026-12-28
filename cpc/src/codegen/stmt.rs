@@ -1594,8 +1594,8 @@ impl Codegen {
                         let obj_ty = self.infer_cp_type(obj);
                         let is_map_or_dict =
                             matches!(obj_ty, Some(Type::Map(_, _)) | Some(Type::Dict(_, _)));
-                        let obj_code = self.generate_expr(obj);
-                        let idx_code = self.generate_expr(index);
+                        let obj_code = self.generate_lvalue_expr(obj);
+                        let idx_code = self.generate_rvalue_expr(index);
                         if is_map_or_dict {
                             self.write_to_case(&format!(
                                 "_ = cp_index_assign(&{}, {}, {});",
@@ -1613,14 +1613,14 @@ impl Codegen {
                                 "_".to_string()
                             } else {
                                 let was = self.narrowed_null_vars.remove(&lhs_id.sym);
-                                let code = self.generate_expr(&bin.left);
+                                let code = self.generate_lvalue_expr(&bin.left);
                                 if was && !is_null_rhs {
                                     self.narrowed_null_vars.insert(lhs_id.sym.clone());
                                 }
                                 code
                             }
                         } else {
-                            self.generate_expr(&bin.left)
+                            self.generate_lvalue_expr(&bin.left)
                         };
                         if let Expr::NullCoalesce {
                             left: ref nc_l,
@@ -1635,7 +1635,7 @@ impl Codegen {
                                     | Expr::Continue(_)
                                     | Expr::LabeledContinue(_, _)
                                     | Expr::LabeledBlock { .. }
-                            ) && self.generate_expr(nc_l) == l;
+                            ) && self.generate_lvalue_expr(nc_l) == l;
                             if is_null_coalesce_assign {
                                 let r_code = self.generate_expr(nc_r);
                                 self.write_to_case(&format!(
@@ -1955,7 +1955,11 @@ impl Codegen {
                     self.write_to_case("}");
                     return;
                 }
-                let test = self.generate_expr(&i.test);
+                let test = if i.is_ptr_capture {
+                    self.generate_lvalue_expr(&i.test)
+                } else {
+                    self.generate_expr(&i.test)
+                };
                 let old_uninit = self.uninitialized_vars.clone();
                 let old_narrowed = self.narrowed_null_vars.clone();
                 let old_moved = self.moved_vars.clone();
@@ -2235,7 +2239,11 @@ impl Codegen {
             }
             Stmt::While(w) => {
                 let not_null_vars = Self::extract_not_null_vars(&w.test);
-                let test = self.generate_expr(&w.test);
+                let test = if w.is_ptr_capture {
+                    self.generate_lvalue_expr(&w.test)
+                } else {
+                    self.generate_expr(&w.test)
+                };
                 let cont_suffix = if let Some(c) = &w.continue_expr {
                     format!(" : ({})", self.generate_expr(c))
                 } else {

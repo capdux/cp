@@ -229,7 +229,7 @@ impl Codegen {
                         self.check_borrow_conflict(&i.sym, *is_mut);
                     }
                 }
-                let inner_code = self.generate_expr(inner);
+                let inner_code = self.generate_lvalue_expr(inner);
                 let is_type_name = match &**inner {
                     Expr::Ident(id) => {
                         let is_local_or_param = self.locals.contains_key(&id.sym)
@@ -462,13 +462,13 @@ impl Codegen {
                 let l = if bin.op == BinaryOp::Assign {
                     if let Expr::Ident(id) = &*bin.left {
                         let was = self.narrowed_null_vars.remove(&id.sym);
-                        let code = self.generate_expr(&bin.left);
+                        let code = self.generate_lvalue_expr(&bin.left);
                         if was {
                             self.narrowed_null_vars.insert(id.sym.clone());
                         }
                         code
                     } else {
-                        self.generate_expr(&bin.left)
+                        self.generate_lvalue_expr(&bin.left)
                     }
                 } else if is_null_cmp {
                     let l_id = if let Expr::Ident(id) = &*bin.left {

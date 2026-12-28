@@ -62,7 +62,11 @@ impl Codegen {
 
         let not_null_vars = Self::extract_not_null_vars(test);
         let is_null_vars = Self::extract_is_null_vars(test);
-        let test_s = self.generate_expr(test);
+        let test_s = if *is_ptr_capture {
+            self.generate_lvalue_expr(test)
+        } else {
+            self.generate_expr(test)
+        };
         let old_narrowed = self.narrowed_null_vars.clone();
         let old_locals = self.locals.clone();
         let old_block_locals = self.block_locals.clone();
@@ -153,7 +157,11 @@ impl Codegen {
                 } = if_e.as_ref();
                 let not_null_vars = Self::extract_not_null_vars(test);
                 let is_null_vars = Self::extract_is_null_vars(test);
-                let test_s = self.generate_expr(test);
+                let test_s = if *is_ptr_capture {
+                    self.generate_lvalue_expr(test)
+                } else {
+                    self.generate_expr(test)
+                };
                 let old_narrowed = self.narrowed_null_vars.clone();
                 let old_locals = self.locals.clone();
                 let old_block_locals = self.block_locals.clone();
@@ -478,6 +486,7 @@ impl Codegen {
             Expr::Member(member) => {
                 let is_call_callee = self.in_call_callee;
                 self.in_call_callee = false;
+                let is_lvalue = self.in_lvalue;
                 if self.is_testing_allocator_member(member) {
                     return "(if (@import(\"builtin\").is_test) std.testing.allocator else std.heap.page_allocator)".to_string();
                 }
@@ -560,17 +569,35 @@ impl Codegen {
                 }
 
                 let is_struct_or_class = match &cp_ty {
-                    Some(Type::Ref(id)) => self.class_defs.contains_key(&id.sym),
-                    Some(Type::BorrowType { inner, .. }) => match &**inner {
-                        Type::Ref(id) => self.class_defs.contains_key(&id.sym),
-                        _ => false,
-                    },
-                    _ => false,
+                    Some(t) => {
+                        let mut cur = t;
+                        loop {
+                            match cur {
+                                Type::BorrowType { inner, .. }
+                                | Type::RawPtr { inner, .. }
+                                | Type::Optional(inner) => cur = inner,
+                                _ => break,
+                            }
+                        }
+                        matches!(cur, Type::Ref(id) if self.class_defs.contains_key(&id.sym))
+                    }
+                    None => false,
                 };
 
                 let is_enum = match &cp_ty {
-                    Some(Type::Ref(id)) => self.enum_defs.contains_key(&id.sym),
-                    _ => false,
+                    Some(t) => {
+                        let mut cur = t;
+                        loop {
+                            match cur {
+                                Type::BorrowType { inner, .. } | Type::RawPtr { inner, .. } => {
+                                    cur = inner
+                                }
+                                _ => break,
+                            }
+                        }
+                        matches!(cur, Type::Ref(id) if self.enum_defs.contains_key(&id.sym))
+                    }
+                    None => false,
                 };
                 if !is_struct_or_class && !is_call_callee {
                     if is_enum && member.prop.sym == "name" {
@@ -585,14 +612,19 @@ impl Codegen {
                         }
                         return format!("@intFromEnum({})", obj);
                     }
-                    if member.prop.sym == "name" {
-                        return format!(
-                            "(if (@typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else if (@typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"union\")) @tagName({0}.*) else {0}.name)",
-                            obj
-                        );
-                    }
-                    if member.prop.sym == "value" {
-                        return format!("(if (@typeInfo(@TypeOf({0})) == .@\"enum\") @intFromEnum({0}) else {0}.value)", obj);
+                    if !is_lvalue {
+                        if member.prop.sym == "name" {
+                            return format!(
+                                "(if (@typeInfo(@TypeOf({0})) == .@\"enum\" or @typeInfo(@TypeOf({0})) == .@\"union\") @tagName({0}) else if (@typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size == .one and (@typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(@TypeOf({0})).pointer.child) == .@\"union\")) @tagName({0}.*) else {0}.name)",
+                                obj
+                            );
+                        }
+                        if member.prop.sym == "value" {
+                            return format!(
+                                "(if (@typeInfo(@TypeOf({0})) == .@\"enum\") @intFromEnum({0}) else {0}.value)",
+                                obj
+                            );
+                        }
                     }
                 }
 

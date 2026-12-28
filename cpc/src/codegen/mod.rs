@@ -183,6 +183,7 @@ pub struct Codegen {
     pub expected_array_elem_type: Option<Type>,
     pub expected_fixed_array: bool,
     pub in_call_callee: bool,
+    pub in_lvalue: bool,
     pub current_class_name: Option<String>,
     pub current_receiver_mode: ReceiverMode,
     pub mutable_fn_params: HashSet<String>,
@@ -321,6 +322,7 @@ impl Codegen {
             expected_array_elem_type: None,
             expected_fixed_array: false,
             in_call_callee: false,
+            in_lvalue: false,
             current_class_name: None,
             current_receiver_mode: ReceiverMode::Static,
             mutable_fn_params: HashSet::new(),
@@ -3670,6 +3672,108 @@ pub class ProfileBox {
             zig_lite.contains("return @as([]const u8, \"lite\");"),
             "expected lite profile propagated into class method, got:\n{}",
             zig_lite
+        );
+    }
+
+    #[test]
+    fn test_lhs_name_and_value_lvalue_lowering() {
+        let src = r#"
+enum Color {
+    Red,
+    Blue,
+}
+
+struct Blob {
+    name: []const u8,
+    value: i32,
+}
+
+struct Wrapper {
+    blob: Blob,
+    opt: Blob?,
+}
+
+pub fn copyAny(dst: anytype, src: anytype, items: anytype, arr: anytype, e: anytype, c: Color) {
+    dst.name = src.name;
+    dst.value = src.value;
+    dst.value += 1;
+    dst.blob.name = c.name;
+    items[0].name = "literal";
+    arr[e.name].name = "indexed";
+    dst.name[0] = 65;
+    dst.name.ptr = src.name.ptr;
+    const p1 = &dst.name;
+    const p2 = &dst.value;
+    if (*p := dst.name) {
+        * = p;
+    }
+    * = p1;
+    * = p2;
+}
+"#;
+        let mut parser = Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        // LHS must never emit the non-lvalue `@tagName` / `@intFromEnum` `if`-expression.
+        assert!(
+            zig.contains("dst.name = (if (@typeInfo(@TypeOf(src))"),
+            "expected plain `dst.name` on LHS and enum-aware `src.name` on RHS, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("dst.value = (if (@typeInfo(@TypeOf(src)) == .@\"enum\") @intFromEnum(src) else src.value);"),
+            "expected plain `dst.value` on LHS and enum-aware `src.value` on RHS, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("dst.value = ((if (@typeInfo(@TypeOf(dst)) == .@\"enum\") @intFromEnum(dst) else dst.value) + 1);"),
+            "expected compound assign `dst.value += 1` to keep plain `dst.value` on LHS, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("dst.blob.name = @tagName(c);"),
+            "expected nested `dst.blob.name = @tagName(c);`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("items[0].name = \"literal\";"),
+            "expected `items[0].name = \"literal\";`, got:\n{}",
+            zig
+        );
+        // Index expression `[e.name]` must remain rvalue (enum-aware), while outer `.name` is lvalue.
+        assert!(
+            zig.contains("arr[@as(usize, @intCast((if (@typeInfo(@TypeOf(e))")
+                && zig.contains("else e.name)))].name = \"indexed\";"),
+            "expected enum-aware index `e.name` and plain outer `.name`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("dst.name[cp_cast_int(usize, 0)] = 65;"),
+            "expected plain `dst.name[...]` on index assignment LHS, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("dst.name.ptr = "),
+            "expected plain `dst.name.ptr` on nested LHS, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const p1 = (&dst.name);"),
+            "expected `(&dst.name)` for address-of `.name`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const p2 = (&dst.value);"),
+            "expected `(&dst.value)` for address-of `.value`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("if (dst.name) |*p| {"),
+            "expected plain `if (dst.name) |*p|` for pointer capture, got:\n{}",
+            zig
         );
     }
 }

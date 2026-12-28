@@ -157,7 +157,40 @@ impl Codegen {
         (fmt_pattern, args_code)
     }
 
+    pub(crate) fn generate_lvalue_expr(&mut self, expr: &Expr) -> String {
+        let prev = self.in_lvalue;
+        self.in_lvalue = true;
+        let res = self.generate_expr(expr);
+        self.in_lvalue = prev;
+        res
+    }
+
+    pub(crate) fn generate_rvalue_expr(&mut self, expr: &Expr) -> String {
+        let prev = self.in_lvalue;
+        self.in_lvalue = false;
+        let res = self.generate_expr(expr);
+        self.in_lvalue = prev;
+        res
+    }
+
     pub(crate) fn generate_expr(&mut self, expr: &Expr) -> String {
+        let is_lvalue_expr = matches!(
+            expr,
+            Expr::Ident(_)
+                | Expr::Member(_)
+                | Expr::Index { .. }
+                | Expr::Deref(_)
+                | Expr::Unwrap(_)
+                | Expr::Slice(_)
+                | Expr::Borrow(..)
+        );
+        if self.in_lvalue && !is_lvalue_expr {
+            return self.generate_rvalue_expr(expr);
+        }
+        self.generate_expr_inner(expr)
+    }
+
+    fn generate_expr_inner(&mut self, expr: &Expr) -> String {
         match expr {
             Expr::Lit(Lit::Int(v)) => v.to_string(),
             Expr::Lit(Lit::Float(f)) => {
@@ -306,7 +339,7 @@ impl Codegen {
             Expr::Index { obj, index } => {
                 self.check_read_allowed(obj);
                 let obj_code = self.generate_expr(obj);
-                let idx_code = self.generate_expr(index);
+                let idx_code = self.generate_rvalue_expr(index);
                 let mut obj_ty = self.infer_cp_type(obj);
                 while let Some(Type::BorrowType { inner, .. }) = obj_ty {
                     obj_ty = Some(*inner);
@@ -434,15 +467,15 @@ impl Codegen {
                 let start_code = s
                     .start
                     .as_ref()
-                    .map(|e| self.generate_expr(e))
+                    .map(|e| self.generate_rvalue_expr(e))
                     .unwrap_or_else(|| "0".to_string());
                 let sentinel_code = s
                     .sentinel
                     .as_ref()
-                    .map(|e| format!(" :{}", self.generate_expr(e)))
+                    .map(|e| format!(" :{}", self.generate_rvalue_expr(e)))
                     .unwrap_or_default();
                 if let Some(end_expr) = &s.end {
-                    let end_code = self.generate_expr(end_expr);
+                    let end_code = self.generate_rvalue_expr(end_expr);
                     format!(
                         "{}[{}..{}{}]",
                         obj_code, start_code, end_code, sentinel_code
