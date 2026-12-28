@@ -1,6 +1,6 @@
 {
   "name": "@cap/ui",
-  "ver": "1.0.0",
+  "ver": "1.1.0",
   "description": "Pure Safe CP Strict-RAII native desktop GPU UI framework: 2-layer 6-band GPU frame ABI, Retained Slab engine, Fenwick VList, TextField, 25 production kit widgets, headless testing/layout audit, and native @agent/a2ui v1.0 GPU renderer.",
   "license": "MIT",
   "main": "src/index.cp",

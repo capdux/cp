@@ -1,5 +1,5 @@
-// Origin: Unified barrel entry for @cap/ui v1.0.0 (Phase 1 + Phase 2 + Phase 3 Pure Safe CP GPU UI Engine, ported from _ref/blood/pkg/ui MIT commit 302a713fa5f2)
-// Exposes structured namespaces across the complete desktop GPU UI stack (zero symbol collisions).
+// Origin: Unified barrel entry for @cap/ui v1.1.0 (6-Platform Pure Safe CP GPU UI Engine: Linux/macOS/Windows/Android/iOS/Web WASM, ported from _ref/blood/pkg/ui MIT commit 302a713fa5f2)
+// Exposes 25 structured namespaces across desktop, mobile, and Web WASM stacks (zero symbol collisions).
 
 import style_mod from "./style.cp";
 import gpu_mod from "./gpu/index.cp";
@@ -23,6 +23,9 @@ import app_mod from "./app/index.cp";
 import editor_mod from "./editor/index.cp";
 import desktop_mod from "./desktop/index.cp";
 import terminal_mod from "./terminal/index.cp";
+import android_mod from "./android/index.cp";
+import ios_mod from "./ios/index.cp";
+import web_mod from "./web/index.cp";
 
 pub const style = style_mod;
 pub const gpu = gpu_mod;
@@ -46,7 +49,10 @@ pub const app = app_mod;
 pub const editor = editor_mod;
 pub const desktop = desktop_mod;
 pub const terminal = terminal_mod;
+pub const android = android_mod;
+pub const ios = ios_mod;
+pub const web = web_mod;
 
 pub fn version(): []const u8 {
-    return "1.0.0";
+    return "1.1.0";
 }

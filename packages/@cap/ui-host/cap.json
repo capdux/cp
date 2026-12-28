@@ -1,6 +1,6 @@
 {
   "name": "@cap/ui-host",
-  "ver": "0.2.0",
+  "ver": "0.3.0",
   "description": "Cross-platform native GPU Window & Compositor Host (Wayland/X11/Metal/D3D12, FreeType2+HarfBuzz+Fontconfig, Wayland text-input-v3 CJK IME, horizontal scroll, zero-copy ImageId.external surfaces) for @cap/ui and CapSurf",
   "main": "src/index.cp",
   "license": "MIT",

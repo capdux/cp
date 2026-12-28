@@ -46754,8 +46754,8 @@
   },
   "@cap/ui": {
     "name": "@cap/ui",
-    "version": "1.0.0",
-    "description": "Pure Safe CP Strict-RAII native GPU UI framework v1.0.0 (79.4k LOC, 106 modules, 110% Blood MIT parity): 2-layer 6-band GPU ABI/encoder, 4-phase Retained Slab + Taffy + Fenwick VList + @cap/motion tracks, View Builder, FakeShell/Tape/Audit/LayoutLint, 25 Kit widgets, Window Runtime, Routing/Overscroll, A11y, 2D Canvas, Tokens/RichText, 4-phase Step Runtime + Menus, Multi-window AppRunner + Session/Handoff, Multiline SharedDocument Editor, Desktop System Integration, Embedded 120 FPS GPU Terminal + Kitty Graphics Protocol & native @agent/a2ui v1.0 renderer",
+    "version": "1.1.0",
+    "description": "Pure Safe CP Strict-RAII 6-platform GPU UI framework v1.1.0 (82.7k LOC, 115 modules, 110.8% Blood MIT parity): Linux/macOS/Windows desktop + Android + iOS + Web WASM surface drivers, 2-layer 6-band GPU ABI/encoder, 4-phase Retained Slab + Taffy + Fenwick VList + @cap/motion tracks, View Builder, FakeShell/Tape/Audit/LayoutLint, 25 Kit widgets, Window/Routing/Overscroll/A11y/Canvas/Tokens, Step Runtime + AppRunner + Multiline Editor + Desktop + Embedded 120 FPS GPU Terminal + Kitty Graphics & native @agent/a2ui v1.0 renderer",
     "path": "packages/@cap/ui",
     "main": "src/index.cp",
     "license": "MIT",
@@ -46770,8 +46770,8 @@
   },
   "@cap/ui-host": {
     "name": "@cap/ui-host",
-    "version": "0.2.0",
-    "description": "Cross-platform native GPU window & compositor host v0.2.0 for @cap/ui and CapSurf (prebuilt libcp_ui_host.so 130KB / 45 symbols: real Vulkan 1.3 + 4 SPIR-V shaders with CPU fallback, Wayland text-input-v3 CJK IME, Wayland/X11 horizontal scroll, FreeType2+HarfBuzz+Fontconfig text, 64-slot ImageId.external ExternalSurfaceBridge + macOS Metal / Windows D3D12 build scripts, MIT)",
+    "version": "0.3.0",
+    "description": "6-platform native GPU & Web WASM host v0.3.0 for @cap/ui and CapSurf (prebuilt Linux libcp_ui_host.so 130KB with real Vulkan 1.3 + 4 SPIR-V shaders, Wayland text-input-v3 CJK IME, Wayland/X11 horizontal scroll, FreeType2+HarfBuzz+Fontconfig, 64-slot ExternalSurfaceBridge + macOS Metal / Windows D3D12 / Android NDK+Vulkan+Java / iOS UIKit+Metal / Web WASM Canvas+DOM JS hosts, MIT)",
     "path": "packages/@cap/ui-host",
     "main": "src/index.cp",
     "license": "MIT",

@@ -140,14 +140,35 @@
 
 ---
 
-## 五、全量总计（Phase 1 + Phase 2 + Phase 3 — `@cap/ui` v1.0.0 全量收官）
+## 五、Phase 4：全端伴生壳补齐 — Android + iOS + Web WASM（已完成 — `@cap/ui` v1.1.0 / `@cap/ui-host` v0.3.0 六端大一统）
+
+### 5.1 纯 CP 平台驱动层（`packages/@cap/ui/src/{android,ios,web}/`）
+
+| Blood 源文件 | Blood 非测试 LOC | CP 目标文件 | 状态 | CP 实测 LOC | 比例 | 偏差说明（>20% 必填） |
+| :--- | ---: | :--- | :---: | ---: | :---: | :--- |
+| `pkg/ui/android/{android,access,editor,view}.blood` | 1,256 | `src/android/{android,access,editor,view,index}.cp` | ✅ 完成 | **1,415** | **112.7%** | 1:1 完整对等（`AndroidSurface`、安全区/软键盘、TalkBack 投影、IME/UTF-16 同步、预测性返回手势、状态快照） |
+| `pkg/ui/ios/surface.blood` | 528 | `src/ios/{surface,index}.cp` | ✅ 完成 | **628** | **118.9%** | 1:1 完整对等（`IosSurface`、刘海/安全区、`EV_SELECT` UTF-16、VoiceOver、`UITextField` 镜像、FNV-1a 快照） |
+| `pkg/ui/web/surface.blood` | 1,017 | `src/web/{surface,index}.cp` | ✅ 完成 | **1,204** | **118.4%** | 1:1 完整对等（零导入 wasm32 12-plane `WebFrameHeader`、Portal/A11y 投影、DOM 编辑器桥，经 `abi_check.js` 验证 0 ABI 漂移） |
+| **Phase 4 CP 移植合计** | **2,801** | `android/` + `ios/` + `web/` | ✅ 完成 | **3,247** | **115.9%** | **三端全部严格落入 112.7%–118.9% 对等区间，Strict-RAII 0 违规** |
+
+### 5.2 移动端 & 浏览器原生宿主层（`packages/@cap/ui-host/{native/android,native/ios,web}/`）
+
+| 平台宿主 | 路径 | 状态 | 实测规模 | 说明与验证 |
+| :--- | :--- | :---: | ---: | :--- |
+| **Android NDK + Vulkan 1.1 + Java** | `packages/@cap/ui-host/native/android/`（`CapAndroidApp.h`、`host/` 17 文件、6 GLSL Shader、`java/org/caplang/ui/{CapView,CapEditor,CapAccessibility}.java`、`build_android.sh`） | ✅ 完成 | 28 文件 | 全部 6 组 GLSL Shader 通过 `/usr/bin/glslangValidator -V` 编译验证；完整 Vulkan 1.1 + JNI 文字/Emoji 图集 + TalkBack + IME |
+| **iOS UIKit + Metal** | `packages/@cap/ui-host/native/ios/`（`CapViewController.{h,m}`、`CapIosApp.h`、`build_ios.sh`） | ✅ 完成 | 721 ObjC/H + 85 sh | 复用 macOS Metal 渲染核（`CAMetalLayer` + `CADisplayLink` + `UITextFieldDelegate` + VoiceOver） |
+| **Web WASM + Canvas/DOM JS** | `packages/@cap/ui-host/web/`（`abi`, `abi_check`, `window`, `host`, `render`, `editor`, `trap` `.js` + `README.md`） | ✅ 完成 | 4,111 JS LOC | 对接 `cap build --wasm=lib`（`cap_web_*`）；`node/bun abi_check.js` 实跑 **0 ABI 漂移 PASS** |
+
+---
+
+## 六、全量总计（Phase 1–4 — 六端统一 `@cap/ui` v1.1.0 + `@cap/ui-host` v0.3.0 + `@cap/motion` v0.1.0）
 
 | 包 / 统计维度 | 文件数 | Blood 非测试 LOC | CP 实测 LOC | 对等比例 | Strict-RAII & 实测状态 |
 | :--- | ---: | ---: | ---: | :---: | :--- |
 | **`@cap/motion` v0.1.0**（独立沉淀物理动效包） | 6 `.cp` | 1,279 | **1,347** | **105.3%** | 0 违规 / 0 泄漏 |
-| **`@cap/ui` v1.0.0**（Blood 移植全部 12 大子系统） | 104 `.cp` | 70,651 (非 bidi) / 71,281 (全量) | **78,180** | **110.7%** (109.7% 全量) | 全部单文件 ≤1,499 行 / 0 违规 / 0 泄漏 |
-| **`@cap/ui` CP 原生扩展**（`a2uiRenderer.cp` + `index.cp`） | 2 `.cp` | — | **1,231** | N/A | 原生 `@agent/a2ui` v1.0 GPU 渲染闭环 |
-| **`@cap/ui-host` v0.2.0**（跨平台原生 GPU 宿主） | 6 `.cp` + 14 C/GLSL/H | Blood C/ObjC/H | **1,632 CP + 6,095 C/GLSL/H** | — | 真 Vulkan 1.3 + 4 SPIR-V + Wayland CJK IME + 横向滚动 + `ExternalSurfaceBridge` |
-| **全生态桌面 GPU UI 总交付** | **118 `.cp` + 14 原生** | — | **82,390 CP + 6,095 原生** | **Blood 移植部分 110.5%** | **17/17 模块化测试全绿、0 泄漏、10/10 CI 门禁 PASS** |
+| **`@cap/ui` v1.1.0**（Blood 移植全部 15 大子系统：桌面+Android+iOS+Web） | 113 `.cp` | 73,452 (非 bidi) / 74,082 (全量) | **81,427** | **110.9%** (109.9% 全量) | 全部单文件 ≤1,499 行 / 0 违规 / 0 泄漏 |
+| **`@cap/ui` CP 原生扩展**（`a2uiRenderer.cp` + `index.cp`） | 2 `.cp` | — | **1,237** | N/A | 原生 `@agent/a2ui` v1.0 GPU 渲染闭环 |
+| **`@cap/ui-host` v0.3.0**（六端原生/WASM 宿主） | 6 `.cp` + Linux/macOS/Win/Android/iOS/Web 原生壳 | Blood 六端宿主 | **1,632 CP + ~11K C/ObjC/Java/JS/GLSL** | — | Linux 真 Vulkan 1.3 + 4 SPIR-V + Wayland CJK IME + 横向滚动 + `ExternalSurfaceBridge`；Android 6 Shader + iOS Metal + Web 0 漂移 JS |
+| **全生态六端 GPU UI 总交付** | **127 `.cp` + 六端原生壳** | — | **85,643 CP LOC** | **Blood 移植部分 110.8%** | **20/20 模块化测试全绿、0 泄漏、10/10 CI 门禁 PASS** |
 
-> 注：Blood 剩余 `android/`、`ios/`、`web/` 与 `examples/`（~8,600 LOC）属移动端/Web 伴生壳与示例，后续按具体端侧产品需求按需补齐；macOS Metal (`.dylib`) 与 Windows D3D12 (`.dll`) 构建脚本已在 `packages/@cap/ui-host/native/` 就位，待对应 OS 构建机产出预编译二进制即可直出三端原生窗口。
+> 平台二进制备注：Linux `x86_64`（`libcp_ui_host.so` 130 KB，真 Vulkan 1.3 + SPIR-V）与 Web JS 宿主已在本机直接实跑验真；macOS（Metal `.dylib`）、Windows（D3D12 `.dll`）、Android（NDK `.so` + Java）与 iOS（UIKit + Metal `.xcframework`）全套源码与构建脚本均已落盘在 `packages/@cap/ui-host/native/`，在对应目标平台执行构建脚本即可一键产出二进制。

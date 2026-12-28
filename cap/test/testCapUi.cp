@@ -14,7 +14,7 @@ fn runUnifiedCapUiSuite(): ! {
     const alloc = gpa_impl.allocator();
 
     // 1. Barrel version & cross-namespace reachability
-    if (!std.mem.eql(u8, ui.version(), "1.0.0")) @panic("version mismatch");
+    if (!std.mem.eql(u8, ui.version(), "1.1.0")) @panic("version mismatch");
 
     // 2. @cap/motion closed-form spring reachability
     const sp = motion.Spring.init(0.35, 0.2);
