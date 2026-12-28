@@ -121,6 +121,18 @@ enum Commands {
         /// Override Unix domain socket path for --incremental daemon
         #[arg(long)]
         socket: Option<PathBuf>,
+        /// Comma-separated allowed capabilities (fs,net,process,env,stdio,clock,random,ffi,unsafe; or 'none')
+        #[arg(long)]
+        caps: Option<String>,
+        /// Deny FFI boundary constructs (extern, @cImport, std.c.) [E0240]
+        #[arg(long)]
+        deny_ffi: bool,
+        /// Deny unsafe / zig {} escape hatches [E0241]
+        #[arg(long)]
+        deny_unsafe: bool,
+        /// Disable automatic capability policy loading from nearest cap.json
+        #[arg(long)]
+        no_manifest_caps: bool,
     },
     /// Automatically apply mechanical syntax fixes in-place (alias for 'check --fix')
     Fix {
@@ -235,6 +247,56 @@ enum Commands {
         /// Stop running daemon
         #[arg(long)]
         stop: bool,
+    },
+    /// Print AI-First compact symbol inventory for a .cp file or workspace directory
+    Map {
+        /// Target .cp file or directory (defaults to current directory)
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Include leading doc comments (/// or /** ... */)
+        #[arg(long)]
+        docs: bool,
+        /// Filter symbols by name/signature substring or wildcard pattern (e.g. "*parse*")
+        #[arg(long)]
+        sig: Option<String>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect a symbol's signature, docs, body, and cross-file callers
+    Show {
+        /// Symbol query (e.g. `foo`, `MyStruct.bar`, or `file::sym`)
+        symbol: String,
+        /// Workspace root directory to search (defaults to current directory)
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// Show all call sites and references across root
+        #[arg(long)]
+        callers: bool,
+        /// Include full doc comments
+        #[arg(long)]
+        docs: bool,
+        /// Show expanded source body snippet
+        #[arg(long)]
+        expanded: bool,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compute test files transitively affected by changed .cp files
+    Affected {
+        /// Workspace root directory (defaults to current directory)
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// Changed .cp file path(s) (repeatable or comma-separated)
+        #[arg(long, value_delimiter = ',', num_args = 1..)]
+        changed: Vec<PathBuf>,
+        /// Candidate test file(s) or directories to filter (repeatable or comma-separated)
+        #[arg(long, value_delimiter = ',', num_args = 0..)]
+        tests: Vec<PathBuf>,
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -774,9 +836,31 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 strict_raii,
                 incremental,
                 socket,
+                caps,
+                deny_ffi,
+                deny_unsafe,
+                no_manifest_caps,
             } => {
                 let effective_strict_raii = strict_raii || cpc::sema::env_strict_raii();
-                if incremental && !fix {
+                let cli_caps = match caps.as_deref() {
+                    Some(csv) => Some(
+                        cpc::caps::parse_caps_csv(csv)
+                            .map_err(|e| anyhow::anyhow!("Invalid --caps value: {}", e))?,
+                    ),
+                    None => None,
+                };
+                let cap_opts = CheckCapOptions {
+                    cli_caps,
+                    deny_ffi,
+                    deny_unsafe,
+                    no_manifest_caps,
+                };
+                let has_active_caps = cap_opts.cli_caps.is_some()
+                    || cap_opts.deny_ffi
+                    || cap_opts.deny_unsafe
+                    || (!cap_opts.no_manifest_caps
+                        && cpc::caps::load_caps_from_manifest(&input).is_some());
+                if incremental && !fix && !has_active_caps {
                     run_check_incremental(
                         &input,
                         json,
@@ -787,7 +871,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         socket.as_deref(),
                     )?;
                 } else {
-                    run_check(&input, json, brief, max, fix, strict, effective_strict_raii)?;
+                    run_check(
+                        &input,
+                        json,
+                        brief,
+                        max,
+                        fix,
+                        strict,
+                        effective_strict_raii,
+                        &cap_opts,
+                    )?;
                 }
             }
             Commands::Fix { input, json, brief } => {
@@ -799,6 +892,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     true,
                     false,
                     cpc::sema::env_strict_raii(),
+                    &CheckCapOptions::default(),
                 )?;
             }
             Commands::Brief {
@@ -1036,6 +1130,32 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     cpc::daemon::run_daemon(&sock, idle_timeout)?;
                 }
             }
+            Commands::Map {
+                path,
+                docs,
+                sig,
+                json,
+            } => {
+                cpc::symgraph::run_map(&path, docs, sig.as_deref(), json)?;
+            }
+            Commands::Show {
+                symbol,
+                root,
+                callers,
+                docs,
+                expanded,
+                json,
+            } => {
+                cpc::symgraph::run_show(&symbol, &root, callers, docs, expanded, json)?;
+            }
+            Commands::Affected {
+                root,
+                changed,
+                tests,
+                json,
+            } => {
+                cpc::symgraph::run_affected(&root, &changed, &tests, json)?;
+            }
         }
     } else if let Some(input) = cli.input {
         if let Some(ref dir) = cli.emit_dir {
@@ -1072,10 +1192,32 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Default)]
+struct CheckCapOptions {
+    cli_caps: Option<Vec<cpc::caps::CapKind>>,
+    deny_ffi: bool,
+    deny_unsafe: bool,
+    no_manifest_caps: bool,
+}
+
+impl CheckCapOptions {
+    fn resolve_for_file(&self, file_path: &Path) -> cpc::caps::PackageCaps {
+        let base = if self.no_manifest_caps {
+            cpc::caps::PackageCaps::unrestricted()
+        } else {
+            cpc::caps::load_caps_from_manifest(file_path)
+                .unwrap_or_else(cpc::caps::PackageCaps::unrestricted)
+        };
+        base.with_cli_overrides(self.cli_caps.clone(), self.deny_ffi, self.deny_unsafe)
+    }
+}
+
 fn collect_diagnostics(
+    file_path: &Path,
     code: &str,
     strict: bool,
     strict_raii: bool,
+    cap_opts: &CheckCapOptions,
 ) -> Vec<cpc::diagnostic::Diagnostic> {
     let mut parser = CPParser::new(code);
     let (mut module, mut all_diags) = parser.parse_module_with_recovery();
@@ -1086,6 +1228,13 @@ fn collect_diagnostics(
     if strict {
         let strict_diags = cpc::strict::collect_strict_diagnostics(code, &all_diags);
         all_diags.extend(strict_diags);
+    }
+    let cap_policy = cap_opts.resolve_for_file(file_path);
+    if cap_policy.is_restricted() {
+        let violations = cpc::caps::check_capabilities(file_path, code, &module, &cap_policy);
+        for v in violations {
+            all_diags.push(v.to_diagnostic());
+        }
     }
     cpc::diagnostic::mark_cascades(&mut all_diags, Some(code));
     all_diags
@@ -1244,6 +1393,7 @@ fn run_check(
     fix: bool,
     strict: bool,
     strict_raii: bool,
+    cap_opts: &CheckCapOptions,
 ) -> anyhow::Result<()> {
     if input.is_dir() {
         let mut files = Vec::new();
@@ -1259,7 +1409,7 @@ fn run_check(
                 Ok(c) => c,
                 Err(_) => continue,
             };
-            let mut diags = collect_diagnostics(&code, strict, strict_raii);
+            let mut diags = collect_diagnostics(file, &code, strict, strict_raii, cap_opts);
             if fix && !diags.is_empty() {
                 let mut file_fixed = 0usize;
                 for _ in 0..3 {
@@ -1269,7 +1419,7 @@ fn run_check(
                     }
                     file_fixed += applied;
                     code = fixed_code;
-                    diags = collect_diagnostics(&code, strict, strict_raii);
+                    diags = collect_diagnostics(file, &code, strict, strict_raii, cap_opts);
                     if diags.is_empty() {
                         break;
                     }
@@ -1363,7 +1513,7 @@ fn run_check(
         }
     };
 
-    let mut all_diags = collect_diagnostics(&code, strict, strict_raii);
+    let mut all_diags = collect_diagnostics(input, &code, strict, strict_raii, cap_opts);
     let mut total_fixed = 0usize;
 
     if fix && !all_diags.is_empty() {
@@ -1375,7 +1525,7 @@ fn run_check(
             }
             total_fixed += applied;
             code = fixed_code;
-            all_diags = collect_diagnostics(&code, strict, strict_raii);
+            all_diags = collect_diagnostics(input, &code, strict, strict_raii, cap_opts);
             if all_diags.is_empty() {
                 break;
             }

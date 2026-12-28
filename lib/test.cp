@@ -124,3 +124,25 @@ export {
     ScriptCoverageEntry,
     CoverageEngine,
 } from "./test_runner/coverage";
+
+// ----------------------------------------------------------------------------
+// 5. Property-Based Testing, ShortLex Tape Shrinking & Replay Tokens
+// ----------------------------------------------------------------------------
+
+export {
+    splitMix64Next,
+    deriveTrialSeed,
+    ChoiceTape,
+    DecodedReplay,
+    encodeReplayToken,
+    decodeReplayToken,
+    getEnvReplayToken,
+    ShrinkStats,
+    ShrinkResult,
+    shrinkChoices,
+    PropConfig,
+    PropVerdict,
+    PropReport,
+    runProperty,
+    checkProperty,
+} from "./test_runner/property";

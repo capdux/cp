@@ -732,6 +732,84 @@ def check_8_strict_raii_ecosystem_lock() -> dict[str, Any]:
     }
 
 
+def check_9_ratchet_diff() -> dict[str, Any]:
+    script = ROOT / "scripts" / "ratchet_check.py"
+    if not script.is_file():
+        return {
+            "id": "ratchet_diff_gate",
+            "name": "Engineering Quality Ratchet-Diff Gate",
+            "ok": False,
+            "error": "scripts/ratchet_check.py not found",
+        }
+    proc = subprocess.run(
+        [sys.executable, str(script), "--check", "--json"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        payload = json.loads(proc.stdout)
+    except Exception as exc:
+        return {
+            "id": "ratchet_diff_gate",
+            "name": "Engineering Quality Ratchet-Diff Gate",
+            "ok": False,
+            "error": f"ratchet_check.py JSON parse error: {exc} (rc={proc.returncode})",
+        }
+    diff_info = payload.get("diff") or {}
+    return {
+        "id": "ratchet_diff_gate",
+        "name": "Engineering Quality Ratchet-Diff Gate",
+        "ok": bool(payload.get("passed")) and proc.returncode == 0,
+        "base": diff_info.get("mode", "HEAD"),
+        "scanned_files": diff_info.get("files_checked", 0),
+        "deltas": diff_info.get("metrics", {}),
+        "regressions": payload.get("regressions", []),
+    }
+
+
+def check_10_skill_drift() -> dict[str, Any]:
+    script = ROOT / "scripts" / "skill_drift_check.py"
+    if not script.is_file():
+        return {
+            "id": "skill_drift_gate",
+            "name": "Docs & CLI Skill-Drift Gate",
+            "ok": False,
+            "error": "scripts/skill_drift_check.py not found",
+        }
+    proc = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    try:
+        payload = json.loads(proc.stdout)
+    except Exception as exc:
+        return {
+            "id": "skill_drift_gate",
+            "name": "Docs & CLI Skill-Drift Gate",
+            "ok": False,
+            "error": f"skill_drift_check.py JSON parse error: {exc} (rc={proc.returncode})",
+        }
+    errors = payload.get("errors", [])
+    cli_info = payload.get("cli", {})
+    cli_checked = len(cli_info.get("cpc", {}).get("checked", [])) + len(
+        cli_info.get("cap", {}).get("checked", [])
+    )
+    total_checks = payload.get("paths_checked", 0) + len(payload.get("sizes", {})) + cli_checked
+    return {
+        "id": "skill_drift_gate",
+        "name": "Docs & CLI Skill-Drift Gate",
+        "ok": bool(payload.get("passed")) and proc.returncode == 0,
+        "checks_passed": max(0, total_checks - len(errors)),
+        "checks_total": total_checks,
+        "failures": errors,
+    }
+
+
 def run_all_checks() -> dict[str, Any]:
     t0 = time.perf_counter()
     lib_ref_text = LIB_REF_PATH.read_text(encoding="utf-8") if LIB_REF_PATH.is_file() else ""
@@ -747,6 +825,8 @@ def run_all_checks() -> dict[str, Any]:
         check_6_session_audit(),
         check_7_bilingual_docs_portal(),
         check_8_strict_raii_ecosystem_lock(),
+        check_9_ratchet_diff(),
+        check_10_skill_drift(),
     ]
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     all_ok = all(c["ok"] for c in checks)
@@ -813,6 +893,17 @@ def _print_human_report(report: dict[str, Any]) -> None:
                 f"@cap+acme={chk.get('cap_scanned', 0) - len(chk.get('cap_failures', []))}/{chk.get('cap_scanned', 0)}, "
                 f"lib={chk.get('lib_scanned', 0) - len(chk.get('lib_zig_unmanaged_failures', [])) - len(chk.get('lib_raw_alloc_failures', []))}/{chk.get('lib_scanned', 0)} "
                 f"(zig_unmanaged=0)"
+            )
+        elif cid == "ratchet_diff_gate":
+            detail = (
+                f"base={chk.get('base', 'HEAD')}, "
+                f"files={chk.get('scanned_files', 0)}, "
+                f"regressions={len(chk.get('regressions', []))}"
+            )
+        elif cid == "skill_drift_gate":
+            detail = (
+                f"passed={chk.get('checks_passed', 0)}/{chk.get('checks_total', 0)}, "
+                f"failures={len(chk.get('failures', []))}"
             )
         else:
             detail = ""

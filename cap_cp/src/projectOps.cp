@@ -4,8 +4,9 @@
 // `from`, `sniff`, `demangle`, and `task` — 100% Strict-RAII (zero raw manual heap).
 
 import std from "std";
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists, writeFileSync } from "cap:fs";
+import { parseManifest } from "./manifest.cp";
 import {
     joinPath2,
     ensureDir,
@@ -29,6 +30,45 @@ fn runShell(alloc: std.mem.Allocator, cmd: []const u8): bool!ProjectOpsError {
     buf.appendByte(0) catch return ProjectOpsError.OutOfMemory;
     const rc = unsafe { system(@ptrCast(buf.asSlice().ptr)) };
     return rc == 0;
+}
+
+fn appendShellSingleQuoted(out: *OwnedBytes, s: []const u8): void!ProjectOpsError {
+    out.appendByte('\'') catch return ProjectOpsError.OutOfMemory;
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (s[i] == '\'') {
+            out.appendSlice("'\\''") catch return ProjectOpsError.OutOfMemory;
+        } else {
+            out.appendByte(s[i]) catch return ProjectOpsError.OutOfMemory;
+        }
+    }
+    out.appendByte('\'') catch return ProjectOpsError.OutOfMemory;
+}
+
+fn findManifestForTarget(alloc: std.mem.Allocator, target: []const u8): OwnedBytes? {
+    if (exists("cap.json")) {
+        let out = OwnedBytes.init(alloc);
+        out.appendSlice("cap.json") catch return null;
+        return out;
+    }
+    let cur = target;
+    while (true) {
+        const slash_opt = std.mem.lastIndexOfScalar(u8, cur, '/');
+        if (slash_opt == null) break;
+        const slash = slash_opt.?;
+        if (slash == 0) {
+            if (exists("/cap.json")) {
+                let root_mf = OwnedBytes.init(alloc);
+                root_mf.appendSlice("/cap.json") catch return null;
+                return root_mf;
+            }
+            break;
+        }
+        cur = cur[0..slash];
+        const cand = joinPath2(alloc, cur, "cap.json") catch return null;
+        if (exists(cand.asSlice())) return cand;
+    }
+    return null;
 }
 
 /// Scaffolds a new CP project (`app`, `lib`, `web`, `page`, or `capdux`) in `target_dir`.
@@ -168,7 +208,8 @@ pub fn defaultCheckOptions(): CheckOptions {
     };
 }
 
-/// Runs `cpc check --brief` with incremental caching by default (unless disabled or `--fix` is set).
+/// Runs `cpc check --brief` with incremental caching by default (unless disabled or `--fix` is set),
+/// automatically forwarding capability boundaries (`--caps`, `--deny-ffi`, `--deny-unsafe`) from `cap.json`.
 pub fn runCheckCommandWithOptions(
     alloc: std.mem.Allocator,
     target: []const u8,
@@ -176,7 +217,8 @@ pub fn runCheckCommandWithOptions(
 ): bool!ProjectOpsError {
     const cpc_bin = resolveCpcBin(alloc);
     let cmd = OwnedBytes.init(alloc);
-    cmd.appendFmt("'{s}' check --brief", .{cpc_bin.asSlice()}) catch return ProjectOpsError.OutOfMemory;
+    appendShellSingleQuoted(&cmd, cpc_bin.asSlice())?;
+    cmd.appendSlice(" check --brief") catch return ProjectOpsError.OutOfMemory;
     if (opts.incremental && !opts.fix) {
         cmd.appendSlice(" --incremental") catch return ProjectOpsError.OutOfMemory;
     }
@@ -192,7 +234,67 @@ pub fn runCheckCommandWithOptions(
     if (opts.fix) {
         cmd.appendSlice(" --fix") catch return ProjectOpsError.OutOfMemory;
     }
-    cmd.appendFmt(" '{s}'", .{target}) catch return ProjectOpsError.OutOfMemory;
+    const mf_path_opt = findManifestForTarget(alloc, target);
+    if (mf_path_opt != null) {
+        let mf_path = mf_path_opt.?;
+        defer mf_path.~init();
+        const raw_opt = readFileOwned(alloc, mf_path.asSlice()) catch null;
+        if (raw_opt != null) {
+            let raw = raw_opt.?;
+            defer raw.~init();
+            const mf_opt = parseManifest(alloc, raw.asSlice()) catch null;
+            if (mf_opt != null) {
+                let mf = mf_opt.?;
+                defer mf.~init();
+                if (mf.has_caps) {
+                    cmd.appendSlice(" --caps ") catch return ProjectOpsError.OutOfMemory;
+                    appendShellSingleQuoted(&cmd, mf.caps_csv.asSlice())?;
+                }
+                if (!mf.allow_ffi) {
+                    cmd.appendSlice(" --deny-ffi") catch return ProjectOpsError.OutOfMemory;
+                }
+                if (!mf.allow_unsafe) {
+                    cmd.appendSlice(" --deny-unsafe") catch return ProjectOpsError.OutOfMemory;
+                }
+            }
+        }
+    }
+    cmd.appendByte(' ') catch return ProjectOpsError.OutOfMemory;
+    appendShellSingleQuoted(&cmd, target)?;
+    return runShell(alloc, cmd.asSlice());
+}
+
+/// Forwards `cap map ...` to `cpc map ...`.
+pub fn runMapCommand(
+    alloc: std.mem.Allocator,
+    args: *const ManagedVec<OwnedBytes>,
+): bool!ProjectOpsError {
+    const cpc_bin = resolveCpcBin(alloc);
+    let cmd = OwnedBytes.init(alloc);
+    appendShellSingleQuoted(&cmd, cpc_bin.asSlice())?;
+    cmd.appendSlice(" map") catch return ProjectOpsError.OutOfMemory;
+    let i: usize = 0;
+    while (i < args.items.len) : (i += 1) {
+        cmd.appendByte(' ') catch return ProjectOpsError.OutOfMemory;
+        appendShellSingleQuoted(&cmd, args.items[i].asSlice())?;
+    }
+    return runShell(alloc, cmd.asSlice());
+}
+
+/// Forwards `cap show ...` to `cpc show ...`.
+pub fn runShowCommand(
+    alloc: std.mem.Allocator,
+    args: *const ManagedVec<OwnedBytes>,
+): bool!ProjectOpsError {
+    const cpc_bin = resolveCpcBin(alloc);
+    let cmd = OwnedBytes.init(alloc);
+    appendShellSingleQuoted(&cmd, cpc_bin.asSlice())?;
+    cmd.appendSlice(" show") catch return ProjectOpsError.OutOfMemory;
+    let i: usize = 0;
+    while (i < args.items.len) : (i += 1) {
+        cmd.appendByte(' ') catch return ProjectOpsError.OutOfMemory;
+        appendShellSingleQuoted(&cmd, args.items[i].asSlice())?;
+    }
     return runShell(alloc, cmd.asSlice());
 }
 

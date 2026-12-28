@@ -1,7 +1,7 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
-> **更新日期**：2026-12-27 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
-> **覆盖规模**：内置标准库 **219 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方多租户 AI Agent 平台套件 **42 包**（`@agent/*`）+ 官方纯 CP/原生包 **2228 包**（`@cap/*`）+ 上游映射 **2612 条**（npm 1358 / crates.io 1188）。
+> **更新日期**：2026-12-28 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
+> **覆盖规模**：内置标准库 **221 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方多租户 AI Agent 平台套件 **42 包**（`@agent/*`）+ 官方纯 CP/原生包 **2228 包**（`@cap/*`）+ 上游映射 **2612 条**（npm 1358 / crates.io 1188）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `@agent/<name>`（AI Agent 平台）或 `@cap/<name>`，**严禁重复造轮子**；
 > 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@agent/*` / `@cap/*` 直接读 **`packages/@agent/<name>/src/index.cp`** 或 **`packages/@cap/<name>/src/index.d.cp`**；
@@ -238,6 +238,8 @@
 | `cap:actor` | `yield`, `receive`, `sleep` 等 | 原生 Actor 信箱运行时辅助 API，与编译器内建… |
 | `cap:beam` | `SystemAction`, `PID`, `Message` 等 | BEAM / Nest 分布式调度桥接协议、进程标识… |
 | `cap:worker` | `PID` | Worker 并发单元句柄与跨线程 `PID` 标识桥接 |
+| `cap:conc` | `CancelToken`, `CancelSource`, `TaskScope` 等 | 100% Pure Safe CP Strict-RA… |
+| `cap:verify` | `ProofKind`, `FailureKind`, `StopReason` 等 | 100% Pure Safe CP Strict-RA… |
 
 ## 三、 官方 Web 插件生态 (`@web/*`)
 

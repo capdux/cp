@@ -257,7 +257,9 @@ Every non-private built-in module under `lib/*` (**207 / 207**, zero omissions, 
 | :--- | :--- | :--- |
 | `cap:analytics` | [`doc/lib/analytics.md`](./lib/analytics.md) | Runtime telemetry collection & sanitized batching |
 | `cap:ansi` | [`doc/lib/ansi.md`](./lib/ansi.md) | Unified ANSI terminal styling, SGR, hyperlinks & stripping |
-| `cap:bench` | [`doc/lib/bench.md`](./lib/bench.md) | Nanosecond microbenchmarks, percentiles & Welch t-test |
+| `cap:bench` | [`doc/lib/bench.md`](./lib/bench.md) | Nanosecond microbenchmarks, percentiles, Welch t-test, ABBA & Bootstrap CI |
+| `cap:conc` | [`doc/lib/conc.md`](./lib/conc.md) | Structured concurrency scopes, parallel chunk workers & deterministic SimClock |
+| `cap:verify` | [`doc/lib/verify.md`](./lib/verify.md) | BFS model checker, Wing-Gong linearizability, differential & reachability verification |
 | `cap:binfmt` | [`doc/lib/binfmt.md`](./lib/binfmt.md) | Binary containers, executable formats & wire serialization |
 | `cap:bundler` | [`doc/lib/bundler.md`](./lib/bundler.md) | Static module bundling, cross-targets & dependency graphs |
 | `cap:catalog` | [`doc/lib/catalog.md`](./lib/catalog.md) | Zero-alloc monorepo dependency catalog protocol & parser |

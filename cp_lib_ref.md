@@ -244,6 +244,8 @@ const h = cap.hash.wyhash("hello");
 | `cap:actor` | `yield`, `receive`, `sleep`, `join`, `self_pid`, `sender`, `send`, `reply` | 原生 Actor 信箱运行时辅助 API，与编译器内建原语 `@spawn`/`@send`/`@receive`/`@reply`/`@sender`/`@self` 协同工作（详见 `doc/lib/napi/runtime.md`） |
 | `cap:beam` | `SystemAction`, `PID`, `Message`, `Agent` | BEAM / Nest 分布式调度桥接协议、进程标识 `PID` 与系统操作码定义（详见 `doc/lib/napi/runtime.md`） |
 | `cap:worker` | `PID` | Worker 并发单元句柄与跨线程 `PID` 标识桥接（详见 `doc/lib/napi/runtime.md`） |
+| `cap:conc` | `CancelToken`, `CancelSource`, `TaskScope`, `RaceOutcome`, `racePair`, `withTimeoutMs`, `parForIndex`, `parForChunksI64`, `parMapI64`, `parReduceSumI64`, `SimEventKind`, `SimTimer`, `RaceSimVerdict`, `DeterministicClock`, `DeterministicScheduler` | 100% Pure Safe CP Strict-RAII 结构化并发作用域、工作窃取分片并行与零 `sleep` 确定性虚拟时钟仿真引擎（吸收自 Blood MIT，详见 `doc/lib/conc.md`） |
+| `cap:verify` | `ProofKind`, `FailureKind`, `StopReason`, `ExploreConfig`, `ExploreResult`, `exploreStateSpace`, `HistoryCall`, `LinearStepOut`, `LinearResult`, `checkLinearizable`, `DiffConfig`, `DiffReport`, `runDifferentialI64`, `runDifferentialBytes`, `BreakVerdict`, `assertBreaks`, `allMutantsCaught`, `ReachKind`, `ReachSite`, `ReachTracker`, `SwarmMask` | 100% Pure Safe CP Strict-RAII 形式化 BFS 模型检测、64-call Wing–Gong 并发线性一致性检验、差异测试自动收缩、Antithesis 可达性追踪与变异门禁（吸收自 Blood `pkg/verify` MIT，详见 `doc/lib/verify.md`） |
 
 ### 并发 Worker 池控制与三轨派发示例（`@worker` / `cap:parallel` / `cap:actor`）
 

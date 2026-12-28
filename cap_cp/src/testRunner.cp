@@ -12,7 +12,7 @@ import std from "std";
 import { OwnedBytes, ManagedVec } from "cap:col";
 import { exists, isDirectory } from "cap:fs";
 import { deinitBytesVec } from "./manifest.cp";
-import { joinPath2, listDirEntries } from "./fastfs.cp";
+import { joinPath2, listDirEntries, resolveCpcBin } from "./fastfs.cp";
 import { runTestFileNative } from "./nativeBuilder.cp";
 import { runJsTestZeroNode, ZeroNodeOutcome } from "./jsZeroNodeRunner.cp";
 
@@ -52,6 +52,8 @@ pub struct TestOptions {
     pub timeout_sec: usize,
     pub filter: []const u8,
     pub runtime_mode: u8,
+    pub affected: bool,
+    pub base_ref: []const u8,
 }
 
 pub fn defaultTestOptions(): TestOptions {
@@ -65,6 +67,8 @@ pub fn defaultTestOptions(): TestOptions {
         timeout_sec: 0,
         filter: "",
         runtime_mode: defaultRuntimeModeFromEnv(),
+        affected: false,
+        base_ref: "HEAD",
     };
 }
 
@@ -85,6 +89,9 @@ pub struct TestSuiteSummary {
 @c {
     fn system(command: [*c]const u8): c_int;
     fn write(fd: c_int, buf: [*c]const u8, count: usize): isize;
+    fn popen(command: [*c]const u8, mode: [*c]const u8): usize;
+    fn fread(ptr: [*c]u8, size: usize, nmemb: usize, stream: usize): usize;
+    fn pclose(stream: usize): c_int;
 }
 
 fn writeStdout(s: []const u8) {
@@ -115,6 +122,8 @@ pub fn printTestHelp() {
         "\n" +
         "Options:\n" +
         "  -k, --filter <pattern>    Only run test files whose path contains <pattern>\n" +
+        "  --affected                Only run CP test files affected by git changes\n" +
+        "  --base <ref>              Git base ref for --affected diff (default: HEAD)\n" +
         "  -m, --modular             Share modular Zig cache (.cap/test-mod/) across CP tests\n" +
         "  -o, --obj                 Enable parallel per-module .o cache & incremental link\n" +
         "  --timeout <sec>           Set per-file timeout in seconds\n" +
@@ -249,6 +258,195 @@ fn runShellCmd(alloc: std.mem.Allocator, cmd: []const u8): i32!TestRunnerError {
     buf.appendSlice(cmd) catch return TestRunnerError.OutOfMemory;
     buf.appendByte(0) catch return TestRunnerError.OutOfMemory;
     return unsafe { system(@ptrCast(buf.asSlice().ptr)) };
+}
+
+fn runShellCapture(alloc: std.mem.Allocator, cmd: []const u8, out: *OwnedBytes): i32!TestRunnerError {
+    let c_cmd = OwnedBytes.init(alloc);
+    c_cmd.appendSlice(cmd) catch return TestRunnerError.OutOfMemory;
+    c_cmd.appendByte(0) catch return TestRunnerError.OutOfMemory;
+    const fp = unsafe { popen(@ptrCast(c_cmd.asSlice().ptr), "r") };
+    if (fp == 0) return -1;
+    let buf: [4096]u8 = [0; 4096];
+    while (true) {
+        const n = unsafe { fread(&buf[0], 1, buf.len, fp) };
+        if (n == 0) break;
+        out.appendSlice(buf[0..n]) catch {
+            * = unsafe { pclose(fp) };
+            return TestRunnerError.OutOfMemory;
+        };
+    }
+    return unsafe { pclose(fp) };
+}
+
+fn appendCapturedLines(
+    alloc: std.mem.Allocator,
+    raw: []const u8,
+    cp_only: bool,
+    out: *ManagedVec<OwnedBytes>,
+): void!TestRunnerError {
+    let start: usize = 0;
+    while (start <= raw.len) {
+        let end = start;
+        while (end < raw.len && raw[end] != '\n') : (end += 1) {}
+        const line = std.mem.trim(u8, raw[start..end], " \t\r");
+        if (line.len > 0) {
+            if (!cp_only || isCpTestFileName(line)) {
+                if (!containsDedup(out, line)) {
+                    let owned = OwnedBytes.init(alloc);
+                    owned.appendSlice(line) catch return TestRunnerError.OutOfMemory;
+                    out.push(move owned) catch return TestRunnerError.OutOfMemory;
+                }
+            }
+        }
+        if (end >= raw.len) break;
+        start = end + 1;
+    }
+}
+
+fn filterAffectedTestsInternal(
+    alloc: std.mem.Allocator,
+    test_files: *ManagedVec<OwnedBytes>,
+    base_ref: []const u8,
+    quiet: bool,
+): void!TestRunnerError {
+    const total_before = test_files.items.len;
+    if (total_before == 0) return;
+
+    const eff_base: []const u8 = if (base_ref.len > 0) base_ref else "HEAD";
+
+    let changed_cp = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&changed_cp);
+
+    // 1. Committed/staged/working diff against base_ref
+    let diff_base_cmd = OwnedBytes.init(alloc);
+    diff_base_cmd.appendSlice("git diff --name-only ") catch return TestRunnerError.OutOfMemory;
+    appendShellSingleQuoted(&diff_base_cmd, eff_base)?;
+    diff_base_cmd.appendSlice(" 2>/dev/null") catch return TestRunnerError.OutOfMemory;
+
+    let out1 = OwnedBytes.init(alloc);
+    const rc1 = runShellCapture(alloc, diff_base_cmd.asSlice(), &out1)?;
+    if (rc1 != 0) {
+        if (!quiet) {
+            std.debug.print(
+                "Warning: --affected could not run 'git diff --name-only {s}'; falling back to all {d} discovered test(s).\n",
+                .{ eff_base, total_before },
+            );
+        }
+        return;
+    }
+    appendCapturedLines(alloc, out1.asSlice(), true, &changed_cp)?;
+
+    // 2. Unstaged working-tree diff
+    let out2 = OwnedBytes.init(alloc);
+    const rc2 = runShellCapture(alloc, "git diff --name-only 2>/dev/null", &out2)?;
+    if (rc2 != 0) {
+        if (!quiet) {
+            std.debug.print(
+                "Warning: --affected could not run 'git diff --name-only'; falling back to all {d} discovered test(s).\n",
+                .{total_before},
+            );
+        }
+        return;
+    }
+    appendCapturedLines(alloc, out2.asSlice(), true, &changed_cp)?;
+
+    // 3. Untracked non-ignored files
+    let out3 = OwnedBytes.init(alloc);
+    const rc3 = runShellCapture(alloc, "git ls-files --others --exclude-standard 2>/dev/null", &out3)?;
+    if (rc3 != 0) {
+        if (!quiet) {
+            std.debug.print(
+                "Warning: --affected could not run 'git ls-files'; falling back to all {d} discovered test(s).\n",
+                .{total_before},
+            );
+        }
+        return;
+    }
+    appendCapturedLines(alloc, out3.asSlice(), true, &changed_cp)?;
+
+    if (changed_cp.items.len == 0) {
+        deinitBytesVec(test_files);
+        test_files.* = ManagedVec<OwnedBytes>.init(alloc);
+        if (!quiet) {
+            std.debug.print(
+                "Affected: 0/{d} test file(s) changed — skipping all unaffected tests.\n",
+                .{total_before},
+            );
+        }
+        return;
+    }
+
+    // 4. Invoke `cpc affected --changed <c1> ... --tests <t1> ...`
+    const cpc_bin = resolveCpcBin(alloc);
+    let aff_cmd = OwnedBytes.init(alloc);
+    appendShellSingleQuoted(&aff_cmd, cpc_bin.asSlice())?;
+    aff_cmd.appendSlice(" affected") catch return TestRunnerError.OutOfMemory;
+
+    let ci: usize = 0;
+    while (ci < changed_cp.items.len) : (ci += 1) {
+        aff_cmd.appendSlice(" --changed ") catch return TestRunnerError.OutOfMemory;
+        appendShellSingleQuoted(&aff_cmd, changed_cp.items[ci].asSlice())?;
+    }
+    let ti: usize = 0;
+    while (ti < test_files.items.len) : (ti += 1) {
+        aff_cmd.appendSlice(" --tests ") catch return TestRunnerError.OutOfMemory;
+        appendShellSingleQuoted(&aff_cmd, test_files.items[ti].asSlice())?;
+    }
+    aff_cmd.appendSlice(" 2>/dev/null") catch return TestRunnerError.OutOfMemory;
+
+    let aff_out = OwnedBytes.init(alloc);
+    const rc_aff = runShellCapture(alloc, aff_cmd.asSlice(), &aff_out)?;
+    if (rc_aff != 0) {
+        if (!quiet) {
+            std.debug.print(
+                "Warning: 'cpc affected' returned non-zero status ({d}); falling back to all {d} discovered test(s).\n",
+                .{ rc_aff, total_before },
+            );
+        }
+        return;
+    }
+
+    let affected_set = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&affected_set);
+    appendCapturedLines(alloc, aff_out.asSlice(), false, &affected_set)?;
+
+    let kept_files = ManagedVec<OwnedBytes>.init(alloc);
+    let fi: usize = 0;
+    while (fi < test_files.items.len) : (fi += 1) {
+        const p = test_files.items[fi].asSlice();
+        if (containsDedup(&affected_set, p)) {
+            let owned = OwnedBytes.init(alloc);
+            owned.appendSlice(p) catch {
+                deinitBytesVec(&kept_files);
+                return TestRunnerError.OutOfMemory;
+            };
+            kept_files.push(move owned) catch {
+                deinitBytesVec(&kept_files);
+                return TestRunnerError.OutOfMemory;
+            };
+        }
+    }
+
+    const kept_count = kept_files.items.len;
+    const skipped_count = total_before - kept_count;
+    deinitBytesVec(test_files);
+    test_files.* = move kept_files;
+
+    if (!quiet) {
+        std.debug.print(
+            "Affected: {d}/{d} test file(s) selected (skipped {d} unaffected, base={s})\n",
+            .{ kept_count, total_before, skipped_count, eff_base },
+        );
+    }
+}
+
+/// Filters `test_files` in-place to only those transitively affected by git changes against `base_ref`.
+pub fn filterAffectedTests(
+    alloc: std.mem.Allocator,
+    test_files: *ManagedVec<OwnedBytes>,
+    base_ref: []const u8,
+): void!TestRunnerError {
+    return filterAffectedTestsInternal(alloc, test_files, base_ref, false);
 }
 
 fn hasSystemNode(alloc: std.mem.Allocator): bool {
@@ -487,6 +685,17 @@ pub fn runTestCommand(
             std.debug.print("No test files found.\n", .{});
         }
         return TestSuiteSummary{ passed: 0, failed: 0, total: 0, duration_ms: 0 };
+    }
+
+    if (opts.affected) {
+        filterAffectedTestsInternal(alloc, &test_files, opts.base_ref, opts.json_output)?;
+        if (test_files.items.len == 0) {
+            if (opts.json_output) {
+                let empty_res = ManagedVec<TestFileResult>.init(alloc);
+                writeTestJsonReport(alloc, 0, 0, 0, 0, &test_files, &empty_res)?;
+            }
+            return TestSuiteSummary{ passed: 0, failed: 0, total: 0, duration_ms: 0 };
+        }
     }
 
     let clamped_jobs = opts.jobs;

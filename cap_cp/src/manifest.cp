@@ -166,6 +166,12 @@ pub struct CapManifest {
     pub scripts: ManagedVec<KvEntry>,
     pub workspaces: WorkspaceConfig,
     pub profiles: ManagedVec<BuildProfileConfig>,
+    pub has_caps: bool,
+    pub caps_csv: OwnedBytes,
+    pub has_allow_ffi: bool,
+    pub allow_ffi: bool,
+    pub has_allow_unsafe: bool,
+    pub allow_unsafe: bool,
 
     pub static fn init(alloc: std.mem.Allocator): CapManifest {
         return CapManifest{
@@ -182,6 +188,12 @@ pub struct CapManifest {
             scripts: ManagedVec<KvEntry>.init(alloc),
             workspaces: WorkspaceConfig.init(alloc),
             profiles: ManagedVec<BuildProfileConfig>.init(alloc),
+            has_caps: false,
+            caps_csv: OwnedBytes.init(alloc),
+            has_allow_ffi: false,
+            allow_ffi: true,
+            has_allow_unsafe: false,
+            allow_unsafe: true,
         };
     }
 
@@ -203,6 +215,7 @@ pub struct CapManifest {
             _.profiles.items[i].~init();
         }
         _.profiles.~init();
+        _.caps_csv.~init();
     }
 
     pub fn getDep(pkg_name: []const u8): ([]const u8)? {
@@ -478,6 +491,48 @@ pub fn parseManifest(alloc: std.mem.Allocator, raw_json: []const u8): CapManifes
                     mf.profiles.push(move prof) catch return ManifestError.OutOfMemory;
                 }
             }
+        }
+    }
+
+    // Capability boundaries: `"caps": ["Fs", "Net", ...]`, `"allow_ffi": false`, `"allow_unsafe": false`
+    if (caps_val := root.get("caps")) {
+        if (caps_val == .array) {
+            mf.has_caps = true;
+            for (item of caps_val.array.items) {
+                if (item == .string) {
+                    const trimmed = std.mem.trim(u8, item.string, " \t\r\n");
+                    if (trimmed.len > 0) {
+                        if (mf.caps_csv.asSlice().len > 0) {
+                            mf.caps_csv.appendByte(',') catch return ManifestError.OutOfMemory;
+                        }
+                        mf.caps_csv.appendSlice(trimmed) catch return ManifestError.OutOfMemory;
+                    }
+                }
+            }
+        } else if (caps_val == .string) {
+            mf.has_caps = true;
+            const trimmed = std.mem.trim(u8, caps_val.string, " \t\r\n");
+            if (trimmed.len > 0) {
+                mf.caps_csv.appendSlice(trimmed) catch return ManifestError.OutOfMemory;
+            }
+        }
+    }
+    if (ffi_val := root.get("allow_ffi")) {
+        switch (ffi_val) {
+            .bool b => {
+                mf.has_allow_ffi = true;
+                mf.allow_ffi = b;
+            },
+            else => {},
+        }
+    }
+    if (unsafe_val := root.get("allow_unsafe")) {
+        switch (unsafe_val) {
+            .bool b => {
+                mf.has_allow_unsafe = true;
+                mf.allow_unsafe = b;
+            },
+            else => {},
         }
     }
 

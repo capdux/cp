@@ -257,7 +257,9 @@
 | :--- | :--- | :--- |
 | `cap:analytics` | [`doc/lib/analytics.md`](./lib/analytics.md) | 运行时遥测收集与脱敏批处理标准库 |
 | `cap:ansi` | [`doc/lib/ansi.md`](./lib/ansi.md) | 统一 ANSI 终端样式、SGR、超链接与剥离 |
-| `cap:bench` | [`doc/lib/bench.md`](./lib/bench.md) | 纳秒级微基准测试、分位数统计与 Welch t-test |
+| `cap:bench` | [`doc/lib/bench.md`](./lib/bench.md) | 纳秒级微基准测试、分位数统计、精确 Welch t-test、ABBA 调度与 Bootstrap CI |
+| `cap:conc` | [`doc/lib/conc.md`](./lib/conc.md) | 结构化并发作用域、分片并行与零 `sleep` 确定性虚拟时钟仿真 |
+| `cap:verify` | [`doc/lib/verify.md`](./lib/verify.md) | BFS 状态空间模型检测、Wing-Gong 线性一致性、差异测试与可达性追踪 |
 | `cap:binfmt` | [`doc/lib/binfmt.md`](./lib/binfmt.md) | 二进制容器、可执行格式与线协议序列化 |
 | `cap:bundler` | [`doc/lib/bundler.md`](./lib/bundler.md) | 静态模块打包、跨平台目标与依赖图引擎 |
 | `cap:catalog` | [`doc/lib/catalog.md`](./lib/catalog.md) | 零分配 Monorepo 依赖目录协议与解析 |

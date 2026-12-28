@@ -73,3 +73,12 @@ export {
     VerifiedTicket,
     TicketService,
 } from "./ticket.cp";
+
+export {
+    CapKind,
+    CapsManifestPolicy,
+    CapsFinding,
+    CapsAuditReport,
+    parseManifestCaps,
+    auditSourceCaps,
+} from "./capsAudit.cp";

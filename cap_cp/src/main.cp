@@ -45,6 +45,8 @@ import {
     cleanProjectArtifacts,
     formatPackageInfo,
     runBriefCommand,
+    runMapCommand,
+    runShowCommand,
     defaultCheckOptions,
     runCheckCommandWithOptions,
     runSniffHardware,
@@ -131,13 +133,13 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r|-d] [-m] [-i|--no-inc] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [-p|--profile <name>] [dir] | test [file|dir] | run [-w <spec>] [-p|--profile <name>] <script|file.cp>");
+    println("  build [-r|-d] [-m] [-i|--no-inc] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [-p|--profile <name>] [dir] | test [--affected] [--base <ref>] [file|dir] | run [-w <spec>] [-p|--profile <name>] <script|file.cp>");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
     println("  deploy [dir] | login <user> <token> | logout | whoami");
-    println("  search <query> | info <pkg> | brief <cap:mod|pkg|file.cp> | check [-f] [--strict-raii] <file> | fix <file>");
-    println("  fmt <file> | lint <file> | from <src> | demangle | sniff | version | help");
+    println("  search <query> | info <pkg> | brief <cap:mod|pkg|file.cp> | map [dir] | show <symbol|file>");
+    println("  check [-f] [--strict-raii] <file> | fix <file> | fmt <file> | lint <file> | from <src> | demangle | sniff | version | help");
 }
 
 fn defaultCapHome(alloc: std.mem.Allocator): OwnedBytes {
@@ -556,6 +558,12 @@ fn main() {
                 opts.filter = arg["--filter=".len..];
             } else if (std.mem.startsWith(u8, arg, "-k=")) {
                 opts.filter = arg["-k=".len..];
+            } else if (std.mem.eql(u8, arg, "--affected")) {
+                opts.affected = true;
+            } else if (std.mem.eql(u8, arg, "--base")) {
+                opts.base_ref = args_iter.next() ?? "HEAD";
+            } else if (std.mem.startsWith(u8, arg, "--base=")) {
+                opts.base_ref = arg["--base=".len..];
             } else if (std.mem.eql(u8, arg, "--timeout")) {
                 const tv = args_iter.next() ?? "0";
                 opts.timeout_sec = std.fmt.parseInt(usize, tv, 10) catch 0;
@@ -761,6 +769,46 @@ fn main() {
     if (std.mem.eql(u8, cmd, "brief")) {
         const target = args_iter.next() ?? "src/main.cp";
         * = runBriefCommand(alloc, cap_root.asSlice(), target) catch false;
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "map")) {
+        let fwd_args = ManagedVec<OwnedBytes>.init(alloc);
+        defer deinitBytesVec(&fwd_args);
+        while (arg := args_iter.next()) {
+            let a = OwnedBytes.init(alloc);
+            a.appendSlice(arg) catch {
+                println("Error: out of memory.");
+                unsafe { exit(1); }
+            };
+            fwd_args.push(move a) catch {
+                println("Error: out of memory.");
+                unsafe { exit(1); }
+            };
+        }
+        const ok = runMapCommand(alloc, &fwd_args) catch false;
+        if (!ok) {
+            unsafe { exit(1); }
+        }
+        return;
+    }
+    if (std.mem.eql(u8, cmd, "show")) {
+        let fwd_args = ManagedVec<OwnedBytes>.init(alloc);
+        defer deinitBytesVec(&fwd_args);
+        while (arg := args_iter.next()) {
+            let a = OwnedBytes.init(alloc);
+            a.appendSlice(arg) catch {
+                println("Error: out of memory.");
+                unsafe { exit(1); }
+            };
+            fwd_args.push(move a) catch {
+                println("Error: out of memory.");
+                unsafe { exit(1); }
+            };
+        }
+        const ok = runShowCommand(alloc, &fwd_args) catch false;
+        if (!ok) {
+            unsafe { exit(1); }
+        }
         return;
     }
     if (std.mem.eql(u8, cmd, "check") || std.mem.eql(u8, cmd, "lint")) {

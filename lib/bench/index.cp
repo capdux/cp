@@ -7,4 +7,5 @@ export * from "./histogram.cp";
 export * from "./trace.cp";
 export * from "./suite.cp";
 export * from "./compare.cp";
+export * from "./stats.cp";
 export * from "./allocTracker.cp";

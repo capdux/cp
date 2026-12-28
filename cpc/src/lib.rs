@@ -1,6 +1,7 @@
 pub mod ast;
 pub mod ast_visitor;
 pub mod brief;
+pub mod caps;
 pub mod codegen;
 pub mod daemon;
 pub mod dcp;
@@ -20,6 +21,7 @@ pub mod scratch;
 pub mod sema;
 pub mod source_map;
 pub mod strict;
+pub mod symgraph;
 
 pub use lexer::{Lexer, Token};
 
