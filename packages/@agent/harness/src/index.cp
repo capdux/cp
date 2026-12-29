@@ -1981,3 +1981,8 @@ export * from "./harnessSpec.cp";
 export * from "./experienceLedger.cp";
 export * from "./proposeProbeCompose.cp";
 
+// ============================================================================
+// 7. DeerFlow 2.0 Subagent Batch Robustness Subsystems (v0.4.0)
+// ============================================================================
+export * from "./subagentBatches.cp";
+
