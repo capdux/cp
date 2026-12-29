@@ -233,19 +233,37 @@ fn isDigit(c: u8): bool {
     return c >= '0' && c <= '9';
 }
 
-/// W3C CSS `round(strategy, value, step)` 求值
+/// W3C CSS `round(strategy, value, step)` 求值（CSS Values 4 §10.5.1 / §10.9）
+/// - 任一参数为 `NaN`、`step == 0`、或 `value` 与 `step` 同时为 `±infinity` 时返回 `NaN`；
+/// - `value` 为 `±infinity` 且 `step` 为有限非零值时返回同号无穷大；
+/// - `value` 为有限值且 `step` 为 `±infinity` 时按策略返回 `±0.0` 或 `±infinity`；
+/// - `step` 符号被忽略，取 `|step|`，`nearest` 半值向 `+infinity` 舍入。
 pub fn cssMathRound(strategy: CssMathRoundingStrategy, value: f64, step: f64): f64! {
-    if (step == 0.0) {
-        return err.DivisionByZero;
+    if (std.math.isNan(value) || std.math.isNan(step) || step == 0.0) {
+        return std.math.nan(f64);
     }
-    const q = value / step;
+    if (std.math.isInf(value)) {
+        if (std.math.isInf(step)) {
+            return std.math.nan(f64);
+        }
+        return value;
+    }
+    if (std.math.isInf(step)) {
+        return switch (strategy) {
+            .Nearest, .ToZero => if (std.math.signbit(value)) -0.0 else 0.0,
+            .Up => if (value > 0.0) std.math.inf(f64) else if (value == 0.0) value else -0.0,
+            .Down => if (value < 0.0) -std.math.inf(f64) else if (value == 0.0) value else 0.0,
+        };
+    }
+    const abs_step = @abs(step);
+    const q = value / abs_step;
     const rounded = switch (strategy) {
-        .Nearest => std.math.round(q),
+        .Nearest => std.math.floor(q + 0.5),
         .Up => std.math.ceil(q),
         .Down => std.math.floor(q),
         .ToZero => std.math.trunc(q),
     };
-    return rounded * step;
+    return rounded * abs_step;
 }
 
 /// W3C CSS `mod(dividend, divisor)`：结果与 `divisor` 同号
@@ -291,24 +309,48 @@ pub fn cssMathHypot(values: []const f64): f64! {
     }
     let sum_sq: f64 = 0.0;
     for (i of 0..values.len) {
+        if (std.math.isNan(values[i])) {
+            return std.math.nan(f64);
+        }
         sum_sq += values[i] * values[i];
     }
     return std.math.sqrt(sum_sq);
 }
 
-/// W3C CSS `log(x [, base])`：缺省 base 为自然对数 `ln(x)`
+/// W3C CSS `pow(a, b)`：CSS Values 4 §10.9 (`#exponent-infinities`) 规定 NaN 严格传染，
+/// `pow(NaN, 0)`、`pow(1, NaN)` 与 `pow(±1, ±infinity)` 均返回 `NaN`（区别于 IEEE 754 `pow`）。
+pub fn cssMathPow(a: f64, b: f64): f64 {
+    if (std.math.isNan(a) || std.math.isNan(b) || (std.math.isInf(b) && @abs(a) == 1.0)) {
+        return std.math.nan(f64);
+    }
+    return std.math.pow(f64, a, b);
+}
+
+/// W3C CSS `log(x [, base])`：缺省 base 为自然对数 `ln(x)`。
+/// 对齐 CSS Values 4 §10.9 (`#exponent-infinities`) 与 Stylo `calc_log`：
+/// - 任一参数为 `NaN`、或 `x < 0`、或 `base == 1` / `base <= 0` 均返回 `NaN`；
+/// - `log(0)` 返回 `-infinity`；
+/// - 对任意合法 `base`（`base > 0 && base != 1`），`log(1, base)` 严格返回 `+0.0`（避免 `log(1, 0.5)` 为 `-0.0`）。
 pub fn cssMathLog(x: f64, base: f64?): f64! {
-    if (x <= 0.0) {
-        return err.DomainError;
-    }
-    const ln_x = std.math.log(f64, CSS_MATH_E, x);
     if (b := base) {
-        if (b <= 0.0 || b == 1.0) {
-            return err.DomainError;
+        if (std.math.isNan(x) || std.math.isNan(b) || b == 1.0 || b <= 0.0) {
+            return std.math.nan(f64);
         }
-        return ln_x / std.math.log(f64, CSS_MATH_E, b);
+        if (x < 0.0) {
+            return std.math.nan(f64);
+        }
+        if (x == 1.0) {
+            return 0.0;
+        }
+        return @log(x) / @log(b);
     }
-    return ln_x;
+    if (std.math.isNan(x) || x < 0.0) {
+        return std.math.nan(f64);
+    }
+    if (x == 1.0) {
+        return 0.0;
+    }
+    return @log(x);
 }
 
 /// 将 CSS `<angle>` 单位（`deg`/`rad`/`grad`/`turn`）转换为弧度
@@ -578,7 +620,9 @@ struct MathExprParser {
             .Min => {
                 if (argc < 1) return err.InvalidArity;
                 let best = args[0];
+                if (std.math.isNan(best)) return std.math.nan(f64);
                 for (i of 1..argc) {
+                    if (std.math.isNan(args[i])) return std.math.nan(f64);
                     if (args[i] < best) best = args[i];
                 }
                 return best;
@@ -586,7 +630,9 @@ struct MathExprParser {
             .Max => {
                 if (argc < 1) return err.InvalidArity;
                 let best = args[0];
+                if (std.math.isNan(best)) return std.math.nan(f64);
                 for (i of 1..argc) {
+                    if (std.math.isNan(args[i])) return std.math.nan(f64);
                     if (args[i] > best) best = args[i];
                 }
                 return best;
@@ -605,8 +651,7 @@ struct MathExprParser {
             },
             .Abs => {
                 if (argc != 1) return err.InvalidArity;
-                const v = args[0];
-                return if (v < 0.0) -v else v;
+                return @abs(args[0]);
             },
             .Sign => {
                 if (argc != 1) return err.InvalidArity;
@@ -644,7 +689,7 @@ struct MathExprParser {
             },
             .Pow => {
                 if (argc != 2) return err.InvalidArity;
-                return std.math.pow(f64, args[0], args[1]);
+                return cssMathPow(args[0], args[1]);
             },
             .Sqrt => {
                 if (argc != 1) return err.InvalidArity;

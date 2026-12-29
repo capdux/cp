@@ -555,6 +555,7 @@ export {
     cssMathSign,
     cssMathClamp,
     cssMathHypot,
+    cssMathPow,
     cssMathLog,
     cssMathAngleToRad,
     evalCssMathExpr,

@@ -30,6 +30,7 @@ import {
     BoxSizing,
     AlignItems,
     AlignSelf,
+    AlignmentSafety,
     Style,
     resolveRectLp,
 } from "./style.cp";
@@ -57,13 +58,7 @@ pub enum AxisStaticEdge {
     Center,
 }
 
-/// Overflow-position safety modifier from CSS Box Alignment.
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub enum AlignmentSafety {
-    Default,
-    Safe,
-    Unsafe,
-}
+export { AlignmentSafety };
 
 /// Alignment descriptor for a single axis of an OOF static-position rectangle.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
@@ -96,15 +91,37 @@ pub struct AxisStaticPosition {
         area: Line<f32>,
         reversed: bool
     ): AxisStaticPosition {
+        return AxisStaticPosition.fromAlignmentWithSafety(
+            self_align,
+            .Default,
+            fallback_items,
+            .Default,
+            area,
+            reversed
+        );
+    }
+
+    static fn fromAlignmentWithSafety(
+        self_align: AlignSelf,
+        self_safety: AlignmentSafety,
+        fallback_items: AlignItems?,
+        fallback_safety: AlignmentSafety,
+        area: Line<f32>,
+        reversed: bool
+    ): AxisStaticPosition {
         // The fallback alignment of `baseline` is `start`
         const oof_align = OofAlignment.fromAlignSelfWithFallback(self_align, fallback_items);
         const edge = oof_align.physicalEdge(reversed);
         const fallback_edge: AxisStaticEdge = if (reversed) .End else .Start;
+        const safety: AlignmentSafety = if (self_align == .Auto)
+            (if (fallback_items != null) fallback_safety else .Default)
+        else
+            self_safety;
         return AxisStaticPosition{
             area: area,
             align_info: AxisStaticAlign{
                 keyword: edge,
-                safety: .Default,
+                safety: safety,
                 fallback: fallback_edge,
             },
         };
@@ -283,6 +300,8 @@ pub struct OofAxis {
     reversed: bool;
     // Whether the containing block is a scroll container which scrolls in this axis
     is_scroll_axis: bool;
+    // The original containing block, before grid placement narrowed it to a grid area
+    original_cb: Line<f32>;
 
     /// The physical edge corresponding to the logical start edge of the containing block.
     fn startEdge(): AxisStaticEdge {
@@ -298,6 +317,31 @@ pub struct OofAxis {
             return .Start;
         }
         return .End;
+    }
+
+    /// Align a margin box that overflows its IMCB within the overflow limit rect: the bounding
+    /// rect of the IMCB and the original containing block, extended to infinity in the
+    /// scrollable direction of a scroll container.
+    /// <https://www.w3.org/TR/css-align-3/#auto-safety-position>
+    fn alignOverflowing(imcb: Line<f32>, margin_box_size: f32, edge: AxisStaticEdge): f32 {
+        let limit_start = f32Min(imcb.start, _.original_cb.start);
+        let limit_end = f32Max(imcb.end, _.original_cb.end);
+        if (_.is_scroll_axis) {
+            if (_.reversed) {
+                limit_start = -std.math.inf(f32);
+            } else {
+                limit_end = std.math.inf(f32);
+            }
+        }
+        if (margin_box_size <= (limit_end - limit_start)) {
+            // 2. Fits within the overflow limit rect: cover the IMCB and align as specified as
+            // far as possible without overflowing the limit
+            const start_pos = alignInLine(imcb, margin_box_size, edge);
+            return f32Max(f32Min(start_pos, limit_end - margin_box_size), limit_start);
+        }
+        // 3. Start-align within the overflow limit rect
+        const limit_line = Line<f32>{ start: limit_start, end: limit_end };
+        return alignInLine(limit_line, margin_box_size, _.startEdge());
     }
 
     /// The inset-modified containing block (IMCB) in this axis
@@ -443,16 +487,12 @@ pub struct OofAxis {
         const has_end = _.inset.end != null;
 
         if (!has_start && !has_end) {
-            // Both insets are auto: static alignment, with safe overflow relative to IMCB
-            // CSS Position 3 §abspos-alignment: when both insets are auto, position using static
-            // alignment within the static-position rectangle, falling back to safe IMCB start if needed.
+            // Both insets are auto: static alignment, with safe overflow limited as for insets
             const sp = _.static_position;
             const margin_box_size = size + margin.start + margin.end;
             let offset: f32 = 0.0;
-            // One auto inset: the margin box is aligned to the edge of the stronger inset
-            // Auto margins have already absorbed all of the free space
             if (sp.align_info.safety == .Safe && margin_box_size > (imcb.end - imcb.start)) {
-                offset = alignInLine(imcb, margin_box_size, _.startEdge());
+                offset = _.alignOverflowing(imcb, margin_box_size, sp.align_info.keyword);
             } else {
                 offset = alignInLine(sp.area, margin_box_size, sp.align_info.keyword);
             }
@@ -482,42 +522,14 @@ pub struct OofAxis {
             .Unsafe => {
                 margin_box_start = alignInLine(imcb, margin_box_size, edge);
             }
-            .Safe => {
-                const eff_edge = if (margin_box_size > imcb_size) _.startEdge() else edge;
-                margin_box_start = alignInLine(imcb, margin_box_size, eff_edge);
-            }
-            // Default overflow alignment for absolutely positioned boxes:
+            // Default and safe overflow alignment for absolutely positioned boxes:
             // <https://www.w3.org/TR/css-align-3/#auto-safety-position>
-            .Default => {
+            .Safe, .Default => {
                 if (margin_box_size <= imcb_size || _.alignment == .Normal) {
                     // 1. Fits within the IMCB: align as specified
                     margin_box_start = alignInLine(imcb, margin_box_size, edge);
                 } else {
-                    // Overflow limit rect: bounding rect of IMCB and containing block,
-                    // extended to infinity in the scrollable direction of a scroll container.
-                    let limit_start = f32Min(imcb.start, 0.0);
-                    // The overflow limit rect is the bounding rect of the IMCB and the
-                    // containing block, extended to infinity in the scrollable direction
-                    // of a scroll container
-                    let limit_end = f32Max(imcb.end, _.cb_size);
-                    if (_.is_scroll_axis) {
-                        if (_.reversed) {
-                            limit_start = -std.math.inf(f32);
-                        } else {
-                            limit_end = std.math.inf(f32);
-                        }
-                    }
-                    if (margin_box_size <= (limit_end - limit_start)) {
-                        // 2. Fits within overflow limit rect
-                        // 2. Fits within the overflow limit rect: cover the IMCB and align
-                        // as specified as far as possible without overflowing the limit
-                        const start_pos = alignInLine(imcb, margin_box_size, edge);
-                        margin_box_start = f32Max(f32Min(start_pos, limit_end - margin_box_size), limit_start);
-                    } else {
-                        // 3. Start-align within overflow limit rect
-                        const limit_line = Line<f32>{ start: limit_start, end: limit_end };
-                        margin_box_start = alignInLine(limit_line, margin_box_size, _.startEdge());
-                    }
+                    margin_box_start = _.alignOverflowing(imcb, margin_box_size, edge);
                 }
             }
         }
@@ -549,6 +561,33 @@ pub fn computeAbsoluteChild(
     candidate: OofCandidate,
     area_size: Size<f32>,
     area_offset: Point<f32>,
+    direction: Direction,
+    container_overflow: Point<Overflow>,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): OofBoxLayout {
+    return computeAbsoluteChildWithOriginalArea(
+        store,
+        candidate,
+        area_size,
+        area_offset,
+        area_size,
+        area_offset,
+        direction,
+        container_overflow,
+        compute_child
+    );
+}
+
+/// Size and position a single out-of-flow box against `area_size`/`area_offset` (e.g. a grid area)
+/// while retaining `original_area_size`/`original_area_offset` (the containing block's padding box)
+/// for CSS Align 3 §4.4.1.2 safe/default overflow alignment bounds.
+pub fn computeAbsoluteChildWithOriginalArea(
+    store: *TaffyStore,
+    candidate: OofCandidate,
+    area_size: Size<f32>,
+    area_offset: Point<f32>,
+    original_area_size: Size<f32>,
+    original_area_offset: Point<f32>,
     direction: Direction,
     container_overflow: Point<Overflow>,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
@@ -621,6 +660,14 @@ pub fn computeAbsoluteChild(
         align_info: candidate.static_position.y.align_info,
     };
 
+    const orig_cb_x = Line<f32>{
+        start: original_area_offset.x - area_offset.x,
+        end: original_area_offset.x - area_offset.x + original_area_size.width,
+    };
+    const orig_cb_y = Line<f32>{
+        start: original_area_offset.y - area_offset.y,
+        end: original_area_offset.y - area_offset.y + original_area_size.height,
+    };
     const horizontal = OofAxis{
         cb_size: area_width,
         inset: Line<f32?>{ start: ins_left, end: ins_right },
@@ -630,10 +677,11 @@ pub fn computeAbsoluteChild(
         // `auto` (`None`) behaves as `normal` for absolutely positioned boxes: it does not defer to the
         // `*-items` properties of the containing block.
         alignment: OofAlignment.fromAlignSelf(child_style.justify_self),
-        safety: .Default,
+        safety: if (child_style.justify_self == .Auto) .Default else child_style.justify_self_safety,
         is_inline: true,
         reversed: is_rtl,
         is_scroll_axis: container_overflow.x.isScrollContainer(),
+        original_cb: orig_cb_x,
     };
     const vertical = OofAxis{
         cb_size: area_height,
@@ -641,10 +689,11 @@ pub fn computeAbsoluteChild(
         margin: Line<f32?>{ start: m_top, end: m_bottom },
         static_position: sp_y,
         alignment: OofAlignment.fromAlignSelf(child_style.align_self),
-        safety: .Default,
+        safety: if (child_style.align_self == .Auto) .Default else child_style.align_self_safety,
         is_inline: false,
         reversed: false,
         is_scroll_axis: container_overflow.y.isScrollContainer(),
+        original_cb: orig_cb_y,
     };
 
     const stretch_fit_w = horizontal.stretchFitSize();

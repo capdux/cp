@@ -124,6 +124,7 @@ import {
     AxisStaticPosition,
     OofCandidate,
     computeAbsoluteChild,
+    computeAbsoluteChildWithOriginalArea,
 } from "./oof.cp";
 import {
     subgridAutoSpanFromLineNames,
@@ -2137,6 +2138,36 @@ fn flushPlannedBaseIncreases(tracks: *[]GridTrack) {
     }
 }
 
+// CSS Grid §12.5 step 2: An item's contribution sets its track's growth limit even when it is
+// zero, so initialize below any contribution to distinguish "no item" from "a zero contribution".
+fn initSpan1PlannedLimits(tracks: *[]GridTrack) {
+    let t: usize = 0;
+    while (t < tracks.len) {
+        tracks[t].planned_limit_increase = -std.math.inf(f32);
+        t += 1;
+    }
+}
+
+// Flush span-1 planned growth limits (CSS Grid §12.5 step 2), updating even zero contributions.
+fn flushSpan1LimitIncreases(tracks: *[]GridTrack) {
+    let t: usize = 0;
+    while (t < tracks.len) {
+        if (tracks[t].planned_limit_increase != -std.math.inf(f32)) {
+            if (tracks[t].growth_limit >= INF_TRACK * 0.5) {
+                tracks[t].growth_limit = tracks[t].planned_limit_increase;
+            } else {
+                tracks[t].growth_limit = f32Max(tracks[t].growth_limit, tracks[t].planned_limit_increase);
+            }
+        }
+        tracks[t].infinitely_growable = false;
+        tracks[t].planned_limit_increase = 0.0;
+        if (tracks[t].growth_limit < tracks[t].base_size) {
+            tracks[t].growth_limit = tracks[t].base_size;
+        }
+        t += 1;
+    }
+}
+
 // Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
 // Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
 fn flushPlannedLimitIncreases(tracks: *[]GridTrack) {
@@ -2331,7 +2362,79 @@ fn distributePlannedToBaseSize(
         iter += 1;
     }
 
-    // Second pass (CSS Grid §11.5.1 step 4): if space remains, distribute beyond growth_limit to growable matching tracks
+    // Step 3 (CSS Grid §12.5.1, w3c/csswg-drafts#3648):
+    // Distribute space left once affected tracks reach their limits into the item's other
+    // spanned (non-affected) tracks, up to their own limits, before growing any track past
+    // its growth limit.
+    if (remaining > 0.0001) {
+        t = start_t;
+        while (t < end_t) {
+            tracks[t].frozen = true;
+            if (!tracks[t].is_collapsed && !trackMatchesFilter(tracks[t], filter, container_inner)) {
+                const idx = t - start_t;
+                const already = if (idx < 64) local_add[idx] else 0.0;
+                const lim = tracks[t].fitContentLimitedGrowthLimit();
+                if (tracks[t].base_size + already < lim - 0.0001) {
+                    tracks[t].frozen = false;
+                }
+            }
+            t += 1;
+        }
+        let na_iter: usize = 0;
+        while (remaining > 0.0001 && na_iter < span_len + 2) {
+            let unfrozen: usize = 0;
+            t = start_t;
+            while (t < end_t) {
+                if (!tracks[t].frozen) {
+                    unfrozen += 1;
+                }
+                t += 1;
+            }
+            if (unfrozen == 0) {
+                break;
+            }
+            const share = remaining / (unfrozen as f32);
+            let hit_limit = false;
+            let consumed: f32 = 0.0;
+            t = start_t;
+            while (t < end_t) {
+                if (!tracks[t].frozen) {
+                    const idx = t - start_t;
+                    const already = if (idx < 64) local_add[idx] else 0.0;
+                    const room = tracks[t].fitContentLimitedGrowthLimit() - (tracks[t].base_size + already);
+                    if (room <= share + 0.0001) {
+                        const add = f32Max(0.0, room);
+                        if (idx < 64) {
+                            local_add[idx] += add;
+                        }
+                        tracks[t].frozen = true;
+                        consumed += add;
+                        hit_limit = true;
+                    }
+                }
+                t += 1;
+            }
+            if (hit_limit) {
+                remaining -= consumed;
+            } else {
+                t = start_t;
+                while (t < end_t) {
+                    if (!tracks[t].frozen) {
+                        const idx = t - start_t;
+                        if (idx < 64) {
+                            local_add[idx] += share;
+                        }
+                    }
+                    t += 1;
+                }
+                remaining = 0.0;
+                break;
+            }
+            na_iter += 1;
+        }
+    }
+
+    // Step 4 (CSS Grid §12.5.1): if space remains, distribute beyond growth_limit to growable matching tracks
     if (remaining > 0.0001 && !respect_fit_content) {
         let growable: usize = 0;
         t = start_t;
@@ -3642,18 +3745,22 @@ fn layoutGridAbsoluteChildren(
         const cb_top = top_bound orelse pad_top;
         const cb_bottom = f32Max(cb_top, bottom_bound orelse pad_bottom);
 
-        const sp_x = AxisStaticPosition.fromAlignment(
+        const sp_x = AxisStaticPosition.fromAlignmentWithSafety(
             cstyle.justify_self,
+            cstyle.justify_self_safety,
             style.justify_items,
+            style.justify_items_safety,
             Line<f32>{ start: cb_left, end: cb_right },
             is_rtl
         );
         // As items never cross the outermost gutters in a grid, we can simplify our calculations by
         // treating Start and End the same. The safety modifier doesn't influence gutter weight;
         // overflow fallback is handled when offsets are computed.
-        const sp_y = AxisStaticPosition.fromAlignment(
+        const sp_y = AxisStaticPosition.fromAlignmentWithSafety(
             cstyle.align_self,
+            cstyle.align_self_safety,
             style.align_items,
+            style.align_items_safety,
             Line<f32>{ start: cb_top, end: cb_bottom },
             false
         );
@@ -3664,12 +3771,14 @@ fn layoutGridAbsoluteChildren(
             position: cstyle.position,
             static_position: Point<AxisStaticPosition>{ x: sp_x, y: sp_y },
         };
-        const res = computeAbsoluteChild(
+        const res = computeAbsoluteChildWithOriginalArea(
             store,
             candidate,
             Size<f32>{ width: cb_right - cb_left, height: cb_bottom - cb_top },
             // The item's overflow style
             Point<f32>{ x: cb_left, y: cb_top },
+            Size<f32>{ width: pad_right - pad_left, height: pad_bottom - pad_top },
+            Point<f32>{ x: pad_left, y: pad_top },
             style.direction,
             style.overflow,
             compute_child
@@ -5091,6 +5200,7 @@ fn resolveRowSubgridStandaloneColWidths(
     // max-content -> growth_limit, then maximizeTracks against definite(sub_inner_w) so long
     // wrappable text does not leak unwrapped max-content widths into parent row sizing
     // (WPT auto-track-sizing-001, subgrid-item-block-size-001).
+    initSpan1PlannedLimits(s_tracks.items);
     vi = direct_item_count;
     while (vi < items.len) : (vi += 1) {
         if (items[vi].owner_subgrid_node == sub_node && !items[vi].is_edge_strut) {
@@ -5163,7 +5273,6 @@ fn resolveRowSubgridStandaloneColWidths(
                         }
                     }
 
-                    const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
                     if (isFitContentLikeTrack(tr)) {
                         const fc_lim = tr.fitContentLimitedGrowthLimit();
                         const fc_target = f32Min(max_c_w, fc_lim);
@@ -5173,27 +5282,24 @@ fn resolveRowSubgridStandaloneColWidths(
                                 s_tracks.items[lc0].planned_base_increase = d;
                             }
                         } else {
-                            const dl = fc_target - eff_lim;
-                            if (dl > s_tracks.items[lc0].planned_limit_increase) {
-                                s_tracks.items[lc0].planned_limit_increase = dl;
+                            if (fc_target > s_tracks.items[lc0].planned_limit_increase) {
+                                s_tracks.items[lc0].planned_limit_increase = fc_target;
                             }
                         }
                     } else if (isMaxContentMaxTrack(tr.func, sub_inner_w)) {
-                        const dl = max_c_w - eff_lim;
-                        if (dl > s_tracks.items[lc0].planned_limit_increase) {
-                            s_tracks.items[lc0].planned_limit_increase = dl;
+                        if (max_c_w > s_tracks.items[lc0].planned_limit_increase) {
+                            s_tracks.items[lc0].planned_limit_increase = max_c_w;
                         }
                     } else if (isIntrinsicMaxTrack(tr.func, sub_inner_w)) {
-                        const dl = min_c_w - eff_lim;
-                        if (dl > s_tracks.items[lc0].planned_limit_increase) {
-                            s_tracks.items[lc0].planned_limit_increase = dl;
+                        if (min_c_w > s_tracks.items[lc0].planned_limit_increase) {
+                            s_tracks.items[lc0].planned_limit_increase = min_c_w;
                         }
                     }
                 }
             }
         }
     }
-    flushPlannedLimitIncreases(s_tracks.items);
+    flushSpan1LimitIncreases(s_tracks.items);
     flushPlannedBaseIncreases(s_tracks.items);
     const s_align = justifyToAlignContent(s_style.justify_content);
     maximizeTracks(s_tracks.items, AvailableSpace.definite(sub_inner_w), sub_col_gap);
@@ -6479,6 +6585,7 @@ fn computeGridLayoutInternal(
     if (!sg_has_cols) while (batch := col_batcher.next(sorted_indices[0..item_count], items)) {
         if (!batch.is_flex) {
             if (batch.span == 1) {
+                initSpan1PlannedLimits(col_tracks);
                 let bi = batch.start;
                 while (bi < batch.end) {
                     const idx = sorted_indices[bi];
@@ -6616,7 +6723,6 @@ fn computeGridLayoutInternal(
                                     col_tracks[c0].planned_base_increase = d;
                                 }
                             }
-                            const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
                             if (isFitContentLikeTrack(tr)) {
                                 const fc_lim = tr.fitContentLimitedGrowthLimit();
                                 const fc_target = f32Min(max_c_w, fc_lim);
@@ -6627,27 +6733,24 @@ fn computeGridLayoutInternal(
                                     }
                                 }
                                 if (tr.fit_content_limit != null) {
-                                    const dl = fc_target - eff_lim;
-                                    if (dl > col_tracks[c0].planned_limit_increase) {
-                                        col_tracks[c0].planned_limit_increase = dl;
+                                    if (fc_target > col_tracks[c0].planned_limit_increase) {
+                                        col_tracks[c0].planned_limit_increase = fc_target;
                                     }
                                 }
                             } else if (isMaxContentMaxTrack(tr.func, inner_w)) {
-                                const dl = max_c_w - eff_lim;
-                                if (dl > col_tracks[c0].planned_limit_increase) {
-                                    col_tracks[c0].planned_limit_increase = dl;
+                                if (max_c_w > col_tracks[c0].planned_limit_increase) {
+                                    col_tracks[c0].planned_limit_increase = max_c_w;
                                 }
                             } else if (isIntrinsicMaxTrack(tr.func, inner_w)) {
-                                const dl = min_c_w - eff_lim;
-                                if (dl > col_tracks[c0].planned_limit_increase) {
-                                    col_tracks[c0].planned_limit_increase = dl;
+                                if (min_c_w > col_tracks[c0].planned_limit_increase) {
+                                    col_tracks[c0].planned_limit_increase = min_c_w;
                                 }
                             }
                         }
                     }
                     bi += 1;
                 }
-                flushPlannedLimitIncreases(col_tracks);
+                flushSpan1LimitIncreases(col_tracks);
                 flushPlannedBaseIncreases(col_tracks);
             } else {
                 // Multi-track span > 1 batched distribution (CSS Grid §11.5):
@@ -7116,6 +7219,9 @@ fn computeGridLayoutInternal(
     let row_indef_flex_frac: f32 = 0.0;
     if (!sg_has_rows) while (batch := row_batcher.next(sorted_indices[0..item_count], items)) {
         if (!batch.is_flex) {
+            if (batch.span == 1) {
+                initSpan1PlannedLimits(row_tracks);
+            }
             let batch_items = ManagedVec<RowSpanContrib>.init(store.allocator);
             defer batch_items.deinit();
             let bi = batch.start;
@@ -7286,7 +7392,6 @@ fn computeGridLayoutInternal(
                             // In all cases, if the growth limit is less than the base size, increase the growth limit to match the base size.
                             // Handle base sizes
                             // Do nothing as it's not an intrinsic track sizing function
-                            const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
                             // Handle growth limits
                             //
                             // Computing an item's contributions calls into the child, so they are only computed if they are used.
@@ -7308,20 +7413,17 @@ fn computeGridLayoutInternal(
                                     }
                                 }
                                 if (tr.fit_content_limit != null) {
-                                    const dl = fc_target - eff_lim;
-                                    if (dl > row_tracks[r0].planned_limit_increase) {
-                                        row_tracks[r0].planned_limit_increase = dl;
+                                    if (fc_target > row_tracks[r0].planned_limit_increase) {
+                                        row_tracks[r0].planned_limit_increase = fc_target;
                                     }
                                 }
                             } else if (isMaxContentMaxTrack(tr.func, inner_h)) {
-                                const dl = max_c_h - eff_lim;
-                                if (dl > row_tracks[r0].planned_limit_increase) {
-                                    row_tracks[r0].planned_limit_increase = dl;
+                                if (max_c_h > row_tracks[r0].planned_limit_increase) {
+                                    row_tracks[r0].planned_limit_increase = max_c_h;
                                 }
                             } else if (isIntrinsicMaxTrack(tr.func, inner_h)) {
-                                const dl = min_c_h - eff_lim;
-                                if (dl > row_tracks[r0].planned_limit_increase) {
-                                    row_tracks[r0].planned_limit_increase = dl;
+                                if (min_c_h > row_tracks[r0].planned_limit_increase) {
+                                    row_tracks[r0].planned_limit_increase = min_c_h;
                                 }
                             }
                         }
@@ -7339,7 +7441,7 @@ fn computeGridLayoutInternal(
                 bi += 1;
             }
             if (batch.span == 1) {
-                flushPlannedLimitIncreases(row_tracks);
+                flushSpan1LimitIncreases(row_tracks);
                 flushPlannedBaseIncreases(row_tracks);
             } else {
                 // Multi-track span > 1 batched distribution (CSS Grid §11.5):

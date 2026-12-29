@@ -568,6 +568,15 @@ pub enum JustifyContent {
     SpaceAround,
 }
 
+/// Overflow-position safety modifier from CSS Box Alignment (`safe` / `unsafe`).
+/// <https://www.w3.org/TR/css-align-3/#overflow-values>
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum AlignmentSafety {
+    Default,
+    Safe,
+    Unsafe,
+}
+
 // Used to control how child nodes are aligned.
 // For Flexbox it controls alignment in the cross axis.
 // For Grid it controls alignment in the block axis.
@@ -1297,17 +1306,21 @@ pub struct Style {
     justify_content: JustifyContent? = null;
     // How this node's children aligned in the cross/block axis?
     align_items: AlignItems? = null;
+    align_items_safety: AlignmentSafety = .Default;
     // How this node should be aligned in the cross/block axis
     // Falls back to the parents [`AlignItems`] if not set
     align_self: AlignSelf = .Auto;
+    align_self_safety: AlignmentSafety = .Default;
     // How should content contained within this item be aligned in the cross/block axis
     align_content: AlignContent? = null;
     align_content_unsafe: bool = false;
     // How this node's children should be aligned in the inline axis
     justify_items: AlignItems? = null;
+    justify_items_safety: AlignmentSafety = .Default;
     // How this node should be aligned in the inline axis
     // Falls back to the parents [`JustifyItems`] if not set
     justify_self: AlignSelf = .Auto;
+    justify_self_safety: AlignmentSafety = .Default;
     // The relative rate at which this item grows when it is expanding to fill space
     //
     // 0.0 is the default value, and this value must be positive.

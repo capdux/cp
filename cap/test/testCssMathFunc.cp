@@ -133,11 +133,12 @@ test("cssMathFunc: domain, arity, division-by-zero and malformed expression guar
     expect(approxEq(evalCssMathExpr("clamp(-1, calc(1 / sign(calc(sign(-0)))), 1)")?, -1.0, 1e-9)).toBe(true);
     expect(approxEq(evalCssMathExpr("clamp(-1, calc(1 / sign(0)), 1)")?, 1.0, 1e-9)).toBe(true);
     expectError(evalCssMathExpr("mod(5, 0)"), CssMathFuncError.DivisionByZero);
-    expectError(evalCssMathExpr("round(up, 5, 0)"), CssMathFuncError.DivisionByZero);
+    // CSS Values 4 §10.5 / §10.7: round(_, _, 0) -> NaN, log(0) -> -inf, log(_, 1) -> NaN
+    expect(std.math.isNan(evalCssMathExpr("round(up, 5, 0)")?)).toBe(true);
     expectError(evalCssMathExpr("sqrt(-4)"), CssMathFuncError.DomainError);
     expectError(evalCssMathExpr("asin(1.5)"), CssMathFuncError.DomainError);
-    expectError(evalCssMathExpr("log(0)"), CssMathFuncError.DomainError);
-    expectError(evalCssMathExpr("log(10, 1)"), CssMathFuncError.DomainError);
+    expect(std.math.isNegativeInf(evalCssMathExpr("log(0)")?)).toBe(true);
+    expect(std.math.isNan(evalCssMathExpr("log(10, 1)")?)).toBe(true);
     expectError(evalCssMathExpr("calc(1 + 2"), CssMathFuncError.UnclosedParen);
     expectError(evalCssMathExpr("1 + 2 3"), CssMathFuncError.TrailingTokens);
     expectError(

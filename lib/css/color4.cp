@@ -165,6 +165,15 @@ pub struct CssColor4 {
         };
     }
 
+    /// Turns an infinite or NaN polar hue into 0 degrees (computed / used value resolution).
+    pub fn zeroNonFiniteHue(*_) {
+        if (_.space == .Hsl || _.space == .Hwb) {
+            if (!std.math.isFinite(_.c0)) _.c0 = 0.0;
+        } else if (_.space == .Lch || _.space == .Oklch) {
+            if (!std.math.isFinite(_.c2)) _.c2 = 0.0;
+        }
+    }
+
     /// Converts this color to `target` color space using W3C CSS Color 4 matrices.
     pub fn convertTo(target: CssColorSpace): CssColor4 {
         return convertColor4Space(_.toBaseValue(), target);
@@ -276,6 +285,28 @@ fn c4NormHue(h_in: f64): f64 {
     if (h < 0.0) h += 360.0;
     if (@abs(h - 360.0) < 1e-7 || @abs(h) < 1e-7) h = 0.0;
     return h;
+}
+
+/// Normalize a finite hue into [0, 360), preserving non-finite hues (+inf, -inf, NaN)
+/// at parse time so specified-value serialization emits `calc(infinity)` / `calc(-infinity)` / `calc(NaN)`.
+fn c4NormSpecifiedHue(h_in: f64): f64 {
+    if (!std.math.isFinite(h_in)) return h_in;
+    return c4NormHue(h_in);
+}
+
+fn c4ClampComp(v: f64, lo: f64, hi: f64): f64 {
+    if (std.math.isNan(v)) return lo;
+    return std.math.clamp(v, lo, hi);
+}
+
+fn zeroNonFiniteHueVal(c: CssColor4): CssColor4 {
+    let out = c;
+    if (out.space == .Hsl || out.space == .Hwb) {
+        if (!std.math.isFinite(out.c0)) out.c0 = 0.0;
+    } else if (out.space == .Lch || out.space == .Oklch) {
+        if (!std.math.isFinite(out.c2)) out.c2 = 0.0;
+    }
+    return out;
 }
 
 fn c4HexDigit(c: u8): u8? {
@@ -842,14 +873,14 @@ fn color4ToXyzD65(c: CssColor4): Vec3 {
         return xyzD50ToXyzD65(labToXyzD50(Vec3{ x: v0, y: v1, z: v2 }));
     }
     if (c.space == .Lch) {
-        const h_rad = v2 * (std.math.pi / 180.0);
+        const h_rad = c4NormHue(v2) * (std.math.pi / 180.0);
         return xyzD50ToXyzD65(labToXyzD50(Vec3{ x: v0, y: v1 * @cos(h_rad), z: v1 * @sin(h_rad) }));
     }
     if (c.space == .Oklab) {
         return linSrgbToXyzD65(oklabToLinSrgb(Vec3{ x: v0, y: v1, z: v2 }));
     }
     if (c.space == .Oklch) {
-        const h_rad = v2 * (std.math.pi / 180.0);
+        const h_rad = c4NormHue(v2) * (std.math.pi / 180.0);
         return linSrgbToXyzD65(oklabToLinSrgb(Vec3{ x: v0, y: v1 * @cos(h_rad), z: v1 * @sin(h_rad) }));
     }
     if (c.space == .System) {
@@ -874,7 +905,7 @@ fn color4ToSrgbDirect(c: CssColor4): Vec3 {
         return Vec3{ x: c4LinearToSrgb(lin.x), y: c4LinearToSrgb(lin.y), z: c4LinearToSrgb(lin.z) };
     }
     if (c.space == .Oklch) {
-        const h_rad = v2 * (std.math.pi / 180.0);
+        const h_rad = c4NormHue(v2) * (std.math.pi / 180.0);
         const lin = oklabToLinSrgb(Vec3{ x: v0, y: v1 * @cos(h_rad), z: v1 * @sin(h_rad) });
         return Vec3{ x: c4LinearToSrgb(lin.x), y: c4LinearToSrgb(lin.y), z: c4LinearToSrgb(lin.z) };
     }
@@ -934,7 +965,7 @@ fn convertColor4Space(src_in: CssColor4, target: CssColorSpace): CssColor4 {
 
     if (target == .Oklab) {
         if (src.space == .Oklch) {
-            const h_rad = src.c2 * (std.math.pi / 180.0);
+            const h_rad = c4NormHue(if ((src.none_mask & 4) != 0) 0.0 else src.c2) * (std.math.pi / 180.0);
             out.c0 = src.c0;
             out.c1 = src.c1 * @cos(h_rad);
             out.c2 = src.c1 * @sin(h_rad);
@@ -974,7 +1005,7 @@ fn convertColor4Space(src_in: CssColor4, target: CssColorSpace): CssColor4 {
 
     if (target == .Lab) {
         if (src.space == .Lch) {
-            const h_rad = src.c2 * (std.math.pi / 180.0);
+            const h_rad = c4NormHue(if ((src.none_mask & 4) != 0) 0.0 else src.c2) * (std.math.pi / 180.0);
             out.c0 = src.c0;
             out.c1 = src.c1 * @cos(h_rad);
             out.c2 = src.c1 * @sin(h_rad);
@@ -1127,7 +1158,7 @@ struct C4CalcParser {
                     return null;
                 }
             } else {
-                if (rhs.unit != .none || rhs.val == 0.0) return null;
+                if (rhs.unit != .none) return null;
                 lhs.val /= rhs.val;
             }
         }
@@ -1233,7 +1264,7 @@ struct C4CalcParser {
                 _.skipWs();
                 if (_.pos >= _.src.len || _.src[_.pos] != ')') return null;
                 _.pos += 1;
-                const sv: f64 = if (v.val > 0.0) 1.0 else if (v.val < 0.0) -1.0 else 0.0;
+                const sv: f64 = if (std.math.isNan(v.val)) std.math.nan(f64) else if (v.val > 0.0) 1.0 else if (v.val < 0.0) -1.0 else v.val;
                 return C4CalcVal{ val: sv, unit: .none };
             }
             if (std.ascii.eqlIgnoreCase(ident, "min") || std.ascii.eqlIgnoreCase(ident, "max")) {
@@ -1244,7 +1275,9 @@ struct C4CalcParser {
                     if (_.pos < _.src.len && _.src[_.pos] == ',') {
                         _.pos += 1;
                         const nxt = _.parseExpr() ?? return null;
-                        if (is_min) {
+                        if (std.math.isNan(acc.val) || std.math.isNan(nxt.val)) {
+                            acc.val = std.math.nan(f64);
+                        } else if (is_min) {
                             if (nxt.val < acc.val) acc.val = nxt.val;
                         } else {
                             if (nxt.val > acc.val) acc.val = nxt.val;
@@ -1270,6 +1303,9 @@ struct C4CalcParser {
                 _.skipWs();
                 if (_.pos >= _.src.len || _.src[_.pos] != ')') return null;
                 _.pos += 1;
+                if (std.math.isNan(lo_v.val) || std.math.isNan(mid_v.val) || std.math.isNan(hi_v.val)) {
+                    return C4CalcVal{ val: std.math.nan(f64), unit: mid_v.unit };
+                }
                 const clamped = @max(lo_v.val, @min(mid_v.val, hi_v.val));
                 return C4CalcVal{ val: clamped, unit: mid_v.unit };
             }
@@ -1314,7 +1350,6 @@ fn evalMathFunc(raw: []const u8, env: RelChannelEnv): C4CalcVal? {
     const res = parser.parseExpr() ?? return null;
     parser.skipWs();
     if (parser.pos != parser.src.len) return null;
-    if (std.math.isNan(res.val)) return C4CalcVal{ val: 0.0, unit: res.unit };
     return res;
 }
 
@@ -1387,7 +1422,7 @@ fn parseAngleExpr(raw: []const u8, env: RelChannelEnv): CompVal? {
 fn parseAlphaExpr(raw: []const u8, env: RelChannelEnv): CompVal? {
     const c = parseCompExpr(raw, 1.0, env) ?? return null;
     if (c.is_none) return c;
-    return CompVal{ val: std.math.clamp(c.val, 0.0, 1.0), is_none: false };
+    return CompVal{ val: c4ClampComp(c.val, 0.0, 1.0), is_none: false };
 }
 
 // ============================================================================
@@ -1729,8 +1764,9 @@ fn parseColorMix(inner: []const u8, depth: usize): CssColor4! {
         is_legacy_srgb: false,
     };
 
-    // Per CSS Color 5 §2.3, `hsl`/`hwb` interpolation results convert to `srgb` for serialization
-    if (space == .Hsl || space == .Hwb) {
+    // Per CSS Color 5 §2.3, `hsl`/`hwb` interpolation results convert to `srgb` when free of `none`;
+    // when carrying any `none` component, keep `hsl`/`hwb` so modern functional syntax preserves `none`.
+    if ((space == .Hsl || space == .Hwb) && mixed.none_mask == 0 && !mixed.alpha_none) {
         return convertColor4Space(mixed, .Srgb);
     }
     return mixed;
@@ -1816,9 +1852,9 @@ fn parseRgbFunc(inner: []const u8, depth: usize): CssColor4! {
         if (al.is_none) return CssColor4Error.InvalidComponent;
         return CssColor4{
             space: .Srgb,
-            c0: std.math.clamp(r.val, 0.0, 255.0) / 255.0,
-            c1: std.math.clamp(g.val, 0.0, 255.0) / 255.0,
-            c2: std.math.clamp(b.val, 0.0, 255.0) / 255.0,
+            c0: c4ClampComp(r.val, 0.0, 255.0) / 255.0,
+            c1: c4ClampComp(g.val, 0.0, 255.0) / 255.0,
+            c2: c4ClampComp(b.val, 0.0, 255.0) / 255.0,
             alpha: al.val,
             is_legacy_srgb: true,
         };
@@ -1869,9 +1905,9 @@ fn parseRgbFunc(inner: []const u8, depth: usize): CssColor4! {
     const has_none = r.is_none || g.is_none || b.is_none || al.is_none;
     return CssColor4{
         space: .Srgb,
-        c0: if (is_rel) (r.val / 255.0) else (std.math.clamp(r.val, 0.0, 255.0) / 255.0),
-        c1: if (is_rel) (g.val / 255.0) else (std.math.clamp(g.val, 0.0, 255.0) / 255.0),
-        c2: if (is_rel) (b.val / 255.0) else (std.math.clamp(b.val, 0.0, 255.0) / 255.0),
+        c0: if (is_rel) (r.val / 255.0) else (c4ClampComp(r.val, 0.0, 255.0) / 255.0),
+        c1: if (is_rel) (g.val / 255.0) else (c4ClampComp(g.val, 0.0, 255.0) / 255.0),
+        c2: if (is_rel) (b.val / 255.0) else (c4ClampComp(b.val, 0.0, 255.0) / 255.0),
         none_mask: makeNoneMask(r.is_none, g.is_none, b.is_none),
         alpha: al.val,
         alpha_none: al.is_none,
@@ -1896,9 +1932,9 @@ fn parseHslFunc(inner: []const u8, depth: usize): CssColor4! {
         if (al.is_none) return CssColor4Error.InvalidComponent;
         return CssColor4{
             space: .Hsl,
-            c0: c4NormHue(h.val),
-            c1: std.math.clamp(s.val, 0.0, 100.0),
-            c2: std.math.clamp(l.val, 0.0, 100.0),
+            c0: c4NormSpecifiedHue(h.val),
+            c1: c4ClampComp(s.val, 0.0, 100.0),
+            c2: c4ClampComp(l.val, 0.0, 100.0),
             alpha: al.val,
             is_legacy_srgb: true,
         };
@@ -1949,9 +1985,9 @@ fn parseHslFunc(inner: []const u8, depth: usize): CssColor4! {
     const has_none = h.is_none || s.is_none || l.is_none || al.is_none;
     return CssColor4{
         space: .Hsl,
-        c0: if (h.is_none) 0.0 else c4NormHue(h.val),
-        c1: if (s.is_none) 0.0 else if (is_rel) @max(0.0, s.val) else std.math.clamp(s.val, 0.0, 100.0),
-        c2: if (l.is_none) 0.0 else if (is_rel) l.val else std.math.clamp(l.val, 0.0, 100.0),
+        c0: if (h.is_none) 0.0 else c4NormSpecifiedHue(h.val),
+        c1: if (s.is_none) 0.0 else if (is_rel) (if (std.math.isNan(s.val)) 0.0 else @max(0.0, s.val)) else c4ClampComp(s.val, 0.0, 100.0),
+        c2: if (l.is_none) 0.0 else if (is_rel) l.val else c4ClampComp(l.val, 0.0, 100.0),
         none_mask: makeNoneMask(h.is_none, s.is_none, l.is_none),
         alpha: al.val,
         alpha_none: al.is_none,
@@ -2006,7 +2042,7 @@ fn parseHwbFunc(inner: []const u8, depth: usize): CssColor4! {
     const has_none = h.is_none || w.is_none || b.is_none || al.is_none;
     return CssColor4{
         space: .Hwb,
-        c0: if (h.is_none) 0.0 else c4NormHue(h.val),
+        c0: if (h.is_none) 0.0 else c4NormSpecifiedHue(h.val),
         c1: if (w.is_none) 0.0 else w.val,
         c2: if (b.is_none) 0.0 else b.val,
         none_mask: makeNoneMask(h.is_none, w.is_none, b.is_none),
@@ -2066,7 +2102,7 @@ fn parseLabOrOklabFunc(space: CssColorSpace, inner: []const u8, depth: usize): C
 
     return CssColor4{
         space: space,
-        c0: if (lv.is_none) 0.0 else std.math.clamp(lv.val, 0.0, l_max),
+        c0: if (lv.is_none) 0.0 else c4ClampComp(lv.val, 0.0, l_max),
         c1: if (av.is_none) 0.0 else av.val,
         c2: if (bv.is_none) 0.0 else bv.val,
         none_mask: makeNoneMask(lv.is_none, av.is_none, bv.is_none),
@@ -2126,9 +2162,9 @@ fn parseLchOrOklchFunc(space: CssColorSpace, inner: []const u8, depth: usize): C
 
     return CssColor4{
         space: space,
-        c0: if (lv.is_none) 0.0 else std.math.clamp(lv.val, 0.0, l_max),
-        c1: if (cv.is_none) 0.0 else @max(0.0, cv.val),
-        c2: if (hv.is_none) 0.0 else c4NormHue(hv.val),
+        c0: if (lv.is_none) 0.0 else c4ClampComp(lv.val, 0.0, l_max),
+        c1: if (cv.is_none) 0.0 else if (std.math.isNan(cv.val)) 0.0 else @max(0.0, cv.val),
+        c2: if (hv.is_none) 0.0 else c4NormSpecifiedHue(hv.val),
         none_mask: makeNoneMask(lv.is_none, cv.is_none, hv.is_none),
         alpha: al.val,
         alpha_none: al.is_none,
@@ -2296,7 +2332,19 @@ fn parseColor4Inner(raw: []const u8, depth: usize): CssColor4! {
 
 fn appendC4Num(out: *OwnedBytes, val_in: f64): void! {
     const val = val_in;
-    if (!std.math.isFinite(val) || @abs(val) < 0.0000005) {
+    if (std.math.isNan(val)) {
+        out.appendSlice("calc(NaN)")?;
+        return;
+    }
+    if (std.math.isPositiveInf(val)) {
+        out.appendSlice("calc(infinity)")?;
+        return;
+    }
+    if (std.math.isNegativeInf(val)) {
+        out.appendSlice("calc(-infinity)")?;
+        return;
+    }
+    if (@abs(val) < 0.0000005) {
         out.appendByte('0')?;
         return;
     }
@@ -2382,6 +2430,28 @@ fn appendModernFunc3(out: *OwnedBytes, fn_name: []const u8, c: CssColor4): void!
     out.appendByte(')')?;
 }
 
+fn appendModernHslHwb(out: *OwnedBytes, c: CssColor4): void! {
+    out.appendSlice(if (c.space == .Hsl) "hsl(" else "hwb(")?;
+    appendC4Comp(out, c.c0, (c.none_mask & 1) != 0)?;
+    out.appendByte(' ')?;
+    const c1_none = (c.none_mask & 2) != 0;
+    appendC4Comp(out, c.c1, c1_none)?;
+    if (!c1_none && std.math.isFinite(c.c1)) {
+        out.appendByte('%')?;
+    }
+    out.appendByte(' ')?;
+    const c2_none = (c.none_mask & 4) != 0;
+    appendC4Comp(out, c.c2, c2_none)?;
+    if (!c2_none && std.math.isFinite(c.c2)) {
+        out.appendByte('%')?;
+    }
+    if (c.alpha_none || c.alpha < 1.0 - 0.0000005) {
+        out.appendSlice(" / ")?;
+        appendC4Comp(out, c.alpha, c.alpha_none)?;
+    }
+    out.appendByte(')')?;
+}
+
 fn appendColorSpaceFunc(out: *OwnedBytes, c: CssColor4): void! {
     out.appendSlice("color(")?;
     out.appendSlice(c.space.toCssName())?;
@@ -2398,7 +2468,8 @@ fn appendColorSpaceFunc(out: *OwnedBytes, c: CssColor4): void! {
     out.appendByte(')')?;
 }
 
-fn appendSerializedSingleColor(out: *OwnedBytes, c: CssColor4, is_computed: bool, dark_mode: bool): void! {
+fn appendSerializedSingleColor(out: *OwnedBytes, c_in: CssColor4, is_computed: bool, dark_mode: bool): void! {
+    const c = if (is_computed) zeroNonFiniteHueVal(c_in) else c_in;
     if (c.space == .CurrentColor) {
         out.appendSlice("currentcolor")?;
         return;
@@ -2428,11 +2499,16 @@ fn appendSerializedSingleColor(out: *OwnedBytes, c: CssColor4, is_computed: bool
     }
 
     if (c.space == .Hsl || c.space == .Hwb) {
-        const srgb = convertColor4Space(c, .Srgb);
         if (c.is_legacy_srgb && !has_none) {
+            const srgb = convertColor4Space(c, .Srgb);
             appendLegacyRgb(out, c4ClampU8(srgb.c0 * 255.0), c4ClampU8(srgb.c1 * 255.0), c4ClampU8(srgb.c2 * 255.0), c.alpha)?;
             return;
         }
+        if (has_none) {
+            appendModernHslHwb(out, c)?;
+            return;
+        }
+        const srgb = convertColor4Space(c, .Srgb);
         appendColorSpaceFunc(out, srgb)?;
         return;
     }
