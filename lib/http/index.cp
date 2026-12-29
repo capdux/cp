@@ -1046,3 +1046,10 @@ export {
     FullBytesBody,
     verifySizeHintAddition,
 } from "./body_trait.cp";
+
+export {
+    HttpProxyClientOptions,
+    HttpProxyRequestOptions,
+    HttpProxyResponse,
+    HttpProxyClient,
+} from "./proxyClient";

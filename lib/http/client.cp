@@ -47,6 +47,8 @@ pub struct HTTPClient {
     pub body: []const u8 = "";
     pub timeout_ms: u32 = 30000;
     pub keep_alive: bool = true;
+    pub proxy_url: []const u8 = "";
+    pub no_proxy: []const u8 = "";
     pub state: InternalState = InternalState{};
     pub signals: Signals = Signals{};
 

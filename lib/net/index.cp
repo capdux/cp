@@ -2392,3 +2392,16 @@ export {
     connectUdsClient,
     FixedSlotArena,
 } from "./uring.cp";
+
+export {
+    ProxyScheme,
+    ProxyUrl,
+    ProxyAuthError,
+    ConnectResponse,
+    Socks5ClientCodec,
+    ProxyDialOptions,
+    ProxyTunnelConn,
+    buildProxyBasicAuthHeader,
+    buildHttpConnectRequest,
+    parseHttpConnectResponse,
+} from "./proxyTunnel";
