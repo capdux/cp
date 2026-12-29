@@ -3378,3 +3378,10 @@ pub struct ChannelRouterHub {
         return report;
     }
 }
+
+// ============================================================================
+// Unified Production IM Channel Adapters (Feishu/Lark + Interactive Card v2,
+// DingTalk, WeCom, Telegram, Slack, Discord, Signature, RateLimiter, LiveBridge)
+// ============================================================================
+import im_channels_mod from "./im/index.cp";
+pub const im = im_channels_mod;
