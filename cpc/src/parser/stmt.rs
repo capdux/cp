@@ -123,12 +123,20 @@ impl<'a> Parser<'a> {
             Some(Token::For) => Ok(Stmt::For(Box::new(self.parse_for_stmt()?))),
             Some(Token::If) => Ok(Stmt::If(Box::new(self.parse_if_stmt()?))),
             Some(Token::Switch) | Some(Token::Match) => {
-                self.bump()?;
-                let match_expr = self.parse_match_expr()?;
-                if self.peek() == Some(&Token::Semicolon) {
+                if self.is_match_expr_at_current() {
                     self.bump()?;
+                    let match_expr = self.parse_match_expr()?;
+                    if self.peek() == Some(&Token::Semicolon) {
+                        self.bump()?;
+                    }
+                    Ok(Stmt::Expr(Expr::Match(Box::new(match_expr))))
+                } else {
+                    let expr = self.parse_expr()?;
+                    if self.peek() == Some(&Token::Semicolon) {
+                        self.bump()?;
+                    }
+                    Ok(Stmt::Expr(expr))
                 }
-                Ok(Stmt::Expr(Expr::Match(Box::new(match_expr))))
             }
             Some(Token::Return) => Ok(Stmt::Return(Box::new(self.parse_return_stmt()?))),
             Some(Token::Break) => {
@@ -762,16 +770,17 @@ impl<'a> Parser<'a> {
             );
             capture = Some(cap_id);
         } else if (self.peek() == Some(&Token::Star) || self.peek() == Some(&Token::Mut))
-            && matches!(
-                self.peek_next(),
-                Some(Token::Ident(_)) | Some(Token::ErrorKw)
-            )
+            && self.peek_next().map_or(false, Self::is_ident_token)
         {
-            self.bump()?;
-            is_ptr_capture = true;
-            capture = Some(self.parse_ident()?);
-            self.expect(Token::ColonAssign)?;
-        } else if matches!(self.peek(), Some(Token::Ident(_)) | Some(Token::ErrorKw))
+            let mut probe = self.clone_lookahead();
+            let _ = probe.bump();
+            if probe.parse_ident().is_ok() && probe.peek() == Some(&Token::ColonAssign) {
+                self.bump()?;
+                is_ptr_capture = true;
+                capture = Some(self.parse_ident()?);
+                self.expect(Token::ColonAssign)?;
+            }
+        } else if self.peek().map_or(false, Self::is_ident_token)
             && self.peek_next() == Some(&Token::ColonAssign)
         {
             capture = Some(self.parse_ident()?);
@@ -1111,16 +1120,17 @@ impl<'a> Parser<'a> {
                 );
                 capture = Some(cap_id);
             } else if (self.peek() == Some(&Token::Star) || self.peek() == Some(&Token::Mut))
-                && matches!(
-                    self.peek_next(),
-                    Some(Token::Ident(_)) | Some(Token::ErrorKw)
-                )
+                && self.peek_next().map_or(false, Self::is_ident_token)
             {
-                self.bump()?;
-                is_ptr_capture = true;
-                capture = Some(self.parse_ident()?);
-                self.expect(Token::ColonAssign)?;
-            } else if matches!(self.peek(), Some(Token::Ident(_)) | Some(Token::ErrorKw))
+                let mut probe = self.clone_lookahead();
+                let _ = probe.bump();
+                if probe.parse_ident().is_ok() && probe.peek() == Some(&Token::ColonAssign) {
+                    self.bump()?;
+                    is_ptr_capture = true;
+                    capture = Some(self.parse_ident()?);
+                    self.expect(Token::ColonAssign)?;
+                }
+            } else if self.peek().map_or(false, Self::is_ident_token)
                 && self.peek_next() == Some(&Token::ColonAssign)
             {
                 capture = Some(self.parse_ident()?);

@@ -1376,8 +1376,20 @@ impl<'a> Parser<'a> {
                 })))
             }
             Token::Match | Token::Switch => {
-                let match_expr = self.parse_match_expr()?;
-                Ok(Expr::Match(Box::new(match_expr)))
+                if self.is_match_expr_after_kw(span) {
+                    let match_expr = self.parse_match_expr()?;
+                    Ok(Expr::Match(Box::new(match_expr)))
+                } else {
+                    let sym = match token {
+                        Token::Match => "match",
+                        Token::Switch => "switch",
+                        _ => unreachable!(),
+                    };
+                    Ok(Expr::Ident(Ident {
+                        span,
+                        sym: sym.to_string(),
+                    }))
+                }
             }
             Token::Fn => {
                 let params = self.parse_params()?;
@@ -1527,7 +1539,7 @@ impl<'a> Parser<'a> {
                         return_type,
                         body: Box::new(body),
                     })))
-                } else if self.peek() == Some(&Token::LParen) {
+                } else if self.peek() == Some(&Token::LParen) && self.is_async_paren_arrow() {
                     self.bump()?;
                     let params = self.parse_arrow_params()?;
                     let mut return_type = None;
@@ -1551,7 +1563,9 @@ impl<'a> Parser<'a> {
                         return_type,
                         body: Box::new(body),
                     })))
-                } else {
+                } else if self.peek().map_or(false, Self::is_ident_token)
+                    && self.peek_next() == Some(&Token::FatArrow)
+                {
                     let ident = self.parse_ident()?;
                     self.expect(Token::FatArrow)?;
                     let body = if self.peek() == Some(&Token::LBrace) {
@@ -1569,6 +1583,11 @@ impl<'a> Parser<'a> {
                         return_type: None,
                         body: Box::new(body),
                     })))
+                } else {
+                    Ok(Expr::Ident(Ident {
+                        span,
+                        sym: "async".to_string(),
+                    }))
                 }
             }
             Token::HashLBrace => {
@@ -2083,10 +2102,7 @@ impl<'a> Parser<'a> {
                 let mut capture = None;
                 let mut is_ptr_capture = false;
                 if (self.peek() == Some(&Token::Star) || self.peek() == Some(&Token::Mut))
-                    && matches!(
-                        self.peek_next(),
-                        Some(Token::Ident(_)) | Some(Token::ErrorKw)
-                    )
+                    && self.peek_next().map_or(false, Self::is_ident_token)
                 {
                     let cp_lexer = self.lexer.clone();
                     let cp_p1 = self.peeked.clone();
@@ -2110,7 +2126,7 @@ impl<'a> Parser<'a> {
                         self.peeked2 = cp_p2;
                         self.errors.truncate(cp_errs);
                     }
-                } else if matches!(self.peek(), Some(Token::Ident(_)) | Some(Token::ErrorKw))
+                } else if self.peek().map_or(false, Self::is_ident_token)
                     && self.peek_next() == Some(&Token::ColonAssign)
                 {
                     capture = Some(self.parse_ident()?);
@@ -2287,6 +2303,42 @@ impl<'a> Parser<'a> {
                     })),
                     args: vec![Expr::Lit(Lit::Str(pattern)), Expr::Lit(Lit::Str(flags))],
                     is_comptime: false,
+                }))
+            }
+            Token::From
+            | Token::TypeKw
+            | Token::Of
+            | Token::In
+            | Token::As
+            | Token::Macro
+            | Token::Ref
+            | Token::Auto
+            | Token::Dyn
+            | Token::Impl
+            | Token::Trait
+            | Token::Interface
+            | Token::Extends
+            | Token::Implements => {
+                let sym = match token {
+                    Token::From => "from",
+                    Token::TypeKw => "type",
+                    Token::Of => "of",
+                    Token::In => "in",
+                    Token::As => "as",
+                    Token::Macro => "macro",
+                    Token::Ref => "ref",
+                    Token::Auto => "auto",
+                    Token::Dyn => "dyn",
+                    Token::Impl => "impl",
+                    Token::Trait => "trait",
+                    Token::Interface => "interface",
+                    Token::Extends => "extends",
+                    Token::Implements => "implements",
+                    _ => unreachable!(),
+                };
+                Ok(Expr::Ident(Ident {
+                    span,
+                    sym: sym.to_string(),
                 }))
             }
             _ => Err(ParseError::UnexpectedToken(token, span)),

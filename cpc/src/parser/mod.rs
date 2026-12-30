@@ -667,6 +667,171 @@ impl<'a> Parser<'a> {
         }
     }
 
+    pub(super) fn commit_lookahead(&mut self, probe: Parser<'a>) {
+        self.lexer = probe.lexer;
+        self.peeked = probe.peeked;
+        self.peeked2 = probe.peeked2;
+        self.prev_token_end = probe.prev_token_end;
+        self.token_count = probe.token_count;
+        for diag in probe.errors {
+            self.push_error(diag);
+        }
+    }
+
+    pub(super) fn is_match_expr_after_kw(&mut self, kw_span: Span) -> bool {
+        match self.peek() {
+            None
+            | Some(
+                Token::Semicolon
+                | Token::RParen
+                | Token::RBracket
+                | Token::RBrace
+                | Token::Comma
+                | Token::Colon
+                | Token::ColonAssign
+                | Token::Assign
+                | Token::PlusAssign
+                | Token::MinusAssign
+                | Token::StarAssign
+                | Token::SlashAssign
+                | Token::PercentAssign
+                | Token::AmpAssign
+                | Token::PipeAssign
+                | Token::CaretAssign
+                | Token::ShlAssign
+                | Token::ShrAssign
+                | Token::QuestionQuestionAssign
+                | Token::WrappingAddAssign
+                | Token::WrappingSubAssign
+                | Token::WrappingMulAssign
+                | Token::SaturatingAddAssign
+                | Token::SaturatingSubAssign
+                | Token::SaturatingMulAssign
+                | Token::SaturatingShlAssign
+                | Token::Eq
+                | Token::NotEq
+                | Token::Less
+                | Token::LessEq
+                | Token::Greater
+                | Token::GreaterEq
+                | Token::AmpAmp
+                | Token::PipePipe
+                | Token::QuestionQuestion
+                | Token::QuestionDot
+                | Token::DotQuestion
+                | Token::Question
+                | Token::Plus
+                | Token::PlusPlus
+                | Token::WrappingAdd
+                | Token::WrappingSub
+                | Token::WrappingMul
+                | Token::SaturatingAdd
+                | Token::SaturatingSub
+                | Token::SaturatingMul
+                | Token::SaturatingShl
+                | Token::Slash
+                | Token::Percent
+                | Token::Pipe
+                | Token::Caret
+                | Token::Shl
+                | Token::Shr
+                | Token::Pipeline
+                | Token::As
+                | Token::In
+                | Token::Of
+                | Token::Catch
+                | Token::DotDot
+                | Token::DotDotEq
+                | Token::DotDotDot
+                | Token::FatArrow
+                | Token::Arrow
+                | Token::Else
+                | Token::LBrace,
+            ) => return false,
+            Some(Token::Dot) => {
+                if self.peek_span().start == kw_span.end {
+                    return false;
+                }
+            }
+            Some(Token::LParen) => {
+                // Fast O(n) balanced-paren scan for the common `match (disc) { ... }` form
+                // to avoid recursive lookahead cost on nested match expressions.
+                let mut probe = self.clone_lookahead();
+                let mut depth = 0usize;
+                while let Ok((tok, _)) = probe.bump() {
+                    match tok {
+                        Token::LParen => depth += 1,
+                        Token::RParen => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if depth == 0 {
+                    match probe.peek() {
+                        Some(Token::LBrace) => return true,
+                        None
+                        | Some(
+                            Token::Semicolon
+                            | Token::RParen
+                            | Token::RBracket
+                            | Token::RBrace
+                            | Token::Comma
+                            | Token::Colon
+                            | Token::Assign
+                            | Token::Else,
+                        ) => return false,
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut probe = self.clone_lookahead();
+        probe.parse_expr().is_ok() && probe.peek() == Some(&Token::LBrace)
+    }
+
+    pub(super) fn is_match_expr_at_current(&mut self) -> bool {
+        let mut probe = self.clone_lookahead();
+        match probe.bump() {
+            Ok((Token::Match | Token::Switch, kw_span)) => probe.is_match_expr_after_kw(kw_span),
+            _ => false,
+        }
+    }
+
+    pub(super) fn is_async_paren_arrow(&mut self) -> bool {
+        if self.peek() != Some(&Token::LParen) {
+            return false;
+        }
+        let mut probe = self.clone_lookahead();
+        let mut depth = 0usize;
+        while let Ok((tok, _)) = probe.bump() {
+            match tok {
+                Token::LParen => depth += 1,
+                Token::RParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if depth != 0 {
+            return false;
+        }
+        if probe.peek() == Some(&Token::Colon) {
+            let _ = probe.bump();
+            if probe.parse_type().is_err() {
+                return false;
+            }
+        }
+        probe.peek() == Some(&Token::FatArrow)
+    }
+
     pub(super) fn is_decl_keyword(t: &Token) -> bool {
         matches!(
             t,
@@ -807,5 +972,129 @@ pub fn expr_to_member_str(expr: &Expr) -> Option<String> {
             Some(format!("{}.{}", base, m.prop.sym))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codegen::Codegen;
+
+    #[test]
+    fn match_ident_assignment_and_negation_with_real_match() {
+        let src = r#"
+fn filter_indices(only_indices: ([]const u32)?, limit: usize): usize {
+    let count: usize = 0;
+    let i: usize = 0;
+    while (i < limit) {
+        defer i += 1;
+        if (allowed := only_indices) {
+            let match = false;
+            for (idx of allowed) {
+                if (idx == i) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) continue;
+        }
+        let kind = match (i) {
+            0 => 10,
+            else => 20,
+        };
+        let kind2 = match i {
+            0 => 1,
+            else => 2,
+        };
+        count += kind + kind2;
+    }
+    return count;
+}
+"#;
+        let mut parser = Parser::new(src);
+        let (module, diags) = parser.parse_module_with_recovery();
+        assert!(
+            diags.is_empty(),
+            "expected zero parse diagnostics, got: {:?}",
+            diags
+        );
+        let mut codegen = Codegen::new();
+        codegen.is_lib_mode = true;
+        let zig = codegen.generate_module(&module);
+        assert!(
+            zig.contains("match = true;"),
+            "missing `match = true;` in generated zig:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("if ((!match))"),
+            "missing `if ((!match))` in generated zig:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("switch (i)"),
+            "missing genuine `match (i)` lowering in generated zig:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn contextual_keywords_as_idents_and_walrus_capture() {
+        let src = r#"
+fn check_contextual(opt: u32?, flag: bool): u32 {
+    let from: u32 = 1;
+    let type: u32 = 2;
+    let ref: u32 = 3;
+    let async: bool = flag;
+    let switch: bool = false;
+    let match: u32 = 0;
+    from += 1;
+    type = from + ref;
+    if (!async) {
+        switch = true;
+    }
+    if (switch) {
+        match = type - 1;
+    }
+    if (match := opt) {
+        return match + from;
+    }
+    return match;
+}
+"#;
+        let mut parser = Parser::new(src);
+        let (_module, diags) = parser.parse_module_with_recovery();
+        assert!(
+            diags.is_empty(),
+            "expected zero parse diagnostics for contextual keywords, got: {:?}",
+            diags
+        );
+    }
+
+    #[test]
+    fn range_pattern_never_wipes_prior_parse_errors() {
+        let src = r#"
+fn broken_before_range(x: bool, c: u8): u32 {
+    if (x) {
+        let a = ;
+        return 1;
+    }
+    return switch (c) {
+        '0'..='9' => 10,
+        else => 20,
+    };
+}
+"#;
+        let mut parser = Parser::new(src);
+        let (_module, diags) = parser.parse_module_with_recovery();
+        assert!(
+            !diags.is_empty(),
+            "parse error before range pattern `'0'..='9'` MUST NOT be silently wiped!"
+        );
+        let mut parser2 = Parser::new(src);
+        assert!(
+            parser2.parse_module().is_err(),
+            "parse_module() must return Err when prior syntax error precedes a range pattern"
+        );
     }
 }

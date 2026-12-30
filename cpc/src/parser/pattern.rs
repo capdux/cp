@@ -363,7 +363,7 @@ impl<'a> Parser<'a> {
                             let op = probe.bump().unwrap().0;
                             let inclusive = op == Token::DotDotDot || op == Token::DotDotEq;
                             if let Some(end_bound) = probe.try_parse_range_bound() {
-                                *self = probe;
+                                self.commit_lookahead(probe);
                                 return Ok(Pattern::Range {
                                     start: start_bound,
                                     end: end_bound,
