@@ -1956,4 +1956,28 @@ fn custom_alloc(my_mem: Allocator, s: string) {
             diags
         );
     }
+
+    #[test]
+    fn empty_slice_literal_coerces_to_const_and_mut_slices() {
+        let code = r#"
+fn empty_slices() {
+    let s: []const u8 = &.{};
+    const c: []const u8 = &.{};
+    let m: []u8 = &.{};
+    let ints: []const i32 = &.{};
+    let str_empty: string = &.{};
+    * = s;
+    * = c;
+    * = m;
+    * = ints;
+    * = str_empty;
+}
+"#;
+        let diags = analyze_with_strict_raii(code, false);
+        assert!(
+            diags.is_empty(),
+            "expected 0 diagnostics for empty slice literal `&.{{}}` coercion, got: {:?}",
+            diags
+        );
+    }
 }

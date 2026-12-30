@@ -176,6 +176,13 @@ fn strip_strings_and_comments_for_gate(txt: &str) -> String {
             }
             continue;
         }
+        if b == b'\\' && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
+            out.push(' ');
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
         if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
             in_block_comment = true;
             i += 2;
@@ -248,13 +255,16 @@ fn count_tuple_at_n(txt: &str) -> usize {
 }
 
 fn count_anyopaque(txt: &str) -> usize {
-    let bytes = txt.as_bytes();
+    let cleaned = strip_strings_and_comments_for_gate(txt);
+    let bytes = cleaned.as_bytes();
     let len = bytes.len();
     let mut count = 0usize;
     let mut i = 0usize;
     while i < len {
         if bytes[i] == b'*' {
-            if bytes[i..].starts_with(b"*anyopaque") {
+            if bytes[i..].starts_with(b"*anyopaque")
+                && (i + 10 >= len || !is_ident_byte(bytes[i + 10]))
+            {
                 count += 1;
                 i += 10;
                 continue;
@@ -829,5 +839,39 @@ unsafe fn low_level(gpa: Allocator) {
         let (line_strict, bad_strict) = format_gates(&g, false, true);
         assert!(line_strict.contains("VIOLATIONS=['raw_alloc', 'zig_unmanaged']"));
         assert_eq!(bad_strict, vec!["raw_alloc", "zig_unmanaged"]);
+    }
+
+    #[test]
+    fn brief_count_anyopaque_ignores_strings_and_comments() {
+        let only_literals_and_comments = r#"
+// *anyopaque and *any! in line comment
+/* *anyopaque and *any! in block comment */
+const needle = "*anyopaque";
+const tmpl = `checking *anyopaque and *any!`;
+const ml =
+    \\ *anyopaque in multiline string
+    \\ *any! in multiline string
+;
+fn is_banned(tok: string): bool {
+    return tok == "*anyopaque";
+}
+"#;
+        assert_eq!(count_anyopaque(only_literals_and_comments), 0);
+        let g0 = scan_gates(
+            only_literals_and_comments,
+            Path::new("/nonexistent_backup_.zig"),
+        );
+        assert_eq!(g0.anyopaque, 0);
+
+        let with_real_type = r#"
+const needle = "*anyopaque";
+// *anyopaque
+fn ffi_handle(ptr: *anyopaque): usize {
+    return @intFromPtr(ptr);
+}
+"#;
+        assert_eq!(count_anyopaque(with_real_type), 1);
+        let g1 = scan_gates(with_real_type, Path::new("/nonexistent_backup_.zig"));
+        assert_eq!(g1.anyopaque, 1);
     }
 }

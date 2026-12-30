@@ -639,7 +639,13 @@ impl Analyzer {
             && (matches!(src, Type::CStr)
                 || matches!(src, Type::Ref(id) if id.sym == "cstring" || id.sym == "cstr")
                 || matches!(src, Type::Array(inner) if **inner == Type::U8)
-                || matches!(src, Type::FixedArray(inner, _) if **inner == Type::U8))
+                || matches!(src, Type::FixedArray(inner, _) if **inner == Type::U8)
+                || matches!(
+                    src,
+                    Type::BorrowType { inner, .. }
+                        if matches!(&**inner, Type::Tuple(elems) if elems.is_empty())
+                            || matches!(&**inner, Type::Object(fields) if fields.is_empty())
+                ))
         {
             return true;
         }
@@ -875,6 +881,11 @@ impl Analyzer {
                         return true;
                     }
                 }
+                if let Type::Object(s_fields) = &**s_inner {
+                    if s_fields.is_empty() {
+                        return true;
+                    }
+                }
                 if self.can_coerce(&Type::Array(t_inner.clone()), s_inner, init_expr) {
                     return true;
                 }
@@ -1022,6 +1033,12 @@ impl Analyzer {
                 } else {
                     s_elems.iter().all(|s| self.can_coerce(t_elem, s, None))
                 }
+            }
+            (Type::Array(_), Type::Object(s_fields)) if s_fields.is_empty() => true,
+            (Type::FixedArray(_, t_len), Type::Object(s_fields))
+                if s_fields.is_empty() && self.resolve_array_size(t_len) == Some(0) =>
+            {
+                true
             }
             (Type::Tuple(t1), Type::Tuple(t2)) => {
                 if t1.len() != t2.len() {
@@ -1188,6 +1205,11 @@ impl Analyzer {
             | (Type::Array(t2), Type::FixedArray(elem, _)) => self.types_eq(elem, t2),
             (Type::Array(elem), Type::Tuple(tys)) | (Type::Tuple(tys), Type::Array(elem)) => {
                 tys.iter().all(|t| self.types_eq(elem, t))
+            }
+            (Type::Array(_), Type::Object(fields)) | (Type::Object(fields), Type::Array(_))
+                if fields.is_empty() =>
+            {
+                true
             }
             (Type::FixedArray(elem, len), Type::Tuple(tys))
             | (Type::Tuple(tys), Type::FixedArray(elem, len)) => {

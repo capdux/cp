@@ -789,13 +789,96 @@ impl<'a> Parser<'a> {
                     let mut is_err_mut = false;
                     let mut err_ident = None;
                     if self.peek() == Some(&Token::LParen) {
+                        let checkpoint = self.lexer.clone();
+                        let p1 = self.peeked.clone();
+                        let p2 = self.peeked2.clone();
+                        let prev_end = self.prev_token_end;
+                        let tok_count = self.token_count;
+                        let err_len = self.errors.len();
+
+                        let mut is_capture = false;
                         self.bump()?;
                         if self.peek() == Some(&Token::Mut) {
                             self.bump()?;
                             is_err_mut = true;
                         }
-                        err_ident = Some(self.parse_ident()?);
-                        self.expect(Token::RParen)?;
+                        let is_literal_kw = match self.peek() {
+                            Some(Token::Null | Token::Undefined) => true,
+                            Some(Token::Ident(s)) => s == "true" || s == "false",
+                            _ => false,
+                        };
+                        if !is_literal_kw {
+                            if let Ok(id) = self.parse_ident() {
+                                if self.peek() == Some(&Token::RParen) {
+                                    self.bump()?;
+                                    let valid_after = is_err_mut
+                                        || matches!(
+                                            self.peek(),
+                                            Some(
+                                                Token::LBrace
+                                                    | Token::Return
+                                                    | Token::Break
+                                                    | Token::Continue
+                                                    | Token::If
+                                                    | Token::Switch
+                                                    | Token::Match
+                                                    | Token::While
+                                                    | Token::For
+                                                    | Token::Unsafe
+                                                    | Token::Try
+                                                    | Token::Await
+                                                    | Token::New
+                                                    | Token::Move
+                                                    | Token::Own
+                                                    | Token::Ident(_)
+                                                    | Token::IntLiteral(_)
+                                                    | Token::FloatLiteral(_)
+                                                    | Token::StringLiteral(_)
+                                                    | Token::TemplateStringRaw(_)
+                                                    | Token::Null
+                                                    | Token::Undefined
+                                                    | Token::Bang
+                                                    | Token::Tilde
+                                                    | Token::LParen
+                                                    | Token::At
+                                                    | Token::HashLBrace
+                                                    | Token::ZigEscape
+                                                    | Token::ErrorKw
+                                                    | Token::U8
+                                                    | Token::I8
+                                                    | Token::U16
+                                                    | Token::I16
+                                                    | Token::U32
+                                                    | Token::I32
+                                                    | Token::U64
+                                                    | Token::I64
+                                                    | Token::U128
+                                                    | Token::I128
+                                                    | Token::F32
+                                                    | Token::F64
+                                                    | Token::ISize
+                                                    | Token::USize
+                                                    | Token::Bool
+                                                    | Token::String
+                                                    | Token::CStr
+                                            )
+                                        );
+                                    if valid_after {
+                                        err_ident = Some(id);
+                                        is_capture = true;
+                                    }
+                                }
+                            }
+                        }
+                        if !is_capture {
+                            self.lexer = checkpoint;
+                            self.peeked = p1;
+                            self.peeked2 = p2;
+                            self.prev_token_end = prev_end;
+                            self.token_count = tok_count;
+                            self.errors.truncate(err_len);
+                            is_err_mut = false;
+                        }
                     } else if self.peek() == Some(&Token::Pipe) {
                         self.bump()?;
                         if self.peek() == Some(&Token::Star) || self.peek() == Some(&Token::Mut) {

@@ -1097,4 +1097,53 @@ fn broken_before_range(x: bool, c: u8): u32 {
             "parse_module() must return Err when prior syntax error precedes a range pattern"
         );
     }
+
+    #[test]
+    fn catch_error_capture_vs_parenthesized_fallback_expr() {
+        let src = r#"
+fn test_catch(a: i32, fallback: u32): u32 {
+    let r1: u32 = may_fail() catch (e) {
+        * = e;
+        return 0;
+    };
+    let r2: u32 = may_fail() catch (e) blk: {
+        * = e;
+        break :blk 1;
+    };
+    let r3: u32 = may_fail() catch (a as u32);
+    let r4: u32 = may_fail() catch (1 + 2);
+    let r5: u32 = may_fail() catch (fallback);
+    return r1 + r2 + r3 + r4 + r5;
+}
+"#;
+        let mut parser = Parser::new(src);
+        let (module, diags) = parser.parse_module_with_recovery();
+        assert!(
+            diags.is_empty(),
+            "expected zero parse diagnostics for catch forms, got: {:?}",
+            diags
+        );
+        let func = match &module.body[0] {
+            ModuleItem::Decl(Decl::Func(f)) => f,
+            other => panic!("expected ModuleItem::Decl(Decl::Func), got {:?}", other),
+        };
+        let mut catch_idents: Vec<Option<String>> = Vec::new();
+        for stmt in &func.body.body {
+            if let Stmt::Var(v) = stmt {
+                if let Some(Expr::Catch { err_ident, .. }) = &v.init {
+                    catch_idents.push(err_ident.as_ref().map(|id| id.sym.clone()));
+                }
+            }
+        }
+        assert_eq!(
+            catch_idents,
+            vec![
+                Some("e".to_string()),
+                Some("e".to_string()),
+                None,
+                None,
+                None,
+            ]
+        );
+    }
 }
