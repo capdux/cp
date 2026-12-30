@@ -54,14 +54,14 @@
 | `cpc/src/sema/coerce.rs` | 1,587 | `cpc_cp/src/sema/coerce.cp` (1,405) + `coerce_ext.cp` (402) | `[P]` | 隐式转换与兼容性（0 泄漏） |
 | `cpc/src/sema/safety.rs` | 1,525 | `cpc_cp/src/sema/safety.cp` | `[~]` | 借用/所有权/Strict-RAII 语义安全 |
 | `cpc/src/sema/macros.rs` | 1,456 | `cpc_cp/src/sema/macros.cp` (1,369) | `[P]` | 宏与装饰器展开（0 泄漏） |
-| `cpc/src/codegen/mod.rs` | 3,779 | `cpc_cp/src/codegen/mod.cp` + `codegen_emit.cp` | `[ ]` | Codegen 主控与模块装配 |
-| `cpc/src/codegen/prelude.rs` | 927 | `cpc_cp/src/codegen/prelude.cp` | `[ ]` | Zig prelude 注入 |
-| `cpc/src/codegen/zig_escape.rs` | 239 | `cpc_cp/src/codegen/zig_escape.cp` | `[ ]` | Zig 标识符/关键字转义 |
+| `cpc/src/codegen/mod.rs` | 3,779 | `cpc_cp/src/codegen/state.cp` (1,399) + `emit.cp` + `mod.cp` | `[~]` | Codegen 状态与元数据注册完成 |
+| `cpc/src/codegen/prelude.rs` | 927 | `cpc_cp/src/codegen/prelude.cp` (1,479) | `[P]` | Zig prelude + 30 项 ModuleFeatures 扫描 |
+| `cpc/src/codegen/zig_escape.rs` | 239 | `cpc_cp/src/codegen/zig_escape.cp` (543) | `[P]` | Zig 标识符/关键字转义 |
 | `cpc/src/codegen/runtime_emit.rs` | 1,864 | `cpc_cp/src/codegen/runtime_emit.cp` | `[ ]` | 运行时辅助与入口发射 |
-| `cpc/src/codegen/types/mod.rs` | 1,173 | `cpc_cp/src/codegen/types/mod.cp` | `[ ]` | 类型映射主控 |
-| `cpc/src/codegen/types/map_type.rs` | 613 | `cpc_cp/src/codegen/types/map_type.cp` | `[ ]` | CP → Zig 类型映射 |
-| `cpc/src/codegen/types/infer_cp.rs` | 1,586 | `cpc_cp/src/codegen/types/infer_cp.cp` | `[ ]` | CP 类型推导 |
-| `cpc/src/codegen/types/infer_zig.rs` | 514 | `cpc_cp/src/codegen/types/infer_zig.cp` | `[ ]` | Zig 表达式类型推导 |
+| `cpc/src/codegen/types/mod.rs` | 1,173 | `cpc_cp/src/codegen/types_meta.cp` (1,473) | `[P]` | 类型元数据、RAII/错误集/方法查询 |
+| `cpc/src/codegen/types/map_type.rs` | 613 | `cpc_cp/src/codegen/types_map.cp` (1,084) | `[P]` | CP → Zig 类型映射 |
+| `cpc/src/codegen/types/infer_cp.rs` | 1,586 | `cpc_cp/src/codegen/types_infer.cp` (1,422) + `types_infer_helper.cp` (433) | `[P]` | CP 类型推导 |
+| `cpc/src/codegen/types/infer_zig.rs` | 514 | `cpc_cp/src/codegen/types_infer_zig.cp` (574) | `[P]` | Zig 表达式类型推导 |
 | `cpc/src/codegen/decl_class.rs` | 972 | `cpc_cp/src/codegen/decl_class.cp` | `[ ]` | class/struct/trait/impl 降级 |
 | `cpc/src/codegen/decl_enum.rs` | 477 | `cpc_cp/src/codegen/decl_enum.cp` | `[ ]` | enum/err 降级 |
 | `cpc/src/codegen/stmt.rs` | 4,242 | `cpc_cp/src/codegen/stmt.cp` + `stmt_loop.cp` | `[ ]` | 语句降级 |
