@@ -523,9 +523,9 @@ fn compute_module_inc_hash(
 ) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     if is_entry {
-        fnv1a_update(&mut h, b"cpc-modular-v5:");
+        fnv1a_update(&mut h, b"cpc-modular-v6:");
     } else {
-        fnv1a_update(&mut h, b"cpc-modular-v5-sub:");
+        fnv1a_update(&mut h, b"cpc-modular-v6-sub:");
     }
     fnv1a_update(&mut h, env!("CARGO_PKG_VERSION").as_bytes());
     fnv1a_update(
@@ -939,6 +939,717 @@ fn populate_codegen_from_env(codegen: &mut Codegen, env: &ImportedEnv) {
     }
 }
 
+fn collect_type_refs_from_sym(sym: &str, out: &mut HashSet<String>) {
+    for tok in sym.split(|c: char| {
+        matches!(
+            c,
+            '<' | '>' | '(' | ')' | ',' | ' ' | '\t' | ':' | '?' | '!' | '*' | '&' | '[' | ']'
+        )
+    }) {
+        let tok = tok.trim();
+        if tok.is_empty() || tok.contains('.') {
+            continue;
+        }
+        if matches!(
+            tok,
+            "u8" | "i8"
+                | "u16"
+                | "i16"
+                | "i32"
+                | "u32"
+                | "i64"
+                | "u64"
+                | "i128"
+                | "u128"
+                | "isize"
+                | "usize"
+                | "f16"
+                | "f32"
+                | "f64"
+                | "f80"
+                | "f128"
+                | "bool"
+                | "void"
+                | "string"
+                | "any"
+                | "anytype"
+                | "anyerror"
+                | "anyopaque"
+                | "type"
+                | "Self"
+                | "this"
+                | "const"
+                | "c_int"
+                | "c_uint"
+                | "c_short"
+                | "c_ushort"
+                | "c_long"
+                | "c_ulong"
+                | "c_char"
+                | "c_uchar"
+        ) {
+            continue;
+        }
+        if tok.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        out.insert(tok.to_string());
+    }
+}
+
+fn collect_type_refs_from_error_type(et: &ErrorType, out: &mut HashSet<String>) {
+    match et {
+        ErrorType::Named(id) | ErrorType::BoxDyn(id) => collect_type_refs_from_sym(&id.sym, out),
+        ErrorType::Union(ids) => {
+            for id in ids {
+                collect_type_refs_from_sym(&id.sym, out);
+            }
+        }
+        ErrorType::AnonSet(_) | ErrorType::DefaultError | ErrorType::AnyErr => {}
+    }
+}
+
+fn collect_type_refs_from_type(ty: &Type, out: &mut HashSet<String>) {
+    match ty {
+        Type::Ref(id) | Type::BoxDyn(id) | Type::BareDyn(id) => {
+            collect_type_refs_from_sym(&id.sym, out);
+        }
+        Type::Array(inner)
+        | Type::FixedArray(inner, _)
+        | Type::Set(inner)
+        | Type::ErrorUnion(inner)
+        | Type::Optional(inner)
+        | Type::BorrowType { inner, .. }
+        | Type::Shared(inner)
+        | Type::RawPtr { inner, .. }
+        | Type::ManyRawPtr(inner)
+        | Type::CPtr(inner)
+        | Type::SentinelPtr(inner, _)
+        | Type::SentinelSlice(inner, _)
+        | Type::Aligned { inner, .. } => {
+            collect_type_refs_from_type(inner, out);
+        }
+        Type::Map(k, v) | Type::Dict(k, v) => {
+            collect_type_refs_from_type(k, out);
+            collect_type_refs_from_type(v, out);
+        }
+        Type::Tuple(elems) => {
+            for e in elems {
+                collect_type_refs_from_type(e, out);
+            }
+        }
+        Type::Object(fields) => {
+            for f in fields {
+                collect_type_refs_from_type(&f.ty, out);
+            }
+        }
+        Type::Fn(params, ret) | Type::CFn(params, ret) => {
+            for p in params {
+                collect_type_refs_from_type(p, out);
+            }
+            collect_type_refs_from_type(ret, out);
+        }
+        Type::ResultType { ok, err } => {
+            collect_type_refs_from_type(ok, out);
+            collect_type_refs_from_error_type(err, out);
+        }
+        Type::Conditional(_, t1, t2) => {
+            collect_type_refs_from_type(t1, out);
+            collect_type_refs_from_type(t2, out);
+        }
+        _ => {}
+    }
+}
+
+fn collect_type_refs_from_decl(decl: &Decl, out: &mut HashSet<String>) {
+    match decl {
+        Decl::Func(f) => {
+            for p in &f.params {
+                collect_type_refs_from_type(&p.ty, out);
+            }
+            if let Some(rt) = &f.return_type {
+                collect_type_refs_from_type(rt, out);
+            }
+        }
+        Decl::Class(c) => {
+            for f in &c.fields {
+                collect_type_refs_from_type(&f.ty, out);
+            }
+            for m in &c.methods {
+                for p in &m.params {
+                    collect_type_refs_from_type(&p.ty, out);
+                }
+                if let Some(rt) = &m.return_type {
+                    collect_type_refs_from_type(rt, out);
+                }
+            }
+            for imp in &c.implements {
+                collect_type_refs_from_sym(&imp.sym, out);
+            }
+            if let Some(ext) = &c.extends {
+                collect_type_refs_from_sym(&ext.sym, out);
+            }
+            for nc in &c.nested_classes {
+                collect_type_refs_from_decl(&Decl::Class(nc.clone()), out);
+            }
+        }
+        Decl::Enum(e) => {
+            if let Some(tt) = &e.tag_type {
+                collect_type_refs_from_type(tt, out);
+            }
+            for v in &e.variants {
+                if let Some(tty) = &v.tuple_type {
+                    collect_type_refs_from_type(tty, out);
+                }
+                if let Some(fields) = &v.fields {
+                    for f in fields {
+                        collect_type_refs_from_type(&f.ty, out);
+                    }
+                }
+                if let Some(fe) = &v.from_err {
+                    collect_type_refs_from_sym(&fe.sym, out);
+                }
+            }
+            for m in &e.methods {
+                for p in &m.params {
+                    collect_type_refs_from_type(&p.ty, out);
+                }
+                if let Some(rt) = &m.return_type {
+                    collect_type_refs_from_type(rt, out);
+                }
+            }
+        }
+        Decl::TypeAlias(ta) => {
+            collect_type_refs_from_type(&ta.target_ty, out);
+        }
+        Decl::ErrorSet(es) => {
+            for u in &es.unions {
+                collect_type_refs_from_sym(u, out);
+            }
+        }
+        Decl::Trait(t) => {
+            for m in &t.methods {
+                for p in &m.params {
+                    collect_type_refs_from_type(&p.ty, out);
+                }
+                if let Some(rt) = &m.return_type {
+                    collect_type_refs_from_type(rt, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_type_level_decl(d: &Decl) -> bool {
+    matches!(
+        d,
+        Decl::Class(_) | Decl::Enum(_) | Decl::TypeAlias(_) | Decl::ErrorSet(_) | Decl::Trait(_)
+    )
+}
+
+fn resolve_cp_edge_any(
+    from_abs: &Path,
+    source: &str,
+    nodes_opt: Option<&HashMap<PathBuf, ModuleNode>>,
+    include_paths: &[PathBuf],
+) -> Option<PathBuf> {
+    if let Some(nodes) = nodes_opt {
+        if let Some(node) = nodes.get(from_abs) {
+            if let Some((_, ResolvedTarget::CpFile(sub_abs))) =
+                node.resolved_edges.iter().find(|(s, _)| s == source)
+            {
+                return Some(sub_abs.clone());
+            }
+        }
+    }
+    if source == "std" || source.ends_with(".zig") || is_cap_hub_source(source) {
+        return None;
+    }
+    resolve_source_path(from_abs, source, include_paths)
+        .and_then(|p| fs::canonicalize(&p).ok().or(Some(p)))
+}
+
+fn collect_exported_env_any(
+    target_abs: &Path,
+    wanted_names: Option<&HashSet<String>>,
+    nodes_opt: Option<&HashMap<PathBuf, ModuleNode>>,
+    include_paths: &[PathBuf],
+    parsed_modules: &mut HashMap<PathBuf, Module>,
+    visited: &mut HashSet<(PathBuf, Option<Vec<String>>)>,
+    env: &mut ImportedEnv,
+) -> anyhow::Result<()> {
+    if let Some(nodes) = nodes_opt {
+        if nodes.contains_key(target_abs) {
+            return collect_exported_env_from_module(
+                target_abs,
+                wanted_names,
+                nodes,
+                parsed_modules,
+                visited,
+                env,
+            );
+        }
+    }
+    let key = (
+        target_abs.to_path_buf(),
+        wanted_names.map(|w| {
+            let mut v: Vec<String> = w.iter().cloned().collect();
+            v.sort();
+            v
+        }),
+    );
+    if !visited.insert(key) {
+        return Ok(());
+    }
+    let module = get_or_parse_module(target_abs, parsed_modules)?.clone();
+    let allow = |name: &str| wanted_names.map_or(true, |w| w.contains(name));
+
+    for item in &module.body {
+        match item {
+            ModuleItem::Decl(d) => {
+                if let Some(n) = decl_name(d) {
+                    if allow(n) {
+                        env.decls.push(d.clone());
+                    } else if let Decl::ErrorSet(es) = d {
+                        env.extra_error_sets.push(es.clone());
+                    }
+                }
+            }
+            ModuleItem::Stmt(Stmt::Var(v)) => {
+                if let Pattern::Ident(id) = &v.pat {
+                    if allow(&id.sym) {
+                        env.vars.push((**v).clone());
+                    }
+                }
+            }
+            ModuleItem::Export(exp) => {
+                if let Some(src) = &exp.source {
+                    if let Some(sub_abs) =
+                        resolve_cp_edge_any(target_abs, src, nodes_opt, include_paths)
+                    {
+                        if exp.specifiers.is_empty() {
+                            let _ = collect_exported_env_any(
+                                &sub_abs,
+                                wanted_names,
+                                nodes_opt,
+                                include_paths,
+                                parsed_modules,
+                                visited,
+                                env,
+                            );
+                        } else {
+                            let mut sub_wanted = HashSet::new();
+                            let mut local_to_exported: HashMap<String, Vec<String>> =
+                                HashMap::new();
+                            let mut has_renames = false;
+                            for sp in &exp.specifiers {
+                                if allow(&sp.exported.sym) {
+                                    sub_wanted.insert(sp.local.sym.clone());
+                                    local_to_exported
+                                        .entry(sp.local.sym.clone())
+                                        .or_default()
+                                        .push(sp.exported.sym.clone());
+                                    if sp.exported.sym != sp.local.sym {
+                                        has_renames = true;
+                                    }
+                                }
+                            }
+                            if !sub_wanted.is_empty() {
+                                if !has_renames {
+                                    let _ = collect_exported_env_any(
+                                        &sub_abs,
+                                        Some(&sub_wanted),
+                                        nodes_opt,
+                                        include_paths,
+                                        parsed_modules,
+                                        visited,
+                                        env,
+                                    );
+                                } else {
+                                    let mut sub_env = ImportedEnv::default();
+                                    let mut sub_visited = HashSet::new();
+                                    let _ = collect_exported_env_any(
+                                        &sub_abs,
+                                        Some(&sub_wanted),
+                                        nodes_opt,
+                                        include_paths,
+                                        parsed_modules,
+                                        &mut sub_visited,
+                                        &mut sub_env,
+                                    );
+                                    for d in sub_env.decls {
+                                        if let Some(orig) = decl_name(&d) {
+                                            if let Some(aliases) = local_to_exported.get(orig) {
+                                                for alias in aliases {
+                                                    if alias == orig {
+                                                        env.decls.push(d.clone());
+                                                    } else {
+                                                        let mut renamed = d.clone();
+                                                        set_decl_name(&mut renamed, alias.clone());
+                                                        env.decls.push(renamed);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Collects transitive type-level declarations (`class`/`struct`, `enum`, `type`, `err`, `trait`)
+/// referenced in the signatures of directly imported declarations (e.g. `OwnedBytes` and
+/// `RaiiColError` referenced in `pub fn dumpModule(...): RaiiColError!OwnedBytes`) even when
+/// the current module did not directly import those types.
+fn collect_transitive_type_metadata(
+    seed_modules: &[PathBuf],
+    imported_env: &ImportedEnv,
+    nodes_opt: Option<&HashMap<PathBuf, ModuleNode>>,
+    include_paths: &[PathBuf],
+    parsed_modules: &mut HashMap<PathBuf, Module>,
+) -> Vec<Decl> {
+    let mut known_types: HashSet<String> = HashSet::new();
+    for d in &imported_env.decls {
+        if is_type_level_decl(d) {
+            if let Some(n) = decl_name(d) {
+                known_types.insert(n.to_string());
+            }
+        }
+    }
+    for es in &imported_env.extra_error_sets {
+        known_types.insert(es.ident.sym.clone());
+    }
+
+    let mut initial_needed: HashSet<String> = HashSet::new();
+    for d in &imported_env.decls {
+        collect_type_refs_from_decl(d, &mut initial_needed);
+    }
+    for v in &imported_env.vars {
+        if let Some(ty) = &v.ty {
+            collect_type_refs_from_type(ty, &mut initial_needed);
+        }
+    }
+    initial_needed.retain(|sym| !known_types.contains(sym));
+    if initial_needed.is_empty() {
+        return Vec::new();
+    }
+
+    let mut queue: VecDeque<(PathBuf, HashSet<String>)> = VecDeque::new();
+    for m in seed_modules {
+        queue.push_back((m.clone(), initial_needed.clone()));
+    }
+
+    let mut visited_queries: HashSet<(PathBuf, String)> = HashSet::new();
+    let mut bg_decls: Vec<Decl> = Vec::new();
+
+    while let Some((mod_abs, wanted)) = queue.pop_front() {
+        let missing: HashSet<String> = wanted
+            .into_iter()
+            .filter(|sym| !known_types.contains(sym))
+            .collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let Ok(mod_ast) = get_or_parse_module(&mod_abs, parsed_modules).map(|m| m.clone()) else {
+            continue;
+        };
+
+        for item in &mod_ast.body {
+            let (src, specifiers_opt) = match item {
+                ModuleItem::Import(imp) => (&imp.source, Some(&imp.specifiers)),
+                ModuleItem::Export(exp) => {
+                    if let Some(src) = &exp.source {
+                        (src, None)
+                    } else {
+                        continue;
+                    }
+                }
+                _ => continue,
+            };
+            let Some(sub_abs) = resolve_cp_edge_any(&mod_abs, src, nodes_opt, include_paths) else {
+                continue;
+            };
+
+            let mut sub_wanted: HashSet<String> = HashSet::new();
+            let mut orig_to_locals: HashMap<String, Vec<String>> = HashMap::new();
+
+            if let Some(specs) = specifiers_opt {
+                let has_star = specs.is_empty() || specs.iter().any(|s| s.imported.sym == "*");
+                if has_star {
+                    for sym in &missing {
+                        if visited_queries.insert((sub_abs.clone(), sym.clone())) {
+                            sub_wanted.insert(sym.clone());
+                        }
+                    }
+                } else {
+                    for sp in specs {
+                        if missing.contains(&sp.local.sym)
+                            && visited_queries.insert((sub_abs.clone(), sp.imported.sym.clone()))
+                        {
+                            sub_wanted.insert(sp.imported.sym.clone());
+                            orig_to_locals
+                                .entry(sp.imported.sym.clone())
+                                .or_default()
+                                .push(sp.local.sym.clone());
+                        }
+                    }
+                }
+            } else {
+                for sym in &missing {
+                    if visited_queries.insert((sub_abs.clone(), sym.clone())) {
+                        sub_wanted.insert(sym.clone());
+                    }
+                }
+            }
+
+            if sub_wanted.is_empty() {
+                continue;
+            }
+
+            let mut sub_env = ImportedEnv::default();
+            let mut sub_visited = HashSet::new();
+            if collect_exported_env_any(
+                &sub_abs,
+                Some(&sub_wanted),
+                nodes_opt,
+                include_paths,
+                parsed_modules,
+                &mut sub_visited,
+                &mut sub_env,
+            )
+            .is_err()
+            {
+                continue;
+            }
+
+            let mut next_needed: HashSet<String> = HashSet::new();
+            for d in sub_env.decls {
+                if !is_type_level_decl(&d) {
+                    continue;
+                }
+                let Some(orig_name) = decl_name(&d).map(|s| s.to_string()) else {
+                    continue;
+                };
+                if let Some(locals) = orig_to_locals.get(&orig_name) {
+                    for local in locals {
+                        if known_types.insert(local.clone()) {
+                            let mut decl_to_add = d.clone();
+                            if local != &orig_name {
+                                set_decl_name(&mut decl_to_add, local.clone());
+                            }
+                            collect_type_refs_from_decl(&decl_to_add, &mut next_needed);
+                            bg_decls.push(decl_to_add);
+                        }
+                    }
+                } else if known_types.insert(orig_name) {
+                    collect_type_refs_from_decl(&d, &mut next_needed);
+                    bg_decls.push(d);
+                }
+            }
+            next_needed.retain(|sym| !known_types.contains(sym));
+            if !next_needed.is_empty() {
+                queue.push_back((sub_abs, next_needed));
+            }
+        }
+    }
+
+    bg_decls
+}
+
+fn populate_codegen_background_types(codegen: &mut Codegen, bg_decls: &[Decl]) {
+    for decl in bg_decls {
+        match decl {
+            Decl::Class(c) => {
+                if !codegen.class_defs.contains_key(&c.ident.sym) {
+                    codegen.modular_imported_symbols.insert(c.ident.sym.clone());
+                    if (c.is_ref || c.meta.iter().any(|m| m.name.sym == "ref"))
+                        && !c.meta.iter().any(|m| m.name.sym == "value")
+                    {
+                        codegen.ref_classes.insert(c.ident.sym.clone());
+                    }
+                    if c.is_union || c.meta.iter().any(|m| m.name.sym == "value") {
+                        codegen.value_classes.insert(c.ident.sym.clone());
+                    }
+                    codegen.class_defs.insert(c.ident.sym.clone(), c.clone());
+                }
+            }
+            Decl::Enum(e) => {
+                codegen
+                    .enum_defs
+                    .entry(e.ident.sym.clone())
+                    .or_insert_with(|| e.clone());
+            }
+            Decl::TypeAlias(ta) => {
+                codegen
+                    .type_aliases
+                    .entry(ta.ident.sym.clone())
+                    .or_insert_with(|| ta.clone());
+            }
+            Decl::ErrorSet(es) => {
+                codegen
+                    .error_sets
+                    .entry(es.ident.sym.clone())
+                    .or_insert_with(|| es.variants.clone());
+                if !es.unions.is_empty() || es.variants.is_empty() {
+                    codegen.open_error_sets.insert(es.ident.sym.clone());
+                }
+            }
+            Decl::Trait(t) => {
+                codegen
+                    .trait_defs
+                    .entry(t.ident.sym.clone())
+                    .or_insert_with(|| t.clone());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Loads cross-file imported declaration metadata (`type_aliases`, `enum_defs`, `class_defs`,
+/// `fn_sigs`, `error_sets`, `imported_ns_fn_sigs`, plus transitive type definitions) for
+/// single-file `--lib` compilation without merging imported items into the emitted Zig module.
+pub fn populate_lib_mode_imported_metadata(
+    input: &Path,
+    module: &Module,
+    include_paths: &[PathBuf],
+    codegen: &mut Codegen,
+) {
+    let input_abs = fs::canonicalize(input).unwrap_or_else(|_| input.to_path_buf());
+    let mut parsed_modules: HashMap<PathBuf, Module> = HashMap::new();
+    let mut imported_env = ImportedEnv::default();
+    let mut env_visited = HashSet::new();
+    let mut seed_modules: Vec<PathBuf> = Vec::new();
+    let mut explicit_imports: Vec<(PathBuf, Vec<(String, String)>)> = Vec::new();
+    let mut ns_imports: Vec<(String, PathBuf)> = Vec::new();
+
+    for item in &module.body {
+        if let ModuleItem::Import(imp) = item {
+            let Some(target_abs) =
+                resolve_cp_edge_any(&input_abs, &imp.source, None, include_paths)
+            else {
+                continue;
+            };
+            if !seed_modules.contains(&target_abs) {
+                seed_modules.push(target_abs.clone());
+            }
+            if let Some(def) = &imp.default_specifier {
+                ns_imports.push((def.sym.clone(), target_abs.clone()));
+            }
+            let mut named_specs: Vec<(String, String)> = Vec::new();
+            for sp in &imp.specifiers {
+                if sp.imported.sym != "*" {
+                    named_specs.push((sp.imported.sym.clone(), sp.local.sym.clone()));
+                }
+            }
+            if !named_specs.is_empty() {
+                explicit_imports.push((target_abs.clone(), named_specs));
+            }
+            let _ = collect_exported_env_any(
+                &target_abs,
+                None,
+                None,
+                include_paths,
+                &mut parsed_modules,
+                &mut env_visited,
+                &mut imported_env,
+            );
+        }
+    }
+
+    for (target_abs, specs) in &explicit_imports {
+        let mut sub_wanted: HashSet<String> = HashSet::new();
+        let mut orig_to_locals: HashMap<String, Vec<String>> = HashMap::new();
+        for (orig, local) in specs {
+            sub_wanted.insert(orig.clone());
+            orig_to_locals
+                .entry(orig.clone())
+                .or_default()
+                .push(local.clone());
+        }
+        let mut sub_env = ImportedEnv::default();
+        let mut sub_visited = HashSet::new();
+        if collect_exported_env_any(
+            target_abs,
+            Some(&sub_wanted),
+            None,
+            include_paths,
+            &mut parsed_modules,
+            &mut sub_visited,
+            &mut sub_env,
+        )
+        .is_err()
+        {
+            continue;
+        }
+        let mut bound_locals: HashSet<String> = HashSet::new();
+        let mut aliased_decls: Vec<Decl> = Vec::new();
+        for d in sub_env.decls {
+            if let Some(orig) = decl_name(&d) {
+                if let Some(locals) = orig_to_locals.get(orig) {
+                    for local in locals {
+                        bound_locals.insert(local.clone());
+                        if local == orig {
+                            aliased_decls.push(d.clone());
+                        } else {
+                            let mut renamed = d.clone();
+                            set_decl_name(&mut renamed, local.clone());
+                            aliased_decls.push(renamed);
+                        }
+                    }
+                }
+            }
+        }
+        if !bound_locals.is_empty() {
+            imported_env
+                .decls
+                .retain(|d| decl_name(d).map_or(true, |n| !bound_locals.contains(n)));
+            imported_env.decls.extend(aliased_decls);
+        }
+    }
+
+    let bg_types = collect_transitive_type_metadata(
+        &seed_modules,
+        &imported_env,
+        None,
+        include_paths,
+        &mut parsed_modules,
+    );
+    populate_codegen_from_env(codegen, &imported_env);
+    populate_codegen_background_types(codegen, &bg_types);
+
+    for (ns_sym, target_abs) in &ns_imports {
+        let mut ns_env = ImportedEnv::default();
+        let mut ns_visited = HashSet::new();
+        if collect_exported_env_any(
+            target_abs,
+            None,
+            None,
+            include_paths,
+            &mut parsed_modules,
+            &mut ns_visited,
+            &mut ns_env,
+        )
+        .is_ok()
+        {
+            for d in &ns_env.decls {
+                if let Decl::Func(f) = d {
+                    codegen
+                        .imported_ns_fn_sigs
+                        .insert((ns_sym.clone(), f.ident.sym.clone()), f.clone());
+                }
+            }
+        }
+    }
+}
+
 fn write_if_changed(path: &Path, content: &[u8], force: bool) -> anyhow::Result<bool> {
     if !force {
         if let Ok(existing) = fs::read(path) {
@@ -1147,12 +1858,16 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
         // Build import_map and collect ImportedEnv for direct imports/re-exports
         let mut per_target_wanted: HashMap<PathBuf, Option<HashSet<String>>> = HashMap::new();
         let mut explicit_imports: Vec<(PathBuf, Vec<(String, String)>)> = Vec::new();
+        let mut ns_imports: Vec<(String, PathBuf)> = Vec::new();
         for item in &module.body {
             match item {
                 ModuleItem::Import(imp) => {
                     if let Some((_, ResolvedTarget::CpFile(target_abs))) =
                         node.resolved_edges.iter().find(|(s, _)| s == &imp.source)
                     {
+                        if let Some(def) = &imp.default_specifier {
+                            ns_imports.push((def.sym.clone(), target_abs.clone()));
+                        }
                         if let Some(target_node) = nodes.get(target_abs) {
                             let rel_str = compute_zig_import_rel(
                                 &node.rel_zig_path,
@@ -1387,6 +2102,36 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
             }
         }
 
+        let seed_modules: Vec<PathBuf> = per_target_wanted.keys().cloned().collect();
+        let bg_type_decls = collect_transitive_type_metadata(
+            &seed_modules,
+            &imported_env,
+            Some(&nodes),
+            opts.include_paths,
+            &mut parsed_modules,
+        );
+        let mut ns_fn_sigs: Vec<((String, String), Function)> = Vec::new();
+        for (ns_sym, target_abs) in &ns_imports {
+            let mut ns_env = ImportedEnv::default();
+            let mut ns_visited = HashSet::new();
+            if collect_exported_env_from_module(
+                target_abs,
+                None,
+                &nodes,
+                &mut parsed_modules,
+                &mut ns_visited,
+                &mut ns_env,
+            )
+            .is_ok()
+            {
+                for d in &ns_env.decls {
+                    if let Decl::Func(f) = d {
+                        ns_fn_sigs.push(((ns_sym.clone(), f.ident.sym.clone()), f.clone()));
+                    }
+                }
+            }
+        }
+
         // Semantic analysis on this single module with imported declarations pre-registered
         let mut analyzer = Analyzer::new();
         for decl in &imported_env.decls {
@@ -1455,6 +2200,10 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
             }
             codegen.cli_workers_spec = workers_spec;
             populate_codegen_from_env(&mut codegen, &imported_env);
+            populate_codegen_background_types(&mut codegen, &bg_type_decls);
+            for (k, f) in &ns_fn_sigs {
+                codegen.imported_ns_fn_sigs.insert(k.clone(), f.clone());
+            }
             for decl in &cap_ns_env.decls {
                 match decl {
                     Decl::Enum(e) => {
@@ -1660,4 +2409,188 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_modular_and_lib_cross_file_type_alias_cast_enum_ctor_and_transitive_raii() {
+        let tmp_root =
+            std::env::temp_dir().join(format!("cpc_cross_file_ergo_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp_root);
+        fs::create_dir_all(&tmp_root).expect("create temp dir");
+
+        let raii_path = tmp_root.join("raii_buf.cp");
+        let defs_path = tmp_root.join("defs.cp");
+        let entry_path = tmp_root.join("entry.cp");
+        let emit_dir = tmp_root.join("out");
+
+        fs::write(
+            &raii_path,
+            r#"
+pub err BufErr { Oom }
+
+pub class RaiiBuf {
+    pub len: usize = 0;
+    ~init() {
+        _.len = 0;
+    }
+}
+"#,
+        )
+        .expect("write raii_buf.cp");
+
+        fs::write(
+            &defs_path,
+            r#"
+import { RaiiBuf, BufErr } from "./raii_buf.cp";
+
+pub type IdentId = u32;
+
+pub class Boxed {
+    pub val: IdentId = 0;
+    pub static fn New(v: IdentId): Boxed {
+        return Boxed{ val: v };
+    }
+}
+
+pub enum Expr {
+    Ident: IdentId,
+    Empty,
+    pub static fn FromId(v: IdentId): Expr {
+        return Expr.Ident(v);
+    }
+}
+
+pub fn makeBuf(): BufErr!RaiiBuf {
+    return RaiiBuf{ len: 42 };
+}
+"#,
+        )
+        .expect("write defs.cp");
+
+        fs::write(
+            &entry_path,
+            r#"
+import defs from "./defs.cp";
+import { IdentId, Boxed, Expr, makeBuf } from "./defs.cp";
+
+pub fn run(idx: usize)! {
+    const id1: IdentId = idx as IdentId;
+    const id2: defs.IdentId = idx as defs.IdentId;
+    const bx = Boxed.New(id1);
+    const e1 = Expr.Ident(bx.val);
+    const e2 = defs.Expr.Ident(id2);
+    const e3 = Expr.Empty;
+    const e4 = defs.Expr.Empty;
+    const e5 = Expr.FromId(id1);
+    * = e1;
+    * = e2;
+    * = e3;
+    * = e4;
+    * = e5;
+    const d1 = makeBuf()?;
+    const d2 = defs.makeBuf()?;
+    * = d1.len;
+    * = d2.len;
+}
+
+fn main()! {
+    run(7)?;
+}
+"#,
+        )
+        .expect("write entry.cp");
+
+        // 1. Modular compilation test
+        compile_modular(&ModularOptions {
+            entry: &entry_path,
+            emit_dir: &emit_dir,
+            include_paths: &[],
+            beam: false,
+            lib: false,
+            fuzz: false,
+            fuzz_target: None,
+            workers: None,
+            force: true,
+            profile: "debug".to_string(),
+        })
+        .expect("compile_modular should succeed");
+
+        let entry_zig = fs::read_to_string(emit_dir.join("entry.zig")).expect("read entry.zig");
+        assert!(
+            entry_zig.contains("cp_cast_int(IdentId, idx)"),
+            "modular: expected `idx as IdentId` -> cp_cast_int(IdentId, idx), got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("cp_cast_int(defs.IdentId, idx)"),
+            "modular: expected `idx as defs.IdentId` -> comptime @typeInfo int dispatch, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("const bx = Boxed.New(id1);"),
+            "modular: class static method must stay a call, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("const e1 = Expr{ .Ident = bx.val };"),
+            "modular: cross-file enum ctor must emit union literal, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("const e2 = defs.Expr{ .Ident = id2 };"),
+            "modular: namespace cross-file enum ctor must emit union literal, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("const e3 = Expr{ .Empty = {} };")
+                && entry_zig.contains("const e4 = defs.Expr{ .Empty = {} };"),
+            "modular: cross-file unit variant on tagged enum must emit void payload, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("const e5 = Expr.FromId(id1);"),
+            "modular: enum static method must stay a call, got:\n{}",
+            entry_zig
+        );
+        assert!(
+            entry_zig.contains("var __d1_moved = false;")
+                && entry_zig.contains("var __d2_moved = false;")
+                && entry_zig.contains("__cp_deinit"),
+            "modular: transitive RAII return without importing RaiiBuf must emit defer __cp_deinit, got:\n{}",
+            entry_zig
+        );
+
+        // 2. Single-file --lib compilation metadata test
+        let raw_entry = fs::read_to_string(&entry_path).expect("read entry.cp");
+        let mut parser = CPParser::new(&raw_entry);
+        let module = parser.parse_module().expect("parse entry.cp");
+        let mut lib_cg = Codegen::new();
+        lib_cg.is_lib_mode = true;
+        populate_lib_mode_imported_metadata(&entry_path, &module, &[], &mut lib_cg);
+        let lib_zig = lib_cg.generate_module(&module);
+        assert!(
+            lib_zig.contains("cp_cast_int(IdentId, idx)"),
+            "--lib: expected `idx as IdentId` -> cp_cast_int(IdentId, idx), got:\n{}",
+            lib_zig
+        );
+        assert!(
+            lib_zig.contains("const e1 = Expr{ .Ident = bx.val };")
+                && lib_zig.contains("const bx = Boxed.New(id1);"),
+            "--lib: expected cross-file enum ctor and static method distinction, got:\n{}",
+            lib_zig
+        );
+        assert!(
+            lib_zig.contains("var __d1_moved = false;")
+                && lib_zig.contains("var __d2_moved = false;")
+                && lib_zig.contains("__cp_deinit"),
+            "--lib: expected transitive RAII defer cleanup, got:\n{}",
+            lib_zig
+        );
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
 }

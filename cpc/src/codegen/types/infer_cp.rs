@@ -791,6 +791,19 @@ impl Codegen {
                                 return Some(rt);
                             }
                         }
+                        if let Some(sig) = self
+                            .imported_ns_fn_sigs
+                            .get(&(oid.sym.clone(), mem.prop.sym.clone()))
+                        {
+                            if let Some(rt) = &sig.return_type {
+                                if self.in_try_region {
+                                    if let Type::ResultType { ok, .. } = rt {
+                                        return Some((**ok).clone());
+                                    }
+                                }
+                                return Some(rt.clone());
+                            }
+                        }
                         if mem.prop.sym == "get" {
                             if let Some(mut oty) =
                                 self.infer_cp_type_with_mock(&mem.obj, mock_types)
@@ -1130,7 +1143,8 @@ impl Codegen {
             }
             Expr::Question(inner) => {
                 if let Some(inner_ty) = self.infer_cp_type_with_mock(inner, mock_types) {
-                    return match inner_ty {
+                    let resolved = self.resolve_type_alias_deep(&inner_ty).clone();
+                    return match resolved {
                         Type::ResultType { ok, .. } => Some(*ok),
                         Type::ErrorUnion(err_in) => Some(*err_in),
                         Type::Optional(opt_in) => Some(*opt_in),
@@ -1145,15 +1159,20 @@ impl Codegen {
                 is_return_fallback,
             } => {
                 if let Some(inner_ty) = self.infer_cp_type_with_mock(inner, mock_types) {
-                    return match inner_ty {
-                        Type::ResultType { ok, .. } => match *ok {
-                            Type::Optional(opt_in) => Some(*opt_in),
-                            other => Some(other),
-                        },
-                        Type::ErrorUnion(err_in) => match *err_in {
-                            Type::Optional(opt_in) => Some(*opt_in),
-                            other => Some(other),
-                        },
+                    let resolved = self.resolve_type_alias_deep(&inner_ty).clone();
+                    return match resolved {
+                        Type::ResultType { ok, .. } => {
+                            match self.resolve_type_alias_deep(&ok).clone() {
+                                Type::Optional(opt_in) => Some(*opt_in),
+                                other => Some(other),
+                            }
+                        }
+                        Type::ErrorUnion(err_in) => {
+                            match self.resolve_type_alias_deep(&err_in).clone() {
+                                Type::Optional(opt_in) => Some(*opt_in),
+                                other => Some(other),
+                            }
+                        }
                         Type::Optional(opt_in) => Some(*opt_in),
                         other => Some(other),
                     };
@@ -1165,7 +1184,8 @@ impl Codegen {
             }
             Expr::NullCoalesce { left, right } => {
                 if let Some(l_ty) = self.infer_cp_type_with_mock(left, mock_types) {
-                    if let Type::Optional(opt_in) = l_ty {
+                    let resolved = self.resolve_type_alias_deep(&l_ty).clone();
+                    if let Type::Optional(opt_in) = resolved {
                         return Some(*opt_in);
                     }
                     return Some(l_ty);
@@ -1174,10 +1194,11 @@ impl Codegen {
             }
             Expr::Catch { expr: inner, .. } => {
                 if let Some(inner_ty) = self.infer_cp_type_with_mock(inner, mock_types) {
-                    if let Type::ResultType { ok, .. } = inner_ty {
+                    let resolved = self.resolve_type_alias_deep(&inner_ty).clone();
+                    if let Type::ResultType { ok, .. } = resolved {
                         return Some(*ok);
                     }
-                    if let Type::ErrorUnion(t) = inner_ty {
+                    if let Type::ErrorUnion(t) = resolved {
                         return Some(*t);
                     }
                     return Some(inner_ty);
@@ -1489,8 +1510,11 @@ impl Codegen {
             Expr::Unwrap(inner) => {
                 let inner_ty = self.infer_cp_type_with_mock(inner, mock_types);
                 match inner_ty {
-                    Some(Type::Optional(unwrapped)) => Some(*unwrapped),
-                    other => other,
+                    Some(ty) => match self.resolve_type_alias_deep(&ty).clone() {
+                        Type::Optional(unwrapped) => Some(*unwrapped),
+                        _ => Some(ty),
+                    },
+                    None => None,
                 }
             }
             Expr::If(i) => {

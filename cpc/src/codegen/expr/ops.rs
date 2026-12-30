@@ -1015,8 +1015,8 @@ impl Codegen {
                         _ => false,
                     }
                 }
-                let resolved_ty_base = unwrap_aligned(&resolved_ty);
-                let is_target_int = is_int_ty(resolved_ty_base);
+                let resolved_ty_base = self.resolve_type_alias_deep(&resolved_ty).clone();
+                let is_target_int = is_int_ty(&resolved_ty_base);
                 match &**expr {
                     Expr::Borrow(inner, _) => {
                         let inner_code = self.generate_expr(inner);
@@ -1063,9 +1063,19 @@ impl Codegen {
                     _ => {
                         let inner_code = self.generate_expr(expr);
                         let src_ty = self.infer_cp_type(expr);
-                        let is_src_float = matches!(src_ty, Some(Type::F32 | Type::F64));
-                        let src_ty_base = src_ty.as_ref().map(unwrap_aligned);
-                        let is_src_int = src_ty_base.map_or(false, is_int_ty);
+                        let src_ty_base = src_ty
+                            .as_ref()
+                            .map(|t| self.resolve_type_alias_deep(t).clone());
+                        let is_src_float = matches!(src_ty_base, Some(Type::F32 | Type::F64))
+                            || matches!(
+                                src_ty_base,
+                                Some(Type::Ref(ref id))
+                                    if matches!(
+                                        id.sym.as_str(),
+                                        "f16" | "f32" | "f64" | "f80" | "f128"
+                                    )
+                            );
+                        let is_src_int = src_ty_base.as_ref().map_or(false, is_int_ty);
                         let is_src_ptr = matches!(
                             src_ty_base,
                             Some(
@@ -1077,7 +1087,7 @@ impl Codegen {
                             )
                         ) || matches!(
                             src_ty_base,
-                            Some(Type::BorrowType { inner, .. })
+                            Some(Type::BorrowType { ref inner, .. })
                                 if !matches!(
                                     unwrap_aligned(inner),
                                     Type::Array(_) | Type::String | Type::SentinelSlice(_, _)
@@ -1086,7 +1096,7 @@ impl Codegen {
                         let is_target_float = matches!(resolved_ty_base, Type::F32 | Type::F64)
                             || matches!(
                                 resolved_ty_base,
-                                Type::Ref(id)
+                                Type::Ref(ref id)
                                     if matches!(
                                         id.sym.as_str(),
                                         "f16" | "f32" | "f64" | "f80" | "f128"
@@ -1097,7 +1107,7 @@ impl Codegen {
                             Type::Array(_) | Type::SentinelSlice(_, _) | Type::String
                         ) || matches!(
                             resolved_ty_base,
-                            Type::BorrowType { inner, .. }
+                            Type::BorrowType { ref inner, .. }
                                 if matches!(
                                     unwrap_aligned(inner),
                                     Type::Array(_) | Type::SentinelSlice(_, _) | Type::String
@@ -1116,17 +1126,18 @@ impl Codegen {
                                     | Type::CStr
                                     | Type::BorrowType { .. }
                             );
-                        let is_src_enum = if let Some(Type::Ref(id)) = &src_ty {
+                        let is_src_enum = if let Some(Type::Ref(ref id)) = src_ty_base {
                             self.enum_defs.contains_key(&id.sym)
                         } else {
                             false
                         };
-                        let is_target_enum = if let Type::Ref(id) = &resolved_ty {
+                        let is_target_enum = if let Type::Ref(ref id) = resolved_ty_base {
                             self.enum_defs.contains_key(&id.sym)
                         } else {
                             false
                         };
-                        let is_target_fn = matches!(resolved_ty, Type::Fn(_, _) | Type::CFn(_, _));
+                        let is_target_fn =
+                            matches!(resolved_ty_base, Type::Fn(_, _) | Type::CFn(_, _));
 
                         if is_target_int {
                             if is_src_float {
@@ -1263,14 +1274,14 @@ impl Codegen {
                             }
                         } else if is_target_fn {
                             format!("@as({}, @ptrCast({}))", target_zig_ty, inner_code)
-                        } else if matches!(resolved_ty, Type::Any) {
+                        } else if matches!(resolved_ty_base, Type::Any) {
                             format!(
                                 "@as({}, @ptrCast(@alignCast({})))",
                                 target_zig_ty, inner_code
                             )
-                        } else if matches!(resolved_ty, Type::Ref(_))
-                            && !self.is_vector_type(&resolved_ty)
-                            && !matches!(resolved_ty, Type::Ref(ref id) if self.class_defs.contains_key(&id.sym) || self.trait_defs.contains_key(&id.sym))
+                        } else if matches!(resolved_ty_base, Type::Ref(_))
+                            && !self.is_vector_type(&resolved_ty_base)
+                            && !matches!(resolved_ty_base, Type::Ref(ref id) if self.class_defs.contains_key(&id.sym) || self.trait_defs.contains_key(&id.sym))
                         {
                             if inner_code.starts_with("@enumFromInt(")
                                 || inner_code.starts_with("@truncate(")
@@ -1283,16 +1294,16 @@ impl Codegen {
                                 format!("@as({}, {})", target_zig_ty, inner_code)
                             } else if self.is_comptime {
                                 format!(
-                                    "(if (@typeInfo({0}) == .@\"enum\" and (@typeInfo(@TypeOf({1})) == .int or @typeInfo(@TypeOf({1})) == .comptime_int)) @as({0}, @enumFromInt({1})) else @as({0}, {1}))",
+                                    "(if (@typeInfo({0}) == .@\"enum\" and (@typeInfo(@TypeOf({1})) == .int or @typeInfo(@TypeOf({1})) == .comptime_int)) @as({0}, @enumFromInt({1})) else if (@typeInfo({0}) == .int) (if (@typeInfo(@TypeOf({1})) == .@\"enum\") cp_cast_int({0}, @intFromEnum({1})) else if (@typeInfo(@TypeOf({1})) == .pointer and @typeInfo(@TypeOf({1})).pointer.size != .slice) cp_cast_int({0}, @intFromPtr({1})) else cp_cast_int({0}, {1})) else if (@typeInfo({0}) == .float) cp_cast_float({0}, {1}) else @as({0}, {1}))",
                                     target_zig_ty, inner_code
                                 )
                             } else {
                                 format!(
-                                    "(if (comptime @typeInfo({0}) == .@\"enum\" and (@typeInfo(@TypeOf({1})) == .int or @typeInfo(@TypeOf({1})) == .comptime_int)) @as({0}, @enumFromInt({1})) else @as({0}, {1}))",
+                                    "(if (comptime @typeInfo({0}) == .@\"enum\" and (@typeInfo(@TypeOf({1})) == .int or @typeInfo(@TypeOf({1})) == .comptime_int)) @as({0}, @enumFromInt({1})) else if (comptime @typeInfo({0}) == .int) (if (comptime @typeInfo(@TypeOf({1})) == .@\"enum\") cp_cast_int({0}, @intFromEnum({1})) else if (comptime @typeInfo(@TypeOf({1})) == .pointer and @typeInfo(@TypeOf({1})).pointer.size != .slice) cp_cast_int({0}, @intFromPtr({1})) else cp_cast_int({0}, {1})) else if (comptime @typeInfo({0}) == .float) cp_cast_float({0}, {1}) else @as({0}, {1}))",
                                     target_zig_ty, inner_code
                                 )
                             }
-                        } else if resolved_ty == Type::Bool {
+                        } else if resolved_ty_base == Type::Bool {
                             if self.is_comptime {
                                 format!(
                                     "(if (@typeInfo(@TypeOf({0})) == .bool) {0} else ({0} != 0))",

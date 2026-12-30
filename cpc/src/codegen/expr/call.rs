@@ -886,7 +886,12 @@ impl Codegen {
                     if let Expr::Member(outer_mem) = &*mem.obj {
                         let enum_name = &outer_mem.prop.sym;
                         let variant_name = &mem.prop.sym;
-                        if let Some(ed) = self.enum_defs.get(enum_name) {
+                        let resolved_enum_sym = self.resolve_type_alias_sym(enum_name);
+                        if let Some(ed) = self
+                            .enum_defs
+                            .get(enum_name)
+                            .or_else(|| self.enum_defs.get(resolved_enum_sym))
+                        {
                             let is_method = ed.methods.iter().any(|m| m.ident.sym == *variant_name)
                                 || ed
                                     .extra_zig
@@ -895,18 +900,42 @@ impl Codegen {
                             let is_variant =
                                 ed.variants.iter().any(|v| v.ident.sym == *variant_name);
                             if is_variant && !is_method {
+                                let is_expected_tuple = ed.variants.iter().any(|v| {
+                                    v.ident.sym == *variant_name
+                                        && matches!(v.tuple_type, Some(Type::Tuple(_)))
+                                });
                                 let obj_code = self.generate_expr(&mem.obj);
-                                let arg_code = if !call.args.is_empty() {
-                                    self.generate_expr(&call.args[0])
-                                } else {
+                                let arg_code = if call.args.is_empty() {
                                     "{}".to_string()
+                                } else if call.args.len() == 1 {
+                                    if is_expected_tuple {
+                                        if let Expr::Array(items) = &call.args[0] {
+                                            let args_str: Vec<String> = items
+                                                .iter()
+                                                .map(|a| self.generate_expr(a))
+                                                .collect();
+                                            format!(".{{ {} }}", args_str.join(", "))
+                                        } else {
+                                            self.generate_expr(&call.args[0])
+                                        }
+                                    } else {
+                                        self.generate_expr(&call.args[0])
+                                    }
+                                } else {
+                                    let args_str: Vec<String> =
+                                        call.args.iter().map(|a| self.generate_expr(a)).collect();
+                                    format!(".{{ {} }}", args_str.join(", "))
                                 };
                                 return format!(
                                     "{}{{ .{} = {} }}",
                                     obj_code, variant_name, arg_code
                                 );
                             }
-                        } else if let Some(cd) = self.class_defs.get(enum_name) {
+                        } else if let Some(cd) = self
+                            .class_defs
+                            .get(enum_name)
+                            .or_else(|| self.class_defs.get(resolved_enum_sym))
+                        {
                             if cd.is_union {
                                 let is_method =
                                     cd.methods.iter().any(|m| m.ident.sym == *variant_name);
@@ -914,10 +943,17 @@ impl Codegen {
                                     cd.fields.iter().any(|f| f.ident.sym == *variant_name);
                                 if is_variant && !is_method {
                                     let obj_code = self.generate_expr(&mem.obj);
-                                    let arg_code = if !call.args.is_empty() {
+                                    let arg_code = if call.args.is_empty() {
+                                        "{}".to_string()
+                                    } else if call.args.len() == 1 {
                                         self.generate_expr(&call.args[0])
                                     } else {
-                                        "{}".to_string()
+                                        let args_str: Vec<String> = call
+                                            .args
+                                            .iter()
+                                            .map(|a| self.generate_expr(a))
+                                            .collect();
+                                        format!(".{{ {} }}", args_str.join(", "))
                                     };
                                     return format!(
                                         "{}{{ .{} = {} }}",
@@ -935,7 +971,12 @@ impl Codegen {
                             let arg_code = self.generate_expr(&call.args[0]);
                             return format!("cp_string_from({})", arg_code);
                         }
-                        if let Some(ed) = self.enum_defs.get(&id.sym) {
+                        let resolved_id_sym = self.resolve_type_alias_sym(&id.sym);
+                        if let Some(ed) = self
+                            .enum_defs
+                            .get(&id.sym)
+                            .or_else(|| self.enum_defs.get(resolved_id_sym))
+                        {
                             let is_method = ed.methods.iter().any(|m| m.ident.sym == mem.prop.sym)
                                 || ed
                                     .extra_zig
@@ -955,12 +996,60 @@ impl Codegen {
                                     args_code.join(", ")
                                 );
                             }
-                            let arg_code = if !call.args.is_empty() {
-                                self.generate_expr(&call.args[0])
-                            } else {
+                            let is_expected_tuple = ed.variants.iter().any(|v| {
+                                v.ident.sym == mem.prop.sym
+                                    && matches!(v.tuple_type, Some(Type::Tuple(_)))
+                            });
+                            let arg_code = if call.args.is_empty() {
                                 "{}".to_string()
+                            } else if call.args.len() == 1 {
+                                if is_expected_tuple {
+                                    if let Expr::Array(items) = &call.args[0] {
+                                        let args_str: Vec<String> =
+                                            items.iter().map(|a| self.generate_expr(a)).collect();
+                                        format!(".{{ {} }}", args_str.join(", "))
+                                    } else {
+                                        self.generate_expr(&call.args[0])
+                                    }
+                                } else {
+                                    self.generate_expr(&call.args[0])
+                                }
+                            } else {
+                                let args_str: Vec<String> =
+                                    call.args.iter().map(|a| self.generate_expr(a)).collect();
+                                format!(".{{ {} }}", args_str.join(", "))
                             };
                             return format!("{}{{ .{} = {} }}", id.sym, mem.prop.sym, arg_code);
+                        }
+                        if let Some(cd) = self
+                            .class_defs
+                            .get(&id.sym)
+                            .or_else(|| self.class_defs.get(resolved_id_sym))
+                        {
+                            if cd.is_union {
+                                let is_method =
+                                    cd.methods.iter().any(|m| m.ident.sym == mem.prop.sym);
+                                let is_variant =
+                                    cd.fields.iter().any(|f| f.ident.sym == mem.prop.sym);
+                                if is_variant && !is_method {
+                                    let arg_code = if call.args.is_empty() {
+                                        "{}".to_string()
+                                    } else if call.args.len() == 1 {
+                                        self.generate_expr(&call.args[0])
+                                    } else {
+                                        let args_str: Vec<String> = call
+                                            .args
+                                            .iter()
+                                            .map(|a| self.generate_expr(a))
+                                            .collect();
+                                        format!(".{{ {} }}", args_str.join(", "))
+                                    };
+                                    return format!(
+                                        "{}{{ .{} = {} }}",
+                                        id.sym, mem.prop.sym, arg_code
+                                    );
+                                }
+                            }
                         }
                         if id.sym == "Math" {
                             let prop = mem.prop.sym.as_str();

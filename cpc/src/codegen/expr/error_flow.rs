@@ -1092,8 +1092,40 @@ impl Codegen {
                         }
                     }
                 } else if !tuple_slice.is_empty() {
-                    let is_enum = self.enum_defs.contains_key(&ei.enum_name.sym);
-                    if !is_enum {
+                    let resolved_enum_sym = self.resolve_type_alias_sym(&ei.enum_name.sym);
+                    let enum_def = self
+                        .enum_defs
+                        .get(&ei.enum_name.sym)
+                        .or_else(|| self.enum_defs.get(resolved_enum_sym));
+                    let is_enum_variant = if let Some(en) = enum_def {
+                        let is_method = en
+                            .methods
+                            .iter()
+                            .any(|m| m.ident.sym == ei.variant_name.sym)
+                            || en
+                                .extra_zig
+                                .iter()
+                                .any(|z| z.contains(&format!("fn {}(", ei.variant_name.sym)));
+                        let has_variant = en
+                            .variants
+                            .iter()
+                            .any(|v| v.ident.sym == ei.variant_name.sym);
+                        !is_method && (has_variant || en.variants.is_empty())
+                    } else if let Some(cd) = self
+                        .class_defs
+                        .get(&ei.enum_name.sym)
+                        .or_else(|| self.class_defs.get(resolved_enum_sym))
+                    {
+                        cd.is_union
+                            && !cd
+                                .methods
+                                .iter()
+                                .any(|m| m.ident.sym == ei.variant_name.sym)
+                            && cd.fields.iter().any(|f| f.ident.sym == ei.variant_name.sym)
+                    } else {
+                        false
+                    };
+                    if !is_enum_variant {
                         let args_str: Vec<String> =
                             tuple_slice.iter().map(|a| self.generate_expr(a)).collect();
                         format!(
@@ -1103,13 +1135,12 @@ impl Codegen {
                             args_str.join(", ")
                         )
                     } else {
-                        let is_expected_tuple =
-                            self.enum_defs.get(&ei.enum_name.sym).map_or(false, |en| {
-                                en.variants.iter().any(|v| {
-                                    &v.ident.sym == &ei.variant_name.sym
-                                        && matches!(v.tuple_type, Some(Type::Tuple(_)))
-                                })
-                            });
+                        let is_expected_tuple = enum_def.map_or(false, |en| {
+                            en.variants.iter().any(|v| {
+                                v.ident.sym == ei.variant_name.sym
+                                    && matches!(v.tuple_type, Some(Type::Tuple(_)))
+                            })
+                        });
                         if tuple_slice.len() == 1 {
                             if is_expected_tuple {
                                 if let Expr::Array(items) = &tuple_slice[0] {
@@ -1149,26 +1180,31 @@ impl Codegen {
                         }
                     }
                 } else if fields_slice.is_empty() {
-                    let is_enum = self.enum_defs.contains_key(&ei.enum_name.sym);
-                    let is_enum_method =
-                        self.enum_defs.get(&ei.enum_name.sym).map_or(false, |en| {
-                            en.methods
+                    let resolved_enum_sym = self.resolve_type_alias_sym(&ei.enum_name.sym);
+                    let enum_def = self
+                        .enum_defs
+                        .get(&ei.enum_name.sym)
+                        .or_else(|| self.enum_defs.get(resolved_enum_sym));
+                    let is_enum = enum_def.is_some();
+                    let is_enum_method = enum_def.map_or(false, |en| {
+                        en.methods
+                            .iter()
+                            .any(|m| m.ident.sym == ei.variant_name.sym)
+                            || en
+                                .extra_zig
                                 .iter()
-                                .any(|m| m.ident.sym == ei.variant_name.sym)
-                        });
+                                .any(|z| z.contains(&format!("fn {}(", ei.variant_name.sym)))
+                    });
                     if (!is_enum || is_enum_method) && ei.tuple_args.is_some() {
                         format!("{}.{}()", ei.enum_name.sym, ei.variant_name.sym)
                     } else if !is_enum {
                         format!("{}.{}", ei.enum_name.sym, ei.variant_name.sym)
                     } else {
-                        let is_pure_enum =
-                            self.enum_defs.get(&ei.enum_name.sym).map_or(false, |en| {
-                                en.variants.iter().all(|v| {
-                                    v.fields.is_none()
-                                        && v.tuple_type.is_none()
-                                        && v.from_err.is_none()
-                                })
-                            });
+                        let is_pure_enum = enum_def.map_or(false, |en| {
+                            en.variants.iter().all(|v| {
+                                v.fields.is_none() && v.tuple_type.is_none() && v.from_err.is_none()
+                            })
+                        });
                         if is_pure_enum {
                             format!("{}.{}", ei.enum_name.sym, ei.variant_name.sym)
                         } else {
@@ -1176,15 +1212,19 @@ impl Codegen {
                         }
                     }
                 } else {
-                    let variant_fields = self
+                    let resolved_enum_sym = self.resolve_type_alias_sym(&ei.enum_name.sym);
+                    let enum_def = self
                         .enum_defs
                         .get(&ei.enum_name.sym)
+                        .or_else(|| self.enum_defs.get(resolved_enum_sym));
+                    let variant_fields = enum_def
                         .and_then(|en| {
                             en.variants
                                 .iter()
                                 .find(|v| v.ident.sym == ei.variant_name.sym)
                         })
                         .and_then(|v| v.fields.clone());
+                    let is_enum_or_alias = enum_def.is_some();
                     let mut f_str = String::new();
                     for (idx, f) in fields_slice.iter().enumerate() {
                         let field_ty_opt = variant_fields
@@ -1216,7 +1256,7 @@ impl Codegen {
                     }
                     if ei.variant_name.sym.is_empty() {
                         format!("{}{{ {} }}", ei.enum_name.sym, f_str)
-                    } else if !self.enum_defs.contains_key(&ei.enum_name.sym)
+                    } else if !is_enum_or_alias
                         && ei
                             .variant_name
                             .sym

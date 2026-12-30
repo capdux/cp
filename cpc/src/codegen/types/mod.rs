@@ -1020,6 +1020,28 @@ impl Codegen {
         None
     }
 
+    pub fn resolve_type_alias_deep<'a>(&'a self, mut ty: &'a Type) -> &'a Type {
+        let mut depth = 0;
+        while depth < 20 {
+            match ty {
+                Type::Aligned { inner, .. } => {
+                    ty = inner;
+                    depth += 1;
+                }
+                Type::Ref(id) => {
+                    if let Some(ta) = self.type_aliases.get(&id.sym) {
+                        ty = &ta.target_ty;
+                        depth += 1;
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        ty
+    }
+
     pub fn resolve_type_alias_sym<'a>(&'a self, mut sym: &'a str) -> &'a str {
         let mut depth = 0;
         while depth < 20 {

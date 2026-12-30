@@ -784,6 +784,8 @@ impl Codegen {
                                     h_gen.testing_aliases = self.testing_aliases.clone();
                                     h_gen.fn_sigs = self.fn_sigs.clone();
                                     h_gen.fn_sigs_all = self.fn_sigs_all.clone();
+                                    h_gen.imported_ns_fn_sigs = self.imported_ns_fn_sigs.clone();
+                                    h_gen.type_aliases = self.type_aliases.clone();
                                     h_gen.trait_defs = self.trait_defs.clone();
                                     h_gen.var_cp_types = self.var_cp_types.clone();
                                     h_gen.anon_obj_structs = self.anon_obj_structs.clone();

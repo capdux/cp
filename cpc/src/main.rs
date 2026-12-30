@@ -678,6 +678,14 @@ fn compile_file(
         codegen.cap_hub_prelude = cap_hub_prelude;
         codegen.used_packages = used_packages;
         codegen.source_dir = input.parent().map(|p| p.to_path_buf());
+        if lib {
+            cpc::modular::populate_lib_mode_imported_metadata(
+                input,
+                &module,
+                include,
+                &mut codegen,
+            );
+        }
         if let Some(ref c) = code_str {
             codegen.init_source(Some(&input.display().to_string()), Some(c));
         }

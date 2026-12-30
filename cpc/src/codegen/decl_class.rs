@@ -122,6 +122,7 @@ impl Codegen {
         sub.value_classes = self.value_classes.clone();
         sub.fn_sigs = self.fn_sigs.clone();
         sub.fn_sigs_all = self.fn_sigs_all.clone();
+        sub.imported_ns_fn_sigs = self.imported_ns_fn_sigs.clone();
         sub.class_defs = self.class_defs.clone();
         sub.ambiguous_class_names = self.ambiguous_class_names.clone();
         sub.trait_defs = self.trait_defs.clone();

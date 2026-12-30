@@ -251,6 +251,7 @@ pub struct Codegen {
     pub modular_module_exports: HashMap<String, Vec<String>>,
     pub modular_local_exports: HashSet<String>,
     pub modular_imported_symbols: HashSet<String>,
+    pub imported_ns_fn_sigs: HashMap<(String, String), Function>,
     pub cap_hub_prelude: Option<String>,
     pub single_file_cap_submod: bool,
     pub emitted_extern_fns: HashSet<String>,
@@ -391,6 +392,7 @@ impl Codegen {
             modular_module_exports: HashMap::new(),
             modular_local_exports: HashSet::new(),
             modular_imported_symbols: HashSet::new(),
+            imported_ns_fn_sigs: HashMap::new(),
             cap_hub_prelude: None,
             single_file_cap_submod: false,
             emitted_extern_fns: HashSet::new(),
@@ -1161,6 +1163,9 @@ impl Codegen {
                         }
                         if let Some(cd) = self.class_defs.get(&s.imported.sym).cloned() {
                             self.class_defs.entry(s.local.sym.clone()).or_insert(cd);
+                        }
+                        if let Some(fsig) = self.fn_sigs.get(&s.imported.sym).cloned() {
+                            self.fn_sigs.entry(s.local.sym.clone()).or_insert(fsig);
                         }
                         if self.ref_classes.contains(&s.imported.sym) {
                             self.ref_classes.insert(s.local.sym.clone());
@@ -3773,6 +3778,179 @@ pub fn copyAny(dst: anytype, src: anytype, items: anytype, arr: anytype, e: anyt
         assert!(
             zig.contains("if (dst.name) |*p| {"),
             "expected plain `if (dst.name) |*p|` for pointer capture, got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_type_alias_cast_int_and_float_lowering() {
+        let src = r#"
+pub type IdentId = u32;
+pub type LocalId = IdentId;
+pub type FloatAlias = f32;
+
+pub fn castAliases(x: usize, y: i64): IdentId {
+    const a: IdentId = x as IdentId;
+    const b: LocalId = x as LocalId;
+    const f: FloatAlias = y as FloatAlias;
+    * = b;
+    * = f;
+    return a;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            zig.contains("cp_cast_int(IdentId, x)"),
+            "expected `x as IdentId` to lower via cp_cast_int(IdentId, x), got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("cp_cast_int(LocalId, x)"),
+            "expected chained `x as LocalId` to lower via cp_cast_int(LocalId, x), got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("cp_cast_float(FloatAlias, y)"),
+            "expected `y as FloatAlias` to lower via cp_cast_float(FloatAlias, y), got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("else @as(IdentId, x)"),
+            "must not fall back to narrowing @as(IdentId, x), got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_tagged_enum_payload_constructor_alias_and_static_method() {
+        let src = r#"
+pub class Span {
+    pub start: u32 = 0;
+    pub static fn New(s: u32): Span {
+        return Span{ start: s };
+    }
+}
+
+pub enum Expr {
+    Ident: u32,
+    Pair: [u32, u32],
+    Empty,
+    pub static fn FromRaw(v: u32): Expr {
+        return Expr.Ident(v);
+    }
+}
+
+pub type LocalExpr = Expr;
+
+pub fn build(v: u32): Expr {
+    const sp = Span.New(v);
+    const e1 = Expr.Ident(sp.start);
+    const e2 = LocalExpr.Ident(v);
+    const e3 = Expr.Pair(v, v);
+    const e4 = Expr.Empty;
+    const e5 = LocalExpr.Empty;
+    const e6 = Expr.FromRaw(v);
+    * = e1;
+    * = e2;
+    * = e3;
+    * = e4;
+    * = e5;
+    return e6;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            zig.contains("const sp = Span.New(v);"),
+            "class static method must remain a function call, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e1 = Expr{ .Ident = sp.start };"),
+            "enum payload ctor must lower to union literal, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e2 = LocalExpr{ .Ident = v };"),
+            "aliased enum payload ctor must lower to union literal, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e3 = Expr{ .Pair = .{ v, v } };"),
+            "multi-arg enum payload ctor must lower to tuple union literal, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e4 = Expr{ .Empty = {} };"),
+            "unit variant on tagged enum must lower to void payload literal, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e5 = LocalExpr{ .Empty = {} };"),
+            "unit variant on aliased tagged enum must lower to void payload literal, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("const e6 = Expr.FromRaw(v);"),
+            "enum static method must remain a function call, got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_raii_return_type_inference_question_alias_and_ns_fn() {
+        let src = r#"
+pub err BufErr { Oom }
+pub class OwnedBuf {
+    pub len: usize = 0;
+    ~init() {
+        _.len = 0;
+    }
+}
+pub type BufRes = BufErr!OwnedBuf;
+
+pub fn makeAliased(): BufRes {
+    return OwnedBuf{ len: 1 };
+}
+
+pub fn caller()! {
+    const a = makeAliased()?;
+    const b = ns.makeNs()?;
+    * = a.len;
+    * = b.len;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        // Register a namespace-imported function returning BufErr!OwnedBuf
+        let ns_fn_src = "pub fn makeNs(): BufErr!OwnedBuf { return OwnedBuf{ len: 2 }; }";
+        let mut p2 = crate::parser::Parser::new(ns_fn_src);
+        let m2 = p2.parse_module().expect("parse ns fn");
+        if let Some(ModuleItem::Decl(Decl::Func(f))) = m2.body.into_iter().next() {
+            cg.imported_ns_fn_sigs
+                .insert(("ns".to_string(), "makeNs".to_string()), f);
+        }
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            zig.contains("var __a_moved = false;") && zig.contains("__cp_deinit"),
+            "expected RAII defer for `const a = makeAliased()?;` through type alias, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("var __b_moved = false;"),
+            "expected RAII defer for namespace-imported `const b = ns.makeNs()?;`, got:\n{}",
             zig
         );
     }

@@ -509,11 +509,17 @@ impl Codegen {
                             return "@import(\"std\").math.e".to_string();
                         }
                     }
-                    if let Some(en) = self.enum_defs.get(&id.sym) {
+                    let resolved_id_sym = self.resolve_type_alias_sym(&id.sym);
+                    if let Some(en) = self
+                        .enum_defs
+                        .get(&id.sym)
+                        .or_else(|| self.enum_defs.get(resolved_id_sym))
+                    {
                         let is_pure_enum = en.variants.iter().all(|v| {
                             v.fields.is_none() && v.tuple_type.is_none() && v.from_err.is_none()
                         });
-                        if is_pure_enum {
+                        let is_variant = en.variants.iter().any(|v| v.ident.sym == member.prop.sym);
+                        if is_pure_enum || is_call_callee || !is_variant {
                             return format!("{}.{}", id.sym, member.prop.sym);
                         } else {
                             return format!("{}{{ .{} = {{}} }}", id.sym, member.prop.sym);
@@ -525,6 +531,26 @@ impl Codegen {
                     if id.sym.contains('<') && id.sym.ends_with('>') {
                         let mapped = self.map_type_name(&id.sym);
                         return format!("{}.{}", mapped, member.prop.sym);
+                    }
+                } else if !is_call_callee {
+                    if let Expr::Member(outer_mem) = &*member.obj {
+                        let enum_name = &outer_mem.prop.sym;
+                        let resolved_enum_sym = self.resolve_type_alias_sym(enum_name);
+                        if let Some(en) = self
+                            .enum_defs
+                            .get(enum_name)
+                            .or_else(|| self.enum_defs.get(resolved_enum_sym))
+                        {
+                            let is_pure_enum = en.variants.iter().all(|v| {
+                                v.fields.is_none() && v.tuple_type.is_none() && v.from_err.is_none()
+                            });
+                            let is_variant =
+                                en.variants.iter().any(|v| v.ident.sym == member.prop.sym);
+                            if !is_pure_enum && is_variant {
+                                let obj_code = self.generate_expr(&member.obj);
+                                return format!("{}{{ .{} = {{}} }}", obj_code, member.prop.sym);
+                            }
+                        }
                     }
                 }
                 if matches!(&*member.obj, Expr::OptMember(_) | Expr::OptCall(_)) {
@@ -665,6 +691,7 @@ impl Codegen {
                 lambda_gen.testing_aliases = self.testing_aliases.clone();
                 lambda_gen.fn_sigs = self.fn_sigs.clone();
                 lambda_gen.fn_sigs_all = self.fn_sigs_all.clone();
+                lambda_gen.imported_ns_fn_sigs = self.imported_ns_fn_sigs.clone();
                 lambda_gen.trait_defs = self.trait_defs.clone();
                 lambda_gen.var_cp_types = self.var_cp_types.clone();
                 lambda_gen.global_var_types = self.global_var_types.clone();
