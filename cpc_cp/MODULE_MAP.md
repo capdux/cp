@@ -83,7 +83,7 @@
 | `cpc/src/main.rs` | 1,615 | `cpc_cp/src/main.cp` + `cpc_cp/src/cli.cp` | `[ ]` | 全量 CLI 子命令对齐 |
 | `cpc/src/lsp.rs` | 290 | `cpc_cp/src/lsp.cp` (948) | `[P]` | JSON-RPC LSP 服务（0 泄漏） |
 | `cpc/src/mcp.rs` | 1,065 | `cpc_cp/src/mcp.cp` (907) | `[P]` | MCP 协议服务（0 泄漏） |
-| `cpc/src/migrate/mod.rs` | 1,035 | `cpc_cp/src/migrate/mod.cp` | `[~]` | 迁移入口总编排 |
+| `cpc/src/migrate/mod.rs` | 1,035 | `cpc_cp/src/migrate/mod.cp` (1,328) | `[P]` | 迁移入口总编排（0 泄漏） |
 | `cpc/src/migrate/deps.rs` | 1,877 | `cpc_cp/src/migrate/deps.cp` (1,282) + `deps_resolve.cp` (1,058) | `[P]` | 依赖图映射（0 泄漏） |
 | `cpc/src/migrate/registry.rs` | 894 | `cpc_cp/src/migrate/registry.cp` (1,051) | `[P]` | 注册表映射（0 泄漏） |
 | `cpc/src/migrate/js_infer.rs` | 2,360 | `cpc_cp/src/migrate/js_infer.cp` (1,040) + `js_infer_expr.cp` (1,173) | `[P]` | JS/TS 类型推导（0 泄漏） |
