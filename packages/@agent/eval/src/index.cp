@@ -2203,3 +2203,4 @@ export {
 } from "./traceEval.cp";
 
 export * from "./harnessCompiler.cp";
+export * from "./dualTrackEvolution.cp";

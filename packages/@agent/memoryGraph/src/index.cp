@@ -3110,3 +3110,63 @@ pub struct MemoryGraphHub {
         };
     }
 }
+
+// ============================================================================
+// Additive Multi-Dimensional Memory Hypercube v2 Exports (Pure-CP Zero-FFI)
+// ============================================================================
+
+import * as hypercube_mod from "./hypercube.cp";
+pub const hypercube = hypercube_mod;
+export {
+    HypercubeError,
+    TAG_BIT_SAFETY,
+    TAG_BIT_CONSTRAINT,
+    TAG_BIT_DESIGNATOR,
+    TAG_BIT_THERMAL,
+    TAG_BIT_POWER,
+    TAG_BIT_SCHEDULE,
+    TAG_BIT_COST,
+    TAG_BIT_RULE,
+    TAG_BIT_CROSS_APP,
+    RANK_SYS_PINNED_SAFETY,
+    RANK_EXACT_ENTITY,
+    RANK_GRAPH_1HOP_FLOOR,
+    RANK_PINNED_BOOST,
+    SQLITE_WAL_PRAGMAS,
+    SQLITE_HYPERCUBE_SCHEMA_DDL,
+    buildSqliteRememberSql,
+    buildSqliteFtsInsertSql,
+    buildSqliteEdgeUpsertSql,
+    buildSqliteSkillResolveSql,
+    buildSqliteRecallSql,
+    ScopeLayer,
+    Visibility,
+    MemoryTier,
+    OverlayCascadeMode,
+    HypercubeCoord,
+    AccessContext,
+    VisibilityDecision,
+    parseScopeLayer,
+    scopeLayerName,
+    formatCanonicalLayerKey,
+    csvHasToken,
+    canRead,
+    canWrite,
+    evaluateReadDecision,
+    HypercubeMemoryInput,
+    HypercubeEdgeInput,
+    RecallOptions,
+    RecallItem,
+    RecallResult,
+    OneHopNeighborEdge,
+    OneHopExpansion,
+    SkillOverlayInput,
+    ResolvedSkillItem,
+    SkillResolution,
+    SkillOverlayResolver,
+    InspectorOptions,
+    LayerStat,
+    InspectorSnapshot,
+    CompactionReport,
+    HypercubeStore,
+} from "./hypercube.cp";

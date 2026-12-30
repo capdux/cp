@@ -3384,3 +3384,48 @@ pub struct CronSchedulerHub {
         return report;
     }
 }
+
+// ============================================================================
+// 6. Local/Edge Nightly Automatic Evolution Scheduler Job Exports
+// ============================================================================
+
+export {
+    DEFAULT_NIGHTLY_CRON_EXPR,
+    DEFAULT_NIGHTLY_JOB_ID,
+    DEFAULT_NIGHTLY_AGENT_ID,
+    DEFAULT_NIGHTLY_TENANT_ID,
+    DEFAULT_NIGHTLY_USER_ID,
+    DEFAULT_NIGHTLY_JITTER_MS,
+    DEFAULT_NIGHTLY_MAX_DURATION_MS,
+    DEFAULT_NIGHTLY_MAX_CPU_LOAD_PCT,
+    DEFAULT_NIGHTLY_MAX_TOKEN_BUDGET,
+    DEFAULT_NIGHTLY_REQUIRE_IDLE_SEC,
+    DEFAULT_NIGHTLY_MIN_MEM_MB,
+    DEFAULT_NIGHTLY_DEFER_RETRY_MS,
+    DEFAULT_NIGHTLY_HOT_TTL_MS,
+    DEFAULT_NIGHTLY_HISTORY_CAPACITY,
+    NIGHTLY_PHASE_COUNT,
+    NightlyEvolutionError,
+    NightlyWindowMode,
+    NightlyPhaseKind,
+    NightlyPhaseStatus,
+    NightlyDeferReason,
+    NightlyRunOutcome,
+    NightlyDeferDetail,
+    ResourceGateDecision,
+    NightlyEvolutionConfig,
+    NightlyHostProbe,
+    evaluateResourceGate,
+    formatCalendarDayKey,
+    formatIdempotencyKey,
+    NightlyPhaseInput,
+    NightlyPhaseOutput,
+    NightlyPhaseFn,
+    NightlyPhaseCallback,
+    NightlyPhaseResult,
+    NightlyRunRecord,
+    NightlyEvolutionReport,
+    renderNightlyReportJson,
+    renderNightlyReportMarkdown,
+    NightlyEvolutionScheduler,
+} from "./nightlyEvolutionJob.cp";
