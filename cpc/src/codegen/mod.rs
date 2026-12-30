@@ -1794,6 +1794,19 @@ impl Codegen {
                                 import_placeholders.push(s.local.sym.clone());
                             }
                         }
+                        ModuleItem::Export(exp) => {
+                            if exp.source.is_some() {
+                                for s in &exp.specifiers {
+                                    declared_top_level.insert(s.exported.sym.clone());
+                                }
+                            } else {
+                                for s in &exp.specifiers {
+                                    if s.exported.sym != s.local.sym {
+                                        declared_top_level.insert(s.exported.sym.clone());
+                                    }
+                                }
+                            }
+                        }
                         ModuleItem::Stmt(Stmt::Var(v)) => {
                             if let Pattern::Ident(id) = &v.pat {
                                 declared_top_level.insert(id.sym.clone());
@@ -1845,6 +1858,7 @@ impl Codegen {
                         && emitted_placeholders.insert(sym.clone())
                     {
                         self.globals.insert(sym.clone());
+                        emitted_top_decls.insert(sym.clone());
                         let esc = Self::escape_zig_ident(&sym);
                         self.writeln(&format!("const {} = struct {{}};", esc));
                     }
@@ -1892,6 +1906,7 @@ impl Codegen {
                                         continue;
                                     }
                                     self.globals.insert(sym.clone());
+                                    self.modular_imported_symbols.insert(sym.clone());
                                     if !self.class_defs.contains_key(&sym)
                                         && !self.ref_classes.contains(&sym)
                                     {
@@ -1910,6 +1925,7 @@ impl Codegen {
                                     continue;
                                 }
                                 self.globals.insert(s.exported.sym.clone());
+                                self.modular_imported_symbols.insert(s.exported.sym.clone());
                                 if !self.class_defs.contains_key(&s.exported.sym)
                                     && !self.ref_classes.contains(&s.exported.sym)
                                 {
@@ -1930,6 +1946,7 @@ impl Codegen {
                                     continue;
                                 }
                                 self.globals.insert(s.exported.sym.clone());
+                                self.modular_imported_symbols.insert(s.exported.sym.clone());
                                 if !self.class_defs.contains_key(&s.exported.sym)
                                     && !self.ref_classes.contains(&s.exported.sym)
                                 {
@@ -2092,7 +2109,7 @@ impl Codegen {
                 }
             }
         } else {
-            self.emit_runtime_preludes_exports_imports(module);
+            self.emit_runtime_preludes_exports_imports(module, &mut emitted_top_decls);
         }
 
         for item in &module.body {
@@ -2678,7 +2695,23 @@ impl Codegen {
             .push_str(&format!("{}{}\n", indent, s));
     }
 
-    fn emit_runtime_preludes_exports_imports(&mut self, module: &Module) {
+    fn emit_runtime_preludes_exports_imports(
+        &mut self,
+        module: &Module,
+        emitted_top_decls: &mut HashSet<String>,
+    ) {
+        let mut local_reexports: HashSet<String> = HashSet::new();
+        for item in &module.body {
+            if let ModuleItem::Export(exp) = item {
+                if exp.source.is_none() {
+                    for s in &exp.specifiers {
+                        if s.exported.sym == s.local.sym {
+                            local_reexports.insert(s.local.sym.clone());
+                        }
+                    }
+                }
+            }
+        }
         for item in &module.body {
             if let ModuleItem::Export(exp) = item {
                 if let Some(src) = &exp.source {
@@ -2688,6 +2721,9 @@ impl Codegen {
                         src.clone()
                     };
                     for s in &exp.specifiers {
+                        if !emitted_top_decls.insert(s.exported.sym.clone()) {
+                            continue;
+                        }
                         self.globals.insert(s.exported.sym.clone());
                         self.value_classes.insert(s.exported.sym.clone());
                         self.writeln(&format!(
@@ -2700,9 +2736,10 @@ impl Codegen {
                 } else {
                     for s in &exp.specifiers {
                         if s.exported.sym != s.local.sym {
-                            if !self.globals.insert(s.exported.sym.clone()) {
+                            if !emitted_top_decls.insert(s.exported.sym.clone()) {
                                 continue;
                             }
+                            self.globals.insert(s.exported.sym.clone());
                             self.value_classes.insert(s.exported.sym.clone());
                             self.writeln(&format!(
                                 "pub const {} = {};",
@@ -2718,23 +2755,32 @@ impl Codegen {
             if let ModuleItem::Import(imp) = item {
                 if crate::resolver::is_cap_hub_source(&imp.source) {
                     if let Some(def) = &imp.default_specifier {
-                        self.globals.insert(def.sym.clone());
-                        self.value_classes.insert(def.sym.clone());
-                        self.writeln(&format!(
-                            "pub const {} = __cap_hub;",
-                            Self::escape_zig_ident(&def.sym)
-                        ));
+                        if emitted_top_decls.insert(def.sym.clone()) {
+                            self.globals.insert(def.sym.clone());
+                            self.value_classes.insert(def.sym.clone());
+                            self.writeln(&format!(
+                                "pub const {} = __cap_hub;",
+                                Self::escape_zig_ident(&def.sym)
+                            ));
+                        }
                     }
                     for s in &imp.specifiers {
-                        if !self.globals.insert(s.local.sym.clone()) {
+                        if !emitted_top_decls.insert(s.local.sym.clone())
+                            || !self.globals.insert(s.local.sym.clone())
+                        {
                             continue;
                         }
                         self.value_classes.insert(s.local.sym.clone());
                         let esc_local = Self::escape_zig_ident(&s.local.sym);
                         let esc_imported = Self::escape_zig_ident(&s.imported.sym);
+                        let vis = if local_reexports.contains(&s.local.sym) {
+                            "pub "
+                        } else {
+                            ""
+                        };
                         self.writeln(&format!(
-                            "const {} = __cap_hub.{};",
-                            esc_local, esc_imported
+                            "{}const {} = __cap_hub.{};",
+                            vis, esc_local, esc_imported
                         ));
                     }
                     continue;
@@ -2745,30 +2791,39 @@ impl Codegen {
                     imp.source.clone()
                 };
                 if let Some(def) = &imp.default_specifier {
-                    self.globals.insert(def.sym.clone());
-                    self.value_classes.insert(def.sym.clone());
                     if def.sym == "std" && zig_source == "std" {
                         continue;
                     }
-                    self.writeln(&format!(
-                        "pub const {0} = @import(\"{1}\");",
-                        Self::escape_zig_ident(&def.sym),
-                        zig_source
-                    ));
+                    if emitted_top_decls.insert(def.sym.clone()) {
+                        self.globals.insert(def.sym.clone());
+                        self.value_classes.insert(def.sym.clone());
+                        self.writeln(&format!(
+                            "pub const {0} = @import(\"{1}\");",
+                            Self::escape_zig_ident(&def.sym),
+                            zig_source
+                        ));
+                    }
                 }
                 for s in &imp.specifiers {
-                    if !self.globals.insert(s.local.sym.clone()) {
-                        continue;
-                    }
-                    self.value_classes.insert(s.local.sym.clone());
                     if s.local.sym == "std" && zig_source == "std" {
                         continue;
                     }
+                    if !emitted_top_decls.insert(s.local.sym.clone())
+                        || !self.globals.insert(s.local.sym.clone())
+                    {
+                        continue;
+                    }
+                    self.value_classes.insert(s.local.sym.clone());
                     let esc_local = Self::escape_zig_ident(&s.local.sym);
                     let esc_imported = Self::escape_zig_ident(&s.imported.sym);
+                    let vis = if local_reexports.contains(&s.local.sym) {
+                        "pub "
+                    } else {
+                        ""
+                    };
                     self.writeln(&format!(
-                        "const {} = @import(\"{}\").{};",
-                        esc_local, zig_source, esc_imported
+                        "{}const {} = @import(\"{}\").{};",
+                        vis, esc_local, zig_source, esc_imported
                     ));
                 }
             }
@@ -4129,5 +4184,203 @@ pub fn checkDirect(p: Pool, id: u32): u32 {
             "expected direct `.ty` access without `.?`, got:\n{}",
             zig
         );
+    }
+
+    #[test]
+    fn test_logical_or_with_double_pipe_string_literal_emits_bool_or() {
+        let src = r#"
+const std = @import("std");
+
+pub fn isLogicalOrToken(s: string, flag: bool): bool {
+    return std.mem.eql(u8, s, " || ") || flag;
+}
+
+pub fn hasErrorBraceLiteral(s: string, flag: bool): bool {
+    return std.mem.eql(u8, s, "error{Bad}") || flag;
+}
+
+error ParseError { BadToken }
+error IoError { Failed }
+pub const CombinedError = ParseError || IoError;
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            zig.contains("std.mem.eql(u8, s, \" || \") or flag"),
+            "boolean `||` with \" || \" string literal must emit Zig `or`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("std.mem.eql(u8, s, \"error{Bad}\") or flag"),
+            "boolean `||` with \"error{{Bad}}\" string literal must emit Zig `or`, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("pub const CombinedError = (ParseError || IoError);"),
+            "error-set merge `ParseError || IoError` must still emit Zig `||`, got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_raii_reassign_after_explicit_deinit_resets_moved_flag() {
+        let src = r#"
+const std = @import("std");
+
+pub struct OwnedBytes {
+    pub ptr: usize = 0;
+
+    pub static fn init(alloc: std.mem.Allocator): OwnedBytes {
+        * = alloc;
+        return OwnedBytes{ ptr: 1 };
+    }
+
+    ~init() {
+        _.ptr = 0;
+    }
+}
+
+pub fn reinitAfterDrop(alloc: std.mem.Allocator): usize {
+    let x = OwnedBytes.init(alloc);
+    x.~init();
+    x = OwnedBytes.init(alloc);
+    return x.ptr;
+}
+
+pub fn reinitFromMove(alloc: std.mem.Allocator): usize {
+    let x = OwnedBytes.init(alloc);
+    let y = OwnedBytes.init(alloc);
+    x.~init();
+    x = move y;
+    return x.ptr;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        let fn_start = zig
+            .find("pub fn reinitAfterDrop(")
+            .expect("missing reinitAfterDrop");
+        let fn_end = zig
+            .find("pub fn reinitFromMove(")
+            .expect("missing reinitFromMove");
+        let fn1 = &zig[fn_start..fn_end];
+        let fn2 = &zig[fn_end..];
+
+        assert!(
+            fn1.contains("var __x_moved = false;")
+                && fn1.contains("if (!__x_moved) { __x_moved = true; x.__cp_deinit(); }")
+                && fn1.contains("__cp_rebind_")
+                && fn1.contains("x = __cp_rebind_")
+                && fn1.contains("__x_moved = false;"),
+            "expected re-assignment after x.~init() to drop-if-live and reset `__x_moved = false;`, got:\n{}",
+            fn1
+        );
+        assert!(
+            fn2.contains("__y_moved = true;")
+                && fn2.contains("x = __cp_rebind_")
+                && fn2.contains("__x_moved = false;"),
+            "expected `x = move y;` after x.~init() to mark `__y_moved = true;` and reset `__x_moved = false;`, got:\n{}",
+            fn2
+        );
+    }
+
+    #[test]
+    fn test_same_file_import_and_reexport_deduplicated() {
+        let src = r#"
+import { X, Y } from "./a.cp";
+export { X } from "./a.cp";
+
+pub fn useBoth() {
+    * = X;
+    * = Y;
+}
+"#;
+        // 1. Brief mode (`cpc brief`): must not emit both `const X = struct {};` and `pub const X = ...`
+        {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse failed");
+            let mut cg = Codegen::new();
+            cg.is_lib_mode = true;
+            cg.is_brief_mode = true;
+            let zig = cg.generate_module(&module);
+            let x_decls: Vec<&str> = zig
+                .lines()
+                .filter(|l| {
+                    let t = l.trim();
+                    t.starts_with("const X =") || t.starts_with("pub const X =")
+                })
+                .collect();
+            assert_eq!(
+                x_decls,
+                vec!["pub const X = @import(\"./a.zig\").X;"],
+                "brief mode must emit a single `pub const X = ...;`, got:\n{}",
+                zig
+            );
+        }
+
+        // 2. Lib mode (`cpc --lib`): must emit a single `pub const X = ...;` and `const Y = ...;`
+        {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse failed");
+            let mut cg = Codegen::new();
+            cg.is_lib_mode = true;
+            let zig = cg.generate_module(&module);
+            let x_decls: Vec<&str> = zig
+                .lines()
+                .filter(|l| {
+                    let t = l.trim();
+                    t.starts_with("const X =") || t.starts_with("pub const X =")
+                })
+                .collect();
+            assert_eq!(
+                x_decls,
+                vec!["pub const X = @import(\"./a.zig\").X;"],
+                "lib mode must emit a single `pub const X = ...;`, got:\n{}",
+                zig
+            );
+            assert!(
+                zig.contains("const Y = @import(\"./a.zig\").Y;"),
+                "non-reexported import Y must still be emitted, got:\n{}",
+                zig
+            );
+        }
+
+        // 3. Modular mode (`cap build` / `cap test -m`): must emit a single `pub const X = __cp_mod_0.X;`
+        {
+            let mut parser = crate::parser::Parser::new(src);
+            let module = parser.parse_module().expect("parse failed");
+            let mut cg = Codegen::new();
+            cg.modular_mode = true;
+            cg.modular_runtime_import = Some("./__cp_runtime.zig".to_string());
+            cg.modular_import_map
+                .insert("./a.cp".to_string(), "./a.zig".to_string());
+            let zig = cg.generate_module(&module);
+            let x_decls: Vec<&str> = zig
+                .lines()
+                .filter(|l| {
+                    let t = l.trim();
+                    t.starts_with("const X =") || t.starts_with("pub const X =")
+                })
+                .collect();
+            assert_eq!(
+                x_decls.len(),
+                1,
+                "modular mode must emit a single `pub const X = ...;`, got:\n{}",
+                zig
+            );
+            assert!(
+                x_decls[0].starts_with("pub const X = "),
+                "expected `pub const X = ...;`, got: {:?}",
+                x_decls
+            );
+        }
     }
 }

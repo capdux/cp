@@ -1582,6 +1582,9 @@ impl Codegen {
                     let r = self.maybe_box_jsval(&bin.right, r_raw, lhs_target_ty.as_ref());
                     self.expected_box_trait = old_box;
                     if let Expr::Ident(lhs_id) = &*bin.left {
+                        if lhs_id.sym != "_" {
+                            self.moved_vars.remove(&lhs_id.sym);
+                        }
                         if !borrow_sources.is_empty() {
                             self.var_borrow_sources
                                 .insert(lhs_id.sym.clone(), (borrow_sources, is_mut_borrow));
@@ -1608,6 +1611,19 @@ impl Codegen {
                             ));
                         }
                     } else {
+                        let lhs_drop_flag_sym = if !self.is_state_machine {
+                            if let Expr::Ident(lhs_id) = &*bin.left {
+                                if lhs_id.sym != "_" && self.drop_flag_vars.contains(&lhs_id.sym) {
+                                    Some(lhs_id.sym.clone())
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        };
                         let l = if let Expr::Ident(lhs_id) = &*bin.left {
                             if lhs_id.sym == "_" {
                                 "_".to_string()
@@ -1621,6 +1637,32 @@ impl Codegen {
                             }
                         } else {
                             self.generate_lvalue_expr(&bin.left)
+                        };
+                        let emit_drop_flag_assign = |cg: &mut Codegen, sym: &str| {
+                            let is_self_assign = matches!(&*bin.right, Expr::Ident(rid) if rid.sym == sym)
+                                || matches!(&*bin.right, Expr::Move(inner) if matches!(&**inner, Expr::Ident(rid) if rid.sym == sym));
+                            let is_undef_rhs =
+                                matches!(&*bin.right, Expr::Ident(rid) if rid.sym == "undefined");
+                            if is_self_assign {
+                                cg.write_to_case(&format!("{} = {};", l, r));
+                                if matches!(&*bin.right, Expr::Move(_)) {
+                                    cg.write_to_case(&format!("__{}_moved = false;", sym));
+                                }
+                            } else if is_undef_rhs {
+                                let drop_body = Self::build_drop_call_snippet(&l);
+                                cg.write_to_case(&format!(
+                                    "if (!__{0}_moved) {{ __{0}_moved = true; {1} }} {2} = undefined;",
+                                    sym, drop_body, l
+                                ));
+                            } else {
+                                let rebind_id = cg.tmp_counter;
+                                cg.tmp_counter += 1;
+                                let drop_body = Self::build_drop_call_snippet(&l);
+                                cg.write_to_case(&format!(
+                                    "{{ const __cp_rebind_{0}: @TypeOf({1}) = {2}; if (!__{3}_moved) {{ __{3}_moved = true; {4} }} {1} = __cp_rebind_{0}; __{3}_moved = false; }}",
+                                    rebind_id, l, r, sym, drop_body
+                                ));
+                            }
                         };
                         if let Expr::NullCoalesce {
                             left: ref nc_l,
@@ -1638,10 +1680,19 @@ impl Codegen {
                             ) && self.generate_lvalue_expr(nc_l) == l;
                             if is_null_coalesce_assign {
                                 let r_code = self.generate_expr(nc_r);
-                                self.write_to_case(&format!(
-                                    "if ({} == null) {{ {} = {}; }}",
-                                    l, l, r_code
-                                ));
+                                if let Some(ref sym) = lhs_drop_flag_sym {
+                                    self.write_to_case(&format!(
+                                        "if ({} == null) {{ {} = {}; __{}_moved = false; }}",
+                                        l, l, r_code, sym
+                                    ));
+                                } else {
+                                    self.write_to_case(&format!(
+                                        "if ({} == null) {{ {} = {}; }}",
+                                        l, l, r_code
+                                    ));
+                                }
+                            } else if let Some(ref sym) = lhs_drop_flag_sym {
+                                emit_drop_flag_assign(self, sym);
                             } else {
                                 self.write_to_case(&format!("{} = {};", l, r));
                             }
@@ -1654,6 +1705,8 @@ impl Codegen {
                             )
                         {
                             self.write_to_case(&format!("_ = &{};", r));
+                        } else if let Some(ref sym) = lhs_drop_flag_sym {
+                            emit_drop_flag_assign(self, sym);
                         } else {
                             self.write_to_case(&format!("{} = {};", l, r));
                         }
@@ -1662,11 +1715,16 @@ impl Codegen {
                     if !matches!(&*bin.left, Expr::Ident(lid) if lid.sym == "_") {
                         if let Some(src_sym) = Self::extract_raii_move_source(&bin.right) {
                             let src_sym = src_sym.to_string();
+                            let is_same_as_lhs =
+                                matches!(&*bin.left, Expr::Ident(lid) if lid.sym == src_sym);
                             let is_id_borrow = self.var_borrow_sources.contains_key(&src_sym)
                                 || self.mut_borrow_loop_vars.contains(&src_sym)
                                 || (self.current_fn_params.contains(&src_sym)
                                     && !self.move_fn_params.contains(&src_sym));
-                            if !is_id_borrow && self.locals.contains_key(&src_sym) {
+                            if !is_same_as_lhs
+                                && !is_id_borrow
+                                && self.locals.contains_key(&src_sym)
+                            {
                                 let ty_str = &self.locals[&src_sym];
                                 let is_owned_type = (ty_str.starts_with('*')
                                     && ty_str != "*anyopaque")

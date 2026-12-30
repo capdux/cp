@@ -713,6 +713,7 @@ impl Analyzer {
                         // Analyze RHS before marking LHS initialized so `x = x + 1` still detects uninit read.
                         self.analyze_expr(&bin.right)?;
                         self.uninit_vars.remove(&id.sym);
+                        self.moved_vars.remove(&id.sym);
                         if let Some(kind) = self.resolve(&id.sym) {
                             self.symbol_map.insert(id.span, kind.clone());
                         }

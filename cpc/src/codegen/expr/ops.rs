@@ -16,6 +16,85 @@ impl Codegen {
         matches!(expr, Expr::Ident(id) if id.sym == "_" || id.sym == "this" || id.sym == "self")
     }
 
+    fn is_errset_name(&self, name: &str) -> bool {
+        name.starts_with("error{")
+            || name.starts_with("error {")
+            || name == "OOM"
+            || name == "anyerror"
+            || name == "Error"
+            || self.error_sets.contains_key(name)
+            || (name
+                .chars()
+                .next()
+                .map_or(false, |c| c.is_ascii_uppercase())
+                && name.ends_with("Error"))
+    }
+
+    fn is_bool_local_ident(&self, sym: &str) -> bool {
+        matches!(self.locals.get(sym).map(|s| s.as_str()), Some("bool"))
+            || matches!(self.var_cp_types.get(sym), Some(Type::Bool))
+    }
+
+    fn is_pure_type_path(expr: &Expr) -> bool {
+        match expr {
+            Expr::Ident(_) => true,
+            Expr::Member(m) => Self::is_pure_type_path(&m.obj),
+            _ => false,
+        }
+    }
+
+    fn is_definitely_errset_expr(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Zig(z) => {
+                let t = z.code.trim_start();
+                t.starts_with("error{") || t.starts_with("error {")
+            }
+            Expr::TypeVal { ty, .. } => {
+                matches!(ty.as_ref(), Type::Ref(id) if self.is_errset_name(&id.sym))
+            }
+            Expr::Ident(id) => !self.is_bool_local_ident(&id.sym) && self.is_errset_name(&id.sym),
+            Expr::Member(m) => Self::is_pure_type_path(&m.obj) && self.is_errset_name(&m.prop.sym),
+            Expr::Bin(b) if b.op == BinaryOp::LogicalOr => {
+                self.is_errset_merge_operands(&b.left, &b.right)
+            }
+            Expr::ComptimeExpr(inner) => self.is_definitely_errset_expr(inner),
+            _ => false,
+        }
+    }
+
+    fn is_possible_errset_operand(&self, expr: &Expr) -> bool {
+        if self.is_definitely_errset_expr(expr) {
+            return true;
+        }
+        match expr {
+            Expr::Ident(id) => {
+                !self.is_bool_local_ident(&id.sym)
+                    && (self.type_aliases.contains_key(&id.sym)
+                        || id
+                            .sym
+                            .chars()
+                            .next()
+                            .map_or(false, |c| c.is_ascii_uppercase()))
+            }
+            Expr::Member(m) => {
+                Self::is_pure_type_path(&m.obj)
+                    && m.prop
+                        .sym
+                        .chars()
+                        .next()
+                        .map_or(false, |c| c.is_ascii_uppercase())
+            }
+            Expr::TypeVal { .. } => true,
+            Expr::ComptimeExpr(inner) => self.is_possible_errset_operand(inner),
+            _ => false,
+        }
+    }
+
+    fn is_errset_merge_operands(&self, left: &Expr, right: &Expr) -> bool {
+        (self.is_definitely_errset_expr(left) && self.is_possible_errset_operand(right))
+            || (self.is_possible_errset_operand(left) && self.is_definitely_errset_expr(right))
+    }
+
     pub(crate) fn generate_expr_ops(&mut self, expr: &Expr) -> String {
         match expr {
             Expr::Ident(i) => {
@@ -873,45 +952,7 @@ impl Codegen {
                             )
                         }
                         _ => {
-                            let is_errset = |s: &str| -> bool {
-                                let t = s.trim().trim_start_matches('(').trim_end_matches(')');
-                                if t.starts_with("error{")
-                                    || t.starts_with("error {")
-                                    || t.contains(" || ")
-                                {
-                                    return true;
-                                }
-                                if t.contains(' ')
-                                    || t.contains("==")
-                                    || t.contains("!=")
-                                    || t.contains('<')
-                                    || t.contains('>')
-                                {
-                                    return false;
-                                }
-                                if t == "OOM"
-                                    || t == "anyerror"
-                                    || t == "Error"
-                                    || self.error_sets.contains_key(t)
-                                {
-                                    return true;
-                                }
-                                if let Some(last) = t.rsplit('.').next() {
-                                    if last == "OOM"
-                                        || last == "Error"
-                                        || (last
-                                            .chars()
-                                            .next()
-                                            .map_or(false, |c| c.is_ascii_uppercase())
-                                            && last.ends_with("Error"))
-                                        || self.error_sets.contains_key(last)
-                                    {
-                                        return true;
-                                    }
-                                }
-                                false
-                            };
-                            if is_errset(&l) || is_errset(&r) {
+                            if self.is_errset_merge_operands(&bin.left, &bin.right) {
                                 format!("({} || {})", l, r)
                             } else {
                                 format!("({} or {})", l, r)
