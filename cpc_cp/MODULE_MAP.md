@@ -36,7 +36,7 @@
 | `cpc/src/deadcode.rs` | 300 | `cpc_cp/src/deadcode.cp` (538) | `[P]` | 死代码扫描 |
 | `cpc/src/dcp.rs` | 484 | `cpc_cp/src/dcp.cp` (609) | `[P]` | `.d.cp` 声明发射 |
 | `cpc/src/resolver.rs` | 970 | `cpc_cp/src/resolver.cp` (1,470) | `[P]` | 模块路径与 `cap:*` 解析 |
-| `cpc/src/modular.rs` | 1,663 | `cpc_cp/src/modular.cp` | `[ ]` | `--emit-dir` 增量模块化输出（随 Phase 2 codegen 落地） |
+| `cpc/src/modular.rs` | 1,663 | `cpc_cp/src/modular.cp` (1,352) + `modular_meta.cp` (1,048) + `modular_pool.cp` (503) | `[P]` | `--emit-dir` 增量模块化输出（0 泄漏，6/6 E2E PASS） |
 | `cpc/src/symgraph.rs` | 2,545 | `cpc_cp/src/symgraph.cp` (1,373) + `symgraph_query.cp` (1,052) | `[P]` | `map`/`show --callers`/`affected` 符号图 |
 | `cpc/src/incremental.rs` | 1,018 | `cpc_cp/src/incremental.cp` (1,264) | `[P]` | Red-Green 增量引擎 |
 | `cpc/src/daemon.rs` | 365 | `cpc_cp/src/daemon.cp` (814) | `[P]` | Unix Socket 常驻守护进程 |

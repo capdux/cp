@@ -598,8 +598,9 @@ pub fn extractLocalsSimple(cg: *Codegen, block: BlockStmt): RaiiColError!void {
 
 pub fn emitContextLocalFields(cg: *Codegen): RaiiColError!void {
     let i: usize = 0;
-    while (i < cg.locals.keys.len) : (i += 1) {
-        const name = cg.locals.keys.items[i].asSlice();
+    while (i < cg.locals.slotCount()) : (i += 1) {
+        if (!cg.locals.isOccupied(i)) continue;
+        const name = cg.locals.keyAt(i);
         if (std.mem.eql(u8, name, "self") || std.mem.eql(u8, name, "this")) continue;
         const ty_str = cg.getLocalZigType(name) orelse "Message";
         const esc_name = escapeZigIdent(cg.alloc, name)?;

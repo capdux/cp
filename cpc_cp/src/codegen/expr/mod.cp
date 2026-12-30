@@ -14,6 +14,7 @@ import {
 import {
     appendEscapedZigIdent, lowerStructBody,
 } from "../zig_escape.cp";
+import { emitZigOrStruct } from "../decl_class.cp";
 import { Codegen, CgStr } from "../state.cp";
 import {
     mapErrorType, verifyErrorTypeCompatibility, mapTypeToOwned,
@@ -718,14 +719,17 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
                 }
                 return;
             }
-            const is_collection = obj_ty != NO_NODE && switch (cg.pool.getType(obj_ty)) {
-                .Dict, .Map => true,
-                .Ref => |id| {
-                    const sym = cg.astIdentText(id);
-                    return std.mem.eql(u8, sym, "Dict") || std.mem.eql(u8, sym, "Map") || std.mem.eql(u8, sym, "VecDeque");
-                },
-                else => false,
-            };
+            let is_collection = false;
+            if (obj_ty != NO_NODE) {
+                switch (cg.pool.getType(obj_ty)) {
+                    .Dict, .Map => { is_collection = true; },
+                    .Ref => |id| {
+                        const sym = cg.astIdentText(id);
+                        is_collection = std.mem.eql(u8, sym, "Dict") || std.mem.eql(u8, sym, "Map") || std.mem.eql(u8, sym, "VecDeque");
+                    },
+                    else => {},
+                }
+            }
             if (!is_collection) {
                 let safe_obj = OwnedBytes.init(cg.alloc);
                 wrapReceiverIfNeeded(cg, idx.obj, obj_code.asSlice(), &safe_obj)?;
@@ -984,17 +988,20 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
                 if (idx + 1 == sids.len) {
                     switch (cg.pool.getStmt(sids[idx])) {
                         .Expr => |e| {
-                            const is_stmt_like = e != NO_NODE && switch (cg.pool.getExpr(e)) {
-                                .Break, .LabeledBreak, .Return => true,
-                                .Bin => |b| b.op == BinaryOp.Assign,
-                                .Builtin => |b| {
-                                    const bn = cg.astStrText(b.name);
-                                    return std.mem.eql(u8, bn, "@compileError")
-                                        || std.mem.eql(u8, bn, "@panic")
-                                        || std.mem.eql(u8, bn, "@trap");
-                                },
-                                else => false,
-                            };
+                            let is_stmt_like = false;
+                            if (e != NO_NODE) {
+                                switch (cg.pool.getExpr(e)) {
+                                    .Break, .LabeledBreak, .Return => { is_stmt_like = true; },
+                                    .Bin => |b| { is_stmt_like = b.op == BinaryOp.Assign; },
+                                    .Builtin => |b| {
+                                        const bn = cg.astStrText(b.name);
+                                        is_stmt_like = std.mem.eql(u8, bn, "@compileError")
+                                            || std.mem.eql(u8, bn, "@panic")
+                                            || std.mem.eql(u8, bn, "@trap");
+                                    },
+                                    else => {},
+                                }
+                            }
                             if (is_stmt_like) {
                                 emitStmt(cg, sids[idx])?;
                             } else {
@@ -1088,8 +1095,7 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
             if (std.mem.eql(u8, std.mem.trim(u8, raw, " \t\r\n"), "*const !")) {
                 out.appendSlice("*const anyopaque")?;
             } else {
-                let lowered = lowerStructBody(cg.alloc, raw)?;
-                out.appendSlice(lowered.asSlice())?;
+                emitZigOrStruct(cg, raw, out)?;
             }
         },
         else => out.appendByte('0')?,

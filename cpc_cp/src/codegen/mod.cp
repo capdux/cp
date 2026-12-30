@@ -41,8 +41,8 @@ import {
 // ============================================================================
 
 pub fn emitModule(cg: *Codegen, module: Module): RaiiColError!OwnedBytes {
-    cg.emitted_extern_fns.clear();
-    cg.emitted_top_consts.clear();
+    cg.emitted_extern_fns.clearRetainingCapacity();
+    cg.emitted_top_consts.clearRetainingCapacity();
 
     if (!cg.modular_inc_hash.isEmpty()) {
         let hl = OwnedBytes.init(cg.alloc);
@@ -582,19 +582,35 @@ fn emitExportsAndImports(
                 if (src_ref := exp.source) {
                     const src = cg.astStrText(src_ref);
                     const zsrc = mapSourceToZigPath(cg, src)?;
-                    let si: usize = 0;
-                    while (si < specs.len) : (si += 1) {
-                        const sp = cg.pool.getExportSpec(specs[si]);
-                        const ex_sym = cg.astIdentText(sp.exported);
-                        const lo_sym = cg.astIdentText(sp.local);
-                        if (emitted_top.contains(ex_sym)) continue;
-                        emitted_top.put(ex_sym, 1)?;
-                        cg.globals.put(ex_sym, 1)?;
-                        const esc_ex = escapeZigIdent(cg.alloc, ex_sym)?;
-                        const esc_lo = escapeZigIdent(cg.alloc, lo_sym)?;
-                        let l = OwnedBytes.init(cg.alloc);
-                        l.appendFmt("pub const {s} = @import(\"{s}\").{s};", .{ esc_ex.asSlice(), zsrc.asSlice(), esc_lo.asSlice() })?;
-                        cg.writeln(l.asSlice())?;
+                    if (specs.len == 0) {
+                        if (star_r := cg.modular_star_exports.get(src)) {
+                            let si: usize = 0;
+                            while (si < (star_r.len as usize)) : (si += 1) {
+                                const sym = cg.strSlice(cg.str_list_pool.items[(star_r.start as usize) + si]);
+                                if (sym.len == 0 || emitted_top.contains(sym)) continue;
+                                emitted_top.put(sym, 1)?;
+                                cg.globals.put(sym, 1)?;
+                                const esc = escapeZigIdent(cg.alloc, sym)?;
+                                let l = OwnedBytes.init(cg.alloc);
+                                l.appendFmt("pub const {s} = @import(\"{s}\").{s};", .{ esc.asSlice(), zsrc.asSlice(), esc.asSlice() })?;
+                                cg.writeln(l.asSlice())?;
+                            }
+                        }
+                    } else {
+                        let si: usize = 0;
+                        while (si < specs.len) : (si += 1) {
+                            const sp = cg.pool.getExportSpec(specs[si]);
+                            const ex_sym = cg.astIdentText(sp.exported);
+                            const lo_sym = cg.astIdentText(sp.local);
+                            if (emitted_top.contains(ex_sym)) continue;
+                            emitted_top.put(ex_sym, 1)?;
+                            cg.globals.put(ex_sym, 1)?;
+                            const esc_ex = escapeZigIdent(cg.alloc, ex_sym)?;
+                            const esc_lo = escapeZigIdent(cg.alloc, lo_sym)?;
+                            let l = OwnedBytes.init(cg.alloc);
+                            l.appendFmt("pub const {s} = @import(\"{s}\").{s};", .{ esc_ex.asSlice(), zsrc.asSlice(), esc_lo.asSlice() })?;
+                            cg.writeln(l.asSlice())?;
+                        }
                     }
                 } else {
                     let si: usize = 0;

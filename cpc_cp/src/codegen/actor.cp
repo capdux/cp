@@ -96,7 +96,7 @@ fn emitFunctionLogicInner(
         cg.current_fn_span = func.span;
     }
     cg.current_stmt_span = Span.empty();
-    cg.drop_flag_vars.clear();
+    cg.drop_flag_vars.clearRetainingCapacity();
 
     cg.current_receiver_mode = if (class_name != null)
         cg.getFuncReceiverMode(func)
@@ -111,17 +111,17 @@ fn emitFunctionLogicInner(
 
     // Initialize lifetime / NLL state for this function
     cg.current_scope_depth = 1;
-    cg.var_scope_depth.clear();
-    cg.var_is_ref_struct.clear();
-    cg.loop_borrowed_containers.clear();
-    cg.current_fn_params.clear();
-    cg.mutable_fn_params.clear();
-    cg.move_fn_params.clear();
-    cg.var_types.clear();
-    cg.local_trampolines.clear();
+    cg.var_scope_depth.clearRetainingCapacity();
+    cg.var_is_ref_struct.clearRetainingCapacity();
+    cg.loop_borrowed_containers.clearRetainingCapacity();
+    cg.current_fn_params.clearRetainingCapacity();
+    cg.mutable_fn_params.clearRetainingCapacity();
+    cg.move_fn_params.clearRetainingCapacity();
+    cg.var_types.clearRetainingCapacity();
+    cg.local_trampolines.clearRetainingCapacity();
     cg.current_fn_ret_ty = func.return_type;
     cg.current_stmt_idx = 0;
-    cg.last_use_map.clear();
+    cg.last_use_map.clearRetainingCapacity();
 
     const use_fast = !cg.force_slow_borrow_path
         && !func.is_async
@@ -129,7 +129,7 @@ fn emitFunctionLogicInner(
         && cg.current_receiver_mode != ReceiverMode.Move
         && !fnNeedsFullBorrowAnalysis(cg, func.params, func.return_type, func.body.body);
     cg.fast_borrow_path = use_fast;
-    cg.fast_used_idents.clear();
+    cg.fast_used_idents.clearRetainingCapacity();
     if (use_fast) {
         cg.fast_borrow_path_hits += 1;
         collectFastUsedIdentsIfNeeded(cg, func.body)?;
@@ -162,7 +162,7 @@ fn emitFunctionLogicInner(
         }
     }
 
-    cg.type_param_names.clear();
+    cg.type_param_names.clearRetainingCapacity();
     const gp_ids = cg.pool.getIdSlice(func.generic_params);
     let gi: usize = 0;
     while (gi < gp_ids.len) : (gi += 1) {
@@ -233,9 +233,9 @@ fn emitSyncFunction(
     const func = cg.pool.getFunc(fn_id);
     const fn_raw_name = cg.astIdentText(func.ident);
     cg.is_state_machine = false;
-    cg.locals.clear();
-    cg.local_renames.clear();
-    cg.moved_vars.clear();
+    cg.locals.clearRetainingCapacity();
+    cg.local_renames.clearRetainingCapacity();
+    cg.moved_vars.clearRetainingCapacity();
 
     const zig_ret_buf = computeSyncRetType(cg, func)?;
     const zig_ret_ty = zig_ret_buf.asSlice();
@@ -605,8 +605,8 @@ fn emitSyncFunction(
         }
     }
 
-    cg.param_shadow_renames.clear();
-    cg.local_renames.clear();
+    cg.param_shadow_renames.clearRetainingCapacity();
+    cg.local_renames.clearRetainingCapacity();
     cg.output.pushStr(body_copy.asSlice())?;
 
     if (func.return_type != NO_NODE) {
@@ -657,9 +657,9 @@ fn emitSyncMainWrapper(cg: *Codegen, fn_id: FuncId, zig_name: []const u8): RaiiC
     cg.writeln(init_l.asSlice())?;
 
     cg.is_state_machine = false;
-    cg.locals.clear();
-    cg.local_renames.clear();
-    cg.moved_vars.clear();
+    cg.locals.clearRetainingCapacity();
+    cg.local_renames.clearRetainingCapacity();
+    cg.moved_vars.clearRetainingCapacity();
     cg.current_case_content.clear();
     cg.indent();
     const sids = cg.pool.getIdSlice(func.body.body);
@@ -729,9 +729,9 @@ fn emitAsyncStateMachineForClass(
     cg.tmp_counter = 0;
     cg.cases.clear();
     cg.current_case_content.clear();
-    cg.locals.clear();
-    cg.local_renames.clear();
-    cg.moved_vars.clear();
+    cg.locals.clearRetainingCapacity();
+    cg.local_renames.clearRetainingCapacity();
+    cg.moved_vars.clearRetainingCapacity();
 
     if (c := class_name) {
         if (cg.current_receiver_mode != ReceiverMode.Static) {

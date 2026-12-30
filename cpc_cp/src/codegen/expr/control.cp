@@ -1078,14 +1078,15 @@ fn emitArrowExpr(
         .Expr => |e| findReferencedVarsInExpr(cg.pool, cg.source, e, &refs)?,
         .Block => |b| findReferencedVarsInBlock(cg.pool, cg.source, b, &refs)?,
     }
-    let decls = ManagedStringMap<bool>.init(cg.alloc);
     switch (arrow.body) {
         .Expr => {},
-        .Block => |b| getDeclaredVarsInBlock(cg.pool, cg.source, b, &decls)?,
-    }
-    let di: usize = 0;
-    while (di < decls.slotCount()) : (di += 1) {
-        if (decls.isOccupied(di)) * = refs.remove(decls.keyAt(di));
+        .Block => |b| {
+            let decls = getDeclaredVarsInBlock(cg.alloc, cg.pool, cg.source, b)?;
+            let di: usize = 0;
+            while (di < decls.slotCount()) : (di += 1) {
+                if (decls.isOccupied(di)) * = refs.remove(decls.keyAt(di));
+            }
+        },
     }
     const pids = cg.pool.getIdSlice(arrow.params);
     let pi: usize = 0;

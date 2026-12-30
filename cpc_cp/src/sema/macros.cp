@@ -31,41 +31,18 @@ import { emitMetaError } from "./diag.cp";
 // ============================================================================
 
 pub fn isBuiltinAttribute(name: []const u8): bool {
-    return std.mem.eql(u8, name, "c")
-        || std.mem.eql(u8, name, "packed")
-        || std.mem.eql(u8, name, "extern")
-        || std.mem.eql(u8, name, "value")
-        || std.mem.eql(u8, name, "root")
-        || std.mem.eql(u8, name, "arena")
-        || std.mem.eql(u8, name, "workers")
-        || std.mem.eql(u8, name, "comptime")
-        || std.mem.eql(u8, name, "inline")
-        || std.mem.eql(u8, name, "export")
-        || std.mem.eql(u8, name, "noinline")
-        || std.mem.eql(u8, name, "cold")
-        || std.mem.eql(u8, name, "hot")
-        || std.mem.eql(u8, name, "align")
-        || std.mem.eql(u8, name, "pre")
-        || std.mem.eql(u8, name, "ret")
-        || std.mem.eql(u8, name, "json")
-        || std.mem.eql(u8, name, "json_ignore")
-        || std.mem.eql(u8, name, "cfg")
-        || std.mem.eql(u8, name, "reflect")
-        || std.mem.eql(u8, name, "target")
-        || std.mem.eql(u8, name, "once")
-        || std.mem.eql(u8, name, "meta")
-        || std.mem.eql(u8, name, "deprecated")
-        || std.mem.eql(u8, name, "allow")
-        || std.mem.eql(u8, name, "deny")
-        || std.mem.eql(u8, name, "test")
-        || std.mem.eql(u8, name, "bench")
-        || std.mem.eql(u8, name, "fuzz")
-        || std.mem.eql(u8, name, "simd")
-        || std.mem.eql(u8, name, "pure")
-        || std.mem.eql(u8, name, "threadlocal")
-        || std.mem.eql(u8, name, "linksection")
-        || std.mem.eql(u8, name, "callconv")
-        || std.mem.eql(u8, name, "weak");
+    const attrs: [35]([]const u8) = [
+        "c", "packed", "extern", "value", "root", "arena", "workers",
+        "comptime", "inline", "export", "noinline", "cold", "hot", "align",
+        "pre", "ret", "json", "json_ignore", "cfg", "reflect", "target",
+        "once", "meta", "deprecated", "allow", "deny", "test", "bench",
+        "fuzz", "simd", "pure", "threadlocal", "linksection", "callconv", "weak",
+    ];
+    let i: usize = 0;
+    while (i < attrs.len) : (i += 1) {
+        if (std.mem.eql(u8, name, attrs[i])) return true;
+    }
+    return false;
 }
 
 pub fn isConstExpr(pool: *AstPool, expr_id: ExprId): bool {

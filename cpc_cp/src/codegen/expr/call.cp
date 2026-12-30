@@ -956,25 +956,28 @@ fn emitMemberContainerOrStringCall(
         return true;
     }
     if (std.mem.eql(u8, prop, "indexOf") && aids.len == 1) {
-        const is_str_or_seq = (mem.obj != NO_NODE && switch (cg.pool.getExpr(mem.obj)) {
+        let is_str_or_seq = mem.obj != NO_NODE && switch (cg.pool.getExpr(mem.obj)) {
             .Lit => |l| switch (l) { .Str => true, else => false },
             .Template => true,
             else => false,
-        }) || (raw_obj_ty != NO_NODE && switch (cg.pool.getType(raw_obj_ty)) {
-            .String, .Array, .SentinelSlice, .FixedArray => true,
-            .Ref => |id| {
-                const base = splitBeforeGenericOrCall(cg.astIdentText(id));
-                return std.mem.eql(u8, base, "string")
-                    || std.mem.eql(u8, base, "String")
-                    || std.mem.eql(u8, base, "[]const u8")
-                    || std.mem.eql(u8, base, "[]u8")
-                    || std.mem.eql(u8, base, "Array")
-                    || std.mem.eql(u8, base, "ArrayList")
-                    || std.mem.eql(u8, base, "Vec")
-                    || std.mem.eql(u8, base, "List");
-            },
-            else => false,
-        });
+        };
+        if (!is_str_or_seq && raw_obj_ty != NO_NODE) {
+            switch (cg.pool.getType(raw_obj_ty)) {
+                .String, .Array, .SentinelSlice, .FixedArray => { is_str_or_seq = true; },
+                .Ref => |id| {
+                    const base = splitBeforeGenericOrCall(cg.astIdentText(id));
+                    is_str_or_seq = std.mem.eql(u8, base, "string")
+                        || std.mem.eql(u8, base, "String")
+                        || std.mem.eql(u8, base, "[]const u8")
+                        || std.mem.eql(u8, base, "[]u8")
+                        || std.mem.eql(u8, base, "Array")
+                        || std.mem.eql(u8, base, "ArrayList")
+                        || std.mem.eql(u8, base, "Vec")
+                        || std.mem.eql(u8, base, "List");
+                },
+                else => {},
+            }
+        }
         let is_user_struct = false;
         if (!is_str_or_seq) {
             if (mem.obj != NO_NODE) {

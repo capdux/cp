@@ -184,8 +184,13 @@ fn findMethodBorrowedFieldDepth(
 
         let found_fields = ManagedStringMap<u8>.init(cg.alloc);
         collectReturnBorrowFields(cg, method.body, base_name, depth, visited, &found_fields)?;
-        if (found_fields.keys.len == 1) {
-            return cg.internStr(found_fields.keys.items[0].asSlice())?;
+        if (found_fields.count() == 1) {
+            let fi_s: usize = 0;
+            while (fi_s < found_fields.slotCount()) : (fi_s += 1) {
+                if (found_fields.isOccupied(fi_s)) {
+                    return cg.internStr(found_fields.keyAt(fi_s))?;
+                }
+            }
         }
         if (method.return_type != NO_NODE) {
             switch (cg.pool.getType(method.return_type)) {

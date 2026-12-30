@@ -534,28 +534,40 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
                                 if (fdecl.generic_params.len > 0) {
                                     let gp_set = ManagedStringMap<u8>.init(az.alloc);
                                     const gids = az.pool.getIdSlice(fdecl.generic_params);
+                                    const has_explicit_targs = args.len >= gids.len + pids.len;
                                     let gi: usize = 0;
                                     while (gi < gids.len) : (gi += 1) {
                                         switch (az.pool.getGenericParam(gids[gi])) {
-                                            .Type => |gt| gp_set.put(az.pool.identText(az.source, gt.ident), 1)?,
+                                            .Type => |gt| {
+                                                const gname = az.pool.identText(az.source, gt.ident);
+                                                gp_set.put(gname, 1)?;
+                                                if (has_explicit_targs) {
+                                                    if (aty := exprAsTypeArg(az, args[gi])?) {
+                                                        sub_names.push(gname)?;
+                                                        sub_types.push(aty)?;
+                                                    }
+                                                }
+                                            },
                                             else => {},
                                         }
                                     }
-                                    let pj: usize = 0;
-                                    while (pj < pids.len) : (pj += 1) {
-                                        const p = az.pool.getParam(pids[pj]);
-                                        if (p.ty != NO_NODE && pj < args.len) {
-                                            switch (az.pool.getType(p.ty)) {
-                                                .Ref => |pid| {
-                                                    const pnm = az.pool.identText(az.source, pid);
-                                                    if (gp_set.contains(pnm)) {
-                                                        if (aty := tryInferExprType(az, args[pj])?) {
-                                                            sub_names.push(pnm)?;
-                                                            sub_types.push(aty)?;
+                                    if (!has_explicit_targs) {
+                                        let pj: usize = 0;
+                                        while (pj < pids.len) : (pj += 1) {
+                                            const p = az.pool.getParam(pids[pj]);
+                                            if (p.ty != NO_NODE && pj < args.len) {
+                                                switch (az.pool.getType(p.ty)) {
+                                                    .Ref => |pid| {
+                                                        const pnm = az.pool.identText(az.source, pid);
+                                                        if (gp_set.contains(pnm)) {
+                                                            if (aty := tryInferExprType(az, args[pj])?) {
+                                                                sub_names.push(pnm)?;
+                                                                sub_types.push(aty)?;
+                                                            }
                                                         }
-                                                    }
-                                                },
-                                                else => {},
+                                                    },
+                                                    else => {},
+                                                }
                                             }
                                         }
                                     }

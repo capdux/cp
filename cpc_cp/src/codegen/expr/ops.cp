@@ -269,10 +269,11 @@ fn isErrSetExprStr(cg: *Codegen, s: []const u8): bool {
     let t = std.mem.trim(u8, s, " \t\r\n");
     while (t.len > 0 && t[0] == '(') t = t[1..];
     while (t.len > 0 && t[t.len - 1] == ')') t = t[0 .. t.len - 1];
-    if (std.mem.startsWith(u8, t, "error{")
-        || std.mem.startsWith(u8, t, "error {")
-        || std.mem.indexOf(u8, t, " || ") != null)
-    {
+    if (std.mem.startsWith(u8, t, "error{") || std.mem.startsWith(u8, t, "error {")) {
+        return true;
+    }
+    const has_err_merge = std.mem.indexOf(u8, t, " || ") != null;
+    if (has_err_merge) {
         return true;
     }
     if (std.mem.indexOfScalar(u8, t, ' ') != null
@@ -1272,30 +1273,35 @@ fn emitCastExpr(
 
     const is_src_float = isFloatCastTy(cg, src_ty_base);
     const is_src_int = isIntCastTy(cg, src_ty_base);
-    const is_src_ptr = src_ty_base != NO_NODE && switch (cg.pool.getType(src_ty_base)) {
-        .RawPtr, .ManyRawPtr, .CPtr, .SentinelPtr, .CStr => true,
-        .BorrowType => |bt| {
-            const u = unwrapAligned(cg, bt.inner);
-            return !(u != NO_NODE && switch (cg.pool.getType(u)) {
-                .Array, .String, .SentinelSlice => true,
-                else => false,
-            });
-        },
-        else => false,
-    };
-    const is_target_float = isFloatCastTy(cg, resolved_ty_base);
-    const is_target_slice = isZigSliceStr(target_zig_ty)
-        || (resolved_ty_base != NO_NODE && switch (cg.pool.getType(resolved_ty_base)) {
-            .Array, .SentinelSlice, .String => true,
+    let is_src_ptr = false;
+    if (src_ty_base != NO_NODE) {
+        switch (cg.pool.getType(src_ty_base)) {
+            .RawPtr, .ManyRawPtr, .CPtr, .SentinelPtr, .CStr => { is_src_ptr = true; },
             .BorrowType => |bt| {
                 const u = unwrapAligned(cg, bt.inner);
-                return u != NO_NODE && switch (cg.pool.getType(u)) {
+                is_src_ptr = !(u != NO_NODE && switch (cg.pool.getType(u)) {
+                    .Array, .String, .SentinelSlice => true,
+                    else => false,
+                });
+            },
+            else => {},
+        }
+    }
+    const is_target_float = isFloatCastTy(cg, resolved_ty_base);
+    let is_target_slice = isZigSliceStr(target_zig_ty);
+    if (!is_target_slice && resolved_ty_base != NO_NODE) {
+        switch (cg.pool.getType(resolved_ty_base)) {
+            .Array, .SentinelSlice, .String => { is_target_slice = true; },
+            .BorrowType => |bt| {
+                const u = unwrapAligned(cg, bt.inner);
+                is_target_slice = u != NO_NODE && switch (cg.pool.getType(u)) {
                     .Array, .SentinelSlice, .String => true,
                     else => false,
                 };
             },
-            else => false,
-        });
+            else => {},
+        }
+    }
     const is_target_ptr = !is_target_slice
         && resolved_ty_base != NO_NODE
         && switch (cg.pool.getType(resolved_ty_base)) {
@@ -1425,16 +1431,18 @@ fn emitCastExpr(
         out.appendFmt("@as({s}, @ptrCast({s}))", .{ target_zig_ty, inner_code })?;
     } else if (resolved_ty_base != NO_NODE && switch (cg.pool.getType(resolved_ty_base)) { .Any => true, else => false }) {
         out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
-    } else if (resolved_ty_base != NO_NODE
-        && !isVectorType(cg, resolved_ty_base)
-        && switch (cg.pool.getType(resolved_ty_base)) {
-            .Ref => |id| {
-                const sym = cg.astIdentText(id);
-                return !cg.class_defs.contains(sym) && !cg.trait_defs.contains(sym);
-            },
-            else => false,
-        })
-    {
+    } else {
+        let is_unresolved_ref = false;
+        if (resolved_ty_base != NO_NODE && !isVectorType(cg, resolved_ty_base)) {
+            switch (cg.pool.getType(resolved_ty_base)) {
+                .Ref => |id| {
+                    const sym = cg.astIdentText(id);
+                    is_unresolved_ref = !cg.class_defs.contains(sym) && !cg.trait_defs.contains(sym);
+                },
+                else => {},
+            }
+        }
+        if (is_unresolved_ref) {
         if (std.mem.startsWith(u8, inner_code, "@enumFromInt(")
             || std.mem.startsWith(u8, inner_code, "@truncate(")
             || std.mem.startsWith(u8, inner_code, "@intCast(")
@@ -1465,13 +1473,14 @@ fn emitCastExpr(
                 },
             )?;
         }
-    } else if (resolved_ty_base != NO_NODE && switch (cg.pool.getType(resolved_ty_base)) { .Bool => true, else => false }) {
-        if (cg.is_comptime) {
-            out.appendFmt("(if (@typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
+        } else if (resolved_ty_base != NO_NODE && switch (cg.pool.getType(resolved_ty_base)) { .Bool => true, else => false }) {
+            if (cg.is_comptime) {
+                out.appendFmt("(if (@typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
+            } else {
+                out.appendFmt("(if (comptime @typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
+            }
         } else {
-            out.appendFmt("(if (comptime @typeInfo(@TypeOf({s})) == .bool) {s} else ({s} != 0))", .{ inner_code, inner_code, inner_code })?;
+            out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
         }
-    } else {
-        out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
     }
 }

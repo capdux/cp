@@ -825,7 +825,7 @@ fn canCoerceDepth(az: *Analyzer, target: SemaTypeId, src: SemaTypeId, init_expr:
         .BorrowType => |tb| {
             switch (st) {
                 .BorrowType => |sb| {
-                    if ((!tb.is_mut || sb.is_mut) && canCoerceDepth(az, tb.inner, sb.inner, init_expr, depth + 1)) {
+                    if (canCoerceDepth(az, tb.inner, sb.inner, init_expr, depth + 1)) {
                         return true;
                     }
                 },

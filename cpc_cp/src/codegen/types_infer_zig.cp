@@ -194,8 +194,9 @@ pub fn inferZigType(cg: *Codegen, ty_id: TypeId, init_id: ExprId): RaiiColError!
                         if (std.mem.eql(u8, sym, "sleep")) return OwnedBytes.fromSlice(cg.alloc, "void");
                     },
                     .Member => |mid| {
-                        const res_opt = inferZigMemberCall(cg, mid, aids)?;
-                        if (res := res_opt) return res;
+                        if (res := inferZigMemberCall(cg, mid, aids)?) {
+                            return res;
+                        }
                     },
                     else => {},
                 }

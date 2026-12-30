@@ -141,6 +141,7 @@ pub fn emitExprBuiltin(
     expr_id: ExprId,
     out: *OwnedBytes,
 ): RaiiColError!void {
+    @setEvalBranchQuota(20000);
     if (expr_id == NO_NODE) {
         out.appendByte('0')?;
         return;

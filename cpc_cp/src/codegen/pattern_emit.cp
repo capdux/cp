@@ -74,13 +74,16 @@ pub fn emitPatternMatch(
         cond_out.appendSlice("true")?;
         return;
     }
-    const is_err_val_ty = val_cp_ty != NO_NODE && switch (cg.pool.getType(val_cp_ty)) {
-        .Ref => |id| {
-            const sym = cg.astIdentText(id);
-            return std.mem.eql(u8, sym, "Err") || std.mem.eql(u8, sym, "Error");
-        },
-        else => false,
-    };
+    let is_err_val_ty = false;
+    if (val_cp_ty != NO_NODE) {
+        switch (cg.pool.getType(val_cp_ty)) {
+            .Ref => |id| {
+                const sym = cg.astIdentText(id);
+                is_err_val_ty = std.mem.eql(u8, sym, "Err") || std.mem.eql(u8, sym, "Error");
+            },
+            else => {},
+        }
+    }
 
     switch (cg.pool.getPattern(pat_id)) {
         .Wildcard => cond_out.appendSlice("true")?,
@@ -707,13 +710,16 @@ pub fn emitSwitchImpl(
     const disc_cp_ty = inferCpType(cg, m.disc)?;
     checkSwitchExhaustiveness(cg, match_id, disc_cp_ty)?;
 
-    const is_pure_error_disc = disc_cp_ty != NO_NODE && switch (cg.pool.getType(disc_cp_ty)) {
-        .Ref => |id| {
-            const sym = cg.astIdentText(id);
-            return std.mem.eql(u8, sym, "anyerror") || cg.error_sets.contains(sym);
-        },
-        else => false,
-    };
+    let is_pure_error_disc = false;
+    if (disc_cp_ty != NO_NODE) {
+        switch (cg.pool.getType(disc_cp_ty)) {
+            .Ref => |id| {
+                const sym = cg.astIdentText(id);
+                is_pure_error_disc = std.mem.eql(u8, sym, "anyerror") || cg.error_sets.contains(sym);
+            },
+            else => {},
+        }
+    }
 
     let is_result_disc = false;
     if (!is_pure_error_disc) {
@@ -908,14 +914,17 @@ fn emitSimpleLiteralSwitch(
     let ai: usize = 0;
     while (ai < aids.len) : (ai += 1) {
         const arm = cg.pool.getMatchArm(aids[ai]);
-        const is_wc_arm = arm.pat != NO_NODE && switch (cg.pool.getPattern(arm.pat)) {
-            .Wildcard => true,
-            .Ident => |id| {
-                const sym = cg.astIdentText(id);
-                return std.mem.eql(u8, sym, "_") || std.mem.eql(u8, sym, "else");
-            },
-            else => false,
-        };
+        let is_wc_arm = false;
+        if (arm.pat != NO_NODE) {
+            switch (cg.pool.getPattern(arm.pat)) {
+                .Wildcard => { is_wc_arm = true; },
+                .Ident => |id| {
+                    const sym = cg.astIdentText(id);
+                    is_wc_arm = std.mem.eql(u8, sym, "_") || std.mem.eql(u8, sym, "else");
+                },
+                else => {},
+            }
+        }
         if ((is_exhaustive_enum || is_exhaustive_small) && is_wc_arm) continue;
 
         cg.pushScope()?;

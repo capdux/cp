@@ -9,10 +9,12 @@
 import std from "std";
 import { OwnedBytes, ManagedVec, RaiiColError } from "cap:col";
 import { Span, NO_NODE } from "../span.cp";
+import { DiagnosticBag } from "../diagnostic.cp";
 import {
     IdRange, Ident, FuncId, ClassId, TraitDeclId, ImplDeclId,
     ContainerTestId, Field, MetaItem, MetaArg, TypeNode, ExprId, Expr, Lit,
 } from "../ast.cp";
+import { parseModuleIntoPool } from "../modular_pool.cp";
 import { Codegen, CgStr } from "./state.cp";
 import { escapeZigIdent, lowerStructBody } from "./zig_escape.cp";
 import { fnv1aTypeId, typeToDisplayString } from "./types_meta.cp";
@@ -42,6 +44,96 @@ pub fn emitFunction(cg: *Codegen, fn_id: FuncId, in_container: bool): RaiiColErr
 
 pub fn emitClassDecl(cg: *Codegen, cls_id: ClassId): RaiiColError!void {
     return emitClassDeclInner(cg, cls_id, false);
+}
+
+fn isAnonSpaceOrDelim(b: u8): bool {
+    return b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '{' || b == '(';
+}
+
+/// 1:1 port of `Codegen::generate_zig_or_struct`:
+/// If `raw` is an anonymous CP `struct { ... }` / `union { ... }` / `packed struct { ... }` /
+/// `extern struct { ... }` expression, parses it into `cg.pool` and emits via `emitClassDeclInner(_, true)`.
+/// Otherwise falls back to `lowerStructBody`.
+pub fn emitZigOrStruct(cg: *Codegen, raw: []const u8, out: *OwnedBytes): RaiiColError!void {
+    const trimmed = std.mem.trim(u8, raw, " \t\r\n");
+    let layout_prefix: []const u8 = "";
+    let rest = trimmed;
+    if (std.mem.startsWith(u8, trimmed, "packed") && trimmed.len > 6 && (trimmed[6] == ' ' || trimmed[6] == '\t' || trimmed[6] == '\n')) {
+        layout_prefix = "@packed ";
+        rest = std.mem.trimStart(u8, trimmed[6..], " \t\r\n");
+    } else if (std.mem.startsWith(u8, trimmed, "extern") && trimmed.len > 6 && (trimmed[6] == ' ' || trimmed[6] == '\t' || trimmed[6] == '\n')) {
+        layout_prefix = "@c ";
+        rest = std.mem.trimStart(u8, trimmed[6..], " \t\r\n");
+    }
+
+    const is_struct = std.mem.startsWith(u8, rest, "struct") && rest.len > 6 && isAnonSpaceOrDelim(rest[6]);
+    const is_union = std.mem.startsWith(u8, rest, "union") && rest.len > 5 && isAnonSpaceOrDelim(rest[5]);
+    if (is_struct || is_union) {
+        if (brace_idx := std.mem.indexOfScalar(u8, rest, '{')) {
+            let wrapped = OwnedBytes.init(cg.alloc);
+            wrapped.appendSlice(layout_prefix)?;
+            wrapped.appendSlice(std.mem.trimEnd(u8, rest[0..brace_idx], " \t\r\n"))?;
+            wrapped.appendSlice(" __CpAnonStruct__ ")?;
+            wrapped.appendSlice(rest[brace_idx..])?;
+
+            let diags = DiagnosticBag.init(cg.alloc);
+            const mod = parseModuleIntoPool(cg.alloc, cg.pool, wrapped.asSlice(), &diags)?;
+            const items = cg.pool.getIdSlice(mod.body);
+            if (!diags.hasErrors() && items.len > 0) {
+                let cid_opt: ClassId? = null;
+                switch (cg.pool.getItem(items[0])) {
+                    .Decl => |did| switch (cg.pool.getDecl(did)) {
+                        .Class => |cid| { cid_opt = cid; },
+                        else => {},
+                    },
+                    else => {},
+                }
+                if (cid := cid_opt) {
+                    const saved_out_len = cg.output.length();
+                    const saved_out_nl = cg.output.newline_count;
+                    const saved_indent = cg.indent_level;
+                    let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+                    const saved_sm = cg.is_state_machine;
+                    const saved_is_cm = cg.is_class_method;
+                    const saved_recv = cg.current_receiver_mode;
+                    const saved_ret = cg.current_fn_ret_ty;
+                    const saved_main = cg.is_main;
+                    const prev_this_cls = cg.class_defs.get("@This()");
+
+                    cg.indent_level = 0;
+                    cg.is_state_machine = false;
+                    cg.is_main = false;
+                    cg.value_classes.put("@This()", 1)?;
+                    cg.class_defs.put("@This()", cid)?;
+                    emitClassDeclInner(cg, cid, true)?;
+
+                    const emitted_raw = cg.output.asSlice()[saved_out_len..];
+                    const emitted_trim = std.mem.trimEnd(u8, emitted_raw, " \t\r\n");
+                    out.appendSlice(emitted_trim)?;
+
+                    cg.output.content.truncate(saved_out_len);
+                    cg.output.newline_count = saved_out_nl;
+                    cg.indent_level = saved_indent;
+                    cg.current_case_content.clear();
+                    cg.current_case_content.pushStr(saved_case.asSlice())?;
+                    cg.is_state_machine = saved_sm;
+                    cg.is_class_method = saved_is_cm;
+                    cg.current_receiver_mode = saved_recv;
+                    cg.current_fn_ret_ty = saved_ret;
+                    cg.is_main = saved_main;
+                    if (prev := prev_this_cls) {
+                        cg.class_defs.put("@This()", prev)?;
+                    } else {
+                        * = cg.class_defs.remove("@This()");
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    let lowered = lowerStructBody(cg.alloc, raw)?;
+    out.appendSlice(lowered.asSlice())?;
 }
 
 // ============================================================================
@@ -703,8 +795,9 @@ fn emitRefCountIfRequested(cg: *Codegen, meta_r: IdRange): RaiiColError!void {
 
 pub fn emitReflectionTables(cg: *Codegen): RaiiColError!void {
     let i: usize = 0;
-    while (i < cg.class_defs.keys.len) : (i += 1) {
-        const cls_name = cg.class_defs.keys.items[i].asSlice();
+    while (i < cg.class_defs.slotCount()) : (i += 1) {
+        if (!cg.class_defs.isOccupied(i)) continue;
+        const cls_name = cg.class_defs.keyAt(i);
         if (cg.modular_imported_symbols.contains(cls_name)) continue;
         if (std.mem.eql(u8, cls_name, "TypeInfo")
             || std.mem.eql(u8, cls_name, "FieldInfo")

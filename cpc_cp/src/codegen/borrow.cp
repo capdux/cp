@@ -363,8 +363,10 @@ pub fn collectFastUsedIdentsIfNeeded(cg: *Codegen, block: BlockStmt): RaiiColErr
     let refs = ManagedStringMap<bool>.init(cg.alloc);
     collectFastUsedIdentsRange(cg, block.body, &refs)?;
     let i: usize = 0;
-    while (i < refs.keys.len) : (i += 1) {
-        cg.fast_used_idents.put(refs.keys.items[i].asSlice(), 1)?;
+    while (i < refs.slotCount()) : (i += 1) {
+        if (refs.isOccupied(i)) {
+            cg.fast_used_idents.put(refs.keyAt(i), 1)?;
+        }
     }
 }
 
@@ -470,8 +472,10 @@ pub fn computeLastUsesBlock(cg: *Codegen, block: BlockStmt, counter: *usize): Ra
 
 fn recordRefsAtIdx(cg: *Codegen, refs: *ManagedStringMap<bool>, idx: usize): RaiiColError!void {
     let i: usize = 0;
-    while (i < refs.keys.len) : (i += 1) {
-        cg.last_use_map.put(refs.keys.items[i].asSlice(), idx)?;
+    while (i < refs.slotCount()) : (i += 1) {
+        if (refs.isOccupied(i)) {
+            cg.last_use_map.put(refs.keyAt(i), idx)?;
+        }
     }
 }
 

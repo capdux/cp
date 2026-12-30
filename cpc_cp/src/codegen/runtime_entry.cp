@@ -219,6 +219,26 @@ pub fn emitModularRuntimeAliases(
         const syms: [4]([]const u8) = [ "is_string_like", "to_string_slice", "CpValType", "cp_val" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
+    if (features.needs_add) {
+        const syms: [2]([]const u8) = [ "CpAddType", "cp_add" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_not) {
+        const syms: [1]([]const u8) = [ "cp_not" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_null_coalesce) {
+        const syms: [2]([]const u8) = [ "CpNullCoalesceType", "cp_null_coalesce" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_fmt) {
+        const syms: [1]([]const u8) = [ "cp_fmt" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_math_random) {
+        const syms: [1]([]const u8) = [ "cp_math_random" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
     if (features.needs_equality) {
         const syms: [4]([]const u8) = [ "cp_eq", "cp_neq", "cp_eql_raw", "cp_eql_val" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
@@ -227,8 +247,28 @@ pub fn emitModularRuntimeAliases(
         const syms: [6]([]const u8) = [ "cp_lt", "cp_gt", "cp_lte", "cp_gte", "cp_cmp_raw", "cp_cmp_val" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
+    if (features.needs_hash) {
+        const syms: [4]([]const u8) = [ "cp_hash_raw", "cp_hash_val", "cp_default_raw", "cp_default_val" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_array_helpers) {
+        const syms: [5]([]const u8) = [ "cp_array_lit", "CpArrayElemType", "cp_array_push", "cp_array_pop", "cp_container_clear" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_iter_helpers) {
+        const syms: [2]([]const u8) = [ "cp_iter_slice", "cp_mut_slice" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_index_helpers) {
+        const syms: [3]([]const u8) = [ "cp_index_of", "cp_last_index_of", "cp_includes" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
     if (features.needs_shift) {
         const syms: [2]([]const u8) = [ "cp_shl", "cp_shr" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
+    if (features.needs_unpack) {
+        const syms: [6]([]const u8) = [ "CpUnpackElemType", "cp_unpack_elem", "CpUnpackTailType", "cp_unpack_tail", "CpUnpackSliceType", "cp_unpack_slice" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_simd_math) {
@@ -239,10 +279,16 @@ pub fn emitModularRuntimeAliases(
         const syms: [1]([]const u8) = [ "__cp_split_at_mut" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
+    if (features.needs_json && !features.has_imported_json) {
+        const syms: [3]([]const u8) = [ "JSON", "JsonValue", "JsonError" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
 
     let i: usize = 0;
-    while (i < emitted.keys.len) : (i += 1) {
-        emitted_top.put(emitted.keys.items[i].asSlice(), 1)?;
+    while (i < emitted.slotCount()) : (i += 1) {
+        if (emitted.isOccupied(i)) {
+            emitted_top.put(emitted.keyAt(i), 1)?;
+        }
     }
 }
 

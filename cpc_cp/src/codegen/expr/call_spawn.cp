@@ -76,16 +76,17 @@ pub fn emitArrowCaptures(
         .Expr => |e| findReferencedVarsInExpr(cg.pool, cg.source, e, &refs)?,
         .Block => |b| findReferencedVarsInBlock(cg.pool, cg.source, b, &refs)?,
     }
-    let decls = ManagedStringMap<bool>.init(cg.alloc);
     switch (arrow.body) {
         .Expr => {},
-        .Block => |b| getDeclaredVarsInBlock(cg.pool, cg.source, b, &decls)?,
-    }
-    let di: usize = 0;
-    while (di < decls.slotCount()) : (di += 1) {
-        if (decls.isOccupied(di)) {
-            * = refs.remove(decls.keyAt(di));
-        }
+        .Block => |b| {
+            let decls = getDeclaredVarsInBlock(cg.alloc, cg.pool, cg.source, b)?;
+            let di: usize = 0;
+            while (di < decls.slotCount()) : (di += 1) {
+                if (decls.isOccupied(di)) {
+                    * = refs.remove(decls.keyAt(di));
+                }
+            }
+        },
     }
     const pids = cg.pool.getIdSlice(arrow.params);
     let pi: usize = 0;
@@ -306,14 +307,15 @@ pub fn emitSpecialFreeCall(
     }
     if (std.mem.eql(u8, callee, "test") && (aids.len == 2 || aids.len == 3)) {
         let name = emitExprToOwned(cg, aids[0])?;
-        let lambda_arg = aids[1];
+        let lambda_arg: u32 = aids[1];
         if (aids.len == 3) {
             const a1_arrow = switch (cg.pool.getExpr(aids[1])) { .Arrow => true, else => false };
             const a2_fn = switch (cg.pool.getExpr(aids[2])) { .Arrow, .Ident => true, else => false };
             if (!a1_arrow && a2_fn) lambda_arg = aids[2];
         }
+        const resolved_lambda_arg: u32 = lambda_arg;
         let is_sync_named_fn = false;
-        switch (cg.pool.getExpr(lambda_arg)) {
+        switch (cg.pool.getExpr(resolved_lambda_arg)) {
             .Ident => |id| {
                 const sym = cg.astIdentText(id);
                 if (!std.mem.eql(u8, sym, "main")) {
@@ -324,8 +326,8 @@ pub fn emitSpecialFreeCall(
             },
             else => {},
         }
-        let effective_lambda_arg = lambda_arg;
-        switch (cg.pool.getExpr(lambda_arg)) {
+        let effective_lambda_arg: u32 = resolved_lambda_arg;
+        switch (cg.pool.getExpr(resolved_lambda_arg)) {
             .Arrow => |aid| {
                 let arr = cg.pool.getArrowExpr(aid);
                 if (arr.return_type == NO_NODE) {
@@ -732,21 +734,24 @@ pub fn emitMemberSpecialCall(
     }
 
     // Sync primitive methods
-    const is_sync_type = raw_obj_ty != NO_NODE && switch (cg.pool.getType(raw_obj_ty)) {
-        .Ref => |id| {
-            const sym = cg.astIdentText(id);
-            return std.mem.eql(u8, sym, "Mutex")
-                || std.mem.startsWith(u8, sym, "Mutex<")
-                || std.mem.eql(u8, sym, "RwLock")
-                || std.mem.startsWith(u8, sym, "RwLock<")
-                || std.mem.eql(u8, sym, "Atomic")
-                || std.mem.startsWith(u8, sym, "Atomic<")
-                || std.mem.startsWith(u8, sym, "LockGuard<")
-                || std.mem.startsWith(u8, sym, "ReadGuard<")
-                || std.mem.startsWith(u8, sym, "WriteGuard<");
-        },
-        else => false,
-    };
+    let is_sync_type = false;
+    if (raw_obj_ty != NO_NODE) {
+        switch (cg.pool.getType(raw_obj_ty)) {
+            .Ref => |id| {
+                const sym = cg.astIdentText(id);
+                is_sync_type = std.mem.eql(u8, sym, "Mutex")
+                    || std.mem.startsWith(u8, sym, "Mutex<")
+                    || std.mem.eql(u8, sym, "RwLock")
+                    || std.mem.startsWith(u8, sym, "RwLock<")
+                    || std.mem.eql(u8, sym, "Atomic")
+                    || std.mem.startsWith(u8, sym, "Atomic<")
+                    || std.mem.startsWith(u8, sym, "LockGuard<")
+                    || std.mem.startsWith(u8, sym, "ReadGuard<")
+                    || std.mem.startsWith(u8, sym, "WriteGuard<");
+            },
+            else => {},
+        }
+    }
     const is_sync_op = is_sync_type
         || ((std.mem.eql(u8, prop, "cas") || std.mem.eql(u8, prop, "compareAndSwap")) && aids.len == 2)
         || (std.mem.eql(u8, prop, "testAndSet") && aids.len <= 1)

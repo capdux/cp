@@ -413,6 +413,7 @@ pub struct Codegen {
 
     // Modular / package / error set / anon object / arena / source-map tables
     pub modular_import_map: ManagedStringMap<CgStr>,
+    pub modular_star_exports: ManagedStringMap<CgRange>,
     pub modular_local_exports: ManagedStringMap<u8>,
     pub modular_imported_symbols: ManagedStringMap<u8>,
     pub anon_err_sets: ManagedVec<CgNamedStrList>,
@@ -498,6 +499,7 @@ pub struct Codegen {
             scope_frames: ManagedVec<CgScopeFrame>.init(alloc),
             scope_undo: ManagedVec<CgScopeUndoEntry>.init(alloc),
             modular_import_map: ManagedStringMap<CgStr>.init(alloc),
+            modular_star_exports: ManagedStringMap<CgRange>.init(alloc),
             modular_local_exports: ManagedStringMap<u8>.init(alloc),
             modular_imported_symbols: ManagedStringMap<u8>.init(alloc),
             anon_err_sets: ManagedVec<CgNamedStrList>.init(alloc),
@@ -580,6 +582,7 @@ pub struct Codegen {
         _.scope_frames.deinit();
         _.scope_undo.deinit();
         _.modular_import_map.deinit();
+        _.modular_star_exports.deinit();
         _.modular_local_exports.deinit();
         _.modular_imported_symbols.deinit();
         _.anon_err_sets.deinit();
