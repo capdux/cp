@@ -43,7 +43,7 @@ impl Codegen {
         }
     }
 
-    fn is_definitely_errset_expr(&self, expr: &Expr) -> bool {
+    fn is_definitely_errset_leaf(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Zig(z) => {
                 let t = z.code.trim_start();
@@ -54,16 +54,13 @@ impl Codegen {
             }
             Expr::Ident(id) => !self.is_bool_local_ident(&id.sym) && self.is_errset_name(&id.sym),
             Expr::Member(m) => Self::is_pure_type_path(&m.obj) && self.is_errset_name(&m.prop.sym),
-            Expr::Bin(b) if b.op == BinaryOp::LogicalOr => {
-                self.is_errset_merge_operands(&b.left, &b.right)
-            }
-            Expr::ComptimeExpr(inner) => self.is_definitely_errset_expr(inner),
+            Expr::ComptimeExpr(inner) => self.is_definitely_errset_leaf(inner),
             _ => false,
         }
     }
 
-    fn is_possible_errset_operand(&self, expr: &Expr) -> bool {
-        if self.is_definitely_errset_expr(expr) {
+    fn is_possible_errset_leaf(&self, expr: &Expr) -> bool {
+        if self.is_definitely_errset_leaf(expr) {
             return true;
         }
         match expr {
@@ -85,14 +82,33 @@ impl Codegen {
                         .map_or(false, |c| c.is_ascii_uppercase())
             }
             Expr::TypeVal { .. } => true,
-            Expr::ComptimeExpr(inner) => self.is_possible_errset_operand(inner),
+            Expr::ComptimeExpr(inner) => self.is_possible_errset_leaf(inner),
             _ => false,
         }
     }
 
     fn is_errset_merge_operands(&self, left: &Expr, right: &Expr) -> bool {
-        (self.is_definitely_errset_expr(left) && self.is_possible_errset_operand(right))
-            || (self.is_possible_errset_operand(left) && self.is_definitely_errset_expr(right))
+        // Iterative O(1) fast-fail on non-errset leaves to avoid O(2^N) blowup on long `||` chains.
+        let mut stack: Vec<&Expr> = vec![right, left];
+        let mut has_def = false;
+        while let Some(cur) = stack.pop() {
+            match cur {
+                Expr::Bin(b) if b.op == BinaryOp::LogicalOr => {
+                    stack.push(&b.left);
+                    stack.push(&b.right);
+                }
+                Expr::ComptimeExpr(inner) => stack.push(inner),
+                other => {
+                    if !self.is_possible_errset_leaf(other) {
+                        return false;
+                    }
+                    if !has_def && self.is_definitely_errset_leaf(other) {
+                        has_def = true;
+                    }
+                }
+            }
+        }
+        has_def
     }
 
     pub(crate) fn generate_expr_ops(&mut self, expr: &Expr) -> String {
