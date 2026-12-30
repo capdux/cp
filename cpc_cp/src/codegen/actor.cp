@@ -49,7 +49,15 @@ pub fn emitFunctionLogic(
     class_name: ([]const u8)?,
 ): RaiiColError!void {
     const prev_fast = cg.fast_borrow_path;
-    emitFunctionLogicInner(cg, fn_id, class_name)?;
+    // Copy `class_name` into an owned buffer so `cg.internStr(...)` reallocations
+    // inside `emitFunctionLogicInner` can never invalidate the slice.
+    let owned_cls = OwnedBytes.init(cg.alloc);
+    let stable_cls: ([]const u8)? = null;
+    if (c := class_name) {
+        owned_cls.appendSlice(c)?;
+        stable_cls = owned_cls.asSlice();
+    }
+    emitFunctionLogicInner(cg, fn_id, stable_cls)?;
     cg.fast_borrow_path = prev_fast;
 }
 
@@ -79,7 +87,8 @@ fn emitFunctionLogicInner(
 
     const zig_name_buf = resolveZigFnName(cg, func)?;
     const zig_name = zig_name_buf.asSlice();
-    const fn_raw_name = cg.astIdentText(func.ident);
+    const fn_raw_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(func.ident))?;
+    const fn_raw_name = fn_raw_buf.asSlice();
 
     if (c := class_name) {
         let full_z = OwnedBytes.init(cg.alloc);
@@ -231,7 +240,8 @@ fn emitSyncFunction(
     zig_name: []const u8,
 ): RaiiColError!void {
     const func = cg.pool.getFunc(fn_id);
-    const fn_raw_name = cg.astIdentText(func.ident);
+    const fn_raw_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(func.ident))?;
+    const fn_raw_name = fn_raw_buf.asSlice();
     cg.is_state_machine = false;
     cg.locals.clearRetainingCapacity();
     cg.local_renames.clearRetainingCapacity();

@@ -198,7 +198,20 @@ fn exprNeedsFullBorrowAnalysis(cg: *Codegen, eid: ExprId): bool {
         .Neg => |e| return exprNeedsFullBorrowAnalysis(cg, e),
         .ComptimeExpr => |e| return exprNeedsFullBorrowAnalysis(cg, e),
         .Cast => |c| return typeContainsBorrowOrRef(cg, c.target_ty) || exprNeedsFullBorrowAnalysis(cg, c.expr),
-        .Bin => |b| return exprNeedsFullBorrowAnalysis(cg, b.left) || exprNeedsFullBorrowAnalysis(cg, b.right),
+        .Bin => |b0| {
+            let cur_id = eid;
+            while (cur_id != NO_NODE) {
+                switch (cg.pool.getExpr(cur_id)) {
+                    .Bin => |b| {
+                        if (exprNeedsFullBorrowAnalysis(cg, b.right)) return true;
+                        cur_id = b.left;
+                    },
+                    else => return exprNeedsFullBorrowAnalysis(cg, cur_id),
+                }
+            }
+            * = b0;
+            return false;
+        },
         .Call => |c| return callNeedsFullBorrow(cg, c.callee, c.args),
         .New => |c| return callNeedsFullBorrow(cg, c.callee, c.args),
         .OptCall => |c| return callNeedsFullBorrow(cg, c.callee, c.args),

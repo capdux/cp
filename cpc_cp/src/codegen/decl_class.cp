@@ -142,7 +142,8 @@ pub fn emitZigOrStruct(cg: *Codegen, raw: []const u8, out: *OwnedBytes): RaiiCol
 
 pub fn emitTraitDecl(cg: *Codegen, tr_id: TraitDeclId): RaiiColError!void {
     const tr = cg.pool.getTrait(tr_id);
-    const tname = cg.astIdentText(tr.ident);
+    const tname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(tr.ident))?;
+    const tname = tname_buf.asSlice();
     const gp_ids = cg.pool.getIdSlice(tr.generic_params);
 
     if (gp_ids.len > 0) {
@@ -269,8 +270,10 @@ pub fn emitTraitDecl(cg: *Codegen, tr_id: TraitDeclId): RaiiColError!void {
 
 pub fn emitImplDecl(cg: *Codegen, imp_id: ImplDeclId): RaiiColError!void {
     const imp = cg.pool.getImpl(imp_id);
-    const target_name = cg.astIdentText(imp.target_name);
-    const trait_name = cg.astIdentText(imp.trait_name);
+    const target_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(imp.target_name))?;
+    const target_name = target_buf.asSlice();
+    const trait_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(imp.trait_name))?;
+    const trait_name = trait_buf.asSlice();
     const targs = cg.pool.getIdSlice(imp.trait_type_args);
 
     if (targs.len == 0 && cg.class_defs.contains(target_name)) {
@@ -409,7 +412,8 @@ pub fn emitContainerTest(cg: *Codegen, tb_id: ContainerTestId): RaiiColError!voi
 
 pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiColError!void {
     const cls = cg.pool.getClass(cls_id);
-    const cname = cg.astIdentText(cls.ident);
+    const cname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cls.ident))?;
+    const cname = cname_buf.asSlice();
     if (std.mem.eql(u8, cname, "Task")
         || std.mem.eql(u8, cname, "TypeInfo")
         || std.mem.eql(u8, cname, "FieldInfo")

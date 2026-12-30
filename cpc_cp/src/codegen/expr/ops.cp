@@ -127,26 +127,16 @@ fn unwrapAligned(cg: *Codegen, ty_id: TypeId): TypeId {
 fn isIntCastTy(cg: *Codegen, ty_id: TypeId): bool {
     if (ty_id == NO_NODE) return false;
     switch (cg.pool.getType(ty_id)) {
-        .U8, .I8, .U16, .I16, .I32, .U32, .I64, .U64,
-        .U128, .I128, .ISize, .USize => return true,
+        .U8, .I8, .U16, .I16, .I32, .U32, .I64, .U64, .U128, .I128, .ISize, .USize => return true,
         .Ref => |id| {
             const sym = cg.astIdentText(id);
-            if (std.mem.eql(u8, sym, "c_int")
-                || std.mem.eql(u8, sym, "c_uint")
-                || std.mem.eql(u8, sym, "c_short")
-                || std.mem.eql(u8, sym, "c_ushort")
-                || std.mem.eql(u8, sym, "c_long")
-                || std.mem.eql(u8, sym, "c_ulong")
-                || std.mem.eql(u8, sym, "c_char")
-                || std.mem.eql(u8, sym, "c_uchar"))
-            {
-                return true;
-            }
+            if (std.mem.eql(u8, sym, "c_int") || std.mem.eql(u8, sym, "c_uint")
+                || std.mem.eql(u8, sym, "c_short") || std.mem.eql(u8, sym, "c_ushort")
+                || std.mem.eql(u8, sym, "c_long") || std.mem.eql(u8, sym, "c_ulong")
+                || std.mem.eql(u8, sym, "c_char") || std.mem.eql(u8, sym, "c_uchar")) return true;
             if (sym.len > 1 && (sym[0] == 'u' || sym[0] == 'i')) {
                 let i: usize = 1;
-                while (i < sym.len) : (i += 1) {
-                    if (!isAsciiDigit(sym[i])) return false;
-                }
+                while (i < sym.len) : (i += 1) { if (!isAsciiDigit(sym[i])) return false; }
                 return true;
             }
             return false;
@@ -332,6 +322,114 @@ pub fn emitPipeline(
     )?;
 }
 
+fn emitIdentExpr(cg: *Codegen, i: anytype, out: *OwnedBytes): RaiiColError!void {
+    const sym = cg.astIdentText(i);
+    if (cg.moved_vars.contains(sym)
+        || ((std.mem.eql(u8, sym, "this") || std.mem.eql(u8, sym, "_"))
+            && (cg.moved_vars.contains("this") || cg.moved_vars.contains("_"))))
+    {
+        let msg = OwnedBytes.init(cg.alloc);
+        msg.appendFmt("Use of moved value '{s}'", .{sym})?;
+        cg.reportErrorAt(i.span, msg.asSlice())?;
+    }
+    if (!cg.is_lib_mode && cg.uninitialized_vars.contains(sym)) {
+        let msg = OwnedBytes.init(cg.alloc);
+        msg.appendFmt("Variable '{s}' read before initialization", .{sym})?;
+        cg.reportErrorAt(i.span, msg.asSlice())?;
+    }
+    if (std.mem.eql(u8, sym, "@is_beam") || std.mem.eql(u8, sym, "@is_nest")) {
+        out.appendSlice(if (cg.is_beam_mode) "true" else "false")?;
+        return;
+    }
+    if (std.mem.eql(u8, sym, "@build_profile")) {
+        out.appendSlice("@as([]const u8, \"")?;
+        escapeZigStringCompat(cg.strSlice(cg.build_profile), out)?;
+        out.appendSlice("\")")?;
+        return;
+    }
+    if (std.mem.eql(u8, sym, "@workers")) {
+        out.appendSlice("@as([]const u8, \"")?;
+        escapeZigStringCompat(cg.strSlice(cg.resolved_workers_spec), out)?;
+        out.appendSlice("\")")?;
+        return;
+    }
+    if (std.mem.eql(u8, sym, "@self")) {
+        if (cg.is_state_machine) {
+            out.appendSlice("ctx._self")?;
+        } else {
+            let rt_nid = cg.rtSym("current_node_id")?;
+            out.appendFmt("PID{{ .node_id = {s}, .local_id = 1 }}", .{rt_nid.asSlice()})?;
+        }
+        return;
+    }
+    if (std.mem.eql(u8, sym, "@sender")) {
+        out.appendSlice(if (cg.is_state_machine) "ctx.received_sender.?" else "PID{ .node_id = 0, .local_id = 0 }")?;
+        return;
+    }
+    if (cg.in_type_expr_ctx && isZigPrimitiveIdent(sym)) { out.appendSlice(sym)?; return; }
+    if (renamed := cg.param_shadow_renames.get(sym)) { out.appendSlice(cg.strSlice(renamed))?; return; }
+    if (std.mem.eql(u8, sym, "c") && cg.c_includes.len > 0 && !cg.locals.contains("c")) {
+        out.appendSlice("__c_stdlib")?;
+    } else if (std.mem.eql(u8, sym, "this") && cg.locals.contains("this") && !cg.locals.contains("self")) {
+        out.appendSlice("this")?;
+    } else if (std.mem.eql(u8, sym, "this") || std.mem.eql(u8, sym, "_")) {
+        out.appendSlice(if (cg.is_state_machine) "ctx.self" else "self")?;
+    } else if (std.mem.eql(u8, sym, "Infinity") && !cg.locals.contains(sym)) {
+        out.appendSlice("std.math.inf(f64)")?;
+    } else if (std.mem.eql(u8, sym, "NaN") && !cg.locals.contains(sym)) {
+        out.appendSlice("std.math.nan(f64)")?;
+    } else if (std.mem.eql(u8, sym, "undefined") && !cg.locals.contains(sym)) {
+        out.appendSlice("null")?;
+    } else if (cg.globals.contains(sym)) {
+        appendEscapedZigIdent(out, sym)?;
+    } else if (std.mem.eql(u8, sym, "true") || std.mem.eql(u8, sym, "false") || std.mem.eql(u8, sym, "null")
+        || (sym.len > 0 && (sym[0] == '@' || sym[0] == '['))
+        || std.mem.startsWith(u8, sym, "__pipe_") || std.mem.endsWith(u8, sym, "_Context"))
+    {
+        out.appendSlice(sym)?;
+    } else if (cg.is_comptime) {
+        if (rn := cg.local_renames.get(sym)) out.appendSlice(cg.strSlice(rn))? else out.appendSlice(sym)?;
+    } else if (cg.locals.contains(sym)) {
+        let base = OwnedBytes.init(cg.alloc);
+        if (cg.is_state_machine && !cg.inline_closure_params.contains(sym) && !cg.block_locals.contains(sym)) {
+            base.appendSlice("ctx.")?;
+            appendEscapedZigIdent(&base, sym)?;
+        } else {
+            let rz = cg.resolveLocalZigName(sym)?;
+            base.appendSlice(rz.asSlice())?;
+        }
+        if (cg.mut_borrow_loop_vars.contains(sym)) {
+            out.appendFmt("({s}.*)", .{base.asSlice()})?;
+        } else if (cg.narrowed_null_vars.contains(sym)) {
+            out.appendFmt("({s}.?)", .{base.asSlice()})?;
+        } else {
+            out.appendSlice(base.asSlice())?;
+        }
+    } else if (cg.mut_borrow_loop_vars.contains(sym)) {
+        let rz = cg.resolveLocalZigName(sym)?;
+        out.appendFmt("({s}.*)", .{rz.asSlice()})?;
+    } else if (cg.is_class_method && isClassField(cg, sym)) {
+        if (cg.moved_vars.contains("this") || cg.moved_vars.contains("_")) {
+            let msg = OwnedBytes.init(cg.alloc);
+            msg.appendFmt("Use of moved value '_' when accessing field '{s}'", .{sym})?;
+            cg.reportErrorAt(i.span, msg.asSlice())?;
+        }
+        let base = OwnedBytes.init(cg.alloc);
+        base.appendSlice(if (cg.is_state_machine) "ctx.self." else "self.")?;
+        base.appendSlice(sym)?;
+        if (cg.narrowed_null_vars.contains(sym)) out.appendFmt("({s}.?)", .{base.asSlice()})? else out.appendSlice(base.asSlice())?;
+    } else if (cg.local_trampolines.contains(sym)) {
+        out.appendFmt("__cp_trampoline_{s}.{s}", .{ sym, sym })?;
+    } else if (cg.narrowed_null_vars.contains(sym)) {
+        let rz = cg.resolveLocalZigName(sym)?;
+        out.appendFmt("({s}.?)", .{rz.asSlice()})?;
+    } else if (rn := cg.local_renames.get(sym)) {
+        out.appendSlice(cg.strSlice(rn))?;
+    } else {
+        out.appendSlice(sym)?;
+    }
+}
+
 /// Emits operator, identifier, borrow, move, cast, and unary expressions.
 pub fn emitExprOps(
     cg: *Codegen,
@@ -343,137 +441,7 @@ pub fn emitExprOps(
         return;
     }
     switch (cg.pool.getExpr(expr_id)) {
-        .Ident => |i| {
-            const sym = cg.astIdentText(i);
-            if (cg.moved_vars.contains(sym)
-                || ((std.mem.eql(u8, sym, "this") || std.mem.eql(u8, sym, "_"))
-                    && (cg.moved_vars.contains("this") || cg.moved_vars.contains("_"))))
-            {
-                let msg = OwnedBytes.init(cg.alloc);
-                msg.appendFmt("Use of moved value '{s}'", .{sym})?;
-                cg.reportErrorAt(i.span, msg.asSlice())?;
-            }
-            if (!cg.is_lib_mode && cg.uninitialized_vars.contains(sym)) {
-                let msg = OwnedBytes.init(cg.alloc);
-                msg.appendFmt("Variable '{s}' read before initialization", .{sym})?;
-                cg.reportErrorAt(i.span, msg.asSlice())?;
-            }
-            if (std.mem.eql(u8, sym, "@is_beam") || std.mem.eql(u8, sym, "@is_nest")) {
-                out.appendSlice(if (cg.is_beam_mode) "true" else "false")?;
-                return;
-            }
-            if (std.mem.eql(u8, sym, "@build_profile")) {
-                out.appendSlice("@as([]const u8, \"")?;
-                escapeZigStringCompat(cg.strSlice(cg.build_profile), out)?;
-                out.appendSlice("\")")?;
-                return;
-            }
-            if (std.mem.eql(u8, sym, "@workers")) {
-                out.appendSlice("@as([]const u8, \"")?;
-                escapeZigStringCompat(cg.strSlice(cg.resolved_workers_spec), out)?;
-                out.appendSlice("\")")?;
-                return;
-            }
-            if (std.mem.eql(u8, sym, "@self")) {
-                if (cg.is_state_machine) {
-                    out.appendSlice("ctx._self")?;
-                } else {
-                    let rt_nid = cg.rtSym("current_node_id")?;
-                    out.appendFmt("PID{{ .node_id = {s}, .local_id = 1 }}", .{rt_nid.asSlice()})?;
-                }
-                return;
-            }
-            if (std.mem.eql(u8, sym, "@sender")) {
-                if (cg.is_state_machine) {
-                    out.appendSlice("ctx.received_sender.?")?;
-                } else {
-                    out.appendSlice("PID{ .node_id = 0, .local_id = 0 }")?;
-                }
-                return;
-            }
-            if (cg.in_type_expr_ctx && isZigPrimitiveIdent(sym)) {
-                out.appendSlice(sym)?;
-                return;
-            }
-            if (renamed := cg.param_shadow_renames.get(sym)) {
-                out.appendSlice(cg.strSlice(renamed))?;
-                return;
-            }
-            if (std.mem.eql(u8, sym, "c") && cg.c_includes.len > 0 && !cg.locals.contains("c")) {
-                out.appendSlice("__c_stdlib")?;
-            } else if (std.mem.eql(u8, sym, "this") && cg.locals.contains("this") && !cg.locals.contains("self")) {
-                out.appendSlice("this")?;
-            } else if (std.mem.eql(u8, sym, "this") || std.mem.eql(u8, sym, "_")) {
-                out.appendSlice(if (cg.is_state_machine) "ctx.self" else "self")?;
-            } else if (std.mem.eql(u8, sym, "Infinity") && !cg.locals.contains(sym)) {
-                out.appendSlice("std.math.inf(f64)")?;
-            } else if (std.mem.eql(u8, sym, "NaN") && !cg.locals.contains(sym)) {
-                out.appendSlice("std.math.nan(f64)")?;
-            } else if (std.mem.eql(u8, sym, "undefined") && !cg.locals.contains(sym)) {
-                out.appendSlice("null")?;
-            } else if (cg.globals.contains(sym)) {
-                appendEscapedZigIdent(out, sym)?;
-            } else if (std.mem.eql(u8, sym, "true")
-                || std.mem.eql(u8, sym, "false")
-                || std.mem.eql(u8, sym, "null")
-                || (sym.len > 0 && (sym[0] == '@' || sym[0] == '['))
-                || std.mem.startsWith(u8, sym, "__pipe_")
-                || std.mem.endsWith(u8, sym, "_Context"))
-            {
-                out.appendSlice(sym)?;
-            } else if (cg.is_comptime) {
-                if (rn := cg.local_renames.get(sym)) {
-                    out.appendSlice(cg.strSlice(rn))?;
-                } else {
-                    out.appendSlice(sym)?;
-                }
-            } else if (cg.locals.contains(sym)) {
-                let base = OwnedBytes.init(cg.alloc);
-                if (cg.is_state_machine
-                    && !cg.inline_closure_params.contains(sym)
-                    && !cg.block_locals.contains(sym))
-                {
-                    base.appendSlice("ctx.")?;
-                    appendEscapedZigIdent(&base, sym)?;
-                } else {
-                    let rz = cg.resolveLocalZigName(sym)?;
-                    base.appendSlice(rz.asSlice())?;
-                }
-                if (cg.mut_borrow_loop_vars.contains(sym)) {
-                    out.appendFmt("({s}.*)", .{base.asSlice()})?;
-                } else if (cg.narrowed_null_vars.contains(sym)) {
-                    out.appendFmt("({s}.?)", .{base.asSlice()})?;
-                } else {
-                    out.appendSlice(base.asSlice())?;
-                }
-            } else if (cg.mut_borrow_loop_vars.contains(sym)) {
-                let rz = cg.resolveLocalZigName(sym)?;
-                out.appendFmt("({s}.*)", .{rz.asSlice()})?;
-            } else if (cg.is_class_method && isClassField(cg, sym)) {
-                if (cg.moved_vars.contains("this") || cg.moved_vars.contains("_")) {
-                    let msg = OwnedBytes.init(cg.alloc);
-                    msg.appendFmt("Use of moved value '_' when accessing field '{s}'", .{sym})?;
-                    cg.reportErrorAt(i.span, msg.asSlice())?;
-                }
-                let base = OwnedBytes.init(cg.alloc);
-                base.appendSlice(if (cg.is_state_machine) "ctx.self." else "self.")?;
-                base.appendSlice(sym)?;
-                if (cg.narrowed_null_vars.contains(sym)) {
-                    out.appendFmt("({s}.?)", .{base.asSlice()})?;
-                } else {
-                    out.appendSlice(base.asSlice())?;
-                }
-            } else if (cg.local_trampolines.contains(sym)) {
-                out.appendFmt("__cp_trampoline_{s}.{s}", .{ sym, sym })?;
-            } else if (cg.narrowed_null_vars.contains(sym)) {
-                let rz = cg.resolveLocalZigName(sym)?;
-                out.appendFmt("({s}.?)", .{rz.asSlice()})?;
-            } else if (rn := cg.local_renames.get(sym)) {
-                out.appendSlice(cg.strSlice(rn))?;
-            } else {
-                out.appendSlice(sym)?;
-            }
-        },
+        .Ident => |i| emitIdentExpr(cg, i, out)?,
         .Borrow => |b| {
             emitBorrowExpr(cg, expr_id, b.expr, b.is_mut, out)?;
         },
@@ -767,6 +735,45 @@ fn emitMoveExpr(
     out.appendSlice(gen.asSlice())?;
 }
 
+fn emitLogicalChain(cg: *Codegen, op: BinaryOp, left: ExprId, right: ExprId, out: *OwnedBytes): RaiiColError!bool {
+    if ((op != BinaryOp.LogicalOr && op != BinaryOp.LogicalAnd && op != BinaryOp.Concat) || left == NO_NODE) return false;
+    switch (cg.pool.getExpr(left)) { .Bin => |lb| { if (lb.op != op) return false; }, else => return false }
+    if (op == BinaryOp.LogicalOr && right != NO_NODE) {
+        switch (cg.pool.getExpr(right)) { .Continue, .Break, .Return => return false, else => {} }
+    }
+    let rhs_stack = ManagedVec<ExprId>.init(cg.alloc);
+    rhs_stack.push(right)?;
+    let cur = left;
+    while (cur != NO_NODE) {
+        switch (cg.pool.getExpr(cur)) {
+            .Bin => |lb| {
+                if (lb.op != op) break;
+                if (op == BinaryOp.LogicalOr && lb.right != NO_NODE) {
+                    switch (cg.pool.getExpr(lb.right)) { .Continue, .Break, .Return => break, else => {} }
+                }
+                rhs_stack.push(lb.right)?;
+                cur = lb.left;
+            },
+            else => break,
+        }
+    }
+    let acc = emitExprToOwned(cg, cur)?;
+    let k = rhs_stack.len;
+    while (k > 0) {
+        k -= 1;
+        let rc = emitExprToOwned(cg, rhs_stack.items[k])?;
+        let next_acc = OwnedBytes.init(cg.alloc);
+        const op_str: []const u8 = if (op == BinaryOp.Concat) "++"
+            else if (op == BinaryOp.LogicalAnd) "and"
+            else if (isErrSetExprStr(cg, acc.asSlice()) || isErrSetExprStr(cg, rc.asSlice())) "||"
+            else "or";
+        next_acc.appendFmt("({s} {s} {s})", .{ acc.asSlice(), op_str, rc.asSlice() })?;
+        acc = next_acc;
+    }
+    out.appendSlice(acc.asSlice())?;
+    return true;
+}
+
 fn emitBinaryExpr(
     cg: *Codegen,
     op: BinaryOp,
@@ -774,6 +781,7 @@ fn emitBinaryExpr(
     right: ExprId,
     out: *OwnedBytes,
 ): RaiiColError!void {
+    if (emitLogicalChain(cg, op, left, right, out)?) return;
     if (op == BinaryOp.Assign && left != NO_NODE) {
         switch (cg.pool.getExpr(left)) {
             .Ident => |id| {

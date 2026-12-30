@@ -1,6 +1,6 @@
 {
   "name": "cpc_cp",
-  "ver": "0.1.0-phase0",
+  "ver": "1.0.0-selfhost",
   "license": "MIT",
   "description": "Self-Hosted Pure-CP Compiler (cpc rewritten in Safe CP with Indexed Arena AST & Strict-RAII)",
   "main": "src/main.cp",

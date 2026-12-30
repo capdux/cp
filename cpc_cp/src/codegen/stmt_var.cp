@@ -960,6 +960,7 @@ fn emitIdentVarDecl(
         }
         emitVarRaiiDeferImpl(cg, sym, resolved_val_ty)?;
     } else if (!cg.is_state_machine) {
+        * = cg.drop_flag_vars.remove(sym);
         const zig_var_name = cg.resolveLocalZigName(sym)?;
         if (!emit_zig_const) {
             let use_line = OwnedBytes.init(cg.alloc);

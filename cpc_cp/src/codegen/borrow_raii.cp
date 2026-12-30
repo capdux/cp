@@ -102,6 +102,9 @@ pub fn captureNeedsRaiiDrop(
 /// Emits drop-flag tracking and `defer` / `errdefer` RAII teardown for a local variable.
 /// Matches `var __x_moved = false; _ = &__x_moved; defer if (!__x_moved) { __x_moved = true; ... };`.
 pub fn emitVarRaiiDeferImpl(cg: *Codegen, var_name: []const u8, ty_id: TypeId): RaiiColError!void {
+    if (var_name.len > 0 && !std.mem.eql(u8, var_name, "_")) {
+        * = cg.drop_flag_vars.remove(var_name);
+    }
     if (cg.is_state_machine || var_name.len == 0 || std.mem.eql(u8, var_name, "_")) return;
     if (isRawPtrOrBorrowType(cg, ty_id)) return;
 

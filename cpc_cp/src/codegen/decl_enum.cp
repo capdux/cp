@@ -171,7 +171,8 @@ fn enumHasMethodOrExtra(cg: *Codegen, mids: []const u32, ezids: []const u32, nam
 
 pub fn emitEnumDeclInner(cg: *Codegen, en_id: EnumDeclId, is_anon: bool): RaiiColError!void {
     const en = cg.pool.getEnum(en_id);
-    const ename = cg.astIdentText(en.ident);
+    const ename_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(en.ident))?;
+    const ename = ename_buf.asSlice();
     const vids = cg.pool.getIdSlice(en.variants);
     const mids = cg.pool.getIdSlice(en.methods);
     const ezids = cg.pool.getIdSlice(en.extra_zig);

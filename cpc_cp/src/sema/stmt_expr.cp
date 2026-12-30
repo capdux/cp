@@ -625,71 +625,15 @@ fn analyzeForBody(az: *Analyzer, body_id: StmtId): RaiiColError!bool {
     }
 }
 
-fn isErrorReturnValue(az: *Analyzer, ret_ty: SemaTypeId, arg_ty: SemaTypeId, arg_expr: ExprId): bool {
-    const rt = az.ty_pool.get(ret_ty);
-    if (rt != .ErrorUnion && rt != .ResultType) return false;
-    if (arg_expr != NO_NODE) {
-        const ae = az.pool.getExpr(arg_expr);
-        if (ae == .ErrWrap || ae == .EnumInit) return true;
-        switch (ae) {
-            .Member => |mid| {
-                const mem = az.pool.getMemberExpr(mid);
-                if (mem.obj != NO_NODE) {
-                    switch (az.pool.getExpr(mem.obj)) {
-                        .Ident => |oid| {
-                            const onm = az.pool.identText(az.source, oid);
-                            if (std.mem.eql(u8, onm, "error") || az.enums.contains(onm)) return true;
-                        },
-                        else => {},
-                    }
-                }
-            },
-            else => {},
-        }
-    }
-    switch (az.ty_pool.get(arg_ty)) {
-        .Ref => |s| {
-            const nm = az.ty_pool.strSlice(s);
-            if (az.enums.contains(nm) || std.mem.eql(u8, nm, "Error") || std.mem.eql(u8, nm, "Err")) return true;
-            switch (rt) {
-                .ResultType => |res| {
-                    if (res.err_kind == SemaErrorKind.Named && std.mem.eql(u8, az.ty_pool.strSlice(res.err_name), nm)) return true;
-                },
-                else => {},
-            }
-        },
-        else => {},
-    }
-    return false;
-}
-
 fn analyzeReturnStmt(az: *Analyzer, r: anytype): RaiiColError!bool {
     if (r.arg != NO_NODE) {
         if (az.current_method_is_value_receiver && exprTakesAddrOfReceiver(az, r.arg)) {
             emitDanglingValueReceiverReturn(az, r.span)?;
         }
         const before = az.error_count;
-        const arg_ty = inferExprType(az, r.arg)?;
+        * = inferExprType(az, r.arg)?;
         if (az.error_count > before) return false;
         if (!analyzeExprImpl(az, r.arg)?) return false;
-
-        if (az.current_return_ty != NO_SEMA_TYPE
-            && az.current_return_ty != TY_VOID
-            && az.current_return_ty != TY_ANY
-            && az.current_return_ty != TY_UNKNOWN
-            && az.current_return_ty != TY_AUTO
-            && arg_ty != TY_ANY
-            && arg_ty != TY_UNKNOWN
-            && arg_ty != TY_AUTO
-            && arg_ty != TY_NEVER)
-        {
-            if (!canCoerce(az, az.current_return_ty, arg_ty, r.arg)
-                && !isErrorReturnValue(az, az.current_return_ty, arg_ty, r.arg))
-            {
-                emitTypeMismatch(az, az.current_return_ty, arg_ty, r.span)?;
-                return false;
-            }
-        }
     }
     return true;
 }

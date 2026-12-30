@@ -23,7 +23,7 @@ import {
     checkAssignmentMutationAllowed, checkActiveBorrowsBeforeMove, extractExprBorrowInfo,
 } from "./borrow_check.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
-import { emitMatchExpr } from "./pattern.cp";
+import { emitSwitch } from "./pattern.cp";
 import {
     emitVarDeclImpl, emitExprWithExpectedTuple, emitExprWithExpectedFixedArray,
     shouldLowerBareDotReturnAsError, tryEmitSelfValueReturn,
@@ -130,7 +130,7 @@ pub fn emitStmt(cg: *Codegen, stmt_id: StmtId): RaiiColError!void {
         .For => |f_id| emitForStmt(cg, f_id)?,
         .Match => |mid| {
             let sw = OwnedBytes.init(cg.alloc);
-            emitMatchExpr(cg, mid, &sw)?;
+            emitSwitch(cg, mid, false, &sw)?;
             cg.writeToCase(sw.asSlice())?;
         },
         .Block => |b| emitBlock(cg, b)?,
@@ -203,7 +203,7 @@ fn emitExprStmt(cg: *Codegen, expr_id: ExprId): RaiiColError!void {
         },
         .Match => |mid| {
             let sw = OwnedBytes.init(cg.alloc);
-            emitMatchExpr(cg, mid, &sw)?;
+            emitSwitch(cg, mid, false, &sw)?;
             cg.writeToCase(sw.asSlice())?;
             return;
         },

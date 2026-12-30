@@ -215,6 +215,9 @@ pub struct Token {
         if (_.data_len > 0 and s <= source.len and e <= source.len) {
             return source[s..e];
         }
+        if (_.kind == TokenKind.StringLiteral or _.kind == TokenKind.TemplateStringRaw) {
+            return "";
+        }
         return _.span.slice(source);
     }
 }

@@ -374,8 +374,13 @@ fn inferZigMemberCall(
 ): RaiiColError!(OwnedBytes?) {
     const mem = cg.pool.getMemberExpr(mid);
     const prop = cg.astIdentText(mem.prop);
-    if (std.mem.eql(u8, prop, "getField")) return OwnedBytes.fromSlice(cg.alloc, "?FieldInfo")?;
-    if (std.mem.eql(u8, prop, "getMethod")) return OwnedBytes.fromSlice(cg.alloc, "?MethodInfo")?;
+    if (std.mem.eql(u8, prop, "getField") || std.mem.eql(u8, prop, "getMethod")) {
+        const obj_zig = inferZigType(cg, NO_NODE, mem.obj)?;
+        const oz = obj_zig.asSlice();
+        if (std.mem.eql(u8, oz, "*const TypeInfo") || std.mem.eql(u8, oz, "TypeInfo")) {
+            return OwnedBytes.fromSlice(cg.alloc, if (std.mem.eql(u8, prop, "getField")) "?FieldInfo" else "?MethodInfo")?;
+        }
+    }
 
     if (mem.obj != NO_NODE) {
         switch (cg.pool.getExpr(mem.obj)) {

@@ -1164,23 +1164,23 @@ pub fn compileModular(alloc: std.mem.Allocator, opts: ModularOptions): RaiiColEr
             cg.modular_import_map.put(import_map_keys.get(imi), v_s)?;
         }
 
-        // Populate star re-exports (`export * from "..."`) for codegen
-        let sri: usize = 0;
-        while (sri < nodes.items[ni].scan.reexport_stars.count()) : (sri += 1) {
-            const star_src = nodes.items[ni].scan.reexport_stars.get(sri);
-            if (edge := nodes.items[ni].findEdge(star_src)) {
-                if (edge.kind == ResolvedTargetKind.CpFile) {
-                    const tgt_p = edge.target.slice(ep);
-                    let syms = StringList.init(alloc);
-                    let vis = ManagedStringMap<u8>.init(alloc);
-                    collectTransitiveExports(tgt_p, &nodes, &path_to_idx, &vis, &syms)?;
-                    const list_start = cg.str_list_pool.len as u32;
-                    let si: usize = 0;
-                    while (si < syms.count()) : (si += 1) {
-                        cg.str_list_pool.push(cg.internStr(syms.get(si))?)?;
-                    }
-                    cg.modular_star_exports.put(star_src, CgRange{ start: list_start, len: syms.count() as u32 })?;
+        // Populate transitive exports for all imported/re-exported CpFile edges
+        let ei_exp: usize = 0;
+        while (ei_exp < nodes.items[ni].edges.len) : (ei_exp += 1) {
+            const edge = nodes.items[ni].edges.items[ei_exp];
+            if (edge.kind == ResolvedTargetKind.CpFile) {
+                const edge_src = edge.raw_src.slice(ep);
+                if (cg.modular_star_exports.contains(edge_src)) continue;
+                const tgt_p = edge.target.slice(ep);
+                let syms = StringList.init(alloc);
+                let vis = ManagedStringMap<u8>.init(alloc);
+                collectTransitiveExports(tgt_p, &nodes, &path_to_idx, &vis, &syms)?;
+                const list_start = cg.str_list_pool.len as u32;
+                let si: usize = 0;
+                while (si < syms.count()) : (si += 1) {
+                    cg.str_list_pool.push(cg.internStr(syms.get(si))?)?;
                 }
+                cg.modular_star_exports.put(edge_src, CgRange{ start: list_start, len: syms.count() as u32 })?;
             }
         }
 

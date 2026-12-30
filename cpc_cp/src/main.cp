@@ -1,25 +1,34 @@
 // cpc_cp/src/main.cp
-// Self-Hosted Pure-CP Compiler Entrypoint (Phase 0 + Phase 1 + Phase 2 Full CLI Parity).
+// Self-Hosted Pure-CP Compiler Entrypoint (100% Full CLI Parity with Rust cpc).
 // Dispatches compile (default & subcommand), check, fix, brief, fmt, dcp/emit-types,
-// map, show, affected, daemon, deadcode, demangle, dump, lex, batch-check.
+// map, show, affected, daemon, deadcode, demangle, lsp, mcp, migrate/from, dump, lex, batch-check.
 
 import std from "std";
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import {
     ArgsCursor, readProcCmdline, printlnOut, printlnErr,
     cmdCompile, cmdCheck, cmdFix, cmdBrief, cmdFmt, cmdDcp,
     cmdMap, cmdShow, cmdAffected, cmdDaemon, cmdDeadcode, cmdDemangle,
     cmdDump, cmdLex, cmdBatchCheck,
 } from "./cli.cp";
+import { cmdLsp, cmdMcp, cmdMigrate, printExtendedHelp } from "./cli_ext.cp";
 
-pub const CPC_CP_VERSION: string = "0.2.0-phase2";
+pub const CPC_CP_VERSION: string = "1.0.0-selfhost";
 
 @c {
     fn exit(status: c_int): noreturn;
 }
 
+fn collectRestArgs(alloc: std.mem.Allocator, args: *ArgsCursor): ManagedVec<[]const u8> {
+    let rest = ManagedVec<[]const u8>.init(alloc);
+    while (tok := args.next()) {
+        rest.push(tok) catch break;
+    }
+    return rest;
+}
+
 fn printUsage() {
-    printlnOut("cpc_cp v" + CPC_CP_VERSION + " — Self-Hosted Pure-CP Compiler (Lexer + Parser + Sema + Codegen + Modular)");
+    printlnOut("cpc_cp v" + CPC_CP_VERSION + " — Self-Hosted Pure-CP Compiler (100% Parity: Lexer + Parser + Sema + Codegen + Modular + LSP/MCP + Migrate)");
     printlnOut("Usage:");
     printlnOut("  cpc_cp [compile] [--lib] [-o out.zig] [--emit-dir dir] [--force] [-I inc]");
     printlnOut("         [--beam|--nest] [--fuzz] [--fuzz-target name] [--workers spec] [--profile name] <input.cp>");
@@ -35,6 +44,7 @@ fn printUsage() {
     printlnOut("  cpc_cp daemon [--socket path] [--idle-timeout N] [--status] [--stop]");
     printlnOut("  cpc_cp deadcode [paths...]");
     printlnOut("  cpc_cp demangle [-m map.zig.map] [trace_file]");
+    printExtendedHelp();
     printlnOut("  cpc_cp dump <file.cp> | lex [-v] <file.cp> | batch-check [--strict] [--strict-raii] <files...>");
     printlnOut("  cpc_cp version | help");
 }
@@ -82,6 +92,18 @@ pub fn main() {
                 exit_code = cmdDeadcode(alloc, &args);
             } else if (std.mem.eql(u8, cmd, "demangle")) {
                 exit_code = cmdDemangle(alloc, &args);
+            } else if (std.mem.eql(u8, cmd, "lsp")) {
+                const rest = collectRestArgs(alloc, &args);
+                const rc = cmdLsp(alloc, rest.asSlice()) catch 1;
+                exit_code = rc as c_int;
+            } else if (std.mem.eql(u8, cmd, "mcp")) {
+                const rest = collectRestArgs(alloc, &args);
+                const rc = cmdMcp(alloc, rest.asSlice()) catch 1;
+                exit_code = rc as c_int;
+            } else if (std.mem.eql(u8, cmd, "migrate") || std.mem.eql(u8, cmd, "from")) {
+                const rest = collectRestArgs(alloc, &args);
+                const rc = cmdMigrate(alloc, rest.asSlice()) catch 1;
+                exit_code = rc as c_int;
             } else if (std.mem.eql(u8, cmd, "dump")) {
                 exit_code = cmdDump(alloc, &args);
             } else if (std.mem.eql(u8, cmd, "lex")) {

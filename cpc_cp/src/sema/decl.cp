@@ -30,7 +30,7 @@ import {
 import { checkBlockNllBorrows } from "./safety.cp";
 import {
     cloneStringSet, restoreStringSet, checkStrictRaiiType,
-    emitRedundantReadOnlyReceiver, emitTraitMissingMethod,
+    emitTraitMissingMethod,
 } from "./safety_raii.cp";
 import { analyzeBlock, analyzeStmt } from "./stmt_expr.cp";
 
@@ -688,7 +688,7 @@ fn analyzeClassMethod(az: *Analyzer, cls_id: ClassId, fn_id: FuncId): RaiiColErr
         }
     }
 
-    // Determine receiver mutability + E0123 check for redundant read-only `_`
+    // Determine receiver mutability (parser already enforces E0123 for bare `_`; `&_` is valid)
     let has_mut_recv = false;
     let ok = true;
     let pi: usize = 0;
@@ -703,9 +703,6 @@ fn analyzeClassMethod(az: *Analyzer, cls_id: ClassId, fn_id: FuncId): RaiiColErr
         if (std.mem.eql(u8, pnm, "_") || std.mem.eql(u8, pnm, "this")) {
             if (p.is_mut || is_mut_borrow) {
                 has_mut_recv = true;
-            } else if (std.mem.eql(u8, pnm, "_") && !m.is_static) {
-                emitRedundantReadOnlyReceiver(az, p.ident.span)?;
-                ok = false;
             }
         }
     }

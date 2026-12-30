@@ -332,6 +332,29 @@ fn analyzeBinExpr(az: *Analyzer, bin: BinExpr): RaiiColError!bool {
         }
     }
 
+    if ((bin.op == BinaryOp.LogicalOr || bin.op == BinaryOp.Concat) && bin.left != NO_NODE) {
+        let cur = bin.left;
+        let rhs_stack = ManagedVec<ExprId>.init(az.alloc);
+        rhs_stack.push(bin.right)?;
+        while (cur != NO_NODE) {
+            switch (az.pool.getExpr(cur)) {
+                .Bin => |lb| {
+                    if (lb.op != bin.op) break;
+                    rhs_stack.push(lb.right)?;
+                    cur = lb.left;
+                },
+                else => break,
+            }
+        }
+        if (!analyzeExprImpl(az, cur)?) return false;
+        let k = rhs_stack.len;
+        while (k > 0) {
+            k -= 1;
+            if (!analyzeExprImpl(az, rhs_stack.items[k])?) return false;
+        }
+        return true;
+    }
+
     if (!analyzeExprImpl(az, bin.left)?) return false;
     if (bin.op == BinaryOp.Pipe) {
         const pvar = az.pool.internStr("__pipe_mock")?;

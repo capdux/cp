@@ -567,11 +567,59 @@ fn mapSourceToZigPath(cg: *Codegen, src: []const u8): RaiiColError!OwnedBytes {
     return OwnedBytes.fromSlice(cg.alloc, src);
 }
 
+fn isPascalCaseTypeName(sym: []const u8): bool {
+    if (sym.len < 2) return false;
+    if (!(sym[0] >= 'A' && sym[0] <= 'Z')) return false;
+    let i: usize = 1;
+    while (i < sym.len) : (i += 1) {
+        if (sym[i] >= 'a' && sym[i] <= 'z') return true;
+    }
+    return false;
+}
+
+fn collectLocalTopDecls(
+    cg: *Codegen,
+    item_ids: []const u32,
+    local_decls: *ManagedStringMap<u8>,
+): RaiiColError!void {
+    let i: usize = 0;
+    while (i < item_ids.len) : (i += 1) {
+        switch (cg.pool.getItem(item_ids[i])) {
+            .Decl => |did| switch (cg.pool.getDecl(did)) {
+                .Func => |fid| local_decls.put(cg.astIdentText(cg.pool.getFunc(fid).ident), 1)?,
+                .Class => |cid| local_decls.put(cg.astIdentText(cg.pool.getClass(cid).ident), 1)?,
+                .Enum => |eid| local_decls.put(cg.astIdentText(cg.pool.getEnum(eid).ident), 1)?,
+                .Trait => |tid| local_decls.put(cg.astIdentText(cg.pool.getTrait(tid).ident), 1)?,
+                .Interface => |iid| local_decls.put(cg.astIdentText(cg.pool.getInterface(iid).ident), 1)?,
+                .ErrorSet => |esid| local_decls.put(cg.astIdentText(cg.pool.getErrorSet(esid).ident), 1)?,
+                .TypeAlias => |taid| local_decls.put(cg.astIdentText(cg.pool.getTypeAlias(taid).ident), 1)?,
+                else => {},
+            },
+            .Stmt => |sid| switch (cg.pool.getStmt(sid)) {
+                .Var => |vid| {
+                    const v = cg.pool.getVarDecl(vid);
+                    if (v.pat != NO_NODE) {
+                        switch (cg.pool.getPattern(v.pat)) {
+                            .Ident => |id| local_decls.put(cg.astIdentText(id), 1)?,
+                            else => {},
+                        }
+                    }
+                },
+                else => {},
+            },
+            else => {},
+        }
+    }
+}
+
 fn emitExportsAndImports(
     cg: *Codegen,
     item_ids: []const u32,
     emitted_top: *ManagedStringMap<u8>,
 ): RaiiColError!void {
+    let local_decls = ManagedStringMap<u8>.init(cg.alloc);
+    collectLocalTopDecls(cg, item_ids, &local_decls)?;
+
     // 1. Exports / Re-exports
     let i: usize = 0;
     while (i < item_ids.len) : (i += 1) {
@@ -587,9 +635,10 @@ fn emitExportsAndImports(
                             let si: usize = 0;
                             while (si < (star_r.len as usize)) : (si += 1) {
                                 const sym = cg.strSlice(cg.str_list_pool.items[(star_r.start as usize) + si]);
-                                if (sym.len == 0 || emitted_top.contains(sym)) continue;
+                                if (sym.len == 0 || emitted_top.contains(sym) || local_decls.contains(sym)) continue;
                                 emitted_top.put(sym, 1)?;
                                 cg.globals.put(sym, 1)?;
+                                cg.modular_imported_symbols.put(sym, 1)?;
                                 const esc = escapeZigIdent(cg.alloc, sym)?;
                                 let l = OwnedBytes.init(cg.alloc);
                                 l.appendFmt("pub const {s} = @import(\"{s}\").{s};", .{ esc.asSlice(), zsrc.asSlice(), esc.asSlice() })?;
@@ -703,6 +752,40 @@ fn emitExportsAndImports(
                 }
             },
             else => {},
+        }
+    }
+
+    // 3. Second pass (modular mode): auto-alias unimported PascalCase types from imported modules
+    if (cg.modular_mode) {
+        i = 0;
+        while (i < item_ids.len) : (i += 1) {
+            switch (cg.pool.getItem(item_ids[i])) {
+                .Import => |iid| {
+                    const imp = cg.pool.getImport(iid);
+                    const src = cg.astStrText(imp.source);
+                    if (std.mem.eql(u8, src, "std") || isCapHubSource(src)) continue;
+                    const zsrc = mapSourceToZigPath(cg, src)?;
+                    if (std.mem.eql(u8, zsrc.asSlice(), "std")) continue;
+                    if (star_r := cg.modular_star_exports.get(src)) {
+                        let si: usize = 0;
+                        while (si < (star_r.len as usize)) : (si += 1) {
+                            const sym = cg.strSlice(cg.str_list_pool.items[(star_r.start as usize) + si]);
+                            if (!isPascalCaseTypeName(sym)) continue;
+                            if (cg.modular_local_exports.contains(sym) || local_decls.contains(sym) || emitted_top.contains(sym)) continue;
+                            emitted_top.put(sym, 1)?;
+                            cg.globals.put(sym, 1)?;
+                            if (!cg.class_defs.contains(sym) && !cg.ref_classes.contains(sym)) {
+                                cg.value_classes.put(sym, 1)?;
+                            }
+                            const esc = escapeZigIdent(cg.alloc, sym)?;
+                            let l = OwnedBytes.init(cg.alloc);
+                            l.appendFmt("const {s} = @import(\"{s}\").{s};", .{ esc.asSlice(), zsrc.asSlice(), esc.asSlice() })?;
+                            cg.writeln(l.asSlice())?;
+                        }
+                    }
+                },
+                else => {},
+            }
         }
     }
 }

@@ -674,13 +674,25 @@ pub fn checkBorrowOnExprImpl(cg: *Codegen, expr_id: ExprId): RaiiColError!void {
                 }
             }
         },
-        .Bin => |b| {
-            if (b.op == BinaryOp.Assign) {
-                checkAssignmentMutationAllowed(cg, b.left, "assignment '='")?;
-            } else {
-                checkBorrowOnExprImpl(cg, b.left)?;
+        .Bin => |b0| {
+            let cur_id = expr_id;
+            while (cur_id != NO_NODE) {
+                switch (cg.pool.getExpr(cur_id)) {
+                    .Bin => |b| {
+                        checkBorrowOnExprImpl(cg, b.right)?;
+                        if (b.op == BinaryOp.Assign) {
+                            checkAssignmentMutationAllowed(cg, b.left, "assignment '='")?;
+                            break;
+                        }
+                        cur_id = b.left;
+                    },
+                    else => {
+                        checkBorrowOnExprImpl(cg, cur_id)?;
+                        break;
+                    },
+                }
             }
-            checkBorrowOnExprImpl(cg, b.right)?;
+            * = b0;
         },
         .Call => |c| {
             checkBorrowOnExprImpl(cg, c.callee)?;
@@ -918,6 +930,22 @@ fn isParamMutSliceOrPtr(cg: *Codegen, sym: []const u8): bool {
     }
 }
 
+fn isPrimitiveBorrowType(cg: *Codegen, tid: TypeId): bool {
+    if (tid == NO_NODE) return false;
+    return switch (cg.pool.getType(tid)) {
+        .U8, .I8, .U16, .I16, .U32, .I32, .U64, .I64, .F32, .F64, .Bool, .String => true,
+        else => false,
+    };
+}
+
+fn isSliceOfPrimitive(cg: *Codegen, is_mut: bool, inner: TypeId): bool {
+    if (is_mut || inner == NO_NODE) return false;
+    return switch (cg.pool.getType(inner)) {
+        .Array => |elem| isPrimitiveBorrowType(cg, elem),
+        else => isPrimitiveBorrowType(cg, inner),
+    };
+}
+
 fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiColError!BorrowInfo {
     let info = BorrowInfo.init(cg.alloc);
     if (callee == NO_NODE) return info;
@@ -938,13 +966,50 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
                                     switch (cg.pool.getType(lm.ret_ty)) {
                                         .BorrowType => |bt| {
                                             info.is_mut = bt.is_mut;
-                                            const f_opt = findMethodBorrowedField(cg, tname, prop)?;
-                                            const f_s: ([]const u8)? = if (fv := f_opt) cg.strSlice(fv) else null;
-                                            if (std.mem.eql(u8, osym, "this") || std.mem.eql(u8, osym, "_")) {
-                                                pushUniqueSource(cg, &info.sources, "this", f_s)?;
-                                                pushUniqueSource(cg, &info.sources, "_", f_s)?;
-                                            } else {
-                                                pushUniqueSource(cg, &info.sources, osym, f_s)?;
+                                            const lt_ids = cg.pool.getIdSlice(bt.lifetimes);
+                                            let binds_recv = lt_ids.len == 0;
+                                            let lti: usize = 0;
+                                            while (lti < lt_ids.len) : (lti += 1) {
+                                                const lt_s = cg.astStrText(cg.pool.getStr(lt_ids[lti]));
+                                                if (std.mem.eql(u8, lt_s, "this") || std.mem.eql(u8, lt_s, "_")) {
+                                                    binds_recv = true;
+                                                }
+                                            }
+                                            if (!isSliceOfPrimitive(cg, bt.is_mut, bt.inner) && binds_recv) {
+                                                const f_opt = findMethodBorrowedField(cg, tname, prop)?;
+                                                const f_s: ([]const u8)? = if (fv := f_opt) cg.strSlice(fv) else null;
+                                                if (std.mem.eql(u8, osym, "this") || std.mem.eql(u8, osym, "_")) {
+                                                    pushUniqueSource(cg, &info.sources, "this", f_s)?;
+                                                    pushUniqueSource(cg, &info.sources, "_", f_s)?;
+                                                } else {
+                                                    pushUniqueSource(cg, &info.sources, osym, f_s)?;
+                                                }
+                                            }
+                                            if (lt_ids.len > 0) {
+                                                const pids = cg.pool.getIdSlice(lm.params);
+                                                let non_recv_idx: usize = 0;
+                                                let pi: usize = 0;
+                                                while (pi < pids.len) : (pi += 1) {
+                                                    const p = cg.pool.getParam(pids[pi]);
+                                                    const pname = cg.astIdentText(p.ident);
+                                                    if (std.mem.eql(u8, pname, "this")
+                                                        || std.mem.eql(u8, pname, "_")
+                                                        || std.mem.eql(u8, pname, "self"))
+                                                    {
+                                                        continue;
+                                                    }
+                                                    let k: usize = 0;
+                                                    while (k < lt_ids.len) : (k += 1) {
+                                                        const lt_s = cg.astStrText(cg.pool.getStr(lt_ids[k]));
+                                                        if (std.mem.eql(u8, pname, lt_s) && non_recv_idx < aids.len) {
+                                                            switch (cg.pool.getExpr(aids[non_recv_idx])) {
+                                                                .Ident => |aid| pushUniqueSource(cg, &info.sources, cg.astIdentText(aid), null)?,
+                                                                else => {},
+                                                            }
+                                                        }
+                                                    }
+                                                    non_recv_idx += 1;
+                                                }
                                             }
                                             return info;
                                         },
@@ -1040,7 +1105,7 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
                                 while (pi < pids.len && pi < aids.len) : (pi += 1) {
                                     const p = cg.pool.getParam(pids[pi]);
                                     if (std.mem.eql(u8, cg.astIdentText(p.ident), lt_name)) {
-                                        collectArgSources(cg, aids[pi], p.ty, &info.sources)?;
+                                        collectArgSources(cg, aids[pi], p.ty, sig.return_type, &info.sources)?;
                                     }
                                 }
                             }
@@ -1067,7 +1132,7 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
                                     if (p.ty != NO_NODE) {
                                         switch (cg.pool.getType(p.ty)) {
                                             .Ref, .BorrowType, .String, .Array => {
-                                                collectArgSources(cg, aids[pi], p.ty, &info.sources)?;
+                                                collectArgSources(cg, aids[pi], p.ty, sig.return_type, &info.sources)?;
                                             },
                                             else => {},
                                         }
@@ -1085,20 +1150,113 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
     }
 }
 
+fn isScalarPrimNode(cg: *Codegen, tid: TypeId): bool {
+    if (tid == NO_NODE) return false;
+    return switch (cg.pool.getType(tid)) {
+        .U8, .I8, .U16, .I16, .U32, .I32, .U64, .I64, .I128, .U128, .ISize, .USize, .F32, .F64, .Bool => true,
+        else => false,
+    };
+}
+
+fn unwrapOptOrErrType(cg: *Codegen, tid: TypeId): TypeId {
+    if (tid == NO_NODE) return NO_NODE;
+    return switch (cg.pool.getType(tid)) {
+        .Optional => |inner| inner,
+        .ErrorUnion => |inner| inner,
+        .ResultType => |r| r.ok_ty,
+        else => tid,
+    };
+}
+
 fn collectArgSources(
     cg: *Codegen,
     arg_id: ExprId,
     param_ty: TypeId,
+    ret_ty: TypeId,
     out: *ManagedVec<BorrowSource>,
 ): RaiiColError!void {
-    if (arg_id == NO_NODE || isAllocatorType(cg, param_ty) || isEnumOrScalarValueParam(cg, param_ty)) {
+    if (arg_id == NO_NODE
+        || isAllocatorType(cg, param_ty)
+        || isEnumOrScalarValueParam(cg, param_ty)
+        || isFfiOpaqueOrRawPtrBorrow(cg, param_ty))
+    {
         return;
     }
+    const unwrapped_ret = unwrapOptOrErrType(cg, ret_ty);
+    // A mutable return reference/slice cannot borrow from a read-only input parameter.
+    const ret_is_mut_ref_or_slice = unwrapped_ret != NO_NODE && switch (cg.pool.getType(unwrapped_ret)) {
+        .Array => true,
+        .BorrowType => |bt| bt.is_mut,
+        else => false,
+    };
+    const param_is_immut_ref_or_slice = param_ty != NO_NODE && switch (cg.pool.getType(param_ty)) {
+        .String => true,
+        .BorrowType => |bt| !bt.is_mut,
+        else => false,
+    };
+    if (ret_is_mut_ref_or_slice && param_is_immut_ref_or_slice) return;
+
+    // A scalar borrow parameter (e.g. `pos: *usize`) cannot produce a slice-like return (`[]const u8`).
+    const is_scalar_borrow_param = param_ty != NO_NODE && switch (cg.pool.getType(param_ty)) {
+        .BorrowType => |bt| isScalarPrimNode(cg, bt.inner),
+        else => false,
+    };
+    const is_slice_like_ret = unwrapped_ret != NO_NODE && switch (cg.pool.getType(unwrapped_ret)) {
+        .Array, .String => true,
+        .BorrowType => |bt| bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+            .Array, .String => true,
+            else => false,
+        },
+        else => false,
+    };
+    if (is_scalar_borrow_param && is_slice_like_ret) return;
+
+    const unwrapped_param = if (param_ty != NO_NODE) switch (cg.pool.getType(param_ty)) {
+        .Optional => |inner| inner,
+        else => param_ty,
+    } else NO_NODE;
+    const param_is_slice = unwrapped_param != NO_NODE && switch (cg.pool.getType(unwrapped_param)) {
+        .String, .Array => true,
+        .BorrowType => |bt| bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+            .Array, .String => true,
+            else => false,
+        },
+        else => false,
+    };
+    const ret_is_immut_primitive_slice = unwrapped_ret != NO_NODE && switch (cg.pool.getType(unwrapped_ret)) {
+        .String => true,
+        .BorrowType => |bt| !bt.is_mut && bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+            .Array => |elem| isScalarPrimNode(cg, elem) || (elem != NO_NODE && cg.pool.getType(elem) == .String),
+            .String => true,
+            else => false,
+        },
+        else => false,
+    };
+    const param_is_mut_struct_borrow = param_ty != NO_NODE && switch (cg.pool.getType(param_ty)) {
+        .BorrowType => |bt| bt.is_mut && bt.inner != NO_NODE && cg.pool.getType(bt.inner) == .Ref,
+        else => false,
+    };
+    if (ret_is_immut_primitive_slice && param_is_mut_struct_borrow) {
+        switch (cg.pool.getExpr(arg_id)) {
+            .Ident => |aid| {
+                if (cg.current_fn_params.contains(cg.astIdentText(aid))) return;
+            },
+            else => {},
+        }
+    }
+
     switch (cg.pool.getExpr(arg_id)) {
         .Ident => |aid| {
             const sym = cg.astIdentText(aid);
             if (!cg.locals.contains(sym) && isBuiltinTypeName(sym)) return;
             if (isStructSliceOrPtrField(cg, param_ty, sym)) return;
+            // Passing a local slice variable by value copies its fat pointer header `{ ptr, len }`
+            // and never takes the address of the local slot itself (unless it is a stack FixedArray).
+            if (param_is_slice && !cg.current_fn_params.contains(sym)) {
+                const vt = cg.getVarType(sym);
+                const is_local_stack_buf = vt != NO_NODE && cg.pool.getType(vt) == .FixedArray;
+                if (!is_local_stack_buf) return;
+            }
             pushUniqueSource(cg, out, sym, null)?;
         },
         .Borrow => |b| {

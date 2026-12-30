@@ -144,24 +144,14 @@ fn isDefinitelyNonInt(az: *Analyzer, ty: SemaTypeId, depth: u32): bool {
 
 fn isUntypedFloatExpr(az: *Analyzer, expr_id: ExprId): bool {
     if (expr_id == NO_NODE) return false;
-    switch (az.pool.getExpr(expr_id)) {
-        .Lit => |lit| return lit == .Float,
-        .Neg => |inner| return isUntypedFloatExpr(az, inner),
-        else => return false,
-    }
+    return switch (az.pool.getExpr(expr_id)) { .Lit => |lit| lit == .Float, .Neg => |inner| isUntypedFloatExpr(az, inner), else => false };
 }
 
 fn isNumLitExpr(az: *Analyzer, expr_id: ExprId): bool {
     if (expr_id == NO_NODE) return false;
     switch (az.pool.getExpr(expr_id)) {
         .Lit => |lit| return lit == .Float || lit == .Int,
-        .Neg => |inner| {
-            if (inner == NO_NODE) return false;
-            switch (az.pool.getExpr(inner)) {
-                .Lit => |lit| return lit == .Float || lit == .Int,
-                else => return false,
-            }
-        },
+        .Neg => |inner| return inner != NO_NODE && switch (az.pool.getExpr(inner)) { .Lit => |lit| lit == .Float || lit == .Int, else => false },
         .Bin => |b| {
             if (b.op != BinaryOp.Sub || b.left == NO_NODE || b.right == NO_NODE) return false;
             const left_zero = switch (az.pool.getExpr(b.left)) {
@@ -252,8 +242,29 @@ fn narrowVarsInScope(az: *Analyzer, var_names: []const SemaStr, span: Span): Rai
 fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeId? {
     if (bin.op == BinaryOp.Pipe) {
         const pipe_var = az.pool.internStr("__pipe_mock")?;
-        const transformed = az.pool.transformPipelineRhs(bin.right, pipe_var)?;
-        return inferExprMode(az, transformed, emit);
+        return inferExprMode(az, az.pool.transformPipelineRhs(bin.right, pipe_var)?, emit);
+    }
+    if ((bin.op == BinaryOp.LogicalOr || bin.op == BinaryOp.Concat) && bin.left != NO_NODE) {
+        let rhs_stack = ManagedVec<ExprId>.init(az.alloc);
+        rhs_stack.push(bin.right)?;
+        let cur = bin.left;
+        while (cur != NO_NODE) {
+            switch (az.pool.getExpr(cur)) {
+                .Bin => |lb| { if (lb.op != bin.op) break; rhs_stack.push(lb.right)?; cur = lb.left; },
+                else => break,
+            }
+        }
+        let acc = (inferExprMode(az, cur, emit)?) orelse return null;
+        let k = rhs_stack.len;
+        while (k > 0) {
+            k -= 1;
+            const rt = (inferExprMode(az, rhs_stack.items[k], emit)?) orelse return null;
+            acc = if (bin.op == BinaryOp.LogicalOr)
+                (if (rt != TY_BOOL && (acc == TY_ANY || acc == TY_UNKNOWN || az.ty_pool.get(acc) == .Optional || az.ty_pool.get(acc) == .Ref)) rt else TY_BOOL)
+            else
+                (if (acc == TY_STRING || rt == TY_STRING) TY_STRING else if (acc != TY_UNKNOWN) acc else rt);
+        }
+        return acc;
     }
 
     const left = (inferExprMode(az, bin.left, emit)?) orelse return null;
@@ -267,12 +278,8 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
             const r_opt = inferExprMode(az, bin.right, emit)?;
             az.exitScope();
             right = r_opt orelse return null;
-        } else {
-            right = (inferExprMode(az, bin.right, emit)?) orelse return null;
-        }
-    } else {
-        right = (inferExprMode(az, bin.right, emit)?) orelse return null;
-    }
+        } else { right = (inferExprMode(az, bin.right, emit)?) orelse return null; }
+    } else { right = (inferExprMode(az, bin.right, emit)?) orelse return null; }
 
     if (bin.op == BinaryOp.Assign) {
         if (bin.left != NO_NODE) {
@@ -280,20 +287,14 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
                 .Ident => |ident| {
                     const nm = az.pool.identText(az.source, ident);
                     if (std.mem.eql(u8, nm, "_")) return right;
-                    if (isConstVar(az, nm)) {
-                        if (emit) emitConstAssignment(az, nm, bin.span)?;
-                        return null;
-                    }
+                    if (isConstVar(az, nm)) { if (emit) emitConstAssignment(az, nm, bin.span)?; return null; }
                 },
                 .Index => |idx_e| {
                     if (idx_e.obj != NO_NODE) {
                         switch (az.pool.getExpr(idx_e.obj)) {
                             .Ident => |ident| {
                                 const nm = az.pool.identText(az.source, ident);
-                                if (isConstVar(az, nm)) {
-                                    if (emit) emitConstAssignment(az, nm, bin.span)?;
-                                    return null;
-                                }
+                                if (isConstVar(az, nm)) { if (emit) emitConstAssignment(az, nm, bin.span)?; return null; }
                             },
                             else => {},
                         }

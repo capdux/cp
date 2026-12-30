@@ -1015,12 +1015,20 @@ fn inferMemberCallType(
                     }
                 }
                 if (std.mem.eql(u8, prop, "getField")) {
-                    const fi = mkRefType(cg, Span.empty(), "FieldInfo")?;
-                    return cg.pool.pushType(TypeNode{ Optional: fi });
+                    if (tn := resolveVarTypeName(cg, osym)) {
+                        if (std.mem.eql(u8, tn, "TypeInfo")) {
+                            const fi = mkRefType(cg, Span.empty(), "FieldInfo")?;
+                            return cg.pool.pushType(TypeNode{ Optional: fi });
+                        }
+                    }
                 }
                 if (std.mem.eql(u8, prop, "getMethod")) {
-                    const mi = mkRefType(cg, Span.empty(), "MethodInfo")?;
-                    return cg.pool.pushType(TypeNode{ Optional: mi });
+                    if (tn := resolveVarTypeName(cg, osym)) {
+                        if (std.mem.eql(u8, tn, "TypeInfo")) {
+                            const mi = mkRefType(cg, Span.empty(), "MethodInfo")?;
+                            return cg.pool.pushType(TypeNode{ Optional: mi });
+                        }
+                    }
                 }
             },
             else => {},
@@ -1166,12 +1174,47 @@ fn inferBinExprType(
         return inferCpTypeWithMock(cg, left, mock_types);
     }
     if (op == BinaryOp.Add) {
-        const l_ty = inferCpTypeWithMock(cg, left, mock_types)?;
+        let cur = left;
+        let has_str = false;
+        let last_ty: TypeId = NO_NODE;
+        while (cur != NO_NODE) {
+            switch (cg.pool.getExpr(cur)) {
+                .Bin => |lb| {
+                    if (lb.op != BinaryOp.Add) break;
+                    const rt = inferCpTypeWithMock(cg, lb.right, mock_types)?;
+                    if (rt != NO_NODE && cg.pool.getType(rt) == .String) has_str = true;
+                    if (last_ty == NO_NODE && rt != NO_NODE) last_ty = rt;
+                    cur = lb.left;
+                },
+                else => break,
+            }
+        }
+        const l_ty = inferCpTypeWithMock(cg, cur, mock_types)?;
         const r_ty = inferCpTypeWithMock(cg, right, mock_types)?;
-        const l_str = l_ty != NO_NODE && switch (cg.pool.getType(l_ty)) { .String => true, else => false };
-        const r_str = r_ty != NO_NODE && switch (cg.pool.getType(r_ty)) { .String => true, else => false };
-        if (l_str || r_str) return cg.pool.pushType(TypeNode.String);
-        return if (l_ty != NO_NODE) l_ty else r_ty;
+        if (has_str
+            || (l_ty != NO_NODE && cg.pool.getType(l_ty) == .String)
+            || (r_ty != NO_NODE && cg.pool.getType(r_ty) == .String))
+        {
+            return cg.pool.pushType(TypeNode.String);
+        }
+        if (l_ty != NO_NODE) return l_ty;
+        if (r_ty != NO_NODE) return r_ty;
+        return last_ty;
+    }
+    if (op == BinaryOp.Concat) {
+        let cur = left;
+        while (cur != NO_NODE) {
+            switch (cg.pool.getExpr(cur)) {
+                .Bin => |lb| {
+                    if (lb.op != BinaryOp.Concat) break;
+                    cur = lb.left;
+                },
+                else => break,
+            }
+        }
+        const l_ty = inferCpTypeWithMock(cg, cur, mock_types)?;
+        if (l_ty != NO_NODE) return l_ty;
+        return inferCpTypeWithMock(cg, right, mock_types);
     }
     switch (op) {
         .Eq, .NotEq, .Lt, .Gt, .LtEq, .GtEq => {

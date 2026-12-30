@@ -850,39 +850,41 @@ pub struct ModuleFeatures {
                     _.scanExpr(alloc, pool, source, eids[i])?;
                 }
             },
-            .Bin => |b| {
-                switch (b.op) {
-                    .Eq, .NotEq => {
-                        if (!_.is_lib_mode) {
-                            const simple_cmp = isSimpleEqOperand(pool, b.left) || isSimpleEqOperand(pool, b.right);
-                            if (!simple_cmp) {
-                                _.needs_equality = true;
-                            }
-                        }
-                    },
-                    .Add => {
-                        if (!_.is_lib_mode) _.needs_add = true;
-                    },
-                    .Lt, .Gt, .LtEq, .GtEq => {
-                        if (!_.is_lib_mode) _.needs_comparison = true;
-                    },
-                    .Shl, .Shr => {
-                        _.needs_shift = true;
-                    },
-                    .Assign => {
-                        if (b.left != NO_NODE) {
-                            switch (pool.getExpr(b.left)) {
-                                .Index => {
-                                    _.needs_cast_int = true;
+            .Bin => |b0| {
+                let cur_id = eid;
+                while (cur_id != NO_NODE) {
+                    switch (pool.getExpr(cur_id)) {
+                        .Bin => |b| {
+                            switch (b.op) {
+                                .Eq, .NotEq => {
+                                    if (!_.is_lib_mode) {
+                                        const simple_cmp = isSimpleEqOperand(pool, b.left) || isSimpleEqOperand(pool, b.right);
+                                        if (!simple_cmp) _.needs_equality = true;
+                                    }
+                                },
+                                .Add => { if (!_.is_lib_mode) _.needs_add = true; },
+                                .Lt, .Gt, .LtEq, .GtEq => { if (!_.is_lib_mode) _.needs_comparison = true; },
+                                .Shl, .Shr => { _.needs_shift = true; },
+                                .Assign => {
+                                    if (b.left != NO_NODE) {
+                                        switch (pool.getExpr(b.left)) {
+                                            .Index => { _.needs_cast_int = true; },
+                                            else => {},
+                                        }
+                                    }
                                 },
                                 else => {},
                             }
-                        }
-                    },
-                    else => {},
+                            _.scanExpr(alloc, pool, source, b.right)?;
+                            cur_id = b.left;
+                        },
+                        else => {
+                            _.scanExpr(alloc, pool, source, cur_id)?;
+                            break;
+                        },
+                    }
                 }
-                _.scanExpr(alloc, pool, source, b.left)?;
-                _.scanExpr(alloc, pool, source, b.right)?;
+                * = b0;
             },
             .New => |c| {
                 if (c.callee != NO_NODE) {
