@@ -372,7 +372,7 @@ impl Codegen {
                 "@fs_is_dir" => {
                     let p = self.generate_expr(&call.args[0]);
                     let rt_io = self.rt_sym("global_io");
-                    format!("(blk: {{ const stat = @import(\"std\").Io.Dir.statFile(.cwd(), {}, {}, .{{}}) catch unreachable; break :blk stat.kind == .directory; }})", rt_io, p)
+                    format!("(blk: {{ const is_dir = if (@import(\"std\").Io.Dir.statFile(.cwd(), {}, {}, .{{}})) |stat| stat.kind == .directory else |_| false; break :blk is_dir; }})", rt_io, p)
                 }
                 "@fs_remove" => {
                     let p = self.generate_expr(&call.args[0]);
@@ -399,7 +399,7 @@ impl Codegen {
                 "@fs_exists" => {
                     let p = self.generate_expr(&call.args[0]);
                     let rt_io = self.rt_sym("global_io");
-                    format!("(blk: {{ const is_exists = if (@import(\"std\").Io.Dir.statFile(.cwd(), {}, {}, .{{}})) |_| true else |err| if (err == error.FileNotFound) false else unreachable; break :blk is_exists; }})", rt_io, p)
+                    format!("(blk: {{ const is_exists = if (@import(\"std\").Io.Dir.statFile(.cwd(), {}, {}, .{{}})) |_| true else |_| false; break :blk is_exists; }})", rt_io, p)
                 }
                 "@crypto_uuid" => {
                     let allocator = if self.is_state_machine {

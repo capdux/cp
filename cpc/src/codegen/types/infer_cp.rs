@@ -590,6 +590,63 @@ impl Codegen {
                                 if prop == "release" || prop == "unlock" {
                                     return Some(Type::Void);
                                 }
+                            } else if id.sym == "TypeInfo" {
+                                if prop == "getField" {
+                                    return Some(Type::Optional(Box::new(Type::Ref(Ident {
+                                        span: mem.prop.span,
+                                        sym: "FieldInfo".to_string(),
+                                    }))));
+                                }
+                                if prop == "getMethod" {
+                                    return Some(Type::Optional(Box::new(Type::Ref(Ident {
+                                        span: mem.prop.span,
+                                        sym: "MethodInfo".to_string(),
+                                    }))));
+                                }
+                            } else {
+                                let base = id
+                                    .sym
+                                    .split(|ch| ch == '<' || ch == '(')
+                                    .next()
+                                    .unwrap_or(&id.sym);
+                                let resolved_base = self.resolve_type_alias_sym(base);
+                                let method_ret = self
+                                    .lookup_method(&id.sym, prop)
+                                    .or_else(|| {
+                                        if resolved_base != base {
+                                            self.lookup_method(resolved_base, prop)
+                                        } else {
+                                            None
+                                        }
+                                    })
+                                    .and_then(|(_, rt, _)| rt);
+                                if let Some(rt) = method_ret {
+                                    let rt = Self::resolve_this_type(rt, &id.sym);
+                                    if self.in_try_region {
+                                        if let Type::ResultType { ok, .. } = &rt {
+                                            return Some((**ok).clone());
+                                        }
+                                    }
+                                    return Some(rt);
+                                }
+                                if let Some(en) = self
+                                    .enum_defs
+                                    .get(&id.sym)
+                                    .or_else(|| self.enum_defs.get(resolved_base))
+                                {
+                                    if let Some(m) = en.methods.iter().find(|m| m.ident.sym == prop)
+                                    {
+                                        if let Some(rt) = m.return_type.clone() {
+                                            let rt = Self::resolve_this_type(rt, &id.sym);
+                                            if self.in_try_region {
+                                                if let Type::ResultType { ok, .. } = &rt {
+                                                    return Some((**ok).clone());
+                                                }
+                                            }
+                                            return Some(rt);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -841,13 +898,17 @@ impl Codegen {
                                 }
                             }
                         }
-                        if mem.prop.sym == "getField" {
+                        if mem.prop.sym == "getField"
+                            && self.resolve_var_type_name(&oid.sym).as_deref() == Some("TypeInfo")
+                        {
                             return Some(Type::Optional(Box::new(Type::Ref(Ident {
                                 span: Span { start: 0, end: 0 },
                                 sym: "FieldInfo".to_string(),
                             }))));
                         }
-                        if mem.prop.sym == "getMethod" {
+                        if mem.prop.sym == "getMethod"
+                            && self.resolve_var_type_name(&oid.sym).as_deref() == Some("TypeInfo")
+                        {
                             return Some(Type::Optional(Box::new(Type::Ref(Ident {
                                 span: Span { start: 0, end: 0 },
                                 sym: "MethodInfo".to_string(),

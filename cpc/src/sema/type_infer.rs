@@ -1059,7 +1059,7 @@ impl Analyzer {
                 "@fs_read_file" | "@fs_read_async" | "@net_read_async" | "@http_fetch" => {
                     Ok(Type::String)
                 }
-                "@fs_exists" => Ok(Type::Bool),
+                "@fs_exists" | "@fs_is_dir" => Ok(Type::Bool),
                 "@net_connect" | "@net_listen" | "@net_accept_async" | "@net_write_async" => {
                     Ok(Type::I32)
                 }

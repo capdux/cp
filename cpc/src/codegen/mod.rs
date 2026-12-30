@@ -3954,4 +3954,180 @@ pub fn caller()! {
             zig
         );
     }
+
+    #[test]
+    fn test_optional_capture_raii_auto_deinit() {
+        let src = r#"
+pub struct OwnedBuf {
+    pub len: usize = 0;
+    ~init() {
+        _.len = 0;
+    }
+}
+
+pub struct Holder {
+    pub buf: OwnedBuf? = null;
+}
+
+pub fn makeOwnedOpt(): OwnedBuf? {
+    return OwnedBuf{ len: 4 };
+}
+
+pub fn useRvalueCapture(): usize {
+    if (v := makeOwnedOpt()) {
+        return v.len;
+    }
+    return 0;
+}
+
+pub fn returnRvalueCapture(): OwnedBuf? {
+    if (rv := makeOwnedOpt()) {
+        return rv;
+    }
+    return null;
+}
+
+pub fn whileRvalueCapture(): usize {
+    while (w := makeOwnedOpt()) {
+        return w.len;
+    }
+    return 0;
+}
+
+pub fn useLocalOptCapture(): usize {
+    const opt = makeOwnedOpt();
+    if (lv := opt) {
+        return lv.len;
+    }
+    return 0;
+}
+
+pub fn useFieldOptCapture(h: Holder): usize {
+    if (fv := h.buf) {
+        return fv.len;
+    }
+    return 0;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            zig.contains("var __v_moved = false;")
+                && zig.contains("defer if (!__v_moved)")
+                && zig.contains("var v = __cp_cap_"),
+            "expected rvalue if-capture `v` to emit mutable local + defer __cp_deinit, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("var __rv_moved = false;") && zig.contains("__rv_moved = true;"),
+            "expected returned rvalue if-capture `rv` to set __rv_moved = true, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("var __w_moved = false;")
+                && zig.contains("defer if (!__w_moved)")
+                && zig.contains("var w = __cp_cap_"),
+            "expected rvalue while-capture `w` to emit mutable local + defer __cp_deinit, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("var __opt_moved = false;") && !zig.contains("var __lv_moved = false;"),
+            "local optional capture `lv := opt` must NOT emit a second defer (avoid double-free), got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("var __fv_moved = false;"),
+            "struct field optional capture `fv := h.buf` must NOT emit capture defer, got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_fs_exists_and_fs_is_dir_no_panic() {
+        let src = r#"
+pub fn checkPath(p: string): bool {
+    const e = @fs_exists(p);
+    const d = @fs_is_dir(p);
+    return e && d;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            !zig.contains("unreachable"),
+            "@fs_exists and @fs_is_dir must never emit unreachable/catch unreachable, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("else |_| false"),
+            "@fs_exists and @fs_is_dir must safely return false on any error, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("|stat| stat.kind == .directory else |_| false"),
+            "@fs_is_dir must check stat.kind == .directory and return false on error, got:\n{}",
+            zig
+        );
+    }
+
+    #[test]
+    fn test_non_optional_getfield_no_spurious_unwrap() {
+        let src = r#"
+pub struct Field {
+    pub ty: u32 = 0;
+}
+
+pub struct Pool {
+    pub f: Field = Field{ ty: 7 };
+    pub fn getField(id: u32): Field {
+        * = id;
+        return _.f;
+    }
+    pub fn getMethod(id: u32): Field {
+        * = id;
+        return _.f;
+    }
+}
+
+pub struct Checker {
+    pub pool: Pool = Pool{};
+    pub fn checkField(id: u32): u32 {
+        return _.pool.getField(id).ty;
+    }
+    pub fn checkMethod(id: u32): u32 {
+        return _.pool.getMethod(id).ty;
+    }
+}
+
+pub fn checkDirect(p: Pool, id: u32): u32 {
+    return p.getField(id).ty;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            !zig.contains(".?.ty"),
+            "non-optional getField/getMethod must NOT emit spurious `.?` unwrap, got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("self.pool.getField(id).ty")
+                && zig.contains("self.pool.getMethod(id).ty")
+                && zig.contains("p.getField(id).ty"),
+            "expected direct `.ty` access without `.?`, got:\n{}",
+            zig
+        );
+    }
 }

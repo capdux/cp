@@ -1976,13 +1976,35 @@ impl Codegen {
                         self.narrowed_null_vars = old_narrowed;
                     }
                 } else {
+                    let saved_drop_flags_if = self.drop_flag_vars.clone();
                     let (
                         saved_cap_local,
                         saved_cap_cp,
                         was_mut_loop,
                         saved_cap_rename,
                         saved_cap_borrow,
+                        cap_raii_info,
                     ) = if let Some(cap) = &i.capture {
+                        let raw_test_cp_ty = self.infer_cp_type(&i.test);
+                        let test_cp_ty = raw_test_cp_ty.clone().map(|t| match t {
+                            Type::BorrowType { inner, .. } => *inner,
+                            other => other,
+                        });
+                        let unwrapped_ty = match &test_cp_ty {
+                            Some(Type::Optional(inner)) => (**inner).clone(),
+                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
+                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
+                            Some(other) => other.clone(),
+                            None => Type::Any,
+                        };
+                        let (cap_needs_drop, cap_needs_err_drop) = self.capture_needs_raii_drop(
+                            &i.test,
+                            &cap.sym,
+                            i.is_ptr_capture,
+                            raw_test_cp_ty.as_ref(),
+                            &unwrapped_ty,
+                        );
+                        let cap_needs_any_drop = cap_needs_drop || cap_needs_err_drop;
                         let prev_rename = self.local_renames.get(&cap.sym).cloned();
                         let cap_zig = if cap.sym == "_" {
                             "_".to_string()
@@ -1997,21 +2019,25 @@ impl Codegen {
                         } else {
                             false
                         };
-                        let ptr_prefix = if i.is_ptr_capture { "*" } else { "" };
-                        self.write_to_case(&format!(
-                            "if ({}) |{}{}| {{",
-                            test, ptr_prefix, cap_zig
-                        ));
-                        let test_cp_ty = self.infer_cp_type(&i.test).map(|t| match t {
-                            Type::BorrowType { inner, .. } => *inner,
-                            other => other,
-                        });
-                        let unwrapped_ty = match &test_cp_ty {
-                            Some(Type::Optional(inner)) => (**inner).clone(),
-                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
-                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
-                            Some(other) => other.clone(),
-                            None => Type::Any,
+                        let cap_raii = if cap_needs_any_drop {
+                            let cap_tmp_id = self.lambda_counter;
+                            self.lambda_counter += 1;
+                            let cap_tmp = format!("__cp_cap_{}", cap_tmp_id);
+                            self.write_to_case(&format!("if ({}) |{}| {{", test, cap_tmp));
+                            Some((
+                                cap.sym.clone(),
+                                cap_zig,
+                                Some(cap_tmp),
+                                cap_needs_drop,
+                                cap_needs_err_drop,
+                            ))
+                        } else {
+                            let ptr_prefix = if i.is_ptr_capture { "*" } else { "" };
+                            self.write_to_case(&format!(
+                                "if ({}) |{}{}| {{",
+                                test, ptr_prefix, cap_zig
+                            ));
+                            None
                         };
                         let zig_ty = if i.is_ptr_capture {
                             self.map_type(&Type::BorrowType {
@@ -2027,7 +2053,9 @@ impl Codegen {
                         while let Expr::Member(m) = root_test_expr {
                             root_test_expr = &m.obj;
                         }
-                        let prev_borrow = if let Expr::Ident(test_id) = root_test_expr {
+                        let prev_borrow = if cap_needs_any_drop {
+                            self.var_borrow_sources.remove(&cap.sym)
+                        } else if let Expr::Ident(test_id) = root_test_expr {
                             if self.current_fn_params.contains(&test_id.sym) {
                                 let cap_is_mut = i.is_ptr_capture
                                     || !matches!(
@@ -2060,13 +2088,23 @@ impl Codegen {
                         };
                         let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
                         let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
-                        (prev_l, prev_cp, was_mut, prev_rename, prev_borrow)
+                        (prev_l, prev_cp, was_mut, prev_rename, prev_borrow, cap_raii)
                     } else {
                         self.write_to_case(&format!("if ({}) {{", test));
-                        (None, None, false, None, None)
+                        (None, None, false, None, None, None)
                     };
                     self.indent();
-                    if let Some(cap) = &i.capture {
+                    if let Some((cap_sym, cap_zig, cap_tmp, needs_drop, needs_err_drop)) =
+                        &cap_raii_info
+                    {
+                        self.emit_capture_raii_deinit(
+                            cap_sym,
+                            cap_zig,
+                            cap_tmp.as_deref(),
+                            *needs_drop,
+                            *needs_err_drop,
+                        );
+                    } else if let Some(cap) = &i.capture {
                         let already_discarded = if let Stmt::Block(b) = &*i.cons {
                             b.body.iter().any(|st| {
                                 matches!(
@@ -2162,6 +2200,7 @@ impl Codegen {
                             self.var_borrow_sources.remove(&cap.sym);
                         }
                     }
+                    self.drop_flag_vars = saved_drop_flags_if.clone();
                     self.narrowed_null_vars = old_narrowed.clone();
                     self.current_scope_depth -= 1;
                     self.dedent();
@@ -2211,6 +2250,7 @@ impl Codegen {
                             self.block_locals = bl;
                             self.local_renames = lr;
                         }
+                        self.drop_flag_vars = saved_drop_flags_if;
                         self.narrowed_null_vars = old_narrowed;
                         self.current_scope_depth -= 1;
                         self.dedent();
@@ -2256,8 +2296,29 @@ impl Codegen {
                 } else {
                     String::new()
                 };
-                let (saved_cap_local, saved_cap_cp, was_mut_loop, saved_cap_rename) =
+                let saved_drop_flags_while = self.drop_flag_vars.clone();
+                let (saved_cap_local, saved_cap_cp, was_mut_loop, saved_cap_rename, cap_raii_info) =
                     if let Some(cap) = &w.capture {
+                        let raw_test_cp_ty = self.infer_cp_type(&w.test);
+                        let test_cp_ty = raw_test_cp_ty.clone().map(|t| match t {
+                            Type::BorrowType { inner, .. } => *inner,
+                            other => other,
+                        });
+                        let unwrapped_ty = match &test_cp_ty {
+                            Some(Type::Optional(inner)) => (**inner).clone(),
+                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
+                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
+                            Some(other) => other.clone(),
+                            None => Type::Any,
+                        };
+                        let (cap_needs_drop, cap_needs_err_drop) = self.capture_needs_raii_drop(
+                            &w.test,
+                            &cap.sym,
+                            w.is_ptr_capture,
+                            raw_test_cp_ty.as_ref(),
+                            &unwrapped_ty,
+                        );
+                        let cap_needs_any_drop = cap_needs_drop || cap_needs_err_drop;
                         let prev_rename = self.local_renames.get(&cap.sym).cloned();
                         let cap_zig = if cap.sym == "_" {
                             "_".to_string()
@@ -2273,21 +2334,40 @@ impl Codegen {
                             false
                         };
                         let inline_prefix = if w.is_inline { "inline " } else { "" };
-                        let ptr_prefix = if w.is_ptr_capture { "*" } else { "" };
-                        self.write_to_case(&format!(
-                            "{}{}while ({}) |{}{}|{} {{",
-                            lbl_prefix, inline_prefix, test, ptr_prefix, cap_zig, cont_suffix
-                        ));
-                        let test_cp_ty = self.infer_cp_type(&w.test).map(|t| match t {
-                            Type::BorrowType { inner, .. } => *inner,
-                            other => other,
-                        });
-                        let unwrapped_ty = match &test_cp_ty {
-                            Some(Type::Optional(inner)) => (**inner).clone(),
-                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
-                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
-                            Some(other) => other.clone(),
-                            None => Type::Any,
+                        let cap_raii = if cap_needs_any_drop && w.continue_expr.is_none() {
+                            let cap_tmp_id = self.lambda_counter;
+                            self.lambda_counter += 1;
+                            let cap_tmp = format!("__cp_cap_{}", cap_tmp_id);
+                            self.write_to_case(&format!(
+                                "{}{}while ({}) |{}|{} {{",
+                                lbl_prefix, inline_prefix, test, cap_tmp, cont_suffix
+                            ));
+                            Some((
+                                cap.sym.clone(),
+                                cap_zig,
+                                Some(cap_tmp),
+                                cap_needs_drop,
+                                cap_needs_err_drop,
+                            ))
+                        } else if cap_needs_any_drop {
+                            self.write_to_case(&format!(
+                                "{}{}while ({}) |{}|{} {{",
+                                lbl_prefix, inline_prefix, test, cap_zig, cont_suffix
+                            ));
+                            Some((
+                                cap.sym.clone(),
+                                cap_zig,
+                                None,
+                                cap_needs_drop,
+                                cap_needs_err_drop,
+                            ))
+                        } else {
+                            let ptr_prefix = if w.is_ptr_capture { "*" } else { "" };
+                            self.write_to_case(&format!(
+                                "{}{}while ({}) |{}{}|{} {{",
+                                lbl_prefix, inline_prefix, test, ptr_prefix, cap_zig, cont_suffix
+                            ));
+                            None
                         };
                         let zig_ty = if w.is_ptr_capture {
                             self.map_type(&Type::BorrowType {
@@ -2300,17 +2380,37 @@ impl Codegen {
                         };
                         let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
                         let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
-                        (prev_l, prev_cp, was_mut, prev_rename)
+                        (prev_l, prev_cp, was_mut, prev_rename, cap_raii)
                     } else {
                         let inline_prefix = if w.is_inline { "inline " } else { "" };
                         self.write_to_case(&format!(
                             "{}{}while ({}){} {{",
                             lbl_prefix, inline_prefix, test, cont_suffix
                         ));
-                        (None, None, false, None)
+                        (None, None, false, None, None)
                     };
                 self.indent();
-                if let Some(cap) = &w.capture {
+                if let Some((cap_sym, cap_zig, cap_tmp, needs_drop, needs_err_drop)) =
+                    &cap_raii_info
+                {
+                    if cap_tmp.is_none() {
+                        let cap_used = if self.fast_borrow_path {
+                            self.fast_used_idents.contains(cap_sym)
+                        } else {
+                            self.last_use_map.contains_key(cap_sym)
+                        };
+                        if cap_sym != "_" && !cap_used {
+                            self.write_to_case(&format!("_ = &{};", cap_zig));
+                        }
+                    }
+                    self.emit_capture_raii_deinit(
+                        cap_sym,
+                        cap_zig,
+                        cap_tmp.as_deref(),
+                        *needs_drop,
+                        *needs_err_drop,
+                    );
+                } else if let Some(cap) = &w.capture {
                     let cap_used = if self.fast_borrow_path {
                         self.fast_used_idents.contains(&cap.sym)
                     } else {
@@ -2373,6 +2473,7 @@ impl Codegen {
                         self.local_renames.remove(&cap.sym);
                     }
                 }
+                self.drop_flag_vars = saved_drop_flags_while;
                 self.narrowed_null_vars = old_narrowed;
                 self.current_scope_depth -= 1;
                 self.dedent();
@@ -4237,6 +4338,77 @@ impl Codegen {
             Some("ctx.self.*".to_string())
         } else {
             Some("self.*".to_string())
+        }
+    }
+
+    fn capture_needs_raii_drop(
+        &self,
+        test_expr: &Expr,
+        cap_sym: &str,
+        is_ptr_capture: bool,
+        raw_test_cp_ty: Option<&Type>,
+        unwrapped_ty: &Type,
+    ) -> (bool, bool) {
+        if self.is_state_machine || is_ptr_capture || cap_sym == "_" {
+            return (false, false);
+        }
+        let is_raw_or_borrow = raw_test_cp_ty.map_or(false, Self::is_raw_ptr_or_borrow_type)
+            || Self::is_raw_ptr_or_borrow_type(unwrapped_ty);
+        if is_raw_or_borrow {
+            return (false, false);
+        }
+        let is_explicit_move = matches!(test_expr, Expr::Move(_));
+        let is_field_or_elem_read = matches!(
+            test_expr,
+            Expr::Member(_) | Expr::Index { .. } | Expr::Deref(_)
+        );
+        let is_plain_ident_read = matches!(test_expr, Expr::Ident(_));
+        if !is_explicit_move && (is_field_or_elem_read || is_plain_ident_read) {
+            return (false, false);
+        }
+        let needs_drop = self.type_has_release(Some(unwrapped_ty));
+        let needs_err_drop =
+            self.current_fn_returns_error_union() && self.type_has_err_release(Some(unwrapped_ty));
+        (needs_drop, needs_err_drop)
+    }
+
+    fn emit_capture_raii_deinit(
+        &mut self,
+        cap_sym: &str,
+        cap_zig: &str,
+        cap_tmp: Option<&str>,
+        needs_drop: bool,
+        needs_err_drop: bool,
+    ) {
+        if let Some(tmp) = cap_tmp {
+            self.write_to_case(&format!("var {} = {};", cap_zig, tmp));
+            self.write_to_case(&format!("_ = &{};", cap_zig));
+        }
+        self.drop_flag_vars.insert(cap_sym.to_string());
+        self.write_to_case(&format!(
+            "var __{0}_moved = false; _ = &__{0}_moved;",
+            cap_sym
+        ));
+        if needs_drop {
+            let drop_body = Self::build_drop_call_snippet(cap_zig);
+            self.write_to_case(&format!(
+                "defer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
+                cap_sym, drop_body
+            ));
+        }
+        if needs_err_drop {
+            let err_drop_body = Self::build_err_drop_call_snippet(cap_zig);
+            if needs_drop {
+                self.write_to_case(&format!(
+                    "errdefer if (!__{0}_moved) {{ {1} }};",
+                    cap_sym, err_drop_body
+                ));
+            } else {
+                self.write_to_case(&format!(
+                    "errdefer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
+                    cap_sym, err_drop_body
+                ));
+            }
         }
     }
 }

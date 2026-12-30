@@ -133,12 +133,6 @@ impl Codegen {
                             return "void".to_string();
                         }
                     } else if let Expr::Member(mem) = &*call.callee {
-                        if mem.prop.sym == "getField" {
-                            return "?FieldInfo".to_string();
-                        }
-                        if mem.prop.sym == "getMethod" {
-                            return "?MethodInfo".to_string();
-                        }
                         if let Expr::Ident(obj_id) = &*mem.obj {
                             if obj_id.sym == "super" {
                                 if let Some(c_name) = &self.current_class_name {
@@ -178,6 +172,16 @@ impl Codegen {
                                 {
                                     return self.map_type(&ret_ty);
                                 }
+                            }
+                        }
+                        if mem.prop.sym == "getField" || mem.prop.sym == "getMethod" {
+                            let obj_zig = self.infer_zig_type(None, Some(&mem.obj));
+                            if obj_zig == "*const TypeInfo" || obj_zig == "TypeInfo" {
+                                return if mem.prop.sym == "getField" {
+                                    "?FieldInfo".to_string()
+                                } else {
+                                    "?MethodInfo".to_string()
+                                };
                             }
                         }
                         let prop = mem.prop.sym.as_str();
