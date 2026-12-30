@@ -1,0 +1,777 @@
+// cpc_cp/src/codegen/decl_class.cp
+// 1:1 lossless port of `cpc/src/codegen/decl_class.rs` + trait/impl/function emission.
+// Exports exact cross-module contract signatures:
+//   - emitFunction(cg: *Codegen, fn_id: FuncId, in_container: bool): RaiiColError!void
+//   - emitClassDecl(cg: *Codegen, cls_id: ClassId): RaiiColError!void
+//   - emitTraitDecl(cg: *Codegen, tr_id: TraitDeclId): RaiiColError!void
+//   - emitImplDecl(cg: *Codegen, imp_id: ImplDeclId): RaiiColError!void
+
+import std from "std";
+import { OwnedBytes, ManagedVec, RaiiColError } from "cap:col";
+import { Span, NO_NODE } from "../span.cp";
+import {
+    IdRange, Ident, FuncId, ClassId, TraitDeclId, ImplDeclId,
+    ContainerTestId, Field, MetaItem, MetaArg, TypeNode, ExprId, Expr, Lit,
+} from "../ast.cp";
+import { Codegen, CgStr } from "./state.cp";
+import { escapeZigIdent, lowerStructBody } from "./zig_escape.cp";
+import { fnv1aTypeId, typeToDisplayString } from "./types_meta.cp";
+import { mapTypeToOwned, mapTypeToZig } from "./types_map.cp";
+import { emitExprToOwned } from "./expr/mod.cp";
+import { emitStmt } from "./stmt.cp";
+import { emitExprWithExpectedFieldType } from "./stmt_var.cp";
+import { computeLastUsesBlock } from "./borrow.cp";
+import { emitFunctionLogic } from "./actor.cp";
+import { blockContainsIdent } from "./actor_cps.cp";
+import {
+    isTraitMethodObjectSafe, appendMangledTypeForImplNs,
+} from "./decl_enum.cp";
+
+// ============================================================================
+// Required Public Cross-Module Contract Entry Points
+// ============================================================================
+
+/// Emits a top-level or container method function (`in_container` uses `cg.current_class_name`).
+pub fn emitFunction(cg: *Codegen, fn_id: FuncId, in_container: bool): RaiiColError!void {
+    const owner: ([]const u8)? = if (in_container && !cg.current_class_name.isEmpty())
+        cg.strSlice(cg.current_class_name)
+    else
+        null;
+    return emitFunctionLogic(cg, fn_id, owner);
+}
+
+pub fn emitClassDecl(cg: *Codegen, cls_id: ClassId): RaiiColError!void {
+    return emitClassDeclInner(cg, cls_id, false);
+}
+
+// ============================================================================
+// Trait & Impl Declaration Emission (`emitTraitDecl`, `emitImplDecl`)
+// ============================================================================
+
+pub fn emitTraitDecl(cg: *Codegen, tr_id: TraitDeclId): RaiiColError!void {
+    const tr = cg.pool.getTrait(tr_id);
+    const tname = cg.astIdentText(tr.ident);
+    const gp_ids = cg.pool.getIdSlice(tr.generic_params);
+
+    if (gp_ids.len > 0) {
+        let gp_str = OwnedBytes.init(cg.alloc);
+        let gi: usize = 0;
+        while (gi < gp_ids.len) : (gi += 1) {
+            if (gi > 0) gp_str.appendSlice(", ")?;
+            switch (cg.pool.getGenericParam(gp_ids[gi])) {
+                .Const => |gc| {
+                    const mty = mapTypeToOwned(cg, gc.ty)?;
+                    gp_str.appendFmt("comptime {s}: {s}", .{ cg.astIdentText(gc.ident), mty.asSlice() })?;
+                },
+                .Type => |gt| {
+                    gp_str.appendFmt("comptime {s}: type", .{cg.astIdentText(gt.ident)})?;
+                },
+            }
+        }
+        let hdr = OwnedBytes.init(cg.alloc);
+        hdr.appendFmt("pub fn {s}({s}) type {{", .{ tname, gp_str.asSlice() })?;
+        cg.writeln(hdr.asSlice())?;
+        cg.indent();
+        gi = 0;
+        while (gi < gp_ids.len) : (gi += 1) {
+            const gname = switch (cg.pool.getGenericParam(gp_ids[gi])) {
+                .Const => |gc| cg.astIdentText(gc.ident),
+                .Type => |gt| cg.astIdentText(gt.ident),
+            };
+            let ul = OwnedBytes.init(cg.alloc);
+            ul.appendFmt("_ = {s};", .{gname})?;
+            cg.writeln(ul.asSlice())?;
+        }
+        cg.writeln("return struct {};")?;
+        cg.dedent();
+        cg.writeln("}\n")?;
+        return;
+    }
+
+    let hdr = OwnedBytes.init(cg.alloc);
+    hdr.appendFmt(
+        "pub const {s} = struct {{ ptr: *anyopaque, vtable: *const @This().VTable, pub const VTable = struct {{",
+        .{tname},
+    )?;
+    cg.writeln(hdr.asSlice())?;
+    cg.indent();
+    cg.writeln("__type_id: u64,")?;
+    cg.writeln("__drop: *const fn(ptr: *anyopaque) void,")?;
+
+    const mids = cg.pool.getIdSlice(tr.methods);
+    let mi: usize = 0;
+    while (mi < mids.len) : (mi += 1) {
+        const m = cg.pool.getMethodSig(mids[mi]);
+        if (!isTraitMethodObjectSafe(cg, m)) continue;
+        let p_str = OwnedBytes.fromSlice(cg.alloc, "ptr: *anyopaque")?;
+        const pids = cg.pool.getIdSlice(m.params);
+        let pi: usize = 0;
+        while (pi < pids.len) : (pi += 1) {
+            const p = cg.pool.getParam(pids[pi]);
+            const pname = cg.astIdentText(p.ident);
+            if (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "_")) continue;
+            p_str.appendSlice(", ")?;
+            mapTypeToZig(cg, p.ty, &p_str)?;
+        }
+        const ret = if (m.return_type != NO_NODE)
+            mapTypeToOwned(cg, m.return_type)?
+        else
+            OwnedBytes.fromSlice(cg.alloc, "void")?;
+        let vl = OwnedBytes.init(cg.alloc);
+        if (ret.len > 0 && ret.asSlice()[0] == '!') {
+            vl.appendFmt("{s}: *const fn({s}) anyerror{s},", .{ cg.astIdentText(m.ident), p_str.asSlice(), ret.asSlice() })?;
+        } else {
+            vl.appendFmt("{s}: *const fn({s}) {s},", .{ cg.astIdentText(m.ident), p_str.asSlice(), ret.asSlice() })?;
+        }
+        cg.writeln(vl.asSlice())?;
+    }
+    cg.dedent();
+    cg.writeln("};")?;
+
+    cg.indent();
+    mi = 0;
+    while (mi < mids.len) : (mi += 1) {
+        const m = cg.pool.getMethodSig(mids[mi]);
+        if (!isTraitMethodObjectSafe(cg, m)) continue;
+        let fn_params = OwnedBytes.init(cg.alloc);
+        fn_params.appendFmt("self: {s}", .{tname})?;
+        let call_args = OwnedBytes.fromSlice(cg.alloc, "self.ptr")?;
+        const pids = cg.pool.getIdSlice(m.params);
+        let pi: usize = 0;
+        while (pi < pids.len) : (pi += 1) {
+            const p = cg.pool.getParam(pids[pi]);
+            const pname = cg.astIdentText(p.ident);
+            if (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "_")) continue;
+            const pty = mapTypeToOwned(cg, p.ty)?;
+            fn_params.appendFmt(", {s}: {s}", .{ pname, pty.asSlice() })?;
+            call_args.appendFmt(", {s}", .{pname})?;
+        }
+        const ret = if (m.return_type != NO_NODE)
+            mapTypeToOwned(cg, m.return_type)?
+        else
+            OwnedBytes.fromSlice(cg.alloc, "void")?;
+        const mname = cg.astIdentText(m.ident);
+        let wl = OwnedBytes.init(cg.alloc);
+        wl.appendFmt(
+            "pub fn {s}({s}) {s} {{ return self.vtable.{s}({s}); }}",
+            .{ mname, fn_params.asSlice(), ret.asSlice(), mname, call_args.asSlice() },
+        )?;
+        cg.writeln(wl.asSlice())?;
+    }
+
+    let dc_l = OwnedBytes.init(cg.alloc);
+    dc_l.appendFmt(
+        "pub fn downcast(__cp_self: {s}, comptime __CpTarget: type) ?*__CpTarget {{ if (__cp_self.vtable.__type_id == __CpTarget.__TYPE_ID) return @ptrCast(@alignCast(__cp_self.ptr)); return null; }}",
+        .{tname},
+    )?;
+    cg.writeln(dc_l.asSlice())?;
+    let di_l = OwnedBytes.init(cg.alloc);
+    di_l.appendFmt("pub fn __cp_deinit(self: {s}) void {{ self.vtable.__drop(self.ptr); }}", .{tname})?;
+    cg.writeln(di_l.asSlice())?;
+    let rl_l = OwnedBytes.init(cg.alloc);
+    rl_l.appendFmt("pub fn release(self: {s}) void {{ self.vtable.__drop(self.ptr); }}", .{tname})?;
+    cg.writeln(rl_l.asSlice())?;
+    cg.dedent();
+    cg.writeln("};\n")?;
+}
+
+pub fn emitImplDecl(cg: *Codegen, imp_id: ImplDeclId): RaiiColError!void {
+    const imp = cg.pool.getImpl(imp_id);
+    const target_name = cg.astIdentText(imp.target_name);
+    const trait_name = cg.astIdentText(imp.trait_name);
+    const targs = cg.pool.getIdSlice(imp.trait_type_args);
+
+    if (targs.len == 0 && cg.class_defs.contains(target_name)) {
+        return;
+    }
+    let ns_name = OwnedBytes.init(cg.alloc);
+    if (targs.len == 0) {
+        ns_name.appendFmt("__cp_impl_{s}_for_{s}", .{ trait_name, target_name })?;
+    } else {
+        ns_name.appendFmt("__cp_impl_{s}_", .{trait_name})?;
+        let i: usize = 0;
+        while (i < targs.len) : (i += 1) {
+            if (i > 0) ns_name.appendByte('_')?;
+            appendMangledTypeForImplNs(cg, targs[i], &ns_name)?;
+        }
+        ns_name.appendFmt("_for_{s}", .{target_name})?;
+    }
+
+    let hdr = OwnedBytes.init(cg.alloc);
+    hdr.appendFmt("pub const {s} = struct {{", .{ns_name.asSlice()})?;
+    cg.writeln(hdr.asSlice())?;
+    cg.indent();
+
+    const mids = cg.pool.getIdSlice(imp.methods);
+    let mi: usize = 0;
+    while (mi < mids.len) : (mi += 1) {
+        let m_copy = cg.pool.getFunc(mids[mi]);
+        m_copy.is_pub = true;
+        const pids = cg.pool.getIdSlice(m_copy.params);
+        let has_recv = false;
+        let pi: usize = 0;
+        while (pi < pids.len) : (pi += 1) {
+            const pn = cg.astIdentText(cg.pool.getParam(pids[pi]).ident);
+            if (std.mem.eql(u8, pn, "_") || std.mem.eql(u8, pn, "this") || std.mem.eql(u8, pn, "self")) {
+                has_recv = true;
+                break;
+            }
+        }
+        const uses_recv = blockContainsIdent(cg, m_copy.body, "_")?
+            || blockContainsIdent(cg, m_copy.body, "this")?
+            || blockContainsIdent(cg, m_copy.body, "self")?;
+        if (!has_recv && !uses_recv) m_copy.is_static = true;
+        const synth_fid = cg.pool.pushFunc(m_copy)?;
+        emitFunctionLogic(cg, synth_fid, target_name)?;
+    }
+
+    cg.dedent();
+    cg.writeln("};\n")?;
+}
+
+// ============================================================================
+// Class / Struct / Union / Opaque Declaration Emission (`emitClassDeclInner`)
+// ============================================================================
+
+fn classHasMeta(cg: *Codegen, meta_r: IdRange, name: []const u8): bool {
+    const metas = cg.pool.getIdSlice(meta_r);
+    let i: usize = 0;
+    while (i < metas.len) : (i += 1) {
+        if (std.mem.eql(u8, cg.astIdentText(cg.pool.getMetaItem(metas[i]).name), name)) return true;
+    }
+    return false;
+}
+
+fn findMetaItem(cg: *Codegen, meta_r: IdRange, name: []const u8): MetaItem? {
+    const metas = cg.pool.getIdSlice(meta_r);
+    let i: usize = 0;
+    while (i < metas.len) : (i += 1) {
+        const m = cg.pool.getMetaItem(metas[i]);
+        if (std.mem.eql(u8, cg.astIdentText(m.name), name)) return m;
+    }
+    return null;
+}
+
+fn metaFirstArgExpr(cg: *Codegen, m: MetaItem): ExprId {
+    const aids = cg.pool.getIdSlice(m.args);
+    if (aids.len == 0) return NO_NODE;
+    switch (cg.pool.getMetaArg(aids[0])) {
+        .Positional => |e| return e,
+        .Named => |na| return na.val,
+    }
+}
+
+fn fieldAlignStr(cg: *Codegen, f: Field): RaiiColError!OwnedBytes {
+    let out = OwnedBytes.init(cg.alloc);
+    if (m := findMetaItem(cg, f.meta, "align")) {
+        const arg_e = metaFirstArgExpr(cg, m);
+        if (arg_e != NO_NODE) {
+            const code = emitExprToOwned(cg, arg_e)?;
+            out.appendFmt(" align({s})", .{code.asSlice()})?;
+        } else {
+            out.appendSlice(" align(1)")?;
+        }
+    }
+    return out;
+}
+
+pub fn emitContainerTest(cg: *Codegen, tb_id: ContainerTestId): RaiiColError!void {
+    const tb = cg.pool.getContainerTest(tb_id);
+    const saved_sm = cg.is_state_machine;
+    const saved_depth = cg.current_scope_depth;
+    const saved_idx = cg.current_stmt_idx;
+    const saved_ret = cg.current_fn_ret_ty;
+    let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+
+    cg.is_state_machine = false;
+    cg.current_scope_depth = 1;
+    cg.current_stmt_idx = 0;
+    const void_ty = cg.pool.pushType(TypeNode.Void)?;
+    cg.current_fn_ret_ty = cg.pool.pushType(TypeNode{ ErrorUnion: void_ty })?;
+    let stmt_counter: usize = 0;
+    computeLastUsesBlock(cg, tb.body, &stmt_counter)?;
+    cg.current_case_content.clear();
+
+    const sids = cg.pool.getIdSlice(tb.body.body);
+    let i: usize = 0;
+    while (i < sids.len) : (i += 1) {
+        emitStmt(cg, sids[i])?;
+    }
+    let body_copy = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+
+    cg.current_case_content.clear();
+    cg.current_case_content.pushStr(saved_case.asSlice())?;
+    cg.is_state_machine = saved_sm;
+    cg.current_scope_depth = saved_depth;
+    cg.current_stmt_idx = saved_idx;
+    cg.current_fn_ret_ty = saved_ret;
+
+    let hdr = OwnedBytes.init(cg.alloc);
+    hdr.appendFmt("{s} {{", .{cg.astStrText(tb.header)})?;
+    cg.writeln(hdr.asSlice())?;
+    cg.indent();
+    cg.output.pushStr(body_copy.asSlice())?;
+    cg.dedent();
+    cg.writeln("}")?;
+}
+
+pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiColError!void {
+    const cls = cg.pool.getClass(cls_id);
+    const cname = cg.astIdentText(cls.ident);
+    if (std.mem.eql(u8, cname, "Task")
+        || std.mem.eql(u8, cname, "TypeInfo")
+        || std.mem.eql(u8, cname, "FieldInfo")
+        || std.mem.eql(u8, cname, "MethodInfo")
+        || (!cg.is_lib_mode && std.mem.eql(u8, cname, "Box")))
+    {
+        return;
+    }
+
+    const saved_class_name = cg.current_class_name;
+    cg.current_class_name = cg.internStr(if (is_anon) "@This()" else cname)?;
+
+    const mids = cg.pool.getIdSlice(cls.methods);
+    let has_cp_deinit = false;
+    let has_cp_errdeinit = false;
+    let mi: usize = 0;
+    while (mi < mids.len) : (mi += 1) {
+        const mn = cg.astIdentText(cg.pool.getFunc(mids[mi]).ident);
+        if (std.mem.eql(u8, mn, "__cp_deinit")) has_cp_deinit = true;
+        if (std.mem.eql(u8, mn, "__cp_errdeinit")) has_cp_errdeinit = true;
+    }
+
+    const is_c_abi = classHasMeta(cg, cls.meta, "extern")
+        || classHasMeta(cg, cls.meta, "c")
+        || classHasMeta(cg, cls.meta, "fix")
+        || classHasMeta(cg, cls.meta, "packed")
+        || classHasMeta(cg, cls.meta, "opaque");
+    const needs_dropped_guard = has_cp_deinit && !is_c_abi && !cls.is_union && !cls.is_static;
+    const needs_errdropped_guard = has_cp_errdeinit && !is_c_abi && !cls.is_union && !cls.is_static;
+
+    const fids = cg.pool.getIdSlice(cls.fields);
+    const ezids = cg.pool.getIdSlice(cls.extra_zig);
+    const tbids = cg.pool.getIdSlice(cls.test_blocks);
+
+    // Special `@root` top-level file struct
+    if (classHasMeta(cg, cls.meta, "root")) {
+        if ((cls.is_ref || classHasMeta(cg, cls.meta, "ref")) && !classHasMeta(cg, cls.meta, "value")) {
+            cg.ref_classes.put(cname, 1)?;
+        }
+        let rh = OwnedBytes.init(cg.alloc);
+        rh.appendFmt("pub const {s} = @This();\n", .{cname})?;
+        cg.writeln(rh.asSlice())?;
+        if (needs_dropped_guard) cg.writeln("__cp_dropped: bool = false,")?;
+        if (needs_errdropped_guard) cg.writeln("__cp_errdropped: bool = false,")?;
+        let fi: usize = 0;
+        while (fi < fids.len) : (fi += 1) {
+            const f = cg.pool.getField(fids[fi]);
+            const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+            const fty = mapTypeToOwned(cg, f.ty)?;
+            let fl = OwnedBytes.init(cg.alloc);
+            if (f.default_expr != NO_NODE) {
+                const dv = emitExprWithExpectedFieldType(cg, f.default_expr, f.ty)?;
+                fl.appendFmt("{s}: {s} = {s},", .{ esc_f.asSlice(), fty.asSlice(), dv.asSlice() })?;
+            } else {
+                fl.appendFmt("{s}: {s},", .{ esc_f.asSlice(), fty.asSlice() })?;
+            }
+            cg.writeln(fl.asSlice())?;
+        }
+        mi = 0;
+        while (mi < mids.len) : (mi += 1) {
+            emitFunctionLogic(cg, mids[mi], cname)?;
+        }
+        emitClassExtraZig(cg, ezids)?;
+        let ti: usize = 0;
+        while (ti < tbids.len) : (ti += 1) {
+            emitContainerTest(cg, tbids[ti])?;
+        }
+        emitRefCountIfRequested(cg, cls.meta)?;
+        cg.current_class_name = saved_class_name;
+        return;
+    }
+
+    const type_id = fnv1aTypeId(cname);
+    const struct_kind = computeStructKind(cg, cls_id)?;
+    const gp_ids = cg.pool.getIdSlice(cls.generic_params);
+    const is_generic = !is_anon && gp_ids.len > 0;
+
+    if (is_anon) {
+        let hdr = OwnedBytes.init(cg.alloc);
+        hdr.appendFmt("{s} {{", .{struct_kind.asSlice()})?;
+        cg.writeln(hdr.asSlice())?;
+    } else if (is_generic) {
+        let p_str = OwnedBytes.init(cg.alloc);
+        let gi: usize = 0;
+        while (gi < gp_ids.len) : (gi += 1) {
+            if (gi > 0) p_str.appendSlice(", ")?;
+            switch (cg.pool.getGenericParam(gp_ids[gi])) {
+                .Type => |gt| p_str.appendFmt("comptime {s}: type", .{cg.astIdentText(gt.ident)})?,
+                .Const => |gc| {
+                    const mty = mapTypeToOwned(cg, gc.ty)?;
+                    p_str.appendFmt("comptime {s}: {s}", .{ cg.astIdentText(gc.ident), mty.asSlice() })?;
+                },
+            }
+        }
+        let hdr = OwnedBytes.init(cg.alloc);
+        hdr.appendFmt("pub fn {s}({s}) type {{\n    return {s} {{", .{ cname, p_str.asSlice(), struct_kind.asSlice() })?;
+        cg.writeln(hdr.asSlice())?;
+        cg.indent();
+    } else {
+        const is_private_c = classHasMeta(cg, cls.meta, "c") && !cls.is_pub && !cg.modular_local_exports.contains(cname);
+        const pub_p: []const u8 = if (is_private_c) "" else "pub ";
+        let hdr = OwnedBytes.init(cg.alloc);
+        hdr.appendFmt("{s}const {s} = {s} {{", .{ pub_p, cname, struct_kind.asSlice() })?;
+        cg.writeln(hdr.asSlice())?;
+    }
+    cg.indent();
+
+    if (al_m := findMetaItem(cg, cls.meta, "align")) {
+        const ae = metaFirstArgExpr(cg, al_m);
+        let al = OwnedBytes.init(cg.alloc);
+        if (ae != NO_NODE) {
+            const ac = emitExprToOwned(cg, ae)?;
+            al.appendFmt("_align: [0]u8 align({s}) = undefined,", .{ac.asSlice()})?;
+        } else {
+            al.appendSlice("_align: [0]u8 align(1) = undefined,")?;
+        }
+        cg.writeln(al.asSlice())?;
+    }
+
+    const impl_ids = cg.pool.getIdSlice(cls.implements);
+    const needs_trait_infra = impl_ids.len > 0 || classHasMeta(cg, cls.meta, "reflect");
+    if (needs_trait_infra) {
+        let tid_l = OwnedBytes.init(cg.alloc);
+        tid_l.appendFmt("pub const __TYPE_ID: u64 = 0x{x:0>16};", .{type_id})?;
+        cg.writeln(tid_l.asSlice())?;
+    }
+    let is_agent = false;
+    let ii: usize = 0;
+    while (ii < impl_ids.len) : (ii += 1) {
+        if (std.mem.eql(u8, cg.astIdentText(cg.pool.getIdent(impl_ids[ii])), "Agent")) {
+            is_agent = true;
+            break;
+        }
+    }
+    if (is_agent) cg.writeln("id: u32 = 0,")?;
+
+    if (cls.is_static) {
+        let fi: usize = 0;
+        while (fi < fids.len) : (fi += 1) {
+            const f = cg.pool.getField(fids[fi]);
+            const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+            const fty = mapTypeToOwned(cg, f.ty)?;
+            const align_s = fieldAlignStr(cg, f)?;
+            const pub_p: []const u8 = if (f.is_pub) "pub " else "";
+            let fl = OwnedBytes.init(cg.alloc);
+            if (f.default_expr != NO_NODE) {
+                const dv = emitExprWithExpectedFieldType(cg, f.default_expr, f.ty)?;
+                fl.appendFmt("{s}var {s}: {s}{s} = {s};", .{ pub_p, esc_f.asSlice(), fty.asSlice(), align_s.asSlice(), dv.asSlice() })?;
+            } else {
+                fl.appendFmt("{s}var {s}: {s}{s} = undefined;", .{ pub_p, esc_f.asSlice(), fty.asSlice(), align_s.asSlice() })?;
+            }
+            cg.writeln(fl.asSlice())?;
+        }
+    } else {
+        // Instance fields
+        let fi: usize = 0;
+        while (fi < fids.len) : (fi += 1) {
+            const f = cg.pool.getField(fids[fi]);
+            if (f.is_static) continue;
+            const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+            const fty = mapTypeToOwned(cg, f.ty)?;
+            const align_s = fieldAlignStr(cg, f)?;
+            let fl = OwnedBytes.init(cg.alloc);
+            if (f.default_expr != NO_NODE) {
+                const dv = emitExprWithExpectedFieldType(cg, f.default_expr, f.ty)?;
+                fl.appendFmt("{s}: {s}{s} = {s},", .{ esc_f.asSlice(), fty.asSlice(), align_s.asSlice(), dv.asSlice() })?;
+            } else {
+                fl.appendFmt("{s}: {s}{s},", .{ esc_f.asSlice(), fty.asSlice(), align_s.asSlice() })?;
+            }
+            cg.writeln(fl.asSlice())?;
+        }
+        if (needs_dropped_guard) cg.writeln("__cp_dropped: bool = false,")?;
+        if (needs_errdropped_guard) cg.writeln("__cp_errdropped: bool = false,")?;
+
+        // Heap-allocated class `_create` factory
+        if (!cls.is_union
+            && !classHasMeta(cg, cls.meta, "value")
+            && !classHasMeta(cg, cls.meta, "packed")
+            && !classHasMeta(cg, cls.meta, "extern")
+            && !classHasMeta(cg, cls.meta, "opaque"))
+        {
+            let defs = OwnedBytes.init(cg.alloc);
+            if (needs_dropped_guard) defs.appendSlice(" self_ptr.__cp_dropped = false;")?;
+            if (needs_errdropped_guard) defs.appendSlice(" self_ptr.__cp_errdropped = false;")?;
+            fi = 0;
+            while (fi < fids.len) : (fi += 1) {
+                const f = cg.pool.getField(fids[fi]);
+                if (!f.is_static && f.default_expr != NO_NODE) {
+                    const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+                    const dv = emitExprWithExpectedFieldType(cg, f.default_expr, f.ty)?;
+                    defs.appendFmt(" self_ptr.{s} = {s};", .{ esc_f.asSlice(), dv.asSlice() })?;
+                }
+            }
+            let cr_l = OwnedBytes.init(cg.alloc);
+            cr_l.appendFmt(
+                "\npub fn _create(allocator: std.mem.Allocator) !*@This() {{ const self_ptr = try allocator.create(@This()); self_ptr.* = undefined;{s} return self_ptr; }}",
+                .{defs.asSlice()},
+            )?;
+            cg.writeln(cr_l.asSlice())?;
+        }
+
+        // Static fields
+        fi = 0;
+        while (fi < fids.len) : (fi += 1) {
+            const f = cg.pool.getField(fids[fi]);
+            if (!f.is_static) continue;
+            const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+            const fty = mapTypeToOwned(cg, f.ty)?;
+            const align_s = fieldAlignStr(cg, f)?;
+            const pub_p: []const u8 = if (f.is_pub) "pub " else "";
+            const tls_p: []const u8 = if (classHasMeta(cg, f.meta, "tls") || classHasMeta(cg, f.meta, "threadlocal")) "threadlocal " else "";
+            let fl = OwnedBytes.init(cg.alloc);
+            if (f.default_expr != NO_NODE) {
+                const dv = emitExprWithExpectedFieldType(cg, f.default_expr, f.ty)?;
+                fl.appendFmt("{s}{s}var {s}: {s}{s} = {s};", .{ pub_p, tls_p, esc_f.asSlice(), fty.asSlice(), align_s.asSlice(), dv.asSlice() })?;
+            } else {
+                fl.appendFmt("{s}{s}var {s}: {s}{s} = undefined;", .{ pub_p, tls_p, esc_f.asSlice(), fty.asSlice(), align_s.asSlice() })?;
+            }
+            cg.writeln(fl.asSlice())?;
+        }
+    }
+
+    // Nested classes
+    const nc_ids = cg.pool.getIdSlice(cls.nested_classes);
+    let ni: usize = 0;
+    while (ni < nc_ids.len) : (ni += 1) {
+        emitClassDeclInner(cg, nc_ids[ni], false)?;
+    }
+
+    if (needs_trait_infra) {
+        let bd = OwnedBytes.init(cg.alloc);
+        bd.appendFmt(
+            "pub fn __box_drop(ptr: *anyopaque) void {{ const self_ptr: *{s} = @ptrCast(@alignCast(ptr)); if (@hasDecl({s}, \"__cp_deinit\")) {{ self_ptr.__cp_deinit(); }} std.heap.page_allocator.destroy(self_ptr); }}",
+            .{ cname, cname },
+        )?;
+        cg.writeln(bd.asSlice())?;
+    }
+
+    const owner_name: []const u8 = if (is_anon) "@This()" else cname;
+    mi = 0;
+    while (mi < mids.len) : (mi += 1) {
+        emitFunctionLogic(cg, mids[mi], owner_name)?;
+    }
+    emitClassExtraZig(cg, ezids)?;
+    let ti: usize = 0;
+    while (ti < tbids.len) : (ti += 1) {
+        emitContainerTest(cg, tbids[ti])?;
+    }
+    emitRefCountIfRequested(cg, cls.meta)?;
+
+    cg.dedent();
+    if (is_anon) {
+        cg.writeln("}")?;
+        cg.current_class_name = saved_class_name;
+        return;
+    }
+    cg.writeln("};")?;
+    if (is_generic) {
+        cg.dedent();
+        cg.writeln("}")?;
+    }
+
+    // Emit VTables for all implemented traits
+    ii = 0;
+    while (ii < impl_ids.len) : (ii += 1) {
+        const tr_name = cg.astIdentText(cg.pool.getIdent(impl_ids[ii]));
+        if (tr_id := cg.trait_defs.get(tr_name)) {
+            const tr = cg.pool.getTrait(tr_id);
+            let fields_str = OwnedBytes.init(cg.alloc);
+            fields_str.appendFmt(".__type_id = {s}.__TYPE_ID, .__drop = &{s}.__box_drop", .{ cname, cname })?;
+            const tmids = cg.pool.getIdSlice(tr.methods);
+            let tmi: usize = 0;
+            while (tmi < tmids.len) : (tmi += 1) {
+                const tm = cg.pool.getMethodSig(tmids[tmi]);
+                if (!isTraitMethodObjectSafe(cg, tm)) continue;
+                const mn = cg.astIdentText(tm.ident);
+                fields_str.appendFmt(", .{s} = @ptrCast(&{s}.{s})", .{ mn, cname, mn })?;
+            }
+            let vt_l = OwnedBytes.init(cg.alloc);
+            vt_l.appendFmt(
+                "const vtable_{s}_{s} = {s}.VTable {{ {s} }};",
+                .{ tr_name, cname, tr_name, fields_str.asSlice() },
+            )?;
+            cg.writeln(vt_l.asSlice())?;
+        }
+    }
+    cg.writeln("")?;
+    cg.current_class_name = saved_class_name;
+}
+
+fn computeStructKind(cg: *Codegen, cls_id: ClassId): RaiiColError!OwnedBytes {
+    const cls = cg.pool.getClass(cls_id);
+    const is_extern = classHasMeta(cg, cls.meta, "extern")
+        || classHasMeta(cg, cls.meta, "c")
+        || classHasMeta(cg, cls.meta, "fix");
+    const is_opaque = classHasMeta(cg, cls.meta, "opaque");
+    const packed_opt = findMetaItem(cg, cls.meta, "packed");
+
+    let out = OwnedBytes.init(cg.alloc);
+    if (cls.is_union) {
+        if (tag_m := findMetaItem(cg, cls.meta, "tag")) {
+            const ae = metaFirstArgExpr(cg, tag_m);
+            if (ae != NO_NODE) {
+                const ts = emitExprToOwned(cg, ae)?;
+                out.appendFmt("union({s})", .{ts.asSlice()})?;
+            } else {
+                out.appendSlice("union(enum)")?;
+            }
+        } else if (pm := packed_opt) {
+            const ae = metaFirstArgExpr(cg, pm);
+            if (ae != NO_NODE) {
+                const ts = emitExprToOwned(cg, ae)?;
+                out.appendFmt("packed union({s})", .{ts.asSlice()})?;
+            } else {
+                out.appendSlice("packed union")?;
+            }
+        } else if (is_extern) {
+            out.appendSlice("extern union")?;
+        } else if (is_opaque) {
+            out.appendSlice("opaque")?;
+        } else {
+            out.appendSlice("union")?;
+        }
+    } else if (pm := packed_opt) {
+        const ae = metaFirstArgExpr(cg, pm);
+        if (ae != NO_NODE) {
+            const ts = emitExprToOwned(cg, ae)?;
+            out.appendFmt("packed struct({s})", .{ts.asSlice()})?;
+        } else {
+            out.appendSlice("packed struct")?;
+        }
+    } else if (is_extern) {
+        out.appendSlice("extern struct")?;
+    } else if (is_opaque) {
+        out.appendSlice("opaque")?;
+    } else {
+        out.appendSlice("struct")?;
+    }
+    return out;
+}
+
+fn emitClassExtraZig(cg: *Codegen, ezids: []const u32): RaiiColError!void {
+    let zi: usize = 0;
+    while (zi < ezids.len) : (zi += 1) {
+        const lowered = lowerStructBody(cg.alloc, cg.astStrText(cg.pool.getStr(ezids[zi])))?;
+        const s = lowered.asSlice();
+        let start: usize = 0;
+        let i: usize = 0;
+        while (i <= s.len) : (i += 1) {
+            if (i == s.len || s[i] == '\n') {
+                cg.writeln(s[start..i])?;
+                start = i + 1;
+            }
+        }
+    }
+}
+
+fn emitRefCountIfRequested(cg: *Codegen, meta_r: IdRange): RaiiColError!void {
+    const rc_opt = findMetaItem(cg, meta_r, "refCount") orelse findMetaItem(cg, meta_r, "refcount");
+    if (rc_m := rc_opt) {
+        let deinit_fn: []const u8 = "deinit";
+        const ae = metaFirstArgExpr(cg, rc_m);
+        if (ae != NO_NODE) {
+            switch (cg.pool.getExpr(ae)) {
+                .Ident => |id| { deinit_fn = cg.astIdentText(id); },
+                else => {},
+            }
+        }
+        let l1 = OwnedBytes.init(cg.alloc);
+        l1.appendFmt(
+            "const Self = @This(); const RefCount = struct {{ pub fn ref(self: *Self) *Self {{ if (@TypeOf(self.ref_count) == u32) {{ self.ref_count += 1; }} else {{ _ = self.ref_count.ref(); }} return self; }} pub fn deref(self: *Self) void {{ if (@TypeOf(self.ref_count) == u32) {{ if (self.ref_count > 0) {{ self.ref_count -= 1; if (self.ref_count == 0) self.{s}(); }} }} else {{ if (self.ref_count.deref()) self.{s}(); }} }} }};",
+            .{ deinit_fn, deinit_fn },
+        )?;
+        cg.writeln(l1.asSlice())?;
+        cg.writeln("pub fn ref(self: *@This()) *@This() { return RefCount.ref(self); }")?;
+        cg.writeln("pub fn deref(self: *@This()) void { RefCount.deref(self); }")?;
+    }
+}
+
+// ============================================================================
+// Reflection Tables (`@reflect` classes -> `_get_typeinfo_<Class>()`)
+// ============================================================================
+
+pub fn emitReflectionTables(cg: *Codegen): RaiiColError!void {
+    let i: usize = 0;
+    while (i < cg.class_defs.keys.len) : (i += 1) {
+        const cls_name = cg.class_defs.keys.items[i].asSlice();
+        if (cg.modular_imported_symbols.contains(cls_name)) continue;
+        if (std.mem.eql(u8, cls_name, "TypeInfo")
+            || std.mem.eql(u8, cls_name, "FieldInfo")
+            || std.mem.eql(u8, cls_name, "MethodInfo")
+            || std.mem.eql(u8, cls_name, "Map")
+            || std.mem.eql(u8, cls_name, "Set")
+            || std.mem.eql(u8, cls_name, "Box")
+            || std.mem.eql(u8, cls_name, "Error")
+            || std.mem.eql(u8, cls_name, "RegExp"))
+        {
+            continue;
+        }
+        const cid = cg.class_defs.get(cls_name) orelse continue;
+        const cls = cg.pool.getClass(cid);
+        if (!classHasMeta(cg, cls.meta, "reflect")) continue;
+
+        let l1 = OwnedBytes.init(cg.alloc);
+        l1.appendFmt("\nvar _typeinfo_{s}: ?*TypeInfo = null;", .{cls_name})?;
+        cg.writeln(l1.asSlice())?;
+        let l2 = OwnedBytes.init(cg.alloc);
+        l2.appendFmt("fn _get_typeinfo_{s}() *const TypeInfo {{", .{cls_name})?;
+        cg.writeln(l2.asSlice())?;
+        cg.indent();
+        let l3 = OwnedBytes.init(cg.alloc);
+        l3.appendFmt("if (_typeinfo_{s}) |ti| return ti;", .{cls_name})?;
+        cg.writeln(l3.asSlice())?;
+        cg.writeln("const alloc = std.heap.page_allocator;")?;
+        cg.writeln("const cls_meta = Map._create(alloc) catch unreachable;")?;
+
+        const fids = cg.pool.getIdSlice(cls.fields);
+        if (fids.len == 0) {
+            cg.writeln("const fields = &[_]FieldInfo{};")?;
+        } else {
+            let fa = OwnedBytes.init(cg.alloc);
+            fa.appendFmt("const fields = alloc.alloc(FieldInfo, {d}) catch unreachable;", .{fids.len})?;
+            cg.writeln(fa.asSlice())?;
+            let fi: usize = 0;
+            while (fi < fids.len) : (fi += 1) {
+                const f = cg.pool.getField(fids[fi]);
+                const esc_f = escapeZigIdent(cg.alloc, cg.astIdentText(f.ident))?;
+                let dt = OwnedBytes.init(cg.alloc);
+                typeToDisplayString(cg, f.ty, &dt)?;
+                let fm = OwnedBytes.init(cg.alloc);
+                fm.appendFmt("const f{d}_meta = Map._create(alloc) catch unreachable;", .{fi})?;
+                cg.writeln(fm.asSlice())?;
+                let fe = OwnedBytes.init(cg.alloc);
+                fe.appendFmt(
+                    "fields[{d}] = FieldInfo{{ .name = \"{s}\", .typeName = \"{s}\", .meta = f{d}_meta }};",
+                    .{ fi, esc_f.asSlice(), dt.asSlice(), fi },
+                )?;
+                cg.writeln(fe.asSlice())?;
+            }
+        }
+
+        cg.writeln("const methods = &[_]MethodInfo{};")?;
+        cg.writeln("const ti_ptr = alloc.create(TypeInfo) catch unreachable;")?;
+        let ti_l = OwnedBytes.init(cg.alloc);
+        ti_l.appendFmt(
+            "ti_ptr.* = TypeInfo{{ .name = \"{s}\", .isRef = {s}, .fields = fields, .methods = methods, .meta = cls_meta }};",
+            .{ cls_name, if (cls.is_ref) "true" else "false" },
+        )?;
+        cg.writeln(ti_l.asSlice())?;
+        let st_l = OwnedBytes.init(cg.alloc);
+        st_l.appendFmt("_typeinfo_{s} = ti_ptr;", .{cls_name})?;
+        cg.writeln(st_l.asSlice())?;
+        cg.writeln("return ti_ptr;")?;
+        cg.dedent();
+        cg.writeln("}")?;
+    }
+}

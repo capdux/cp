@@ -54,27 +54,27 @@
 | `cpc/src/sema/coerce.rs` | 1,587 | `cpc_cp/src/sema/coerce.cp` (1,405) + `coerce_ext.cp` (402) | `[P]` | 隐式转换与兼容性（0 泄漏） |
 | `cpc/src/sema/safety.rs` | 1,525 | `cpc_cp/src/sema/safety.cp` (1,360) + `safety_raii.cp` (606) | `[P]` | 借用/所有权/穷尽/Strict-RAII 语义安全 |
 | `cpc/src/sema/macros.rs` | 1,456 | `cpc_cp/src/sema/macros.cp` (1,369) | `[P]` | 宏与装饰器展开（0 泄漏） |
-| `cpc/src/codegen/mod.rs` | 3,779 | `cpc_cp/src/codegen/state.cp` (1,399) + `emit.cp` + `mod.cp` | `[~]` | Codegen 状态与元数据注册完成 |
+| `cpc/src/codegen/mod.rs` | 3,779 | `cpc_cp/src/codegen/state.cp` (1,399) + `mod.cp` (926) | `[P]` | Codegen 主控与模块装配 |
 | `cpc/src/codegen/prelude.rs` | 927 | `cpc_cp/src/codegen/prelude.cp` (1,479) | `[P]` | Zig prelude + 30 项 ModuleFeatures 扫描 |
 | `cpc/src/codegen/zig_escape.rs` | 239 | `cpc_cp/src/codegen/zig_escape.cp` (543) | `[P]` | Zig 标识符/关键字转义 |
-| `cpc/src/codegen/runtime_emit.rs` | 1,864 | `cpc_cp/src/codegen/runtime_emit.cp` | `[ ]` | 运行时辅助与入口发射 |
+| `cpc/src/codegen/runtime_emit.rs` | 1,864 | `cpc_cp/src/codegen/runtime_emit.cp` (548) + `runtime_entry.cp` (465) | `[P]` | 运行时辅助、@arena 与 --fuzz 入口 |
 | `cpc/src/codegen/types/mod.rs` | 1,173 | `cpc_cp/src/codegen/types_meta.cp` (1,473) | `[P]` | 类型元数据、RAII/错误集/方法查询 |
 | `cpc/src/codegen/types/map_type.rs` | 613 | `cpc_cp/src/codegen/types_map.cp` (1,084) | `[P]` | CP → Zig 类型映射 |
 | `cpc/src/codegen/types/infer_cp.rs` | 1,586 | `cpc_cp/src/codegen/types_infer.cp` (1,422) + `types_infer_helper.cp` (433) | `[P]` | CP 类型推导 |
 | `cpc/src/codegen/types/infer_zig.rs` | 514 | `cpc_cp/src/codegen/types_infer_zig.cp` (574) | `[P]` | Zig 表达式类型推导 |
-| `cpc/src/codegen/decl_class.rs` | 972 | `cpc_cp/src/codegen/decl_class.cp` | `[ ]` | class/struct/trait/impl 降级 |
-| `cpc/src/codegen/decl_enum.rs` | 477 | `cpc_cp/src/codegen/decl_enum.cp` | `[ ]` | enum/err 降级 |
-| `cpc/src/codegen/stmt.rs` | 4,242 | `cpc_cp/src/codegen/stmt.cp` + `stmt_loop.cp` | `[ ]` | 语句降级 |
-| `cpc/src/codegen/expr/mod.rs` | 791 | `cpc_cp/src/codegen/expr/mod.cp` | `[ ]` | 表达式分发 |
-| `cpc/src/codegen/expr/ops.rs` | 1,409 | `cpc_cp/src/codegen/expr/ops.cp` | `[ ]` | 一元/二元/赋值运算 |
-| `cpc/src/codegen/expr/call.rs` | 2,544 | `cpc_cp/src/codegen/expr/call.cp` + `call_spawn.cp` | `[ ]` | 函数/方法/spawn 调用 |
-| `cpc/src/codegen/expr/builtin.rs` | 914 | `cpc_cp/src/codegen/expr/builtin.cp` | `[ ]` | `@builtin` 内建降级 |
-| `cpc/src/codegen/expr/control.rs` | 979 | `cpc_cp/src/codegen/expr/control.cp` | `[ ]` | if/match/try 表达式 |
-| `cpc/src/codegen/expr/error_flow.rs` | 1,553 | `cpc_cp/src/codegen/expr/error_flow.cp` | `[ ]` | `?`/`catch`/`errdefer` |
-| `cpc/src/codegen/expr/iter_chain.rs` | 516 | `cpc_cp/src/codegen/expr/iter_chain.cp` | `[ ]` | 迭代器链式融合 |
-| `cpc/src/codegen/pattern.rs` | 2,676 | `cpc_cp/src/codegen/pattern.cp` | `[ ]` | 模式匹配决策树降级 |
-| `cpc/src/codegen/borrow.rs` | 3,819 | `cpc_cp/src/codegen/borrow.cp` + `borrow_raii.cp` | `[ ]` | RAII `~init()` 与借用插入 |
-| `cpc/src/codegen/actor.rs` | 3,064 | `cpc_cp/src/codegen/actor.cp` + `actor_cps.cp` | `[ ]` | Actor / CPS 无栈状态机 |
+| `cpc/src/codegen/decl_class.rs` | 972 | `cpc_cp/src/codegen/decl_class.cp` (777) | `[P]` | class/struct/trait/impl/fn 降级 |
+| `cpc/src/codegen/decl_enum.rs` | 477 | `cpc_cp/src/codegen/decl_enum.cp` (433) | `[P]` | enum/err 降级 |
+| `cpc/src/codegen/stmt.rs` | 4,242 | `cpc_cp/src/codegen/stmt.cp` (689) + `stmt_loop.cp` (1,057) + `stmt_var.cp` (1,437) | `[P]` | 语句降级 |
+| `cpc/src/codegen/expr/mod.rs` | 791 | `cpc_cp/src/codegen/expr/mod.cp` | `[~]` | 表达式分发 |
+| `cpc/src/codegen/expr/ops.rs` | 1,409 | `cpc_cp/src/codegen/expr/ops.cp` | `[~]` | 一元/二元/赋值运算 |
+| `cpc/src/codegen/expr/call.rs` | 2,544 | `cpc_cp/src/codegen/expr/call.cp` + `call_spawn.cp` | `[~]` | 函数/方法/spawn 调用 |
+| `cpc/src/codegen/expr/builtin.rs` | 914 | `cpc_cp/src/codegen/expr/builtin.cp` | `[~]` | `@builtin` 内建降级 |
+| `cpc/src/codegen/expr/control.rs` | 979 | `cpc_cp/src/codegen/expr/control.cp` | `[~]` | if/match/try 表达式 |
+| `cpc/src/codegen/expr/error_flow.rs` | 1,553 | `cpc_cp/src/codegen/expr/error_flow.cp` | `[~]` | `?`/`catch`/`errdefer` |
+| `cpc/src/codegen/expr/iter_chain.rs` | 516 | `cpc_cp/src/codegen/expr/iter_chain.cp` | `[~]` | 迭代器链式融合 |
+| `cpc/src/codegen/pattern.rs` | 2,676 | `cpc_cp/src/codegen/pattern.cp` + `pattern_emit.cp` | `[~]` | 模式匹配决策树降级 |
+| `cpc/src/codegen/borrow.rs` | 3,819 | `cpc_cp/src/codegen/borrow.cp` (579) + `borrow_raii.cp` (566) + `borrow_check.cp` (1,130) | `[P]` | RAII `~init()` 与借用插入 |
+| `cpc/src/codegen/actor.rs` | 3,064 | `cpc_cp/src/codegen/actor.cp` (1,039) + `actor_cps.cp` (709) | `[P]` | Actor / CPS 无栈状态机 |
 
 ## Phase 3 — CLI、LSP/MCP、迁移器与自举验收
 
