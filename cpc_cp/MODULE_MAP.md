@@ -47,12 +47,12 @@
 
 | Rust 源文件 | Rust LOC | CP 目标文件 | 状态 | 备注 |
 | :--- | ---: | :--- | :---: | :--- |
-| `cpc/src/sema/mod.rs` | 1,959 | `cpc_cp/src/sema/state.cp` (1,442) + `types.cp` (1,085) + `diag.cp` (244) + `mod.cp` | `[~]` | Sema 核心状态与类型池已完成，补齐入口编排 |
-| `cpc/src/sema/decl.rs` | 976 | `cpc_cp/src/sema/decl.cp` | `[~]` | 声明检查 |
-| `cpc/src/sema/stmt_expr.rs` | 2,174 | `cpc_cp/src/sema/stmt_expr.cp` | `[~]` | 语句与表达式语义检查 |
-| `cpc/src/sema/type_infer.rs` | 1,573 | `cpc_cp/src/sema/type_infer.cp` | `[~]` | 类型推导 |
+| `cpc/src/sema/mod.rs` | 1,959 | `cpc_cp/src/sema/state.cp` (1,442) + `types.cp` (1,085) + `diag.cp` (244) + `mod.cp` (88) | `[P]` | Sema 入口与 Pass 0-3 编排（0 泄漏） |
+| `cpc/src/sema/decl.rs` | 976 | `cpc_cp/src/sema/decl.cp` (1,050) | `[P]` | 声明检查 |
+| `cpc/src/sema/stmt_expr.rs` | 2,174 | `cpc_cp/src/sema/stmt_expr.cp` (830) + `expr_check.cp` (1,283) | `[P]` | 语句与表达式语义检查 |
+| `cpc/src/sema/type_infer.rs` | 1,573 | `cpc_cp/src/sema/type_infer.cp` (1,487) | `[P]` | 56 表达式全量类型推导 |
 | `cpc/src/sema/coerce.rs` | 1,587 | `cpc_cp/src/sema/coerce.cp` (1,405) + `coerce_ext.cp` (402) | `[P]` | 隐式转换与兼容性（0 泄漏） |
-| `cpc/src/sema/safety.rs` | 1,525 | `cpc_cp/src/sema/safety.cp` | `[~]` | 借用/所有权/Strict-RAII 语义安全 |
+| `cpc/src/sema/safety.rs` | 1,525 | `cpc_cp/src/sema/safety.cp` (1,360) + `safety_raii.cp` (606) | `[P]` | 借用/所有权/穷尽/Strict-RAII 语义安全 |
 | `cpc/src/sema/macros.rs` | 1,456 | `cpc_cp/src/sema/macros.cp` (1,369) | `[P]` | 宏与装饰器展开（0 泄漏） |
 | `cpc/src/codegen/mod.rs` | 3,779 | `cpc_cp/src/codegen/state.cp` (1,399) + `emit.cp` + `mod.cp` | `[~]` | Codegen 状态与元数据注册完成 |
 | `cpc/src/codegen/prelude.rs` | 927 | `cpc_cp/src/codegen/prelude.cp` (1,479) | `[P]` | Zig prelude + 30 项 ModuleFeatures 扫描 |

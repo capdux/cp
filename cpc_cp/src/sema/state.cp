@@ -1177,7 +1177,7 @@ pub struct Analyzer {
             pos = if (end < code.len) (end + 1) else code.len;
             const trimmed = std.mem.trim(u8, raw, " \t\r");
             const stripped = if (std.mem.startsWith(u8, trimmed, "pub "))
-                std.mem.trimLeft(u8, trimmed[4..], " \t")
+                std.mem.trimStart(u8, trimmed[4..], " \t")
             else
                 trimmed;
             let rest: []const u8 = &.{};
