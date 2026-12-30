@@ -31,15 +31,15 @@
 | Rust 源文件 | Rust LOC | CP 目标文件 | 状态 | 备注 |
 | :--- | ---: | :--- | :---: | :--- |
 | `cpc/src/ast_visitor.rs` | 739 | `cpc_cp/src/ast_visitor.cp` (1,461) | `[P]` | AST 通用遍历器 + AstWalkSummary |
-| `cpc/src/brief.rs` | 833 | `cpc_cp/src/brief.cp` | `[~]` | `cpc brief` 联合门禁 |
+| `cpc/src/brief.rs` | 833 | `cpc_cp/src/brief.cp` (810) | `[P]` | `cpc brief` 联合门禁 + `zig ast-check` |
 | `cpc/src/caps.rs` | 1,004 | `cpc_cp/src/caps.cp` (1,396) | `[P]` | 能力审计 `--caps`/`--deny-ffi`/`--deny-unsafe` |
 | `cpc/src/deadcode.rs` | 300 | `cpc_cp/src/deadcode.cp` (538) | `[P]` | 死代码扫描 |
 | `cpc/src/dcp.rs` | 484 | `cpc_cp/src/dcp.cp` (609) | `[P]` | `.d.cp` 声明发射 |
-| `cpc/src/resolver.rs` | 970 | `cpc_cp/src/resolver.cp` | `[~]` | 模块路径与 `cap:*` 解析 |
-| `cpc/src/modular.rs` | 1,663 | `cpc_cp/src/modular.cp` | `[ ]` | `--emit-dir` 增量模块化输出 |
-| `cpc/src/symgraph.rs` | 2,545 | `cpc_cp/src/symgraph.cp` + `symgraph_query.cp` | `[~]` | `map`/`show`/`affected` 符号图 |
-| `cpc/src/incremental.rs` | 1,018 | `cpc_cp/src/incremental.cp` | `[~]` | Red-Green 增量引擎 |
-| `cpc/src/daemon.rs` | 365 | `cpc_cp/src/daemon.cp` | `[~]` | Unix Socket 常驻守护进程 |
+| `cpc/src/resolver.rs` | 970 | `cpc_cp/src/resolver.cp` (1,470) | `[P]` | 模块路径与 `cap:*` 解析 |
+| `cpc/src/modular.rs` | 1,663 | `cpc_cp/src/modular.cp` | `[ ]` | `--emit-dir` 增量模块化输出（随 Phase 2 codegen 落地） |
+| `cpc/src/symgraph.rs` | 2,545 | `cpc_cp/src/symgraph.cp` (1,373) + `symgraph_query.cp` (1,052) | `[P]` | `map`/`show --callers`/`affected` 符号图 |
+| `cpc/src/incremental.rs` | 1,018 | `cpc_cp/src/incremental.cp` (1,264) | `[P]` | Red-Green 增量引擎 |
+| `cpc/src/daemon.rs` | 365 | `cpc_cp/src/daemon.cp` (814) | `[P]` | Unix Socket 常驻守护进程 |
 | `cpc/src/source_map.rs` | 204 | `cpc_cp/src/source_map.cp` (809) | `[P]` | 源码映射发射（v1 + VLQ v3） |
 | `cpc/src/scratch.rs` | 303 | `cpc_cp/src/scratch.cp` (260) | `[P]` | 沙盒临时脚本校验 |
 
