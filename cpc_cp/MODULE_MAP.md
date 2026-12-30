@@ -65,14 +65,14 @@
 | `cpc/src/codegen/decl_class.rs` | 972 | `cpc_cp/src/codegen/decl_class.cp` (777) | `[P]` | class/struct/trait/impl/fn 降级 |
 | `cpc/src/codegen/decl_enum.rs` | 477 | `cpc_cp/src/codegen/decl_enum.cp` (433) | `[P]` | enum/err 降级 |
 | `cpc/src/codegen/stmt.rs` | 4,242 | `cpc_cp/src/codegen/stmt.cp` (689) + `stmt_loop.cp` (1,057) + `stmt_var.cp` (1,437) | `[P]` | 语句降级 |
-| `cpc/src/codegen/expr/mod.rs` | 791 | `cpc_cp/src/codegen/expr/mod.cp` | `[~]` | 表达式分发 |
-| `cpc/src/codegen/expr/ops.rs` | 1,409 | `cpc_cp/src/codegen/expr/ops.cp` | `[~]` | 一元/二元/赋值运算 |
-| `cpc/src/codegen/expr/call.rs` | 2,544 | `cpc_cp/src/codegen/expr/call.cp` + `call_spawn.cp` | `[~]` | 函数/方法/spawn 调用 |
-| `cpc/src/codegen/expr/builtin.rs` | 914 | `cpc_cp/src/codegen/expr/builtin.cp` | `[~]` | `@builtin` 内建降级 |
-| `cpc/src/codegen/expr/control.rs` | 979 | `cpc_cp/src/codegen/expr/control.cp` | `[~]` | if/match/try 表达式 |
-| `cpc/src/codegen/expr/error_flow.rs` | 1,553 | `cpc_cp/src/codegen/expr/error_flow.cp` | `[~]` | `?`/`catch`/`errdefer` |
-| `cpc/src/codegen/expr/iter_chain.rs` | 516 | `cpc_cp/src/codegen/expr/iter_chain.cp` | `[~]` | 迭代器链式融合 |
-| `cpc/src/codegen/pattern.rs` | 2,676 | `cpc_cp/src/codegen/pattern.cp` + `pattern_emit.cp` | `[~]` | 模式匹配决策树降级 |
+| `cpc/src/codegen/expr/mod.rs` | 791 | `cpc_cp/src/codegen/expr/mod.cp` (1,097) | `[P]` | 表达式分发 |
+| `cpc/src/codegen/expr/ops.rs` | 1,409 | `cpc_cp/src/codegen/expr/ops.cp` (1,477) | `[P]` | 一元/二元/赋值运算 |
+| `cpc/src/codegen/expr/call.rs` | 2,544 | `cpc_cp/src/codegen/expr/call.cp` (1,445) + `call_spawn.cp` (1,411) | `[P]` | 函数/方法/spawn 调用 |
+| `cpc/src/codegen/expr/builtin.rs` | 914 | `cpc_cp/src/codegen/expr/builtin.cp` (1,250) | `[P]` | `@builtin` 内建降级 |
+| `cpc/src/codegen/expr/control.rs` | 979 | `cpc_cp/src/codegen/expr/control.cp` (1,270) | `[P]` | if/match/try 表达式 |
+| `cpc/src/codegen/expr/error_flow.rs` | 1,553 | `cpc_cp/src/codegen/expr/error_flow.cp` (1,264) + `error_flow_init.cp` (738) | `[P]` | `?`/`catch`/`errdefer` |
+| `cpc/src/codegen/expr/iter_chain.rs` | 516 | `cpc_cp/src/codegen/expr/iter_chain.cp` (733) | `[P]` | 迭代器链式融合 |
+| `cpc/src/codegen/pattern.rs` | 2,676 | `cpc_cp/src/codegen/pattern.cp` (1,159) + `pattern_emit.cp` (1,437) | `[P]` | 模式匹配决策树降级 |
 | `cpc/src/codegen/borrow.rs` | 3,819 | `cpc_cp/src/codegen/borrow.cp` (579) + `borrow_raii.cp` (566) + `borrow_check.cp` (1,130) | `[P]` | RAII `~init()` 与借用插入 |
 | `cpc/src/codegen/actor.rs` | 3,064 | `cpc_cp/src/codegen/actor.cp` (1,039) + `actor_cps.cp` (709) | `[P]` | Actor / CPS 无栈状态机 |
 
