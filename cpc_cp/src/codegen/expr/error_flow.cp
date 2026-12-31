@@ -169,7 +169,7 @@ pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
 }
 
 pub fn isZigTypeIdentInScope(cg: *Codegen, ty_str: []const u8): bool {
-    if (!cg.modular_mode) return true;
+    if (!cg.modular_mode && !cg.is_lib_mode) return true;
     let s = std.mem.trim(u8, ty_str, " \t\r\n");
     while (true) {
         const prev_len = s.len;
@@ -199,12 +199,19 @@ pub fn isZigTypeIdentInScope(cg: *Codegen, ty_str: []const u8): bool {
     }
     s = std.mem.trim(u8, s, " \t\r\n");
     if (s.len == 0
-        || std.mem.indexOfScalar(u8, s, '.') != null
+        || s[0] == '.'
         || std.mem.indexOfScalar(u8, s, '@') != null
         || std.mem.indexOfScalar(u8, s, '(') != null
         || std.mem.indexOfScalar(u8, s, '{') != null)
     {
         return true;
+    }
+    if (dot_idx := std.mem.indexOfScalar(u8, s, '.')) {
+        const root = std.mem.trim(u8, s[0..dot_idx], " \t\r\n");
+        return std.mem.eql(u8, root, "std")
+            || cg.globals.contains(root)
+            || cg.locals.contains(root)
+            || cg.modular_import_map.contains(root);
     }
     if (isPrimTypeIdent(s)
         || std.mem.eql(u8, s, "anytype")
@@ -1013,6 +1020,32 @@ pub fn isControlFlowSnippet(ec: []const u8): bool {
         || std.mem.startsWith(u8, ec, "continue");
 }
 
+pub fn isNoreturnCatchExpr(cg: *Codegen, e: ExprId, ec: []const u8): bool {
+    const t = std.mem.trim(u8, ec, " \t\r\n");
+    if (isControlFlowSnippet(t)
+        || std.mem.startsWith(u8, t, "cp_panic(")
+        || std.mem.startsWith(u8, t, "Global.exit(")
+        || std.mem.startsWith(u8, t, "bun.Global.exit(")
+        || std.mem.startsWith(u8, t, "std.process.exit(")
+        || std.mem.startsWith(u8, t, "std.posix.exit(")
+        || std.mem.startsWith(u8, t, "std.debug.panic("))
+    {
+        return true;
+    }
+    if (e != NO_NODE) {
+        const cp_ty = inferCpType(cg, e) catch NO_NODE;
+        if (cp_ty != NO_NODE) {
+            const is_never = switch (cg.pool.getType(cp_ty)) {
+                .Ref => |rid| std.mem.eql(u8, cg.astIdentText(rid), "noreturn")
+                    || std.mem.eql(u8, cg.astIdentText(rid), "never"),
+                else => false,
+            };
+            if (is_never) return true;
+        }
+    }
+    return false;
+}
+
 fn emitCatchTailExpr(
     cg: *Codegen,
     e: ExprId,
@@ -1036,7 +1069,7 @@ fn emitCatchTailExpr(
         ec_buf.appendSlice(raw.asSlice())?;
     }
     const ec = ec_buf.asSlice();
-    if (isControlFlowSnippet(ec)) {
+    if (isNoreturnCatchExpr(cg, e, ec)) {
         out.appendFmt("{s};", .{ec})?;
     } else if (std.mem.eql(u8, ec, "null") || std.mem.eql(u8, ec, "undefined")) {
         out.appendFmt("break :{s} {s};", .{ blk_label, ec })?;

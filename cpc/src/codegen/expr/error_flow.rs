@@ -536,13 +536,7 @@ impl Codegen {
                             } else {
                                 self.generate_expr(e)
                             };
-                            if ec == "unreachable"
-                                || ec.starts_with("@panic")
-                                || ec.starts_with("@compileError")
-                                || ec.starts_with("break")
-                                || ec.starts_with("return")
-                                || ec.starts_with("continue")
-                            {
+                            if self.is_noreturn_catch_expr(e, &ec) {
                                 format!("{};", ec)
                             } else if ec == "null" || ec == "undefined" {
                                 format!("break :{} {};", blk_label, ec)
@@ -623,13 +617,7 @@ impl Codegen {
                                     } else {
                                         self.generate_expr(e)
                                     };
-                                    if ec == "unreachable"
-                                        || ec.starts_with("@panic")
-                                        || ec.starts_with("@compileError")
-                                        || ec.starts_with("break")
-                                        || ec.starts_with("return")
-                                        || ec.starts_with("continue")
-                                    {
+                                    if self.is_noreturn_catch_expr(e, &ec) {
                                         self.write_to_case(&format!("{};", ec));
                                     } else if ec == "null" || ec == "undefined" {
                                         self.write_to_case(&format!(
@@ -1399,8 +1387,81 @@ impl Codegen {
         }
     }
 
+    fn is_type_noreturn(ty: &Type) -> bool {
+        matches!(ty, Type::Ref(id) if id.sym == "noreturn" || id.sym == "never")
+    }
+
+    pub(crate) fn is_noreturn_catch_expr(&self, e: &Expr, ec: &str) -> bool {
+        let t = ec.trim();
+        if t == "unreachable"
+            || t.starts_with("@panic")
+            || t.starts_with("@compileError")
+            || t.starts_with("break")
+            || t.starts_with("return")
+            || t.starts_with("continue")
+            || t.starts_with("cp_panic(")
+            || t.starts_with("Global.exit(")
+            || t.starts_with("bun.Global.exit(")
+            || t.starts_with("std.process.exit(")
+            || t.starts_with("std.posix.exit(")
+            || t.starts_with("std.debug.panic(")
+        {
+            return true;
+        }
+        if let Some(cp_ty) = self.infer_cp_type(e) {
+            if Self::is_type_noreturn(&cp_ty) {
+                return true;
+            }
+        }
+        if self.infer_zig_type(None, Some(e)) == "noreturn" {
+            return true;
+        }
+        if let Expr::Call(call) = e {
+            match &*call.callee {
+                Expr::Ident(id) => {
+                    if let Some(sig) = self.fn_sigs.get(&id.sym) {
+                        if sig.return_type.as_ref().is_some_and(Self::is_type_noreturn) {
+                            return true;
+                        }
+                    }
+                    if id.sym == "cp_panic" || id.sym == "unreachable" {
+                        return true;
+                    }
+                }
+                Expr::Member(mem) => {
+                    if let Expr::Ident(ns) = &*mem.obj {
+                        if let Some(sig) = self
+                            .imported_ns_fn_sigs
+                            .get(&(ns.sym.clone(), mem.prop.sym.clone()))
+                        {
+                            if sig.return_type.as_ref().is_some_and(Self::is_type_noreturn) {
+                                return true;
+                            }
+                        }
+                        if (ns.sym == "Global" && mem.prop.sym == "exit")
+                            || (ns.sym == "process" && mem.prop.sym == "exit")
+                            || (ns.sym == "bun" && mem.prop.sym == "crash")
+                        {
+                            return true;
+                        }
+                    } else if let Expr::Member(inner_mem) = &*mem.obj {
+                        if (inner_mem.prop.sym == "Global" && mem.prop.sym == "exit")
+                            || (inner_mem.prop.sym == "process" && mem.prop.sym == "exit")
+                            || (inner_mem.prop.sym == "posix" && mem.prop.sym == "exit")
+                            || (inner_mem.prop.sym == "debug" && mem.prop.sym == "panic")
+                        {
+                            return true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     pub(crate) fn is_zig_type_ident_in_scope(&self, ty_str: &str) -> bool {
-        if !self.modular_mode {
+        if !self.modular_mode && !self.is_lib_mode {
             return true;
         }
         let mut s = ty_str.trim();
@@ -1435,9 +1496,21 @@ impl Codegen {
             }
         }
         let s = s.trim();
-        if s.is_empty() || s.contains('.') || s.contains('@') || s.contains('(') || s.contains('{')
+        if s.is_empty()
+            || s.starts_with('.')
+            || s.contains('@')
+            || s.contains('(')
+            || s.contains('{')
         {
             return true;
+        }
+        if let Some(dot_idx) = s.find('.') {
+            let root = s[..dot_idx].trim();
+            return root == "std"
+                || self.globals.contains(root)
+                || self.locals.contains_key(root)
+                || self.modular_import_map.contains_key(root)
+                || self.imported_ns_fn_sigs.keys().any(|(ns, _)| ns == root);
         }
         if matches!(
             s,

@@ -4383,4 +4383,61 @@ pub fn useBoth() {
             );
         }
     }
+
+    #[test]
+    fn test_catch_noreturn_omits_as_cast_and_out_of_scope_type() {
+        let src = r#"
+fn getBytes(): []const u8! {
+    return "ok";
+}
+
+fn die(): noreturn {
+    @panic("die");
+}
+
+pub fn runLocal() {
+    let x = getBytes() catch {
+        die();
+    };
+    * = x;
+    let y = getBytes() catch {
+        Global.exit(1);
+    };
+    * = y;
+}
+"#;
+        let mut parser = crate::parser::Parser::new(src);
+        let module = parser.parse_module().expect("parse failed");
+        let mut cg = Codegen::new();
+        cg.is_lib_mode = true;
+        let zig = cg.generate_module(&module);
+
+        assert!(
+            !zig.contains("@as([]const u8, die())"),
+            "noreturn die() inside catch must NOT be wrapped in @as(...), got:\n{}",
+            zig
+        );
+        assert!(
+            !zig.contains("@as([]const u8, Global.exit(1))"),
+            "noreturn Global.exit(1) inside catch must NOT be wrapped in @as(...), got:\n{}",
+            zig
+        );
+        assert!(
+            zig.contains("die();") && zig.contains("Global.exit(1);"),
+            "noreturn calls inside catch must still be emitted as statements, got:\n{}",
+            zig
+        );
+        assert!(
+            !cg.is_zig_type_ident_in_scope("aot_compile.ProgramBytes"),
+            "unimported dotted type aot_compile.ProgramBytes must NOT be reported in scope"
+        );
+        assert!(
+            !cg.is_zig_type_ident_in_scope("EngineResult"),
+            "unimported transitive type EngineResult must NOT be reported in scope"
+        );
+        assert!(
+            cg.is_zig_type_ident_in_scope("std.mem.Allocator"),
+            "std.mem.Allocator must be reported in scope"
+        );
+    }
 }
