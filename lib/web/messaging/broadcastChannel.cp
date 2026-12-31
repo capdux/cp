@@ -142,7 +142,7 @@ pub struct BroadcastChannelRegistry {
         };
         _.channel_order.push(channel_id) catch {
             if (removed := _.channels.fetchRemove(channel_id)) {
-                let r = removed;
+                let r = move removed;
                 r.deinit();
             }
             return BroadcastChannelError.OutOfMemory;
@@ -160,7 +160,7 @@ pub struct BroadcastChannelRegistry {
     /// Remove a channel and drop any pending events for it.
     pub fn closeBroadcastChannel(*_, channel_id: BroadcastChannelId) {
         if (removed := _.channels.fetchRemove(channel_id)) {
-            let r = removed;
+            let r = move removed;
             r.deinit();
         }
         let i: usize = 0;

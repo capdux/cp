@@ -425,7 +425,7 @@ pub struct MessagePortRegistry {
         _.ports.put(port1, move st1) catch return MessagePortError.OutOfMemory;
         _.ports.put(port2, move st2) catch {
             if (r := _.ports.fetchRemove(port1)) {
-                let removed = r;
+                let removed = move r;
                 removed.deinit();
             }
             return MessagePortError.OutOfMemory;
@@ -639,7 +639,7 @@ pub struct MessagePortRegistry {
 
         if (peer_id := peer_id_opt) {
             if (peer_removed := _.ports.fetchRemove(peer_id)) {
-                let peer_state = peer_removed;
+                let peer_state = move peer_removed;
                 let discarded2 = peer_state.drainInto(_.alloc)?;
                 out.push(DiscardedMessagePort{
                     port_id: peer_id,
