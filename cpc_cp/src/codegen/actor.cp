@@ -400,6 +400,15 @@ fn emitSyncFunction(
         if (needs_mut_copy) {
             mutable_copy_params.push(cg.internStr(pname)?)?;
             emit_name.appendFmt("_cp_{s}", .{pname})?;
+        } else if (std.mem.eql(u8, pname, "_")
+            && !func.is_static
+            && !cg.locals.contains("self")
+            && (blockContainsIdent(cg, func.body, "this")?
+                || blockContainsIdent(cg, func.body, "self")?
+                || blockContainsIdent(cg, func.body, "_")?))
+        {
+            cg.setLocalZigType("self", mapped_ty.asSlice())?;
+            emit_name.appendSlice("self")?;
         } else if (std.mem.eql(u8, pname, "this")) {
             cg.setLocalZigType("self", mapped_ty.asSlice())?;
             emit_name.appendSlice("self")?;
