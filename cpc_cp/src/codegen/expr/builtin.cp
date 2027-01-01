@@ -1038,11 +1038,7 @@ pub fn emitExprBuiltin(
     if (std.mem.eql(u8, name, "@tagName") && aids.len == 1) {
         let arg = emitExprToOwned(cg, aids[0])?;
         if (local_ty := cg.getLocalZigType(arg.asSlice())) {
-            if (local_ty.len > 0 && local_ty[0] == '*' && !std.mem.startsWith(u8, local_ty, "[*")) {
-                out.appendFmt("@tagName({s}.*)", .{arg.asSlice()})?;
-                return;
-            }
-            if (!std.mem.eql(u8, local_ty, "anytype")) {
+            if (!std.mem.eql(u8, local_ty, "anytype") && !(local_ty.len > 0 && local_ty[0] == '*')) {
                 out.appendFmt("@tagName({s})", .{arg.asSlice()})?;
                 return;
             }
