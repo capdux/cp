@@ -24,7 +24,7 @@ import { mapTypeToOwned, mapTypeToZig } from "./types_map.cp";
 import { inferCpType } from "./types_infer.cp";
 import { inferZigType } from "./types_infer_zig.cp";
 import {
-    extractRaiiMoveSource, isZigHeapPtrType,
+    extractRaiiMoveSource, isZigHeapPtrType, isNonOwningContainerAccessorExpr,
     emitVarRaiiDeferImpl, emitMoveDropFlag,
 } from "./borrow_raii.cp";
 import { extractExprBorrowInfo, extractMemberPath } from "./borrow_check.cp";
@@ -864,7 +864,7 @@ fn emitIdentVarDecl(
     };
     if (is_explicit_move) {
         is_var_borrow = false;
-    } else if (is_field_or_elem_read) {
+    } else if (is_field_or_elem_read || isNonOwningContainerAccessorExpr(cg, init_id)?) {
         is_var_borrow = true;
     } else if (is_plain_ident_read && !is_raw_or_borrow_ty && !isCopyType(cg, resolved_val_ty)) {
         is_var_borrow = true;

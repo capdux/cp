@@ -7,6 +7,7 @@
 //    optional LHS reassignment inside `while (cur != null)` emits `cur = ...` instead of `(cur.?) = ...`.
 
 import { test, expect, expect_eq } from "cap:test";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 
 struct WalkNode {
     val: i32,
@@ -69,6 +70,32 @@ fn checkZigStyleErr(n: usize): ZigStyleErr!u32 {
         return ZigStyleErr.TooSmall;
     }
     return 42;
+}
+
+struct SliceItem {
+    id: u32,
+}
+
+fn firstSliceItemPtr(arr: []const SliceItem): (*const SliceItem)? {
+    const items = arr;
+    if (items.len == 0) return null;
+    return *items[0];
+}
+
+struct DummyStore {
+    v: u32 = 0,
+}
+
+struct DummyAlloc {}
+
+struct StaticUnnamedParam {
+    pub static fn createWithCtx(_: DummyAlloc, store: *DummyStore): u32 {
+        store.v += 1;
+        return store.v;
+    }
+    pub static fn create(allocator: DummyAlloc, store: *DummyStore): u32 {
+        return StaticUnnamedParam.createWithCtx(allocator, store);
+    }
 }
 
 const PROTO_VER: u32 = 1;
@@ -166,5 +193,53 @@ fn main() {
         const bad = checkZigStyleErr(1) catch 99;
         expect_eq(ok, 42);
         expect_eq(bad, 99);
+    });
+
+    test("const slice element address-of *items[0] is allowed", () => {
+        const arr = [SliceItem{ id: 77 }];
+        const p = firstSliceItemPtr(arr[0..1]);
+        expect(p != null);
+        expect_eq(p.?.id, 77);
+    });
+
+    test("non-owning ManagedVec.get / ManagedStringMap.valueAt do not double-free RAII values", () => {
+        const alloc = std.heap.c_allocator;
+        let v = ManagedVec<OwnedBytes>.init(alloc);
+        defer {
+            if (p := v.atMut(0)) p.deinit();
+            v.deinit();
+        }
+        let b = OwnedBytes.fromSlice(alloc, "hello") catch unreachable;
+        v.push(move b) catch unreachable;
+        if (w := v.get(0)) {
+            expect_eq(w.asSlice(), "hello");
+        }
+
+        let m = ManagedStringMap<OwnedBytes>.init(alloc);
+        defer {
+            let si: usize = 0;
+            while (si < m.slotCount()) : (si += 1) {
+                if (m.isOccupied(si)) {
+                    let mv = m.valueAt(si);
+                    mv.deinit();
+                }
+            }
+            m.deinit();
+        }
+        let b2 = OwnedBytes.fromSlice(alloc, "world") catch unreachable;
+        m.put("k", move b2) catch unreachable;
+        let si: usize = 0;
+        while (si < m.slotCount()) : (si += 1) {
+            if (m.isOccupied(si)) {
+                const got = m.valueAt(si);
+                expect_eq(got.asSlice(), "world");
+            }
+        }
+    });
+
+    test("static fn with unnamed _: T first param keeps exact param index alignment", () => {
+        const a = DummyAlloc{};
+        let st = DummyStore{ v: 10 };
+        expect_eq(StaticUnnamedParam.create(a, *st), 11);
     });
 }

@@ -17,6 +17,7 @@ import {
     currentFnReturnsErrorUnion, buildDropCallSnippet, buildErrDropCallSnippet,
     isExplicitPtrType,
 } from "./types_meta.cp";
+import { inferCpType } from "./types_infer.cp";
 
 // ============================================================================
 // RAII Move-Source & Optional-Capture Rvalue Classification
@@ -60,6 +61,89 @@ pub fn extractRaiiMoveSource(cg: *Codegen, expr_id: ExprId): ([]const u8)? {
     return null;
 }
 
+fn isKnownContainerTypeForAccessor(cg: *Codegen, ty_id: TypeId): bool {
+    let cur = ty_id;
+    let hops: usize = 0;
+    while (cur != NO_NODE && hops < 12) : (hops += 1) {
+        switch (cg.pool.getType(cur)) {
+            .BorrowType => |bt| { cur = bt.inner; },
+            .RawPtr => |rp| { cur = rp.inner; },
+            .Shared => |inner| { cur = inner; },
+            .Optional => |inner| { cur = inner; },
+            .Map, .Dict, .Set, .Array, .FixedArray => return true,
+            .Ref => |id| {
+                const base = splitBeforeGenericOrCall(cg.astIdentText(id));
+                if (std.mem.eql(u8, base, "ManagedVec")
+                    || std.mem.eql(u8, base, "ManagedStringMap")
+                    || std.mem.eql(u8, base, "ManagedMap")
+                    || std.mem.eql(u8, base, "ManagedHashMap")
+                    || std.mem.eql(u8, base, "ManagedSet")
+                    || std.mem.eql(u8, base, "CpVec")
+                    || std.mem.eql(u8, base, "Vec")
+                    || std.mem.eql(u8, base, "VecDeque")
+                    || std.mem.eql(u8, base, "BinaryHeap")
+                    || std.mem.eql(u8, base, "BTreeMap")
+                    || std.mem.eql(u8, base, "RingBuf")
+                    || std.mem.eql(u8, base, "SmallVec")
+                    || std.mem.eql(u8, base, "ArrayList")
+                    || std.mem.eql(u8, base, "HashMap")
+                    || std.mem.eql(u8, base, "StringHashMap")
+                    || std.mem.eql(u8, base, "AutoHashMap"))
+                {
+                    return true;
+                }
+                if (ta_id := cg.type_aliases.get(base)) {
+                    cur = cg.pool.getTypeAlias(ta_id).target_ty;
+                    continue;
+                }
+                return false;
+            },
+            else => return false,
+        }
+    }
+    return false;
+}
+
+/// Returns true when `expr_id` is a non-owning shallow-copy container accessor call
+/// (e.g. `ManagedVec.get(i)`, `ManagedStringMap.valueAt(slot)`, `Map.get(k)`), whose
+/// returned RAII value is still owned by the container and must NOT be auto-dropped.
+pub fn isNonOwningContainerAccessorExpr(cg: *Codegen, expr_id: ExprId): RaiiColError!bool {
+    let cur = expr_id;
+    let depth: usize = 0;
+    while (cur != NO_NODE && depth < 12) : (depth += 1) {
+        switch (cg.pool.getExpr(cur)) {
+            .Question => |inner| { cur = inner; },
+            .Unwrap => |inner| { cur = inner; },
+            .QuestionFallback => |qf| { cur = qf.expr; },
+            .NullCoalesce => |nc| { cur = nc.left; },
+            .Catch => |cid| { cur = cg.pool.getCatchExpr(cid).expr; },
+            .Call => |c| {
+                if (c.callee == NO_NODE) return false;
+                switch (cg.pool.getExpr(c.callee)) {
+                    .Member => |mid| {
+                        const mem = cg.pool.getMemberExpr(mid);
+                        const prop = cg.astIdentText(mem.prop);
+                        if (std.mem.eql(u8, prop, "valueAt")) return true;
+                        const is_accessor = std.mem.eql(u8, prop, "get")
+                            || std.mem.eql(u8, prop, "getOrNull")
+                            || std.mem.eql(u8, prop, "peek")
+                            || std.mem.eql(u8, prop, "front")
+                            || std.mem.eql(u8, prop, "back")
+                            || std.mem.eql(u8, prop, "first")
+                            || std.mem.eql(u8, prop, "last");
+                        if (!is_accessor) return false;
+                        const obj_ty = inferCpType(cg, mem.obj)?;
+                        return isKnownContainerTypeForAccessor(cg, obj_ty);
+                    },
+                    else => return false,
+                }
+            },
+            else => return false,
+        }
+    }
+    return false;
+}
+
 /// Determines whether an `if (v := expr)` or `while (v := expr)` capture owns a fresh rvalue
 /// RAII resource that requires automatic `~init()` / `~errinit()` cleanup on branch exit.
 pub fn captureNeedsRaiiDrop(
@@ -87,7 +171,7 @@ pub fn captureNeedsRaiiDrop(
             else => {},
         }
     }
-    if (!is_explicit_move && (is_field_or_elem_read || is_plain_ident_read)) {
+    if (!is_explicit_move && (is_field_or_elem_read || is_plain_ident_read || isNonOwningContainerAccessorExpr(cg, test_expr)?)) {
         return CaptureRaiiFlags{ needs_drop: false, needs_err_drop: false };
     }
     const needs_drop = typeHasRelease(cg, unwrapped_ty);

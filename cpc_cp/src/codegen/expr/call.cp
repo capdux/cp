@@ -157,7 +157,7 @@ fn collectNonReceiverParams(
     const pids = cg.pool.getIdSlice(params_range);
     let i: usize = 0;
     while (i < pids.len) : (i += 1) {
-        if (recv_mode != ReceiverMode.Static) {
+        if (i == 0 && recv_mode != ReceiverMode.Static) {
             const p = cg.pool.getParam(pids[i]);
             const nm = cg.astIdentText(p.ident);
             if (std.mem.eql(u8, nm, "this") || std.mem.eql(u8, nm, "_") || std.mem.eql(u8, nm, "self")) {
@@ -827,7 +827,7 @@ pub fn emitExprCall(
                     null;
                 if (lm := lm_opt) {
                     has_method_params = true;
-                    collectNonReceiverParams(cg, lm.params, ReceiverMode.ReadOnly, &params_vec)?;
+                    collectNonReceiverParams(cg, lm.params, lm.receiver_mode, &params_vec)?;
                 }
             },
             else => {},

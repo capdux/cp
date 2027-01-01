@@ -481,7 +481,10 @@ fn checkMutationAllowedInternal(cg: *Codegen, target_expr: ExprId, op_desc: []co
                     if (vt != NO_NODE) {
                         allow_pointee_mut = switch (cg.pool.getType(vt)) {
                             .RawPtr, .ManyRawPtr, .CPtr, .SentinelPtr, .Auto, .Array => true,
-                            .BorrowType => |bt| bt.is_mut,
+                            .BorrowType => |bt| bt.is_mut || (bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+                                .Array => true,
+                                else => false,
+                            }),
                             else => false,
                         };
                     }
@@ -523,7 +526,10 @@ fn checkMutationAllowedInternal(cg: *Codegen, target_expr: ExprId, op_desc: []co
                 if (param_ty != NO_NODE) {
                     is_ptr_or_mut = switch (cg.pool.getType(param_ty)) {
                         .RawPtr, .ManyRawPtr, .CPtr, .SentinelPtr, .Array, .Auto => true,
-                        .BorrowType => |bt| bt.is_mut,
+                        .BorrowType => |bt| bt.is_mut || (bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+                            .Array => true,
+                            else => false,
+                        }),
                         else => false,
                     };
                 }
@@ -582,7 +588,10 @@ fn checkMutationAllowedInternal(cg: *Codegen, target_expr: ExprId, op_desc: []co
                     if (param_ty != NO_NODE) {
                         is_ptr_or_mut = switch (cg.pool.getType(param_ty)) {
                             .RawPtr, .ManyRawPtr, .CPtr, .SentinelPtr, .Array => true,
-                            .BorrowType => |bt| bt.is_mut,
+                            .BorrowType => |bt| bt.is_mut || (bt.inner != NO_NODE && switch (cg.pool.getType(bt.inner)) {
+                                .Array => true,
+                                else => false,
+                            }),
                             else => false,
                         };
                     }
