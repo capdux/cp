@@ -336,6 +336,33 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                                         cg.recordStdOrTestingAlias(name, v.init_expr)?;
                                         cg.recordConstZigErrorSet(name, id.span, v.init_expr)?;
                                     }
+                                    if (!v.is_extern && v.kind == VarDeclKind.Const && name.len > 0 && name[0] >= 'A' && name[0] <= 'Z') {
+                                        let all_caps = true;
+                                        let ci: usize = 0;
+                                        while (ci < name.len) : (ci += 1) {
+                                            if (name[ci] >= 'a' && name[ci] <= 'z') {
+                                                all_caps = false;
+                                                break;
+                                            }
+                                        }
+                                        let is_const_type_like = false;
+                                        if (v.ty != NO_NODE) {
+                                            is_const_type_like = switch (cg.pool.getType(v.ty)) {
+                                                .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
+                                                else => false,
+                                            };
+                                        } else if (v.init_expr != NO_NODE && !all_caps) {
+                                            is_const_type_like = switch (cg.pool.getExpr(v.init_expr)) {
+                                                .Lit, .Array, .ArrayRepeat, .Object, .Dict, .EnumInit,
+                                                .Template, .Bin, .Borrow, .Cast, .Move, .Index, .Slice => false,
+                                                else => true,
+                                            };
+                                        }
+                                        if (is_const_type_like) {
+                                            cg.value_classes.put(name, 1)?;
+                                            * = cg.var_types.remove(name);
+                                        }
+                                    }
                                     if ((v.ty != NO_NODE && isVoidValueZigMapType(cg, v.ty)?)
                                         || (v.init_expr != NO_NODE && isVoidValueZigMapInit(cg, v.init_expr)))
                                     {
