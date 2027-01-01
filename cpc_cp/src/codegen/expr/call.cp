@@ -930,13 +930,16 @@ fn emitMemberContainerOrStringCall(
     raw_obj_ty: TypeId,
     out: *OwnedBytes,
 ): RaiiColError!bool {
-    const is_builtin_container = raw_obj_ty != NO_NODE && switch (cg.pool.getType(raw_obj_ty)) {
-        .Ref => |id| {
-            const sym = cg.astIdentText(id);
-            return !cg.class_defs.contains(sym) && isBuiltinContainerTypeName(sym);
-        },
-        else => false,
-    };
+    let is_builtin_container = false;
+    if (raw_obj_ty != NO_NODE) {
+        switch (cg.pool.getType(raw_obj_ty)) {
+            .Ref => |id| {
+                const sym = cg.astIdentText(id);
+                is_builtin_container = !cg.class_defs.contains(sym) && isBuiltinContainerTypeName(sym);
+            },
+            else => {},
+        }
+    }
     const is_array_type = raw_obj_ty != NO_NODE && switch (cg.pool.getType(raw_obj_ty)) {
         .Array => true,
         else => false,
