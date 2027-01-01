@@ -596,12 +596,6 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
         .Member => |mid| {
             const mem = az.pool.getMemberExpr(mid);
             const prop = az.pool.identText(az.source, mem.prop);
-            if (oty := tryInferExprType(az, mem.obj)?) {
-                switch (az.ty_pool.get(oty)) {
-                    .Object => |orng| { if (orng.len == 0) return TY_ANY; },
-                    else => {},
-                }
-            }
             if (std.mem.eql(u8, prop, "toString") && args.len == 0) return TY_STRING;
             if (std.mem.eql(u8, prop, "split") && args.len == 1) {
                 let arg_is_int = false;

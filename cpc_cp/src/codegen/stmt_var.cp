@@ -29,6 +29,9 @@ import {
 } from "./borrow_raii.cp";
 import { extractExprBorrowInfo, extractMemberPath } from "./borrow_check.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
+import {
+    isUntypedNumericLit, numericTargetZigTypeForIfLit, tryEmitRuntimeIfWithNumericType,
+} from "./expr/control.cp";
 
 // ============================================================================
 // Expected-Type Literal Helpers (Tuples, Fixed Arrays, Fields)
@@ -698,13 +701,33 @@ pub fn emitVarDeclImpl(cg: *Codegen, vd_id: VarDeclId): RaiiColError!void {
                 expr_code.appendSlice(t_lit.asSlice())?;
             } else if (fa_lit := emitExprWithExpectedFixedArray(cg, init_id, vd.ty)?) {
                 expr_code.appendSlice(fa_lit.asSlice())?;
+            } else if (target_zig_ty := numericTargetZigTypeForIfLit(cg, vd.ty, init_id)?) {
+                if (!tryEmitRuntimeIfWithNumericType(cg, init_id, target_zig_ty.asSlice(), &expr_code)?) {
+                    const ec = emitExprToOwned(cg, init_id)?;
+                    expr_code.appendSlice(ec.asSlice())?;
+                }
             } else {
                 const ec = emitExprToOwned(cg, init_id)?;
                 expr_code.appendSlice(ec.asSlice())?;
             }
         } else {
-            const ec = emitExprToOwned(cg, init_id)?;
-            expr_code.appendSlice(ec.asSlice())?;
+            let emitted_num_if = false;
+            switch (cg.pool.getExpr(init_id)) {
+                .If => |if_id| {
+                    const i = cg.pool.getIfExpr(if_id);
+                    if (i.alt != NO_NODE && !i.is_comptime) {
+                        if (is_float := isUntypedNumericLit(cg, init_id)) {
+                            const tgt: []const u8 = if (is_float) "f64" else "i32";
+                            emitted_num_if = tryEmitRuntimeIfWithNumericType(cg, init_id, tgt, &expr_code)?;
+                        }
+                    }
+                },
+                else => {},
+            }
+            if (!emitted_num_if) {
+                const ec = emitExprToOwned(cg, init_id)?;
+                expr_code.appendSlice(ec.asSlice())?;
+            }
         }
     }
     cg.expected_box_trait = old_box_trait;

@@ -258,6 +258,7 @@ pub struct CgLineCol {
 /// Undo record for lexical `pushScope()` / `popScope()` restoration.
 pub enum CgScopeUndoKind {
     VarType,
+    VarScopeDepth,
     LocalZigType,
     MovedVar,
     OwnedRaiiVar,
@@ -273,6 +274,7 @@ pub struct CgScopeUndoEntry {
     pub prev_type: TypeId = NO_NODE,
     pub prev_str: CgStr = CgStr.empty(),
     pub prev_flag: u8 = 0,
+    pub prev_depth: usize = 0,
 }
 
 pub struct CgScopeFrame {
@@ -692,12 +694,12 @@ pub struct Codegen {
     // ------------------------------------------------------------------------
 
     pub fn pushScope(*_): RaiiColError!void {
-        const next_depth = (_.scope_frames.len as u32) + 1;
+        const prev_depth = _.current_scope_depth as u32;
         _.scope_frames.push(CgScopeFrame{
-            depth: next_depth,
+            depth: prev_depth,
             undo_start: _.scope_undo.len as u32,
         })?;
-        _.current_scope_depth = next_depth as usize;
+        _.current_scope_depth += 1;
     }
 
     pub fn popScope(*_) {
@@ -717,6 +719,13 @@ pub struct Codegen {
                         _.var_types.put(key, entry.prev_type) catch {};
                     } else {
                         * = _.var_types.remove(key);
+                    }
+                },
+                .VarScopeDepth => {
+                    if (entry.had_prev) {
+                        _.var_scope_depth.put(key, entry.prev_depth) catch {};
+                    } else {
+                        * = _.var_scope_depth.remove(key);
                     }
                 },
                 .LocalZigType => {
@@ -763,7 +772,7 @@ pub struct Codegen {
                 },
             }
         }
-        _.current_scope_depth = _.scope_frames.len;
+        _.current_scope_depth = frame.depth as usize;
     }
 
     pub fn setVarType(*_, name: []const u8, ty_id: TypeId): RaiiColError!void {
@@ -775,6 +784,13 @@ pub struct Codegen {
                 name: name_s,
                 had_prev: prev != null,
                 prev_type: prev orelse NO_NODE,
+            })?;
+            const prev_d = _.var_scope_depth.get(name);
+            _.scope_undo.push(CgScopeUndoEntry{
+                kind: CgScopeUndoKind.VarScopeDepth,
+                name: name_s,
+                had_prev: prev_d != null,
+                prev_depth: prev_d orelse 0,
             })?;
         }
         _.var_types.put(name, ty_id)?;

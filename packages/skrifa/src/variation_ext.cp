@@ -28,7 +28,7 @@ pub struct ResolvedAxisLabel {
 /// returning the matching `ResolvedAxisLabel` (handling Formats 1, 2, and 3).
 pub fn matchStatAxisValue(font: FontRef, axisTag: Tag, userValue: f32): ResolvedAxisLabel? {
     const stat = font.stat() catch return null;
-    const axisCount = stat.designAxisCount();
+    const axisCount = stat.numDesignAxes();
     let targetAxisIdx: u16? = null;
     let a: usize = 0;
     while (a < axisCount) : (a += 1) {
@@ -40,7 +40,7 @@ pub fn matchStatAxisValue(font: FontRef, axisTag: Tag, userValue: f32): Resolved
     }
     const axisIdx = targetAxisIdx orelse return null;
 
-    const valCount = stat.axisValueCount();
+    const valCount = stat.numAxisValues();
     let i: usize = 0;
     while (i < valCount) : (i += 1) {
         const av = stat.axisValue(i) catch continue;

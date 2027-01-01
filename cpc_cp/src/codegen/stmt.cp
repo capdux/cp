@@ -344,11 +344,35 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
     }
 
     // 3. Emit LHS & RHS
+    const is_null_rhs = switch (cg.pool.getExpr(rhs_id)) {
+        .Lit => |lit| switch (lit) {
+            .Null => true,
+            else => false,
+        },
+        .Ident => |rid| std.mem.eql(u8, cg.astIdentText(rid), "null"),
+        else => false,
+    };
     const r = emitExprToOwned(cg, rhs_id)?;
+    let was_narrowed = false;
+    let narrow_sym: []const u8 = "";
+    switch (cg.pool.getExpr(lhs_id)) {
+        .Ident => |lid| {
+            const lsym = cg.astIdentText(lid);
+            if (!std.mem.eql(u8, lsym, "_") && cg.narrowed_null_vars.contains(lsym)) {
+                * = cg.narrowed_null_vars.remove(lsym);
+                was_narrowed = true;
+                narrow_sym = lsym;
+            }
+        },
+        else => {},
+    }
     const saved_lval = cg.in_lvalue;
     cg.in_lvalue = true;
     const l = emitExprToOwned(cg, lhs_id)?;
     cg.in_lvalue = saved_lval;
+    if (was_narrowed && !is_null_rhs) {
+        cg.narrowed_null_vars.put(narrow_sym, 1)?;
+    }
 
     let is_discard = false;
     switch (cg.pool.getExpr(lhs_id)) {
@@ -584,7 +608,7 @@ fn emitReturnStmt(cg: *Codegen, ret: ReturnStmt): RaiiColError!void {
                 fl.appendFmt("__{s}_moved = true;", .{ret_sym})?;
                 cg.writeToCase(fl.asSlice())?;
             }
-        } else if (!cg.current_fn_params.contains(ret_sym)) {
+        } else if (!cg.current_fn_params.contains(ret_sym) && cg.drop_flag_vars.contains(ret_sym)) {
             checkActiveBorrowsBeforeMove(cg, ret_sym)?;
             emitMoveDropFlag(cg, ret_sym)?;
         }

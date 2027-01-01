@@ -808,11 +808,12 @@ fn emitMemberExpr(
             },
             .OptMember, .OptCall => {
                 let obj_code = emitExprToOwned(cg, member.obj)?;
+                const opt_prop_sym = cg.astIdentText(member.prop);
                 let prop_buf = OwnedBytes.init(cg.alloc);
-                if (std.mem.eql(u8, prop_sym, "length")) {
+                if (std.mem.eql(u8, opt_prop_sym, "length")) {
                     prop_buf.appendSlice("len")?;
                 } else {
-                    appendEscapedZigIdent(&prop_buf, prop_sym)?;
+                    appendEscapedZigIdent(&prop_buf, opt_prop_sym)?;
                 }
                 const id = cg.nextLambda();
                 out.appendFmt(
@@ -834,11 +835,14 @@ fn emitMemberExpr(
     let obj_ty_buf = inferZigExprType(cg, member.obj)?;
     const obj_ty = obj_ty_buf.asSlice();
 
+    // Refresh `prop_sym` after `emitExprToOwned`/`inferCpType` because `cg.pool.string_pool`
+    // may have grown and reallocated while emitting or inferring `member.obj`.
+    const prop_sym_fresh = cg.astIdentText(member.prop);
     const is_arr_or_str = cp_ty != NO_NODE && switch (cg.pool.getType(cp_ty)) {
         .String, .Array, .FixedArray => true,
         else => false,
     };
-    const eff_prop: []const u8 = if (is_arr_or_str && std.mem.eql(u8, prop_sym, "length")) "len" else prop_sym;
+    const eff_prop: []const u8 = if (is_arr_or_str && std.mem.eql(u8, prop_sym_fresh, "length")) "len" else prop_sym_fresh;
     let safe_prop = OwnedBytes.init(cg.alloc);
     appendEscapedZigIdent(&safe_prop, eff_prop)?;
 

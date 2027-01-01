@@ -763,7 +763,8 @@ fn inferMemberCallType(
     mock_types: *ManagedStringMap<TypeId>,
 ): RaiiColError!TypeId {
     const mem = cg.pool.getMemberExpr(mid);
-    const prop = cg.astIdentText(mem.prop);
+    const prop_owned = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(mem.prop))?;
+    const prop = prop_owned.asSlice();
     if (std.mem.eql(u8, prop, "toString") && aids.len == 0) {
         return cg.pool.pushType(TypeNode.String);
     }
@@ -1076,7 +1077,8 @@ fn inferMemberExprType(
     mock_types: *ManagedStringMap<TypeId>,
 ): RaiiColError!TypeId {
     const mem = cg.pool.getMemberExpr(mid);
-    const prop = cg.astIdentText(mem.prop);
+    const prop_owned = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(mem.prop))?;
+    const prop = prop_owned.asSlice();
     if (std.mem.eql(u8, prop, "length") || std.mem.eql(u8, prop, "len")) {
         return cg.pool.pushType(TypeNode.USize);
     }

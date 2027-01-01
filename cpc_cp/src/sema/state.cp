@@ -736,7 +736,11 @@ pub struct Analyzer {
     }
 
     pub fn evalIntExpr(expr_id: ExprId): i64? {
-        if (expr_id == NO_NODE) return null;
+        return _.evalIntExprDepth(expr_id, 0);
+    }
+
+    fn evalIntExprDepth(expr_id: ExprId, depth: u32): i64? {
+        if (expr_id == NO_NODE || depth >= 64) return null;
         switch (_.pool.getExpr(expr_id)) {
             .Lit => |lit| {
                 switch (lit) {
@@ -751,12 +755,17 @@ pub struct Analyzer {
             },
             .Ident => |id| return _.getConstInt(_.pool.identText(_.source, id)),
             .Neg => |inner| {
-                if (v := _.evalIntExpr(inner)) return 0 -% v;
+                if (v := _.evalIntExprDepth(inner, depth + 1)) return 0 -% v;
                 return null;
             },
             .Bin => |bin| {
-                const l = _.evalIntExpr(bin.left) orelse return null;
-                const r = _.evalIntExpr(bin.right) orelse return null;
+                const is_int_op = switch (bin.op) {
+                    .Add, .Sub, .Mul, .Div, .Mod, .Shl, .Shr, .BitAnd, .BitOr, .BitXor => true,
+                    else => false,
+                };
+                if (!is_int_op) return null;
+                const l = _.evalIntExprDepth(bin.left, depth + 1) orelse return null;
+                const r = _.evalIntExprDepth(bin.right, depth + 1) orelse return null;
                 return switch (bin.op) {
                     .Add => l +% r,
                     .Sub => l -% r,
@@ -1102,8 +1111,14 @@ pub struct Analyzer {
         if (v.pat == NO_NODE) return;
         switch (_.pool.getPattern(v.pat)) {
             .Ident => |id| {
+                const vname = _.pool.identText(_.source, id);
+                if (v.kind == VarDeclKind.Const && v.ty == NO_NODE && v.init_expr != NO_NODE) {
+                    if (alias_ty := _.extractConstTypeAlias(v.init_expr)?) {
+                        _.type_aliases.put(vname, alias_ty)?;
+                    }
+                }
                 const ty = if (v.ty != NO_NODE) _.astTypeToSemaType(v.ty)? else TY_ANY;
-                _.defineGlobal(_.pool.identText(_.source, id), SymbolKind{
+                _.defineGlobal(vname, SymbolKind{
                     Var: VarState{ ty: ty, kind: v.kind, is_mut: v.kind == VarDeclKind.Let, decl_span: id.span },
                 }, id.span)?;
             },

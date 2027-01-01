@@ -49,6 +49,18 @@ pub fn emitFunctionLogic(
     class_name: ([]const u8)?,
 ): RaiiColError!void {
     const prev_fast = cg.fast_borrow_path;
+    const prev_comptime = cg.is_comptime;
+    const prev_container_const = cg.in_container_const;
+    const prev_type_expr_ctx = cg.in_type_expr_ctx;
+    cg.is_comptime = false;
+    cg.in_container_const = false;
+    cg.in_type_expr_ctx = false;
+    defer {
+        cg.fast_borrow_path = prev_fast;
+        cg.is_comptime = prev_comptime;
+        cg.in_container_const = prev_container_const;
+        cg.in_type_expr_ctx = prev_type_expr_ctx;
+    }
     // Copy `class_name` into an owned buffer so `cg.internStr(...)` reallocations
     // inside `emitFunctionLogicInner` can never invalidate the slice.
     let owned_cls = OwnedBytes.init(cg.alloc);
@@ -58,7 +70,6 @@ pub fn emitFunctionLogic(
         stable_cls = owned_cls.asSlice();
     }
     emitFunctionLogicInner(cg, fn_id, stable_cls)?;
-    cg.fast_borrow_path = prev_fast;
 }
 
 fn resolveZigFnName(cg: *Codegen, f: Function): RaiiColError!OwnedBytes {

@@ -411,7 +411,15 @@ pub fn collectExportedEnvFromModule(
         switch (pool.getItem(cur_item_id)) {
             .Decl => |did| {
                 if (name := declNameInPool(pool, empty_src, did)) {
-                    const allowed = if (w := wanted_names) w.contains(name) else true;
+                    let allowed = if (w := wanted_names) w.contains(name) else true;
+                    if (allowed && wanted_names == null) {
+                        switch (pool.getDecl(did)) {
+                            .Func => |fid| {
+                                if (!pool.getFunc(fid).is_pub) allowed = false;
+                            },
+                            else => {},
+                        }
+                    }
                     if (allowed) {
                         env.pushDecl(did, "")?;
                     } else {
@@ -776,8 +784,7 @@ pub fn collectTransitiveTypeMetadata(
 fn registerClassMetaOnCodegen(cg: *Codegen, name: []const u8, cid: ClassId, overwrite: bool): RaiiColError!void {
     if (!overwrite && cg.class_defs.contains(name)) return;
     const cls = cg.pool.getClass(cid);
-    cg.modular_imported_symbols.put(name, 1)?;
-    cg.globals.put(name, 1)?;
+    if (overwrite) cg.modular_imported_symbols.put(name, 1)?;
 
     let is_ref = cls.is_ref;
     let is_value = cls.is_union || cls.is_static;
@@ -815,8 +822,10 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
             .Func => |fid| {
                 const name = if (alias.len > 0) alias else cg.astIdentText(cg.pool.getFunc(fid).ident);
                 cg.modular_imported_symbols.put(name, 1)?;
-                cg.globals.put(name, 1)?;
-                cg.registerFuncSig(name, fid)?;
+                // Mirror Rust `cpc/src/modular.rs:848`: imported functions populate `fn_sigs`
+                // only (NOT `fn_sigs_all`), so local declarations with the same name in the
+                // current module always shadow imported functions cleanly.
+                cg.fn_sigs.put(name, fid)?;
             },
             .Class => |cid| {
                 const name = if (alias.len > 0) alias else cg.astIdentText(cg.pool.getClass(cid).ident);
@@ -825,14 +834,12 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
             .Enum => |eid| {
                 const name = if (alias.len > 0) alias else cg.astIdentText(cg.pool.getEnum(eid).ident);
                 cg.modular_imported_symbols.put(name, 1)?;
-                cg.globals.put(name, 1)?;
                 cg.enum_defs.put(name, eid)?;
             },
             .ErrorSet => |esid| {
                 const es = cg.pool.getErrorSet(esid);
                 const name = if (alias.len > 0) alias else cg.astIdentText(es.ident);
                 cg.modular_imported_symbols.put(name, 1)?;
-                cg.globals.put(name, 1)?;
                 cg.error_sets.put(name, esid)?;
                 if (!es.unions.isEmpty() || es.variants.isEmpty()) {
                     cg.open_error_sets.put(name, 1)?;
@@ -841,13 +848,11 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
             .Trait => |tid| {
                 const name = if (alias.len > 0) alias else cg.astIdentText(cg.pool.getTrait(tid).ident);
                 cg.modular_imported_symbols.put(name, 1)?;
-                cg.globals.put(name, 1)?;
                 cg.trait_defs.put(name, tid)?;
             },
             .TypeAlias => |taid| {
                 const name = if (alias.len > 0) alias else cg.astIdentText(cg.pool.getTypeAlias(taid).ident);
                 cg.modular_imported_symbols.put(name, 1)?;
-                cg.globals.put(name, 1)?;
                 cg.type_aliases.put(name, taid)?;
             },
             .Dec => |did| {
@@ -868,7 +873,6 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
                 const alias = env.aliasText(vr.alias_name);
                 const vname = if (alias.len > 0) alias else cg.astIdentText(id);
                 cg.modular_imported_symbols.put(vname, 1)?;
-                cg.globals.put(vname, 1)?;
                 if (v.ty != NO_NODE) {
                     cg.var_types.put(vname, v.ty)?;
                     cg.global_var_types.put(vname, v.ty)?;
@@ -888,7 +892,6 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
     while (i < env.zig_globals.count()) : (i += 1) {
         const zg = env.zig_globals.get(i);
         cg.value_classes.put(zg, 1)?;
-        cg.globals.put(zg, 1)?;
     }
 
     i = 0;
@@ -951,6 +954,22 @@ pub fn populateAnalyzerFromEnv(az: *Analyzer, env: &ImportedEnv): RaiiColError!v
     }
 }
 
+pub fn populateAnalyzerBackgroundTypes(
+    az: *Analyzer,
+    bg_decls: []const ModularDeclRef,
+): RaiiColError!void {
+    let i: usize = 0;
+    while (i < bg_decls.len) : (i += 1) {
+        const did = bg_decls[i].decl_id;
+        switch (az.pool.getDecl(did)) {
+            .Class, .Enum, .TypeAlias, .ErrorSet, .Trait => {
+                az.registerImportedDecl(did)?;
+            },
+            else => {},
+        }
+    }
+}
+
 /// Loads cross-file imported declaration metadata (`type_aliases`, `enum_defs`, `class_defs`,
 /// `fn_sigs`, `error_sets`, `imported_ns_fn_sigs`, plus transitive type definitions) for
 /// single-file `--lib` compilation without merging imported items into the emitted Zig module.
@@ -987,12 +1006,29 @@ pub fn populateLibModeImportedMetadata(
                         ns_names.push(pool.identText(source, def))?;
                         ns_paths.push(target_abs.asSlice())?;
                     }
+                    // Build `wanted_names` for explicit named imports (`import { a, b } from ...`)
+                    // so unrelated symbols in the target module cannot shadow other imports.
+                    let has_star = false;
+                    let has_named = false;
+                    let wanted = ManagedStringMap<u8>.init(alloc);
+                    const spec_count = imp.specifiers.len as usize;
+                    let si0: usize = 0;
+                    while (si0 < spec_count) : (si0 += 1) {
+                        const sp = pool.getImportSpec(pool.extra_ids.items[(imp.specifiers.start as usize) + si0]);
+                        const orig_n = pool.identText(source, sp.imported);
+                        if (std.mem.eql(u8, orig_n, "*")) {
+                            has_star = true;
+                        } else {
+                            has_named = true;
+                            wanted.put(orig_n, 1)?;
+                        }
+                    }
+                    const want_ptr: (&ManagedStringMap<u8>)? = if (has_named && !has_star) &wanted else null;
                     collectExportedEnvFromModule(
-                        alloc, target_abs.asSlice(), null, include_paths,
+                        alloc, target_abs.asSlice(), want_ptr, include_paths,
                         pool, &cache, &env_visited, &imported_env, &err_out,
                     )?;
                     // Explicit named aliases (`orig as local`)
-                    const spec_count = imp.specifiers.len as usize;
                     let si: usize = 0;
                     while (si < spec_count) : (si += 1) {
                         const sp = pool.getImportSpec(pool.extra_ids.items[(imp.specifiers.start as usize) + si]);

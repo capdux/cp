@@ -817,8 +817,14 @@ pub fn emitExprCall(
         switch (cg.pool.getExpr(call.callee)) {
             .Member => |mid| {
                 const mem = cg.pool.getMemberExpr(mid);
-                let type_target = emitExprToOwned(cg, mem.obj)?;
-                const lm_opt = lookupMethod(cg, type_target.asSlice(), cg.astIdentText(mem.prop))?;
+                const obj_part: []const u8 = if (dot := std.mem.lastIndexOfScalar(u8, callee, '.'))
+                    callee[0..dot]
+                else
+                    "";
+                const lm_opt = if (obj_part.len > 0)
+                    lookupMethod(cg, obj_part, cg.astIdentText(mem.prop))?
+                else
+                    null;
                 if (lm := lm_opt) {
                     has_method_params = true;
                     collectNonReceiverParams(cg, lm.params, ReceiverMode.ReadOnly, &params_vec)?;

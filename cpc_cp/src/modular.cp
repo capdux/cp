@@ -36,7 +36,7 @@ import {
     ImportedEnv,
     collectExportedEnvFromModule, collectTransitiveTypeMetadata,
     populateCodegenFromEnv, populateCodegenBackgroundTypes,
-    populateAnalyzerFromEnv,
+    populateAnalyzerFromEnv, populateAnalyzerBackgroundTypes,
 } from "./modular_meta.cp";
 
 pub const MODULAR_CACHE_VERSION: string = "cpc-modular-v6";
@@ -1046,12 +1046,27 @@ pub fn compileModular(alloc: std.mem.Allocator, opts: ModularOptions): RaiiColEr
                                     import_map_vals.push(rel_imp.asSlice())?;
                                 }
                                 * = seed_modules.pushUnique(tgt_str)?;
+                                let has_star = false;
+                                let has_named = false;
+                                let wanted = ManagedStringMap<u8>.init(alloc);
+                                const specs = pool.getIdSlice(imp.specifiers);
+                                let si0: usize = 0;
+                                while (si0 < specs.len) : (si0 += 1) {
+                                    const sp = pool.getImportSpec(specs[si0]);
+                                    const orig_n = pool.identText(empty_src, sp.imported);
+                                    if (std.mem.eql(u8, orig_n, "*")) {
+                                        has_star = true;
+                                    } else {
+                                        has_named = true;
+                                        wanted.put(orig_n, 1)?;
+                                    }
+                                }
+                                const want_ptr: (&ManagedStringMap<u8>)? = if (has_named && !has_star) &wanted else null;
                                 collectExportedEnvFromModule(
-                                    alloc, tgt_str, null, opts.include_paths,
+                                    alloc, tgt_str, want_ptr, opts.include_paths,
                                     &pool, &mod_cache, &env_visited, &imported_env, &result.errors,
                                 )?;
                                 // Apply named import aliases (`orig as local`)
-                                const specs = pool.getIdSlice(imp.specifiers);
                                 let si: usize = 0;
                                 while (si < specs.len) : (si += 1) {
                                     const sp = pool.getImportSpec(specs[si]);
@@ -1129,10 +1144,11 @@ pub fn compileModular(alloc: std.mem.Allocator, opts: ModularOptions): RaiiColEr
             &pool, &mod_cache, &result.errors,
         )?;
 
-        // Semantic analysis with imported declarations pre-registered
+        // Semantic analysis with imported declarations + transitive background types pre-registered
         let sema_diags = DiagnosticBag.init(alloc);
         let az = Analyzer.init(alloc, mod_source, &pool, &sema_diags)?;
         populateAnalyzerFromEnv(&az, &imported_env)?;
+        populateAnalyzerBackgroundTypes(&az, bg_decls.asSlice())?;
         * = analyzeModuleWithAnalyzer(&az, &module)?;
         if (sema_diags.hasErrors()) {
             result.ok = false;

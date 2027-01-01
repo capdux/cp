@@ -106,7 +106,10 @@ if [ ! -x "$HOST_CPC" ] && [ -x "$STAGE0_BIN" ]; then
 fi
 
 EMIT_DIR="$ROOT/cpc_cp/.cap/selfhost-$MODE"
-mkdir -p "$ROOT/cpc_cp/bin" "$EMIT_DIR"
+ZIG_CACHE_DIR="$ROOT/cpc_cp/.cap/zig-cache"
+mkdir -p "$ROOT/cpc_cp/bin" "$EMIT_DIR" "$ZIG_CACHE_DIR"
+export ZIG_GLOBAL_CACHE_DIR="$ZIG_CACHE_DIR"
+export ZIG_LOCAL_CACHE_DIR="$ZIG_CACHE_DIR"
 
 echo "[1/3] 自举转译 cpc_cp ($MODE) -> $EMIT_DIR (host=$HOST_CPC)..."
 T0=$(date +%s%3N)
@@ -132,7 +135,8 @@ echo "      编译完成 ($((TZ1 - TZ0)) ms)"
 
 echo "[3/3] 原子部署 Pure-CP cpc ($MODE) 到默认路径..."
 atomic_install "$OUT_BIN" "$CAP_BIN"
-atomic_install "$OUT_BIN" "$CANARY_BIN"
+ln -sf "$CAP_BIN" "$CANARY_BIN"
+ln -sf "$CAP_BIN" /root/.cap/bin/cpc
 if [ -d "/dev/shm/cpc_target/release" ] && [ "$MODE" = "release" ]; then
     atomic_install "$OUT_BIN" "/dev/shm/cpc_target/release/cpc"
 fi

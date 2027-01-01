@@ -657,6 +657,14 @@ pub fn checkBorrowOnExprImpl(cg: *Codegen, expr_id: ExprId): RaiiColError!void {
             } else {
                 checkReadAllowed(cg, b.expr)?;
             }
+            if (b.expr != NO_NODE) {
+                switch (cg.pool.getExpr(b.expr)) {
+                    .Ident => |id| {
+                        * = cg.uninitialized_vars.remove(cg.astIdentText(id));
+                    },
+                    else => {},
+                }
+            }
             checkBorrowOnExprImpl(cg, b.expr)?;
         },
         .Move => |inner| {

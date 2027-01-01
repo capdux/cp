@@ -49,7 +49,18 @@ fn printUsage() {
     printlnOut("  cpc_cp version | help");
 }
 
-pub fn main() {
+fn resolveMainStackSize(): usize {
+    const default_mb: usize = 256;
+    if (cstr := std.c.getenv("CPC_STACK_MB")) {
+        const s = std.mem.span(cstr);
+        if (mb := std.fmt.parseInt(usize, s, 10) catch null) {
+            if (mb >= 8 && mb <= 1024) return mb * 1024 * 1024;
+        }
+    }
+    return default_mb * 1024 * 1024;
+}
+
+fn runMainDispatch(out_exit_code: *c_int) {
     const alloc = std.heap.c_allocator;
     let exit_code: c_int = 0;
 
@@ -121,6 +132,18 @@ pub fn main() {
                 exit_code = 2;
             }
         }
+    }
+
+    out_exit_code.* = exit_code;
+}
+
+pub fn main() {
+    let exit_code: c_int = 0;
+    const stack_size = resolveMainStackSize();
+    if (th := std.Thread.spawn(std.Thread.SpawnConfig{ stack_size: stack_size }, runMainDispatch, .{*exit_code}) catch null) {
+        th.join();
+    } else {
+        runMainDispatch(*exit_code);
     }
 
     if (exit_code != 0) {
