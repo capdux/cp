@@ -201,10 +201,11 @@ pub fn emitModularRuntimeAliases(
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_actors) {
-        const syms: [11]([]const u8) = [
+        const syms: [12]([]const u8) = [
             "PID", "BaseContext", "register_fd", "_Task", "Spinlock",
             "GlobalTaskQueue", "schedule", "drain_cross_thread_mailbox",
             "CpTask", "cp_msg_to_val", "__cp_task_bridge",
+            "cp_resolve_cpu_stack_size",
         ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
         if (!cg.enum_defs.contains("Task") && !ModuleFeatures.hasTopDecl(cg.alloc, cg.pool, cg.source, mod, "Task")?) {
