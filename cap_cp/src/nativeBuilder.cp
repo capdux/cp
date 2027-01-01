@@ -53,12 +53,21 @@ pub struct BuildOptions {
     pub force: bool,
     pub incremental: bool = true,
     pub kind: BuildKind = .Exe,
+    pub opt_mode: []const u8 = "",
     pub emit_dir: []const u8,
     pub out_bin: []const u8,
     pub link_libs: []const u8,
     pub workers: []const u8,
     pub profile: []const u8 = "",
     pub extra_ldflags: []const u8 = "",
+}
+
+pub fn resolveOptFlag(opts: BuildOptions): []const u8 {
+    if (std.mem.eql(u8, opts.opt_mode, "ReleaseSmall")) return "-O ReleaseSmall";
+    if (std.mem.eql(u8, opts.opt_mode, "ReleaseSafe")) return "-O ReleaseSafe";
+    if (std.mem.eql(u8, opts.opt_mode, "ReleaseFast")) return "-O ReleaseFast";
+    if (std.mem.eql(u8, opts.opt_mode, "Debug")) return "-O Debug";
+    return if (opts.release) "-O ReleaseFast" else "-O Debug";
 }
 
 pub fn defaultBuildOptions(): BuildOptions {
@@ -235,10 +244,11 @@ fn computeBuildStamp(
 
     let stamp = OwnedBytes.init(alloc);
     stamp.appendFmt(
-        "v3\nentry_cp={s}\nrelease={d}\nkind={s}\nworkers={s}\nlink_libs={s}\nprofile={s}\nextra_ldflags={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
+        "v4\nentry_cp={s}\nrelease={d}\nopt={s}\nkind={s}\nworkers={s}\nlink_libs={s}\nprofile={s}\nextra_ldflags={s}\nentry_zig={s}\nentry_zig_len={d}\nentry_zig_hash={x:0>16}\nruntime_len={d}\nruntime_hash={x:0>16}\ndeps_hash={x:0>16}\n",
         .{
             entry_cp,
             if (opts.release) @as(u8, 1) else @as(u8, 0),
+            resolveOptFlag(opts),
             opts.kind.asStr(),
             opts.workers,
             opts.link_libs,
@@ -357,8 +367,11 @@ pub fn buildSingleCp(
         compile_zig.appendSlice(entry_zig.asSlice()) catch return BuilderError.OutOfMemory;
     }
 
+    const opt_flag = resolveOptFlag(opts);
+    const is_debug_build = std.mem.eql(u8, opt_flag, "-O Debug");
+
     // 4. Fast resident incremental path (default for Debug Exe unless `-f`/`--no-inc`/`CAP_NO_INC=1`)
-    if (opts.kind == .Exe && !opts.release && !opts.force && opts.incremental) {
+    if (opts.kind == .Exe && is_debug_build && !opts.force && opts.incremental) {
         if (requestZigDaemonBuild(alloc, compile_zig.asSlice(), opts.link_libs, opts.extra_ldflags, opts.out_bin)) {
             writeFileSync(stamp_path.asSlice(), expected_stamp.asSlice());
             let out_inc = OwnedBytes.init(alloc);
@@ -368,7 +381,6 @@ pub fn buildSingleCp(
     }
 
     // 5. Compile modular Zig -> native executable (`exe`), static/shared library (`lib`/`shared`), or Capdux `.cap`
-    const opt_flag: []const u8 = if (opts.release) "-O ReleaseFast" else "-O Debug";
     let zig_cmd = OwnedBytes.init(alloc);
     if (opts.kind == .Exe) {
         zig_cmd.appendFmt(
@@ -566,6 +578,7 @@ pub fn buildProjectNative(
     out_bin_override: []const u8 = "",
     workers_override: []const u8 = "",
     incremental: bool = true,
+    opt_mode_override: []const u8 = "",
 ): OwnedBytes!BuilderError {
     let cfg = resolveProjectBuildConfig(alloc, project_root, profile_name)?;
     if (cfg.entry_rel.asSlice().len == 0) cfg.entry_rel.appendSlice("src/main.cp") catch return BuilderError.OutOfMemory;
@@ -626,6 +639,7 @@ pub fn buildProjectNative(
         force: force,
         incremental: incremental,
         kind: kind,
+        opt_mode: opt_mode_override,
         emit_dir: emit_abs.asSlice(),
         out_bin: out_abs.asSlice(),
         link_libs: cfg.link_flags.asSlice(),

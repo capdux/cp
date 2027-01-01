@@ -133,7 +133,7 @@ fn printUsage() {
     println("  link <pkg>[@ver-rN] [proj] | unlink <pkg|--all> [proj] | link --list [proj]");
     println("  ws list [root] [--filter <expr>] | why <pkg> [dir] | cache [clean|dir] | pm [ls]");
     println("Build, Test & Execution Commands:");
-    println("  build [-r|-d] [-m] [-i|--no-inc] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [-p|--profile <name>] [dir] | test [--affected] [--base <ref>] [file|dir] | run [-w <spec>] [-p|--profile <name>] <script|file.cp>");
+    println("  build [-r|-d|-s|--small|--safe|--fast|--opt=<mode>] [-m] [-i|--no-inc] [-f] [--lib|--shared|--cap|-t <exe|lib|shared|cap>] [-w <spec>] [-o <out>] [-p|--profile <name>] [dir] | test [--affected] [--base <ref>] [file|dir] | run [-w <spec>] [-p|--profile <name>] <script|file.cp>");
     println("  slim <file|dir> [--pack] [--manifest] [--upx] [-o <dir>]  Strip & zstd-19 slim binaries/.so");
     println("  init [name] [--type app|lib|web|page|capdux] | clean [dir] | bench [file] | fuzz [file] | task [name]");
     println("Cloud, Discovery & Diagnostics Commands:");
@@ -466,11 +466,37 @@ fn main() {
         let profile: []const u8 = "";
         let out_override: []const u8 = "";
         let workers_override: []const u8 = "";
+        let opt_override: []const u8 = "";
         while (arg := args_iter.next()) {
             if (std.mem.eql(u8, arg, "-r") || std.mem.eql(u8, arg, "--release")) {
                 release = true;
             } else if (std.mem.eql(u8, arg, "-d") || std.mem.eql(u8, arg, "--debug")) {
                 release = false;
+                opt_override = "Debug";
+            } else if (std.mem.eql(u8, arg, "-s") || std.mem.eql(u8, arg, "--small")) {
+                release = true;
+                opt_override = "ReleaseSmall";
+            } else if (std.mem.eql(u8, arg, "--safe")) {
+                release = true;
+                opt_override = "ReleaseSafe";
+            } else if (std.mem.eql(u8, arg, "--fast")) {
+                release = true;
+                opt_override = "ReleaseFast";
+            } else if (std.mem.eql(u8, arg, "--opt") || std.mem.startsWith(u8, arg, "--opt=")) {
+                const raw_opt = if (std.mem.startsWith(u8, arg, "--opt=")) arg["--opt=".len..] else (args_iter.next() ?? "");
+                if (std.ascii.eqlIgnoreCase(raw_opt, "small") || std.ascii.eqlIgnoreCase(raw_opt, "releasesmall")) {
+                    release = true;
+                    opt_override = "ReleaseSmall";
+                } else if (std.ascii.eqlIgnoreCase(raw_opt, "safe") || std.ascii.eqlIgnoreCase(raw_opt, "releasesafe")) {
+                    release = true;
+                    opt_override = "ReleaseSafe";
+                } else if (std.ascii.eqlIgnoreCase(raw_opt, "fast") || std.ascii.eqlIgnoreCase(raw_opt, "releasefast")) {
+                    release = true;
+                    opt_override = "ReleaseFast";
+                } else if (std.ascii.eqlIgnoreCase(raw_opt, "debug")) {
+                    release = false;
+                    opt_override = "Debug";
+                }
             } else if (std.mem.eql(u8, arg, "-m") || std.mem.eql(u8, arg, "--modular")) {
                 // Modular incremental compilation is always enabled in cap_cp.
             } else if (std.mem.eql(u8, arg, "-i") || std.mem.eql(u8, arg, "--inc") || std.mem.eql(u8, arg, "--incremental")) {
@@ -523,7 +549,7 @@ fn main() {
                 kind = .SharedLib;
             }
         }
-        const out_bin = buildProjectNative(alloc, dir, release, force, kind, profile, out_override, workers_override, incremental) catch {
+        const out_bin = buildProjectNative(alloc, dir, release, force, kind, profile, out_override, workers_override, incremental, opt_override) catch {
             println("Error: native build failed.");
             unsafe { exit(1); }
         };
