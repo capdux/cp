@@ -219,8 +219,12 @@ pub fn emitModularRuntimeAliases(
         const syms: [4]([]const u8) = [ "is_string_like", "to_string_slice", "CpValType", "cp_val" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
+    if (features.needs_string_helpers || features.needs_fmt) {
+        const syms: [1]([]const u8) = [ "cp_string_from" ];
+        emitRtAliasList(cg, mod, &emitted, &syms)?;
+    }
     if (features.needs_add) {
-        const syms: [2]([]const u8) = [ "CpAddType", "cp_add" ];
+        const syms: [2]([]const u8) = [ "CpAddReturn", "cp_add" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_not) {
@@ -228,7 +232,7 @@ pub fn emitModularRuntimeAliases(
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_null_coalesce) {
-        const syms: [2]([]const u8) = [ "CpNullCoalesceType", "cp_null_coalesce" ];
+        const syms: [2]([]const u8) = [ "CpNullCoalesceReturn", "cp_null_coalesce" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
     if (features.needs_fmt) {

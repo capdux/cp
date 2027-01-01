@@ -1059,15 +1059,15 @@ fn emitArrowExpr(
 ): RaiiColError!void {
     const arrow = cg.pool.getArrowExpr(aid);
     const lid = cg.nextLambda();
-    let lambda_name_buf = OwnedBytes.init(cg.alloc);
-    lambda_name_buf.appendFmt("lambda_{d}", .{lid})?;
-    const lambda_name = lambda_name_buf.asSlice();
+    let fn_name_buf = OwnedBytes.init(cg.alloc);
+    fn_name_buf.appendFmt("lambda_{d}", .{lid})?;
+    const fn_name = fn_name_buf.asSlice();
     let ctx_name_buf = OwnedBytes.init(cg.alloc);
-    ctx_name_buf.appendFmt("{s}_Context", .{lambda_name})?;
+    ctx_name_buf.appendFmt("{s}_Context", .{fn_name})?;
     const ctx_name = ctx_name_buf.asSlice();
 
-    let lambda_out = OwnedBytes.init(cg.alloc);
-    lambda_out.appendFmt(
+    let fn_out = OwnedBytes.init(cg.alloc);
+    fn_out.appendFmt(
         "const {s} = struct {{ pc: u32 = 0, _self: PID = undefined, _parent: ?*anyopaque = null, _parent_fn: ?*const fn(*anyopaque) anyerror!void = null, arena: ?*std.heap.ArenaAllocator = null, received_msg: ?Message = null, received_sender: ?PID = null, await_result: ?Message = null,\n",
         .{ctx_name},
     )?;
@@ -1105,8 +1105,9 @@ fn emitArrowExpr(
         const r = refs.keyAt(ri);
         if (std.mem.eql(u8, r, "this") || std.mem.eql(u8, r, "_")) {
             if (sty := cg.getLocalZigType("self")) {
+                let sty_copy = OwnedBytes.fromSlice(cg.alloc, sty)?;
                 cap_names.push(cg.internStr("self")?)?;
-                cap_tys.push(cg.internStr(sty)?)?;
+                cap_tys.push(cg.internStr(sty_copy.asSlice())?)?;
             } else if (!cg.current_class_name.isEmpty()) {
                 let pt = OwnedBytes.init(cg.alloc);
                 pt.appendFmt("*{s}", .{cg.strSlice(cg.current_class_name)})?;
@@ -1119,8 +1120,9 @@ fn emitArrowExpr(
                 msg.appendFmt("Use of moved variable '{s}'", .{r})?;
                 cg.reportErrorAt(arrow.span, msg.asSlice())?;
             }
+            let lty_copy = OwnedBytes.fromSlice(cg.alloc, lty)?;
             cap_names.push(cg.internStr(r)?)?;
-            cap_tys.push(cg.internStr(lty)?)?;
+            cap_tys.push(cg.internStr(lty_copy.asSlice())?)?;
         }
     }
 
@@ -1132,17 +1134,18 @@ fn emitArrowExpr(
     const saved_indent = cg.indent_level;
     const saved_pc = cg.pc_counter;
     const saved_cases_len = cg.cases.len;
-    const case_start = cg.current_case_content.content.len;
-    const case_nl = cg.current_case_content.newline_count;
+    let saved_case_buf = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+    const saved_case_nl = cg.current_case_content.newline_count;
+    cg.current_case_content.clear();
 
     cg.pushScope()?;
-    cg.current_zig_fn_name = cg.internStr(lambda_name)?;
+    cg.current_zig_fn_name = cg.internStr(fn_name)?;
     cg.current_fn_ret_ty = arrow.return_type;
     cg.pc_counter = 0;
 
     let ci: usize = 0;
     while (ci < cap_names.len) : (ci += 1) {
-        const cn = cg.strSlice(cap_names.items[ci]);
+        let cn_buf = OwnedBytes.fromSlice(cg.alloc, cg.strSlice(cap_names.items[ci]))?;
         const ct = cg.strSlice(cap_tys.items[ci]);
         let safe_ty = OwnedBytes.init(cg.alloc);
         if (std.mem.eql(u8, ct, "anytype")) {
@@ -1152,21 +1155,22 @@ fn emitArrowExpr(
         } else {
             safe_ty.appendSlice(ct)?;
         }
-        cg.setLocalZigType(cn, safe_ty.asSlice())?;
-        lambda_out.appendSlice("    ")?;
-        appendEscapedZigIdent(&lambda_out, cn)?;
-        lambda_out.appendFmt(": {s},\n", .{safe_ty.asSlice()})?;
+        cg.setLocalZigType(cn_buf.asSlice(), safe_ty.asSlice())?;
+        fn_out.appendSlice("    ")?;
+        appendEscapedZigIdent(&fn_out, cn_buf.asSlice())?;
+        fn_out.appendFmt(": {s},\n", .{safe_ty.asSlice()})?;
     }
 
     let p2: usize = 0;
-    while (p2 < pids.len) : (p2 += 1) {
-        switch (cg.pool.getPattern(pids[p2])) {
+    while (p2 < arrow.params.len) : (p2 += 1) {
+        const pid_node = cg.pool.getIdSlice(arrow.params)[p2];
+        switch (cg.pool.getPattern(pid_node)) {
             .Ident => |pid| {
                 const ps = cg.astIdentText(pid);
                 cg.setLocalZigType(ps, "?*anyopaque")?;
-                lambda_out.appendSlice("    ")?;
-                appendEscapedZigIdent(&lambda_out, ps)?;
-                lambda_out.appendSlice(": ?*anyopaque = null,\n")?;
+                fn_out.appendSlice("    ")?;
+                appendEscapedZigIdent(&fn_out, ps)?;
+                fn_out.appendSlice(": ?*anyopaque = null,\n")?;
             },
             else => {},
         }
@@ -1174,48 +1178,49 @@ fn emitArrowExpr(
 
     const is_sync_block = !cg.is_beam_mode
         && cap_names.len == 0
-        && pids.len == 0
+        && arrow.params.len == 0
         && switch (arrow.body) {
             .Block => |b| !blockNeedsStateMachine(cg, b),
             else => false,
         };
 
     if (is_sync_block) {
-        lambda_out.appendFmt(
+        fn_out.appendFmt(
             "}};\npub fn {s}(__cp_raw_ptr: *anyopaque) anyerror!void {{\n    const __cp_lambda_ctx: *{s} = @ptrCast(@alignCast(__cp_raw_ptr));\n    _ = &__cp_lambda_ctx;\n",
-            .{ lambda_name, ctx_name },
+            .{ fn_name, ctx_name },
         )?;
         cg.is_state_machine = false;
         cg.current_fn_is_async = false;
         cg.indent_level = 1;
         switch (arrow.body) {
             .Block => |b| {
-                const sids = cg.pool.getIdSlice(b.body);
                 let si: usize = 0;
-                while (si < sids.len) : (si += 1) {
-                    emitStmt(cg, sids[si])?;
+                while (si < b.body.len) : (si += 1) {
+                    const st_id = cg.pool.getIdSlice(b.body)[si];
+                    emitStmt(cg, st_id)?;
                 }
-                lambda_out.appendSlice(cg.current_case_content.asSlice()[case_start..])?;
-                const ends_ret = sids.len > 0 && switch (cg.pool.getStmt(sids[sids.len - 1])) { .Return => true, else => false };
+                fn_out.appendSlice(cg.current_case_content.asSlice())?;
+                const b_len = b.body.len;
+                const ends_ret = b_len > 0 && switch (cg.pool.getStmt(cg.pool.getIdSlice(b.body)[b_len - 1])) { .Return => true, else => false };
                 if (!ends_ret) {
-                    lambda_out.appendSlice(
+                    fn_out.appendSlice(
                         "    if (__cp_lambda_ctx._parent) |__cp_parent| { schedule(__cp_lambda_ctx._parent_fn.?, __cp_parent); }\n    return;\n",
                     )?;
                 }
             },
             else => {},
         }
-        lambda_out.appendSlice("}\n\n")?;
+        fn_out.appendSlice("}\n\n")?;
     } else {
         cg.is_state_machine = true;
         cg.current_fn_is_async = true;
         switch (arrow.body) {
-            .Block => |b| extractLocalVarsToBuf(cg, b, &lambda_out)?,
+            .Block => |b| extractLocalVarsToBuf(cg, b, &fn_out)?,
             else => {},
         }
-        lambda_out.appendFmt(
+        fn_out.appendFmt(
             "}};\npub fn {s}(__cp_raw_ptr: *anyopaque) anyerror!void {{\n    const ctx: *{s} = @ptrCast(@alignCast(__cp_raw_ptr)); while (true) {{ switch (ctx.pc) {{\n",
-            .{ lambda_name, ctx_name },
+            .{ fn_name, ctx_name },
         )?;
         cg.indent_level = 2;
         switch (arrow.body) {
@@ -1240,24 +1245,25 @@ fn emitArrowExpr(
                 cg.writeToCase(line.asSlice())?;
             },
             .Block => |b| {
-                const sids = cg.pool.getIdSlice(b.body);
                 let si: usize = 0;
-                while (si < sids.len) : (si += 1) {
-                    emitStmt(cg, sids[si])?;
+                while (si < b.body.len) : (si += 1) {
+                    const st_id = cg.pool.getIdSlice(b.body)[si];
+                    emitStmt(cg, st_id)?;
                 }
             },
         }
         emitCurrentCase(cg)?;
         let ki = saved_cases_len;
         while (ki < cg.cases.len) : (ki += 1) {
-            lambda_out.appendSlice(cg.strSlice(cg.cases.items[ki]))?;
+            fn_out.appendSlice(cg.strSlice(cg.cases.items[ki]))?;
         }
         cg.cases.len = saved_cases_len;
-        lambda_out.appendSlice("        else => unreachable,\n    } } }\n\n")?;
+        fn_out.appendSlice("        else => unreachable,\n    } } }\n\n")?;
     }
 
-    cg.current_case_content.content.truncate(case_start);
-    cg.current_case_content.newline_count = case_nl;
+    cg.current_case_content.clear();
+    cg.current_case_content.pushStr(saved_case_buf.asSlice())?;
+    cg.current_case_content.newline_count = saved_case_nl;
     cg.popScope();
     cg.current_zig_fn_name = saved_fn;
     cg.current_fn_ret_ty = saved_ret;
@@ -1266,6 +1272,6 @@ fn emitArrowExpr(
     cg.indent_level = saved_indent;
     cg.pc_counter = saved_pc;
 
-    cg.lambda_funcs.push(cg.internStr(lambda_out.asSlice())?)?;
-    out.appendSlice(lambda_name)?;
+    cg.lambda_funcs.push(cg.internStr(fn_out.asSlice())?)?;
+    out.appendSlice(fn_name)?;
 }

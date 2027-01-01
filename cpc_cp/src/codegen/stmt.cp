@@ -16,7 +16,7 @@ import { Codegen, CgFuzzTarget } from "./state.cp";
 import { lowerStructBody } from "./zig_escape.cp";
 import {
     isClassField, isStaticClassField, isErrorSetName,
-    isNativeErrorUnionErr, mapErrorType,
+    isNativeErrorUnionErr, mapErrorType, isRawPtrOrBorrowType,
 } from "./types_meta.cp";
 import { emitMoveDropFlag, extractRaiiMoveSource, isBuiltinTypeName } from "./borrow_raii.cp";
 import {
@@ -98,10 +98,10 @@ pub fn emitBlock(cg: *Codegen, block: BlockStmt): RaiiColError!void {
         cg.writeToCase("{")?;
         cg.indent();
     }
-    const sids = cg.pool.getIdSlice(block.body);
     let i: usize = 0;
-    while (i < sids.len) : (i += 1) {
-        emitStmt(cg, sids[i])?;
+    while (i < block.body.len) : (i += 1) {
+        const st_id = cg.pool.getIdSlice(block.body)[i];
+        emitStmt(cg, st_id)?;
     }
     if (!cg.is_state_machine) {
         cg.dedent();
@@ -297,6 +297,7 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
                     cg.reportErrorAt(lid.span, msg.asSlice())?;
                 }
                 * = cg.uninitialized_vars.remove(lsym);
+                * = cg.moved_vars.remove(lsym);
             }
         },
         else => {},
@@ -311,6 +312,23 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
             let si: usize = 0;
             while (si < binfo.sources.len) : (si += 1) {
                 const src = cg.strSlice(binfo.sources.items[si].root);
+                if (cg.globals.contains(src)
+                    || cg.global_var_types.contains(src)
+                    || isStaticClassField(cg, src)
+                    || (!cg.locals.contains(src) && !cg.var_scope_depth.contains(src)))
+                {
+                    continue;
+                }
+                const src_vty = cg.getVarType(src);
+                let src_is_ptr = src_vty != NO_NODE && isRawPtrOrBorrowType(cg, src_vty);
+                if (!src_is_ptr) {
+                    if (zts := cg.getLocalZigType(src)) {
+                        if ((zts.len > 0 && zts[0] == '*') || std.mem.startsWith(u8, zts, "?*")) {
+                            src_is_ptr = true;
+                        }
+                    }
+                }
+                if (src_is_ptr) continue;
                 const src_depth = cg.var_scope_depth.get(src) orelse 1;
                 if (src_depth > lhs_depth) {
                     let msg = OwnedBytes.init(cg.alloc);
@@ -342,13 +360,25 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
 
     let line = OwnedBytes.init(cg.alloc);
     if (is_discard) {
-        const rhs_is_local = switch (cg.pool.getExpr(rhs_id)) {
-            .Ident => |rid| cg.drop_flag_vars.contains(cg.astIdentText(rid)) || cg.locals.contains(cg.astIdentText(rid)),
-            else => false,
-        };
-        if (rhs_is_local) {
-            line.appendFmt("_ = &{s};", .{r.asSlice()})?;
-        } else {
+        let emitted_ref = false;
+        switch (cg.pool.getExpr(rhs_id)) {
+            .Ident => |rid| {
+                const rsym = cg.astIdentText(rid);
+                if (std.mem.eql(u8, rsym, "_") || std.mem.eql(u8, rsym, "this")) {
+                    if (cg.is_class_method) {
+                        line.appendFmt("_ = {s};", .{r.asSlice()})?;
+                    } else if (std.mem.eql(u8, rsym, "this")) {
+                        line.appendFmt("_ = &{s};", .{r.asSlice()})?;
+                    }
+                    emitted_ref = true;
+                } else {
+                    line.appendFmt("_ = &{s};", .{r.asSlice()})?;
+                    emitted_ref = true;
+                }
+            },
+            else => {},
+        }
+        if (!emitted_ref) {
             line.appendFmt("_ = {s};", .{r.asSlice()})?;
         }
     } else {
@@ -393,10 +423,10 @@ fn emitArenaBlock(cg: *Codegen, b: BlockStmt): RaiiColError!void {
     cg.writeToCase(l3.asSlice())?;
 
     cg.arena_allocator_stack.push(cg.internStr(alloc_var.asSlice())?)?;
-    const sids = cg.pool.getIdSlice(b.body);
     let i: usize = 0;
-    while (i < sids.len) : (i += 1) {
-        emitStmt(cg, sids[i])?;
+    while (i < b.body.len) : (i += 1) {
+        const st_id = cg.pool.getIdSlice(b.body)[i];
+        emitStmt(cg, st_id)?;
     }
     if (cg.arena_allocator_stack.len > 0) cg.arena_allocator_stack.len -= 1;
     cg.dedent();
@@ -411,10 +441,10 @@ fn emitComptimeBlock(cg: *Codegen, b: BlockStmt): RaiiColError!void {
     cg.is_state_machine = false;
     cg.is_comptime = true;
     cg.current_case_content.clear();
-    const sids = cg.pool.getIdSlice(b.body);
     let i: usize = 0;
-    while (i < sids.len) : (i += 1) {
-        emitStmt(cg, sids[i])?;
+    while (i < b.body.len) : (i += 1) {
+        const st_id = cg.pool.getIdSlice(b.body)[i];
+        emitStmt(cg, st_id)?;
     }
     let body_copy = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
     cg.current_case_content.clear();
@@ -440,10 +470,10 @@ fn emitFuzzStmt(cg: *Codegen, fz_id: u32): RaiiColError!void {
     const pname = cg.astStrText(f.param_name);
     let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
     cg.current_case_content.clear();
-    const sids = cg.pool.getIdSlice(f.body.body);
     let i: usize = 0;
-    while (i < sids.len) : (i += 1) {
-        emitStmt(cg, sids[i])?;
+    while (i < f.body.body.len) : (i += 1) {
+        const st_id = cg.pool.getIdSlice(f.body.body)[i];
+        emitStmt(cg, st_id)?;
     }
     const body_s = cg.internStr(cg.current_case_content.asSlice())?;
     cg.current_case_content.clear();
@@ -521,6 +551,16 @@ fn emitReturnStmt(cg: *Codegen, ret: ReturnStmt): RaiiColError!void {
             continue;
         }
         if (!cg.current_fn_params.contains(src)) {
+            const src_vty = cg.getVarType(src);
+            let src_is_ptr = src_vty != NO_NODE && isRawPtrOrBorrowType(cg, src_vty);
+            if (!src_is_ptr) {
+                if (zts := cg.getLocalZigType(src)) {
+                    if ((zts.len > 0 && zts[0] == '*') || std.mem.startsWith(u8, zts, "?*")) {
+                        src_is_ptr = true;
+                    }
+                }
+            }
+            if (src_is_ptr) continue;
             let msg = OwnedBytes.init(cg.alloc);
             if (binfo.is_ref_struct) {
                 msg.appendFmt("Cannot return stack-bound ref struct borrowing local variable '{s}'", .{src})?;
@@ -676,7 +716,22 @@ fn emitReturnStmt(cg: *Codegen, ret: ReturnStmt): RaiiColError!void {
     }
 
     let ret_val = OwnedBytes.init(cg.alloc);
-    if (std.mem.startsWith(u8, e.asSlice(), "lambda_")) {
+    const is_arrow_ret = arg_id != NO_NODE && switch (cg.pool.getExpr(arg_id)) { .Arrow => true, else => false };
+    let is_emitted_lambda = false;
+    if (is_arrow_ret) {
+        const es = e.asSlice();
+        if (es.len > 7 && std.mem.startsWith(u8, es, "lambda_")) {
+            is_emitted_lambda = true;
+            let li: usize = 7;
+            while (li < es.len) : (li += 1) {
+                if (es[li] < '0' || es[li] > '9') {
+                    is_emitted_lambda = false;
+                    break;
+                }
+            }
+        }
+    }
+    if (is_emitted_lambda) {
         ret_val.appendFmt("@ptrCast(@constCast(&{s}))", .{e.asSlice()})?;
     } else {
         ret_val.appendSlice(e.asSlice())?;

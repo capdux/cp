@@ -38,10 +38,10 @@ fn emitStmtOrBlockBody(cg: *Codegen, sid: StmtId): RaiiColError!void {
     if (sid == NO_NODE) return;
     switch (cg.pool.getStmt(sid)) {
         .Block => |b| {
-            const sids = cg.pool.getIdSlice(b.body);
             let i: usize = 0;
-            while (i < sids.len) : (i += 1) {
-                emitStmt(cg, sids[i])?;
+            while (i < b.body.len) : (i += 1) {
+                const st_id = cg.pool.getIdSlice(b.body)[i];
+                emitStmt(cg, st_id)?;
             }
         },
         else => emitStmt(cg, sid)?,
@@ -144,7 +144,8 @@ pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
     let cap_sym_cg = CgStr.empty();
 
     if (cap := ifs.capture) {
-        const cap_sym = cg.astIdentText(cap);
+        const cap_sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cap))?;
+        const cap_sym = cap_sym_buf.asSlice();
         cap_sym_cg = cg.internStr(cap_sym)?;
         const raw_test_ty = inferCpType(cg, ifs.cond)?;
         const unwrapped_ty = unwrapCaptureType(cg, raw_test_ty)?;
@@ -276,7 +277,8 @@ pub fn emitWhileStmt(cg: *Codegen, w_id: WhileStmtId): RaiiColError!void {
     let cap_sym_cg = CgStr.empty();
 
     if (cap := ws.capture) {
-        const cap_sym = cg.astIdentText(cap);
+        const cap_sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cap))?;
+        const cap_sym = cap_sym_buf.asSlice();
         cap_sym_cg = cg.internStr(cap_sym)?;
         const raw_test_ty = inferCpType(cg, ws.cond)?;
         const unwrapped_ty = unwrapCaptureType(cg, raw_test_ty)?;
@@ -922,10 +924,10 @@ pub fn emitTryCatchStmt(cg: *Codegen, tc_id: TryCatchStmtId): RaiiColError!void 
     };
 
     cg.pushScope()?;
-    const sids = cg.pool.getIdSlice(tc.try_block.body);
     let i: usize = 0;
-    while (i < sids.len) : (i += 1) {
-        emitStmt(cg, sids[i])?;
+    while (i < tc.try_block.body.len) : (i += 1) {
+        const st_id = cg.pool.getIdSlice(tc.try_block.body)[i];
+        emitStmt(cg, st_id)?;
     }
     cg.popScope();
     cg.in_try_region = old_in_try;
@@ -1039,10 +1041,10 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     const saved_async = cg.current_fn_is_async;
     cg.is_state_machine = false;
     cg.current_fn_is_async = false;
-    const sids = cg.pool.getIdSlice(f.body.body);
     let si: usize = 0;
-    while (si < sids.len) : (si += 1) {
-        emitStmt(cg, sids[si])?;
+    while (si < f.body.body.len) : (si += 1) {
+        const st_id = cg.pool.getIdSlice(f.body.body)[si];
+        emitStmt(cg, st_id)?;
     }
     cg.is_state_machine = saved_sm;
     cg.current_fn_is_async = saved_async;

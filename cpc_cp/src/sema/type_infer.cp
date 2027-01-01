@@ -466,6 +466,7 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
     const right_untyped_flt = isUntypedFloatExpr(az, bin.right);
     if (left_untyped_int && isIntType(az, right) && right != TY_I32) return right;
     if ((left_untyped_flt || left_untyped_int) && (right == TY_F32 || right == TY_F64)) return right;
+    if ((left_untyped_flt || left_untyped_int) && (right == TY_ANY || right == TY_UNKNOWN)) return TY_ANY;
     if (left == TY_F32 && right == TY_F64) return TY_F64;
     if ((left == TY_ANY || left == TY_UNKNOWN) && right != TY_ANY && right != TY_UNKNOWN && !right_untyped_int && !right_untyped_flt) {
         return right;
@@ -979,47 +980,36 @@ fn inferExprMode(az: *Analyzer, expr_id: ExprId, emit: bool): RaiiColError!SemaT
             if (o_ty == TY_STRING && sl.sentinel == NO_NODE) return TY_STRING;
             if ((o_ty == TY_ANY || o_ty == TY_UNKNOWN || o_ty == TY_AUTO) && sl.sentinel == NO_NODE) return TY_ANY;
             let elem: SemaTypeId = TY_AUTO;
+            let is_const_slice = false;
             switch (az.ty_pool.get(o_ty)) {
-                .ManyRawPtr => |e| { elem = e; },
-                .CPtr => |e| { elem = e; },
-                .SentinelPtr => |sp| { elem = sp.inner; },
-                .SentinelSlice => |ss| { elem = ss.inner; },
-                .Slice => |e| { elem = e; },
+                .ManyRawPtr => |e| { is_const_slice = hasConstElemQual(az, e); elem = stripConstBorrowOrAligned(az, e); },
+                .CPtr => |e| { is_const_slice = hasConstElemQual(az, e); elem = stripConstBorrowOrAligned(az, e); },
+                .SentinelPtr => |sp| { is_const_slice = hasConstElemQual(az, sp.inner); elem = stripConstBorrowOrAligned(az, sp.inner); },
+                .SentinelSlice => |ss| { is_const_slice = hasConstElemQual(az, ss.inner); elem = stripConstBorrowOrAligned(az, ss.inner); },
+                .Slice => |e| { is_const_slice = hasConstElemQual(az, e); elem = stripConstBorrowOrAligned(az, e); },
                 .FixedArray => |fa| { elem = fa.elem; },
                 .CStr, .String => { elem = TY_U8; },
                 .Ref => |s| {
                     const nm = az.ty_pool.strSlice(s);
-                    if (std.mem.eql(u8, nm, "cstring") || std.mem.eql(u8, nm, "cstr")) {
-                        elem = TY_U8;
-                    } else if (std.mem.endsWith(u8, nm, "WPathBuffer") || std.mem.indexOf(u8, nm, "u16") != null) {
-                        elem = TY_U16;
-                    }
+                    if (std.mem.eql(u8, nm, "cstring") || std.mem.eql(u8, nm, "cstr")) { elem = TY_U8; }
+                    else if (std.mem.endsWith(u8, nm, "WPathBuffer") || std.mem.indexOf(u8, nm, "u16") != null) { elem = TY_U16; }
                 },
                 else => {},
             }
             if (sl.sentinel != NO_NODE) {
                 let sbuf = OwnedBytes.init(az.alloc);
                 switch (az.pool.getExpr(sl.sentinel)) {
-                    .Lit => |lit| {
-                        switch (lit) {
-                            .Int => |n| sbuf.appendFmt("{d}", .{n})?,
-                            else => sbuf.appendSlice("0")?,
-                        }
-                    },
+                    .Lit => |lit| switch (lit) { .Int => |n| sbuf.appendFmt("{d}", .{n})?, else => sbuf.appendSlice("0")? },
                     else => sbuf.appendSlice("0")?,
                 }
                 return az.ty_pool.mkSentinelSlice(elem, sbuf.asSlice())?;
             }
-            return az.ty_pool.mkSlice(elem)?;
+            const sl_ty = az.ty_pool.mkSlice(elem)?;
+            return if (is_const_slice) az.ty_pool.mkBorrow(sl_ty, false)? else sl_ty;
         },
         .Question => |inner| {
             const inner_ty = (inferExprMode(az, inner, emit)?) orelse return null;
-            return switch (az.ty_pool.get(inner_ty)) {
-                .ResultType => |rt| rt.ok_ty,
-                .ErrorUnion => |t| t,
-                .Optional => |t| t,
-                else => inner_ty,
-            };
+            return switch (az.ty_pool.get(inner_ty)) { .ResultType => |rt| rt.ok_ty, .ErrorUnion => |t| t, .Optional => |t| t, else => inner_ty };
         },
         .QuestionFallback => |qf| return inferFallbackPair(az, qf.expr, qf.fallback, emit),
         .NullCoalesce => |nc| return inferFallbackPair(az, nc.left, nc.right, emit),
@@ -1192,12 +1182,19 @@ fn inferExprMode(az: *Analyzer, expr_id: ExprId, emit: bool): RaiiColError!SemaT
     }
 }
 
+fn hasConstElemQual(az: *Analyzer, ty: SemaTypeId): bool {
+    return switch (az.ty_pool.get(ty)) {
+        .BorrowType => |bt| !bt.is_mut,
+        .Aligned => |al| std.mem.indexOf(u8, az.ty_pool.strSlice(al.qual), "const") != null,
+        else => false,
+    };
+}
 fn stripConstBorrowOrAligned(az: *Analyzer, ty: SemaTypeId): SemaTypeId {
     let cur = ty;
     let depth: usize = 0;
     while (depth < 16) : (depth += 1) {
         switch (az.ty_pool.get(cur)) {
-            .BorrowType => |bt| { if (!bt.is_mut) cur = bt.inner else break; },
+            .BorrowType => |bt| if (!bt.is_mut) { cur = bt.inner; } else break,
             .Aligned => |al| { cur = al.inner; },
             else => break,
         }

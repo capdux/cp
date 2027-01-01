@@ -5,10 +5,10 @@
 // Source parity: `cpc/src/codegen/borrow.rs` + `cpc/src/codegen/stmt.rs` RAII helpers.
 
 import std from "std";
-import { OwnedBytes, RaiiColError } from "cap:col";
+import { OwnedBytes, ManagedStringMap, RaiiColError } from "cap:col";
 import { NO_NODE } from "../span.cp";
 import {
-    TypeId, TypeNode, ExprId, MemberExpr,
+    IdRange, BlockStmt, StmtId, TypeId, TypeNode, ExprId, FuncId, MemberExpr, BinaryOp,
 } from "../ast.cp";
 import { Codegen } from "./state.cp";
 import {
@@ -566,4 +566,588 @@ pub fn isBuiltinTypeName(name: []const u8): bool {
         return true;
     }
     return false;
+}
+
+// ============================================================================
+// Output-Buffer Slice Heuristic & Intra-Module Return-Borrow Summary
+// (1:1 parity with `cpc/src/codegen/borrow.rs::find_fn_returned_borrow_params`)
+// ============================================================================
+
+pub fn isComptimeOrTypeParam(cg: *Codegen, param_ty: TypeId, is_comptime: bool): bool {
+    if (is_comptime) return true;
+    if (param_ty == NO_NODE) return false;
+    return switch (cg.pool.getType(param_ty)) {
+        .Ref => |id| blk: {
+            const nm = cg.astIdentText(id);
+            break :blk std.mem.eql(u8, nm, "type") || std.mem.eql(u8, nm, "anytype");
+        },
+        else => false,
+    };
+}
+
+fn unwrapRetOptOrErr(cg: *Codegen, tid: TypeId): TypeId {
+    if (tid == NO_NODE) return NO_NODE;
+    return switch (cg.pool.getType(tid)) {
+        .Optional => |inner| inner,
+        .ErrorUnion => |inner| inner,
+        .ResultType => |r| r.ok_ty,
+        else => tid,
+    };
+}
+
+fn astSliceElemEquals(cg: *Codegen, a: TypeId, b: TypeId): bool {
+    if (a == NO_NODE || b == NO_NODE) return false;
+    if (a == b) return true;
+    const ta = cg.pool.getType(a);
+    const tb = cg.pool.getType(b);
+    return switch (ta) {
+        .U8 => tb == .U8,
+        .I8 => tb == .I8,
+        .U16 => tb == .U16,
+        .I16 => tb == .I16,
+        .U32 => tb == .U32,
+        .I32 => tb == .I32,
+        .U64 => tb == .U64,
+        .I64 => tb == .I64,
+        .I128 => tb == .I128,
+        .U128 => tb == .U128,
+        .ISize => tb == .ISize,
+        .USize => tb == .USize,
+        .F32 => tb == .F32,
+        .F64 => tb == .F64,
+        .Bool => tb == .Bool,
+        .String => tb == .String,
+        .Ref => |ida| switch (tb) {
+            .Ref => |idb| std.mem.eql(u8, cg.astIdentText(ida), cg.astIdentText(idb)),
+            else => false,
+        },
+        else => false,
+    };
+}
+
+/// Returns true when a function returns a read-only slice (`[]const T` / `string`)
+/// and accepts a mutable output buffer slice (`[]T` / `*[]T`) of the same element type.
+pub fn hasMatchingMutOutSlice(cg: *Codegen, params_r: IdRange, ret_ty: TypeId): bool {
+    const unwrapped = unwrapRetOptOrErr(cg, ret_ty);
+    if (unwrapped == NO_NODE) return false;
+    let ret_is_u8 = false;
+    let ret_elem: TypeId = NO_NODE;
+    switch (cg.pool.getType(unwrapped)) {
+        .String => { ret_is_u8 = true; },
+        .BorrowType => |bt| {
+            if (!bt.is_mut && bt.inner != NO_NODE) {
+                switch (cg.pool.getType(bt.inner)) {
+                    .Array => |elem| { ret_elem = elem; },
+                    else => return false,
+                }
+            } else {
+                return false;
+            }
+        },
+        else => return false,
+    }
+    const pids = cg.pool.getIdSlice(params_r);
+    let i: usize = 0;
+    while (i < pids.len) : (i += 1) {
+        const pty = cg.pool.getParam(pids[i]).ty;
+        if (pty == NO_NODE) continue;
+        let cand_elem: TypeId = NO_NODE;
+        switch (cg.pool.getType(pty)) {
+            .Array => |elem| { cand_elem = elem; },
+            .BorrowType => |bt| {
+                if (bt.is_mut && bt.inner != NO_NODE) {
+                    switch (cg.pool.getType(bt.inner)) {
+                        .Array => |elem| { cand_elem = elem; },
+                        else => {},
+                    }
+                }
+            },
+            else => {},
+        }
+        if (cand_elem != NO_NODE) {
+            if (ret_is_u8) {
+                if (cg.pool.getType(cand_elem) == .U8) return true;
+            } else if (astSliceElemEquals(cg, cand_elem, ret_elem)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+pub fn isImmutSliceParam(cg: *Codegen, param_ty: TypeId): bool {
+    if (param_ty == NO_NODE) return false;
+    return switch (cg.pool.getType(param_ty)) {
+        .String => true,
+        .BorrowType => |bt| !bt.is_mut && bt.inner != NO_NODE && cg.pool.getType(bt.inner) == .Array,
+        else => false,
+    };
+}
+
+/// Exact intra-module return-borrow summary: returns a 64-bit mask of parameter indices
+/// actually returned by `sig_fid`'s body, or `null` when bodyless / depth-limited / >64 params.
+pub fn findFnReturnedBorrowMask(cg: *Codegen, sig_fid: FuncId): RaiiColError!(u64?) {
+    let visited = ManagedStringMap<u8>.init(cg.alloc);
+    return findFnReturnedBorrowMaskDepth(cg, sig_fid, 0, &visited);
+}
+
+fn findFnReturnedBorrowMaskDepth(
+    cg: *Codegen,
+    sig_fid: FuncId,
+    depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!(u64?) {
+    if (sig_fid == NO_NODE || depth > 2) return null;
+    const sig = cg.pool.getFunc(sig_fid);
+    if (sig.body.body.len == 0) return null;
+    const pids = cg.pool.getIdSlice(sig.params);
+    if (pids.len > 64) return null;
+    const fname = cg.astIdentText(sig.ident);
+    if (visited.contains(fname)) return null;
+    visited.put(fname, 1)?;
+
+    let local_deps = ManagedStringMap<u64>.init(cg.alloc);
+    let idx: usize = 0;
+    while (idx < pids.len) : (idx += 1) {
+        const p = cg.pool.getParam(pids[idx]);
+        if (isComptimeOrTypeParam(cg, p.ty, p.is_comptime)
+            || isAllocatorType(cg, p.ty)
+            || isEnumOrScalarValueParam(cg, p.ty)
+            || isFfiOpaqueOrRawPtrBorrow(cg, p.ty))
+        {
+            continue;
+        }
+        const bit: u64 = @as(u64, 1) << @as(u6, @intCast(idx));
+        local_deps.put(cg.astIdentText(p.ident), bit)?;
+    }
+
+    let returned_mask: u64 = 0;
+    analyzeFnBlockReturnDeps(cg, sig.body, sig_fid, &local_deps, &returned_mask, depth, 0, visited)?;
+    * = visited.remove(fname);
+    return returned_mask;
+}
+
+fn analyzeFnBlockReturnDeps(
+    cg: *Codegen,
+    block: BlockStmt,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!void {
+    if (ast_depth > 48) return;
+    const sids = cg.pool.getIdSlice(block.body);
+    let i: usize = 0;
+    while (i < sids.len) : (i += 1) {
+        analyzeFnStmtReturnDeps(cg, sids[i], sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+    }
+}
+
+fn analyzeFnStmtReturnDeps(
+    cg: *Codegen,
+    sid: StmtId,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!void {
+    if (sid == NO_NODE || ast_depth > 48) return;
+    switch (cg.pool.getStmt(sid)) {
+        .Var => |vid| {
+            const v = cg.pool.getVarDecl(vid);
+            const deps = if (v.init_expr != NO_NODE)
+                analyzeFnExprParamDeps(cg, v.init_expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?
+            else 0;
+            if (v.pat != NO_NODE) {
+                switch (cg.pool.getPattern(v.pat)) {
+                    .Ident => |id| local_deps.put(cg.astIdentText(id), deps)?,
+                    else => {},
+                }
+            }
+        },
+        .Return => |ret| {
+            if (ret.arg != NO_NODE) {
+                const deps = analyzeFnExprParamDeps(cg, ret.arg, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                returned_mask.* |= deps;
+            }
+        },
+        .Expr => |eid| {
+            if (eid == NO_NODE) return;
+            switch (cg.pool.getExpr(eid)) {
+                .Bin => |bin| {
+                    if (bin.op == BinaryOp.Assign) {
+                        const rhs_deps = analyzeFnExprParamDeps(cg, bin.right, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                        if (bin.left != NO_NODE) {
+                            switch (cg.pool.getExpr(bin.left)) {
+                                .Ident => |lid| {
+                                    const nm = cg.astIdentText(lid);
+                                    const prev = local_deps.get(nm) orelse 0;
+                                    local_deps.put(nm, prev | rhs_deps)?;
+                                },
+                                else => {},
+                            }
+                        }
+                        return;
+                    }
+                },
+                else => {},
+            }
+            * = analyzeFnExprParamDeps(cg, eid, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+        },
+        .If => |first_iid| {
+            let cur_iid = first_iid;
+            while (cur_iid != NO_NODE) {
+                const cur_if = cg.pool.getIfStmt(cur_iid);
+                const test_deps = analyzeFnExprParamDeps(cg, cur_if.cond, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                if (cap := cur_if.capture) {
+                    local_deps.put(cg.astIdentText(cap), test_deps)?;
+                }
+                analyzeFnStmtReturnDeps(cg, cur_if.cons, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                if (cur_if.alt == NO_NODE) break;
+                switch (cg.pool.getStmt(cur_if.alt)) {
+                    .If => |next_iid| { cur_iid = next_iid; },
+                    else => {
+                        analyzeFnStmtReturnDeps(cg, cur_if.alt, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                        break;
+                    },
+                }
+            }
+        },
+        .While => |wid| {
+            const w = cg.pool.getWhileStmt(wid);
+            const test_deps = analyzeFnExprParamDeps(cg, w.cond, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (cap := w.capture) {
+                const nm = cg.astIdentText(cap);
+                local_deps.put(nm, (local_deps.get(nm) orelse 0) | test_deps)?;
+            }
+            analyzeFnStmtReturnDeps(cg, w.body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (w.continue_expr != NO_NODE) {
+                * = analyzeFnExprParamDeps(cg, w.continue_expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            }
+        },
+        .For => |fid| {
+            const f = cg.pool.getForStmt(fid);
+            const iter_deps = analyzeFnExprParamDeps(cg, f.expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (f.pat != NO_NODE) {
+                switch (cg.pool.getPattern(f.pat)) {
+                    .Ident => |id| {
+                        const nm = cg.astIdentText(id);
+                        local_deps.put(nm, (local_deps.get(nm) orelse 0) | iter_deps)?;
+                    },
+                    else => {},
+                }
+            }
+            analyzeFnStmtReturnDeps(cg, f.body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+        },
+        .Match => |mid| {
+            const m = cg.pool.getMatchExpr(mid);
+            const disc_deps = analyzeFnExprParamDeps(cg, m.disc, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            const aids = cg.pool.getIdSlice(m.arms);
+            let i: usize = 0;
+            while (i < aids.len) : (i += 1) {
+                const arm = cg.pool.getMatchArm(aids[i]);
+                if (cap := arm.capture) {
+                    const nm = cg.astIdentText(cap);
+                    local_deps.put(nm, (local_deps.get(nm) orelse 0) | disc_deps)?;
+                }
+                analyzeFnStmtReturnDeps(cg, arm.body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            }
+        },
+        .Block => |b| analyzeFnBlockReturnDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?,
+        .UnsafeBlock => |b| analyzeFnBlockReturnDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?,
+        .ComptimeBlock => |b| analyzeFnBlockReturnDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?,
+        .ArenaBlock => |b| analyzeFnBlockReturnDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?,
+        .TryCatch => |tcid| {
+            const tc = cg.pool.getTryCatch(tcid);
+            analyzeFnBlockReturnDeps(cg, tc.try_block, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (tc.catch_body != NO_NODE) {
+                analyzeFnStmtReturnDeps(cg, tc.catch_body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            }
+        },
+        else => {},
+    }
+}
+
+fn analyzeFnExprParamDeps(
+    cg: *Codegen,
+    eid: ExprId,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!u64 {
+    if (eid == NO_NODE || ast_depth > 48) return 0;
+    switch (cg.pool.getExpr(eid)) {
+        .Lit => return 0,
+        .Ident => |id| return local_deps.get(cg.astIdentText(id)) orelse 0,
+        .Slice => |s| return analyzeFnExprParamDeps(cg, s.obj, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Index => |idx| return analyzeFnExprParamDeps(cg, idx.obj, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Member => |mid| return analyzeFnMemberDeps(cg, mid, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .OptMember => |mid| return analyzeFnMemberDeps(cg, mid, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Borrow => |b| return analyzeFnExprParamDeps(cg, b.expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Deref => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Question => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Unwrap => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Move => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Await => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .ComptimeExpr => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .ErrWrap => |inner| return analyzeFnExprParamDeps(cg, inner, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Cast => |c| return analyzeFnExprParamDeps(cg, c.expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Downcast => |did| return analyzeFnExprParamDeps(cg, cg.pool.getDowncastExpr(did).obj, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .QuestionFallback => |qf| {
+            const a = analyzeFnExprParamDeps(cg, qf.expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            const b = analyzeFnExprParamDeps(cg, qf.fallback, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            return a | b;
+        },
+        .NullCoalesce => |nc| {
+            const a = analyzeFnExprParamDeps(cg, nc.left, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            const b = analyzeFnExprParamDeps(cg, nc.right, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            return a | b;
+        },
+        .Catch => |cid| {
+            const ce = cg.pool.getCatchExpr(cid);
+            let out = analyzeFnExprParamDeps(cg, ce.expr, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (ce.body != NO_NODE) {
+                switch (cg.pool.getStmt(ce.body)) {
+                    .Expr => |fb| {
+                        out |= analyzeFnExprParamDeps(cg, fb, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                    },
+                    else => {
+                        analyzeFnStmtReturnDeps(cg, ce.body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                    },
+                }
+            }
+            return out;
+        },
+        .Return => |r| {
+            if (r.value != NO_NODE) {
+                const deps = analyzeFnExprParamDeps(cg, r.value, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                returned_mask.* |= deps;
+            }
+            return 0;
+        },
+        .If => |iid| {
+            const ie = cg.pool.getIfExpr(iid);
+            const test_deps = analyzeFnExprParamDeps(cg, ie.cond, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (cap := ie.capture) {
+                local_deps.put(cg.astIdentText(cap), test_deps)?;
+            }
+            let out = analyzeFnExprParamDeps(cg, ie.cons, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            if (ie.alt != NO_NODE) {
+                out |= analyzeFnExprParamDeps(cg, ie.alt, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            }
+            return out;
+        },
+        .Unsafe => |b| return analyzeFnBlockExprDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Comptime => |b| return analyzeFnBlockExprDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Arena => |b| return analyzeFnBlockExprDeps(cg, b, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .LabeledBlock => |lbid| return analyzeFnBlockExprDeps(cg, cg.pool.getLabeledBlock(lbid).block, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Match => |mid| {
+            const m = cg.pool.getMatchExpr(mid);
+            const disc_deps = analyzeFnExprParamDeps(cg, m.disc, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            const aids = cg.pool.getIdSlice(m.arms);
+            let out: u64 = 0;
+            let i: usize = 0;
+            while (i < aids.len) : (i += 1) {
+                const arm = cg.pool.getMatchArm(aids[i]);
+                if (cap := arm.capture) {
+                    const nm = cg.astIdentText(cap);
+                    local_deps.put(nm, (local_deps.get(nm) orelse 0) | disc_deps)?;
+                }
+                if (arm.body != NO_NODE) {
+                    switch (cg.pool.getStmt(arm.body)) {
+                        .Expr => |e| {
+                            out |= analyzeFnExprParamDeps(cg, e, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                        },
+                        else => {
+                            analyzeFnStmtReturnDeps(cg, arm.body, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                        },
+                    }
+                }
+            }
+            return out;
+        },
+        .Call => |call| return analyzeFnCallDeps(cg, call.callee, call.args, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .OptCall => |call| return analyzeFnCallDeps(cg, call.callee, call.args, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited),
+        .Array => |elems_r| {
+            const elems = cg.pool.getIdSlice(elems_r);
+            let out: u64 = 0;
+            let i: usize = 0;
+            while (i < elems.len) : (i += 1) {
+                out |= analyzeFnExprParamDeps(cg, elems[i], sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            }
+            return out;
+        },
+        .Break => |br| return if (br.value != NO_NODE) analyzeFnExprParamDeps(cg, br.value, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited) else 0,
+        .LabeledBreak => |lbid| {
+            const lb = cg.pool.getLabeledBreak(lbid);
+            return if (lb.value != NO_NODE) analyzeFnExprParamDeps(cg, lb.value, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited) else 0;
+        },
+        else => return 0,
+    }
+}
+
+fn analyzeFnMemberDeps(
+    cg: *Codegen,
+    mid: u32,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!u64 {
+    const mem = cg.pool.getMemberExpr(mid);
+    if (mem.obj != NO_NODE) {
+        switch (cg.pool.getExpr(mem.obj)) {
+            .Ident => |oid| {
+                const oname = cg.astIdentText(oid);
+                const sig = cg.pool.getFunc(sig_fid);
+                const pids = cg.pool.getIdSlice(sig.params);
+                let i: usize = 0;
+                while (i < pids.len) : (i += 1) {
+                    const p = cg.pool.getParam(pids[i]);
+                    if (std.mem.eql(u8, cg.astIdentText(p.ident), oname)) {
+                        if (isStructSliceOrPtrField(cg, p.ty, cg.astIdentText(mem.prop))) return 0;
+                        break;
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+    return analyzeFnExprParamDeps(cg, mem.obj, sig_fid, local_deps, returned_mask, depth, ast_depth, visited);
+}
+
+fn analyzeFnCallDeps(
+    cg: *Codegen,
+    callee: ExprId,
+    args_r: IdRange,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!u64 {
+    if (callee == NO_NODE) return 0;
+    const aids = cg.pool.getIdSlice(args_r);
+    switch (cg.pool.getExpr(callee)) {
+        .Member => |mid| {
+            const mem = cg.pool.getMemberExpr(mid);
+            if (isAllocatingMemberCall(cg, mem)) return 0;
+            let out = analyzeFnExprParamDeps(cg, mem.obj, sig_fid, local_deps, returned_mask, depth, ast_depth, visited)?;
+            let i: usize = 0;
+            while (i < aids.len) : (i += 1) {
+                out |= analyzeFnExprParamDeps(cg, aids[i], sig_fid, local_deps, returned_mask, depth, ast_depth, visited)?;
+            }
+            return out;
+        },
+        .Ident => |fid| {
+            const sym = cg.astIdentText(fid);
+            if (std.mem.eql(u8, sym, "@as")) {
+                return if (aids.len > 1) analyzeFnExprParamDeps(cg, aids[1], sig_fid, local_deps, returned_mask, depth, ast_depth, visited) else 0;
+            }
+            if (std.mem.eql(u8, sym, "@ptrCast") || std.mem.eql(u8, sym, "@alignCast") || std.mem.eql(u8, sym, "@fieldParentPtr")) {
+                return if (aids.len > 0) analyzeFnExprParamDeps(cg, aids[aids.len - 1], sig_fid, local_deps, returned_mask, depth, ast_depth, visited) else 0;
+            }
+            const cur_sig = cg.pool.getFunc(sig_fid);
+            if (std.mem.eql(u8, sym, cg.astIdentText(cur_sig.ident)) || visited.contains(sym)) {
+                return 0;
+            }
+            if (callee_fid := cg.fn_sigs.get(sym)) {
+                if (ret_mask := findFnReturnedBorrowMaskDepth(cg, callee_fid, depth + 1, visited)?) {
+                    let out: u64 = 0;
+                    let pi: usize = 0;
+                    while (pi < aids.len && pi < 64) : (pi += 1) {
+                        const bit: u64 = @as(u64, 1) << @as(u6, @intCast(pi));
+                        if ((ret_mask & bit) != 0) {
+                            out |= analyzeFnExprParamDeps(cg, aids[pi], sig_fid, local_deps, returned_mask, depth, ast_depth, visited)?;
+                        }
+                    }
+                    return out;
+                }
+                const callee_sig = cg.pool.getFunc(callee_fid);
+                const cpids = cg.pool.getIdSlice(callee_sig.params);
+                let ci: usize = 0;
+                while (ci < cpids.len) : (ci += 1) {
+                    if (isAllocatorType(cg, cg.pool.getParam(cpids[ci]).ty)) return 0;
+                }
+                if (callee_sig.return_type != NO_NODE && hasMatchingMutOutSlice(cg, callee_sig.params, callee_sig.return_type)) {
+                    let out: u64 = 0;
+                    let pi: usize = 0;
+                    while (pi < cpids.len && pi < aids.len) : (pi += 1) {
+                        const p = cg.pool.getParam(cpids[pi]);
+                        if (isComptimeOrTypeParam(cg, p.ty, p.is_comptime) || isImmutSliceParam(cg, p.ty)) continue;
+                        out |= analyzeFnExprParamDeps(cg, aids[pi], sig_fid, local_deps, returned_mask, depth, ast_depth, visited)?;
+                    }
+                    return out;
+                }
+            }
+        },
+        else => {},
+    }
+    let out: u64 = 0;
+    let i: usize = 0;
+    while (i < aids.len) : (i += 1) {
+        out |= analyzeFnExprParamDeps(cg, aids[i], sig_fid, local_deps, returned_mask, depth, ast_depth, visited)?;
+    }
+    return out;
+}
+
+fn analyzeFnBlockExprDeps(
+    cg: *Codegen,
+    block: BlockStmt,
+    sig_fid: FuncId,
+    local_deps: *ManagedStringMap<u64>,
+    returned_mask: *u64,
+    depth: usize,
+    ast_depth: usize,
+    visited: *ManagedStringMap<u8>,
+): RaiiColError!u64 {
+    if (ast_depth > 48) return 0;
+    const sids = cg.pool.getIdSlice(block.body);
+    let out: u64 = 0;
+    let i: usize = 0;
+    while (i < sids.len) : (i += 1) {
+        const is_last = i + 1 == sids.len;
+        if (sids[i] == NO_NODE) continue;
+        switch (cg.pool.getStmt(sids[i])) {
+            .Expr => |eid| {
+                if (is_last) {
+                    out |= analyzeFnExprParamDeps(cg, eid, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                    continue;
+                }
+                if (eid != NO_NODE) {
+                    switch (cg.pool.getExpr(eid)) {
+                        .Break => |br| {
+                            if (br.value != NO_NODE) {
+                                out |= analyzeFnExprParamDeps(cg, br.value, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                                continue;
+                            }
+                        },
+                        .LabeledBreak => |lbid| {
+                            const lb = cg.pool.getLabeledBreak(lbid);
+                            if (lb.value != NO_NODE) {
+                                out |= analyzeFnExprParamDeps(cg, lb.value, sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+                                continue;
+                            }
+                        },
+                        else => {},
+                    }
+                }
+                analyzeFnStmtReturnDeps(cg, sids[i], sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            },
+            else => {
+                analyzeFnStmtReturnDeps(cg, sids[i], sig_fid, local_deps, returned_mask, depth, ast_depth + 1, visited)?;
+            },
+        }
+    }
+    return out;
 }

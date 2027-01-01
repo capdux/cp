@@ -849,6 +849,34 @@ pub struct Codegen {
         return _.owned_raii_vars.contains(name);
     }
 
+    pub fn markConstVar(*_, name: []const u8): RaiiColError!void {
+        if (_.scope_frames.len > 0) {
+            const prev = _.const_vars.get(name);
+            const name_s = _.internStr(name)?;
+            _.scope_undo.push(CgScopeUndoEntry{
+                kind: CgScopeUndoKind.ConstVar,
+                name: name_s,
+                had_prev: prev != null,
+                prev_flag: prev orelse 0,
+            })?;
+        }
+        _.const_vars.put(name, 1)?;
+    }
+
+    pub fn clearConstVar(*_, name: []const u8): RaiiColError!void {
+        if (_.scope_frames.len > 0) {
+            const prev = _.const_vars.get(name);
+            const name_s = _.internStr(name)?;
+            _.scope_undo.push(CgScopeUndoEntry{
+                kind: CgScopeUndoKind.ConstVar,
+                name: name_s,
+                had_prev: prev != null,
+                prev_flag: prev orelse 0,
+            })?;
+        }
+        * = _.const_vars.remove(name);
+    }
+
     pub fn markNarrowedNull(*_, name: []const u8): RaiiColError!void {
         if (_.scope_frames.len > 0) {
             const prev = _.narrowed_null_vars.get(name);

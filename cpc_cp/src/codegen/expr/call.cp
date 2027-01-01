@@ -418,6 +418,15 @@ fn checkTraitArgImpl(
     }
 }
 
+fn isEmittedLambdaIdent(s: []const u8): bool {
+    if (s.len <= 7 || !std.mem.startsWith(u8, s, "lambda_")) return false;
+    let i: usize = 7;
+    while (i < s.len) : (i += 1) {
+        if (s[i] < '0' || s[i] > '9') return false;
+    }
+    return true;
+}
+
 fn emitCallArgList(
     cg: *Codegen,
     aids: []const u32,
@@ -515,7 +524,8 @@ fn emitCallArgList(
                 else => {},
             }
         }
-        if (std.mem.startsWith(u8, gen_arg.asSlice(), "lambda_")) {
+        const is_arrow_arg = arg != NO_NODE && switch (cg.pool.getExpr(arg)) { .Arrow => true, else => false };
+        if (is_arrow_arg && isEmittedLambdaIdent(gen_arg.asSlice())) {
             let tmp = OwnedBytes.init(cg.alloc);
             tmp.appendFmt("@ptrCast(@constCast(&{s}))", .{gen_arg.asSlice()})?;
             gen_arg.clear();
@@ -1420,11 +1430,12 @@ fn emitOmittedReceiverMethodCall(
 
     let call_res = OwnedBytes.init(cg.alloc);
     if (lm.receiver_mode == ReceiverMode.Static) {
+        const c_name_after = cg.strSlice(cg.current_class_name);
         let has_generics = false;
-        if (cid := cg.class_defs.get(c_name)) {
+        if (cid := cg.class_defs.get(c_name_after)) {
             has_generics = cg.pool.getClass(cid).generic_params.len > 0;
         }
-        const target_ns: []const u8 = if (has_generics) "@This()" else c_name;
+        const target_ns: []const u8 = if (has_generics) "@This()" else c_name_after;
         call_res.appendFmt("{s}.{s}({s})", .{ target_ns, sym, args_buf.asSlice() })?;
     } else {
         const self_str: []const u8 = if (cg.is_state_machine) "ctx.self" else "self";

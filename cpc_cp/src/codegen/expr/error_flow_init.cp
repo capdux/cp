@@ -157,7 +157,8 @@ pub fn emitBoxNewExpr(cg: *Codegen, inner: ExprId, out: *OwnedBytes): RaiiColErr
         out.appendByte('0')?;
         return;
     }
-    const trait_name = cg.strSlice(cg.expected_box_trait);
+    const trait_name_buf = OwnedBytes.fromSlice(cg.alloc, cg.strSlice(cg.expected_box_trait))?;
+    const trait_name = trait_name_buf.asSlice();
     let inner_unwrapped = inner;
     if (inner != NO_NODE) {
         switch (cg.pool.getExpr(inner)) {

@@ -206,6 +206,10 @@ pub fn emitModule(cg: *Codegen, module: Module): RaiiColError!OwnedBytes {
 
     if (!cg.modular_mode) {
         emitRuntimePreludes(cg, features, has_user_print)?;
+        if (features.needs_actors) {
+            emitted_top.put("PID", 1)?;
+            emitted_top.put("Message", 1)?;
+        }
         if (!cg.cap_hub_prelude.isEmpty()) {
             cg.output.pushStr(cg.strSlice(cg.cap_hub_prelude))?;
             cg.output.pushByte('\n')?;
@@ -213,10 +217,10 @@ pub fn emitModule(cg: *Codegen, module: Module): RaiiColError!OwnedBytes {
     }
 
     // 6. Imports & Exports
-    emitExportsAndImports(cg, item_ids, &emitted_top)?;
+    emitExportsAndImports(cg, cg.pool.getIdSlice(module.body), &emitted_top)?;
 
     // 7. Declarations in dependency order: Traits -> Enums/ErrorSets -> Interfaces -> Classes -> Impls -> TypeAliases -> CfgIf -> Top Vars -> Funcs/Fuzz
-    emitAllModuleDecls(cg, item_ids, synth_main_fid)?;
+    emitAllModuleDecls(cg, module.body, synth_main_fid)?;
 
     // 8. Hoisted lambdas, anonymous object structs, reflection tables
     let li: usize = 0;
@@ -792,13 +796,14 @@ fn emitExportsAndImports(
 
 fn emitAllModuleDecls(
     cg: *Codegen,
-    item_ids: []const u32,
+    items_range: IdRange,
     synth_main_fid: FuncId,
 ): RaiiColError!void {
     // 1. Traits
     let i: usize = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Trait => |tid| emitTraitDecl(cg, tid)?,
                 else => {},
@@ -809,8 +814,9 @@ fn emitAllModuleDecls(
 
     // 2. Enums, ErrorSets & Synthesized Anon/Union ErrorSets
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Enum => |eid| emitEnumDecl(cg, eid)?,
                 .ErrorSet => |esid| emitErrorSetDecl(cg, esid)?,
@@ -823,8 +829,9 @@ fn emitAllModuleDecls(
 
     // 3. Interfaces
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Interface => |iid| emitInterfaceDecl(cg, iid)?,
                 else => {},
@@ -835,8 +842,9 @@ fn emitAllModuleDecls(
 
     // 4. Classes
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Class => |cid| {
                     const cname = cg.astIdentText(cg.pool.getClass(cid).ident);
@@ -853,8 +861,9 @@ fn emitAllModuleDecls(
 
     // 5. Impls
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Impl => |iid| emitImplDecl(cg, iid)?,
                 else => {},
@@ -865,8 +874,9 @@ fn emitAllModuleDecls(
 
     // 6. Type Aliases & `@if` CfgIf blocks
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .TypeAlias => |taid| emitTypeAlias(cg, taid)?,
                 .CfgIf => |cfid| emitCfgIf(cg, cfid)?,
@@ -878,8 +888,9 @@ fn emitAllModuleDecls(
 
     // 7. Top-level non-extern constants & variables
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Stmt => |sid| switch (cg.pool.getStmt(sid)) {
                 .Var => |vid| emitTopLevelVar(cg, vid)?,
                 else => {},
@@ -890,8 +901,9 @@ fn emitAllModuleDecls(
 
     // 8. Functions & Fuzz declarations
     i = 0;
-    while (i < item_ids.len) : (i += 1) {
-        switch (cg.pool.getItem(item_ids[i])) {
+    while (i < items_range.len) : (i += 1) {
+        const it_id = cg.pool.getIdSlice(items_range)[i];
+        switch (cg.pool.getItem(it_id)) {
             .Decl => |did| switch (cg.pool.getDecl(did)) {
                 .Func => |fid| emitFunction(cg, fid, false)?,
                 .Fuzz => |fzid| emitFuzzDecl(cg, fzid)?,
@@ -911,7 +923,8 @@ fn emitAllModuleDecls(
 
 fn emitTypeAlias(cg: *Codegen, ta_id: u32): RaiiColError!void {
     const ta = cg.pool.getTypeAlias(ta_id);
-    const name = cg.astIdentText(ta.ident);
+    const name_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ta.ident))?;
+    const name = name_buf.asSlice();
     const pub_p: []const u8 = if (ta.is_pub || cg.modular_local_exports.contains(name)) "pub " else "";
     const mapped = mapTypeToOwned(cg, ta.target_ty)?;
     let line = OwnedBytes.init(cg.alloc);
@@ -923,7 +936,7 @@ fn emitCfgIf(cg: *Codegen, cfg_id: CfgIfDeclId): RaiiColError!void {
     const c = cg.pool.getCfgIf(cfg_id);
     const cond_code = emitExprToOwned(cg, c.cond)?;
     const take_then = !std.mem.eql(u8, cond_code.asSlice(), "false");
-    const chosen = if (take_then) cg.pool.getIdSlice(c.then_items) else cg.pool.getIdSlice(c.else_items);
+    const chosen = if (take_then) c.then_items else c.else_items;
     if (chosen.len > 0) {
         emitAllModuleDecls(cg, chosen, NO_NODE)?;
     }
@@ -957,7 +970,8 @@ fn emitTopLevelVar(cg: *Codegen, vid: VarDeclId): RaiiColError!void {
         else => {},
     }
     const id = id_opt ?? return;
-    const name = cg.astIdentText(id);
+    const name_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(id))?;
+    const name = name_buf.asSlice();
     if (std.mem.eql(u8, name, "std")) return;
 
     let ty_str = OwnedBytes.init(cg.alloc);

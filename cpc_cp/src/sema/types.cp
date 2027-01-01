@@ -276,6 +276,20 @@ pub struct SemaTypePool {
 
     pub fn internStr(*_, text: []const u8): RaiiColError!SemaStr {
         if (text.len == 0) return SemaStr.empty();
+        // Self-aliasing guard: if `text` already slices into `_.str_pool`, reuse its
+        // immutable range in O(1) instead of appending (which would reallocate & UAF `text`).
+        if (_.str_pool.len > 0) {
+            const base = _.str_pool.asSlice();
+            let off_opt: usize? = null;
+            unsafe {
+                const base_addr = @intFromPtr(base.ptr);
+                const text_addr = @intFromPtr(text.ptr);
+                if (text_addr >= base_addr && text_addr <= base_addr + base.len && text.len <= (base_addr + base.len) - text_addr) {
+                    off_opt = text_addr - base_addr;
+                }
+            }
+            if (off := off_opt) return SemaStr{ start: off as u32, len: text.len as u32 };
+        }
         const start = _.str_pool.len as u32;
         _.str_pool.appendSlice(text)?;
         return SemaStr{ start: start, len: text.len as u32 };
@@ -287,6 +301,20 @@ pub struct SemaTypePool {
 
     pub fn pushTypeList(*_, ids: []const SemaTypeId): RaiiColError!SemaIdRange {
         if (ids.len == 0) return SemaIdRange.empty();
+        if (_.extra_types.len > 0) {
+            const base = _.extra_types.items;
+            let start_opt: usize? = null;
+            unsafe {
+                const base_addr = @intFromPtr(base.ptr);
+                const ids_addr = @intFromPtr(ids.ptr);
+                const byte_len = base.len * @sizeOf(SemaTypeId);
+                const ids_bytes = ids.len * @sizeOf(SemaTypeId);
+                if (ids_addr >= base_addr && ids_addr <= base_addr + byte_len && ids_bytes <= (base_addr + byte_len) - ids_addr) {
+                    start_opt = (ids_addr - base_addr) / @sizeOf(SemaTypeId);
+                }
+            }
+            if (start_idx := start_opt) return SemaIdRange.new(start_idx as u32, ids.len as u32);
+        }
         const start = _.extra_types.len as u32;
         _.extra_types.appendSlice(ids)?;
         return SemaIdRange.new(start, ids.len as u32);
@@ -302,6 +330,20 @@ pub struct SemaTypePool {
 
     pub fn pushFieldList(*_, items: []const SemaField): RaiiColError!SemaIdRange {
         if (items.len == 0) return SemaIdRange.empty();
+        if (_.fields.len > 0) {
+            const base = _.fields.items;
+            let start_opt: usize? = null;
+            unsafe {
+                const base_addr = @intFromPtr(base.ptr);
+                const it_addr = @intFromPtr(items.ptr);
+                const byte_len = base.len * @sizeOf(SemaField);
+                const it_bytes = items.len * @sizeOf(SemaField);
+                if (it_addr >= base_addr && it_addr <= base_addr + byte_len && it_bytes <= (base_addr + byte_len) - it_addr) {
+                    start_opt = (it_addr - base_addr) / @sizeOf(SemaField);
+                }
+            }
+            if (start_idx := start_opt) return SemaIdRange.new(start_idx as u32, items.len as u32);
+        }
         const start = _.fields.len as u32;
         _.fields.appendSlice(items)?;
         return SemaIdRange.new(start, items.len as u32);
@@ -317,6 +359,20 @@ pub struct SemaTypePool {
 
     pub fn pushStrList(*_, items: []const SemaStr): RaiiColError!SemaIdRange {
         if (items.len == 0) return SemaIdRange.empty();
+        if (_.extra_strs.len > 0) {
+            const base = _.extra_strs.items;
+            let start_opt: usize? = null;
+            unsafe {
+                const base_addr = @intFromPtr(base.ptr);
+                const it_addr = @intFromPtr(items.ptr);
+                const byte_len = base.len * @sizeOf(SemaStr);
+                const it_bytes = items.len * @sizeOf(SemaStr);
+                if (it_addr >= base_addr && it_addr <= base_addr + byte_len && it_bytes <= (base_addr + byte_len) - it_addr) {
+                    start_opt = (it_addr - base_addr) / @sizeOf(SemaStr);
+                }
+            }
+            if (start_idx := start_opt) return SemaIdRange.new(start_idx as u32, items.len as u32);
+        }
         const start = _.extra_strs.len as u32;
         _.extra_strs.appendSlice(items)?;
         return SemaIdRange.new(start, items.len as u32);

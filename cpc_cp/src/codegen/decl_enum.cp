@@ -6,17 +6,17 @@
 //   - emitErrorSetDecl(cg: *Codegen, es_id: ErrorSetDeclId): RaiiColError!void
 
 import std from "std";
-import { OwnedBytes, RaiiColError } from "cap:col";
+import { OwnedBytes, ManagedStringMap, RaiiColError } from "cap:col";
 import { NO_NODE } from "../span.cp";
 import {
-    EnumDeclId, ErrorSetDeclId, InterfaceId, MethodSig,
+    IdRange, EnumDeclId, ErrorSetDeclId, InterfaceId, MethodSig,
     TypeId, TypeNode,
 } from "../ast.cp";
 import { Codegen } from "./state.cp";
-import { lowerStructBody } from "./zig_escape.cp";
 import { mapTypeToOwned, mapTypeToZig } from "./types_map.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
 import { emitFunctionLogic } from "./actor.cp";
+import { lowerExtraZigMember } from "./decl_class.cp";
 
 // ============================================================================
 // Trait Object-Safety & Impl Mangling Helpers (Shared with `decl_class.cp`)
@@ -244,11 +244,16 @@ pub fn emitEnumDeclInner(cg: *Codegen, en_id: EnumDeclId, is_anon: bool): RaiiCo
         }
 
         const owner_name: []const u8 = if (is_anon) "@This()" else ename;
+        let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
         let mi: usize = 0;
-        while (mi < mids.len) : (mi += 1) {
-            emitFunctionLogic(cg, mids[mi], owner_name)?;
+        while (mi < en.methods.len) : (mi += 1) {
+            const m_id = cg.pool.getIdSlice(en.methods)[mi];
+            const m_name = cg.astIdentText(cg.pool.getFunc(m_id).ident);
+            if (emitted_methods.contains(m_name)) continue;
+            emitted_methods.put(m_name, 1)?;
+            emitFunctionLogic(cg, m_id, owner_name)?;
         }
-        emitExtraZigLines(cg, ezids)?;
+        emitExtraZigLines(cg, en.extra_zig)?;
 
         cg.dedent();
         cg.writeln(if (is_anon) "}" else "};\n")?;
@@ -335,21 +340,27 @@ pub fn emitEnumDeclInner(cg: *Codegen, en_id: EnumDeclId, is_anon: bool): RaiiCo
         cg.writeln("pub fn name(self: @This()) []const u8 { return @tagName(self); }")?;
     }
 
+    let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
     let mi: usize = 0;
-    while (mi < mids.len) : (mi += 1) {
-        emitFunctionLogic(cg, mids[mi], ename)?;
+    while (mi < en.methods.len) : (mi += 1) {
+        const m_id = cg.pool.getIdSlice(en.methods)[mi];
+        const m_name = cg.astIdentText(cg.pool.getFunc(m_id).ident);
+        if (emitted_methods.contains(m_name)) continue;
+        emitted_methods.put(m_name, 1)?;
+        emitFunctionLogic(cg, m_id, ename)?;
     }
-    emitExtraZigLines(cg, ezids)?;
+    emitExtraZigLines(cg, en.extra_zig)?;
 
     cg.dedent();
     cg.writeln("};\n")?;
 }
 
-fn emitExtraZigLines(cg: *Codegen, ezids: []const u32): RaiiColError!void {
+fn emitExtraZigLines(cg: *Codegen, extra_zig_range: IdRange): RaiiColError!void {
     let zi: usize = 0;
-    while (zi < ezids.len) : (zi += 1) {
+    while (zi < extra_zig_range.len) : (zi += 1) {
+        const ez_id = cg.pool.getIdSlice(extra_zig_range)[zi];
         cg.writeln("")?;
-        const lowered = lowerStructBody(cg.alloc, cg.astStrText(cg.pool.getStr(ezids[zi])))?;
+        const lowered = lowerExtraZigMember(cg, cg.astStrText(cg.pool.getStr(ez_id)))?;
         const s = lowered.asSlice();
         let start: usize = 0;
         let i: usize = 0;

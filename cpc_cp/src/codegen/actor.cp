@@ -127,6 +127,7 @@ fn emitFunctionLogicInner(
     cg.mutable_fn_params.clearRetainingCapacity();
     cg.move_fn_params.clearRetainingCapacity();
     cg.var_types.clearRetainingCapacity();
+    cg.const_vars.clearRetainingCapacity();
     cg.local_trampolines.clearRetainingCapacity();
     cg.current_fn_ret_ty = func.return_type;
     cg.current_stmt_idx = 0;
@@ -480,19 +481,17 @@ fn emitSyncFunction(
     cg.indent();
 
     // Idempotent `~init()` / `~errinit()` guards & Move-receiver drop-flag
+    let emitted_self_guard = false;
     if (cg.is_class_method) {
         const non_c_inst = isNonCInstanceClass(cg, class_name);
         if (std.mem.eql(u8, fn_raw_name, "__cp_deinit") && non_c_inst) {
             cg.writeln("if (self.__cp_dropped) return;")?;
             cg.writeln("self.__cp_dropped = true;")?;
+            emitted_self_guard = true;
         } else if (std.mem.eql(u8, fn_raw_name, "__cp_errdeinit") && non_c_inst) {
             cg.writeln("if (self.__cp_errdropped) return;")?;
             cg.writeln("self.__cp_errdropped = true;")?;
-        } else if (!blockContainsIdent(cg, func.body, "self")?
-            && !blockContainsIdent(cg, func.body, "this")?
-            && !blockContainsIdent(cg, func.body, "_")?)
-        {
-            cg.writeln("_ = self;")?;
+            emitted_self_guard = true;
         }
         if (cg.current_receiver_mode == ReceiverMode.Move
             && !std.mem.eql(u8, fn_raw_name, "__cp_deinit")
@@ -503,6 +502,7 @@ fn emitSyncFunction(
             let dl = OwnedBytes.init(cg.alloc);
             dl.appendFmt("defer if (!__self_moved) {{ __self_moved = true; {s} }};", .{drop_body.asSlice()})?;
             cg.writeln(dl.asSlice())?;
+            emitted_self_guard = true;
         }
     }
 
@@ -573,17 +573,19 @@ fn emitSyncFunction(
 
     // Hoist nested local `fn` trampolines first, then emit remaining statements
     let si: usize = 0;
-    while (si < body_sids.len) : (si += 1) {
-        switch (cg.pool.getStmt(body_sids[si])) {
-            .Func => emitStmt(cg, body_sids[si])?,
+    while (si < func.body.body.len) : (si += 1) {
+        const st_id = cg.pool.getIdSlice(func.body.body)[si];
+        switch (cg.pool.getStmt(st_id)) {
+            .Func => emitStmt(cg, st_id)?,
             else => {},
         }
     }
     si = 0;
-    while (si < body_sids.len) : (si += 1) {
-        switch (cg.pool.getStmt(body_sids[si])) {
+    while (si < func.body.body.len) : (si += 1) {
+        const st_id = cg.pool.getIdSlice(func.body.body)[si];
+        switch (cg.pool.getStmt(st_id)) {
             .Func => {},
-            else => emitStmt(cg, body_sids[si])?,
+            else => emitStmt(cg, st_id)?,
         }
     }
     if (is_fn_arena && cg.arena_allocator_stack.len > 0) {
@@ -593,10 +595,13 @@ fn emitSyncFunction(
     let body_copy = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
     cg.current_case_content.clear();
 
-    // Discard unused parameters to keep Zig 0.17 happy
+    // Discard unused `self` receiver and parameters to keep Zig 0.17 happy
+    if (cg.is_class_method && !emitted_self_guard && !codeContainsWord(body_copy.asSlice(), "self") && !codeContainsWord(zig_ret_ty, "self")) {
+        cg.writeln("_ = self;")?;
+    }
     pi = 0;
-    while (pi < pids.len) : (pi += 1) {
-        const p = cg.pool.getParam(pids[pi]);
+    while (pi < func.params.len) : (pi += 1) {
+        const p = cg.pool.getParam(cg.pool.getIdSlice(func.params)[pi]);
         const pname = cg.astIdentText(p.ident);
         if (p.is_comptime || std.mem.eql(u8, pname, "_")
             || (cg.is_class_method && (std.mem.eql(u8, pname, "this") || std.mem.eql(u8, pname, "self"))))

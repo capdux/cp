@@ -7,12 +7,13 @@
 //   - emitImplDecl(cg: *Codegen, imp_id: ImplDeclId): RaiiColError!void
 
 import std from "std";
-import { OwnedBytes, ManagedVec, RaiiColError } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap, RaiiColError } from "cap:col";
 import { Span, NO_NODE } from "../span.cp";
 import { DiagnosticBag } from "../diagnostic.cp";
 import {
-    IdRange, Ident, FuncId, ClassId, TraitDeclId, ImplDeclId,
+    IdRange, Ident, FuncId, ClassId, EnumDeclId, TraitDeclId, ImplDeclId,
     ContainerTestId, Field, MetaItem, MetaArg, TypeNode, ExprId, Expr, Lit,
+    VarDeclKind,
 } from "../ast.cp";
 import { parseModuleIntoPool } from "../modular_pool.cp";
 import { Codegen, CgStr } from "./state.cp";
@@ -26,7 +27,7 @@ import { computeLastUsesBlock } from "./borrow.cp";
 import { emitFunctionLogic } from "./actor.cp";
 import { blockContainsIdent } from "./actor_cps.cp";
 import {
-    isTraitMethodObjectSafe, appendMangledTypeForImplNs,
+    isTraitMethodObjectSafe, appendMangledTypeForImplNs, emitEnumDecl, emitEnumDeclInner,
 } from "./decl_enum.cp";
 
 // ============================================================================
@@ -35,11 +36,11 @@ import {
 
 /// Emits a top-level or container method function (`in_container` uses `cg.current_class_name`).
 pub fn emitFunction(cg: *Codegen, fn_id: FuncId, in_container: bool): RaiiColError!void {
-    const owner: ([]const u8)? = if (in_container && !cg.current_class_name.isEmpty())
-        cg.strSlice(cg.current_class_name)
-    else
-        null;
-    return emitFunctionLogic(cg, fn_id, owner);
+    if (in_container && !cg.current_class_name.isEmpty()) {
+        const owner_buf = OwnedBytes.fromSlice(cg.alloc, cg.strSlice(cg.current_class_name))?;
+        return emitFunctionLogic(cg, fn_id, owner_buf.asSlice());
+    }
+    return emitFunctionLogic(cg, fn_id, null);
 }
 
 pub fn emitClassDecl(cg: *Codegen, cls_id: ClassId): RaiiColError!void {
@@ -125,6 +126,79 @@ pub fn emitZigOrStruct(cg: *Codegen, raw: []const u8, out: *OwnedBytes): RaiiCol
                         cg.class_defs.put("@This()", prev)?;
                     } else {
                         * = cg.class_defs.remove("@This()");
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    const is_enum = std.mem.startsWith(u8, rest, "enum") && rest.len > 4 && isAnonSpaceOrDelim(rest[4]);
+    if (is_enum) {
+        if (brace_idx := std.mem.indexOfScalar(u8, rest, '{')) {
+            const is_extern_enum = std.mem.startsWith(u8, trimmed, "extern") && trimmed.len > 6 && (trimmed[6] == ' ' || trimmed[6] == '\t' || trimmed[6] == '\n');
+            const head = std.mem.trimEnd(u8, rest[0..brace_idx], " \t\r\n");
+            let tag_suffix: []const u8 = "";
+            if (lp := std.mem.indexOfScalar(u8, head, '(')) {
+                tag_suffix = head[lp..];
+            }
+            let wrapped = OwnedBytes.init(cg.alloc);
+            wrapped.appendSlice("enum __CpAnonEnum__")?;
+            wrapped.appendSlice(tag_suffix)?;
+            wrapped.appendByte(' ')?;
+            wrapped.appendSlice(rest[brace_idx..])?;
+
+            let diags = DiagnosticBag.init(cg.alloc);
+            const mod = parseModuleIntoPool(cg.alloc, cg.pool, wrapped.asSlice(), &diags)?;
+            const items = cg.pool.getIdSlice(mod.body);
+            if (!diags.hasErrors() && items.len > 0) {
+                let eid_opt: EnumDeclId? = null;
+                switch (cg.pool.getItem(items[0])) {
+                    .Decl => |did| switch (cg.pool.getDecl(did)) {
+                        .Enum => |eid| { eid_opt = eid; },
+                        else => {},
+                    },
+                    else => {},
+                }
+                if (eid := eid_opt) {
+                    const saved_out_len = cg.output.length();
+                    const saved_out_nl = cg.output.newline_count;
+                    const saved_indent = cg.indent_level;
+                    let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+                    const saved_sm = cg.is_state_machine;
+                    const saved_is_cm = cg.is_class_method;
+                    const saved_recv = cg.current_receiver_mode;
+                    const saved_ret = cg.current_fn_ret_ty;
+                    const saved_main = cg.is_main;
+                    const prev_this_en = cg.enum_defs.get("@This()");
+
+                    cg.indent_level = 0;
+                    cg.is_state_machine = false;
+                    cg.is_main = false;
+                    cg.enum_defs.put("@This()", eid)?;
+                    emitEnumDeclInner(cg, eid, true)?;
+
+                    const emitted_raw = cg.output.asSlice()[saved_out_len..];
+                    const emitted_trim = std.mem.trimEnd(u8, emitted_raw, " \t\r\n");
+                    if (is_extern_enum && std.mem.startsWith(u8, emitted_trim, "enum")) {
+                        out.appendSlice("extern ")?;
+                    }
+                    out.appendSlice(emitted_trim)?;
+
+                    cg.output.content.truncate(saved_out_len);
+                    cg.output.newline_count = saved_out_nl;
+                    cg.indent_level = saved_indent;
+                    cg.current_case_content.clear();
+                    cg.current_case_content.pushStr(saved_case.asSlice())?;
+                    cg.is_state_machine = saved_sm;
+                    cg.is_class_method = saved_is_cm;
+                    cg.current_receiver_mode = saved_recv;
+                    cg.current_fn_ret_ty = saved_ret;
+                    cg.is_main = saved_main;
+                    if (prev := prev_this_en) {
+                        cg.enum_defs.put("@This()", prev)?;
+                    } else {
+                        * = cg.enum_defs.remove("@This()");
                     }
                     return;
                 }
@@ -472,14 +546,20 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
             }
             cg.writeln(fl.asSlice())?;
         }
+        let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
         mi = 0;
-        while (mi < mids.len) : (mi += 1) {
-            emitFunctionLogic(cg, mids[mi], cname)?;
+        while (mi < cls.methods.len) : (mi += 1) {
+            const m_id = cg.pool.getIdSlice(cls.methods)[mi];
+            const m_name = cg.astIdentText(cg.pool.getFunc(m_id).ident);
+            if (emitted_methods.contains(m_name)) continue;
+            emitted_methods.put(m_name, 1)?;
+            emitFunctionLogic(cg, m_id, cname)?;
         }
-        emitClassExtraZig(cg, ezids)?;
+        emitClassExtraZig(cg, cls.extra_zig)?;
         let ti: usize = 0;
-        while (ti < tbids.len) : (ti += 1) {
-            emitContainerTest(cg, tbids[ti])?;
+        while (ti < cls.test_blocks.len) : (ti += 1) {
+            const tb_id = cg.pool.getIdSlice(cls.test_blocks)[ti];
+            emitContainerTest(cg, tb_id)?;
         }
         emitRefCountIfRequested(cg, cls.meta)?;
         cg.current_class_name = saved_class_name;
@@ -637,10 +717,10 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
     }
 
     // Nested classes
-    const nc_ids = cg.pool.getIdSlice(cls.nested_classes);
     let ni: usize = 0;
-    while (ni < nc_ids.len) : (ni += 1) {
-        emitClassDeclInner(cg, nc_ids[ni], false)?;
+    while (ni < cls.nested_classes.len) : (ni += 1) {
+        const nc_id = cg.pool.getIdSlice(cls.nested_classes)[ni];
+        emitClassDeclInner(cg, nc_id, false)?;
     }
 
     if (needs_trait_infra) {
@@ -653,14 +733,20 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
     }
 
     const owner_name: []const u8 = if (is_anon) "@This()" else cname;
+    let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
     mi = 0;
-    while (mi < mids.len) : (mi += 1) {
-        emitFunctionLogic(cg, mids[mi], owner_name)?;
+    while (mi < cls.methods.len) : (mi += 1) {
+        const m_id = cg.pool.getIdSlice(cls.methods)[mi];
+        const m_name = cg.astIdentText(cg.pool.getFunc(m_id).ident);
+        if (emitted_methods.contains(m_name)) continue;
+        emitted_methods.put(m_name, 1)?;
+        emitFunctionLogic(cg, m_id, owner_name)?;
     }
-    emitClassExtraZig(cg, ezids)?;
+    emitClassExtraZig(cg, cls.extra_zig)?;
     let ti: usize = 0;
-    while (ti < tbids.len) : (ti += 1) {
-        emitContainerTest(cg, tbids[ti])?;
+    while (ti < cls.test_blocks.len) : (ti += 1) {
+        const tb_id = cg.pool.getIdSlice(cls.test_blocks)[ti];
+        emitContainerTest(cg, tb_id)?;
     }
     emitRefCountIfRequested(cg, cls.meta)?;
 
@@ -678,8 +764,9 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
 
     // Emit VTables for all implemented traits
     ii = 0;
-    while (ii < impl_ids.len) : (ii += 1) {
-        const tr_name = cg.astIdentText(cg.pool.getIdent(impl_ids[ii]));
+    while (ii < cls.implements.len) : (ii += 1) {
+        const impl_ident_id = cg.pool.getIdSlice(cls.implements)[ii];
+        const tr_name = cg.astIdentText(cg.pool.getIdent(impl_ident_id));
         if (tr_id := cg.trait_defs.get(tr_name)) {
             const tr = cg.pool.getTrait(tr_id);
             let fields_str = OwnedBytes.init(cg.alloc);
@@ -755,10 +842,183 @@ fn computeStructKind(cg: *Codegen, cls_id: ClassId): RaiiColError!OwnedBytes {
     return out;
 }
 
-fn emitClassExtraZig(cg: *Codegen, ezids: []const u32): RaiiColError!void {
+/// 1:1 port of `Codegen::lower_extra_zig_member`: parses single CP member declarations
+/// (`const`/`var`/`struct`/`enum`/`type`) embedded inside containers into full Zig code,
+/// falling back to `lowerStructBody` for raw Zig snippets.
+pub fn lowerExtraZigMember(cg: *Codegen, raw_code: []const u8): RaiiColError!OwnedBytes {
+    const code_copy = OwnedBytes.fromSlice(cg.alloc, raw_code)?;
+    let diags = DiagnosticBag.init(cg.alloc);
+    const mod = parseModuleIntoPool(cg.alloc, cg.pool, code_copy.asSlice(), &diags)?;
+    let has_syntax_break = false;
+    let di: usize = 0;
+    while (di < diags.items.len) : (di += 1) {
+        const dcode = diags.items.items[di].codeText(diags.pool.asSlice());
+        if (std.mem.eql(u8, dcode, "E0100")
+            || std.mem.eql(u8, dcode, "E0111")
+            || std.mem.eql(u8, dcode, "E0199"))
+        {
+            has_syntax_break = true;
+            break;
+        }
+    }
+    const body_ids = cg.pool.getIdSlice(mod.body);
+    if (!has_syntax_break && body_ids.len == 1) {
+        switch (cg.pool.getItem(body_ids[0])) {
+            .Stmt => |sid| switch (cg.pool.getStmt(sid)) {
+                .Var => |vid| {
+                    const v = cg.pool.getVarDecl(vid);
+                    if (v.pat != NO_NODE && v.init_expr != NO_NODE) {
+                        let ident_opt: Ident? = null;
+                        switch (cg.pool.getPattern(v.pat)) {
+                            .Ident => |id| { ident_opt = id; },
+                            else => {},
+                        }
+                        if (ident := ident_opt) {
+                            const ident_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+                            const pub_p: []const u8 = if (v.is_pub) "pub " else "";
+                            const exp_p: []const u8 = if (v.is_export && !v.is_extern) "export " else "";
+                            const tls_p: []const u8 = if (v.is_threadlocal) "threadlocal " else "";
+                            const kw: []const u8 = if (v.kind == VarDeclKind.Const) "const" else "var";
+                            let ty_str = OwnedBytes.init(cg.alloc);
+                            if (v.ty != NO_NODE) {
+                                const mty = mapTypeToOwned(cg, v.ty)?;
+                                ty_str.appendFmt(": {s}", .{mty.asSlice()})?;
+                            }
+                            const saved_cc = cg.in_container_const;
+                            cg.in_container_const = true;
+                            const raw_init = emitExprToOwned(cg, v.init_expr)?;
+                            cg.in_container_const = saved_cc;
+
+                            let is_slice_ty = std.mem.startsWith(u8, ty_str.asSlice(), ": []");
+                            let is_fixed_arr = false;
+                            if (v.ty != NO_NODE) {
+                                switch (cg.pool.getType(v.ty)) {
+                                    .Array, .SentinelSlice => { is_slice_ty = true; },
+                                    .FixedArray => { is_fixed_arr = true; },
+                                    .BorrowType => |bt| {
+                                        if (bt.inner != NO_NODE) {
+                                            switch (cg.pool.getType(bt.inner)) {
+                                                .Array => { is_slice_ty = true; },
+                                                else => {},
+                                            }
+                                        }
+                                    },
+                                    else => {},
+                                }
+                            }
+                            const is_arr_init = switch (cg.pool.getExpr(v.init_expr)) {
+                                .Array => true,
+                                else => false,
+                            };
+                            let out = OwnedBytes.init(cg.alloc);
+                            if (is_slice_ty && !is_fixed_arr && is_arr_init && std.mem.startsWith(u8, raw_init.asSlice(), ".{")) {
+                                out.appendFmt(
+                                    "{s}{s}{s}{s} {s}{s} = &{s};",
+                                    .{ pub_p, exp_p, tls_p, kw, ident_buf.asSlice(), ty_str.asSlice(), raw_init.asSlice() },
+                                )?;
+                            } else {
+                                out.appendFmt(
+                                    "{s}{s}{s}{s} {s}{s} = {s};",
+                                    .{ pub_p, exp_p, tls_p, kw, ident_buf.asSlice(), ty_str.asSlice(), raw_init.asSlice() },
+                                )?;
+                            }
+                            return out;
+                        }
+                    }
+                },
+                else => {},
+            },
+            .Decl => |did| switch (cg.pool.getDecl(did)) {
+                .Class => |nested_cid| {
+                    const saved_out_len = cg.output.length();
+                    const saved_out_nl = cg.output.newline_count;
+                    const saved_indent = cg.indent_level;
+                    let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+                    const saved_sm = cg.is_state_machine;
+                    const saved_is_cm = cg.is_class_method;
+                    const saved_recv = cg.current_receiver_mode;
+                    const saved_ret = cg.current_fn_ret_ty;
+                    const saved_main = cg.is_main;
+
+                    const ncls = cg.pool.getClass(nested_cid);
+                    const nname_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ncls.ident))?;
+                    const prev_cls = cg.class_defs.get(nname_buf.asSlice());
+                    cg.indent_level = 0;
+                    cg.is_state_machine = false;
+                    cg.is_main = false;
+                    cg.value_classes.put(nname_buf.asSlice(), 1)?;
+                    cg.class_defs.put(nname_buf.asSlice(), nested_cid)?;
+                    emitClassDeclInner(cg, nested_cid, false)?;
+
+                    const res = OwnedBytes.fromSlice(cg.alloc, std.mem.trimEnd(u8, cg.output.asSlice()[saved_out_len..], " \t\r\n"))?;
+                    cg.output.content.truncate(saved_out_len);
+                    cg.output.newline_count = saved_out_nl;
+                    cg.indent_level = saved_indent;
+                    cg.current_case_content.clear();
+                    cg.current_case_content.pushStr(saved_case.asSlice())?;
+                    cg.is_state_machine = saved_sm;
+                    cg.is_class_method = saved_is_cm;
+                    cg.current_receiver_mode = saved_recv;
+                    cg.current_fn_ret_ty = saved_ret;
+                    cg.is_main = saved_main;
+                    if (prev := prev_cls) {
+                        cg.class_defs.put(nname_buf.asSlice(), prev)?;
+                    } else {
+                        * = cg.class_defs.remove(nname_buf.asSlice());
+                    }
+                    return res;
+                },
+                .Enum => |nested_eid| {
+                    const saved_out_len = cg.output.length();
+                    const saved_out_nl = cg.output.newline_count;
+                    const saved_indent = cg.indent_level;
+                    let saved_case = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+                    const saved_sm = cg.is_state_machine;
+                    const saved_is_cm = cg.is_class_method;
+                    const saved_recv = cg.current_receiver_mode;
+                    const saved_ret = cg.current_fn_ret_ty;
+                    const saved_main = cg.is_main;
+
+                    cg.indent_level = 0;
+                    cg.is_state_machine = false;
+                    cg.is_main = false;
+                    emitEnumDecl(cg, nested_eid)?;
+
+                    const res = OwnedBytes.fromSlice(cg.alloc, std.mem.trimEnd(u8, cg.output.asSlice()[saved_out_len..], " \t\r\n"))?;
+                    cg.output.content.truncate(saved_out_len);
+                    cg.output.newline_count = saved_out_nl;
+                    cg.indent_level = saved_indent;
+                    cg.current_case_content.clear();
+                    cg.current_case_content.pushStr(saved_case.asSlice())?;
+                    cg.is_state_machine = saved_sm;
+                    cg.is_class_method = saved_is_cm;
+                    cg.current_receiver_mode = saved_recv;
+                    cg.current_fn_ret_ty = saved_ret;
+                    cg.is_main = saved_main;
+                    return res;
+                },
+                .TypeAlias => |ta_id| {
+                    const ta = cg.pool.getTypeAlias(ta_id);
+                    const ta_name = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ta.ident))?;
+                    const target = mapTypeToOwned(cg, ta.target_ty)?;
+                    const pub_p: []const u8 = if (ta.is_pub) "pub " else "";
+                    let out = OwnedBytes.init(cg.alloc);
+                    out.appendFmt("{s}const {s} = {s};", .{ pub_p, ta_name.asSlice(), target.asSlice() })?;
+                    return out;
+                },
+                else => {},
+            },
+            else => {},
+        }
+    }
+    return lowerStructBody(cg.alloc, code_copy.asSlice());
+}
+
+fn emitClassExtraZig(cg: *Codegen, extra_zig_range: IdRange): RaiiColError!void {
     let zi: usize = 0;
-    while (zi < ezids.len) : (zi += 1) {
-        const lowered = lowerStructBody(cg.alloc, cg.astStrText(cg.pool.getStr(ezids[zi])))?;
+    while (zi < extra_zig_range.len) : (zi += 1) {
+        const ez_id = cg.pool.getIdSlice(extra_zig_range)[zi];
+        const lowered = lowerExtraZigMember(cg, cg.astStrText(cg.pool.getStr(ez_id)))?;
         const s = lowered.asSlice();
         let start: usize = 0;
         let i: usize = 0;

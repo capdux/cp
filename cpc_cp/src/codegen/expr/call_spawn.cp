@@ -390,7 +390,6 @@ pub fn emitSpecialFreeCall(
         return true;
     }
     if (std.mem.eql(u8, callee, "next") && !cg.current_next_callee.isEmpty()) {
-        const next_fn = cg.strSlice(cg.current_next_callee);
         let args_str = OwnedBytes.init(cg.alloc);
         let i: usize = 0;
         while (i < aids.len) : (i += 1) {
@@ -398,6 +397,7 @@ pub fn emitSpecialFreeCall(
             let a = emitExprToOwned(cg, aids[i])?;
             args_str.appendSlice(a.asSlice())?;
         }
+        const next_fn = cg.strSlice(cg.current_next_callee);
         if (cg.is_class_method) {
             out.appendFmt("self.{s}({s})", .{ next_fn, args_str.asSlice() })?;
         } else if (!cg.current_class_name.isEmpty()) {

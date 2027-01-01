@@ -246,8 +246,21 @@ pub fn findReferencedVarsInExpr(
                     else => {},
                 }
             }
-            findReferencedVarsInExpr(pool, source, b.left, vars)?;
+            // Iterative left-spine walk avoids Debug stack overflow on long `++` / `||` chains.
+            let cur: ExprId = b.left;
             findReferencedVarsInExpr(pool, source, b.right, vars)?;
+            while (cur != NO_NODE) {
+                switch (pool.getExpr(cur)) {
+                    .Bin lb => {
+                        findReferencedVarsInExpr(pool, source, lb.right, vars)?;
+                        cur = lb.left;
+                    },
+                    else => {
+                        findReferencedVarsInExpr(pool, source, cur, vars)?;
+                        break;
+                    },
+                }
+            }
         },
         .Call c => {
             findReferencedVarsInExpr(pool, source, c.callee, vars)?;

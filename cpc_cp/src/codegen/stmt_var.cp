@@ -718,13 +718,12 @@ pub fn emitVarDeclImpl(cg: *Codegen, vd_id: VarDeclId): RaiiColError!void {
     if (vd.pat == NO_NODE) return;
     switch (cg.pool.getPattern(vd.pat)) {
         .Wildcard => {
-            let line = OwnedBytes.init(cg.alloc);
-            line.appendFmt("_ = {s};", .{ec_s})?;
-            cg.writeToCase(line.asSlice())?;
+            emitDiscardVarInit(cg, init_id, ec_s)?;
             return;
         },
         .Ident => |ident| {
-            const sym = cg.astIdentText(ident);
+            const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+            const sym = sym_buf.asSlice();
             if (std.mem.eql(u8, sym, "_")) {
                 emitDiscardVarInit(cg, init_id, ec_s)?;
                 return;
@@ -782,10 +781,10 @@ fn emitIdentVarDecl(
     cg.recordStdOrTestingAlias(sym, init_id)?;
 
     if (vd.kind == VarDeclKind.Const) {
-        cg.const_vars.put(sym, 1)?;
+        cg.markConstVar(sym)?;
         recordConstTypeAliasIfAny(cg, vd.span, ident, sym, init_id, vd.is_pub)?;
     } else {
-        * = cg.const_vars.remove(sym);
+        cg.clearConstVar(sym)?;
     }
 
     const is_type_ns = (vd.ty != NO_NODE && switch (cg.pool.getType(vd.ty)) {
@@ -1190,7 +1189,8 @@ fn emitTupleVarDecl(
     while (idx < elem_ids.len) : (idx += 1) {
         switch (cg.pool.getPattern(elem_ids[idx])) {
             .Ident => |ident| {
-                const sym = cg.astIdentText(ident);
+                const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+                const sym = sym_buf.asSlice();
                 cg.var_scope_depth.put(sym, cg.current_scope_depth)?;
                 if (!cg.is_state_machine && !cg.locals.contains(sym)) {
                     cg.setLocalZigType(sym, "anytype")?;
@@ -1222,7 +1222,8 @@ fn emitTupleVarDecl(
                 if (inner_pat != NO_NODE) {
                     switch (cg.pool.getPattern(inner_pat)) {
                         .Ident => |ident| {
-                            const sym = cg.astIdentText(ident);
+                            const sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+                            const sym = sym_buf.asSlice();
                             cg.var_scope_depth.put(sym, cg.current_scope_depth)?;
                             if (!cg.is_state_machine && !cg.locals.contains(sym)) {
                                 cg.setLocalZigType(sym, "anytype")?;
@@ -1347,7 +1348,8 @@ fn emitObjectVarDecl(
     let idx: usize = 0;
     while (idx < prop_ids.len) : (idx += 1) {
         const prop = cg.pool.getObjectPatProp(prop_ids[idx]);
-        const key_name = cg.astIdentText(prop.key);
+        const key_name_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(prop.key))?;
+        const key_name = key_name_buf.asSlice();
         if (prop.is_rest) continue;
         if (prop.val != NO_NODE) {
             const is_wc = switch (cg.pool.getPattern(prop.val)) {
@@ -1356,13 +1358,17 @@ fn emitObjectVarDecl(
             };
             if (is_wc) continue;
         }
-        let bound_name = key_name;
+        let bound_name_buf = OwnedBytes.fromSlice(cg.alloc, key_name)?;
         if (prop.val != NO_NODE) {
             switch (cg.pool.getPattern(prop.val)) {
-                .Ident => |id| { bound_name = cg.astIdentText(id); },
+                .Ident => |id| {
+                    bound_name_buf.clear();
+                    bound_name_buf.appendSlice(cg.astIdentText(id))?;
+                },
                 else => {},
             }
         }
+        const bound_name = bound_name_buf.asSlice();
         const eff_mode = if (prop.mode != DestructureMode.ReadOnly) prop.mode else whole_mode;
         const field_ty = lookupObjectFieldTy(cg, init_ty, key_name);
 
@@ -1371,9 +1377,9 @@ fn emitObjectVarDecl(
             cg.setLocalZigType(bound_name, "anytype")?;
         }
         if (vd.kind == VarDeclKind.Const) {
-            cg.const_vars.put(bound_name, 1)?;
+            cg.markConstVar(bound_name)?;
         } else {
-            * = cg.const_vars.remove(bound_name);
+            cg.clearConstVar(bound_name)?;
         }
         if (field_ty != NO_NODE) {
             cg.setVarType(bound_name, field_ty)?;

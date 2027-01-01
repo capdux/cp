@@ -24,6 +24,8 @@ import {
     isFfiOpaqueOrRawPtrBorrow, isAllocatorType,
     isEnumOrScalarValueParam, isAllocatingMemberCall,
     isSlicePassthroughMemberCall, isStructSliceOrPtrField, isBuiltinTypeName,
+    isComptimeOrTypeParam, hasMatchingMutOutSlice, isImmutSliceParam,
+    findFnReturnedBorrowMask,
 } from "./borrow_raii.cp";
 
 // ============================================================================
@@ -859,7 +861,27 @@ pub fn extractExprBorrowInfo(cg: *Codegen, expr_id: ExprId): RaiiColError!Borrow
                         const vt = cg.getVarType(sym);
                         if (vt != NO_NODE) {
                             switch (cg.pool.getType(vt)) {
-                                .FixedArray => {
+                                .FixedArray => |fa| {
+                                    let is_zero_len = switch (fa.size) {
+                                        .Literal => |n| n == 0,
+                                        else => false,
+                                    };
+                                    if (!is_zero_len && s.start != NO_NODE && s.end != NO_NODE) {
+                                        switch (cg.pool.getExpr(s.start)) {
+                                            .Lit => |la| switch (la) {
+                                                .Int => |a| switch (cg.pool.getExpr(s.end)) {
+                                                    .Lit => |lb| switch (lb) {
+                                                        .Int => |b| { if (a == b) is_zero_len = true; },
+                                                        else => {},
+                                                    },
+                                                    else => {},
+                                                },
+                                                else => {},
+                                            },
+                                            else => {},
+                                        }
+                                    }
+                                    if (is_zero_len) return info;
                                     info.is_mut = !cg.const_vars.contains(sym);
                                     pushUniqueSource(cg, &info.sources, sym, null)?;
                                     return info;
@@ -1109,6 +1131,21 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
                                     }
                                 }
                             }
+                        } else if (ret_mask := findFnReturnedBorrowMask(cg, sig_fid)?) {
+                            let pi: usize = 0;
+                            while (pi < pids.len && pi < aids.len && pi < 64) : (pi += 1) {
+                                const bit: u64 = @as(u64, 1) << @as(u6, @intCast(pi));
+                                if ((ret_mask & bit) == 0) continue;
+                                const p = cg.pool.getParam(pids[pi]);
+                                if (isComptimeOrTypeParam(cg, p.ty, p.is_comptime)
+                                    || isAllocatorType(cg, p.ty)
+                                    || isEnumOrScalarValueParam(cg, p.ty)
+                                    || isFfiOpaqueOrRawPtrBorrow(cg, p.ty))
+                                {
+                                    continue;
+                                }
+                                collectArgSources(cg, aids[pi], p.ty, sig.return_type, &info.sources)?;
+                            }
                         } else {
                             // Check if any parameter is an allocator (external heap-allocating fn)
                             let has_alloc = false;
@@ -1120,15 +1157,17 @@ fn extractCallBorrowInfo(cg: *Codegen, callee: ExprId, args_r: IdRange): RaiiCol
                                 }
                             }
                             if (!has_alloc) {
+                                const has_mut_out = hasMatchingMutOutSlice(cg, sig.params, sig.return_type);
                                 pi = 0;
                                 while (pi < pids.len && pi < aids.len) : (pi += 1) {
                                     const p = cg.pool.getParam(pids[pi]);
-                                    if (p.is_comptime
+                                    if (isComptimeOrTypeParam(cg, p.ty, p.is_comptime)
                                         || isEnumOrScalarValueParam(cg, p.ty)
                                         || isFfiOpaqueOrRawPtrBorrow(cg, p.ty))
                                     {
                                         continue;
                                     }
+                                    if (has_mut_out && isImmutSliceParam(cg, p.ty)) continue;
                                     if (p.ty != NO_NODE) {
                                         switch (cg.pool.getType(p.ty)) {
                                             .Ref, .BorrowType, .String, .Array => {
