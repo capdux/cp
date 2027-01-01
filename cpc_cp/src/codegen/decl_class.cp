@@ -524,7 +524,7 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
 
     // Special `@root` top-level file struct
     if (classHasMeta(cg, cls.meta, "root")) {
-        if ((cls.is_ref || classHasMeta(cg, cls.meta, "ref")) && !classHasMeta(cg, cls.meta, "value")) {
+        if ((cls.is_ref || classHasMeta(cg, cls.meta, "ref")) && !classHasMeta(cg, cls.meta, "value") && !is_c_abi) {
             cg.ref_classes.put(cname, 1)?;
         }
         let rh = OwnedBytes.init(cg.alloc);

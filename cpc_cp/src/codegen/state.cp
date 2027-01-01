@@ -977,6 +977,9 @@ pub struct Codegen {
                     if (std.mem.eql(u8, mname, "value")
                         || std.mem.eql(u8, mname, "struct")
                         || std.mem.eql(u8, mname, "c")
+                        || std.mem.eql(u8, mname, "extern")
+                        || std.mem.eql(u8, mname, "fix")
+                        || std.mem.eql(u8, mname, "opaque")
                         || std.mem.eql(u8, mname, "packed"))
                     {
                         is_value_cls = true;

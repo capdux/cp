@@ -794,7 +794,9 @@ fn registerClassMetaOnCodegen(cg: *Codegen, name: []const u8, cid: ClassId, over
         const mn = cg.astIdentText(cg.pool.getMetaItem(metas[mi]).name);
         if (std.mem.eql(u8, mn, "ref")) is_ref = true;
         if (std.mem.eql(u8, mn, "value") || std.mem.eql(u8, mn, "struct")
-            || std.mem.eql(u8, mn, "c") || std.mem.eql(u8, mn, "packed"))
+            || std.mem.eql(u8, mn, "c") || std.mem.eql(u8, mn, "extern")
+            || std.mem.eql(u8, mn, "fix") || std.mem.eql(u8, mn, "opaque")
+            || std.mem.eql(u8, mn, "packed"))
         {
             is_value = true;
         }
