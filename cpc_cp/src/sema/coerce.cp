@@ -627,6 +627,27 @@ fn typesEqDepth(az: *Analyzer, a: SemaTypeId, b: SemaTypeId, depth: u32): bool {
                 else => return false,
             }
         },
+        .BareDyn => |da| {
+            switch (tb) {
+                .BareDyn => |db| return std.mem.eql(u8, az.ty_pool.strSlice(da), az.ty_pool.strSlice(db)),
+                .Ref => return true,
+                else => return false,
+            }
+        },
+        .ErrorSet => |ea| {
+            switch (tb) {
+                .ErrorSet => |eb| return std.mem.eql(u8, az.ty_pool.strSlice(ea), az.ty_pool.strSlice(eb)),
+                .Ref => |sb| return std.mem.eql(u8, az.ty_pool.strSlice(ea), az.ty_pool.strSlice(sb)),
+                else => return false,
+            }
+        },
+        .RawPtr => |ra| {
+            switch (tb) {
+                .RawPtr => |rb| return ra.depth == rb.depth && typesEqDepth(az, ra.inner, rb.inner, depth + 1),
+                .BorrowType => |bb| return ra.depth == 1 && typesEqDepth(az, ra.inner, bb.inner, depth + 1),
+                else => return false,
+            }
+        },
         .ManyRawPtr => |ia| {
             switch (tb) {
                 .ManyRawPtr => |ib| return typesEqDepth(az, ia, ib, depth + 1),
@@ -785,7 +806,28 @@ fn typesEqDepth(az: *Analyzer, a: SemaTypeId, b: SemaTypeId, depth: u32): bool {
                 else => return false,
             }
         },
+        .Map => |ma| {
+            switch (tb) {
+                .Map => |mb| return typesEqDepth(az, ma.key, mb.key, depth + 1)
+                    && typesEqDepth(az, ma.val, mb.val, depth + 1),
+                else => return false,
+            }
+        },
+        .Dict => |da| {
+            switch (tb) {
+                .Dict => |db| return typesEqDepth(az, da.key, db.key, depth + 1)
+                    && typesEqDepth(az, da.val, db.val, depth + 1),
+                else => return false,
+            }
+        },
+        .Set => |sa| {
+            switch (tb) {
+                .Set => |sb| return typesEqDepth(az, sa, sb, depth + 1),
+                else => return false,
+            }
+        },
         .Void => return tb == .Void,
+        .Never => return tb == .Never,
         .Bool => return tb == .Bool,
         .String => return tb == .String,
         .CStr => return tb == .CStr,
