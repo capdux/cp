@@ -546,6 +546,7 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
             }
             cg.writeln(fl.asSlice())?;
         }
+        prescanClassExtraZigTypeDecls(cg, cls.extra_zig)?;
         let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
         mi = 0;
         while (mi < cls.methods.len) : (mi += 1) {
@@ -733,6 +734,7 @@ pub fn emitClassDeclInner(cg: *Codegen, cls_id: ClassId, is_anon: bool): RaiiCol
     }
 
     const owner_name: []const u8 = if (is_anon) "@This()" else cname;
+    prescanClassExtraZigTypeDecls(cg, cls.extra_zig)?;
     let emitted_methods = ManagedStringMap<u8>.init(cg.alloc);
     mi = 0;
     while (mi < cls.methods.len) : (mi += 1) {
@@ -875,6 +877,34 @@ pub fn lowerExtraZigMember(cg: *Codegen, raw_code: []const u8): RaiiColError!Own
                         }
                         if (ident := ident_opt) {
                             const ident_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(ident))?;
+                            const iname = ident_buf.asSlice();
+                            if (!v.is_extern && v.kind == VarDeclKind.Const && iname.len > 0 && iname[0] >= 'A' && iname[0] <= 'Z') {
+                                let all_caps = true;
+                                let ci: usize = 0;
+                                while (ci < iname.len) : (ci += 1) {
+                                    if (iname[ci] >= 'a' && iname[ci] <= 'z') {
+                                        all_caps = false;
+                                        break;
+                                    }
+                                }
+                                let is_type_const = false;
+                                if (v.ty != NO_NODE) {
+                                    is_type_const = switch (cg.pool.getType(v.ty)) {
+                                        .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
+                                        else => false,
+                                    };
+                                } else if (!all_caps) {
+                                    is_type_const = switch (cg.pool.getExpr(v.init_expr)) {
+                                        .Lit, .Array, .ArrayRepeat, .Object, .Dict, .EnumInit,
+                                        .Template, .Bin, .Borrow, .Cast, .Move, .Index, .Slice => false,
+                                        else => true,
+                                    };
+                                }
+                                if (is_type_const) {
+                                    const interned = cg.strSlice(cg.internStr(iname)?);
+                                    cg.value_classes.put(interned, 1)?;
+                                }
+                            }
                             const pub_p: []const u8 = if (v.is_pub) "pub " else "";
                             const exp_p: []const u8 = if (v.is_export && !v.is_extern) "export " else "";
                             const tls_p: []const u8 = if (v.is_threadlocal) "threadlocal " else "";
@@ -1012,6 +1042,51 @@ pub fn lowerExtraZigMember(cg: *Codegen, raw_code: []const u8): RaiiColError!Own
         }
     }
     return lowerStructBody(cg.alloc, code_copy.asSlice());
+}
+
+fn prescanClassExtraZigTypeDecls(cg: *Codegen, extra_zig_range: IdRange): RaiiColError!void {
+    let zi: usize = 0;
+    while (zi < extra_zig_range.len) : (zi += 1) {
+        const ez_id = cg.pool.getIdSlice(extra_zig_range)[zi];
+        let s = std.mem.trimStart(u8, cg.astStrText(cg.pool.getStr(ez_id)), " \t\r\n");
+        if (std.mem.startsWith(u8, s, "pub ")) {
+            s = std.mem.trimStart(u8, s[4..], " \t");
+        }
+        let rest: []const u8 = "";
+        let is_const_decl = false;
+        if (std.mem.startsWith(u8, s, "const ")) {
+            rest = std.mem.trimStart(u8, s[6..], " \t");
+            is_const_decl = true;
+        } else if (std.mem.startsWith(u8, s, "struct ")) {
+            rest = std.mem.trimStart(u8, s[7..], " \t");
+        } else if (std.mem.startsWith(u8, s, "enum ")) {
+            rest = std.mem.trimStart(u8, s[5..], " \t");
+        } else if (std.mem.startsWith(u8, s, "union ")) {
+            rest = std.mem.trimStart(u8, s[6..], " \t");
+        } else if (std.mem.startsWith(u8, s, "type ")) {
+            rest = std.mem.trimStart(u8, s[5..], " \t");
+        } else {
+            continue;
+        }
+        let end: usize = 0;
+        while (end < rest.len && (std.ascii.isAlphanumeric(rest[end]) || rest[end] == '_')) : (end += 1) {}
+        if (end == 0) continue;
+        const name = rest[0..end];
+        if (is_const_decl) {
+            if (!(name[0] >= 'A' && name[0] <= 'Z')) continue;
+            let all_caps = true;
+            let ci: usize = 0;
+            while (ci < name.len) : (ci += 1) {
+                if (name[ci] >= 'a' && name[ci] <= 'z') {
+                    all_caps = false;
+                    break;
+                }
+            }
+            if (all_caps) continue;
+        }
+        const interned = cg.strSlice(cg.internStr(name)?);
+        cg.value_classes.put(interned, 1)?;
+    }
 }
 
 fn emitClassExtraZig(cg: *Codegen, extra_zig_range: IdRange): RaiiColError!void {
