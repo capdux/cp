@@ -697,6 +697,16 @@ fn emitExportsAndImports(
                 const specs = cg.pool.getIdSlice(imp.specifiers);
 
                 if (isCapHubSource(src)) {
+                    const use_inline_hub = !cg.modular_mode
+                        || std.mem.eql(u8, cg.strSlice(cg.modular_runtime_import), "__cap_hub_rt");
+                    let hub_expr_buf = OwnedBytes.init(cg.alloc);
+                    if (use_inline_hub) {
+                        hub_expr_buf.appendSlice("__cap_hub")?;
+                    } else {
+                        const hub_zsrc = mapSourceToZigPath(cg, src)?;
+                        hub_expr_buf.appendFmt("@import(\"{s}\")", .{hub_zsrc.asSlice()})?;
+                    }
+                    const hub_expr = hub_expr_buf.asSlice();
                     if (def := imp.default_specifier) {
                         const dname = cg.astIdentText(def);
                         if (!emitted_top.contains(dname)) {
@@ -704,7 +714,7 @@ fn emitExportsAndImports(
                             cg.globals.put(dname, 1)?;
                             const esc = escapeZigIdent(cg.alloc, dname)?;
                             let l = OwnedBytes.init(cg.alloc);
-                            l.appendFmt("pub const {s} = __cap_hub;", .{esc.asSlice()})?;
+                            l.appendFmt("pub const {s} = {s};", .{ esc.asSlice(), hub_expr })?;
                             cg.writeln(l.asSlice())?;
                         }
                     }
@@ -719,7 +729,7 @@ fn emitExportsAndImports(
                         const esc_lo = escapeZigIdent(cg.alloc, lo)?;
                         const esc_im = escapeZigIdent(cg.alloc, im)?;
                         let l = OwnedBytes.init(cg.alloc);
-                        l.appendFmt("const {s} = __cap_hub.{s};", .{ esc_lo.asSlice(), esc_im.asSlice() })?;
+                        l.appendFmt("const {s} = {s}.{s};", .{ esc_lo.asSlice(), hub_expr, esc_im.asSlice() })?;
                         cg.writeln(l.asSlice())?;
                     }
                     continue;

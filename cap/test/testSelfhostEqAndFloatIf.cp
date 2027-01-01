@@ -98,6 +98,32 @@ struct StaticUnnamedParam {
     }
 }
 
+const HashErr = error { Fail };
+
+fn makeFailHash(): HashErr![64]u8 {
+    return HashErr.Fail;
+}
+
+struct PublicRule {
+    pub prefix: []const u8 = "",
+}
+
+struct StoredRule {
+    pub prefix: []const u8 = "",
+    pub fn asPublic(): PublicRule {
+        return PublicRule{ prefix: _.prefix };
+    }
+}
+
+fn findPublicRule(rules: []const StoredRule): PublicRule? {
+    let i: usize = 0;
+    while (i < rules.len) : (i += 1) {
+        const entry = rules[i];
+        return entry.asPublic();
+    }
+    return null;
+}
+
 const PROTO_VER: u32 = 1;
 
 fn price(): u32 {
@@ -241,5 +267,21 @@ fn main() {
         const a = DummyAlloc{};
         let st = DummyStore{ v: 10 };
         expect_eq(StaticUnnamedParam.create(a, *st), 11);
+    });
+
+    test("repeat array [0; 64] inside labeled catch block inherits [64]u8 element type", () => {
+        let hit = false;
+        * = makeFailHash() catch |e| blk: {
+            hit = (e == HashErr.Fail);
+            break :blk [0; 64];
+        };
+        expect(hit);
+    });
+
+    test("value struct containing []const u8 is not misclassified as stack-bound ref struct", () => {
+        const rs = [StoredRule{ prefix: "rpc." }];
+        const found = findPublicRule(rs[0..1]);
+        expect(found != null);
+        expect_eq(found.?.prefix, "rpc.");
     });
 }

@@ -23,7 +23,7 @@ import {
     mapErrorType, isNativeErrorUnionErr, errorTypeToCpType,
     verifyErrorTypeCompatibility, mapTypeName, mapTypeToOwned,
     isClassField, isStaticClassField, resolveVarTypeName,
-    substituteGenericType,
+    substituteGenericType, fixedOrVecElemType,
 } from "../types_map.cp";
 import { inferCpType } from "../types_infer.cp";
 import { checkBorrowOnExpr } from "../borrow.cp";
@@ -1153,6 +1153,23 @@ fn emitCatchExpr(cg: *Codegen, cid: u32, out: *OwnedBytes): RaiiColError!void {
     }
     const target_payload_ty = target_payload_buf.asSlice();
     const in_scope = has_target_ty && isZigTypeIdentInScope(cg, target_payload_ty);
+
+    const old_arr_elem = cg.expected_array_elem_type;
+    const old_fixed_arr = cg.expected_fixed_array;
+    if (payload_cp_ty != NO_NODE) {
+        const fel = fixedOrVecElemType(cg, payload_cp_ty)?;
+        if (fel != NO_NODE) {
+            cg.expected_array_elem_type = fel;
+            cg.expected_fixed_array = switch (cg.pool.getType(payload_cp_ty)) {
+                .FixedArray => true,
+                else => false,
+            };
+        }
+    }
+    defer {
+        cg.expected_array_elem_type = old_arr_elem;
+        cg.expected_fixed_array = old_fixed_arr;
+    }
 
     let catch_arm = OwnedBytes.init(cg.alloc);
     if (ce.body != NO_NODE) {

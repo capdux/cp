@@ -963,16 +963,17 @@ pub struct Codegen {
                 }
                 _.class_defs.put(cname, cid)?;
                 _.globals.put(cname, 1)?;
-                if (cls.is_ref) {
-                    _.ref_classes.put(cname, 1)?;
-                }
-                // Check if struct/value class (marked via @value or struct semantics) or has ~init()
+                // Check if struct/value class (marked via @value or struct semantics) or @ref
                 let is_value_cls = cls.is_union || cls.is_static;
+                let has_ref_meta = false;
                 const metas = _.pool.getIdSlice(cls.meta);
                 let mi: usize = 0;
                 while (mi < metas.len) : (mi += 1) {
                     const m = _.pool.getMetaItem(metas[mi]);
                     const mname = _.astIdentText(m.name);
+                    if (std.mem.eql(u8, mname, "ref")) {
+                        has_ref_meta = true;
+                    }
                     if (std.mem.eql(u8, mname, "value")
                         || std.mem.eql(u8, mname, "struct")
                         || std.mem.eql(u8, mname, "c")
@@ -980,6 +981,12 @@ pub struct Codegen {
                     {
                         is_value_cls = true;
                     }
+                }
+                if ((cls.is_ref || has_ref_meta) && !is_value_cls) {
+                    _.ref_classes.put(cname, 1)?;
+                    * = _.value_classes.remove(cname);
+                } else {
+                    * = _.ref_classes.remove(cname);
                 }
                 if (is_value_cls) {
                     _.value_classes.put(cname, 1)?;
