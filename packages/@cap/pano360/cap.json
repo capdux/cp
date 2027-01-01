@@ -1,0 +1,10 @@
+{
+  "name": "@cap/pano360",
+  "ver": "0.1.0",
+  "description": "Pure Safe CP 360-degree equirectangular panorama camera/projection math, bilinear rectilinear face extraction & inverse back-projection stitching, hotspots, seam-safe 360-degree mask painting, and tour graph.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "caps": [],
+  "allow_ffi": false,
+  "allow_unsafe": false
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@cap/ai-media",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII multi-provider AI image generation and masked inpainting SDK (Gemini Imagen/Flash Image, Seedream/Volcengine Ark, ComfyUI workflow graphs) with image header sniffing, feathered alpha masks, ROI crop/composite, fallback routing, and optional cap:http live execution.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

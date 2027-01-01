@@ -1,0 +1,7 @@
+{
+  "name": "@cap/async-worker",
+  "ver": "0.1.0",
+  "description": "Pure-CP Strict-RAII detached background job engine: atomic workspace status JSON, non-blocking poll lifecycle, cancellation, TTL and concurrency guards, and bounded log capture.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

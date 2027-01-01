@@ -46799,5 +46799,72 @@
       "cap-reach",
       "reach"
     ]
+  },
+  "@cap/async-worker": {
+    "name": "@cap/async-worker",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII detached background job launcher, atomic status JSON polling, process-group cancel, timeout & TTL pruning (sunk from CapBIM cloud/src/showroomApi.cp)",
+    "path": "packages/@cap/async-worker",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "capbim",
+    "source_name": "cloud/src/showroomApi.cp",
+    "cp_target": "@cap/async-worker",
+    "aliases": [
+      "async-worker",
+      "cap-async-worker",
+      "detached-job-worker"
+    ]
+  },
+  "@cap/ai-media": {
+    "name": "@cap/ai-media",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII multi-provider AI image generation & masked inpainting engine for Gemini, Seedream, and ComfyUI with PNG/JPEG/WebP sniffing, ROI/alpha-mask feathering, and fallback routing (sunk from CapBIM scripts/gemini_showroom_worker.py)",
+    "path": "packages/@cap/ai-media",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "capbim",
+    "source_name": "scripts/gemini_showroom_worker.py",
+    "cp_target": "@cap/ai-media",
+    "aliases": [
+      "ai-media",
+      "cap-ai-media",
+      "gemini-inpaint",
+      "comfyui-client"
+    ]
+  },
+  "@cap/pano360": {
+    "name": "@cap/pano360",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII 360-degree equirectangular panorama camera/projection, cubemap & rectilinear patch extraction/stitching, seam-safe 360 mask rasterization, hotspot hit-testing, and tour graph (sunk from CapBIM web/staging.js)",
+    "path": "packages/@cap/pano360",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "capbim",
+    "source_name": "web/staging.js",
+    "cp_target": "@cap/pano360",
+    "aliases": [
+      "pano360",
+      "cap-pano360",
+      "equirectangular-360",
+      "pano-staging"
+    ]
+  },
+  "@cap/bom-rfq": {
+    "name": "@cap/bom-rfq",
+    "version": "0.1.0",
+    "description": "Pure Safe CP Strict-RAII Bill-of-Materials (BOM) takeoff with wastage, tiered pricing/tax/FX, revision diffing, multi-vendor RFQ comparison & ranking, and RFC-4180 CSV/Showroom JSON export (sunk from CapBIM web/showroomStudio.js)",
+    "path": "packages/@cap/bom-rfq",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "source_registry": "capbim",
+    "source_name": "web/showroomStudio.js",
+    "cp_target": "@cap/bom-rfq",
+    "aliases": [
+      "bom-rfq",
+      "cap-bom-rfq",
+      "bim-bom",
+      "vendor-rfq"
+    ]
   }
 }

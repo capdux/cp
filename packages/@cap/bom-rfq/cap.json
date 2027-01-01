@@ -1,0 +1,10 @@
+{
+  "name": "@cap/bom-rfq",
+  "ver": "0.1.0",
+  "description": "Pure Safe CP Bill-of-Materials takeoff, wastage & tiered bulk pricing/discount/tax/freight engine, BOM revision diffing, and multi-vendor RFQ comparison with RFC-4180 CSV & showroom JSON export.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "caps": [],
+  "allow_ffi": false,
+  "allow_unsafe": false
+}
