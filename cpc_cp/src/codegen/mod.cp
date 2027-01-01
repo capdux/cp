@@ -24,6 +24,7 @@ import {
 import { mapTypeToOwned } from "./types_map.cp";
 import { inferCpType } from "./types_infer.cp";
 import { emitExprToOwned } from "./expr/mod.cp";
+import { isVoidValueZigMapType, isVoidValueZigMapInit } from "./expr/call_spawn.cp";
 import { emitStmt } from "./stmt.cp";
 import { isCAbiType, isBuiltinRuntimeStubFn, emitFuzzDecl } from "./actor_cps.cp";
 import { emitEnumDecl, emitErrorSetDecl, emitInterfaceDecl } from "./decl_enum.cp";
@@ -334,6 +335,11 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                                     if (v.kind == VarDeclKind.Const && v.init_expr != NO_NODE) {
                                         cg.recordStdOrTestingAlias(name, v.init_expr)?;
                                         cg.recordConstZigErrorSet(name, id.span, v.init_expr)?;
+                                    }
+                                    if ((v.ty != NO_NODE && isVoidValueZigMapType(cg, v.ty)?)
+                                        || (v.init_expr != NO_NODE && isVoidValueZigMapInit(cg, v.init_expr)))
+                                    {
+                                        cg.void_value_zig_maps.put(name, 1)?;
                                     }
                                 },
                                 else => {},

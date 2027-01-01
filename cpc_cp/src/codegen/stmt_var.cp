@@ -32,6 +32,7 @@ import { emitExprToOwned } from "./expr/mod.cp";
 import {
     isUntypedNumericLit, numericTargetZigTypeForIfLit, tryEmitRuntimeIfWithNumericType,
 } from "./expr/control.cp";
+import { isVoidValueZigMapType, isVoidValueZigMapInit } from "./expr/call_spawn.cp";
 
 // ============================================================================
 // Expected-Type Literal Helpers (Tuples, Fixed Arrays, Fields)
@@ -818,6 +819,14 @@ fn emitIdentVarDecl(
         cg.type_namespace_vars.put(sym, 1)?;
     } else {
         * = cg.type_namespace_vars.remove(sym);
+    }
+
+    const is_void_zmap = (vd.ty != NO_NODE && isVoidValueZigMapType(cg, vd.ty)?)
+        || isVoidValueZigMapInit(cg, init_id);
+    if (is_void_zmap) {
+        cg.void_value_zig_maps.put(sym, 1)?;
+    } else {
+        * = cg.void_value_zig_maps.remove(sym);
     }
 
     cg.var_scope_depth.put(sym, cg.current_scope_depth)?;

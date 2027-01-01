@@ -284,4 +284,11 @@ fn main() {
         expect(found != null);
         expect_eq(found.?.prefix, "rpc.");
     });
+
+    test("untyped std.AutoHashMap(u32, void).init lowers put(k, {}) to void {}", () => {
+        let visited = std.AutoHashMap(u32, void).init(std.heap.c_allocator);
+        defer visited.deinit();
+        visited.put(7, {}) catch unreachable;
+        expect(visited.contains(7));
+    });
 }
