@@ -59,6 +59,18 @@ const ContainerStruct = struct {
     }
 };
 
+pub const ZigStyleErr = error{
+    TooSmall,
+    AuthFailed,
+};
+
+fn checkZigStyleErr(n: usize): ZigStyleErr!u32 {
+    if (n < 4) {
+        return ZigStyleErr.TooSmall;
+    }
+    return 42;
+}
+
 const PROTO_VER: u32 = 1;
 
 fn price(): u32 {
@@ -147,5 +159,12 @@ fn main() {
         let s = ContainerStruct{ n: 41 };
         s.run() catch {};
         expect_eq(s.n, 42);
+    });
+
+    test("pub const MyErr = error{...} lowers MyErr!T as native Zig error union", () => {
+        const ok = checkZigStyleErr(8) catch 0;
+        const bad = checkZigStyleErr(1) catch 99;
+        expect_eq(ok, 42);
+        expect_eq(bad, 99);
     });
 }

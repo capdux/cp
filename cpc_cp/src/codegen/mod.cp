@@ -333,6 +333,7 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                                     }
                                     if (v.kind == VarDeclKind.Const && v.init_expr != NO_NODE) {
                                         cg.recordStdOrTestingAlias(name, v.init_expr)?;
+                                        cg.recordConstZigErrorSet(name, id.span, v.init_expr)?;
                                     }
                                 },
                                 else => {},

@@ -879,6 +879,7 @@ pub fn populateCodegenFromEnv(cg: *Codegen, env: &ImportedEnv): RaiiColError!voi
                 }
                 if (v.kind == VarDeclKind.Const && v.init_expr != NO_NODE) {
                     cg.recordStdOrTestingAlias(vname, v.init_expr)?;
+                    cg.recordConstZigErrorSet(vname, id.span, v.init_expr)?;
                 }
                 if (!v.is_extern && v.kind == VarDeclKind.Const && vname.len > 0 && vname[0] >= 'A' && vname[0] <= 'Z') {
                     cg.value_classes.put(vname, 1)?;

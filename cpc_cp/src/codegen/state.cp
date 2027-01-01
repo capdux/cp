@@ -84,7 +84,7 @@ import {
 import { Span, NO_NODE } from "../span.cp";
 import {
     StrRef, IdRange, Ident, Module, ModuleItem, Decl,
-    FuncId, ClassId, TraitDeclId, EnumDeclId, ErrorSetDeclId,
+    FuncId, ClassId, TraitDeclId, EnumDeclId, ErrorSetDeclId, ErrorSetDecl,
     TypeAliasDeclId, DecDefId, Function, MethodSig,
     TypeId, TypeNode, ErrorType, ExprId, Expr, Lit, BinaryOp,
     BlockStmt, StmtId, Stmt,
@@ -1167,6 +1167,30 @@ pub struct Codegen {
         }
         * = _.std_aliases.remove(name);
         * = _.testing_aliases.remove(name);
+    }
+
+    pub fn recordConstZigErrorSet(*_, name: []const u8, span: Span, init_expr: ExprId): RaiiColError!void {
+        if (init_expr == NO_NODE) return;
+        switch (_.pool.getExpr(init_expr)) {
+            .Zig => |z| {
+                const trimmed = std.mem.trimStart(u8, _.astStrText(z.code), " \t\r\n");
+                if (std.mem.startsWith(u8, trimmed, "error")) {
+                    const rest = trimmed[5..];
+                    if (rest.len > 0 && (rest[0] == '{' || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' || rest[0] == '\r')) {
+                        const eid = _.pool.makeIdent(span, name)?;
+                        const esid = _.pool.pushErrorSet(ErrorSetDecl{
+                            span: span,
+                            ident: eid,
+                            variants: IdRange.empty(),
+                            unions: IdRange.empty(),
+                        })?;
+                        _.error_sets.put(name, esid)?;
+                        _.open_error_sets.put(name, 1)?;
+                    }
+                }
+            },
+            else => {},
+        }
     }
 
     pub fn parseWorkerMetaArg(expr_id: ExprId): RaiiColError!(OwnedBytes?) {
