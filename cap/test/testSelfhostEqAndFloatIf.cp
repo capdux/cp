@@ -155,6 +155,12 @@ fn calcMixedNumIf(flag: bool): f64 {
     return m;
 }
 
+const MatcherStruct = struct {
+    pub static fn match(s: []const u8): u8 {
+        return if (s.len > 0) 1 else 0;
+    }
+};
+
 fn main() {
     test("cp_eq: cross-type int and comptime_int", () => {
         expect_eq(PROTO_VER, 1);
@@ -290,5 +296,10 @@ fn main() {
         defer visited.deinit();
         visited.put(7, {}) catch unreachable;
         expect(visited.contains(7));
+    });
+
+    test("Type.match(s) emits full call expression instead of empty RHS", () => {
+        const x = MatcherStruct.match("abc");
+        expect_eq(x, 1);
     });
 }

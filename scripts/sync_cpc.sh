@@ -88,7 +88,7 @@ fi
 # === Default Path: Pure-CP Self-Hosted `cpc_cp` Build ===
 MODE="$ARG1"
 if [ "$MODE" = "release" ]; then
-    ZIG_OPT="-O ReleaseFast"
+    ZIG_OPT="-O ReleaseFast -fstrip"
     OUT_BIN="$ROOT/cpc_cp/bin/cpc_cp"
 else
     ZIG_OPT="-O Debug"

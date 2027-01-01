@@ -1149,13 +1149,16 @@ fn emitMemberContainerOrStringCall(
         return true;
     }
     if (std.mem.eql(u8, prop, "match") && aids.len == 1) {
-        const is_cls_enum = mem.obj != NO_NODE && switch (cg.pool.getExpr(mem.obj)) {
-            .Ident => |id| {
-                const sym = cg.astIdentText(id);
-                return cg.class_defs.contains(sym) || cg.enum_defs.contains(sym) || (sym.len > 0 && isAsciiUpper(sym[0]));
-            },
-            else => false,
-        };
+        let is_cls_enum = false;
+        if (mem.obj != NO_NODE) {
+            switch (cg.pool.getExpr(mem.obj)) {
+                .Ident => |id| {
+                    const sym = cg.astIdentText(id);
+                    is_cls_enum = cg.class_defs.contains(sym) || cg.enum_defs.contains(sym) || (sym.len > 0 && isAsciiUpper(sym[0]));
+                },
+                else => {},
+            }
+        }
         const is_str_recv = (mem.obj != NO_NODE && switch (cg.pool.getExpr(mem.obj)) {
             .Lit => |l| switch (l) { .Str => true, else => false },
             .Template => true,
@@ -1202,13 +1205,16 @@ fn emitMemberContainerOrStringCall(
         }
     }
     if ((std.mem.eql(u8, prop, "test") || std.mem.eql(u8, prop, "exec")) && aids.len == 1) {
-        const is_type_recv = mem.obj != NO_NODE && switch (cg.pool.getExpr(mem.obj)) {
-            .Ident => |id| {
-                const sym = cg.astIdentText(id);
-                return cg.class_defs.contains(sym) || cg.enum_defs.contains(sym) || (sym.len > 0 && isAsciiUpper(sym[0]));
-            },
-            else => false,
-        };
+        let is_type_recv = false;
+        if (mem.obj != NO_NODE) {
+            switch (cg.pool.getExpr(mem.obj)) {
+                .Ident => |id| {
+                    const sym = cg.astIdentText(id);
+                    is_type_recv = cg.class_defs.contains(sym) || cg.enum_defs.contains(sym) || (sym.len > 0 && isAsciiUpper(sym[0]));
+                },
+                else => {},
+            }
+        }
         if (!is_type_recv) {
             let obj = emitExprToOwned(cg, mem.obj)?;
             let arg = emitExprToOwned(cg, aids[0])?;
