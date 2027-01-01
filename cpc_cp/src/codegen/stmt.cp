@@ -18,6 +18,7 @@ import {
     isClassField, isStaticClassField, isErrorSetName,
     isNativeErrorUnionErr, mapErrorType, isRawPtrOrBorrowType,
 } from "./types_meta.cp";
+import { inferCpType } from "./types_infer.cp";
 import { emitMoveDropFlag, extractRaiiMoveSource, isBuiltinTypeName } from "./borrow_raii.cp";
 import {
     checkAssignmentMutationAllowed, checkActiveBorrowsBeforeMove, extractExprBorrowInfo,
@@ -352,7 +353,16 @@ fn emitAssignStmt(cg: *Codegen, lhs_id: ExprId, rhs_id: ExprId): RaiiColError!vo
         .Ident => |rid| std.mem.eql(u8, cg.astIdentText(rid), "null"),
         else => false,
     };
+    const saved_exp_arr = cg.expected_array_elem_type;
+    const lhs_ty = inferCpType(cg, lhs_id)?;
+    if (lhs_ty != NO_NODE) {
+        switch (cg.pool.getType(lhs_ty)) {
+            .FixedArray => |fa| { cg.expected_array_elem_type = fa.elem; },
+            else => {},
+        }
+    }
     const r = emitExprToOwned(cg, rhs_id)?;
+    cg.expected_array_elem_type = saved_exp_arr;
     let was_narrowed = false;
     let narrow_sym: []const u8 = "";
     switch (cg.pool.getExpr(lhs_id)) {
