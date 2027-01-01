@@ -661,6 +661,7 @@ fn emitQuestionExpr(cg: *Codegen, inner: ExprId, out: *OwnedBytes): RaiiColError
     if (inner_ty != NO_NODE) {
         switch (cg.pool.getType(inner_ty)) {
             .ResultType => |rt| {
+                const is_inner_native = isNativeErrorUnionErr(cg, rt.err_ty)?;
                 let is_fn_native = false;
                 if (cg.current_fn_ret_ty != NO_NODE) {
                     switch (cg.pool.getType(cg.current_fn_ret_ty)) {
@@ -692,6 +693,16 @@ fn emitQuestionExpr(cg: *Codegen, inner: ExprId, out: *OwnedBytes): RaiiColError
                     * = verifyErrorTypeCompatibility(cg, rt.err_ty, frt.err_ty)?;
                     let tgt_zig = OwnedBytes.init(cg.alloc);
                     mapErrorType(cg, frt.err_ty, &tgt_zig)?;
+                    if (is_inner_native && is_fn_native) {
+                        let src_zig = OwnedBytes.init(cg.alloc);
+                        mapErrorType(cg, rt.err_ty, &src_zig)?;
+                        if (std.mem.eql(u8, src_zig.asSlice(), tgt_zig.asSlice())
+                            || std.mem.eql(u8, tgt_zig.asSlice(), "anyerror"))
+                        {
+                            out.appendFmt("(try {s})", .{exp.asSlice()})?;
+                            return;
+                        }
+                    }
                     if (is_fn_native) {
                         err_stmt.appendFmt(
                             "const __e_{d} = cp_unwrap_err_val(__r_{d}); return cp_convert_err({s}, __e_{d});",
@@ -704,6 +715,10 @@ fn emitQuestionExpr(cg: *Codegen, inner: ExprId, out: *OwnedBytes): RaiiColError
                         )?;
                     }
                 } else if (is_fn_native) {
+                    if (is_inner_native) {
+                        out.appendFmt("(try {s})", .{exp.asSlice()})?;
+                        return;
+                    }
                     err_stmt.appendFmt("const __e_{d} = cp_unwrap_err_val(__r_{d}); return __e_{d};", .{ id, id, id })?;
                 } else {
                     cg.reportErrorAt(Span.empty(), "Operator '?' cannot be used on '!Error' expression inside a function that does not return '!Error'")?;

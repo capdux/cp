@@ -153,6 +153,8 @@ pub fn emitModularRuntimeAliases(
     declares_message: bool,
 ): RaiiColError!void {
     let emitted = ManagedStringMap<u8>.init(cg.alloc);
+    emitSingleRtAlias(cg, &emitted, "cp_drop", false)?;
+    emitSingleRtAlias(cg, &emitted, "cp_errdrop", false)?;
     if (declares_print) {
         emitSingleRtAlias(cg, &emitted, "print", true)?;
     } else if (!has_user_print) {

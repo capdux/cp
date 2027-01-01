@@ -829,11 +829,15 @@ pub fn buildDropCallSnippetWithMethod(
 }
 
 pub fn buildDropCallSnippet(alloc: std.mem.Allocator, var_expr: []const u8): RaiiColError!OwnedBytes {
-    return buildDropCallSnippetWithMethod(alloc, var_expr, "__cp_deinit");
+    let out = OwnedBytes.init(alloc);
+    out.appendFmt("cp_drop({s});", .{var_expr})?;
+    return out;
 }
 
 pub fn buildErrDropCallSnippet(alloc: std.mem.Allocator, var_expr: []const u8): RaiiColError!OwnedBytes {
-    return buildDropCallSnippetWithMethod(alloc, var_expr, "__cp_errdeinit");
+    let out = OwnedBytes.init(alloc);
+    out.appendFmt("cp_errdrop({s});", .{var_expr})?;
+    return out;
 }
 
 pub fn checkTypeValidityAndCollectErrors(cg: *Codegen, ty_id: TypeId): RaiiColError!void {
