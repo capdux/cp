@@ -272,6 +272,32 @@ pub fn demoPdfPrintPipeline(ttf_bytes: []const u8, rgb_pixels: []const u8, alpha
 
 ---
 
+## 高层 Styled OOXML 打包与 PDF 物理排版 / 签章扩展 (`styledOoxml.cp` + `pdfLayout.cp`)
+
+### 1. Markdown -> 完整 Styled OOXML ZIP (`styledOoxml.cp`)
+
+基于 `cap:pack` (`ZipWriter`) 与 `cap:doc` 现有 OOXML 能力，提供开箱即用的高颜值 `.xlsx` / `.docx` / `.pptx` 打包：
+
+| API | 说明 |
+| --- | --- |
+| `OoxmlTheme` (`indigo` / `slate` / `emerald`) | 统一三色主题配色（表头、标题、强调色、边框） |
+| `exportStyledXlsx` / `exportStyledXlsxWorkbook` / `writeStyledXlsxFile` | Markdown 表格 -> 单/多工作表 Styled `.xlsx`（自动列宽、数值识别、冻结表头、AutoFilter 与自动 `<f>SUM(...)</f>` 合计公式） |
+| `exportStyledDocx` / `writeStyledDocxFile` | Markdown -> Styled `.docx`（封面页、目录、H1-H3、行内样式、引用/代码块与带边框底纹 `<w:tbl>` 表格） |
+| `exportStyledPptx` / `writeStyledPptxFile` | Markdown -> 16:9 (`12192000x6858000` EMU) 多页 `.pptx`（封面、`---`/`#`/`##` 分页、要点卡片与原生 DrawingML `<a:tbl>`） |
+
+### 2. CJK 智能断行、115mm 微信易读 PDF 与 A4 毫米级签章 / 骑缝章 (`pdfLayout.cp`)
+
+基于 `pdfWriter.cp` 提供的物理毫米坐标与中文流式排版原语（参考 Typst / krilla 设计）：
+
+| API | 说明 |
+| --- | --- |
+| `mmToPt` / `ptToMm` / `topMmToPdfY` / `PdfPagePreset` (`A4`, `Mobile115mm`, `CustomMm`) | 精确 `72.0 / 25.4` 毫米↔点转换与左上角物理坐标换算 |
+| `wrapCjkLines` / `isCjkCodepoint` / `isLineStartForbidden` / `isLineEndForbidden` | UTF-8 CJK 中英混排断行引擎与 Kinsoku 避头尾标点禁则 |
+| `FlowLayoutConfig` (`mobileWechat115mm` / `a4Standard`) / `FlowPdfDoc` / `renderMarkdownToPdf` | 115mm 手机微信窄页宽与 A4 流式 Markdown -> PDF 自动分页排版 |
+| `SealSpec` / `drawPhysicalSealAtMm` / `computeCrossPageSealSlices` / `applyCrossPageSealToDoc` | A4 毫米级物理坐标锁死圆形公章绘制，及多页等分垂直裁剪 (`re W n`) 骑缝章切片原语 |
+
+---
+
 ## 收敛子模块深度文档
 
 - [atom.md](doc/atom.md)
