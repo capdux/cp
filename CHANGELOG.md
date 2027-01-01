@@ -3,6 +3,17 @@
 > 历史变更记录已完整归档至 [CHANGELOG_H.md](file:///data/dev/cp/CHANGELOG_H.md)。本文件仅保留最新活跃记录。
 
 
+## 2027-01-01
+- **Milestone — Pure-CP Self-Hosted Compiler `cpc_cp v1.0.0-selfhost` Production Cutover**:
+  - Completed 100% lossless migration of Rust `cpc/src/` (67 files / 96,202 LOC) into Pure Safe CP `cpc_cp/src/` (**100 files / ~100,165 LOC**, every file `<= 1,500` LOC, 0 Strict-RAII violations) + 13 zero-leak test suites (`cpc_cp/test/`, 6,882 LOC, `DebugAllocator` 0-byte leaks).
+  - Verified **3-Stage Self-Hosting Fixed Point** via `cpc_cp/scripts/bootstrap_verify.sh`: Stage 0 (Rust `14,025 ms`) → Stage 1 (`1,347 ms`, **10.5× faster**) → Stage 2 (`1,342 ms`) with **128/128 emitted `.zig` files 100% byte-identical (`Stage 2 == Stage 3`)**.
+  - Passed all 5 production cutover gates: `lib/` **2,917/2,917 (100.00%, 2.31s)**, `capsurf/wpt_native_runner.cp` (**490 ms**, **11.3× faster** than Rust `5,550 ms`), `bun/{test_command,bundle_v2}.cp` (`61 ms` / `68 ms`), live-compiled & executed `cap/test/testWebLargeBody.cp` (177 modules, 4/4 live TCP tests PASS in `924 ms`), and live-compiled & executed `cap_cp/src/main.cp` (441 modules in `1,630 ms` → `cap 2.0.0 (pure-cp)`).
+  - Atomically cut over default `/root/.cap/bin/cpc` (symlink → `/data/dev/cp/cap/bin/cpc`) to Pure-CP `cpc_cp v1.0.0-selfhost`, archived Rust `cpc 1.0.0` to `/root/.cap/bin/cpc-stage0` for cold-bootstrap / emergency fallback, and upgraded `scripts/sync_cpc.sh` to default to Pure-CP self-hosting builds (`rust` / `rust-default` preserved for Stage 0 management).
+  - Updated `GEMINI.md`, `doc/GEMINI_REFERENCE.md`, `cpc_cp/DESIGN_SELFHOST.md`, and `cpc_cp/MODULE_MAP.md`.
+- **Standard Library `cap:web` 32 MiB Large-Body HTTP/1.1 & CapBIM Ecosystem Sinks**:
+  - Resolved `task-capbim-20270101-cap-web-large-body` (`101f4b30a`): added `lib/web/largeBody.cp` + transparent `OwnedBytes` large-body/chunked/`100-continue`/`413` support in `WebServer` (`cap/test/testWebLargeBody.cp` 4/4 PASS).
+  - Resolved `task-capbim-20270101-sink-ecosystem-pkgs` (`e08087a29`): published `@cap/async-worker`, `@cap/ai-media`, `@cap/pano360`, and `@cap/bom-rfq` (Strict-RAII 0 violations, 0-byte leaks), registered in `packages/registry.json` (`@cap=118`), and regenerated `cp_agent_lib_ref.md`.
+
 ## 2026-12-20
 - **New Pure-CP Ecosystem Package `packages/acme/` (RFC 8555 ACME v2)**:
   - Added `packages/acme/{cap.json,README.md,README_zh.md,src/index.cp,src/index.d.cp,src/jws.cp,src/csr.cp,src/types.cp,src/challenge.cp,src/renewal.cp}` (2,140 LOC pure CP, zero FFI, 0 purity violations): RFC 7515/7638 ES256 JWS & JWK thumbprint, RFC 2986 PKCS#10 multi-domain/wildcard SAN CSR & RFC 5958 PKCS#8 PEM (verified with `openssl req -noout -verify` & `openssl pkey -noout -check`), path-traversal-safe `Http01ChallengeStore` & DNS-01 helper, full RFC 8555 `AcmeClient` with Replay-Nonce pooling / `badNonce` auto-retry, and 30-day renewal scheduler with capped exponential backoff.

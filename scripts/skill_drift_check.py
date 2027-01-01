@@ -36,7 +36,7 @@ REQUIRED_CPC_SUBCOMMANDS = ("check", "brief", "fmt", "map", "show", "affected")
 REQUIRED_CAP_SUBCOMMANDS = ("build", "test", "run", "slim", "map", "show")
 
 PATH_REF_RE = re.compile(
-    r"(?:doc|scripts)/[A-Za-z0-9_./<>*-]+|(?:/data/dev/cp/)?cp_agent(?:_lib)?_ref\.md"
+    r"(?<![A-Za-z0-9_/-])(?:cpc_cp/scripts|doc|scripts)/[A-Za-z0-9_./<>*-]+|(?:/data/dev/cp/)?cp_agent(?:_lib)?_ref\.md"
 )
 
 

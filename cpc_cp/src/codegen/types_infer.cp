@@ -1031,7 +1031,36 @@ fn inferMemberCallType(
                     }
                 }
             },
-            else => {},
+            else => {
+                if (oty != NO_NODE) {
+                    let rname_opt: ([]const u8)? = null;
+                    switch (cg.pool.getType(oty)) {
+                        .Ref => |rid| { rname_opt = cg.astIdentText(rid); },
+                        .BoxDyn => |rid| { rname_opt = cg.astIdentText(rid); },
+                        else => {},
+                    }
+                    if (rname := rname_opt) {
+                        const base = splitBaseName(rname);
+                        const res_base = resolveTypeAliasSym(cg, base);
+                        let lm_opt = lookupMethod(cg, rname, prop)?;
+                        if (lm_opt == null && !std.mem.eql(u8, res_base, rname)) {
+                            lm_opt = lookupMethod(cg, res_base, prop)?;
+                        }
+                        if (lm := lm_opt) {
+                            if (lm.ret_ty != NO_NODE) {
+                                const rt = resolveThisType(cg, lm.ret_ty, rname)?;
+                                if (cg.in_try_region) {
+                                    switch (cg.pool.getType(rt)) {
+                                        .ResultType => |res_t| return res_t.ok_ty,
+                                        else => {},
+                                    }
+                                }
+                                return rt;
+                            }
+                        }
+                    }
+                }
+            },
         }
     }
     return NO_NODE;

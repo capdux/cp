@@ -49,11 +49,47 @@
   - `src/codegen/`（`mod.cp`、`prelude.cp`、`zig_escape.cp`、`runtime_emit.cp`、`types/`、`decl_class.cp`、`decl_enum.cp`、`stmt.cp`、`expr/`、`pattern.cp`、`borrow.cp`、`actor.cp`）
 - **退出门禁**：`cpc_cp --lib` 生成的 `.zig` 在 `cap/test/` 与 `lib/` 上 100% 通过 `zig ast-check` 与运行期断言，覆盖全部 CP 特性（RAII `~init()`、借用检查、错误传播 `?`/`!`、Actor/CPS、`spawn.cpu`、泛型、`@arena`、`@comptime`）。
 
-### Phase 3 — 全 CLI 对齐、辅助工具收官与三阶段自举验收
-- **交付模块**：`migrate/`（按需拆分迁入或插件化）、`lsp.cp`、`mcp.cp`、完整 `main.cp` CLI（100% 参数兼容 Rust `cpc`）。
-- **终极自举门禁**：
-  1. `stage0`（Rust `cpc`）编译 `cpc_cp` → 产出 `bin/cpc_stage1`；
-  2. `bin/cpc_stage1` 编译 `cpc_cp` → 产出 `bin/cpc_stage2`；
-  3. `bin/cpc_stage2` 编译 `cpc_cp` → 产出 `bin/cpc_stage3`；
-  4. **验证 `stage2` 与 `stage3` 生成的 `.zig` 字节级 100% 一致（Self-Hosting Fixed Point）**；
-  5. 用 `cpc_stage2` 全量编译并实跑代表性回归测试与 `verify_ecosystem_integrity.py` 全部门禁。
+### Phase 3 — 全 CLI 对齐、辅助工具收官与三阶段自举验收 ✅ 已完成并切换生产
+- **交付模块**：`migrate/`（11 模块）、`lsp.cp`、`mcp.cp`、完整 `main.cp`/`cli.cp`/`cli_ext.cp`（100% 参数兼容 Rust `cpc`）。
+- **已通过的终极自举与切换门禁（2027-01-01）**：
+  1. `stage0`（Rust `cpc-stage0`）编译 `cpc_cp`（126 模块，`14,025 ms`）→ `bin/cpc_stage1`（44 MB）；
+  2. `bin/cpc_stage1` 自编译 `cpc_cp`（`1,347 ms`，**10.5× 提速**）→ `bin/cpc_stage2`（44 MB）；
+  3. `bin/cpc_stage2` 自编译 `cpc_cp`（`1,342 ms`）→ `Stage 2 == Stage 3`（**128/128 `.zig` 100% 字节级一致**）；
+  4. 生产切换 5 大门禁全绿：`lib/` 2,917/2,917（100%）、`capsurf/wpt_native_runner.cp`（`490 ms`，11.3× 提速）、`bun/{test_command,bundle_v2}.cp`、`cap/test/testWebLargeBody.cp`（177 模块实编实跑 4/4 PASS）、`cap_cp`（441 模块实编实跑 `cap 2.0.0 (pure-cp)`）。
+
+---
+
+## 三、生产运维、日常自举发布与应急回滚指南
+
+### 1. 二进制布局
+- **默认主编译器**：`/root/.cap/bin/cpc` → `/data/dev/cp/cap/bin/cpc`（纯 CP 自举版 `cpc_cp v1.0.0-selfhost`）
+- **灰度/显式别名**：`/root/.cap/bin/cpc-cp`（同步指向纯 CP 自举版）
+- **Stage 0 冷启动与应急兜底**：`/root/.cap/bin/cpc-stage0` → `/data/dev/cp/cap/bin/cpc-stage0`（原 Rust `cpc 1.0.0`）
+
+### 2. 日常修改与原子发布
+```bash
+# 1. 修改 cpc_cp/src/*.cp 后先跑单文件 Strict-RAII 检查
+cpc check --brief --strict-raii cpc_cp/src/<mod>.cp
+cpc brief --strict-raii cpc_cp/src/<mod>.cp
+
+# 2. 纯 CP 自举构建并原子部署（debug 约 20s，release 约 4min）
+bash scripts/sync_cpc.sh debug
+bash scripts/sync_cpc.sh release
+
+# 3. 重大改动执行三阶段不动点验收（Stage 2 == Stage 3）
+systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 bash cpc_cp/scripts/bootstrap_verify.sh
+bash cpc_cp/scripts/shadow_codegen_verify.sh
+```
+
+### 3. 紧急回滚与 Stage 0 冷启动
+```bash
+# 如自举编译器发生阻断回归，1 秒回切 Rust Stage 0 冷备：
+install -m 755 /data/dev/cp/cap/bin/cpc-stage0 /data/dev/cp/cap/bin/cpc.tmp.$$ && mv -f /data/dev/cp/cap/bin/cpc.tmp.$$ /data/dev/cp/cap/bin/cpc
+
+# 或重新编译并回切 Rust 默认版：
+bash scripts/sync_cpc.sh rust-default release
+
+# 仅更新 Rust Stage 0 冷备（不覆盖纯 CP 默认编译器）：
+bash scripts/sync_cpc.sh rust release
+```
+
