@@ -1017,3 +1017,69 @@ pub fn demoIndexedDb()! {
 
 - 新增 `App.initInPlace(*_)`（联动 `RadixRouter.initInPlace(*_)`）：直接在调用方提供的内存（`let app: App = undefined; app.initInPlace();` 或 `alloc.create(App)`）中原地初始化全部字段，**彻底消除按值返回 ~964 KB 结构体在下游 `.cap` 动态库中物化 `.data.rel.ro` 常量模板的体积膨胀**（同时 100% 保留 `App.init()` 向后兼容）。
 - **回归验证**：`cap/test/testWebAppInitInPlace.cp` **2 / 2 PASS（0 字节泄漏）**。
+
+---
+
+## Strict-RAII 大请求体 HTTP/1.1 服务端与 Chunked 解析（`lib/web/largeBody.cp` + `lib/web/server.cp`，2027-01-01）
+
+针对 `WebServer` 原有 2048 字节固定读缓冲在大 POST（> 1.8 KiB）时重置连接的问题，现已在 `cap:web` 原生升级 `WebServer` 并沉淀可复用的 Strict-RAII `OwnedBytes` 大请求体引擎（零手动 `alloc.free`、100% 向后兼容）：
+
+- **默认限额常量**：
+  - `DEFAULT_MAX_HEADER_BYTES = 32 * 1024`（32 KiB 请求头上限，超限返回 `431 Request Header Fields Too Large`）
+  - `DEFAULT_MAX_BODY_BYTES = 32 * 1024 * 1024`（32 MiB 请求体上限，超限返回 `413 Payload Too Large`）
+  - `DEFAULT_LARGE_REQ_ARENA_BYTES = 256 * 1024`（256 KiB 大响应 Arena）
+- **`WebServer` / `ServerConfig` 透明升级**：
+  - `ServerConfig` 新增 `max_header_bytes: usize = DEFAULT_MAX_HEADER_BYTES` 与 `max_body_bytes: usize = DEFAULT_MAX_BODY_BYTES`（默认启用，旧调用方零改动）。
+  - 小请求（≤ `SERVER_READ_BUF_LEN = 2048` 且非 chunked）继续走零堆分配内联快路径；遇到请求头 > 2 KiB、`Content-Length` > 2 KiB、`Transfer-Encoding: chunked` 或 `Expect: 100-continue` 时自动切换至连接级 Strict-RAII `OwnedBytes` 动态缓冲，请求结束后自动释放回操作系统并无缝切回 Keep-Alive 快路径。
+  - 超限 `Content-Length` 或 chunked 流式累加超限时立即返回 `HTTP/1.1 413 Payload Too Large` 并半关闭写端排空接收缓冲，避免 TCP RST 吞掉错误响应。
+  - 新增便捷阻塞入口 `WebServer.serveLargeBody(*_, app: *App): bool`。
+- **可复用 HTTP/1.1 大请求体原语与独立服务端 (`lib/web/largeBody.cp`)**：
+  - `findHttpHeaderEnd(buf)`、`parseHttp1RequestHead(raw, max_header_bytes, max_body_bytes): Http1RequestHead`（基于字节偏移防重分配悬垂；返回 `Http1HeadStatus`: `NeedMore | Ok | BadRequest | MethodNotAllowed | PayloadTooLarge | HeadersTooLarge`）。
+  - `decodeChunkedBodyInto(raw, max_body_bytes, *out): ChunkedDecodeResult` 与 `decodeChunkedBody(alloc, raw, max_body_bytes): OwnedBytes?`（严格 RFC 9112 chunked 解码，支持扩展参数、trailer、精确 `consumed_bytes` 与 `ChunkedDecodeStatus.PayloadTooLarge` 413 守卫）。
+  - `populateHttp1Request`、`http1StatusText`、`formatHttp1ErrorResponse`。
+  - `LargeHttpServerConfig`、`LargeHttpServer`（`init` / `handleConnection` / `serve` / `stop`）与一键入口 `serveLargeHttp1(app, alloc, port)`，可直接替代下游自定义 POSIX 大请求体桥接。
+
+```cp
+import {
+    App,
+    Context,
+    Response,
+    ServerConfig,
+    WebServer,
+    DEFAULT_MAX_BODY_BYTES,
+    decodeChunkedBody,
+    parseHttp1RequestHead,
+    LargeHttpServer,
+    LargeHttpServerConfig,
+} from "cap:web";
+
+fn handleUpload(req_ctx: *Context): Response {
+    * = req_ctx.body.len; // 完整接收最高 32 MiB 的 Content-Length 或 chunked 请求体
+    return Response.text(200, "uploaded");
+}
+
+pub fn demoLargeBodyServer() {
+    let app = App.init();
+    * = app.post("/upload", handleUpload);
+
+    // 方式 1：多核 SO_REUSEPORT epoll WebServer（默认支持 32 MiB 大请求体与 chunked）
+    let srv = WebServer.init(ServerConfig{
+        port: 8080,
+        workers: 4,
+        max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+    });
+    * = srv.start(*app);
+    srv.stop();
+
+    // 方式 2：单线程 Strict-RAII LargeHttpServer（可精细控制每连接限额与 Arena）
+    const lsrv = LargeHttpServer.init(LargeHttpServerConfig{
+        port: 8081,
+        max_body_bytes: 16 * 1024 * 1024,
+    });
+    * = lsrv;
+    * = parseHttp1RequestHead;
+    * = decodeChunkedBody;
+}
+```
+
+- **回归验证**：`cap/test/testWebLargeBody.cp` **4 / 4 PASS**（覆盖 `parseHttp1RequestHead`、`decodeChunkedBody`、真实回环 TCP 128 KiB POST + >2.5 KiB 头 + Keep-Alive、24 KiB chunked POST、32 KiB `Expect: 100-continue`、`413 Payload Too Large` 及 `LargeHttpServer.handleConnection` 0 字节泄漏）。

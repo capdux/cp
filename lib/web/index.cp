@@ -592,6 +592,26 @@ export {
 } from "./server.cp";
 
 export {
+    DEFAULT_MAX_HEADER_BYTES,
+    DEFAULT_MAX_BODY_BYTES,
+    DEFAULT_LARGE_REQ_ARENA_BYTES,
+    Http1HeadStatus,
+    Http1RequestHead,
+    ChunkedDecodeStatus,
+    ChunkedDecodeResult,
+    findHttpHeaderEnd,
+    parseHttp1RequestHead,
+    decodeChunkedBodyInto,
+    decodeChunkedBody,
+    populateHttp1Request,
+    http1StatusText,
+    formatHttp1ErrorResponse,
+    LargeHttpServerConfig,
+    LargeHttpServer,
+    serveLargeHttp1,
+} from "./largeBody.cp";
+
+export {
     TlsAlpnProto,
     TlsConfig,
     TlsConfigError,

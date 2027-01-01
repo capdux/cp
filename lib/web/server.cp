@@ -9,8 +9,15 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { App, AppMethod, Context, Request, RequestArena, Response, HeaderKV } from "./app.cp";
 import { ComptimeRouteTable } from "./comptimeRouter.cp";
+import {
+    DEFAULT_MAX_HEADER_BYTES,
+    DEFAULT_MAX_BODY_BYTES,
+    sendNonBlockingErrorFd,
+    processNonBlockingLargeHttp1,
+} from "./largeBody.cp";
 import {
     TlsConfig,
     TlsConfigError,
@@ -106,6 +113,16 @@ fn srvAsciiEqlIgnoreCase(a: string, b: string): bool {
     return true;
 }
 
+fn srvContainsIgnoreCase(hay: string, needle: string): bool {
+    if (needle.len == 0) return true;
+    if (hay.len < needle.len) return false;
+    let i: usize = 0;
+    while (i + needle.len <= hay.len) : (i += 1) {
+        if (srvAsciiEqlIgnoreCase(hay[i .. i + needle.len], needle)) return true;
+    }
+    return false;
+}
+
 fn srvParseUsize(s: string): usize? {
     if (s.len == 0) return null;
     let acc: usize = 0;
@@ -113,7 +130,8 @@ fn srvParseUsize(s: string): usize? {
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c < '0' || c > '9') return null;
-        acc = acc * 10 + ((c - '0') as usize);
+        const m = std.math.mul(usize, acc, 10) catch return null;
+        acc = std.math.add(usize, m, (c - '0') as usize) catch return null;
     }
     return acc;
 }
@@ -184,17 +202,27 @@ fn statusReasonPhrase(code: u16): string {
     if (code == 403) return "Forbidden";
     if (code == 404) return "Not Found";
     if (code == 405) return "Method Not Allowed";
+    if (code == 409) return "Conflict";
+    if (code == 413) return "Payload Too Large";
     if (code == 422) return "Unprocessable Entity";
     if (code == 429) return "Too Many Requests";
+    if (code == 431) return "Request Header Fields Too Large";
     if (code == 500) return "Internal Server Error";
+    if (code == 503) return "Service Unavailable";
     return "OK";
 }
 
 /// Zero-copy HTTP/1.1 request parser (writes directly in-place into `out_req`).
-/// Returns `consumed_bytes` if a full request (headers + Content-Length body) is available,
-/// or `0` if more bytes are needed, or `-1` on malformed HTTP.
-fn parseHttp1Request(raw: string, out_req: *Request, out_keep_alive: *bool): isize {
-    const line_end = srvFindCrlf(raw, 0) ?? return 0;
+/// Returns `consumed_bytes > 0` if a full inline request is available, `0` if more bytes are needed,
+/// `-1` on malformed HTTP, `-2` to promote to Strict-RAII `OwnedBytes` large/chunked path,
+/// or `-3` if `Content-Length` exceeds `max_body_bytes` (413 Payload Too Large).
+fn parseHttp1Request(raw: string, max_body_bytes: usize, out_req: *Request, out_keep_alive: *bool): isize {
+    const line_end_opt = srvFindCrlf(raw, 0);
+    if (line_end_opt == null) {
+        if (raw.len >= SERVER_READ_BUF_LEN) return -2;
+        return 0;
+    }
+    const line_end = line_end_opt.?;
     const req_line = raw[0..line_end];
 
     // Parse METHOD SP TARGET SP HTTP/1.x
@@ -231,7 +259,12 @@ fn parseHttp1Request(raw: string, out_req: *Request, out_keep_alive: *bool): isi
     let pos = line_end + 2;
     let headers_done = false;
     while (pos < raw.len) {
-        const next_crlf = srvFindCrlf(raw, pos) ?? return 0;
+        const next_crlf_opt = srvFindCrlf(raw, pos);
+        if (next_crlf_opt == null) {
+            if (raw.len >= SERVER_READ_BUF_LEN) return -2;
+            return 0;
+        }
+        const next_crlf = next_crlf_opt.?;
         if (next_crlf == pos) {
             pos = next_crlf + 2;
             headers_done = true;
@@ -248,6 +281,10 @@ fn parseHttp1Request(raw: string, out_req: *Request, out_keep_alive: *bool): isi
             * = out_req.withHeader(hname, hval);
             if (srvAsciiEqlIgnoreCase(hname, "Content-Length")) {
                 content_len = srvParseUsize(hval) ?? return -1;
+            } else if (srvAsciiEqlIgnoreCase(hname, "Transfer-Encoding")) {
+                if (srvContainsIgnoreCase(hval, "chunked")) return -2;
+            } else if (srvAsciiEqlIgnoreCase(hname, "Expect")) {
+                if (srvContainsIgnoreCase(hval, "100-continue")) return -2;
             } else if (srvAsciiEqlIgnoreCase(hname, "Connection")) {
                 if (srvAsciiEqlIgnoreCase(hval, "close")) {
                     keep_alive = false;
@@ -257,7 +294,13 @@ fn parseHttp1Request(raw: string, out_req: *Request, out_keep_alive: *bool): isi
         pos = next_crlf + 2;
     }
 
-    if (!headers_done) return 0;
+    if (!headers_done) {
+        if (raw.len >= SERVER_READ_BUF_LEN) return -2;
+        return 0;
+    }
+    const body_limit = if (max_body_bytes == 0) DEFAULT_MAX_BODY_BYTES else max_body_bytes;
+    if (content_len > body_limit) return -3;
+    if (content_len > SERVER_READ_BUF_LEN || pos + content_len > SERVER_READ_BUF_LEN) return -2;
     if (pos + content_len > raw.len) return 0;
 
     if (content_len > 0) {
@@ -350,6 +393,8 @@ fn serializeHttp1Response(resp: *const Response, keep_alive: bool, out_buf: []u8
 struct ConnBuf {
     fd: i32 = -1;
     is_ws: bool = false;
+    using_large: bool = false;
+    sent_continue: bool = false;
     read_buf: [SERVER_READ_BUF_LEN]u8 = undefined;
     read_len: usize = 0;
 }
@@ -365,6 +410,8 @@ struct WorkerCtx {
     ws_broadcast_mode: bool,
     tls_enabled: bool,
     shutdown_grace_ms: u32,
+    max_header_bytes: usize,
+    max_body_bytes: usize,
     stop_flag: *i32,
     ready_count: *i32,
 }
@@ -697,16 +744,40 @@ fn writeAllFd(fd: i32, data: string): bool {
             return null;
         }
         const conns: [*]ConnBuf = @ptrCast(@alignCast(conn_raw.?));
+        const page_alloc = std.heap.page_allocator;
+        let large_bufs = ManagedVec<OwnedBytes>.init(page_alloc);
+        let chunked_buf = OwnedBytes.init(page_alloc);
+
         let ci: usize = 0;
         while (ci < max_fds) : (ci += 1) {
             conns[ci].fd = -1;
             conns[ci].is_ws = false;
+            conns[ci].using_large = false;
+            conns[ci].sent_continue = false;
             conns[ci].read_len = 0;
+            large_bufs.push(OwnedBytes.init(page_alloc)) catch {
+                let dci: usize = 0;
+                while (dci < large_bufs.len) : (dci += 1) {
+                    large_bufs.buf[dci].deinit();
+                }
+                large_bufs.deinit();
+                chunked_buf.deinit();
+                free(conn_raw);
+                * = close(epfd);
+                * = close(lfd);
+                return null;
+            };
         }
 
         // Pre-allocate per-worker 64KB RequestArena slab (0 alloc per request, O(1) reset)
         const arena_raw = malloc(SERVER_REQ_ARENA_BYTES);
         if (arena_raw == null) {
+            let dci: usize = 0;
+            while (dci < large_bufs.len) : (dci += 1) {
+                large_bufs.buf[dci].deinit();
+            }
+            large_bufs.deinit();
+            chunked_buf.deinit();
             free(conn_raw);
             * = close(epfd);
             * = close(lfd);
@@ -762,7 +833,10 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, @ptrCast(*one), 4);
                         conns[cfd as usize].fd = cfd;
                         conns[cfd as usize].is_ws = false;
+                        conns[cfd as usize].using_large = false;
+                        conns[cfd as usize].sent_continue = false;
                         conns[cfd as usize].read_len = 0;
+                        large_bufs.buf[cfd as usize].deinit();
                         let cev = EpollEventC{
                             events: EPOLLIN | EPOLLRDHUP,
                             data_lo: cfd as u32,
@@ -776,7 +850,9 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = close(fd);
                         continue;
                     }
-                    if ((ev.events & (EPOLLERR | EPOLLHUP | EPOLLRDHUP)) != 0) {
+                    const hard_err = (ev.events & (EPOLLERR | EPOLLHUP)) != 0;
+                    const peer_closed_only = ((ev.events & EPOLLRDHUP) != 0) && ((ev.events & EPOLLIN) == 0);
+                    if (hard_err || peer_closed_only) {
                         if (conns[idx].is_ws) {
                             srvRemoveWsSub(*ws_subs, *ws_sub_len, fd);
                         }
@@ -784,7 +860,40 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = close(fd);
                         conns[idx].fd = -1;
                         conns[idx].is_ws = false;
+                        conns[idx].using_large = false;
+                        conns[idx].sent_continue = false;
                         conns[idx].read_len = 0;
+                        large_bufs.buf[idx].deinit();
+                        continue;
+                    }
+
+                    // Already in Strict-RAII OwnedBytes large-body / chunked mode
+                    if (conns[idx].using_large && !conns[idx].is_ws) {
+                        const keep_conn = processNonBlockingLargeHttp1(
+                            fd,
+                            wctx.app,
+                            wctx.comptime_table,
+                            wctx.max_header_bytes,
+                            wctx.max_body_bytes,
+                            *conns[idx].using_large,
+                            *conns[idx].sent_continue,
+                            *large_bufs.buf[idx],
+                            *chunked_buf,
+                            *reusable_req,
+                            *reusable_ctx,
+                            *reusable_arena,
+                            *reusable_resp,
+                        );
+                        if (!keep_conn) {
+                            * = epoll_ctl(epfd, EPOLL_CTL_DEL, fd, null);
+                            * = close(fd);
+                            conns[idx].fd = -1;
+                            conns[idx].is_ws = false;
+                            conns[idx].using_large = false;
+                            conns[idx].sent_continue = false;
+                            conns[idx].read_len = 0;
+                            large_bufs.buf[idx].deinit();
+                        }
                         continue;
                     }
 
@@ -793,12 +902,51 @@ fn writeAllFd(fd: i32, data: string): bool {
                     if (rem == 0) {
                         if (conns[idx].is_ws) {
                             srvRemoveWsSub(*ws_subs, *ws_sub_len, fd);
+                            * = epoll_ctl(epfd, EPOLL_CTL_DEL, fd, null);
+                            * = close(fd);
+                            conns[idx].fd = -1;
+                            conns[idx].is_ws = false;
+                            conns[idx].read_len = 0;
+                            continue;
                         }
-                        * = epoll_ctl(epfd, EPOLL_CTL_DEL, fd, null);
-                        * = close(fd);
-                        conns[idx].fd = -1;
-                        conns[idx].is_ws = false;
+                        // Promote full inline HTTP buffer to Strict-RAII OwnedBytes large-body path
+                        large_bufs.buf[idx].clear();
+                        large_bufs.buf[idx].appendSlice(conns[idx].read_buf[0..conns[idx].read_len]) catch {
+                            sendNonBlockingErrorFd(fd, 500, "{\"ok\":false,\"error\":\"oom\"}");
+                            * = epoll_ctl(epfd, EPOLL_CTL_DEL, fd, null);
+                            * = close(fd);
+                            conns[idx].fd = -1;
+                            conns[idx].read_len = 0;
+                            large_bufs.buf[idx].deinit();
+                            continue;
+                        };
                         conns[idx].read_len = 0;
+                        conns[idx].using_large = true;
+                        conns[idx].sent_continue = false;
+                        const keep_conn = processNonBlockingLargeHttp1(
+                            fd,
+                            wctx.app,
+                            wctx.comptime_table,
+                            wctx.max_header_bytes,
+                            wctx.max_body_bytes,
+                            *conns[idx].using_large,
+                            *conns[idx].sent_continue,
+                            *large_bufs.buf[idx],
+                            *chunked_buf,
+                            *reusable_req,
+                            *reusable_ctx,
+                            *reusable_arena,
+                            *reusable_resp,
+                        );
+                        if (!keep_conn) {
+                            * = epoll_ctl(epfd, EPOLL_CTL_DEL, fd, null);
+                            * = close(fd);
+                            conns[idx].fd = -1;
+                            conns[idx].using_large = false;
+                            conns[idx].sent_continue = false;
+                            conns[idx].read_len = 0;
+                            large_bufs.buf[idx].deinit();
+                        }
                         continue;
                     }
                     const nread = read(fd, &conns[idx].read_buf[conns[idx].read_len], rem);
@@ -814,7 +962,10 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = close(fd);
                         conns[idx].fd = -1;
                         conns[idx].is_ws = false;
+                        conns[idx].using_large = false;
+                        conns[idx].sent_continue = false;
                         conns[idx].read_len = 0;
+                        large_bufs.buf[idx].deinit();
                         continue;
                     }
                     if (nread == 0) {
@@ -825,7 +976,10 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = close(fd);
                         conns[idx].fd = -1;
                         conns[idx].is_ws = false;
+                        conns[idx].using_large = false;
+                        conns[idx].sent_continue = false;
                         conns[idx].read_len = 0;
+                        large_bufs.buf[idx].deinit();
                         continue;
                     }
                     conns[idx].read_len += nread as usize;
@@ -922,7 +1076,7 @@ fn writeAllFd(fd: i32, data: string): bool {
                         while (offset < conns[idx].read_len) {
                             let keep_alive = true;
                             const slice = conns[idx].read_buf[offset..conns[idx].read_len];
-                            const consumed = parseHttp1Request(slice, *reusable_req, *keep_alive);
+                            const consumed = parseHttp1Request(slice, wctx.max_body_bytes, *reusable_req, *keep_alive);
                             if (consumed <= 0) {
                                 // Cold-path TLS ClientHello (0x16 0x03) sniff: 0 ns overhead on plaintext HTTP/1.1 hot path
                                 if (isTlsClientHello(slice)) {
@@ -930,6 +1084,35 @@ fn writeAllFd(fd: i32, data: string): bool {
                                     const alert_rec = tlsFatalAlertRecord(alert_code);
                                     * = writeAllFd(fd, alert_rec[0..7]);
                                     should_close = true;
+                                    break;
+                                }
+                                if (consumed == -3) {
+                                    if (wtotal > 0) {
+                                        * = writeAllFd(fd, write_buf[0..wtotal]);
+                                        wtotal = 0;
+                                    }
+                                    sendNonBlockingErrorFd(fd, 413, "{\"ok\":false,\"error\":\"payload_too_large\"}");
+                                    should_close = true;
+                                    break;
+                                }
+                                if (consumed == -2) {
+                                    if (wtotal > 0) {
+                                        if (!writeAllFd(fd, write_buf[0..wtotal])) {
+                                            should_close = true;
+                                            break;
+                                        }
+                                        wtotal = 0;
+                                    }
+                                    large_bufs.buf[idx].clear();
+                                    large_bufs.buf[idx].appendSlice(slice) catch {
+                                        sendNonBlockingErrorFd(fd, 500, "{\"ok\":false,\"error\":\"oom\"}");
+                                        should_close = true;
+                                        break;
+                                    };
+                                    conns[idx].read_len = 0;
+                                    offset = 0;
+                                    conns[idx].using_large = true;
+                                    conns[idx].sent_continue = false;
                                     break;
                                 }
                                 if (consumed < 0) {
@@ -1016,6 +1199,26 @@ fn writeAllFd(fd: i32, data: string): bool {
                                 should_close = true;
                             }
                         }
+                        if (conns[idx].using_large && !should_close) {
+                            const keep_conn = processNonBlockingLargeHttp1(
+                                fd,
+                                wctx.app,
+                                wctx.comptime_table,
+                                wctx.max_header_bytes,
+                                wctx.max_body_bytes,
+                                *conns[idx].using_large,
+                                *conns[idx].sent_continue,
+                                *large_bufs.buf[idx],
+                                *chunked_buf,
+                                *reusable_req,
+                                *reusable_ctx,
+                                *reusable_arena,
+                                *reusable_resp,
+                            );
+                            if (!keep_conn) {
+                                should_close = true;
+                            }
+                        }
                     }
 
                     if (should_close) {
@@ -1026,8 +1229,11 @@ fn writeAllFd(fd: i32, data: string): bool {
                         * = close(fd);
                         conns[idx].fd = -1;
                         conns[idx].is_ws = false;
+                        conns[idx].using_large = false;
+                        conns[idx].sent_continue = false;
                         conns[idx].read_len = 0;
-                    } else if (offset > 0) {
+                        large_bufs.buf[idx].deinit();
+                    } else if (!conns[idx].using_large && offset > 0) {
                         const leftover = conns[idx].read_len - offset;
                         let k: usize = 0;
                         while (k < leftover) : (k += 1) {
@@ -1039,13 +1245,18 @@ fn writeAllFd(fd: i32, data: string): bool {
             }
         }
 
-        // Cleanup all open sockets
+        // Cleanup all open sockets and Strict-RAII OwnedBytes buffers
+        chunked_buf.deinit();
         ci = 0;
         while (ci < max_fds) : (ci += 1) {
             if (conns[ci].fd >= 0) {
                 * = close(conns[ci].fd);
             }
+            if (ci < large_bufs.len) {
+                large_bufs.buf[ci].deinit();
+            }
         }
+        large_bufs.deinit();
         free(arena_raw);
         free(conn_raw);
         * = close(epfd);
@@ -1065,6 +1276,8 @@ pub struct ServerConfig {
     tls_cert_path: string = "";
     tls_key_path: string = "";
     tls_alpn: string = "h2,http/1.1";
+    max_header_bytes: usize = DEFAULT_MAX_HEADER_BYTES;
+    max_body_bytes: usize = DEFAULT_MAX_BODY_BYTES;
 }
 
 pub struct WebServer {
@@ -1108,6 +1321,14 @@ pub struct WebServer {
         return _.startInternal(app, null);
     }
 
+    /// Start N `SO_REUSEPORT` epoll worker threads with Strict-RAII large-body support (up to
+    /// `config.max_body_bytes`, default 32 MiB) and block in `join()` until `stop()` is called.
+    pub fn serveLargeBody(*_, app: *App): bool {
+        if (!_.start(app)) return false;
+        _.join();
+        return true;
+    }
+
     /// Start N `SO_REUSEPORT` epoll worker threads with an optional `ComptimeRouteTable` O(1) fast-path.
     pub fn startWithComptime(*_, app: *App, ct_table: *const ComptimeRouteTable): bool {
         return _.startInternal(app, ct_table);
@@ -1125,6 +1346,8 @@ pub struct WebServer {
         _.stop_flag = 0;
         _.ready_count = 0;
         const tls_on = _.isTlsEnabled();
+        const hdr_limit = if (_.config.max_header_bytes == 0) DEFAULT_MAX_HEADER_BYTES else _.config.max_header_bytes;
+        const body_limit = if (_.config.max_body_bytes == 0) DEFAULT_MAX_BODY_BYTES else _.config.max_body_bytes;
 
         let i: usize = 0;
         while (i < num_workers) : (i += 1) {
@@ -1139,6 +1362,8 @@ pub struct WebServer {
                 ws_broadcast_mode: _.config.ws_broadcast_mode,
                 tls_enabled: tls_on,
                 shutdown_grace_ms: _.config.shutdown_grace_ms,
+                max_header_bytes: hdr_limit,
+                max_body_bytes: body_limit,
                 stop_flag: *_.stop_flag,
                 ready_count: *_.ready_count,
             };
