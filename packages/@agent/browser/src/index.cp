@@ -3870,4 +3870,5 @@ export * from "./pageState.cp";
 export * from "./recovery.cp";
 export * from "./a11y.cp";
 export * from "./elementGrab.cp";
+export * from "./credentialVault.cp";
 

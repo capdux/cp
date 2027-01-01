@@ -1986,3 +1986,9 @@ export * from "./proposeProbeCompose.cp";
 // ============================================================================
 export * from "./subagentBatches.cp";
 
+// ============================================================================
+// 8. Hermes Agent PTC RPC & Deferred Tool Search Subsystems (v0.5.0)
+// ============================================================================
+export * from "./ptcRpc.cp";
+export * from "./toolDeferral.cp";
+

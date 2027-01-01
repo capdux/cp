@@ -1570,3 +1570,21 @@ export {
     SkillRegistry,
 } from "./skillMatcher.cp";
 
+export {
+    SKILLS_GUARD_VERSION,
+    MAX_EXCERPT_BYTES,
+    SkillsGuardError,
+    SkillTrustLevel,
+    FindingSeverity,
+    FindingCategory,
+    GuardVerdict,
+    GuardPolicyAction,
+    GuardPolicyDecision,
+    resolveTrustLevel,
+    evaluateInstallPolicy,
+    GuardFinding,
+    SkillScanReport,
+    SkillsGuardScanner,
+    scanSkillContent,
+} from "./skillsGuard.cp";
+
