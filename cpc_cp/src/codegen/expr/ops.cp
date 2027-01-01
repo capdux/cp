@@ -1373,11 +1373,11 @@ fn emitCastExpr(
         if (is_src_int) {
             out.appendFmt("@as({s}, @ptrFromInt(@as(usize, @truncate({s}))))", .{ target_zig_ty, inner_code })?;
         } else if (is_src_ptr) {
-            if (std.mem.startsWith(u8, inner_code, "@ptrCast(")) {
+            if (std.mem.startsWith(u8, inner_code, "@ptrCast(@alignCast(") || std.mem.startsWith(u8, inner_code, "@alignCast(")) {
+                out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
+            } else if (std.mem.startsWith(u8, inner_code, "@ptrCast(")) {
                 out.appendFmt("@as({s}, @alignCast({s}))", .{ target_zig_ty, inner_code })?;
-            } else {
-                out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
-            }
+            } else out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
         } else {
             let is_src_fixed_arr = src_ty_base != NO_NODE && switch (cg.pool.getType(src_ty_base)) {
                 .FixedArray => true,
@@ -1402,11 +1402,11 @@ fn emitCastExpr(
                 out.appendFmt("@as({s}, @ptrCast(&({s})))", .{ target_zig_ty, inner_code })?;
             } else if (is_src_slice) {
                 out.appendFmt("@as({s}, @ptrCast(@alignCast({s}.ptr)))", .{ target_zig_ty, inner_code })?;
+            } else if (std.mem.startsWith(u8, inner_code, "@ptrCast(@alignCast(") || std.mem.startsWith(u8, inner_code, "@alignCast(")) {
+                out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
             } else if (std.mem.startsWith(u8, inner_code, "@ptrCast(")) {
                 out.appendFmt("@as({s}, @alignCast({s}))", .{ target_zig_ty, inner_code })?;
-            } else {
-                out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
-            }
+            } else out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
         }
     } else if (is_target_enum) {
         let is_src_union = false;
@@ -1438,7 +1438,9 @@ fn emitCastExpr(
     } else if (is_target_fn) {
         out.appendFmt("@as({s}, @ptrCast({s}))", .{ target_zig_ty, inner_code })?;
     } else if (resolved_ty_base != NO_NODE && switch (cg.pool.getType(resolved_ty_base)) { .Any => true, else => false }) {
-        out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
+        if (std.mem.startsWith(u8, inner_code, "@ptrCast(@alignCast(") || std.mem.startsWith(u8, inner_code, "@alignCast(")) {
+            out.appendFmt("@as({s}, {s})", .{ target_zig_ty, inner_code })?;
+        } else out.appendFmt("@as({s}, @ptrCast(@alignCast({s})))", .{ target_zig_ty, inner_code })?;
     } else {
         let is_unresolved_ref = false;
         if (resolved_ty_base != NO_NODE && !isVectorType(cg, resolved_ty_base)) {

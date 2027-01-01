@@ -207,6 +207,9 @@ pub fn emitModularRuntimeAliases(
             "CpTask", "cp_msg_to_val",
         ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
+        if (!cg.enum_defs.contains("Task") && !ModuleFeatures.hasTopDecl(cg.alloc, cg.pool, cg.source, mod, "Task")?) {
+            emitSingleRtAlias(cg, &emitted, "Task", false)?;
+        }
     }
     if (features.needs_sync) {
         const syms: [14]([]const u8) = [

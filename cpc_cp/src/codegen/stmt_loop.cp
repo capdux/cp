@@ -969,6 +969,9 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     cg.indent();
 
     cg.pushScope()?;
+    let saved_shadow_keys = ManagedVec<CgStr>.init(cg.alloc);
+    let saved_shadow_had = ManagedVec<u8>.init(cg.alloc);
+    let saved_shadow_vals = ManagedVec<CgStr>.init(cg.alloc);
     let params_str = OwnedBytes.init(cg.alloc);
     const pids = cg.pool.getIdSlice(f.params);
     let pi: usize = 0;
@@ -991,12 +994,39 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
         } else {
             mapped_ty.appendSlice("anytype")?;
         }
-        const zn = cg.bindLocalZigName(pname)?;
+        const shadows_outer = cg.current_fn_params.contains(pname)
+            || cg.locals.contains(pname)
+            || cg.globals.contains(pname)
+            || cg.fn_sigs.contains(pname)
+            || cg.class_defs.contains(pname)
+            || cg.enum_defs.contains(pname)
+            || cg.trait_defs.contains(pname)
+            || std.mem.eql(u8, pname, "std")
+            || std.mem.eql(u8, pname, "test")
+            || std.mem.eql(u8, pname, "expect_eq")
+            || std.mem.eql(u8, pname, "main")
+            || std.mem.eql(u8, pname, "joinAll");
+        let emit_name = OwnedBytes.init(cg.alloc);
+        if (shadows_outer) {
+            saved_shadow_keys.push(cg.internStr(pname)?)?;
+            if (old_rn := cg.param_shadow_renames.get(pname)) {
+                saved_shadow_had.push(1)?;
+                saved_shadow_vals.push(old_rn)?;
+            } else {
+                saved_shadow_had.push(0)?;
+                saved_shadow_vals.push(CgStr{ start: 0, len: 0 })?;
+            }
+            emit_name.appendFmt("_ip_{s}", .{pname})?;
+            cg.param_shadow_renames.put(pname, cg.internStr(emit_name.asSlice())?)?;
+        } else {
+            const zn = cg.bindLocalZigName(pname)?;
+            emit_name.appendSlice(zn.asSlice())?;
+        }
         cg.setLocalZigType(pname, mapped_ty.asSlice())?;
         if (pi > 0) params_str.appendSlice(", ")?;
         if (p.is_comptime) params_str.appendSlice("comptime ")?;
         if (p.is_noalias) params_str.appendSlice("noalias ")?;
-        params_str.appendFmt("{s}: {s}", .{ zn.asSlice(), mapped_ty.asSlice() })?;
+        params_str.appendFmt("{s}: {s}", .{ emit_name.asSlice(), mapped_ty.asSlice() })?;
     }
 
     let is_inline = false;
@@ -1030,7 +1060,10 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
         const p = cg.pool.getParam(pids[pi]);
         const pname = cg.astIdentText(p.ident);
         if (!p.is_comptime && !ref_map.contains(pname)) {
-            const zp = cg.resolveLocalZigName(pname)?;
+            const zp = if (rn := cg.param_shadow_renames.get(pname))
+                OwnedBytes.fromSlice(cg.alloc, cg.strSlice(rn))?
+            else
+                cg.resolveLocalZigName(pname)?;
             let ul = OwnedBytes.init(cg.alloc);
             ul.appendFmt("_ = {s};", .{zp.asSlice()})?;
             cg.writeToCase(ul.asSlice())?;
@@ -1048,6 +1081,15 @@ pub fn emitLocalFuncStmt(cg: *Codegen, fn_id: FuncId): RaiiColError!void {
     }
     cg.is_state_machine = saved_sm;
     cg.current_fn_is_async = saved_async;
+    let ri: usize = 0;
+    while (ri < saved_shadow_keys.len) : (ri += 1) {
+        const k = cg.strSlice(saved_shadow_keys.items[ri]);
+        if (saved_shadow_had.items[ri] != 0) {
+            cg.param_shadow_renames.put(k, saved_shadow_vals.items[ri])?;
+        } else {
+            * = cg.param_shadow_renames.remove(k);
+        }
+    }
     cg.popScope();
 
     cg.dedent();

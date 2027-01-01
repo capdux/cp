@@ -3,7 +3,7 @@
 # Self-Hosted Pure-CP `cpc` Builder & Atomic Deployer (default since v1.0.0-selfhost).
 #
 # Usage:
-#   bash scripts/sync_cpc.sh [debug|release]         # Build Pure-CP `cpc_cp` via self-hosting & deploy to cap/bin/cpc
+#   bash scripts/sync_cpc.sh [debug|small|release]   # Build Pure-CP `cpc_cp` via self-hosting & deploy to cap/bin/cpc
 #   bash scripts/sync_cpc.sh rust [debug|release]    # Build Rust Stage-0 cold backup & deploy to cap/bin/cpc-stage0
 #   bash scripts/sync_cpc.sh rust-default [mode]     # Emergency rollback: deploy Rust build to cap/bin/cpc
 
@@ -90,6 +90,9 @@ MODE="$ARG1"
 if [ "$MODE" = "release" ]; then
     ZIG_OPT="-O ReleaseFast -fstrip"
     OUT_BIN="$ROOT/cpc_cp/bin/cpc_cp"
+elif [ "$MODE" = "small" ]; then
+    ZIG_OPT="-O ReleaseSmall -fstrip"
+    OUT_BIN="$ROOT/cpc_cp/bin/cpc_cp_small"
 else
     ZIG_OPT="-O Debug"
     OUT_BIN="$ROOT/cpc_cp/bin/cpc_cp_debug"
@@ -123,11 +126,24 @@ echo "      转译完成 ($((T1 - T0)) ms)"
 
 echo "[2/3] Zig 编译 cpc_cp ($ZIG_OPT)..."
 TZ0=$(date +%s%3N)
-if ! "$ZIG" build-exe $ZIG_OPT "$EMIT_DIR/__cp_entry.zig" -femit-bin="${OUT_BIN}.tmp.$$" -lc >>"$BUILD_LOG" 2>&1; then
-    echo "[ERROR] Zig 编译失败："
-    tail -n 30 "$BUILD_LOG"
-    rm -f "${OUT_BIN}.tmp.$$"
-    exit 1
+if [ "$MODE" != "debug" ] && [ "${CPC_SINGLE_CU:-0}" != "1" ] && [ -f "$ROOT/cpc_cp/scripts/cgu_build.py" ]; then
+    OPT_MODE="ReleaseFast"
+    if [ "$MODE" = "small" ]; then
+        OPT_MODE="ReleaseSmall"
+    fi
+    if ! python3 "$ROOT/cpc_cp/scripts/cgu_build.py" "$ZIG" "$EMIT_DIR" "$OPT_MODE" "${OUT_BIN}.tmp.$$" "$ZIG_CACHE_DIR" 2>&1 | tee -a "$BUILD_LOG"; then
+        echo "[ERROR] Zig 多-CGU 并行编译失败："
+        tail -n 30 "$BUILD_LOG"
+        rm -f "${OUT_BIN}.tmp.$$"
+        exit 1
+    fi
+else
+    if ! "$ZIG" build-exe $ZIG_OPT "$EMIT_DIR/__cp_entry.zig" -femit-bin="${OUT_BIN}.tmp.$$" -lc >>"$BUILD_LOG" 2>&1; then
+        echo "[ERROR] Zig 编译失败："
+        tail -n 30 "$BUILD_LOG"
+        rm -f "${OUT_BIN}.tmp.$$"
+        exit 1
+    fi
 fi
 mv -f "${OUT_BIN}.tmp.$$" "$OUT_BIN"
 TZ1=$(date +%s%3N)

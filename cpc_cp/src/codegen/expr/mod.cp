@@ -712,8 +712,10 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
                 };
                 if (is_str_idx) {
                     out.appendFmt("({s}).get({s})", .{ obj_code.asSlice(), idx_code.asSlice() })?;
-                } else if (is_int_lit) {
+                } else if (is_int_lit || std.mem.startsWith(u8, idx_code.asSlice(), "@as(usize,")) {
                     out.appendFmt("({s}).at({s})", .{ obj_code.asSlice(), idx_code.asSlice() })?;
+                } else if (std.mem.startsWith(u8, idx_code.asSlice(), "@intCast(")) {
+                    out.appendFmt("({s}).at(@as(usize, {s}))", .{ obj_code.asSlice(), idx_code.asSlice() })?;
                 } else {
                     out.appendFmt("({s}).at(@as(usize, @intCast({s})))", .{ obj_code.asSlice(), idx_code.asSlice() })?;
                 }
@@ -737,8 +739,10 @@ fn emitExprInner(cg: *Codegen, expr_id: ExprId, out: *OwnedBytes): RaiiColError!
                     .Lit => |l| switch (l) { .Int => true, else => false },
                     else => false,
                 };
-                if (is_int_lit) {
+                if (is_int_lit || std.mem.startsWith(u8, idx_code.asSlice(), "@as(usize,")) {
                     out.appendFmt("{s}[{s}]", .{ safe_obj.asSlice(), idx_code.asSlice() })?;
+                } else if (std.mem.startsWith(u8, idx_code.asSlice(), "@intCast(")) {
+                    out.appendFmt("{s}[@as(usize, {s})]", .{ safe_obj.asSlice(), idx_code.asSlice() })?;
                 } else {
                     out.appendFmt("{s}[@as(usize, @intCast({s}))]", .{ safe_obj.asSlice(), idx_code.asSlice() })?;
                 }

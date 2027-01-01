@@ -715,7 +715,7 @@ fn emitExportsAndImports(
                     const hub_expr = hub_expr_buf.asSlice();
                     if (def := imp.default_specifier) {
                         const dname = cg.astIdentText(def);
-                        if (!emitted_top.contains(dname)) {
+                        if (!emitted_top.contains(dname) && !local_decls.contains(dname)) {
                             emitted_top.put(dname, 1)?;
                             cg.globals.put(dname, 1)?;
                             const esc = escapeZigIdent(cg.alloc, dname)?;
@@ -729,7 +729,7 @@ fn emitExportsAndImports(
                         const sp = cg.pool.getImportSpec(specs[si]);
                         const lo = cg.astIdentText(sp.local);
                         const im = cg.astIdentText(sp.imported);
-                        if (emitted_top.contains(lo)) continue;
+                        if (emitted_top.contains(lo) || local_decls.contains(lo)) continue;
                         emitted_top.put(lo, 1)?;
                         cg.globals.put(lo, 1)?;
                         const esc_lo = escapeZigIdent(cg.alloc, lo)?;
@@ -746,7 +746,7 @@ fn emitExportsAndImports(
 
                 if (def := imp.default_specifier) {
                     const dname = cg.astIdentText(def);
-                    if (!std.mem.eql(u8, dname, "std") && !emitted_top.contains(dname)) {
+                    if (!std.mem.eql(u8, dname, "std") && !emitted_top.contains(dname) && !local_decls.contains(dname)) {
                         emitted_top.put(dname, 1)?;
                         cg.globals.put(dname, 1)?;
                         const esc = escapeZigIdent(cg.alloc, dname)?;
@@ -760,7 +760,7 @@ fn emitExportsAndImports(
                     const sp = cg.pool.getImportSpec(specs[si]);
                     const lo = cg.astIdentText(sp.local);
                     const im = cg.astIdentText(sp.imported);
-                    if (std.mem.eql(u8, lo, "std") || emitted_top.contains(lo)) continue;
+                    if (std.mem.eql(u8, lo, "std") || emitted_top.contains(lo) || local_decls.contains(lo)) continue;
                     emitted_top.put(lo, 1)?;
                     cg.globals.put(lo, 1)?;
                     cg.modular_imported_symbols.put(lo, 1)?;
