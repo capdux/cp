@@ -1,6 +1,6 @@
 // packages/epaint/src/image.cp — ColorImage, FontImage, ImageData, ImageDelta, FontColorTransferFunction, TextureOptions (epaint::image)
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { OwnedList } from "./util.cp";
 
 import { Vec2, Rect, clampF32 } from "../../emath/src/index.cp";
 import { Color32, Hsva, linearF32FromLinearU8, linearU8FromLinearF32 } from "../../ecolor/src/index.cp";
@@ -244,10 +244,10 @@ pub struct FontImage {
     /// `[width, height]` in texels.
     size: [2]usize = [0, 0],
     /// Coverage values in `[0.0, 1.0]`, row-major from top to bottom.
-    pixels: std.ArrayListUnmanaged(f32) = .empty,
+    pixels: OwnedList<f32> = OwnedList<f32>.init(),
 
     pub static fn new(size: [2]usize, alloc: std.mem.Allocator): FontImage! {
-        let pixels: std.ArrayListUnmanaged(f32) = .empty;
+        let pixels = OwnedList<f32>.init();
         const total = size[0] * size[1];
         pixels.resize(alloc, total)?;
         @memset(pixels.items, 0.0);
@@ -289,19 +289,19 @@ pub struct ColorImage {
     /// Size of the original SVG image (if any), or the texel resolution of the image.
     source_size: Vec2 = Vec2.ZERO,
     /// Pixels in row-major order from top to bottom.
-    pixels: std.ArrayListUnmanaged(Color32) = .empty,
+    pixels: OwnedList<Color32> = OwnedList<Color32>.init(),
 
     /// Empty default image.
     pub static fn default(): ColorImage {
         return ColorImage{
             resolution: [0, 0],
             source_size: Vec2.ZERO,
-            pixels: .empty,
+            pixels: OwnedList<Color32>.init(),
         };
     }
 
     /// Create an image from owned pixels. Returns `err.InvalidPixelCount` if lengths disagree.
-    pub static fn new(res: [2]usize, pixels_in: std.ArrayListUnmanaged(Color32)): ColorImage! {
+    pub static fn new(res: [2]usize, pixels_in: OwnedList<Color32>): ColorImage! {
         if (res[0] * res[1] != pixels_in.items.len) {
             return err.InvalidPixelCount;
         }
@@ -315,7 +315,7 @@ pub struct ColorImage {
     /// Create an image filled with a uniform `color`.
     pub static fn filled(alloc: std.mem.Allocator, res: [2]usize, color: Color32): ColorImage! {
         const count = res[0] * res[1];
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
+        let pixels = OwnedList<Color32>.init();
         errdefer pixels.deinit(alloc);
         pixels.resize(alloc, count)?;
         for (*p of pixels.items) {
@@ -334,8 +334,7 @@ pub struct ColorImage {
         if (count * 4 != rgba.len) {
             return err.InvalidByteLength;
         }
-        let pixels = ManagedVec<Color32>.init(alloc);
-        pixels.reserve(count)?;
+        let pixels = OwnedList<Color32>.initCapacity(alloc, count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 4;
@@ -354,8 +353,7 @@ pub struct ColorImage {
         if (count * 4 != rgba.len) {
             return err.InvalidByteLength;
         }
-        let pixels = ManagedVec<Color32>.init(alloc);
-        pixels.reserve(count)?;
+        let pixels = OwnedList<Color32>.initCapacity(alloc, count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 4;
@@ -374,8 +372,7 @@ pub struct ColorImage {
         if (count != gray.len) {
             return err.InvalidByteLength;
         }
-        let pixels = ManagedVec<Color32>.init(alloc);
-        pixels.reserve(count)?;
+        let pixels = OwnedList<Color32>.initCapacity(alloc, count)?;
         for (g of gray) {
             pixels.appendAssumeCapacity(Color32.fromGray(g));
         }
@@ -392,8 +389,7 @@ pub struct ColorImage {
         if (count * 3 != rgb.len) {
             return err.InvalidByteLength;
         }
-        let pixels = ManagedVec<Color32>.init(alloc);
-        pixels.reserve(count)?;
+        let pixels = OwnedList<Color32>.initCapacity(alloc, count)?;
         let i: usize = 0;
         while (i < count) : (i += 1) {
             const o = i * 3;
@@ -429,7 +425,7 @@ pub struct ColorImage {
 
     /// Deep-clone this image.
     pub fn clone(alloc: std.mem.Allocator): ColorImage! {
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
+        let pixels = OwnedList<Color32>.init();
         errdefer pixels.deinit(alloc);
         pixels.appendSlice(alloc, _.pixels.items)?;
         return ColorImage{
@@ -507,7 +503,7 @@ pub struct ColorImage {
         if (x + w > _.width() || y + h > _.height()) {
             return err.OutOfBounds;
         }
-        let pixels: std.ArrayListUnmanaged(Color32) = .empty;
+        let pixels = OwnedList<Color32>.init();
         errdefer pixels.deinit(alloc);
         pixels.ensureTotalCapacity(alloc, w * h)?;
         for (row of y..(y + h)) {

@@ -2,6 +2,7 @@
 const std = @import("std");
 import { FontFamily } from "./font_id.cp";
 import { FontData } from "./font_data.cp";
+import { OwnedList } from "../util.cp";
 
 /// Whether an inserted font goes before or after existing fonts of a family.
 pub enum FontPriority {
@@ -29,13 +30,13 @@ pub struct InsertFontFamily {
 pub struct FontInsert {
     name: []const u8,
     data: FontData,
-    families: std.ArrayListUnmanaged(InsertFontFamily) = .empty,
+    families: OwnedList<InsertFontFamily> = OwnedList<InsertFontFamily>.init(),
 
     pub static fn new(name: []const u8, data: FontData): FontInsert {
         return FontInsert{
             name: name,
             data: data,
-            families: .empty,
+            families: OwnedList<InsertFontFamily>.init(),
         };
     }
 
@@ -54,7 +55,7 @@ pub struct NamedFontData {
 /// Family fallback list entry inside `FontDefinitions`.
 pub struct FamilyFontList {
     family: FontFamily,
-    font_names: std.ArrayListUnmanaged([]const u8) = .empty,
+    font_names: OwnedList<[]const u8> = OwnedList<[]const u8>.init(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.font_names.deinit(alloc);
@@ -64,19 +65,19 @@ pub struct FamilyFontList {
 /// Describes a set of pre-configured fonts and per-family fallback chains.
 pub struct FontDefinitions {
     /// Registered font names and their definitions.
-    font_data: std.ArrayListUnmanaged(NamedFontData) = .empty,
+    font_data: OwnedList<NamedFontData> = OwnedList<NamedFontData>.init(),
     /// Which font names (in priority order) to use for each `FontFamily`.
-    families: std.ArrayListUnmanaged(FamilyFontList) = .empty,
+    families: OwnedList<FamilyFontList> = OwnedList<FamilyFontList>.init(),
 
     /// Create an empty `FontDefinitions` with empty Proportional and Monospace families.
     pub static fn empty(alloc: std.mem.Allocator): FontDefinitions! {
         let defs = FontDefinitions{
-            font_data: .empty,
-            families: .empty,
+            font_data: OwnedList<NamedFontData>.init(),
+            families: OwnedList<FamilyFontList>.init(),
         };
         errdefer defs.deinit(alloc);
-        defs.families.append(alloc, FamilyFontList{ family: .Proportional, font_names: .empty })?;
-        defs.families.append(alloc, FamilyFontList{ family: .Monospace, font_names: .empty })?;
+        defs.families.append(alloc, FamilyFontList{ family: .Proportional, font_names: OwnedList<[]const u8>.init() })?;
+        defs.families.append(alloc, FamilyFontList{ family: .Monospace, font_names: OwnedList<[]const u8>.init() })?;
         return defs;
     }
 
@@ -137,7 +138,7 @@ pub struct FontDefinitions {
                 return;
             }
         }
-        let new_list = FamilyFontList{ family: family, font_names: .empty };
+        let new_list = FamilyFontList{ family: family, font_names: OwnedList<[]const u8>.init() };
         errdefer new_list.deinit(alloc);
         new_list.font_names.append(alloc, font_name)?;
         _.families.append(alloc, new_list)?;

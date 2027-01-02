@@ -1,6 +1,7 @@
 // packages/epaint/src/text/galley.cp — Galley, PlacedRow, Row, RowVisuals, Glyph & cursor navigation (epaint::text::galley)
 const std = @import("std");
 import { OwnedBytes } from "cap:col";
+import { OwnedList } from "../util.cp";
 
 import {
     Pos2,
@@ -130,7 +131,7 @@ pub struct RowVisuals {
 pub struct Row {
     section_index_at_start: u32 = 0,
     /// One glyph per character on this row.
-    glyphs: std.ArrayListUnmanaged(Glyph) = .empty,
+    glyphs: OwnedList<Glyph> = OwnedList<Glyph>.init(),
     /// Logical size based on font heights (includes leading and trailing whitespace).
     size: Vec2 = Vec2.ZERO,
     /// Tessellated row mesh.
@@ -139,7 +140,7 @@ pub struct Row {
     pub static fn default(): Row {
         return Row{
             section_index_at_start: 0,
-            glyphs: .empty,
+            glyphs: OwnedList<Glyph>.init(),
             size: Vec2.ZERO,
             visuals: RowVisuals.default(),
         };
@@ -151,7 +152,7 @@ pub struct Row {
     }
 
     pub fn clone(alloc: std.mem.Allocator): Row! {
-        let glyphs_copy: std.ArrayListUnmanaged(Glyph) = .empty;
+        let glyphs_copy = OwnedList<Glyph>.init();
         errdefer glyphs_copy.deinit(alloc);
         glyphs_copy.appendSlice(alloc, _.glyphs.items)?;
         const vis_copy = _.visuals.clone(alloc)?;
@@ -267,7 +268,7 @@ pub struct Galley {
     /// Original layout job.
     job: LayoutJob = LayoutJob.default(),
     /// Rows of text from top to bottom.
-    rows: std.ArrayListUnmanaged(PlacedRow) = .empty,
+    rows: OwnedList<PlacedRow> = OwnedList<PlacedRow>.init(),
     /// True if text was truncated due to `TextWrapping.max_rows`.
     elided: bool = false,
     /// Bounding rectangle (`rect.top() == 0.0`).
@@ -286,7 +287,7 @@ pub struct Galley {
     pub static fn default(): Galley {
         return Galley{
             job: LayoutJob.default(),
-            rows: .empty,
+            rows: OwnedList<PlacedRow>.init(),
             elided: false,
             rect: Rect.ZERO,
             mesh_bounds: Rect.NOTHING,
@@ -308,7 +309,7 @@ pub struct Galley {
     pub fn clone(alloc: std.mem.Allocator): Galley! {
         let out = Galley{
             job: _.job.clone(alloc)?,
-            rows: .empty,
+            rows: OwnedList<PlacedRow>.init(),
             elided: _.elided,
             rect: _.rect,
             mesh_bounds: _.mesh_bounds,
@@ -360,7 +361,7 @@ pub struct Galley {
     pub static fn concat(alloc: std.mem.Allocator, job: LayoutJob, galleys: []const Galley, pixels_per_point: f32): Galley! {
         let merged = Galley{
             job: job,
-            rows: .empty,
+            rows: OwnedList<PlacedRow>.init(),
             elided: false,
             rect: Rect.ZERO,
             mesh_bounds: Rect.NOTHING,

@@ -2,6 +2,7 @@
 const std = @import("std");
 import { Pos2, pos2, Rect, Vec2, vec2 } from "../../../emath/src/index.cp";
 import { QuadraticBezierShape, CubicBezierShape } from "./bezier_shape.cp";
+import { OwnedList } from "../util.cp";
 
 /// Pair of split quadratic Bézier control-point triples `[left, right]`.
 pub struct QuadraticSplit {
@@ -293,7 +294,7 @@ fn flattenQuadRec(
     pts: [3]Pos2,
     tol_sq: f32,
     depth: usize,
-    out: *std.ArrayListUnmanaged(Pos2),
+    out: *OwnedList<Pos2>,
 ): ! {
     if (depth >= 12 || quadraticFlatnessSq(pts) <= tol_sq) {
         try out.append(alloc, pts[2]);
@@ -309,8 +310,8 @@ pub fn flattenQuadraticAdaptive(
     alloc: std.mem.Allocator,
     pts: [3]Pos2,
     tolerance: f32,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     const tol = @max(1.0e-3, tolerance);
     try out.append(alloc, pts[0]);
@@ -323,7 +324,7 @@ fn flattenCubicRec(
     pts: [4]Pos2,
     tol_sq: f32,
     depth: usize,
-    out: *std.ArrayListUnmanaged(Pos2),
+    out: *OwnedList<Pos2>,
 ): ! {
     if (depth >= 12 || cubicFlatnessSq(pts) <= tol_sq) {
         try out.append(alloc, pts[3]);
@@ -339,8 +340,8 @@ pub fn flattenCubicAdaptive(
     alloc: std.mem.Allocator,
     pts: [4]Pos2,
     tolerance: f32,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     const tol = @max(1.0e-3, tolerance);
     try out.append(alloc, pts[0]);
@@ -350,7 +351,7 @@ pub fn flattenCubicAdaptive(
 
 /// Arc-length lookup table for uniform-speed sampling along a parametric curve.
 pub struct ArcLengthLut {
-    samples: std.ArrayListUnmanaged(f32) = .empty,
+    samples: OwnedList<f32> = OwnedList<f32>.init(),
     total_length: f32 = 0.0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -511,8 +512,8 @@ pub fn cubicToQuadratics(
     alloc: std.mem.Allocator,
     pts: [4]Pos2,
     tolerance: f32,
-): std.ArrayListUnmanaged([3]Pos2)! {
-    let out: std.ArrayListUnmanaged([3]Pos2) = .empty;
+): OwnedList<[3]Pos2>! {
+    let out = OwnedList<[3]Pos2>.init();
     errdefer out.deinit(alloc);
     const tol = @max(1.0e-3, tolerance);
     try cubicToQuadRec(alloc, pts, tol * tol, 0, &out);
@@ -524,7 +525,7 @@ fn cubicToQuadRec(
     pts: [4]Pos2,
     tol_sq: f32,
     depth: usize,
-    out: *std.ArrayListUnmanaged([3]Pos2),
+    out: *OwnedList<[3]Pos2>,
 ): ! {
     // Distance between the two candidate quadratic control points (3*p1 - p0)/2 and (3*p2 - p3)/2
     const c1 = pos2((3.0 * pts[1].x - pts[0].x) * 0.5, (3.0 * pts[1].y - pts[0].y) * 0.5);

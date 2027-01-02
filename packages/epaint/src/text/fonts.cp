@@ -12,6 +12,7 @@ import { Galley } from "./galley.cp";
 import { GalleyCache, ViewportKey, MissingGlyphPolicy } from "./galley_cache.cp";
 import { FontsImpl } from "./fonts_impl.cp";
 import { layout } from "./text_layout.cp";
+import { OwnedList } from "../util.cp";
 
 struct ViewportCacheEntry {
     key: ViewportKey,
@@ -25,7 +26,7 @@ struct ViewportCacheEntry {
 /// independent per-viewport `GalleyCache` instances.
 pub struct Fonts {
     fonts: FontsImpl,
-    viewport_caches: std.ArrayListUnmanaged(ViewportCacheEntry) = .empty,
+    viewport_caches: OwnedList<ViewportCacheEntry> = OwnedList<ViewportCacheEntry>.init(),
 
     /// Create a new `Fonts` instance.
     pub static fn new(
@@ -38,7 +39,7 @@ pub struct Fonts {
         const impl_val = FontsImpl.new(alloc, pixels_per_point, max_texture_side, text_options, definitions)?;
         return Fonts{
             fonts: impl_val,
-            viewport_caches: .empty,
+            viewport_caches: OwnedList<ViewportCacheEntry>.init(),
         };
     }
 

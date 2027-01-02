@@ -2,6 +2,7 @@
 const std = @import("std");
 import { LayoutJob } from "./layout_job.cp";
 import { Galley } from "./galley.cp";
+import { OwnedList } from "../util.cp";
 
 /// Identifies an independently rendered viewport's text-layout cache.
 pub struct ViewportKey {
@@ -44,12 +45,12 @@ struct CachedGalley {
 /// evicting entries not accessed in the previous pass.
 pub struct GalleyCache {
     generation: u32 = 0,
-    entries: std.ArrayListUnmanaged(CachedGalley) = .empty,
+    entries: OwnedList<CachedGalley> = OwnedList<CachedGalley>.init(),
 
     pub static fn default(): GalleyCache {
         return GalleyCache{
             generation: 0,
-            entries: .empty,
+            entries: OwnedList<CachedGalley>.init(),
         };
     }
 

@@ -3,6 +3,7 @@ const std = @import("std");
 import { FontFamily } from "./font_id.cp";
 import { FontDefinitions, FontInsert } from "./font_definitions.cp";
 import { FaceStore, FontFaceKey } from "./face_store.cp";
+import { OwnedList } from "../util.cp";
 
 /// Callback for on-demand font discovery for a grapheme cluster.
 pub type DiscoverFontFn = fn (alloc: std.mem.Allocator, family: FontFamily, cluster: []const u8) FontInsert?;
@@ -26,13 +27,13 @@ pub struct FontProvider {
 
 /// Manages configured `FontDefinitions` and optional dynamic `FontProvider`s.
 pub struct FontProviders {
-    providers: std.ArrayListUnmanaged(FontProvider) = .empty,
-    discovered: std.ArrayListUnmanaged(FontInsert) = .empty,
+    providers: OwnedList<FontProvider> = OwnedList<FontProvider>.init(),
+    discovered: OwnedList<FontInsert> = OwnedList<FontInsert>.init(),
 
     pub static fn default(): FontProviders {
         return FontProviders{
-            providers: .empty,
-            discovered: .empty,
+            providers: OwnedList<FontProvider>.init(),
+            discovered: OwnedList<FontInsert>.init(),
         };
     }
 
@@ -58,7 +59,7 @@ pub struct FontProviders {
         definitions: *const FontDefinitions,
         family: FontFamily,
         faces: *FaceStore,
-        chain_out: *std.ArrayListUnmanaged(FontFaceKey),
+        chain_out: *OwnedList<FontFaceKey>,
     ): ! {
         const names = definitions.familyFonts(family);
         for (font_name of names) {

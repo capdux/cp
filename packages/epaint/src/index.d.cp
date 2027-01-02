@@ -56,5 +56,6 @@ import { LayoutJob, LayoutSection, TextFormat, TextWrapMode, TextWrapping } from
 import { LocationHash, StyledMetrics } from "./text/styled_metrics.cp";
 import { layout } from "./text/text_layout.cp";
 import { countChars, invisibleChar, isBreakingSpace, isCjk, isCjkBreakAllowed, isCjkIdeograph, isCombiningMark, isKana, isWhitespace, nextCodepoint } from "./text/unicode.cp";
-export fn tessellateShapes(alloc: std.mem.Allocator, pixels_per_point: f32, options: TessellationOptions, font_tex_size: [2]usize, prepared_discs: &[]PreparedDisc, shapes: &[]ClippedShape): !std.ArrayListUnmanaged(ClippedPrimitive);
-export fn freeClippedPrimitives(alloc: std.mem.Allocator, prims: *std.ArrayListUnmanaged(ClippedPrimitive)!);
+import { OwnedList } from "./util.cp";
+export fn tessellateShapes(alloc: std.mem.Allocator, pixels_per_point: f32, options: TessellationOptions, font_tex_size: [2]usize, prepared_discs: &[]PreparedDisc, shapes: &[]ClippedShape): !OwnedList<ClippedPrimitive>;
+export fn freeClippedPrimitives(alloc: std.mem.Allocator, prims: *OwnedList<ClippedPrimitive>!);

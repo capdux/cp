@@ -2,6 +2,7 @@
 const std = @import("std");
 import { Rangef } from "../../../emath/src/index.cp";
 import { FontTweak, Tag } from "./font_tweak.cp";
+import { OwnedList } from "../util.cp";
 
 /// A single variation axis of a variable font, e.g. weight (`wght`) or width (`wdth`).
 pub struct FontVariationAxis {
@@ -111,8 +112,8 @@ pub struct FontData {
     }
 
     /// Parse OpenType `fvar` table (if present) to discover variable font axes.
-    pub fn variationAxes(alloc: std.mem.Allocator): std.ArrayListUnmanaged(FontVariationAxis)! {
-        let out: std.ArrayListUnmanaged(FontVariationAxis) = .empty;
+    pub fn variationAxes(alloc: std.mem.Allocator): OwnedList<FontVariationAxis>! {
+        let out = OwnedList<FontVariationAxis>.init();
         errdefer out.deinit(alloc);
 
         const data = _.font_bytes;

@@ -3,6 +3,7 @@ const std = @import("std");
 import { TextOptions } from "../image.cp";
 import { FontData } from "./font_data.cp";
 import { FontFace } from "./font_face.cp";
+import { OwnedList } from "../util.cp";
 
 /// Unique key identifying a single installed `FontFace` in `FaceStore`.
 pub struct FontFaceKey {
@@ -33,13 +34,13 @@ struct FaceEntry {
 pub struct FaceStore {
     options: TextOptions = TextOptions.default(),
     next_id: u64 = 1,
-    entries: std.ArrayListUnmanaged(FaceEntry) = .empty,
+    entries: OwnedList<FaceEntry> = OwnedList<FaceEntry>.init(),
 
     pub static fn new(opts: TextOptions): FaceStore {
         return FaceStore{
             options: opts,
             next_id: 1,
-            entries: .empty,
+            entries: OwnedList<FaceEntry>.init(),
         };
     }
 

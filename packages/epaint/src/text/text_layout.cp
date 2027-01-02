@@ -1,6 +1,7 @@
 // packages/epaint/src/text/text_layout.cp — Full rich-text layout engine: paragraphs, wrapping, alignment, justification, elision & mesh generation (epaint::text::text_layout)
 const std = @import("std");
 import { ManagedVec } from "cap:col";
+import { OwnedList } from "../util.cp";
 
 import {
     Align,
@@ -21,7 +22,7 @@ import { nextCodepoint, isBreakingSpace, isCjk, isCjkBreakAllowed, invisibleChar
 
 /// Internal laid-out paragraph representation before final vertical placement.
 struct Paragraph {
-    glyphs: std.ArrayListUnmanaged(Glyph) = .empty,
+    glyphs: OwnedList<Glyph> = OwnedList<Glyph>.init(),
     ends_with_newline: bool = false,
     start_section: u32 = 0,
     leading_space: f32 = 0.0,
@@ -38,7 +39,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
     const ppp = fonts.getPixelsPerPoint();
     let galley = Galley{
         job: job_in,
-        rows: .empty,
+        rows: OwnedList<PlacedRow>.init(),
         elided: false,
         rect: Rect.ZERO,
         mesh_bounds: Rect.NOTHING,
@@ -77,7 +78,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
     }
 
     let current_para = Paragraph{
-        glyphs: .empty,
+        glyphs: OwnedList<Glyph>.init(),
         ends_with_newline: false,
         start_section: 0,
         leading_space: galley.job.sections.items[0].leading_space,
@@ -103,7 +104,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
                 current_para.ends_with_newline = true;
                 paragraphs.push(current_para)?;
                 current_para = Paragraph{
-                    glyphs: .empty,
+                    glyphs: OwnedList<Glyph>.init(),
                     ends_with_newline: false,
                     start_section: u32(sec_idx),
                     leading_space: 0.0,
@@ -192,7 +193,7 @@ pub fn layout(alloc: std.mem.Allocator, fonts: *FontsImpl, job_in: LayoutJob): G
 
             let row = Row{
                 section_index_at_start: para.start_section,
-                glyphs: .empty,
+                glyphs: OwnedList<Glyph>.init(),
                 size: Vec2.ZERO,
                 visuals: RowVisuals.default(),
             };

@@ -66,7 +66,7 @@ pub import {
     TextureRecord,
     TexturesDelta,
 } from "./textures.cp";
-pub import { hashBytes, hashCombine, hashF32, hashU64 } from "./util.cp";
+pub import { OwnedList, hashBytes, hashCombine, hashF32, hashU64 } from "./util.cp";
 pub import { ViewportInPixels } from "./viewport.cp";
 
 // Tessellator pipeline
@@ -325,14 +325,14 @@ pub fn tessellateShapes(
     font_tex_size: [2]usize,
     prepared_discs: []const PreparedDisc,
     shapes: []const ClippedShape,
-): std.ArrayListUnmanaged(ClippedPrimitive)! {
+): OwnedList<ClippedPrimitive>! {
     let tess = try Tessellator.new(alloc, pixels_per_point, options, font_tex_size, prepared_discs);
     defer tess.deinit(alloc);
     return try tess.tessellateShapes(alloc, shapes);
 }
 
 /// Free a list of `ClippedPrimitive`s returned by `tessellateShapes`.
-pub fn freeClippedPrimitives(alloc: std.mem.Allocator, prims: *std.ArrayListUnmanaged(ClippedPrimitive)) {
+pub fn freeClippedPrimitives(alloc: std.mem.Allocator, prims: *OwnedList<ClippedPrimitive>) {
     for (*p of prims.items) {
         p.deinit(alloc);
     }

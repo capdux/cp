@@ -5,6 +5,7 @@ import { FontDefinitions } from "./font_definitions.cp";
 import { FaceStore, FontFaceKey } from "./face_store.cp";
 import { FontProviders } from "./font_provider.cp";
 import { nextCodepoint } from "./unicode.cp";
+import { OwnedList } from "../util.cp";
 
 /// Compact integer index of a `Family` inside `FontsImpl`.
 pub struct FamilyKey {
@@ -27,8 +28,8 @@ struct CharFaceEntry {
 /// Fallback chain of `FontFaceKey`s for a single `FontFamily`, with char resolution caching.
 pub struct Family {
     family: FontFamily,
-    chain: std.ArrayListUnmanaged(FontFaceKey) = .empty,
-    face_cache: std.ArrayListUnmanaged(CharFaceEntry) = .empty,
+    chain: OwnedList<FontFaceKey> = OwnedList<FontFaceKey>.init(),
+    face_cache: OwnedList<CharFaceEntry> = OwnedList<CharFaceEntry>.init(),
 
     pub static fn new(
         alloc: std.mem.Allocator,
@@ -39,8 +40,8 @@ pub struct Family {
     ): Family! {
         let fam = Family{
             family: family,
-            chain: .empty,
-            face_cache: .empty,
+            chain: OwnedList<FontFaceKey>.init(),
+            face_cache: OwnedList<CharFaceEntry>.init(),
         };
         errdefer fam.deinit(alloc);
         providers.installForFamily(alloc, definitions, family, faces, &fam.chain)?;
@@ -133,8 +134,8 @@ pub struct Family {
     }
 
     /// Return the list of face names in priority order.
-    pub fn faceNames(alloc: std.mem.Allocator, faces: *const FaceStore): std.ArrayListUnmanaged([]const u8)! {
-        let out: std.ArrayListUnmanaged([]const u8) = .empty;
+    pub fn faceNames(alloc: std.mem.Allocator, faces: *const FaceStore): OwnedList<[]const u8>! {
+        let out = OwnedList<[]const u8>.init();
         errdefer out.deinit(alloc);
         for (key of _.chain.items) {
             if (face := faces.get(key)) {

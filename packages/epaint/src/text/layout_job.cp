@@ -8,6 +8,7 @@ import { Stroke } from "../stroke.cp";
 import { FontId } from "./font_id.cp";
 import { VariationCoords } from "./font_tweak.cp";
 import { ByteIndex, ByteRange } from "./index.cp";
+import { OwnedList } from "../util.cp";
 
 /// Formatting options for a contiguous section of text.
 pub struct TextFormat {
@@ -227,9 +228,9 @@ pub struct TextWrapping {
 /// Describes a rich-text layout task with mixed fonts, colors, backgrounds, and wrapping rules.
 pub struct LayoutJob {
     /// Complete UTF-8 text of the job.
-    text: std.ArrayListUnmanaged(u8) = .empty,
+    text: OwnedList<u8> = OwnedList<u8>.init(),
     /// Contiguous, ordered, non-overlapping sections covering `text`.
-    sections: std.ArrayListUnmanaged(LayoutSection) = .empty,
+    sections: OwnedList<LayoutSection> = OwnedList<LayoutSection>.init(),
     /// Wrapping and elision rules.
     wrap: TextWrapping = TextWrapping.default(),
     /// Minimum height of the first row.
@@ -247,8 +248,8 @@ pub struct LayoutJob {
 
     pub static fn default(): LayoutJob {
         return LayoutJob{
-            text: .empty,
-            sections: .empty,
+            text: OwnedList<u8>.init(),
+            sections: OwnedList<LayoutSection>.init(),
             wrap: TextWrapping.default(),
             first_row_min_height: 0.0,
             break_on_newline: true,
@@ -266,8 +267,8 @@ pub struct LayoutJob {
 
     pub fn clone(alloc: std.mem.Allocator): LayoutJob! {
         let out = LayoutJob{
-            text: .empty,
-            sections: .empty,
+            text: OwnedList<u8>.init(),
+            sections: OwnedList<LayoutSection>.init(),
             wrap: _.wrap,
             first_row_min_height: _.first_row_min_height,
             break_on_newline: _.break_on_newline,

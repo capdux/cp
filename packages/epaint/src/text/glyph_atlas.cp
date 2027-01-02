@@ -8,6 +8,7 @@ import { FontFamily } from "./font_id.cp";
 import { FontPriority } from "./font_definitions.cp";
 import { GlyphBitmap } from "./glyph_rasterizer.cp";
 import { StyledMetrics } from "./styled_metrics.cp";
+import { OwnedList } from "../util.cp";
 
 /// Maximum width or height of a single rasterized glyph in the atlas.
 pub const MAX_GLYPH_SIZE: usize = 1024;
@@ -170,8 +171,8 @@ struct RasterGlyphEntry {
 /// The font atlas plus all glyph caches pointing into it.
 pub struct GlyphAtlas {
     atlas: TextureAtlas,
-    outline_glyphs: std.ArrayListUnmanaged(OutlineGlyphEntry) = .empty,
-    raster_glyphs: std.ArrayListUnmanaged(RasterGlyphEntry) = .empty,
+    outline_glyphs: OwnedList<OutlineGlyphEntry> = OwnedList<OutlineGlyphEntry>.init(),
+    raster_glyphs: OwnedList<RasterGlyphEntry> = OwnedList<RasterGlyphEntry>.init(),
 
     /// Create a new `GlyphAtlas` with width up to `max_texture_side` (default 2048) and initial height 32.
     pub static fn new(alloc: std.mem.Allocator, max_texture_side: usize, text_options: TextOptions): GlyphAtlas! {
@@ -180,8 +181,8 @@ pub struct GlyphAtlas {
         const atlas = TextureAtlas.new(alloc, atlas_sz, text_options)?;
         return GlyphAtlas{
             atlas: atlas,
-            outline_glyphs: .empty,
-            raster_glyphs: .empty,
+            outline_glyphs: OwnedList<OutlineGlyphEntry>.init(),
+            raster_glyphs: OwnedList<RasterGlyphEntry>.init(),
         };
     }
 

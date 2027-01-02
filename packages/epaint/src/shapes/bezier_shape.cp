@@ -4,6 +4,7 @@ import { Pos2, pos2, Rect, RectTransform, fastMidpointF32 } from "../../../emath
 import { Color32 } from "../../../ecolor/src/index.cp";
 import { PathStroke } from "../stroke.cp";
 import { PathShape } from "./path_shape.cp";
+import { OwnedList } from "../util.cp";
 
 /// A quadratic Bézier curve defined by 3 points `[start, control, end]`.
 pub struct QuadraticBezierShape {
@@ -91,10 +92,10 @@ pub struct QuadraticBezierShape {
     }
 
     /// Flatten this quadratic Bézier curve into polyline vertices using Raph Levien's parabolic integral algorithm.
-    pub fn flatten(alloc: std.mem.Allocator, tolerance_opt: f32?): std.ArrayListUnmanaged(Pos2)! {
+    pub fn flatten(alloc: std.mem.Allocator, tolerance_opt: f32?): OwnedList<Pos2>! {
         const raw_tol = tolerance_opt ?? (@abs(_.points[0].x - _.points[2].x) * 0.001);
         const tol = @max(raw_tol, 1e-4);
-        let out: std.ArrayListUnmanaged(Pos2) = .empty;
+        let out = OwnedList<Pos2>.init();
         errdefer out.deinit(alloc);
         out.append(alloc, _.points[0])?;
 
@@ -261,10 +262,10 @@ pub struct CubicBezierShape {
     }
 
     /// Flatten this cubic Bézier curve into polyline vertices.
-    pub fn flatten(alloc: std.mem.Allocator, tolerance_opt: f32?): std.ArrayListUnmanaged(Pos2)! {
+    pub fn flatten(alloc: std.mem.Allocator, tolerance_opt: f32?): OwnedList<Pos2>! {
         const raw_tol = tolerance_opt ?? (@abs(_.points[0].x - _.points[3].x) * 0.001);
         const tol = @max(raw_tol, 1e-4);
-        let out: std.ArrayListUnmanaged(Pos2) = .empty;
+        let out = OwnedList<Pos2>.init();
         errdefer out.deinit(alloc);
         out.append(alloc, _.points[0])?;
 
@@ -295,12 +296,12 @@ pub struct CubicBezierShape {
     }
 
     /// Convert to one or two `PathShape`s (splitting at baseline crossing if `closed`).
-    pub fn toPathShapes(alloc: std.mem.Allocator, tolerance_opt: f32?, epsilon_opt: f32?): std.ArrayListUnmanaged(PathShape)! {
+    pub fn toPathShapes(alloc: std.mem.Allocator, tolerance_opt: f32?, epsilon_opt: f32?): OwnedList<PathShape>! {
         const raw_tol = tolerance_opt ?? (@abs(_.points[0].x - _.points[3].x) * 0.001);
         const tol = @max(raw_tol, 1e-4);
         const eps = epsilon_opt ?? 1.0e-5;
 
-        let shapes: std.ArrayListUnmanaged(PathShape) = .empty;
+        let shapes = OwnedList<PathShape>.init();
         errdefer {
             for (*s of shapes.items) s.deinit(alloc);
             shapes.deinit(alloc);

@@ -10,6 +10,7 @@ import { BandPoint, BandShape } from "./shapes/band_shape.cp";
 import { PathPoint, PathType } from "./tessellator_core.cp";
 import { strokePath } from "./tessellator_path.cp";
 import { PathStroke } from "./stroke.cp";
+import { OwnedList } from "./util.cp";
 
 /// A validated contiguous run of `BandPoint`s with strictly increasing X coordinates.
 pub struct BandRun {
@@ -18,8 +19,8 @@ pub struct BandRun {
 }
 
 /// Split a `BandShape`'s point slice into contiguous valid runs where `p.isValid()` and `x` is strictly increasing.
-pub fn splitBandRuns(alloc: std.mem.Allocator, points: []const BandPoint): std.ArrayListUnmanaged(BandRun)! {
-    let runs: std.ArrayListUnmanaged(BandRun) = .empty;
+pub fn splitBandRuns(alloc: std.mem.Allocator, points: []const BandPoint): OwnedList<BandRun>! {
+    let runs = OwnedList<BandRun>.init();
     errdefer runs.deinit(alloc);
 
     let i: usize = 0;

@@ -3,11 +3,12 @@ const std = @import("std");
 import { Pos2, Rect } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
 import { PathStroke } from "../stroke.cp";
+import { OwnedList } from "../util.cp";
 
 /// A polyline or closed convex polygon path which can be stroked and/or filled.
 pub struct PathShape {
     /// Vertices of the path (filled paths prefer clockwise order).
-    points: std.ArrayListUnmanaged(Pos2) = .empty,
+    points: OwnedList<Pos2> = OwnedList<Pos2>.init(),
     /// If true, connect last point back to first (required for non-transparent fill).
     closed: bool = false,
     /// Fill color (only supported for convex closed polygons).
@@ -17,7 +18,7 @@ pub struct PathShape {
 
     /// Create an open polyline through `pts`.
     pub static fn line(alloc: std.mem.Allocator, pts: []const Pos2, stroke_in: PathStroke): PathShape! {
-        let list: std.ArrayListUnmanaged(Pos2) = .empty;
+        let list = OwnedList<Pos2>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, pts)?;
         return PathShape{
@@ -30,7 +31,7 @@ pub struct PathShape {
 
     /// Create a closed polyline loop through `pts`.
     pub static fn closedLine(alloc: std.mem.Allocator, pts: []const Pos2, stroke_in: PathStroke): PathShape! {
-        let list: std.ArrayListUnmanaged(Pos2) = .empty;
+        let list = OwnedList<Pos2>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, pts)?;
         return PathShape{
@@ -43,7 +44,7 @@ pub struct PathShape {
 
     /// Create a filled convex polygon with optional stroke.
     pub static fn convexPolygon(alloc: std.mem.Allocator, pts: []const Pos2, fill_color: Color32, stroke_in: PathStroke): PathShape! {
-        let list: std.ArrayListUnmanaged(Pos2) = .empty;
+        let list = OwnedList<Pos2>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, pts)?;
         return PathShape{
@@ -59,7 +60,7 @@ pub struct PathShape {
     }
 
     pub fn clone(alloc: std.mem.Allocator): PathShape! {
-        let list: std.ArrayListUnmanaged(Pos2) = .empty;
+        let list = OwnedList<Pos2>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, _.points.items)?;
         return PathShape{

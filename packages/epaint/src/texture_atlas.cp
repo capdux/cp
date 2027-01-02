@@ -3,6 +3,7 @@ const std = @import("std");
 import { Rect, pos2, remapClampF32 } from "../../emath/src/index.cp";
 import { Color32 } from "../../ecolor/src/index.cp";
 import { ColorImage, ImageData, ImageDelta, TextOptions, TextureOptions } from "./image.cp";
+import { OwnedList } from "./util.cp";
 
 /// Integer bounding box for dirty region tracking inside `TextureAtlas`.
 struct Rectu {
@@ -61,7 +62,7 @@ pub struct TextureAtlas {
     cursor_y: usize = 0,
     row_height: usize = 0,
     overflowed: bool = false,
-    discs: std.ArrayListUnmanaged(PrerasterizedDisc) = .empty,
+    discs: OwnedList<PrerasterizedDisc> = OwnedList<PrerasterizedDisc>.init(),
     options: TextOptions = TextOptions.default(),
 
     /// Create a new `TextureAtlas` of `size = [width, height]` (width should be >= 256).
@@ -77,7 +78,7 @@ pub struct TextureAtlas {
             cursor_y: 0,
             row_height: 0,
             overflowed: false,
-            discs: .empty,
+            discs: OwnedList<PrerasterizedDisc>.init(),
             options: options,
         };
         errdefer atlas.discs.deinit(alloc);
@@ -152,12 +153,12 @@ pub struct TextureAtlas {
     }
 
     /// Returns normalized UV locations and sizes of pre-rasterized discs in this atlas.
-    pub fn preparedDiscs(alloc: std.mem.Allocator): std.ArrayListUnmanaged(PreparedDisc)! {
+    pub fn preparedDiscs(alloc: std.mem.Allocator): OwnedList<PreparedDisc>! {
         const res = _.resolution();
         const inv_w = 1.0 / f32(res[0]);
         const inv_h = 1.0 / f32(res[1]);
 
-        let out: std.ArrayListUnmanaged(PreparedDisc) = .empty;
+        let out = OwnedList<PreparedDisc>.init();
         errdefer out.deinit(alloc);
         out.ensureTotalCapacity(alloc, _.discs.items.len)?;
 

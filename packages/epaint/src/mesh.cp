@@ -2,6 +2,7 @@
 const std = @import("std");
 import { Pos2, pos2, Rect, Rot2, TSTransform, Vec2 } from "../../emath/src/index.cp";
 import { Color32 } from "../../ecolor/src/index.cp";
+import { OwnedList } from "./util.cp";
 
 /// The UV coordinate of a white region of the texture mesh.
 ///
@@ -123,9 +124,9 @@ pub struct Vertex {
 /// A version of `Mesh` that uses 16-bit indices for legacy render backends.
 pub struct Mesh16 {
     /// Triangle indices (length is always a multiple of 3).
-    indices: std.ArrayListUnmanaged(u16) = .empty,
+    indices: OwnedList<u16> = OwnedList<u16>.init(),
     /// Vertex data indexed by `indices`.
-    vertices: std.ArrayListUnmanaged(Vertex) = .empty,
+    vertices: OwnedList<Vertex> = OwnedList<Vertex>.init(),
     /// The texture to use when drawing these triangles.
     texture_id: TextureId = TextureId{ Managed: 0 },
 
@@ -156,17 +157,17 @@ pub struct Mesh16 {
 /// Textured triangles in two dimensions.
 pub struct Mesh {
     /// Draw as triangles (length is always a multiple of 3).
-    indices: std.ArrayListUnmanaged(u32) = .empty,
+    indices: OwnedList<u32> = OwnedList<u32>.init(),
     /// Vertex data indexed by `indices`.
-    vertices: std.ArrayListUnmanaged(Vertex) = .empty,
+    vertices: OwnedList<Vertex> = OwnedList<Vertex>.init(),
     /// The texture to use when drawing these triangles.
     texture_id: TextureId = TextureId{ Managed: 0 },
 
     /// Default empty mesh using `TextureId.default()`.
     pub static fn default(): Mesh {
         return Mesh{
-            indices: .empty,
-            vertices: .empty,
+            indices: OwnedList<u32>.init(),
+            vertices: OwnedList<Vertex>.init(),
             texture_id: TextureId.default(),
         };
     }
@@ -174,8 +175,8 @@ pub struct Mesh {
     /// Create an empty mesh bound to a specific texture.
     pub static fn withTexture(texture_id: TextureId): Mesh {
         return Mesh{
-            indices: .empty,
-            vertices: .empty,
+            indices: OwnedList<u32>.init(),
+            vertices: OwnedList<Vertex>.init(),
             texture_id: texture_id,
         };
     }
@@ -316,9 +317,9 @@ pub struct Mesh {
     }
 
     /// Split this mesh into one or more `Mesh16` meshes with 16-bit indices.
-    pub fn splitToU16(alloc: std.mem.Allocator): std.ArrayListUnmanaged(Mesh16)! {
+    pub fn splitToU16(alloc: std.mem.Allocator): OwnedList<Mesh16>! {
         const MAX_SIZE: u32 = 65535;
-        let output: std.ArrayListUnmanaged(Mesh16) = .empty;
+        let output = OwnedList<Mesh16>.init();
         errdefer {
             for (*m of output.items) m.deinit(alloc);
             output.deinit(alloc);
@@ -326,8 +327,8 @@ pub struct Mesh {
 
         if (_.vertices.items.len <= usize(MAX_SIZE)) {
             let m = Mesh16{
-                indices: .empty,
-                vertices: .empty,
+                indices: OwnedList<u16>.init(),
+                vertices: OwnedList<Vertex>.init(),
                 texture_id: _.texture_id,
             };
             errdefer m.deinit(alloc);
@@ -369,8 +370,8 @@ pub struct Mesh {
             }
 
             let m = Mesh16{
-                indices: .empty,
-                vertices: .empty,
+                indices: OwnedList<u16>.init(),
+                vertices: OwnedList<Vertex>.init(),
                 texture_id: _.texture_id,
             };
             errdefer m.deinit(alloc);

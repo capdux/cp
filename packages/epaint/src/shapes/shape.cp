@@ -1,6 +1,6 @@
 // packages/epaint/src/shapes/shape.cp — Shape, ClippedShape, ClippedPrimitive, Primitive (epaint::shapes::shape)
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { OwnedList } from "../util.cp";
 
 import { Align2, Pos2, pos2, Rangef, Rect, Rot2, TSTransform, Vec2 } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
@@ -31,7 +31,7 @@ pub enum Shape {
     /// Paint nothing (useful placeholder).
     Noop,
     /// Recursively nested shapes.
-    Vec(std.ArrayListUnmanaged(Shape)),
+    Vec(OwnedList<Shape>),
     /// Circle with optional fill and stroke.
     Circle(CircleShape),
     /// Ellipse with optional fill, stroke, and rotation.
@@ -77,12 +77,11 @@ pub enum Shape {
         switch (_) {
             .Noop => return .Noop,
             .Vec list => {
-                let out = ManagedVec<Shape>.init(alloc);
+                let out = OwnedList<Shape>.initCapacity(alloc, list.items.len)?;
                 errdefer {
                     for (*s of out.items) s.deinit(alloc);
-                    out.deinit();
+                    out.deinit(alloc);
                 }
-                out.reserve(list.items.len)?;
                 for (s of list.items) {
                     out.appendAssumeCapacity(s.clone(alloc)?);
                 }
@@ -234,8 +233,8 @@ pub enum Shape {
         color: Color32,
         spacing: f32,
         radius: f32,
-    ): std.ArrayListUnmanaged(Shape)! {
-        let shapes: std.ArrayListUnmanaged(Shape) = .empty;
+    ): OwnedList<Shape>! {
+        let shapes = OwnedList<Shape>.init();
         errdefer shapes.deinit(alloc);
         if (path.len < 2 || spacing <= 0.0) return shapes;
 
@@ -264,7 +263,7 @@ pub enum Shape {
         stroke_in: Stroke,
         dash_length: f32,
         gap_length: f32,
-    ): std.ArrayListUnmanaged(Shape)! {
+    ): OwnedList<Shape>! {
         const dashes: [1]f32 = [dash_length];
         const gaps: [1]f32 = [gap_length];
         return Shape.dashedLineWithOffset(alloc, path, stroke_in, &dashes, &gaps, 0.0);
@@ -278,8 +277,8 @@ pub enum Shape {
         dash_lengths: []const f32,
         gap_lengths: []const f32,
         dash_offset: f32,
-    ): std.ArrayListUnmanaged(Shape)! {
-        let shapes: std.ArrayListUnmanaged(Shape) = .empty;
+    ): OwnedList<Shape>! {
+        let shapes = OwnedList<Shape>.init();
         errdefer shapes.deinit(alloc);
         if (path.len < 2 || dash_lengths.len == 0 || dash_lengths.len != gap_lengths.len) {
             return shapes;

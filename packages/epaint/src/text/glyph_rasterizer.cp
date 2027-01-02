@@ -5,6 +5,7 @@ import { ColorImage } from "../image.cp";
 import { FontFamily } from "./font_id.cp";
 import { FontPriority } from "./font_definitions.cp";
 import { nextCodepoint } from "./unicode.cp";
+import { OwnedList } from "../util.cp";
 
 /// Input request to a `GlyphRasterizer`.
 pub struct GlyphRasterizerRequest {
@@ -93,7 +94,7 @@ pub struct GlyphRasterizer {
 
     /// Insert into a list unless a rasterizer with the same `key` is already present.
     /// Returns true if inserted.
-    pub fn insertInto(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(GlyphRasterizer)): bool! {
+    pub fn insertInto(alloc: std.mem.Allocator, list: *OwnedList<GlyphRasterizer>): bool! {
         for (existing of list.items) {
             if (std.mem.eql(u8, existing.key, _.key)) {
                 return false;

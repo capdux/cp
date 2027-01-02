@@ -1,6 +1,7 @@
 // packages/epaint/src/text/text_layout_ext.cp — Extended text layout utilities: line break analysis, elision, selection geometry, decoration meshes, cursor navigation & tab expansion (epaint::text::text_layout)
 const std = @import("std");
 import { ManagedVec, OwnedBytes } from "cap:col";
+import { OwnedList } from "../util.cp";
 
 import { Align, Pos2, pos2, Rect, Vec2, vec2 } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
@@ -35,8 +36,8 @@ pub struct BreakOpportunity {
 pub fn findBreakOpportunities(
     alloc: std.mem.Allocator,
     text: []const u8,
-): std.ArrayListUnmanaged(BreakOpportunity)! {
-    let out: std.ArrayListUnmanaged(BreakOpportunity) = .empty;
+): OwnedList<BreakOpportunity>! {
+    let out = OwnedList<BreakOpportunity>.init();
     errdefer out.deinit(alloc);
 
     let byte_idx: usize = 0;
@@ -228,8 +229,8 @@ pub fn computeSelectionRects(
     alloc: std.mem.Allocator,
     galley: *const Galley,
     sel: TextSelectionRange,
-): std.ArrayListUnmanaged(SelectionRect)! {
-    let out: std.ArrayListUnmanaged(SelectionRect) = .empty;
+): OwnedList<SelectionRect>! {
+    let out = OwnedList<SelectionRect>.init();
     errdefer out.deinit(alloc);
     if (sel.isEmpty() || galley.rows.items.len == 0) return out;
 
@@ -345,8 +346,8 @@ fn charWordClass(cp: u21): u8 {
 }
 
 /// Extract all Unicode codepoints from `text` into a temporary array for index-based cursor navigation.
-fn collectCodepoints(alloc: std.mem.Allocator, text: []const u8): std.ArrayListUnmanaged(u21)! {
-    let cps: std.ArrayListUnmanaged(u21) = .empty;
+fn collectCodepoints(alloc: std.mem.Allocator, text: []const u8): OwnedList<u21>! {
+    let cps = OwnedList<u21>.init();
     errdefer cps.deinit(alloc);
     let bi: usize = 0;
     while (bi < text.len) {

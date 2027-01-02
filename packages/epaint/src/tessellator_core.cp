@@ -3,6 +3,7 @@ const std = @import("std");
 import { Pos2, pos2, Vec2, vec2 } from "../../emath/src/index.cp";
 import { CornerRadiusF32 } from "./corner_radius_f32.cp";
 import { RoundedRect } from "./rounded_rect.cp";
+import { OwnedList } from "./util.cp";
 
 /// Precomputed unit-circle vertices for 8-segment circles.
 pub const CIRCLE_8: [9]Vec2 = [
@@ -231,10 +232,10 @@ pub struct PathPoint {
 
 /// Connected 2D path scratchpad used during tessellation.
 pub struct Path {
-    points: std.ArrayListUnmanaged(PathPoint) = .empty,
+    points: OwnedList<PathPoint> = OwnedList<PathPoint>.init(),
 
     pub static fn default(): Path {
-        return Path{ points: .empty };
+        return Path{ points: OwnedList<PathPoint>.init() };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -367,7 +368,7 @@ pub struct Path {
 }
 
 /// Add one quadrant of a circle (0=SE, 1=SW, 2=NW, 3=NE) to a `Pos2` list.
-pub fn addCircleQuadrant(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(Pos2), center: Pos2, radius: f32, quadrant: usize): ! {
+pub fn addCircleQuadrant(alloc: std.mem.Allocator, out: *OwnedList<Pos2>, center: Pos2, radius: f32, quadrant: usize): ! {
     if (radius <= 0.0) {
         out.append(alloc, center)?;
     } else if (radius <= 2.0) {
@@ -401,7 +402,7 @@ pub fn addCircleQuadrant(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(
 }
 
 /// Populate `out` with the clockwise perimeter vertices of a `RoundedRect`.
-pub fn roundedRectanglePath(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(Pos2), rr: RoundedRect): ! {
+pub fn roundedRectanglePath(alloc: std.mem.Allocator, out: *OwnedList<Pos2>, rr: RoundedRect): ! {
     out.clearRetainingCapacity();
     const parts = rr.intoParts();
     const rect = parts.rect;

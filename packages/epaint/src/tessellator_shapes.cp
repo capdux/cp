@@ -36,18 +36,19 @@ import {
     strokePath,
     strokeAndFillPath,
 } from "./tessellator_path.cp";
+import { OwnedList } from "./util.cp";
 
 /// Converts high-level 2D `Shape`s into GPU-ready textured triangle `Mesh`es.
 pub struct Tessellator {
     pixels_per_point: f32 = 1.0,
     options: TessellationOptions = TessellationOptions.default(),
     font_tex_size: [2]usize = [1024, 32],
-    prepared_discs: std.ArrayListUnmanaged(PreparedDisc) = .empty,
+    prepared_discs: OwnedList<PreparedDisc> = OwnedList<PreparedDisc>.init(),
     /// Feathering width in logical points (`0.0` when disabled).
     feathering: f32 = 1.0,
     /// Active culling clip rectangle.
     clip_rect: Rect = Rect.EVERYTHING,
-    scratchpad_points: std.ArrayListUnmanaged(Pos2) = .empty,
+    scratchpad_points: OwnedList<Pos2> = OwnedList<Pos2>.init(),
     scratchpad_path: Path = Path.default(),
 
     /// Create a new `Tessellator`.
@@ -58,7 +59,7 @@ pub struct Tessellator {
         font_tex_size: [2]usize,
         discs: []const PreparedDisc,
     ): Tessellator! {
-        let discs_copy: std.ArrayListUnmanaged(PreparedDisc) = .empty;
+        let discs_copy = OwnedList<PreparedDisc>.init();
         errdefer discs_copy.deinit(alloc);
         discs_copy.appendSlice(alloc, discs)?;
 
@@ -74,7 +75,7 @@ pub struct Tessellator {
             prepared_discs: discs_copy,
             feathering: feather,
             clip_rect: Rect.EVERYTHING,
-            scratchpad_points: .empty,
+            scratchpad_points: OwnedList<Pos2>.init(),
             scratchpad_path: Path.default(),
         };
     }
@@ -94,8 +95,8 @@ pub struct Tessellator {
         *_,
         alloc: std.mem.Allocator,
         shapes: []const ClippedShape,
-    ): std.ArrayListUnmanaged(ClippedPrimitive)! {
-        let out: std.ArrayListUnmanaged(ClippedPrimitive) = .empty;
+    ): OwnedList<ClippedPrimitive>! {
+        let out = OwnedList<ClippedPrimitive>.init();
         errdefer {
             for (*p of out.items) p.deinit(alloc);
             out.deinit(alloc);
@@ -112,7 +113,7 @@ pub struct Tessellator {
         *_,
         alloc: std.mem.Allocator,
         cs: *const ClippedShape,
-        out_primitives: *std.ArrayListUnmanaged(ClippedPrimitive),
+        out_primitives: *OwnedList<ClippedPrimitive>,
     ): ! {
         const clip_rect = if (_.options.debug_ignore_clip_rects) Rect.EVERYTHING else cs.clip_rect;
         if (!clip_rect.isPositive() || !cs.transform_after_tessellation.isValid()) {

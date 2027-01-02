@@ -7,6 +7,7 @@ import { Stroke, PathStroke } from "./stroke.cp";
 import { Shape } from "./shapes/shape.cp";
 import { PathShape } from "./shapes/path_shape.cp";
 import { CircleShape } from "./shapes/circle_shape.cp";
+import { OwnedList } from "./util.cp";
 
 /// End-cap style for stroked open polylines.
 pub enum LineCap {
@@ -99,8 +100,8 @@ pub fn dashedLineSegments(
     dash_length: f32,
     gap_length: f32,
     dash_offset: f32,
-): std.ArrayListUnmanaged(DashSegment)! {
-    let out: std.ArrayListUnmanaged(DashSegment) = .empty;
+): OwnedList<DashSegment>! {
+    let out = OwnedList<DashSegment>.init();
     errdefer out.deinit(alloc);
 
     if (points.len < 2 || dash_length <= 0.0) return out;
@@ -149,8 +150,8 @@ pub fn dashedLineShapes(
     dash_length: f32,
     gap_length: f32,
     dash_offset: f32,
-): std.ArrayListUnmanaged(Shape)! {
-    let out: std.ArrayListUnmanaged(Shape) = .empty;
+): OwnedList<Shape>! {
+    let out = OwnedList<Shape>.init();
     errdefer {
         for (*s of out.items) s.deinit(alloc);
         out.deinit(alloc);
@@ -172,8 +173,8 @@ pub fn dottedLineShapes(
     color: Color32,
     spacing: f32,
     radius: f32,
-): std.ArrayListUnmanaged(Shape)! {
-    let out: std.ArrayListUnmanaged(Shape) = .empty;
+): OwnedList<Shape>! {
+    let out = OwnedList<Shape>.init();
     errdefer {
         for (*s of out.items) s.deinit(alloc);
         out.deinit(alloc);
@@ -209,8 +210,8 @@ pub fn dashPolylinePattern(
     points: []const Pos2,
     pattern: []const f32,
     offset: f32,
-): std.ArrayListUnmanaged(DashSegment)! {
-    let out: std.ArrayListUnmanaged(DashSegment) = .empty;
+): OwnedList<DashSegment>! {
+    let out = OwnedList<DashSegment>.init();
     errdefer out.deinit(alloc);
 
     if (points.len < 2 || pattern.len == 0) return out;
@@ -482,8 +483,8 @@ pub fn regularPolygonPath(
     radius: f32,
     sides: usize,
     rotation_rad: f32,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     if (sides < 3 || radius <= 0.0) return out;
 
@@ -504,8 +505,8 @@ pub fn starPolygonPath(
     inner_radius: f32,
     points_count: usize,
     rotation_rad: f32,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     if (points_count < 2 || outer_radius <= 0.0) return out;
 
@@ -528,8 +529,8 @@ pub fn arcPath(
     start_angle: f32,
     end_angle: f32,
     segments: usize,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     if (radius <= 0.0) return out;
     const segs = @max(1, segments);
@@ -551,8 +552,8 @@ pub fn pieSectorPath(
     start_angle: f32,
     end_angle: f32,
     segments: usize,
-): std.ArrayListUnmanaged(Pos2)! {
-    let out: std.ArrayListUnmanaged(Pos2) = .empty;
+): OwnedList<Pos2>! {
+    let out = OwnedList<Pos2>.init();
     errdefer out.deinit(alloc);
     if (radius <= 0.0) return out;
     const segs = @max(2, segments);

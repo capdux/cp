@@ -14,15 +14,16 @@ import { GlyphRasterizer, GlyphRasterizerRequest } from "./glyph_rasterizer.cp";
 import { GlyphAtlas, GlyphAllocation, OutlineGlyph, SubpixelBin, binSubpixelPos } from "./glyph_atlas.cp";
 import { MissingGlyphPolicy } from "./galley_cache.cp";
 import { nextCodepoint } from "./unicode.cp";
+import { OwnedList } from "../util.cp";
 
 /// Core font state shared across all viewports (faces, families, glyph atlas, custom rasterizers).
 pub struct FontsImpl {
     definitions: FontDefinitions,
     faces: FaceStore,
     providers: FontProviders,
-    families: std.ArrayListUnmanaged(Family) = .empty,
+    families: OwnedList<Family> = OwnedList<Family>.init(),
     glyphs: GlyphAtlas,
-    rasterizers: std.ArrayListUnmanaged(GlyphRasterizer) = .empty,
+    rasterizers: OwnedList<GlyphRasterizer> = OwnedList<GlyphRasterizer>.init(),
     missing_glyph_policy: MissingGlyphPolicy = .Tofu,
     pixels_per_point: f32 = 1.0,
     max_texture_side: usize = 2048,
@@ -46,9 +47,9 @@ pub struct FontsImpl {
             definitions: definitions,
             faces: faces,
             providers: providers,
-            families: .empty,
+            families: OwnedList<Family>.init(),
             glyphs: glyphs,
-            rasterizers: .empty,
+            rasterizers: OwnedList<GlyphRasterizer>.init(),
             missing_glyph_policy: .Tofu,
             pixels_per_point: pixels_per_point,
             max_texture_side: max_texture_side,

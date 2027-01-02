@@ -9,6 +9,7 @@ import { Shadow } from "./shadow.cp";
 import { Mesh, TextureId, Vertex, WHITE_UV } from "./mesh.cp";
 import { Path, roundedRectanglePath } from "./tessellator_core.cp";
 import { fillClosedPath } from "./tessellator_path.cp";
+import { OwnedList } from "./util.cp";
 
 /// Quality configuration for multi-ring Gaussian-approximated soft shadow tessellation.
 pub struct BlurShadowOptions {
@@ -48,7 +49,7 @@ pub fn tessellateBlurredRoundedRect(
 ): ! {
     if (color.eql(Color32.TRANSPARENT)) return;
     if (blur_width <= 0.0) {
-        let pts: std.ArrayListUnmanaged(Pos2) = .empty;
+        let pts = OwnedList<Pos2>.init();
         defer pts.deinit(alloc);
         roundedRectanglePath(alloc, &pts, rr)?;
         let path = Path.default();
@@ -67,7 +68,7 @@ pub fn tessellateBlurredRoundedRect(
     const core_shrink = @min(half_blur, max_shrink);
     const core_rr = rr.shrink(core_shrink);
 
-    let base_pts: std.ArrayListUnmanaged(Pos2) = .empty;
+    let base_pts = OwnedList<Pos2>.init();
     defer base_pts.deinit(alloc);
     roundedRectanglePath(alloc, &base_pts, core_rr)?;
     if (base_pts.items.len < 3) return;

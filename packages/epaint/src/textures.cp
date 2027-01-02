@@ -2,6 +2,7 @@
 const std = @import("std");
 import { TextureId } from "./mesh.cp";
 import { ImageData, ImageDelta, TextureOptions, TextureFilter, TextureWrapMode } from "./image.cp";
+import { OwnedList } from "./util.cp";
 
 export { TextureOptions, TextureFilter, TextureWrapMode };
 
@@ -32,7 +33,7 @@ pub struct TextureMeta {
 /// Entry mapping a `TextureId` to a list of pending `ImageDelta` updates.
 pub struct TextureDeltaEntry {
     id: TextureId,
-    deltas: std.ArrayListUnmanaged(ImageDelta) = .empty,
+    deltas: OwnedList<ImageDelta> = OwnedList<ImageDelta>.init(),
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         for (*d of _.deltas.items) {
@@ -45,14 +46,14 @@ pub struct TextureDeltaEntry {
 /// What textures have been allocated, updated, or freed during the last period.
 pub struct TexturesDelta {
     /// New or changed textures (apply before painting).
-    set: std.ArrayListUnmanaged(TextureDeltaEntry) = .empty,
+    set: OwnedList<TextureDeltaEntry> = OwnedList<TextureDeltaEntry>.init(),
     /// Textures to free after painting.
-    free_ids: std.ArrayListUnmanaged(TextureId) = .empty,
+    free_ids: OwnedList<TextureId> = OwnedList<TextureId>.init(),
 
     pub static fn default(): TexturesDelta {
         return TexturesDelta{
-            set: .empty,
-            free_ids: .empty,
+            set: OwnedList<TextureDeltaEntry>.init(),
+            free_ids: OwnedList<TextureId>.init(),
         };
     }
 
@@ -91,7 +92,7 @@ pub struct TexturesDelta {
                 return;
             }
         }
-        let entry = TextureDeltaEntry{ id: id, deltas: .empty };
+        let entry = TextureDeltaEntry{ id: id, deltas: OwnedList<ImageDelta>.init() };
         errdefer entry.deinit(alloc);
         entry.deltas.append(alloc, delta)?;
         _.set.append(alloc, entry)?;
@@ -148,13 +149,13 @@ pub struct TextureRecord {
 /// Communicates with the painting backend using `takeDelta()`.
 pub struct TextureManager {
     next_id: u64 = 0,
-    records: std.ArrayListUnmanaged(TextureRecord) = .empty,
+    records: OwnedList<TextureRecord> = OwnedList<TextureRecord>.init(),
     delta: TexturesDelta = TexturesDelta.default(),
 
     pub static fn default(): TextureManager {
         return TextureManager{
             next_id: 0,
-            records: .empty,
+            records: OwnedList<TextureRecord>.init(),
             delta: TexturesDelta.default(),
         };
     }

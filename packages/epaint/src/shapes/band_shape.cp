@@ -3,6 +3,7 @@ const std = @import("std");
 import { Pos2, pos2, Rangef, Rect, Rot2, TSTransform } from "../../../emath/src/index.cp";
 import { Color32 } from "../../../ecolor/src/index.cp";
 import { Stroke, StrokeKind } from "../stroke.cp";
+import { OwnedList } from "../util.cp";
 
 /// A sample in a `BandShape`.
 pub struct BandPoint {
@@ -41,7 +42,7 @@ pub struct BandPoint {
 /// A varying-width band along an axis with optional fill, stroke, and rotation.
 pub struct BandShape {
     /// Samples defining lower and upper boundaries, sorted by `x`.
-    points: std.ArrayListUnmanaged(BandPoint) = .empty,
+    points: OwnedList<BandPoint> = OwnedList<BandPoint>.init(),
     /// Fill color of the band.
     fill: Color32 = Color32.TRANSPARENT,
     /// Optional stroke around the band outline (including end caps).
@@ -52,7 +53,7 @@ pub struct BandShape {
     angle: f32 = 0.0,
 
     pub static fn new(alloc: std.mem.Allocator, pts: []const BandPoint, fill_color: Color32, stroke_in: Stroke): BandShape! {
-        let list: std.ArrayListUnmanaged(BandPoint) = .empty;
+        let list = OwnedList<BandPoint>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, pts)?;
         return BandShape{
@@ -77,7 +78,7 @@ pub struct BandShape {
     }
 
     pub fn clone(alloc: std.mem.Allocator): BandShape! {
-        let list: std.ArrayListUnmanaged(BandPoint) = .empty;
+        let list = OwnedList<BandPoint>.init();
         errdefer list.deinit(alloc);
         list.appendSlice(alloc, _.points.items)?;
         return BandShape{
