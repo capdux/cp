@@ -104,18 +104,20 @@ pub struct SeedColumnEntry {
 }
 
 pub struct SeedRow {
-    pub entries: std.ArrayListUnmanaged(SeedColumnEntry) = std.ArrayListUnmanaged(SeedColumnEntry).empty,
+    pub entries: ManagedVec<SeedColumnEntry> = ManagedVec<SeedColumnEntry>.init(std.heap.smp_allocator),
 
     pub static fn init(): SeedRow {
         return SeedRow{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn set(*_, allocator: std.mem.Allocator, col: []const u8, val: SqlValue): !void {
-        try _.entries.append(allocator, SeedColumnEntry{ .column = col, .value = val });
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(SeedColumnEntry{ .column = col, .value = val });
     }
 }
 
@@ -123,8 +125,8 @@ pub struct SeedBatch {
     pub dialect: Dialect = .postgresql,
     pub schema: []const u8 = DEFAULT_PG_SCHEMA,
     pub table: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub rows: std.ArrayListUnmanaged(SeedRow) = std.ArrayListUnmanaged(SeedRow).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub rows: ManagedVec<SeedRow> = ManagedVec<SeedRow>.init(std.heap.smp_allocator),
 
     pub static fn init(dialect: Dialect, schema: []const u8, table: []const u8): SeedBatch {
         return SeedBatch{
@@ -135,17 +137,19 @@ pub struct SeedBatch {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*r of _.rows.items) r.deinit(allocator);
-        _.rows.deinit(allocator);
+        _.rows.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addRow(*_, allocator: std.mem.Allocator, row: SeedRow): !void {
-        try _.rows.append(allocator, row);
+        if (_.rows.buf.len == 0) _.rows.alloc = allocator;
+        try _.rows.push(row);
     }
 }
 

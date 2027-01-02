@@ -1,6 +1,7 @@
 // Schema Diff Report Generator (Markdown / JSON / Plaintext) and
 // Foreign-Key Dependency Topological Table Sorter (Kahn's Algorithm).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     SqlBuilder,
@@ -165,10 +166,10 @@ pub fn renderDiffMarkdownReport(
 pub fn topologicalSortPgTables(
     allocator: std.mem.Allocator,
     schema: PgSchema,
-): !std.ArrayListUnmanaged([]const u8) {
+): !ManagedVec<[]const u8> {
     const n = schema.tables.items.len;
-    let result = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer result.deinit(allocator);
+    let result = ManagedVec<[]const u8>.init(allocator);
+    errdefer result.deinit();
     if (n == 0) return result;
 
     let in_degree = try unsafe { allocator.alloc(usize, n) };
@@ -217,7 +218,7 @@ pub fn topologicalSortPgTables(
         const cur_idx = picked.?;
         visited[cur_idx] = true;
         const cur_name = schema.tables.items[cur_idx].name;
-        try result.append(allocator, cur_name);
+        try result.push(cur_name);
 
         // Decrement in_degree of children referencing cur_name
         let c: usize = 0;

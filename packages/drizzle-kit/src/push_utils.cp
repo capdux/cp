@@ -3,6 +3,7 @@
 // Ported from drizzle-kit@0.31.11 (src/cli/commands/pgPushUtils.ts, mysqlPushUtils.ts,
 // sqlitePushUtils.ts, singlestorePushUtils.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     SqlBuilder,
@@ -49,11 +50,11 @@ pub struct PushHint {
 
 pub struct PushPlan {
     pub dialect: Dialect = .postgresql,
-    pub statements_to_execute: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    pub hints: std.ArrayListUnmanaged(PushHint) = std.ArrayListUnmanaged(PushHint).empty,
+    pub statements_to_execute: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.smp_allocator),
+    pub hints: ManagedVec<PushHint> = ManagedVec<PushHint>.init(std.heap.smp_allocator),
     pub should_ask_for_approve: bool = false,
     pub has_data_loss: bool = false,
-    pub tables_to_truncate: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub tables_to_truncate: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(dialect: Dialect): PushPlan {
         return PushPlan{ .dialect = dialect };
@@ -61,10 +62,10 @@ pub struct PushPlan {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (s of _.statements_to_execute.items) unsafe { allocator.free(s); }
-        _.statements_to_execute.deinit(allocator);
+        _.statements_to_execute.deinit();
         for (*h of _.hints.items) h.deinit(allocator);
-        _.hints.deinit(allocator);
-        _.tables_to_truncate.deinit(allocator);
+        _.hints.deinit();
+        _.tables_to_truncate.deinit();
     }
 
     pub fn isEmpty(): bool {
@@ -171,6 +172,9 @@ fn buildDialectPushPlan(
     strict: bool,
 ): !PushPlan {
     let plan = PushPlan.init(dialect);
+    plan.statements_to_execute.alloc = allocator;
+    plan.hints.alloc = allocator;
+    plan.tables_to_truncate.alloc = allocator;
     errdefer plan.deinit(allocator);
     plan.should_ask_for_approve = strict;
 
@@ -185,14 +189,14 @@ fn buildDialectPushPlan(
             unsafe { allocator.free(sql); }
             continue;
         }
-        try plan.statements_to_execute.append(allocator, sql);
+        try plan.statements_to_execute.push(sql);
 
         const rows = lookupTableRowCount(row_counts, st.schema, st.table_name);
         switch (st.kind) {
             .drop_table => {
                 plan.should_ask_for_approve = true;
                 plan.has_data_loss = true;
-                try plan.hints.append(allocator, PushHint{
+                try plan.hints.push(PushHint{
                     .severity = .danger,
                     .table = st.table_name,
                     .statement_sql = try unsafe { allocator.dupe(u8, sql) },
@@ -206,7 +210,7 @@ fn buildDialectPushPlan(
             .alter_table_drop_column => {
                 plan.should_ask_for_approve = true;
                 plan.has_data_loss = true;
-                try plan.hints.append(allocator, PushHint{
+                try plan.hints.push(PushHint{
                     .severity = .danger,
                     .table = st.table_name,
                     .column = st.column.name,
@@ -222,8 +226,8 @@ fn buildDialectPushPlan(
                 if (st.column.not_null and st.column.default_val == null and rows > 0) {
                     plan.should_ask_for_approve = true;
                     plan.has_data_loss = true;
-                    try plan.tables_to_truncate.append(allocator, st.table_name);
-                    try plan.hints.append(allocator, PushHint{
+                    try plan.tables_to_truncate.push(st.table_name);
+                    try plan.hints.push(PushHint{
                         .severity = .danger,
                         .table = st.table_name,
                         .column = st.column.name,
@@ -239,7 +243,7 @@ fn buildDialectPushPlan(
             .create_unique => {
                 if (rows > 0) {
                     plan.should_ask_for_approve = true;
-                    try plan.hints.append(allocator, PushHint{
+                    try plan.hints.push(PushHint{
                         .severity = .warning,
                         .table = st.table_name,
                         .statement_sql = try unsafe { allocator.dupe(u8, sql) },
@@ -253,7 +257,7 @@ fn buildDialectPushPlan(
             },
             .sqlite_recreate_table => {
                 plan.should_ask_for_approve = true;
-                try plan.hints.append(allocator, PushHint{
+                try plan.hints.push(PushHint{
                     .severity = .warning,
                     .table = st.table_name,
                     .statement_sql = try unsafe { allocator.dupe(u8, sql) },

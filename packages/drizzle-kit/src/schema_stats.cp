@@ -1,6 +1,7 @@
 // Schema Analytics, Health Audits (unindexed FKs, missing PKs),
 // and Mermaid ER Diagram Generators for PostgreSQL, MySQL, and SQLite.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { SqlBuilder } from "./types.cp";
 import { PgSchema, PgTable } from "./pg_schema.cp";
 import { MysqlSchema } from "./mysql_schema.cp";
@@ -73,9 +74,9 @@ pub fn computeSqliteSchemaSummary(schema: SqliteSchema): SchemaSummary {
 pub fn findPgTablesWithoutPrimaryKey(
     allocator: std.mem.Allocator,
     schema: PgSchema,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
+    errdefer out.deinit();
     for (t of schema.tables.items) {
         if (t.composite_primary_keys.items.len > 0) continue;
         let has_pk = false;
@@ -85,7 +86,7 @@ pub fn findPgTablesWithoutPrimaryKey(
                 break;
             }
         }
-        if (!has_pk) try out.append(allocator, t.name);
+        if (!has_pk) try out.push(t.name);
     }
     return out;
 }
@@ -94,9 +95,9 @@ pub fn findPgTablesWithoutPrimaryKey(
 pub fn findPgUnindexedForeignKeys(
     allocator: std.mem.Allocator,
     schema: PgSchema,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
+    errdefer out.deinit();
     for (t of schema.tables.items) {
         for (fk of t.foreign_keys.items) {
             if (fk.columns_from.items.len == 0) continue;
@@ -121,7 +122,7 @@ pub fn findPgUnindexedForeignKeys(
                     }
                 }
             }
-            if (!covered) try out.append(allocator, fk.name);
+            if (!covered) try out.push(fk.name);
         }
     }
     return out;

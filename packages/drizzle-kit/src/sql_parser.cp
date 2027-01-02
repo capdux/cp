@@ -1,6 +1,7 @@
 // Lightweight SQL DDL Lexer, Statement Classifier, and View Definition Normalizer.
 // Used across introspection, snapshot diffing, and migration file inspection.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     SqlBuilder,
     trimSpaces,
@@ -38,9 +39,9 @@ pub struct SqlToken {
 
 /// Tokenizes a SQL DDL string into a list of `SqlToken`s (skipping `--` line comments
 /// and `/* ... */` block comments).
-pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayListUnmanaged(SqlToken) {
-    let tokens = std.ArrayListUnmanaged(SqlToken).empty;
-    errdefer tokens.deinit(allocator);
+pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !ManagedVec<SqlToken> {
+    let tokens = ManagedVec<SqlToken>.init(allocator);
+    errdefer tokens.deinit();
 
     let i: usize = 0;
     while (i < sql.len) {
@@ -77,7 +78,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
                 }
                 i += 1;
             }
-            try tokens.append(allocator, SqlToken{
+            try tokens.push(SqlToken{
                 .kind = .string_literal,
                 .text = sql[start..i],
                 .offset = start,
@@ -100,7 +101,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
                 }
                 i += 1;
             }
-            try tokens.append(allocator, SqlToken{
+            try tokens.push(SqlToken{
                 .kind = .quoted_ident,
                 .text = sql[start..i],
                 .offset = start,
@@ -111,7 +112,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
         if (isAsciiDigit(c)) {
             const start = i;
             while (i < sql.len and (isAsciiDigit(sql[i]) or sql[i] == '.')) i += 1;
-            try tokens.append(allocator, SqlToken{
+            try tokens.push(SqlToken{
                 .kind = .number,
                 .text = sql[start..i],
                 .offset = start,
@@ -122,7 +123,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
         if (isAsciiAlpha(c) or c == '_') {
             const start = i;
             while (i < sql.len and (isAsciiAlnum(sql[i]) or sql[i] == '_' or sql[i] == '$')) i += 1;
-            try tokens.append(allocator, SqlToken{
+            try tokens.push(SqlToken{
                 .kind = .identifier,
                 .text = sql[start..i],
                 .offset = start,
@@ -132,11 +133,11 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
         // Punctuation & operators
         const single = sql[i .. i + 1];
         switch (c) {
-            '(' => try tokens.append(allocator, SqlToken{ .kind = .lparen, .text = single, .offset = i }),
-            ')' => try tokens.append(allocator, SqlToken{ .kind = .rparen, .text = single, .offset = i }),
-            ',' => try tokens.append(allocator, SqlToken{ .kind = .comma, .text = single, .offset = i }),
-            ';' => try tokens.append(allocator, SqlToken{ .kind = .semicolon, .text = single, .offset = i }),
-            '.' => try tokens.append(allocator, SqlToken{ .kind = .dot, .text = single, .offset = i }),
+            '(' => try tokens.push(SqlToken{ .kind = .lparen, .text = single, .offset = i }),
+            ')' => try tokens.push(SqlToken{ .kind = .rparen, .text = single, .offset = i }),
+            ',' => try tokens.push(SqlToken{ .kind = .comma, .text = single, .offset = i }),
+            ';' => try tokens.push(SqlToken{ .kind = .semicolon, .text = single, .offset = i }),
+            '.' => try tokens.push(SqlToken{ .kind = .dot, .text = single, .offset = i }),
             else => {
                 // Handle two-char operators like `::`, `!=`, `<>`, `<=`, `>=`, `||`
                 let end = i + 1;
@@ -151,7 +152,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
                         end = i + 2;
                     }
                 }
-                try tokens.append(allocator, SqlToken{
+                try tokens.push(SqlToken{
                     .kind = .operator,
                     .text = sql[i..end],
                     .offset = i,
@@ -174,7 +175,7 @@ pub fn tokenizeSql(allocator: std.mem.Allocator, sql: []const u8): !std.ArrayLis
 /// and trimming trailing semicolons so equivalent definitions compare equal.
 pub fn normalizeSqlDefinition(allocator: std.mem.Allocator, sql: []const u8): ![]u8 {
     let tokens = try tokenizeSql(allocator, sql);
-    defer tokens.deinit(allocator);
+    defer tokens.deinit();
 
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
@@ -203,9 +204,9 @@ pub fn normalizeSqlDefinition(allocator: std.mem.Allocator, sql: []const u8): ![
 pub fn splitSqlStatements(
     allocator: std.mem.Allocator,
     sql: []const u8,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
+    errdefer out.deinit();
 
     let start: usize = 0;
     let i: usize = 0;
@@ -259,14 +260,14 @@ pub fn splitSqlStatements(
             if (paren_depth > 0) paren_depth -= 1;
         } else if (c == ';' and paren_depth == 0) {
             const chunk = trimSpaces(sql[start .. i + 1]);
-            if (chunk.len > 0) try out.append(allocator, chunk);
+            if (chunk.len > 0) try out.push(chunk);
             start = i + 1;
         }
         i += 1;
     }
     if (start < sql.len) {
         const tail = trimSpaces(sql[start..]);
-        if (tail.len > 0) try out.append(allocator, tail);
+        if (tail.len > 0) try out.push(tail);
     }
     return out;
 }

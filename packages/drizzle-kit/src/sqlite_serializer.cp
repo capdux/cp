@@ -2,6 +2,7 @@
 // table recreation detection, constraint naming, squashing, and validation.
 // Ported from drizzle-kit@0.31.11 (src/serializer/sqliteSerializer.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CasingType,
     SqlBuilder,
@@ -311,22 +312,22 @@ pub fn normalizeSqliteSchema(
 pub fn validateSqliteSchema(
     allocator: std.mem.Allocator,
     schema: SqliteSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     let i: usize = 0;
     while (i < schema.tables.items.len) {
         const t = schema.tables.items[i];
         if (t.name.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "SQ001",
                 .message = "SQLite table has an empty name",
             });
         }
         if (startsWithIgnoreCase(t.name, "sqlite_")) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "SQ002",
                 .message = "SQLite table name cannot start with reserved prefix 'sqlite_'",
@@ -334,7 +335,7 @@ pub fn validateSqliteSchema(
         }
         for (col of t.columns.items) {
             if (col.autoincrement and (!col.primary_key or !eqlIgnoreCase(col.col_type, "integer"))) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "SQ003",
                     .message = "SQLite AUTOINCREMENT is only valid on an INTEGER PRIMARY KEY column",

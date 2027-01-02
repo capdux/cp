@@ -2,6 +2,7 @@
 // PostgreSQL, MySQL, SQLite/Turso, SingleStore, and Gel.
 // Ported from drizzle-kit@0.31.11 (src/jsonStatements.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     Dialect,
@@ -288,24 +289,26 @@ pub struct StmtForeignKeyDef {
     pub schema_from: []const u8 = DEFAULT_PG_SCHEMA,
     pub table_to: []const u8 = "",
     pub schema_to: []const u8 = DEFAULT_PG_SCHEMA,
-    pub columns_from: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub columns_to: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns_from: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub columns_to: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub on_delete: ([]const u8)? = null,
     pub on_update: ([]const u8)? = null,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns_from.deinit(allocator);
-        _.columns_to.deinit(allocator);
+        * = allocator;
+        _.columns_from.deinit();
+        _.columns_to.deinit();
     }
 }
 
 pub struct StmtUniqueDef {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub nulls_not_distinct: bool = false,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 }
 
@@ -316,10 +319,11 @@ pub struct StmtCheckDef {
 
 pub struct StmtPkDef {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 }
 
@@ -349,15 +353,15 @@ pub struct JsonStatement {
     pub using_expr: ([]const u8)? = null,
 
     // Multi-column / Table / Enum / Copy-column lists
-    pub columns: std.ArrayListUnmanaged(StmtColumnDef) = std.ArrayListUnmanaged(StmtColumnDef).empty,
-    pub col_names: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub ref_col_names: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub values: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub index_cols: std.ArrayListUnmanaged(StmtIndexCol) = std.ArrayListUnmanaged(StmtIndexCol).empty,
-    pub foreign_keys: std.ArrayListUnmanaged(StmtForeignKeyDef) = std.ArrayListUnmanaged(StmtForeignKeyDef).empty,
-    pub composite_pks: std.ArrayListUnmanaged(StmtPkDef) = std.ArrayListUnmanaged(StmtPkDef).empty,
-    pub uniques: std.ArrayListUnmanaged(StmtUniqueDef) = std.ArrayListUnmanaged(StmtUniqueDef).empty,
-    pub checks: std.ArrayListUnmanaged(StmtCheckDef) = std.ArrayListUnmanaged(StmtCheckDef).empty,
+    pub columns: ManagedVec<StmtColumnDef> = ManagedVec<StmtColumnDef>.init(std.heap.smp_allocator),
+    pub col_names: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub ref_col_names: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub values: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub index_cols: ManagedVec<StmtIndexCol> = ManagedVec<StmtIndexCol>.init(std.heap.smp_allocator),
+    pub foreign_keys: ManagedVec<StmtForeignKeyDef> = ManagedVec<StmtForeignKeyDef>.init(std.heap.smp_allocator),
+    pub composite_pks: ManagedVec<StmtPkDef> = ManagedVec<StmtPkDef>.init(std.heap.smp_allocator),
+    pub uniques: ManagedVec<StmtUniqueDef> = ManagedVec<StmtUniqueDef>.init(std.heap.smp_allocator),
+    pub checks: ManagedVec<StmtCheckDef> = ManagedVec<StmtCheckDef>.init(std.heap.smp_allocator),
 
     // Index / Constraint options
     pub is_unique: bool = false,
@@ -407,24 +411,24 @@ pub struct JsonStatement {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
-        _.col_names.deinit(allocator);
-        _.ref_col_names.deinit(allocator);
-        _.values.deinit(allocator);
-        _.index_cols.deinit(allocator);
+        _.columns.deinit();
+        _.col_names.deinit();
+        _.ref_col_names.deinit();
+        _.values.deinit();
+        _.index_cols.deinit();
         for (*fk of _.foreign_keys.items) {
             fk.deinit(allocator);
         }
-        _.foreign_keys.deinit(allocator);
+        _.foreign_keys.deinit();
         for (*pk of _.composite_pks.items) {
             pk.deinit(allocator);
         }
-        _.composite_pks.deinit(allocator);
+        _.composite_pks.deinit();
         for (*uq of _.uniques.items) {
             uq.deinit(allocator);
         }
-        _.uniques.deinit(allocator);
-        _.checks.deinit(allocator);
+        _.uniques.deinit();
+        _.checks.deinit();
     }
 
     pub fn isDestructive(): bool {
@@ -681,9 +685,9 @@ pub fn makeDropRoleStmt(role_name: []const u8): JsonStatement {
 }
 
 /// Frees a list of `JsonStatement` items and the list itself.
-pub fn deinitStatementList(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged(JsonStatement)) {
+pub fn deinitStatementList(allocator: std.mem.Allocator, list: *ManagedVec<JsonStatement>) {
     for (*st of list.items) {
         st.deinit(allocator);
     }
-    list.deinit(allocator);
+    list.deinit();
 }

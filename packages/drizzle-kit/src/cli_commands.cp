@@ -12,6 +12,7 @@ import {
     Prefix,
     CasingType,
     Config,
+    MigrationsConfig,
     Journal,
     JournalEntry,
     SqlBuilder,
@@ -255,10 +256,12 @@ pub struct GenerateCommandResult {
     pub statement_count: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.tag.len > 0) allocator.free(_.tag);
-        if (_.sql_path.len > 0) allocator.free(_.sql_path);
-        if (_.snapshot_path.len > 0) allocator.free(_.snapshot_path);
-        if (_.sql.len > 0) allocator.free(_.sql);
+        unsafe {
+            if (_.tag.len > 0) allocator.free(_.tag);
+            if (_.sql_path.len > 0) allocator.free(_.sql_path);
+            if (_.snapshot_path.len > 0) allocator.free(_.snapshot_path);
+            if (_.sql.len > 0) allocator.free(_.sql);
+        }
     }
 }
 
@@ -281,7 +284,7 @@ pub fn runGeneratePg(
     }
 
     const sql = try generateMigrationSql(allocator, stmts.items, cfg.breakpoints);
-    errdefer allocator.free(sql);
+    errdefer { unsafe { allocator.free(sql); } }
 
     const idx = journal.nextIndex();
     let meta = try prepareMigrationMetadata(
@@ -293,16 +296,18 @@ pub fn runGeneratePg(
         seed,
     );
     defer {
-        allocator.free(meta.prefix);
-        allocator.free(meta.suffix);
+        unsafe {
+            allocator.free(meta.prefix);
+            allocator.free(meta.suffix);
+        }
     }
     const tag = meta.tag;
-    errdefer allocator.free(tag);
+    errdefer { unsafe { allocator.free(tag); } }
 
     const sql_path = try formatMigrationSqlPath(allocator, cfg.effectiveOut(), tag);
-    errdefer allocator.free(sql_path);
+    errdefer { unsafe { allocator.free(sql_path); } }
     const snap_path = try formatSnapshotJsonPath(allocator, cfg.effectiveOut(), idx);
-    errdefer allocator.free(snap_path);
+    errdefer { unsafe { allocator.free(snap_path); } }
 
     try journal.addEntry(allocator, JournalEntry{
         .idx = idx,
@@ -352,7 +357,6 @@ pub fn runExportSqlite(allocator: std.mem.Allocator, cur: SqliteSchema, breakpoi
 /// Executes `drizzle-kit check` on a migration journal, returning `true` if no errors exist.
 pub fn runCheckJournal(allocator: std.mem.Allocator, journal: Journal): !bool {
     let diags = try validateJournal(allocator, journal);
-    defer diags.deinit(allocator);
     for (d of diags.items) {
         if (d.level == .err) return false;
     }

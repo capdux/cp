@@ -2,6 +2,7 @@
 // Inspects generated `JsonStatement` lists and raw SQL scripts for production hazards
 // (blocking index builds, lock-heavy type changes, unguarded drops, NOT NULL without default).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     Diagnostic,
@@ -26,14 +27,15 @@ pub struct LintReport {
     pub passed: bool = true,
     pub error_count: usize = 0,
     pub warning_count: usize = 0,
-    pub issues: std.ArrayListUnmanaged(Diagnostic) = std.ArrayListUnmanaged(Diagnostic).empty,
+    pub issues: ManagedVec<Diagnostic> = ManagedVec<Diagnostic>.init(std.heap.smp_allocator),
 
     pub static fn init(): LintReport {
         return LintReport{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.issues.deinit(allocator);
+        * = allocator;
+        _.issues.deinit();
     }
 
     pub fn addIssue(*_, allocator: std.mem.Allocator, level: DiagnosticLevel, code: []const u8, msg: []const u8): !void {
@@ -43,7 +45,8 @@ pub struct LintReport {
         } else if (level == .warning) {
             _.warning_count += 1;
         }
-        try _.issues.append(allocator, Diagnostic{
+        if (_.issues.buf.len == 0) _.issues.alloc = allocator;
+        try _.issues.push(Diagnostic{
             .level = level,
             .code = code,
             .message = msg,

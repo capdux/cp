@@ -186,7 +186,7 @@ pub fn validateSqlSyntaxBalance(sql: []const u8): bool {
 /// Counts the number of top-level SQL statements in a script.
 pub fn countSqlStatements(allocator: std.mem.Allocator, sql: []const u8): !usize {
     let stmts = try splitSqlStatements(allocator, sql);
-    defer stmts.deinit(allocator);
+    defer stmts.deinit();
     return stmts.items.len;
 }
 

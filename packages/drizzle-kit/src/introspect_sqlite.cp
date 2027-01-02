@@ -2,6 +2,7 @@
 // row-to-snapshot builder, and Drizzle ORM TypeScript (`drizzle-orm/sqlite-core`) codegen.
 // Ported from drizzle-kit@0.31.11 (src/introspect-sqlite.ts, src/cli/commands/sqliteIntrospect.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     IntrospectCasing,
     SqlBuilder,
@@ -151,12 +152,11 @@ pub fn sqliteSchemaToTypeScript(
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
 
-    let imports = std.ArrayListUnmanaged([]const u8).empty;
-    defer imports.deinit(allocator);
-    try addUniqueStr(allocator, &imports, "sqliteTable");
+    let imports = ManagedVec<[]const u8>.init(allocator);
+    try addUniqueStr(&imports, "sqliteTable");
     for (t of schema.tables.items) {
         for (col of t.columns.items) {
-            try addUniqueStr(allocator, &imports, sqliteTypeToDrizzleBuilder(col.col_type));
+            try addUniqueStr(&imports, sqliteTypeToDrizzleBuilder(col.col_type));
         }
     }
 
@@ -209,9 +209,9 @@ pub fn sqliteSchemaToTypeScript(
     return try sb.toOwnedSlice(allocator);
 }
 
-fn addUniqueStr(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]const u8), val: []const u8): !void {
+fn addUniqueStr(list: *ManagedVec<[]const u8>, val: []const u8): !void {
     for (item of list.items) {
         if (std.mem.eql(u8, item, val)) return;
     }
-    try list.append(allocator, val);
+    try list.push(val);
 }

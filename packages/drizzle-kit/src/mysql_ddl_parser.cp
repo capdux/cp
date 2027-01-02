@@ -65,7 +65,7 @@ pub fn parseMysqlCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8): 
     if (col := extractEqOption(tail, "COLLATE=")) res.options.collate = col;
 
     let items = try splitTopLevelCommas(allocator, s[lp + 1 .. rp]);
-    defer items.deinit(allocator);
+    defer items.deinit();
 
     for (raw of items.items) {
         const item = trimSpaces(raw);
@@ -75,7 +75,7 @@ pub fn parseMysqlCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8): 
             let pk = MysqlPrimaryKey.init("PRIMARY");
             if (inner := extractParens(item)) {
                 let cols = try splitTopLevelCommas(allocator, inner);
-                defer cols.deinit(allocator);
+                defer cols.deinit();
                 for (c of cols.items) {
                     const cn = stripOuterQuotes(trimSpaces(c));
                     if (cn.len > 0) try pk.addColumn(allocator, cn);
@@ -101,7 +101,7 @@ pub fn parseMysqlCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8): 
             idx.is_unique = true;
             if (inner := extractParens(after[lp_i..])) {
                 let cols = try splitTopLevelCommas(allocator, inner);
-                defer cols.deinit(allocator);
+                defer cols.deinit();
                 for (c of cols.items) {
                     const cn = stripOuterQuotes(trimSpaces(c));
                     if (cn.len > 0) try idx.addColumn(allocator, cn);
@@ -117,7 +117,7 @@ pub fn parseMysqlCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8): 
             idx.is_unique = false;
             if (inner := extractParens(after[lp_i..])) {
                 let cols = try splitTopLevelCommas(allocator, inner);
-                defer cols.deinit(allocator);
+                defer cols.deinit();
                 for (c of cols.items) {
                     const cn = stripOuterQuotes(trimSpaces(c));
                     if (cn.len > 0) try idx.addColumn(allocator, cn);
@@ -212,9 +212,9 @@ fn parseMysqlFkClause(allocator: std.mem.Allocator, table_name: []const u8, clau
     const t_inner = extractParens(after_ref[t_end..]) orelse return fk;
 
     let f_cols = try splitTopLevelCommas(allocator, f_inner);
-    defer f_cols.deinit(allocator);
+    defer f_cols.deinit();
     let t_cols = try splitTopLevelCommas(allocator, t_inner);
-    defer t_cols.deinit(allocator);
+    defer t_cols.deinit();
 
     let k: usize = 0;
     while (k < f_cols.items.len and k < t_cols.items.len) {

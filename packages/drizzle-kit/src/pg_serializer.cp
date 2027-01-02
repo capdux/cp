@@ -2,6 +2,7 @@
 // constraint naming, schema squashing/unsquashing, cloning, and validation.
 // Ported from drizzle-kit@0.31.11 (src/serializer/pgSerializer.ts, src/extensions/vector.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     CasingType,
@@ -713,22 +714,22 @@ pub fn normalizePgSchema(
 pub fn validatePgSchema(
     allocator: std.mem.Allocator,
     schema: PgSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     let i: usize = 0;
     while (i < schema.tables.items.len) {
         const t = schema.tables.items[i];
         if (t.name.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "PG001",
                 .message = "Table has an empty name",
             });
         }
         if (t.columns.items.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .warning,
                 .code = "PG002",
                 .message = "Table has no columns defined",
@@ -739,7 +740,7 @@ pub fn validatePgSchema(
         while (j < schema.tables.items.len) {
             const t2 = schema.tables.items[j];
             if (std.mem.eql(u8, t.schema, t2.schema) and std.mem.eql(u8, t.name, t2.name)) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "PG003",
                     .message = "Duplicate table name in the same PostgreSQL schema",
@@ -756,7 +757,7 @@ pub fn validatePgSchema(
             let cj: usize = ci + 1;
             while (cj < t.columns.items.len) {
                 if (std.mem.eql(u8, col.name, t.columns.items[cj].name)) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "PG004",
                         .message = "Duplicate column name in PostgreSQL table",
@@ -767,7 +768,7 @@ pub fn validatePgSchema(
             ci += 1;
         }
         if (pk_count > 1 and t.composite_primary_keys.items.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "PG005",
                 .message = "Multiple inline primaryKey columns without compositePrimaryKeys",
@@ -776,7 +777,7 @@ pub fn validatePgSchema(
         // Validate foreign keys reference existing columns
         for (fk of t.foreign_keys.items) {
             if (fk.columns_from.items.len != fk.columns_to.items.len or fk.columns_from.items.len == 0) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "PG006",
                     .message = "Foreign key has mismatched or empty column mappings",
@@ -784,7 +785,7 @@ pub fn validatePgSchema(
             }
             for (cf of fk.columns_from.items) {
                 if (t.findColumn(cf) == null) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "PG007",
                         .message = "Foreign key references missing source column",
@@ -798,7 +799,7 @@ pub fn validatePgSchema(
     // Validate enum definitions have at least one value
     for (en of schema.enums.items) {
         if (en.values.items.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .warning,
                 .code = "PG008",
                 .message = "PostgreSQL enum has zero values",

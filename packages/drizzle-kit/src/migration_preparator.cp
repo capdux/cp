@@ -3,6 +3,7 @@
 // custom empty migrations, and dry-run diff summaries) for all supported SQL dialects.
 // Ported from drizzle-kit@0.31.11 (src/migrationPreparator.ts).
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     ORIGIN_UUID,
     DEFAULT_OUT_DIR,
@@ -61,20 +62,23 @@ pub struct PreparedMigrationBundle {
     pub statement_count: usize = 0,
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        if (_.tag.len > 0) allocator.free(_.tag);
-        if (_.snapshot_id.len > 0) allocator.free(_.snapshot_id);
-        if (_.sql_path.len > 0) allocator.free(_.sql_path);
-        if (_.snapshot_path.len > 0) allocator.free(_.snapshot_path);
-        if (_.journal_path.len > 0) allocator.free(_.journal_path);
-        if (_.sql_content.len > 0) allocator.free(_.sql_content);
-        if (_.snapshot_json.len > 0) allocator.free(_.snapshot_json);
-        if (_.journal_json.len > 0) allocator.free(_.journal_json);
+        unsafe {
+            if (_.tag.len > 0) allocator.free(_.tag);
+            if (_.snapshot_id.len > 0) allocator.free(_.snapshot_id);
+            if (_.sql_path.len > 0) allocator.free(_.sql_path);
+            if (_.snapshot_path.len > 0) allocator.free(_.snapshot_path);
+            if (_.journal_path.len > 0) allocator.free(_.journal_path);
+            if (_.sql_content.len > 0) allocator.free(_.sql_content);
+            if (_.snapshot_json.len > 0) allocator.free(_.snapshot_json);
+            if (_.journal_json.len > 0) allocator.free(_.journal_json);
+        }
     }
 
     /// Formats a human-readable summary of the prepared migration bundle.
     pub fn formatSummary(allocator: std.mem.Allocator): ![]u8 {
         if (!_.has_changes and !_.is_custom) {
-            return try allocator.dupe(u8, "No schema changes, nothing to migrate");
+            let msg = try OwnedBytes.fromSlice(allocator, "No schema changes, nothing to migrate");
+            return try msg.toOwnedSlice();
         }
         return try std.fmt.allocPrint(
             allocator,
@@ -125,17 +129,17 @@ pub fn preparePgMigrationBundle(
     }
 
     const sql_content = try generateMigrationSql(allocator, stmts.items, opts.breakpoints);
-    errdefer allocator.free(sql_content);
+    errdefer { unsafe { allocator.free(sql_content); } }
 
     let cur_copy = (&cur).*;
     const snap_seed = fnv1a64(sql_content) ^ opts.seed;
     const snap_id = try generateUuidV4Alloc(allocator, snap_seed);
-    errdefer allocator.free(snap_id);
+    errdefer { unsafe { allocator.free(snap_id); } }
     cur_copy.id = snap_id;
     cur_copy.prev_id = prev.id;
 
     const snap_json = try cur_copy.toJson(allocator);
-    errdefer allocator.free(snap_json);
+    errdefer { unsafe { allocator.free(snap_json); } }
 
     return try finalizeBundle(
         allocator,
@@ -170,17 +174,17 @@ pub fn prepareMysqlMigrationBundle(
     }
 
     const sql_content = try generateMigrationSql(allocator, stmts.items, opts.breakpoints);
-    errdefer allocator.free(sql_content);
+    errdefer { unsafe { allocator.free(sql_content); } }
 
     let cur_copy = (&cur).*;
     const snap_seed = fnv1a64(sql_content) ^ opts.seed;
     const snap_id = try generateUuidV4Alloc(allocator, snap_seed);
-    errdefer allocator.free(snap_id);
+    errdefer { unsafe { allocator.free(snap_id); } }
     cur_copy.id = snap_id;
     cur_copy.prev_id = prev.id;
 
     const snap_json = try cur_copy.toJson(allocator);
-    errdefer allocator.free(snap_json);
+    errdefer { unsafe { allocator.free(snap_json); } }
 
     return try finalizeBundle(
         allocator,
@@ -215,17 +219,17 @@ pub fn prepareSqliteMigrationBundle(
     }
 
     const sql_content = try generateMigrationSql(allocator, stmts.items, opts.breakpoints);
-    errdefer allocator.free(sql_content);
+    errdefer { unsafe { allocator.free(sql_content); } }
 
     let cur_copy = (&cur).*;
     const snap_seed = fnv1a64(sql_content) ^ opts.seed;
     const snap_id = try generateUuidV4Alloc(allocator, snap_seed);
-    errdefer allocator.free(snap_id);
+    errdefer { unsafe { allocator.free(snap_id); } }
     cur_copy.id = snap_id;
     cur_copy.prev_id = prev.id;
 
     const snap_json = try cur_copy.toJson(allocator);
-    errdefer allocator.free(snap_json);
+    errdefer { unsafe { allocator.free(snap_json); } }
 
     return try finalizeBundle(
         allocator,
@@ -260,17 +264,17 @@ pub fn prepareSingleStoreMigrationBundle(
     }
 
     const sql_content = try generateMigrationSql(allocator, stmts.items, opts.breakpoints);
-    errdefer allocator.free(sql_content);
+    errdefer { unsafe { allocator.free(sql_content); } }
 
     let cur_copy = (&cur).*;
     const snap_seed = fnv1a64(sql_content) ^ opts.seed;
     const snap_id = try generateUuidV4Alloc(allocator, snap_seed);
-    errdefer allocator.free(snap_id);
+    errdefer { unsafe { allocator.free(snap_id); } }
     cur_copy.id = snap_id;
     cur_copy.prev_id = prev.id;
 
     const snap_json = try cur_copy.toJson(allocator);
-    errdefer allocator.free(snap_json);
+    errdefer { unsafe { allocator.free(snap_json); } }
 
     return try finalizeBundle(
         allocator,
@@ -293,17 +297,19 @@ pub fn prepareCustomEmptyMigration(
     dialect: Dialect,
     opts: PrepareOptions,
 ): !PreparedMigrationBundle {
-    const sql_content = try allocator.dupe(
-        u8,
+    let sql_buf = try OwnedBytes.fromSlice(
+        allocator,
         "-- Custom SQL migration file, put your code below! --\n",
     );
-    errdefer allocator.free(sql_content);
+    const sql_content = try sql_buf.toOwnedSlice();
+    errdefer { unsafe { allocator.free(sql_content); } }
 
     const snap_id = try generateUuidV4Alloc(allocator, opts.seed ^ @as(u64, @intCast(journal.nextIndex() + 1)));
-    errdefer allocator.free(snap_id);
+    errdefer { unsafe { allocator.free(snap_id); } }
 
-    const snap_json = try allocator.dupe(u8, "{}");
-    errdefer allocator.free(snap_json);
+    let snap_buf = try OwnedBytes.fromSlice(allocator, "{}");
+    const snap_json = try snap_buf.toOwnedSlice();
+    errdefer { unsafe { allocator.free(snap_json); } }
 
     return try finalizeBundle(
         allocator,
@@ -343,18 +349,20 @@ fn finalizeBundle(
         opts.seed,
     );
     defer {
-        allocator.free(tag_meta.prefix);
-        allocator.free(tag_meta.suffix);
+        unsafe {
+            allocator.free(tag_meta.prefix);
+            allocator.free(tag_meta.suffix);
+        }
     }
     const tag = tag_meta.tag;
-    errdefer allocator.free(tag);
+    errdefer { unsafe { allocator.free(tag); } }
 
     const sql_path = try formatMigrationSqlPath(allocator, opts.out_dir, tag);
-    errdefer allocator.free(sql_path);
+    errdefer { unsafe { allocator.free(sql_path); } }
     const snap_path = try formatSnapshotJsonPath(allocator, opts.out_dir, idx);
-    errdefer allocator.free(snap_path);
+    errdefer { unsafe { allocator.free(snap_path); } }
     const journal_path = try formatJournalPath(allocator, opts.out_dir);
-    errdefer allocator.free(journal_path);
+    errdefer { unsafe { allocator.free(journal_path); } }
 
     try journal.addEntry(allocator, JournalEntry{
         .idx = idx,
@@ -365,7 +373,7 @@ fn finalizeBundle(
     });
 
     const journal_json = try serializeJournalJson(allocator, journal.*);
-    errdefer allocator.free(journal_json);
+    errdefer { unsafe { allocator.free(journal_json); } }
 
     return PreparedMigrationBundle{
         .has_changes = true,

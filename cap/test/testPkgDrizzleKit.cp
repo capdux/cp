@@ -213,7 +213,7 @@ fn main(): !void {
         expect(std.mem.indexOf(u8, joined, "--> statement-breakpoint") != null);
 
         let split = try splitStatementsByBreakpoint(allocator, joined);
-        defer split.deinit(allocator);
+        defer split.deinit();
         expect(split.items.len == 2);
     }
 
@@ -258,7 +258,7 @@ fn main(): !void {
         expect(std.mem.eql(u8, fk_n, "posts_user_id_users_id_fk"));
 
         let v_diags = try validatePgSchema(allocator, cur);
-        defer v_diags.deinit(allocator);
+        defer v_diags.deinit();
         expect(v_diags.items.len == 0);
 
         let stmts = try diffPgSnapshots(allocator, prev, cur, DiffOptions{});
@@ -298,7 +298,7 @@ fn main(): !void {
         });
         defer {
             for (s of combined.items) allocator.free(s);
-            combined.deinit(allocator);
+            combined.deinit();
         }
         expect(combined.items.len == 1);
         expect(std.mem.indexOf(u8, combined.items[0], "ADD COLUMN \"a\" text, ADD COLUMN \"b\" integer;") != null);
@@ -351,7 +351,7 @@ fn main(): !void {
         let sq_sqls = try generateSQLiteMigration(allocator, sq1, sq2);
         defer {
             for (s of sq_sqls.items) allocator.free(s);
-            sq_sqls.deinit(allocator);
+            sq_sqls.deinit();
         }
         expect(sq_sqls.items.len >= 6);
         expect(std.mem.eql(u8, sq_sqls.items[0], "PRAGMA foreign_keys=OFF;"));
@@ -392,7 +392,7 @@ fn main(): !void {
         expect(std.mem.eql(u8, j_parsed.entries.items[1].tag, "0001_add_bio"));
 
         let j_diags = try validateJournal(allocator, j_parsed);
-        defer j_diags.deinit(allocator);
+        defer j_diags.deinit();
         expect(j_diags.items.len == 0);
 
         const dropped = dropLatestFromJournal(&j_parsed);
@@ -491,7 +491,7 @@ fn main(): !void {
         expect(lint_rep.warning_count >= 1);
 
         let topo = try topologicalSortPgTables(allocator, rag);
-        defer topo.deinit(allocator);
+        defer topo.deinit();
         expect(topo.items.len == 3);
         expect(std.mem.eql(u8, topo.items[0], "organizations"));
         expect(std.mem.eql(u8, topo.items[1], "documents"));

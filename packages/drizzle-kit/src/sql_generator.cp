@@ -3,6 +3,7 @@
 // `--> statement-breakpoint` separators.
 // Ported from drizzle-kit@0.31.11 (src/sqlgenerator.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     BREAKPOINT,
@@ -25,11 +26,11 @@ import {
 pub fn fromJson(
     allocator: std.mem.Allocator,
     statements: []const JsonStatement,
-): !std.ArrayListUnmanaged([]u8) {
-    let out = std.ArrayListUnmanaged([]u8).empty;
+): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
+        out.deinit();
     }
 
     for (st of statements) {
@@ -38,7 +39,7 @@ pub fn fromJson(
         } else {
             const sql = try generateStatementSql(allocator, st);
             if (sql.len > 0) {
-                try out.append(allocator, sql);
+                try out.push(sql);
             } else {
                 unsafe { allocator.free(sql); }
             }
@@ -56,7 +57,7 @@ pub fn generateMigrationSql(
     let sql_list = try fromJson(allocator, statements);
     defer {
         for (s of sql_list.items) unsafe { allocator.free(s); }
-        sql_list.deinit(allocator);
+        sql_list.deinit();
     }
     return try joinStatementsWithBreakpoints(allocator, sql_list.items, breakpoints);
 }
@@ -1031,20 +1032,20 @@ fn appendSqliteColumnDef(allocator: std.mem.Allocator, sb: *SqlBuilder, col: Stm
 /// Emits the full 5-statement SQLite safe table recreation sequence.
 fn emitSqliteRecreateStatements(
     allocator: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged([]u8),
+    out: *ManagedVec<[]u8>,
     st: JsonStatement,
 ): !void {
     const tmp_name = try std.fmt.allocPrint(allocator, "__new_{s}", .{st.table_name});
     defer { unsafe { allocator.free(tmp_name); } }
 
-    try out.append(allocator, try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=OFF;") });
+    try out.push(try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=OFF;") });
 
     // CREATE TABLE `__new_<table>` (...)
     {
         let sb = SqlBuilder.init();
         errdefer sb.deinit(allocator);
         try appendSqliteCreateTable(allocator, &sb, tmp_name, st);
-        try out.append(allocator, try sb.toOwnedSlice(allocator));
+        try out.push(try sb.toOwnedSlice(allocator));
     }
 
     // INSERT INTO `__new_<table>` (cols...) SELECT cols... FROM `<table>`;
@@ -1060,7 +1061,7 @@ fn emitSqliteRecreateStatements(
         try sb.append(allocator, " FROM ");
         try sb.appendBacktickIdent(allocator, st.table_name);
         try sb.appendByte(allocator, ';');
-        try out.append(allocator, try sb.toOwnedSlice(allocator));
+        try out.push(try sb.toOwnedSlice(allocator));
     }
 
     // DROP TABLE `<table>`;
@@ -1070,7 +1071,7 @@ fn emitSqliteRecreateStatements(
         try sb.append(allocator, "DROP TABLE ");
         try sb.appendBacktickIdent(allocator, st.table_name);
         try sb.appendByte(allocator, ';');
-        try out.append(allocator, try sb.toOwnedSlice(allocator));
+        try out.push(try sb.toOwnedSlice(allocator));
     }
 
     // ALTER TABLE `__new_<table>` RENAME TO `<table>`;
@@ -1082,10 +1083,10 @@ fn emitSqliteRecreateStatements(
         try sb.append(allocator, " RENAME TO ");
         try sb.appendBacktickIdent(allocator, st.table_name);
         try sb.appendByte(allocator, ';');
-        try out.append(allocator, try sb.toOwnedSlice(allocator));
+        try out.push(try sb.toOwnedSlice(allocator));
     }
 
-    try out.append(allocator, try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=ON;") });
+    try out.push(try unsafe { allocator.dupe(u8, "PRAGMA foreign_keys=ON;") });
 }
 
 // ============================================================================

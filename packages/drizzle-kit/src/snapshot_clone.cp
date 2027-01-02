@@ -143,7 +143,10 @@ pub fn clonePgSchema(allocator: std.mem.Allocator, src: PgSchema): !PgSchema {
         v2.tablespace = v.tablespace;
         v2.using_method = v.using_method;
         v2.with_options = v.with_options;
-        for (c of v.columns.items) try v2.columns.append(allocator, c);
+        for (c of v.columns.items) {
+            if (v2.columns.buf.len == 0) v2.columns.alloc = allocator;
+            try v2.columns.push(c);
+        }
         try dst.addView(allocator, v2);
     }
     for (pair of src.meta.tables.items) try dst.meta.putTable(allocator, pair.key, pair.value);

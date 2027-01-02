@@ -3,6 +3,7 @@
 // SingleStore (v1), and Gel (v1).
 // Ported from drizzle-kit@0.31.11 (src/schemaValidator.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     PG_SNAPSHOT_VERSION,
     MYSQL_SNAPSHOT_VERSION,
@@ -47,14 +48,15 @@ pub struct SnapshotValidationResult {
     pub valid: bool = true,
     pub needs_upgrade: bool = false,
     pub header: CommonSnapshotHeader = CommonSnapshotHeader{},
-    pub diagnostics: std.ArrayListUnmanaged(Diagnostic) = std.ArrayListUnmanaged(Diagnostic).empty,
+    pub diagnostics: ManagedVec<Diagnostic> = ManagedVec<Diagnostic>.init(std.heap.smp_allocator),
 
     pub static fn init(): SnapshotValidationResult {
         return SnapshotValidationResult{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.diagnostics.deinit(allocator);
+        * = allocator;
+        _.diagnostics.deinit();
     }
 
     pub fn errorCount(): usize {
@@ -167,12 +169,13 @@ pub fn validateSnapshotJson(
     json: []const u8,
 ): !SnapshotValidationResult {
     let res = SnapshotValidationResult.init();
+    res.diagnostics.alloc = allocator;
     errdefer res.deinit(allocator);
 
     res.header = parseCommonSnapshotHeader(json);
     if (!res.header.is_valid_json) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP001",
             .message = "Snapshot file is not a valid JSON object",
@@ -182,13 +185,13 @@ pub fn validateSnapshotJson(
 
     if (res.header.id.len == 0) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP002",
             .message = "Snapshot is missing required 'id' field",
         });
     } else if (!isValidUuid(res.header.id)) {
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .warning,
             .code = "SNAP003",
             .message = "Snapshot 'id' is not a canonical 36-char UUID",
@@ -197,13 +200,13 @@ pub fn validateSnapshotJson(
 
     if (res.header.prev_id.len == 0) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP004",
             .message = "Snapshot is missing required 'prevId' field",
         });
     } else if (!isValidUuid(res.header.prev_id)) {
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .warning,
             .code = "SNAP005",
             .message = "Snapshot 'prevId' is not a canonical 36-char UUID",
@@ -212,7 +215,7 @@ pub fn validateSnapshotJson(
 
     const dial = res.header.parsed_dialect orelse {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP006",
             .message = "Snapshot has missing or unsupported 'dialect' field",
@@ -222,21 +225,21 @@ pub fn validateSnapshotJson(
 
     if (res.header.version.len == 0) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP007",
             .message = "Snapshot is missing required 'version' field",
         });
     } else if (!isSupportedSnapshotVersion(dial, res.header.version)) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP008",
             .message = "Snapshot 'version' is not supported for this dialect",
         });
     } else if (isOutdatedSnapshotVersion(dial, res.header.version)) {
         res.needs_upgrade = true;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .warning,
             .code = "SNAP009",
             .message = "Snapshot version is outdated; run 'drizzle-kit up' to upgrade",
@@ -246,7 +249,7 @@ pub fn validateSnapshotJson(
     // Verify required `"tables"` section exists
     if (std.mem.indexOf(u8, json, "\"tables\"") == null) {
         res.valid = false;
-        try res.diagnostics.append(allocator, Diagnostic{
+        try res.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "SNAP010",
             .message = "Snapshot is missing required 'tables' object",
@@ -256,14 +259,14 @@ pub fn validateSnapshotJson(
     // Dialect-specific section checks
     if (dial == .postgresql and std.mem.eql(u8, res.header.version, "7")) {
         if (std.mem.indexOf(u8, json, "\"enums\"") == null) {
-            try res.diagnostics.append(allocator, Diagnostic{
+            try res.diagnostics.push(Diagnostic{
                 .level = .warning,
                 .code = "SNAP011",
                 .message = "PostgreSQL v7 snapshot is missing 'enums' section",
             });
         }
         if (std.mem.indexOf(u8, json, "\"schemas\"") == null) {
-            try res.diagnostics.append(allocator, Diagnostic{
+            try res.diagnostics.push(Diagnostic{
                 .level = .warning,
                 .code = "SNAP012",
                 .message = "PostgreSQL v7 snapshot is missing 'schemas' section",
@@ -284,14 +287,15 @@ pub struct ChainValidationReport {
     pub broken_links: usize = 0,
     pub duplicate_ids: usize = 0,
     pub branch_forks: usize = 0,
-    pub diagnostics: std.ArrayListUnmanaged(Diagnostic) = std.ArrayListUnmanaged(Diagnostic).empty,
+    pub diagnostics: ManagedVec<Diagnostic> = ManagedVec<Diagnostic>.init(std.heap.smp_allocator),
 
     pub static fn init(): ChainValidationReport {
         return ChainValidationReport{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.diagnostics.deinit(allocator);
+        * = allocator;
+        _.diagnostics.deinit();
     }
 }
 
@@ -302,6 +306,7 @@ pub fn validateSnapshotChain(
     headers: []const CommonSnapshotHeader,
 ): !ChainValidationReport {
     let rep = ChainValidationReport.init();
+    rep.diagnostics.alloc = allocator;
     errdefer rep.deinit(allocator);
     rep.snapshot_count = headers.len;
 
@@ -311,7 +316,7 @@ pub fn validateSnapshotChain(
     if (!std.mem.eql(u8, headers[0].prev_id, ORIGIN_UUID)) {
         rep.valid = false;
         rep.broken_links += 1;
-        try rep.diagnostics.append(allocator, Diagnostic{
+        try rep.diagnostics.push(Diagnostic{
             .level = .err,
             .code = "CHAIN001",
             .message = "Initial snapshot prevId does not match ORIGIN_UUID (00000000-0000-0000-0000-000000000000)",
@@ -328,7 +333,7 @@ pub fn validateSnapshotChain(
             if (cur.id.len > 0 and std.mem.eql(u8, cur.id, other.id)) {
                 rep.valid = false;
                 rep.duplicate_ids += 1;
-                try rep.diagnostics.append(allocator, Diagnostic{
+                try rep.diagnostics.push(Diagnostic{
                     .level = .err,
                     .code = "CHAIN002",
                     .message = "Duplicate snapshot id detected in migration history",
@@ -337,7 +342,7 @@ pub fn validateSnapshotChain(
             if (cur.prev_id.len > 0 and std.mem.eql(u8, cur.prev_id, other.prev_id)) {
                 rep.valid = false;
                 rep.branch_forks += 1;
-                try rep.diagnostics.append(allocator, Diagnostic{
+                try rep.diagnostics.push(Diagnostic{
                     .level = .err,
                     .code = "CHAIN003",
                     .message = "Migration collision detected: multiple snapshots share the same prevId (parallel branch merge)",
@@ -352,7 +357,7 @@ pub fn validateSnapshotChain(
             if (!std.mem.eql(u8, cur.prev_id, prev.id)) {
                 rep.valid = false;
                 rep.broken_links += 1;
-                try rep.diagnostics.append(allocator, Diagnostic{
+                try rep.diagnostics.push(Diagnostic{
                     .level = .err,
                     .code = "CHAIN004",
                     .message = "Broken snapshot chain: snapshot prevId does not match preceding snapshot id",
@@ -360,7 +365,7 @@ pub fn validateSnapshotChain(
             }
             if (!std.mem.eql(u8, cur.dialect, prev.dialect)) {
                 rep.valid = false;
-                try rep.diagnostics.append(allocator, Diagnostic{
+                try rep.diagnostics.push(Diagnostic{
                     .level = .err,
                     .code = "CHAIN005",
                     .message = "Dialect mismatch across consecutive snapshots in migration history",
@@ -381,14 +386,14 @@ pub fn validateSnapshotChain(
 pub fn validatePgForeignKeyReferences(
     allocator: std.mem.Allocator,
     schema: PgSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     for (t of schema.tables.items) {
         for (fk of t.foreign_keys.items) {
             const ref_table = schema.findTable(fk.schema_to, fk.table_to) orelse {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "FK001",
                     .message = "Foreign key references a table that does not exist in the snapshot",
@@ -397,7 +402,7 @@ pub fn validatePgForeignKeyReferences(
             };
             for (rc of fk.columns_to.items) {
                 if (ref_table.findColumn(rc) == null) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "FK002",
                         .message = "Foreign key references a column that does not exist on the target table",
@@ -413,14 +418,14 @@ pub fn validatePgForeignKeyReferences(
 pub fn validateMysqlForeignKeyReferences(
     allocator: std.mem.Allocator,
     schema: MysqlSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     for (t of schema.tables.items) {
         for (fk of t.foreign_keys.items) {
             const ref_table = schema.findTable(fk.table_to) orelse {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "FK001",
                     .message = "MySQL foreign key references a missing target table",
@@ -429,7 +434,7 @@ pub fn validateMysqlForeignKeyReferences(
             };
             for (rc of fk.columns_to.items) {
                 if (ref_table.findColumn(rc) == null) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "FK002",
                         .message = "MySQL foreign key references a missing target column",
@@ -445,14 +450,14 @@ pub fn validateMysqlForeignKeyReferences(
 pub fn validateSqliteForeignKeyReferences(
     allocator: std.mem.Allocator,
     schema: SqliteSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     for (t of schema.tables.items) {
         for (fk of t.foreign_keys.items) {
             const ref_table = schema.findTable(fk.table_to) orelse {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "FK001",
                     .message = "SQLite foreign key references a missing target table",
@@ -461,7 +466,7 @@ pub fn validateSqliteForeignKeyReferences(
             };
             for (rc of fk.columns_to.items) {
                 if (ref_table.findColumn(rc) == null) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "FK002",
                         .message = "SQLite foreign key references a missing target column",
@@ -477,15 +482,15 @@ pub fn validateSqliteForeignKeyReferences(
 pub fn validateSingleStoreSchema(
     allocator: std.mem.Allocator,
     schema: SingleStoreSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     let i: usize = 0;
     while (i < schema.tables.items.len) {
         const t = schema.tables.items[i];
         if (t.name.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "SS001",
                 .message = "SingleStore table has an empty name",
@@ -494,7 +499,7 @@ pub fn validateSingleStoreSchema(
         let j: usize = i + 1;
         while (j < schema.tables.items.len) {
             if (eqlIgnoreCase(t.name, schema.tables.items[j].name)) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "SS002",
                     .message = "Duplicate SingleStore table name",
@@ -511,15 +516,15 @@ pub fn validateSingleStoreSchema(
 pub fn validateGelSchema(
     allocator: std.mem.Allocator,
     schema: GelSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
+    errdefer diags.deinit();
 
     let i: usize = 0;
     while (i < schema.tables.items.len) {
         const t = schema.tables.items[i];
         if (t.name.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "GEL001",
                 .message = "Gel table has an empty name",
@@ -530,7 +535,7 @@ pub fn validateGelSchema(
             if (std.mem.eql(u8, t.schema, schema.tables.items[j].schema) and
                 std.mem.eql(u8, t.name, schema.tables.items[j].name))
             {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "GEL002",
                     .message = "Duplicate Gel table in the same module/schema",

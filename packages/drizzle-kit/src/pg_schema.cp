@@ -3,6 +3,7 @@
 // enums, sequences, views (regular & materialized), RLS policies, roles, and schemas.
 // Ported from drizzle-kit@0.31.11 (src/serializer/pgSchema.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     PG_SNAPSHOT_VERSION,
     ORIGIN_UUID,
@@ -215,36 +216,41 @@ pub struct PgIndexColumn {
 
 pub struct PgIndex {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged(PgIndexColumn) = std.ArrayListUnmanaged(PgIndexColumn).empty,
+    pub columns: ManagedVec<PgIndexColumn> = ManagedVec<PgIndexColumn>.init(std.heap.smp_allocator),
     pub is_unique: bool = false,
     pub concurrently: bool = false,
     pub method: []const u8 = "btree",
     pub where_clause: ([]const u8)? = null,
-    pub with_params: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
+    pub with_params: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): PgIndex {
         return PgIndex{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
-        _.with_params.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
+        _.with_params.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col_name: []const u8): !void {
-        try _.columns.append(allocator, PgIndexColumn.col(col_name));
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(PgIndexColumn.col(col_name));
     }
 
     pub fn addExpr(*_, allocator: std.mem.Allocator, expression: []const u8): !void {
-        try _.columns.append(allocator, PgIndexColumn.expr(expression));
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(PgIndexColumn.expr(expression));
     }
 
     pub fn addIndexColumn(*_, allocator: std.mem.Allocator, ic: PgIndexColumn): !void {
-        try _.columns.append(allocator, ic);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(ic);
     }
 
     pub fn addWithParam(*_, allocator: std.mem.Allocator, k: []const u8, v: []const u8): !void {
-        try _.with_params.append(allocator, StringPair{ .key = k, .value = v });
+        if (_.with_params.buf.len == 0) _.with_params.alloc = allocator;
+        try _.with_params.push(StringPair{ .key = k, .value = v });
     }
 
     pub fn eql(other: PgIndex): bool {
@@ -269,8 +275,8 @@ pub struct PgForeignKey {
     pub schema_from: []const u8 = DEFAULT_PG_SCHEMA,
     pub table_to: []const u8 = "",
     pub schema_to: []const u8 = DEFAULT_PG_SCHEMA,
-    pub columns_from: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub columns_to: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns_from: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub columns_to: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub on_update: ([]const u8)? = null,
     pub on_delete: ([]const u8)? = null,
 
@@ -287,13 +293,16 @@ pub struct PgForeignKey {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns_from.deinit(allocator);
-        _.columns_to.deinit(allocator);
+        * = allocator;
+        _.columns_from.deinit();
+        _.columns_to.deinit();
     }
 
     pub fn addMapping(*_, allocator: std.mem.Allocator, col_from: []const u8, col_to: []const u8): !void {
-        try _.columns_from.append(allocator, col_from);
-        try _.columns_to.append(allocator, col_to);
+        if (_.columns_from.buf.len == 0) _.columns_from.alloc = allocator;
+        if (_.columns_to.buf.len == 0) _.columns_to.alloc = allocator;
+        try _.columns_from.push(col_from);
+        try _.columns_to.push(col_to);
     }
 
     pub fn eql(other: PgForeignKey): bool {
@@ -312,18 +321,20 @@ pub struct PgForeignKey {
 
 pub struct PgPrimaryKey {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): PgPrimaryKey {
         return PgPrimaryKey{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: PgPrimaryKey): bool {
@@ -334,7 +345,7 @@ pub struct PgPrimaryKey {
 
 pub struct PgUniqueConstraint {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub nulls_not_distinct: bool = false,
 
     pub static fn init(name: []const u8): PgUniqueConstraint {
@@ -342,11 +353,13 @@ pub struct PgUniqueConstraint {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: PgUniqueConstraint): bool {
@@ -416,7 +429,7 @@ pub struct PgPolicy {
     pub name: []const u8 = "",
     pub as_mode: PgPolicyAs = .permissive,
     pub for_cmd: PgPolicyFor = .all,
-    pub to_roles: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub to_roles: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub using_expr: ([]const u8)? = null,
     pub with_check_expr: ([]const u8)? = null,
     pub schema: []const u8 = DEFAULT_PG_SCHEMA,
@@ -427,11 +440,13 @@ pub struct PgPolicy {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.to_roles.deinit(allocator);
+        * = allocator;
+        _.to_roles.deinit();
     }
 
     pub fn addRole(*_, allocator: std.mem.Allocator, role: []const u8): !void {
-        try _.to_roles.append(allocator, role);
+        if (_.to_roles.buf.len == 0) _.to_roles.alloc = allocator;
+        try _.to_roles.push(role);
     }
 
     pub fn eql(other: PgPolicy): bool {
@@ -451,13 +466,13 @@ pub struct PgPolicy {
 pub struct PgTable {
     pub name: []const u8 = "",
     pub schema: []const u8 = DEFAULT_PG_SCHEMA,
-    pub columns: std.ArrayListUnmanaged(PgColumn) = std.ArrayListUnmanaged(PgColumn).empty,
-    pub indexes: std.ArrayListUnmanaged(PgIndex) = std.ArrayListUnmanaged(PgIndex).empty,
-    pub foreign_keys: std.ArrayListUnmanaged(PgForeignKey) = std.ArrayListUnmanaged(PgForeignKey).empty,
-    pub composite_primary_keys: std.ArrayListUnmanaged(PgPrimaryKey) = std.ArrayListUnmanaged(PgPrimaryKey).empty,
-    pub unique_constraints: std.ArrayListUnmanaged(PgUniqueConstraint) = std.ArrayListUnmanaged(PgUniqueConstraint).empty,
-    pub check_constraints: std.ArrayListUnmanaged(PgCheckConstraint) = std.ArrayListUnmanaged(PgCheckConstraint).empty,
-    pub policies: std.ArrayListUnmanaged(PgPolicy) = std.ArrayListUnmanaged(PgPolicy).empty,
+    pub columns: ManagedVec<PgColumn> = ManagedVec<PgColumn>.init(std.heap.smp_allocator),
+    pub indexes: ManagedVec<PgIndex> = ManagedVec<PgIndex>.init(std.heap.smp_allocator),
+    pub foreign_keys: ManagedVec<PgForeignKey> = ManagedVec<PgForeignKey>.init(std.heap.smp_allocator),
+    pub composite_primary_keys: ManagedVec<PgPrimaryKey> = ManagedVec<PgPrimaryKey>.init(std.heap.smp_allocator),
+    pub unique_constraints: ManagedVec<PgUniqueConstraint> = ManagedVec<PgUniqueConstraint>.init(std.heap.smp_allocator),
+    pub check_constraints: ManagedVec<PgCheckConstraint> = ManagedVec<PgCheckConstraint>.init(std.heap.smp_allocator),
+    pub policies: ManagedVec<PgPolicy> = ManagedVec<PgPolicy>.init(std.heap.smp_allocator),
     pub is_rls_enabled: bool = false,
 
     pub static fn init(name: []const u8, schema: []const u8): PgTable {
@@ -468,56 +483,63 @@ pub struct PgTable {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*idx of _.indexes.items) {
             idx.deinit(allocator);
         }
-        _.indexes.deinit(allocator);
+        _.indexes.deinit();
         for (*fk of _.foreign_keys.items) {
             fk.deinit(allocator);
         }
-        _.foreign_keys.deinit(allocator);
+        _.foreign_keys.deinit();
         for (*pk of _.composite_primary_keys.items) {
             pk.deinit(allocator);
         }
-        _.composite_primary_keys.deinit(allocator);
+        _.composite_primary_keys.deinit();
         for (*uq of _.unique_constraints.items) {
             uq.deinit(allocator);
         }
-        _.unique_constraints.deinit(allocator);
-        _.check_constraints.deinit(allocator);
+        _.unique_constraints.deinit();
+        _.check_constraints.deinit();
         for (*pol of _.policies.items) {
             pol.deinit(allocator);
         }
-        _.policies.deinit(allocator);
+        _.policies.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: PgColumn): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addIndex(*_, allocator: std.mem.Allocator, idx: PgIndex): !void {
-        try _.indexes.append(allocator, idx);
+        if (_.indexes.buf.len == 0) _.indexes.alloc = allocator;
+        try _.indexes.push(idx);
     }
 
     pub fn addForeignKey(*_, allocator: std.mem.Allocator, fk: PgForeignKey): !void {
-        try _.foreign_keys.append(allocator, fk);
+        if (_.foreign_keys.buf.len == 0) _.foreign_keys.alloc = allocator;
+        try _.foreign_keys.push(fk);
     }
 
     pub fn addCompositePrimaryKey(*_, allocator: std.mem.Allocator, pk: PgPrimaryKey): !void {
-        try _.composite_primary_keys.append(allocator, pk);
+        if (_.composite_primary_keys.buf.len == 0) _.composite_primary_keys.alloc = allocator;
+        try _.composite_primary_keys.push(pk);
     }
 
     pub fn addUniqueConstraint(*_, allocator: std.mem.Allocator, uq: PgUniqueConstraint): !void {
-        try _.unique_constraints.append(allocator, uq);
+        if (_.unique_constraints.buf.len == 0) _.unique_constraints.alloc = allocator;
+        try _.unique_constraints.push(uq);
     }
 
     pub fn addCheckConstraint(*_, allocator: std.mem.Allocator, chk: PgCheckConstraint): !void {
-        try _.check_constraints.append(allocator, chk);
+        if (_.check_constraints.buf.len == 0) _.check_constraints.alloc = allocator;
+        try _.check_constraints.push(chk);
     }
 
     pub fn addPolicy(*_, allocator: std.mem.Allocator, pol: PgPolicy): !void {
-        try _.policies.append(allocator, pol);
+        if (_.policies.buf.len == 0) _.policies.alloc = allocator;
+        try _.policies.push(pol);
     }
 
     pub fn findColumn(name: []const u8): PgColumn? {
@@ -581,7 +603,7 @@ pub struct PgTable {
 pub struct PgEnum {
     pub name: []const u8 = "",
     pub schema: []const u8 = DEFAULT_PG_SCHEMA,
-    pub values: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub values: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8, schema: []const u8): PgEnum {
         return PgEnum{
@@ -591,11 +613,13 @@ pub struct PgEnum {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.values.deinit(allocator);
+        * = allocator;
+        _.values.deinit();
     }
 
     pub fn addValue(*_, allocator: std.mem.Allocator, val: []const u8): !void {
-        try _.values.append(allocator, val);
+        if (_.values.buf.len == 0) _.values.alloc = allocator;
+        try _.values.push(val);
     }
 
     pub fn hasValue(val: []const u8): bool {
@@ -696,7 +720,7 @@ pub struct PgView {
     pub tablespace: ([]const u8)? = null,
     pub using_method: ([]const u8)? = null,
     pub with_options: PgViewWithOptions = PgViewWithOptions{},
-    pub columns: std.ArrayListUnmanaged(PgColumn) = std.ArrayListUnmanaged(PgColumn).empty,
+    pub columns: ManagedVec<PgColumn> = ManagedVec<PgColumn>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8, schema: []const u8, definition: []const u8): PgView {
         return PgView{
@@ -707,7 +731,8 @@ pub struct PgView {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn eql(other: PgView): bool {
@@ -732,13 +757,13 @@ pub struct PgSchema {
     pub dialect: []const u8 = "postgresql",
     pub id: []const u8 = ORIGIN_UUID,
     pub prev_id: []const u8 = ORIGIN_UUID,
-    pub tables: std.ArrayListUnmanaged(PgTable) = std.ArrayListUnmanaged(PgTable).empty,
-    pub enums: std.ArrayListUnmanaged(PgEnum) = std.ArrayListUnmanaged(PgEnum).empty,
-    pub schemas: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub sequences: std.ArrayListUnmanaged(PgSequence) = std.ArrayListUnmanaged(PgSequence).empty,
-    pub roles: std.ArrayListUnmanaged(PgRole) = std.ArrayListUnmanaged(PgRole).empty,
-    pub policies: std.ArrayListUnmanaged(PgPolicy) = std.ArrayListUnmanaged(PgPolicy).empty,
-    pub views: std.ArrayListUnmanaged(PgView) = std.ArrayListUnmanaged(PgView).empty,
+    pub tables: ManagedVec<PgTable> = ManagedVec<PgTable>.init(std.heap.smp_allocator),
+    pub enums: ManagedVec<PgEnum> = ManagedVec<PgEnum>.init(std.heap.smp_allocator),
+    pub schemas: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub sequences: ManagedVec<PgSequence> = ManagedVec<PgSequence>.init(std.heap.smp_allocator),
+    pub roles: ManagedVec<PgRole> = ManagedVec<PgRole>.init(std.heap.smp_allocator),
+    pub policies: ManagedVec<PgPolicy> = ManagedVec<PgPolicy>.init(std.heap.smp_allocator),
+    pub views: ManagedVec<PgView> = ManagedVec<PgView>.init(std.heap.smp_allocator),
     pub meta: SnapshotMeta = SnapshotMeta.init(),
 
     pub static fn init(): PgSchema {
@@ -749,53 +774,60 @@ pub struct PgSchema {
         for (*t of _.tables.items) {
             t.deinit(allocator);
         }
-        _.tables.deinit(allocator);
+        _.tables.deinit();
         for (*e of _.enums.items) {
             e.deinit(allocator);
         }
-        _.enums.deinit(allocator);
-        _.schemas.deinit(allocator);
-        _.sequences.deinit(allocator);
-        _.roles.deinit(allocator);
+        _.enums.deinit();
+        _.schemas.deinit();
+        _.sequences.deinit();
+        _.roles.deinit();
         for (*p of _.policies.items) {
             p.deinit(allocator);
         }
-        _.policies.deinit(allocator);
+        _.policies.deinit();
         for (*v of _.views.items) {
             v.deinit(allocator);
         }
-        _.views.deinit(allocator);
+        _.views.deinit();
         _.meta.deinit(allocator);
     }
 
     pub fn addTable(*_, allocator: std.mem.Allocator, table: PgTable): !void {
-        try _.tables.append(allocator, table);
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(table);
     }
 
     pub fn addEnum(*_, allocator: std.mem.Allocator, en: PgEnum): !void {
-        try _.enums.append(allocator, en);
+        if (_.enums.buf.len == 0) _.enums.alloc = allocator;
+        try _.enums.push(en);
     }
 
     pub fn addSchema(*_, allocator: std.mem.Allocator, schema_name: []const u8): !void {
         if (!_.hasSchema(schema_name)) {
-            try _.schemas.append(allocator, schema_name);
+            if (_.schemas.buf.len == 0) _.schemas.alloc = allocator;
+            try _.schemas.push(schema_name);
         }
     }
 
     pub fn addSequence(*_, allocator: std.mem.Allocator, seq: PgSequence): !void {
-        try _.sequences.append(allocator, seq);
+        if (_.sequences.buf.len == 0) _.sequences.alloc = allocator;
+        try _.sequences.push(seq);
     }
 
     pub fn addRole(*_, allocator: std.mem.Allocator, role: PgRole): !void {
-        try _.roles.append(allocator, role);
+        if (_.roles.buf.len == 0) _.roles.alloc = allocator;
+        try _.roles.push(role);
     }
 
     pub fn addPolicy(*_, allocator: std.mem.Allocator, pol: PgPolicy): !void {
-        try _.policies.append(allocator, pol);
+        if (_.policies.buf.len == 0) _.policies.alloc = allocator;
+        try _.policies.push(pol);
     }
 
     pub fn addView(*_, allocator: std.mem.Allocator, view: PgView): !void {
-        try _.views.append(allocator, view);
+        if (_.views.buf.len == 0) _.views.alloc = allocator;
+        try _.views.push(view);
     }
 
     pub fn hasSchema(schema_name: []const u8): bool {

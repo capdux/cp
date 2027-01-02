@@ -2,6 +2,7 @@
 // foreign keys, composite primary keys, unique constraints, check constraints, and views.
 // Ported from drizzle-kit@0.31.11 (src/serializer/mysqlSchema.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     MYSQL_SNAPSHOT_VERSION,
     ORIGIN_UUID,
@@ -120,7 +121,7 @@ pub struct MysqlColumn {
 
 pub struct MysqlIndex {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub is_unique: bool = false,
     pub algorithm: ([]const u8)? = null,
     pub lock: ([]const u8)? = null,
@@ -131,11 +132,13 @@ pub struct MysqlIndex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: MysqlIndex): bool {
@@ -152,8 +155,8 @@ pub struct MysqlForeignKey {
     pub name: []const u8 = "",
     pub table_from: []const u8 = "",
     pub table_to: []const u8 = "",
-    pub columns_from: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub columns_to: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns_from: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub columns_to: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub on_update: ([]const u8)? = null,
     pub on_delete: ([]const u8)? = null,
 
@@ -166,13 +169,16 @@ pub struct MysqlForeignKey {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns_from.deinit(allocator);
-        _.columns_to.deinit(allocator);
+        * = allocator;
+        _.columns_from.deinit();
+        _.columns_to.deinit();
     }
 
     pub fn addMapping(*_, allocator: std.mem.Allocator, col_from: []const u8, col_to: []const u8): !void {
-        try _.columns_from.append(allocator, col_from);
-        try _.columns_to.append(allocator, col_to);
+        if (_.columns_from.buf.len == 0) _.columns_from.alloc = allocator;
+        if (_.columns_to.buf.len == 0) _.columns_to.alloc = allocator;
+        try _.columns_from.push(col_from);
+        try _.columns_to.push(col_to);
     }
 
     pub fn eql(other: MysqlForeignKey): bool {
@@ -188,18 +194,20 @@ pub struct MysqlForeignKey {
 
 pub struct MysqlPrimaryKey {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): MysqlPrimaryKey {
         return MysqlPrimaryKey{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: MysqlPrimaryKey): bool {
@@ -210,18 +218,20 @@ pub struct MysqlPrimaryKey {
 
 pub struct MysqlUniqueConstraint {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): MysqlUniqueConstraint {
         return MysqlUniqueConstraint{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: MysqlUniqueConstraint): bool {
@@ -316,60 +326,66 @@ pub struct MysqlView {
 
 pub struct MysqlTable {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged(MysqlColumn) = std.ArrayListUnmanaged(MysqlColumn).empty,
-    pub indexes: std.ArrayListUnmanaged(MysqlIndex) = std.ArrayListUnmanaged(MysqlIndex).empty,
-    pub foreign_keys: std.ArrayListUnmanaged(MysqlForeignKey) = std.ArrayListUnmanaged(MysqlForeignKey).empty,
-    pub composite_primary_keys: std.ArrayListUnmanaged(MysqlPrimaryKey) = std.ArrayListUnmanaged(MysqlPrimaryKey).empty,
-    pub unique_constraints: std.ArrayListUnmanaged(MysqlUniqueConstraint) = std.ArrayListUnmanaged(MysqlUniqueConstraint).empty,
-    pub check_constraints: std.ArrayListUnmanaged(MysqlCheckConstraint) = std.ArrayListUnmanaged(MysqlCheckConstraint).empty,
+    pub columns: ManagedVec<MysqlColumn> = ManagedVec<MysqlColumn>.init(std.heap.smp_allocator),
+    pub indexes: ManagedVec<MysqlIndex> = ManagedVec<MysqlIndex>.init(std.heap.smp_allocator),
+    pub foreign_keys: ManagedVec<MysqlForeignKey> = ManagedVec<MysqlForeignKey>.init(std.heap.smp_allocator),
+    pub composite_primary_keys: ManagedVec<MysqlPrimaryKey> = ManagedVec<MysqlPrimaryKey>.init(std.heap.smp_allocator),
+    pub unique_constraints: ManagedVec<MysqlUniqueConstraint> = ManagedVec<MysqlUniqueConstraint>.init(std.heap.smp_allocator),
+    pub check_constraints: ManagedVec<MysqlCheckConstraint> = ManagedVec<MysqlCheckConstraint>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): MysqlTable {
         return MysqlTable{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*idx of _.indexes.items) {
             idx.deinit(allocator);
         }
-        _.indexes.deinit(allocator);
+        _.indexes.deinit();
         for (*fk of _.foreign_keys.items) {
             fk.deinit(allocator);
         }
-        _.foreign_keys.deinit(allocator);
+        _.foreign_keys.deinit();
         for (*pk of _.composite_primary_keys.items) {
             pk.deinit(allocator);
         }
-        _.composite_primary_keys.deinit(allocator);
+        _.composite_primary_keys.deinit();
         for (*uq of _.unique_constraints.items) {
             uq.deinit(allocator);
         }
-        _.unique_constraints.deinit(allocator);
-        _.check_constraints.deinit(allocator);
+        _.unique_constraints.deinit();
+        _.check_constraints.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: MysqlColumn): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addIndex(*_, allocator: std.mem.Allocator, idx: MysqlIndex): !void {
-        try _.indexes.append(allocator, idx);
+        if (_.indexes.buf.len == 0) _.indexes.alloc = allocator;
+        try _.indexes.push(idx);
     }
 
     pub fn addForeignKey(*_, allocator: std.mem.Allocator, fk: MysqlForeignKey): !void {
-        try _.foreign_keys.append(allocator, fk);
+        if (_.foreign_keys.buf.len == 0) _.foreign_keys.alloc = allocator;
+        try _.foreign_keys.push(fk);
     }
 
     pub fn addCompositePrimaryKey(*_, allocator: std.mem.Allocator, pk: MysqlPrimaryKey): !void {
-        try _.composite_primary_keys.append(allocator, pk);
+        if (_.composite_primary_keys.buf.len == 0) _.composite_primary_keys.alloc = allocator;
+        try _.composite_primary_keys.push(pk);
     }
 
     pub fn addUniqueConstraint(*_, allocator: std.mem.Allocator, uq: MysqlUniqueConstraint): !void {
-        try _.unique_constraints.append(allocator, uq);
+        if (_.unique_constraints.buf.len == 0) _.unique_constraints.alloc = allocator;
+        try _.unique_constraints.push(uq);
     }
 
     pub fn addCheckConstraint(*_, allocator: std.mem.Allocator, chk: MysqlCheckConstraint): !void {
-        try _.check_constraints.append(allocator, chk);
+        if (_.check_constraints.buf.len == 0) _.check_constraints.alloc = allocator;
+        try _.check_constraints.push(chk);
     }
 
     pub fn findColumn(name: []const u8): MysqlColumn? {
@@ -420,8 +436,8 @@ pub struct MysqlSchema {
     pub dialect: []const u8 = "mysql",
     pub id: []const u8 = ORIGIN_UUID,
     pub prev_id: []const u8 = ORIGIN_UUID,
-    pub tables: std.ArrayListUnmanaged(MysqlTable) = std.ArrayListUnmanaged(MysqlTable).empty,
-    pub views: std.ArrayListUnmanaged(MysqlView) = std.ArrayListUnmanaged(MysqlView).empty,
+    pub tables: ManagedVec<MysqlTable> = ManagedVec<MysqlTable>.init(std.heap.smp_allocator),
+    pub views: ManagedVec<MysqlView> = ManagedVec<MysqlView>.init(std.heap.smp_allocator),
     pub meta: SnapshotMeta = SnapshotMeta.init(),
 
     pub static fn init(): MysqlSchema {
@@ -432,17 +448,19 @@ pub struct MysqlSchema {
         for (*t of _.tables.items) {
             t.deinit(allocator);
         }
-        _.tables.deinit(allocator);
-        _.views.deinit(allocator);
+        _.tables.deinit();
+        _.views.deinit();
         _.meta.deinit(allocator);
     }
 
     pub fn addTable(*_, allocator: std.mem.Allocator, table: MysqlTable): !void {
-        try _.tables.append(allocator, table);
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(table);
     }
 
     pub fn addView(*_, allocator: std.mem.Allocator, view: MysqlView): !void {
-        try _.views.append(allocator, view);
+        if (_.views.buf.len == 0) _.views.alloc = allocator;
+        try _.views.push(view);
     }
 
     pub fn findTable(name: []const u8): MysqlTable? {

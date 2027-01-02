@@ -48,7 +48,7 @@ pub fn parseSqliteCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8):
     // Split top-level comma-separated entries inside `(...)`
     const body = trimmed[lp + 1 .. rp];
     let items = try splitTopLevelCommas(allocator, body);
-    defer items.deinit(allocator);
+    defer items.deinit();
 
     let fk_idx: usize = 0;
     let chk_idx: usize = 0;
@@ -130,7 +130,7 @@ fn parseSqliteTablePk(allocator: std.mem.Allocator, table_name: []const u8, clau
     let pk = SqlitePrimaryKey.init(pk_name);
     if (inner := extractFirstParenContent(clause)) {
         let cols = try splitTopLevelCommas(allocator, inner);
-        defer cols.deinit(allocator);
+        defer cols.deinit();
         for (c of cols.items) {
             const cn = stripOuterQuotes(trimSpaces(c));
             if (cn.len > 0) try pk.addColumn(allocator, cn);
@@ -159,7 +159,7 @@ fn parseSqliteTableFk(
     let from_cols = ManagedVec<[]const u8>.init(allocator);
     if (inner := extractFirstParenContent(before_ref)) {
         let parts = try splitTopLevelCommas(allocator, inner);
-        defer parts.deinit(allocator);
+        defer parts.deinit();
         for (p of parts.items) {
             try from_cols.push(stripOuterQuotes(trimSpaces(p)));
         }
@@ -173,7 +173,7 @@ fn parseSqliteTableFk(
     let to_cols = ManagedVec<[]const u8>.init(allocator);
     if (inner := extractFirstParenContent(after_target)) {
         let parts = try splitTopLevelCommas(allocator, inner);
-        defer parts.deinit(allocator);
+        defer parts.deinit();
         for (p of parts.items) {
             try to_cols.push(stripOuterQuotes(trimSpaces(p)));
         }
@@ -356,9 +356,9 @@ fn extractFirstParenContent(s: []const u8): ([]const u8)? {
     return null;
 }
 
-pub fn splitTopLevelCommas(allocator: std.mem.Allocator, s: []const u8): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+pub fn splitTopLevelCommas(allocator: std.mem.Allocator, s: []const u8): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
+    errdefer out.deinit();
     let start: usize = 0;
     let depth: i32 = 0;
     let in_single = false;
@@ -375,7 +375,7 @@ pub fn splitTopLevelCommas(allocator: std.mem.Allocator, s: []const u8): !std.Ar
             } else if (c == ')') {
                 if (depth > 0) depth -= 1;
             } else if (c == ',' and depth == 0) {
-                try out.append(allocator, s[start..i]);
+                try out.push(s[start..i]);
                 start = i + 1;
             }
         }
@@ -383,7 +383,7 @@ pub fn splitTopLevelCommas(allocator: std.mem.Allocator, s: []const u8): !std.Ar
     }
     if (start <= s.len) {
         const tail = trimSpaces(s[start..]);
-        if (tail.len > 0) try out.append(allocator, tail);
+        if (tail.len > 0) try out.push(tail);
     }
     return out;
 }

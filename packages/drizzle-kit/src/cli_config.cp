@@ -2,6 +2,7 @@
 // and `defineConfig` helper.
 // Ported from drizzle-kit@0.31.11 (src/cli/validations/*.ts, src/index.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_OUT_DIR,
     DEFAULT_PG_SCHEMA,
@@ -177,12 +178,11 @@ pub fn validateConfig(
     allocator: std.mem.Allocator,
     cfg: Config,
     requires_db: bool,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
 
     if (cfg.out.len == 0) {
-        try diags.append(allocator, Diagnostic{
+        try diags.push(Diagnostic{
             .level = .warning,
             .code = "CFG001",
             .message = "Config 'out' is empty; defaulting to './drizzle'",
@@ -194,7 +194,7 @@ pub fn validateConfig(
         switch (cfg.driver) {
             .d1_http, .expo, .durable_sqlite => {
                 if (cfg.dialect != .sqlite) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "CFG002",
                         .message = "SQLite driver (d1-http/expo/durable-sqlite) requires dialect 'sqlite'",
@@ -203,7 +203,7 @@ pub fn validateConfig(
             },
             .aws_data_api, .pglite => {
                 if (cfg.dialect != .postgresql) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .err,
                         .code = "CFG003",
                         .message = "PostgreSQL driver (aws-data-api/pglite) requires dialect 'postgresql'",
@@ -224,14 +224,15 @@ pub fn validateConfig(
 /// Validates database credentials for the configured dialect and driver.
 pub fn validateDbCredentials(
     allocator: std.mem.Allocator,
-    diags: *std.ArrayListUnmanaged(Diagnostic),
+    diags: *ManagedVec<Diagnostic>,
     dialect: Dialect,
     driver: Driver,
     creds: DbCredentials,
 ): !void {
+    * = allocator;
     if (driver == .d1_http) {
         if (!creds.hasD1Credentials()) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "CRED001",
                 .message = "d1-http driver requires accountId, databaseId, and token in dbCredentials",
@@ -241,7 +242,7 @@ pub fn validateDbCredentials(
     }
     if (driver == .aws_data_api) {
         if (!creds.hasAwsDataApiCredentials()) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "CRED002",
                 .message = "aws-data-api driver requires database, secretArn, and resourceArn in dbCredentials",
@@ -253,7 +254,7 @@ pub fn validateDbCredentials(
     switch (dialect) {
         .postgresql => {
             if (!creds.hasUrl() and !creds.hasHostAndDb()) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "CRED003",
                     .message = "PostgreSQL dbCredentials require either 'url' or ('host' + 'database')",
@@ -261,7 +262,7 @@ pub fn validateDbCredentials(
             } else if (creds.hasUrl()) {
                 const parsed = parseConnectionUrl(creds.url);
                 if (!parsed.valid or (!eqlIgnoreCase(parsed.scheme, "postgres") and !eqlIgnoreCase(parsed.scheme, "postgresql"))) {
-                    try diags.append(allocator, Diagnostic{
+                    try diags.push(Diagnostic{
                         .level = .warning,
                         .code = "CRED004",
                         .message = "PostgreSQL url should use 'postgres://' or 'postgresql://' scheme",
@@ -271,7 +272,7 @@ pub fn validateDbCredentials(
         },
         .mysql, .singlestore => {
             if (!creds.hasUrl() and !creds.hasHostAndDb()) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "CRED005",
                     .message = "MySQL/SingleStore dbCredentials require either 'url' or ('host' + 'database')",
@@ -280,7 +281,7 @@ pub fn validateDbCredentials(
         },
         .sqlite => {
             if (!creds.hasUrl()) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "CRED006",
                     .message = "SQLite dbCredentials require 'url' (file path or ':memory:')",
@@ -289,7 +290,7 @@ pub fn validateDbCredentials(
         },
         .turso => {
             if (!creds.hasUrl()) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "CRED007",
                     .message = "Turso dbCredentials require 'url' (libsql:// or file:)",

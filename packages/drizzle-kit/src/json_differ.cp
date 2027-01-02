@@ -1,6 +1,7 @@
 // Structural JSON/map/set diff engine and fuzzy rename detection heuristics.
 // Ported from drizzle-kit@0.31.11 (src/jsonDiffer.js).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     StringPair,
     SqlBuilder,
@@ -44,18 +45,19 @@ pub struct RenameCandidate {
 }
 
 pub struct SetDiffResult {
-    pub added: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub deleted: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub kept: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub added: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub deleted: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub kept: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(): SetDiffResult {
         return SetDiffResult{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.added.deinit(allocator);
-        _.deleted.deinit(allocator);
-        _.kept.deinit(allocator);
+        * = allocator;
+        _.added.deinit();
+        _.deleted.deinit();
+        _.kept.deinit();
     }
 
     pub fn hasChanges(): bool {
@@ -64,20 +66,21 @@ pub struct SetDiffResult {
 }
 
 pub struct MapDiffResult {
-    pub added: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
-    pub deleted: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
-    pub updated: std.ArrayListUnmanaged(DiffEntry) = std.ArrayListUnmanaged(DiffEntry).empty,
-    pub unchanged: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
+    pub added: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
+    pub deleted: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
+    pub updated: ManagedVec<DiffEntry> = ManagedVec<DiffEntry>.init(std.heap.smp_allocator),
+    pub unchanged: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
 
     pub static fn init(): MapDiffResult {
         return MapDiffResult{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.added.deinit(allocator);
-        _.deleted.deinit(allocator);
-        _.updated.deinit(allocator);
-        _.unchanged.deinit(allocator);
+        * = allocator;
+        _.added.deinit();
+        _.deleted.deinit();
+        _.updated.deinit();
+        _.unchanged.deinit();
     }
 
     pub fn hasChanges(): bool {
@@ -100,18 +103,21 @@ pub fn diffStringSets(
     cur: []const []const u8,
 ): !SetDiffResult {
     let res = SetDiffResult.init();
+    res.added.alloc = allocator;
+    res.deleted.alloc = allocator;
+    res.kept.alloc = allocator;
     errdefer res.deinit(allocator);
 
     for (p of prev) {
         if (sliceContainsStr(cur, p)) {
-            try res.kept.append(allocator, p);
+            try res.kept.push(p);
         } else {
-            try res.deleted.append(allocator, p);
+            try res.deleted.push(p);
         }
     }
     for (c of cur) {
         if (!sliceContainsStr(prev, c)) {
-            try res.added.append(allocator, c);
+            try res.added.push(c);
         }
     }
     return res;
@@ -124,14 +130,18 @@ pub fn diffKeyValueMaps(
     cur: []const StringPair,
 ): !MapDiffResult {
     let res = MapDiffResult.init();
+    res.added.alloc = allocator;
+    res.deleted.alloc = allocator;
+    res.updated.alloc = allocator;
+    res.unchanged.alloc = allocator;
     errdefer res.deinit(allocator);
 
     for (p of prev) {
         if (cv := findPairValue(cur, p.key)) {
             if (std.mem.eql(u8, p.value, cv)) {
-                try res.unchanged.append(allocator, p);
+                try res.unchanged.push(p);
             } else {
-                try res.updated.append(allocator, DiffEntry{
+                try res.updated.push(DiffEntry{
                     .kind = .updated,
                     .key = p.key,
                     .old_key = p.key,
@@ -141,13 +151,13 @@ pub fn diffKeyValueMaps(
                 });
             }
         } else {
-            try res.deleted.append(allocator, p);
+            try res.deleted.push(p);
         }
     }
 
     for (c of cur) {
         if (findPairValue(prev, c.key) == null) {
-            try res.added.append(allocator, c);
+            try res.added.push(c);
         }
     }
 
@@ -161,16 +171,17 @@ pub struct OrderedDiffItem {
 }
 
 pub struct OrderedListDiff {
-    pub added: std.ArrayListUnmanaged(OrderedDiffItem) = std.ArrayListUnmanaged(OrderedDiffItem).empty,
-    pub deleted: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub added: ManagedVec<OrderedDiffItem> = ManagedVec<OrderedDiffItem>.init(std.heap.smp_allocator),
+    pub deleted: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(): OrderedListDiff {
         return OrderedListDiff{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.added.deinit(allocator);
-        _.deleted.deinit(allocator);
+        * = allocator;
+        _.added.deinit();
+        _.deleted.deinit();
     }
 
     pub fn hasChanges(): bool {
@@ -186,11 +197,13 @@ pub fn diffOrderedList(
     cur: []const []const u8,
 ): !OrderedListDiff {
     let res = OrderedListDiff.init();
+    res.added.alloc = allocator;
+    res.deleted.alloc = allocator;
     errdefer res.deinit(allocator);
 
     for (p of prev) {
         if (!sliceContainsStr(cur, p)) {
-            try res.deleted.append(allocator, p);
+            try res.deleted.push(p);
         }
     }
 
@@ -208,7 +221,7 @@ pub fn diffOrderedList(
                 }
                 j += 1;
             }
-            try res.added.append(allocator, OrderedDiffItem{
+            try res.added.push(OrderedDiffItem{
                 .value = val,
                 .before_value = before_val,
             });
@@ -279,9 +292,8 @@ pub fn detectRenameCandidates(
     deleted: []const []const u8,
     added: []const []const u8,
     min_similarity: f64,
-): !std.ArrayListUnmanaged(RenameCandidate) {
-    let out = std.ArrayListUnmanaged(RenameCandidate).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<RenameCandidate> {
+    let out = ManagedVec<RenameCandidate>.init(allocator);
 
     if (deleted.len == 0 or added.len == 0) return out;
 
@@ -305,7 +317,7 @@ pub fn detectRenameCandidates(
         }
         if (bi := best_idx) {
             used_added[bi] = true;
-            try out.append(allocator, RenameCandidate{
+            try out.push(RenameCandidate{
                 .from_name = d,
                 .to_name = added[bi],
                 .similarity = best_sim,
@@ -323,9 +335,8 @@ pub fn detectRenameCandidates(
 pub fn parseFlatJsonObject(
     allocator: std.mem.Allocator,
     json: []const u8,
-): !std.ArrayListUnmanaged(StringPair) {
-    let pairs = std.ArrayListUnmanaged(StringPair).empty;
-    errdefer pairs.deinit(allocator);
+): !ManagedVec<StringPair> {
+    let pairs = ManagedVec<StringPair>.init(allocator);
 
     let i: usize = 0;
     while (i < json.len) {
@@ -347,7 +358,7 @@ pub fn parseFlatJsonObject(
                     const v_start = i + 1;
                     const v_end = findClosingQuote(json, v_start) orelse break;
                     const val = json[v_start..v_end];
-                    try pairs.append(allocator, StringPair{ .key = key, .value = val });
+                    try pairs.push(StringPair{ .key = key, .value = val });
                     i = v_end + 1;
                     continue;
                 } else {
@@ -358,7 +369,7 @@ pub fn parseFlatJsonObject(
                     }
                     const val = std.mem.trim(u8, json[v_start..i], " \t\r\n");
                     if (val.len > 0 and val[0] != '{' and val[0] != '[') {
-                        try pairs.append(allocator, StringPair{ .key = key, .value = val });
+                        try pairs.push(StringPair{ .key = key, .value = val });
                     }
                     continue;
                 }
@@ -376,9 +387,7 @@ pub fn diffFlatJsonObjects(
     cur_json: []const u8,
 ): !MapDiffResult {
     let p_pairs = try parseFlatJsonObject(allocator, prev_json);
-    defer p_pairs.deinit(allocator);
     let c_pairs = try parseFlatJsonObject(allocator, cur_json);
-    defer c_pairs.deinit(allocator);
     return try diffKeyValueMaps(allocator, p_pairs.items, c_pairs.items);
 }
 

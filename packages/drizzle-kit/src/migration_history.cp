@@ -2,6 +2,7 @@
 // Tracks sequential migrations, journals, checksums, and rollback SQL for testing,
 // CI verification, and programmatic migration orchestration.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     Journal,
@@ -34,19 +35,19 @@ pub struct HistoryRecord {
 pub struct MigrationHistory {
     pub dialect: Dialect = .postgresql,
     pub journal: Journal,
-    pub records: std.ArrayListUnmanaged(HistoryRecord) = std.ArrayListUnmanaged(HistoryRecord).empty,
+    pub records: ManagedVec<HistoryRecord> = ManagedVec<HistoryRecord>.init(std.heap.smp_allocator),
 
     pub static fn init(dialect: Dialect): MigrationHistory {
         return MigrationHistory{
             .dialect = dialect,
             .journal = Journal.init(dialect),
-            .records = std.ArrayListUnmanaged(HistoryRecord).empty,
+            .records = ManagedVec<HistoryRecord>.init(std.heap.smp_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (*r of _.records.items) r.deinit(allocator);
-        _.records.deinit(allocator);
+        _.records.deinit();
         _.journal.deinit(allocator);
     }
 
@@ -77,7 +78,8 @@ pub struct MigrationHistory {
             .hash = computeMigrationHash(up_sql),
             .applied = false,
         };
-        try _.records.append(allocator, rec);
+        if (_.records.buf.len == 0) _.records.alloc = allocator;
+        try _.records.push(rec);
         try _.journal.addEntry(allocator, JournalEntry{
             .idx = idx,
             .version = _.dialect.snapshotVersion(),

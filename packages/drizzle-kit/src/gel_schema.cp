@@ -1,6 +1,7 @@
 // Gel (formerly EdgeDB) schema snapshot model & scalar type mapping.
 // Ported from drizzle-kit@0.31.11 (src/serializer/gelSchema.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     GEL_SNAPSHOT_VERSION,
     ORIGIN_UUID,
@@ -61,7 +62,7 @@ pub struct GelColumn {
 
 pub struct GelIndex {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub is_unique: bool = false,
     pub method: []const u8 = "btree",
     pub where_clause: ([]const u8)? = null,
@@ -71,11 +72,13 @@ pub struct GelIndex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 }
 
@@ -90,9 +93,9 @@ pub struct GelPolicy {
 pub struct GelTable {
     pub name: []const u8 = "",
     pub schema: []const u8 = DEFAULT_GEL_SCHEMA,
-    pub columns: std.ArrayListUnmanaged(GelColumn) = std.ArrayListUnmanaged(GelColumn).empty,
-    pub indexes: std.ArrayListUnmanaged(GelIndex) = std.ArrayListUnmanaged(GelIndex).empty,
-    pub policies: std.ArrayListUnmanaged(GelPolicy) = std.ArrayListUnmanaged(GelPolicy).empty,
+    pub columns: ManagedVec<GelColumn> = ManagedVec<GelColumn>.init(std.heap.smp_allocator),
+    pub indexes: ManagedVec<GelIndex> = ManagedVec<GelIndex>.init(std.heap.smp_allocator),
+    pub policies: ManagedVec<GelPolicy> = ManagedVec<GelPolicy>.init(std.heap.smp_allocator),
     pub is_rls_enabled: bool = false,
 
     pub static fn init(name: []const u8, schema: []const u8): GelTable {
@@ -103,24 +106,27 @@ pub struct GelTable {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*idx of _.indexes.items) {
             idx.deinit(allocator);
         }
-        _.indexes.deinit(allocator);
-        _.policies.deinit(allocator);
+        _.indexes.deinit();
+        _.policies.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: GelColumn): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addIndex(*_, allocator: std.mem.Allocator, idx: GelIndex): !void {
-        try _.indexes.append(allocator, idx);
+        if (_.indexes.buf.len == 0) _.indexes.alloc = allocator;
+        try _.indexes.push(idx);
     }
 
     pub fn addPolicy(*_, allocator: std.mem.Allocator, pol: GelPolicy): !void {
-        try _.policies.append(allocator, pol);
+        if (_.policies.buf.len == 0) _.policies.alloc = allocator;
+        try _.policies.push(pol);
     }
 
     pub fn findColumn(name: []const u8): GelColumn? {
@@ -158,11 +164,11 @@ pub struct GelSchema {
     pub dialect: []const u8 = "gel",
     pub id: []const u8 = ORIGIN_UUID,
     pub prev_id: []const u8 = ORIGIN_UUID,
-    pub tables: std.ArrayListUnmanaged(GelTable) = std.ArrayListUnmanaged(GelTable).empty,
-    pub schemas: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub sequences: std.ArrayListUnmanaged(GelSequence) = std.ArrayListUnmanaged(GelSequence).empty,
-    pub roles: std.ArrayListUnmanaged(GelRole) = std.ArrayListUnmanaged(GelRole).empty,
-    pub views: std.ArrayListUnmanaged(GelView) = std.ArrayListUnmanaged(GelView).empty,
+    pub tables: ManagedVec<GelTable> = ManagedVec<GelTable>.init(std.heap.smp_allocator),
+    pub schemas: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub sequences: ManagedVec<GelSequence> = ManagedVec<GelSequence>.init(std.heap.smp_allocator),
+    pub roles: ManagedVec<GelRole> = ManagedVec<GelRole>.init(std.heap.smp_allocator),
+    pub views: ManagedVec<GelView> = ManagedVec<GelView>.init(std.heap.smp_allocator),
     pub meta: SnapshotMeta = SnapshotMeta.init(),
 
     pub static fn init(): GelSchema {
@@ -173,16 +179,17 @@ pub struct GelSchema {
         for (*t of _.tables.items) {
             t.deinit(allocator);
         }
-        _.tables.deinit(allocator);
-        _.schemas.deinit(allocator);
-        _.sequences.deinit(allocator);
-        _.roles.deinit(allocator);
-        _.views.deinit(allocator);
+        _.tables.deinit();
+        _.schemas.deinit();
+        _.sequences.deinit();
+        _.roles.deinit();
+        _.views.deinit();
         _.meta.deinit(allocator);
     }
 
     pub fn addTable(*_, allocator: std.mem.Allocator, table: GelTable): !void {
-        try _.tables.append(allocator, table);
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(table);
     }
 
     pub fn findTable(schema: []const u8, name: []const u8): GelTable? {

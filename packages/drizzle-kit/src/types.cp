@@ -2,6 +2,7 @@
 // casing utilities, glob filtering, UUID/hash utilities, and journal models.
 // Ported from drizzle-kit@0.31.11 (src/global.ts, src/utils.ts, src/cli/validations/common.ts).
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 pub const DRIZZLE_KIT_VERSION: []const u8 = "0.31.11";
 pub const BREAKPOINT: []const u8 = "--> statement-breakpoint\n";
@@ -401,22 +402,24 @@ pub struct JournalEntry {
 pub struct Journal {
     pub version: []const u8 = PG_SNAPSHOT_VERSION,
     pub dialect: []const u8 = "postgresql",
-    pub entries: std.ArrayListUnmanaged(JournalEntry) = std.ArrayListUnmanaged(JournalEntry).empty,
+    pub entries: ManagedVec<JournalEntry> = ManagedVec<JournalEntry>.init(std.heap.smp_allocator),
 
     pub static fn init(dialect: Dialect): Journal {
         return Journal{
             .version = dialect.snapshotVersion(),
             .dialect = dialect.journalDialect(),
-            .entries = std.ArrayListUnmanaged(JournalEntry).empty,
+            .entries = ManagedVec<JournalEntry>.init(std.heap.smp_allocator),
         };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.entries.deinit(allocator);
+        * = allocator;
+        _.entries.deinit();
     }
 
     pub fn addEntry(*_, allocator: std.mem.Allocator, entry: JournalEntry): !void {
-        try _.entries.append(allocator, entry);
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        try _.entries.push(entry);
     }
 
     pub fn lastEntry(): JournalEntry? {
@@ -461,18 +464,19 @@ pub struct StringPair {
 
 /// Snapshot `_meta` tracking renamed tables, columns, and schemas.
 pub struct SnapshotMeta {
-    pub tables: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
-    pub columns: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
-    pub schemas: std.ArrayListUnmanaged(StringPair) = std.ArrayListUnmanaged(StringPair).empty,
+    pub tables: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
+    pub columns: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
+    pub schemas: ManagedVec<StringPair> = ManagedVec<StringPair>.init(std.heap.smp_allocator),
 
     pub static fn init(): SnapshotMeta {
         return SnapshotMeta{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.tables.deinit(allocator);
-        _.columns.deinit(allocator);
-        _.schemas.deinit(allocator);
+        * = allocator;
+        _.tables.deinit();
+        _.columns.deinit();
+        _.schemas.deinit();
     }
 
     pub fn putTable(*_, allocator: std.mem.Allocator, key: []const u8, val: []const u8): !void {
@@ -482,7 +486,8 @@ pub struct SnapshotMeta {
                 return;
             }
         }
-        try _.tables.append(allocator, StringPair{ .key = key, .value = val });
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(StringPair{ .key = key, .value = val });
     }
 
     pub fn putColumn(*_, allocator: std.mem.Allocator, key: []const u8, val: []const u8): !void {
@@ -492,7 +497,8 @@ pub struct SnapshotMeta {
                 return;
             }
         }
-        try _.columns.append(allocator, StringPair{ .key = key, .value = val });
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(StringPair{ .key = key, .value = val });
     }
 
     pub fn putSchema(*_, allocator: std.mem.Allocator, key: []const u8, val: []const u8): !void {
@@ -502,7 +508,8 @@ pub struct SnapshotMeta {
                 return;
             }
         }
-        try _.schemas.append(allocator, StringPair{ .key = key, .value = val });
+        if (_.schemas.buf.len == 0) _.schemas.alloc = allocator;
+        try _.schemas.push(StringPair{ .key = key, .value = val });
     }
 
     pub fn getTable(key: []const u8): ([]const u8)? {
@@ -532,14 +539,15 @@ pub struct SnapshotMeta {
 // ============================================================================
 
 pub struct SqlBuilder {
-    pub buf: std.ArrayListUnmanaged(u8) = std.ArrayListUnmanaged(u8).empty,
+    pub buf: OwnedBytes = OwnedBytes.init(std.heap.smp_allocator),
 
     pub static fn init(): SqlBuilder {
         return SqlBuilder{};
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.buf.deinit(allocator);
+        * = allocator;
+        _.buf.deinit();
     }
 
     pub fn clear(*_) {
@@ -555,61 +563,68 @@ pub struct SqlBuilder {
     }
 
     pub fn append(*_, allocator: std.mem.Allocator, s: []const u8): !void {
-        try _.buf.appendSlice(allocator, s);
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendSlice(s);
     }
 
     pub fn appendByte(*_, allocator: std.mem.Allocator, b: u8): !void {
-        try _.buf.append(allocator, b);
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendByte(b);
     }
 
     pub fn appendInt(*_, allocator: std.mem.Allocator, v: i64): !void {
         let tmp: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-        try _.buf.appendSlice(allocator, s);
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendSlice(s);
     }
 
     pub fn appendUsize(*_, allocator: std.mem.Allocator, v: usize): !void {
         let tmp: [32]u8 = undefined;
         const s = std.fmt.bufPrint(&tmp, "{d}", .{v}) catch return error.OutOfMemory;
-        try _.buf.appendSlice(allocator, s);
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendSlice(s);
     }
 
     pub fn appendBool(*_, allocator: std.mem.Allocator, v: bool): !void {
-        try _.buf.appendSlice(allocator, if (v) "true" else "false");
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendSlice(if (v) "true" else "false");
     }
 
     /// Appends a PostgreSQL double-quoted identifier with internal `"` escaped as `""`.
     pub fn appendPgIdent(*_, allocator: std.mem.Allocator, ident: []const u8): !void {
-        try _.buf.append(allocator, '"');
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendByte('"');
         for (c of ident) {
             if (c == '"') {
-                try _.buf.appendSlice(allocator, "\"\"");
+                try _.buf.appendSlice("\"\"");
             } else {
-                try _.buf.append(allocator, c);
+                try _.buf.appendByte(c);
             }
         }
-        try _.buf.append(allocator, '"');
+        try _.buf.appendByte('"');
     }
 
     /// Appends a schema-qualified PostgreSQL identifier: `"schema"."name"`.
     pub fn appendPgQualified(*_, allocator: std.mem.Allocator, schema: []const u8, name: []const u8): !void {
         const eff_schema = if (schema.len == 0) DEFAULT_PG_SCHEMA else schema;
         try _.appendPgIdent(allocator, eff_schema);
-        try _.buf.append(allocator, '.');
+        try _.buf.appendByte('.');
         try _.appendPgIdent(allocator, name);
     }
 
     /// Appends a backtick-quoted identifier (MySQL, SQLite, SingleStore).
     pub fn appendBacktickIdent(*_, allocator: std.mem.Allocator, ident: []const u8): !void {
-        try _.buf.append(allocator, '`');
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendByte('`');
         for (c of ident) {
             if (c == '`') {
-                try _.buf.appendSlice(allocator, "``");
+                try _.buf.appendSlice("``");
             } else {
-                try _.buf.append(allocator, c);
+                try _.buf.appendByte(c);
             }
         }
-        try _.buf.append(allocator, '`');
+        try _.buf.appendByte('`');
     }
 
     /// Appends a dialect-appropriate quoted identifier.
@@ -623,43 +638,46 @@ pub struct SqlBuilder {
 
     /// Appends a single-quoted SQL string literal with `'` escaped as `''`.
     pub fn appendSqlString(*_, allocator: std.mem.Allocator, val: []const u8): !void {
-        try _.buf.append(allocator, '\'');
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendByte('\'');
         for (c of val) {
             if (c == '\'') {
-                try _.buf.appendSlice(allocator, "''");
+                try _.buf.appendSlice("''");
             } else {
-                try _.buf.append(allocator, c);
+                try _.buf.appendByte(c);
             }
         }
-        try _.buf.append(allocator, '\'');
+        try _.buf.appendByte('\'');
     }
 
     /// Appends a JSON-escaped double-quoted string.
     pub fn appendJsonString(*_, allocator: std.mem.Allocator, val: []const u8): !void {
-        try _.buf.append(allocator, '"');
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        try _.buf.appendByte('"');
         for (c of val) {
             switch (c) {
-                '"' => try _.buf.appendSlice(allocator, "\\\""),
-                '\\' => try _.buf.appendSlice(allocator, "\\\\"),
-                '\n' => try _.buf.appendSlice(allocator, "\\n"),
-                '\r' => try _.buf.appendSlice(allocator, "\\r"),
-                '\t' => try _.buf.appendSlice(allocator, "\\t"),
+                '"' => try _.buf.appendSlice("\\\""),
+                '\\' => try _.buf.appendSlice("\\\\"),
+                '\n' => try _.buf.appendSlice("\\n"),
+                '\r' => try _.buf.appendSlice("\\r"),
+                '\t' => try _.buf.appendSlice("\\t"),
                 else => {
                     if (c < 0x20) {
                         let esc: [6]u8 = undefined;
                         const s = std.fmt.bufPrint(&esc, "\\u{x:0>4}", .{c}) catch return error.OutOfMemory;
-                        try _.buf.appendSlice(allocator, s);
+                        try _.buf.appendSlice(s);
                     } else {
-                        try _.buf.append(allocator, c);
+                        try _.buf.appendByte(c);
                     }
                 },
             }
         }
-        try _.buf.append(allocator, '"');
+        try _.buf.appendByte('"');
     }
 
     pub fn toOwnedSlice(*_, allocator: std.mem.Allocator): ![]u8 {
-        return try _.buf.toOwnedSlice(allocator);
+        if (_.buf.buf.len == 0) _.buf.alloc = allocator;
+        return try _.buf.toOwnedSlice();
     }
 }
 
@@ -702,22 +720,22 @@ pub fn joinStatementsWithBreakpoints(
 pub fn splitStatementsByBreakpoint(
     allocator: std.mem.Allocator,
     sql: []const u8,
-): !std.ArrayListUnmanaged([]const u8) {
-    let out = std.ArrayListUnmanaged([]const u8).empty;
-    errdefer out.deinit(allocator);
+): !ManagedVec<[]const u8> {
+    let out = ManagedVec<[]const u8>.init(allocator);
+    errdefer out.deinit();
     const marker = "--> statement-breakpoint";
     let start: usize = 0;
     while (start <= sql.len) {
         if (idx := std.mem.indexOfPos(u8, sql, start, marker)) {
             const chunk = trimSpaces(sql[start..idx]);
             if (chunk.len > 0) {
-                try out.append(allocator, chunk);
+                try out.push(chunk);
             }
             start = idx + marker.len;
         } else {
             const chunk = trimSpaces(sql[start..]);
             if (chunk.len > 0) {
-                try out.append(allocator, chunk);
+                try out.push(chunk);
             }
             break;
         }

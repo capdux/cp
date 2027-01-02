@@ -3,6 +3,7 @@
 // and existing views before diffing during `drizzle-kit push`.
 // Ported from drizzle-kit@0.31.11 (src/cli/commands/pgPushUtils.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     RolesConfig,
@@ -67,9 +68,9 @@ pub fn filterPgPushStatements(
     allocator: std.mem.Allocator,
     statements: []const JsonStatement,
     opts: PgPushFilterOptions,
-): !std.ArrayListUnmanaged(usize) {
-    let kept = std.ArrayListUnmanaged(usize).empty;
-    errdefer kept.deinit(allocator);
+): !ManagedVec<usize> {
+    let kept = ManagedVec<usize>.init(allocator);
+    errdefer kept.deinit();
 
     let i: usize = 0;
     while (i < statements.len) {
@@ -121,7 +122,7 @@ pub fn filterPgPushStatements(
         }
 
         if (keep) {
-            try kept.append(allocator, i);
+            try kept.push(i);
         }
         i += 1;
     }
@@ -136,6 +137,6 @@ pub fn countFilteredPgPushStatements(
     opts: PgPushFilterOptions,
 ): !usize {
     let kept = try filterPgPushStatements(allocator, statements, opts);
-    defer kept.deinit(allocator);
+    defer kept.deinit();
     return statements.len - kept.items.len;
 }

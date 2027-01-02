@@ -2,6 +2,7 @@
 // Drizzle ORM TypeScript (`drizzle-orm/gel-core`) codegen, and schema diffing helpers.
 // Ported from drizzle-kit@0.31.11 (src/introspect-gel.ts, src/serializer/gelSerializer.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     IntrospectCasing,
     SqlBuilder,
@@ -100,12 +101,11 @@ pub fn gelSchemaToTypeScript(
     let sb = SqlBuilder.init();
     errdefer sb.deinit(allocator);
 
-    let imports = std.ArrayListUnmanaged([]const u8).empty;
-    defer imports.deinit(allocator);
-    try addUniqueStr(allocator, &imports, "gelTable");
+    let imports = ManagedVec<[]const u8>.init(allocator);
+    try addUniqueStr(&imports, "gelTable");
     for (t of schema.tables.items) {
         for (col of t.columns.items) {
-            try addUniqueStr(allocator, &imports, gelTypeToDrizzleBuilder(col.col_type));
+            try addUniqueStr(&imports, gelTypeToDrizzleBuilder(col.col_type));
         }
     }
 
@@ -147,9 +147,9 @@ pub fn gelSchemaToTypeScript(
     return try sb.toOwnedSlice(allocator);
 }
 
-fn addUniqueStr(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]const u8), val: []const u8): !void {
+fn addUniqueStr(list: *ManagedVec<[]const u8>, val: []const u8): !void {
     for (item of list.items) {
         if (std.mem.eql(u8, item, val)) return;
     }
-    try list.append(allocator, val);
+    try list.push(val);
 }

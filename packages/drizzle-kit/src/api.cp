@@ -4,6 +4,7 @@
 // generateSingleStoreDrizzleJson, generateSingleStoreMigration, pushSchema,
 // pushMySQLSchema, pushSQLiteSchema, pushSingleStoreSchema, upPgSnapshot, and Studio server configs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     CasingType,
@@ -38,8 +39,8 @@ import { StudioServerConfig } from "./studio.cp";
 
 pub struct PushResult {
     pub has_data_loss: bool = false,
-    pub warnings: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
-    pub statements_to_execute: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+    pub warnings: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.smp_allocator),
+    pub statements_to_execute: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.smp_allocator),
 
     pub static fn init(): PushResult {
         return PushResult{};
@@ -47,9 +48,9 @@ pub struct PushResult {
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         for (w of _.warnings.items) unsafe { allocator.free(w); }
-        _.warnings.deinit(allocator);
+        _.warnings.deinit();
         for (s of _.statements_to_execute.items) unsafe { allocator.free(s); }
-        _.statements_to_execute.deinit(allocator);
+        _.statements_to_execute.deinit();
     }
 
     pub fn statementCount(): usize {
@@ -96,7 +97,7 @@ pub fn generateMigration(
     allocator: std.mem.Allocator,
     prev: PgSchema,
     cur: PgSchema,
-): !std.ArrayListUnmanaged([]u8) {
+): !ManagedVec<[]u8> {
     let stmts = try diffPgSnapshots(allocator, prev, cur, DiffOptions{});
     defer deinitStatementList(allocator, &stmts);
     return try fromJson(allocator, stmts.items);
@@ -127,16 +128,18 @@ pub fn pushSchema(
     defer safety.deinit(allocator);
 
     let res = PushResult.init();
+    res.warnings.alloc = allocator;
+    res.statements_to_execute.alloc = allocator;
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
 
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
+        try res.warnings.push(try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
-    defer sql_list.deinit(allocator);
+    defer sql_list.deinit();
     for (s of sql_list.items) {
-        try res.statements_to_execute.append(allocator, s);
+        try res.statements_to_execute.push(s);
     }
 
     return res;
@@ -162,7 +165,7 @@ pub fn generateMySQLMigration(
     allocator: std.mem.Allocator,
     prev: MysqlSchema,
     cur: MysqlSchema,
-): !std.ArrayListUnmanaged([]u8) {
+): !ManagedVec<[]u8> {
     let stmts = try diffMysqlSnapshots(allocator, prev, cur, DiffOptions{});
     defer deinitStatementList(allocator, &stmts);
     return try fromJson(allocator, stmts.items);
@@ -180,15 +183,17 @@ pub fn pushMySQLSchema(
     defer safety.deinit(allocator);
 
     let res = PushResult.init();
+    res.warnings.alloc = allocator;
+    res.statements_to_execute.alloc = allocator;
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
+        try res.warnings.push(try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
-    defer sql_list.deinit(allocator);
+    defer sql_list.deinit();
     for (s of sql_list.items) {
-        try res.statements_to_execute.append(allocator, s);
+        try res.statements_to_execute.push(s);
     }
     return res;
 }
@@ -213,7 +218,7 @@ pub fn generateSQLiteMigration(
     allocator: std.mem.Allocator,
     prev: SqliteSchema,
     cur: SqliteSchema,
-): !std.ArrayListUnmanaged([]u8) {
+): !ManagedVec<[]u8> {
     let stmts = try diffSqliteSnapshots(allocator, prev, cur, DiffOptions{});
     defer deinitStatementList(allocator, &stmts);
     return try fromJson(allocator, stmts.items);
@@ -231,15 +236,17 @@ pub fn pushSQLiteSchema(
     defer safety.deinit(allocator);
 
     let res = PushResult.init();
+    res.warnings.alloc = allocator;
+    res.statements_to_execute.alloc = allocator;
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
+        try res.warnings.push(try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
-    defer sql_list.deinit(allocator);
+    defer sql_list.deinit();
     for (s of sql_list.items) {
-        try res.statements_to_execute.append(allocator, s);
+        try res.statements_to_execute.push(s);
     }
     return res;
 }
@@ -268,7 +275,7 @@ pub fn generateSingleStoreMigration(
     allocator: std.mem.Allocator,
     prev: SingleStoreSchema,
     cur: SingleStoreSchema,
-): !std.ArrayListUnmanaged([]u8) {
+): !ManagedVec<[]u8> {
     let stmts = try diffSingleStoreSnapshots(allocator, prev, cur, DiffOptions{});
     defer deinitStatementList(allocator, &stmts);
     return try fromJson(allocator, stmts.items);
@@ -286,15 +293,17 @@ pub fn pushSingleStoreSchema(
     defer safety.deinit(allocator);
 
     let res = PushResult.init();
+    res.warnings.alloc = allocator;
+    res.statements_to_execute.alloc = allocator;
     errdefer res.deinit(allocator);
     res.has_data_loss = safety.has_data_loss;
     for (w of safety.warnings.items) {
-        try res.warnings.append(allocator, try unsafe { allocator.dupe(u8, w.message) });
+        try res.warnings.push(try unsafe { allocator.dupe(u8, w.message) });
     }
     let sql_list = try fromJson(allocator, stmts.items);
-    defer sql_list.deinit(allocator);
+    defer sql_list.deinit();
     for (s of sql_list.items) {
-        try res.statements_to_execute.append(allocator, s);
+        try res.statements_to_execute.push(s);
     }
     return res;
 }

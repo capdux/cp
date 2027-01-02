@@ -2,6 +2,7 @@
 // and Drizzle ORM TypeScript / CP schema & relations code generator.
 // Ported from drizzle-kit@0.31.11 (src/introspect-pg.ts, src/cli/commands/pgIntrospect.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     IntrospectCasing,
@@ -262,20 +263,19 @@ pub fn pgSchemaToTypeScript(
     errdefer sb.deinit(allocator);
 
     // Collect needed imports from drizzle-orm/pg-core
-    let imports = std.ArrayListUnmanaged([]const u8).empty;
-    defer imports.deinit(allocator);
-    try addUniqueStr(allocator, &imports, "pgTable");
-    if (schema.enums.items.len > 0) try addUniqueStr(allocator, &imports, "pgEnum");
-    if (schema.sequences.items.len > 0) try addUniqueStr(allocator, &imports, "pgSequence");
-    if (schema.views.items.len > 0) try addUniqueStr(allocator, &imports, "pgView");
+    let imports = ManagedVec<[]const u8>.init(allocator);
+    try addUniqueStr(&imports, "pgTable");
+    if (schema.enums.items.len > 0) try addUniqueStr(&imports, "pgEnum");
+    if (schema.sequences.items.len > 0) try addUniqueStr(&imports, "pgSequence");
+    if (schema.views.items.len > 0) try addUniqueStr(&imports, "pgView");
     for (t of schema.tables.items) {
         for (col of t.columns.items) {
-            try addUniqueStr(allocator, &imports, pgTypeToDrizzleBuilder(col.col_type));
+            try addUniqueStr(&imports, pgTypeToDrizzleBuilder(col.col_type));
         }
-        if (t.indexes.items.len > 0) try addUniqueStr(allocator, &imports, "index");
-        if (t.unique_constraints.items.len > 0) try addUniqueStr(allocator, &imports, "unique");
-        if (t.foreign_keys.items.len > 0) try addUniqueStr(allocator, &imports, "foreignKey");
-        if (t.policies.items.len > 0) try addUniqueStr(allocator, &imports, "pgPolicy");
+        if (t.indexes.items.len > 0) try addUniqueStr(&imports, "index");
+        if (t.unique_constraints.items.len > 0) try addUniqueStr(&imports, "unique");
+        if (t.foreign_keys.items.len > 0) try addUniqueStr(&imports, "foreignKey");
+        if (t.policies.items.len > 0) try addUniqueStr(&imports, "pgPolicy");
     }
 
     try sb.append(allocator, "import { ");
@@ -458,11 +458,11 @@ fn formatJsName(allocator: std.mem.Allocator, raw: []const u8, casing: Introspec
     return try unsafe { allocator.dupe(u8, raw) };
 }
 
-fn addUniqueStr(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged([]const u8), val: []const u8): !void {
+fn addUniqueStr(list: *ManagedVec<[]const u8>, val: []const u8): !void {
     for (item of list.items) {
         if (std.mem.eql(u8, item, val)) return;
     }
-    try list.append(allocator, val);
+    try list.push(val);
 }
 
 fn appendSqlStringList(allocator: std.mem.Allocator, sb: *SqlBuilder, items: []const []const u8): !void {

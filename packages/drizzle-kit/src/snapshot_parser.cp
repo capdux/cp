@@ -2,6 +2,7 @@
 // Parses serialized Drizzle JSON snapshots back into live `PgSchema`, `MysqlSchema`,
 // `SqliteSchema`, and `SingleStoreSchema` structs.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DEFAULT_PG_SCHEMA,
     ORIGIN_UUID,
@@ -373,13 +374,14 @@ fn nextStringEntry(obj: []const u8, pos: *usize): JsonEntrySlice? {
 fn parseStringArrayInto(
     allocator: std.mem.Allocator,
     arr: []const u8,
-    out: *std.ArrayListUnmanaged([]const u8),
+    out: *ManagedVec<[]const u8>,
 ): !void {
+    if (out.buf.len == 0) out.alloc = allocator;
     let i: usize = 1;
     while (i < arr.len) {
         if (arr[i] == '"') {
             const end = findStringEnd(arr, i + 1) orelse break;
-            try out.append(allocator, arr[i + 1 .. end]);
+            try out.push(arr[i + 1 .. end]);
             i = end + 1;
             continue;
         }

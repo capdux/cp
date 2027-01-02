@@ -1,6 +1,7 @@
 // Migration Execution Runner, Transaction Script Builder, Advisory Lock SQL,
 // and Dry-Run Execution Audit Log.
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     MigrationsConfig,
@@ -65,11 +66,11 @@ pub struct MigrationExecutionStep {
     pub tag: []const u8 = "",
     pub hash: [64]u8 = std.mem.zeroes([64]u8),
     pub when: i64 = 0,
-    pub statements: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub statements: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub record_insert_sql: []u8 = &.{},
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.statements.deinit(allocator);
+        _.statements.deinit();
         if (_.record_insert_sql.len > 0) unsafe { allocator.free(_.record_insert_sql); }
     }
 }
@@ -77,7 +78,7 @@ pub struct MigrationExecutionStep {
 pub struct MigrationExecutionPlan {
     pub dialect: Dialect = .postgresql,
     pub init_table_sql: []u8 = &.{},
-    pub steps: std.ArrayListUnmanaged(MigrationExecutionStep) = std.ArrayListUnmanaged(MigrationExecutionStep).empty,
+    pub steps: ManagedVec<MigrationExecutionStep> = ManagedVec<MigrationExecutionStep>.init(std.heap.smp_allocator),
     pub skipped_count: usize = 0,
 
     pub static fn init(dialect: Dialect): MigrationExecutionPlan {
@@ -87,7 +88,7 @@ pub struct MigrationExecutionPlan {
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.init_table_sql.len > 0) unsafe { allocator.free(_.init_table_sql); }
         for (*s of _.steps.items) s.deinit(allocator);
-        _.steps.deinit(allocator);
+        _.steps.deinit();
     }
 
     pub fn totalStatementsToRun(): usize {
@@ -150,14 +151,21 @@ pub fn buildMigrationExecutionPlan(
     exec_plan.skipped_count = pending_plan.already_applied_count;
 
     for (mf of pending_plan.pending.items) {
+        let raw_stmts = try splitStatementsByBreakpoint(allocator, mf.sql);
+        defer raw_stmts.deinit();
+        let stmts_vec = ManagedVec<[]const u8>.init(allocator);
+        for (st of raw_stmts.items) {
+            try stmts_vec.push(st);
+        }
         let step = MigrationExecutionStep{
             .tag = mf.tag,
             .hash = mf.hash,
             .when = mf.when,
-            .statements = try splitStatementsByBreakpoint(allocator, mf.sql),
+            .statements = stmts_vec,
             .record_insert_sql = try buildInsertMigrationRecordSql(allocator, dialect, cfg, &mf.hash, mf.when),
         };
-        try exec_plan.steps.append(allocator, step);
+        if (exec_plan.steps.buf.len == 0) exec_plan.steps.alloc = allocator;
+        try exec_plan.steps.push(step);
     }
 
     return exec_plan;

@@ -80,7 +80,7 @@ pub fn parsePgIndexDef(allocator: std.mem.Allocator, indexdef: []const u8): !PgI
 
     const cols_inner = trimSpaces(s[lp + 1 .. rp]);
     let col_parts = try splitTopLevelCommas(allocator, cols_inner);
-    defer col_parts.deinit(allocator);
+    defer col_parts.deinit();
 
     for (raw_col of col_parts.items) {
         const c = trimSpaces(raw_col);
@@ -167,7 +167,7 @@ pub fn parsePgCreateEnumDdl(allocator: std.mem.Allocator, ddl: []const u8): !PgE
     if (rp <= lp) return en;
 
     let parts = try splitTopLevelCommas(allocator, s[lp + 1 .. rp]);
-    defer parts.deinit(allocator);
+    defer parts.deinit();
     for (p of parts.items) {
         const val = stripOuterQuotes(trimSpaces(p));
         if (val.len > 0) try en.addValue(allocator, val);
@@ -205,7 +205,7 @@ pub fn parsePgCreateTableDdl(allocator: std.mem.Allocator, ddl: []const u8): !Pg
     }
 
     let items = try splitTopLevelCommas(allocator, s[lp + 1 .. rp]);
-    defer items.deinit(allocator);
+    defer items.deinit();
 
     for (raw of items.items) {
         const item = trimSpaces(raw);

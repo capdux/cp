@@ -2,6 +2,7 @@
 // indexes (btree/hash), composite primary keys, unique constraints, and vector types.
 // Ported from drizzle-kit@0.31.11 (src/serializer/singlestoreSchema.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     SINGLESTORE_SNAPSHOT_VERSION,
     ORIGIN_UUID,
@@ -106,7 +107,7 @@ pub struct SingleStoreColumn {
 
 pub struct SingleStoreIndex {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub is_unique: bool = false,
     pub algorithm: ([]const u8)? = null,
     pub lock: ([]const u8)? = null,
@@ -117,11 +118,13 @@ pub struct SingleStoreIndex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SingleStoreIndex): bool {
@@ -136,18 +139,20 @@ pub struct SingleStoreIndex {
 
 pub struct SingleStorePrimaryKey {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SingleStorePrimaryKey {
         return SingleStorePrimaryKey{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SingleStorePrimaryKey): bool {
@@ -158,18 +163,20 @@ pub struct SingleStorePrimaryKey {
 
 pub struct SingleStoreUniqueConstraint {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SingleStoreUniqueConstraint {
         return SingleStoreUniqueConstraint{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SingleStoreUniqueConstraint): bool {
@@ -180,45 +187,49 @@ pub struct SingleStoreUniqueConstraint {
 
 pub struct SingleStoreTable {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged(SingleStoreColumn) = std.ArrayListUnmanaged(SingleStoreColumn).empty,
-    pub indexes: std.ArrayListUnmanaged(SingleStoreIndex) = std.ArrayListUnmanaged(SingleStoreIndex).empty,
-    pub composite_primary_keys: std.ArrayListUnmanaged(SingleStorePrimaryKey) = std.ArrayListUnmanaged(SingleStorePrimaryKey).empty,
-    pub unique_constraints: std.ArrayListUnmanaged(SingleStoreUniqueConstraint) = std.ArrayListUnmanaged(SingleStoreUniqueConstraint).empty,
+    pub columns: ManagedVec<SingleStoreColumn> = ManagedVec<SingleStoreColumn>.init(std.heap.smp_allocator),
+    pub indexes: ManagedVec<SingleStoreIndex> = ManagedVec<SingleStoreIndex>.init(std.heap.smp_allocator),
+    pub composite_primary_keys: ManagedVec<SingleStorePrimaryKey> = ManagedVec<SingleStorePrimaryKey>.init(std.heap.smp_allocator),
+    pub unique_constraints: ManagedVec<SingleStoreUniqueConstraint> = ManagedVec<SingleStoreUniqueConstraint>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SingleStoreTable {
         return SingleStoreTable{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*idx of _.indexes.items) {
             idx.deinit(allocator);
         }
-        _.indexes.deinit(allocator);
+        _.indexes.deinit();
         for (*pk of _.composite_primary_keys.items) {
             pk.deinit(allocator);
         }
-        _.composite_primary_keys.deinit(allocator);
+        _.composite_primary_keys.deinit();
         for (*uq of _.unique_constraints.items) {
             uq.deinit(allocator);
         }
-        _.unique_constraints.deinit(allocator);
+        _.unique_constraints.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: SingleStoreColumn): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addIndex(*_, allocator: std.mem.Allocator, idx: SingleStoreIndex): !void {
-        try _.indexes.append(allocator, idx);
+        if (_.indexes.buf.len == 0) _.indexes.alloc = allocator;
+        try _.indexes.push(idx);
     }
 
     pub fn addCompositePrimaryKey(*_, allocator: std.mem.Allocator, pk: SingleStorePrimaryKey): !void {
-        try _.composite_primary_keys.append(allocator, pk);
+        if (_.composite_primary_keys.buf.len == 0) _.composite_primary_keys.alloc = allocator;
+        try _.composite_primary_keys.push(pk);
     }
 
     pub fn addUniqueConstraint(*_, allocator: std.mem.Allocator, uq: SingleStoreUniqueConstraint): !void {
-        try _.unique_constraints.append(allocator, uq);
+        if (_.unique_constraints.buf.len == 0) _.unique_constraints.alloc = allocator;
+        try _.unique_constraints.push(uq);
     }
 
     pub fn findColumn(name: []const u8): SingleStoreColumn? {
@@ -255,7 +266,7 @@ pub struct SingleStoreSchema {
     pub dialect: []const u8 = "singlestore",
     pub id: []const u8 = ORIGIN_UUID,
     pub prev_id: []const u8 = ORIGIN_UUID,
-    pub tables: std.ArrayListUnmanaged(SingleStoreTable) = std.ArrayListUnmanaged(SingleStoreTable).empty,
+    pub tables: ManagedVec<SingleStoreTable> = ManagedVec<SingleStoreTable>.init(std.heap.smp_allocator),
     pub meta: SnapshotMeta = SnapshotMeta.init(),
 
     pub static fn init(): SingleStoreSchema {
@@ -266,12 +277,13 @@ pub struct SingleStoreSchema {
         for (*t of _.tables.items) {
             t.deinit(allocator);
         }
-        _.tables.deinit(allocator);
+        _.tables.deinit();
         _.meta.deinit(allocator);
     }
 
     pub fn addTable(*_, allocator: std.mem.Allocator, table: SingleStoreTable): !void {
-        try _.tables.append(allocator, table);
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(table);
     }
 
     pub fn findTable(name: []const u8): SingleStoreTable? {

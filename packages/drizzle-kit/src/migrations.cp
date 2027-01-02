@@ -3,6 +3,7 @@
 // SHA-256 SQL checksums, migration runner planning, and tracking table DDL.
 // Ported from drizzle-kit@0.31.11 (src/cli/commands/migrate.ts, src/cli/commands/pgUp.ts, src/cli/commands/check.ts, src/cli/commands/drop.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     PG_SNAPSHOT_VERSION,
     MYSQL_SNAPSHOT_VERSION,
@@ -126,12 +127,11 @@ pub fn parseJournalJson(allocator: std.mem.Allocator, json: []const u8): !Journa
 pub fn validateJournal(
     allocator: std.mem.Allocator,
     journal: Journal,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
 
     if (Dialect.parse(journal.dialect) == null) {
-        try diags.append(allocator, Diagnostic{
+        try diags.push(Diagnostic{
             .level = .err,
             .code = "JRN001",
             .message = "Unknown dialect in _journal.json",
@@ -142,21 +142,21 @@ pub fn validateJournal(
     while (i < journal.entries.items.len) {
         const e = journal.entries.items[i];
         if (e.idx != i) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "JRN002",
                 .message = "Non-sequential migration index in _journal.json",
             });
         }
         if (!validateMigrationTag(e.tag)) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "JRN003",
                 .message = "Invalid or empty migration tag in _journal.json",
             });
         }
         if (i > 0 and e.when < journal.entries.items[i - 1].when) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .warning,
                 .code = "JRN004",
                 .message = "Migration timestamp is earlier than previous entry (possible branch merge collision)",
@@ -166,7 +166,7 @@ pub fn validateJournal(
         let j: usize = i + 1;
         while (j < journal.entries.items.len) {
             if (std.mem.eql(u8, e.tag, journal.entries.items[j].tag)) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "JRN005",
                     .message = "Duplicate migration tag detected in _journal.json",
@@ -216,7 +216,7 @@ pub struct MigrationFile {
 }
 
 pub struct MigrationPlan {
-    pub pending: std.ArrayListUnmanaged(MigrationFile) = std.ArrayListUnmanaged(MigrationFile).empty,
+    pub pending: ManagedVec<MigrationFile> = ManagedVec<MigrationFile>.init(std.heap.smp_allocator),
     pub already_applied_count: usize = 0,
     pub latest_applied_when: i64 = 0,
 
@@ -225,7 +225,8 @@ pub struct MigrationPlan {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.pending.deinit(allocator);
+        * = allocator;
+        _.pending.deinit();
     }
 
     pub fn pendingCount(): usize {
@@ -241,6 +242,7 @@ pub fn planPendingMigrations(
     applied: []const AppliedMigration,
 ): !MigrationPlan {
     let plan = MigrationPlan.init();
+    plan.pending.alloc = allocator;
     errdefer plan.deinit(allocator);
 
     let max_created_at: i64 = -1;
@@ -262,7 +264,7 @@ pub fn planPendingMigrations(
         if (matched or (max_created_at >= 0 and mf.when <= max_created_at)) {
             plan.already_applied_count += 1;
         } else {
-            try plan.pending.append(allocator, mf);
+            try plan.pending.push(mf);
         }
     }
 

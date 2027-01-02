@@ -3,6 +3,7 @@
 // sorts statements by safe dependency phase, and extracts data-loss warnings for `push`.
 // Ported from drizzle-kit@0.31.11 (src/statementCombiner.ts, src/cli/commands/*PushUtils.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     Dialect,
     SqlBuilder,
@@ -63,7 +64,7 @@ pub struct DataLossWarning {
 
 pub struct PushSafetyReport {
     pub has_data_loss: bool = false,
-    pub warnings: std.ArrayListUnmanaged(DataLossWarning) = std.ArrayListUnmanaged(DataLossWarning).empty,
+    pub warnings: ManagedVec<DataLossWarning> = ManagedVec<DataLossWarning>.init(std.heap.smp_allocator),
 
     pub static fn init(): PushSafetyReport {
         return PushSafetyReport{};
@@ -73,7 +74,7 @@ pub struct PushSafetyReport {
         for (*w of _.warnings.items) {
             w.deinit(allocator);
         }
-        _.warnings.deinit(allocator);
+        _.warnings.deinit();
     }
 
     pub fn warningCount(): usize {
@@ -88,13 +89,14 @@ pub fn analyzePushSafety(
     statements: []const JsonStatement,
 ): !PushSafetyReport {
     let report = PushSafetyReport.init();
+    report.warnings.alloc = allocator;
     errdefer report.deinit(allocator);
 
     for (st of statements) {
         switch (st.kind) {
             .drop_table => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_table,
                     .target = st.table_name,
                     .message = try std.fmt.allocPrint(
@@ -106,7 +108,7 @@ pub fn analyzePushSafety(
             },
             .alter_table_drop_column => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_column,
                     .target = st.column.name,
                     .message = try std.fmt.allocPrint(
@@ -118,7 +120,7 @@ pub fn analyzePushSafety(
             },
             .drop_schema => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_schema,
                     .target = st.name,
                     .message = try std.fmt.allocPrint(
@@ -130,7 +132,7 @@ pub fn analyzePushSafety(
             },
             .drop_type_enum => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_enum,
                     .target = st.name,
                     .message = try std.fmt.allocPrint(
@@ -142,7 +144,7 @@ pub fn analyzePushSafety(
             },
             .alter_type_drop_value => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_enum_value,
                     .target = st.old_name,
                     .message = try std.fmt.allocPrint(
@@ -154,7 +156,7 @@ pub fn analyzePushSafety(
             },
             .drop_sequence => {
                 report.has_data_loss = true;
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_sequence,
                     .target = st.name,
                     .message = try std.fmt.allocPrint(
@@ -165,7 +167,7 @@ pub fn analyzePushSafety(
                 });
             },
             .drop_view => {
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .drop_view,
                     .target = st.name,
                     .message = try std.fmt.allocPrint(
@@ -178,7 +180,7 @@ pub fn analyzePushSafety(
             .alter_table_alter_column_set_type => {
                 if (isPgTypeChangeLossy(st.old_type, st.new_type)) {
                     report.has_data_loss = true;
-                    try report.warnings.append(allocator, DataLossWarning{
+                    try report.warnings.push(DataLossWarning{
                         .kind = .type_narrowing,
                         .target = st.column.name,
                         .message = try std.fmt.allocPrint(
@@ -191,7 +193,7 @@ pub fn analyzePushSafety(
             },
             .alter_table_add_column => {
                 if (st.column.not_null and st.column.default_val == null and !st.column.primary_key) {
-                    try report.warnings.append(allocator, DataLossWarning{
+                    try report.warnings.push(DataLossWarning{
                         .kind = .not_null_without_default,
                         .target = st.column.name,
                         .message = try std.fmt.allocPrint(
@@ -203,7 +205,7 @@ pub fn analyzePushSafety(
                 }
             },
             .sqlite_recreate_table => {
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .table_recreation,
                     .target = st.table_name,
                     .message = try std.fmt.allocPrint(
@@ -214,7 +216,7 @@ pub fn analyzePushSafety(
                 });
             },
             .create_unique => {
-                try report.warnings.append(allocator, DataLossWarning{
+                try report.warnings.push(DataLossWarning{
                     .kind = .unique_constraint_added,
                     .target = st.name,
                     .message = try std.fmt.allocPrint(
@@ -276,17 +278,17 @@ pub fn combineAlterTableSql(
     allocator: std.mem.Allocator,
     dialect: Dialect,
     sql_statements: []const []const u8,
-): !std.ArrayListUnmanaged([]u8) {
-    let out = std.ArrayListUnmanaged([]u8).empty;
+): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
+        out.deinit();
     }
 
     // SQLite does not support multiple actions in a single ALTER TABLE statement
     if (dialect == .sqlite or dialect == .turso) {
         for (stmt of sql_statements) {
-            try out.append(allocator, try unsafe { allocator.dupe(u8, stmt) });
+            try out.push(try unsafe { allocator.dupe(u8, stmt) });
         }
         return out;
     }
@@ -296,7 +298,7 @@ pub fn combineAlterTableSql(
         const cur = trimSpaces(sql_statements[i]);
         if (parsed_cur := parseAlterTablePrefix(cur)) {
             if (!isCombinableAlterClause(parsed_cur.clause)) {
-                try out.append(allocator, try unsafe { allocator.dupe(u8, cur) });
+                try out.push(try unsafe { allocator.dupe(u8, cur) });
                 i += 1;
                 continue;
             }
@@ -323,10 +325,10 @@ pub fn combineAlterTableSql(
                 break;
             }
             try sb.appendByte(allocator, ';');
-            try out.append(allocator, try sb.toOwnedSlice(allocator));
+            try out.push(try sb.toOwnedSlice(allocator));
             i = j;
         } else {
-            try out.append(allocator, try unsafe { allocator.dupe(u8, cur) });
+            try out.push(try unsafe { allocator.dupe(u8, cur) });
             i += 1;
         }
     }
@@ -395,14 +397,14 @@ pub fn optimizeAndGenerateSql(
     dialect: Dialect,
     statements: []const JsonStatement,
     combine_alters: bool,
-): !std.ArrayListUnmanaged([]u8) {
+): !ManagedVec<[]u8> {
     const order = try sortStatementIndicesByPhase(allocator, statements);
     defer { unsafe { allocator.free(order); } }
 
-    let raw_sql = std.ArrayListUnmanaged([]u8).empty;
+    let raw_sql = ManagedVec<[]u8>.init(allocator);
     defer {
         for (s of raw_sql.items) unsafe { allocator.free(s); }
-        raw_sql.deinit(allocator);
+        raw_sql.deinit();
     }
 
     for (idx of order) {
@@ -417,20 +419,20 @@ pub fn optimizeAndGenerateSql(
             unsafe { allocator.free(sql); }
             continue;
         }
-        try raw_sql.append(allocator, sql);
+        try raw_sql.push(sql);
     }
 
     if (combine_alters) {
         return try combineAlterTableSql(allocator, dialect, raw_sql.items);
     }
 
-    let out = std.ArrayListUnmanaged([]u8).empty;
+    let out = ManagedVec<[]u8>.init(allocator);
     errdefer {
         for (s of out.items) unsafe { allocator.free(s); }
-        out.deinit(allocator);
+        out.deinit();
     }
     for (s of raw_sql.items) {
-        try out.append(allocator, try unsafe { allocator.dupe(u8, s) });
+        try out.push(try unsafe { allocator.dupe(u8, s) });
     }
     return out;
 }

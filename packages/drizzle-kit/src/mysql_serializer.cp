@@ -2,6 +2,7 @@
 // constraint naming, schema squashing, and validation.
 // Ported from drizzle-kit@0.31.11 (src/serializer/mysqlSerializer.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     CasingType,
     SqlBuilder,
@@ -396,22 +397,21 @@ pub fn normalizeMysqlSchema(
 pub fn validateMysqlSchema(
     allocator: std.mem.Allocator,
     schema: MysqlSchema,
-): !std.ArrayListUnmanaged(Diagnostic) {
-    let diags = std.ArrayListUnmanaged(Diagnostic).empty;
-    errdefer diags.deinit(allocator);
+): !ManagedVec<Diagnostic> {
+    let diags = ManagedVec<Diagnostic>.init(allocator);
 
     let i: usize = 0;
     while (i < schema.tables.items.len) {
         const t = schema.tables.items[i];
         if (t.name.len == 0) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "MY001",
                 .message = "MySQL table has an empty name",
             });
         }
         if (t.name.len > 64) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .warning,
                 .code = "MY002",
                 .message = "MySQL table name exceeds 64-character identifier limit",
@@ -420,7 +420,7 @@ pub fn validateMysqlSchema(
         let j: usize = i + 1;
         while (j < schema.tables.items.len) {
             if (eqlIgnoreCase(t.name, schema.tables.items[j].name)) {
-                try diags.append(allocator, Diagnostic{
+                try diags.push(Diagnostic{
                     .level = .err,
                     .code = "MY003",
                     .message = "Duplicate MySQL table name",
@@ -433,7 +433,7 @@ pub fn validateMysqlSchema(
             if (col.autoincrement) auto_inc_count += 1;
         }
         if (auto_inc_count > 1) {
-            try diags.append(allocator, Diagnostic{
+            try diags.push(Diagnostic{
                 .level = .err,
                 .code = "MY004",
                 .message = "MySQL allows at most one AUTO_INCREMENT column per table",

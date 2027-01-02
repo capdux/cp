@@ -2,6 +2,7 @@
 // foreign keys, composite primary keys, unique constraints, check constraints, and views.
 // Ported from drizzle-kit@0.31.11 (src/serializer/sqliteSchema.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     SQLITE_SNAPSHOT_VERSION,
     ORIGIN_UUID,
@@ -112,7 +113,7 @@ pub struct SqliteColumn {
 
 pub struct SqliteIndex {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub is_unique: bool = false,
     pub where_clause: ([]const u8)? = null,
 
@@ -121,11 +122,13 @@ pub struct SqliteIndex {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SqliteIndex): bool {
@@ -140,8 +143,8 @@ pub struct SqliteForeignKey {
     pub name: []const u8 = "",
     pub table_from: []const u8 = "",
     pub table_to: []const u8 = "",
-    pub columns_from: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
-    pub columns_to: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns_from: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
+    pub columns_to: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
     pub on_update: ([]const u8)? = null,
     pub on_delete: ([]const u8)? = null,
 
@@ -154,13 +157,16 @@ pub struct SqliteForeignKey {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns_from.deinit(allocator);
-        _.columns_to.deinit(allocator);
+        * = allocator;
+        _.columns_from.deinit();
+        _.columns_to.deinit();
     }
 
     pub fn addMapping(*_, allocator: std.mem.Allocator, col_from: []const u8, col_to: []const u8): !void {
-        try _.columns_from.append(allocator, col_from);
-        try _.columns_to.append(allocator, col_to);
+        if (_.columns_from.buf.len == 0) _.columns_from.alloc = allocator;
+        if (_.columns_to.buf.len == 0) _.columns_to.alloc = allocator;
+        try _.columns_from.push(col_from);
+        try _.columns_to.push(col_to);
     }
 
     pub fn eql(other: SqliteForeignKey): bool {
@@ -176,18 +182,20 @@ pub struct SqliteForeignKey {
 
 pub struct SqlitePrimaryKey {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SqlitePrimaryKey {
         return SqlitePrimaryKey{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SqlitePrimaryKey): bool {
@@ -198,18 +206,20 @@ pub struct SqlitePrimaryKey {
 
 pub struct SqliteUniqueConstraint {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged([]const u8) = std.ArrayListUnmanaged([]const u8).empty,
+    pub columns: ManagedVec<[]const u8> = ManagedVec<[]const u8>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SqliteUniqueConstraint {
         return SqliteUniqueConstraint{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        * = allocator;
+        _.columns.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: []const u8): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn eql(other: SqliteUniqueConstraint): bool {
@@ -256,60 +266,66 @@ pub struct SqliteView {
 
 pub struct SqliteTable {
     pub name: []const u8 = "",
-    pub columns: std.ArrayListUnmanaged(SqliteColumn) = std.ArrayListUnmanaged(SqliteColumn).empty,
-    pub indexes: std.ArrayListUnmanaged(SqliteIndex) = std.ArrayListUnmanaged(SqliteIndex).empty,
-    pub foreign_keys: std.ArrayListUnmanaged(SqliteForeignKey) = std.ArrayListUnmanaged(SqliteForeignKey).empty,
-    pub composite_primary_keys: std.ArrayListUnmanaged(SqlitePrimaryKey) = std.ArrayListUnmanaged(SqlitePrimaryKey).empty,
-    pub unique_constraints: std.ArrayListUnmanaged(SqliteUniqueConstraint) = std.ArrayListUnmanaged(SqliteUniqueConstraint).empty,
-    pub check_constraints: std.ArrayListUnmanaged(SqliteCheckConstraint) = std.ArrayListUnmanaged(SqliteCheckConstraint).empty,
+    pub columns: ManagedVec<SqliteColumn> = ManagedVec<SqliteColumn>.init(std.heap.smp_allocator),
+    pub indexes: ManagedVec<SqliteIndex> = ManagedVec<SqliteIndex>.init(std.heap.smp_allocator),
+    pub foreign_keys: ManagedVec<SqliteForeignKey> = ManagedVec<SqliteForeignKey>.init(std.heap.smp_allocator),
+    pub composite_primary_keys: ManagedVec<SqlitePrimaryKey> = ManagedVec<SqlitePrimaryKey>.init(std.heap.smp_allocator),
+    pub unique_constraints: ManagedVec<SqliteUniqueConstraint> = ManagedVec<SqliteUniqueConstraint>.init(std.heap.smp_allocator),
+    pub check_constraints: ManagedVec<SqliteCheckConstraint> = ManagedVec<SqliteCheckConstraint>.init(std.heap.smp_allocator),
 
     pub static fn init(name: []const u8): SqliteTable {
         return SqliteTable{ .name = name };
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.columns.deinit(allocator);
+        _.columns.deinit();
         for (*idx of _.indexes.items) {
             idx.deinit(allocator);
         }
-        _.indexes.deinit(allocator);
+        _.indexes.deinit();
         for (*fk of _.foreign_keys.items) {
             fk.deinit(allocator);
         }
-        _.foreign_keys.deinit(allocator);
+        _.foreign_keys.deinit();
         for (*pk of _.composite_primary_keys.items) {
             pk.deinit(allocator);
         }
-        _.composite_primary_keys.deinit(allocator);
+        _.composite_primary_keys.deinit();
         for (*uq of _.unique_constraints.items) {
             uq.deinit(allocator);
         }
-        _.unique_constraints.deinit(allocator);
-        _.check_constraints.deinit(allocator);
+        _.unique_constraints.deinit();
+        _.check_constraints.deinit();
     }
 
     pub fn addColumn(*_, allocator: std.mem.Allocator, col: SqliteColumn): !void {
-        try _.columns.append(allocator, col);
+        if (_.columns.buf.len == 0) _.columns.alloc = allocator;
+        try _.columns.push(col);
     }
 
     pub fn addIndex(*_, allocator: std.mem.Allocator, idx: SqliteIndex): !void {
-        try _.indexes.append(allocator, idx);
+        if (_.indexes.buf.len == 0) _.indexes.alloc = allocator;
+        try _.indexes.push(idx);
     }
 
     pub fn addForeignKey(*_, allocator: std.mem.Allocator, fk: SqliteForeignKey): !void {
-        try _.foreign_keys.append(allocator, fk);
+        if (_.foreign_keys.buf.len == 0) _.foreign_keys.alloc = allocator;
+        try _.foreign_keys.push(fk);
     }
 
     pub fn addCompositePrimaryKey(*_, allocator: std.mem.Allocator, pk: SqlitePrimaryKey): !void {
-        try _.composite_primary_keys.append(allocator, pk);
+        if (_.composite_primary_keys.buf.len == 0) _.composite_primary_keys.alloc = allocator;
+        try _.composite_primary_keys.push(pk);
     }
 
     pub fn addUniqueConstraint(*_, allocator: std.mem.Allocator, uq: SqliteUniqueConstraint): !void {
-        try _.unique_constraints.append(allocator, uq);
+        if (_.unique_constraints.buf.len == 0) _.unique_constraints.alloc = allocator;
+        try _.unique_constraints.push(uq);
     }
 
     pub fn addCheckConstraint(*_, allocator: std.mem.Allocator, chk: SqliteCheckConstraint): !void {
-        try _.check_constraints.append(allocator, chk);
+        if (_.check_constraints.buf.len == 0) _.check_constraints.alloc = allocator;
+        try _.check_constraints.push(chk);
     }
 
     pub fn findColumn(name: []const u8): SqliteColumn? {
@@ -360,8 +376,8 @@ pub struct SqliteSchema {
     pub dialect: []const u8 = "sqlite",
     pub id: []const u8 = ORIGIN_UUID,
     pub prev_id: []const u8 = ORIGIN_UUID,
-    pub tables: std.ArrayListUnmanaged(SqliteTable) = std.ArrayListUnmanaged(SqliteTable).empty,
-    pub views: std.ArrayListUnmanaged(SqliteView) = std.ArrayListUnmanaged(SqliteView).empty,
+    pub tables: ManagedVec<SqliteTable> = ManagedVec<SqliteTable>.init(std.heap.smp_allocator),
+    pub views: ManagedVec<SqliteView> = ManagedVec<SqliteView>.init(std.heap.smp_allocator),
     pub meta: SnapshotMeta = SnapshotMeta.init(),
 
     pub static fn init(): SqliteSchema {
@@ -372,17 +388,19 @@ pub struct SqliteSchema {
         for (*t of _.tables.items) {
             t.deinit(allocator);
         }
-        _.tables.deinit(allocator);
-        _.views.deinit(allocator);
+        _.tables.deinit();
+        _.views.deinit();
         _.meta.deinit(allocator);
     }
 
     pub fn addTable(*_, allocator: std.mem.Allocator, table: SqliteTable): !void {
-        try _.tables.append(allocator, table);
+        if (_.tables.buf.len == 0) _.tables.alloc = allocator;
+        try _.tables.push(table);
     }
 
     pub fn addView(*_, allocator: std.mem.Allocator, view: SqliteView): !void {
-        try _.views.append(allocator, view);
+        if (_.views.buf.len == 0) _.views.alloc = allocator;
+        try _.views.push(view);
     }
 
     pub fn findTable(name: []const u8): SqliteTable? {

@@ -2,6 +2,7 @@
 // interactive rename selector models, and diagnostic formatters.
 // Ported from drizzle-kit@0.31.11 (src/cli/views.ts, src/cli/selector-ui.ts).
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import {
     DRIZZLE_KIT_VERSION,
     Dialect,
@@ -51,7 +52,7 @@ pub struct RenameSelectorPrompt {
     pub entity_type: []const u8 = "table",
     pub target_name: []const u8 = "",
     pub selected_index: usize = 0,
-    pub options: std.ArrayListUnmanaged(SelectorOption) = std.ArrayListUnmanaged(SelectorOption).empty,
+    pub options: ManagedVec<SelectorOption> = ManagedVec<SelectorOption>.init(std.heap.smp_allocator),
 
     pub static fn init(entity_type: []const u8, target_name: []const u8): RenameSelectorPrompt {
         return RenameSelectorPrompt{
@@ -61,11 +62,13 @@ pub struct RenameSelectorPrompt {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.options.deinit(allocator);
+        * = allocator;
+        _.options.deinit();
     }
 
     pub fn addCreateOption(*_, allocator: std.mem.Allocator): !void {
-        try _.options.append(allocator, SelectorOption{
+        if (_.options.buf.len == 0) _.options.alloc = allocator;
+        try _.options.push(SelectorOption{
             .kind = .create_new,
             .new_name = _.target_name,
             .label = "create",
@@ -73,7 +76,8 @@ pub struct RenameSelectorPrompt {
     }
 
     pub fn addRenameOption(*_, allocator: std.mem.Allocator, old_name: []const u8): !void {
-        try _.options.append(allocator, SelectorOption{
+        if (_.options.buf.len == 0) _.options.alloc = allocator;
+        try _.options.push(SelectorOption{
             .kind = .rename_existing,
             .old_name = old_name,
             .new_name = _.target_name,
