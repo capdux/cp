@@ -3,6 +3,7 @@
 
 const std = @import("std");
 import { Hash } from "cap:hash";
+import { ManagedStringMap } from "cap:col";
 
 // ============================================================================
 // 1. LRUCache<V> (lru-cache.js) — O(1) Pointer-Compressed String-Keyed LRU Cache
@@ -25,7 +26,7 @@ pub struct LRUCache<V> {
     values: []V,
     forward: []usize,
     backward: []usize,
-    items: std.StringHashMapUnmanaged(usize) = .empty,
+    items: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
     capacity: usize,
     length: usize = 0,
     head: usize = LRU_NONE,
@@ -46,7 +47,7 @@ pub struct LRUCache<V> {
             values: values,
             forward: forward,
             backward: backward,
-            items: .empty,
+            items: ManagedStringMap<usize>.init(allocator),
             capacity: cap,
             length: 0,
             head: LRU_NONE,
@@ -61,7 +62,7 @@ pub struct LRUCache<V> {
         unsafe { _.allocator.free(_.values); }
         unsafe { _.allocator.free(_.forward); }
         unsafe { _.allocator.free(_.backward); }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
         _.capacity = 0;
         _.length = 0;
         _.head = LRU_NONE;
@@ -151,7 +152,7 @@ pub struct LRUCache<V> {
             }
             _.head = slot;
             _.length += 1;
-            try _.items.put(_.allocator, key, slot);
+            try _.items.put(key, slot);
             return LruEvicted<V>{ evicted: false };
         }
 
@@ -163,7 +164,7 @@ pub struct LRUCache<V> {
         * = _.items.remove(evict_key);
         _.keys[evict_slot] = key;
         _.values[evict_slot] = value;
-        try _.items.put(_.allocator, key, evict_slot);
+        try _.items.put(key, evict_slot);
         _.moveToHead(evict_slot);
 
         return LruEvicted<V>{
@@ -220,7 +221,7 @@ pub struct LRUCacheWithDelete<V> {
     free_slots: []usize,
     free_top: usize = 0,
     allocated: usize = 0,
-    items: std.StringHashMapUnmanaged(usize) = .empty,
+    items: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
     capacity: usize,
     length: usize = 0,
     head: usize = LRU_NONE,
@@ -246,7 +247,7 @@ pub struct LRUCacheWithDelete<V> {
             free_slots: free_slots,
             free_top: 0,
             allocated: 0,
-            items: .empty,
+            items: ManagedStringMap<usize>.init(allocator),
             capacity: cap,
             length: 0,
             head: LRU_NONE,
@@ -262,7 +263,7 @@ pub struct LRUCacheWithDelete<V> {
         unsafe { _.allocator.free(_.forward); }
         unsafe { _.allocator.free(_.backward); }
         unsafe { _.allocator.free(_.free_slots); }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
         _.capacity = 0;
         _.length = 0;
         _.allocated = 0;
@@ -367,7 +368,7 @@ pub struct LRUCacheWithDelete<V> {
             _.values[slot] = value;
             _.linkHead(slot);
             _.length += 1;
-            try _.items.put(_.allocator, key, slot);
+            try _.items.put(key, slot);
             return LruEvicted<V>{ evicted: false };
         }
 
@@ -378,7 +379,7 @@ pub struct LRUCacheWithDelete<V> {
         * = _.items.remove(evict_key);
         _.keys[evict_slot] = key;
         _.values[evict_slot] = value;
-        try _.items.put(_.allocator, key, evict_slot);
+        try _.items.put(key, evict_slot);
         _.moveToHead(evict_slot);
 
         return LruEvicted<V>{

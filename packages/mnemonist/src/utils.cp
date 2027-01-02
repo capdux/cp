@@ -3,6 +3,7 @@
 // Migrated from utils/* and sort/* of npm/mnemonist@0.40.8.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Hash } from "cap:hash";
 import { Sort } from "cap:sort";
 import { strEq, eqIgnoreCase } from "cap:ascii";
@@ -949,8 +950,8 @@ pub fn mergeSortedSlicesBy(
 
 /// Merge two sorted slices deduplicating adjacent equal elements (union of sorted arrays).
 pub fn mergeUniqueSorted(comptime T: type, allocator: std.mem.Allocator, a: []const T, b: []const T): ([]T)! {
-    let list: std.ArrayListUnmanaged(T) = .empty;
-    try list.ensureTotalCapacity(allocator, a.len + b.len);
+    let list = ManagedVec<T>.init(allocator);
+    try list.reserve(a.len + b.len);
     let i: usize = 0;
     let j: usize = 0;
     while (i < a.len && j < b.len) {
@@ -967,25 +968,25 @@ pub fn mergeUniqueSorted(comptime T: type, allocator: std.mem.Allocator, a: []co
             j += 1;
         }
         if (list.items.len == 0 || list.items[list.items.len - 1] != next_v) {
-            try list.append(allocator, next_v);
+            try list.push(next_v);
         }
     }
     while (i < a.len) : (i += 1) {
         if (list.items.len == 0 || list.items[list.items.len - 1] != a[i]) {
-            try list.append(allocator, a[i]);
+            try list.push(a[i]);
         }
     }
     while (j < b.len) : (j += 1) {
         if (list.items.len == 0 || list.items[list.items.len - 1] != b[j]) {
-            try list.append(allocator, b[j]);
+            try list.push(b[j]);
         }
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 /// Intersect two sorted slices returning elements present in both (deduplicated).
 pub fn intersectSorted(comptime T: type, allocator: std.mem.Allocator, a: []const T, b: []const T): ([]T)! {
-    let list: std.ArrayListUnmanaged(T) = .empty;
+    let list = ManagedVec<T>.init(allocator);
     let i: usize = 0;
     let j: usize = 0;
     while (i < a.len && j < b.len) {
@@ -995,23 +996,23 @@ pub fn intersectSorted(comptime T: type, allocator: std.mem.Allocator, a: []cons
             j += 1;
         } else {
             if (list.items.len == 0 || list.items[list.items.len - 1] != a[i]) {
-                try list.append(allocator, a[i]);
+                try list.push(a[i]);
             }
             i += 1;
             j += 1;
         }
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 /// Difference of two sorted slices (elements in `a` not in `b`).
 pub fn differenceSorted(comptime T: type, allocator: std.mem.Allocator, a: []const T, b: []const T): ([]T)! {
-    let list: std.ArrayListUnmanaged(T) = .empty;
+    let list = ManagedVec<T>.init(allocator);
     let i: usize = 0;
     let j: usize = 0;
     while (i < a.len && j < b.len) {
         if (a[i] < b[j]) {
-            try list.append(allocator, a[i]);
+            try list.push(a[i]);
             i += 1;
         } else if (b[j] < a[i]) {
             j += 1;
@@ -1021,9 +1022,9 @@ pub fn differenceSorted(comptime T: type, allocator: std.mem.Allocator, a: []con
         }
     }
     while (i < a.len) : (i += 1) {
-        try list.append(allocator, a[i]);
+        try list.push(a[i]);
     }
-    return try list.toOwnedSlice(allocator);
+    return try list.toOwnedSlice();
 }
 
 /// K-way merge of multiple sorted slices into a single sorted slice.

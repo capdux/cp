@@ -112,7 +112,7 @@ fn sortEndpointsAsc(slice: []f64) {
 /// Centered Static Interval Tree supporting O(log N + K) point stabbing and
 /// interval overlap queries over an immutable collection of intervals.
 pub struct StaticIntervalTree<T> {
-    nodes: std.ArrayListUnmanaged(IntervalTreeNode<T>) = .empty,
+    nodes: ManagedVec<IntervalTreeNode<T> > = ManagedVec<IntervalTreeNode<T> >.init(std.heap.page_allocator),
     root: usize = IT_NONE,
     count: usize = 0,
     min_start: f64 = 0.0,
@@ -122,7 +122,7 @@ pub struct StaticIntervalTree<T> {
     /// Build a StaticIntervalTree from a slice of `Interval<T>`.
     pub static fn fromIntervals(allocator: std.mem.Allocator, intervals: []const Interval<T>): StaticIntervalTree<T>! {
         let tree = StaticIntervalTree<T>{
-            nodes: .empty,
+            nodes: ManagedVec<IntervalTreeNode<T> >.init(allocator),
             root: IT_NONE,
             count: intervals.len,
             min_start: 0.0,
@@ -160,9 +160,9 @@ pub struct StaticIntervalTree<T> {
         sortEndpointsAsc(endpoints);
         const center = endpoints[endpoints.len >> 1];
 
-        let left_list = ManagedVec<Interval<T>>.init(_.allocator);
-        let right_list = ManagedVec<Interval<T>>.init(_.allocator);
-        let center_list = ManagedVec<Interval<T>>.init(_.allocator);
+        let left_list = ManagedVec<Interval<T> >.init(_.allocator);
+        let right_list = ManagedVec<Interval<T> >.init(_.allocator);
+        let center_list = ManagedVec<Interval<T> >.init(_.allocator);
 
         i = 0;
         while (i < intervals.len) : (i += 1) {
@@ -216,7 +216,7 @@ pub struct StaticIntervalTree<T> {
         }
 
         const node_idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, IntervalTreeNode<T>{
+        try _.nodes.push(IntervalTreeNode<T>{
             center: center,
             left: IT_NONE,
             right: IT_NONE,
@@ -242,7 +242,7 @@ pub struct StaticIntervalTree<T> {
                 unsafe { _.allocator.free(_.nodes.items[i].by_end); }
             }
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.root = IT_NONE;
         _.count = 0;
     }
@@ -269,9 +269,9 @@ pub struct StaticIntervalTree<T> {
 
     /// Return all intervals containing `point` (`start <= point <= end`).
     pub fn intervalsContainingPoint(allocator: std.mem.Allocator, point: f64): ([]Interval<T>)! {
-        let out: std.ArrayListUnmanaged(Interval<T>) = .empty;
+        let out = ManagedVec<Interval<T> >.init(allocator);
         if (_.root == IT_NONE || point < _.min_start || point > _.max_end) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
 
         let cur = _.root;
@@ -282,7 +282,7 @@ pub struct StaticIntervalTree<T> {
                 while (i < node.by_start.len) : (i += 1) {
                     const iv = node.by_start[i];
                     if (iv.start <= point) {
-                        try out.append(allocator, iv);
+                        try out.push(iv);
                     } else {
                         break;
                     }
@@ -293,7 +293,7 @@ pub struct StaticIntervalTree<T> {
                 while (i < node.by_end.len) : (i += 1) {
                     const iv = node.by_end[i];
                     if (iv.end >= point) {
-                        try out.append(allocator, iv);
+                        try out.push(iv);
                     } else {
                         break;
                     }
@@ -303,12 +303,12 @@ pub struct StaticIntervalTree<T> {
                 // point == node.center: every interval at this node contains center
                 let i: usize = 0;
                 while (i < node.by_start.len) : (i += 1) {
-                    try out.append(allocator, node.by_start[i]);
+                    try out.push(node.by_start[i]);
                 }
                 break;
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Count how many intervals contain `point` without allocating.
@@ -348,12 +348,12 @@ pub struct StaticIntervalTree<T> {
 
     /// Return all intervals overlapping the closed range `[low, high]`.
     pub fn intervalsOverlappingInterval(allocator: std.mem.Allocator, low_in: f64, high_in: f64): ([]Interval<T>)! {
-        let out: std.ArrayListUnmanaged(Interval<T>) = .empty;
-        if (_.root == IT_NONE) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<Interval<T> >.init(allocator);
+        if (_.root == IT_NONE) return try out.toOwnedSlice();
         const low = if (low_in <= high_in) low_in else high_in;
         const high = if (low_in <= high_in) high_in else low_in;
         if (high < _.min_start || low > _.max_end) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
 
         let stack = ManagedVec<usize>.init(allocator);
@@ -369,7 +369,7 @@ pub struct StaticIntervalTree<T> {
                 while (i < node.by_start.len) : (i += 1) {
                     const iv = node.by_start[i];
                     if (iv.start <= high) {
-                        try out.append(allocator, iv);
+                        try out.push(iv);
                     } else {
                         break;
                     }
@@ -381,7 +381,7 @@ pub struct StaticIntervalTree<T> {
                 while (i < node.by_end.len) : (i += 1) {
                     const iv = node.by_end[i];
                     if (iv.end >= low) {
-                        try out.append(allocator, iv);
+                        try out.push(iv);
                     } else {
                         break;
                     }
@@ -391,13 +391,13 @@ pub struct StaticIntervalTree<T> {
                 // Query spans node.center: all intervals at this node overlap [low, high]
                 let i: usize = 0;
                 while (i < node.by_start.len) : (i += 1) {
-                    try out.append(allocator, node.by_start[i]);
+                    try out.push(node.by_start[i]);
                 }
                 if (node.left != IT_NONE) try stack.push(node.left);
                 if (node.right != IT_NONE) try stack.push(node.right);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Count intervals overlapping `[low_in, high_in]`.
@@ -415,13 +415,13 @@ pub struct StaticIntervalTree<T> {
         const overlapping = try _.intervalsOverlappingInterval(allocator, low, high);
         defer { unsafe { allocator.free(overlapping); } }
 
-        let out: std.ArrayListUnmanaged(Interval<T>) = .empty;
+        let out = ManagedVec<Interval<T> >.init(allocator);
         let i: usize = 0;
         while (i < overlapping.len) : (i += 1) {
             if (overlapping[i].containedIn(low, high)) {
-                try out.append(allocator, overlapping[i]);
+                try out.push(overlapping[i]);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

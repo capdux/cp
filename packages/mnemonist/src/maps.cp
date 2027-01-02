@@ -2,6 +2,7 @@
 // Migrated from bi-map.js, default-map.js, default-weak-map.js, fuzzy-map.js, fuzzy-multi-map.js.
 
 const std = @import("std");
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 import { strEq } from "cap:ascii";
 import { Hash } from "cap:hash";
 
@@ -19,7 +20,7 @@ pub struct BiEntry<K, V> {
 /// are unique. Setting `(k, v)` automatically removes any prior mapping for `k`
 /// or for `v` (matching mnemonist's `BiMap` semantics).
 pub struct BiMap<K, V> {
-    entries: std.ArrayListUnmanaged(BiEntry<K, V>) = .empty,
+    entries: ManagedVec<BiEntry<K, V> > = ManagedVec<BiEntry<K, V> >.init(std.heap.page_allocator),
     key_eq: fn(K, K) bool,
     val_eq: fn(V, V) bool,
     allocator: std.mem.Allocator = std.heap.page_allocator,
@@ -31,7 +32,7 @@ pub struct BiMap<K, V> {
         val_eq: fn(V, V) bool,
     ): BiMap<K, V> {
         return BiMap<K, V>{
-            entries: .empty,
+            entries: ManagedVec<BiEntry<K, V> >.init(allocator),
             key_eq: key_eq,
             val_eq: val_eq,
             allocator: allocator,
@@ -40,7 +41,7 @@ pub struct BiMap<K, V> {
 
     /// Free underlying storage.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Number of bijective pairs currently stored.
@@ -121,7 +122,7 @@ pub struct BiMap<K, V> {
     pub fn set(*_, key: K, value: V)! {
         * = _.delete(key);
         * = _.inverseDelete(value);
-        try _.entries.append(_.allocator, BiEntry<K, V>{
+        try _.entries.push(BiEntry<K, V>{
             key: key,
             value: value,
         });
@@ -158,23 +159,23 @@ pub struct BiMap<K, V> {
     }
 }
 
-/// Fast O(1) String-to-String BiMap backed by dual `std.StringHashMapUnmanaged`.
+/// Fast O(1) String-to-String BiMap backed by dual `ManagedStringMap`.
 pub struct StringBiMap {
-    forward: std.StringHashMapUnmanaged([]const u8) = .empty,
-    backward: std.StringHashMapUnmanaged([]const u8) = .empty,
+    forward: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
+    backward: ManagedStringMap<[]const u8> = ManagedStringMap<[]const u8>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): StringBiMap {
         return StringBiMap{
-            forward: .empty,
-            backward: .empty,
+            forward: ManagedStringMap<[]const u8>.init(allocator),
+            backward: ManagedStringMap<[]const u8>.init(allocator),
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.forward.deinit(_.allocator);
-        _.backward.deinit(_.allocator);
+        _.forward.deinit();
+        _.backward.deinit();
     }
 
     pub fn size(): usize {
@@ -208,8 +209,8 @@ pub struct StringBiMap {
         if (old_key := _.backward.get(value)) {
             * = _.forward.remove(old_key);
         }
-        try _.forward.put(_.allocator, key, value);
-        try _.backward.put(_.allocator, value, key);
+        try _.forward.put(key, value);
+        try _.backward.put(value, key);
     }
 
     pub fn delete(*_, key: []const u8): bool {
@@ -250,7 +251,7 @@ pub struct DefaultMapEntry<K, V> {
 /// `factory(key)`, inserts the default value, and returns it (matching Python
 /// `defaultdict` and mnemonist's `DefaultMap`).
 pub struct DefaultMap<K, V> {
-    entries: std.ArrayListUnmanaged(DefaultMapEntry<K, V>) = .empty,
+    entries: ManagedVec<DefaultMapEntry<K, V> > = ManagedVec<DefaultMapEntry<K, V> >.init(std.heap.page_allocator),
     factory: fn(K) V,
     key_eq: fn(K, K) bool,
     allocator: std.mem.Allocator = std.heap.page_allocator,
@@ -262,7 +263,7 @@ pub struct DefaultMap<K, V> {
         key_eq: fn(K, K) bool,
     ): DefaultMap<K, V> {
         return DefaultMap<K, V>{
-            entries: .empty,
+            entries: ManagedVec<DefaultMapEntry<K, V> >.init(allocator),
             factory: factory,
             key_eq: key_eq,
             allocator: allocator,
@@ -271,7 +272,7 @@ pub struct DefaultMap<K, V> {
 
     /// Free underlying storage.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     /// Number of stored keys.
@@ -313,7 +314,7 @@ pub struct DefaultMap<K, V> {
             }
         }
         const def_val = _.factory(key);
-        try _.entries.append(_.allocator, DefaultMapEntry<K, V>{
+        try _.entries.push(DefaultMapEntry<K, V>{
             key: key,
             value: def_val,
         });
@@ -329,7 +330,7 @@ pub struct DefaultMap<K, V> {
                 return;
             }
         }
-        try _.entries.append(_.allocator, DefaultMapEntry<K, V>{
+        try _.entries.push(DefaultMapEntry<K, V>{
             key: key,
             value: value,
         });
@@ -353,22 +354,22 @@ pub struct DefaultMap<K, V> {
     }
 }
 
-/// Fast O(1) String-keyed DefaultMap backed by `std.StringHashMapUnmanaged`.
+/// Fast O(1) String-keyed DefaultMap backed by `ManagedStringMap`.
 pub struct StringDefaultMap<V> {
-    map: std.StringHashMapUnmanaged(V) = .empty,
+    map: ManagedStringMap<V> = ManagedStringMap<V>.init(std.heap.page_allocator),
     factory: fn([]const u8) V,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator, factory: fn([]const u8) V): StringDefaultMap<V> {
         return StringDefaultMap<V>{
-            map: .empty,
+            map: ManagedStringMap<V>.init(allocator),
             factory: factory,
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.map.deinit(_.allocator);
+        _.map.deinit();
     }
 
     pub fn size(): usize {
@@ -386,12 +387,12 @@ pub struct StringDefaultMap<V> {
     pub fn get(*_, key: []const u8): V! {
         if (v := _.map.get(key)) return v;
         const def_val = _.factory(key);
-        try _.map.put(_.allocator, key, def_val);
+        try _.map.put(key, def_val);
         return def_val;
     }
 
     pub fn set(*_, key: []const u8, value: V)! {
-        try _.map.put(_.allocator, key, value);
+        try _.map.put(key, value);
     }
 
     pub fn delete(*_, key: []const u8): bool {
@@ -411,20 +412,20 @@ pub struct StringDefaultMap<V> {
 /// default-initialized values without requiring key enumeration, matching
 /// mnemonist's `DefaultWeakMap`.
 pub struct DefaultWeakMap<V> {
-    map: std.AutoHashMapUnmanaged(usize, V) = .empty,
+    map: ManagedAutoMap<usize, V> = ManagedAutoMap<usize, V>.init(std.heap.page_allocator),
     factory: fn(usize) V,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator, factory: fn(usize) V): DefaultWeakMap<V> {
         return DefaultWeakMap<V>{
-            map: .empty,
+            map: ManagedAutoMap<usize, V>.init(allocator),
             factory: factory,
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.map.deinit(_.allocator);
+        _.map.deinit();
     }
 
     pub fn has(handle: usize): bool {
@@ -438,12 +439,12 @@ pub struct DefaultWeakMap<V> {
     pub fn get(*_, handle: usize): V! {
         if (v := _.map.get(handle)) return v;
         const def_val = _.factory(handle);
-        try _.map.put(_.allocator, handle, def_val);
+        try _.map.put(handle, def_val);
         return def_val;
     }
 
     pub fn set(*_, handle: usize, value: V)! {
-        try _.map.put(_.allocator, handle, value);
+        try _.map.put(handle, value);
     }
 
     pub fn delete(*_, handle: usize): bool {
@@ -475,8 +476,7 @@ pub type FuzzyHashFn = fn(std.mem.Allocator, []const u8) FuzzyBuf ! std.mem.Allo
 /// FuzzyMap<V>: maps string keys through a configurable hash/normalization
 /// function so equivalent fuzzy keys resolve to the same entry.
 pub struct FuzzyMap<V> {
-    map: std.StringHashMapUnmanaged(V) = .empty,
-    owned_keys: std.ArrayListUnmanaged([]u8) = .empty,
+    map: ManagedStringMap<V> = ManagedStringMap<V>.init(std.heap.page_allocator),
     hash_fn: FuzzyHashFn,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
@@ -486,8 +486,7 @@ pub struct FuzzyMap<V> {
         hash_fn: FuzzyHashFn = defaultFuzzyNormalize,
     ): FuzzyMap<V> {
         return FuzzyMap<V>{
-            map: .empty,
-            owned_keys: .empty,
+            map: ManagedStringMap<V>.init(allocator),
             hash_fn: hash_fn,
             allocator: allocator,
         };
@@ -495,12 +494,7 @@ pub struct FuzzyMap<V> {
 
     /// Free all normalized keys and internal hash map.
     pub fn deinit(*_) {
-        let i: usize = 0;
-        while (i < _.owned_keys.items.len) : (i += 1) {
-            unsafe { _.allocator.free(_.owned_keys.items[i]); }
-        }
-        _.owned_keys.deinit(_.allocator);
-        _.map.deinit(_.allocator);
+        _.map.deinit();
     }
 
     /// Number of distinct normalized keys stored.
@@ -516,14 +510,8 @@ pub struct FuzzyMap<V> {
     /// Insert or update `(raw_key, value)` under its normalized key.
     pub fn set(*_, raw_key: []const u8, value: V)! {
         const norm = try _.hash_fn(_.allocator, raw_key);
-        if (_.map.contains(norm)) {
-            * = try _.map.put(_.allocator, norm, value);
-            // Existing owned key is still used as map key; free temporary `norm`
-            unsafe { _.allocator.free(norm); }
-            return;
-        }
-        try _.owned_keys.append(_.allocator, norm);
-        try _.map.put(_.allocator, norm, value);
+        defer { unsafe { _.allocator.free(norm); } }
+        try _.map.put(norm, value);
     }
 
     /// Look up `raw_key` via its normalized key.
@@ -549,11 +537,6 @@ pub struct FuzzyMap<V> {
 
     /// Clear all entries and release normalized keys.
     pub fn clear(*_) {
-        let i: usize = 0;
-        while (i < _.owned_keys.items.len) : (i += 1) {
-            unsafe { _.allocator.free(_.owned_keys.items[i]); }
-        }
-        _.owned_keys.clearRetainingCapacity();
         _.map.clearRetainingCapacity();
     }
 }
@@ -564,14 +547,13 @@ pub struct FuzzyMap<V> {
 
 /// Bucket of values for a single normalized key in FuzzyMultiMap<V>.
 pub struct FuzzyBucket<V> {
-    items: std.ArrayListUnmanaged(V) = .empty,
+    items: ManagedVec<V> = ManagedVec<V>.init(std.heap.page_allocator),
 }
 
 /// FuzzyMultiMap<V>: associates each normalized key with a list of values.
 pub struct FuzzyMultiMap<V> {
-    map: std.StringHashMapUnmanaged(usize) = .empty,
-    buckets: std.ArrayListUnmanaged(FuzzyBucket<V>) = .empty,
-    owned_keys: std.ArrayListUnmanaged([]u8) = .empty,
+    map: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
+    buckets: ManagedVec<FuzzyBucket<V> > = ManagedVec<FuzzyBucket<V> >.init(std.heap.page_allocator),
     total_size: usize = 0,
     hash_fn: FuzzyHashFn,
     allocator: std.mem.Allocator = std.heap.page_allocator,
@@ -582,9 +564,8 @@ pub struct FuzzyMultiMap<V> {
         hash_fn: FuzzyHashFn = defaultFuzzyNormalize,
     ): FuzzyMultiMap<V> {
         return FuzzyMultiMap<V>{
-            map: .empty,
-            buckets: .empty,
-            owned_keys: .empty,
+            map: ManagedStringMap<usize>.init(allocator),
+            buckets: ManagedVec<FuzzyBucket<V> >.init(allocator),
             total_size: 0,
             hash_fn: hash_fn,
             allocator: allocator,
@@ -595,15 +576,10 @@ pub struct FuzzyMultiMap<V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].items.deinit(_.allocator);
+            _.buckets.items[i].items.deinit();
         }
-        _.buckets.deinit(_.allocator);
-        i = 0;
-        while (i < _.owned_keys.items.len) : (i += 1) {
-            unsafe { _.allocator.free(_.owned_keys.items[i]); }
-        }
-        _.owned_keys.deinit(_.allocator);
-        _.map.deinit(_.allocator);
+        _.buckets.deinit();
+        _.map.deinit();
         _.total_size = 0;
     }
 
@@ -620,18 +596,17 @@ pub struct FuzzyMultiMap<V> {
     /// Associate `value` with `raw_key` (appends to the normalized bucket).
     pub fn set(*_, raw_key: []const u8, value: V)! {
         const norm = try _.hash_fn(_.allocator, raw_key);
+        defer { unsafe { _.allocator.free(norm); } }
         if (bucket_idx := _.map.get(norm)) {
-            unsafe { _.allocator.free(norm); }
-            try _.buckets.items[bucket_idx].items.append(_.allocator, value);
+            try _.buckets.items[bucket_idx].items.push(value);
             _.total_size += 1;
             return;
         }
         const new_idx = _.buckets.items.len;
-        let bucket = FuzzyBucket<V>{ items: .empty };
-        try bucket.items.append(_.allocator, value);
-        try _.buckets.append(_.allocator, bucket);
-        try _.owned_keys.append(_.allocator, norm);
-        try _.map.put(_.allocator, norm, new_idx);
+        let bucket = FuzzyBucket<V>{ items: ManagedVec<V>.init(_.allocator) };
+        try bucket.items.push(value);
+        try _.buckets.push(bucket);
+        try _.map.put(norm, new_idx);
         _.total_size += 1;
     }
 
@@ -666,14 +641,9 @@ pub struct FuzzyMultiMap<V> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].items.deinit(_.allocator);
+            _.buckets.items[i].items.deinit();
         }
         _.buckets.clearRetainingCapacity();
-        i = 0;
-        while (i < _.owned_keys.items.len) : (i += 1) {
-            unsafe { _.allocator.free(_.owned_keys.items[i]); }
-        }
-        _.owned_keys.clearRetainingCapacity();
         _.map.clearRetainingCapacity();
         _.total_size = 0;
     }

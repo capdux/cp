@@ -2,6 +2,7 @@
 // Migrated from stack.js, fixed-stack.js, queue.js, fixed-deque.js, circular-buffer.js.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // 1. Stack<T> (stack.js) — Dynamic LIFO Stack
@@ -9,13 +10,13 @@ const std = @import("std");
 
 /// Dynamic LIFO stack backed by an unmanaged growable array.
 pub struct Stack<T> {
-    items: std.ArrayListUnmanaged(T) = .empty,
+    items: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty Stack with the given allocator.
     pub static fn init(allocator: std.mem.Allocator): Stack<T> {
         return Stack<T>{
-            items: .empty,
+            items: ManagedVec<T>.init(allocator),
             allocator: allocator,
         };
     }
@@ -23,23 +24,23 @@ pub struct Stack<T> {
     /// Create an empty Stack pre-allocated to `capacity` elements.
     pub static fn initCapacity(allocator: std.mem.Allocator, capacity: usize): Stack<T>! {
         let s = Stack<T>{
-            items: .empty,
+            items: ManagedVec<T>.init(allocator),
             allocator: allocator,
         };
-        try s.items.ensureTotalCapacity(allocator, capacity);
+        try s.items.reserve(capacity);
         return s;
     }
 
     /// Create a Stack initialized from an existing slice (last element on top).
     pub static fn fromSlice(allocator: std.mem.Allocator, source: []const T): Stack<T>! {
         let s = Stack<T>.init(allocator);
-        try s.items.appendSlice(allocator, source);
+        try s.items.appendSlice(source);
         return s;
     }
 
     /// Free all allocated memory.
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Number of items currently in the stack.
@@ -59,13 +60,13 @@ pub struct Stack<T> {
 
     /// Push a value onto the top of the stack. Returns the new size.
     pub fn push(*_, item: T): usize! {
-        try _.items.append(_.allocator, item);
+        try _.items.push(item);
         return _.items.items.len;
     }
 
     /// Push all elements from a slice onto the stack in order.
     pub fn pushSlice(*_, source: []const T): usize! {
-        try _.items.appendSlice(_.allocator, source);
+        try _.items.appendSlice(source);
         return _.items.items.len;
     }
 

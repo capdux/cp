@@ -3,7 +3,7 @@
 // and probabilistic ordered SkipList.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { strEq } from "cap:ascii";
 
@@ -20,7 +20,7 @@ pub struct RadixEntry<V> {
 /// Internal node of a path-compressed RadixTree<V>.
 pub struct RadixNode<V> {
     edge: []u8 = [],
-    children: std.ArrayListUnmanaged(usize) = .empty,
+    children: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     has_value: bool = false,
     value: V = undefined,
 }
@@ -35,18 +35,18 @@ fn commonPrefixLen(a: []const u8, b: []const u8): usize {
 /// Path-compressed Radix Tree (compact prefix tree) storing string keys
 /// with O(|key|) lookup, split-on-insert, prefix search, and longest-prefix match.
 pub struct RadixTree<V> {
-    nodes: std.ArrayListUnmanaged(RadixNode<V>) = .empty,
+    nodes: ManagedVec<RadixNode<V> > = ManagedVec<RadixNode<V> >.init(std.heap.page_allocator),
     count: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty RadixTree.
     pub static fn init(allocator: std.mem.Allocator): RadixTree<V>! {
         let rt = RadixTree<V>{
-            nodes: .empty,
+            nodes: ManagedVec<RadixNode<V> >.init(allocator),
             count: 0,
             allocator: allocator,
         };
-        try rt.nodes.append(allocator, RadixNode<V>{});
+        try rt.nodes.push(RadixNode<V>{ children: ManagedVec<usize>.init(allocator) });
         return rt;
     }
 
@@ -57,9 +57,9 @@ pub struct RadixTree<V> {
             if (_.nodes.items[i].edge.len > 0) {
                 unsafe { _.allocator.free(_.nodes.items[i].edge); }
             }
-            _.nodes.items[i].children.deinit(_.allocator);
+            _.nodes.items[i].children.deinit();
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.count = 0;
     }
 
@@ -104,13 +104,13 @@ pub struct RadixTree<V> {
                 const edge_copy = try unsafe { _.allocator.alloc(u8, rem.len) };
                 @memcpy(edge_copy, rem);
                 const new_idx = _.nodes.items.len;
-                try _.nodes.append(_.allocator, RadixNode<V>{
+                try _.nodes.push(RadixNode<V>{
                     edge: edge_copy,
-                    children: .empty,
+                    children: ManagedVec<usize>.init(_.allocator),
                     has_value: true,
                     value: value,
                 });
-                try _.nodes.items[cur].children.append(_.allocator, new_idx);
+                try _.nodes.items[cur].children.push(new_idx);
                 _.count += 1;
                 return;
             }
@@ -137,12 +137,12 @@ pub struct RadixTree<V> {
             _.nodes.items[child_idx].edge = suffix_edge;
 
             const split_idx = _.nodes.items.len;
-            try _.nodes.append(_.allocator, RadixNode<V>{
+            try _.nodes.push(RadixNode<V>{
                 edge: prefix_edge,
-                children: .empty,
+                children: ManagedVec<usize>.init(_.allocator),
                 has_value: false,
             });
-            try _.nodes.items[split_idx].children.append(_.allocator, child_idx);
+            try _.nodes.items[split_idx].children.push(child_idx);
             _.nodes.items[cur].children.items[child_slot] = split_idx;
 
             if (lcp == rem.len) {
@@ -156,13 +156,13 @@ pub struct RadixTree<V> {
             const rem_edge = try unsafe { _.allocator.alloc(u8, new_rem.len) };
             @memcpy(rem_edge, new_rem);
             const leaf_idx = _.nodes.items.len;
-            try _.nodes.append(_.allocator, RadixNode<V>{
+            try _.nodes.push(RadixNode<V>{
                 edge: rem_edge,
-                children: .empty,
+                children: ManagedVec<usize>.init(_.allocator),
                 has_value: true,
                 value: value,
             });
-            try _.nodes.items[split_idx].children.append(_.allocator, leaf_idx);
+            try _.nodes.items[split_idx].children.push(leaf_idx);
             _.count += 1;
             return;
         }
@@ -269,13 +269,13 @@ pub struct RadixTree<V> {
     fn collectSubtree(
         allocator: std.mem.Allocator,
         node_idx: usize,
-        buf: *std.ArrayListUnmanaged(u8),
-        out: *std.ArrayListUnmanaged(RadixEntry<V>),
+        buf: *OwnedBytes,
+        out: *ManagedVec<RadixEntry<V> >,
     )! {
         if (_.nodes.items[node_idx].has_value) {
             let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) @memcpy(copy, buf.items);
-            try out.append(allocator, RadixEntry<V>{
+            try out.push(RadixEntry<V>{
                 key: copy,
                 value: _.nodes.items[node_idx].value,
             });
@@ -285,15 +285,15 @@ pub struct RadixTree<V> {
         while (i < children.len) : (i += 1) {
             const c = children[i];
             const prev_len = buf.items.len;
-            try buf.appendSlice(allocator, _.nodes.items[c].edge);
+            try buf.appendSlice(_.nodes.items[c].edge);
             try _.collectSubtree(allocator, c, buf, out);
-            buf.items.len = prev_len;
+            buf.truncate(prev_len);
         }
     }
 
     /// Return all `(key, value)` entries starting with `prefix`.
     pub fn findPrefix(allocator: std.mem.Allocator, prefix: []const u8): ([]RadixEntry<V>)! {
-        let out: std.ArrayListUnmanaged(RadixEntry<V>) = .empty;
+        let out = ManagedVec<RadixEntry<V> >.init(allocator);
         let buf = OwnedBytes.init(allocator);
 
         let cur: usize = 0;
@@ -315,7 +315,7 @@ pub struct RadixTree<V> {
                         // Prefix ends inside this edge: collect entire subtree of `c`
                         try buf.appendSlice(edge);
                         try _.collectSubtree(allocator, c, *buf, *out);
-                        return try out.toOwnedSlice(allocator);
+                        return try out.toOwnedSlice();
                     }
                     break;
                 }
@@ -323,12 +323,12 @@ pub struct RadixTree<V> {
             if (nxt := found) {
                 cur = nxt;
             } else {
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
         }
 
         try _.collectSubtree(allocator, cur, *buf, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -565,8 +565,8 @@ pub struct SkipNode<K, V> {
 /// with O(log N) expected `set`, `get`, `has`, `delete`, `minKey`, `maxKey`,
 /// and range queries.
 pub struct SkipList<K, V> {
-    nodes: std.ArrayListUnmanaged(SkipNode<K, V>) = .empty,
-    free_list: std.ArrayListUnmanaged(usize) = .empty,
+    nodes: ManagedVec<SkipNode<K, V> > = ManagedVec<SkipNode<K, V> >.init(std.heap.page_allocator),
+    free_list: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     level: usize = 1,
     count: usize = 0,
     rng_state: u64 = 0x9e3779b97f4a7c15,
@@ -576,8 +576,8 @@ pub struct SkipList<K, V> {
     /// Create an empty SkipList with custom comparator `cmp(a, b) -> i32`.
     pub static fn init(allocator: std.mem.Allocator, cmp: fn(K, K) i32): SkipList<K, V>! {
         let sl = SkipList<K, V>{
-            nodes: .empty,
-            free_list: .empty,
+            nodes: ManagedVec<SkipNode<K, V> >.init(allocator),
+            free_list: ManagedVec<usize>.init(allocator),
             level: 1,
             count: 0,
             rng_state: 0x9e3779b97f4a7c15,
@@ -585,13 +585,13 @@ pub struct SkipList<K, V> {
             allocator: allocator,
         };
         // Node 0 is the sentinel header node
-        try sl.nodes.append(allocator, SkipNode<K, V>{ level: SK_MAX_LEVEL });
+        try sl.nodes.push(SkipNode<K, V>{ level: SK_MAX_LEVEL });
         return sl;
     }
 
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.free_list.deinit(_.allocator);
+        _.nodes.deinit();
+        _.free_list.deinit();
         _.count = 0;
         _.level = 1;
     }
@@ -631,7 +631,7 @@ pub struct SkipList<K, V> {
             return idx;
         }
         const idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, node);
+        try _.nodes.push(node);
         return idx;
     }
 
@@ -731,7 +731,7 @@ pub struct SkipList<K, V> {
             if (_.nodes.items[update[l]].forward[l] != target) break;
             _.nodes.items[update[l]].forward[l] = _.nodes.items[target].forward[l];
         }
-        _.free_list.append(_.allocator, target) catch {};
+        _.free_list.push(target) catch {};
         while (_.level > 1 && _.nodes.items[0].forward[_.level - 1] == SK_NONE) {
             _.level -= 1;
         }
@@ -748,7 +748,7 @@ pub struct SkipList<K, V> {
 
     /// Return all entries with `low <= key <= high` in ascending order.
     pub fn range(allocator: std.mem.Allocator, low: K, high: K): ([]SkipListEntry<K, V>)! {
-        let out: std.ArrayListUnmanaged(SkipListEntry<K, V>) = .empty;
+        let out = ManagedVec<SkipListEntry<K, V> >.init(allocator);
         let cur: usize = 0;
         let lvl = _.level;
         while (lvl > 0) {
@@ -764,20 +764,20 @@ pub struct SkipList<K, V> {
         }
         let iter = _.nodes.items[cur].forward[0];
         while (iter != SK_NONE && _.cmp(_.nodes.items[iter].key, high) <= 0) {
-            try out.append(allocator, SkipListEntry<K, V>{
+            try out.push(SkipListEntry<K, V>{
                 key: _.nodes.items[iter].key,
                 value: _.nodes.items[iter].value,
             });
             iter = _.nodes.items[iter].forward[0];
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Clear all entries retaining arena memory.
     pub fn clear(*_)! {
         _.nodes.clearRetainingCapacity();
         _.free_list.clearRetainingCapacity();
-        try _.nodes.append(_.allocator, SkipNode<K, V>{ level: SK_MAX_LEVEL });
+        try _.nodes.push(SkipNode<K, V>{ level: SK_MAX_LEVEL });
         _.level = 1;
         _.count = 0;
     }

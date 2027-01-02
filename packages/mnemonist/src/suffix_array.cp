@@ -5,6 +5,7 @@
 // GeneralizedSuffixArray longest common substring.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // 1. SuffixArray (suffix-array.js)
@@ -403,8 +404,8 @@ pub struct GeneralizedSuffixArray {
 
     /// Find all unique document IDs that contain `pattern`.
     pub fn findDocumentsContaining(allocator: std.mem.Allocator, pattern: []const u8): ([]usize)! {
-        let out: std.ArrayListUnmanaged(usize) = .empty;
-        if (pattern.len == 0 || _.doc_count == 0) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<usize>.init(allocator);
+        if (pattern.len == 0 || _.doc_count == 0) return try out.toOwnedSlice();
 
         let seen = try unsafe { allocator.alloc(bool, _.doc_count) };
         defer { unsafe { allocator.free(seen); } }
@@ -443,10 +444,10 @@ pub struct GeneralizedSuffixArray {
                 const d = _.doc_ids[start];
                 if (d < _.doc_count && !seen[d]) {
                     seen[d] = true;
-                    try out.append(allocator, d);
+                    try out.push(d);
                 }
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

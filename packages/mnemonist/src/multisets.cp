@@ -2,7 +2,7 @@
 // Migrated from multi-map.js, multi-set.js, set.js.
 
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { strEq } from "cap:ascii";
 
@@ -13,13 +13,13 @@ import { strEq } from "cap:ascii";
 /// Internal bucket associating a key with a list of values.
 pub struct MultiMapBucket<K, V> {
     key: K,
-    values: std.ArrayListUnmanaged(V) = .empty,
+    values: ManagedVec<V> = ManagedVec<V>.init(std.heap.page_allocator),
 }
 
 /// Generic MultiMap<K, V> supporting both list semantics (duplicates allowed)
 /// and set semantics (deduplicated per key via `val_eq`).
 pub struct MultiMap<K, V> {
-    buckets: std.ArrayListUnmanaged(MultiMapBucket<K, V>) = .empty,
+    buckets: ManagedVec<MultiMapBucket<K, V> > = ManagedVec<MultiMapBucket<K, V> >.init(std.heap.page_allocator),
     key_eq: fn(K, K) bool,
     val_eq: fn(V, V) bool,
     unique_values: bool = false,
@@ -34,7 +34,7 @@ pub struct MultiMap<K, V> {
         unique_values: bool = false,
     ): MultiMap<K, V> {
         return MultiMap<K, V>{
-            buckets: .empty,
+            buckets: ManagedVec<MultiMapBucket<K, V> >.init(allocator),
             key_eq: key_eq,
             val_eq: val_eq,
             unique_values: unique_values,
@@ -47,9 +47,9 @@ pub struct MultiMap<K, V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].values.deinit(_.allocator);
+            _.buckets.items[i].values.deinit();
         }
-        _.buckets.deinit(_.allocator);
+        _.buckets.deinit();
         _.total_size = 0;
     }
 
@@ -120,16 +120,16 @@ pub struct MultiMap<K, V> {
                     if (_.val_eq(vals[i], value)) return;
                 }
             }
-            try _.buckets.items[idx].values.append(_.allocator, value);
+            try _.buckets.items[idx].values.push(value);
             _.total_size += 1;
             return;
         }
         let bucket = MultiMapBucket<K, V>{
             key: key,
-            values: .empty,
+            values: ManagedVec<V>.init(_.allocator),
         };
-        try bucket.values.append(_.allocator, value);
-        try _.buckets.append(_.allocator, bucket);
+        try bucket.values.push(value);
+        try _.buckets.push(bucket);
         _.total_size += 1;
     }
 
@@ -144,7 +144,7 @@ pub struct MultiMap<K, V> {
                     * = vals.orderedRemove(i);
                     _.total_size -= 1;
                     if (vals.items.len == 0) {
-                        _.buckets.items[idx].values.deinit(_.allocator);
+                        _.buckets.items[idx].values.deinit();
                         * = _.buckets.swapRemove(idx);
                     }
                     return true;
@@ -158,7 +158,7 @@ pub struct MultiMap<K, V> {
     pub fn delete(*_, key: K): bool {
         if (idx := _.findBucket(key)) {
             _.total_size -= _.buckets.items[idx].values.items.len;
-            _.buckets.items[idx].values.deinit(_.allocator);
+            _.buckets.items[idx].values.deinit();
             * = _.buckets.swapRemove(idx);
             return true;
         }
@@ -169,7 +169,7 @@ pub struct MultiMap<K, V> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].values.deinit(_.allocator);
+            _.buckets.items[i].values.deinit();
         }
         _.buckets.clearRetainingCapacity();
         _.total_size = 0;
@@ -186,17 +186,17 @@ pub struct MultiMap<K, V> {
     }
 }
 
-/// High-speed O(1) String-keyed MultiMap backed by `std.StringHashMapUnmanaged`.
+/// High-speed O(1) String-keyed MultiMap backed by `ManagedStringMap`.
 pub struct StringMultiMap<V> {
-    index: std.StringHashMapUnmanaged(usize) = .empty,
-    buckets: std.ArrayListUnmanaged(std.ArrayListUnmanaged(V)) = .empty,
+    index: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
+    buckets: ManagedVec<ManagedVec<V> > = ManagedVec<ManagedVec<V> >.init(std.heap.page_allocator),
     total_size: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): StringMultiMap<V> {
         return StringMultiMap<V>{
-            index: .empty,
-            buckets: .empty,
+            index: ManagedStringMap<usize>.init(allocator),
+            buckets: ManagedVec<ManagedVec<V> >.init(allocator),
             total_size: 0,
             allocator: allocator,
         };
@@ -205,10 +205,10 @@ pub struct StringMultiMap<V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].deinit(_.allocator);
+            _.buckets.items[i].deinit();
         }
-        _.buckets.deinit(_.allocator);
-        _.index.deinit(_.allocator);
+        _.buckets.deinit();
+        _.index.deinit();
         _.total_size = 0;
     }
 
@@ -240,15 +240,15 @@ pub struct StringMultiMap<V> {
 
     pub fn set(*_, key: []const u8, value: V)! {
         if (idx := _.index.get(key)) {
-            try _.buckets.items[idx].append(_.allocator, value);
+            try _.buckets.items[idx].push(value);
             _.total_size += 1;
             return;
         }
         const idx = _.buckets.items.len;
         let list = ManagedVec<V>.init(_.allocator);
         try list.push(value);
-        try _.buckets.append(_.allocator, list);
-        try _.index.put(_.allocator, key, idx);
+        try _.buckets.push(list);
+        try _.index.put(key, idx);
         _.total_size += 1;
     }
 
@@ -265,7 +265,7 @@ pub struct StringMultiMap<V> {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.buckets.items.len) : (i += 1) {
-            _.buckets.items[i].deinit(_.allocator);
+            _.buckets.items[i].deinit();
         }
         _.buckets.clearRetainingCapacity();
         _.index.clearRetainingCapacity();
@@ -286,7 +286,7 @@ pub struct MultiSetEntry<K> {
 /// Generic MultiSet<K> (Bag) tracking item multiplicities, top-K frequencies,
 /// and algebraic bag operations (union, intersection, difference, subset).
 pub struct MultiSet<K> {
-    entries: std.ArrayListUnmanaged(MultiSetEntry<K>) = .empty,
+    entries: ManagedVec<MultiSetEntry<K> > = ManagedVec<MultiSetEntry<K> >.init(std.heap.page_allocator),
     key_eq: fn(K, K) bool,
     total_size: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
@@ -294,7 +294,7 @@ pub struct MultiSet<K> {
     /// Create an empty MultiSet with key equality predicate.
     pub static fn init(allocator: std.mem.Allocator, key_eq: fn(K, K) bool): MultiSet<K> {
         return MultiSet<K>{
-            entries: .empty,
+            entries: ManagedVec<MultiSetEntry<K> >.init(allocator),
             key_eq: key_eq,
             total_size: 0,
             allocator: allocator,
@@ -313,7 +313,7 @@ pub struct MultiSet<K> {
 
     /// Free underlying storage.
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
         _.total_size = 0;
     }
 
@@ -366,7 +366,7 @@ pub struct MultiSet<K> {
             _.total_size += count;
             return;
         }
-        try _.entries.append(_.allocator, MultiSetEntry<K>{
+        try _.entries.push(MultiSetEntry<K>{
             item: item,
             count: count,
         });
@@ -385,7 +385,7 @@ pub struct MultiSet<K> {
             _.total_size = _.total_size - old + count;
             return;
         }
-        try _.entries.append(_.allocator, MultiSetEntry<K>{
+        try _.entries.push(MultiSetEntry<K>{
             item: item,
             count: count,
         });
@@ -473,22 +473,22 @@ pub struct MultiSet<K> {
     }
 }
 
-/// Fast O(1) String-keyed MultiSet backed by `std.StringHashMapUnmanaged(usize)`.
+/// Fast O(1) String-keyed MultiSet backed by `ManagedStringMap<usize>`.
 pub struct StringMultiSet {
-    map: std.StringHashMapUnmanaged(usize) = .empty,
+    map: ManagedStringMap<usize> = ManagedStringMap<usize>.init(std.heap.page_allocator),
     total_size: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): StringMultiSet {
         return StringMultiSet{
-            map: .empty,
+            map: ManagedStringMap<usize>.init(allocator),
             total_size: 0,
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.map.deinit(_.allocator);
+        _.map.deinit();
         _.total_size = 0;
     }
 
@@ -511,7 +511,7 @@ pub struct StringMultiSet {
     pub fn add(*_, item: []const u8, count: usize = 1)! {
         if (count == 0) return;
         const cur = _.map.get(item) ?? 0;
-        try _.map.put(_.allocator, item, cur + count);
+        try _.map.put(item, cur + count);
         _.total_size += count;
     }
 
@@ -522,7 +522,7 @@ pub struct StringMultiSet {
                 _.total_size -= cur;
                 * = _.map.remove(item);
             } else {
-                _.map.put(_.allocator, item, cur - count) catch return false;
+                _.map.put(item, cur - count) catch return false;
                 _.total_size -= count;
             }
             return true;
@@ -551,11 +551,11 @@ pub struct StringMultiSet {
 
 /// Lightweight StringSet wrapper for algebraic set operations in `SetOps`.
 pub struct StringSet {
-    map: std.StringHashMapUnmanaged(u8) = .empty,
+    map: ManagedStringMap<u8> = ManagedStringMap<u8>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): StringSet {
-        return StringSet{ map: .empty, allocator: allocator };
+        return StringSet{ map: ManagedStringMap<u8>.init(allocator), allocator: allocator };
     }
 
     pub static fn fromSlice(allocator: std.mem.Allocator, items: []const []const u8): StringSet! {
@@ -568,7 +568,7 @@ pub struct StringSet {
     }
 
     pub fn deinit(*_) {
-        _.map.deinit(_.allocator);
+        _.map.deinit();
     }
 
     pub fn size(): usize {
@@ -584,7 +584,7 @@ pub struct StringSet {
     }
 
     pub fn add(*_, item: []const u8)! {
-        try _.map.put(_.allocator, item, 1);
+        try _.map.put(item, 1);
     }
 
     pub fn delete(*_, item: []const u8): bool {
@@ -597,11 +597,13 @@ pub struct StringSet {
 
     pub fn toSlice(allocator: std.mem.Allocator): ([][]const u8)! {
         let out = try unsafe { allocator.alloc([]const u8, _.map.count()) };
-        let it = _.map.keyIterator();
         let i: usize = 0;
-        while (k_ptr := it.next()) {
-            out[i] = k_ptr.*;
-            i += 1;
+        let slot: usize = 0;
+        while (slot < _.map.slotCount()) : (slot += 1) {
+            if (_.map.isOccupied(slot)) {
+                out[i] = _.map.keyAt(slot);
+                i += 1;
+            }
         }
         return out;
     }
@@ -611,9 +613,11 @@ pub struct StringSet {
 pub static struct SetOps {
     /// Add all elements of `src` into `target` in-place.
     pub fn addAll(target: *StringSet, src: StringSet)! {
-        let it = src.map.keyIterator();
-        while (k_ptr := it.next()) {
-            try target.add(k_ptr.*);
+        let slot: usize = 0;
+        while (slot < src.map.slotCount()) : (slot += 1) {
+            if (src.map.isOccupied(slot)) {
+                try target.add(src.map.keyAt(slot));
+            }
         }
     }
 
@@ -629,14 +633,20 @@ pub static struct SetOps {
     pub fn intersection(allocator: std.mem.Allocator, a: StringSet, b: StringSet): StringSet! {
         let out = StringSet.init(allocator);
         if (a.size() <= b.size()) {
-            let it = a.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (b.has(k_ptr.*)) try out.add(k_ptr.*);
+            let slot: usize = 0;
+            while (slot < a.map.slotCount()) : (slot += 1) {
+                if (a.map.isOccupied(slot)) {
+                    const k = a.map.keyAt(slot);
+                    if (b.has(k)) try out.add(k);
+                }
             }
         } else {
-            let it = b.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (a.has(k_ptr.*)) try out.add(k_ptr.*);
+            let slot: usize = 0;
+            while (slot < b.map.slotCount()) : (slot += 1) {
+                if (b.map.isOccupied(slot)) {
+                    const k = b.map.keyAt(slot);
+                    if (a.has(k)) try out.add(k);
+                }
             }
         }
         return out;
@@ -645,9 +655,12 @@ pub static struct SetOps {
     /// Return a new StringSet containing `A \ B` (elements in A not in B).
     pub fn difference(allocator: std.mem.Allocator, a: StringSet, b: StringSet): StringSet! {
         let out = StringSet.init(allocator);
-        let it = a.map.keyIterator();
-        while (k_ptr := it.next()) {
-            if (!b.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot: usize = 0;
+        while (slot < a.map.slotCount()) : (slot += 1) {
+            if (a.map.isOccupied(slot)) {
+                const k = a.map.keyAt(slot);
+                if (!b.has(k)) try out.add(k);
+            }
         }
         return out;
     }
@@ -655,13 +668,19 @@ pub static struct SetOps {
     /// Return a new StringSet containing `A △ B` (symmetric difference).
     pub fn symmetricDifference(allocator: std.mem.Allocator, a: StringSet, b: StringSet): StringSet! {
         let out = StringSet.init(allocator);
-        let it_a = a.map.keyIterator();
-        while (k_ptr := it_a.next()) {
-            if (!b.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                if (!b.has(k)) try out.add(k);
+            }
         }
-        let it_b = b.map.keyIterator();
-        while (k_ptr := it_b.next()) {
-            if (!a.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                const k = b.map.keyAt(slot_b);
+                if (!a.has(k)) try out.add(k);
+            }
         }
         return out;
     }
@@ -669,9 +688,11 @@ pub static struct SetOps {
     /// Return true if `a ⊆ b`.
     pub fn isSubset(a: StringSet, b: StringSet): bool {
         if (a.size() > b.size()) return false;
-        let it = a.map.keyIterator();
-        while (k_ptr := it.next()) {
-            if (!b.has(k_ptr.*)) return false;
+        let slot: usize = 0;
+        while (slot < a.map.slotCount()) : (slot += 1) {
+            if (a.map.isOccupied(slot)) {
+                if (!b.has(a.map.keyAt(slot))) return false;
+            }
         }
         return true;
     }
@@ -690,14 +711,18 @@ pub static struct SetOps {
     pub fn intersectionSize(a: StringSet, b: StringSet): usize {
         let count: usize = 0;
         if (a.size() <= b.size()) {
-            let it = a.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (b.has(k_ptr.*)) count += 1;
+            let slot: usize = 0;
+            while (slot < a.map.slotCount()) : (slot += 1) {
+                if (a.map.isOccupied(slot)) {
+                    if (b.has(a.map.keyAt(slot))) count += 1;
+                }
             }
         } else {
-            let it = b.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (a.has(k_ptr.*)) count += 1;
+            let slot: usize = 0;
+            while (slot < b.map.slotCount()) : (slot += 1) {
+                if (b.map.isOccupied(slot)) {
+                    if (a.has(b.map.keyAt(slot))) count += 1;
+                }
             }
         }
         return count;

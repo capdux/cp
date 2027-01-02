@@ -26,7 +26,7 @@ pub struct BKChildEdge {
 /// Internal node of arena-backed BKTree.
 pub struct BKNode {
     item: []const u8,
-    children: std.ArrayListUnmanaged(BKChildEdge) = .empty,
+    children: ManagedVec<BKChildEdge> = ManagedVec<BKChildEdge>.init(std.heap.page_allocator),
 }
 
 /// Search match returned by `BKTree.search` or `BKTree.nearest`.
@@ -38,14 +38,14 @@ pub struct BKMatch {
 /// Burkhard-Keller (BK) Tree for fast approximate search under any discrete
 /// metric satisfying the triangle inequality (defaults to Levenshtein distance).
 pub struct BKTree {
-    nodes: std.ArrayListUnmanaged(BKNode) = .empty,
+    nodes: ManagedVec<BKNode> = ManagedVec<BKNode>.init(std.heap.page_allocator),
     metric: DiscreteMetricFn = levenshteinDistance,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty BKTree with optional custom discrete metric (default: Levenshtein).
     pub static fn init(allocator: std.mem.Allocator, metric: DiscreteMetricFn = levenshteinDistance): BKTree {
         return BKTree{
-            nodes: .empty,
+            nodes: ManagedVec<BKNode>.init(allocator),
             metric: metric,
             allocator: allocator,
         };
@@ -69,9 +69,9 @@ pub struct BKTree {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].children.deinit(_.allocator);
+            _.nodes.items[i].children.deinit();
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
     }
 
     /// Number of items indexed in the tree.
@@ -87,9 +87,9 @@ pub struct BKTree {
     /// Add `item` into the BKTree (ignores exact duplicates at distance 0).
     pub fn add(*_, item: []const u8)! {
         if (_.nodes.items.len == 0) {
-            try _.nodes.append(_.allocator, BKNode{
+            try _.nodes.push(BKNode{
                 item: item,
-                children: .empty,
+                children: ManagedVec<BKChildEdge>.init(_.allocator),
             });
             return;
         }
@@ -113,11 +113,11 @@ pub struct BKTree {
                 cur = nxt;
             } else {
                 const new_idx = _.nodes.items.len;
-                try _.nodes.append(_.allocator, BKNode{
+                try _.nodes.push(BKNode{
                     item: item,
-                    children: .empty,
+                    children: ManagedVec<BKChildEdge>.init(_.allocator),
                 });
-                try _.nodes.items[cur].children.append(_.allocator, BKChildEdge{
+                try _.nodes.items[cur].children.push(BKChildEdge{
                     distance: dist,
                     child: new_idx,
                 });
@@ -129,8 +129,8 @@ pub struct BKTree {
     /// Search for all indexed items within `max_distance` of `query`.
     /// Results are sorted ascending by distance.
     pub fn search(allocator: std.mem.Allocator, query: []const u8, max_distance: usize): ([]BKMatch)! {
-        let out: std.ArrayListUnmanaged(BKMatch) = .empty;
-        if (_.nodes.items.len == 0) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<BKMatch>.init(allocator);
+        if (_.nodes.items.len == 0) return try out.toOwnedSlice();
 
         let stack = ManagedVec<usize>.init(allocator);
         try stack.push(0);
@@ -141,7 +141,7 @@ pub struct BKTree {
             const dist = _.metric(query, node.item);
 
             if (dist <= max_distance) {
-                try out.append(allocator, BKMatch{
+                try out.push(BKMatch{
                     item: node.item,
                     distance: dist,
                 });
@@ -159,7 +159,7 @@ pub struct BKTree {
         }
 
         // Sort matches ascending by distance
-        let res = try out.toOwnedSlice(allocator);
+        let res = try out.toOwnedSlice();
         let i: usize = 1;
         while (i < res.len) : (i += 1) {
             const key = res[i];
@@ -208,7 +208,7 @@ pub struct BKTree {
     pub fn clear(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].children.deinit(_.allocator);
+            _.nodes.items[i].children.deinit();
         }
         _.nodes.clearRetainingCapacity();
     }
@@ -260,7 +260,7 @@ fn sortKDPointsByAxis(comptime V: type, slice: []KDPoint<V>, axis: usize) {
 /// Static K-Dimensional Tree for fast Euclidean nearest-neighbor, K-NN,
 /// hyper-rectangle range search, and radius search.
 pub struct KDTree<V> {
-    nodes: std.ArrayListUnmanaged(KDNode<V>) = .empty,
+    nodes: ManagedVec<KDNode<V> > = ManagedVec<KDNode<V> >.init(std.heap.page_allocator),
     root: usize = SP_NONE,
     dims: usize = 0,
     count: usize = 0,
@@ -269,7 +269,7 @@ pub struct KDTree<V> {
     /// Build a balanced KDTree from a slice of `KDPoint<V>` with dimensionality `dims`.
     pub static fn init(allocator: std.mem.Allocator, points: []const KDPoint<V>, dims: usize): KDTree<V>! {
         let tree = KDTree<V>{
-            nodes: .empty,
+            nodes: ManagedVec<KDNode<V> >.init(allocator),
             root: SP_NONE,
             dims: dims,
             count: points.len,
@@ -292,7 +292,7 @@ pub struct KDTree<V> {
         const mid = slice.len >> 1;
 
         const node_idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, KDNode<V>{
+        try _.nodes.push(KDNode<V>{
             point: slice[mid],
             axis: axis,
             left: SP_NONE,
@@ -308,7 +308,7 @@ pub struct KDTree<V> {
 
     /// Free the node arena.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.root = SP_NONE;
         _.count = 0;
     }
@@ -378,7 +378,7 @@ pub struct KDTree<V> {
         node_idx: usize,
         query: []const f64,
         k: usize,
-        results: *std.ArrayListUnmanaged(KDMatch<V>),
+        results: *ManagedVec<KDMatch<V> >,
     )! {
         if (node_idx == SP_NONE) return;
         const node = _.nodes.items[node_idx];
@@ -393,7 +393,7 @@ pub struct KDTree<V> {
                 distance: dist,
             };
             if (results.items.len < k) {
-                try results.append(allocator, m_entry);
+                try results.push(m_entry);
             } else {
                 results.items[results.items.len - 1] = m_entry;
             }
@@ -421,12 +421,12 @@ pub struct KDTree<V> {
 
     /// Find the `k` nearest neighbors to `query`, sorted ascending by Euclidean distance.
     pub fn kNearestNeighbors(allocator: std.mem.Allocator, k: usize, query: []const f64): ([]KDMatch<V>)! {
-        let results: std.ArrayListUnmanaged(KDMatch<V>) = .empty;
+        let results = ManagedVec<KDMatch<V> >.init(allocator);
         if (_.root == SP_NONE || k == 0 || query.len < _.dims) {
-            return try results.toOwnedSlice(allocator);
+            return try results.toOwnedSlice();
         }
         try _.knnRecursive(allocator, _.root, query, k, *results);
-        return try results.toOwnedSlice(allocator);
+        return try results.toOwnedSlice();
     }
 
     fn radiusRecursive(
@@ -435,13 +435,13 @@ pub struct KDTree<V> {
         query: []const f64,
         radius: f64,
         radius_sq: f64,
-        out: *std.ArrayListUnmanaged(KDMatch<V>),
+        out: *ManagedVec<KDMatch<V> >,
     )! {
         if (node_idx == SP_NONE) return;
         const node = _.nodes.items[node_idx];
         const d2 = _.distSq(query, node.point.coords);
         if (d2 <= radius_sq) {
-            try out.append(allocator, KDMatch<V>{
+            try out.push(KDMatch<V>{
                 value: node.point.value,
                 coords: node.point.coords,
                 distance: @sqrt(d2),
@@ -459,12 +459,12 @@ pub struct KDTree<V> {
 
     /// Find all points within Euclidean `radius` of `query`.
     pub fn radiusSearch(allocator: std.mem.Allocator, query: []const f64, radius: f64): ([]KDMatch<V>)! {
-        let out: std.ArrayListUnmanaged(KDMatch<V>) = .empty;
+        let out = ManagedVec<KDMatch<V> >.init(allocator);
         if (_.root == SP_NONE || radius < 0.0 || query.len < _.dims) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
         try _.radiusRecursive(allocator, _.root, query, radius, radius * radius, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     fn rangeRecursive(
@@ -472,7 +472,7 @@ pub struct KDTree<V> {
         node_idx: usize,
         min_bounds: []const f64,
         max_bounds: []const f64,
-        out: *std.ArrayListUnmanaged(KDPoint<V>),
+        out: *ManagedVec<KDPoint<V> >,
     )! {
         if (node_idx == SP_NONE) return;
         const node = _.nodes.items[node_idx];
@@ -486,7 +486,7 @@ pub struct KDTree<V> {
             }
         }
         if (inside) {
-            try out.append(allocator, node.point);
+            try out.push(node.point);
         }
         const axis = node.axis;
         const coord = node.point.coords[axis];
@@ -504,12 +504,12 @@ pub struct KDTree<V> {
         min_bounds: []const f64,
         max_bounds: []const f64,
     ): ([]KDPoint<V>)! {
-        let out: std.ArrayListUnmanaged(KDPoint<V>) = .empty;
+        let out = ManagedVec<KDPoint<V> >.init(allocator);
         if (_.root == SP_NONE || min_bounds.len < _.dims || max_bounds.len < _.dims) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
         try _.rangeRecursive(allocator, _.root, min_bounds, max_bounds, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -540,7 +540,7 @@ struct VPDistItem<T> {
 /// Vantage-Point Tree for fast K-NN and radius queries in ANY continuous metric
 /// space satisfying the triangle inequality.
 pub struct VPTree<T> {
-    nodes: std.ArrayListUnmanaged(VPNode<T>) = .empty,
+    nodes: ManagedVec<VPNode<T> > = ManagedVec<VPNode<T> >.init(std.heap.page_allocator),
     root: usize = SP_NONE,
     count: usize = 0,
     distance_fn: fn(T, T) f64,
@@ -553,7 +553,7 @@ pub struct VPTree<T> {
         distance_fn: fn(T, T) f64,
     ): VPTree<T>! {
         let tree = VPTree<T>{
-            nodes: .empty,
+            nodes: ManagedVec<VPNode<T> >.init(allocator),
             root: SP_NONE,
             count: items.len,
             distance_fn: distance_fn,
@@ -573,7 +573,7 @@ pub struct VPTree<T> {
         if (slice.len == 0) return SP_NONE;
         const vp = slice[0];
         const node_idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, VPNode<T>{
+        try _.nodes.push(VPNode<T>{
             item: vp,
             threshold: 0.0,
             left: SP_NONE,
@@ -624,7 +624,7 @@ pub struct VPTree<T> {
 
     /// Free the node arena.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.root = SP_NONE;
         _.count = 0;
     }
@@ -640,7 +640,7 @@ pub struct VPTree<T> {
         query: T,
         k: usize,
         tau: *f64,
-        results: *std.ArrayListUnmanaged(VPMatch<T>),
+        results: *ManagedVec<VPMatch<T> >,
     )! {
         if (node_idx == SP_NONE) return;
         const node = _.nodes.items[node_idx];
@@ -649,7 +649,7 @@ pub struct VPTree<T> {
         if (dist < tau.*) {
             const m = VPMatch<T>{ item: node.item, distance: dist };
             if (results.items.len < k) {
-                try results.append(allocator, m);
+                try results.push(m);
             } else {
                 results.items[results.items.len - 1] = m;
             }
@@ -685,11 +685,11 @@ pub struct VPTree<T> {
 
     /// Find the `k` nearest neighbors to `query`, sorted ascending by distance.
     pub fn nearestNeighbors(allocator: std.mem.Allocator, k: usize, query: T): ([]VPMatch<T>)! {
-        let results: std.ArrayListUnmanaged(VPMatch<T>) = .empty;
-        if (_.root == SP_NONE || k == 0) return try results.toOwnedSlice(allocator);
+        let results = ManagedVec<VPMatch<T> >.init(allocator);
+        if (_.root == SP_NONE || k == 0) return try results.toOwnedSlice();
         let tau: f64 = std.math.inf(f64);
         try _.knnRecursive(allocator, _.root, query, k, *tau, *results);
-        return try results.toOwnedSlice(allocator);
+        return try results.toOwnedSlice();
     }
 
     fn radiusRecursive(
@@ -697,13 +697,13 @@ pub struct VPTree<T> {
         node_idx: usize,
         query: T,
         radius: f64,
-        out: *std.ArrayListUnmanaged(VPMatch<T>),
+        out: *ManagedVec<VPMatch<T> >,
     )! {
         if (node_idx == SP_NONE) return;
         const node = _.nodes.items[node_idx];
         const dist = _.distance_fn(query, node.item);
         if (dist <= radius) {
-            try out.append(allocator, VPMatch<T>{ item: node.item, distance: dist });
+            try out.push(VPMatch<T>{ item: node.item, distance: dist });
         }
         if (dist - radius <= node.threshold) {
             try _.radiusRecursive(allocator, node.left, query, radius, out);
@@ -715,9 +715,9 @@ pub struct VPTree<T> {
 
     /// Find all items within `radius` of `query`.
     pub fn neighborsWithinRadius(allocator: std.mem.Allocator, radius: f64, query: T): ([]VPMatch<T>)! {
-        let out: std.ArrayListUnmanaged(VPMatch<T>) = .empty;
-        if (_.root == SP_NONE || radius < 0.0) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<VPMatch<T> >.init(allocator);
+        if (_.root == SP_NONE || radius < 0.0) return try out.toOwnedSlice();
         try _.radiusRecursive(allocator, _.root, query, radius, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }

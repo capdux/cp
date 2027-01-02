@@ -2,6 +2,7 @@
 // Extended algebraic set operations, sorted compact collections, and bag metrics.
 
 const std = @import("std");
+import { ManagedAutoMap, ManagedVec } from "cap:col";
 import { StringMultiSet } from "./multisets.cp";
 
 // ============================================================================
@@ -10,16 +11,15 @@ import { StringMultiSet } from "./multisets.cp";
 
 /// High-speed O(1) unsigned 64-bit integer hash set.
 pub struct IntSet {
-    map: std.AutoHashMapUnmanaged(u64, u8) = .empty,
+    map: ManagedAutoMap<u64, u8> = ManagedAutoMap<u64, u8>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): IntSet {
-        return IntSet{ map: .empty, allocator: allocator };
+        return IntSet{ map: ManagedAutoMap<u64, u8>.init(allocator), allocator: allocator };
     }
 
     pub static fn fromSlice(allocator: std.mem.Allocator, items: []const u64): IntSet! {
         let s = IntSet.init(allocator);
-        try s.map.ensureTotalCapacity(allocator, u32(items.len));
         let i: usize = 0;
         while (i < items.len) : (i += 1) {
             try s.add(items[i]);
@@ -28,7 +28,7 @@ pub struct IntSet {
     }
 
     pub fn deinit(*_) {
-        _.map.deinit(_.allocator);
+        _.map.deinit();
     }
 
     pub fn size(): usize {
@@ -44,7 +44,7 @@ pub struct IntSet {
     }
 
     pub fn add(*_, item: u64)! {
-        try _.map.put(_.allocator, item, 1);
+        try _.map.put(item, 1);
     }
 
     pub fn delete(*_, item: u64): bool {
@@ -57,11 +57,13 @@ pub struct IntSet {
 
     pub fn toSlice(allocator: std.mem.Allocator): ([]u64)! {
         let out = try unsafe { allocator.alloc(u64, _.map.count()) };
-        let it = _.map.keyIterator();
         let i: usize = 0;
-        while (k_ptr := it.next()) {
-            out[i] = k_ptr.*;
-            i += 1;
+        let slot: usize = 0;
+        while (slot < _.map.slotCount()) : (slot += 1) {
+            if (_.map.isOccupied(slot)) {
+                out[i] = _.map.keyAt(slot);
+                i += 1;
+            }
         }
         return out;
     }
@@ -76,9 +78,11 @@ pub struct IntPair {
 /// Algebraic set operations and similarity indices over `IntSet`.
 pub static struct IntSetOps {
     pub fn addAll(target: *IntSet, src: IntSet)! {
-        let it = src.map.keyIterator();
-        while (k_ptr := it.next()) {
-            try target.add(k_ptr.*);
+        let slot: usize = 0;
+        while (slot < src.map.slotCount()) : (slot += 1) {
+            if (src.map.isOccupied(slot)) {
+                try target.add(src.map.keyAt(slot));
+            }
         }
     }
 
@@ -92,14 +96,20 @@ pub static struct IntSetOps {
     pub fn intersection(allocator: std.mem.Allocator, a: IntSet, b: IntSet): IntSet! {
         let out = IntSet.init(allocator);
         if (a.size() <= b.size()) {
-            let it = a.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (b.has(k_ptr.*)) try out.add(k_ptr.*);
+            let slot: usize = 0;
+            while (slot < a.map.slotCount()) : (slot += 1) {
+                if (a.map.isOccupied(slot)) {
+                    const k = a.map.keyAt(slot);
+                    if (b.has(k)) try out.add(k);
+                }
             }
         } else {
-            let it = b.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (a.has(k_ptr.*)) try out.add(k_ptr.*);
+            let slot: usize = 0;
+            while (slot < b.map.slotCount()) : (slot += 1) {
+                if (b.map.isOccupied(slot)) {
+                    const k = b.map.keyAt(slot);
+                    if (a.has(k)) try out.add(k);
+                }
             }
         }
         return out;
@@ -107,31 +117,42 @@ pub static struct IntSetOps {
 
     pub fn difference(allocator: std.mem.Allocator, a: IntSet, b: IntSet): IntSet! {
         let out = IntSet.init(allocator);
-        let it = a.map.keyIterator();
-        while (k_ptr := it.next()) {
-            if (!b.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot: usize = 0;
+        while (slot < a.map.slotCount()) : (slot += 1) {
+            if (a.map.isOccupied(slot)) {
+                const k = a.map.keyAt(slot);
+                if (!b.has(k)) try out.add(k);
+            }
         }
         return out;
     }
 
     pub fn symmetricDifference(allocator: std.mem.Allocator, a: IntSet, b: IntSet): IntSet! {
         let out = IntSet.init(allocator);
-        let it_a = a.map.keyIterator();
-        while (k_ptr := it_a.next()) {
-            if (!b.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                if (!b.has(k)) try out.add(k);
+            }
         }
-        let it_b = b.map.keyIterator();
-        while (k_ptr := it_b.next()) {
-            if (!a.has(k_ptr.*)) try out.add(k_ptr.*);
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                const k = b.map.keyAt(slot_b);
+                if (!a.has(k)) try out.add(k);
+            }
         }
         return out;
     }
 
     pub fn isSubset(a: IntSet, b: IntSet): bool {
         if (a.size() > b.size()) return false;
-        let it = a.map.keyIterator();
-        while (k_ptr := it.next()) {
-            if (!b.has(k_ptr.*)) return false;
+        let slot: usize = 0;
+        while (slot < a.map.slotCount()) : (slot += 1) {
+            if (a.map.isOccupied(slot)) {
+                if (!b.has(a.map.keyAt(slot))) return false;
+            }
         }
         return true;
     }
@@ -147,14 +168,18 @@ pub static struct IntSetOps {
     pub fn intersectionSize(a: IntSet, b: IntSet): usize {
         let count: usize = 0;
         if (a.size() <= b.size()) {
-            let it = a.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (b.has(k_ptr.*)) count += 1;
+            let slot: usize = 0;
+            while (slot < a.map.slotCount()) : (slot += 1) {
+                if (a.map.isOccupied(slot)) {
+                    if (b.has(a.map.keyAt(slot))) count += 1;
+                }
             }
         } else {
-            let it = b.map.keyIterator();
-            while (k_ptr := it.next()) {
-                if (a.has(k_ptr.*)) count += 1;
+            let slot: usize = 0;
+            while (slot < b.map.slotCount()) : (slot += 1) {
+                if (b.map.isOccupied(slot)) {
+                    if (a.has(b.map.keyAt(slot))) count += 1;
+                }
             }
         }
         return count;
@@ -196,12 +221,17 @@ pub static struct IntSetOps {
     pub fn cartesianProduct(allocator: std.mem.Allocator, a: IntSet, b: IntSet): ([]IntPair)! {
         let out = try unsafe { allocator.alloc(IntPair, a.size() * b.size()) };
         let idx: usize = 0;
-        let it_a = a.map.keyIterator();
-        while (ka := it_a.next()) {
-            let it_b = b.map.keyIterator();
-            while (kb := it_b.next()) {
-                out[idx] = IntPair{ first: ka.*, second: kb.* };
-                idx += 1;
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const ka = a.map.keyAt(slot_a);
+                let slot_b: usize = 0;
+                while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+                    if (b.map.isOccupied(slot_b)) {
+                        out[idx] = IntPair{ first: ka, second: b.map.keyAt(slot_b) };
+                        idx += 1;
+                    }
+                }
             }
         }
         return out;
@@ -215,20 +245,20 @@ pub static struct IntSetOps {
 /// Compact sorted-array OrderedSet<T> providing O(log N) `has`, `floor`, `ceil`,
 /// `rank`, `select`, `range`, and O(N) sorted set union/intersection/difference.
 pub struct OrderedSet<T> {
-    items: std.ArrayListUnmanaged(T) = .empty,
+    items: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
     cmp: fn(T, T) i32,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator, cmp: fn(T, T) i32): OrderedSet<T> {
         return OrderedSet<T>{
-            items: .empty,
+            items: ManagedVec<T>.init(allocator),
             cmp: cmp,
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn size(): usize {
@@ -279,7 +309,7 @@ pub struct OrderedSet<T> {
         if (idx < _.items.items.len && _.cmp(_.items.items[idx], value) == 0) {
             return false;
         }
-        try _.items.insert(_.allocator, idx, value);
+        try _.items.insert(idx, value);
         return true;
     }
 
@@ -359,19 +389,19 @@ pub struct OrderedSet<T> {
         while (i < a.len && j < b.len) {
             const c = _.cmp(a[i], b[j]);
             if (c < 0) {
-                try out.items.append(allocator, a[i]);
+                try out.items.push(a[i]);
                 i += 1;
             } else if (c > 0) {
-                try out.items.append(allocator, b[j]);
+                try out.items.push(b[j]);
                 j += 1;
             } else {
-                try out.items.append(allocator, a[i]);
+                try out.items.push(a[i]);
                 i += 1;
                 j += 1;
             }
         }
-        while (i < a.len) : (i += 1) try out.items.append(allocator, a[i]);
-        while (j < b.len) : (j += 1) try out.items.append(allocator, b[j]);
+        while (i < a.len) : (i += 1) try out.items.push(a[i]);
+        while (j < b.len) : (j += 1) try out.items.push(b[j]);
         return out;
     }
 
@@ -389,7 +419,7 @@ pub struct OrderedSet<T> {
             } else if (c > 0) {
                 j += 1;
             } else {
-                try out.items.append(allocator, a[i]);
+                try out.items.push(a[i]);
                 i += 1;
                 j += 1;
             }
@@ -407,7 +437,7 @@ pub struct OrderedSet<T> {
         while (i < a.len && j < b.len) {
             const c = _.cmp(a[i], b[j]);
             if (c < 0) {
-                try out.items.append(allocator, a[i]);
+                try out.items.push(a[i]);
                 i += 1;
             } else if (c > 0) {
                 j += 1;
@@ -416,7 +446,7 @@ pub struct OrderedSet<T> {
                 j += 1;
             }
         }
-        while (i < a.len) : (i += 1) try out.items.append(allocator, a[i]);
+        while (i < a.len) : (i += 1) try out.items.push(a[i]);
         return out;
     }
 }
@@ -434,20 +464,20 @@ pub struct OrderedMapEntry<K, V> {
 /// Compact sorted-array OrderedMap<K, V> with O(log N) binary-search lookup,
 /// floor/ceil queries, and zero-copy range slices.
 pub struct OrderedMap<K, V> {
-    entries: std.ArrayListUnmanaged(OrderedMapEntry<K, V>) = .empty,
+    entries: ManagedVec<OrderedMapEntry<K, V> > = ManagedVec<OrderedMapEntry<K, V> >.init(std.heap.page_allocator),
     cmp: fn(K, K) i32,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator, cmp: fn(K, K) i32): OrderedMap<K, V> {
         return OrderedMap<K, V>{
-            entries: .empty,
+            entries: ManagedVec<OrderedMapEntry<K, V> >.init(allocator),
             cmp: cmp,
             allocator: allocator,
         };
     }
 
     pub fn deinit(*_) {
-        _.entries.deinit(_.allocator);
+        _.entries.deinit();
     }
 
     pub fn size(): usize {
@@ -505,7 +535,7 @@ pub struct OrderedMap<K, V> {
             _.entries.items[idx].value = value;
             return;
         }
-        try _.entries.insert(_.allocator, idx, OrderedMapEntry<K, V>{
+        try _.entries.insert(idx, OrderedMapEntry<K, V>{
             key: key,
             value: value,
         });
@@ -568,18 +598,22 @@ pub static struct MultiSetOps {
     /// Bag union (maximum multiplicity per item: `max(a[x], b[x])`).
     pub fn unionBag(allocator: std.mem.Allocator, a: StringMultiSet, b: StringMultiSet): StringMultiSet! {
         let out = StringMultiSet.init(allocator);
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            const k = entry.key_ptr.*;
-            const ca = entry.value_ptr.*;
-            const cb = b.get(k);
-            try out.add(k, if (ca >= cb) ca else cb);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                const ca = a.map.valueAt(slot_a);
+                const cb = b.get(k);
+                try out.add(k, if (ca >= cb) ca else cb);
+            }
         }
-        let it_b = b.map.iterator();
-        while (entry := it_b.next()) {
-            const k = entry.key_ptr.*;
-            if (!out.has(k)) {
-                try out.add(k, entry.value_ptr.*);
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                const k = b.map.keyAt(slot_b);
+                if (!out.has(k)) {
+                    try out.add(k, b.map.valueAt(slot_b));
+                }
             }
         }
         return out;
@@ -588,13 +622,17 @@ pub static struct MultiSetOps {
     /// Bag sum (additive multiplicity per item: `a[x] + b[x]`).
     pub fn sumBag(allocator: std.mem.Allocator, a: StringMultiSet, b: StringMultiSet): StringMultiSet! {
         let out = StringMultiSet.init(allocator);
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            try out.add(entry.key_ptr.*, entry.value_ptr.*);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                try out.add(a.map.keyAt(slot_a), a.map.valueAt(slot_a));
+            }
         }
-        let it_b = b.map.iterator();
-        while (entry := it_b.next()) {
-            try out.add(entry.key_ptr.*, entry.value_ptr.*);
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                try out.add(b.map.keyAt(slot_b), b.map.valueAt(slot_b));
+            }
         }
         return out;
     }
@@ -602,13 +640,15 @@ pub static struct MultiSetOps {
     /// Bag intersection (minimum multiplicity per item: `min(a[x], b[x])`).
     pub fn intersectionBag(allocator: std.mem.Allocator, a: StringMultiSet, b: StringMultiSet): StringMultiSet! {
         let out = StringMultiSet.init(allocator);
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            const k = entry.key_ptr.*;
-            const ca = entry.value_ptr.*;
-            const cb = b.get(k);
-            if (cb > 0) {
-                try out.add(k, if (ca < cb) ca else cb);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                const ca = a.map.valueAt(slot_a);
+                const cb = b.get(k);
+                if (cb > 0) {
+                    try out.add(k, if (ca < cb) ca else cb);
+                }
             }
         }
         return out;
@@ -617,13 +657,15 @@ pub static struct MultiSetOps {
     /// Bag difference (`max(0, a[x] - b[x])`).
     pub fn differenceBag(allocator: std.mem.Allocator, a: StringMultiSet, b: StringMultiSet): StringMultiSet! {
         let out = StringMultiSet.init(allocator);
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            const k = entry.key_ptr.*;
-            const ca = entry.value_ptr.*;
-            const cb = b.get(k);
-            if (ca > cb) {
-                try out.add(k, ca - cb);
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                const ca = a.map.valueAt(slot_a);
+                const cb = b.get(k);
+                if (ca > cb) {
+                    try out.add(k, ca - cb);
+                }
             }
         }
         return out;
@@ -633,19 +675,23 @@ pub static struct MultiSetOps {
     pub fn jaccardBag(a: StringMultiSet, b: StringMultiSet): f64 {
         let num: usize = 0;
         let den: usize = 0;
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            const k = entry.key_ptr.*;
-            const ca = entry.value_ptr.*;
-            const cb = b.get(k);
-            num += if (ca < cb) ca else cb;
-            den += if (ca > cb) ca else cb;
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const k = a.map.keyAt(slot_a);
+                const ca = a.map.valueAt(slot_a);
+                const cb = b.get(k);
+                num += if (ca < cb) ca else cb;
+                den += if (ca > cb) ca else cb;
+            }
         }
-        let it_b = b.map.iterator();
-        while (entry := it_b.next()) {
-            const k = entry.key_ptr.*;
-            if (!a.has(k)) {
-                den += entry.value_ptr.*;
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                const k = b.map.keyAt(slot_b);
+                if (!a.has(k)) {
+                    den += b.map.valueAt(slot_b);
+                }
             }
         }
         if (den == 0) return 1.0;
@@ -658,19 +704,23 @@ pub static struct MultiSetOps {
         let norm_a: f64 = 0.0;
         let norm_b: f64 = 0.0;
 
-        let it_a = a.map.iterator();
-        while (entry := it_a.next()) {
-            const fa: f64 = @floatFromInt(entry.value_ptr.*);
-            norm_a += fa * fa;
-            const cb = b.get(entry.key_ptr.*);
-            if (cb > 0) {
-                dot += fa * @as(f64, @floatFromInt(cb));
+        let slot_a: usize = 0;
+        while (slot_a < a.map.slotCount()) : (slot_a += 1) {
+            if (a.map.isOccupied(slot_a)) {
+                const fa: f64 = @floatFromInt(a.map.valueAt(slot_a));
+                norm_a += fa * fa;
+                const cb = b.get(a.map.keyAt(slot_a));
+                if (cb > 0) {
+                    dot += fa * @as(f64, @floatFromInt(cb));
+                }
             }
         }
-        let it_b = b.map.iterator();
-        while (entry := it_b.next()) {
-            const fb: f64 = @floatFromInt(entry.value_ptr.*);
-            norm_b += fb * fb;
+        let slot_b: usize = 0;
+        while (slot_b < b.map.slotCount()) : (slot_b += 1) {
+            if (b.map.isOccupied(slot_b)) {
+                const fb: f64 = @floatFromInt(b.map.valueAt(slot_b));
+                norm_b += fb * fb;
+            }
         }
         if (norm_a == 0.0 || norm_b == 0.0) return 0.0;
         return dot / (@sqrt(norm_a) * @sqrt(norm_b));
@@ -681,12 +731,14 @@ pub static struct MultiSetOps {
         if (ms.size() == 0) return 0.0;
         const total_f: f64 = @floatFromInt(ms.size());
         let h: f64 = 0.0;
-        let it = ms.map.iterator();
-        while (entry := it.next()) {
-            const c = entry.value_ptr.*;
-            if (c > 0) {
-                const p = @as(f64, @floatFromInt(c)) / total_f;
-                h -= p * std.math.log2(p);
+        let slot: usize = 0;
+        while (slot < ms.map.slotCount()) : (slot += 1) {
+            if (ms.map.isOccupied(slot)) {
+                const c = ms.map.valueAt(slot);
+                if (c > 0) {
+                    const p = @as(f64, @floatFromInt(c)) / total_f;
+                    h -= p * std.math.log2(p);
+                }
             }
         }
         return h;

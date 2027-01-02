@@ -26,14 +26,14 @@ fn heapDefaultDesc(comptime T: type, a: T, b: T): i32 {
 /// Binary Heap supporting arbitrary comparator `cmp(a, b) -> i32`.
 /// When `cmp(a, b) < 0`, `a` has higher priority (sits closer to root).
 pub struct Heap<T> {
-    items: std.ArrayListUnmanaged(T) = .empty,
+    items: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
     cmp: fn(T, T) i32,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty Heap with custom comparator `cmp`.
     pub static fn init(allocator: std.mem.Allocator, cmp: fn(T, T) i32): Heap<T> {
         return Heap<T>{
-            items: .empty,
+            items: ManagedVec<T>.init(allocator),
             cmp: cmp,
             allocator: allocator,
         };
@@ -42,14 +42,14 @@ pub struct Heap<T> {
     /// Create a Heap from an existing slice in O(N) time using Floyd's heapify.
     pub static fn fromSlice(allocator: std.mem.Allocator, source: []const T, cmp: fn(T, T) i32): Heap<T>! {
         let h = Heap<T>.init(allocator, cmp);
-        try h.items.appendSlice(allocator, source);
+        try h.items.appendSlice(source);
         h.heapify();
         return h;
     }
 
     /// Free underlying array.
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     /// Number of elements in the heap.
@@ -115,7 +115,7 @@ pub struct Heap<T> {
 
     /// Push `item` into the heap in O(log N). Returns new size.
     pub fn push(*_, item: T): usize! {
-        try _.items.append(_.allocator, item);
+        try _.items.push(item);
         _.siftUp(_.items.items.len - 1);
         return _.items.items.len;
     }
@@ -143,7 +143,7 @@ pub struct Heap<T> {
     /// If heap is empty, simply pushes `item` and returns null.
     pub fn replace(*_, item: T): T?! {
         if (_.items.items.len == 0) {
-            try _.items.append(_.allocator, item);
+            try _.items.push(item);
             return null;
         }
         const top = _.items.items[0];
@@ -368,15 +368,15 @@ pub fn nlargest(comptime T: type, allocator: std.mem.Allocator, k: usize, source
 
 /// Convenience MinHeap<T> wrapper for ordered scalar types.
 pub struct MinHeap<T> {
-    items: std.ArrayListUnmanaged(T) = .empty,
+    items: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): MinHeap<T> {
-        return MinHeap<T>{ items: .empty, allocator: allocator };
+        return MinHeap<T>{ items: ManagedVec<T>.init(allocator), allocator: allocator };
     }
 
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn size(): usize {
@@ -393,7 +393,7 @@ pub struct MinHeap<T> {
     }
 
     pub fn push(*_, item: T): usize! {
-        try _.items.append(_.allocator, item);
+        try _.items.push(item);
         let idx = _.items.items.len - 1;
         while (idx > 0) {
             const p = (idx - 1) >> 1;
@@ -442,15 +442,15 @@ pub struct MinHeap<T> {
 
 /// Convenience MaxHeap<T> wrapper for ordered scalar types.
 pub struct MaxHeap<T> {
-    items: std.ArrayListUnmanaged(T) = .empty,
+    items: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn init(allocator: std.mem.Allocator): MaxHeap<T> {
-        return MaxHeap<T>{ items: .empty, allocator: allocator };
+        return MaxHeap<T>{ items: ManagedVec<T>.init(allocator), allocator: allocator };
     }
 
     pub fn deinit(*_) {
-        _.items.deinit(_.allocator);
+        _.items.deinit();
     }
 
     pub fn size(): usize {
@@ -467,7 +467,7 @@ pub struct MaxHeap<T> {
     }
 
     pub fn push(*_, item: T): usize! {
-        try _.items.append(_.allocator, item);
+        try _.items.push(item);
         let idx = _.items.items.len - 1;
         while (idx > 0) {
             const p = (idx - 1) >> 1;
@@ -679,8 +679,8 @@ pub struct FibNode<T> {
 /// Fibonacci Heap providing O(1) amortized `push`, `peek`, and `unionHeap`,
 /// and O(log N) amortized `pop` with lazy tree consolidation.
 pub struct FibonacciHeap<T> {
-    nodes: std.ArrayListUnmanaged(FibNode<T>) = .empty,
-    free_list: std.ArrayListUnmanaged(usize) = .empty,
+    nodes: ManagedVec<FibNode<T> > = ManagedVec<FibNode<T> >.init(std.heap.page_allocator),
+    free_list: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     min_idx: usize = FIB_NONE,
     count: usize = 0,
     cmp: fn(T, T) i32,
@@ -689,8 +689,8 @@ pub struct FibonacciHeap<T> {
     /// Create an empty FibonacciHeap with custom comparator `cmp`.
     pub static fn init(allocator: std.mem.Allocator, cmp: fn(T, T) i32): FibonacciHeap<T> {
         return FibonacciHeap<T>{
-            nodes: .empty,
-            free_list: .empty,
+            nodes: ManagedVec<FibNode<T> >.init(allocator),
+            free_list: ManagedVec<usize>.init(allocator),
             min_idx: FIB_NONE,
             count: 0,
             cmp: cmp,
@@ -700,8 +700,8 @@ pub struct FibonacciHeap<T> {
 
     /// Free all node arena storage.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.free_list.deinit(_.allocator);
+        _.nodes.deinit();
+        _.free_list.deinit();
         _.min_idx = FIB_NONE;
         _.count = 0;
     }
@@ -738,7 +738,7 @@ pub struct FibonacciHeap<T> {
             };
         } else {
             idx = _.nodes.items.len;
-            try _.nodes.append(_.allocator, FibNode<T>{
+            try _.nodes.push(FibNode<T>{
                 value: value,
                 degree: 0,
                 parent: FIB_NONE,
@@ -888,7 +888,7 @@ pub struct FibonacciHeap<T> {
             _.consolidate();
         }
 
-        _.free_list.append(_.allocator, z) catch {};
+        _.free_list.push(z) catch {};
         _.count -= 1;
         return result;
     }

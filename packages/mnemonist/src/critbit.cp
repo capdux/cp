@@ -90,8 +90,8 @@ pub struct CritbitNode<V> {
 /// Dynamic Crit-bit (binary radix) Tree Map mapping byte-string keys to values
 /// of type `V`. Maintains keys in exact unsigned byte lexicographical order.
 pub struct CritbitTreeMap<V> {
-    nodes: std.ArrayListUnmanaged(CritbitNode<V>) = .empty,
-    free_list: std.ArrayListUnmanaged(usize) = .empty,
+    nodes: ManagedVec<CritbitNode<V> > = ManagedVec<CritbitNode<V> >.init(std.heap.page_allocator),
+    free_list: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     root: usize = CB_NONE,
     count: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
@@ -99,8 +99,8 @@ pub struct CritbitTreeMap<V> {
     /// Create an empty CritbitTreeMap.
     pub static fn init(allocator: std.mem.Allocator): CritbitTreeMap<V> {
         return CritbitTreeMap<V>{
-            nodes: .empty,
-            free_list: .empty,
+            nodes: ManagedVec<CritbitNode<V> >.init(allocator),
+            free_list: ManagedVec<usize>.init(allocator),
             root: CB_NONE,
             count: 0,
             allocator: allocator,
@@ -109,8 +109,8 @@ pub struct CritbitTreeMap<V> {
 
     /// Free all arena storage.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.free_list.deinit(_.allocator);
+        _.nodes.deinit();
+        _.free_list.deinit();
         _.root = CB_NONE;
         _.count = 0;
     }
@@ -132,7 +132,7 @@ pub struct CritbitTreeMap<V> {
             return idx;
         }
         const idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, node);
+        try _.nodes.push(node);
         return idx;
     }
 
@@ -257,7 +257,7 @@ pub struct CritbitTreeMap<V> {
 
         if (!strEq(_.nodes.items[cur].key, key)) return false;
 
-        _.free_list.append(_.allocator, cur) catch {};
+        _.free_list.push(cur) catch {};
         _.count -= 1;
 
         if (parent == CB_NONE) {
@@ -266,7 +266,7 @@ pub struct CritbitTreeMap<V> {
         }
 
         const sibling = if (parent_dir == 0) _.nodes.items[parent].right else _.nodes.items[parent].left;
-        _.free_list.append(_.allocator, parent) catch {};
+        _.free_list.push(parent) catch {};
 
         if (grandparent == CB_NONE) {
             _.root = sibling;
@@ -302,12 +302,12 @@ pub struct CritbitTreeMap<V> {
     fn collectSubtree(
         allocator: std.mem.Allocator,
         node_idx: usize,
-        out: *std.ArrayListUnmanaged(CritbitEntry<V>),
+        out: *ManagedVec<CritbitEntry<V> >,
     )! {
         if (node_idx == CB_NONE) return;
         const n = _.nodes.items[node_idx];
         if (n.is_leaf) {
-            try out.append(allocator, CritbitEntry<V>{
+            try out.push(CritbitEntry<V>{
                 key: n.key,
                 value: n.value,
             });
@@ -319,8 +319,8 @@ pub struct CritbitTreeMap<V> {
 
     /// Return all `(key, value)` entries whose keys begin with `prefix`, sorted lexicographically.
     pub fn findPrefix(allocator: std.mem.Allocator, prefix: []const u8): ([]CritbitEntry<V>)! {
-        let out: std.ArrayListUnmanaged(CritbitEntry<V>) = .empty;
-        if (_.root == CB_NONE) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<CritbitEntry<V> >.init(allocator);
+        if (_.root == CB_NONE) return try out.toOwnedSlice();
 
         let top = _.root;
         let cur = _.root;
@@ -335,28 +335,28 @@ pub struct CritbitTreeMap<V> {
         }
 
         if (!hasPrefixBytes(_.nodes.items[cur].key, prefix)) {
-            return try out.toOwnedSlice(allocator);
+            return try out.toOwnedSlice();
         }
 
         // Collect all leaves under `top` and double-check prefix match
-        let raw = ManagedVec<CritbitEntry<V>>.init(allocator);
+        let raw = ManagedVec<CritbitEntry<V> >.init(allocator);
         try _.collectSubtree(allocator, top, *raw);
         let i: usize = 0;
         while (i < raw.items.len) : (i += 1) {
             if (hasPrefixBytes(raw.items[i].key, prefix)) {
-                try out.append(allocator, raw.items[i]);
+                try out.push(raw.items[i]);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Return all `(key, value)` entries sorted in ascending lexicographical order.
     pub fn entries(allocator: std.mem.Allocator): ([]CritbitEntry<V>)! {
-        let out: std.ArrayListUnmanaged(CritbitEntry<V>) = .empty;
+        let out = ManagedVec<CritbitEntry<V> >.init(allocator);
         if (_.root != CB_NONE) {
             try _.collectSubtree(allocator, _.root, *out);
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Return all keys sorted in ascending lexicographical order.

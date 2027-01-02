@@ -2,6 +2,7 @@
 // Migrated from linked-list.js, hashed-array-tree.js, static-disjoint-set.js, multi-array.js.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ============================================================================
 // 1. LinkedList<T> (linked-list.js) — Arena-Backed Doubly-Linked List
@@ -20,8 +21,8 @@ pub struct LinkedListNode<T> {
 /// Arena-indexed doubly-linked list providing O(1) push, unshift, pop, shift,
 /// and zero per-node heap fragmentation with free-slot recycling.
 pub struct LinkedList<T> {
-    nodes: std.ArrayListUnmanaged(LinkedListNode<T>) = .empty,
-    free_list: std.ArrayListUnmanaged(usize) = .empty,
+    nodes: ManagedVec<LinkedListNode<T> > = ManagedVec<LinkedListNode<T> >.init(std.heap.page_allocator),
+    free_list: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     head: usize = LL_NONE,
     tail: usize = LL_NONE,
     length: usize = 0,
@@ -30,8 +31,8 @@ pub struct LinkedList<T> {
     /// Create an empty LinkedList.
     pub static fn init(allocator: std.mem.Allocator): LinkedList<T> {
         return LinkedList<T>{
-            nodes: .empty,
-            free_list: .empty,
+            nodes: ManagedVec<LinkedListNode<T> >.init(allocator),
+            free_list: ManagedVec<usize>.init(allocator),
             head: LL_NONE,
             tail: LL_NONE,
             length: 0,
@@ -51,8 +52,8 @@ pub struct LinkedList<T> {
 
     /// Free all arena storage.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
-        _.free_list.deinit(_.allocator);
+        _.nodes.deinit();
+        _.free_list.deinit();
         _.head = LL_NONE;
         _.tail = LL_NONE;
         _.length = 0;
@@ -81,7 +82,7 @@ pub struct LinkedList<T> {
             return idx;
         }
         const idx = _.nodes.items.len;
-        try _.nodes.append(_.allocator, LinkedListNode<T>{
+        try _.nodes.push(LinkedListNode<T>{
             value: value,
             prev: prev,
             next: next,
@@ -123,7 +124,7 @@ pub struct LinkedList<T> {
         const val = _.nodes.items[idx].value;
         const nxt = _.nodes.items[idx].next;
         _.nodes.items[idx].alive = false;
-        _.free_list.append(_.allocator, idx) catch {};
+        _.free_list.push(idx) catch {};
         _.head = nxt;
         if (nxt != LL_NONE) {
             _.nodes.items[nxt].prev = LL_NONE;
@@ -141,7 +142,7 @@ pub struct LinkedList<T> {
         const val = _.nodes.items[idx].value;
         const prv = _.nodes.items[idx].prev;
         _.nodes.items[idx].alive = false;
-        _.free_list.append(_.allocator, idx) catch {};
+        _.free_list.push(idx) catch {};
         _.tail = prv;
         if (prv != LL_NONE) {
             _.nodes.items[prv].next = LL_NONE;
@@ -200,7 +201,7 @@ pub struct LinkedList<T> {
         if (prv != LL_NONE) _.nodes.items[prv].next = nxt;
         if (nxt != LL_NONE) _.nodes.items[nxt].prev = prv;
         _.nodes.items[cur].alive = false;
-        _.free_list.append(_.allocator, cur) catch {};
+        _.free_list.push(cur) catch {};
         _.length -= 1;
         return val;
     }
@@ -531,16 +532,16 @@ pub struct StaticDisjointSet {
 
     /// Collect all members of `x`'s connected component into a newly allocated slice.
     pub fn getComponentMembers(*_, allocator: std.mem.Allocator, x: usize): ([]usize)! {
-        let out: std.ArrayListUnmanaged(usize) = .empty;
-        if (x >= _.length) return try out.toOwnedSlice(allocator);
+        let out = ManagedVec<usize>.init(allocator);
+        if (x >= _.length) return try out.toOwnedSlice();
         const root = _.find(x);
         let i: usize = 0;
         while (i < _.length) : (i += 1) {
             if (_.find(i) == root) {
-                try out.append(allocator, i);
+                try out.push(i);
             }
         }
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 }
 
@@ -557,9 +558,9 @@ pub struct MultiArray<T> {
     heads: []usize,
     tails: []usize,
     counts: []usize,
-    values: std.ArrayListUnmanaged(T) = .empty,
-    next_ptrs: std.ArrayListUnmanaged(usize) = .empty,
-    free_slots: std.ArrayListUnmanaged(usize) = .empty,
+    values: ManagedVec<T> = ManagedVec<T>.init(std.heap.page_allocator),
+    next_ptrs: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
+    free_slots: ManagedVec<usize> = ManagedVec<usize>.init(std.heap.page_allocator),
     length: usize,
     total_size: usize = 0,
     non_empty_keys: usize = 0,
@@ -577,9 +578,9 @@ pub struct MultiArray<T> {
             heads: heads,
             tails: tails,
             counts: counts,
-            values: .empty,
-            next_ptrs: .empty,
-            free_slots: .empty,
+            values: ManagedVec<T>.init(allocator),
+            next_ptrs: ManagedVec<usize>.init(allocator),
+            free_slots: ManagedVec<usize>.init(allocator),
             length: length,
             total_size: 0,
             non_empty_keys: 0,
@@ -592,9 +593,9 @@ pub struct MultiArray<T> {
         unsafe { _.allocator.free(_.heads); }
         unsafe { _.allocator.free(_.tails); }
         unsafe { _.allocator.free(_.counts); }
-        _.values.deinit(_.allocator);
-        _.next_ptrs.deinit(_.allocator);
-        _.free_slots.deinit(_.allocator);
+        _.values.deinit();
+        _.next_ptrs.deinit();
+        _.free_slots.deinit();
         _.length = 0;
         _.total_size = 0;
         _.non_empty_keys = 0;
@@ -632,8 +633,8 @@ pub struct MultiArray<T> {
             _.next_ptrs.items[slot] = MA_NONE;
         } else {
             slot = _.values.items.len;
-            try _.values.append(_.allocator, value);
-            try _.next_ptrs.append(_.allocator, MA_NONE);
+            try _.values.push(value);
+            try _.next_ptrs.push(MA_NONE);
         }
 
         if (_.heads[key] == MA_NONE) {
@@ -675,7 +676,7 @@ pub struct MultiArray<T> {
         let cur = _.heads[key];
         while (cur != MA_NONE) {
             const nxt = _.next_ptrs.items[cur];
-            _.free_slots.append(_.allocator, cur) catch {};
+            _.free_slots.push(cur) catch {};
             cur = nxt;
         }
         _.total_size -= _.counts[key];
@@ -702,7 +703,7 @@ pub struct MultiArray<T> {
                 if (_.tails[key] == cur) {
                     _.tails[key] = prev;
                 }
-                _.free_slots.append(_.allocator, cur) catch {};
+                _.free_slots.push(cur) catch {};
                 _.counts[key] -= 1;
                 _.total_size -= 1;
                 if (_.counts[key] == 0) {

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 import { Hash } from "cap:hash";
+import { ManagedAutoMap } from "cap:col";
 
 // ============================================================================
 // 1. FixedQueue<T> — Fixed-Capacity Circular FIFO Queue
@@ -306,7 +307,7 @@ pub struct IntLRUCache<V> {
     values: []V,
     forward: []usize,
     backward: []usize,
-    items: std.AutoHashMapUnmanaged(u64, usize) = .empty,
+    items: ManagedAutoMap<u64, usize> = ManagedAutoMap<u64, usize>.init(std.heap.page_allocator),
     capacity: usize,
     length: usize = 0,
     head: usize = ILRU_NONE,
@@ -328,7 +329,7 @@ pub struct IntLRUCache<V> {
             values: values,
             forward: forward,
             backward: backward,
-            items: .empty,
+            items: ManagedAutoMap<u64, usize>.init(allocator),
             capacity: cap,
             length: 0,
             head: ILRU_NONE,
@@ -342,7 +343,7 @@ pub struct IntLRUCache<V> {
         unsafe { _.allocator.free(_.values); }
         unsafe { _.allocator.free(_.forward); }
         unsafe { _.allocator.free(_.backward); }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
         _.capacity = 0;
         _.length = 0;
         _.head = ILRU_NONE;
@@ -412,7 +413,7 @@ pub struct IntLRUCache<V> {
             }
             _.head = slot;
             _.length += 1;
-            try _.items.put(_.allocator, key, slot);
+            try _.items.put(key, slot);
             return IntLruEvicted<V>{ evicted: false };
         }
 
@@ -422,7 +423,7 @@ pub struct IntLRUCache<V> {
         * = _.items.remove(evict_key);
         _.keys[evict_slot] = key;
         _.values[evict_slot] = value;
-        try _.items.put(_.allocator, key, evict_slot);
+        try _.items.put(key, evict_slot);
         _.moveToHead(evict_slot);
 
         return IntLruEvicted<V>{
@@ -453,7 +454,7 @@ pub struct IntLRUCacheWithDelete<V> {
     free_slots: []usize,
     free_top: usize = 0,
     allocated: usize = 0,
-    items: std.AutoHashMapUnmanaged(u64, usize) = .empty,
+    items: ManagedAutoMap<u64, usize> = ManagedAutoMap<u64, usize>.init(std.heap.page_allocator),
     capacity: usize,
     length: usize = 0,
     head: usize = ILRU_NONE,
@@ -479,7 +480,7 @@ pub struct IntLRUCacheWithDelete<V> {
             free_slots: free_slots,
             free_top: 0,
             allocated: 0,
-            items: .empty,
+            items: ManagedAutoMap<u64, usize>.init(allocator),
             capacity: cap,
             length: 0,
             head: ILRU_NONE,
@@ -494,7 +495,7 @@ pub struct IntLRUCacheWithDelete<V> {
         unsafe { _.allocator.free(_.forward); }
         unsafe { _.allocator.free(_.backward); }
         unsafe { _.allocator.free(_.free_slots); }
-        _.items.deinit(_.allocator);
+        _.items.deinit();
         _.capacity = 0;
         _.length = 0;
         _.allocated = 0;
@@ -577,7 +578,7 @@ pub struct IntLRUCacheWithDelete<V> {
             _.values[slot] = value;
             _.linkHead(slot);
             _.length += 1;
-            try _.items.put(_.allocator, key, slot);
+            try _.items.put(key, slot);
             return IntLruEvicted<V>{ evicted: false };
         }
         const evict_slot = _.tail;
@@ -586,7 +587,7 @@ pub struct IntLRUCacheWithDelete<V> {
         * = _.items.remove(evict_key);
         _.keys[evict_slot] = key;
         _.values[evict_slot] = value;
-        try _.items.put(_.allocator, key, evict_slot);
+        try _.items.put(key, evict_slot);
         _.moveToHead(evict_slot);
         return IntLruEvicted<V>{
             evicted: true,

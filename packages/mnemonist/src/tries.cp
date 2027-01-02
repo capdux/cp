@@ -3,7 +3,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ============================================================================
 // 1. Trie (trie.js) — Arena-Backed Prefix Tree for Byte Strings
@@ -17,25 +17,25 @@ pub struct TrieEdge {
 
 /// Internal node of arena-backed Trie.
 pub struct TrieNode {
-    edges: std.ArrayListUnmanaged(TrieEdge) = .empty,
+    edges: ManagedVec<TrieEdge> = ManagedVec<TrieEdge>.init(std.heap.page_allocator),
     is_terminal: bool = false,
 }
 
 /// Prefix Trie for storing and querying byte strings with O(|key|) lookup
 /// and fast prefix enumeration (`find`, `countPrefix`, `longestPrefix`).
 pub struct Trie {
-    nodes: std.ArrayListUnmanaged(TrieNode) = .empty,
+    nodes: ManagedVec<TrieNode> = ManagedVec<TrieNode>.init(std.heap.page_allocator),
     count: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty Trie with an initialized root node.
     pub static fn init(allocator: std.mem.Allocator): Trie! {
         let t = Trie{
-            nodes: .empty,
+            nodes: ManagedVec<TrieNode>.init(allocator),
             count: 0,
             allocator: allocator,
         };
-        try t.nodes.append(allocator, TrieNode{ edges: .empty, is_terminal: false });
+        try t.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(allocator), is_terminal: false });
         return t;
     }
 
@@ -53,9 +53,9 @@ pub struct Trie {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].edges.deinit(_.allocator);
+            _.nodes.items[i].edges.deinit();
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.count = 0;
     }
 
@@ -89,8 +89,8 @@ pub struct Trie {
                 cur = nxt;
             } else {
                 const new_idx = _.nodes.items.len;
-                try _.nodes.append(_.allocator, TrieNode{ edges: .empty, is_terminal: false });
-                try _.nodes.items[cur].edges.append(_.allocator, TrieEdge{
+                try _.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(_.allocator), is_terminal: false });
+                try _.nodes.items[cur].edges.push(TrieEdge{
                     byte: b,
                     child: new_idx,
                 });
@@ -208,51 +208,51 @@ pub struct Trie {
     fn collectSubtree(
         allocator: std.mem.Allocator,
         node_idx: usize,
-        buf: *std.ArrayListUnmanaged(u8),
-        out: *std.ArrayListUnmanaged([]u8),
+        buf: *OwnedBytes,
+        out: *ManagedVec<[]u8>,
     )! {
         if (_.nodes.items[node_idx].is_terminal) {
             let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) {
                 @memcpy(copy, buf.items);
             }
-            try out.append(allocator, copy);
+            try out.push(copy);
         }
         const edges = _.nodes.items[node_idx].edges.items;
         let i: usize = 0;
         while (i < edges.len) : (i += 1) {
-            try buf.append(allocator, edges[i].byte);
+            try buf.appendByte(edges[i].byte);
             try _.collectSubtree(allocator, edges[i].child, buf, out);
-            * = buf.pop();
+            buf.truncate(buf.len - 1);
         }
     }
 
     /// Find all stored strings starting with `prefix`. Caller owns returned slices and outer array.
     pub fn find(allocator: std.mem.Allocator, prefix: []const u8): ([][]u8)! {
-        let out: std.ArrayListUnmanaged([]u8) = .empty;
+        let out = ManagedVec<[]u8>.init(allocator);
         let cur: usize = 0;
         let i: usize = 0;
         while (i < prefix.len) : (i += 1) {
             if (nxt := _.findChild(cur, prefix[i])) {
                 cur = nxt;
             } else {
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
         }
         let buf = OwnedBytes.init(allocator);
         try buf.appendSlice(prefix);
         try _.collectSubtree(allocator, cur, *buf, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Clear all stored strings, resetting to an empty root node.
     pub fn clear(*_)! {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].edges.deinit(_.allocator);
+            _.nodes.items[i].edges.deinit();
         }
         _.nodes.clearRetainingCapacity();
-        try _.nodes.append(_.allocator, TrieNode{ edges: .empty, is_terminal: false });
+        try _.nodes.push(TrieNode{ edges: ManagedVec<TrieEdge>.init(_.allocator), is_terminal: false });
         _.count = 0;
     }
 }
@@ -269,7 +269,7 @@ pub struct TrieMapEntry<V> {
 
 /// Internal node for TrieMap<V>.
 pub struct TrieMapNode<V> {
-    edges: std.ArrayListUnmanaged(TrieEdge) = .empty,
+    edges: ManagedVec<TrieEdge> = ManagedVec<TrieEdge>.init(std.heap.page_allocator),
     has_value: bool = false,
     value: V = undefined,
 }
@@ -277,19 +277,19 @@ pub struct TrieMapNode<V> {
 /// Prefix TrieMap<V> mapping byte strings to values of type `V` with O(|key|)
 /// lookup/update/delete and prefix search (`find`, `longestPrefix`).
 pub struct TrieMap<V> {
-    nodes: std.ArrayListUnmanaged(TrieMapNode<V>) = .empty,
+    nodes: ManagedVec<TrieMapNode<V> > = ManagedVec<TrieMapNode<V> >.init(std.heap.page_allocator),
     count: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty TrieMap.
     pub static fn init(allocator: std.mem.Allocator): TrieMap<V>! {
         let tm = TrieMap<V>{
-            nodes: .empty,
+            nodes: ManagedVec<TrieMapNode<V> >.init(allocator),
             count: 0,
             allocator: allocator,
         };
-        try tm.nodes.append(allocator, TrieMapNode<V>{
-            edges: .empty,
+        try tm.nodes.push(TrieMapNode<V>{
+            edges: ManagedVec<TrieEdge>.init(allocator),
             has_value: false,
         });
         return tm;
@@ -299,9 +299,9 @@ pub struct TrieMap<V> {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].edges.deinit(_.allocator);
+            _.nodes.items[i].edges.deinit();
         }
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.count = 0;
     }
 
@@ -334,11 +334,11 @@ pub struct TrieMap<V> {
                 cur = nxt;
             } else {
                 const new_idx = _.nodes.items.len;
-                try _.nodes.append(_.allocator, TrieMapNode<V>{
-                    edges: .empty,
+                try _.nodes.push(TrieMapNode<V>{
+                    edges: ManagedVec<TrieEdge>.init(_.allocator),
                     has_value: false,
                 });
-                try _.nodes.items[cur].edges.append(_.allocator, TrieEdge{
+                try _.nodes.items[cur].edges.push(TrieEdge{
                     byte: b,
                     child: new_idx,
                 });
@@ -405,15 +405,15 @@ pub struct TrieMap<V> {
     fn collectEntries(
         allocator: std.mem.Allocator,
         node_idx: usize,
-        buf: *std.ArrayListUnmanaged(u8),
-        out: *std.ArrayListUnmanaged(TrieMapEntry<V>),
+        buf: *OwnedBytes,
+        out: *ManagedVec<TrieMapEntry<V> >,
     )! {
         if (_.nodes.items[node_idx].has_value) {
             let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) {
                 @memcpy(copy, buf.items);
             }
-            try out.append(allocator, TrieMapEntry<V>{
+            try out.push(TrieMapEntry<V>{
                 key: copy,
                 value: _.nodes.items[node_idx].value,
             });
@@ -421,39 +421,39 @@ pub struct TrieMap<V> {
         const edges = _.nodes.items[node_idx].edges.items;
         let i: usize = 0;
         while (i < edges.len) : (i += 1) {
-            try buf.append(allocator, edges[i].byte);
+            try buf.appendByte(edges[i].byte);
             try _.collectEntries(allocator, edges[i].child, buf, out);
-            * = buf.pop();
+            buf.truncate(buf.len - 1);
         }
     }
 
     /// Return all `(key, value)` entries whose keys start with `prefix`.
     pub fn find(allocator: std.mem.Allocator, prefix: []const u8): ([]TrieMapEntry<V>)! {
-        let out: std.ArrayListUnmanaged(TrieMapEntry<V>) = .empty;
+        let out = ManagedVec<TrieMapEntry<V> >.init(allocator);
         let cur: usize = 0;
         let i: usize = 0;
         while (i < prefix.len) : (i += 1) {
             if (nxt := _.findChild(cur, prefix[i])) {
                 cur = nxt;
             } else {
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
         }
         let buf = OwnedBytes.init(allocator);
         try buf.appendSlice(prefix);
         try _.collectEntries(allocator, cur, *buf, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Clear all entries retaining root node.
     pub fn clear(*_)! {
         let i: usize = 0;
         while (i < _.nodes.items.len) : (i += 1) {
-            _.nodes.items[i].edges.deinit(_.allocator);
+            _.nodes.items[i].edges.deinit();
         }
         _.nodes.clearRetainingCapacity();
-        try _.nodes.append(_.allocator, TrieMapNode<V>{
-            edges: .empty,
+        try _.nodes.push(TrieMapNode<V>{
+            edges: ManagedVec<TrieEdge>.init(_.allocator),
             has_value: false,
         });
         _.count = 0;
@@ -478,24 +478,24 @@ pub struct SemiDynamicNode {
 /// SemiDynamicTrie: compact append-only trie using flat parallel node storage
 /// (left-child right-sibling representation), matching mnemonist `semi-dynamic-trie.js`.
 pub struct SemiDynamicTrie {
-    nodes: std.ArrayListUnmanaged(SemiDynamicNode) = .empty,
+    nodes: ManagedVec<SemiDynamicNode> = ManagedVec<SemiDynamicNode>.init(std.heap.page_allocator),
     count: usize = 0,
     allocator: std.mem.Allocator = std.heap.page_allocator,
 
     /// Create an empty SemiDynamicTrie.
     pub static fn init(allocator: std.mem.Allocator): SemiDynamicTrie! {
         let t = SemiDynamicTrie{
-            nodes: .empty,
+            nodes: ManagedVec<SemiDynamicNode>.init(allocator),
             count: 0,
             allocator: allocator,
         };
-        try t.nodes.append(allocator, SemiDynamicNode{});
+        try t.nodes.push(SemiDynamicNode{});
         return t;
     }
 
     /// Free node array.
     pub fn deinit(*_) {
-        _.nodes.deinit(_.allocator);
+        _.nodes.deinit();
         _.count = 0;
     }
 
@@ -529,7 +529,7 @@ pub struct SemiDynamicTrie {
             } else {
                 const new_idx: u32 = u32(_.nodes.items.len);
                 const old_first = _.nodes.items[usize(cur)].first_child;
-                try _.nodes.append(_.allocator, SemiDynamicNode{
+                try _.nodes.push(SemiDynamicNode{
                     byte: b,
                     is_terminal: false,
                     first_child: SDT_NONE,
@@ -562,47 +562,47 @@ pub struct SemiDynamicTrie {
     fn collectDFS(
         allocator: std.mem.Allocator,
         node_idx: u32,
-        buf: *std.ArrayListUnmanaged(u8),
-        out: *std.ArrayListUnmanaged([]u8),
+        buf: *OwnedBytes,
+        out: *ManagedVec<[]u8>,
     )! {
         const node = _.nodes.items[usize(node_idx)];
         if (node.is_terminal) {
             let copy = try unsafe { allocator.alloc(u8, buf.items.len) };
             if (buf.items.len > 0) @memcpy(copy, buf.items);
-            try out.append(allocator, copy);
+            try out.push(copy);
         }
         let child = node.first_child;
         while (child != SDT_NONE) {
             const ch_node = _.nodes.items[usize(child)];
-            try buf.append(allocator, ch_node.byte);
+            try buf.appendByte(ch_node.byte);
             try _.collectDFS(allocator, child, buf, out);
-            * = buf.pop();
+            buf.truncate(buf.len - 1);
             child = ch_node.next_sibling;
         }
     }
 
     /// Return all strings starting with `prefix`.
     pub fn find(allocator: std.mem.Allocator, prefix: []const u8): ([][]u8)! {
-        let out: std.ArrayListUnmanaged([]u8) = .empty;
+        let out = ManagedVec<[]u8>.init(allocator);
         let cur: u32 = 0;
         let i: usize = 0;
         while (i < prefix.len) : (i += 1) {
             if (nxt := _.findChild(cur, prefix[i])) {
                 cur = nxt;
             } else {
-                return try out.toOwnedSlice(allocator);
+                return try out.toOwnedSlice();
             }
         }
         let buf = OwnedBytes.init(allocator);
         try buf.appendSlice(prefix);
         try _.collectDFS(allocator, cur, *buf, *out);
-        return try out.toOwnedSlice(allocator);
+        return try out.toOwnedSlice();
     }
 
     /// Clear all nodes and reset to root.
     pub fn clear(*_)! {
         _.nodes.clearRetainingCapacity();
-        try _.nodes.append(_.allocator, SemiDynamicNode{});
+        try _.nodes.push(SemiDynamicNode{});
         _.count = 0;
     }
 }
