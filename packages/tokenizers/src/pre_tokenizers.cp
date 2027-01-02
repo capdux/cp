@@ -15,13 +15,14 @@ import { Script, fixedScript } from "./unicode_scripts.cp";
 // A single piece inside a PreTokenizedString
 pub struct SplitPiece {
     pub normalized: NormalizedString;
-    pub tokens: std.ArrayListUnmanaged(Token);
+    pub tokens: ManagedVec<Token>;
     pub is_special: bool = false;
 
     pub static fn init(ns: NormalizedString): SplitPiece {
+        const alloc = ns.alloc;
         return SplitPiece{
             normalized: ns,
-            tokens: std.ArrayListUnmanaged(Token).empty,
+            tokens: ManagedVec<Token>.init(alloc),
             is_special: false,
         };
     }
@@ -33,14 +34,14 @@ pub struct SplitPiece {
             _.tokens.items[i].deinit(alloc);
             i += 1;
         }
-        _.tokens.deinit(alloc);
+        _.tokens.deinit();
     }
 }
 
 pub struct PreTokenizedString {
     pub alloc: std.mem.Allocator;
     pub original: []u8;
-    pub splits: std.ArrayListUnmanaged(SplitPiece);
+    pub splits: ManagedVec<SplitPiece>;
 
     pub static fn init(alloc: std.mem.Allocator, text: string): !PreTokenizedString {
         const orig = unsafe { alloc.dupe(u8, text) }?;
@@ -77,7 +78,7 @@ pub struct PreTokenizedString {
             _.splits.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.splits.deinit(_.alloc);
+        _.splits.deinit();
     }
 
     pub fn splitCount(): usize {
@@ -209,7 +210,7 @@ pub fn preTokenizeWhitespaceSplit(pts: *PreTokenizedString): !void {
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -262,7 +263,7 @@ pub fn preTokenizeWhitespace(pts: *PreTokenizedString): !void {
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -313,7 +314,7 @@ pub fn preTokenizePunctuation(pts: *PreTokenizedString): !void {
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -360,7 +361,7 @@ pub fn preTokenizeDigits(pts: *PreTokenizedString, individual_digits: bool): !vo
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -399,7 +400,7 @@ pub fn preTokenizeMetaspace(pts: *PreTokenizedString, add_prefix_space: bool): !
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -454,7 +455,7 @@ pub fn preTokenizeByteLevel(pts: *PreTokenizedString, add_prefix_space: bool): !
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -493,7 +494,7 @@ pub fn preTokenizeUnicodeScripts(pts: *PreTokenizedString): !void {
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 
@@ -523,7 +524,7 @@ pub fn preTokenizeFixedLength(pts: *PreTokenizedString, chunk_len: usize): !void
         pts.splits.items[k].deinit(pts.alloc);
         k += 1;
     }
-    pts.splits.deinit(pts.alloc);
+    pts.splits.deinit();
     pts.splits = next;
 }
 

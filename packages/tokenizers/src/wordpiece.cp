@@ -1,14 +1,14 @@
 // WordPiece (BERT) and WordLevel tokenization models & trainers
 // Ported from crates.io/tokenizers@0.23.2 src/models/wordpiece/*.rs & src/models/wordlevel/*.rs
 const std = @import("std");
-import { ManagedVec, OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { TokErr, Offsets, Token, decodeUtf8Char, utf8CharCount } from "./types.cp";
 
 pub struct WordPiece {
     pub alloc: std.mem.Allocator;
-    pub vocab: std.StringHashMapUnmanaged(u32);
-    pub vocab_r: std.AutoHashMapUnmanaged(u32, []u8);
+    pub vocab: ManagedStringMap<u32>;
+    pub vocab_r: ManagedAutoMap<u32, []u8>;
     pub unk_token: []u8;
     pub continuing_subword_prefix: []u8;
     pub max_input_chars_per_word: usize = 100;
@@ -19,8 +19,8 @@ pub struct WordPiece {
         const prefix = unsafe { alloc.dupe(u8, "##") }?;
         return WordPiece{
             alloc: alloc,
-            vocab: std.StringHashMapUnmanaged(u32).empty,
-            vocab_r: std.AutoHashMapUnmanaged(u32, []u8).empty,
+            vocab: ManagedStringMap<u32>.init(alloc),
+            vocab_r: ManagedAutoMap<u32, []u8>.init(alloc),
             unk_token: unk,
             continuing_subword_prefix: prefix,
             max_input_chars_per_word: 100,
@@ -28,12 +28,15 @@ pub struct WordPiece {
     }
 
     pub fn deinit(*_) {
-        let it = _.vocab_r.valueIterator();
-        while (ptr := it.next()) {
-            unsafe { _.alloc.free(ptr.*); }
+        let s: usize = 0;
+        while (s < _.vocab_r.slotCount()) {
+            if (_.vocab_r.isOccupied(s)) {
+                unsafe { _.alloc.free(_.vocab_r.valueAt(s)); }
+            }
+            s += 1;
         }
-        _.vocab.deinit(_.alloc);
-        _.vocab_r.deinit(_.alloc);
+        _.vocab.deinit();
+        _.vocab_r.deinit();
         unsafe { _.alloc.free(_.unk_token); }
         unsafe { _.alloc.free(_.continuing_subword_prefix); }
     }
@@ -42,8 +45,8 @@ pub struct WordPiece {
         if (_.vocab.contains(token)) { return; }
         const dup = unsafe { _.alloc.dupe(u8, token) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.vocab.put(_.alloc, dup, id)?;
-        _.vocab_r.put(_.alloc, id, dup)?;
+        _.vocab.put(token, id)?;
+        _.vocab_r.put(id, dup)?;
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
@@ -94,14 +97,14 @@ pub struct WordPiece {
         }
         boundaries.push(sequence.len)?;
 
-        let sub_tokens = std.ArrayListUnmanaged(Token).empty;
+        let sub_tokens = ManagedVec<Token>.init(alloc);
         errdefer {
             let k: usize = 0;
             while (k < sub_tokens.items.len) {
                 sub_tokens.items[k].deinit(alloc);
                 k += 1;
             }
-            sub_tokens.deinit(alloc);
+            sub_tokens.deinit();
         }
 
         let is_bad = false;
@@ -134,7 +137,7 @@ pub struct WordPiece {
 
             if (tid := found_id) {
                 const fstr = found_str orelse unreachable;
-                sub_tokens.append(alloc, Token.init(tid, fstr, Offsets.init(start_byte, found_end_byte)))?;
+                sub_tokens.push(Token.init(tid, fstr, Offsets.init(start_byte, found_end_byte)))?;
                 start_char = end_char;
             } else {
                 is_bad = true;
@@ -148,40 +151,43 @@ pub struct WordPiece {
                 sub_tokens.items[k].deinit(alloc);
                 k += 1;
             }
-            sub_tokens.deinit(alloc);
+            sub_tokens.deinit();
             const unk_id = _.vocab.get(_.unk_token) orelse return TokErr.MissingUnkToken;
             let out = unsafe { alloc.alloc(Token, 1) }?;
             out[0] = Token.init(unk_id, unsafe { alloc.dupe(u8, _.unk_token) }?, Offsets.init(0, sequence.len));
             return out;
         }
-        return sub_tokens.toOwnedSlice(alloc);
+        return sub_tokens.toOwnedSlice();
     }
 }
 
 // WordLevel model: direct 1-to-1 vocabulary lookup with fallback to unk_token
 pub struct WordLevel {
     pub alloc: std.mem.Allocator;
-    pub vocab: std.StringHashMapUnmanaged(u32);
-    pub vocab_r: std.AutoHashMapUnmanaged(u32, []u8);
+    pub vocab: ManagedStringMap<u32>;
+    pub vocab_r: ManagedAutoMap<u32, []u8>;
     pub unk_token: []u8;
 
     pub static fn init(alloc: std.mem.Allocator): !WordLevel {
         const unk = unsafe { alloc.dupe(u8, "<unk>") }?;
         return WordLevel{
             alloc: alloc,
-            vocab: std.StringHashMapUnmanaged(u32).empty,
-            vocab_r: std.AutoHashMapUnmanaged(u32, []u8).empty,
+            vocab: ManagedStringMap<u32>.init(alloc),
+            vocab_r: ManagedAutoMap<u32, []u8>.init(alloc),
             unk_token: unk,
         };
     }
 
     pub fn deinit(*_) {
-        let it = _.vocab_r.valueIterator();
-        while (ptr := it.next()) {
-            unsafe { _.alloc.free(ptr.*); }
+        let s: usize = 0;
+        while (s < _.vocab_r.slotCount()) {
+            if (_.vocab_r.isOccupied(s)) {
+                unsafe { _.alloc.free(_.vocab_r.valueAt(s)); }
+            }
+            s += 1;
         }
-        _.vocab.deinit(_.alloc);
-        _.vocab_r.deinit(_.alloc);
+        _.vocab.deinit();
+        _.vocab_r.deinit();
         unsafe { _.alloc.free(_.unk_token); }
     }
 
@@ -189,8 +195,8 @@ pub struct WordLevel {
         if (_.vocab.contains(token)) { return; }
         const dup = unsafe { _.alloc.dupe(u8, token) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.vocab.put(_.alloc, dup, id)?;
-        _.vocab_r.put(_.alloc, id, dup)?;
+        _.vocab.put(token, id)?;
+        _.vocab_r.put(id, dup)?;
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
@@ -245,27 +251,29 @@ pub struct WordLevelTrainer {
             next_id += 1;
             i += 1;
         }
-        let counts = std.StringHashMapUnmanaged(u64).empty;
-        defer counts.deinit(alloc);
+        let counts = ManagedStringMap<u64>.init(alloc);
         i = 0;
         while (i < words.len) {
-            const gop = counts.getOrPut(alloc, words[i])?;
-            if (gop.found_existing) {
-                gop.value_ptr.* += 1;
+            if (p := counts.getPtr(words[i])) {
+                p.* += 1;
             } else {
-                gop.value_ptr.* = 1;
+                counts.put(words[i], 1)?;
             }
             i += 1;
         }
-        let it = counts.iterator();
-        while (entry := it.next()) {
+        let s: usize = 0;
+        while (s < counts.slotCount()) {
             if (model.getVocabSize() >= _.vocab_size) { break; }
-            if (entry.value_ptr.* >= _.min_frequency) {
-                if (!model.vocab.contains(entry.key_ptr.*)) {
-                    model.addVocabToken(entry.key_ptr.*, next_id)?;
-                    next_id += 1;
+            if (counts.isOccupied(s)) {
+                if (counts.valueAt(s) >= _.min_frequency) {
+                    const k = counts.keyAt(s);
+                    if (!model.vocab.contains(k)) {
+                        model.addVocabToken(k, next_id)?;
+                        next_id += 1;
+                    }
                 }
             }
+            s += 1;
         }
         return model;
     }

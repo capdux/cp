@@ -1,6 +1,7 @@
 // `Encoding` representing the complete tokenized output (ids, type_ids, tokens, words, offsets, masks, overflowing)
 // Ported from crates.io/tokenizers@0.23.2 src/tokenizer/encoding.rs
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TokErr, Offsets, Token } from "./types.cp";
 
 pub enum PaddingDirection {
@@ -21,41 +22,41 @@ pub struct SequenceRange {
 
 pub struct Encoding {
     pub alloc: std.mem.Allocator;
-    pub ids: std.ArrayListUnmanaged(u32);
-    pub type_ids: std.ArrayListUnmanaged(u32);
-    pub tokens: std.ArrayListUnmanaged([]u8);
-    pub words: std.ArrayListUnmanaged(u32?);
-    pub offsets: std.ArrayListUnmanaged(Offsets);
-    pub special_tokens_mask: std.ArrayListUnmanaged(u32);
-    pub attention_mask: std.ArrayListUnmanaged(u32);
-    pub overflowing: std.ArrayListUnmanaged(Encoding);
-    pub sequence_ranges: std.ArrayListUnmanaged(SequenceRange);
+    pub ids: ManagedVec<u32>;
+    pub type_ids: ManagedVec<u32>;
+    pub tokens: ManagedVec<[]u8>;
+    pub words: ManagedVec<u32?>;
+    pub offsets: ManagedVec<Offsets>;
+    pub special_tokens_mask: ManagedVec<u32>;
+    pub attention_mask: ManagedVec<u32>;
+    pub overflowing: ManagedVec<Encoding>;
+    pub sequence_ranges: ManagedVec<SequenceRange>;
 
     pub static fn init(alloc: std.mem.Allocator): Encoding {
         return Encoding{
             alloc: alloc,
-            ids: std.ArrayListUnmanaged(u32).empty,
-            type_ids: std.ArrayListUnmanaged(u32).empty,
-            tokens: std.ArrayListUnmanaged([]u8).empty,
-            words: std.ArrayListUnmanaged(u32?).empty,
-            offsets: std.ArrayListUnmanaged(Offsets).empty,
-            special_tokens_mask: std.ArrayListUnmanaged(u32).empty,
-            attention_mask: std.ArrayListUnmanaged(u32).empty,
-            overflowing: std.ArrayListUnmanaged(Encoding).empty,
-            sequence_ranges: std.ArrayListUnmanaged(SequenceRange).empty,
+            ids: ManagedVec<u32>.init(alloc),
+            type_ids: ManagedVec<u32>.init(alloc),
+            tokens: ManagedVec<[]u8>.init(alloc),
+            words: ManagedVec<u32?>.init(alloc),
+            offsets: ManagedVec<Offsets>.init(alloc),
+            special_tokens_mask: ManagedVec<u32>.init(alloc),
+            attention_mask: ManagedVec<u32>.init(alloc),
+            overflowing: ManagedVec<Encoding>.init(alloc),
+            sequence_ranges: ManagedVec<SequenceRange>.init(alloc),
         };
     }
 
     pub static fn withCapacity(alloc: std.mem.Allocator, cap: usize): !Encoding {
         let enc = Encoding.init(alloc);
         errdefer enc.deinit();
-        enc.ids.ensureTotalCapacity(alloc, cap)?;
-        enc.type_ids.ensureTotalCapacity(alloc, cap)?;
-        enc.tokens.ensureTotalCapacity(alloc, cap)?;
-        enc.words.ensureTotalCapacity(alloc, cap)?;
-        enc.offsets.ensureTotalCapacity(alloc, cap)?;
-        enc.special_tokens_mask.ensureTotalCapacity(alloc, cap)?;
-        enc.attention_mask.ensureTotalCapacity(alloc, cap)?;
+        enc.ids.reserve(cap)?;
+        enc.type_ids.reserve(cap)?;
+        enc.tokens.reserve(cap)?;
+        enc.words.reserve(cap)?;
+        enc.offsets.reserve(cap)?;
+        enc.special_tokens_mask.reserve(cap)?;
+        enc.attention_mask.reserve(cap)?;
         return enc;
     }
 
@@ -72,37 +73,37 @@ pub struct Encoding {
             _.overflowing.items[j].deinit();
             j += 1;
         }
-        _.ids.deinit(_.alloc);
-        _.type_ids.deinit(_.alloc);
-        _.tokens.deinit(_.alloc);
-        _.words.deinit(_.alloc);
-        _.offsets.deinit(_.alloc);
-        _.special_tokens_mask.deinit(_.alloc);
-        _.attention_mask.deinit(_.alloc);
-        _.overflowing.deinit(_.alloc);
-        _.sequence_ranges.deinit(_.alloc);
+        _.ids.deinit();
+        _.type_ids.deinit();
+        _.tokens.deinit();
+        _.words.deinit();
+        _.offsets.deinit();
+        _.special_tokens_mask.deinit();
+        _.attention_mask.deinit();
+        _.overflowing.deinit();
+        _.sequence_ranges.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !Encoding {
         let out = Encoding.withCapacity(alloc, _.ids.items.len)?;
         errdefer out.deinit();
-        out.ids.appendSlice(alloc, _.ids.items)?;
-        out.type_ids.appendSlice(alloc, _.type_ids.items)?;
+        out.ids.appendSlice(_.ids.items)?;
+        out.type_ids.appendSlice(_.type_ids.items)?;
         let i: usize = 0;
         while (i < _.tokens.items.len) {
             const dup = unsafe { alloc.dupe(u8, _.tokens.items[i]) }?;
-            out.tokens.append(alloc, dup)?;
+            out.tokens.push(dup)?;
             i += 1;
         }
-        out.words.appendSlice(alloc, _.words.items)?;
-        out.offsets.appendSlice(alloc, _.offsets.items)?;
-        out.special_tokens_mask.appendSlice(alloc, _.special_tokens_mask.items)?;
-        out.attention_mask.appendSlice(alloc, _.attention_mask.items)?;
-        out.sequence_ranges.appendSlice(alloc, _.sequence_ranges.items)?;
+        out.words.appendSlice(_.words.items)?;
+        out.offsets.appendSlice(_.offsets.items)?;
+        out.special_tokens_mask.appendSlice(_.special_tokens_mask.items)?;
+        out.attention_mask.appendSlice(_.attention_mask.items)?;
+        out.sequence_ranges.appendSlice(_.sequence_ranges.items)?;
         let j: usize = 0;
         while (j < _.overflowing.items.len) {
             const ov = _.overflowing.items[j].clone(alloc)?;
-            out.overflowing.append(alloc, ov)?;
+            out.overflowing.push(ov)?;
             j += 1;
         }
         return out;
@@ -136,13 +137,13 @@ pub struct Encoding {
     ): !void {
         const dup = unsafe { _.alloc.dupe(u8, token) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.ids.append(_.alloc, id)?;
-        _.type_ids.append(_.alloc, type_id)?;
-        _.tokens.append(_.alloc, dup)?;
-        _.words.append(_.alloc, word_id)?;
-        _.offsets.append(_.alloc, offsets)?;
-        _.special_tokens_mask.append(_.alloc, if (is_special) 1 else 0)?;
-        _.attention_mask.append(_.alloc, attention)?;
+        _.ids.push(id)?;
+        _.type_ids.push(type_id)?;
+        _.tokens.push(dup)?;
+        _.words.push(word_id)?;
+        _.offsets.push(offsets)?;
+        _.special_tokens_mask.push(if (is_special) 1 else 0)?;
+        _.attention_mask.push(attention)?;
     }
 
     pub fn setTypeIds(*_, type_id: u32) {
@@ -156,7 +157,7 @@ pub struct Encoding {
     pub fn setSequenceId(*_, seq_id: usize): !void {
         _.sequence_ranges.clearRetainingCapacity();
         if (_.ids.items.len > 0) {
-            _.sequence_ranges.append(_.alloc, SequenceRange{
+            _.sequence_ranges.push(SequenceRange{
                 seq_id: seq_id,
                 start: 0,
                 end: _.ids.items.len,
@@ -195,7 +196,7 @@ pub struct Encoding {
         let r: usize = 0;
         while (r < other.sequence_ranges.items.len) {
             const sr = other.sequence_ranges.items[r];
-            _.sequence_ranges.append(_.alloc, SequenceRange{
+            _.sequence_ranges.push(SequenceRange{
                 seq_id: sr.seq_id,
                 start: sr.start + prev_len,
                 end: sr.end + prev_len,
@@ -250,7 +251,7 @@ pub struct Encoding {
         let r: usize = 0;
         while (r < _.sequence_ranges.items.len) {
             const sr = _.sequence_ranges.items[r];
-            new_enc.sequence_ranges.append(_.alloc, SequenceRange{
+            new_enc.sequence_ranges.push(SequenceRange{
                 seq_id: sr.seq_id,
                 start: sr.start + pad_count,
                 end: sr.end + pad_count,
@@ -281,7 +282,7 @@ pub struct Encoding {
             while (start < cur_len && step > 0) {
                 const end = if (start + max_len < cur_len) start + max_len else cur_len;
                 let ov = _.sliceEncoding(_.alloc, start, end)?;
-                _.overflowing.append(_.alloc, ov)?;
+                _.overflowing.push(ov)?;
                 if (end == cur_len) { break; }
                 start += step;
             }
@@ -293,13 +294,13 @@ pub struct Encoding {
                 }
                 i += 1;
             }
-            _.ids.shrinkRetainingCapacity(max_len);
-            _.type_ids.shrinkRetainingCapacity(max_len);
-            _.tokens.shrinkRetainingCapacity(max_len);
-            _.words.shrinkRetainingCapacity(max_len);
-            _.offsets.shrinkRetainingCapacity(max_len);
-            _.special_tokens_mask.shrinkRetainingCapacity(max_len);
-            _.attention_mask.shrinkRetainingCapacity(max_len);
+            _.ids.truncate(max_len);
+            _.type_ids.truncate(max_len);
+            _.tokens.truncate(max_len);
+            _.words.truncate(max_len);
+            _.offsets.truncate(max_len);
+            _.special_tokens_mask.truncate(max_len);
+            _.attention_mask.truncate(max_len);
             return;
         }
         // Left truncation: keep last `max_len` tokens

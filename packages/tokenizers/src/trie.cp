@@ -11,20 +11,21 @@ pub struct TrieEdge {
 }
 
 pub struct TrieNode {
-    pub edges: std.ArrayListUnmanaged(TrieEdge);
+    pub edges: ManagedVec<TrieEdge>;
     pub value: u32? = null;
     pub score: f64 = 0.0;
 
-    pub static fn init(): TrieNode {
+    pub static fn init(alloc: std.mem.Allocator): TrieNode {
         return TrieNode{
-            edges: std.ArrayListUnmanaged(TrieEdge).empty,
+            edges: ManagedVec<TrieEdge>.init(alloc),
             value: null,
             score: 0.0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.edges.deinit(alloc);
+        * = alloc;
+        _.edges.deinit();
     }
 
     pub fn findChild(b: u8): usize? {
@@ -47,12 +48,12 @@ pub struct PrefixMatch {
 
 pub struct PrefixTrie {
     pub alloc: std.mem.Allocator;
-    pub nodes: std.ArrayListUnmanaged(TrieNode);
+    pub nodes: ManagedVec<TrieNode>;
     pub entry_count: usize = 0;
 
     pub static fn init(alloc: std.mem.Allocator): !PrefixTrie {
         let nodes = ManagedVec<TrieNode>.init(alloc);
-        nodes.push(TrieNode.init())?;
+        nodes.push(TrieNode.init(alloc))?;
         return PrefixTrie{
             alloc: alloc,
             nodes: nodes,
@@ -66,7 +67,7 @@ pub struct PrefixTrie {
             _.nodes.items[i].deinit(_.alloc);
             i += 1;
         }
-        _.nodes.deinit(_.alloc);
+        _.nodes.deinit();
     }
 
     pub fn len(): usize {
@@ -82,8 +83,8 @@ pub struct PrefixTrie {
                 cur = child;
             } else {
                 const new_idx = _.nodes.items.len;
-                _.nodes.append(_.alloc, TrieNode.init())?;
-                _.nodes.items[cur].edges.append(_.alloc, TrieEdge{ byte: b, child: new_idx })?;
+                _.nodes.push(TrieNode.init(_.alloc))?;
+                _.nodes.items[cur].edges.push(TrieEdge{ byte: b, child: new_idx })?;
                 cur = new_idx;
             }
             i += 1;
@@ -111,8 +112,7 @@ pub struct PrefixTrie {
 
     // Collect all dictionary entries that are prefixes of `input`
     pub fn commonPrefixSearch(alloc: std.mem.Allocator, input: []const u8): ![]PrefixMatch {
-        let out = std.ArrayListUnmanaged(PrefixMatch).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<PrefixMatch>.init(alloc);
         let cur: usize = 0;
         let i: usize = 0;
         while (i < input.len) {
@@ -120,7 +120,7 @@ pub struct PrefixTrie {
                 cur = child;
                 i += 1;
                 if (val := _.nodes.items[cur].value) {
-                    out.append(alloc, PrefixMatch{
+                    out.push(PrefixMatch{
                         length: i,
                         value: val,
                         score: _.nodes.items[cur].score,
@@ -130,7 +130,7 @@ pub struct PrefixTrie {
                 break;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     // Find the single longest prefix match of `input`
@@ -161,13 +161,13 @@ pub struct PrefixTrie {
 pub struct PrecompiledCharsmap {
     pub alloc: std.mem.Allocator;
     pub trie: PrefixTrie;
-    pub replacements: std.ArrayListUnmanaged([]u8);
+    pub replacements: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator): !PrecompiledCharsmap {
         return PrecompiledCharsmap{
             alloc: alloc,
             trie: PrefixTrie.init(alloc)?,
-            replacements: std.ArrayListUnmanaged([]u8).empty,
+            replacements: ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -178,14 +178,14 @@ pub struct PrecompiledCharsmap {
             unsafe { _.alloc.free(_.replacements.items[i]); }
             i += 1;
         }
-        _.replacements.deinit(_.alloc);
+        _.replacements.deinit();
     }
 
     pub fn addRule(*_, src: string, dst: string): !void {
         const idx = _.replacements.items.len as u32;
         const dup = unsafe { _.alloc.dupe(u8, dst) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.replacements.append(_.alloc, dup)?;
+        _.replacements.push(dup)?;
         _.trie.insert(src, idx, 0.0)?;
     }
 

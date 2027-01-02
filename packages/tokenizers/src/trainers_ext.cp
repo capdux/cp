@@ -1,7 +1,7 @@
 // Advanced Trainers: WordPieceTrainer (likelihood ratio scoring), UnigramTrainer (EM + pruning),
 // and vocab.txt / merges.txt / vocab.json parsers & exporters
 const std = @import("std");
-import { ManagedVec, OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { TokErr, decodeUtf8Char } from "./types.cp";
 import { BPE, MergeKey, MergeVal } from "./bpe.cp";
@@ -36,39 +36,41 @@ pub struct WordPieceTrainer {
         }
 
         // Count word frequencies
-        let word_counts = std.StringHashMapUnmanaged(u64).empty;
-        defer word_counts.deinit(alloc);
+        let word_counts = ManagedStringMap<u64>.init(alloc);
         let wi: usize = 0;
         while (wi < words.len) {
             if (words[wi].len > 0) {
-                const gop = word_counts.getOrPut(alloc, words[wi])?;
-                if (gop.found_existing) {
-                    gop.value_ptr.* += 1;
+                if (p := word_counts.getPtr(words[wi])) {
+                    p.* += 1;
                 } else {
-                    gop.value_ptr.* = 1;
+                    word_counts.put(words[wi], 1)?;
                 }
             }
             wi += 1;
         }
 
         // Split each word into initial subword pieces: first char raw, subsequent chars prefixed with "##"
-        let seqs = std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)).empty;
+        let seqs = ManagedVec<ManagedVec<u32> >.init(alloc);
         defer {
             let k: usize = 0;
             while (k < seqs.items.len) {
-                seqs.items[k].deinit(alloc);
+                seqs.items[k].deinit();
                 k += 1;
             }
-            seqs.deinit(alloc);
+            seqs.deinit();
         }
         let counts = ManagedVec<u64>.init(alloc);
 
         let piece_buf = OwnedBytes.init(alloc);
 
-        let w_it = word_counts.iterator();
-        while (entry := w_it.next()) {
-            const w = entry.key_ptr.*;
-            const cnt = entry.value_ptr.*;
+        let w_slot: usize = 0;
+        while (w_slot < word_counts.slotCount()) {
+            if (!word_counts.isOccupied(w_slot)) {
+                w_slot += 1;
+                continue;
+            }
+            const w = word_counts.keyAt(w_slot);
+            const cnt = word_counts.valueAt(w_slot);
             let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             let is_first = true;
@@ -92,16 +94,15 @@ pub struct WordPieceTrainer {
                 is_first = false;
                 pos += step;
             }
-            seqs.append(alloc, seq)?;
+            seqs.push(seq)?;
             counts.push(cnt)?;
+            w_slot += 1;
         }
 
         // Iteratively merge pair maximizing freq(a, b) / (freq(a) * freq(b))
         while (model.getVocabSize() < _.vocab_size) {
-            let token_freqs = std.AutoHashMapUnmanaged(u32, u64).empty;
-            defer token_freqs.deinit(alloc);
-            let pair_freqs = std.AutoHashMapUnmanaged(u64, u64).empty;
-            defer pair_freqs.deinit(alloc);
+            let token_freqs = ManagedAutoMap<u32, u64>.init(alloc);
+            let pair_freqs = ManagedAutoMap<u64, u64>.init(alloc);
 
             let idx: usize = 0;
             while (idx < seqs.items.len) {
@@ -109,12 +110,10 @@ pub struct WordPieceTrainer {
                 const cnt = counts.items[idx];
                 let j: usize = 0;
                 while (j < seq.len) {
-                    const gop_t = token_freqs.getOrPut(alloc, seq[j])?;
-                    if (gop_t.found_existing) { gop_t.value_ptr.* += cnt; } else { gop_t.value_ptr.* = cnt; }
+                    if (pt := token_freqs.getPtr(seq[j])) { pt.* += cnt; } else { token_freqs.put(seq[j], cnt)?; }
                     if (j + 1 < seq.len) {
                         const pk = (MergeKey{ a: seq[j], b: seq[j + 1] }).pack();
-                        const gop_p = pair_freqs.getOrPut(alloc, pk)?;
-                        if (gop_p.found_existing) { gop_p.value_ptr.* += cnt; } else { gop_p.value_ptr.* = cnt; }
+                        if (pp := pair_freqs.getPtr(pk)) { pp.* += cnt; } else { pair_freqs.put(pk, cnt)?; }
                     }
                     j += 1;
                 }
@@ -123,19 +122,28 @@ pub struct WordPieceTrainer {
 
             let best_pair: u64 = 0;
             let best_score: f64 = -1.0;
-            let p_it = pair_freqs.iterator();
-            while (pe := p_it.next()) {
-                const pf = pe.value_ptr.*;
-                if (pf < _.min_frequency) { continue; }
-                const id_a = (pe.key_ptr.* >> 32) as u32;
-                const id_b = (pe.key_ptr.* & 0xffffffff) as u32;
+            let p_slot: usize = 0;
+            while (p_slot < pair_freqs.slotCount()) {
+                if (!pair_freqs.isOccupied(p_slot)) {
+                    p_slot += 1;
+                    continue;
+                }
+                const pf = pair_freqs.valueAt(p_slot);
+                if (pf < _.min_frequency) {
+                    p_slot += 1;
+                    continue;
+                }
+                const pkey = pair_freqs.keyAt(p_slot);
+                const id_a = (pkey >> 32) as u32;
+                const id_b = (pkey & 0xffffffff) as u32;
                 const fa = token_freqs.get(id_a) orelse 1;
                 const fb = token_freqs.get(id_b) orelse 1;
                 const score = (pf as f64) / ((fa as f64) * (fb as f64));
                 if (score > best_score) {
                     best_score = score;
-                    best_pair = pe.key_ptr.*;
+                    best_pair = pkey;
                 }
+                p_slot += 1;
             }
             if (best_score < 0.0) { break; }
 
@@ -172,7 +180,7 @@ pub struct WordPieceTrainer {
                             r += 1;
                         }
                     }
-                    seq.shrinkRetainingCapacity(w);
+                    seq.truncate(w);
                 }
                 idx += 1;
             }
@@ -200,12 +208,7 @@ pub struct UnigramTrainer {
         model.setUnkId(unk_id);
 
         // 1. Collect substring frequencies up to max_piece_length
-        let sub_counts = std.StringHashMapUnmanaged(u64).empty;
-        defer {
-            let it = sub_counts.keyIterator();
-            while (kp := it.next()) { unsafe { alloc.free(kp.*); } }
-            sub_counts.deinit(alloc);
-        }
+        let sub_counts = ManagedStringMap<u64>.init(alloc);
         let total_freq: u64 = 0;
         let si: usize = 0;
         while (si < sentences.len) {
@@ -221,8 +224,7 @@ pub struct UnigramTrainer {
                     if (ex := sub_counts.getPtr(sub)) {
                         ex.* += 1;
                     } else {
-                        const dup = unsafe { alloc.dupe(u8, sub) }?;
-                        sub_counts.put(alloc, dup, 1)?;
+                        sub_counts.put(sub, 1)?;
                     }
                     total_freq += 1;
                     if (end >= s.len) { break; }
@@ -237,15 +239,19 @@ pub struct UnigramTrainer {
 
         // 2. Seed initial pieces with log-probability scores
         const denom = if (total_freq > 0) (total_freq as f64) else 1.0;
-        let it = sub_counts.iterator();
-        while (entry := it.next()) {
+        let sc_slot: usize = 0;
+        while (sc_slot < sub_counts.slotCount()) {
             if (model.getVocabSize() >= _.vocab_size) { break; }
-            const cnt = entry.value_ptr.*;
-            const is_single = entry.key_ptr.*.len <= 1;
-            if (is_single || cnt >= 2) {
-                const log_p = @log((cnt as f64) / denom);
-                * = model.addPiece(entry.key_ptr.*, log_p)?;
+            if (sub_counts.isOccupied(sc_slot)) {
+                const key = sub_counts.keyAt(sc_slot);
+                const cnt = sub_counts.valueAt(sc_slot);
+                const is_single = key.len <= 1;
+                if (is_single || cnt >= 2) {
+                    const log_p = @log((cnt as f64) / denom);
+                    * = model.addPiece(key, log_p)?;
+                }
             }
+            sc_slot += 1;
         }
 
         // 3. EM refinement passes over sentences using Viterbi expected counts

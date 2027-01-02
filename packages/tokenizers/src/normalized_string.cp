@@ -12,9 +12,9 @@ import {
 pub struct NormalizedString {
     pub alloc: std.mem.Allocator;
     pub original: []u8;
-    pub normalized: std.ArrayListUnmanaged(u8);
+    pub normalized: OwnedBytes;
     // For each byte in `normalized`, stores the original byte range [start, end)
-    pub alignments: std.ArrayListUnmanaged(Offsets);
+    pub alignments: ManagedVec<Offsets>;
     pub original_shift: usize = 0;
 
     pub static fn init(alloc: std.mem.Allocator, text: string): !NormalizedString {
@@ -49,8 +49,8 @@ pub struct NormalizedString {
         if (_.original.len > 0) {
             unsafe { _.alloc.free(_.original); }
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !NormalizedString {
@@ -58,9 +58,8 @@ pub struct NormalizedString {
         errdefer { unsafe { alloc.free(orig); } }
         let norm = OwnedBytes.init(alloc);
         norm.appendSlice(_.normalized.items)?;
-        let aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer aligns.deinit(alloc);
-        aligns.appendSlice(alloc, _.alignments.items)?;
+        let aligns = ManagedVec<Offsets>.init(alloc);
+        aligns.appendSlice(_.alignments.items)?;
         return NormalizedString{
             alloc: alloc,
             original: orig,
@@ -116,15 +115,13 @@ pub struct NormalizedString {
     // Prepend string to normalized view (aligned to original start 0)
     pub fn prepend(*_, prefix: string): !void {
         if (prefix.len == 0) { return; }
-        let new_norm = std.ArrayListUnmanaged(u8).empty;
-        errdefer new_norm.deinit(_.alloc);
-        new_norm.ensureTotalCapacity(_.alloc, prefix.len + _.normalized.items.len)?;
-        new_norm.appendSliceAssumeCapacity(prefix);
-        new_norm.appendSliceAssumeCapacity(_.normalized.items);
+        let new_norm = OwnedBytes.init(_.alloc);
+        new_norm.reserve(prefix.len + _.normalized.items.len)?;
+        new_norm.appendSlice(prefix)?;
+        new_norm.appendSlice(_.normalized.items)?;
 
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
-        new_aligns.ensureTotalCapacity(_.alloc, prefix.len + _.alignments.items.len)?;
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
+        new_aligns.reserve(prefix.len + _.alignments.items.len)?;
         const first_orig = if (_.alignments.items.len > 0) _.alignments.items[0].start else 0;
         const zero_span = Offsets.init(first_orig, first_orig);
         let k: usize = 0;
@@ -132,10 +129,10 @@ pub struct NormalizedString {
             new_aligns.appendAssumeCapacity(zero_span);
             k += 1;
         }
-        new_aligns.appendSliceAssumeCapacity(_.alignments.items);
+        new_aligns.appendSlice(_.alignments.items)?;
 
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -148,10 +145,10 @@ pub struct NormalizedString {
         else
             _.original.len;
         const end_span = Offsets.init(end_orig, end_orig);
-        _.normalized.appendSlice(_.alloc, suffix)?;
+        _.normalized.appendSlice(suffix)?;
         let k: usize = 0;
         while (k < suffix.len) {
-            _.alignments.append(_.alloc, end_span)?;
+            _.alignments.push(end_span)?;
             k += 1;
         }
     }
@@ -177,8 +174,8 @@ pub struct NormalizedString {
             }
             i += step;
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -204,8 +201,8 @@ pub struct NormalizedString {
             }
             i += step;
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -237,11 +234,10 @@ pub struct NormalizedString {
         if (start == 0 && end == src.len) { return; }
         let new_norm = OwnedBytes.init(_.alloc);
         new_norm.appendSlice(src[start..end])?;
-        let new_aligns = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer new_aligns.deinit(_.alloc);
-        new_aligns.appendSlice(_.alloc, _.alignments.items[start..end])?;
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        let new_aligns = ManagedVec<Offsets>.init(_.alloc);
+        new_aligns.appendSlice(_.alignments.items[start..end])?;
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -271,8 +267,8 @@ pub struct NormalizedString {
             }
             i += step;
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -304,8 +300,8 @@ pub struct NormalizedString {
             }
             i += step;
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -341,8 +337,8 @@ pub struct NormalizedString {
             }
             i += step;
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }
@@ -372,8 +368,8 @@ pub struct NormalizedString {
                 i += 1;
             }
         }
-        _.normalized.deinit(_.alloc);
-        _.alignments.deinit(_.alloc);
+        _.normalized.deinit();
+        _.alignments.deinit();
         _.normalized = new_norm;
         _.alignments = new_aligns;
     }

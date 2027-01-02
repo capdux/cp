@@ -2,7 +2,7 @@
 // forward-backward log-sum-exp, prefix lookup, and UnigramTrainer
 // Ported from crates.io/tokenizers@0.23.2 src/models/unigram/{model,lattice,trie,trainer}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 
 import { TokErr, Offsets, Token, decodeUtf8Char } from "./types.cp";
 
@@ -29,24 +29,22 @@ pub struct LatticeNode {
 pub struct Lattice {
     pub alloc: std.mem.Allocator;
     pub sentence: []const u8;
-    pub nodes: std.ArrayListUnmanaged(LatticeNode);
-    pub begin_nodes: std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize));
-    pub end_nodes: std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize));
+    pub nodes: ManagedVec<LatticeNode>;
+    pub begin_nodes: ManagedVec<ManagedVec<usize> >;
+    pub end_nodes: ManagedVec<ManagedVec<usize> >;
     pub bos_node_id: usize = 0;
     pub eos_node_id: usize = 1;
 
     pub static fn init(alloc: std.mem.Allocator, sentence: []const u8, bos_id: u32, eos_id: u32): !Lattice {
         const len = sentence.len;
         let nodes = ManagedVec<LatticeNode>.init(alloc);
-        let begin_nodes = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
-        errdefer begin_nodes.deinit(alloc);
-        let end_nodes = std.ArrayListUnmanaged(std.ArrayListUnmanaged(usize)).empty;
-        errdefer end_nodes.deinit(alloc);
+        let begin_nodes = ManagedVec<ManagedVec<usize> >.init(alloc);
+        let end_nodes = ManagedVec<ManagedVec<usize> >.init(alloc);
 
         let i: usize = 0;
         while (i <= len) {
-            begin_nodes.append(alloc, std.ArrayListUnmanaged(usize).empty)?;
-            end_nodes.append(alloc, std.ArrayListUnmanaged(usize).empty)?;
+            begin_nodes.push(ManagedVec<usize>.init(alloc))?;
+            end_nodes.push(ManagedVec<usize>.init(alloc))?;
             i += 1;
         }
 
@@ -60,7 +58,7 @@ pub struct Lattice {
             backtrace_score: 0.0,
             prev_node: null,
         })?;
-        end_nodes.items[0].append(alloc, 0)?;
+        end_nodes.items[0].push(0)?;
 
         // Node 1: EOS at pos len, length 0
         nodes.push(LatticeNode{
@@ -72,7 +70,7 @@ pub struct Lattice {
             backtrace_score: UNIGRAM_MIN_SCORE,
             prev_node: null,
         })?;
-        begin_nodes.items[len].append(alloc, 1)?;
+        begin_nodes.items[len].push(1)?;
 
         return Lattice{
             alloc: alloc,
@@ -88,22 +86,22 @@ pub struct Lattice {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.begin_nodes.items.len) {
-            _.begin_nodes.items[i].deinit(_.alloc);
+            _.begin_nodes.items[i].deinit();
             i += 1;
         }
         i = 0;
         while (i < _.end_nodes.items.len) {
-            _.end_nodes.items[i].deinit(_.alloc);
+            _.end_nodes.items[i].deinit();
             i += 1;
         }
-        _.begin_nodes.deinit(_.alloc);
-        _.end_nodes.deinit(_.alloc);
-        _.nodes.deinit(_.alloc);
+        _.begin_nodes.deinit();
+        _.end_nodes.deinit();
+        _.nodes.deinit();
     }
 
     pub fn insert(*_, pos: usize, length: usize, score: f64, id: u32): !void {
         const nid = _.nodes.items.len;
-        _.nodes.append(_.alloc, LatticeNode{
+        _.nodes.push(LatticeNode{
             id: id,
             node_id: nid,
             pos: pos,
@@ -112,8 +110,8 @@ pub struct Lattice {
             backtrace_score: UNIGRAM_MIN_SCORE,
             prev_node: null,
         })?;
-        _.begin_nodes.items[pos].append(_.alloc, nid)?;
-        _.end_nodes.items[pos + length].append(_.alloc, nid)?;
+        _.begin_nodes.items[pos].push(nid)?;
+        _.end_nodes.items[pos + length].push(nid)?;
     }
 
     // Run Viterbi dynamic programming to find maximum-likelihood segmentation
@@ -210,8 +208,8 @@ pub struct Lattice {
 
 pub struct Unigram {
     pub alloc: std.mem.Allocator;
-    pub pieces: std.ArrayListUnmanaged(UnigramPiece);
-    pub token_to_ids: std.StringHashMapUnmanaged(u32);
+    pub pieces: ManagedVec<UnigramPiece>;
+    pub token_to_ids: ManagedStringMap<u32>;
     pub unk_id: u32? = null;
     pub min_score: f64 = 0.0;
     pub max_piece_len: usize = 0;
@@ -220,8 +218,8 @@ pub struct Unigram {
     pub static fn init(alloc: std.mem.Allocator): Unigram {
         return Unigram{
             alloc: alloc,
-            pieces: std.ArrayListUnmanaged(UnigramPiece).empty,
-            token_to_ids: std.StringHashMapUnmanaged(u32).empty,
+            pieces: ManagedVec<UnigramPiece>.init(alloc),
+            token_to_ids: ManagedStringMap<u32>.init(alloc),
         };
     }
 
@@ -231,16 +229,16 @@ pub struct Unigram {
             unsafe { _.alloc.free(_.pieces.items[i].token); }
             i += 1;
         }
-        _.pieces.deinit(_.alloc);
-        _.token_to_ids.deinit(_.alloc);
+        _.pieces.deinit();
+        _.token_to_ids.deinit();
     }
 
     pub fn addPiece(*_, token: string, score: f64): !u32 {
         const id = _.pieces.items.len as u32;
         const dup = unsafe { _.alloc.dupe(u8, token) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.pieces.append(_.alloc, UnigramPiece{ token: dup, score: score, id: id })?;
-        _.token_to_ids.put(_.alloc, dup, id)?;
+        _.pieces.push(UnigramPiece{ token: dup, score: score, id: id })?;
+        _.token_to_ids.put(token, id)?;
         if (score < _.min_score || id == 0) {
             _.min_score = score;
         }

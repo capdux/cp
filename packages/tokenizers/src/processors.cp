@@ -1,6 +1,7 @@
 // Post-Processors: BertProcessing, RobertaProcessing, ByteLevelProcessor, TemplateProcessing
 // Ported from crates.io/tokenizers@0.23.2 src/processors/{bert,roberta,template,sequence,mod}.rs
 const std = @import("std");
+import { ManagedVec, ManagedStringMap } from "cap:col";
 import { TokErr, Offsets } from "./types.cp";
 import { Encoding, SequenceRange } from "./encoding.cp";
 
@@ -36,7 +37,7 @@ pub struct BertProcessing {
             if (p := pair_encoding.*) {
                 const start_b = out.len();
                 out.mergeWith(&p, false)?;
-                out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
+                out.sequence_ranges.push(SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
             }
             return out;
         }
@@ -57,7 +58,7 @@ pub struct BertProcessing {
             )?;
             i += 1;
         }
-        out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
+        out.sequence_ranges.push(SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
         out.push(_.sep.id, _.sep.token, Offsets.init(0, 0), 0, null, true, 1)?;
 
         if (p := pair_encoding.*) {
@@ -75,7 +76,7 @@ pub struct BertProcessing {
                 )?;
                 j += 1;
             }
-            out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
+            out.sequence_ranges.push(SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
             out.push(_.sep.id, _.sep.token, Offsets.init(0, 0), 1, null, true, 1)?;
         }
         return out;
@@ -111,7 +112,7 @@ pub struct RobertaProcessing {
             if (p := pair_encoding.*) {
                 const start_b = out.len();
                 out.mergeWith(&p, false)?;
-                out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
+                out.sequence_ranges.push(SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
             }
             return out;
         }
@@ -132,7 +133,7 @@ pub struct RobertaProcessing {
             )?;
             i += 1;
         }
-        out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
+        out.sequence_ranges.push(SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
         out.push(_.sep.id, _.sep.token, Offsets.init(0, 0), 0, null, true, 1)?;
 
         if (p := pair_encoding.*) {
@@ -151,7 +152,7 @@ pub struct RobertaProcessing {
                 )?;
                 j += 1;
             }
-            out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
+            out.sequence_ranges.push(SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
             out.push(_.sep.id, _.sep.token, Offsets.init(0, 0), 0, null, true, 1)?;
         }
         return out;
@@ -173,30 +174,31 @@ pub struct TemplatePiece {
 
 pub struct TemplateProcessing {
     pub alloc: std.mem.Allocator;
-    pub single: std.ArrayListUnmanaged(TemplatePiece);
-    pub pair: std.ArrayListUnmanaged(TemplatePiece);
-    pub special_ids: std.StringHashMapUnmanaged(u32);
+    pub single: ManagedVec<TemplatePiece>;
+    pub pair: ManagedVec<TemplatePiece>;
+    pub special_ids: ManagedStringMap<u32>;
 
     pub static fn init(alloc: std.mem.Allocator): TemplateProcessing {
         return TemplateProcessing{
             alloc: alloc,
-            single: std.ArrayListUnmanaged(TemplatePiece).empty,
-            pair: std.ArrayListUnmanaged(TemplatePiece).empty,
-            special_ids: std.StringHashMapUnmanaged(u32).empty,
+            single: ManagedVec<TemplatePiece>.init(alloc),
+            pair: ManagedVec<TemplatePiece>.init(alloc),
+            special_ids: ManagedStringMap<u32>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.single.deinit(_.alloc);
-        _.pair.deinit(_.alloc);
-        _.special_ids.deinit(_.alloc);
+        _.single.deinit();
+        _.pair.deinit();
+        _.special_ids.deinit();
     }
 
     pub fn addSpecialToken(*_, name: string, id: u32): !void {
-        _.special_ids.put(_.alloc, name, id)?;
+        _.special_ids.put(name, id)?;
     }
 
-    pub static fn parseTemplate(alloc: std.mem.Allocator, tmpl: string, out: *std.ArrayListUnmanaged(TemplatePiece)): !void {
+    pub static fn parseTemplate(alloc: std.mem.Allocator, tmpl: string, out: *ManagedVec<TemplatePiece>): !void {
+        * = alloc;
         out.clearRetainingCapacity();
         let i: usize = 0;
         while (i < tmpl.len) {
@@ -213,11 +215,11 @@ pub struct TemplateProcessing {
                 tid = std.fmt.parseInt(u32, num_s, 10) catch return TokErr.InvalidTemplate;
             }
             if (std.mem.eql(u8, name, "$A") || std.mem.eql(u8, name, "$0")) {
-                out.append(alloc, TemplatePiece{ kind: .SequenceA, type_id: tid })?;
+                out.push(TemplatePiece{ kind: .SequenceA, type_id: tid })?;
             } else if (std.mem.eql(u8, name, "$B") || std.mem.eql(u8, name, "$1")) {
-                out.append(alloc, TemplatePiece{ kind: .SequenceB, type_id: tid })?;
+                out.push(TemplatePiece{ kind: .SequenceB, type_id: tid })?;
             } else {
-                out.append(alloc, TemplatePiece{ kind: .SpecialToken, token_name: name, type_id: tid })?;
+                out.push(TemplatePiece{ kind: .SpecialToken, token_name: name, type_id: tid })?;
             }
         }
     }
@@ -258,7 +260,7 @@ pub struct TemplateProcessing {
                         )?;
                         i += 1;
                     }
-                    out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
+                    out.sequence_ranges.push(SequenceRange{ seq_id: 0, start: start_a, end: out.len() })?;
                 },
                 .SequenceB => {
                     if (pe := pair_encoding.*) {
@@ -276,7 +278,7 @@ pub struct TemplateProcessing {
                             )?;
                             j += 1;
                         }
-                        out.sequence_ranges.append(alloc, SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
+                        out.sequence_ranges.push(SequenceRange{ seq_id: 1, start: start_b, end: out.len() })?;
                     }
                 },
                 .SpecialToken => {

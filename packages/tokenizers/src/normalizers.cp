@@ -1,10 +1,10 @@
 // Normalizer suite: BertNormalizer, Lowercase, Strip, StripAccents, Replace, Prepend, Nmt, ByteLevel, Unicode, Sequence
 // Ported from crates.io/tokenizers@0.23.2 src/normalizers/*.rs
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import {
-    TokErr, decodeUtf8Char, encodeUtf8Char, isWhitespaceCp, isControlCp,
+    TokErr, Offsets, decodeUtf8Char, encodeUtf8Char, isWhitespaceCp, isControlCp,
 } from "./types.cp";
 import { NormalizedString } from "./normalized_string.cp";
 
@@ -133,8 +133,7 @@ pub struct UnicodeNormalizer {
         if (_.form == .NFKC || _.form == .NFKD) {
             // Convert full-width ASCII U+FF01..U+FF5E to ASCII U+0021..U+007E and U+3000 to ' '
             let new_norm = OwnedBytes.init(ns.alloc);
-            let new_aligns = std.ArrayListUnmanaged(@TypeOf(ns.alignments.items[0])).empty;
-            errdefer new_aligns.deinit(ns.alloc);
+            let new_aligns = ManagedVec<Offsets>.init(ns.alloc);
             const src = ns.normalized.items;
             let i: usize = 0;
             while (i < src.len) {
@@ -154,13 +153,13 @@ pub struct UnicodeNormalizer {
                 new_norm.appendSlice(enc_buf[0..n])?;
                 let k: usize = 0;
                 while (k < n) {
-                    new_aligns.append(ns.alloc, orig_span)?;
+                    new_aligns.push(orig_span)?;
                     k += 1;
                 }
                 i += step;
             }
-            ns.normalized.deinit(ns.alloc);
-            ns.alignments.deinit(ns.alloc);
+            ns.normalized.deinit();
+            ns.alignments.deinit();
             ns.normalized = new_norm;
             ns.alignments = new_aligns;
         }
@@ -236,21 +235,21 @@ pub struct NormalizerStep {
 
 pub struct SequenceNormalizer {
     pub alloc: std.mem.Allocator;
-    pub steps: std.ArrayListUnmanaged(NormalizerStep);
+    pub steps: ManagedVec<NormalizerStep>;
 
     pub static fn init(alloc: std.mem.Allocator): SequenceNormalizer {
         return SequenceNormalizer{
             alloc: alloc,
-            steps: std.ArrayListUnmanaged(NormalizerStep).empty,
+            steps: ManagedVec<NormalizerStep>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.steps.deinit(_.alloc);
+        _.steps.deinit();
     }
 
     pub fn add(*_, step: NormalizerStep): !void {
-        _.steps.append(_.alloc, step)?;
+        _.steps.push(step)?;
     }
 
     pub fn normalize(ns: *NormalizedString): !void {

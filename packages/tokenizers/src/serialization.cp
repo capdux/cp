@@ -1,5 +1,6 @@
 // HuggingFace `tokenizer.json` v1.0 serializer/deserializer, vocab.json codec, and StreamingDecoder / LruTokenCache
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import { TokErr, Offsets, Token, AddedToken, decodeUtf8Char, fnv1a64 } from "./types.cp";
 import { Encoding } from "./encoding.cp";
 import { BPE } from "./bpe.cp";
@@ -8,38 +9,40 @@ import { Unigram } from "./unigram.cp";
 import { Tokenizer, ModelKind } from "./tokenizer.cp";
 
 // Append a JSON-escaped string literal (with surrounding quotes) to `out`
-pub fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): !void {
-    out.append(alloc, '"')?;
+pub fn appendJsonString(alloc: std.mem.Allocator, out: *OwnedBytes, s: string): !void {
+    * = alloc;
+    out.appendByte('"')?;
     let i: usize = 0;
     while (i < s.len) {
         const c = s[i];
         switch (c) {
-            '"' => out.appendSlice(alloc, "\\\"")?,
-            '\\' => out.appendSlice(alloc, "\\\\")?,
-            '\n' => out.appendSlice(alloc, "\\n")?,
-            '\r' => out.appendSlice(alloc, "\\r")?,
-            '\t' => out.appendSlice(alloc, "\\t")?,
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
             else => {
                 if (c < 0x20) {
                     const hex = "0123456789abcdef";
                     const esc: [6]u8 = [ '\\', 'u', '0', '0', hex[(c >> 4) as usize], hex[(c & 0x0f) as usize] ];
-                    out.appendSlice(alloc, &esc)?;
+                    out.appendSlice(&esc)?;
                 } else {
-                    out.append(alloc, c)?;
+                    out.appendByte(c)?;
                 }
             },
         }
         i += 1;
     }
-    out.append(alloc, '"')?;
+    out.appendByte('"')?;
 }
 
-fn appendU64Dec(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u64): !void {
+fn appendU64Dec(alloc: std.mem.Allocator, out: *OwnedBytes, v: u64): !void {
+    * = alloc;
     let buf: [24]u8 = [0; 24];
     let pos: usize = 24;
     let tmp = v;
     if (tmp == 0) {
-        out.append(alloc, '0')?;
+        out.appendByte('0')?;
         return;
     }
     while (tmp > 0) {
@@ -47,158 +50,157 @@ fn appendU64Dec(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u
         buf[pos] = ('0' as u8) + ((tmp % 10) as u8);
         tmp /= 10;
     }
-    out.appendSlice(alloc, buf[pos..24])?;
+    out.appendSlice(buf[pos..24])?;
 }
 
 // Serialize a Tokenizer into HuggingFace `tokenizer.json` v1.0 format
 pub fn tokenizerToJson(alloc: std.mem.Allocator, tok: *const Tokenizer): ![]u8 {
-    let out = std.ArrayListUnmanaged(u8).empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
 
-    out.appendSlice(alloc, "{\"version\":\"1.0\",\"truncation\":")?;
+    out.appendSlice("{\"version\":\"1.0\",\"truncation\":")?;
     if (tr := tok.truncation) {
-        out.appendSlice(alloc, "{\"max_length\":")?;
+        out.appendSlice("{\"max_length\":")?;
         appendU64Dec(alloc, &out, tr.max_length as u64)?;
-        out.appendSlice(alloc, ",\"stride\":")?;
+        out.appendSlice(",\"stride\":")?;
         appendU64Dec(alloc, &out, tr.stride as u64)?;
-        out.append(alloc, '}')?;
+        out.appendByte('}')?;
     } else {
-        out.appendSlice(alloc, "null")?;
+        out.appendSlice("null")?;
     }
 
-    out.appendSlice(alloc, ",\"padding\":")?;
+    out.appendSlice(",\"padding\":")?;
     if (pad := tok.padding) {
-        out.appendSlice(alloc, "{\"pad_id\":")?;
+        out.appendSlice("{\"pad_id\":")?;
         appendU64Dec(alloc, &out, pad.pad_id as u64)?;
-        out.appendSlice(alloc, ",\"pad_token\":")?;
+        out.appendSlice(",\"pad_token\":")?;
         appendJsonString(alloc, &out, pad.pad_token)?;
-        out.append(alloc, '}')?;
+        out.appendByte('}')?;
     } else {
-        out.appendSlice(alloc, "null")?;
+        out.appendSlice("null")?;
     }
 
     // Added tokens
-    out.appendSlice(alloc, ",\"added_tokens\":[")?;
+    out.appendSlice(",\"added_tokens\":[")?;
     let ai: usize = 0;
     while (ai < tok.added_vocab.entries.items.len) {
-        if (ai > 0) { out.append(alloc, ',')?; }
+        if (ai > 0) { out.appendByte(',')?; }
         const entry = tok.added_vocab.entries.items[ai];
-        out.appendSlice(alloc, "{\"id\":")?;
+        out.appendSlice("{\"id\":")?;
         appendU64Dec(alloc, &out, entry.id as u64)?;
-        out.appendSlice(alloc, ",\"content\":")?;
+        out.appendSlice(",\"content\":")?;
         appendJsonString(alloc, &out, entry.token.content)?;
-        out.appendSlice(alloc, ",\"special\":")?;
-        out.appendSlice(alloc, if (entry.token.special) "true" else "false")?;
-        out.append(alloc, '}')?;
+        out.appendSlice(",\"special\":")?;
+        out.appendSlice(if (entry.token.special) "true" else "false")?;
+        out.appendByte('}')?;
         ai += 1;
     }
-    out.appendSlice(alloc, "],\"model\":{\"type\":")?;
+    out.appendSlice("],\"model\":{\"type\":")?;
 
     switch (tok.model_kind) {
         .Bpe => {
-            out.appendSlice(alloc, "\"BPE\",\"vocab\":{")?;
+            out.appendSlice("\"BPE\",\"vocab\":{")?;
             if (m := tok.bpe) {
                 let first = true;
                 let id: u32 = 0;
                 const cap = m.getVocabSize();
                 while ((id as usize) < cap + 64) {
                     if (t := m.idToToken(id)) {
-                        if (!first) { out.append(alloc, ',')?; }
+                        if (!first) { out.appendByte(',')?; }
                         appendJsonString(alloc, &out, t)?;
-                        out.append(alloc, ':')?;
+                        out.appendByte(':')?;
                         appendU64Dec(alloc, &out, id as u64)?;
                         first = false;
                     }
                     id += 1;
                 }
             }
-            out.appendSlice(alloc, "}}")?;
+            out.appendSlice("}}")?;
         },
         .WordPiece => {
-            out.appendSlice(alloc, "\"WordPiece\",\"vocab\":{")?;
+            out.appendSlice("\"WordPiece\",\"vocab\":{")?;
             if (m := tok.wordpiece) {
                 let first = true;
                 let id: u32 = 0;
                 const cap = m.getVocabSize();
                 while ((id as usize) < cap + 64) {
                     if (t := m.idToToken(id)) {
-                        if (!first) { out.append(alloc, ',')?; }
+                        if (!first) { out.appendByte(',')?; }
                         appendJsonString(alloc, &out, t)?;
-                        out.append(alloc, ':')?;
+                        out.appendByte(':')?;
                         appendU64Dec(alloc, &out, id as u64)?;
                         first = false;
                     }
                     id += 1;
                 }
             }
-            out.appendSlice(alloc, "}}")?;
+            out.appendSlice("}}")?;
         },
         .WordLevel => {
-            out.appendSlice(alloc, "\"WordLevel\",\"vocab\":{")?;
+            out.appendSlice("\"WordLevel\",\"vocab\":{")?;
             if (m := tok.wordlevel) {
                 let first = true;
                 let id: u32 = 0;
                 const cap = m.getVocabSize();
                 while ((id as usize) < cap + 64) {
                     if (t := m.idToToken(id)) {
-                        if (!first) { out.append(alloc, ',')?; }
+                        if (!first) { out.appendByte(',')?; }
                         appendJsonString(alloc, &out, t)?;
-                        out.append(alloc, ':')?;
+                        out.appendByte(':')?;
                         appendU64Dec(alloc, &out, id as u64)?;
                         first = false;
                     }
                     id += 1;
                 }
             }
-            out.appendSlice(alloc, "}}")?;
+            out.appendSlice("}}")?;
         },
         .Unigram => {
-            out.appendSlice(alloc, "\"Unigram\",\"vocab\":[")?;
+            out.appendSlice("\"Unigram\",\"vocab\":[")?;
             if (m := tok.unigram) {
                 let i: usize = 0;
                 while (i < m.pieces.items.len) {
-                    if (i > 0) { out.append(alloc, ',')?; }
-                    out.append(alloc, '[')?;
+                    if (i > 0) { out.appendByte(',')?; }
+                    out.appendByte('[')?;
                     appendJsonString(alloc, &out, m.pieces.items[i].token)?;
-                    out.append(alloc, ',')?;
+                    out.appendByte(',')?;
                     const sc_i64: i64 = @intFromFloat(m.pieces.items[i].score * 1000.0);
                     if (sc_i64 < 0) {
-                        out.append(alloc, '-')?;
+                        out.appendByte('-')?;
                         appendU64Dec(alloc, &out, (-sc_i64) as u64)?;
                     } else {
                         appendU64Dec(alloc, &out, sc_i64 as u64)?;
                     }
-                    out.append(alloc, ']')?;
+                    out.appendByte(']')?;
                     i += 1;
                 }
             }
-            out.appendSlice(alloc, "]}")?;
+            out.appendSlice("]}")?;
         },
     }
-    out.append(alloc, '}')?;
-    return out.toOwnedSlice(alloc);
+    out.appendByte('}')?;
+    return out.toOwnedSlice();
 }
 
 // Streaming incremental UTF-8 token decoder (holds back incomplete multi-byte UTF-8 sequences across tokens)
 pub struct StreamingDecoder {
     pub alloc: std.mem.Allocator;
-    pub pending_bytes: std.ArrayListUnmanaged(u8);
+    pub pending_bytes: OwnedBytes;
     pub emitted_tokens: usize = 0;
 
     pub static fn init(alloc: std.mem.Allocator): StreamingDecoder {
         return StreamingDecoder{
             alloc: alloc,
-            pending_bytes: std.ArrayListUnmanaged(u8).empty,
+            pending_bytes: OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.pending_bytes.deinit(_.alloc);
+        _.pending_bytes.deinit();
     }
 
     // Feed next decoded token bytes; returns complete valid UTF-8 chunk ready for display
     pub fn step(*_, alloc: std.mem.Allocator, token_bytes: []const u8): ![]u8 {
-        _.pending_bytes.appendSlice(_.alloc, token_bytes)?;
+        _.pending_bytes.appendSlice(token_bytes)?;
         _.emitted_tokens += 1;
 
         const buf = _.pending_bytes.items;
@@ -236,7 +238,7 @@ pub struct StreamingDecoder {
         if (rem > 0) {
             std.mem.copyForwards(u8, _.pending_bytes.items[0..rem], buf[valid_end..buf.len]);
         }
-        _.pending_bytes.shrinkRetainingCapacity(rem);
+        _.pending_bytes.truncate(rem);
         return out;
     }
 

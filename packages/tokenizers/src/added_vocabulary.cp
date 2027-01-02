@@ -1,7 +1,7 @@
 // `AddedVocabulary`: special & added token management, longest-match splitting, lstrip/rstrip/single_word
 // Ported from crates.io/tokenizers@0.23.2 src/tokenizer/added_vocabulary.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { TokErr, Offsets, AddedToken, isAlnumCp, isWhitespaceCp, decodeUtf8Char } from "./types.cp";
 import { NormalizedString } from "./normalized_string.cp";
@@ -14,18 +14,18 @@ pub struct AddedTokenEntry {
 
 pub struct AddedVocabulary {
     pub alloc: std.mem.Allocator;
-    pub entries: std.ArrayListUnmanaged(AddedTokenEntry);
-    pub content_to_id: std.StringHashMapUnmanaged(u32);
-    pub id_to_idx: std.AutoHashMapUnmanaged(u32, usize);
-    pub special_ids: std.AutoHashMapUnmanaged(u32, bool);
+    pub entries: ManagedVec<AddedTokenEntry>;
+    pub content_to_id: ManagedStringMap<u32>;
+    pub id_to_idx: ManagedAutoMap<u32, usize>;
+    pub special_ids: ManagedAutoMap<u32, bool>;
 
     pub static fn init(alloc: std.mem.Allocator): AddedVocabulary {
         return AddedVocabulary{
             alloc: alloc,
-            entries: std.ArrayListUnmanaged(AddedTokenEntry).empty,
-            content_to_id: std.StringHashMapUnmanaged(u32).empty,
-            id_to_idx: std.AutoHashMapUnmanaged(u32, usize).empty,
-            special_ids: std.AutoHashMapUnmanaged(u32, bool).empty,
+            entries: ManagedVec<AddedTokenEntry>.init(alloc),
+            content_to_id: ManagedStringMap<u32>.init(alloc),
+            id_to_idx: ManagedAutoMap<u32, usize>.init(alloc),
+            special_ids: ManagedAutoMap<u32, bool>.init(alloc),
         };
     }
 
@@ -35,10 +35,10 @@ pub struct AddedVocabulary {
             _.entries.items[i].token.deinit(_.alloc);
             i += 1;
         }
-        _.entries.deinit(_.alloc);
-        _.content_to_id.deinit(_.alloc);
-        _.id_to_idx.deinit(_.alloc);
-        _.special_ids.deinit(_.alloc);
+        _.entries.deinit();
+        _.content_to_id.deinit();
+        _.id_to_idx.deinit();
+        _.special_ids.deinit();
     }
 
     pub fn len(): usize {
@@ -55,11 +55,11 @@ pub struct AddedVocabulary {
             c.deinit(_.alloc);
         }
         const idx = _.entries.items.len;
-        _.entries.append(_.alloc, AddedTokenEntry{ id: assigned_id, token: cloned })?;
-        _.content_to_id.put(_.alloc, cloned.content, assigned_id)?;
-        _.id_to_idx.put(_.alloc, assigned_id, idx)?;
+        _.entries.push(AddedTokenEntry{ id: assigned_id, token: cloned })?;
+        _.content_to_id.put(cloned.content, assigned_id)?;
+        _.id_to_idx.put(assigned_id, idx)?;
         if (cloned.special) {
-            _.special_ids.put(_.alloc, assigned_id, true)?;
+            _.special_ids.put(assigned_id, true)?;
         }
         return true;
     }

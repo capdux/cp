@@ -1,7 +1,7 @@
 // Heap-accelerated BPE Parity Trainer, Chat Template Special Token Presets, and Prompt Budget Clipper
 // Ported from crates.io/tokenizers@0.23.2 src/models/bpe/parity_trainer.rs & utils
 const std = @import("std");
-import { ManagedVec, OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { TokErr, Offsets, decodeUtf8Char } from "./types.cp";
 import { BPE, MergeKey, MergeVal } from "./bpe.cp";
@@ -15,17 +15,17 @@ pub struct HeapPairItem {
 // Binary Max-Heap for O(log N) top-pair selection in BPE training
 pub struct PairMaxHeap {
     pub alloc: std.mem.Allocator;
-    pub items: std.ArrayListUnmanaged(HeapPairItem);
+    pub items: ManagedVec<HeapPairItem>;
 
     pub static fn init(alloc: std.mem.Allocator): PairMaxHeap {
         return PairMaxHeap{
             alloc: alloc,
-            items: std.ArrayListUnmanaged(HeapPairItem).empty,
+            items: ManagedVec<HeapPairItem>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.items.deinit(_.alloc);
+        _.items.deinit();
     }
 
     pub fn len(): usize { return _.items.items.len; }
@@ -40,7 +40,7 @@ pub struct PairMaxHeap {
     }
 
     pub fn push(*_, item: HeapPairItem): !void {
-        _.items.append(_.alloc, item)?;
+        _.items.push(item)?;
         let idx = _.items.items.len - 1;
         while (idx > 0) {
             const parent = (idx - 1) / 2;
@@ -123,30 +123,32 @@ pub struct BpeParityTrainer {
         }
 
         // 2. Count word frequencies
-        let word_counts = std.StringHashMapUnmanaged(u64).empty;
-        defer word_counts.deinit(alloc);
+        let word_counts = ManagedStringMap<u64>.init(alloc);
         i = 0;
         while (i < words.len) {
             if (words[i].len > 0) {
-                const gop = word_counts.getOrPut(alloc, words[i])?;
-                if (gop.found_existing) { gop.value_ptr.* += 1; } else { gop.value_ptr.* = 1; }
+                if (p := word_counts.getPtr(words[i])) { p.* += 1; } else { word_counts.put(words[i], 1)?; }
             }
             i += 1;
         }
 
         // 3. Encode words into symbol ID sequences
-        let seqs = std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)).empty;
+        let seqs = ManagedVec<ManagedVec<u32> >.init(alloc);
         defer {
             let k: usize = 0;
-            while (k < seqs.items.len) { seqs.items[k].deinit(alloc); k += 1; }
-            seqs.deinit(alloc);
+            while (k < seqs.items.len) { seqs.items[k].deinit(); k += 1; }
+            seqs.deinit();
         }
         let counts = ManagedVec<u64>.init(alloc);
 
-        let w_it = word_counts.iterator();
-        while (entry := w_it.next()) {
-            const w = entry.key_ptr.*;
-            const cnt = entry.value_ptr.*;
+        let w_slot: usize = 0;
+        while (w_slot < word_counts.slotCount()) {
+            if (!word_counts.isOccupied(w_slot)) {
+                w_slot += 1;
+                continue;
+            }
+            const w = word_counts.keyAt(w_slot);
+            const cnt = word_counts.valueAt(w_slot);
             let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             while (pos < w.len) {
@@ -171,16 +173,16 @@ pub struct BpeParityTrainer {
                 pos += step;
             }
             if (seq.items.len > 0) {
-                seqs.append(alloc, seq)?;
+                seqs.push(seq)?;
                 counts.push(cnt)?;
             } else {
                 seq.deinit();
             }
+            w_slot += 1;
         }
 
         // 4. Build initial pair frequency map and push into MaxHeap
-        let pair_counts = std.AutoHashMapUnmanaged(u64, u64).empty;
-        defer pair_counts.deinit(alloc);
+        let pair_counts = ManagedAutoMap<u64, u64>.init(alloc);
         let heap = PairMaxHeap.init(alloc);
         defer heap.deinit();
 
@@ -191,17 +193,20 @@ pub struct BpeParityTrainer {
             let j: usize = 0;
             while (j + 1 < seq.len) {
                 const pk = (MergeKey{ a: seq[j], b: seq[j + 1] }).pack();
-                const gop = pair_counts.getOrPut(alloc, pk)?;
-                if (gop.found_existing) { gop.value_ptr.* += cnt; } else { gop.value_ptr.* = cnt; }
+                if (p := pair_counts.getPtr(pk)) { p.* += cnt; } else { pair_counts.put(pk, cnt)?; }
                 j += 1;
             }
             si += 1;
         }
-        let p_it = pair_counts.iterator();
-        while (pe := p_it.next()) {
-            if (pe.value_ptr.* >= _.min_frequency) {
-                heap.push(HeapPairItem{ count: pe.value_ptr.*, pair_key: pe.key_ptr.* })?;
+        let p_slot: usize = 0;
+        while (p_slot < pair_counts.slotCount()) {
+            if (pair_counts.isOccupied(p_slot)) {
+                const pv = pair_counts.valueAt(p_slot);
+                if (pv >= _.min_frequency) {
+                    heap.push(HeapPairItem{ count: pv, pair_key: pair_counts.keyAt(p_slot) })?;
+                }
             }
+            p_slot += 1;
         }
 
         // 5. Lazy-deletion MaxHeap BPE merge loop
@@ -236,13 +241,12 @@ pub struct BpeParityTrainer {
             const new_id = next_id;
             model.addVocabToken(merged_str, new_id)?;
             next_id += 1;
-            model.merges.put(alloc, chosen.pair_key, MergeVal{ rank: rank, new_id: new_id })?;
+            model.merges.put(chosen.pair_key, MergeVal{ rank: rank, new_id: new_id })?;
             rank += 1;
-            pair_counts.put(alloc, chosen.pair_key, 0)?;
+            pair_counts.put(chosen.pair_key, 0)?;
 
             // Update affected word sequences and incrementally update neighbor pair counts
-            let dirty_pairs = std.AutoHashMapUnmanaged(u64, bool).empty;
-            defer dirty_pairs.deinit(alloc);
+            let dirty_pairs = ManagedAutoMap<u64, bool>.init(alloc);
 
             si = 0;
             while (si < seqs.items.len) {
@@ -259,16 +263,16 @@ pub struct BpeParityTrainer {
                                 const old_left = (MergeKey{ a: prev_id, b: id_a }).pack();
                                 const new_left = (MergeKey{ a: prev_id, b: new_id }).pack();
                                 decPairCount(&pair_counts, old_left, cnt);
-                                incPairCount(alloc, &pair_counts, new_left, cnt)?;
-                                dirty_pairs.put(alloc, new_left, true)?;
+                                incPairCount(&pair_counts, new_left, cnt)?;
+                                dirty_pairs.put(new_left, true)?;
                             }
                             if (r + 2 < seq.items.len) {
                                 const next_id_sym = seq.items[r + 2];
                                 const old_right = (MergeKey{ a: id_b, b: next_id_sym }).pack();
                                 const new_right = (MergeKey{ a: new_id, b: next_id_sym }).pack();
                                 decPairCount(&pair_counts, old_right, cnt);
-                                incPairCount(alloc, &pair_counts, new_right, cnt)?;
-                                dirty_pairs.put(alloc, new_right, true)?;
+                                incPairCount(&pair_counts, new_right, cnt)?;
+                                dirty_pairs.put(new_right, true)?;
                             }
                             seq.items[w] = new_id;
                             w += 1;
@@ -281,25 +285,29 @@ pub struct BpeParityTrainer {
                         }
                     }
                     if (changed) {
-                        seq.shrinkRetainingCapacity(w);
+                        seq.truncate(w);
                     }
                 }
                 si += 1;
             }
 
-            let d_it = dirty_pairs.keyIterator();
-            while (dk := d_it.next()) {
-                const cur_cnt = pair_counts.get(dk.*) orelse 0;
-                if (cur_cnt >= _.min_frequency) {
-                    heap.push(HeapPairItem{ count: cur_cnt, pair_key: dk.* })?;
+            let d_slot: usize = 0;
+            while (d_slot < dirty_pairs.slotCount()) {
+                if (dirty_pairs.isOccupied(d_slot)) {
+                    const dk = dirty_pairs.keyAt(d_slot);
+                    const cur_cnt = pair_counts.get(dk) orelse 0;
+                    if (cur_cnt >= _.min_frequency) {
+                        heap.push(HeapPairItem{ count: cur_cnt, pair_key: dk })?;
+                    }
                 }
+                d_slot += 1;
             }
         }
         return model;
     }
 }
 
-fn decPairCount(map: *std.AutoHashMapUnmanaged(u64, u64), key: u64, delta: u64) {
+fn decPairCount(map: *ManagedAutoMap<u64, u64>, key: u64, delta: u64) {
     if (ptr := map.getPtr(key)) {
         if (ptr.* > delta) {
             ptr.* -= delta;
@@ -309,12 +317,11 @@ fn decPairCount(map: *std.AutoHashMapUnmanaged(u64, u64), key: u64, delta: u64) 
     }
 }
 
-fn incPairCount(alloc: std.mem.Allocator, map: *std.AutoHashMapUnmanaged(u64, u64), key: u64, delta: u64): !void {
-    const gop = map.getOrPut(alloc, key)?;
-    if (gop.found_existing) {
-        gop.value_ptr.* += delta;
+fn incPairCount(map: *ManagedAutoMap<u64, u64>, key: u64, delta: u64): !void {
+    if (ptr := map.getPtr(key)) {
+        ptr.* += delta;
     } else {
-        gop.value_ptr.* = delta;
+        map.put(key, delta)?;
     }
 }
 

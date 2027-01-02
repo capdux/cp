@@ -1,7 +1,7 @@
 // Byte-Pair Encoding (BPE) model, Word doubly-linked symbol list, MergeMap, and BpeTrainer
 // Ported from crates.io/tokenizers@0.23.2 src/models/bpe/{model,word,trainer}.rs
 const std = @import("std");
-import { ManagedVec } from "cap:col";
+import { ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 
 import { TokErr, Offsets, Token, decodeUtf8Char, fnv1a64 } from "./types.cp";
 
@@ -34,17 +34,17 @@ pub struct MergeVal {
 
 pub struct BpeWord {
     pub alloc: std.mem.Allocator;
-    pub symbols: std.ArrayListUnmanaged(Symbol);
+    pub symbols: ManagedVec<Symbol>;
 
     pub static fn init(alloc: std.mem.Allocator): BpeWord {
         return BpeWord{
             alloc: alloc,
-            symbols: std.ArrayListUnmanaged(Symbol).empty,
+            symbols: ManagedVec<Symbol>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.symbols.deinit(_.alloc);
+        _.symbols.deinit();
     }
 
     pub fn add(*_, c: u32, byte_len: usize): !void {
@@ -53,7 +53,7 @@ pub struct BpeWord {
         if (idx > 0) {
             _.symbols.items[(idx - 1) as usize].next = idx;
         }
-        _.symbols.append(_.alloc, Symbol{
+        _.symbols.push(Symbol{
             c: c,
             prev: prev,
             next: -1,
@@ -62,7 +62,7 @@ pub struct BpeWord {
     }
 
     // Iteratively merge lowest-rank adjacent symbol pairs according to `merges`
-    pub fn mergeAll(*_, merges: *const std.AutoHashMapUnmanaged(u64, MergeVal)) {
+    pub fn mergeAll(*_, merges: *const ManagedAutoMap<u64, MergeVal>) {
         if (_.symbols.items.len < 2) {
             return;
         }
@@ -117,9 +117,9 @@ pub struct BpeWord {
 
 pub struct BPE {
     pub alloc: std.mem.Allocator;
-    pub vocab: std.StringHashMapUnmanaged(u32);
-    pub vocab_r: std.AutoHashMapUnmanaged(u32, []u8);
-    pub merges: std.AutoHashMapUnmanaged(u64, MergeVal);
+    pub vocab: ManagedStringMap<u32>;
+    pub vocab_r: ManagedAutoMap<u32, []u8>;
+    pub merges: ManagedAutoMap<u64, MergeVal>;
     pub unk_token: ([]u8)? = null;
     pub continuing_subword_prefix: ([]u8)? = null;
     pub end_of_word_suffix: ([]u8)? = null;
@@ -130,20 +130,23 @@ pub struct BPE {
     pub static fn init(alloc: std.mem.Allocator): BPE {
         return BPE{
             alloc: alloc,
-            vocab: std.StringHashMapUnmanaged(u32).empty,
-            vocab_r: std.AutoHashMapUnmanaged(u32, []u8).empty,
-            merges: std.AutoHashMapUnmanaged(u64, MergeVal).empty,
+            vocab: ManagedStringMap<u32>.init(alloc),
+            vocab_r: ManagedAutoMap<u32, []u8>.init(alloc),
+            merges: ManagedAutoMap<u64, MergeVal>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        let it = _.vocab_r.valueIterator();
-        while (ptr := it.next()) {
-            unsafe { _.alloc.free(ptr.*); }
+        let slot: usize = 0;
+        while (slot < _.vocab_r.slotCount()) {
+            if (_.vocab_r.isOccupied(slot)) {
+                unsafe { _.alloc.free(_.vocab_r.valueAt(slot)); }
+            }
+            slot += 1;
         }
-        _.vocab.deinit(_.alloc);
-        _.vocab_r.deinit(_.alloc);
-        _.merges.deinit(_.alloc);
+        _.vocab.deinit();
+        _.vocab_r.deinit();
+        _.merges.deinit();
         if (u := _.unk_token) { unsafe { _.alloc.free(u); } }
         if (p := _.continuing_subword_prefix) { unsafe { _.alloc.free(p); } }
         if (s := _.end_of_word_suffix) { unsafe { _.alloc.free(s); } }
@@ -155,8 +158,8 @@ pub struct BPE {
         }
         const dup = unsafe { _.alloc.dupe(u8, token) }?;
         errdefer { unsafe { _.alloc.free(dup); } }
-        _.vocab.put(_.alloc, dup, id)?;
-        _.vocab_r.put(_.alloc, id, dup)?;
+        _.vocab.put(token, id)?;
+        _.vocab_r.put(id, dup)?;
     }
 
     pub fn addMerge(*_, a: string, b: string, rank: u32): !void {
@@ -168,7 +171,7 @@ pub struct BPE {
         @memcpy(merged[a.len..], b);
         const new_id = _.vocab.get(merged) orelse return TokErr.TokenNotFound;
         const key = (MergeKey{ a: id_a, b: id_b }).pack();
-        _.merges.put(_.alloc, key, MergeVal{ rank: rank, new_id: new_id })?;
+        _.merges.put(key, MergeVal{ rank: rank, new_id: new_id })?;
     }
 
     pub fn setUnkToken(*_, unk: string): !void {
@@ -282,8 +285,7 @@ pub struct BPE {
 
         word.mergeAll(&_.merges);
 
-        let result = std.ArrayListUnmanaged(Token).empty;
-        errdefer result.deinit(alloc);
+        let result = ManagedVec<Token>.init(alloc);
         let cur: i32 = 0;
         let offset: usize = 0;
         while (cur >= 0 && (cur as usize) < word.symbols.items.len) {
@@ -291,12 +293,12 @@ pub struct BPE {
             if (sym.len > 0) {
                 const tok_str = _.idToToken(sym.c) orelse "";
                 const dup = unsafe { alloc.dupe(u8, tok_str) }?;
-                result.append(alloc, Token.init(sym.c, dup, Offsets.init(offset, offset + sym.len)))?;
+                result.push(Token.init(sym.c, dup, Offsets.init(offset, offset + sym.len)))?;
                 offset += sym.len;
             }
             cur = sym.next;
         }
-        return result.toOwnedSlice(alloc);
+        return result.toOwnedSlice();
     }
 }
 
@@ -334,38 +336,40 @@ pub struct BpeTrainer {
         }
 
         // 2. Count word frequencies & collect initial character alphabet
-        let word_counts = std.StringHashMapUnmanaged(u64).empty;
-        defer word_counts.deinit(alloc);
+        let word_counts = ManagedStringMap<u64>.init(alloc);
         let wi: usize = 0;
         while (wi < words.len) {
             const w = words[wi];
             if (w.len > 0) {
-                const gop = word_counts.getOrPut(alloc, w)?;
-                if (gop.found_existing) {
-                    gop.value_ptr.* += 1;
+                if (p := word_counts.getPtr(w)) {
+                    p.* += 1;
                 } else {
-                    gop.value_ptr.* = 1;
+                    word_counts.put(w, 1)?;
                 }
             }
             wi += 1;
         }
 
         // Build tokenized word sequences (lists of symbol IDs)
-        let seqs = std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)).empty;
+        let seqs = ManagedVec<ManagedVec<u32> >.init(alloc);
         defer {
             let si: usize = 0;
             while (si < seqs.items.len) {
-                seqs.items[si].deinit(alloc);
+                seqs.items[si].deinit();
                 si += 1;
             }
-            seqs.deinit(alloc);
+            seqs.deinit();
         }
         let counts = ManagedVec<u64>.init(alloc);
 
-        let w_it = word_counts.iterator();
-        while (entry := w_it.next()) {
-            const w = entry.key_ptr.*;
-            const cnt = entry.value_ptr.*;
+        let w_slot: usize = 0;
+        while (w_slot < word_counts.slotCount()) {
+            if (!word_counts.isOccupied(w_slot)) {
+                w_slot += 1;
+                continue;
+            }
+            const w = word_counts.keyAt(w_slot);
+            const cnt = word_counts.valueAt(w_slot);
             let seq = ManagedVec<u32>.init(alloc);
             let pos: usize = 0;
             while (pos < w.len) {
@@ -383,15 +387,15 @@ pub struct BpeTrainer {
                 seq.push(cid)?;
                 pos += step;
             }
-            seqs.append(alloc, seq)?;
+            seqs.push(seq)?;
             counts.push(cnt)?;
+            w_slot += 1;
         }
 
         // 3. Iteratively find most frequent adjacent pair and merge
         let rank: u32 = 0;
         while (model.getVocabSize() < _.vocab_size) {
-            let pair_counts = std.AutoHashMapUnmanaged(u64, u64).empty;
-            defer pair_counts.deinit(alloc);
+            let pair_counts = ManagedAutoMap<u64, u64>.init(alloc);
 
             let si: usize = 0;
             while (si < seqs.items.len) {
@@ -401,11 +405,10 @@ pub struct BpeTrainer {
                     let j: usize = 0;
                     while (j + 1 < seq.len) {
                         const pk = (MergeKey{ a: seq[j], b: seq[j + 1] }).pack();
-                        const gop = pair_counts.getOrPut(alloc, pk)?;
-                        if (gop.found_existing) {
-                            gop.value_ptr.* += cnt;
+                        if (p := pair_counts.getPtr(pk)) {
+                            p.* += cnt;
                         } else {
-                            gop.value_ptr.* = cnt;
+                            pair_counts.put(pk, cnt)?;
                         }
                         j += 1;
                     }
@@ -415,12 +418,16 @@ pub struct BpeTrainer {
 
             let best_pair: u64 = 0;
             let best_count: u64 = 0;
-            let p_it = pair_counts.iterator();
-            while (pe := p_it.next()) {
-                if (pe.value_ptr.* > best_count) {
-                    best_count = pe.value_ptr.*;
-                    best_pair = pe.key_ptr.*;
+            let p_slot: usize = 0;
+            while (p_slot < pair_counts.slotCount()) {
+                if (pair_counts.isOccupied(p_slot)) {
+                    const pv = pair_counts.valueAt(p_slot);
+                    if (pv > best_count) {
+                        best_count = pv;
+                        best_pair = pair_counts.keyAt(p_slot);
+                    }
                 }
+                p_slot += 1;
             }
             if (best_count < _.min_frequency) {
                 break;
@@ -438,7 +445,7 @@ pub struct BpeTrainer {
             const new_id = next_id;
             model.addVocabToken(merged_str, new_id)?;
             next_id += 1;
-            model.merges.put(alloc, best_pair, MergeVal{ rank: rank, new_id: new_id })?;
+            model.merges.put(best_pair, MergeVal{ rank: rank, new_id: new_id })?;
             rank += 1;
 
             // Replace pair in all word sequences
@@ -459,7 +466,7 @@ pub struct BpeTrainer {
                             read_i += 1;
                         }
                     }
-                    seq.shrinkRetainingCapacity(write_i);
+                    seq.truncate(write_i);
                 }
                 si += 1;
             }

@@ -48,14 +48,13 @@ pub struct Gpt2RegexSplitter {
     }
 
     pub fn splitText(alloc: std.mem.Allocator, text: string): ![]Offsets {
-        let out = std.ArrayListUnmanaged(Offsets).empty;
-        errdefer out.deinit(alloc);
+        let out = ManagedVec<Offsets>.init(alloc);
         let pos: usize = 0;
         while (pos < text.len) {
             // 1. Contractions
             const clen = matchContractionLen(text[pos..]);
             if (clen > 0) {
-                out.append(alloc, Offsets.init(pos, pos + clen))?;
+                out.push(Offsets.init(pos, pos + clen))?;
                 pos += clen;
                 continue;
             }
@@ -82,7 +81,7 @@ pub struct Gpt2RegexSplitter {
                     if (!isUnicodeLetter(dc.cp)) { break; }
                     scan += if (dc.byte_len == 0) 1 as usize else dc.byte_len;
                 }
-                out.append(alloc, Offsets.init(pos, scan))?;
+                out.push(Offsets.init(pos, scan))?;
                 pos = scan;
                 continue;
             }
@@ -98,7 +97,7 @@ pub struct Gpt2RegexSplitter {
                     scan += if (dc.byte_len == 0) 1 as usize else dc.byte_len;
                     digits += 1;
                 }
-                out.append(alloc, Offsets.init(pos, scan))?;
+                out.push(Offsets.init(pos, scan))?;
                 pos = scan;
                 continue;
             }
@@ -113,7 +112,7 @@ pub struct Gpt2RegexSplitter {
                     }
                     scan += if (dc.byte_len == 0) 1 as usize else dc.byte_len;
                 }
-                out.append(alloc, Offsets.init(pos, scan))?;
+                out.push(Offsets.init(pos, scan))?;
                 pos = scan;
                 continue;
             }
@@ -130,14 +129,14 @@ pub struct Gpt2RegexSplitter {
             }
             if (ws_end < text.len && last_ws_start > pos) {
                 // Leave last whitespace char attached to the following token
-                out.append(alloc, Offsets.init(pos, last_ws_start))?;
+                out.push(Offsets.init(pos, last_ws_start))?;
                 pos = last_ws_start;
             } else {
-                out.append(alloc, Offsets.init(pos, ws_end))?;
+                out.push(Offsets.init(pos, ws_end))?;
                 pos = ws_end;
             }
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn preTokenize(pts: *PreTokenizedString): !void {
@@ -167,7 +166,7 @@ pub struct Gpt2RegexSplitter {
             pts.splits.items[k].deinit(pts.alloc);
             k += 1;
         }
-        pts.splits.deinit(pts.alloc);
+        pts.splits.deinit();
         pts.splits = next;
     }
 }
@@ -265,7 +264,7 @@ pub struct SplitPreTokenizer {
             pts.splits.items[k].deinit(pts.alloc);
             k += 1;
         }
-        pts.splits.deinit(pts.alloc);
+        pts.splits.deinit();
         pts.splits = next;
     }
 }
@@ -286,21 +285,21 @@ pub struct CharDelimiterSplit {
 
 pub struct SequencePreTokenizer {
     pub alloc: std.mem.Allocator;
-    pub steps: std.ArrayListUnmanaged(PreTokenizer);
+    pub steps: ManagedVec<PreTokenizer>;
 
     pub static fn init(alloc: std.mem.Allocator): SequencePreTokenizer {
         return SequencePreTokenizer{
             alloc: alloc,
-            steps: std.ArrayListUnmanaged(PreTokenizer).empty,
+            steps: ManagedVec<PreTokenizer>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.steps.deinit(_.alloc);
+        _.steps.deinit();
     }
 
     pub fn add(*_, pt: PreTokenizer): !void {
-        _.steps.append(_.alloc, pt)?;
+        _.steps.push(pt)?;
     }
 
     pub fn preTokenize(pts: *PreTokenizedString): !void {
