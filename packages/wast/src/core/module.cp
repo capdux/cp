@@ -43,6 +43,7 @@ import {
     parseDylink0AnnotationBody,
 } from "./custom.cp";
 import { Expression } from "./expr.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -204,8 +205,8 @@ pub struct Module {
     pub id: Id?,
     pub name: NameAnnotation?,
     pub kind: ModuleKind,
-    pub fields: std.ArrayListUnmanaged(ModuleField),
-    pub binary_chunks: std.ArrayListUnmanaged([]const u8),
+    pub fields: ManagedVec<ModuleField>,
+    pub binary_chunks: ManagedVec<[]const u8>,
 
     pub static fn initText(span: Span, id: Id?, name: NameAnnotation?): Module {
         return Module {
@@ -213,8 +214,8 @@ pub struct Module {
             id: id,
             name: name,
             kind: ModuleKind.Text,
-            fields: std.ArrayListUnmanaged(ModuleField).empty,
-            binary_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            fields: ManagedVec<ModuleField>.init(std.heap.page_allocator),
+            binary_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -224,8 +225,8 @@ pub struct Module {
             id: id,
             name: name,
             kind: ModuleKind.Binary,
-            fields: std.ArrayListUnmanaged(ModuleField).empty,
-            binary_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            fields: ManagedVec<ModuleField>.init(std.heap.page_allocator),
+            binary_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -235,8 +236,8 @@ pub struct Module {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
-        _.binary_chunks.deinit(alloc);
+        _.fields.deinit();
+        _.binary_chunks.deinit();
     }
 }
 
@@ -312,19 +313,21 @@ pub fn parseModuleAfterKeyword(p: *Parser, span: Span): Module! {
 
     if (p.tryParseKeyword("binary")) {
         let m = Module.initBinary(span, id, name);
+        m.binary_chunks.alloc = alloc;
         errdefer m.deinit(alloc);
         while (!p.isEmpty()) {
             const bytes = try p.parseStringBytes();
-            try m.binary_chunks.append(alloc, bytes);
+            try m.binary_chunks.push(bytes);
         }
         return m;
     }
 
     let m = Module.initText(span, id, name);
+    m.fields.alloc = alloc;
     errdefer m.deinit(alloc);
     while (!p.isEmpty()) {
         const field = try parseModuleField(p);
-        try m.fields.append(alloc, field);
+        try m.fields.push(field);
     }
     return m;
 }
@@ -340,10 +343,11 @@ pub fn parseCoreModule(p: *Parser): Module! {
     // Abbreviated WAT module without outer `(module ...)` wrapper
     const span = p.curSpan();
     let m = Module.initText(span, null, null);
+    m.fields.alloc = alloc;
     errdefer m.deinit(alloc);
     while (!p.isEmpty()) {
         const field = try parseModuleField(p);
-        try m.fields.append(alloc, field);
+        try m.fields.push(field);
     }
     return m;
 }

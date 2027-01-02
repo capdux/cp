@@ -11,7 +11,7 @@ import {
     V128Const,
 } from "./token.cp";
 import { Parser } from "./parser.cp";
-import { HeapType, parseHeapType } from "./core/types.cp";
+import { HeapType, HeapTypeKind, parseHeapType } from "./core/types.cp";
 import { parseV128Const } from "./core/expr_simd.cp";
 import { Module, parseModuleAfterKeyword } from "./core/module.cp";
 import {
@@ -21,6 +21,7 @@ import {
     parseComponentAfterKeyword,
     parseWatDoc,
 } from "./component/component.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -174,14 +175,14 @@ pub struct QuoteWat {
     pub kind: QuoteWatKind,
     pub span: Span,
     pub wat: Wat?,
-    pub quote_chunks: std.ArrayListUnmanaged([]const u8),
+    pub quote_chunks: ManagedVec<[]const u8>,
 
     pub static fn fromWat(span: Span, w: Wat): QuoteWat {
         return QuoteWat {
             kind: QuoteWatKind.Wat,
             span: span,
             wat: w,
-            quote_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            quote_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -190,13 +191,13 @@ pub struct QuoteWat {
             kind: if (is_comp) QuoteWatKind.QuoteComponent else QuoteWatKind.QuoteModule,
             span: span,
             wat: null,
-            quote_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            quote_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.wat != null) _.wat.?.deinit(alloc);
-        _.quote_chunks.deinit(alloc);
+        _.quote_chunks.deinit();
     }
 }
 
@@ -205,19 +206,20 @@ pub struct WastInvoke {
     pub span: Span,
     pub module: Id?,
     pub name: []const u8,
-    pub args: std.ArrayListUnmanaged(WastArgCore),
+    pub args: ManagedVec<WastArgCore>,
 
     pub static fn init(span: Span, module: Id?, name: []const u8): WastInvoke {
         return WastInvoke {
             span: span,
             module: module,
             name: name,
-            args: std.ArrayListUnmanaged(WastArgCore).empty,
+            args: ManagedVec<WastArgCore>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.args.deinit(alloc);
+        * = alloc;
+        _.args.deinit();
     }
 }
 
@@ -305,7 +307,7 @@ pub struct WastDirective {
     pub message: []const u8,
     pub invoke: WastInvoke?,
     pub exec: WastExecute?,
-    pub results: std.ArrayListUnmanaged(WastRetCore),
+    pub results: ManagedVec<WastRetCore>,
 
     pub static fn init(kind: WastDirectiveKind, span: Span): WastDirective {
         return WastDirective {
@@ -318,7 +320,7 @@ pub struct WastDirective {
             message: "",
             invoke: null,
             exec: null,
-            results: std.ArrayListUnmanaged(WastRetCore).empty,
+            results: ManagedVec<WastRetCore>.init(std.heap.page_allocator),
         };
     }
 
@@ -326,17 +328,17 @@ pub struct WastDirective {
         if (_.quote_wat != null) _.quote_wat.?.deinit(alloc);
         if (_.invoke != null) _.invoke.?.deinit(alloc);
         if (_.exec != null) _.exec.?.deinit(alloc);
-        _.results.deinit(alloc);
+        _.results.deinit();
     }
 }
 
 /// A parsed `*.wast` script containing an ordered list of directives.
 pub struct Wast {
-    pub directives: std.ArrayListUnmanaged(WastDirective),
+    pub directives: ManagedVec<WastDirective>,
 
     pub static fn init(): Wast {
         return Wast {
-            directives: std.ArrayListUnmanaged(WastDirective).empty,
+            directives: ManagedVec<WastDirective>.init(std.heap.page_allocator),
         };
     }
 
@@ -346,7 +348,7 @@ pub struct Wast {
             _.directives.items[i].deinit(alloc);
             i += 1;
         }
-        _.directives.deinit(alloc);
+        _.directives.deinit();
     }
 
     pub fn len(): usize {
@@ -362,19 +364,20 @@ pub struct Wast {
 pub fn parseWast(p: *Parser): Wast! {
     const alloc = p.alloc();
     let wast = Wast.init();
+    wast.directives.alloc = alloc;
     errdefer wast.deinit(alloc);
 
     if (isWastDirectiveAhead(p)) {
         while (!p.isEmpty()) {
             const d = try parseWastDirective(p);
-            try wast.directives.append(alloc, d);
+            try wast.directives.push(d);
         }
     } else {
         const span = p.curSpan();
         const w = try parseWatDoc(p);
         let d = WastDirective.init(WastDirectiveKind.Module, span);
         d.quote_wat = QuoteWat.fromWat(span, w);
-        try wast.directives.append(alloc, d);
+        try wast.directives.push(d);
     }
 
     return wast;
@@ -443,10 +446,11 @@ pub fn parseWastDirective(p: *Parser): WastDirective! {
 
     if (std.mem.eql(u8, kw, "assert_return")) {
         let d = WastDirective.init(WastDirectiveKind.AssertReturn, span);
+        d.results.alloc = alloc;
         errdefer d.deinit(alloc);
         d.exec = try parseWastExecute(&sub);
         while (!sub.isEmpty()) {
-            try d.results.append(alloc, try parseWastRetCore(&sub));
+            try d.results.push(try parseWastRetCore(&sub));
         }
         return d;
     }
@@ -542,9 +546,10 @@ fn parseQuoteModuleBody(p: *Parser, span: Span): QuoteWat! {
     if (p.peekKeyword("quote")) {
         * = try p.parseKeyword("quote");
         let q = QuoteWat.initQuote(span, false);
+        q.quote_chunks.alloc = alloc;
         errdefer q.deinit(alloc);
         while (!p.isEmpty()) {
-            try q.quote_chunks.append(alloc, try p.parseStringBytes());
+            try q.quote_chunks.push(try p.parseStringBytes());
         }
         return q;
     }
@@ -557,9 +562,10 @@ fn parseQuoteComponentBody(p: *Parser, span: Span): QuoteWat! {
     if (p.peekKeyword("quote")) {
         * = try p.parseKeyword("quote");
         let q = QuoteWat.initQuote(span, true);
+        q.quote_chunks.alloc = alloc;
         errdefer q.deinit(alloc);
         while (!p.isEmpty()) {
-            try q.quote_chunks.append(alloc, try p.parseStringBytes());
+            try q.quote_chunks.push(try p.parseStringBytes());
         }
         return q;
     }
@@ -572,9 +578,10 @@ fn parseWastInvokeBody(p: *Parser, span: Span): WastInvoke! {
     const mod_id = try p.tryParseId();
     const name = try p.parseString();
     let inv = WastInvoke.init(span, mod_id, name);
+    inv.args.alloc = alloc;
     errdefer inv.deinit(alloc);
     while (!p.isEmpty()) {
-        try inv.args.append(alloc, try parseWastArgCore(p));
+        try inv.args.push(try parseWastArgCore(p));
     }
     return inv;
 }

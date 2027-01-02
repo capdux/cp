@@ -3,6 +3,7 @@
 
 import { Span } from "./error.cp";
 import { Id, Index, IndexKind } from "./token.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -45,20 +46,21 @@ pub struct NamespaceEntry {
 /// A WebAssembly index space mapping symbolic `$id`s to dense 0-based `u32` indices.
 /// Mirrors `wast::names::Namespace`.
 pub struct Namespace {
-    pub entries: std.ArrayListUnmanaged(NamespaceEntry),
+    pub entries: ManagedVec<NamespaceEntry>,
     pub count: u32,
     pub desc: []const u8,
 
     pub static fn init(desc: []const u8): Namespace {
         return Namespace {
-            entries: std.ArrayListUnmanaged(NamespaceEntry).empty,
+            entries: ManagedVec<NamespaceEntry>.init(std.heap.page_allocator),
             count: 0,
             desc: desc,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn clear(*_) {
@@ -75,7 +77,8 @@ pub struct Namespace {
             if (_.lookup(id) != null) {
                 return error.DuplicateName;
             }
-            try _.entries.append(alloc, NamespaceEntry { id: id, index: idx });
+            if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+            try _.entries.push(NamespaceEntry { id: id, index: idx });
         }
         return idx;
     }
@@ -85,7 +88,8 @@ pub struct Namespace {
         if (_.lookup(id) != null) {
             return error.DuplicateName;
         }
-        try _.entries.append(alloc, NamespaceEntry { id: id, index: idx });
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        try _.entries.push(NamespaceEntry { id: id, index: idx });
         if (idx >= _.count) {
             _.count = idx + 1;
         }
@@ -147,16 +151,17 @@ pub struct Namespace {
 /// A stack of block/loop/if labels for resolving branch target indices inside a function body.
 /// Labels are resolved innermost-first (relative depth 0 = innermost enclosing block).
 pub struct LabelStack {
-    pub labels: std.ArrayListUnmanaged(Id?),
+    pub labels: ManagedVec<Id?>,
 
     pub static fn init(): LabelStack {
         return LabelStack {
-            labels: std.ArrayListUnmanaged(Id?).empty,
+            labels: ManagedVec<Id?>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.labels.deinit(alloc);
+        * = alloc;
+        _.labels.deinit();
     }
 
     pub fn clear(*_) {
@@ -164,7 +169,8 @@ pub struct LabelStack {
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, label: Id?): void! {
-        try _.labels.append(alloc, label);
+        if (_.labels.buf.len == 0) _.labels.alloc = alloc;
+        try _.labels.push(label);
     }
 
     pub fn pop(*_) {

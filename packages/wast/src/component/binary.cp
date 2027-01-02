@@ -46,18 +46,19 @@ import {
 import { ComponentExternDesc, ComponentExternDescKind } from "./import_export.cp";
 import { Component, ComponentKind, ComponentField, ComponentFieldKind } from "./component.cp";
 import { resolveComponent } from "./resolve.cp";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
 /// Resolves and encodes a Component Model `Component` to its `.wasm` binary format.
 pub fn encodeComponent(alloc: std.mem.Allocator, comp: *Component, opts: EncodeOptions): []u8! {
     if (comp.kind == ComponentKind.Binary) {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         for (chunk of comp.binary_chunks.items) {
-            try out.appendSlice(alloc, chunk);
+            try out.appendSlice(chunk);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     let ns = try resolveComponent(alloc, comp);

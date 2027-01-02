@@ -29,7 +29,7 @@ pub struct ValidationIssue {
 
 /// Aggregated validation report for a Core WebAssembly `Module`.
 pub struct ValidationReport {
-    pub issues: std.ArrayListUnmanaged(ValidationIssue),
+    pub issues: ManagedVec<ValidationIssue>,
     pub type_count: u32,
     pub func_count: u32,
     pub table_count: u32,
@@ -43,7 +43,7 @@ pub struct ValidationReport {
 
     pub static fn init(): ValidationReport {
         return ValidationReport {
-            issues: std.ArrayListUnmanaged(ValidationIssue).empty,
+            issues: ManagedVec<ValidationIssue>.init(std.heap.page_allocator),
             type_count: 0,
             func_count: 0,
             table_count: 0,
@@ -58,7 +58,8 @@ pub struct ValidationReport {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.issues.deinit(alloc);
+        * = alloc;
+        _.issues.deinit();
     }
 
     pub fn isOk(): bool {
@@ -77,7 +78,8 @@ pub struct ValidationReport {
     }
 
     pub fn addError(*_, alloc: std.mem.Allocator, span: Span, msg: []const u8): void! {
-        try _.issues.append(alloc, ValidationIssue {
+        if (_.issues.buf.len == 0) _.issues.alloc = alloc;
+        try _.issues.push(ValidationIssue {
             severity: IssueSeverity.Error,
             span: span,
             message: msg,
@@ -85,7 +87,8 @@ pub struct ValidationReport {
     }
 
     pub fn addWarning(*_, alloc: std.mem.Allocator, span: Span, msg: []const u8): void! {
-        try _.issues.append(alloc, ValidationIssue {
+        if (_.issues.buf.len == 0) _.issues.alloc = alloc;
+        try _.issues.push(ValidationIssue {
             severity: IssueSeverity.Warning,
             span: span,
             message: msg,

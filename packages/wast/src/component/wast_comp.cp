@@ -4,6 +4,7 @@
 import { Span } from "../error.cp";
 import { Float32, Float64 } from "../token.cp";
 import { Parser } from "../parser.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -53,9 +54,9 @@ pub struct WastVal {
     pub is_ok: bool,
     pub has_payload: bool,
     pub payload: (*WastVal)?,
-    pub items: std.ArrayListUnmanaged(*WastVal),
-    pub fields: std.ArrayListUnmanaged(WastValField),
-    pub flag_names: std.ArrayListUnmanaged([]const u8),
+    pub items: ManagedVec<*WastVal>,
+    pub fields: ManagedVec<WastValField>,
+    pub flag_names: ManagedVec<[]const u8>,
 
     pub static fn init(kind: WastValKind): WastVal {
         return WastVal {
@@ -71,9 +72,9 @@ pub struct WastVal {
             is_ok: true,
             has_payload: false,
             payload: null,
-            items: std.ArrayListUnmanaged(*WastVal).empty,
-            fields: std.ArrayListUnmanaged(WastValField).empty,
-            flag_names: std.ArrayListUnmanaged([]const u8).empty,
+            items: ManagedVec<*WastVal>.init(std.heap.page_allocator),
+            fields: ManagedVec<WastValField>.init(std.heap.page_allocator),
+            flag_names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -171,13 +172,13 @@ pub struct WastVal {
             it.deinit(alloc);
             unsafe { alloc.destroy(it); }
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
         for (fld of _.fields.items) {
             fld.value.deinit(alloc);
             unsafe { alloc.destroy(fld.value); }
         }
-        _.fields.deinit(alloc);
-        _.flag_names.deinit(alloc);
+        _.fields.deinit();
+        _.flag_names.deinit();
     }
 
     /// Deep structural equality check for Component Model `WastVal`.
@@ -341,17 +342,19 @@ pub fn parseWastVal(p: *Parser): WastVal! {
     if (std.mem.eql(u8, kw, "list.const") || std.mem.eql(u8, kw, "tuple.const")) {
         const is_list = std.mem.eql(u8, kw, "list.const");
         let w = WastVal.init(if (is_list) WastValKind.List else WastValKind.Tuple);
+        w.items.alloc = alloc;
         errdefer w.deinit(alloc);
         while (!sub.isEmpty()) {
             const elem = try parseWastVal(&sub);
             let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = elem;
-            try w.items.append(alloc, ptr);
+            try w.items.push(ptr);
         }
         return w;
     }
     if (std.mem.eql(u8, kw, "record.const")) {
         let w = WastVal.init(WastValKind.Record);
+        w.fields.alloc = alloc;
         errdefer w.deinit(alloc);
         while (!sub.isEmpty()) {
             let fsub = try sub.enterParens();
@@ -361,15 +364,16 @@ pub fn parseWastVal(p: *Parser): WastVal! {
             try fsub.expectEmpty();
             let ptr = try unsafe { alloc.create(WastVal) };
             ptr.* = fval;
-            try w.fields.append(alloc, WastValField { name: fname, value: ptr });
+            try w.fields.push(WastValField { name: fname, value: ptr });
         }
         return w;
     }
     if (std.mem.eql(u8, kw, "flags.const")) {
         let w = WastVal.init(WastValKind.Flags);
+        w.flag_names.alloc = alloc;
         errdefer w.deinit(alloc);
         while (!sub.isEmpty()) {
-            try w.flag_names.append(alloc, try sub.parseString());
+            try w.flag_names.push(try sub.parseString());
         }
         return w;
     }

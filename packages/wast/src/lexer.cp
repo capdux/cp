@@ -3,6 +3,7 @@
 
 import { Span, LexError, WastError, ErrorKind } from "./error.cp";
 import { Token, TokenKind, isIdChar, hexDigitValue } from "./token.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -308,15 +309,15 @@ pub struct Lexer {
     }
 
     /// Tokenizes the entire input, collecting all non-trivia tokens into `out`.
-    pub fn tokenizeNonTrivia(*_, alloc: std.mem.Allocator): std.ArrayListUnmanaged(Token)! {
-        let out = std.ArrayListUnmanaged(Token).empty;
-        errdefer out.deinit(alloc);
+    pub fn tokenizeNonTrivia(*_, alloc: std.mem.Allocator): ManagedVec<Token>! {
+        let out = ManagedVec<Token>.init(alloc);
+        errdefer out.deinit();
 
         while (true) {
             const tok_opt = try _.nextToken();
             if (tok := tok_opt) {
                 if (!tok.isTrivia()) {
-                    try out.append(alloc, tok);
+                    try out.push(tok);
                 }
             } else {
                 break;
@@ -326,14 +327,14 @@ pub struct Lexer {
     }
 
     /// Tokenizes the entire input including trivia tokens (whitespace & comments).
-    pub fn tokenizeAll(*_, alloc: std.mem.Allocator): std.ArrayListUnmanaged(Token)! {
-        let out = std.ArrayListUnmanaged(Token).empty;
-        errdefer out.deinit(alloc);
+    pub fn tokenizeAll(*_, alloc: std.mem.Allocator): ManagedVec<Token>! {
+        let out = ManagedVec<Token>.init(alloc);
+        errdefer out.deinit();
 
         while (true) {
             const tok_opt = try _.nextToken();
             if (tok := tok_opt) {
-                try out.append(alloc, tok);
+                try out.push(tok);
             } else {
                 break;
             }

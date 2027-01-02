@@ -4,6 +4,7 @@
 import { Span } from "../error.cp";
 import { Id, Index, NameAnnotation } from "../token.cp";
 import { Parser } from "../parser.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -256,26 +257,29 @@ pub struct Param {
 
 /// Core WebAssembly function type `(func (param ...) (result ...))`.
 pub struct FuncType {
-    pub params: std.ArrayListUnmanaged(Param),
-    pub results: std.ArrayListUnmanaged(ValType),
+    pub params: ManagedVec<Param>,
+    pub results: ManagedVec<ValType>,
 
     pub static fn init(): FuncType {
         return FuncType {
-            params: std.ArrayListUnmanaged(Param).empty,
-            results: std.ArrayListUnmanaged(ValType).empty,
+            params: ManagedVec<Param>.init(std.heap.page_allocator),
+            results: ManagedVec<ValType>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.params.deinit(alloc);
-        _.results.deinit(alloc);
+        * = alloc;
+        _.params.deinit();
+        _.results.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): FuncType! {
         let out = FuncType.init();
+        out.params.alloc = alloc;
+        out.results.alloc = alloc;
         errdefer out.deinit(alloc);
-        try out.params.appendSlice(alloc, _.params.items);
-        try out.results.appendSlice(alloc, _.results.items);
+        try out.params.appendSlice(_.params.items);
+        try out.results.appendSlice(_.results.items);
         return out;
     }
 
@@ -299,16 +303,17 @@ pub struct FuncType {
 
 /// GC struct type `(struct (field ...)*)`.
 pub struct StructType {
-    pub fields: std.ArrayListUnmanaged(FieldType),
+    pub fields: ManagedVec<FieldType>,
 
     pub static fn init(): StructType {
         return StructType {
-            fields: std.ArrayListUnmanaged(FieldType).empty,
+            fields: ManagedVec<FieldType>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
     }
 }
 
@@ -433,12 +438,12 @@ pub struct TypeDef {
 /// A recursive type group `(rec (type ...) (type ...) ...)`.
 pub struct RecGroup {
     pub span: Span,
-    pub types: std.ArrayListUnmanaged(TypeDef),
+    pub types: ManagedVec<TypeDef>,
 
     pub static fn init(span: Span): RecGroup {
         return RecGroup {
             span: span,
-            types: std.ArrayListUnmanaged(TypeDef).empty,
+            types: ManagedVec<TypeDef>.init(std.heap.page_allocator),
         };
     }
 
@@ -448,7 +453,7 @@ pub struct RecGroup {
             _.types.items[i].deinit(alloc);
             i += 1;
         }
-        _.types.deinit(alloc);
+        _.types.deinit();
     }
 }
 
@@ -680,6 +685,8 @@ pub fn parseFieldTypeBody(p: *Parser, id: Id?): FieldType! {
 pub fn parseFuncTypeParamsResults(p: *Parser): FuncType! {
     const alloc = p.alloc();
     let ft = FuncType.init();
+    ft.params.alloc = alloc;
+    ft.results.alloc = alloc;
     errdefer ft.deinit(alloc);
 
     while (p.peek2Keyword("param")) {
@@ -690,11 +697,11 @@ pub fn parseFuncTypeParamsResults(p: *Parser): FuncType! {
             const name_ann = try sub.tryParseNameAnnotation();
             const vt = try parseValType(&sub);
             try sub.expectEmpty();
-            try ft.params.append(alloc, Param { id: id, name: name_ann, val_type: vt });
+            try ft.params.push(Param { id: id, name: name_ann, val_type: vt });
         } else {
             while (!sub.isEmpty()) {
                 const vt = try parseValType(&sub);
-                try ft.params.append(alloc, Param { id: null, name: null, val_type: vt });
+                try ft.params.push(Param { id: null, name: null, val_type: vt });
             }
         }
     }
@@ -704,7 +711,7 @@ pub fn parseFuncTypeParamsResults(p: *Parser): FuncType! {
         * = try sub.parseKeyword("result");
         while (!sub.isEmpty()) {
             const vt = try parseValType(&sub);
-            try ft.results.append(alloc, vt);
+            try ft.results.push(vt);
         }
     }
 
@@ -744,6 +751,7 @@ pub fn parseBlockType(p: *Parser): BlockType! {
 pub fn parseStructTypeBody(p: *Parser): StructType! {
     const alloc = p.alloc();
     let st = StructType.init();
+    st.fields.alloc = alloc;
     errdefer st.deinit(alloc);
 
     while (p.peek2Keyword("field")) {
@@ -753,11 +761,11 @@ pub fn parseStructTypeBody(p: *Parser): StructType! {
             const id = try sub.parseId();
             const f = try parseFieldTypeBody(&sub, id);
             try sub.expectEmpty();
-            try st.fields.append(alloc, f);
+            try st.fields.push(f);
         } else {
             while (!sub.isEmpty()) {
                 const f = try parseFieldTypeBody(&sub, null);
-                try st.fields.append(alloc, f);
+                try st.fields.push(f);
             }
         }
     }
@@ -847,13 +855,14 @@ pub fn parseTypeDefBody(p: *Parser, span: Span): TypeDef! {
 pub fn parseRecGroupBody(p: *Parser, span: Span): RecGroup! {
     const alloc = p.alloc();
     let rec = RecGroup.init(span);
+    rec.types.alloc = alloc;
     errdefer rec.deinit(alloc);
 
     while (!p.isEmpty()) {
         let sub = try p.enterParens();
         const tspan = try sub.parseKeyword("type");
         const td = try parseTypeDefBody(&sub, tspan);
-        try rec.types.append(alloc, td);
+        try rec.types.push(td);
     }
     return rec;
 }

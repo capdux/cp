@@ -16,7 +16,7 @@ import { ManagedVec } from "cap:col";
 
 /// Validation report for a Component Model `Component`.
 pub struct ComponentValidationReport {
-    pub issues: std.ArrayListUnmanaged(ValidationIssue),
+    pub issues: ManagedVec<ValidationIssue>,
     pub core_modules: u32,
     pub core_instances: u32,
     pub core_types: u32,
@@ -30,7 +30,7 @@ pub struct ComponentValidationReport {
 
     pub static fn init(): ComponentValidationReport {
         return ComponentValidationReport {
-            issues: std.ArrayListUnmanaged(ValidationIssue).empty,
+            issues: ManagedVec<ValidationIssue>.init(std.heap.page_allocator),
             core_modules: 0,
             core_instances: 0,
             core_types: 0,
@@ -45,7 +45,8 @@ pub struct ComponentValidationReport {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.issues.deinit(alloc);
+        * = alloc;
+        _.issues.deinit();
     }
 
     pub fn isOk(): bool {
@@ -56,7 +57,8 @@ pub struct ComponentValidationReport {
     }
 
     pub fn addError(*_, alloc: std.mem.Allocator, span: Span, msg: []const u8): void! {
-        try _.issues.append(alloc, ValidationIssue {
+        if (_.issues.buf.len == 0) _.issues.alloc = alloc;
+        try _.issues.push(ValidationIssue {
             severity: IssueSeverity.Error,
             span: span,
             message: msg,

@@ -51,18 +51,19 @@ import { Elem, ElemKind, ElemPayloadKind } from "./table.cp";
 import { Data, DataKind } from "./memory.cp";
 import { Module, ModuleKind, ModuleField, ModuleFieldKind } from "./module.cp";
 import { resolveModule } from "./resolve.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
 /// Resolves and encodes a Core WebAssembly `Module` into a `.wasm` binary byte slice.
 pub fn encodeCoreModule(alloc: std.mem.Allocator, module: *Module, opts: EncodeOptions): []u8! {
     if (module.kind == ModuleKind.Binary) {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
         for (chunk of module.binary_chunks.items) {
-            try out.appendSlice(alloc, chunk);
+            try out.appendSlice(chunk);
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     let names = try resolveModule(alloc, module);
@@ -319,7 +320,7 @@ pub fn writeMemArg(w: *BinaryWriter, ma: MemArg): void! {
 // Section Encoders
 // ============================================================================
 
-fn encodeTypeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeTypeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_TYPE);
     defer sec.deinit();
 
@@ -340,7 +341,7 @@ fn encodeTypeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *cons
     try sec.finishInto(out);
 }
 
-fn encodeImportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeImportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_IMPORT);
     defer sec.deinit();
 
@@ -369,7 +370,7 @@ fn encodeImportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *co
     try sec.finishInto(out);
 }
 
-fn encodeFunctionSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeFunctionSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_FUNCTION);
     defer sec.deinit();
 
@@ -382,7 +383,7 @@ fn encodeFunctionSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *
     try sec.finishInto(out);
 }
 
-fn encodeTableSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeTableSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_TABLE);
     defer sec.deinit();
 
@@ -402,7 +403,7 @@ fn encodeTableSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *con
     try sec.finishInto(out);
 }
 
-fn encodeMemorySection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeMemorySection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_MEMORY);
     defer sec.deinit();
 
@@ -414,7 +415,7 @@ fn encodeMemorySection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *co
     try sec.finishInto(out);
 }
 
-fn encodeTagSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeTagSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_TAG);
     defer sec.deinit();
 
@@ -428,7 +429,7 @@ fn encodeTagSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const
     try sec.finishInto(out);
 }
 
-fn encodeGlobalSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeGlobalSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_GLOBAL);
     defer sec.deinit();
 
@@ -442,7 +443,7 @@ fn encodeGlobalSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *co
     try sec.finishInto(out);
 }
 
-fn encodeExportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeExportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_EXPORT);
     defer sec.deinit();
 
@@ -457,7 +458,7 @@ fn encodeExportSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *co
     try sec.finishInto(out);
 }
 
-fn encodeStartSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeStartSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     for (f of fields.items) {
         if (f.kind != ModuleFieldKind.Start) continue;
         let payload = BinaryWriter.init(alloc);
@@ -468,7 +469,7 @@ fn encodeStartSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *con
     }
 }
 
-fn encodeElementSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeElementSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_ELEMENT);
     defer sec.deinit();
 
@@ -526,7 +527,7 @@ fn encodeElementSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *c
     try sec.finishInto(out);
 }
 
-fn encodeDataCountSectionIfNeeded(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeDataCountSectionIfNeeded(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let data_count: u32 = 0;
     let needs_data_count: bool = false;
 
@@ -557,7 +558,7 @@ fn encodeDataCountSectionIfNeeded(alloc: std.mem.Allocator, out: *BinaryWriter, 
     }
 }
 
-fn encodeCodeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeCodeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_CODE);
     defer sec.deinit();
 
@@ -600,7 +601,7 @@ fn encodeCodeSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *cons
     try sec.finishInto(out);
 }
 
-fn encodeDataSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const std.ArrayListUnmanaged(ModuleField)): void! {
+fn encodeDataSection(alloc: std.mem.Allocator, out: *BinaryWriter, fields: *const ManagedVec<ModuleField>): void! {
     let sec = SectionBuilder.init(alloc, SEC_DATA);
     defer sec.deinit();
 
@@ -930,7 +931,7 @@ pub fn writeInstruction(w: *BinaryWriter, inst: *const Instruction): void! {
 fn emitCustomSectionsAt(
     alloc: std.mem.Allocator,
     out: *BinaryWriter,
-    fields: *const std.ArrayListUnmanaged(ModuleField),
+    fields: *const ManagedVec<ModuleField>,
     place_kind: CustomPlaceKind,
     anchor: CustomPlaceAnchor,
 ): void! {

@@ -663,7 +663,7 @@ pub fn unescapeWatString(alloc: std.mem.Allocator, quoted: []const u8): []u8! {
             },
         }
     }
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Validates that a byte slice is valid UTF-8 (required for WAT names/strings in UTF-8 positions).

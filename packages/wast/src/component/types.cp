@@ -21,6 +21,7 @@ import {
     parseTypeUse,
 } from "../core/types.cp";
 import { ExportKind, ItemSig, parseItemSig } from "../core/import_export.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -145,35 +146,36 @@ pub enum ComponentDefinedTypeKind {
 pub struct ComponentDefinedType {
     pub kind: ComponentDefinedTypeKind,
     pub prim: PrimitiveValType,
-    pub fields: std.ArrayListUnmanaged(RecordField),
-    pub cases: std.ArrayListUnmanaged(VariantCase),
+    pub fields: ManagedVec<RecordField>,
+    pub cases: ManagedVec<VariantCase>,
     pub elem_ty: ComponentValType?,
     pub err_ty: ComponentValType?,
     pub fixed_len: u32,
-    pub tuple_types: std.ArrayListUnmanaged(ComponentValType),
-    pub names: std.ArrayListUnmanaged([]const u8),
+    pub tuple_types: ManagedVec<ComponentValType>,
+    pub names: ManagedVec<[]const u8>,
     pub resource_idx: Index,
 
     pub static fn empty(kind: ComponentDefinedTypeKind): ComponentDefinedType {
         return ComponentDefinedType {
             kind: kind,
             prim: PrimitiveValType.Bool,
-            fields: std.ArrayListUnmanaged(RecordField).empty,
-            cases: std.ArrayListUnmanaged(VariantCase).empty,
+            fields: ManagedVec<RecordField>.init(std.heap.page_allocator),
+            cases: ManagedVec<VariantCase>.init(std.heap.page_allocator),
             elem_ty: null,
             err_ty: null,
             fixed_len: 0,
-            tuple_types: std.ArrayListUnmanaged(ComponentValType).empty,
-            names: std.ArrayListUnmanaged([]const u8).empty,
+            tuple_types: ManagedVec<ComponentValType>.init(std.heap.page_allocator),
+            names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
             resource_idx: Index.fromNum(0, Span.zero()),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
-        _.cases.deinit(alloc);
-        _.tuple_types.deinit(alloc);
-        _.names.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
+        _.cases.deinit();
+        _.tuple_types.deinit();
+        _.names.deinit();
     }
 }
 
@@ -186,19 +188,20 @@ pub struct ComponentParam {
 /// Component Model function type `(func [async] (param "a" u32)* (result ...))`.
 pub struct ComponentFuncType {
     pub is_async: bool,
-    pub params: std.ArrayListUnmanaged(ComponentParam),
+    pub params: ManagedVec<ComponentParam>,
     pub result: ComponentValType?,
 
     pub static fn init(): ComponentFuncType {
         return ComponentFuncType {
             is_async: false,
-            params: std.ArrayListUnmanaged(ComponentParam).empty,
+            params: ManagedVec<ComponentParam>.init(std.heap.page_allocator),
             result: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.params.deinit(alloc);
+        * = alloc;
+        _.params.deinit();
     }
 }
 
@@ -298,7 +301,7 @@ pub struct CoreTypeDef {
     pub id: Id?,
     pub kind: CoreTypeDefKind,
     pub def_type: TypeDef?,
-    pub module_decls: std.ArrayListUnmanaged(ModuleTypeDecl),
+    pub module_decls: ManagedVec<ModuleTypeDecl>,
 
     pub static fn initDefType(span: Span, id: Id?, td: TypeDef): CoreTypeDef {
         return CoreTypeDef {
@@ -306,7 +309,7 @@ pub struct CoreTypeDef {
             id: id,
             kind: CoreTypeDefKind.DefType,
             def_type: td,
-            module_decls: std.ArrayListUnmanaged(ModuleTypeDecl).empty,
+            module_decls: ManagedVec<ModuleTypeDecl>.init(std.heap.page_allocator),
         };
     }
 
@@ -316,7 +319,7 @@ pub struct CoreTypeDef {
             id: id,
             kind: CoreTypeDefKind.Module,
             def_type: null,
-            module_decls: std.ArrayListUnmanaged(ModuleTypeDecl).empty,
+            module_decls: ManagedVec<ModuleTypeDecl>.init(std.heap.page_allocator),
         };
     }
 
@@ -327,7 +330,7 @@ pub struct CoreTypeDef {
             _.module_decls.items[i].deinit(alloc);
             i += 1;
         }
-        _.module_decls.deinit(alloc);
+        _.module_decls.deinit();
     }
 }
 
@@ -379,6 +382,7 @@ pub fn parseComponentDefinedType(p: *Parser): ComponentDefinedType! {
     let sub = try p.enterParens();
     if (sub.tryParseKeyword("record")) {
         let dt = ComponentDefinedType.empty(ComponentDefinedTypeKind.Record);
+        dt.fields.alloc = alloc;
         errdefer dt.deinit(alloc);
         while (!sub.isEmpty()) {
             let fsub = try sub.enterParens();
@@ -386,13 +390,14 @@ pub fn parseComponentDefinedType(p: *Parser): ComponentDefinedType! {
             const fname = try fsub.parseString();
             const fty = try parseComponentValType(&fsub);
             try fsub.expectEmpty();
-            try dt.fields.append(alloc, RecordField { name: fname, ty: fty });
+            try dt.fields.push(RecordField { name: fname, ty: fty });
         }
         return dt;
     }
 
     if (sub.tryParseKeyword("variant")) {
         let dt = ComponentDefinedType.empty(ComponentDefinedTypeKind.Variant);
+        dt.cases.alloc = alloc;
         errdefer dt.deinit(alloc);
         while (!sub.isEmpty()) {
             let csub = try sub.enterParens();
@@ -410,7 +415,7 @@ pub fn parseComponentDefinedType(p: *Parser): ComponentDefinedType! {
                 try rsub.expectEmpty();
             }
             try csub.expectEmpty();
-            try dt.cases.append(alloc, VariantCase { name: cname, ty: cty, refines: refines });
+            try dt.cases.push(VariantCase { name: cname, ty: cty, refines: refines });
         }
         return dt;
     }
@@ -428,27 +433,30 @@ pub fn parseComponentDefinedType(p: *Parser): ComponentDefinedType! {
 
     if (sub.tryParseKeyword("tuple")) {
         let dt = ComponentDefinedType.empty(ComponentDefinedTypeKind.Tuple);
+        dt.tuple_types.alloc = alloc;
         errdefer dt.deinit(alloc);
         while (!sub.isEmpty()) {
-            try dt.tuple_types.append(alloc, try parseComponentValType(&sub));
+            try dt.tuple_types.push(try parseComponentValType(&sub));
         }
         return dt;
     }
 
     if (sub.tryParseKeyword("flags")) {
         let dt = ComponentDefinedType.empty(ComponentDefinedTypeKind.Flags);
+        dt.names.alloc = alloc;
         errdefer dt.deinit(alloc);
         while (!sub.isEmpty()) {
-            try dt.names.append(alloc, try sub.parseString());
+            try dt.names.push(try sub.parseString());
         }
         return dt;
     }
 
     if (sub.tryParseKeyword("enum")) {
         let dt = ComponentDefinedType.empty(ComponentDefinedTypeKind.Enum);
+        dt.names.alloc = alloc;
         errdefer dt.deinit(alloc);
         while (!sub.isEmpty()) {
-            try dt.names.append(alloc, try sub.parseString());
+            try dt.names.push(try sub.parseString());
         }
         return dt;
     }
@@ -515,6 +523,7 @@ pub fn parseComponentDefinedType(p: *Parser): ComponentDefinedType! {
 pub fn parseComponentFuncTypeBody(p: *Parser): ComponentFuncType! {
     const alloc = p.alloc();
     let ft = ComponentFuncType.init();
+    ft.params.alloc = alloc;
     errdefer ft.deinit(alloc);
 
     if (p.tryParseKeyword("async")) {
@@ -527,7 +536,7 @@ pub fn parseComponentFuncTypeBody(p: *Parser): ComponentFuncType! {
         const pname = try psub.parseString();
         const pty = try parseComponentValType(&psub);
         try psub.expectEmpty();
-        try ft.params.append(alloc, ComponentParam { name: pname, ty: pty });
+        try ft.params.push(ComponentParam { name: pname, ty: pty });
     }
 
     if (p.peek2Keyword("result")) {
@@ -651,13 +660,14 @@ pub fn parseCoreTypeDefBody(p: *Parser, span: Span): CoreTypeDef! {
         let msub = try p.enterParens();
         * = try msub.parseKeyword("module");
         let ct = CoreTypeDef.initModule(span, id);
+        ct.module_decls.alloc = alloc;
         errdefer ct.deinit(alloc);
         while (!msub.isEmpty()) {
             let dsub = try msub.enterParens();
             const dspan = dsub.curSpan();
             if (dsub.tryParseKeyword("type")) {
                 const td = try parseTypeDefBody(&dsub, dspan);
-                try ct.module_decls.append(alloc, ModuleTypeDecl {
+                try ct.module_decls.push(ModuleTypeDecl {
                     kind: ModuleTypeDeclKind.Type,
                     module_name: "",
                     field_name: "",
@@ -669,7 +679,7 @@ pub fn parseCoreTypeDefBody(p: *Parser, span: Span): CoreTypeDef! {
                 const fname = try dsub.parseString();
                 const sig = try parseItemSig(&dsub);
                 try dsub.expectEmpty();
-                try ct.module_decls.append(alloc, ModuleTypeDecl {
+                try ct.module_decls.push(ModuleTypeDecl {
                     kind: ModuleTypeDeclKind.Import,
                     module_name: mname,
                     field_name: fname,
@@ -680,7 +690,7 @@ pub fn parseCoreTypeDefBody(p: *Parser, span: Span): CoreTypeDef! {
                 const ename = try dsub.parseString();
                 const sig = try parseItemSig(&dsub);
                 try dsub.expectEmpty();
-                try ct.module_decls.append(alloc, ModuleTypeDecl {
+                try ct.module_decls.push(ModuleTypeDecl {
                     kind: ModuleTypeDeclKind.Export,
                     module_name: "",
                     field_name: ename,

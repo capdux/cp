@@ -20,6 +20,7 @@ import {
 } from "./import_export.cp";
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Payload format for an element segment (either function indices or constant expressions).
 pub enum ElemPayloadKind {
@@ -31,15 +32,15 @@ pub enum ElemPayloadKind {
 pub struct ElemPayload {
     pub kind: ElemPayloadKind,
     pub elem_ty: RefType,
-    pub indices: std.ArrayListUnmanaged(Index),
-    pub exprs: std.ArrayListUnmanaged(Expression),
+    pub indices: ManagedVec<Index>,
+    pub exprs: ManagedVec<Expression>,
 
     pub static fn initIndices(): ElemPayload {
         return ElemPayload {
             kind: ElemPayloadKind.Indices,
             elem_ty: RefType.funcref(),
-            indices: std.ArrayListUnmanaged(Index).empty,
-            exprs: std.ArrayListUnmanaged(Expression).empty,
+            indices: ManagedVec<Index>.init(std.heap.page_allocator),
+            exprs: ManagedVec<Expression>.init(std.heap.page_allocator),
         };
     }
 
@@ -47,19 +48,19 @@ pub struct ElemPayload {
         return ElemPayload {
             kind: ElemPayloadKind.Exprs,
             elem_ty: ty,
-            indices: std.ArrayListUnmanaged(Index).empty,
-            exprs: std.ArrayListUnmanaged(Expression).empty,
+            indices: ManagedVec<Index>.init(std.heap.page_allocator),
+            exprs: ManagedVec<Expression>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.indices.deinit(alloc);
+        _.indices.deinit();
         let i: usize = 0;
         while (i < _.exprs.items.len) {
             _.exprs.items[i].deinit(alloc);
             i += 1;
         }
-        _.exprs.deinit(alloc);
+        _.exprs.deinit();
     }
 
     pub fn len(): usize {
@@ -214,9 +215,10 @@ pub fn parseElemPayload(p: *Parser, default_ty: RefType): ElemPayload! {
     // Explicit `func $f1 $f2 ...`
     if (p.tryParseKeyword("func")) {
         let pay = ElemPayload.initIndices();
+        pay.indices.alloc = alloc;
         errdefer pay.deinit(alloc);
         while (!p.isEmpty()) {
-            try pay.indices.append(alloc, try p.parseIndex());
+            try pay.indices.push(try p.parseIndex());
         }
         return pay;
     }
@@ -224,9 +226,10 @@ pub fn parseElemPayload(p: *Parser, default_ty: RefType): ElemPayload! {
     // If next token is an index (MVP abbreviated form), parse indices
     if (p.peekIndex()) {
         let pay = ElemPayload.initIndices();
+        pay.indices.alloc = alloc;
         errdefer pay.deinit(alloc);
         while (!p.isEmpty()) {
-            try pay.indices.append(alloc, try p.parseIndex());
+            try pay.indices.push(try p.parseIndex());
         }
         return pay;
     }
@@ -247,23 +250,25 @@ pub fn parseElemPayload(p: *Parser, default_ty: RefType): ElemPayload! {
     }
 
     let pay = ElemPayload.initExprs(elem_ty);
+    pay.exprs.alloc = alloc;
     errdefer pay.deinit(alloc);
     while (!p.isEmpty()) {
         if (p.peek2Keyword("item")) {
             let isub = try p.enterParens();
             * = try isub.parseKeyword("item");
             const e = try parseExpression(&isub);
-            try pay.exprs.append(alloc, e);
+            try pay.exprs.push(e);
         } else if (p.peekLParen()) {
             let isub = try p.enterParens();
             // Folded single init instruction like `(ref.func $f)` or `(ref.null func)`
             // Re-wrap by parsing a folded expression
             let expr = Expression.init();
+            expr.instrs.alloc = alloc;
             errdefer expr.deinit(alloc);
             // Parse the single instruction inside parens
             const inst = try parseSingleElemExpr(&isub);
-            try expr.instrs.append(alloc, inst);
-            try pay.exprs.append(alloc, expr);
+            try expr.instrs.push(inst);
+            try pay.exprs.push(expr);
         } else {
             p.fail("expected element item expression");
             return error.UnexpectedToken;
@@ -274,7 +279,7 @@ pub fn parseElemPayload(p: *Parser, default_ty: RefType): ElemPayload! {
 
 fn parseSingleElemExpr(p: *Parser): Instruction! {
     let expr = try parseExpression(p);
-    defer expr.instrs.deinit(p.alloc());
+    defer expr.instrs.deinit();
     if (expr.instrs.items.len == 0) {
         p.fail("empty element expression");
         return error.UnexpectedToken;

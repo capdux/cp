@@ -1,6 +1,8 @@
 // Source span, lex error, parse error, and rich diagnostic formatting for WAT/WAST.
 // Ported from crates.io/wast@264.0.0 src/error.rs and Span in src/token.rs.
 
+import { OwnedBytes, ManagedVec } from "cap:col";
+
 const std = @import("std");
 
 /// Error set returned by wast lexer, parser, resolver, and binary encoder.
@@ -353,66 +355,69 @@ pub struct WastError {
 
     /// Formats the error with rustc-style location, snippet, and caret pointer.
     pub fn format(alloc: std.mem.Allocator): []u8! {
-        let out = std.ArrayListUnmanaged(u8).empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
+        errdefer out.deinit();
 
-        try out.appendSlice(alloc, _.message);
+        try out.appendSlice(_.message);
         if (txt := _.text) {
             const file_name = _.file ?? "<anon>";
-            try out.appendSlice(alloc, "\n     --> ");
-            try out.appendSlice(alloc, file_name);
-            try out.append(alloc, ':');
-            try appendUsize(alloc, &out, txt.line + 1);
-            try out.append(alloc, ':');
-            try appendUsize(alloc, &out, txt.col + 1);
-            try out.appendSlice(alloc, "\n      |\n ");
+            try out.appendSlice("\n     --> ");
+            try out.appendSlice(file_name);
+            try out.appendByte(':');
+            try appendUsize(&out, txt.line + 1);
+            try out.appendByte(':');
+            try appendUsize(&out, txt.col + 1);
+            try out.appendSlice("\n      |\n ");
             let line_buf: [24]u8 = undefined;
             const line_str = formatUsizeBuf(&line_buf, txt.line + 1);
             if (line_str.len < 4) {
                 let pad: usize = 4 - line_str.len;
                 while (pad > 0) {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                     pad -= 1;
                 }
             }
-            try out.appendSlice(alloc, line_str);
-            try out.appendSlice(alloc, " | ");
-            try out.appendSlice(alloc, txt.snippet);
-            try out.appendSlice(alloc, "\n      | ");
+            try out.appendSlice(line_str);
+            try out.appendSlice(" | ");
+            try out.appendSlice(txt.snippet);
+            try out.appendSlice("\n      | ");
             let c: usize = 0;
             while (c < txt.col) {
                 if (c < txt.snippet.len && txt.snippet[c] == '\t') {
-                    try out.append(alloc, '\t');
+                    try out.appendByte('\t');
                 } else {
-                    try out.append(alloc, ' ');
+                    try out.appendByte(' ');
                 }
                 c += 1;
             }
-            try out.append(alloc, '^');
+            try out.appendByte('^');
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 }
 
 /// Diagnostic collector used during parsing, resolution, and encoding.
 pub struct DiagnosticSink {
     pub last_error: WastError?,
-    pub errors: std.ArrayListUnmanaged(WastError),
+    pub errors: ManagedVec<WastError>?,
 
     pub static fn init(): DiagnosticSink {
         return DiagnosticSink {
             last_error: null,
-            errors: std.ArrayListUnmanaged(WastError).empty,
+            errors: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.errors.items.len) {
-            _.errors.items[i].deinit(alloc);
-            i += 1;
+        if (_.errors != null) {
+            let i: usize = 0;
+            while (i < _.errors.?.items.len) {
+                _.errors.?.items[i].deinit(alloc);
+                i += 1;
+            }
+            _.errors.?.deinit();
+            _.errors = null;
         }
-        _.errors.deinit(alloc);
         if (_.last_error != null) {
             _.last_error.?.deinit(alloc);
             _.last_error = null;
@@ -420,7 +425,10 @@ pub struct DiagnosticSink {
     }
 
     pub fn record(*_, alloc: std.mem.Allocator, err_val: WastError): void! {
-        try _.errors.append(alloc, err_val);
+        if (_.errors == null) {
+            _.errors = ManagedVec<WastError>.init(alloc);
+        }
+        try _.errors.?.push(err_val);
         _.last_error = err_val;
     }
 
@@ -429,11 +437,13 @@ pub struct DiagnosticSink {
     }
 
     pub fn hasErrors(): bool {
-        return _.errors.items.len > 0 || _.last_error != null;
+        const has_list = if (errs := _.errors) errs.items.len > 0 else false;
+        return has_list || _.last_error != null;
     }
 
     pub fn count(): usize {
-        return _.errors.items.len;
+        if (errs := _.errors) return errs.items.len;
+        return 0;
     }
 }
 
@@ -452,8 +462,8 @@ fn formatUsizeBuf(buf: *[24]u8, value: usize): []const u8 {
     return buf[pos..24];
 }
 
-fn appendUsize(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), value: usize): void! {
+fn appendUsize(out: *OwnedBytes, value: usize): void! {
     let buf: [24]u8 = undefined;
     const s = formatUsizeBuf(&buf, value);
-    try out.appendSlice(alloc, s);
+    try out.appendSlice(s);
 }

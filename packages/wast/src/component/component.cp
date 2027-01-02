@@ -30,6 +30,7 @@ import {
     parseComponentExportBody,
     parseComponentStartBody,
 } from "./import_export.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -109,8 +110,8 @@ pub struct Component {
     pub id: Id?,
     pub name: NameAnnotation?,
     pub kind: ComponentKind,
-    pub fields: std.ArrayListUnmanaged(ComponentField),
-    pub binary_chunks: std.ArrayListUnmanaged([]const u8),
+    pub fields: ManagedVec<ComponentField>,
+    pub binary_chunks: ManagedVec<[]const u8>,
 
     pub static fn initText(span: Span, id: Id?, name: NameAnnotation?): Component {
         return Component {
@@ -118,8 +119,8 @@ pub struct Component {
             id: id,
             name: name,
             kind: ComponentKind.Text,
-            fields: std.ArrayListUnmanaged(ComponentField).empty,
-            binary_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            fields: ManagedVec<ComponentField>.init(std.heap.page_allocator),
+            binary_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -129,8 +130,8 @@ pub struct Component {
             id: id,
             name: name,
             kind: ComponentKind.Binary,
-            fields: std.ArrayListUnmanaged(ComponentField).empty,
-            binary_chunks: std.ArrayListUnmanaged([]const u8).empty,
+            fields: ManagedVec<ComponentField>.init(std.heap.page_allocator),
+            binary_chunks: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
@@ -140,8 +141,8 @@ pub struct Component {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
-        _.binary_chunks.deinit(alloc);
+        _.fields.deinit();
+        _.binary_chunks.deinit();
     }
 }
 
@@ -233,18 +234,20 @@ pub fn parseComponentAfterKeyword(p: *Parser, span: Span): Component! {
 
     if (p.tryParseKeyword("binary")) {
         let comp = Component.initBinary(span, id, name);
+        comp.binary_chunks.alloc = alloc;
         errdefer comp.deinit(alloc);
         while (!p.isEmpty()) {
-            try comp.binary_chunks.append(alloc, try p.parseStringBytes());
+            try comp.binary_chunks.push(try p.parseStringBytes());
         }
         return comp;
     }
 
     let comp = Component.initText(span, id, name);
+    comp.fields.alloc = alloc;
     errdefer comp.deinit(alloc);
     while (!p.isEmpty()) {
         const field = try parseComponentField(p);
-        try comp.fields.append(alloc, field);
+        try comp.fields.push(field);
     }
     return comp;
 }

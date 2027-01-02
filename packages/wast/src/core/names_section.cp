@@ -8,6 +8,7 @@ import { BranchHint } from "../annotation.cp";
 import { Module, ModuleFieldKind } from "./module.cp";
 import { CompositeTypeKind } from "./types.cp";
 import { ExportKind } from "./import_export.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -33,20 +34,22 @@ pub struct NameMapEntry {
 
 /// A sorted WebAssembly `namemap` (ascending by `index`).
 pub struct NameMap {
-    pub entries: std.ArrayListUnmanaged(NameMapEntry),
+    pub entries: ManagedVec<NameMapEntry>,
 
     pub static fn init(): NameMap {
         return NameMap {
-            entries: std.ArrayListUnmanaged(NameMapEntry).empty,
+            entries: ManagedVec<NameMapEntry>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        _.entries.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, index: u32, name: []const u8): void! {
-        try _.entries.append(alloc, NameMapEntry { index: index, name: name });
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        try _.entries.push(NameMapEntry { index: index, name: name });
     }
 
     pub fn len(): usize {
@@ -89,11 +92,11 @@ pub struct IndirectNameMapEntry {
 
 /// A sorted WebAssembly `indirectnamemap` (ascending by `outer_index`).
 pub struct IndirectNameMap {
-    pub entries: std.ArrayListUnmanaged(IndirectNameMapEntry),
+    pub entries: ManagedVec<IndirectNameMapEntry>,
 
     pub static fn init(): IndirectNameMap {
         return IndirectNameMap {
-            entries: std.ArrayListUnmanaged(IndirectNameMapEntry).empty,
+            entries: ManagedVec<IndirectNameMapEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -103,12 +106,13 @@ pub struct IndirectNameMap {
             _.entries.items[i].deinit(alloc);
             i += 1;
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn addGroup(*_, alloc: std.mem.Allocator, outer_index: u32, names: NameMap): void! {
         if (names.len() == 0) return;
-        try _.entries.append(alloc, IndirectNameMapEntry {
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        try _.entries.push(IndirectNameMapEntry {
             outer_index: outer_index,
             names: names,
         });

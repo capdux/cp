@@ -20,6 +20,7 @@ import {
 } from "./types.cp";
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// External item kind discriminant for imports and exports.
 pub enum ExportKind {
@@ -54,16 +55,17 @@ pub fn parseExportKind(p: *Parser): ExportKind! {
 
 /// An inline `(export "name")` attached to a func, table, memory, global, or tag.
 pub struct InlineExport {
-    pub names: std.ArrayListUnmanaged([]const u8),
+    pub names: ManagedVec<[]const u8>,
 
     pub static fn init(): InlineExport {
         return InlineExport {
-            names: std.ArrayListUnmanaged([]const u8).empty,
+            names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.names.deinit(alloc);
+        * = alloc;
+        _.names.deinit();
     }
 
     pub fn len(): usize {
@@ -75,6 +77,7 @@ pub struct InlineExport {
 pub fn parseInlineExports(p: *Parser): InlineExport! {
     const alloc = p.alloc();
     let exps = InlineExport.init();
+    exps.names.alloc = alloc;
     errdefer exps.deinit(alloc);
 
     while (p.peek2Keyword("export")) {
@@ -82,7 +85,7 @@ pub fn parseInlineExports(p: *Parser): InlineExport! {
         * = try sub.parseKeyword("export");
         const name = try sub.parseString();
         try sub.expectEmpty();
-        try exps.names.append(alloc, name);
+        try exps.names.push(name);
     }
     return exps;
 }

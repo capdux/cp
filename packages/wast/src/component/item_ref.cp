@@ -8,6 +8,7 @@ import { Parser } from "../parser.cp";
 import { Gensym } from "../names.cp";
 import { ComponentSort, Alias, AliasTargetKind, parseComponentSort } from "./instance.cp";
 import { Component, ComponentKind, ComponentField, ComponentFieldKind } from "./component.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -16,18 +17,19 @@ const std = @import("std");
 pub struct ItemRef {
     pub kind: ComponentSort,
     pub idx: Index,
-    pub export_names: std.ArrayListUnmanaged([]const u8),
+    pub export_names: ManagedVec<[]const u8>,
 
     pub static fn init(kind: ComponentSort, idx: Index): ItemRef {
         return ItemRef {
             kind: kind,
             idx: idx,
-            export_names: std.ArrayListUnmanaged([]const u8).empty,
+            export_names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.export_names.deinit(alloc);
+        * = alloc;
+        _.export_names.deinit();
     }
 
     pub fn isChained(): bool {
@@ -41,11 +43,12 @@ pub struct ItemRef {
         alloc: std.mem.Allocator,
         span: Span,
         gensym: *Gensym,
-        out: *std.ArrayListUnmanaged(ComponentField),
+        out: *ManagedVec<ComponentField>,
     ): Index! {
         if (_.export_names.items.len == 0) {
             return _.idx;
         }
+        if (out.buf.len == 0) out.alloc = alloc;
         let cur_inst = _.idx;
         let i: usize = 0;
         while (i < _.export_names.items.len) {
@@ -60,7 +63,7 @@ pub struct ItemRef {
 
             let f = ComponentField.empty(ComponentFieldKind.Alias);
             f.alias = al;
-            try out.append(alloc, f);
+            try out.push(f);
             cur_inst = Index.fromId(alias_id);
             i += 1;
         }
@@ -75,9 +78,10 @@ pub fn parseItemRef(p: *Parser): ItemRef! {
     const sort = try parseComponentSort(&sub);
     const idx = try sub.parseIndex();
     let ref_val = ItemRef.init(sort, idx);
+    ref_val.export_names.alloc = alloc;
     errdefer ref_val.deinit(alloc);
     while (!sub.isEmpty()) {
-        try ref_val.export_names.append(alloc, try sub.parseString());
+        try ref_val.export_names.push(try sub.parseString());
     }
     return ref_val;
 }
@@ -102,9 +106,10 @@ pub struct CoreItemRef {
         alloc: std.mem.Allocator,
         span: Span,
         gensym: *Gensym,
-        out: *std.ArrayListUnmanaged(ComponentField),
+        out: *ManagedVec<ComponentField>,
     ): Index! {
         const ename = _.export_name ?? return _.idx;
+        if (out.buf.len == 0) out.alloc = alloc;
         const alias_id = gensym.gen(span);
         let al = Alias.init(span);
         al.id = alias_id;
@@ -115,7 +120,7 @@ pub struct CoreItemRef {
 
         let f = ComponentField.empty(ComponentFieldKind.Alias);
         f.alias = al;
-        try out.append(alloc, f);
+        try out.push(f);
         return Index.fromId(alias_id);
     }
 }

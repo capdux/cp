@@ -13,6 +13,7 @@ import {
     parseTypeBounds,
 } from "./types.cp";
 import { ComponentSort, parseComponentSort } from "./instance.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -197,20 +198,21 @@ pub fn parseComponentExportBody(p: *Parser, span: Span): ComponentExport! {
 pub struct ComponentStartFunction {
     pub span: Span,
     pub func: Index,
-    pub args: std.ArrayListUnmanaged(Index),
+    pub args: ManagedVec<Index>,
     pub results: u32,
 
     pub static fn init(span: Span, func: Index): ComponentStartFunction {
         return ComponentStartFunction {
             span: span,
             func: func,
-            args: std.ArrayListUnmanaged(Index).empty,
+            args: ManagedVec<Index>.init(std.heap.page_allocator),
             results: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.args.deinit(alloc);
+        * = alloc;
+        _.args.deinit();
     }
 }
 
@@ -219,12 +221,13 @@ pub fn parseComponentStartBody(p: *Parser, span: Span): ComponentStartFunction! 
     const alloc = p.alloc();
     const func_idx = try p.parseIndex();
     let st = ComponentStartFunction.init(span, func_idx);
+    st.args.alloc = alloc;
     errdefer st.deinit(alloc);
 
     while (p.peek2Keyword("value")) {
         let vsub = try p.enterParens();
         * = try vsub.parseKeyword("value");
-        try st.args.append(alloc, try vsub.parseIndex());
+        try st.args.push(try vsub.parseIndex());
         try vsub.expectEmpty();
     }
     while (p.peek2Keyword("result")) {

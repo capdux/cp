@@ -8,6 +8,7 @@ import {
     ValType,
     RefType,
     HeapType,
+    HeapTypeKind,
     BlockType,
     TypeUse,
     parseValType,
@@ -17,6 +18,7 @@ import {
     parseTypeUse,
 } from "./types.cp";
 import { SimdImmKind, lookupSimdOp, parseV128Const, parseShuffleLanes } from "./expr_simd.cp";
+import { ManagedVec } from "cap:col";
 import {
     GcImmKind,
     MiscFcImmKind,
@@ -140,9 +142,9 @@ pub struct Instruction {
     pub heap_type: HeapType,
     pub ref_type: RefType,
     pub br_on_cast: BrOnCastImm,
-    pub br_targets: std.ArrayListUnmanaged(Index),
-    pub select_types: std.ArrayListUnmanaged(ValType),
-    pub catches: std.ArrayListUnmanaged(TryTableCatch),
+    pub br_targets: ManagedVec<Index>,
+    pub select_types: ManagedVec<ValType>,
+    pub catches: ManagedVec<TryTableCatch>,
     pub end_label: Id?,
 
     pub static fn init(kind: InstrKind, span: Span): Instruction {
@@ -171,9 +173,9 @@ pub struct Instruction {
                 from_type: RefType.anyref(),
                 to_type: RefType.anyref(),
             },
-            br_targets: std.ArrayListUnmanaged(Index).empty,
-            select_types: std.ArrayListUnmanaged(ValType).empty,
-            catches: std.ArrayListUnmanaged(TryTableCatch).empty,
+            br_targets: ManagedVec<Index>.init(std.heap.page_allocator),
+            select_types: ManagedVec<ValType>.init(std.heap.page_allocator),
+            catches: ManagedVec<TryTableCatch>.init(std.heap.page_allocator),
             end_label: null,
         };
     }
@@ -187,19 +189,19 @@ pub struct Instruction {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.block_type.deinit(alloc);
         _.type_use.deinit(alloc);
-        _.br_targets.deinit(alloc);
-        _.select_types.deinit(alloc);
-        _.catches.deinit(alloc);
+        _.br_targets.deinit();
+        _.select_types.deinit();
+        _.catches.deinit();
     }
 }
 
 /// A sequence of Core WebAssembly instructions (used for function bodies, global/elem/data init exprs).
 pub struct Expression {
-    pub instrs: std.ArrayListUnmanaged(Instruction),
+    pub instrs: ManagedVec<Instruction>,
 
     pub static fn init(): Expression {
         return Expression {
-            instrs: std.ArrayListUnmanaged(Instruction).empty,
+            instrs: ManagedVec<Instruction>.init(std.heap.page_allocator),
         };
     }
 
@@ -209,7 +211,7 @@ pub struct Expression {
             _.instrs.items[i].deinit(alloc);
             i += 1;
         }
-        _.instrs.deinit(alloc);
+        _.instrs.deinit();
     }
 
     pub fn len(): usize {
@@ -412,6 +414,7 @@ pub fn lookupMemOp(name: []const u8): MemOpInfo? {
 pub fn parseExpression(p: *Parser): Expression! {
     const alloc = p.alloc();
     let expr = Expression.init();
+    expr.instrs.alloc = alloc;
     errdefer expr.deinit(alloc);
 
     while (!p.isEmpty()) {
@@ -421,7 +424,8 @@ pub fn parseExpression(p: *Parser): Expression! {
 }
 
 /// Parses a single instruction (either folded `(...)` or flat) and appends its unfolded sequence into `out`.
-pub fn parseInstructionInto(p: *Parser, out: *std.ArrayListUnmanaged(Instruction)): void! {
+pub fn parseInstructionInto(p: *Parser, out: *ManagedVec<Instruction>): void! {
+    if (out.buf.len == 0) out.alloc = p.alloc();
     if (p.peekLParen()) {
         let sub = try p.enterParens();
         try parseFoldedInstruction(&sub, out);
@@ -429,13 +433,14 @@ pub fn parseInstructionInto(p: *Parser, out: *std.ArrayListUnmanaged(Instruction
         return;
     }
     const inst = try parseFlatInstruction(p);
-    try out.append(p.alloc(), inst);
+    try out.push(inst);
 }
 
 /// Parses a folded S-expression instruction `(op immediates... (child1) (child2)...)` and unfolds it
 /// into postfix stack order into `out`.
-fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction)): void! {
+fn parseFoldedInstruction(p: *Parser, out: *ManagedVec<Instruction>): void! {
     const alloc = p.alloc();
+    if (out.buf.len == 0) out.alloc = alloc;
     const span = p.curSpan();
 
     // Special folded control-flow forms: `block`, `loop`, `if`, `try_table`
@@ -443,11 +448,11 @@ fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction))
         * = try p.parseKeyword("block");
         let inst = Instruction.init(InstrKind.Block, span);
         inst.block_type = try parseBlockType(p);
-        try out.append(alloc, inst);
+        try out.push(inst);
         while (!p.isEmpty()) {
             try parseInstructionInto(p, out);
         }
-        try out.append(alloc, Instruction.init(InstrKind.End, p.curSpan()));
+        try out.push(Instruction.init(InstrKind.End, p.curSpan()));
         return;
     }
 
@@ -455,11 +460,11 @@ fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction))
         * = try p.parseKeyword("loop");
         let inst = Instruction.init(InstrKind.Loop, span);
         inst.block_type = try parseBlockType(p);
-        try out.append(alloc, inst);
+        try out.push(inst);
         while (!p.isEmpty()) {
             try parseInstructionInto(p, out);
         }
-        try out.append(alloc, Instruction.init(InstrKind.End, p.curSpan()));
+        try out.push(Instruction.init(InstrKind.End, p.curSpan()));
         return;
     }
 
@@ -475,7 +480,7 @@ fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction))
             try cond_sub.expectEmpty();
         }
 
-        try out.append(alloc, if_inst);
+        try out.push(if_inst);
 
         // Mandatory `(then ...)`
         if (p.peek2Keyword("then")) {
@@ -490,24 +495,24 @@ fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction))
         if (p.peek2Keyword("else")) {
             let else_sub = try p.enterParens();
             const else_span = try else_sub.parseKeyword("else");
-            try out.append(alloc, Instruction.init(InstrKind.Else, else_span));
+            try out.push(Instruction.init(InstrKind.Else, else_span));
             while (!else_sub.isEmpty()) {
                 try parseInstructionInto(&else_sub, out);
             }
         }
 
-        try out.append(alloc, Instruction.init(InstrKind.End, p.curSpan()));
+        try out.push(Instruction.init(InstrKind.End, p.curSpan()));
         return;
     }
 
     if (p.peekKeyword("try_table")) {
         * = try p.parseKeyword("try_table");
         let inst = try parseTryTableHeader(p, span);
-        try out.append(alloc, inst);
+        try out.push(inst);
         while (!p.isEmpty()) {
             try parseInstructionInto(p, out);
         }
-        try out.append(alloc, Instruction.init(InstrKind.End, p.curSpan()));
+        try out.push(Instruction.init(InstrKind.End, p.curSpan()));
         return;
     }
 
@@ -523,12 +528,13 @@ fn parseFoldedInstruction(p: *Parser, out: *std.ArrayListUnmanaged(Instruction))
         try parseFoldedInstruction(&child, out);
         try child.expectEmpty();
     }
-    try out.append(alloc, head);
+    try out.push(head);
 }
 
 fn parseTryTableHeader(p: *Parser, span: Span): Instruction! {
     const alloc = p.alloc();
     let inst = Instruction.init(InstrKind.TryTable, span);
+    inst.catches.alloc = alloc;
     errdefer inst.deinit(alloc);
     inst.block_type = try parseBlockType(p);
 
@@ -542,21 +548,21 @@ fn parseTryTableHeader(p: *Parser, span: Span): Instruction! {
             const tag = try csub.parseIndex();
             const lbl = try csub.parseIndex();
             try csub.expectEmpty();
-            try inst.catches.append(alloc, TryTableCatch { kind: CatchKind.Catch, tag: tag, label: lbl });
+            try inst.catches.push(TryTableCatch { kind: CatchKind.Catch, tag: tag, label: lbl });
         } else if (csub.tryParseKeyword("catch_ref")) {
             const tag = try csub.parseIndex();
             const lbl = try csub.parseIndex();
             try csub.expectEmpty();
-            try inst.catches.append(alloc, TryTableCatch { kind: CatchKind.CatchRef, tag: tag, label: lbl });
+            try inst.catches.push(TryTableCatch { kind: CatchKind.CatchRef, tag: tag, label: lbl });
         } else if (csub.tryParseKeyword("catch_all")) {
             const lbl = try csub.parseIndex();
             try csub.expectEmpty();
-            try inst.catches.append(alloc, TryTableCatch { kind: CatchKind.CatchAll, tag: Index.fromNum(0, span), label: lbl });
+            try inst.catches.push(TryTableCatch { kind: CatchKind.CatchAll, tag: Index.fromNum(0, span), label: lbl });
         } else {
             * = try csub.parseKeyword("catch_all_ref");
             const lbl = try csub.parseIndex();
             try csub.expectEmpty();
-            try inst.catches.append(alloc, TryTableCatch { kind: CatchKind.CatchAllRef, tag: Index.fromNum(0, span), label: lbl });
+            try inst.catches.push(TryTableCatch { kind: CatchKind.CatchAllRef, tag: Index.fromNum(0, span), label: lbl });
         }
     }
     return inst;
@@ -630,9 +636,10 @@ pub fn parseFlatInstruction(p: *Parser): Instruction! {
     }
     if (std.mem.eql(u8, kw, "br_table")) {
         let inst = Instruction.init(InstrKind.BrTable, span);
+        inst.br_targets.alloc = alloc;
         errdefer inst.deinit(alloc);
         while (p.peekIndex()) {
-            try inst.br_targets.append(alloc, try p.parseIndex());
+            try inst.br_targets.push(try p.parseIndex());
         }
         if (inst.br_targets.items.len == 0) {
             p.fail("br_table requires at least one default label");
@@ -675,12 +682,13 @@ pub fn parseFlatInstruction(p: *Parser): Instruction! {
     if (std.mem.eql(u8, kw, "select")) {
         if (p.peek2Keyword("result")) {
             let inst = Instruction.init(InstrKind.SelectTyped, span);
+            inst.select_types.alloc = alloc;
             errdefer inst.deinit(alloc);
             while (p.peek2Keyword("result")) {
                 let rsub = try p.enterParens();
                 * = try rsub.parseKeyword("result");
                 while (!rsub.isEmpty()) {
-                    try inst.select_types.append(alloc, try parseValType(&rsub));
+                    try inst.select_types.push(try parseValType(&rsub));
                 }
             }
             return inst;

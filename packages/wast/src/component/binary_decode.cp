@@ -17,6 +17,7 @@ import {
     COMP_SEC_EXPORT,
 } from "../encode.cp";
 import { inspectWasmBinary, BinaryKind } from "../wasm_inspect.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -34,8 +35,8 @@ pub struct DecodedComponentSummary {
     pub import_sections: usize,
     pub export_sections: usize,
     pub custom_sections: usize,
-    pub export_names: std.ArrayListUnmanaged([]const u8),
-    pub import_names: std.ArrayListUnmanaged([]const u8),
+    pub export_names: ManagedVec<[]const u8>,
+    pub import_names: ManagedVec<[]const u8>,
 
     pub static fn init(): DecodedComponentSummary {
         return DecodedComponentSummary {
@@ -51,14 +52,15 @@ pub struct DecodedComponentSummary {
             import_sections: 0,
             export_sections: 0,
             custom_sections: 0,
-            export_names: std.ArrayListUnmanaged([]const u8).empty,
-            import_names: std.ArrayListUnmanaged([]const u8).empty,
+            export_names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
+            import_names: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.export_names.deinit(alloc);
-        _.import_names.deinit(alloc);
+        * = alloc;
+        _.export_names.deinit();
+        _.import_names.deinit();
     }
 
     pub fn hasExport(name: []const u8): bool {
@@ -116,7 +118,7 @@ pub fn decodeComponentBinarySummary(alloc: std.mem.Allocator, wasm: []const u8):
 fn extractFirstComponentName(
     alloc: std.mem.Allocator,
     payload: []const u8,
-    out: *std.ArrayListUnmanaged([]const u8),
+    out: *ManagedVec<[]const u8>,
 ): void! {
     if (payload.len < 3) return;
     let pos: usize = 0;
@@ -130,7 +132,8 @@ fn extractFirstComponentName(
     pos += nlen.bytes_read;
     const n: usize = @as(usize, @intCast(nlen.value));
     if (pos + n <= payload.len) {
-        try out.append(alloc, payload[pos .. pos + n]);
+        if (out.buf.len == 0) out.alloc = alloc;
+        try out.push(payload[pos .. pos + n]);
     }
 }
 

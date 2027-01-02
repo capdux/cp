@@ -11,6 +11,7 @@ import {
     MAX_U64_BYTES,
     MAX_I64_BYTES,
 } from "cap:leb128";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
@@ -87,17 +88,17 @@ pub struct EncodeOptions {
 /// Low-level WebAssembly binary encoder buffer backed by `cap:leb128`.
 pub struct BinaryWriter {
     pub alloc: std.mem.Allocator,
-    pub buf: std.ArrayListUnmanaged(u8),
+    pub buf: OwnedBytes,
 
     pub static fn init(alloc: std.mem.Allocator): BinaryWriter {
         return BinaryWriter {
             alloc: alloc,
-            buf: std.ArrayListUnmanaged(u8).empty,
+            buf: OwnedBytes.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.buf.deinit(_.alloc);
+        _.buf.deinit();
     }
 
     pub fn len(): usize {
@@ -117,41 +118,41 @@ pub struct BinaryWriter {
     }
 
     pub fn toOwnedSlice(*_): []u8! {
-        return _.buf.toOwnedSlice(_.alloc);
+        return _.buf.toOwnedSlice();
     }
 
     /// Writes the 8-byte core WebAssembly module header.
     pub fn writeCoreHeader(*_): void! {
-        try _.buf.appendSlice(_.alloc, CORE_WASM_HEADER[0..]);
+        try _.buf.appendSlice(CORE_WASM_HEADER[0..]);
     }
 
     /// Writes the 8-byte WebAssembly Component Model header.
     pub fn writeComponentHeader(*_): void! {
-        try _.buf.appendSlice(_.alloc, COMPONENT_WASM_HEADER[0..]);
+        try _.buf.appendSlice(COMPONENT_WASM_HEADER[0..]);
     }
 
     /// Appends a single raw byte.
     pub fn writeByte(*_, b: u8): void! {
-        try _.buf.append(_.alloc, b);
+        try _.buf.appendByte(b);
     }
 
     /// Appends a raw byte slice verbatim.
     pub fn writeBytes(*_, data: []const u8): void! {
-        try _.buf.appendSlice(_.alloc, data);
+        try _.buf.appendSlice(data);
     }
 
     /// Encodes a `u32` using ULEB128 via `cap:leb128`.
     pub fn writeU32(*_, val: u32): void! {
         let tmp: [MAX_U64_BYTES]u8 = undefined;
         const n = try encodeU64(tmp[0..], @as(u64, val));
-        try _.buf.appendSlice(_.alloc, tmp[0..n]);
+        try _.buf.appendSlice(tmp[0..n]);
     }
 
     /// Encodes a `u64` using ULEB128 via `cap:leb128`.
     pub fn writeU64(*_, val: u64): void! {
         let tmp: [MAX_U64_BYTES]u8 = undefined;
         const n = try encodeU64(tmp[0..], val);
-        try _.buf.appendSlice(_.alloc, tmp[0..n]);
+        try _.buf.appendSlice(tmp[0..n]);
     }
 
     /// Encodes a `usize` using ULEB128 via `cap:leb128`.
@@ -163,14 +164,14 @@ pub struct BinaryWriter {
     pub fn writeI32(*_, val: i32): void! {
         let tmp: [MAX_I64_BYTES]u8 = undefined;
         const n = try encodeI64(tmp[0..], @as(i64, val));
-        try _.buf.appendSlice(_.alloc, tmp[0..n]);
+        try _.buf.appendSlice(tmp[0..n]);
     }
 
     /// Encodes a signed `i64` using SLEB128 via `cap:leb128`.
     pub fn writeI64(*_, val: i64): void! {
         let tmp: [MAX_I64_BYTES]u8 = undefined;
         const n = try encodeI64(tmp[0..], val);
-        try _.buf.appendSlice(_.alloc, tmp[0..n]);
+        try _.buf.appendSlice(tmp[0..n]);
     }
 
     /// Encodes a 33-bit signed integer (used for block types & heap types).
@@ -182,45 +183,45 @@ pub struct BinaryWriter {
     pub fn writeF32Bits(*_, bits: u32): void! {
         let arr: [4]u8 = undefined;
         std.mem.writeInt(u32, &arr, bits, std.builtin.Endian.little);
-        try _.buf.appendSlice(_.alloc, arr[0..]);
+        try _.buf.appendSlice(arr[0..]);
     }
 
     /// Encodes a 64-bit IEEE 754 float in little-endian byte order.
     pub fn writeF64Bits(*_, bits: u64): void! {
         let arr: [8]u8 = undefined;
         std.mem.writeInt(u64, &arr, bits, std.builtin.Endian.little);
-        try _.buf.appendSlice(_.alloc, arr[0..]);
+        try _.buf.appendSlice(arr[0..]);
     }
 
     /// Encodes a 16-byte SIMD v128 constant.
     pub fn writeV128(*_, bytes_16: [16]u8): void! {
-        try _.buf.appendSlice(_.alloc, bytes_16[0..]);
+        try _.buf.appendSlice(bytes_16[0..]);
     }
 
     /// Encodes a fixed 4-byte little-endian unsigned integer.
     pub fn writeLeU32(*_, val: u32): void! {
         let arr: [4]u8 = undefined;
         std.mem.writeInt(u32, &arr, val, std.builtin.Endian.little);
-        try _.buf.appendSlice(_.alloc, arr[0..]);
+        try _.buf.appendSlice(arr[0..]);
     }
 
     /// Encodes a fixed 8-byte little-endian unsigned integer.
     pub fn writeLeU64(*_, val: u64): void! {
         let arr: [8]u8 = undefined;
         std.mem.writeInt(u64, &arr, val, std.builtin.Endian.little);
-        try _.buf.appendSlice(_.alloc, arr[0..]);
+        try _.buf.appendSlice(arr[0..]);
     }
 
     /// Encodes a length-prefixed UTF-8 name / string.
     pub fn writeName(*_, s: []const u8): void! {
         try _.writeUsize(s.len);
-        try _.buf.appendSlice(_.alloc, s);
+        try _.buf.appendSlice(s);
     }
 
     /// Encodes a length-prefixed raw byte blob (e.g. code body or byte vector).
     pub fn writeByteVec(*_, data: []const u8): void! {
         try _.writeUsize(data.len);
-        try _.buf.appendSlice(_.alloc, data);
+        try _.buf.appendSlice(data);
     }
 
     /// Encodes a section with `section_id`, ULEB128 byte length, and payload.

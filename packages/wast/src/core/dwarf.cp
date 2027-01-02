@@ -4,6 +4,7 @@
 
 import { Span, LineCol } from "../error.cp";
 import { BinaryWriter, GenerateDwarf } from "../encode.cp";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -82,23 +83,25 @@ pub struct DwarfSubprogram {
 
 /// String table builder for `.debug_str`.
 pub struct DwarfStringTable {
-    pub data: std.ArrayListUnmanaged(u8),
+    pub data: OwnedBytes,
 
     pub static fn init(): DwarfStringTable {
         return DwarfStringTable {
-            data: std.ArrayListUnmanaged(u8).empty,
+            data: OwnedBytes.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.data.deinit(alloc);
+        * = alloc;
+        _.data.deinit();
     }
 
     /// Interns a NUL-terminated string in `.debug_str` and returns its byte offset.
     pub fn add(*_, alloc: std.mem.Allocator, s: []const u8): u32! {
+        if (_.data.buf.len == 0) _.data.alloc = alloc;
         const offset: u32 = @as(u32, @intCast(_.data.items.len));
-        try _.data.appendSlice(alloc, s);
-        try _.data.append(alloc, 0);
+        try _.data.appendSlice(s);
+        try _.data.appendByte(0);
         return offset;
     }
 
@@ -115,8 +118,8 @@ pub struct DwarfBuilder {
     pub comp_dir: []const u8,
     pub producer: []const u8,
     pub source_text: []const u8,
-    pub rows: std.ArrayListUnmanaged(DwarfLineRow),
-    pub subprograms: std.ArrayListUnmanaged(DwarfSubprogram),
+    pub rows: ManagedVec<DwarfLineRow>,
+    pub subprograms: ManagedVec<DwarfSubprogram>,
     pub code_start_pc: u32,
     pub code_end_pc: u32,
 
@@ -127,16 +130,17 @@ pub struct DwarfBuilder {
             comp_dir: ".",
             producer: "wast-cp 264.0.0",
             source_text: source_text,
-            rows: std.ArrayListUnmanaged(DwarfLineRow).empty,
-            subprograms: std.ArrayListUnmanaged(DwarfSubprogram).empty,
+            rows: ManagedVec<DwarfLineRow>.init(std.heap.page_allocator),
+            subprograms: ManagedVec<DwarfSubprogram>.init(std.heap.page_allocator),
             code_start_pc: 0,
             code_end_pc: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rows.deinit(alloc);
-        _.subprograms.deinit(alloc);
+        * = alloc;
+        _.rows.deinit();
+        _.subprograms.deinit();
     }
 
     pub fn isEnabled(): bool {
@@ -155,7 +159,8 @@ pub struct DwarfBuilder {
             const last = _.rows.items[_.rows.items.len - 1];
             if (last.line == line1 && last.column == col1) return;
         }
-        try _.rows.append(alloc, DwarfLineRow {
+        if (_.rows.buf.len == 0) _.rows.alloc = alloc;
+        try _.rows.push(DwarfLineRow {
             code_offset: code_offset,
             line: line1,
             column: col1,
@@ -178,7 +183,8 @@ pub struct DwarfBuilder {
     ): void! {
         if (_.mode == GenerateDwarf.None) return;
         const lc = span.linecolIn(_.source_text);
-        try _.subprograms.append(alloc, DwarfSubprogram {
+        if (_.subprograms.buf.len == 0) _.subprograms.alloc = alloc;
+        try _.subprograms.push(DwarfSubprogram {
             name: name,
             func_idx: func_idx,
             low_pc: low_pc,

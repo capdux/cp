@@ -16,7 +16,7 @@ import { BinaryWriter } from "../encode.cp";
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Discriminant for a parsed custom section in a Core WebAssembly module.
 pub enum CustomKind {
@@ -30,19 +30,20 @@ pub struct RawCustomSection {
     pub span: Span,
     pub name: []const u8,
     pub place: CustomPlace,
-    pub data: std.ArrayListUnmanaged([]const u8),
+    pub data: ManagedVec<[]const u8>,
 
     pub static fn init(span: Span, name: []const u8, place: CustomPlace): RawCustomSection {
         return RawCustomSection {
             span: span,
             name: name,
             place: place,
-            data: std.ArrayListUnmanaged([]const u8).empty,
+            data: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.data.deinit(alloc);
+        * = alloc;
+        _.data.deinit();
     }
 
     pub fn encodePayload(alloc: std.mem.Allocator): []u8! {
@@ -63,29 +64,30 @@ pub struct ProducerValue {
 /// A field inside a `producers` custom section (e.g. `"language"`, `"processed-by"`, `"sdk"`).
 pub struct ProducerField {
     pub name: []const u8,
-    pub values: std.ArrayListUnmanaged(ProducerValue),
+    pub values: ManagedVec<ProducerValue>,
 
     pub static fn init(name: []const u8): ProducerField {
         return ProducerField {
             name: name,
-            values: std.ArrayListUnmanaged(ProducerValue).empty,
+            values: ManagedVec<ProducerValue>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.values.deinit(alloc);
+        * = alloc;
+        _.values.deinit();
     }
 }
 
 /// Parsed `(@producers ...)` custom section.
 pub struct Producers {
     pub span: Span,
-    pub fields: std.ArrayListUnmanaged(ProducerField),
+    pub fields: ManagedVec<ProducerField>,
 
     pub static fn init(span: Span): Producers {
         return Producers {
             span: span,
-            fields: std.ArrayListUnmanaged(ProducerField).empty,
+            fields: ManagedVec<ProducerField>.init(std.heap.page_allocator),
         };
     }
 
@@ -95,7 +97,7 @@ pub struct Producers {
             _.fields.items[i].deinit(alloc);
             i += 1;
         }
-        _.fields.deinit(alloc);
+        _.fields.deinit();
     }
 
     /// Encodes this `producers` section payload (after the `"producers"` custom section name).
@@ -127,18 +129,19 @@ pub struct Dylink0MemInfo {
 pub struct Dylink0 {
     pub span: Span,
     pub mem_info: Dylink0MemInfo?,
-    pub needed: std.ArrayListUnmanaged([]const u8),
+    pub needed: ManagedVec<[]const u8>,
 
     pub static fn init(span: Span): Dylink0 {
         return Dylink0 {
             span: span,
             mem_info: null,
-            needed: std.ArrayListUnmanaged([]const u8).empty,
+            needed: ManagedVec<[]const u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.needed.deinit(alloc);
+        * = alloc;
+        _.needed.deinit();
     }
 
     pub fn encodePayload(alloc: std.mem.Allocator): []u8! {
@@ -257,10 +260,11 @@ pub fn parseCustomAnnotationBody(p: *Parser, span: Span): Custom! {
     }
 
     let raw = RawCustomSection.init(span, name, place);
+    raw.data.alloc = alloc;
     errdefer raw.deinit(alloc);
     while (!p.isEmpty()) {
         const bytes = try p.parseStringBytes();
-        try raw.data.append(alloc, bytes);
+        try raw.data.push(bytes);
     }
     return Custom.fromRaw(raw);
 }
@@ -269,6 +273,7 @@ pub fn parseCustomAnnotationBody(p: *Parser, span: Span): Custom! {
 pub fn parseProducersAnnotationBody(p: *Parser, span: Span): Custom! {
     const alloc = p.alloc();
     let prod = Producers.init(span);
+    prod.fields.alloc = alloc;
     errdefer prod.deinit(alloc);
 
     while (!p.isEmpty()) {
@@ -283,7 +288,7 @@ pub fn parseProducersAnnotationBody(p: *Parser, span: Span): Custom! {
         let i: usize = 0;
         while (i < prod.fields.items.len) {
             if (std.mem.eql(u8, prod.fields.items[i].name, field_name)) {
-                try prod.fields.items[i].values.append(alloc, ProducerValue { name: val_name, version: val_ver });
+                try prod.fields.items[i].values.push(ProducerValue { name: val_name, version: val_ver });
                 found = true;
                 break;
             }
@@ -291,9 +296,10 @@ pub fn parseProducersAnnotationBody(p: *Parser, span: Span): Custom! {
         }
         if (!found) {
             let f = ProducerField.init(field_name);
+            f.values.alloc = alloc;
             errdefer f.deinit(alloc);
-            try f.values.append(alloc, ProducerValue { name: val_name, version: val_ver });
-            try prod.fields.append(alloc, f);
+            try f.values.push(ProducerValue { name: val_name, version: val_ver });
+            try prod.fields.push(f);
         }
     }
     return Custom.fromProducers(prod);
@@ -303,6 +309,7 @@ pub fn parseProducersAnnotationBody(p: *Parser, span: Span): Custom! {
 pub fn parseDylink0AnnotationBody(p: *Parser, span: Span): Custom! {
     const alloc = p.alloc();
     let dl = Dylink0.init(span);
+    dl.needed.alloc = alloc;
     errdefer dl.deinit(alloc);
 
     while (!p.isEmpty()) {
@@ -332,7 +339,7 @@ pub fn parseDylink0AnnotationBody(p: *Parser, span: Span): Custom! {
         } else if (sub.tryParseKeyword("needed")) {
             while (!sub.isEmpty()) {
                 const lib = try sub.parseString();
-                try dl.needed.append(alloc, lib);
+                try dl.needed.push(lib);
             }
         } else {
             // Skip unknown dylink.0 subsections gracefully

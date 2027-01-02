@@ -6,6 +6,7 @@ import { Span } from "../error.cp";
 import { Id, Index } from "../token.cp";
 import { Parser } from "../parser.cp";
 import { ComponentTypeUse, parseComponentTypeUse } from "./types.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -87,7 +88,7 @@ pub struct CanonicalFunc {
     pub func_idx: Index,
     pub ty_idx: Index,
     pub ty_use: ComponentTypeUse,
-    pub opts: std.ArrayListUnmanaged(CanonOpt),
+    pub opts: ManagedVec<CanonOpt>,
     pub ctx_slot: u32,
     pub is_async: bool,
 
@@ -99,7 +100,7 @@ pub struct CanonicalFunc {
             func_idx: Index.fromNum(0, span),
             ty_idx: Index.fromNum(0, span),
             ty_use: ComponentTypeUse.empty(),
-            opts: std.ArrayListUnmanaged(CanonOpt).empty,
+            opts: ManagedVec<CanonOpt>.init(std.heap.page_allocator),
             ctx_slot: 0,
             is_async: false,
         };
@@ -107,54 +108,55 @@ pub struct CanonicalFunc {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.ty_use.deinit(alloc);
-        _.opts.deinit(alloc);
+        _.opts.deinit();
     }
 }
 
 /// Parses zero or more canonical options (`string-encoding=...`, `(memory $m)`, `(realloc $f)`, `(post-return $f)`, `async`, `(callback $f)`, `(core-type $t)`).
-pub fn parseCanonOpts(p: *Parser, opts: *std.ArrayListUnmanaged(CanonOpt)): void! {
+pub fn parseCanonOpts(p: *Parser, opts: *ManagedVec<CanonOpt>): void! {
     const alloc = p.alloc();
+    if (opts.buf.len == 0) opts.alloc = alloc;
     while (!p.isEmpty()) {
         if (p.tryParseKeyword("string-encoding=utf8")) {
-            try opts.append(alloc, CanonOpt.simple(CanonOptKind.StringUtf8));
+            try opts.push(CanonOpt.simple(CanonOptKind.StringUtf8));
         } else if (p.tryParseKeyword("string-encoding=utf16")) {
-            try opts.append(alloc, CanonOpt.simple(CanonOptKind.StringUtf16));
+            try opts.push(CanonOpt.simple(CanonOptKind.StringUtf16));
         } else if (p.tryParseKeyword("string-encoding=latin1+utf16")) {
-            try opts.append(alloc, CanonOpt.simple(CanonOptKind.StringLatin1Utf16));
+            try opts.push(CanonOpt.simple(CanonOptKind.StringLatin1Utf16));
         } else if (p.tryParseKeyword("async")) {
-            try opts.append(alloc, CanonOpt.simple(CanonOptKind.Async));
+            try opts.push(CanonOpt.simple(CanonOptKind.Async));
         } else if (p.tryParseKeyword("gc")) {
-            try opts.append(alloc, CanonOpt.simple(CanonOptKind.Gc));
+            try opts.push(CanonOpt.simple(CanonOptKind.Gc));
         } else if (p.peek2Keyword("memory")) {
             let sub = try p.enterParens();
             * = try sub.parseKeyword("memory");
             const idx = try sub.parseIndex();
             try sub.expectEmpty();
-            try opts.append(alloc, CanonOpt.withIndex(CanonOptKind.Memory, idx));
+            try opts.push(CanonOpt.withIndex(CanonOptKind.Memory, idx));
         } else if (p.peek2Keyword("realloc")) {
             let sub = try p.enterParens();
             * = try sub.parseKeyword("realloc");
             const idx = try sub.parseIndex();
             try sub.expectEmpty();
-            try opts.append(alloc, CanonOpt.withIndex(CanonOptKind.Realloc, idx));
+            try opts.push(CanonOpt.withIndex(CanonOptKind.Realloc, idx));
         } else if (p.peek2Keyword("post-return")) {
             let sub = try p.enterParens();
             * = try sub.parseKeyword("post-return");
             const idx = try sub.parseIndex();
             try sub.expectEmpty();
-            try opts.append(alloc, CanonOpt.withIndex(CanonOptKind.PostReturn, idx));
+            try opts.push(CanonOpt.withIndex(CanonOptKind.PostReturn, idx));
         } else if (p.peek2Keyword("callback")) {
             let sub = try p.enterParens();
             * = try sub.parseKeyword("callback");
             const idx = try sub.parseIndex();
             try sub.expectEmpty();
-            try opts.append(alloc, CanonOpt.withIndex(CanonOptKind.Callback, idx));
+            try opts.push(CanonOpt.withIndex(CanonOptKind.Callback, idx));
         } else if (p.peek2Keyword("core-type")) {
             let sub = try p.enterParens();
             * = try sub.parseKeyword("core-type");
             const idx = try sub.parseIndex();
             try sub.expectEmpty();
-            try opts.append(alloc, CanonOpt.withIndex(CanonOptKind.CoreType, idx));
+            try opts.push(CanonOpt.withIndex(CanonOptKind.CoreType, idx));
         } else {
             break;
         }

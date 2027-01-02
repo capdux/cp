@@ -25,6 +25,7 @@ import {
 } from "./token.cp";
 import { Lexer } from "./lexer.cp";
 import { AnnotationRegistry, ANN_NAME } from "./annotation.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -35,10 +36,10 @@ pub const DEFAULT_MAX_DEPTH: usize = 1000;
 pub struct ParseBuffer {
     pub alloc: std.mem.Allocator,
     pub input: []const u8,
-    pub tokens: std.ArrayListUnmanaged(Token),
+    pub tokens: ManagedVec<Token>,
     pub annotations: AnnotationRegistry,
     pub last_error: WastError?,
-    pub owned_strings: std.ArrayListUnmanaged([]u8),
+    pub owned_strings: ManagedVec<[]u8>,
 
     /// Lexes `input` into a `ParseBuffer` ready for parsing.
     pub static fn init(alloc: std.mem.Allocator, input: []const u8): ParseBuffer! {
@@ -55,17 +56,17 @@ pub struct ParseBuffer {
             tokens: tokens,
             annotations: anns,
             last_error: null,
-            owned_strings: std.ArrayListUnmanaged([]u8).empty,
+            owned_strings: ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_) {
-        _.tokens.deinit(_.alloc);
+        _.tokens.deinit();
         _.annotations.deinit(_.alloc);
         for (s of _.owned_strings.items) {
             unsafe { _.alloc.free(s); }
         }
-        _.owned_strings.deinit(_.alloc);
+        _.owned_strings.deinit();
         if (_.last_error != null) {
             _.last_error.?.deinit(_.alloc);
             _.last_error = null;
@@ -73,7 +74,7 @@ pub struct ParseBuffer {
     }
 
     pub fn trackString(*_, s: []u8): []const u8! {
-        try _.owned_strings.append(_.alloc, s);
+        try _.owned_strings.push(s);
         return s;
     }
 

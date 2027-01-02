@@ -12,6 +12,7 @@ import {
 import { CanonicalFuncKind } from "./func.cp";
 import { ComponentExternDescKind } from "./import_export.cp";
 import { Component, ComponentKind, ComponentField, ComponentFieldKind } from "./component.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -21,14 +22,14 @@ pub fn expandComponent(alloc: std.mem.Allocator, comp: *Component): void! {
     if (comp.kind == ComponentKind.Binary) return;
 
     let gensym = Gensym.init();
-    let expanded = std.ArrayListUnmanaged(ComponentField).empty;
+    let expanded = ManagedVec<ComponentField>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < expanded.items.len) {
             expanded.items[k].deinit(alloc);
             k += 1;
         }
-        expanded.deinit(alloc);
+        expanded.deinit();
     }
 
     let i: usize = 0;
@@ -42,22 +43,22 @@ pub fn expandComponent(alloc: std.mem.Allocator, comp: *Component): void! {
                 if (imp.desc.kind == ComponentExternDescKind.Func) {
                     try expandTypeUseInto(alloc, &imp.desc.func_ty, imp.span, &gensym, &expanded);
                 }
-                try expanded.append(alloc, field);
+                try expanded.push(field);
             },
             ComponentFieldKind.Canon => {
                 let cf = &field.canon.?;
                 if (cf.kind == CanonicalFuncKind.Lift) {
                     try expandTypeUseInto(alloc, &cf.ty_use, cf.span, &gensym, &expanded);
                 }
-                try expanded.append(alloc, field);
+                try expanded.push(field);
             },
             else => {
-                try expanded.append(alloc, field);
+                try expanded.push(field);
             },
         }
     }
 
-    comp.fields.deinit(alloc);
+    comp.fields.deinit();
     comp.fields = expanded;
 }
 
@@ -66,8 +67,9 @@ fn expandTypeUseInto(
     tu: *ComponentTypeUse,
     span: Span,
     gensym: *Gensym,
-    out: *std.ArrayListUnmanaged(ComponentField),
+    out: *ManagedVec<ComponentField>,
 ): void! {
+    * = alloc;
     if (tu.index != null) return;
     if (tu.inline_func == null) return;
 
@@ -79,5 +81,5 @@ fn expandTypeUseInto(
 
     let f = ComponentField.empty(ComponentFieldKind.Type);
     f.comp_type = td;
-    try out.append(alloc, f);
+    try out.push(f);
 }

@@ -45,13 +45,13 @@ pub struct Func {
     pub kind: FuncKind,
     pub inline_import: InlineImport?,
     pub ty: TypeUse,
-    pub locals: std.ArrayListUnmanaged(Local),
+    pub locals: ManagedVec<Local>,
     pub expr: Expression,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.exports.deinit(alloc);
         _.ty.deinit(alloc);
-        _.locals.deinit(alloc);
+        _.locals.deinit();
         _.expr.deinit(alloc);
     }
 }
@@ -78,7 +78,7 @@ pub fn parseFuncBody(p: *Parser, span: Span): Func! {
             kind: FuncKind.Import,
             inline_import: inline_imp,
             ty: ty,
-            locals: std.ArrayListUnmanaged(Local).empty,
+            locals: ManagedVec<Local>.init(alloc),
             expr: Expression.init(),
         };
     }

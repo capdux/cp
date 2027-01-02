@@ -5,6 +5,7 @@ import { Span } from "../error.cp";
 import { Index } from "../token.cp";
 import { Parser } from "../parser.cp";
 import { BinaryWriter } from "../encode.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -42,7 +43,7 @@ pub struct ExtInstruction {
     pub span: Span,
     pub idx1: Index,
     pub idx2: Index,
-    pub handlers: std.ArrayListUnmanaged(ResumeHandler),
+    pub handlers: ManagedVec<ResumeHandler>,
 
     pub static fn init(kind: ExtInstrKind, span: Span): ExtInstruction {
         return ExtInstruction {
@@ -50,12 +51,13 @@ pub struct ExtInstruction {
             span: span,
             idx1: Index.fromNum(0, span),
             idx2: Index.fromNum(0, span),
-            handlers: std.ArrayListUnmanaged(ResumeHandler).empty,
+            handlers: ManagedVec<ResumeHandler>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.handlers.deinit(alloc);
+        * = alloc;
+        _.handlers.deinit();
     }
 
     /// Encodes this extended instruction into `w`.
@@ -193,15 +195,16 @@ pub fn tryParseExtInstruction(p: *Parser): ExtInstruction?! {
     return null;
 }
 
-fn parseResumeHandlers(p: *Parser, out: *std.ArrayListUnmanaged(ResumeHandler)): void! {
+fn parseResumeHandlers(p: *Parser, out: *ManagedVec<ResumeHandler>): void! {
     const alloc = p.alloc();
+    if (out.buf.len == 0) out.alloc = alloc;
     while (p.peek2Keyword("on")) {
         let sub = try p.enterParens();
         * = try sub.parseKeyword("on");
         const tag = try sub.parseIndex();
         if (sub.tryParseKeyword("switch")) {
             try sub.expectEmpty();
-            try out.append(alloc, ResumeHandler {
+            try out.push(ResumeHandler {
                 kind: ResumeHandlerKind.OnSwitch,
                 tag: tag,
                 label: Index.fromNum(0, sub.curSpan()),
@@ -209,7 +212,7 @@ fn parseResumeHandlers(p: *Parser, out: *std.ArrayListUnmanaged(ResumeHandler)):
         } else {
             const lbl = try sub.parseIndex();
             try sub.expectEmpty();
-            try out.append(alloc, ResumeHandler {
+            try out.push(ResumeHandler {
                 kind: ResumeHandlerKind.OnLabel,
                 tag: tag,
                 label: lbl,

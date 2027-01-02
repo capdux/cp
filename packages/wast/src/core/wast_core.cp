@@ -23,6 +23,7 @@ import {
     WastRetCoreKind,
     parseWastRetCore,
 } from "../wast.cp";
+import { ManagedVec } from "cap:col";
 import { V128Pattern } from "./wast_match.cp";
 
 const std = @import("std");
@@ -104,16 +105,17 @@ pub fn parseV128Pattern(p: *Parser): V128Pattern! {
 
 /// A disjunction `(either ret1 ret2 ...)` of acceptable `WastRetCore` values.
 pub struct WastEither {
-    pub options: std.ArrayListUnmanaged(WastRetCore),
+    pub options: ManagedVec<WastRetCore>,
 
     pub static fn init(): WastEither {
         return WastEither {
-            options: std.ArrayListUnmanaged(WastRetCore).empty,
+            options: ManagedVec<WastRetCore>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.options.deinit(alloc);
+        * = alloc;
+        _.options.deinit();
     }
 
     pub fn len(): usize {
@@ -127,9 +129,10 @@ pub fn parseWastEither(p: *Parser): WastEither! {
     let sub = try p.enterParens();
     * = try sub.parseKeyword("either");
     let out = WastEither.init();
+    out.options.alloc = alloc;
     errdefer out.deinit(alloc);
     while (!sub.isEmpty()) {
-        try out.options.append(alloc, try parseWastRetCore(&sub));
+        try out.options.push(try parseWastRetCore(&sub));
     }
     return out;
 }

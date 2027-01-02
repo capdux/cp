@@ -2,6 +2,7 @@
 // Used for verifying encoded Core Module and Component Model `.wasm` binaries.
 
 import { decodeU64 } from "cap:leb128";
+import { ManagedVec } from "cap:col";
 import {
     CORE_WASM_HEADER,
     COMPONENT_WASM_HEADER,
@@ -43,18 +44,19 @@ pub struct WasmSectionInfo {
 pub struct BinaryInspection {
     pub kind: BinaryKind,
     pub total_bytes: usize,
-    pub sections: std.ArrayListUnmanaged(WasmSectionInfo),
+    pub sections: ManagedVec<WasmSectionInfo>,
 
     pub static fn init(kind: BinaryKind, total_bytes: usize): BinaryInspection {
         return BinaryInspection {
             kind: kind,
             total_bytes: total_bytes,
-            sections: std.ArrayListUnmanaged(WasmSectionInfo).empty,
+            sections: ManagedVec<WasmSectionInfo>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.sections.deinit(alloc);
+        * = alloc;
+        _.sections.deinit();
     }
 
     pub fn sectionCount(): usize {
@@ -145,7 +147,8 @@ pub fn inspectWasmBinary(alloc: std.mem.Allocator, bytes: []const u8): BinaryIns
             }
         }
 
-        try report.sections.append(alloc, WasmSectionInfo {
+        if (report.sections.buf.len == 0) report.sections.alloc = alloc;
+        try report.sections.push(WasmSectionInfo {
             id: sec_id,
             offset: sec_offset,
             payload_offset: payload_offset,

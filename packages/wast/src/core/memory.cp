@@ -33,11 +33,11 @@ pub struct Memory {
     pub kind: MemoryKind,
     pub inline_import: InlineImport?,
     pub ty: MemoryType,
-    pub inline_data: std.ArrayListUnmanaged([]const u8),
+    pub inline_data: ManagedVec<[]const u8>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.exports.deinit(alloc);
-        _.inline_data.deinit(alloc);
+        _.inline_data.deinit();
     }
 }
 
@@ -56,11 +56,11 @@ pub struct Data {
     pub memory: Index,
     pub has_explicit_memory: bool,
     pub offset: Expression,
-    pub data: std.ArrayListUnmanaged([]const u8),
+    pub data: ManagedVec<[]const u8>,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.offset.deinit(alloc);
-        _.data.deinit(alloc);
+        _.data.deinit();
     }
 
     pub fn totalByteLen(): usize {
@@ -92,7 +92,7 @@ pub fn parseMemoryBody(p: *Parser, span: Span): Memory! {
             kind: MemoryKind.Import,
             inline_import: inline_imp,
             ty: ty,
-            inline_data: std.ArrayListUnmanaged([]const u8).empty,
+            inline_data: ManagedVec<[]const u8>.init(alloc),
         };
     }
 
@@ -155,7 +155,7 @@ pub fn parseMemoryBody(p: *Parser, span: Span): Memory! {
         kind: MemoryKind.Normal,
         inline_import: null,
         ty: ty,
-        inline_data: std.ArrayListUnmanaged([]const u8).empty,
+        inline_data: ManagedVec<[]const u8>.init(alloc),
     };
 }
 

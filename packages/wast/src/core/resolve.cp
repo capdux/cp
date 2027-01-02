@@ -30,6 +30,7 @@ import { Table, TableKind, Elem, ElemKind, ElemPayload, ElemPayloadKind } from "
 import { Memory, MemoryKind, Data, DataKind } from "./memory.cp";
 import { Global, GlobalKind } from "./global.cp";
 import { Module, ModuleKind, ModuleField, ModuleFieldKind } from "./module.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -58,8 +59,8 @@ pub fn resolveModule(alloc: std.mem.Allocator, module: *Module): ResolvedNames! 
     try expandTypes(alloc, &module.fields, &names.types);
 
     // Pass 3: Register all module-level index spaces (imports before local definitions).
-    let struct_fields = std.ArrayListUnmanaged(StructFieldEntry).empty;
-    defer struct_fields.deinit(alloc);
+    let struct_fields = ManagedVec<StructFieldEntry>.init(alloc);
+    defer struct_fields.deinit();
     try registerModuleNames(alloc, &module.fields, &names, &struct_fields);
 
     // Pass 4: Resolve all symbolic `$id` references across all fields and expressions.
@@ -69,15 +70,15 @@ pub fn resolveModule(alloc: std.mem.Allocator, module: *Module): ResolvedNames! 
 }
 
 /// Pass 1: Expands inline imports, inline exports, inline memory data, and inline table elems.
-fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(ModuleField), gensym: *Gensym): void! {
-    let expanded = std.ArrayListUnmanaged(ModuleField).empty;
+fn deinlineFields(alloc: std.mem.Allocator, fields: *ManagedVec<ModuleField>, gensym: *Gensym): void! {
+    let expanded = ManagedVec<ModuleField>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < expanded.items.len) {
             expanded.items[k].deinit(alloc);
             k += 1;
         }
-        expanded.deinit(alloc);
+        expanded.deinit();
     }
 
     let i: usize = 0;
@@ -96,20 +97,20 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                     const imp_info = f.inline_import.?;
                     const sig = ItemSig.initFunc(f.span, f.id, f.name, f.ty);
                     f.ty = TypeUse.empty();
-                    f.locals.deinit(alloc);
+                    f.locals.deinit();
                     f.expr.deinit(alloc);
-                    try expanded.append(alloc, ModuleField.fromImport(Import {
+                    try expanded.push(ModuleField.fromImport(Import {
                         span: f.span,
                         module: imp_info.module,
                         field: imp_info.field,
                         item: sig,
                     }));
                 } else {
-                    try expanded.append(alloc, ModuleField.fromFunc(f));
+                    try expanded.push(ModuleField.fromFunc(f));
                 }
 
                 for (exp_name of pending_exports.names.items) {
-                    try expanded.append(alloc, ModuleField.fromExport(Export.init(
+                    try expanded.push(ModuleField.fromExport(Export.init(
                         f.span,
                         exp_name,
                         ExportKind.Func,
@@ -128,7 +129,7 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                 if (t.kind == TableKind.Import) {
                     const imp_info = t.inline_import.?;
                     const sig = ItemSig.initTable(t.span, t.id, t.name, t.ty);
-                    try expanded.append(alloc, ModuleField.fromImport(Import {
+                    try expanded.push(ModuleField.fromImport(Import {
                         span: t.span,
                         module: imp_info.module,
                         field: imp_info.field,
@@ -138,15 +139,16 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                     const pay = t.inline_elem.?;
                     t.inline_elem = null;
                     t.kind = TableKind.Normal;
-                    try expanded.append(alloc, ModuleField.fromTable(t));
+                    try expanded.push(ModuleField.fromTable(t));
 
                     // Synthesize active elem segment at offset 0
                     let off = Expression.init();
+                    off.instrs.alloc = alloc;
                     let c0 = Instruction.init(if (t.ty.limits.is_64) InstrKind.I64Const else InstrKind.I32Const, t.span);
                     c0.i32_val = 0;
                     c0.i64_val = 0;
-                    try off.instrs.append(alloc, c0);
-                    try expanded.append(alloc, ModuleField.fromElem(Elem {
+                    try off.instrs.push(c0);
+                    try expanded.push(ModuleField.fromElem(Elem {
                         span: t.span,
                         id: null,
                         name: null,
@@ -157,11 +159,11 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                         payload: pay,
                     }));
                 } else {
-                    try expanded.append(alloc, ModuleField.fromTable(t));
+                    try expanded.push(ModuleField.fromTable(t));
                 }
 
                 for (exp_name of pending_exports.names.items) {
-                    try expanded.append(alloc, ModuleField.fromExport(Export.init(
+                    try expanded.push(ModuleField.fromExport(Export.init(
                         t.span,
                         exp_name,
                         ExportKind.Table,
@@ -180,8 +182,8 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                 if (m.kind == MemoryKind.Import) {
                     const imp_info = m.inline_import.?;
                     const sig = ItemSig.initMemory(m.span, m.id, m.name, m.ty);
-                    m.inline_data.deinit(alloc);
-                    try expanded.append(alloc, ModuleField.fromImport(Import {
+                    m.inline_data.deinit();
+                    try expanded.push(ModuleField.fromImport(Import {
                         span: m.span,
                         module: imp_info.module,
                         field: imp_info.field,
@@ -189,17 +191,18 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                     }));
                 } else if (m.kind == MemoryKind.InlineData) {
                     const chunks = m.inline_data;
-                    m.inline_data = std.ArrayListUnmanaged([]const u8).empty;
+                    m.inline_data = ManagedVec<[]const u8>.init(alloc);
                     m.kind = MemoryKind.Normal;
-                    try expanded.append(alloc, ModuleField.fromMemory(m));
+                    try expanded.push(ModuleField.fromMemory(m));
 
                     // Synthesize active data segment at offset 0
                     let off = Expression.init();
+                    off.instrs.alloc = alloc;
                     let c0 = Instruction.init(if (m.ty.limits.is_64) InstrKind.I64Const else InstrKind.I32Const, m.span);
                     c0.i32_val = 0;
                     c0.i64_val = 0;
-                    try off.instrs.append(alloc, c0);
-                    try expanded.append(alloc, ModuleField.fromData(Data {
+                    try off.instrs.push(c0);
+                    try expanded.push(ModuleField.fromData(Data {
                         span: m.span,
                         id: null,
                         name: null,
@@ -210,11 +213,11 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                         data: chunks,
                     }));
                 } else {
-                    try expanded.append(alloc, ModuleField.fromMemory(m));
+                    try expanded.push(ModuleField.fromMemory(m));
                 }
 
                 for (exp_name of pending_exports.names.items) {
-                    try expanded.append(alloc, ModuleField.fromExport(Export.init(
+                    try expanded.push(ModuleField.fromExport(Export.init(
                         m.span,
                         exp_name,
                         ExportKind.Memory,
@@ -233,18 +236,18 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                     const imp_info = g.inline_import.?;
                     const sig = ItemSig.initGlobal(g.span, g.id, g.name, g.ty);
                     g.init_expr.deinit(alloc);
-                    try expanded.append(alloc, ModuleField.fromImport(Import {
+                    try expanded.push(ModuleField.fromImport(Import {
                         span: g.span,
                         module: imp_info.module,
                         field: imp_info.field,
                         item: sig,
                     }));
                 } else {
-                    try expanded.append(alloc, ModuleField.fromGlobal(g));
+                    try expanded.push(ModuleField.fromGlobal(g));
                 }
 
                 for (exp_name of pending_exports.names.items) {
-                    try expanded.append(alloc, ModuleField.fromExport(Export.init(
+                    try expanded.push(ModuleField.fromExport(Export.init(
                         g.span,
                         exp_name,
                         ExportKind.Global,
@@ -263,18 +266,18 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                     const imp_info = tg.inline_import.?;
                     const sig = ItemSig.initTag(tg.span, tg.id, tg.name, tg.ty);
                     tg.ty = TagType { ty: TypeUse.empty() };
-                    try expanded.append(alloc, ModuleField.fromImport(Import {
+                    try expanded.push(ModuleField.fromImport(Import {
                         span: tg.span,
                         module: imp_info.module,
                         field: imp_info.field,
                         item: sig,
                     }));
                 } else {
-                    try expanded.append(alloc, ModuleField.fromTag(tg));
+                    try expanded.push(ModuleField.fromTag(tg));
                 }
 
                 for (exp_name of pending_exports.names.items) {
-                    try expanded.append(alloc, ModuleField.fromExport(Export.init(
+                    try expanded.push(ModuleField.fromExport(Export.init(
                         tg.span,
                         exp_name,
                         ExportKind.Tag,
@@ -284,12 +287,12 @@ fn deinlineFields(alloc: std.mem.Allocator, fields: *std.ArrayListUnmanaged(Modu
                 pending_exports.deinit(alloc);
             },
             else => {
-                try expanded.append(alloc, field);
+                try expanded.push(field);
             },
         }
     }
 
-    fields.deinit(alloc);
+    fields.deinit();
     fields.* = expanded;
 }
 
@@ -302,11 +305,11 @@ struct FuncTypeEntry {
 /// Pass 2: Registers explicit `(type ...)` / `(rec ...)` definitions and synthesizes types for inline `TypeUse`.
 fn expandTypes(
     alloc: std.mem.Allocator,
-    fields: *std.ArrayListUnmanaged(ModuleField),
+    fields: *ManagedVec<ModuleField>,
     type_ns: *Namespace,
 ): void! {
-    let known_funcs = std.ArrayListUnmanaged(FuncTypeEntry).empty;
-    defer known_funcs.deinit(alloc);
+    let known_funcs = ManagedVec<FuncTypeEntry>.init(alloc);
+    defer known_funcs.deinit();
 
     // 2a. Register all explicit types first.
     let i: usize = 0;
@@ -319,7 +322,7 @@ fn expandTypes(
                 && td.sub_type.super_type == null
                 && td.sub_type.composite.kind == CompositeTypeKind.Func)
             {
-                try known_funcs.append(alloc, FuncTypeEntry { type_idx: tidx, field_idx: i });
+                try known_funcs.push(FuncTypeEntry { type_idx: tidx, field_idx: i });
             }
         } else if (f.kind == ModuleFieldKind.Rec) {
             const rec = &f.rec_group.?;
@@ -333,14 +336,14 @@ fn expandTypes(
     }
 
     // 2b. Expand inline TypeUse on imports, funcs, tags, and instructions inside expressions.
-    let synth_types = std.ArrayListUnmanaged(ModuleField).empty;
+    let synth_types = ManagedVec<ModuleField>.init(alloc);
     errdefer {
         let k: usize = 0;
         while (k < synth_types.items.len) {
             synth_types.items[k].deinit(alloc);
             k += 1;
         }
-        synth_types.deinit(alloc);
+        synth_types.deinit();
     }
 
     let idx: usize = 0;
@@ -373,18 +376,19 @@ fn expandTypes(
     }
 
     // Append synthesized types to module fields.
+    if (fields.buf.len == 0) fields.alloc = alloc;
     for (st of synth_types.items) {
-        try fields.append(alloc, st);
+        try fields.push(st);
     }
-    synth_types.deinit(alloc);
+    synth_types.deinit();
 }
 
 fn expandExprTypes(
     alloc: std.mem.Allocator,
     expr: *Expression,
-    fields: *const std.ArrayListUnmanaged(ModuleField),
-    synth_types: *std.ArrayListUnmanaged(ModuleField),
-    known_funcs: *std.ArrayListUnmanaged(FuncTypeEntry),
+    fields: *const ManagedVec<ModuleField>,
+    synth_types: *ManagedVec<ModuleField>,
+    known_funcs: *ManagedVec<FuncTypeEntry>,
     type_ns: *Namespace,
 ): void! {
     let i: usize = 0;
@@ -414,9 +418,9 @@ fn ensureTypeUseIndex(
     alloc: std.mem.Allocator,
     tu: *TypeUse,
     span: Span,
-    fields: *const std.ArrayListUnmanaged(ModuleField),
-    synth_types: *std.ArrayListUnmanaged(ModuleField),
-    known_funcs: *std.ArrayListUnmanaged(FuncTypeEntry),
+    fields: *const ManagedVec<ModuleField>,
+    synth_types: *ManagedVec<ModuleField>,
+    known_funcs: *ManagedVec<FuncTypeEntry>,
     type_ns: *Namespace,
 ): void! {
     if (tu.index != null) return;
@@ -454,16 +458,16 @@ fn ensureTypeUseIndex(
         name: null,
         sub_type: SubType.finalComposite(CompositeType.fromFunc(cloned)),
     };
-    try synth_types.append(alloc, ModuleField.fromType(td));
+    try synth_types.push(ModuleField.fromType(td));
     tu.index = Index.fromNum(new_idx, span);
 }
 
 /// Pass 3: Registers all imports (first in each index space) and then all local definitions.
 fn registerModuleNames(
     alloc: std.mem.Allocator,
-    fields: *const std.ArrayListUnmanaged(ModuleField),
+    fields: *const ManagedVec<ModuleField>,
     names: *ResolvedNames,
-    struct_fields: *std.ArrayListUnmanaged(StructFieldEntry),
+    struct_fields: *ManagedVec<StructFieldEntry>,
 ): void! {
     // 3a. Register struct field names from types & rec groups.
     let type_cursor: u32 = 0;
@@ -474,7 +478,7 @@ fn registerModuleNames(
                 let fi: u32 = 0;
                 for (fld of td.sub_type.composite.struct_ty.fields.items) {
                     if (fid := fld.id) {
-                        try struct_fields.append(alloc, StructFieldEntry {
+                        try struct_fields.push(StructFieldEntry {
                             type_idx: type_cursor,
                             field_id: fid,
                             field_idx: fi,
@@ -490,7 +494,7 @@ fn registerModuleNames(
                     let fi: u32 = 0;
                     for (fld of td.sub_type.composite.struct_ty.fields.items) {
                         if (fid := fld.id) {
-                            try struct_fields.append(alloc, StructFieldEntry {
+                            try struct_fields.push(StructFieldEntry {
                                 type_idx: type_cursor,
                                 field_id: fid,
                                 field_idx: fi,
@@ -536,9 +540,9 @@ fn registerModuleNames(
 /// Pass 4: Resolves every symbolic `$id` in every field and expression to a concrete numeric `u32`.
 fn resolveAllFields(
     alloc: std.mem.Allocator,
-    fields: *std.ArrayListUnmanaged(ModuleField),
+    fields: *ManagedVec<ModuleField>,
     names: *const ResolvedNames,
-    struct_fields: *const std.ArrayListUnmanaged(StructFieldEntry),
+    struct_fields: *const ManagedVec<StructFieldEntry>,
 ): void! {
     let i: usize = 0;
     while (i < fields.items.len) {
@@ -665,7 +669,7 @@ fn resolveAllFields(
     }
 }
 
-fn countFuncTypeParams(fields: *const std.ArrayListUnmanaged(ModuleField), target_type: u32): u32 {
+fn countFuncTypeParams(fields: *const ManagedVec<ModuleField>, target_type: u32): u32 {
     let cur: u32 = 0;
     for (f of fields.items) {
         if (f.kind == ModuleFieldKind.Type) {
@@ -762,7 +766,7 @@ fn resolveTypeDef(td: *TypeDef, names: *const ResolvedNames): void! {
 fn resolveStructFieldIdx(
     type_idx: u32,
     field_idx: *Index,
-    struct_fields: *const std.ArrayListUnmanaged(StructFieldEntry),
+    struct_fields: *const ManagedVec<StructFieldEntry>,
 ): void! {
     if (field_idx.kind == IndexKind.Num) return;
     for (entry of struct_fields.items) {
@@ -779,7 +783,7 @@ fn resolveExpression(
     expr: *Expression,
     names: *const ResolvedNames,
     local_ns: *const Namespace,
-    struct_fields: *const std.ArrayListUnmanaged(StructFieldEntry),
+    struct_fields: *const ManagedVec<StructFieldEntry>,
 ): void! {
     let labels = LabelStack.init();
     defer labels.deinit(alloc);

@@ -1,4 +1,5 @@
 // cap/test/testPkgWast.cp — Comprehensive tests for wast@264.0.0 package
+import { ManagedVec } from "cap:col";
 import {
     Lexer,
     TokenKind,
@@ -108,7 +109,7 @@ pub fn main(): !void {
     {
         let lex = Lexer.init("(module ;; line comment\n (; nested (; block ;) comment ;) (func $add (param $a i32) (result i32) (i32.add (local.get $a) (i32.const 0x2a))))");
         let toks = try lex.tokenizeNonTrivia(alloc);
-        defer toks.deinit(alloc);
+        defer toks.deinit();
         assertTrue(toks.items.len > 15);
         assertTrue(toks.items[0].kind == TokenKind.LParen);
         assertTrue(toks.items[1].kind == TokenKind.Keyword);
@@ -416,16 +417,16 @@ pub fn main(): !void {
         defer iref.deinit(alloc);
         assertTrue(iref.isChained());
         let gs = Gensym.init();
-        let expanded = std.ArrayListUnmanaged(ComponentField).empty;
+        let expanded = ManagedVec<ComponentField>.init(alloc);
         defer {
             let k: usize = 0;
             while (k < expanded.items.len) {
                 expanded.items[k].deinit(alloc);
                 k += 1;
             }
-            expanded.deinit(alloc);
+            expanded.deinit();
         }
-        * = try iref.expandInto(alloc, Span.zero(), &gs, &expanded);
+        * = try iref.expandInto(alloc, Span.zero(), &gs, *expanded);
         assertTrue(expanded.items.len == 2);
     }
 

@@ -29,44 +29,45 @@ import { ExportKind } from "./import_export.cp";
 import { ElemKind, ElemPayloadKind } from "./table.cp";
 import { DataKind } from "./memory.cp";
 import { Module, ModuleKind, ModuleFieldKind } from "./module.cp";
+import { OwnedBytes } from "cap:col";
 
 const std = @import("std");
 
 /// Indenting S-expression formatter for Core WebAssembly WAT ASTs.
 pub struct WatFormatter {
     pub alloc: std.mem.Allocator,
-    pub out: std.ArrayListUnmanaged(u8),
+    pub out: OwnedBytes,
     pub indent_level: usize,
 
     pub static fn init(alloc: std.mem.Allocator): WatFormatter {
         return WatFormatter {
             alloc: alloc,
-            out: std.ArrayListUnmanaged(u8).empty,
+            out: OwnedBytes.init(alloc),
             indent_level: 0,
         };
     }
 
     pub fn deinit(*_) {
-        _.out.deinit(_.alloc);
+        _.out.deinit();
     }
 
     pub fn toOwnedSlice(*_): []u8! {
-        return _.out.toOwnedSlice(_.alloc);
+        return _.out.toOwnedSlice();
     }
 
     pub fn write(*_, s: []const u8): void! {
-        try _.out.appendSlice(_.alloc, s);
+        try _.out.appendSlice(s);
     }
 
     pub fn writeByte(*_, b: u8): void! {
-        try _.out.append(_.alloc, b);
+        try _.out.appendByte(b);
     }
 
     pub fn writeNewline(*_): void! {
-        try _.out.append(_.alloc, '\n');
+        try _.out.appendByte('\n');
         let i: usize = 0;
         while (i < _.indent_level) {
-            try _.out.appendSlice(_.alloc, "  ");
+            try _.out.appendSlice("  ");
             i += 1;
         }
     }

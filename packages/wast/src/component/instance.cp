@@ -5,6 +5,7 @@ import { Span } from "../error.cp";
 import { Id, Index } from "../token.cp";
 import { Parser } from "../parser.cp";
 import { ExportKind, parseExportKind } from "../core/import_export.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -71,8 +72,8 @@ pub struct CoreInstance {
     pub id: Id?,
     pub kind: CoreInstanceKind,
     pub module_idx: Index,
-    pub args: std.ArrayListUnmanaged(CoreInstanceArg),
-    pub exports: std.ArrayListUnmanaged(CoreInstanceExport),
+    pub args: ManagedVec<CoreInstanceArg>,
+    pub exports: ManagedVec<CoreInstanceExport>,
 
     pub static fn init(span: Span, id: Id?, kind: CoreInstanceKind): CoreInstance {
         return CoreInstance {
@@ -80,14 +81,15 @@ pub struct CoreInstance {
             id: id,
             kind: kind,
             module_idx: Index.fromNum(0, span),
-            args: std.ArrayListUnmanaged(CoreInstanceArg).empty,
-            exports: std.ArrayListUnmanaged(CoreInstanceExport).empty,
+            args: ManagedVec<CoreInstanceArg>.init(std.heap.page_allocator),
+            exports: ManagedVec<CoreInstanceExport>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.args.deinit(alloc);
-        _.exports.deinit(alloc);
+        * = alloc;
+        _.args.deinit();
+        _.exports.deinit();
     }
 }
 
@@ -100,6 +102,7 @@ pub fn parseCoreInstanceBody(p: *Parser, span: Span): CoreInstance! {
         let isub = try p.enterParens();
         * = try isub.parseKeyword("instantiate");
         let inst = CoreInstance.init(span, id, CoreInstanceKind.Instantiate);
+        inst.args.alloc = alloc;
         errdefer inst.deinit(alloc);
         inst.module_idx = try isub.parseIndex();
         while (!isub.isEmpty()) {
@@ -111,13 +114,14 @@ pub fn parseCoreInstanceBody(p: *Parser, span: Span): CoreInstance! {
             const idx = try asub.parseIndex();
             try asub.expectEmpty();
             try wsub.expectEmpty();
-            try inst.args.append(alloc, CoreInstanceArg { name: arg_name, instance_idx: idx });
+            try inst.args.push(CoreInstanceArg { name: arg_name, instance_idx: idx });
         }
         try p.expectEmpty();
         return inst;
     }
 
     let inst = CoreInstance.init(span, id, CoreInstanceKind.FromExports);
+    inst.exports.alloc = alloc;
     errdefer inst.deinit(alloc);
     while (!p.isEmpty()) {
         let esub = try p.enterParens();
@@ -128,7 +132,7 @@ pub fn parseCoreInstanceBody(p: *Parser, span: Span): CoreInstance! {
         const idx = try ksub.parseIndex();
         try ksub.expectEmpty();
         try esub.expectEmpty();
-        try inst.exports.append(alloc, CoreInstanceExport { name: ename, kind: kind, item: idx });
+        try inst.exports.push(CoreInstanceExport { name: ename, kind: kind, item: idx });
     }
     return inst;
 }
@@ -152,7 +156,7 @@ pub struct ComponentInstance {
     pub id: Id?,
     pub kind: ComponentInstanceKind,
     pub component_idx: Index,
-    pub args: std.ArrayListUnmanaged(ComponentInstanceArg),
+    pub args: ManagedVec<ComponentInstanceArg>,
 
     pub static fn init(span: Span, id: Id?, kind: ComponentInstanceKind): ComponentInstance {
         return ComponentInstance {
@@ -160,12 +164,13 @@ pub struct ComponentInstance {
             id: id,
             kind: kind,
             component_idx: Index.fromNum(0, span),
-            args: std.ArrayListUnmanaged(ComponentInstanceArg).empty,
+            args: ManagedVec<ComponentInstanceArg>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.args.deinit(alloc);
+        * = alloc;
+        _.args.deinit();
     }
 }
 
@@ -178,6 +183,7 @@ pub fn parseComponentInstanceBody(p: *Parser, span: Span): ComponentInstance! {
         let isub = try p.enterParens();
         * = try isub.parseKeyword("instantiate");
         let inst = ComponentInstance.init(span, id, ComponentInstanceKind.Instantiate);
+        inst.args.alloc = alloc;
         errdefer inst.deinit(alloc);
         inst.component_idx = try isub.parseIndex();
         while (!isub.isEmpty()) {
@@ -189,13 +195,14 @@ pub fn parseComponentInstanceBody(p: *Parser, span: Span): ComponentInstance! {
             const idx = try asub.parseIndex();
             try asub.expectEmpty();
             try wsub.expectEmpty();
-            try inst.args.append(alloc, ComponentInstanceArg { name: arg_name, sort: sort, index: idx });
+            try inst.args.push(ComponentInstanceArg { name: arg_name, sort: sort, index: idx });
         }
         try p.expectEmpty();
         return inst;
     }
 
     let inst = ComponentInstance.init(span, id, ComponentInstanceKind.FromExports);
+    inst.args.alloc = alloc;
     errdefer inst.deinit(alloc);
     while (!p.isEmpty()) {
         let esub = try p.enterParens();
@@ -206,7 +213,7 @@ pub fn parseComponentInstanceBody(p: *Parser, span: Span): ComponentInstance! {
         const idx = try ksub.parseIndex();
         try ksub.expectEmpty();
         try esub.expectEmpty();
-        try inst.args.append(alloc, ComponentInstanceArg { name: ename, sort: sort, index: idx });
+        try inst.args.push(ComponentInstanceArg { name: ename, sort: sort, index: idx });
     }
     return inst;
 }

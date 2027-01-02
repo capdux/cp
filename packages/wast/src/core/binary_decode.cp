@@ -14,6 +14,7 @@ import {
     SEC_CUSTOM,
 } from "../encode.cp";
 import { inspectWasmBinary, BinaryKind } from "../wasm_inspect.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -39,9 +40,9 @@ pub struct DecodedFuncSig {
 
 /// Decoded Core WebAssembly binary overview for verifying `watToWasm` output.
 pub struct DecodedCoreSummary {
-    pub types: std.ArrayListUnmanaged(DecodedFuncSig),
-    pub imports: std.ArrayListUnmanaged(DecodedImport),
-    pub exports: std.ArrayListUnmanaged(DecodedExport),
+    pub types: ManagedVec<DecodedFuncSig>,
+    pub imports: ManagedVec<DecodedImport>,
+    pub exports: ManagedVec<DecodedExport>,
     pub defined_funcs: u32,
     pub code_bodies: u32,
     pub memories: u32,
@@ -51,9 +52,9 @@ pub struct DecodedCoreSummary {
 
     pub static fn init(): DecodedCoreSummary {
         return DecodedCoreSummary {
-            types: std.ArrayListUnmanaged(DecodedFuncSig).empty,
-            imports: std.ArrayListUnmanaged(DecodedImport).empty,
-            exports: std.ArrayListUnmanaged(DecodedExport).empty,
+            types: ManagedVec<DecodedFuncSig>.init(std.heap.page_allocator),
+            imports: ManagedVec<DecodedImport>.init(std.heap.page_allocator),
+            exports: ManagedVec<DecodedExport>.init(std.heap.page_allocator),
             defined_funcs: 0,
             code_bodies: 0,
             memories: 0,
@@ -64,9 +65,10 @@ pub struct DecodedCoreSummary {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.types.deinit(alloc);
-        _.imports.deinit(alloc);
-        _.exports.deinit(alloc);
+        * = alloc;
+        _.types.deinit();
+        _.imports.deinit();
+        _.exports.deinit();
     }
 
     pub fn findExport(name: []const u8): DecodedExport? {
@@ -152,8 +154,9 @@ fn skipValTypeAt(data: []const u8, pos: *usize): void! {
 fn decodeTypeSectionPayload(
     alloc: std.mem.Allocator,
     payload: []const u8,
-    out: *std.ArrayListUnmanaged(DecodedFuncSig),
+    out: *ManagedVec<DecodedFuncSig>,
 ): void! {
+    if (out.buf.len == 0) out.alloc = alloc;
     let pos: usize = 0;
     const count = try readU32At(payload, &pos);
     let i: u32 = 0;
@@ -174,7 +177,7 @@ fn decodeTypeSectionPayload(
                 try skipValTypeAt(payload, &pos);
                 ri += 1;
             }
-            try out.append(alloc, DecodedFuncSig { param_count: pcnt, result_count: rcnt });
+            try out.push(DecodedFuncSig { param_count: pcnt, result_count: rcnt });
         } else {
             // Non-func GC/rec type: stop linear func sig scan gracefully
             break;
@@ -186,8 +189,9 @@ fn decodeTypeSectionPayload(
 fn decodeExportSectionPayload(
     alloc: std.mem.Allocator,
     payload: []const u8,
-    out: *std.ArrayListUnmanaged(DecodedExport),
+    out: *ManagedVec<DecodedExport>,
 ): void! {
+    if (out.buf.len == 0) out.alloc = alloc;
     let pos: usize = 0;
     const count = try readU32At(payload, &pos);
     let i: u32 = 0;
@@ -197,7 +201,7 @@ fn decodeExportSectionPayload(
         const kind = payload[pos];
         pos += 1;
         const idx = try readU32At(payload, &pos);
-        try out.append(alloc, DecodedExport { name: name, kind: kind, index: idx });
+        try out.push(DecodedExport { name: name, kind: kind, index: idx });
         i += 1;
     }
 }
@@ -205,8 +209,9 @@ fn decodeExportSectionPayload(
 fn decodeImportSectionPayload(
     alloc: std.mem.Allocator,
     payload: []const u8,
-    out: *std.ArrayListUnmanaged(DecodedImport),
+    out: *ManagedVec<DecodedImport>,
 ): void! {
+    if (out.buf.len == 0) out.alloc = alloc;
     let pos: usize = 0;
     const count = try readU32At(payload, &pos);
     let i: u32 = 0;
@@ -216,7 +221,7 @@ fn decodeImportSectionPayload(
         if (pos >= payload.len) return error.UnexpectedEof;
         const kind = payload[pos];
         pos += 1;
-        try out.append(alloc, DecodedImport { module: mod_name, field: field_name, kind: kind });
+        try out.push(DecodedImport { module: mod_name, field: field_name, kind: kind });
 
         // Skip import descriptor
         switch (kind) {

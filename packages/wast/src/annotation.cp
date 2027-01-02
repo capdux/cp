@@ -3,6 +3,7 @@
 // Ported from crates.io/wast@264.0.0 src/lib.rs annotation module.
 
 import { Span } from "./error.cp";
+import { ManagedVec } from "cap:col";
 
 const std = @import("std");
 
@@ -110,22 +111,29 @@ pub struct CustomPlace {
 /// Registry tracking which annotations are currently enabled in a parser session.
 /// Unregistered annotations are automatically skipped by the parser per the annotations proposal.
 pub struct AnnotationRegistry {
-    pub registered: std.ArrayListUnmanaged([]const u8),
+    pub registered: ManagedVec<[]const u8>?,
 
     pub static fn init(): AnnotationRegistry {
         return AnnotationRegistry {
-            registered: std.ArrayListUnmanaged([]const u8).empty,
+            registered: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.registered.deinit(alloc);
+        * = alloc;
+        if (_.registered != null) {
+            _.registered.?.deinit();
+            _.registered = null;
+        }
     }
 
     /// Registers an annotation name so the parser will surface it rather than skipping it.
     pub fn register(*_, alloc: std.mem.Allocator, name: []const u8): void! {
         if (!_.isRegistered(name)) {
-            try _.registered.append(alloc, name);
+            if (_.registered == null) {
+                _.registered = ManagedVec<[]const u8>.init(alloc);
+            }
+            try _.registered.?.push(name);
         }
     }
 
@@ -141,18 +149,21 @@ pub struct AnnotationRegistry {
 
     /// Returns true if `name` is registered.
     pub fn isRegistered(name: []const u8): bool {
-        for (item of _.registered.items) {
-            if (std.mem.eql(u8, item, name)) return true;
+        if (reg := _.registered) {
+            for (item of reg.items) {
+                if (std.mem.eql(u8, item, name)) return true;
+            }
         }
         return false;
     }
 
     /// Unregisters a previously registered annotation.
     pub fn unregister(*_, name: []const u8) {
+        if (_.registered == null) return;
         let i: usize = 0;
-        while (i < _.registered.items.len) {
-            if (std.mem.eql(u8, _.registered.items[i], name)) {
-                * = _.registered.swapRemove(i);
+        while (i < _.registered.?.items.len) {
+            if (std.mem.eql(u8, _.registered.?.items[i], name)) {
+                * = _.registered.?.swapRemove(i);
                 return;
             }
             i += 1;
