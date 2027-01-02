@@ -67,7 +67,8 @@
 3. **高频一遍过语法避坑精华**（完整清单见 `doc/GEMINI_REFERENCE.md` §七）：
    - 无 `let mut` / `self.` / `this.` / `let _ =`（丢弃用 `* = expr;`）；`if (...)` / `while (...)` 必带括号；可选解包用 `if (v := x)`；
    - 只读实例方法省略 `_`（防 E0123），变更声明 `*_`，无 receiver 工厂必须 `pub static fn`；避免保留/冲突名 `dec`/`from`/`align`/`ctx`/`arena` 与方法名 `.startsWith`/`.endsWith`/`.toString`；
-   - 文件 I/O 统一走 `cap:fs`（禁用 Zig 0.17 已移除的 `std.fs.cwd()`）；`test()` 回调内禁止在 `defer` 中调 `expect_eq(...)`；嵌套泛型 `ManagedVec<ManagedVec<T> >` 须保留空格防词法合并 `>>`；`cpc_cp/src/codegen/` 跨 `emitExprToOwned`/`inferCpType`/`cg.pool.*` 扩容调用严禁持有旧 `cg.astIdentText(...)` 切片（须 `OwnedBytes.fromSlice` 或调用后重取）。
+   - 文件 I/O 统一走 `cap:fs`（禁用 Zig 0.17 已移除的 `std.fs.cwd()`）；`test()` 回调内禁止在 `defer` 中调 `expect_eq(...)`；嵌套泛型 `ManagedVec<ManagedVec<T> >` 须保留空格防词法合并 `>>`；`cpc_cp/src/codegen/` 跨 `emitExprToOwned`/`inferCpType`/`cg.pool.*` 扩容调用严禁持有旧 `cg.astIdentText(...)` 切片（须 `OwnedBytes.fromSlice` 或调用后重取）；
+   - **RAII 容器避坑**：`OwnedBytes` 缩尾用 `truncate(len - 1)`（无 `.pop()`）；可选 RAII 容器严禁按值解包（`const x = _.opt orelse ...` 会触发 `cp_drop` UAF）或写 `if (v := &opt)`，须用 `if (opt != null) { const v = &opt.?; ... }`；`ManagedVec.deinit()` 后复用须重新 `init(alloc)` 或用 `clearRetainingCapacity()`。
 4. **高效 `cap` / `cpc` 常用指令速查**：
    ```bash
    cpc check --brief --strict-raii <file.cp>          # 15ms 级语法+借用+RAII 单文件校验
