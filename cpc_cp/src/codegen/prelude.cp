@@ -786,8 +786,7 @@ pub struct ModuleFeatures {
                         || std.mem.eql(u8, sym, "Agent")))
                 {
                     _.needs_actors = true;
-                } else if (std.mem.eql(u8, sym, "reflect")
-                    || std.mem.eql(u8, sym, "TypeInfo")
+                } else if (std.mem.eql(u8, sym, "TypeInfo")
                     || std.mem.eql(u8, sym, "FieldInfo")
                     || std.mem.eql(u8, sym, "MethodInfo"))
                 {

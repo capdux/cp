@@ -29,7 +29,7 @@ pub fn emitRuntimePreludes(
         emitRegexPrelude(cg)?;
     }
 
-    if (features.needs_collections || features.needs_actors) {
+    if (features.needs_collections || features.needs_actors || features.needs_reflection) {
         emitCollectionsPrelude(cg)?;
     }
 

@@ -192,7 +192,7 @@ pub fn emitModularRuntimeAliases(
         const syms: [3]([]const u8) = [ "regex_t", "regmatch_t", "RegExp" ];
         emitRtAliasList(cg, mod, &emitted, &syms)?;
     }
-    if (features.needs_collections || features.needs_actors) {
+    if (features.needs_collections || features.needs_actors || features.needs_reflection) {
         const syms: [12]([]const u8) = [
             "MessageContext", "Message", "MessageEntry", "Map", "Dict", "Set",
             "HashMap", "HashSet", "CpIndexReturnType", "cp_index_get",
