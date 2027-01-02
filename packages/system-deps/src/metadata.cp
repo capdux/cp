@@ -3,6 +3,7 @@
 // VersionOverrideBuilder, MetadataError, validate_version, cfg-scoped tables).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { TomlValue, TomlDocument, parseToml } from "./toml_lite.cp";
 import { CfgExpression, parseCfgExpr } from "./cfg_eval.cp";
 import { BuildInternal } from "./env.cp";
@@ -13,7 +14,7 @@ pub struct VersionOverride {
     pub feature: ([]u8)?;
     pub optional: bool;
     pub name: ([]u8)?;
-    pub fallback_names: std.ArrayList([]u8);
+    pub fallback_names: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator, key: []const u8, version: []const u8): !VersionOverride {
         return VersionOverride{
@@ -22,7 +23,7 @@ pub struct VersionOverride {
             .feature = null,
             .optional = false,
             .name = null,
-            .fallback_names = std.ArrayList([]u8).empty,
+            .fallback_names = ManagedVec<[]u8>.init(alloc),
         };
     }
 
@@ -40,7 +41,7 @@ pub struct VersionOverride {
         for (fb of _.fallback_names.items) {
             unsafe { alloc.free(fb); }
         }
-        _.fallback_names.deinit(alloc);
+        _.fallback_names.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !VersionOverride {
@@ -50,11 +51,11 @@ pub struct VersionOverride {
             .feature = if (f := _.feature) try unsafe { alloc.dupe(u8, f) } else null,
             .optional = _.optional,
             .name = if (n := _.name) try unsafe { alloc.dupe(u8, n) } else null,
-            .fallback_names = std.ArrayList([]u8).empty,
+            .fallback_names = ManagedVec<[]u8>.init(alloc),
         };
         errdefer out.deinit(alloc);
         for (fb of _.fallback_names.items) {
-            try out.fallback_names.append(alloc, try unsafe { alloc.dupe(u8, fb) });
+            try out.fallback_names.push(try unsafe { alloc.dupe(u8, fb) });
         }
         return out;
     }
@@ -64,26 +65,26 @@ pub struct Dependency {
     pub key: []u8;
     pub version: ([]u8)?;
     pub name: ([]u8)?;
-    pub fallback_names: std.ArrayList([]u8);
+    pub fallback_names: ManagedVec<[]u8>;
     pub has_fallback_names: bool;
     pub feature: ([]u8)?;
     pub optional: bool;
     pub build_internal: BuildInternal?;
     pub cfg: CfgExpression?;
-    pub version_overrides: std.ArrayList(VersionOverride);
+    pub version_overrides: ManagedVec<VersionOverride>;
 
     pub static fn create(alloc: std.mem.Allocator, key: []const u8): !Dependency {
         return Dependency{
             .key = try unsafe { alloc.dupe(u8, key) },
             .version = null,
             .name = null,
-            .fallback_names = std.ArrayList([]u8).empty,
+            .fallback_names = ManagedVec<[]u8>.init(alloc),
             .has_fallback_names = false,
             .feature = null,
             .optional = false,
             .build_internal = null,
             .cfg = null,
-            .version_overrides = std.ArrayList(VersionOverride).empty,
+            .version_overrides = ManagedVec<VersionOverride>.init(alloc),
         };
     }
 
@@ -100,7 +101,7 @@ pub struct Dependency {
         for (fb of _.fallback_names.items) {
             unsafe { alloc.free(fb); }
         }
-        _.fallback_names.deinit(alloc);
+        _.fallback_names.deinit();
         if (f := _.feature) {
             unsafe { alloc.free(f); }
             _.feature = null;
@@ -112,7 +113,7 @@ pub struct Dependency {
         for (*vo of _.version_overrides.items) {
             vo.deinit(alloc);
         }
-        _.version_overrides.deinit(alloc);
+        _.version_overrides.deinit();
     }
 
     pub fn libName(): []const u8 {
@@ -179,11 +180,11 @@ pub struct MetadataError {
 }
 
 pub struct MetaData {
-    pub deps: std.ArrayList(Dependency);
+    pub deps: ManagedVec<Dependency>;
 
     pub static fn init(): MetaData {
         return MetaData{
-            .deps = std.ArrayList(Dependency).empty,
+            .deps = ManagedVec<Dependency>.init(std.heap.page_allocator),
         };
     }
 
@@ -191,7 +192,7 @@ pub struct MetaData {
         for (*d of _.deps.items) {
             d.deinit(alloc);
         }
-        _.deps.deinit(alloc);
+        _.deps.deinit();
     }
 
     pub fn len(): usize {
@@ -274,7 +275,10 @@ fn parseDepsTable(
 
         if (ver_str := val.asStr()) {
             try dep.setVersion(alloc, ver_str);
-            try md.deps.append(alloc, dep);
+            if (md.deps.buf.len == 0) {
+                md.deps.alloc = alloc;
+            }
+            try md.deps.push(dep);
             continue;
         }
 
@@ -283,19 +287,22 @@ fn parseDepsTable(
         }
 
         try parseDepTable(alloc, &dep, val);
-        try md.deps.append(alloc, dep);
+        if (md.deps.buf.len == 0) {
+            md.deps.alloc = alloc;
+        }
+        try md.deps.push(dep);
     }
 }
 
-fn parseFallbackNames(alloc: std.mem.Allocator, out: *std.ArrayList([]u8), val: *TomlValue): !void {
+fn parseFallbackNames(alloc: std.mem.Allocator, out: *ManagedVec<[]u8>, val: *TomlValue): !void {
     if (s := val.asStr()) {
-        try out.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        try out.push(try unsafe { alloc.dupe(u8, s) });
         return;
     }
     if (val.isArray()) {
         for (item of val.array_items.items) {
             const s = item.asStr() orelse return error.FallbackNameNotString;
-            try out.append(alloc, try unsafe { alloc.dupe(u8, s) });
+            try out.push(try unsafe { alloc.dupe(u8, s) });
         }
         return;
     }
@@ -308,12 +315,12 @@ fn parseVersionOverrideTable(alloc: std.mem.Allocator, dep_key: []const u8, ver_
     let feature_str: ([]const u8)? = null;
     let name_str: ([]const u8)? = null;
     let optional_val = false;
-    let fallbacks = std.ArrayList([]u8).empty;
+    let fallbacks = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (fb of fallbacks.items) {
             unsafe { alloc.free(fb); }
         }
-        fallbacks.deinit(alloc);
+        fallbacks.deinit();
     }
 
     for (entry of tbl.table_entries.items) {
@@ -344,7 +351,10 @@ fn parseVersionOverrideTable(alloc: std.mem.Allocator, dep_key: []const u8, ver_
     if (ns := name_str) {
         vo.name = try unsafe { alloc.dupe(u8, ns) };
     }
-    vo.fallback_names = fallbacks;
+    for (fb of fallbacks.items) {
+        try vo.fallback_names.push(fb);
+    }
+    fallbacks.clear();
     return vo;
 }
 
@@ -376,7 +386,7 @@ fn parseDepTable(alloc: std.mem.Allocator, dep: *Dependency, table: *TomlValue):
                 return error.VersionOverrideNotTable;
             }
             let vo = try parseVersionOverrideTable(alloc, dep.key, k, v);
-            try dep.version_overrides.append(alloc, vo);
+            try dep.version_overrides.push(vo);
         } else {
             return error.UnexpectedDependencyKey;
         }

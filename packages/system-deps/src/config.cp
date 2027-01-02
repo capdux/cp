@@ -4,6 +4,7 @@
 // build-internal strategies (always/auto/never), and Cargo metadata emission.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { MetaData, Dependency, VersionOverride, compareVersions, versionSatisfies } from "./metadata.cp";
 import { TargetInfo } from "./cfg_eval.cp";
 import {
@@ -29,26 +30,26 @@ pub struct BuildInternalHook {
 
 pub struct ProbeResult {
     pub deps: Dependencies;
-    pub skipped_optional: std.ArrayList([]u8);
-    pub skipped_cfg: std.ArrayList([]u8);
-    pub skipped_feature: std.ArrayList([]u8);
+    pub skipped_optional: ManagedVec<[]u8>;
+    pub skipped_cfg: ManagedVec<[]u8>;
+    pub skipped_feature: ManagedVec<[]u8>;
 
     pub static fn init(): ProbeResult {
         return ProbeResult{
             .deps = Dependencies.init(),
-            .skipped_optional = std.ArrayList([]u8).empty,
-            .skipped_cfg = std.ArrayList([]u8).empty,
-            .skipped_feature = std.ArrayList([]u8).empty,
+            .skipped_optional = ManagedVec<[]u8>.init(std.heap.page_allocator),
+            .skipped_cfg = ManagedVec<[]u8>.init(std.heap.page_allocator),
+            .skipped_feature = ManagedVec<[]u8>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinitSkipped(*_, alloc: std.mem.Allocator) {
         for (s of _.skipped_optional.items) unsafe { alloc.free(s); }
-        _.skipped_optional.deinit(alloc);
+        _.skipped_optional.deinit();
         for (s of _.skipped_cfg.items) unsafe { alloc.free(s); }
-        _.skipped_cfg.deinit(alloc);
+        _.skipped_cfg.deinit();
         for (s of _.skipped_feature.items) unsafe { alloc.free(s); }
-        _.skipped_feature.deinit(alloc);
+        _.skipped_feature.deinit();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -60,7 +61,7 @@ pub struct ProbeResult {
 pub struct Config {
     pub env: EnvVariables;
     pub pkg_registry: PkgConfigRegistry;
-    pub hooks: std.ArrayList(BuildInternalHook);
+    pub hooks: ManagedVec<BuildInternalHook>;
     pub cargo_toml_override: ([]u8)?;
     pub target_triple: []u8;
     pub emit_cargo_metadata: bool;
@@ -69,7 +70,7 @@ pub struct Config {
         return Config{
             .env = EnvVariables.newEnvironment(),
             .pkg_registry = PkgConfigRegistry.init(),
-            .hooks = std.ArrayList(BuildInternalHook).empty,
+            .hooks = ManagedVec<BuildInternalHook>.init(alloc),
             .cargo_toml_override = null,
             .target_triple = try unsafe { alloc.dupe(u8, "x86_64-unknown-linux-gnu") },
             .emit_cargo_metadata = true,
@@ -80,7 +81,7 @@ pub struct Config {
         return Config{
             .env = EnvVariables.newMock(),
             .pkg_registry = PkgConfigRegistry.init(),
-            .hooks = std.ArrayList(BuildInternalHook).empty,
+            .hooks = ManagedVec<BuildInternalHook>.init(alloc),
             .cargo_toml_override = null,
             .target_triple = try unsafe { alloc.dupe(u8, target) },
             .emit_cargo_metadata = true,
@@ -93,7 +94,7 @@ pub struct Config {
         for (h of _.hooks.items) {
             unsafe { alloc.free(h.dep_key); }
         }
-        _.hooks.deinit(alloc);
+        _.hooks.deinit();
         if (s := _.cargo_toml_override) {
             unsafe { alloc.free(s); }
             _.cargo_toml_override = null;
@@ -134,7 +135,7 @@ pub struct Config {
             }
             i += 1;
         }
-        try _.hooks.append(alloc, BuildInternalHook{
+        try _.hooks.push(BuildInternalHook{
             .dep_key = try unsafe { alloc.dupe(u8, dep_key) },
             .builder = builder,
         });
@@ -219,9 +220,9 @@ pub struct Config {
         if (sp := try _.env.getVarWithTarget(alloc, EnvVariable.newSearchNative(dep.key), _.target_triple)) {
             defer { unsafe { alloc.free(sp); } }
             let paths = try splitPaths(alloc, sp);
-            defer paths.deinit(alloc);
+            defer paths.deinit();
             for (p of paths.items) {
-                try lib.link_paths.append(alloc, p);
+                try lib.link_paths.push(p);
                 try flags.add(alloc, BuildFlagKind.SearchNative, p);
             }
         }
@@ -230,9 +231,9 @@ pub struct Config {
         if (sf := try _.env.getVarWithTarget(alloc, EnvVariable.newSearchFramework(dep.key), _.target_triple)) {
             defer { unsafe { alloc.free(sf); } }
             let paths = try splitPaths(alloc, sf);
-            defer paths.deinit(alloc);
+            defer paths.deinit();
             for (p of paths.items) {
-                try lib.framework_paths.append(alloc, p);
+                try lib.framework_paths.push(p);
                 try flags.add(alloc, BuildFlagKind.SearchFramework, p);
             }
         }
@@ -241,9 +242,9 @@ pub struct Config {
         if (inc := try _.env.getVarWithTarget(alloc, EnvVariable.newInclude(dep.key), _.target_triple)) {
             defer { unsafe { alloc.free(inc); } }
             let paths = try splitPaths(alloc, inc);
-            defer paths.deinit(alloc);
+            defer paths.deinit();
             for (p of paths.items) {
-                try lib.include_paths.append(alloc, p);
+                try lib.include_paths.push(p);
                 try flags.add(alloc, BuildFlagKind.Include, p);
             }
         }
@@ -255,10 +256,10 @@ pub struct Config {
             let names = try splitString(alloc, libs_val);
             defer {
                 for (n of names.items) unsafe { alloc.free(n); }
-                names.deinit(alloc);
+                names.deinit();
             }
             for (n of names.items) {
-                try lib.libs.append(alloc, try LibEntry.create(alloc, n, lt));
+                try lib.libs.push(try LibEntry.create(alloc, n, lt));
                 const fk = if (link_static) BuildFlagKind.LibStatic else BuildFlagKind.Lib;
                 try flags.add(alloc, fk, n);
             }
@@ -268,9 +269,9 @@ pub struct Config {
         if (fw_val := try _.env.getVarWithTarget(alloc, EnvVariable.newLibFramework(dep.key), _.target_triple)) {
             defer { unsafe { alloc.free(fw_val); } }
             let names = try splitString(alloc, fw_val);
-            defer names.deinit(alloc);
+            defer names.deinit();
             for (n of names.items) {
-                try lib.frameworks.append(alloc, n);
+                try lib.frameworks.push(n);
                 try flags.add(alloc, BuildFlagKind.LibFramework, n);
             }
         }
@@ -281,7 +282,7 @@ pub struct Config {
             let cfgs = try splitString(alloc, cfg_val);
             defer {
                 for (c of cfgs.items) unsafe { alloc.free(c); }
-                cfgs.deinit(alloc);
+                cfgs.deinit();
             }
             for (c of cfgs.items) {
                 try flags.add(alloc, BuildFlagKind.Cfg, c);
@@ -418,7 +419,10 @@ pub struct Config {
             if (cfg_expr := dep.cfg) {
                 const matched = cfg_expr.eval(target_info) catch return error.UnsupportedCfg;
                 if (!matched) {
-                    try res.skipped_cfg.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
+                    if (res.skipped_cfg.buf.len == 0) {
+                        res.skipped_cfg.alloc = alloc;
+                    }
+                    try res.skipped_cfg.push(try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
             }
@@ -426,7 +430,10 @@ pub struct Config {
             // Evaluate Cargo feature gate
             if (feat := dep.feature) {
                 if (!(try _.isFeatureEnabled(alloc, feat))) {
-                    try res.skipped_feature.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
+                    if (res.skipped_feature.buf.len == 0) {
+                        res.skipped_feature.alloc = alloc;
+                    }
+                    try res.skipped_feature.push(try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
             }
@@ -480,7 +487,10 @@ pub struct Config {
                     continue;
                 }
                 if (dep.optional) {
-                    try res.skipped_optional.append(alloc, try unsafe { alloc.dupe(u8, dep.key) });
+                    if (res.skipped_optional.buf.len == 0) {
+                        res.skipped_optional.alloc = alloc;
+                    }
+                    try res.skipped_optional.push(try unsafe { alloc.dupe(u8, dep.key) });
                     continue;
                 }
                 return pc_err;

@@ -2,6 +2,7 @@
 // Mirrors cfg-expr / Rust target predicate evaluation used in Cargo.toml metadata.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 pub struct TargetInfo {
     pub triple: []const u8;
@@ -164,7 +165,7 @@ pub struct CfgNode {
     pub kind: CfgNodeKind;
     pub key: []u8;
     pub val: []u8;
-    pub children: std.ArrayList(*CfgNode);
+    pub children: ManagedVec<*CfgNode>;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.key.len > 0) {
@@ -179,7 +180,7 @@ pub struct CfgNode {
             ch.deinit(alloc);
             unsafe { alloc.destroy(ch); }
         }
-        _.children.deinit(alloc);
+        _.children.deinit();
     }
 
     pub fn clone(alloc: std.mem.Allocator): !*CfgNode {
@@ -188,7 +189,7 @@ pub struct CfgNode {
             .kind = _.kind,
             .key = if (_.key.len > 0) try unsafe { alloc.dupe(u8, _.key) } else "",
             .val = if (_.val.len > 0) try unsafe { alloc.dupe(u8, _.val) } else "",
-            .children = std.ArrayList(*CfgNode).empty,
+            .children = ManagedVec<*CfgNode>.init(alloc),
         };
         errdefer {
             node.deinit(alloc);
@@ -196,7 +197,7 @@ pub struct CfgNode {
         }
         for (ch of _.children.items) {
             const c = try ch.clone(alloc);
-            try node.children.append(alloc, c);
+            try node.children.push(c);
         }
         return node;
     }
@@ -373,7 +374,7 @@ struct CfgParser {
                 .kind = kind,
                 .key = "",
                 .val = "",
-                .children = std.ArrayList(*CfgNode).empty,
+                .children = ManagedVec<*CfgNode>.init(_.alloc),
             };
             errdefer {
                 node.deinit(_.alloc);
@@ -391,7 +392,7 @@ struct CfgParser {
 
             while (true) {
                 const child = try _.parseExpr();
-                try node.children.append(_.alloc, child);
+                try node.children.push(child);
                 _.skipWs();
                 if (_.pos >= _.src.len) {
                     return error.InvalidCfgExpr;
@@ -426,7 +427,7 @@ struct CfgParser {
                 .kind = CfgNodeKind.KeyValue,
                 .key = try unsafe { _.alloc.dupe(u8, ident) },
                 .val = try unsafe { _.alloc.dupe(u8, val) },
-                .children = std.ArrayList(*CfgNode).empty,
+                .children = ManagedVec<*CfgNode>.init(_.alloc),
             };
             return node;
         }
@@ -436,7 +437,7 @@ struct CfgParser {
             .kind = CfgNodeKind.Ident,
             .key = try unsafe { _.alloc.dupe(u8, ident) },
             .val = "",
-            .children = std.ArrayList(*CfgNode).empty,
+            .children = ManagedVec<*CfgNode>.init(_.alloc),
         };
         return node;
     }

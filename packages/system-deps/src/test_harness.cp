@@ -3,6 +3,7 @@
 // `.pc` fixture generators, Cargo.toml scenario templates, and Cargo flag verifiers.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { Config, ProbeResult } from "./config.cp";
 import { Dependencies, Library, InternalLib, Source } from "./library.cp";
 import { MetaData, compareVersions, versionSatisfies } from "./metadata.cp";
@@ -13,117 +14,112 @@ pub struct PcFixtureBuilder {
     pub description: []u8;
     pub version: []u8;
     pub prefix: []u8;
-    pub libs: std.ArrayList([]u8);
-    pub libs_private: std.ArrayList([]u8);
-    pub cflags: std.ArrayList([]u8);
-    pub requires: std.ArrayList([]u8);
+    pub libs: ManagedVec<[]u8>;
+    pub libs_private: ManagedVec<[]u8>;
+    pub cflags: ManagedVec<[]u8>;
+    pub requires: ManagedVec<[]u8>;
 
     pub static fn init(alloc: std.mem.Allocator, name: []const u8, version: []const u8): !PcFixtureBuilder {
         return PcFixtureBuilder{
-            .name = try alloc.dupe(u8, name),
-            .description = try alloc.dupe(u8, "Synthetic test library"),
-            .version = try alloc.dupe(u8, version),
-            .prefix = try alloc.dupe(u8, "/usr"),
-            .libs = std.ArrayList([]u8).empty,
-            .libs_private = std.ArrayList([]u8).empty,
-            .cflags = std.ArrayList([]u8).empty,
-            .requires = std.ArrayList([]u8).empty,
+            .name = try unsafe { alloc.dupe(u8, name) },
+            .description = try unsafe { alloc.dupe(u8, "Synthetic test library") },
+            .version = try unsafe { alloc.dupe(u8, version) },
+            .prefix = try unsafe { alloc.dupe(u8, "/usr") },
+            .libs = ManagedVec<[]u8>.init(alloc),
+            .libs_private = ManagedVec<[]u8>.init(alloc),
+            .cflags = ManagedVec<[]u8>.init(alloc),
+            .requires = ManagedVec<[]u8>.init(alloc),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.name);
-        alloc.free(_.description);
-        alloc.free(_.version);
-        alloc.free(_.prefix);
-        for (s of _.libs.items) alloc.free(s);
-        _.libs.deinit(alloc);
-        for (s of _.libs_private.items) alloc.free(s);
-        _.libs_private.deinit(alloc);
-        for (s of _.cflags.items) alloc.free(s);
-        _.cflags.deinit(alloc);
-        for (s of _.requires.items) alloc.free(s);
-        _.requires.deinit(alloc);
+        unsafe {
+            alloc.free(_.name);
+            alloc.free(_.description);
+            alloc.free(_.version);
+            alloc.free(_.prefix);
+        }
+        for (s of _.libs.items) unsafe { alloc.free(s); }
+        _.libs.deinit();
+        for (s of _.libs_private.items) unsafe { alloc.free(s); }
+        _.libs_private.deinit();
+        for (s of _.cflags.items) unsafe { alloc.free(s); }
+        _.cflags.deinit();
+        for (s of _.requires.items) unsafe { alloc.free(s); }
+        _.requires.deinit();
     }
 
     pub fn setPrefix(*_, alloc: std.mem.Allocator, prefix: []const u8): !void {
-        alloc.free(_.prefix);
-        _.prefix = try alloc.dupe(u8, prefix);
+        unsafe { alloc.free(_.prefix); }
+        _.prefix = try unsafe { alloc.dupe(u8, prefix) };
     }
 
     pub fn setDescription(*_, alloc: std.mem.Allocator, desc: []const u8): !void {
-        alloc.free(_.description);
-        _.description = try alloc.dupe(u8, desc);
+        unsafe { alloc.free(_.description); }
+        _.description = try unsafe { alloc.dupe(u8, desc) };
     }
 
     pub fn addLibFlag(*_, alloc: std.mem.Allocator, flag: []const u8): !void {
-        try _.libs.append(alloc, try alloc.dupe(u8, flag));
+        try _.libs.push(try unsafe { alloc.dupe(u8, flag) });
     }
 
     pub fn addLibPrivateFlag(*_, alloc: std.mem.Allocator, flag: []const u8): !void {
-        try _.libs_private.append(alloc, try alloc.dupe(u8, flag));
+        try _.libs_private.push(try unsafe { alloc.dupe(u8, flag) });
     }
 
     pub fn addCflag(*_, alloc: std.mem.Allocator, flag: []const u8): !void {
-        try _.cflags.append(alloc, try alloc.dupe(u8, flag));
+        try _.cflags.push(try unsafe { alloc.dupe(u8, flag) });
     }
 
     pub fn addRequire(*_, alloc: std.mem.Allocator, req: []const u8): !void {
-        try _.requires.append(alloc, try alloc.dupe(u8, req));
+        try _.requires.push(try unsafe { alloc.dupe(u8, req) });
     }
 
     pub fn renderAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
 
-        try appendFmt(alloc, &buf, "prefix={s}\n", .{_.prefix});
-        try buf.appendSlice(alloc, "exec_prefix=${prefix}\n");
-        try buf.appendSlice(alloc, "libdir=${exec_prefix}/lib\n");
-        try buf.appendSlice(alloc, "includedir=${prefix}/include\n\n");
-        try appendFmt(alloc, &buf, "Name: {s}\n", .{_.name});
-        try appendFmt(alloc, &buf, "Description: {s}\n", .{_.description});
-        try appendFmt(alloc, &buf, "Version: {s}\n", .{_.version});
+        try buf.appendFmt("prefix={s}\n", .{_.prefix});
+        try buf.appendSlice("exec_prefix=${prefix}\n");
+        try buf.appendSlice("libdir=${exec_prefix}/lib\n");
+        try buf.appendSlice("includedir=${prefix}/include\n\n");
+        try buf.appendFmt("Name: {s}\n", .{_.name});
+        try buf.appendFmt("Description: {s}\n", .{_.description});
+        try buf.appendFmt("Version: {s}\n", .{_.version});
 
         if (_.requires.items.len > 0) {
-            try buf.appendSlice(alloc, "Requires:");
+            try buf.appendSlice("Requires:");
             for (r of _.requires.items) {
-                try buf.append(alloc, ' ');
-                try buf.appendSlice(alloc, r);
+                try buf.appendByte(' ');
+                try buf.appendSlice(r);
             }
-            try buf.append(alloc, '\n');
+            try buf.appendByte('\n');
         }
 
-        try buf.appendSlice(alloc, "Libs: -L${libdir}");
+        try buf.appendSlice("Libs: -L${libdir}");
         for (l of _.libs.items) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, l);
+            try buf.appendByte(' ');
+            try buf.appendSlice(l);
         }
-        try buf.append(alloc, '\n');
+        try buf.appendByte('\n');
 
         if (_.libs_private.items.len > 0) {
-            try buf.appendSlice(alloc, "Libs.private:");
+            try buf.appendSlice("Libs.private:");
             for (lp of _.libs_private.items) {
-                try buf.append(alloc, ' ');
-                try buf.appendSlice(alloc, lp);
+                try buf.appendByte(' ');
+                try buf.appendSlice(lp);
             }
-            try buf.append(alloc, '\n');
+            try buf.appendByte('\n');
         }
 
-        try buf.appendSlice(alloc, "Cflags: -I${includedir}");
+        try buf.appendSlice("Cflags: -I${includedir}");
         for (cf of _.cflags.items) {
-            try buf.append(alloc, ' ');
-            try buf.appendSlice(alloc, cf);
+            try buf.appendByte(' ');
+            try buf.appendSlice(cf);
         }
-        try buf.append(alloc, '\n');
+        try buf.appendByte('\n');
 
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
-}
-
-fn appendFmt(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), comptime fmt: []const u8, args: anytype): !void {
-    const s = try std.fmt.allocPrint(alloc, fmt, args);
-    defer alloc.free(s);
-    try buf.appendSlice(alloc, s);
 }
 
 pub struct CargoMetadataAssertion {
@@ -283,7 +279,7 @@ pub struct ScenarioHarness {
         defer fb.deinit(_.alloc);
         try fb.addLibFlag(_.alloc, lib_flag);
         const pc_text = try fb.renderAlloc(_.alloc);
-        defer _.alloc.free(pc_text);
+        defer { unsafe { _.alloc.free(pc_text); } }
         try _.cfg.registerPc(_.alloc, pkg_name, pc_text);
     }
 
@@ -301,7 +297,7 @@ pub struct ScenarioHarness {
         try fb.addLibPrivateFlag(_.alloc, priv_flag);
         try fb.addCflag(_.alloc, define_flag);
         const pc_text = try fb.renderAlloc(_.alloc);
-        defer _.alloc.free(pc_text);
+        defer { unsafe { _.alloc.free(pc_text); } }
         try _.cfg.registerPc(_.alloc, pkg_name, pc_text);
     }
 
@@ -415,9 +411,9 @@ pub fn runTargetMatrix(
 
         let idx: usize = 0;
         while (idx < pc_names.len && idx < pc_versions.len) {
-            const flag = try std.fmt.allocPrint(alloc, "-l{s}", .{pc_names[idx]});
-            defer alloc.free(flag);
-            try h.withPc(pc_names[idx], pc_versions[idx], flag);
+            let flag_buf = OwnedBytes.init(alloc);
+            try flag_buf.appendFmt("-l{s}", .{pc_names[idx]});
+            try h.withPc(pc_names[idx], pc_versions[idx], flag_buf.asSlice());
             idx += 1;
         }
 
@@ -442,26 +438,28 @@ pub struct DepDiagnosticItem {
     pub is_static: bool;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        alloc.free(_.dep_key);
-        alloc.free(_.lib_name);
-        alloc.free(_.version);
+        unsafe {
+            alloc.free(_.dep_key);
+            alloc.free(_.lib_name);
+            alloc.free(_.version);
+        }
     }
 }
 
 pub struct ProbeDiagnosticReport {
-    pub items: std.ArrayList(DepDiagnosticItem);
+    pub items: ManagedVec<DepDiagnosticItem>;
 
     pub static fn fromDependencies(alloc: std.mem.Allocator, deps: Dependencies): !ProbeDiagnosticReport {
         let out = ProbeDiagnosticReport{
-            .items = std.ArrayList(DepDiagnosticItem).empty,
+            .items = ManagedVec<DepDiagnosticItem>.init(alloc),
         };
         errdefer out.deinit(alloc);
 
         for (rec of deps.records.items) {
-            try out.items.append(alloc, DepDiagnosticItem{
-                .dep_key = try alloc.dupe(u8, rec.key),
-                .lib_name = try alloc.dupe(u8, rec.lib.name),
-                .version = try alloc.dupe(u8, rec.lib.version),
+            try out.items.push(DepDiagnosticItem{
+                .dep_key = try unsafe { alloc.dupe(u8, rec.key) },
+                .lib_name = try unsafe { alloc.dupe(u8, rec.lib.name) },
+                .version = try unsafe { alloc.dupe(u8, rec.lib.version) },
                 .source_label = rec.lib.source.asStr(),
                 .is_static = rec.lib.statik,
             });
@@ -473,23 +471,19 @@ pub struct ProbeDiagnosticReport {
         for (*it of _.items.items) {
             it.deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 
     pub fn formatSummaryAlloc(alloc: std.mem.Allocator): ![]u8 {
-        let buf = std.ArrayList(u8).empty;
-        errdefer buf.deinit(alloc);
+        let buf = OwnedBytes.init(alloc);
         for (it of _.items.items) {
             const mode = if (it.is_static) "static" else "dynamic";
-            const line = try std.fmt.allocPrint(
-                alloc,
+            try buf.appendFmt(
                 "{s} -> {s} ({s}) via {s} [{s}]\n",
                 .{ it.dep_key, it.lib_name, it.version, it.source_label, mode },
             );
-            defer alloc.free(line);
-            try buf.appendSlice(alloc, line);
         }
-        return try buf.toOwnedSlice(alloc);
+        return try buf.toOwnedSlice();
     }
 }
 
@@ -510,7 +504,9 @@ pub fn isCanonicalSystemDepsEnv(name: []const u8): bool {
 /// Formats a Cargo `rerun-if-env-changed` directive for a dependency override variable.
 pub fn formatRerunDirectiveAlloc(alloc: std.mem.Allocator, env_var: EnvVariable): ![]u8 {
     const name = try env_var.formatNameAlloc(alloc);
-    defer alloc.free(name);
-    return try std.fmt.allocPrint(alloc, "cargo:rerun-if-env-changed={s}", .{name});
+    defer { unsafe { alloc.free(name); } }
+    let buf = OwnedBytes.init(alloc);
+    try buf.appendFmt("cargo:rerun-if-env-changed={s}", .{name});
+    return try buf.toOwnedSlice();
 }
 

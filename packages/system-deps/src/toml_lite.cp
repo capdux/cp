@@ -4,7 +4,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum TomlKind {
     StringVal,
@@ -50,8 +50,8 @@ pub struct TomlValue {
     pub str_val: []u8;
     pub bool_val: bool;
     pub int_val: i64;
-    pub array_items: std.ArrayList(*TomlValue);
-    pub table_entries: std.ArrayList(TomlEntry);
+    pub array_items: ManagedVec<*TomlValue>;
+    pub table_entries: ManagedVec<TomlEntry>;
 
     pub static fn newString(alloc: std.mem.Allocator, s: []const u8): !*TomlValue {
         let node = try unsafe { alloc.create(TomlValue) };
@@ -60,8 +60,8 @@ pub struct TomlValue {
             .str_val = try unsafe { alloc.dupe(u8, s) },
             .bool_val = false,
             .int_val = 0,
-            .array_items = std.ArrayList(*TomlValue).empty,
-            .table_entries = std.ArrayList(TomlEntry).empty,
+            .array_items = ManagedVec<*TomlValue>.init(alloc),
+            .table_entries = ManagedVec<TomlEntry>.init(alloc),
         };
         return node;
     }
@@ -73,8 +73,8 @@ pub struct TomlValue {
             .str_val = "",
             .bool_val = b,
             .int_val = 0,
-            .array_items = std.ArrayList(*TomlValue).empty,
-            .table_entries = std.ArrayList(TomlEntry).empty,
+            .array_items = ManagedVec<*TomlValue>.init(alloc),
+            .table_entries = ManagedVec<TomlEntry>.init(alloc),
         };
         return node;
     }
@@ -86,8 +86,8 @@ pub struct TomlValue {
             .str_val = "",
             .bool_val = false,
             .int_val = v,
-            .array_items = std.ArrayList(*TomlValue).empty,
-            .table_entries = std.ArrayList(TomlEntry).empty,
+            .array_items = ManagedVec<*TomlValue>.init(alloc),
+            .table_entries = ManagedVec<TomlEntry>.init(alloc),
         };
         return node;
     }
@@ -99,8 +99,8 @@ pub struct TomlValue {
             .str_val = "",
             .bool_val = false,
             .int_val = 0,
-            .array_items = std.ArrayList(*TomlValue).empty,
-            .table_entries = std.ArrayList(TomlEntry).empty,
+            .array_items = ManagedVec<*TomlValue>.init(alloc),
+            .table_entries = ManagedVec<TomlEntry>.init(alloc),
         };
         return node;
     }
@@ -112,8 +112,8 @@ pub struct TomlValue {
             .str_val = "",
             .bool_val = false,
             .int_val = 0,
-            .array_items = std.ArrayList(*TomlValue).empty,
-            .table_entries = std.ArrayList(TomlEntry).empty,
+            .array_items = ManagedVec<*TomlValue>.init(alloc),
+            .table_entries = ManagedVec<TomlEntry>.init(alloc),
         };
         return node;
     }
@@ -127,13 +127,13 @@ pub struct TomlValue {
             item.deinit(alloc);
             unsafe { alloc.destroy(item); }
         }
-        _.array_items.deinit(alloc);
+        _.array_items.deinit();
         for (entry of _.table_entries.items) {
             unsafe { alloc.free(entry.key); }
             entry.value.deinit(alloc);
             unsafe { alloc.destroy(entry.value); }
         }
-        _.table_entries.deinit(alloc);
+        _.table_entries.deinit();
     }
 
     pub fn typeName(): []const u8 {
@@ -202,7 +202,7 @@ pub struct TomlValue {
             i += 1;
         }
         const key_dup = try unsafe { alloc.dupe(u8, key) };
-        try _.table_entries.append(alloc, TomlEntry{
+        try _.table_entries.push(TomlEntry{
             .key = key_dup,
             .value = val,
         });
@@ -221,10 +221,11 @@ pub struct TomlValue {
     }
 
     pub fn pushArrayItem(*_, alloc: std.mem.Allocator, item: *TomlValue): !void {
+        * = alloc;
         if (_.kind != TomlKind.ArrayVal) {
             return error.NotAnArray;
         }
-        try _.array_items.append(alloc, item);
+        try _.array_items.push(item);
     }
 
     pub fn tableLen(): usize {
@@ -489,24 +490,24 @@ struct TomlParser {
         return try unsafe { _.alloc.dupe(u8, _.src[start.._.pos]) };
     }
 
-    fn parseDottedKey(*_): !std.ArrayList([]u8) {
-        let parts = std.ArrayList([]u8).empty;
+    fn parseDottedKey(*_): !ManagedVec<[]u8> {
+        let parts = ManagedVec<[]u8>.init(_.alloc);
         errdefer {
             for (p of parts.items) {
                 unsafe { _.alloc.free(p); }
             }
-            parts.deinit(_.alloc);
+            parts.deinit();
         }
 
         const first = try _.parseKeySegment();
-        try parts.append(_.alloc, first);
+        try parts.push(first);
 
         while (true) {
             _.skipHorizontalWs();
             if (!_.isEof() && _.peek() == '.') {
                 * = _.advance();
                 const seg = try _.parseKeySegment();
-                try parts.append(_.alloc, seg);
+                try parts.push(seg);
             } else {
                 break;
             }
@@ -578,7 +579,7 @@ struct TomlParser {
                 for (p of key_parts.items) {
                     unsafe { _.alloc.free(p); }
                 }
-                key_parts.deinit(_.alloc);
+                key_parts.deinit();
             }
 
             _.skipHorizontalWs();
@@ -694,7 +695,7 @@ struct TomlParser {
                     for (p of header_parts.items) {
                         unsafe { _.alloc.free(p); }
                     }
-                    header_parts.deinit(_.alloc);
+                    header_parts.deinit();
                 }
 
                 _.skipHorizontalWs();
@@ -744,7 +745,7 @@ struct TomlParser {
                     for (p of key_parts.items) {
                         unsafe { _.alloc.free(p); }
                     }
-                    key_parts.deinit(_.alloc);
+                    key_parts.deinit();
                 }
 
                 _.skipHorizontalWs();

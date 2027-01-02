@@ -3,7 +3,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 pub enum BuildInternal {
     Always,
@@ -151,19 +151,19 @@ pub struct EnvEntry {
 
 pub struct EnvVariables {
     pub is_mock: bool;
-    pub entries: std.ArrayList(EnvEntry);
+    pub entries: ManagedVec<EnvEntry>;
 
     pub static fn newEnvironment(): EnvVariables {
         return EnvVariables{
             .is_mock = false,
-            .entries = std.ArrayList(EnvEntry).empty,
+            .entries = ManagedVec<EnvEntry>.init(std.heap.page_allocator),
         };
     }
 
     pub static fn newMock(): EnvVariables {
         return EnvVariables{
             .is_mock = true,
-            .entries = std.ArrayList(EnvEntry).empty,
+            .entries = ManagedVec<EnvEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -172,7 +172,7 @@ pub struct EnvVariables {
             unsafe { alloc.free(e.key); }
             unsafe { alloc.free(e.val); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: []const u8, val: []const u8): !void {
@@ -185,7 +185,10 @@ pub struct EnvVariables {
             }
             i += 1;
         }
-        try _.entries.append(alloc, EnvEntry{
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = alloc;
+        }
+        try _.entries.push(EnvEntry{
             .key = try unsafe { alloc.dupe(u8, key) },
             .val = try unsafe { alloc.dupe(u8, val) },
         });
@@ -313,11 +316,11 @@ pub struct BuildFlag {
 }
 
 pub struct BuildFlags {
-    pub flags: std.ArrayList(BuildFlag);
+    pub flags: ManagedVec<BuildFlag>;
 
     pub static fn init(): BuildFlags {
         return BuildFlags{
-            .flags = std.ArrayList(BuildFlag).empty,
+            .flags = ManagedVec<BuildFlag>.init(std.heap.page_allocator),
         };
     }
 
@@ -325,7 +328,7 @@ pub struct BuildFlags {
         for (*f of _.flags.items) {
             f.deinit(alloc);
         }
-        _.flags.deinit(alloc);
+        _.flags.deinit();
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, kind: BuildFlagKind, val: []const u8): !void {
@@ -335,8 +338,11 @@ pub struct BuildFlags {
                 return;
             }
         }
+        if (_.flags.buf.len == 0) {
+            _.flags.alloc = alloc;
+        }
         let flag = try BuildFlag.create(alloc, kind, val);
-        try _.flags.append(alloc, flag);
+        try _.flags.push(flag);
     }
 
     pub fn len(): usize {
@@ -355,13 +361,13 @@ pub struct BuildFlags {
     }
 }
 
-pub fn splitPaths(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList([]u8) {
-    let out = std.ArrayList([]u8).empty;
+pub fn splitPaths(alloc: std.mem.Allocator, value: []const u8): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (p of out.items) {
             unsafe { alloc.free(p); }
         }
-        out.deinit(alloc);
+        out.deinit();
     }
     if (value.len == 0) {
         return out;
@@ -370,19 +376,19 @@ pub fn splitPaths(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList([
     while (seg := it.next()) {
         const trimmed = std.mem.trim(u8, seg, " \t\r\n");
         if (trimmed.len > 0) {
-            try out.append(alloc, try unsafe { alloc.dupe(u8, trimmed) });
+            try out.push(try unsafe { alloc.dupe(u8, trimmed) });
         }
     }
     return out;
 }
 
-pub fn splitString(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList([]u8) {
-    let out = std.ArrayList([]u8).empty;
+pub fn splitString(alloc: std.mem.Allocator, value: []const u8): !ManagedVec<[]u8> {
+    let out = ManagedVec<[]u8>.init(alloc);
     errdefer {
         for (s of out.items) {
             unsafe { alloc.free(s); }
         }
-        out.deinit(alloc);
+        out.deinit();
     }
     if (value.len == 0) {
         return out;
@@ -390,7 +396,7 @@ pub fn splitString(alloc: std.mem.Allocator, value: []const u8): !std.ArrayList(
     let it = std.mem.tokenizeAny(u8, value, " \t\r\n,");
     while (tok := it.next()) {
         if (tok.len > 0) {
-            try out.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+            try out.push(try unsafe { alloc.dupe(u8, tok) });
         }
     }
     return out;

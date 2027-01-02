@@ -2,7 +2,7 @@
 // Enables deterministic probing of `.pc` definitions in memory or from PKG_CONFIG_PATH.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { versionSatisfies } from "./metadata.cp";
 
@@ -20,16 +20,16 @@ pub struct PcFile {
     pub name: []u8;
     pub description: []u8;
     pub version: []u8;
-    pub variables: std.ArrayList(PcVariable);
-    pub libs: std.ArrayList([]u8);
-    pub link_paths: std.ArrayList([]u8);
-    pub frameworks: std.ArrayList([]u8);
-    pub framework_paths: std.ArrayList([]u8);
-    pub include_paths: std.ArrayList([]u8);
-    pub defines: std.ArrayList(DefineEntry);
-    pub link_args: std.ArrayList([]u8);
-    pub c_args: std.ArrayList([]u8);
-    pub requires: std.ArrayList([]u8);
+    pub variables: ManagedVec<PcVariable>;
+    pub libs: ManagedVec<[]u8>;
+    pub link_paths: ManagedVec<[]u8>;
+    pub frameworks: ManagedVec<[]u8>;
+    pub framework_paths: ManagedVec<[]u8>;
+    pub include_paths: ManagedVec<[]u8>;
+    pub defines: ManagedVec<DefineEntry>;
+    pub link_args: ManagedVec<[]u8>;
+    pub c_args: ManagedVec<[]u8>;
+    pub requires: ManagedVec<[]u8>;
     pub is_static: bool;
 
     pub static fn init(alloc: std.mem.Allocator, pkg_name: []const u8): !PcFile {
@@ -37,16 +37,16 @@ pub struct PcFile {
             .name = try unsafe { alloc.dupe(u8, pkg_name) },
             .description = "",
             .version = "",
-            .variables = std.ArrayList(PcVariable).empty,
-            .libs = std.ArrayList([]u8).empty,
-            .link_paths = std.ArrayList([]u8).empty,
-            .frameworks = std.ArrayList([]u8).empty,
-            .framework_paths = std.ArrayList([]u8).empty,
-            .include_paths = std.ArrayList([]u8).empty,
-            .defines = std.ArrayList(DefineEntry).empty,
-            .link_args = std.ArrayList([]u8).empty,
-            .c_args = std.ArrayList([]u8).empty,
-            .requires = std.ArrayList([]u8).empty,
+            .variables = ManagedVec<PcVariable>.init(alloc),
+            .libs = ManagedVec<[]u8>.init(alloc),
+            .link_paths = ManagedVec<[]u8>.init(alloc),
+            .frameworks = ManagedVec<[]u8>.init(alloc),
+            .framework_paths = ManagedVec<[]u8>.init(alloc),
+            .include_paths = ManagedVec<[]u8>.init(alloc),
+            .defines = ManagedVec<DefineEntry>.init(alloc),
+            .link_args = ManagedVec<[]u8>.init(alloc),
+            .c_args = ManagedVec<[]u8>.init(alloc),
+            .requires = ManagedVec<[]u8>.init(alloc),
             .is_static = false,
         };
     }
@@ -59,7 +59,7 @@ pub struct PcFile {
             unsafe { alloc.free(v.key); }
             unsafe { alloc.free(v.val); }
         }
-        _.variables.deinit(alloc);
+        _.variables.deinit();
         freeStrList(alloc, &_.libs);
         freeStrList(alloc, &_.link_paths);
         freeStrList(alloc, &_.frameworks);
@@ -69,7 +69,7 @@ pub struct PcFile {
             unsafe { alloc.free(d.key); }
             if (dv := d.val) unsafe { alloc.free(dv); }
         }
-        _.defines.deinit(alloc);
+        _.defines.deinit();
         freeStrList(alloc, &_.link_args);
         freeStrList(alloc, &_.c_args);
         freeStrList(alloc, &_.requires);
@@ -80,21 +80,21 @@ pub struct PcFile {
             .name = if (_.name.len > 0) try unsafe { alloc.dupe(u8, _.name) } else "",
             .description = if (_.description.len > 0) try unsafe { alloc.dupe(u8, _.description) } else "",
             .version = if (_.version.len > 0) try unsafe { alloc.dupe(u8, _.version) } else "",
-            .variables = std.ArrayList(PcVariable).empty,
-            .libs = std.ArrayList([]u8).empty,
-            .link_paths = std.ArrayList([]u8).empty,
-            .frameworks = std.ArrayList([]u8).empty,
-            .framework_paths = std.ArrayList([]u8).empty,
-            .include_paths = std.ArrayList([]u8).empty,
-            .defines = std.ArrayList(DefineEntry).empty,
-            .link_args = std.ArrayList([]u8).empty,
-            .c_args = std.ArrayList([]u8).empty,
-            .requires = std.ArrayList([]u8).empty,
+            .variables = ManagedVec<PcVariable>.init(alloc),
+            .libs = ManagedVec<[]u8>.init(alloc),
+            .link_paths = ManagedVec<[]u8>.init(alloc),
+            .frameworks = ManagedVec<[]u8>.init(alloc),
+            .framework_paths = ManagedVec<[]u8>.init(alloc),
+            .include_paths = ManagedVec<[]u8>.init(alloc),
+            .defines = ManagedVec<DefineEntry>.init(alloc),
+            .link_args = ManagedVec<[]u8>.init(alloc),
+            .c_args = ManagedVec<[]u8>.init(alloc),
+            .requires = ManagedVec<[]u8>.init(alloc),
             .is_static = _.is_static,
         };
         errdefer out.deinit(alloc);
         for (v of _.variables.items) {
-            try out.variables.append(alloc, PcVariable{
+            try out.variables.push(PcVariable{
                 .key = try unsafe { alloc.dupe(u8, v.key) },
                 .val = try unsafe { alloc.dupe(u8, v.val) },
             });
@@ -105,7 +105,7 @@ pub struct PcFile {
         try cloneStrList(alloc, &out.framework_paths, _.framework_paths.items);
         try cloneStrList(alloc, &out.include_paths, _.include_paths.items);
         for (d of _.defines.items) {
-            try out.defines.append(alloc, DefineEntry{
+            try out.defines.push(DefineEntry{
                 .key = try unsafe { alloc.dupe(u8, d.key) },
                 .val = if (dv := d.val) try unsafe { alloc.dupe(u8, dv) } else null,
             });
@@ -135,7 +135,7 @@ pub struct PcFile {
             }
             i += 1;
         }
-        try _.variables.append(alloc, PcVariable{
+        try _.variables.push(PcVariable{
             .key = try unsafe { alloc.dupe(u8, key) },
             .val = try unsafe { alloc.dupe(u8, val) },
         });
@@ -167,12 +167,12 @@ pub struct PcFile {
         let expect_fw_path = false;
         while (tok := it.next()) {
             if (expect_framework) {
-                try _.frameworks.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                try _.frameworks.push(try unsafe { alloc.dupe(u8, tok) });
                 expect_framework = false;
                 continue;
             }
             if (expect_fw_path) {
-                try _.framework_paths.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                try _.framework_paths.push(try unsafe { alloc.dupe(u8, tok) });
                 expect_fw_path = false;
                 continue;
             }
@@ -181,13 +181,13 @@ pub struct PcFile {
             } else if (std.mem.eql(u8, tok, "-F")) {
                 expect_fw_path = true;
             } else if (std.mem.startsWith(u8, tok, "-F") && tok.len > 2) {
-                try _.framework_paths.append(alloc, try unsafe { alloc.dupe(u8, tok[2..]) });
+                try _.framework_paths.push(try unsafe { alloc.dupe(u8, tok[2..]) });
             } else if (std.mem.startsWith(u8, tok, "-L") && tok.len > 2) {
-                try _.link_paths.append(alloc, try unsafe { alloc.dupe(u8, tok[2..]) });
+                try _.link_paths.push(try unsafe { alloc.dupe(u8, tok[2..]) });
             } else if (std.mem.startsWith(u8, tok, "-l") && tok.len > 2) {
-                try _.libs.append(alloc, try unsafe { alloc.dupe(u8, tok[2..]) });
+                try _.libs.push(try unsafe { alloc.dupe(u8, tok[2..]) });
             } else if (tok.len > 0) {
-                try _.link_args.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                try _.link_args.push(try unsafe { alloc.dupe(u8, tok) });
             }
         }
     }
@@ -196,37 +196,37 @@ pub struct PcFile {
         let it = std.mem.tokenizeAny(u8, flags, " \t");
         while (tok := it.next()) {
             if (std.mem.startsWith(u8, tok, "-I") && tok.len > 2) {
-                try _.include_paths.append(alloc, try unsafe { alloc.dupe(u8, tok[2..]) });
+                try _.include_paths.push(try unsafe { alloc.dupe(u8, tok[2..]) });
             } else if (std.mem.startsWith(u8, tok, "-D") && tok.len > 2) {
                 const body = tok[2..];
                 if (eq := std.mem.indexOfScalar(u8, body, '=')) {
-                    try _.defines.append(alloc, DefineEntry{
+                    try _.defines.push(DefineEntry{
                         .key = try unsafe { alloc.dupe(u8, body[0..eq]) },
                         .val = try unsafe { alloc.dupe(u8, body[eq + 1 ..]) },
                     });
                 } else {
-                    try _.defines.append(alloc, DefineEntry{
+                    try _.defines.push(DefineEntry{
                         .key = try unsafe { alloc.dupe(u8, body) },
                         .val = null,
                     });
                 }
             } else if (tok.len > 0) {
-                try _.c_args.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                try _.c_args.push(try unsafe { alloc.dupe(u8, tok) });
             }
         }
     }
 }
 
-fn freeStrList(alloc: std.mem.Allocator, list: *std.ArrayList([]u8)) {
+fn freeStrList(alloc: std.mem.Allocator, list: *ManagedVec<[]u8>) {
     for (s of list.items) {
         unsafe { alloc.free(s); }
     }
-    list.deinit(alloc);
+    list.deinit();
 }
 
-fn cloneStrList(alloc: std.mem.Allocator, dst: *std.ArrayList([]u8), src: []const []u8): !void {
+fn cloneStrList(alloc: std.mem.Allocator, dst: *ManagedVec<[]u8>, src: []const []u8): !void {
     for (s of src) {
-        try dst.append(alloc, try unsafe { alloc.dupe(u8, s) });
+        try dst.push(try unsafe { alloc.dupe(u8, s) });
     }
 }
 
@@ -283,7 +283,7 @@ pub fn parsePcContent(alloc: std.mem.Allocator, pkg_name: []const u8, content: [
                 let it = std.mem.tokenizeAny(u8, expanded, " \t,");
                 while (tok := it.next()) {
                     if (tok.len > 0 && tok[0] != '>' && tok[0] != '<' && tok[0] != '=' && !(tok[0] >= '0' && tok[0] <= '9')) {
-                        try pc.requires.append(alloc, try unsafe { alloc.dupe(u8, tok) });
+                        try pc.requires.push(try unsafe { alloc.dupe(u8, tok) });
                     }
                 }
             }
@@ -299,12 +299,12 @@ pub struct PcRegistryEntry {
 }
 
 pub struct PkgConfigRegistry {
-    pub entries: std.ArrayList(PcRegistryEntry);
+    pub entries: ManagedVec<PcRegistryEntry>;
     pub dont_define_prefix_supported: bool;
 
     pub static fn init(): PkgConfigRegistry {
         return PkgConfigRegistry{
-            .entries = std.ArrayList(PcRegistryEntry).empty,
+            .entries = ManagedVec<PcRegistryEntry>.init(std.heap.page_allocator),
             .dont_define_prefix_supported = true,
         };
     }
@@ -314,7 +314,7 @@ pub struct PkgConfigRegistry {
             unsafe { alloc.free(e.pkg_name); }
             unsafe { alloc.free(e.content); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 
     pub fn registerPc(*_, alloc: std.mem.Allocator, pkg_name: []const u8, content: []const u8): !void {
@@ -327,7 +327,10 @@ pub struct PkgConfigRegistry {
             }
             i += 1;
         }
-        try _.entries.append(alloc, PcRegistryEntry{
+        if (_.entries.buf.len == 0) {
+            _.entries.alloc = alloc;
+        }
+        try _.entries.push(PcRegistryEntry{
             .pkg_name = try unsafe { alloc.dupe(u8, pkg_name) },
             .content = try unsafe { alloc.dupe(u8, content) },
         });
