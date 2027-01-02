@@ -34,7 +34,7 @@ import {
 import { CleanCssContext } from "./options.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Tokenizer rule classification tables
@@ -190,7 +190,7 @@ pub fn tokenize(
     allocator: std.mem.Allocator,
     source: string,
     context: *CleanCssContext,
-): std.ArrayList(CssToken)! {
+): ManagedVec<CssToken>! {
     let cursor = TokenizerCursor.init(source, context.source);
     return tokenizeBlock(allocator, *cursor, context, false);
 }
@@ -203,8 +203,8 @@ fn tokenizeBlock(
     cursor: *TokenizerCursor,
     context: *CleanCssContext,
     is_nested: bool,
-): std.ArrayList(CssToken)! {
-    let tokens = std.ArrayList(CssToken).empty;
+): ManagedVec<CssToken>! {
+    let tokens = ManagedVec<CssToken>.init(allocator);
     errdefer deinitTokenList(allocator, *tokens);
 
     while (!cursor.eof()) {
@@ -247,11 +247,11 @@ fn tokenizeBlock(
                 let raw_str = readRawUntilIgnoreEnd(allocator, cursor)?;
                 defer { unsafe { allocator.free(raw_str); } }
                 let raw_tok = CssToken.initOwnedLeaf(allocator, TokenKind.Raw, raw_str, start_meta)?;
-                tokens.append(allocator, raw_tok)?;
+                tokens.push(raw_tok)?;
             } else {
                 let ctok = CssToken.initOwnedLeaf(allocator, TokenKind.Comment, comment_str, start_meta)?;
                 ctok.is_special_comment = comment_str.len >= 3 && comment_str[2] == MARKER_EXCLAMATION;
-                tokens.append(allocator, ctok)?;
+                tokens.push(ctok)?;
             }
             continue;
         }
@@ -267,7 +267,7 @@ fn tokenizeBlock(
         if (header_res.terminator == MARKER_SEMICOLON) {
             if (trimmed_header.len > 0 && trimmed_header[0] == MARKER_AT) {
                 let at_tok = CssToken.initOwnedLeaf(allocator, TokenKind.AtRule, trimmed_header, header_meta)?;
-                tokens.append(allocator, at_tok)?;
+                tokens.push(at_tok)?;
             }
             continue;
         }
@@ -281,30 +281,33 @@ fn tokenizeBlock(
 
             if (trimmed_header[0] == MARKER_AT) {
                 if (isNestedBlockRule(trimmed_header)) {
-                    let nb = CssToken.initContainer(TokenKind.NestedBlock, header_meta);
+                    let nb = CssToken.initContainerWithAlloc(allocator, TokenKind.NestedBlock, header_meta);
                     errdefer nb.deinit(allocator);
                     parseScopeList(allocator, trimmed_header, TokenKind.NestedBlockScope, header_meta, *nb.scopes)?;
                     let inner = tokenizeBlock(allocator, cursor, context, true)?;
                     nb.body = inner;
-                    tokens.append(allocator, nb)?;
+                    inner = ManagedVec<CssToken>.init(allocator);
+                    tokens.push(nb)?;
                 } else {
                     // At-rule block like @font-face { ... } or @page { ... }
-                    let ab = CssToken.initContainer(TokenKind.AtRuleBlock, header_meta);
+                    let ab = CssToken.initContainerWithAlloc(allocator, TokenKind.AtRuleBlock, header_meta);
                     errdefer ab.deinit(allocator);
                     let scope_tok = CssToken.initOwnedLeaf(allocator, TokenKind.AtRuleBlockScope, trimmed_header, header_meta)?;
-                    ab.scopes.append(allocator, scope_tok)?;
+                    ab.scopes.push(scope_tok)?;
                     let props = tokenizeDeclarations(allocator, cursor, context)?;
                     ab.body = props;
-                    tokens.append(allocator, ab)?;
+                    props = ManagedVec<CssToken>.init(allocator);
+                    tokens.push(ab)?;
                 }
             } else {
                 // Regular CSS Rule: selectors { declarations }
-                let rule = CssToken.initContainer(TokenKind.Rule, header_meta);
+                let rule = CssToken.initContainerWithAlloc(allocator, TokenKind.Rule, header_meta);
                 errdefer rule.deinit(allocator);
                 parseScopeList(allocator, trimmed_header, TokenKind.RuleScope, header_meta, *rule.scopes)?;
                 let props = tokenizeDeclarations(allocator, cursor, context)?;
                 rule.body = props;
-                tokens.append(allocator, rule)?;
+                props = ManagedVec<CssToken>.init(allocator);
+                tokens.push(rule)?;
             }
             continue;
         }
@@ -313,7 +316,7 @@ fn tokenizeBlock(
         if (trimmed_header.len > 0) {
             if (trimmed_header[0] == MARKER_AT) {
                 let at_tok = CssToken.initOwnedLeaf(allocator, TokenKind.AtRule, trimmed_header, header_meta)?;
-                tokens.append(allocator, at_tok)?;
+                tokens.push(at_tok)?;
             } else {
                 let pos_str = header_meta.formatPosition(allocator)?;
                 defer { unsafe { allocator.free(pos_str); } }
@@ -513,7 +516,7 @@ fn parseScopeList(
     header: string,
     scope_kind: TokenKind,
     meta: SourceMeta,
-    out_scopes: *std.ArrayList(CssToken),
+    out_scopes: *ManagedVec<CssToken>,
 )! {
     let in_single = false;
     let in_double = false;
@@ -549,7 +552,7 @@ fn parseScopeList(
             let seg = trim(header[start..i]);
             if (seg.len > 0) {
                 let tok = CssToken.initOwnedLeaf(allocator, scope_kind, seg, meta)?;
-                out_scopes.append(allocator, tok)?;
+                out_scopes.push(tok)?;
             }
             start = i + 1;
         }
@@ -559,7 +562,7 @@ fn parseScopeList(
     let tail = trim(header[start..]);
     if (tail.len > 0) {
         let tok = CssToken.initOwnedLeaf(allocator, scope_kind, tail, meta)?;
-        out_scopes.append(allocator, tok)?;
+        out_scopes.push(tok)?;
     }
 }
 
@@ -601,8 +604,8 @@ fn tokenizeDeclarations(
     allocator: std.mem.Allocator,
     cursor: *TokenizerCursor,
     context: *CleanCssContext,
-): std.ArrayList(CssToken)! {
-    let props = std.ArrayList(CssToken).empty;
+): ManagedVec<CssToken>! {
+    let props = ManagedVec<CssToken>.init(allocator);
     errdefer deinitTokenList(allocator, *props);
 
     while (!cursor.eof()) {
@@ -630,11 +633,11 @@ fn tokenizeDeclarations(
                 let raw_str = readRawUntilIgnoreEnd(allocator, cursor)?;
                 defer { unsafe { allocator.free(raw_str); } }
                 let raw_tok = CssToken.initOwnedLeaf(allocator, TokenKind.Raw, raw_str, cmeta)?;
-                props.append(allocator, raw_tok)?;
+                props.push(raw_tok)?;
             } else if (cstr.len >= 3 && cstr[2] == MARKER_EXCLAMATION) {
                 let ctok = CssToken.initOwnedLeaf(allocator, TokenKind.Comment, cstr, cmeta)?;
                 ctok.is_special_comment = true;
-                props.append(allocator, ctok)?;
+                props.push(ctok)?;
             }
             continue;
         }
@@ -646,15 +649,15 @@ fn tokenizeDeclarations(
             defer { unsafe { allocator.free(h.text); } }
             let th = trim(h.text);
             if (h.terminator == MARKER_OPEN_CURLY && th.len > 0) {
-                let ab = CssToken.initContainer(TokenKind.AtRuleBlock, at_meta);
+                let ab = CssToken.initContainerWithAlloc(allocator, TokenKind.AtRuleBlock, at_meta);
                 errdefer ab.deinit(allocator);
                 let sc = CssToken.initOwnedLeaf(allocator, TokenKind.AtRuleBlockScope, th, at_meta)?;
-                ab.scopes.append(allocator, sc)?;
+                ab.scopes.push(sc)?;
                 ab.body = tokenizeDeclarations(allocator, cursor, context)?;
-                props.append(allocator, ab)?;
+                props.push(ab)?;
             } else if (h.terminator == MARKER_SEMICOLON && th.len > 0) {
                 let at_tok = CssToken.initOwnedLeaf(allocator, TokenKind.AtRule, th, at_meta)?;
-                props.append(allocator, at_tok)?;
+                props.push(at_tok)?;
             }
             continue;
         }
@@ -690,27 +693,27 @@ fn tokenizeDeclarations(
         cursor.skipWhitespace();
         if (is_custom_prop && cursor.peek() == MARKER_OPEN_CURLY) {
             * = cursor.advance();
-            let pb = CssToken.initContainer(TokenKind.PropertyBlock, prop_meta);
+            let pb = CssToken.initContainerWithAlloc(allocator, TokenKind.PropertyBlock, prop_meta);
             errdefer pb.deinit(allocator);
             let name_tok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyName, prop_name, prop_meta)?;
-            pb.scopes.append(allocator, name_tok)?;
+            pb.scopes.push(name_tok)?;
             pb.body = tokenizeDeclarations(allocator, cursor, context)?;
-            props.append(allocator, pb)?;
+            props.push(pb)?;
             continue;
         }
 
         // Read property value tokens up to ';', '}', or EOF
-        let prop_tok = CssToken.initContainer(TokenKind.Property, prop_meta);
+        let prop_tok = CssToken.initContainerWithAlloc(allocator, TokenKind.Property, prop_meta);
         errdefer prop_tok.deinit(allocator);
 
         let name_tok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyName, prop_name, prop_meta)?;
-        prop_tok.body.append(allocator, name_tok)?;
+        prop_tok.body.push(name_tok)?;
 
         let ended_block = readPropertyValues(allocator, cursor, context, is_custom_prop, *prop_tok)?;
 
         // Only keep properties that have at least one value token (or custom property)
         if (prop_tok.body.items.len > 1 || is_custom_prop) {
-            props.append(allocator, prop_tok)?;
+            props.push(prop_tok)?;
         } else {
             prop_tok.deinit(allocator);
         }
@@ -949,7 +952,7 @@ fn readPropertyValues(
                 let sep_ch = cursor.advance();
                 let sep_slice: [1]u8 = [sep_ch];
                 let sep_tok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, sep_slice[0..], sep_meta)?;
-                prop_tok.body.append(allocator, sep_tok)?;
+                prop_tok.body.push(sep_tok)?;
                 continue;
             }
 
@@ -973,7 +976,7 @@ fn readPropertyValues(
             let t = trim(cur.items);
             if (t.len > 0) {
                 let vtok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, t, val_meta)?;
-                prop_tok.body.append(allocator, vtok)?;
+                prop_tok.body.push(vtok)?;
             }
         } else {
             flushPropertyValueToken(allocator, cur.items, val_meta, prop_tok)?;
@@ -997,7 +1000,7 @@ fn flushPropertyValueToken(
     if (eqIgnoreCase(t, "!important")) {
         prop_tok.is_important = true;
         let vtok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, "!important", meta)?;
-        prop_tok.body.append(allocator, vtok)?;
+        prop_tok.body.push(vtok)?;
         return;
     }
 
@@ -1006,11 +1009,11 @@ fn flushPropertyValueToken(
         let prefix = trim(t[0..(t.len - 10)]);
         if (prefix.len > 0) {
             let ptok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, prefix, meta)?;
-            prop_tok.body.append(allocator, ptok)?;
+            prop_tok.body.push(ptok)?;
         }
         prop_tok.is_important = true;
         let itok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, "!important", meta)?;
-        prop_tok.body.append(allocator, itok)?;
+        prop_tok.body.push(itok)?;
         return;
     }
 
@@ -1025,5 +1028,5 @@ fn flushPropertyValueToken(
     }
 
     let vtok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, t, meta)?;
-    prop_tok.body.append(allocator, vtok)?;
+    prop_tok.body.push(vtok)?;
 }

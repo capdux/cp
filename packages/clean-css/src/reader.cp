@@ -253,7 +253,8 @@ pub fn relativePosixPath(allocator: std.mem.Allocator, from_dir: string, to_path
     return out.toOwnedSlice();
 }
 
-fn splitPathSegments(allocator: std.mem.Allocator, p: string, out: *std.ArrayList(string))! {
+fn splitPathSegments(allocator: std.mem.Allocator, p: string, out: *ManagedVec<string>)! {
+    * = allocator;
     let i: usize = 0;
     while (i < p.len) {
         while (i < p.len && p[i] == '/') i += 1;
@@ -262,7 +263,7 @@ fn splitPathSegments(allocator: std.mem.Allocator, p: string, out: *std.ArrayLis
         while (i < p.len && p[i] != '/') i += 1;
         let seg = p[start..i];
         if (!strEq(seg, ".")) {
-            out.append(allocator, seg)?;
+            out.push(seg)?;
         }
     }
 }
@@ -342,7 +343,7 @@ pub fn isUrlValue(value: string): bool {
 
 pub fn rebaseTokens(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     rebase_all: bool,
     cfg: RebaseConfig,
 )! {
@@ -397,7 +398,7 @@ pub fn rebaseTokens(
 
 fn rebasePropertyList(
     allocator: std.mem.Allocator,
-    props: *std.ArrayList(CssToken),
+    props: *ManagedVec<CssToken>,
     cfg: RebaseConfig,
 )! {
     let i: usize = 0;
@@ -441,11 +442,11 @@ pub struct SourceMapEntry {
 }
 
 pub struct InputSourceMapTracker {
-    pub entries: std.ArrayList(SourceMapEntry) = std.ArrayList(SourceMapEntry).empty,
+    pub entries: ManagedVec<SourceMapEntry> = ManagedVec<SourceMapEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): InputSourceMapTracker {
         return InputSourceMapTracker{
-            entries: std.ArrayList(SourceMapEntry).empty,
+            entries: ManagedVec<SourceMapEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -453,7 +454,8 @@ pub struct InputSourceMapTracker {
         let s_dup = unsafe { allocator.dupe(u8, source_name) }?;
         errdefer { unsafe { allocator.free(s_dup); } }
         let m_dup = unsafe { allocator.dupe(u8, raw_map) }?;
-        _.entries.append(allocator, SourceMapEntry{ source_name: s_dup, raw_map: m_dup })?;
+        if (_.entries.buf.len == 0) _.entries.alloc = allocator;
+        _.entries.push(SourceMapEntry{ source_name: s_dup, raw_map: m_dup })?;
     }
 
     pub fn isTracking(source_name: string): bool {
@@ -472,7 +474,7 @@ pub struct InputSourceMapTracker {
             unsafe { allocator.free(_.entries.items[i].raw_map); }
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 }
 
@@ -483,7 +485,7 @@ pub fn readSources(
     allocator: std.mem.Allocator,
     input: string,
     context: *CleanCssContext,
-): std.ArrayList(CssToken)! {
+): ManagedVec<CssToken>! {
     context.original_size += input.len;
     let tokens = tokenize(allocator, input, context)?;
     errdefer deinitTokenList(allocator, *tokens);
@@ -504,8 +506,8 @@ pub fn readSourcesMultiple(
     allocator: std.mem.Allocator,
     inputs: []const string,
     context: *CleanCssContext,
-): std.ArrayList(CssToken)! {
-    let all = std.ArrayList(CssToken).empty;
+): ManagedVec<CssToken>! {
+    let all = ManagedVec<CssToken>.init(allocator);
     errdefer deinitTokenList(allocator, *all);
 
     let i: usize = 0;
@@ -513,10 +515,10 @@ pub fn readSourcesMultiple(
         let sub = readSources(allocator, inputs[i], context)?;
         let j: usize = 0;
         while (j < sub.items.len) {
-            all.append(allocator, sub.items[j])?;
+            all.push(sub.items[j])?;
             j += 1;
         }
-        sub.deinit(allocator);
+        sub.deinit();
         i += 1;
     }
 

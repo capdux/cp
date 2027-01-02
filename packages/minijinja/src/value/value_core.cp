@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/value/mod.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind } from "../error.cp";
 import { countUtf8Chars } from "../utils.cp";
@@ -91,16 +92,17 @@ pub struct MapEntry {
 
 /// Heap-allocated sequence storage backing `ValueKind.Seq`.
 pub struct SeqData {
-    items: std.ArrayListUnmanaged(Value) = .empty,
+    items: ManagedVec<Value>,
 
     pub static fn create(alloc: std.mem.Allocator): (*SeqData!)! {
         let ptr = unsafe { alloc.create(SeqData) }?;
-        ptr.* = SeqData{ items: .empty };
+        ptr.* = SeqData{ items: ManagedVec<Value>.init(alloc) };
         return ptr;
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, v: Value)! {
-        _.items.append(alloc, v)?;
+        * = alloc;
+        _.items.push(v)?;
     }
 
     pub fn len(): usize {
@@ -112,24 +114,24 @@ pub struct SeqData {
         while (i < _.items.items.len) : (i += 1) {
             _.items.items[i].deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 }
 
 /// Heap-allocated insertion-ordered map storage backing `ValueKind.Map`.
 pub struct MapData {
-    entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+    entries: ManagedVec<MapEntry>,
     is_kwargs: bool = false,
 
     pub static fn create(alloc: std.mem.Allocator): (*MapData!)! {
         let ptr = unsafe { alloc.create(MapData) }?;
-        ptr.* = MapData{ entries: .empty, is_kwargs: false };
+        ptr.* = MapData{ entries: ManagedVec<MapEntry>.init(alloc), is_kwargs: false };
         return ptr;
     }
 
     pub static fn createKwargs(alloc: std.mem.Allocator): (*MapData!)! {
         let ptr = unsafe { alloc.create(MapData) }?;
-        ptr.* = MapData{ entries: .empty, is_kwargs: true };
+        ptr.* = MapData{ entries: ManagedVec<MapEntry>.init(alloc), is_kwargs: true };
         return ptr;
     }
 
@@ -169,7 +171,7 @@ pub struct MapData {
             let kv = key_val;
             kv.deinit(alloc);
         }
-        _.entries.append(alloc, MapEntry{ key: key_val, val: val })?;
+        _.entries.push(MapEntry{ key: key_val, val: val })?;
     }
 
     /// Inserts or replaces a value-keyed entry (takes ownership of `k` and `val`).
@@ -181,7 +183,7 @@ pub struct MapData {
             _.entries.items[idx].val = val;
             return;
         }
-        _.entries.append(alloc, MapEntry{ key: k, val: val })?;
+        _.entries.push(MapEntry{ key: k, val: val })?;
     }
 
     /// Looks up a string key and returns a borrowed copy (non-owning shallow view) or `null`.
@@ -205,7 +207,12 @@ pub struct MapData {
         if (idx := _.findStrIndex(k)) {
             _.entries.items[idx].key.deinit(alloc);
             _.entries.items[idx].val.deinit(alloc);
-            * = _.entries.orderedRemove(idx);
+            let i = idx;
+            while (i + 1 < _.entries.len) : (i += 1) {
+                _.entries.buf[i] = _.entries.buf[i + 1];
+            }
+            _.entries.len -= 1;
+            _.entries.items = _.entries.buf[0.._.entries.len];
             return true;
         }
         return false;
@@ -217,7 +224,7 @@ pub struct MapData {
             _.entries.items[i].key.deinit(alloc);
             _.entries.items[i].val.deinit(alloc);
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 
@@ -744,7 +751,7 @@ pub struct Value {
                         const ck = entries[i].key.clone(alloc)?;
                         const cv = entries[i].val.clone(alloc)?;
                         unsafe {
-                            new_map.entries.append(alloc, MapEntry{ key: ck, val: cv })?;
+                            new_map.entries.push(MapEntry{ key: ck, val: cv })?;
                         }
                     }
                 }

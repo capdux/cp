@@ -3,6 +3,7 @@
 // fail-fast policies, and aggregate metrics.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value, ValueKind } from "./value/value_core.cp";
 import { valueToJson, valueFromJson } from "./value/value_serde.cp";
@@ -34,13 +35,17 @@ pub struct BatchItemResult {
 
 /// Aggregate result of rendering a batch of contexts against a template.
 pub struct BatchRenderReport {
-    items: std.ArrayListUnmanaged(BatchItemResult) = .empty,
+    items: ManagedVec<BatchItemResult>,
     succeeded: usize = 0,
     failed: usize = 0,
     total_output_bytes: usize = 0,
 
     pub static fn init(): BatchRenderReport {
-        return BatchRenderReport{};
+        return BatchRenderReport{ items: ManagedVec<BatchItemResult>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): BatchRenderReport {
+        return BatchRenderReport{ items: ManagedVec<BatchItemResult>.init(alloc) };
     }
 
     pub fn allSucceeded(): bool {
@@ -52,7 +57,7 @@ pub struct BatchRenderReport {
         while (i < _.items.items.len) : (i += 1) {
             _.items.items[i].deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 }
 
@@ -63,7 +68,7 @@ pub fn renderBatch(
     contexts: []const Value,
     policy: BatchErrorPolicy,
 ): BatchRenderReport! {
-    let report = BatchRenderReport.init();
+    let report = BatchRenderReport.initAlloc(alloc);
     errdefer report.deinit(alloc);
 
     let i: usize = 0;
@@ -73,7 +78,7 @@ pub fn renderBatch(
             const rendered = res.unwrap();
             report.total_output_bytes += rendered.len;
             report.succeeded += 1;
-            report.items.append(alloc, BatchItemResult{
+            report.items.push(BatchItemResult{
                 index: i,
                 ok: true,
                 output: rendered,
@@ -84,7 +89,7 @@ pub fn renderBatch(
             defer err.deinit(alloc);
             const msg = err.toStringAlloc(alloc)?;
             report.failed += 1;
-            report.items.append(alloc, BatchItemResult{
+            report.items.push(BatchItemResult{
                 index: i,
                 ok: false,
                 output: null,

@@ -3,6 +3,7 @@
 // Ported from `minijinja@3.1.0/src/value/{object.rs, merge_object.rs, namespace_object.rs}`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { Value, ValueKind, ObjectKind, SeqData, MapData, MapEntry } from "./value_core.cp";
@@ -88,10 +89,10 @@ pub struct RangeObject {
 /// Mutable key-value namespace created by `namespace(...)` allowing `{% set ns.x = val %}`.
 /// Mirrors `minijinja::value::namespace_object::Namespace`.
 pub struct NamespaceObject {
-    entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+    entries: ManagedVec<MapEntry>,
 
     pub static fn init(): NamespaceObject {
-        return NamespaceObject{ entries: .empty };
+        return NamespaceObject{ entries: ManagedVec<MapEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: []const u8, val: Value)! {
@@ -105,8 +106,9 @@ pub struct NamespaceObject {
                 }
             }
         }
+        if (_.entries.len == 0 && _.entries.buf.len == 0) _.entries.alloc = alloc;
         const kv = Value.fromStrOwned(alloc, key)?;
-        _.entries.append(alloc, MapEntry{ key: kv, val: val })?;
+        _.entries.push(MapEntry{ key: kv, val: val })?;
     }
 
     pub fn get(key: []const u8): Value? {
@@ -129,21 +131,22 @@ pub struct NamespaceObject {
             _.entries.items[i].key.deinit(alloc);
             _.entries.items[i].val.deinit(alloc);
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 
 /// Stateful cycler object created by `cycler(a, b, c)` supporting `.next()`, `.reset()`, `.current`.
 pub struct CyclerObject {
-    items: std.ArrayListUnmanaged(Value) = .empty,
+    items: ManagedVec<Value>,
     idx: usize = 0,
 
     pub static fn init(): CyclerObject {
-        return CyclerObject{ items: .empty, idx: 0 };
+        return CyclerObject{ items: ManagedVec<Value>.init(std.heap.page_allocator), idx: 0 };
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, val: Value)! {
-        _.items.append(alloc, val)?;
+        if (_.items.len == 0 && _.items.buf.len == 0) _.items.alloc = alloc;
+        _.items.push(val)?;
     }
 
     /// Returns the current item (without advancing) or `Undefined` if empty.
@@ -170,7 +173,7 @@ pub struct CyclerObject {
         while (i < _.items.items.len) : (i += 1) {
             _.items.items[i].deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 }
 
@@ -210,14 +213,15 @@ pub struct JoinerObject {
 /// Lazily merges multiple map `Value`s with earlier maps taking precedence (or last-wins).
 /// Mirrors `minijinja::value::merge_object::MergeMaps`.
 pub struct MergeObject {
-    maps: std.ArrayListUnmanaged(Value) = .empty,
+    maps: ManagedVec<Value>,
 
     pub static fn init(): MergeObject {
-        return MergeObject{ maps: .empty };
+        return MergeObject{ maps: ManagedVec<Value>.init(std.heap.page_allocator) };
     }
 
     pub fn addMap(*_, alloc: std.mem.Allocator, m: Value)! {
-        _.maps.append(alloc, m)?;
+        if (_.maps.len == 0 && _.maps.buf.len == 0) _.maps.alloc = alloc;
+        _.maps.push(m)?;
     }
 
     /// Looks up `key` across merged maps (earlier maps take priority, matching MiniJinja).
@@ -268,7 +272,7 @@ pub struct MergeObject {
         while (i < _.maps.items.len) : (i += 1) {
             _.maps.items[i].deinit(alloc);
         }
-        _.maps.deinit(alloc);
+        _.maps.deinit();
     }
 }
 
@@ -276,13 +280,13 @@ pub struct MergeObject {
 pub struct ModuleObject {
     name: []const u8 = "",
     name_owned: bool = false,
-    exports: std.ArrayListUnmanaged(MapEntry) = .empty,
+    exports: ManagedVec<MapEntry>,
 
     pub static fn initOwned(alloc: std.mem.Allocator, mod_name: []const u8): ModuleObject! {
         return ModuleObject{
             name: unsafe { alloc.dupe(u8, mod_name) }?,
             name_owned: true,
-            exports: .empty,
+            exports: ManagedVec<MapEntry>.init(alloc),
         };
     }
 
@@ -298,7 +302,7 @@ pub struct ModuleObject {
             }
         }
         const kv = Value.fromStrOwned(alloc, key)?;
-        _.exports.append(alloc, MapEntry{ key: kv, val: val })?;
+        _.exports.push(MapEntry{ key: kv, val: val })?;
     }
 
     pub fn getExport(key: []const u8): Value? {
@@ -320,7 +324,7 @@ pub struct ModuleObject {
             _.exports.items[i].key.deinit(alloc);
             _.exports.items[i].val.deinit(alloc);
         }
-        _.exports.deinit(alloc);
+        _.exports.deinit();
     }
 }
 
@@ -348,45 +352,51 @@ pub const StoredObject = union(enum) {
 /// Arena-like registry owning all dynamic MiniJinja objects allocated during a render session.
 /// Objects are referenced by `Value.fromObject(kind, id)` with zero raw `anyopaque` pointers.
 pub struct ObjectStore {
-    slots: std.ArrayListUnmanaged(StoredObject) = .empty,
+    slots: ManagedVec<StoredObject>,
 
     pub static fn init(): ObjectStore {
-        return ObjectStore{ slots: .empty };
+        return ObjectStore{ slots: ManagedVec<StoredObject>.init(std.heap.page_allocator) };
     }
 
     pub fn addRange(*_, alloc: std.mem.Allocator, r: RangeObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Range = r })?;
+        _.slots.push(StoredObject{ .Range = r })?;
         return Value.fromObject(ObjectKind.Range, id);
     }
 
     pub fn addNamespace(*_, alloc: std.mem.Allocator, ns: NamespaceObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Namespace = ns })?;
+        _.slots.push(StoredObject{ .Namespace = ns })?;
         return Value.fromObject(ObjectKind.Namespace, id);
     }
 
     pub fn addCycler(*_, alloc: std.mem.Allocator, cy: CyclerObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Cycler = cy })?;
+        _.slots.push(StoredObject{ .Cycler = cy })?;
         return Value.fromObject(ObjectKind.Cycler, id);
     }
 
     pub fn addJoiner(*_, alloc: std.mem.Allocator, jn: JoinerObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Joiner = jn })?;
+        _.slots.push(StoredObject{ .Joiner = jn })?;
         return Value.fromObject(ObjectKind.Joiner, id);
     }
 
     pub fn addMerge(*_, alloc: std.mem.Allocator, mg: MergeObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Merge = mg })?;
+        _.slots.push(StoredObject{ .Merge = mg })?;
         return Value.fromObject(ObjectKind.Merge, id);
     }
 
     pub fn addModule(*_, alloc: std.mem.Allocator, md: ModuleObject): Value! {
+        if (_.slots.len == 0 && _.slots.buf.len == 0) _.slots.alloc = alloc;
         const id = _.slots.items.len;
-        _.slots.append(alloc, StoredObject{ .Module = md })?;
+        _.slots.push(StoredObject{ .Module = md })?;
         return Value.fromObject(ObjectKind.Module, id);
     }
 
@@ -530,6 +540,6 @@ pub struct ObjectStore {
         while (i < _.slots.items.len) : (i += 1) {
             _.slots.items[i].deinit(alloc);
         }
-        _.slots.deinit(alloc);
+        _.slots.deinit();
     }
 }

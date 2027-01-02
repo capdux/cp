@@ -5,7 +5,7 @@ import { TokenKind, CssToken } from "./utils.cp";
 import { CleanCssOptions, MinifyOutput } from "./options.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Plugin Hook Registry (mirrors lib/options/plugins.js)
@@ -18,16 +18,17 @@ pub struct PluginDescriptor {
 }
 
 pub struct PluginRegistry {
-    pub plugins: std.ArrayList(PluginDescriptor) = std.ArrayList(PluginDescriptor).empty,
+    pub plugins: ManagedVec<PluginDescriptor> = ManagedVec<PluginDescriptor>.init(std.heap.page_allocator),
 
     pub static fn init(): PluginRegistry {
         return PluginRegistry{
-            plugins: std.ArrayList(PluginDescriptor).empty,
+            plugins: ManagedVec<PluginDescriptor>.init(std.heap.page_allocator),
         };
     }
 
     pub fn register(*_, allocator: std.mem.Allocator, plugin: PluginDescriptor)! {
-        _.plugins.append(allocator, plugin)?;
+        if (_.plugins.buf.len == 0) _.plugins.alloc = allocator;
+        _.plugins.push(plugin)?;
     }
 
     pub fn count(): usize {
@@ -57,7 +58,8 @@ pub struct PluginRegistry {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.plugins.deinit(allocator);
+        * = allocator;
+        _.plugins.deinit();
     }
 }
 
@@ -66,7 +68,8 @@ pub struct PluginRegistry {
 // ---------------------------------------------------------------------------
 pub const VLQ_BASE64_CHARS: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-pub fn encodeVlqValue(allocator: std.mem.Allocator, value: i64, out: *std.ArrayList(u8))! {
+pub fn encodeVlqValue(allocator: std.mem.Allocator, value: i64, out: *OwnedBytes)! {
+    * = allocator;
     let vlq: u64 = if (value < 0)
         (((-value) as u64) << 1) | 1
     else
@@ -81,7 +84,7 @@ pub fn encodeVlqValue(allocator: std.mem.Allocator, value: i64, out: *std.ArrayL
         } else {
             cont = false;
         }
-        out.append(allocator, VLQ_BASE64_CHARS[digit as usize])?;
+        out.appendByte(VLQ_BASE64_CHARS[digit as usize])?;
     }
 }
 
@@ -140,16 +143,17 @@ pub struct SourceMapping {
 }
 
 pub struct SourceMapBuilder {
-    pub mappings: std.ArrayList(SourceMapping) = std.ArrayList(SourceMapping).empty,
+    pub mappings: ManagedVec<SourceMapping> = ManagedVec<SourceMapping>.init(std.heap.page_allocator),
 
     pub static fn init(): SourceMapBuilder {
         return SourceMapBuilder{
-            mappings: std.ArrayList(SourceMapping).empty,
+            mappings: ManagedVec<SourceMapping>.init(std.heap.page_allocator),
         };
     }
 
     pub fn addMapping(*_, allocator: std.mem.Allocator, m: SourceMapping)! {
-        _.mappings.append(allocator, m)?;
+        if (_.mappings.buf.len == 0) _.mappings.alloc = allocator;
+        _.mappings.push(m)?;
     }
 
     pub fn encodeMappings(allocator: std.mem.Allocator): string! {
@@ -193,7 +197,8 @@ pub struct SourceMapBuilder {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.mappings.deinit(allocator);
+        * = allocator;
+        _.mappings.deinit();
     }
 }
 
@@ -217,11 +222,11 @@ pub struct BatchOutputEntry {
 }
 
 pub struct BatchOutput {
-    pub entries: std.ArrayList(BatchOutputEntry) = std.ArrayList(BatchOutputEntry).empty,
+    pub entries: ManagedVec<BatchOutputEntry> = ManagedVec<BatchOutputEntry>.init(std.heap.page_allocator),
 
     pub static fn init(): BatchOutput {
         return BatchOutput{
-            entries: std.ArrayList(BatchOutputEntry).empty,
+            entries: ManagedVec<BatchOutputEntry>.init(std.heap.page_allocator),
         };
     }
 
@@ -242,6 +247,6 @@ pub struct BatchOutput {
             _.entries.items[i].deinit(allocator);
             i += 1;
         }
-        _.entries.deinit(allocator);
+        _.entries.deinit();
     }
 }

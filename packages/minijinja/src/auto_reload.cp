@@ -2,6 +2,7 @@
 // Mirrors `minijinja-autoreload` concepts for deterministic, zero-wall-clock hot reloading.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result, UnitResult } from "./error.cp";
 import { Environment } from "./environment.cp";
@@ -53,7 +54,7 @@ pub struct CacheStats {
 pub struct TemplateCache {
     alloc: std.mem.Allocator,
     env: Environment,
-    metas: std.ArrayListUnmanaged(CachedTemplateMeta) = .empty,
+    metas: ManagedVec<CachedTemplateMeta>,
     max_entries: usize = 512,
     generation: u64 = 0,
     hits: u64 = 0,
@@ -65,7 +66,7 @@ pub struct TemplateCache {
         return TemplateCache{
             alloc: alloc,
             env: Environment.init(alloc),
-            metas: .empty,
+            metas: ManagedVec<CachedTemplateMeta>.init(alloc),
             max_entries: if (max_entries == 0) 64 else max_entries,
             generation: 0,
             hits: 0,
@@ -107,7 +108,7 @@ pub struct TemplateCache {
             return Result(bool){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         _.generation += 1;
-        _.metas.append(_.alloc, CachedTemplateMeta{
+        _.metas.push(CachedTemplateMeta{
             name: name_copy,
             content_hash: h,
             source_len: tpl_source.len,
@@ -194,7 +195,7 @@ pub struct TemplateCache {
         while (i < _.metas.items.len) : (i += 1) {
             _.metas.items[i].deinit(_.alloc);
         }
-        _.metas.deinit(_.alloc);
+        _.metas.deinit();
         _.env.deinit();
     }
 }

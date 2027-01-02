@@ -28,6 +28,7 @@ import {
     restoreShorthandValues,
 } from "./property_ops.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Property helper predicates (mirrors properties/has-*.js, is-*.js, find-*.js)
@@ -130,7 +131,7 @@ pub fn everyValuesPair(
 // ---------------------------------------------------------------------------
 pub fn populateComponents(
     allocator: std.mem.Allocator,
-    properties: *std.ArrayList(WrappedProperty),
+    properties: *ManagedVec<WrappedProperty>,
     validator: Validator,
     options: CleanCssOptions,
 )! {
@@ -149,7 +150,7 @@ pub fn populateComponents(
 // ---------------------------------------------------------------------------
 pub fn overrideProperties(
     allocator: std.mem.Allocator,
-    properties: *std.ArrayList(WrappedProperty),
+    properties: *ManagedVec<WrappedProperty>,
     validator: Validator,
     options: CleanCssOptions,
 )! {
@@ -281,7 +282,7 @@ fn hasInterveningConflict(props: []const WrappedProperty, start_idx: usize, end_
 // ---------------------------------------------------------------------------
 pub fn mergeIntoShorthands(
     allocator: std.mem.Allocator,
-    properties: *std.ArrayList(WrappedProperty),
+    properties: *ManagedVec<WrappedProperty>,
     validator: Validator,
     options: CleanCssOptions,
 )! {
@@ -332,7 +333,7 @@ pub fn mergeIntoShorthands(
 
 fn tryMergeShorthandGroup(
     allocator: std.mem.Allocator,
-    properties: *std.ArrayList(WrappedProperty),
+    properties: *ManagedVec<WrappedProperty>,
     shorthand_name: string,
     options: CleanCssOptions,
 )! {
@@ -398,7 +399,7 @@ fn tryMergeShorthandGroup(
     let n: usize = 0;
     while (n < comp_count) {
         let comp_clone = properties.items[indices[n]].clone(allocator)?;
-        merged.components.append(allocator, comp_clone)?;
+        merged.components.push(comp_clone)?;
         n += 1;
     }
 
@@ -420,7 +421,7 @@ fn tryMergeShorthandGroup(
         properties.items[indices[u]].unused = true;
         u += 1;
     }
-    properties.append(allocator, merged)?;
+    properties.push(merged)?;
 }
 
 fn estimatePropertyLen(prop: WrappedProperty): usize {
@@ -440,7 +441,7 @@ fn estimatePropertyLen(prop: WrappedProperty): usize {
 // ---------------------------------------------------------------------------
 pub fn optimizeLevel2Properties(
     allocator: std.mem.Allocator,
-    body: *std.ArrayList(CssToken),
+    body: *ManagedVec<CssToken>,
     context: *CleanCssContext,
     validator: Validator,
 )! {

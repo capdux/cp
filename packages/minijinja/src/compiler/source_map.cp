@@ -3,7 +3,7 @@
 // finding instructions for a source line, and formatting token streams for diagnostics.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { Span } from "../error.cp";
 import { Token, TokenKind, TokenStream } from "./tokens.cp";
@@ -19,14 +19,14 @@ pub struct SourceMapEntry {
 /// Compact source map mapping bytecode instruction pointers to source spans.
 pub struct SourceMap {
     template_name: []u8,
-    entries: std.ArrayListUnmanaged(SourceMapEntry) = .empty,
+    entries: ManagedVec<SourceMapEntry>,
 
     /// Builds a compressed `SourceMap` from compiled `Instructions` by merging
     /// consecutive instructions sharing the same source `Span`.
     pub static fn build(alloc: std.mem.Allocator, instrs: *const Instructions): SourceMap! {
         let sm = SourceMap{
             template_name: unsafe { alloc.dupe(u8, instrs.name) }?,
-            entries: .empty,
+            entries: ManagedVec<SourceMapEntry>.init(alloc),
         };
         errdefer sm.deinit(alloc);
 
@@ -42,7 +42,7 @@ pub struct SourceMap {
                     continue;
                 }
             }
-            sm.entries.append(alloc, SourceMapEntry{
+            sm.entries.push(SourceMapEntry{
                 start_ip: ip,
                 end_ip: ip + 1,
                 span: sp,
@@ -109,7 +109,7 @@ pub struct SourceMap {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         unsafe { alloc.free(_.template_name); }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 

@@ -618,7 +618,7 @@ pub fn filterStriptags(alloc: std.mem.Allocator, val: Value, args: []const Value
         }
     }
     while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
     const owned = out.toOwnedSlice() catch {
         out.deinit();

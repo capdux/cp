@@ -19,10 +19,14 @@ import {
 
 /// Owned list of unique undeclared variable names found in a template or expression.
 pub struct UndeclaredVars {
-    names: std.ArrayListUnmanaged([]u8) = .empty,
+    names: ManagedVec<[]u8>,
 
     pub static fn init(): UndeclaredVars {
-        return UndeclaredVars{ names: .empty };
+        return UndeclaredVars{ names: ManagedVec<[]u8>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): UndeclaredVars {
+        return UndeclaredVars{ names: ManagedVec<[]u8>.init(alloc) };
     }
 
     pub fn contains(name: []const u8): bool {
@@ -36,7 +40,8 @@ pub struct UndeclaredVars {
     pub fn insert(*_, alloc: std.mem.Allocator, name: []const u8)! {
         if (_.contains(name)) return;
         const copy = unsafe { alloc.dupe(u8, name) }?;
-        _.names.append(alloc, copy) catch e => {
+        if (_.names.buf.len == 0) _.names.alloc = alloc;
+        _.names.push(copy) catch e => {
             unsafe { alloc.free(copy); }
             return e;
         };
@@ -55,7 +60,7 @@ pub struct UndeclaredVars {
         while (i < _.names.items.len) : (i += 1) {
             unsafe { alloc.free(_.names.items[i]); }
         }
-        _.names.deinit(alloc);
+        _.names.deinit();
     }
 }
 
@@ -64,24 +69,24 @@ struct MetaVisitor {
     alloc: std.mem.Allocator,
     arena: *const AstArena,
     nested: bool,
-    scopes: std.ArrayListUnmanaged(std.ArrayListUnmanaged([]const u8)) = .{},
+    scopes: ManagedVec<ManagedVec<[]const u8> >,
     out: UndeclaredVars = UndeclaredVars.init(),
 
     fn pushScope(*_)! {
-        _.scopes.append(_.alloc, .empty)?;
+        _.scopes.push(ManagedVec<[]const u8>.init(_.alloc))?;
     }
 
     fn popScope(*_) {
         if (_.scopes.items.len > 0) {
             let top = _.scopes.pop().?;
-            top.deinit(_.alloc);
+            top.deinit();
         }
     }
 
     fn declare(*_, name: []const u8)! {
         if (_.scopes.items.len == 0) return;
         const idx = _.scopes.items.len - 1;
-        _.scopes.items[idx].append(_.alloc, name)?;
+        _.scopes.items[idx].push(name)?;
     }
 
     fn isDeclared(name: []const u8): bool {
@@ -370,7 +375,7 @@ struct MetaVisitor {
         while (_.scopes.items.len > 0) {
             _.popScope();
         }
-        _.scopes.deinit(_.alloc);
+        _.scopes.deinit();
     }
 }
 
@@ -385,8 +390,8 @@ pub fn findUndeclaredInTemplate(
         alloc: alloc,
         arena: arena,
         nested: nested,
-        scopes: .empty,
-        out: UndeclaredVars.init(),
+        scopes: ManagedVec<ManagedVec<[]const u8> >.init(alloc),
+        out: UndeclaredVars.initAlloc(alloc),
     };
     defer vis.deinit();
     errdefer vis.out.deinit(alloc);
@@ -407,8 +412,8 @@ pub fn findUndeclaredInExpr(
         alloc: alloc,
         arena: arena,
         nested: nested,
-        scopes: .empty,
-        out: UndeclaredVars.init(),
+        scopes: ManagedVec<ManagedVec<[]const u8> >.init(alloc),
+        out: UndeclaredVars.initAlloc(alloc),
     };
     defer vis.deinit();
     errdefer vis.out.deinit(alloc);

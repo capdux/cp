@@ -119,10 +119,10 @@ pub fn formatAstTreeAlloc(alloc: std.mem.Allocator, arena: *const AstArena): ([]
     return out.toOwnedSlice();
 }
 
-fn writePad(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize)! {
+fn writePad(alloc: std.mem.Allocator, out: *OwnedBytes, depth: usize)! {
     let i: usize = 0;
     while (i < depth * 2) : (i += 1) {
-        out.append(alloc, ' ')?;
+        out.appendByte(' ')?;
     }
 }
 
@@ -130,7 +130,7 @@ fn writeStmtTree(
     alloc: std.mem.Allocator,
     arena: *const AstArena,
     stmt_id: StmtId,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     depth: usize,
 )! {
     if (stmt_id == NO_NODE) return;
@@ -139,153 +139,153 @@ fn writeStmtTree(
 
     switch (st.kind) {
         .Template => {
-            out.appendSlice(alloc, "Template {\n")?;
+            out.appendSlice("Template {\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .EmitRaw => {
-            out.appendSlice(alloc, "EmitRaw(\"")?;
-            out.appendSlice(alloc, st.name)?;
-            out.appendSlice(alloc, "\")\n")?;
+            out.appendSlice("EmitRaw(\"")?;
+            out.appendSlice(st.name)?;
+            out.appendSlice("\")\n")?;
         },
         .EmitExpr => {
-            out.appendSlice(alloc, "EmitExpr {\n")?;
+            out.appendSlice("EmitExpr {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .IfCond => {
-            out.appendSlice(alloc, "IfCond {\n")?;
+            out.appendSlice("IfCond {\n")?;
             writePad(alloc, out, depth + 1)?;
-            out.appendSlice(alloc, "cond:\n")?;
+            out.appendSlice("cond:\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 2)?;
             writePad(alloc, out, depth + 1)?;
-            out.appendSlice(alloc, "then:\n")?;
+            out.appendSlice("then:\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 2)?;
             if (st.else_len > 0) {
                 writePad(alloc, out, depth + 1)?;
-                out.appendSlice(alloc, "else:\n")?;
+                out.appendSlice("else:\n")?;
                 writeStmtListTree(alloc, arena, st.else_start, st.else_len, out, depth + 2)?;
             }
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .ForLoop => {
-            out.appendSlice(alloc, "ForLoop {\n")?;
+            out.appendSlice("ForLoop {\n")?;
             writePad(alloc, out, depth + 1)?;
-            out.appendSlice(alloc, "target:\n")?;
+            out.appendSlice("target:\n")?;
             writeExprTree(alloc, arena, st.target, out, depth + 2)?;
             writePad(alloc, out, depth + 1)?;
-            out.appendSlice(alloc, "iter:\n")?;
+            out.appendSlice("iter:\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 2)?;
             if (st.filter_expr != NO_NODE) {
                 writePad(alloc, out, depth + 1)?;
-                out.appendSlice(alloc, "filter:\n")?;
+                out.appendSlice("filter:\n")?;
                 writeExprTree(alloc, arena, st.filter_expr, out, depth + 2)?;
             }
             writePad(alloc, out, depth + 1)?;
-            out.appendSlice(alloc, "body:\n")?;
+            out.appendSlice("body:\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 2)?;
             if (st.else_len > 0) {
                 writePad(alloc, out, depth + 1)?;
-                out.appendSlice(alloc, "else:\n")?;
+                out.appendSlice("else:\n")?;
                 writeStmtListTree(alloc, arena, st.else_start, st.else_len, out, depth + 2)?;
             }
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .WithBlock => {
-            out.appendSlice(alloc, "WithBlock {\n")?;
+            out.appendSlice("WithBlock {\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Set => {
-            out.appendSlice(alloc, "Set {\n")?;
+            out.appendSlice("Set {\n")?;
             writeExprTree(alloc, arena, st.target, out, depth + 1)?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .SetBlock => {
-            out.appendSlice(alloc, "SetBlock {\n")?;
+            out.appendSlice("SetBlock {\n")?;
             writeExprTree(alloc, arena, st.target, out, depth + 1)?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .AutoEscape => {
-            out.appendSlice(alloc, "AutoEscape {\n")?;
+            out.appendSlice("AutoEscape {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .FilterBlock => {
-            out.appendSlice(alloc, "FilterBlock {\n")?;
+            out.appendSlice("FilterBlock {\n")?;
             writeExprTree(alloc, arena, st.filter_expr, out, depth + 1)?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Block => {
-            out.appendSlice(alloc, "Block(\"")?;
-            out.appendSlice(alloc, st.name)?;
-            out.appendSlice(alloc, "\") {\n")?;
+            out.appendSlice("Block(\"")?;
+            out.appendSlice(st.name)?;
+            out.appendSlice("\") {\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Extends => {
-            out.appendSlice(alloc, "Extends {\n")?;
+            out.appendSlice("Extends {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Include => {
-            out.appendSlice(alloc, "Include {\n")?;
+            out.appendSlice("Include {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Import => {
-            out.appendSlice(alloc, "Import(as=\"")?;
-            out.appendSlice(alloc, st.name)?;
-            out.appendSlice(alloc, "\") {\n")?;
+            out.appendSlice("Import(as=\"")?;
+            out.appendSlice(st.name)?;
+            out.appendSlice("\") {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .FromImport => {
-            out.appendSlice(alloc, "FromImport {\n")?;
+            out.appendSlice("FromImport {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Macro => {
-            out.appendSlice(alloc, "Macro(\"")?;
-            out.appendSlice(alloc, st.name)?;
-            out.appendSlice(alloc, "\") {\n")?;
+            out.appendSlice("Macro(\"")?;
+            out.appendSlice(st.name)?;
+            out.appendSlice("\") {\n")?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .CallBlock => {
-            out.appendSlice(alloc, "CallBlock {\n")?;
+            out.appendSlice("CallBlock {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writeStmtListTree(alloc, arena, st.body_start, st.body_len, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Do => {
-            out.appendSlice(alloc, "Do {\n")?;
+            out.appendSlice("Do {\n")?;
             writeExprTree(alloc, arena, st.expr, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
-        .Continue => out.appendSlice(alloc, "Continue\n")?,
-        .Break => out.appendSlice(alloc, "Break\n")?,
+        .Continue => out.appendSlice("Continue\n")?,
+        .Break => out.appendSlice("Break\n")?,
     }
 }
 
@@ -294,7 +294,7 @@ fn writeStmtListTree(
     arena: *const AstArena,
     start: u32,
     count: u32,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     depth: usize,
 )! {
     const list = arena.getStmtSlice(start, count);
@@ -308,7 +308,7 @@ fn writeExprTree(
     alloc: std.mem.Allocator,
     arena: *const AstArena,
     expr_id: ExprId,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     depth: usize,
 )! {
     if (expr_id == NO_NODE) return;
@@ -317,96 +317,96 @@ fn writeExprTree(
 
     switch (ex.kind) {
         .Var => {
-            out.appendSlice(alloc, "Var(")?;
-            out.appendSlice(alloc, ex.name)?;
-            out.appendSlice(alloc, ")\n")?;
+            out.appendSlice("Var(")?;
+            out.appendSlice(ex.name)?;
+            out.appendSlice(")\n")?;
         },
         .Const => {
-            out.appendSlice(alloc, "Const(")?;
+            out.appendSlice("Const(")?;
             appendReprString(alloc, out, ex.const_val)?;
-            out.appendSlice(alloc, ")\n")?;
+            out.appendSlice(")\n")?;
         },
         .UnaryOp => {
             const op_s: []const u8 = if (ex.unary_op == UnaryOpKind.Not) "not" else "neg";
-            out.appendSlice(alloc, "UnaryOp(")?;
-            out.appendSlice(alloc, op_s)?;
-            out.appendSlice(alloc, ") {\n")?;
+            out.appendSlice("UnaryOp(")?;
+            out.appendSlice(op_s)?;
+            out.appendSlice(") {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .BinOp => {
-            out.appendSlice(alloc, "BinOp(")?;
-            out.appendSlice(alloc, binOpName(ex.bin_op))?;
-            out.appendSlice(alloc, ") {\n")?;
+            out.appendSlice("BinOp(")?;
+            out.appendSlice(binOpName(ex.bin_op))?;
+            out.appendSlice(") {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writeExprTree(alloc, arena, ex.rhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .IfExpr => {
-            out.appendSlice(alloc, "IfExpr {\n")?;
+            out.appendSlice("IfExpr {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writeExprTree(alloc, arena, ex.rhs, out, depth + 1)?;
             if (ex.third != NO_NODE) writeExprTree(alloc, arena, ex.third, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Filter => {
-            out.appendSlice(alloc, "Filter(")?;
-            out.appendSlice(alloc, ex.name)?;
-            out.appendSlice(alloc, ") {\n")?;
+            out.appendSlice("Filter(")?;
+            out.appendSlice(ex.name)?;
+            out.appendSlice(") {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Test => {
-            out.appendSlice(alloc, "Test(")?;
-            out.appendSlice(alloc, ex.name)?;
-            out.appendSlice(alloc, ") {\n")?;
+            out.appendSlice("Test(")?;
+            out.appendSlice(ex.name)?;
+            out.appendSlice(") {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .GetAttr => {
-            out.appendSlice(alloc, "GetAttr(.")?;
-            out.appendSlice(alloc, ex.name)?;
-            out.appendSlice(alloc, ") {\n")?;
+            out.appendSlice("GetAttr(.")?;
+            out.appendSlice(ex.name)?;
+            out.appendSlice(") {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .GetItem => {
-            out.appendSlice(alloc, "GetItem {\n")?;
+            out.appendSlice("GetItem {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writeExprTree(alloc, arena, ex.rhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Slice => {
-            out.appendSlice(alloc, "Slice {\n")?;
+            out.appendSlice("Slice {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .Call => {
-            out.appendSlice(alloc, "Call {\n")?;
+            out.appendSlice("Call {\n")?;
             writeExprTree(alloc, arena, ex.lhs, out, depth + 1)?;
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
         .List => {
-            out.appendSlice(alloc, "List [\n")?;
+            out.appendSlice("List [\n")?;
             const items = arena.getExprSlice(ex.items_start, ex.items_len);
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 writeExprTree(alloc, arena, items[i], out, depth + 1)?;
             }
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "]\n")?;
+            out.appendSlice("]\n")?;
         },
         .Map, .Kwargs => {
-            out.appendSlice(alloc, if (ex.kind == ExprKind.Kwargs) "Kwargs {\n" else "Map {\n")?;
+            out.appendSlice(if (ex.kind == ExprKind.Kwargs) "Kwargs {\n" else "Map {\n")?;
             const pairs = arena.getExprPairsSlice(ex.pairs_start, ex.pairs_len);
             let i: usize = 0;
             while (i < pairs.len) : (i += 1) {
@@ -414,7 +414,7 @@ fn writeExprTree(
                 writeExprTree(alloc, arena, pairs[i].val, out, depth + 1)?;
             }
             writePad(alloc, out, depth)?;
-            out.appendSlice(alloc, "}\n")?;
+            out.appendSlice("}\n")?;
         },
     }
 }

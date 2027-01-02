@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/vm/macro_object.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { Value, ObjectKind, SeqData, MapData } from "../value/value_core.cp";
@@ -20,9 +21,9 @@ pub struct MacroObject {
     /// Starting instruction pointer of the macro body.
     body_ip: u32 = 0,
     /// Parameter names in declaration order.
-    param_names: std.ArrayListUnmanaged([]u8) = .empty,
+    param_names: ManagedVec<[]u8>,
     /// Evaluated default values (right-aligned to the last `defaults.len` parameters).
-    defaults: std.ArrayListUnmanaged(Value) = .empty,
+    defaults: ManagedVec<Value>,
     /// Optional captured `caller` macro object ID (when invoked from `{% call %}`).
     caller_macro_id: usize? = null,
 
@@ -39,19 +40,19 @@ pub struct MacroObject {
             name_owned: true,
             instrs: instrs,
             body_ip: body_ip,
-            param_names: .empty,
-            defaults: .empty,
+            param_names: ManagedVec<[]u8>.init(alloc),
+            defaults: ManagedVec<Value>.init(alloc),
             caller_macro_id: null,
         };
         errdefer obj.deinit(alloc);
 
         let i: usize = 0;
         while (i < params.len) : (i += 1) {
-            obj.param_names.append(alloc, unsafe { alloc.dupe(u8, params[i]) }?)?;
+            obj.param_names.push(unsafe { alloc.dupe(u8, params[i]) }?)?;
         }
         let d: usize = 0;
         while (d < default_vals.len) : (d += 1) {
-            obj.defaults.append(alloc, default_vals[d].clone(alloc)?)?;
+            obj.defaults.push(default_vals[d].clone(alloc)?)?;
         }
         return obj;
     }
@@ -175,26 +176,27 @@ pub struct MacroObject {
         while (i < _.param_names.items.len) : (i += 1) {
             unsafe { alloc.free(_.param_names.items[i]); }
         }
-        _.param_names.deinit(alloc);
+        _.param_names.deinit();
         let d: usize = 0;
         while (d < _.defaults.items.len) : (d += 1) {
             _.defaults.items[d].deinit(alloc);
         }
-        _.defaults.deinit(alloc);
+        _.defaults.deinit();
     }
 }
 
 /// Arena storing all `MacroObject`s created during a render session.
 pub struct MacroStore {
-    macros: std.ArrayListUnmanaged(MacroObject) = .empty,
+    macros: ManagedVec<MacroObject>,
 
     pub static fn init(): MacroStore {
-        return MacroStore{ macros: .empty };
+        return MacroStore{ macros: ManagedVec<MacroObject>.init(std.heap.page_allocator) };
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, obj: MacroObject): Value! {
+        if (_.macros.len == 0 && _.macros.buf.len == 0) _.macros.alloc = alloc;
         const id = _.macros.items.len;
-        _.macros.append(alloc, obj)?;
+        _.macros.push(obj)?;
         return Value.fromObject(ObjectKind.Macro, id);
     }
 
@@ -208,6 +210,6 @@ pub struct MacroStore {
         while (i < _.macros.items.len) : (i += 1) {
             _.macros.items[i].deinit(alloc);
         }
-        _.macros.deinit(alloc);
+        _.macros.deinit();
     }
 }

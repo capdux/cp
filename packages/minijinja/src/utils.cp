@@ -255,7 +255,8 @@ pub fn lastIndexOfSlice(haystack: []const u8, needle: []const u8): usize? {
 /// Escapes HTML characters matching MiniJinja's exact escaping table:
 /// `&` -> `&amp;`, `<` -> `&lt;`, `>` -> `&gt;`, `"` -> `&quot;`, `'` -> `&#x27;`, `/` -> `&#x2f;`.
 /// Reuses `cap:html` fast check when appropriate.
-pub fn writeHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8)! {
+pub fn writeHtmlEscaped(alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8)! {
+    * = alloc;
     let last: usize = 0;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
@@ -270,14 +271,14 @@ pub fn writeHtmlEscaped(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u
         };
         if (r := rep) {
             if (i > last) {
-                out.appendSlice(alloc, s[last..i])?;
+                out.appendSlice(s[last..i])?;
             }
-            out.appendSlice(alloc, r)?;
+            out.appendSlice(r)?;
             last = i + 1;
         }
     }
     if (last < s.len) {
-        out.appendSlice(alloc, s[last..])?;
+        out.appendSlice(s[last..])?;
     }
 }
 
@@ -302,76 +303,78 @@ pub fn needsMjHtmlEscape(s: []const u8): bool {
 /// Also escapes `<`, `>`, `&`, `'` safely when `html_safe` is true (matching MiniJinja `tojson`).
 pub fn writeJsonString(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     s: []const u8,
     html_safe: bool,
 )! {
+    * = alloc;
     const hex_chars = "0123456789abcdef";
-    out.append(alloc, '"')?;
+    out.appendByte('"')?;
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const b = s[i];
         switch (b) {
-            '"' => out.appendSlice(alloc, "\\\"")?,
-            '\\' => out.appendSlice(alloc, "\\\\")?,
-            '\n' => out.appendSlice(alloc, "\\n")?,
-            '\r' => out.appendSlice(alloc, "\\r")?,
-            '\t' => out.appendSlice(alloc, "\\t")?,
-            0x08 => out.appendSlice(alloc, "\\b")?,
-            0x0C => out.appendSlice(alloc, "\\f")?,
+            '"' => out.appendSlice("\\\"")?,
+            '\\' => out.appendSlice("\\\\")?,
+            '\n' => out.appendSlice("\\n")?,
+            '\r' => out.appendSlice("\\r")?,
+            '\t' => out.appendSlice("\\t")?,
+            0x08 => out.appendSlice("\\b")?,
+            0x0C => out.appendSlice("\\f")?,
             '<' => {
                 if (html_safe) {
-                    out.appendSlice(alloc, "\\u003c")?;
+                    out.appendSlice("\\u003c")?;
                 } else {
-                    out.append(alloc, '<')?;
+                    out.appendByte('<')?;
                 }
             },
             '>' => {
                 if (html_safe) {
-                    out.appendSlice(alloc, "\\u003e")?;
+                    out.appendSlice("\\u003e")?;
                 } else {
-                    out.append(alloc, '>')?;
+                    out.appendByte('>')?;
                 }
             },
             '&' => {
                 if (html_safe) {
-                    out.appendSlice(alloc, "\\u0026")?;
+                    out.appendSlice("\\u0026")?;
                 } else {
-                    out.append(alloc, '&')?;
+                    out.appendByte('&')?;
                 }
             },
             '\'' => {
                 if (html_safe) {
-                    out.appendSlice(alloc, "\\u0027")?;
+                    out.appendSlice("\\u0027")?;
                 } else {
-                    out.append(alloc, '\'')?;
+                    out.appendByte('\'')?;
                 }
             },
             else => {
                 if (b < 0x20) {
                     let esc: [6]u8 = ['\\', 'u', '0', '0', hex_chars[(b >> 4) & 0x0F], hex_chars[b & 0x0F]];
-                    out.appendSlice(alloc, esc[0..6])?;
+                    out.appendSlice(esc[0..6])?;
                 } else {
-                    out.append(alloc, b)?;
+                    out.appendByte(b)?;
                 }
             },
         }
     }
-    out.append(alloc, '"')?;
+    out.appendByte('"')?;
 }
 
 /// Writes URL percent-encoded bytes into `out` (RFC 3986 unreserved characters + `/` preserved).
-pub fn writeUrlEncoded(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: []const u8)! {
+pub fn writeUrlEncoded(alloc: std.mem.Allocator, out: *OwnedBytes, s: []const u8)! {
+    * = alloc;
     const hex_chars = "0123456789ABCDEF";
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const b = s[i];
         const unreserved = isAlnum(b) || b == '-' || b == '_' || b == '.' || b == '~' || b == '/';
         if (unreserved) {
-            out.append(alloc, b)?;
+            out.appendByte(b)?;
         } else {
             let enc: [3]u8 = ['%', hex_chars[(b >> 4) & 0x0F], hex_chars[b & 0x0F]];
-            out.appendSlice(alloc, enc[0..3])?;
+            out.appendSlice(enc[0..3])?;
         }
     }
 }

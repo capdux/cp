@@ -3,6 +3,7 @@
 // Ported from `minijinja@3.1.0/src/environment.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result, UnitResult } from "./error.cp";
 import { SyntaxConfig, WhitespaceConfig } from "./syntax.cp";
@@ -31,7 +32,7 @@ pub struct Environment {
     filters: FilterRegistry = FilterRegistry.init(),
     tests: TestRegistry = TestRegistry.init(),
     functions: FunctionRegistry = FunctionRegistry.init(),
-    globals: std.ArrayListUnmanaged(LocalBinding) = .empty,
+    globals: ManagedVec<LocalBinding>,
     syntax: SyntaxConfig = SyntaxConfig.default(),
     ws_config: WhitespaceConfig = WhitespaceConfig.default(),
     auto_escape_cb: AutoEscapeCallback = defaultAutoEscapeCallback,
@@ -49,7 +50,7 @@ pub struct Environment {
             filters: FilterRegistry.init(),
             tests: TestRegistry.init(),
             functions: FunctionRegistry.init(),
-            globals: .empty,
+            globals: ManagedVec<LocalBinding>.init(alloc),
             syntax: SyntaxConfig.default(),
             ws_config: WhitespaceConfig.default(),
             auto_escape_cb: defaultAutoEscapeCallback,
@@ -171,7 +172,7 @@ pub struct Environment {
             }
         }
         const dup = unsafe { _.alloc.dupe(u8, var_name) }?;
-        _.globals.append(_.alloc, LocalBinding{
+        _.globals.push(LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
@@ -350,7 +351,7 @@ pub struct Environment {
             }
             _.globals.items[g].val.deinit(_.alloc);
         }
-        _.globals.deinit(_.alloc);
+        _.globals.deinit();
         _.syntax.deinit(_.alloc);
     }
 }

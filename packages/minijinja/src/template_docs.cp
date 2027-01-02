@@ -3,7 +3,7 @@
 // `{# @summary ... #}`) and combines them with AST metadata into structured `TemplateDoc`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { isSpace } from "cap:ascii";
@@ -38,15 +38,15 @@ pub struct BlockDoc {
 pub struct TemplateDoc {
     name: []u8,
     summary: []u8,
-    params: std.ArrayListUnmanaged(ParamDoc) = .empty,
-    blocks: std.ArrayListUnmanaged(BlockDoc) = .empty,
+    params: ManagedVec<ParamDoc>,
+    blocks: ManagedVec<BlockDoc>,
 
     pub static fn init(alloc: std.mem.Allocator, tpl_name: []const u8): TemplateDoc! {
         return TemplateDoc{
             name: unsafe { alloc.dupe(u8, tpl_name) }?,
             summary: unsafe { alloc.dupe(u8, "") }?,
-            params: .empty,
-            blocks: .empty,
+            params: ManagedVec<ParamDoc>.init(alloc),
+            blocks: ManagedVec<BlockDoc>.init(alloc),
         };
     }
 
@@ -105,10 +105,10 @@ pub struct TemplateDoc {
         unsafe { alloc.free(_.summary); }
         let i: usize = 0;
         while (i < _.params.items.len) : (i += 1) _.params.items[i].deinit(alloc);
-        _.params.deinit(alloc);
+        _.params.deinit();
         let j: usize = 0;
         while (j < _.blocks.items.len) : (j += 1) _.blocks.items[j].deinit(alloc);
-        _.blocks.deinit(alloc);
+        _.blocks.deinit();
     }
 }
 
@@ -187,7 +187,7 @@ fn parseParamLine(alloc: std.mem.Allocator, rest: []const u8, doc: *TemplateDoc)
         desc = cursor;
     }
 
-    doc.params.append(alloc, ParamDoc{
+    doc.params.push(ParamDoc{
         name: unsafe { alloc.dupe(u8, pname) }?,
         type_hint: unsafe { alloc.dupe(u8, type_hint) }?,
         description: unsafe { alloc.dupe(u8, desc) }?,
@@ -203,7 +203,7 @@ fn parseBlockLine(alloc: std.mem.Allocator, rest: []const u8, doc: *TemplateDoc)
     if (cursor.len > 0 && cursor[0] == '-') {
         cursor = trimWs(cursor[1..]);
     }
-    doc.blocks.append(alloc, BlockDoc{
+    doc.blocks.push(BlockDoc{
         name: unsafe { alloc.dupe(u8, bname) }?,
         description: unsafe { alloc.dupe(u8, cursor) }?,
     })?;

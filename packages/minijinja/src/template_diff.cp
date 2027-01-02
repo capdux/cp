@@ -2,7 +2,7 @@
 // HTML/text snapshot comparison utilities for MiniJinja template testing.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { isSpace } from "cap:ascii";
@@ -24,13 +24,17 @@ pub struct DiffLine {
 
 /// Result of diffing two multi-line rendered template outputs.
 pub struct RenderedDiff {
-    lines: std.ArrayListUnmanaged(DiffLine) = .empty,
+    lines: ManagedVec<DiffLine>,
     equal_count: usize = 0,
     added_count: usize = 0,
     removed_count: usize = 0,
 
     pub static fn init(): RenderedDiff {
-        return RenderedDiff{};
+        return RenderedDiff{ lines: ManagedVec<DiffLine>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): RenderedDiff {
+        return RenderedDiff{ lines: ManagedVec<DiffLine>.init(alloc) };
     }
 
     pub fn isIdentical(): bool {
@@ -63,14 +67,14 @@ pub struct RenderedDiff {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.lines.deinit(alloc);
+        * = alloc;
+        _.lines.deinit();
     }
 }
 
 /// Splits `s` into line slices (stripping `\r` before `\n`).
-pub fn splitLinesBorrowed(alloc: std.mem.Allocator, s: []const u8): std.ArrayListUnmanaged([]const u8)! {
-    let out: std.ArrayListUnmanaged([]const u8) = .empty;
-    errdefer out.deinit(alloc);
+pub fn splitLinesBorrowed(alloc: std.mem.Allocator, s: []const u8): ManagedVec<[]const u8>! {
+    let out = ManagedVec<[]const u8>.init(alloc);
     if (s.len == 0) return out;
 
     let pos: usize = 0;
@@ -79,7 +83,7 @@ pub fn splitLinesBorrowed(alloc: std.mem.Allocator, s: []const u8): std.ArrayLis
         while (end < s.len && s[end] != '\n') : (end += 1) {}
         let content_end = end;
         if (content_end > pos && s[content_end - 1] == '\r') content_end -= 1;
-        out.append(alloc, s[pos..content_end])?;
+        out.push(s[pos..content_end])?;
         if (end >= s.len) break;
         pos = end + 1;
     }
@@ -93,9 +97,9 @@ pub fn diffRenderedOutputs(
     actual: []const u8,
 ): RenderedDiff! {
     let a = splitLinesBorrowed(alloc, expected)?;
-    defer a.deinit(alloc);
+    defer a.deinit();
     let b = splitLinesBorrowed(alloc, actual)?;
-    defer b.deinit(alloc);
+    defer b.deinit();
 
     const m = a.items.len;
     const n = b.items.len;
@@ -122,14 +126,14 @@ pub fn diffRenderedOutputs(
         }
     }
 
-    let diff = RenderedDiff.init();
+    let diff = RenderedDiff.initAlloc(alloc);
     errdefer diff.deinit(alloc);
 
     let ai: usize = 0;
     let bi: usize = 0;
     while (ai < m && bi < n) {
         if (bytesEq(a.items[ai], b.items[bi])) {
-            diff.lines.append(alloc, DiffLine{
+            diff.lines.push(DiffLine{
                 op: LineDiffOp.Equal,
                 text: a.items[ai],
                 old_line: ai + 1,
@@ -139,7 +143,7 @@ pub fn diffRenderedOutputs(
             ai += 1;
             bi += 1;
         } else if (dp[(ai + 1) * cols + bi] >= dp[ai * cols + (bi + 1)]) {
-            diff.lines.append(alloc, DiffLine{
+            diff.lines.push(DiffLine{
                 op: LineDiffOp.Delete,
                 text: a.items[ai],
                 old_line: ai + 1,
@@ -148,7 +152,7 @@ pub fn diffRenderedOutputs(
             diff.removed_count += 1;
             ai += 1;
         } else {
-            diff.lines.append(alloc, DiffLine{
+            diff.lines.push(DiffLine{
                 op: LineDiffOp.Insert,
                 text: b.items[bi],
                 old_line: 0,
@@ -159,7 +163,7 @@ pub fn diffRenderedOutputs(
         }
     }
     while (ai < m) : (ai += 1) {
-        diff.lines.append(alloc, DiffLine{
+        diff.lines.push(DiffLine{
             op: LineDiffOp.Delete,
             text: a.items[ai],
             old_line: ai + 1,
@@ -168,7 +172,7 @@ pub fn diffRenderedOutputs(
         diff.removed_count += 1;
     }
     while (bi < n) : (bi += 1) {
-        diff.lines.append(alloc, DiffLine{
+        diff.lines.push(DiffLine{
             op: LineDiffOp.Insert,
             text: b.items[bi],
             old_line: 0,

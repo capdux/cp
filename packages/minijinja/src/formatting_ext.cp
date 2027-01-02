@@ -261,49 +261,48 @@ fn isAllDigits(s: []const u8): bool {
 
 fn formatSingleBraceValue(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: Value,
     spec: BraceFormatSpec,
 ): MjError? {
-    let raw: std.ArrayListUnmanaged(u8) = .empty;
-    defer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
 
     const is_num = val.isNumber();
     switch (spec.conv_type) {
         0, 's' => {
             appendSimpleString(alloc, *raw, val) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             if (prec := spec.precision) {
-                if (raw.items.len > prec) raw.shrinkRetainingCapacity(prec);
+                if (raw.items.len > prec) raw.truncate(prec);
             }
         },
         'd' => {
             const n = val.asI64() ?? return MjError.invalidOperation("format 'd' requires integer");
             const s = formatIntWithCommas(alloc, n, spec.grouping_comma, spec.sign) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(s); } }
-            raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'x', 'X' => {
             const n = val.asI64() ?? return MjError.invalidOperation("format 'x' requires integer");
             const mag: u64 = if (n < 0) ((-n) as u64) else (n as u64);
-            if (n < 0) raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            if (n < 0) raw.appendByte('-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
             if (spec.alt_form) {
-                raw.appendSlice(alloc, if (spec.conv_type == 'X') "0X" else "0x") catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                raw.appendSlice(if (spec.conv_type == 'X') "0X" else "0x") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             }
             const s = if (spec.conv_type == 'X')
                 std.fmt.allocPrint(alloc, "{X}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory")
             else
                 std.fmt.allocPrint(alloc, "{x}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(s); } }
-            raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'b' => {
             const n = val.asI64() ?? return MjError.invalidOperation("format 'b' requires integer");
             const mag: u64 = if (n < 0) ((-n) as u64) else (n as u64);
-            if (n < 0) raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            if (spec.alt_form) raw.appendSlice(alloc, "0b") catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            if (n < 0) raw.appendByte('-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            if (spec.alt_form) raw.appendSlice("0b") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             const s = std.fmt.allocPrint(alloc, "{b}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(s); } }
-            raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'f', 'F' => {
             const f = val.asF64() ?? return MjError.invalidOperation("format 'f' requires number");
@@ -320,13 +319,13 @@ fn formatSingleBraceValue(
                 space_sign: spec.sign == FormatSign.SpaceForPos,
             };
             appendFloatFixed(alloc, *raw, f * 100.0, spec.precision ?? 6, pspec) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            raw.append(alloc, '%') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendByte('%') catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         else => return MjError.invalidOperation("unsupported brace format conversion type"),
     }
 
     if (raw.items.len >= spec.width) {
-        out.appendSlice(alloc, raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendSlice(raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         return null;
     }
     const pad = spec.width - raw.items.len;
@@ -337,38 +336,39 @@ fn formatSingleBraceValue(
 
     switch (eff_align) {
         .Left, .Default => {
-            out.appendSlice(alloc, raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendSlice(raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             appendRepeatedByte(alloc, out, spec.fill, pad) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         .Right => {
             appendRepeatedByte(alloc, out, spec.fill, pad) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            out.appendSlice(alloc, raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendSlice(raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         .Center => {
             const left = pad / 2;
             const right = pad - left;
             appendRepeatedByte(alloc, out, spec.fill, left) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            out.appendSlice(alloc, raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendSlice(raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             appendRepeatedByte(alloc, out, spec.fill, right) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         .SignAware => {
             if (raw.items.len > 0 && (raw.items[0] == '-' || raw.items[0] == '+' || raw.items[0] == ' ')) {
-                out.append(alloc, raw.items[0]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                out.appendByte(raw.items[0]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 appendRepeatedByte(alloc, out, spec.fill, pad) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                out.appendSlice(alloc, raw.items[1..]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                out.appendSlice(raw.items[1..]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             } else {
                 appendRepeatedByte(alloc, out, spec.fill, pad) catch return MjError.new(ErrorKind.InternalError, "out of memory");
-                out.appendSlice(alloc, raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                out.appendSlice(raw.items) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             }
         },
     }
     return null;
 }
 
-fn appendRepeatedByte(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), b: u8, n: usize)! {
+fn appendRepeatedByte(alloc: std.mem.Allocator, out: *OwnedBytes, b: u8, n: usize)! {
+    * = alloc;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        out.append(alloc, b)?;
+        out.appendByte(b)?;
     }
 }
 

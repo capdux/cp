@@ -17,6 +17,7 @@ import { CleanCssOptions, RoundingPrecision, PRECISION_OFF } from "./options.cp"
 import { Validator, parseNumericPart } from "./validator.cp";
 import { WrappedProperty } from "./property_ops.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Complete 148-entry W3C CSS4 Named Color -> Hex Table (mirrors shorten-hex.js)
@@ -368,7 +369,6 @@ fn tryShortenRgbCall(
     options: CleanCssOptions,
 ): string?! {
     let parts = splitTopLevel(allocator, inner, ',')?;
-    defer parts.deinit(allocator);
 
     let expected: usize = if (has_alpha) 4 else 3;
     if (parts.items.len != expected) return null;
@@ -412,7 +412,6 @@ fn tryShortenHslCall(
     options: CleanCssOptions,
 ): string?! {
     let parts = splitTopLevel(allocator, inner, ',')?;
-    defer parts.deinit(allocator);
 
     let expected: usize = if (has_alpha) 4 else 3;
     if (parts.items.len != expected) return null;
@@ -465,8 +464,7 @@ pub fn optimizeWhitespaceValue(
         || startsWithIgnoreCase(value, "-webkit-calc(")
         || startsWithIgnoreCase(value, "-moz-calc(");
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -477,28 +475,28 @@ pub fn optimizeWhitespaceValue(
     while (i < value.len) {
         let ch = value[i];
         if (escaped) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             escaped = false;
             prev_space = false;
             i += 1;
             continue;
         }
         if (ch == '\\') {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             escaped = true;
             prev_space = false;
             i += 1;
             continue;
         }
         if (in_single) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '\'') in_single = false;
             prev_space = false;
             i += 1;
             continue;
         }
         if (in_double) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '"') in_double = false;
             prev_space = false;
             i += 1;
@@ -506,14 +504,14 @@ pub fn optimizeWhitespaceValue(
         }
         if (ch == '\'') {
             in_single = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
         }
         if (ch == '"') {
             in_double = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -524,7 +522,7 @@ pub fn optimizeWhitespaceValue(
                 let prev = out.items[out.items.len - 1];
                 // Drop space right after '(' or ','
                 if (prev != '(' && prev != ',') {
-                    out.append(allocator, ' ')?;
+                    out.appendByte(' ')?;
                     prev_space = true;
                 }
             }
@@ -534,23 +532,23 @@ pub fn optimizeWhitespaceValue(
 
         // Drop space right before ')' or ','
         if ((ch == ')' || ch == ',') && out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-            * = out.pop();
+            out.truncate(out.items.len - 1);
         }
         if (!is_calc && ch == '/' && out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-            * = out.pop();
+            out.truncate(out.items.len - 1);
         }
 
-        out.append(allocator, ch)?;
+        out.appendByte(ch)?;
         prev_space = false;
         i += 1;
     }
 
     // Trim trailing space
     while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -586,8 +584,7 @@ pub fn optimizeFractionValue(allocator: std.mem.Allocator, value: string): strin
     }
     let trimmed_body = body[nz..];
 
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     if (has_dot) {
         // Trim trailing zeros after decimal point
@@ -600,22 +597,22 @@ pub fn optimizeFractionValue(allocator: std.mem.Allocator, value: string): strin
         }
         let clean = trimmed_body[0..end];
         if (clean.len == 0) {
-            out.append(allocator, '0')?;
+            out.appendByte('0')?;
         } else {
-            if (neg) out.append(allocator, '-')?;
-            out.appendSlice(allocator, clean)?;
+            if (neg) out.appendByte('-')?;
+            out.appendSlice(clean)?;
         }
     } else {
         if (trimmed_body.len == 0) {
-            out.append(allocator, '0')?;
+            out.appendByte('0')?;
         } else {
-            if (neg) out.append(allocator, '-')?;
-            out.appendSlice(allocator, trimmed_body)?;
+            if (neg) out.appendByte('-')?;
+            out.appendSlice(trimmed_body)?;
         }
     }
 
-    out.appendSlice(allocator, unit)?;
-    return out.toOwnedSlice(allocator);
+    out.appendSlice(unit)?;
+    return out.toOwnedSlice();
 }
 
 pub fn optimizePrecisionValue(
@@ -987,7 +984,7 @@ pub fn optimizeLevel1Property(
         {
             unsafe { allocator.free(prop.values.items[3]); }
             unsafe { allocator.free(prop.values.items[2]); }
-            prop.values.shrinkRetainingCapacity(2);
+            prop.values.truncate(2);
         }
     }
 
@@ -1005,7 +1002,7 @@ pub fn optimizeLevel1Property(
     }
 }
 
-pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.ArrayList(string))! {
+pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *ManagedVec<string>)! {
     let n = values.items.len;
     if (n < 2 || n > 4) return;
 
@@ -1013,7 +1010,7 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
         // top right bottom left: if right == left -> drop left
         if (strEq(values.items[1], values.items[3])) {
             unsafe { allocator.free(values.items[3]); }
-            values.shrinkRetainingCapacity(3);
+            values.truncate(3);
             n = 3;
         }
     }
@@ -1021,7 +1018,7 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
         // top right bottom: if top == bottom -> drop bottom
         if (strEq(values.items[0], values.items[2])) {
             unsafe { allocator.free(values.items[2]); }
-            values.shrinkRetainingCapacity(2);
+            values.truncate(2);
             n = 2;
         }
     }
@@ -1029,12 +1026,12 @@ pub fn collapseFourValuesInPlace(allocator: std.mem.Allocator, values: *std.Arra
         // top right: if top == right -> drop right
         if (strEq(values.items[0], values.items[1])) {
             unsafe { allocator.free(values.items[1]); }
-            values.shrinkRetainingCapacity(1);
+            values.truncate(1);
         }
     }
 }
 
-fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayList(string))! {
+fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *ManagedVec<string>)! {
     let slash_idx: usize? = null;
     let i: usize = 0;
     while (i < values.items.len) {
@@ -1051,33 +1048,31 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
     }
 
     let s = slash_idx.?;
-    let left = std.ArrayList(string).empty;
+    let left = ManagedVec<string>.init(allocator);
     defer {
         let li: usize = 0;
         while (li < left.items.len) {
             unsafe { allocator.free(left.items[li]); }
             li += 1;
         }
-        left.deinit(allocator);
     }
-    let right = std.ArrayList(string).empty;
+    let right = ManagedVec<string>.init(allocator);
     defer {
         let ri: usize = 0;
         while (ri < right.items.len) {
             unsafe { allocator.free(right.items[ri]); }
             ri += 1;
         }
-        right.deinit(allocator);
     }
 
     let a: usize = 0;
     while (a < s) {
-        left.append(allocator, unsafe { allocator.dupe(u8, values.items[a]) }?)?;
+        left.push(unsafe { allocator.dupe(u8, values.items[a]) }?)?;
         a += 1;
     }
     let b = s + 1;
     while (b < values.items.len) {
-        right.append(allocator, unsafe { allocator.dupe(u8, values.items[b]) }?)?;
+        right.push(unsafe { allocator.dupe(u8, values.items[b]) }?)?;
         b += 1;
     }
 
@@ -1107,14 +1102,14 @@ fn optimizeBorderRadiusValues(allocator: std.mem.Allocator, values: *std.ArrayLi
 
     let li2: usize = 0;
     while (li2 < left.items.len) {
-        values.append(allocator, unsafe { allocator.dupe(u8, left.items[li2]) }?)?;
+        values.push(unsafe { allocator.dupe(u8, left.items[li2]) }?)?;
         li2 += 1;
     }
     if (!identical) {
-        values.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
+        values.push(unsafe { allocator.dupe(u8, "/") }?)?;
         let ri2: usize = 0;
         while (ri2 < right.items.len) {
-            values.append(allocator, unsafe { allocator.dupe(u8, right.items[ri2]) }?)?;
+            values.push(unsafe { allocator.dupe(u8, right.items[ri2]) }?)?;
             ri2 += 1;
         }
     }

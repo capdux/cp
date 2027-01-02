@@ -27,13 +27,14 @@ import {
     optimizeLevel1Property,
 } from "./level1_values.cp";
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Level 0 Optimizer (mirrors lib/optimizer/level-0/optimize.js)
 // ---------------------------------------------------------------------------
 pub fn level0Optimize(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
 )! {
     * = allocator;
@@ -46,7 +47,7 @@ pub fn level0Optimize(
 // ---------------------------------------------------------------------------
 pub fn level1Optimize(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
 )! {
     let l1 = context.options.level.level1;
@@ -125,8 +126,9 @@ pub fn level1Optimize(
     if (l1.cleanup_charsets) {
         if (idx := first_charset_idx) {
             if (idx > 0 && idx < tokens.items.len && !tokens.items[idx].unused) {
-                let charset_tok = tokens.orderedRemove(idx);
-                tokens.insert(allocator, 0, charset_tok)?;
+                if (charset_tok := tokens.orderedRemove(idx)) {
+                    tokens.insert(0, charset_tok)?;
+                }
             }
         }
     }
@@ -170,7 +172,7 @@ fn isBlockBodyEmpty(body: []const CssToken): bool {
     return true;
 }
 
-pub fn compactUnusedTokens(allocator: std.mem.Allocator, tokens: *std.ArrayList(CssToken)) {
+pub fn compactUnusedTokens(allocator: std.mem.Allocator, tokens: *ManagedVec<CssToken>) {
     let write_idx: usize = 0;
     let read_idx: usize = 0;
     while (read_idx < tokens.items.len) {
@@ -184,7 +186,7 @@ pub fn compactUnusedTokens(allocator: std.mem.Allocator, tokens: *std.ArrayList(
         }
         read_idx += 1;
     }
-    tokens.shrinkRetainingCapacity(write_idx);
+    tokens.truncate(write_idx);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,7 +194,7 @@ pub fn compactUnusedTokens(allocator: std.mem.Allocator, tokens: *std.ArrayList(
 // ---------------------------------------------------------------------------
 fn optimizeDeclarationBody(
     allocator: std.mem.Allocator,
-    body: *std.ArrayList(CssToken),
+    body: *ManagedVec<CssToken>,
     context: *CleanCssContext,
 )! {
     let include_hacks = context.options.compatibility.properties.ie_prefix_hack
@@ -222,9 +224,8 @@ fn optimizeDeclarationBody(
             } else if (item.kind == TokenKind.AtRuleBlock) {
                 optimizeDeclarationBody(allocator, *item.body, context)?;
             } else if (item.kind == TokenKind.Property && item.body.items.len > 0) {
-                let single_list = std.ArrayList(CssToken).empty;
-                defer single_list.deinit(allocator);
-                single_list.append(allocator, item.*)?;
+                let single_list = ManagedVec<CssToken>.init(allocator);
+                single_list.push(item.*)?;
                 let wrapped = wrapForOptimizing(allocator, single_list.items, include_hacks)?;
                 defer deinitWrappedList(allocator, *wrapped);
                 if (wrapped.items.len > 0) {
@@ -232,7 +233,7 @@ fn optimizeDeclarationBody(
                     if (wrapped.items[0].unused) {
                         item.unused = true;
                     } else {
-                        let rebuilt = std.ArrayList(CssToken).empty;
+                        let rebuilt = ManagedVec<CssToken>.init(allocator);
                         defer deinitTokenList(allocator, *rebuilt);
                         restoreFromOptimizing(allocator, wrapped.items, *rebuilt)?;
                         if (rebuilt.items.len > 0) {
@@ -300,8 +301,7 @@ fn optimizeWrappedProperty(
 // ---------------------------------------------------------------------------
 pub fn tidyAtRule(allocator: std.mem.Allocator, value: string): string! {
     let trimmed = trim(value);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -311,34 +311,34 @@ pub fn tidyAtRule(allocator: std.mem.Allocator, value: string): string! {
     while (i < trimmed.len) {
         let ch = trimmed[i];
         if (in_single) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '\'') in_single = false;
             prev_space = false;
         } else if (in_double) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '"') in_double = false;
             prev_space = false;
         } else if (ch == '\'') {
             in_single = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (ch == '"') {
             in_double = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (isSpace(ch)) {
             if (!prev_space && out.items.len > 0) {
-                out.append(allocator, ' ')?;
+                out.appendByte(' ')?;
                 prev_space = true;
             }
         } else {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         }
         i += 1;
     }
 
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -351,8 +351,7 @@ pub fn tidyBlockScope(
     options: CleanCssOptions,
 ): string! {
     let trimmed = trim(value);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -363,39 +362,39 @@ pub fn tidyBlockScope(
     while (i < trimmed.len) {
         let ch = trimmed[i];
         if (in_single) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '\'') in_single = false;
             prev_space = false;
         } else if (in_double) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '"') in_double = false;
             prev_space = false;
         } else if (ch == '\'') {
             in_single = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (ch == '"') {
             in_double = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (ch == '(') {
             paren_depth += 1;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (ch == ')') {
             if (paren_depth > 0) paren_depth -= 1;
             if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         } else if (ch == ':' && paren_depth > 0) {
             if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
-            out.append(allocator, ':')?;
+            out.appendByte(':')?;
             if (options.format.enabled && options.format.spaces.before_value) {
-                out.append(allocator, ' ')?;
+                out.appendByte(' ')?;
                 prev_space = true;
             } else {
                 prev_space = false;
@@ -404,21 +403,21 @@ pub fn tidyBlockScope(
             if (!prev_space && out.items.len > 0) {
                 let prev = out.items[out.items.len - 1];
                 if (prev != '(' && !(prev == ':' && paren_depth > 0)) {
-                    out.append(allocator, ' ')?;
+                    out.appendByte(' ')?;
                     prev_space = true;
                 }
             }
         } else {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
         }
         i += 1;
     }
 
     while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
 // ---------------------------------------------------------------------------
@@ -426,7 +425,7 @@ pub fn tidyBlockScope(
 // ---------------------------------------------------------------------------
 pub fn tidyRuleScopes(
     allocator: std.mem.Allocator,
-    scopes: *std.ArrayList(CssToken),
+    scopes: *ManagedVec<CssToken>,
     options: CleanCssOptions,
 )! {
     let i: usize = 0;
@@ -461,7 +460,7 @@ pub fn tidyRuleScopes(
         }
         r += 1;
     }
-    scopes.shrinkRetainingCapacity(write_idx);
+    scopes.truncate(write_idx);
 }
 
 pub fn tidySingleSelector(
@@ -470,8 +469,7 @@ pub fn tidySingleSelector(
     options: CleanCssOptions,
 ): string! {
     let trimmed = trim(raw);
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
+    let out = OwnedBytes.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -486,28 +484,28 @@ pub fn tidySingleSelector(
     while (i < trimmed.len) {
         let ch = trimmed[i];
         if (escaped) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             escaped = false;
             prev_space = false;
             i += 1;
             continue;
         }
         if (ch == '\\') {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             escaped = true;
             prev_space = false;
             i += 1;
             continue;
         }
         if (in_single) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '\'') in_single = false;
             prev_space = false;
             i += 1;
             continue;
         }
         if (in_double) {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (ch == '"') in_double = false;
             prev_space = false;
             i += 1;
@@ -515,14 +513,14 @@ pub fn tidySingleSelector(
         }
         if (ch == '\'') {
             in_single = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
         }
         if (ch == '"') {
             in_double = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -530,7 +528,7 @@ pub fn tidySingleSelector(
 
         if (ch == '[') {
             in_bracket = true;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -538,9 +536,9 @@ pub fn tidySingleSelector(
         if (ch == ']') {
             in_bracket = false;
             if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -548,7 +546,7 @@ pub fn tidySingleSelector(
 
         if (ch == '(') {
             paren_depth += 1;
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -556,9 +554,9 @@ pub fn tidySingleSelector(
         if (ch == ')') {
             if (paren_depth > 0) paren_depth -= 1;
             if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -576,7 +574,7 @@ pub fn tidySingleSelector(
                     }
                 }
                 if (!prev_space) {
-                    out.append(allocator, ' ')?;
+                    out.appendByte(' ')?;
                     prev_space = true;
                 }
                 i += 1;
@@ -585,9 +583,9 @@ pub fn tidySingleSelector(
             if ((ch == '=' || ch == '~' || ch == '|' || ch == '^' || ch == '$' || ch == '*')
                 && out.items.len > 0 && out.items[out.items.len - 1] == ' ')
             {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             prev_space = false;
             i += 1;
             continue;
@@ -596,14 +594,14 @@ pub fn tidySingleSelector(
         // Combinators: '>', '+', '~' outside parens
         if (paren_depth == 0 && (ch == '>' || ch == '+' || ch == '~')) {
             if (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-                * = out.pop();
+                out.truncate(out.items.len - 1);
             }
             if (space_around_rel && out.items.len > 0) {
-                out.append(allocator, ' ')?;
+                out.appendByte(' ')?;
             }
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
             if (space_around_rel || (ch == '+' && adj_space)) {
-                out.append(allocator, ' ')?;
+                out.appendByte(' ')?;
                 prev_space = true;
             } else {
                 prev_space = false;
@@ -620,7 +618,7 @@ pub fn tidySingleSelector(
             if (!prev_space && out.items.len > 0) {
                 let prev = out.items[out.items.len - 1];
                 if (prev != '(' && prev != ',') {
-                    out.append(allocator, ' ')?;
+                    out.appendByte(' ')?;
                     prev_space = true;
                 }
             }
@@ -628,17 +626,17 @@ pub fn tidySingleSelector(
             continue;
         }
 
-        out.append(allocator, ch)?;
+        out.appendByte(ch)?;
         prev_space = false;
         i += 1;
     }
 
     while (out.items.len > 0 && out.items[out.items.len - 1] == ' ') {
-        * = out.pop();
+        out.truncate(out.items.len - 1);
     }
 
     // Simplify "* + *" / "*.foo" -> ".foo" (when universal selector '*' precedes '.', '#', '[', ':')
-    let res = out.toOwnedSlice(allocator)?;
+    let res = out.toOwnedSlice()?;
     if (res.len >= 2 && res[0] == '*' && (res[1] == '.' || res[1] == '#' || res[1] == '[' || res[1] == ':')) {
         let stripped = unsafe { allocator.dupe(u8, res[1..]) }?;
         unsafe { allocator.free(res); }
@@ -650,7 +648,7 @@ pub fn tidySingleSelector(
 // ---------------------------------------------------------------------------
 // Sort Rule Selectors (mirrors lib/optimizer/level-1/sort-selectors.js)
 // ---------------------------------------------------------------------------
-pub fn sortRuleScopes(scopes: *std.ArrayList(CssToken), method: SelectorsSortingMethod) {
+pub fn sortRuleScopes(scopes: *ManagedVec<CssToken>, method: SelectorsSortingMethod) {
     if (method == SelectorsSortingMethod.None || scopes.items.len <= 1) return;
 
     // Insertion sort (stable, fast for small selector lists)

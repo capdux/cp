@@ -2,7 +2,7 @@
 // Ported from `minijinja@3.1.0/src/error.rs` and `minijinja@3.1.0/src/compiler/tokens.rs` (Span).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 
@@ -268,7 +268,7 @@ pub enum ErrorKind {
 /// Captures diagnostic context attached to a template error when debug mode is enabled.
 pub struct DebugInfo {
     template_source: ([]const u8)? = null,
-    referenced_locals: std.ArrayListUnmanaged(DebugLocal) = .empty,
+    referenced_locals: ManagedVec<DebugLocal> = ManagedVec<DebugLocal>.init(std.heap.page_allocator),
     owned_source: bool = false,
 
     /// Creates an empty `DebugInfo`.
@@ -280,7 +280,7 @@ pub struct DebugInfo {
     pub static fn fromSource(src: []const u8): DebugInfo {
         return DebugInfo{
             template_source: src,
-            referenced_locals: .empty,
+            referenced_locals: ManagedVec<DebugLocal>.init(std.heap.page_allocator),
             owned_source: false,
         };
     }
@@ -290,7 +290,7 @@ pub struct DebugInfo {
         const copy = unsafe { alloc.dupe(u8, src) }?;
         return DebugInfo{
             template_source: copy,
-            referenced_locals: .empty,
+            referenced_locals: ManagedVec<DebugLocal>.init(alloc),
             owned_source: true,
         };
     }
@@ -301,7 +301,8 @@ pub struct DebugInfo {
         errdefer { unsafe { alloc.free(name_copy); } }
         const val_copy = unsafe { alloc.dupe(u8, value_repr) }?;
         errdefer { unsafe { alloc.free(val_copy); } }
-        _.referenced_locals.append(alloc, DebugLocal{
+        if (_.referenced_locals.buf.len == 0) _.referenced_locals.alloc = alloc;
+        _.referenced_locals.push(DebugLocal{
             name: name_copy,
             value_repr: val_copy,
         })?;
@@ -344,7 +345,7 @@ pub struct DebugInfo {
             unsafe { alloc.free(_.referenced_locals.items[i].name); }
             unsafe { alloc.free(_.referenced_locals.items[i].value_repr); }
         }
-        _.referenced_locals.deinit(alloc);
+        _.referenced_locals.deinit();
         _.template_source = null;
         _.owned_source = false;
     }
@@ -788,7 +789,7 @@ pub struct MjError {
 /// Appends a formatted source code excerpt centered around `target_line` (1-based).
 pub fn appendSourceExcerpt(
     alloc: std.mem.Allocator,
-    buf: *std.ArrayListUnmanaged(u8),
+    buf: *OwnedBytes,
     source: []const u8,
     target_line: usize,
     span_opt: Span?,
@@ -813,15 +814,15 @@ pub fn appendSourceExcerpt(
                 source[pos..content_end],
             })?;
             defer { unsafe { alloc.free(line_str); } }
-            buf.appendSlice(alloc, line_str)?;
+            buf.appendSlice(line_str)?;
 
             if (cur_line == target_line) {
                 if (sp := span_opt) {
                     if (sp.start_line == u32(target_line)) {
-                        buf.appendSlice(alloc, "        | ")?;
+                        buf.appendSlice("        | ")?;
                         let c: usize = 0;
                         while (c < usize(sp.start_col)) : (c += 1) {
-                            buf.append(alloc, ' ')?;
+                            buf.appendByte(' ')?;
                         }
                         let width: usize = 1;
                         if (sp.end_line == sp.start_line && sp.end_col > sp.start_col) {
@@ -829,9 +830,9 @@ pub fn appendSourceExcerpt(
                         }
                         let w: usize = 0;
                         while (w < width) : (w += 1) {
-                            buf.append(alloc, '^')?;
+                            buf.appendByte('^')?;
                         }
-                        buf.append(alloc, '\n')?;
+                        buf.appendByte('\n')?;
                     }
                 }
             }

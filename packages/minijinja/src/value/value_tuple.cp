@@ -3,6 +3,7 @@
 // Ported from `minijinja@3.1.0/src/value/{tuple.rs, type_erase.rs}` & value utilities.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { isDigit } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "../error.cp";
@@ -310,12 +311,12 @@ pub fn diffValues(
     alloc: std.mem.Allocator,
     old_v: Value,
     new_v: Value,
-): std.ArrayListUnmanaged(ValueDiffEntry)! {
-    let diffs: std.ArrayListUnmanaged(ValueDiffEntry) = .empty;
+): ManagedVec<ValueDiffEntry>! {
+    let diffs = ManagedVec<ValueDiffEntry>.init(alloc);
     errdefer {
         let i: usize = 0;
         while (i < diffs.items.len) : (i += 1) diffs.items[i].deinit(alloc);
-        diffs.deinit(alloc);
+        diffs.deinit();
     }
     diffRecursive(alloc, "", old_v, new_v, *diffs)?;
     return diffs;
@@ -326,7 +327,7 @@ fn diffRecursive(
     prefix: []const u8,
     old_v: Value,
     new_v: Value,
-    out: *std.ArrayListUnmanaged(ValueDiffEntry),
+    out: *ManagedVec<ValueDiffEntry>,
 )! {
     if (old_v.basicEql(new_v)) return;
     if (old_v.kind_val == ValueKind.Map && new_v.kind_val == ValueKind.Map) {
@@ -351,7 +352,7 @@ fn diffRecursive(
             if (nv := found_new) {
                 diffRecursive(alloc, child_path, old_ents[i].val, nv, out)?;
             } else {
-                out.append(alloc, ValueDiffEntry{
+                out.push(ValueDiffEntry{
                     path: unsafe { alloc.dupe(u8, child_path) }?,
                     kind: DiffKind.Removed,
                     old_val: old_ents[i].val.clone(alloc)?,
@@ -374,7 +375,7 @@ fn diffRecursive(
                     unsafe { alloc.dupe(u8, kname) }?
                 else
                     std.fmt.allocPrint(alloc, "{s}.{s}", .{ prefix, kname })?;
-                out.append(alloc, ValueDiffEntry{
+                out.push(ValueDiffEntry{
                     path: child_path,
                     kind: DiffKind.Added,
                     old_val: Value.undefinedVal(),
@@ -385,7 +386,7 @@ fn diffRecursive(
         return;
     }
 
-    out.append(alloc, ValueDiffEntry{
+    out.push(ValueDiffEntry{
         path: unsafe { alloc.dupe(u8, if (prefix.len == 0) "$" else prefix) }?,
         kind: DiffKind.Changed,
         old_val: old_v.clone(alloc)?,

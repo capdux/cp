@@ -5,6 +5,7 @@
 // Ported from `minijinja@3.1.0/src/vm/loop_object.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { Value, ValueKind, ObjectKind } from "../value/value_core.cp";
@@ -13,7 +14,7 @@ import { Value, ValueKind, ObjectKind } from "../value/value_core.cp";
 /// Mirrors `minijinja::vm::loop_object::LoopState`.
 pub struct LoopState {
     /// Materialized items being iterated over.
-    items: std.ArrayListUnmanaged(Value) = .empty,
+    items: ManagedVec<Value>,
     /// Next index to yield (0 before first `Iterate`, `current_idx + 1` during body).
     next_idx: usize = 0,
     /// Whether the loop has yielded at least one item.
@@ -27,7 +28,7 @@ pub struct LoopState {
 
     pub static fn init(depth: usize, recursive: bool): LoopState {
         return LoopState{
-            items: .empty,
+            items: ManagedVec<Value>.init(std.heap.page_allocator),
             next_idx: 0,
             has_iterated: false,
             depth: depth,
@@ -38,12 +39,13 @@ pub struct LoopState {
 
     /// Populates `items` from a materialized sequence, map keys, or string characters.
     pub fn loadIterable(*_, alloc: std.mem.Allocator, iterable: Value)! {
+        if (_.items.len == 0 && _.items.buf.len == 0) _.items.alloc = alloc;
         switch (iterable.kind_val) {
             .Seq => {
                 if (src := iterable.asSeqSlice()) {
                     let i: usize = 0;
                     while (i < src.len) : (i += 1) {
-                        _.items.append(alloc, src[i].clone(alloc)?)?;
+                        _.items.push(src[i].clone(alloc)?)?;
                     }
                 }
             },
@@ -51,14 +53,14 @@ pub struct LoopState {
                 if (ents := iterable.asMapEntries()) {
                     let i: usize = 0;
                     while (i < ents.len) : (i += 1) {
-                        _.items.append(alloc, ents[i].key.clone(alloc)?)?;
+                        _.items.push(ents[i].key.clone(alloc)?)?;
                     }
                 }
             },
             .String => {
                 let i: usize = 0;
                 while (i < iterable.str_val.len) : (i += 1) {
-                    _.items.append(alloc, Value.fromStrOwned(alloc, iterable.str_val[i .. i + 1])?)?;
+                    _.items.push(Value.fromStrOwned(alloc, iterable.str_val[i .. i + 1])?)?;
                 }
             },
             else => {},
@@ -150,7 +152,7 @@ pub struct LoopState {
         while (i < _.items.items.len) : (i += 1) {
             _.items.items[i].deinit(alloc);
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
         if (_.last_changed != null) {
             let prev = _.last_changed.?;
             prev.deinit(alloc);
@@ -161,15 +163,16 @@ pub struct LoopState {
 
 /// Stack of active `LoopState` frames during template evaluation.
 pub struct LoopStack {
-    loops: std.ArrayListUnmanaged(LoopState) = .empty,
+    loops: ManagedVec<LoopState>,
 
     pub static fn init(): LoopStack {
-        return LoopStack{ loops: .empty };
+        return LoopStack{ loops: ManagedVec<LoopState>.init(std.heap.page_allocator) };
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, ls: LoopState): usize! {
+        if (_.loops.len == 0 && _.loops.buf.len == 0) _.loops.alloc = alloc;
         const idx = _.loops.items.len;
-        _.loops.append(alloc, ls)?;
+        _.loops.push(ls)?;
         return idx;
     }
 
@@ -189,6 +192,6 @@ pub struct LoopStack {
         while (_.loops.items.len > 0) {
             * = _.pop(alloc);
         }
-        _.loops.deinit(alloc);
+        _.loops.deinit();
     }
 }

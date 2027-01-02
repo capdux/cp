@@ -3,7 +3,7 @@
 // length/range constraints, and enum allowlists before template rendering.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { Value, ValueKind } from "./value/value_core.cp";
@@ -85,10 +85,14 @@ pub struct SchemaViolation {
 
 /// Result of validating a context `Value` against a `TemplateSchema`.
 pub struct SchemaValidationResult {
-    violations: std.ArrayListUnmanaged(SchemaViolation) = .empty,
+    violations: ManagedVec<SchemaViolation>,
 
     pub static fn init(): SchemaValidationResult {
-        return SchemaValidationResult{ violations: .empty };
+        return SchemaValidationResult{ violations: ManagedVec<SchemaViolation>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): SchemaValidationResult {
+        return SchemaValidationResult{ violations: ManagedVec<SchemaViolation>.init(alloc) };
     }
 
     pub fn isValid(): bool {
@@ -100,7 +104,8 @@ pub struct SchemaValidationResult {
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, fname: []const u8, msg: []const u8)! {
-        _.violations.append(alloc, SchemaViolation{
+        if (_.violations.len == 0 && _.violations.buf.len == 0) _.violations.alloc = alloc;
+        _.violations.push(SchemaViolation{
             field: unsafe { alloc.dupe(u8, fname) }?,
             message: unsafe { alloc.dupe(u8, msg) }?,
         })?;
@@ -123,29 +128,30 @@ pub struct SchemaValidationResult {
         while (i < _.violations.items.len) : (i += 1) {
             _.violations.items[i].deinit(alloc);
         }
-        _.violations.deinit(alloc);
+        _.violations.deinit();
     }
 }
 
 /// Declarative schema describing expected context fields for a MiniJinja template.
 pub struct TemplateSchema {
-    fields: std.ArrayListUnmanaged(FieldSpec) = .empty,
+    fields: ManagedVec<FieldSpec>,
     allow_extra_fields: bool = true,
 
     pub static fn init(allow_extra: bool): TemplateSchema {
         return TemplateSchema{
-            fields: .empty,
+            fields: ManagedVec<FieldSpec>.init(std.heap.page_allocator),
             allow_extra_fields: allow_extra,
         };
     }
 
     pub fn addField(*_, alloc: std.mem.Allocator, spec: FieldSpec)! {
-        _.fields.append(alloc, spec)?;
+        if (_.fields.len == 0 && _.fields.buf.len == 0) _.fields.alloc = alloc;
+        _.fields.push(spec)?;
     }
 
     /// Validates `ctx` against all registered `FieldSpec` rules.
     pub fn validate(alloc: std.mem.Allocator, ctx: Value): SchemaValidationResult! {
-        let res = SchemaValidationResult.init();
+        let res = SchemaValidationResult.initAlloc(alloc);
         errdefer res.deinit(alloc);
 
         if (ctx.kind_val != ValueKind.Map || ctx.map_ptr == null) {
@@ -237,6 +243,7 @@ pub struct TemplateSchema {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        _.fields.deinit();
     }
 }

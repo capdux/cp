@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/compiler/instructions.rs`.
 
 const std = @import("std");
+import { ManagedVec, OwnedBytes } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { Span } from "../error.cp";
 import { Value } from "../value/value_core.cp";
@@ -223,22 +224,34 @@ pub struct BlockEntry {
 pub struct Instructions {
     name: []const u8 = "",
     source: []const u8 = "",
-    code: std.ArrayListUnmanaged(Instruction) = .empty,
-    consts: std.ArrayListUnmanaged(Value) = .empty,
-    macro_defs: std.ArrayListUnmanaged(MacroDef) = .empty,
-    macro_params: std.ArrayListUnmanaged([]const u8) = .empty,
-    blocks: std.ArrayListUnmanaged(BlockEntry) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    code: ManagedVec<Instruction>,
+    consts: ManagedVec<Value>,
+    macro_defs: ManagedVec<MacroDef>,
+    macro_params: ManagedVec<[]const u8>,
+    blocks: ManagedVec<BlockEntry>,
+    owned_strings: ManagedVec<[]u8>,
     has_extends: bool = false,
 
     pub static fn init(): Instructions {
-        return Instructions{};
+        return Instructions.initAlloc(std.heap.page_allocator);
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): Instructions {
+        return Instructions{
+            code: ManagedVec<Instruction>.init(alloc),
+            consts: ManagedVec<Value>.init(alloc),
+            macro_defs: ManagedVec<MacroDef>.init(alloc),
+            macro_params: ManagedVec<[]const u8>.init(alloc),
+            blocks: ManagedVec<BlockEntry>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
+        };
     }
 
     /// Interns a string copy into this `Instructions` pool.
     pub fn internStr(*_, alloc: std.mem.Allocator, s: []const u8): ([]const u8)! {
         const copy = unsafe { alloc.dupe(u8, s) }?;
-        _.owned_strings.append(alloc, copy) catch e => {
+        if (_.owned_strings.buf.len == 0) _.owned_strings.alloc = alloc;
+        _.owned_strings.push(copy) catch e => {
             unsafe { alloc.free(copy); }
             return e;
         };
@@ -248,14 +261,16 @@ pub struct Instructions {
     /// Appends an instruction and returns its instruction pointer (IP).
     pub fn add(*_, alloc: std.mem.Allocator, instr: Instruction): u32! {
         const ip: u32 = u32(_.code.items.len);
-        _.code.append(alloc, instr)?;
+        if (_.code.buf.len == 0) _.code.alloc = alloc;
+        _.code.push(instr)?;
         return ip;
     }
 
     /// Appends a constant value to the constant pool and returns its index.
     pub fn addConst(*_, alloc: std.mem.Allocator, val: Value): u32! {
         const idx: u32 = u32(_.consts.items.len);
-        _.consts.append(alloc, val)?;
+        if (_.consts.buf.len == 0) _.consts.alloc = alloc;
+        _.consts.push(val)?;
         return idx;
     }
 
@@ -274,7 +289,8 @@ pub struct Instructions {
     /// Registers a named block's compiled `Instructions`.
     pub fn addBlock(*_, alloc: std.mem.Allocator, blk_name: []const u8, blk_instrs: Instructions)! {
         const duped = _.internStr(alloc, blk_name)?;
-        _.blocks.append(alloc, BlockEntry{
+        if (_.blocks.buf.len == 0) _.blocks.alloc = alloc;
+        _.blocks.push(BlockEntry{
             name: duped,
             instructions: blk_instrs,
         })?;
@@ -291,33 +307,32 @@ pub struct Instructions {
 
     /// Disassembles the bytecode into a human-readable multi-line string.
     pub fn dumpAlloc(alloc: std.mem.Allocator): ([]u8)! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         let i: usize = 0;
         while (i < _.code.items.len) : (i += 1) {
             const ins = _.code.items[i];
             const line = std.fmt.allocPrint(alloc, "{d:0>4}: {s}", .{ i, InstructionKind.mnemonic(ins.kind) })?;
             defer { unsafe { alloc.free(line); } }
-            out.appendSlice(alloc, line)?;
+            out.appendSlice(line)?;
             if (ins.name.len > 0) {
-                out.appendSlice(alloc, " \"")?;
-                out.appendSlice(alloc, ins.name)?;
-                out.append(alloc, '"')?;
+                out.appendSlice(" \"")?;
+                out.appendSlice(ins.name)?;
+                out.appendByte('"')?;
             }
             if (ins.arg > 0 || ins.kind == InstructionKind.LoadConst) {
                 const arg_s = std.fmt.allocPrint(alloc, " arg={d}", .{ins.arg})?;
                 defer { unsafe { alloc.free(arg_s); } }
-                out.appendSlice(alloc, arg_s)?;
+                out.appendSlice(arg_s)?;
             }
             if (ins.jump_target > 0 && ins.jump_target != UNPATCHED_JUMP) {
                 const jmp_s = std.fmt.allocPrint(alloc, " -> {d:0>4}", .{ins.jump_target})?;
                 defer { unsafe { alloc.free(jmp_s); } }
-                out.appendSlice(alloc, jmp_s)?;
+                out.appendSlice(jmp_s)?;
             }
-            out.append(alloc, '\n')?;
+            out.appendByte('\n')?;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
@@ -325,21 +340,21 @@ pub struct Instructions {
         while (i < _.consts.items.len) : (i += 1) {
             _.consts.items[i].deinit(alloc);
         }
-        _.consts.deinit(alloc);
-        _.code.deinit(alloc);
-        _.macro_defs.deinit(alloc);
-        _.macro_params.deinit(alloc);
+        _.consts.deinit();
+        _.code.deinit();
+        _.macro_defs.deinit();
+        _.macro_params.deinit();
 
         let b: usize = 0;
         while (b < _.blocks.items.len) : (b += 1) {
             _.blocks.items[b].instructions.deinit(alloc);
         }
-        _.blocks.deinit(alloc);
+        _.blocks.deinit();
 
         let s: usize = 0;
         while (s < _.owned_strings.items.len) : (s += 1) {
             unsafe { alloc.free(_.owned_strings.items[s]); }
         }
-        _.owned_strings.deinit(alloc);
+        _.owned_strings.deinit();
     }
 }

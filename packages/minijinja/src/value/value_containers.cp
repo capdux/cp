@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/value/mod.rs` and `minijinja@3.1.0/src/value/argtypes.rs` (Kwargs).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { Value, ValueKind, SeqData, MapData, MapEntry } from "./value_core.cp";
@@ -220,14 +221,14 @@ pub struct ValueMap {
 pub struct Kwargs {
     entries: []const MapEntry = &.{},
     used_mask: u64 = 0,
-    extra_used: std.ArrayListUnmanaged(bool) = .empty,
+    extra_used: ManagedVec<bool> = ManagedVec<bool>.init(std.heap.page_allocator),
 
     /// Creates an empty `Kwargs`.
     pub static fn empty(): Kwargs {
         return Kwargs{
             entries: &.{},
             used_mask: 0,
-            extra_used: .empty,
+            extra_used: ManagedVec<bool>.init(std.heap.page_allocator),
         };
     }
 
@@ -238,7 +239,7 @@ pub struct Kwargs {
                 return Kwargs{
                     entries: ents,
                     used_mask: 0,
-                    extra_used: .empty,
+                    extra_used: ManagedVec<bool>.init(std.heap.page_allocator),
                 };
             }
         }
@@ -358,6 +359,7 @@ pub struct Kwargs {
 
     /// Frees optional overflow tracking buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.extra_used.deinit(alloc);
+        * = alloc;
+        _.extra_used.deinit();
     }
 }

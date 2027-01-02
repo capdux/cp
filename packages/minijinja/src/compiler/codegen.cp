@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/compiler/codegen.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Span, Result } from "../error.cp";
 import { Value } from "../value/value_core.cp";
@@ -29,10 +30,10 @@ import {
 /// Tracks pending `break` and `continue` jump locations for the innermost active loop.
 struct LoopPatchContext {
     continue_ip: u32 = 0,
-    break_jumps: std.ArrayListUnmanaged(u32) = .empty,
+    break_jumps: ManagedVec<u32>,
 
-    fn deinit(*_, alloc: std.mem.Allocator) {
-        _.break_jumps.deinit(alloc);
+    fn deinit(*_) {
+        _.break_jumps.deinit();
     }
 }
 
@@ -42,7 +43,7 @@ pub struct CodeGenerator {
     alloc: std.mem.Allocator,
     arena: *const AstArena,
     instrs: Instructions = Instructions.init(),
-    loops: std.ArrayListUnmanaged(LoopPatchContext) = .empty,
+    loops: ManagedVec<LoopPatchContext>,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -53,8 +54,8 @@ pub struct CodeGenerator {
         let gen = CodeGenerator{
             alloc: alloc,
             arena: arena,
-            instrs: Instructions.init(),
-            loops: .empty,
+            instrs: Instructions.initAlloc(alloc),
+            loops: ManagedVec<LoopPatchContext>.init(alloc),
         };
         gen.instrs.name = gen.instrs.internStr(alloc, name)?;
         gen.instrs.source = gen.instrs.internStr(alloc, source)?;
@@ -252,7 +253,7 @@ pub struct CodeGenerator {
                 const jmp_res = _.emit(Instruction{ kind: InstructionKind.Jump, jump_target: UNPATCHED_JUMP, span: st.span });
                 if (jmp_res.isErr()) return jmp_res.unwrapErr();
                 const idx = _.loops.items.len - 1;
-                _.loops.items[idx].break_jumps.append(_.alloc, jmp_res.unwrap()) catch {
+                _.loops.items[idx].break_jumps.push(jmp_res.unwrap()) catch {
                     return MjError.new(ErrorKind.InternalError, "out of memory");
                 };
                 return null;
@@ -327,9 +328,9 @@ pub struct CodeGenerator {
         if (iter_res.isErr()) return iter_res.unwrapErr();
         const iter_ip = iter_res.unwrap();
 
-        _.loops.append(_.alloc, LoopPatchContext{
+        _.loops.push(LoopPatchContext{
             continue_ip: loop_start_ip,
-            break_jumps: .empty,
+            break_jumps: ManagedVec<u32>.init(_.alloc),
         }) catch return MjError.new(ErrorKind.InternalError, "out of memory");
 
         if (err := _.compileAssign(target_expr, sp)) return err;
@@ -363,7 +364,7 @@ pub struct CodeGenerator {
         while (bi < lctx.break_jumps.items.len) : (bi += 1) {
             _.instrs.patchJump(lctx.break_jumps.items[bi], loop_end_ip);
         }
-        lctx.deinit(_.alloc);
+        lctx.deinit();
 
         if (err := _.emitSimple(InstructionKind.PopFrame, sp)) return err;
 
@@ -411,7 +412,7 @@ pub struct CodeGenerator {
         let sub_gen = CodeGenerator.init(_.alloc, _.arena, blk_name, _.instrs.source) catch {
             return MjError.new(ErrorKind.InternalError, "out of memory");
         };
-        defer sub_gen.loops.deinit(_.alloc);
+        defer sub_gen.loops.deinit();
         if (err := sub_gen.compileStmtList(body_start, body_len)) {
             sub_gen.instrs.deinit(_.alloc);
             return err;
@@ -466,7 +467,7 @@ pub struct CodeGenerator {
             const interned_p = _.instrs.internStr(_.alloc, params[i].name) catch {
                 return MjError.new(ErrorKind.InternalError, "out of memory");
             };
-            _.instrs.macro_params.append(_.alloc, interned_p) catch {
+            _.instrs.macro_params.push(interned_p) catch {
                 return MjError.new(ErrorKind.InternalError, "out of memory");
             };
             if (params[i].expr != NO_NODE) {
@@ -478,7 +479,7 @@ pub struct CodeGenerator {
             return MjError.new(ErrorKind.InternalError, "out of memory");
         };
         const def_idx: u32 = u32(_.instrs.macro_defs.items.len);
-        _.instrs.macro_defs.append(_.alloc, MacroDef{
+        _.instrs.macro_defs.push(MacroDef{
             name: interned_name,
             body_ip: body_ip,
             params_start: p_start,
@@ -763,9 +764,9 @@ pub struct CodeGenerator {
     pub fn deinit(*_) {
         let i: usize = 0;
         while (i < _.loops.items.len) : (i += 1) {
-            _.loops.items[i].deinit(_.alloc);
+            _.loops.items[i].deinit();
         }
-        _.loops.deinit(_.alloc);
+        _.loops.deinit();
     }
 }
 

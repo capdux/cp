@@ -63,15 +63,13 @@ pub fn writeFormattedValue(
                 return null;
             }
             if (auto_escape.kind == AutoEscapeKind.Html) {
-                let tmp: std.ArrayListUnmanaged(u8) = .empty;
-                defer tmp.deinit(alloc);
+                let tmp = OwnedBytes.init(alloc);
                 writeHtmlEscaped(alloc, *tmp, val.str_val) catch return MjError.new(ErrorKind.WriteFailure, "out of memory");
                 out.writeStr(tmp.items) catch return MjError.new(ErrorKind.WriteFailure, "failed to write escaped html");
                 return null;
             }
             if (auto_escape.kind == AutoEscapeKind.Json) {
-                let tmp: std.ArrayListUnmanaged(u8) = .empty;
-                defer tmp.deinit(alloc);
+                let tmp = OwnedBytes.init(alloc);
                 writeJsonString(alloc, *tmp, val.str_val, false) catch return MjError.new(ErrorKind.WriteFailure, "out of memory");
                 out.writeStr(tmp.items) catch return MjError.new(ErrorKind.WriteFailure, "failed to write escaped json");
                 return null;
@@ -84,8 +82,7 @@ pub fn writeFormattedValue(
             return null;
         },
         .Seq, .Map => {
-            let tmp: std.ArrayListUnmanaged(u8) = .empty;
-            defer tmp.deinit(alloc);
+            let tmp = OwnedBytes.init(alloc);
             if (auto_escape.kind == AutoEscapeKind.Json) {
                 writeValueJson(alloc, *tmp, val, JsonSerializeOptions{
                     indent_spaces: 0,
@@ -97,8 +94,7 @@ pub fn writeFormattedValue(
             }
             appendSimpleString(alloc, *tmp, val) catch return MjError.new(ErrorKind.WriteFailure, "failed to format container");
             if (auto_escape.kind == AutoEscapeKind.Html) {
-                let esc: std.ArrayListUnmanaged(u8) = .empty;
-                defer esc.deinit(alloc);
+                let esc = OwnedBytes.init(alloc);
                 writeHtmlEscaped(alloc, *esc, tmp.items) catch return MjError.new(ErrorKind.WriteFailure, "out of memory");
                 out.writeStr(esc.items) catch return MjError.new(ErrorKind.WriteFailure, "failed to write escaped container");
             } else {
@@ -107,12 +103,10 @@ pub fn writeFormattedValue(
             return null;
         },
         .Object => {
-            let tmp: std.ArrayListUnmanaged(u8) = .empty;
-            defer tmp.deinit(alloc);
+            let tmp = OwnedBytes.init(alloc);
             appendSimpleString(alloc, *tmp, val) catch return MjError.new(ErrorKind.WriteFailure, "failed to format object");
             if (auto_escape.kind == AutoEscapeKind.Html) {
-                let esc: std.ArrayListUnmanaged(u8) = .empty;
-                defer esc.deinit(alloc);
+                let esc = OwnedBytes.init(alloc);
                 writeHtmlEscaped(alloc, *esc, tmp.items) catch return MjError.new(ErrorKind.WriteFailure, "out of memory");
                 out.writeStr(esc.items) catch return MjError.new(ErrorKind.WriteFailure, "failed to write object");
             } else {
@@ -132,7 +126,7 @@ pub fn pprintValueAlloc(alloc: std.mem.Allocator, val: Value): ([]u8)! {
 
 fn writePrettyValue(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: Value,
     depth: usize,
 )! {
@@ -140,49 +134,50 @@ fn writePrettyValue(
         .Seq => {
             const items_opt = val.asSeqSlice();
             if (items_opt == null || items_opt.?.len == 0) {
-                out.appendSlice(alloc, "[]")?;
+                out.appendSlice("[]")?;
                 return;
             }
             const items = items_opt.?;
-            out.appendSlice(alloc, "[\n")?;
+            out.appendSlice("[\n")?;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 writeIndentSpaces(alloc, out, (depth + 1) * 4)?;
                 writePrettyValue(alloc, out, items[i], depth + 1)?;
-                if (i + 1 < items.len) out.append(alloc, ',')?;
-                out.append(alloc, '\n')?;
+                if (i + 1 < items.len) out.appendByte(',')?;
+                out.appendByte('\n')?;
             }
             writeIndentSpaces(alloc, out, depth * 4)?;
-            out.append(alloc, ']')?;
+            out.appendByte(']')?;
         },
         .Map => {
             const entries_opt = val.asMapEntries();
             if (entries_opt == null || entries_opt.?.len == 0) {
-                out.appendSlice(alloc, "{}")?;
+                out.appendSlice("{}")?;
                 return;
             }
             const entries = entries_opt.?;
-            out.appendSlice(alloc, "{\n")?;
+            out.appendSlice("{\n")?;
             let i: usize = 0;
             while (i < entries.len) : (i += 1) {
                 writeIndentSpaces(alloc, out, (depth + 1) * 4)?;
                 appendReprString(alloc, out, entries[i].key)?;
-                out.appendSlice(alloc, ": ")?;
+                out.appendSlice(": ")?;
                 writePrettyValue(alloc, out, entries[i].val, depth + 1)?;
-                if (i + 1 < entries.len) out.append(alloc, ',')?;
-                out.append(alloc, '\n')?;
+                if (i + 1 < entries.len) out.appendByte(',')?;
+                out.appendByte('\n')?;
             }
             writeIndentSpaces(alloc, out, depth * 4)?;
-            out.append(alloc, '}')?;
+            out.appendByte('}')?;
         },
         else => appendReprString(alloc, out, val)?,
     }
 }
 
-fn writeIndentSpaces(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), count: usize)! {
+fn writeIndentSpaces(alloc: std.mem.Allocator, out: *OwnedBytes, count: usize)! {
+    * = alloc;
     let i: usize = 0;
     while (i < count) : (i += 1) {
-        out.append(alloc, ' ')?;
+        out.appendByte(' ')?;
     }
 }
 
@@ -291,19 +286,18 @@ pub fn formatPrintfAlloc(
 
 fn appendPrintfArg(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     spec: PrintfSpec,
     val: Value,
 ): MjError? {
-    let raw: std.ArrayListUnmanaged(u8) = .empty;
-    defer raw.deinit(alloc);
+    let raw = OwnedBytes.init(alloc);
 
     switch (spec.conversion) {
         's' => {
             appendSimpleString(alloc, *raw, val) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             if (prec := spec.precision) {
                 if (raw.items.len > prec) {
-                    raw.shrinkRetainingCapacity(prec);
+                    raw.truncate(prec);
                 }
             }
         },
@@ -326,28 +320,28 @@ fn appendPrintfArg(
             const neg = n < 0;
             const mag: u64 = if (neg) ((-n) as u64) else (n as u64);
             if (neg) {
-                raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                raw.appendByte('-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
             } else if (spec.plus_sign) {
-                raw.append(alloc, '+') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                raw.appendByte('+') catch return MjError.new(ErrorKind.InternalError, "out of memory");
             }
             if (spec.alt_form) {
-                raw.appendSlice(alloc, if (spec.conversion == 'X') "0X" else "0x") catch return MjError.new(ErrorKind.InternalError, "out of memory");
+                raw.appendSlice(if (spec.conversion == 'X') "0X" else "0x") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             }
             const hex_s = if (spec.conversion == 'X')
                 std.fmt.allocPrint(alloc, "{X}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory")
             else
                 std.fmt.allocPrint(alloc, "{x}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(hex_s); } }
-            raw.appendSlice(alloc, hex_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(hex_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'o' => {
             const n = val.asI64() ?? return MjError.invalidOperation("%o format requires an integer");
             const mag: u64 = if (n < 0) ((-n) as u64) else (n as u64);
-            if (n < 0) raw.append(alloc, '-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
-            if (spec.alt_form) raw.appendSlice(alloc, "0o") catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            if (n < 0) raw.appendByte('-') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            if (spec.alt_form) raw.appendSlice("0o") catch return MjError.new(ErrorKind.InternalError, "out of memory");
             const oct_s = std.fmt.allocPrint(alloc, "{o}", .{mag}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(oct_s); } }
-            raw.appendSlice(alloc, oct_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(oct_s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         'f', 'F', 'g', 'G' => {
             const f = val.asF64() ?? return MjError.invalidOperation("%f format requires a number");
@@ -358,7 +352,7 @@ fn appendPrintfArg(
             const f = val.asF64() ?? return MjError.invalidOperation("%e format requires a number");
             const s = std.fmt.allocPrint(alloc, "{e}", .{f}) catch return MjError.new(ErrorKind.InternalError, "out of memory");
             defer { unsafe { alloc.free(s); } }
-            raw.appendSlice(alloc, s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            raw.appendSlice(s) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         },
         else => return MjError.invalidOperation("unsupported format conversion character"),
     }
@@ -368,47 +362,47 @@ fn appendPrintfArg(
 
 fn appendSignedInt(
     alloc: std.mem.Allocator,
-    raw: *std.ArrayListUnmanaged(u8),
+    raw: *OwnedBytes,
     n: i64,
     spec: PrintfSpec,
 )! {
     if (n >= 0) {
         if (spec.plus_sign) {
-            raw.append(alloc, '+')?;
+            raw.appendByte('+')?;
         } else if (spec.space_sign) {
-            raw.append(alloc, ' ')?;
+            raw.appendByte(' ')?;
         }
     }
     const s = std.fmt.allocPrint(alloc, "{d}", .{n})?;
     defer { unsafe { alloc.free(s); } }
-    raw.appendSlice(alloc, s)?;
+    raw.appendSlice(s)?;
 }
 
 /// Formats `f` with `prec` decimal digits into `raw`.
 pub fn appendFloatFixed(
     alloc: std.mem.Allocator,
-    raw: *std.ArrayListUnmanaged(u8),
+    raw: *OwnedBytes,
     f: f64,
     prec: usize,
     spec: PrintfSpec,
 )! {
     if (std.math.isNan(f)) {
-        raw.appendSlice(alloc, "nan")?;
+        raw.appendSlice("nan")?;
         return;
     }
     if (std.math.isInf(f)) {
-        if (f < 0.0) raw.append(alloc, '-')?;
-        raw.appendSlice(alloc, "inf")?;
+        if (f < 0.0) raw.appendByte('-')?;
+        raw.appendSlice("inf")?;
         return;
     }
     let val = f;
     if (val < 0.0) {
-        raw.append(alloc, '-')?;
+        raw.appendByte('-')?;
         val = -val;
     } else if (spec.plus_sign) {
-        raw.append(alloc, '+')?;
+        raw.appendByte('+')?;
     } else if (spec.space_sign) {
-        raw.append(alloc, ' ')?;
+        raw.appendByte(' ')?;
     }
 
     const clamped_prec = if (prec > 15) 15 else prec;
@@ -424,10 +418,10 @@ pub fn appendFloatFixed(
 
     const int_s = std.fmt.allocPrint(alloc, "{d}", .{int_part})?;
     defer { unsafe { alloc.free(int_s); } }
-    raw.appendSlice(alloc, int_s)?;
+    raw.appendSlice(int_s)?;
 
     if (clamped_prec > 0) {
-        raw.append(alloc, '.')?;
+        raw.appendByte('.')?;
         let digits: [16]u8 = undefined;
         let rem = frac_part;
         let k = clamped_prec;
@@ -436,42 +430,43 @@ pub fn appendFloatFixed(
             digits[k] = '0' + ((rem % 10) as u8);
             rem /= 10;
         }
-        raw.appendSlice(alloc, digits[0..clamped_prec])?;
+        raw.appendSlice(digits[0..clamped_prec])?;
     }
 }
 
 fn applyPadding(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     content: []const u8,
     spec: PrintfSpec,
 ): MjError? {
+    * = alloc;
     const width = spec.width ?? 0;
     if (content.len >= width) {
-        out.appendSlice(alloc, content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendSlice(content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         return null;
     }
     const pad_len = width - content.len;
     if (spec.left_align) {
-        out.appendSlice(alloc, content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendSlice(content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         let i: usize = 0;
         while (i < pad_len) : (i += 1) {
-            out.append(alloc, ' ') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendByte(' ') catch return MjError.new(ErrorKind.InternalError, "out of memory");
         }
     } else if (spec.zero_pad && content.len > 0 && (content[0] == '-' || content[0] == '+' || content[0] == ' ')) {
-        out.append(alloc, content[0]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendByte(content[0]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         let i: usize = 0;
         while (i < pad_len) : (i += 1) {
-            out.append(alloc, '0') catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendByte('0') catch return MjError.new(ErrorKind.InternalError, "out of memory");
         }
-        out.appendSlice(alloc, content[1..]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendSlice(content[1..]) catch return MjError.new(ErrorKind.InternalError, "out of memory");
     } else {
         const pad_ch: u8 = if (spec.zero_pad) '0' else ' ';
         let i: usize = 0;
         while (i < pad_len) : (i += 1) {
-            out.append(alloc, pad_ch) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+            out.appendByte(pad_ch) catch return MjError.new(ErrorKind.InternalError, "out of memory");
         }
-        out.appendSlice(alloc, content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
+        out.appendSlice(content) catch return MjError.new(ErrorKind.InternalError, "out of memory");
     }
     return null;
 }

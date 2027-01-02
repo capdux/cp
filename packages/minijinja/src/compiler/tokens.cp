@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/compiler/tokens.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "../error.cp";
 
 /// Discriminant for all Jinja2/MiniJinja lexical tokens.
@@ -204,14 +205,19 @@ pub struct Token {
 
 /// Owned list of tokens produced by the lexer.
 pub struct TokenStream {
-    tokens: std.ArrayListUnmanaged(Token) = .empty,
+    tokens: ManagedVec<Token>,
 
     pub static fn init(): TokenStream {
-        return TokenStream{ tokens: .empty };
+        return TokenStream{ tokens: ManagedVec<Token>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): TokenStream {
+        return TokenStream{ tokens: ManagedVec<Token>.init(alloc) };
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, tok: Token)! {
-        _.tokens.append(alloc, tok)?;
+        if (_.tokens.buf.len == 0) _.tokens.alloc = alloc;
+        _.tokens.push(tok)?;
     }
 
     pub fn items(): []const Token {
@@ -227,6 +233,6 @@ pub struct TokenStream {
         while (i < _.tokens.items.len) : (i += 1) {
             _.tokens.items[i].deinit(alloc);
         }
-        _.tokens.deinit(alloc);
+        _.tokens.deinit();
     }
 }

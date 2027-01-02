@@ -46,14 +46,15 @@ import { callAutoEscape } from "../defaults.cp";
 
 /// Operand stack used by the MiniJinja VM.
 pub struct EvalStack {
-    values: std.ArrayListUnmanaged(Value) = .empty,
+    values: ManagedVec<Value>,
 
     pub static fn init(): EvalStack {
-        return EvalStack{ values: .empty };
+        return EvalStack{ values: ManagedVec<Value>.init(std.heap.page_allocator) };
     }
 
     pub fn push(*_, alloc: std.mem.Allocator, val: Value)! {
-        _.values.append(alloc, val)?;
+        if (_.values.len == 0 && _.values.buf.len == 0) _.values.alloc = alloc;
+        _.values.push(val)?;
     }
 
     pub fn pop(*_): Value? {
@@ -75,7 +76,7 @@ pub struct EvalStack {
         while (i < _.values.items.len) : (i += 1) {
             _.values.items[i].deinit(alloc);
         }
-        _.values.deinit(alloc);
+        _.values.deinit();
     }
 }
 
@@ -478,11 +479,11 @@ fn evalLoop(
             },
             .ApplyFilter => {
                 const argc = usize(ins.arg);
-                let args: std.ArrayListUnmanaged(Value) = .empty;
+                let args = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < args.items.len) : (k += 1) args.items[k].deinit(alloc);
-                    args.deinit(alloc);
+                    args.deinit();
                 }
                 popArgsReversed(alloc, stack, argc, *args) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 let target = stack.pop() ?? Value.undefinedVal();
@@ -493,11 +494,11 @@ fn evalLoop(
             },
             .PerformTest => {
                 const argc = usize(ins.arg);
-                let args: std.ArrayListUnmanaged(Value) = .empty;
+                let args = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < args.items.len) : (k += 1) args.items[k].deinit(alloc);
-                    args.deinit(alloc);
+                    args.deinit();
                 }
                 popArgsReversed(alloc, stack, argc, *args) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 let target = stack.pop() ?? Value.undefinedVal();
@@ -599,11 +600,11 @@ fn evalLoop(
             },
             .CallFunction => {
                 const argc = usize(ins.arg);
-                let args: std.ArrayListUnmanaged(Value) = .empty;
+                let args = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < args.items.len) : (k += 1) args.items[k].deinit(alloc);
-                    args.deinit(alloc);
+                    args.deinit();
                 }
                 popArgsReversed(alloc, stack, argc, *args) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 const res = evalCallFunction(alloc, state, ins.name, args.items);
@@ -612,11 +613,11 @@ fn evalLoop(
             },
             .CallMethod => {
                 const argc = usize(ins.arg);
-                let args: std.ArrayListUnmanaged(Value) = .empty;
+                let args = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < args.items.len) : (k += 1) args.items[k].deinit(alloc);
-                    args.deinit(alloc);
+                    args.deinit();
                 }
                 popArgsReversed(alloc, stack, argc, *args) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 let target = stack.pop() ?? Value.undefinedVal();
@@ -627,11 +628,11 @@ fn evalLoop(
             },
             .CallObject => {
                 const argc = usize(ins.arg);
-                let args: std.ArrayListUnmanaged(Value) = .empty;
+                let args = ManagedVec<Value>.init(alloc);
                 defer {
                     let k: usize = 0;
                     while (k < args.items.len) : (k += 1) args.items[k].deinit(alloc);
-                    args.deinit(alloc);
+                    args.deinit();
                 }
                 popArgsReversed(alloc, stack, argc, *args) catch return MjError.new(ErrorKind.InternalError, "out of memory");
                 let callee = stack.pop() ?? Value.undefinedVal();
@@ -655,19 +656,18 @@ fn popArgsReversed(
     alloc: std.mem.Allocator,
     stack: *EvalStack,
     count: usize,
-    out_args: *std.ArrayListUnmanaged(Value),
+    out_args: *ManagedVec<Value>,
 )! {
     if (count == 0) return;
-    let tmp: std.ArrayListUnmanaged(Value) = .empty;
-    defer tmp.deinit(alloc);
+    let tmp = ManagedVec<Value>.init(alloc);
     let i: usize = 0;
     while (i < count) : (i += 1) {
-        tmp.append(alloc, stack.pop() ?? Value.undefinedVal())?;
+        tmp.push(stack.pop() ?? Value.undefinedVal())?;
     }
     let j = tmp.items.len;
     while (j > 0) {
         j -= 1;
-        out_args.append(alloc, tmp.items[j])?;
+        out_args.push(tmp.items[j])?;
     }
 }
 

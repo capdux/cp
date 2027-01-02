@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/vm/context.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { Value, ValueKind, MapEntry, MapData } from "../value/value_core.cp";
 
@@ -14,7 +15,7 @@ pub struct LocalBinding {
 
 /// A single lexical scope frame pushed by template root, `with`, `for`, `macro`, or `block`.
 pub struct Frame {
-    locals: std.ArrayListUnmanaged(LocalBinding) = .empty,
+    locals: ManagedVec<LocalBinding>,
     /// Optional root context map/value attached to this frame.
     context_val: Value? = null,
     /// If true, lookups do not fall through past this frame to outer local frames (used by macros / `without context`).
@@ -24,7 +25,7 @@ pub struct Frame {
 
     pub static fn init(isolated: bool): Frame {
         return Frame{
-            locals: .empty,
+            locals: ManagedVec<LocalBinding>.init(std.heap.page_allocator),
             context_val: null,
             isolated: isolated,
             loop_idx: null,
@@ -41,8 +42,9 @@ pub struct Frame {
                 return;
             }
         }
+        if (_.locals.len == 0 && _.locals.buf.len == 0) _.locals.alloc = alloc;
         const dup = unsafe { alloc.dupe(u8, var_name) }?;
-        _.locals.append(alloc, LocalBinding{
+        _.locals.push(LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
@@ -80,7 +82,7 @@ pub struct Frame {
             }
             _.locals.items[i].val.deinit(alloc);
         }
-        _.locals.deinit(alloc);
+        _.locals.deinit();
         if (_.context_val != null) {
             let cv = _.context_val.?;
             cv.deinit(alloc);
@@ -92,15 +94,15 @@ pub struct Frame {
 /// Manages the lexical frame stack and global variable bindings during template execution.
 /// Mirrors `minijinja::vm::context::Context`.
 pub struct Context {
-    frames: std.ArrayListUnmanaged(Frame) = .empty,
-    globals: std.ArrayListUnmanaged(LocalBinding) = .empty,
+    frames: ManagedVec<Frame>,
+    globals: ManagedVec<LocalBinding>,
     /// Records whether the most recently popped loop executed zero iterations (`for ... else`).
     last_loop_did_not_iterate: bool = false,
 
     pub static fn init(): Context {
         return Context{
-            frames: .empty,
-            globals: .empty,
+            frames: ManagedVec<Frame>.init(std.heap.page_allocator),
+            globals: ManagedVec<LocalBinding>.init(std.heap.page_allocator),
             last_loop_did_not_iterate: false,
         };
     }
@@ -115,8 +117,9 @@ pub struct Context {
                 return;
             }
         }
+        if (_.globals.len == 0 && _.globals.buf.len == 0) _.globals.alloc = alloc;
         const dup = unsafe { alloc.dupe(u8, var_name) }?;
-        _.globals.append(alloc, LocalBinding{
+        _.globals.push(LocalBinding{
             name: dup,
             name_owned: true,
             val: val,
@@ -128,7 +131,8 @@ pub struct Context {
 
     /// Pushes a new frame onto the lexical stack.
     pub fn pushFrame(*_, alloc: std.mem.Allocator, frame: Frame)! {
-        _.frames.append(alloc, frame)?;
+        if (_.frames.len == 0 && _.frames.buf.len == 0) _.frames.alloc = alloc;
+        _.frames.push(frame)?;
     }
 
     /// Pops and frees the top frame.
@@ -249,7 +253,7 @@ pub struct Context {
         while (_.frames.items.len > 0) {
             _.popFrame(alloc);
         }
-        _.frames.deinit(alloc);
+        _.frames.deinit();
         let g: usize = 0;
         while (g < _.globals.items.len) : (g += 1) {
             if (_.globals.items[g].name_owned && _.globals.items[g].name.len > 0) {
@@ -257,6 +261,6 @@ pub struct Context {
             }
             _.globals.items[g].val.deinit(alloc);
         }
-        _.globals.deinit(alloc);
+        _.globals.deinit();
     }
 }

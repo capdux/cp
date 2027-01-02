@@ -177,9 +177,10 @@ pub struct CivilDateTime {
     }
 }
 
-fn appendTwoDigits(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u8)! {
+fn appendTwoDigits(alloc: std.mem.Allocator, out: *OwnedBytes, v: u8)! {
+    * = alloc;
     const buf: [2]u8 = ['0' + (v / 10), '0' + (v % 10)];
-    out.appendSlice(alloc, buf[0..2])?;
+    out.appendSlice(buf[0..2])?;
 }
 
 fn parseFixedInt(s: []const u8): i32? {

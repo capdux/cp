@@ -2,7 +2,7 @@
 // and named parameter interpolation) for MiniJinja templates.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -59,13 +59,13 @@ pub struct TranslationEntry {
 pub struct LocaleCatalog {
     locale: []u8,
     plural_rule: PluralRule = PluralRule.English,
-    entries: std.ArrayListUnmanaged(TranslationEntry) = .empty,
+    entries: ManagedVec<TranslationEntry>,
 
     pub static fn init(alloc: std.mem.Allocator, loc: []const u8, rule: PluralRule): LocaleCatalog! {
         return LocaleCatalog{
             locale: unsafe { alloc.dupe(u8, loc) }?,
             plural_rule: rule,
-            entries: .empty,
+            entries: ManagedVec<TranslationEntry>.init(alloc),
         };
     }
 
@@ -101,7 +101,8 @@ pub struct LocaleCatalog {
                 return;
             }
         }
-        _.entries.append(alloc, TranslationEntry{
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(TranslationEntry{
             context: unsafe { alloc.dupe(u8, ctx) }?,
             msgid: unsafe { alloc.dupe(u8, msgid) }?,
             msgstr_singular: unsafe { alloc.dupe(u8, singular) }?,
@@ -150,7 +151,7 @@ pub struct LocaleCatalog {
         while (i < _.entries.items.len) : (i += 1) {
             _.entries.items[i].deinit(alloc);
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 
@@ -193,18 +194,26 @@ pub fn interpolateGettextAlloc(alloc: std.mem.Allocator, msg: []const u8, params
 
 /// Multi-locale translation manager supporting fallback locale resolution.
 pub struct I18nRegistry {
-    catalogs: std.ArrayListUnmanaged(LocaleCatalog) = .empty,
+    catalogs: ManagedVec<LocaleCatalog>,
     default_locale: []const u8 = "en",
 
     pub static fn init(default_loc: []const u8): I18nRegistry {
         return I18nRegistry{
-            catalogs: .empty,
+            catalogs: ManagedVec<LocaleCatalog>.init(std.heap.page_allocator),
+            default_locale: default_loc,
+        };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator, default_loc: []const u8): I18nRegistry {
+        return I18nRegistry{
+            catalogs: ManagedVec<LocaleCatalog>.init(alloc),
             default_locale: default_loc,
         };
     }
 
     pub fn addCatalog(*_, alloc: std.mem.Allocator, cat: LocaleCatalog)! {
-        _.catalogs.append(alloc, cat)?;
+        if (_.catalogs.buf.len == 0) _.catalogs.alloc = alloc;
+        _.catalogs.push(cat)?;
     }
 
     pub fn translate(loc: []const u8, msgid: []const u8): []const u8 {
@@ -240,6 +249,6 @@ pub struct I18nRegistry {
         while (i < _.catalogs.items.len) : (i += 1) {
             _.catalogs.items[i].deinit(alloc);
         }
-        _.catalogs.deinit(alloc);
+        _.catalogs.deinit();
     }
 }

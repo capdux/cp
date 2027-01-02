@@ -3,7 +3,7 @@
 // Ported from `minijinja@3.1.0/src/loader.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -76,10 +76,14 @@ pub struct MemoryTemplateEntry {
 
 /// In-memory template loader mapping template names to source strings.
 pub struct MemoryLoader {
-    entries: std.ArrayListUnmanaged(MemoryTemplateEntry) = .empty,
+    entries: ManagedVec<MemoryTemplateEntry>,
 
     pub static fn init(): MemoryLoader {
-        return MemoryLoader{ entries: .empty };
+        return MemoryLoader{ entries: ManagedVec<MemoryTemplateEntry>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): MemoryLoader {
+        return MemoryLoader{ entries: ManagedVec<MemoryTemplateEntry>.init(alloc) };
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, tpl_name: []const u8, tpl_source: []const u8)! {
@@ -95,7 +99,8 @@ pub struct MemoryLoader {
         errdefer { unsafe { alloc.free(n_copy); } }
         const s_copy = unsafe { alloc.dupe(u8, tpl_source) }?;
         errdefer { unsafe { alloc.free(s_copy); } }
-        _.entries.append(alloc, MemoryTemplateEntry{ name: n_copy, source: s_copy })?;
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(MemoryTemplateEntry{ name: n_copy, source: s_copy })?;
     }
 
     pub fn load(alloc: std.mem.Allocator, tpl_name: []const u8): Result(([]u8)?) {
@@ -121,7 +126,7 @@ pub struct MemoryLoader {
             unsafe { alloc.free(_.entries.items[i].name); }
             unsafe { alloc.free(_.entries.items[i].source); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 

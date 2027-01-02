@@ -29,14 +29,14 @@ import {
 } from "./property_ops.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Tidy duplicate selectors within each rule (mirrors tidy-rule-duplicates.js)
 // ---------------------------------------------------------------------------
 pub fn tidyRuleDuplicates(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -66,7 +66,7 @@ pub fn tidyRuleDuplicates(
                 }
                 r += 1;
             }
-            tok.scopes.shrinkRetainingCapacity(write_idx);
+            tok.scopes.truncate(write_idx);
         }
         i += 1;
     }
@@ -150,9 +150,8 @@ fn findSharedProperties(
     tokens: []const CssToken,
     idx_a: usize,
     idx_b: usize,
-): std.ArrayList(SharedPropertyPair)! {
-    let shared = std.ArrayList(SharedPropertyPair).empty;
-    errdefer shared.deinit(allocator);
+): ManagedVec<SharedPropertyPair>! {
+    let shared = ManagedVec<SharedPropertyPair>.init(allocator);
 
     let i: usize = 0;
     while (i < rule_a.body.items.len) {
@@ -190,7 +189,7 @@ fn findSharedProperties(
                         m += 1;
                     }
                     if (movable) {
-                        shared.append(allocator, SharedPropertyPair{
+                        shared.push(SharedPropertyPair{
                             idx_a: i,
                             idx_b: j,
                             byte_len: sig_a.len + 1,
@@ -214,7 +213,7 @@ fn findSharedProperties(
 // ---------------------------------------------------------------------------
 pub fn restructureRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
 ): bool! {
     if (!context.options.level.level2.restructure_rules) return false;
@@ -264,7 +263,6 @@ pub fn restructureRules(
                 i,
                 j,
             )?;
-            defer shared.deinit(allocator);
 
             if (shared.items.len == 0) {
                 j += 1;
@@ -299,17 +297,17 @@ pub fn restructureRules(
 
             if (saved_bytes > overhead) {
                 // Build combined rule with shared properties
-                let combined = CssToken.initContainer(TokenKind.Rule, tokens.items[i].meta);
+                let combined = CssToken.initContainerWithAlloc(allocator, TokenKind.Rule, tokens.items[i].meta);
                 errdefer combined.deinit(allocator);
 
                 let sa: usize = 0;
                 while (sa < tokens.items[i].scopes.items.len) {
-                    combined.scopes.append(allocator, tokens.items[i].scopes.items[sa].clone(allocator)?)?;
+                    combined.scopes.push(tokens.items[i].scopes.items[sa].clone(allocator)?)?;
                     sa += 1;
                 }
                 let sb: usize = 0;
                 while (sb < tokens.items[j].scopes.items.len) {
-                    combined.scopes.append(allocator, tokens.items[j].scopes.items[sb].clone(allocator)?)?;
+                    combined.scopes.push(tokens.items[j].scopes.items[sb].clone(allocator)?)?;
                     sb += 1;
                 }
                 sortRuleScopes(*combined.scopes, context.options.level.level1.selectors_sorting_method);
@@ -318,7 +316,7 @@ pub fn restructureRules(
                 while (p < shared.items.len) {
                     let pair = shared.items[p];
                     let pclone = tokens.items[i].body.items[pair.idx_a].clone(allocator)?;
-                    combined.body.append(allocator, pclone)?;
+                    combined.body.push(pclone)?;
                     tokens.items[i].body.items[pair.idx_a].unused = true;
                     tokens.items[j].body.items[pair.idx_b].unused = true;
                     p += 1;
@@ -335,7 +333,7 @@ pub fn restructureRules(
                 }
 
                 // Insert combined rule right before rule[i]
-                tokens.insert(allocator, i, combined)?;
+                tokens.insert(i, combined)?;
                 changed = true;
                 break;
             }

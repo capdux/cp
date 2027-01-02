@@ -470,27 +470,27 @@ pub fn opStringConcat(alloc: std.mem.Allocator, lhs: Value, rhs: Value): Result(
 }
 
 /// Appends a plain string representation of `v` into `buf` (used by `~` and string coercion).
-pub fn appendSimpleString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), v: Value)! {
+pub fn appendSimpleString(alloc: std.mem.Allocator, buf: *OwnedBytes, v: Value)! {
     switch (v.kind_val) {
         .Undefined => {},
-        .None => buf.appendSlice(alloc, "none")?,
-        .Bool => buf.appendSlice(alloc, if (v.bool_val) "true" else "false")?,
+        .None => buf.appendSlice("none")?,
+        .Bool => buf.appendSlice(if (v.bool_val) "true" else "false")?,
         .Number => {
             switch (v.num_kind) {
                 .I64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.i64_val})?;
                     defer { unsafe { alloc.free(s); } }
-                    buf.appendSlice(alloc, s)?;
+                    buf.appendSlice(s)?;
                 },
                 .U64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.u64_val})?;
                     defer { unsafe { alloc.free(s); } }
-                    buf.appendSlice(alloc, s)?;
+                    buf.appendSlice(s)?;
                 },
                 .F64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{v.f64_val})?;
                     defer { unsafe { alloc.free(s); } }
-                    buf.appendSlice(alloc, s)?;
+                    buf.appendSlice(s)?;
                     let has_dot = false;
                     let i: usize = 0;
                     while (i < s.len) : (i += 1) {
@@ -499,64 +499,64 @@ pub fn appendSimpleString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged
                             break;
                         }
                     }
-                    if (!has_dot) buf.appendSlice(alloc, ".0")?;
+                    if (!has_dot) buf.appendSlice(".0")?;
                 },
             }
         },
-        .String, .Bytes => buf.appendSlice(alloc, v.str_val)?,
+        .String, .Bytes => buf.appendSlice(v.str_val)?,
         .Seq => {
-            buf.append(alloc, '[')?;
+            buf.appendByte('[')?;
             if (items := v.asSeqSlice()) {
                 let i: usize = 0;
                 while (i < items.len) : (i += 1) {
-                    if (i > 0) buf.appendSlice(alloc, ", ")?;
+                    if (i > 0) buf.appendSlice(", ")?;
                     appendReprString(alloc, buf, items[i])?;
                 }
             }
-            buf.append(alloc, ']')?;
+            buf.appendByte(']')?;
         },
         .Map => {
-            buf.append(alloc, '{')?;
+            buf.appendByte('{')?;
             if (entries := v.asMapEntries()) {
                 let i: usize = 0;
                 while (i < entries.len) : (i += 1) {
-                    if (i > 0) buf.appendSlice(alloc, ", ")?;
+                    if (i > 0) buf.appendSlice(", ")?;
                     appendReprString(alloc, buf, entries[i].key)?;
-                    buf.appendSlice(alloc, ": ")?;
+                    buf.appendSlice(": ")?;
                     appendReprString(alloc, buf, entries[i].val)?;
                 }
             }
-            buf.append(alloc, '}')?;
+            buf.appendByte('}')?;
         },
         .Object => {
-            buf.append(alloc, '<')?;
-            buf.appendSlice(alloc, v.obj_kind.name())?;
-            buf.append(alloc, '>')?;
+            buf.appendByte('<')?;
+            buf.appendSlice(v.obj_kind.name())?;
+            buf.appendByte('>')?;
         },
     }
 }
 
 /// Appends a debug/repr-quoted representation of `v` into `buf` (strings wrapped in `"..."`).
-pub fn appendReprString(alloc: std.mem.Allocator, buf: *std.ArrayListUnmanaged(u8), v: Value)! {
+pub fn appendReprString(alloc: std.mem.Allocator, buf: *OwnedBytes, v: Value)! {
     if (v.kind_val == ValueKind.String) {
-        buf.append(alloc, '"')?;
+        buf.appendByte('"')?;
         let i: usize = 0;
         while (i < v.str_val.len) : (i += 1) {
             const b = v.str_val[i];
             switch (b) {
-                '"' => buf.appendSlice(alloc, "\\\"")?,
-                '\\' => buf.appendSlice(alloc, "\\\\")?,
-                '\n' => buf.appendSlice(alloc, "\\n")?,
-                '\r' => buf.appendSlice(alloc, "\\r")?,
-                '\t' => buf.appendSlice(alloc, "\\t")?,
-                else => buf.append(alloc, b)?,
+                '"' => buf.appendSlice("\\\"")?,
+                '\\' => buf.appendSlice("\\\\")?,
+                '\n' => buf.appendSlice("\\n")?,
+                '\r' => buf.appendSlice("\\r")?,
+                '\t' => buf.appendSlice("\\t")?,
+                else => buf.appendByte(b)?,
             }
         }
-        buf.append(alloc, '"')?;
+        buf.appendByte('"')?;
         return;
     }
     if (v.kind_val == ValueKind.Undefined) {
-        buf.appendSlice(alloc, "undefined")?;
+        buf.appendSlice("undefined")?;
         return;
     }
     appendSimpleString(alloc, buf, v)?;

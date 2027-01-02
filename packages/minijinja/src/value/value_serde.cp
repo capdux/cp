@@ -23,33 +23,33 @@ pub struct JsonSerializeOptions {
 /// Serializes a `Value` to JSON and appends it to `out`.
 pub fn writeValueJson(
     alloc: std.mem.Allocator,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *OwnedBytes,
     val: Value,
     opts: JsonSerializeOptions,
     depth: usize,
 )! {
     switch (val.kind_val) {
-        .Undefined, .None => out.appendSlice(alloc, "null")?,
-        .Bool => out.appendSlice(alloc, if (val.bool_val) "true" else "false")?,
+        .Undefined, .None => out.appendSlice("null")?,
+        .Bool => out.appendSlice(if (val.bool_val) "true" else "false")?,
         .Number => {
             switch (val.num_kind) {
                 .I64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{val.i64_val})?;
                     defer { unsafe { alloc.free(s); } }
-                    out.appendSlice(alloc, s)?;
+                    out.appendSlice(s)?;
                 },
                 .U64 => {
                     const s = std.fmt.allocPrint(alloc, "{d}", .{val.u64_val})?;
                     defer { unsafe { alloc.free(s); } }
-                    out.appendSlice(alloc, s)?;
+                    out.appendSlice(s)?;
                 },
                 .F64 => {
                     if (std.math.isNan(val.f64_val) || std.math.isInf(val.f64_val)) {
-                        out.appendSlice(alloc, "null")?;
+                        out.appendSlice("null")?;
                     } else {
                         const s = std.fmt.allocPrint(alloc, "{d}", .{val.f64_val})?;
                         defer { unsafe { alloc.free(s); } }
-                        out.appendSlice(alloc, s)?;
+                        out.appendSlice(s)?;
                     }
                 },
             }
@@ -57,76 +57,76 @@ pub fn writeValueJson(
         .String => writeJsonString(alloc, out, val.str_val, opts.html_safe)?,
         .Bytes => {
             // Serialize bytes as JSON array of byte integers
-            out.append(alloc, '[')?;
+            out.appendByte('[')?;
             let i: usize = 0;
             while (i < val.str_val.len) : (i += 1) {
-                if (i > 0) out.append(alloc, ',')?;
+                if (i > 0) out.appendByte(',')?;
                 const s = std.fmt.allocPrint(alloc, "{d}", .{val.str_val[i]})?;
                 defer { unsafe { alloc.free(s); } }
-                out.appendSlice(alloc, s)?;
+                out.appendSlice(s)?;
             }
-            out.append(alloc, ']')?;
+            out.appendByte(']')?;
         },
         .Seq => {
             const items_opt = val.asSeqSlice();
             if (items_opt == null) {
-                out.appendSlice(alloc, "[]")?;
+                out.appendSlice("[]")?;
                 return;
             }
             const items = items_opt.?;
             if (items.len == 0) {
-                out.appendSlice(alloc, "[]")?;
+                out.appendSlice("[]")?;
                 return;
             }
-            out.append(alloc, '[')?;
+            out.appendByte('[')?;
             let i: usize = 0;
             while (i < items.len) : (i += 1) {
                 if (i > 0) {
                     if (opts.indent_spaces > 0) {
-                        out.append(alloc, ',')?;
+                        out.appendByte(',')?;
                     } else if (opts.compact) {
-                        out.append(alloc, ',')?;
+                        out.appendByte(',')?;
                     } else {
-                        out.appendSlice(alloc, ", ")?;
+                        out.appendSlice(", ")?;
                     }
                 }
                 if (opts.indent_spaces > 0) {
-                    out.append(alloc, '\n')?;
+                    out.appendByte('\n')?;
                     appendIndent(alloc, out, (depth + 1) * opts.indent_spaces)?;
                 }
                 writeValueJson(alloc, out, items[i], opts, depth + 1)?;
             }
             if (opts.indent_spaces > 0) {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
                 appendIndent(alloc, out, depth * opts.indent_spaces)?;
             }
-            out.append(alloc, ']')?;
+            out.appendByte(']')?;
         },
         .Map => {
             const entries_opt = val.asMapEntries();
             if (entries_opt == null) {
-                out.appendSlice(alloc, "{}")?;
+                out.appendSlice("{}")?;
                 return;
             }
             const entries = entries_opt.?;
             if (entries.len == 0) {
-                out.appendSlice(alloc, "{}")?;
+                out.appendSlice("{}")?;
                 return;
             }
-            out.append(alloc, '{')?;
+            out.appendByte('{')?;
             let i: usize = 0;
             while (i < entries.len) : (i += 1) {
                 if (i > 0) {
                     if (opts.indent_spaces > 0) {
-                        out.append(alloc, ',')?;
+                        out.appendByte(',')?;
                     } else if (opts.compact) {
-                        out.append(alloc, ',')?;
+                        out.appendByte(',')?;
                     } else {
-                        out.appendSlice(alloc, ", ")?;
+                        out.appendSlice(", ")?;
                     }
                 }
                 if (opts.indent_spaces > 0) {
-                    out.append(alloc, '\n')?;
+                    out.appendByte('\n')?;
                     appendIndent(alloc, out, (depth + 1) * opts.indent_spaces)?;
                 }
                 if (ks := entries[i].key.asStr()) {
@@ -137,17 +137,17 @@ pub fn writeValueJson(
                     writeJsonString(alloc, out, key_json, opts.html_safe)?;
                 }
                 if (opts.compact && opts.indent_spaces == 0) {
-                    out.append(alloc, ':')?;
+                    out.appendByte(':')?;
                 } else {
-                    out.appendSlice(alloc, ": ")?;
+                    out.appendSlice(": ")?;
                 }
                 writeValueJson(alloc, out, entries[i].val, opts, depth + 1)?;
             }
             if (opts.indent_spaces > 0) {
-                out.append(alloc, '\n')?;
+                out.appendByte('\n')?;
                 appendIndent(alloc, out, depth * opts.indent_spaces)?;
             }
-            out.append(alloc, '}')?;
+            out.appendByte('}')?;
         },
         .Object => {
             writeJsonString(alloc, out, val.obj_kind.name(), opts.html_safe)?;
@@ -155,10 +155,11 @@ pub fn writeValueJson(
     }
 }
 
-fn appendIndent(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), spaces: usize)! {
+fn appendIndent(alloc: std.mem.Allocator, out: *OwnedBytes, spaces: usize)! {
+    * = alloc;
     let i: usize = 0;
     while (i < spaces) : (i += 1) {
-        out.append(alloc, ' ')?;
+        out.appendByte(' ')?;
     }
 }
 

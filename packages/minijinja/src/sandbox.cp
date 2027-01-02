@@ -4,6 +4,7 @@
 // and static resource budgets (max AST nodes, max nesting depth, max fuel).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Span, Result } from "./error.cp";
 import { SyntaxConfig, WhitespaceConfig } from "./syntax.cp";
@@ -58,9 +59,9 @@ pub struct SandboxPolicy {
     max_ast_nodes: usize = 5000,
     max_nesting_depth: usize = 32,
     recommended_fuel: u64 = 50000,
-    allowed_filters: std.ArrayListUnmanaged([]u8) = .empty,
-    allowed_tests: std.ArrayListUnmanaged([]u8) = .empty,
-    allowed_functions: std.ArrayListUnmanaged([]u8) = .empty,
+    allowed_filters: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    allowed_tests: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
+    allowed_functions: ManagedVec<[]u8> = ManagedVec<[]u8>.init(std.heap.page_allocator),
     /// When false, any filter/test/function is allowed unless explicitly listed in allowlist.
     strict_filter_allowlist: bool = false,
     strict_test_allowlist: bool = false,
@@ -98,17 +99,20 @@ pub struct SandboxPolicy {
 
     pub fn allowFilter(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_filter_allowlist = true;
-        _.allowed_filters.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
+        if (_.allowed_filters.len == 0 && _.allowed_filters.buf.len == 0) _.allowed_filters.alloc = alloc;
+        _.allowed_filters.push(unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn allowTest(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_test_allowlist = true;
-        _.allowed_tests.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
+        if (_.allowed_tests.len == 0 && _.allowed_tests.buf.len == 0) _.allowed_tests.alloc = alloc;
+        _.allowed_tests.push(unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn allowFunction(*_, alloc: std.mem.Allocator, name: []const u8)! {
         _.strict_function_allowlist = true;
-        _.allowed_functions.append(alloc, unsafe { alloc.dupe(u8, name) }?)?;
+        if (_.allowed_functions.len == 0 && _.allowed_functions.buf.len == 0) _.allowed_functions.alloc = alloc;
+        _.allowed_functions.push(unsafe { alloc.dupe(u8, name) }?)?;
     }
 
     pub fn isAttributeAllowed(attr_name: []const u8): bool {
@@ -137,13 +141,13 @@ pub struct SandboxPolicy {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.allowed_filters.items.len) : (i += 1) unsafe { alloc.free(_.allowed_filters.items[i]); }
-        _.allowed_filters.deinit(alloc);
+        _.allowed_filters.deinit();
         let j: usize = 0;
         while (j < _.allowed_tests.items.len) : (j += 1) unsafe { alloc.free(_.allowed_tests.items[j]); }
-        _.allowed_tests.deinit(alloc);
+        _.allowed_tests.deinit();
         let k: usize = 0;
         while (k < _.allowed_functions.items.len) : (k += 1) unsafe { alloc.free(_.allowed_functions.items[k]); }
-        _.allowed_functions.deinit(alloc);
+        _.allowed_functions.deinit();
     }
 }
 
@@ -157,10 +161,14 @@ fn sliceContains(list: []const []u8, target: []const u8): bool {
 
 /// Collection of sandbox validation violations.
 pub struct SandboxReport {
-    violations: std.ArrayListUnmanaged(SandboxViolation) = .empty,
+    violations: ManagedVec<SandboxViolation>,
 
     pub static fn init(): SandboxReport {
-        return SandboxReport{ violations: .empty };
+        return SandboxReport{ violations: ManagedVec<SandboxViolation>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): SandboxReport {
+        return SandboxReport{ violations: ManagedVec<SandboxViolation>.init(alloc) };
     }
 
     pub fn isSafe(): bool {
@@ -172,7 +180,8 @@ pub struct SandboxReport {
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, kind: ViolationKind, msg: []const u8, sp: Span)! {
-        _.violations.append(alloc, SandboxViolation{
+        if (_.violations.len == 0 && _.violations.buf.len == 0) _.violations.alloc = alloc;
+        _.violations.push(SandboxViolation{
             kind: kind,
             detail: unsafe { alloc.dupe(u8, msg) }?,
             span: sp,
@@ -184,7 +193,7 @@ pub struct SandboxReport {
         while (i < _.violations.items.len) : (i += 1) {
             _.violations.items[i].deinit(alloc);
         }
-        _.violations.deinit(alloc);
+        _.violations.deinit();
     }
 }
 
@@ -201,7 +210,7 @@ pub fn validateTemplateSafety(
     let arena = ast_res.unwrap();
     defer arena.deinit(alloc);
 
-    let report = SandboxReport.init();
+    let report = SandboxReport.initAlloc(alloc);
     const total_nodes = arena.stmts.items.len + arena.exprs.items.len;
     if (total_nodes > policy.max_ast_nodes) {
         report.add(alloc, ViolationKind.MaxNodesExceeded, "template exceeds maximum AST node budget", Span.zero()) catch {

@@ -1593,15 +1593,14 @@ pub struct Parser {
                 if (first_res.isErr()) return first_res;
                 if (_.matchKind(TokenKind.Comma)) {
                     // Tuple literal `(a, b, ...)` -> compiled as List
-                    let items: std.ArrayListUnmanaged(ExprId) = .empty;
-                    defer items.deinit(_.alloc);
-                    items.append(_.alloc, first_res.unwrap()) catch {
+                    let items = ManagedVec<ExprId>.init(_.alloc);
+                    items.push(first_res.unwrap()) catch {
                         return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                     while (!_.check(TokenKind.ParenClose) && !_.check(TokenKind.Eof)) {
                         const elem = _.parseExpr();
                         if (elem.isErr()) return elem;
-                        items.append(_.alloc, elem.unwrap()) catch {
+                        items.push(elem.unwrap()) catch {
                             return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
                         if (!_.matchKind(TokenKind.Comma)) break;
@@ -1627,13 +1626,12 @@ pub struct Parser {
             },
             .BracketOpen => {
                 * = _.advance();
-                let items: std.ArrayListUnmanaged(ExprId) = .empty;
-                defer items.deinit(_.alloc);
+                let items = ManagedVec<ExprId>.init(_.alloc);
                 if (!_.check(TokenKind.BracketClose)) {
                     while (true) {
                         const elem = _.parseExpr();
                         if (elem.isErr()) return elem;
-                        items.append(_.alloc, elem.unwrap()) catch {
+                        items.push(elem.unwrap()) catch {
                             return Result(ExprId){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                         };
                         if (!_.matchKind(TokenKind.Comma)) break;

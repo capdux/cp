@@ -2,7 +2,7 @@
 // Provides deterministic instruction-count profiling without wall-clock dependencies.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { InstructionKind } from "../compiler/instructions.cp";
@@ -35,10 +35,10 @@ pub struct VmProfiler {
     peak_frame_depth: usize = 0,
     emit_raw_bytes: u64 = 0,
     emit_expr_count: u64 = 0,
-    filter_calls: std.ArrayListUnmanaged(SymbolCounter) = .empty,
-    block_calls: std.ArrayListUnmanaged(SymbolCounter) = .empty,
-    function_calls: std.ArrayListUnmanaged(SymbolCounter) = .empty,
-    trace_events: std.ArrayListUnmanaged(TraceEvent) = .empty,
+    filter_calls: ManagedVec<SymbolCounter> = ManagedVec<SymbolCounter>.init(std.heap.page_allocator),
+    block_calls: ManagedVec<SymbolCounter> = ManagedVec<SymbolCounter>.init(std.heap.page_allocator),
+    function_calls: ManagedVec<SymbolCounter> = ManagedVec<SymbolCounter>.init(std.heap.page_allocator),
+    trace_events: ManagedVec<TraceEvent> = ManagedVec<TraceEvent>.init(std.heap.page_allocator),
     record_trace: bool = false,
     max_trace_events: usize = 4096,
 
@@ -72,7 +72,8 @@ pub struct VmProfiler {
         }
 
         if (_.record_trace && _.trace_events.items.len < _.max_trace_events) {
-            _.trace_events.append(alloc, TraceEvent{
+            if (_.trace_events.len == 0 && _.trace_events.buf.len == 0) _.trace_events.alloc = alloc;
+            _.trace_events.push(TraceEvent{
                 step: _.total_steps,
                 ip: ip,
                 kind: kind,
@@ -130,20 +131,20 @@ pub struct VmProfiler {
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         let i: usize = 0;
         while (i < _.filter_calls.items.len) : (i += 1) _.filter_calls.items[i].deinit(alloc);
-        _.filter_calls.deinit(alloc);
+        _.filter_calls.deinit();
         let j: usize = 0;
         while (j < _.block_calls.items.len) : (j += 1) _.block_calls.items[j].deinit(alloc);
-        _.block_calls.deinit(alloc);
+        _.block_calls.deinit();
         let k: usize = 0;
         while (k < _.function_calls.items.len) : (k += 1) _.function_calls.items[k].deinit(alloc);
-        _.function_calls.deinit(alloc);
-        _.trace_events.deinit(alloc);
+        _.function_calls.deinit();
+        _.trace_events.deinit();
     }
 }
 
 fn incrementCounter(
     alloc: std.mem.Allocator,
-    list: *std.ArrayListUnmanaged(SymbolCounter),
+    list: *ManagedVec<SymbolCounter>,
     sym: []const u8,
     delta: u64,
 )! {
@@ -154,7 +155,8 @@ fn incrementCounter(
             return;
         }
     }
-    list.append(alloc, SymbolCounter{
+    if (list.len == 0 && list.buf.len == 0) list.alloc = alloc;
+    list.push(SymbolCounter{
         name: unsafe { alloc.dupe(u8, sym) }?,
         calls: delta,
         instructions: 0,

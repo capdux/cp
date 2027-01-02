@@ -3,6 +3,7 @@ import { isDigit, strEq, eqIgnoreCase, startsWith, trim } from "cap:ascii";
 import { parseI64, parseU64 } from "cap:fmt";
 import { splitTopLevel, inStringList } from "./utils.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Compatibility options (mirrors lib/options/compatibility.js)
@@ -796,9 +797,9 @@ pub struct MinifyOutput {
     pub styles: string = "",
     pub source_map: string = "",
     pub stats: MinifyStats = MinifyStats{},
-    pub errors: std.ArrayList(string) = std.ArrayList(string).empty,
-    pub warnings: std.ArrayList(string) = std.ArrayList(string).empty,
-    pub inlined_stylesheets: std.ArrayList(string) = std.ArrayList(string).empty,
+    pub errors: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub warnings: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub inlined_stylesheets: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
         if (_.styles.len > 0) unsafe { allocator.free(_.styles); }
@@ -810,27 +811,27 @@ pub struct MinifyOutput {
             unsafe { allocator.free(_.errors.items[i]); }
             i += 1;
         }
-        _.errors.deinit(allocator);
+        _.errors.deinit();
         let j: usize = 0;
         while (j < _.warnings.items.len) {
             unsafe { allocator.free(_.warnings.items[j]); }
             j += 1;
         }
-        _.warnings.deinit(allocator);
+        _.warnings.deinit();
         let k: usize = 0;
         while (k < _.inlined_stylesheets.items.len) {
             unsafe { allocator.free(_.inlined_stylesheets.items[k]); }
             k += 1;
         }
-        _.inlined_stylesheets.deinit(allocator);
+        _.inlined_stylesheets.deinit();
     }
 }
 
 pub struct CleanCssContext {
     pub options: CleanCssOptions = CleanCssOptions{},
-    pub errors: std.ArrayList(string) = std.ArrayList(string).empty,
-    pub warnings: std.ArrayList(string) = std.ArrayList(string).empty,
-    pub inlined_stylesheets: std.ArrayList(string) = std.ArrayList(string).empty,
+    pub errors: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub warnings: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub inlined_stylesheets: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
     pub source: string = "",
     pub original_size: usize = 0,
     pub special_comment_seen: bool = false,
@@ -838,9 +839,9 @@ pub struct CleanCssContext {
     pub static fn init(options: CleanCssOptions): CleanCssContext {
         return CleanCssContext{
             options: options,
-            errors: std.ArrayList(string).empty,
-            warnings: std.ArrayList(string).empty,
-            inlined_stylesheets: std.ArrayList(string).empty,
+            errors: ManagedVec<string>.init(std.heap.page_allocator),
+            warnings: ManagedVec<string>.init(std.heap.page_allocator),
+            inlined_stylesheets: ManagedVec<string>.init(std.heap.page_allocator),
             source: "",
             original_size: 0,
             special_comment_seen: false,
@@ -849,17 +850,20 @@ pub struct CleanCssContext {
 
     pub fn addWarning(*_, allocator: std.mem.Allocator, msg: string)! {
         let dup = unsafe { allocator.dupe(u8, msg) }?;
-        _.warnings.append(allocator, dup)?;
+        if (_.warnings.buf.len == 0) _.warnings.alloc = allocator;
+        _.warnings.push(dup)?;
     }
 
     pub fn addError(*_, allocator: std.mem.Allocator, msg: string)! {
         let dup = unsafe { allocator.dupe(u8, msg) }?;
-        _.errors.append(allocator, dup)?;
+        if (_.errors.buf.len == 0) _.errors.alloc = allocator;
+        _.errors.push(dup)?;
     }
 
     pub fn addInlined(*_, allocator: std.mem.Allocator, path: string)! {
         let dup = unsafe { allocator.dupe(u8, path) }?;
-        _.inlined_stylesheets.append(allocator, dup)?;
+        if (_.inlined_stylesheets.buf.len == 0) _.inlined_stylesheets.alloc = allocator;
+        _.inlined_stylesheets.push(dup)?;
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
@@ -868,18 +872,18 @@ pub struct CleanCssContext {
             unsafe { allocator.free(_.errors.items[i]); }
             i += 1;
         }
-        _.errors.deinit(allocator);
+        _.errors.deinit();
         let j: usize = 0;
         while (j < _.warnings.items.len) {
             unsafe { allocator.free(_.warnings.items[j]); }
             j += 1;
         }
-        _.warnings.deinit(allocator);
+        _.warnings.deinit();
         let k: usize = 0;
         while (k < _.inlined_stylesheets.items.len) {
             unsafe { allocator.free(_.inlined_stylesheets.items[k]); }
             k += 1;
         }
-        _.inlined_stylesheets.deinit(allocator);
+        _.inlined_stylesheets.deinit();
     }
 }

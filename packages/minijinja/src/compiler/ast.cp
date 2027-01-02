@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/compiler/ast.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Span } from "../error.cp";
 import { Value } from "../value/value_core.cp";
 
@@ -165,25 +166,39 @@ pub struct StmtNode {
 
 /// Arena owning all AST nodes, child lists, and constant `Value`s for a parsed template.
 pub struct AstArena {
-    exprs: std.ArrayListUnmanaged(ExprNode) = .empty,
-    stmts: std.ArrayListUnmanaged(StmtNode) = .empty,
-    expr_ids: std.ArrayListUnmanaged(ExprId) = .empty,
-    stmt_ids: std.ArrayListUnmanaged(StmtId) = .empty,
-    call_args: std.ArrayListUnmanaged(CallArg) = .empty,
-    expr_pairs: std.ArrayListUnmanaged(ExprPair) = .empty,
-    named_exprs: std.ArrayListUnmanaged(NamedExpr) = .empty,
-    owned_strings: std.ArrayListUnmanaged([]u8) = .empty,
+    exprs: ManagedVec<ExprNode>,
+    stmts: ManagedVec<StmtNode>,
+    expr_ids: ManagedVec<ExprId>,
+    stmt_ids: ManagedVec<StmtId>,
+    call_args: ManagedVec<CallArg>,
+    expr_pairs: ManagedVec<ExprPair>,
+    named_exprs: ManagedVec<NamedExpr>,
+    owned_strings: ManagedVec<[]u8>,
     root_stmt: StmtId = NO_NODE,
     root_expr: ExprId = NO_NODE,
 
     pub static fn init(): AstArena {
-        return AstArena{};
+        return AstArena.initAlloc(std.heap.page_allocator);
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): AstArena {
+        return AstArena{
+            exprs: ManagedVec<ExprNode>.init(alloc),
+            stmts: ManagedVec<StmtNode>.init(alloc),
+            expr_ids: ManagedVec<ExprId>.init(alloc),
+            stmt_ids: ManagedVec<StmtId>.init(alloc),
+            call_args: ManagedVec<CallArg>.init(alloc),
+            expr_pairs: ManagedVec<ExprPair>.init(alloc),
+            named_exprs: ManagedVec<NamedExpr>.init(alloc),
+            owned_strings: ManagedVec<[]u8>.init(alloc),
+        };
     }
 
     /// Interns an owned string inside the arena so AST nodes can reference it safely.
     pub fn dupeStr(*_, alloc: std.mem.Allocator, s: []const u8): ([]const u8)! {
         const copy = unsafe { alloc.dupe(u8, s) }?;
-        _.owned_strings.append(alloc, copy) catch e => {
+        if (_.owned_strings.buf.len == 0) _.owned_strings.alloc = alloc;
+        _.owned_strings.push(copy) catch e => {
             unsafe { alloc.free(copy); }
             return e;
         };
@@ -192,47 +207,54 @@ pub struct AstArena {
 
     pub fn addExpr(*_, alloc: std.mem.Allocator, node: ExprNode): ExprId! {
         const id: ExprId = u32(_.exprs.items.len);
-        _.exprs.append(alloc, node)?;
+        if (_.exprs.buf.len == 0) _.exprs.alloc = alloc;
+        _.exprs.push(node)?;
         return id;
     }
 
     pub fn addStmt(*_, alloc: std.mem.Allocator, node: StmtNode): StmtId! {
         const id: StmtId = u32(_.stmts.items.len);
-        _.stmts.append(alloc, node)?;
+        if (_.stmts.buf.len == 0) _.stmts.alloc = alloc;
+        _.stmts.push(node)?;
         return id;
     }
 
     pub fn addExprIds(*_, alloc: std.mem.Allocator, ids: []const ExprId): [2]u32! {
         const start: u32 = u32(_.expr_ids.items.len);
-        _.expr_ids.appendSlice(alloc, ids)?;
+        if (_.expr_ids.buf.len == 0) _.expr_ids.alloc = alloc;
+        _.expr_ids.appendSlice(ids)?;
         const out: [2]u32 = [start, u32(ids.len)];
         return out;
     }
 
     pub fn addStmtIds(*_, alloc: std.mem.Allocator, ids: []const StmtId): [2]u32! {
         const start: u32 = u32(_.stmt_ids.items.len);
-        _.stmt_ids.appendSlice(alloc, ids)?;
+        if (_.stmt_ids.buf.len == 0) _.stmt_ids.alloc = alloc;
+        _.stmt_ids.appendSlice(ids)?;
         const out: [2]u32 = [start, u32(ids.len)];
         return out;
     }
 
     pub fn addCallArgs(*_, alloc: std.mem.Allocator, args: []const CallArg): [2]u32! {
         const start: u32 = u32(_.call_args.items.len);
-        _.call_args.appendSlice(alloc, args)?;
+        if (_.call_args.buf.len == 0) _.call_args.alloc = alloc;
+        _.call_args.appendSlice(args)?;
         const out: [2]u32 = [start, u32(args.len)];
         return out;
     }
 
     pub fn addExprPairs(*_, alloc: std.mem.Allocator, pairs: []const ExprPair): [2]u32! {
         const start: u32 = u32(_.expr_pairs.items.len);
-        _.expr_pairs.appendSlice(alloc, pairs)?;
+        if (_.expr_pairs.buf.len == 0) _.expr_pairs.alloc = alloc;
+        _.expr_pairs.appendSlice(pairs)?;
         const out: [2]u32 = [start, u32(pairs.len)];
         return out;
     }
 
     pub fn addNamedExprs(*_, alloc: std.mem.Allocator, list: []const NamedExpr): [2]u32! {
         const start: u32 = u32(_.named_exprs.items.len);
-        _.named_exprs.appendSlice(alloc, list)?;
+        if (_.named_exprs.buf.len == 0) _.named_exprs.alloc = alloc;
+        _.named_exprs.appendSlice(list)?;
         const out: [2]u32 = [start, u32(list.len)];
         return out;
     }
@@ -275,17 +297,17 @@ pub struct AstArena {
         while (i < _.exprs.items.len) : (i += 1) {
             _.exprs.items[i].const_val.deinit(alloc);
         }
-        _.exprs.deinit(alloc);
-        _.stmts.deinit(alloc);
-        _.expr_ids.deinit(alloc);
-        _.stmt_ids.deinit(alloc);
-        _.call_args.deinit(alloc);
-        _.expr_pairs.deinit(alloc);
-        _.named_exprs.deinit(alloc);
+        _.exprs.deinit();
+        _.stmts.deinit();
+        _.expr_ids.deinit();
+        _.stmt_ids.deinit();
+        _.call_args.deinit();
+        _.expr_pairs.deinit();
+        _.named_exprs.deinit();
         let j: usize = 0;
         while (j < _.owned_strings.items.len) : (j += 1) {
             unsafe { alloc.free(_.owned_strings.items[j]); }
         }
-        _.owned_strings.deinit(alloc);
+        _.owned_strings.deinit();
     }
 }

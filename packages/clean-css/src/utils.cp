@@ -3,7 +3,7 @@ import { isSpace, isDigit, isAlpha, isAlnum, isHexDigit, toLowerByte, toUpperByt
 import { writeStr, writeU64, writeI64, parseU64, parseI64 } from "cap:fmt";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // Marker constants (mirrors lib/tokenizer/marker.js)
@@ -110,8 +110,8 @@ pub struct CssToken {
     pub kind: TokenKind = TokenKind.Invalid,
     pub value: string = "",
     pub owns_value: bool = false,
-    pub scopes: std.ArrayList(CssToken) = std.ArrayList(CssToken).empty,
-    pub body: std.ArrayList(CssToken) = std.ArrayList(CssToken).empty,
+    pub scopes: ManagedVec<CssToken> = ManagedVec<CssToken>.init(std.heap.page_allocator),
+    pub body: ManagedVec<CssToken> = ManagedVec<CssToken>.init(std.heap.page_allocator),
     pub meta: SourceMeta = SourceMeta{},
     pub unused: bool = false,
     pub is_special_comment: bool = false,
@@ -123,8 +123,8 @@ pub struct CssToken {
             kind: kind,
             value: value,
             owns_value: false,
-            scopes: std.ArrayList(CssToken).empty,
-            body: std.ArrayList(CssToken).empty,
+            scopes: ManagedVec<CssToken>.init(std.heap.page_allocator),
+            body: ManagedVec<CssToken>.init(std.heap.page_allocator),
             meta: meta,
         };
     }
@@ -135,8 +135,8 @@ pub struct CssToken {
             kind: kind,
             value: dup,
             owns_value: true,
-            scopes: std.ArrayList(CssToken).empty,
-            body: std.ArrayList(CssToken).empty,
+            scopes: ManagedVec<CssToken>.init(allocator),
+            body: ManagedVec<CssToken>.init(allocator),
             meta: meta,
         };
     }
@@ -146,8 +146,19 @@ pub struct CssToken {
             kind: kind,
             value: "",
             owns_value: false,
-            scopes: std.ArrayList(CssToken).empty,
-            body: std.ArrayList(CssToken).empty,
+            scopes: ManagedVec<CssToken>.init(std.heap.page_allocator),
+            body: ManagedVec<CssToken>.init(std.heap.page_allocator),
+            meta: meta,
+        };
+    }
+
+    pub static fn initContainerWithAlloc(allocator: std.mem.Allocator, kind: TokenKind, meta: SourceMeta): CssToken {
+        return CssToken{
+            kind: kind,
+            value: "",
+            owns_value: false,
+            scopes: ManagedVec<CssToken>.init(allocator),
+            body: ManagedVec<CssToken>.init(allocator),
             meta: meta,
         };
     }
@@ -174,8 +185,8 @@ pub struct CssToken {
             kind: _.kind,
             value: "",
             owns_value: false,
-            scopes: std.ArrayList(CssToken).empty,
-            body: std.ArrayList(CssToken).empty,
+            scopes: ManagedVec<CssToken>.init(allocator),
+            body: ManagedVec<CssToken>.init(allocator),
             meta: _.meta,
             unused: _.unused,
             is_special_comment: _.is_special_comment,
@@ -191,13 +202,13 @@ pub struct CssToken {
         let i: usize = 0;
         while (i < _.scopes.items.len) {
             let sc = _.scopes.items[i].clone(allocator)?;
-            copy.scopes.append(allocator, sc)?;
+            copy.scopes.push(sc)?;
             i += 1;
         }
         let j: usize = 0;
         while (j < _.body.items.len) {
             let bd = _.body.items[j].clone(allocator)?;
-            copy.body.append(allocator, bd)?;
+            copy.body.push(bd)?;
             j += 1;
         }
         return copy;
@@ -214,13 +225,13 @@ pub struct CssToken {
             _.scopes.items[i].deinit(allocator);
             i += 1;
         }
-        _.scopes.deinit(allocator);
+        _.scopes.deinit();
         let j: usize = 0;
         while (j < _.body.items.len) {
             _.body.items[j].deinit(allocator);
             j += 1;
         }
-        _.body.deinit(allocator);
+        _.body.deinit();
     }
 
     pub fn propertyName(): string {
@@ -231,22 +242,22 @@ pub struct CssToken {
     }
 }
 
-pub fn deinitTokenList(allocator: std.mem.Allocator, list: *std.ArrayList(CssToken)) {
+pub fn deinitTokenList(allocator: std.mem.Allocator, list: *ManagedVec<CssToken>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(allocator);
         i += 1;
     }
-    list.deinit(allocator);
+    list.deinit();
 }
 
-pub fn cloneTokenList(allocator: std.mem.Allocator, src: []const CssToken): std.ArrayList(CssToken)! {
-    let out = std.ArrayList(CssToken).empty;
+pub fn cloneTokenList(allocator: std.mem.Allocator, src: []const CssToken): ManagedVec<CssToken>! {
+    let out = ManagedVec<CssToken>.init(allocator);
     errdefer deinitTokenList(allocator, *out);
     let i: usize = 0;
     while (i < src.len) {
         let c = src[i].clone(allocator)?;
-        out.append(allocator, c)?;
+        out.push(c)?;
         i += 1;
     }
     return out;
@@ -444,9 +455,8 @@ pub fn splitRespectingQuotes(
     include_separator: bool,
     open_level_char: u8,
     close_level_char: u8,
-): std.ArrayList(string)! {
-    let tokens = std.ArrayList(string).empty;
-    errdefer tokens.deinit(allocator);
+): ManagedVec<string>! {
+    let tokens = ManagedVec<string>.init(allocator);
 
     if (value.len == 0) {
         return tokens;
@@ -479,7 +489,7 @@ pub fn splitRespectingQuotes(
             if (level > 0) level -= 1;
         } else if (ch == separator && level == 0) {
             let end_idx = if (include_separator) i + 1 else i;
-            tokens.append(allocator, value[start..end_idx])?;
+            tokens.push(value[start..end_idx])?;
             start = i + 1;
         }
         i += 1;
@@ -488,21 +498,20 @@ pub fn splitRespectingQuotes(
     if (start <= value.len) {
         let tail = value[start..];
         if (tail.len > 0 || tokens.items.len > 0) {
-            tokens.append(allocator, tail)?;
+            tokens.push(tail)?;
         }
     }
 
     return tokens;
 }
 
-pub fn splitTopLevel(allocator: std.mem.Allocator, value: string, separator: u8): std.ArrayList(string)! {
+pub fn splitTopLevel(allocator: std.mem.Allocator, value: string, separator: u8): ManagedVec<string>! {
     return splitRespectingQuotes(allocator, value, separator, false, '(', ')');
 }
 
 // Split by whitespace respecting quotes and parentheses
-pub fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, value: string): std.ArrayList(string)! {
-    let tokens = std.ArrayList(string).empty;
-    errdefer tokens.deinit(allocator);
+pub fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, value: string): ManagedVec<string>! {
+    let tokens = ManagedVec<string>.init(allocator);
 
     let in_single = false;
     let in_double = false;
@@ -552,7 +561,7 @@ pub fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, value: string): std
             if (level > 0) level -= 1;
         } else if (isWhitespaceByte(ch) && level == 0) {
             if (in_token) {
-                tokens.append(allocator, value[start..i])?;
+                tokens.push(value[start..i])?;
                 in_token = false;
             }
         } else {
@@ -565,7 +574,7 @@ pub fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, value: string): std
     }
 
     if (in_token && start < value.len) {
-        tokens.append(allocator, value[start..])?;
+        tokens.push(value[start..])?;
     }
 
     return tokens;

@@ -124,7 +124,7 @@ pub fn migrateTemplateSyntax(
     if (err := from_syntax.validate()) return Result([]u8){ .Err = err };
     if (err := to_syntax.validate()) return Result([]u8){ .Err = err };
 
-    let out: std.ArrayListUnmanaged(u8) = .empty;
+    let out = OwnedBytes.init(alloc);
     let pos: usize = 0;
 
     while (pos < source.len) {
@@ -146,8 +146,8 @@ pub fn migrateTemplateSyntax(
         }
 
         if (open_kind == 0) {
-            out.append(alloc, source[pos]) catch {
-                out.deinit(alloc);
+            out.appendByte(source[pos]) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             pos += 1;
@@ -164,8 +164,8 @@ pub fn migrateTemplateSyntax(
             else if (open_kind == 2) to_syntax.variable_end
             else to_syntax.comment_end;
 
-        out.appendSlice(alloc, new_open) catch {
-            out.deinit(alloc);
+        out.appendSlice(new_open) catch {
+            out.deinit();
             return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
         };
         pos += open_len;
@@ -176,14 +176,14 @@ pub fn migrateTemplateSyntax(
         while (pos < source.len) {
             if (in_quote != 0) {
                 const c = source[pos];
-                out.append(alloc, c) catch {
-                    out.deinit(alloc);
+                out.appendByte(c) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 pos += 1;
                 if (c == '\\' && pos < source.len) {
-                    out.append(alloc, source[pos]) catch {
-                        out.deinit(alloc);
+                    out.appendByte(source[pos]) catch {
+                        out.deinit();
                         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                     };
                     pos += 1;
@@ -193,8 +193,8 @@ pub fn migrateTemplateSyntax(
                 continue;
             }
             if (startsWithAt(source, pos, old_close)) {
-                out.appendSlice(alloc, new_close) catch {
-                    out.deinit(alloc);
+                out.appendSlice(new_close) catch {
+                    out.deinit();
                     return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
                 };
                 pos += old_close.len;
@@ -205,20 +205,20 @@ pub fn migrateTemplateSyntax(
             if (open_kind != 3 && (c == '"' || c == '\'')) {
                 in_quote = c;
             }
-            out.append(alloc, c) catch {
-                out.deinit(alloc);
+            out.appendByte(c) catch {
+                out.deinit();
                 return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
             };
             pos += 1;
         }
         if (!closed) {
-            out.deinit(alloc);
+            out.deinit();
             return Result([]u8){ .Err = MjError.new(ErrorKind.SyntaxError, "unclosed tag during syntax migration") };
         }
     }
 
-    const owned = out.toOwnedSlice(alloc) catch {
-        out.deinit(alloc);
+    const owned = out.toOwnedSlice() catch {
+        out.deinit();
         return Result([]u8){ .Err = MjError.new(ErrorKind.InternalError, "out of memory") };
     };
     return Result([]u8){ .Ok = owned };

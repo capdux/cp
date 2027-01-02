@@ -3,6 +3,7 @@
 // Ported from `minijinja@3.1.0/src/macros.rs` concepts.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { Value, ValueKind, SeqData, MapData } from "./value/value_core.cp";
@@ -232,14 +233,19 @@ pub fn contextFromKvPairs(alloc: std.mem.Allocator, pairs: []const KvPair): Valu
 /// Layered context combiner that deep-merges an ordered list of context maps
 /// (later layers override earlier layers).
 pub struct ContextOverlay {
-    layers: std.ArrayListUnmanaged(Value) = .empty,
+    layers: ManagedVec<Value>,
 
     pub static fn init(): ContextOverlay {
-        return ContextOverlay{ layers: .empty };
+        return ContextOverlay{ layers: ManagedVec<Value>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): ContextOverlay {
+        return ContextOverlay{ layers: ManagedVec<Value>.init(alloc) };
     }
 
     pub fn addLayer(*_, alloc: std.mem.Allocator, layer: Value)! {
-        _.layers.append(alloc, layer)?;
+        if (_.layers.buf.len == 0) _.layers.alloc = alloc;
+        _.layers.push(layer)?;
     }
 
     pub fn layerCount(): usize {
@@ -264,6 +270,6 @@ pub struct ContextOverlay {
         while (i < _.layers.items.len) : (i += 1) {
             _.layers.items[i].deinit(alloc);
         }
-        _.layers.deinit(alloc);
+        _.layers.deinit();
     }
 }

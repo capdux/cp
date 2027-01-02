@@ -3,6 +3,7 @@
 // Ported from `minijinja@3.1.0/src/vm/state.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "../error.cp";
 import { AutoEscape, UndefinedBehavior } from "../utils.cp";
@@ -37,10 +38,10 @@ pub struct CompiledTemplateEntry {
 /// Owns all compiled templates registered in an `Environment` so the VM can resolve
 /// `{% extends %}`, `{% include %}`, and `{% import %}` without circular dependencies.
 pub struct TemplateStore {
-    entries: std.ArrayListUnmanaged(CompiledTemplateEntry) = .empty,
+    entries: ManagedVec<CompiledTemplateEntry>,
 
     pub static fn init(): TemplateStore {
-        return TemplateStore{ entries: .empty };
+        return TemplateStore{ entries: ManagedVec<CompiledTemplateEntry>.init(std.heap.page_allocator) };
     }
 
     /// Inserts or replaces a compiled template by name.
@@ -65,11 +66,12 @@ pub struct TemplateStore {
                 return;
             }
         }
+        if (_.entries.len == 0 && _.entries.buf.len == 0) _.entries.alloc = alloc;
         const n_copy = unsafe { alloc.dupe(u8, tpl_name) }?;
         errdefer { unsafe { alloc.free(n_copy); } }
         const s_copy = unsafe { alloc.dupe(u8, tpl_source) }?;
         errdefer { unsafe { alloc.free(s_copy); } }
-        _.entries.append(alloc, CompiledTemplateEntry{
+        _.entries.push(CompiledTemplateEntry{
             name: n_copy,
             name_owned: true,
             source: s_copy,
@@ -84,7 +86,12 @@ pub struct TemplateStore {
         while (i < _.entries.items.len) : (i += 1) {
             if (bytesEq(_.entries.items[i].name, tpl_name)) {
                 _.entries.items[i].deinit(alloc);
-                * = _.entries.orderedRemove(i);
+                let j = i;
+                while (j + 1 < _.entries.len) : (j += 1) {
+                    _.entries.buf[j] = _.entries.buf[j + 1];
+                }
+                _.entries.len -= 1;
+                _.entries.items = _.entries.buf[0.._.entries.len];
                 return true;
             }
         }
@@ -122,7 +129,7 @@ pub struct TemplateStore {
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.clear(alloc);
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 
@@ -131,21 +138,22 @@ pub struct TemplateStore {
 pub struct BlockChain {
     name: []const u8 = "",
     /// Stack of `Instructions` pointers from child (0) to oldest ancestor (len - 1).
-    layers: std.ArrayListUnmanaged(*const Instructions) = .empty,
+    layers: ManagedVec<*const Instructions>,
     /// Current active depth during `super()` calls (0 = childmost).
     active_depth: usize = 0,
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.layers.deinit(alloc);
+        * = alloc;
+        _.layers.deinit();
     }
 }
 
 /// Tracks all named blocks across a template inheritance hierarchy (`{% extends %}`).
 pub struct BlockTable {
-    chains: std.ArrayListUnmanaged(BlockChain) = .empty,
+    chains: ManagedVec<BlockChain>,
 
     pub static fn init(): BlockTable {
-        return BlockTable{ chains: .empty };
+        return BlockTable{ chains: ManagedVec<BlockChain>.init(std.heap.page_allocator) };
     }
 
     /// Registers a block layer at the end of its chain (parent layers are appended after child layers).
@@ -153,13 +161,15 @@ pub struct BlockTable {
         let i: usize = 0;
         while (i < _.chains.items.len) : (i += 1) {
             if (bytesEq(_.chains.items[i].name, blk_name)) {
-                _.chains.items[i].layers.append(alloc, blk_instrs)?;
+                if (_.chains.items[i].layers.len == 0 && _.chains.items[i].layers.buf.len == 0) _.chains.items[i].layers.alloc = alloc;
+                _.chains.items[i].layers.push(blk_instrs)?;
                 return;
             }
         }
-        let chain = BlockChain{ name: blk_name, layers: .empty, active_depth: 0 };
-        chain.layers.append(alloc, blk_instrs)?;
-        _.chains.append(alloc, chain)?;
+        if (_.chains.len == 0 && _.chains.buf.len == 0) _.chains.alloc = alloc;
+        let chain = BlockChain{ name: blk_name, layers: ManagedVec<*const Instructions>.init(alloc), active_depth: 0 };
+        chain.layers.push(blk_instrs)?;
+        _.chains.push(chain)?;
     }
 
     /// Registers all blocks from a compiled template `instrs` as parent layers.
@@ -186,7 +196,7 @@ pub struct BlockTable {
         while (i < _.chains.items.len) : (i += 1) {
             _.chains.items[i].deinit(alloc);
         }
-        _.chains.deinit(alloc);
+        _.chains.deinit();
     }
 }
 
@@ -200,7 +210,7 @@ pub struct State {
     objects: ObjectStore = ObjectStore.init(),
     macros: MacroStore = MacroStore.init(),
     blocks: BlockTable = BlockTable.init(),
-    auto_escape_stack: std.ArrayListUnmanaged(AutoEscape) = .empty,
+    auto_escape_stack: ManagedVec<AutoEscape>,
     fuel: FuelTracker = FuelTracker.unlimited(),
     undef_behavior: UndefinedBehavior = UndefinedBehavior.Lenient,
     recursion_limit: usize = DEFAULT_RECURSION_LIMIT,
@@ -229,7 +239,7 @@ pub struct State {
             objects: ObjectStore.init(),
             macros: MacroStore.init(),
             blocks: BlockTable.init(),
-            auto_escape_stack: .empty,
+            auto_escape_stack: ManagedVec<AutoEscape>.init(alloc),
             fuel: FuelTracker.fromOpt(fuel_limit),
             undef_behavior: undef_beh,
             recursion_limit: rec_limit,
@@ -241,7 +251,7 @@ pub struct State {
             functions: null,
             auto_escape_cb: defaultAutoEscapeCallback,
         };
-        st.auto_escape_stack.append(alloc, initial_auto_escape)?;
+        st.auto_escape_stack.push(initial_auto_escape)?;
         return st;
     }
 
@@ -257,7 +267,7 @@ pub struct State {
     }
 
     pub fn pushAutoEscape(*_, mode: AutoEscape)! {
-        _.auto_escape_stack.append(_.alloc, mode)?;
+        _.auto_escape_stack.push(mode)?;
     }
 
     pub fn popAutoEscape(*_) {
@@ -376,6 +386,6 @@ pub struct State {
         _.objects.deinit(_.alloc);
         _.macros.deinit(_.alloc);
         _.blocks.deinit(_.alloc);
-        _.auto_escape_stack.deinit(_.alloc);
+        _.auto_escape_stack.deinit();
     }
 }

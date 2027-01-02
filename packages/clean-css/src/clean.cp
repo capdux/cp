@@ -34,6 +34,7 @@ import {
     serializeSourceMap,
 } from "./writer.cp";
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // CleanCSS struct (mirrors CleanCSS in lib/clean.js)
@@ -83,6 +84,7 @@ pub struct CleanCSS {
 
     pub fn minifyBatch(allocator: std.mem.Allocator, items: []const BatchInput): BatchOutput! {
         let result = BatchOutput.init();
+        result.entries = ManagedVec<BatchOutputEntry>.init(allocator);
         errdefer result.deinit(allocator);
 
         let i: usize = 0;
@@ -90,7 +92,7 @@ pub struct CleanCSS {
             let key_dup = unsafe { allocator.dupe(u8, items[i].key) }?;
             errdefer { unsafe { allocator.free(key_dup); } }
             let min_out = _.minify(allocator, items[i].styles)?;
-            result.entries.append(allocator, BatchOutputEntry{
+            result.entries.push(BatchOutputEntry{
                 key: key_dup,
                 output: min_out,
             })?;
@@ -102,7 +104,7 @@ pub struct CleanCSS {
 
 fn runOptimizeAndSerialize(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
     original_input: string,
 ): MinifyOutput! {
@@ -151,26 +153,26 @@ fn runOptimizeAndSerialize(
             time_spent_ms: 0,
             efficiency: eff,
         },
-        errors: std.ArrayList(string).empty,
-        warnings: std.ArrayList(string).empty,
-        inlined_stylesheets: std.ArrayList(string).empty,
+        errors: ManagedVec<string>.init(allocator),
+        warnings: ManagedVec<string>.init(allocator),
+        inlined_stylesheets: ManagedVec<string>.init(allocator),
     };
     errdefer out.deinit(allocator);
 
     // Move errors, warnings, inlined_stylesheets into output
     let ei: usize = 0;
     while (ei < context.errors.items.len) {
-        out.errors.append(allocator, unsafe { allocator.dupe(u8, context.errors.items[ei]) }?)?;
+        out.errors.push(unsafe { allocator.dupe(u8, context.errors.items[ei]) }?)?;
         ei += 1;
     }
     let wi: usize = 0;
     while (wi < context.warnings.items.len) {
-        out.warnings.append(allocator, unsafe { allocator.dupe(u8, context.warnings.items[wi]) }?)?;
+        out.warnings.push(unsafe { allocator.dupe(u8, context.warnings.items[wi]) }?)?;
         wi += 1;
     }
     let ii: usize = 0;
     while (ii < context.inlined_stylesheets.items.len) {
-        out.inlined_stylesheets.append(allocator, unsafe { allocator.dupe(u8, context.inlined_stylesheets.items[ii]) }?)?;
+        out.inlined_stylesheets.push(unsafe { allocator.dupe(u8, context.inlined_stylesheets.items[ii]) }?)?;
         ii += 1;
     }
 

@@ -3,6 +3,7 @@
 // functions used, and detects circular template inheritance/include cycles.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Span, Result } from "./error.cp";
 import { SyntaxConfig, WhitespaceConfig } from "./syntax.cp";
@@ -33,10 +34,10 @@ pub struct LintDiagnostic {
 
 /// Owned list of unique strings collected during static template analysis.
 pub struct StringSet {
-    items: std.ArrayListUnmanaged([]u8) = .empty,
+    items: ManagedVec<[]u8>,
 
     pub static fn init(): StringSet {
-        return StringSet{ items: .empty };
+        return StringSet{ items: ManagedVec<[]u8>.init(std.heap.page_allocator) };
     }
 
     pub fn contains(s: []const u8): bool {
@@ -49,8 +50,9 @@ pub struct StringSet {
 
     pub fn add(*_, alloc: std.mem.Allocator, s: []const u8)! {
         if (_.contains(s)) return;
+        if (_.items.len == 0 && _.items.buf.len == 0) _.items.alloc = alloc;
         const dup = unsafe { alloc.dupe(u8, s) }?;
-        _.items.append(alloc, dup) catch e => {
+        _.items.push(dup) catch e => {
             unsafe { alloc.free(dup); }
             return e;
         };
@@ -65,7 +67,7 @@ pub struct StringSet {
         while (i < _.items.items.len) : (i += 1) {
             unsafe { alloc.free(_.items.items[i]); }
         }
-        _.items.deinit(alloc);
+        _.items.deinit();
     }
 }
 
@@ -79,14 +81,15 @@ pub struct TemplateAnalysis {
     filters_used: StringSet = StringSet.init(),
     tests_used: StringSet = StringSet.init(),
     functions_used: StringSet = StringSet.init(),
-    diagnostics: std.ArrayListUnmanaged(LintDiagnostic) = .empty,
+    diagnostics: ManagedVec<LintDiagnostic> = ManagedVec<LintDiagnostic>.init(std.heap.page_allocator),
 
     pub static fn init(): TemplateAnalysis {
         return TemplateAnalysis{};
     }
 
     pub fn addDiag(*_, alloc: std.mem.Allocator, sev: LintSeverity, code: []const u8, msg: []const u8, sp: Span)! {
-        _.diagnostics.append(alloc, LintDiagnostic{
+        if (_.diagnostics.len == 0 && _.diagnostics.buf.len == 0) _.diagnostics.alloc = alloc;
+        _.diagnostics.push(LintDiagnostic{
             severity: sev,
             code: code,
             message: unsafe { alloc.dupe(u8, msg) }?,
@@ -125,7 +128,7 @@ pub struct TemplateAnalysis {
         while (i < _.diagnostics.items.len) : (i += 1) {
             _.diagnostics.items[i].deinit(alloc);
         }
-        _.diagnostics.deinit(alloc);
+        _.diagnostics.deinit();
     }
 }
 
@@ -369,7 +372,7 @@ pub struct DepEdge {
 /// Template dependency graph supporting cycle detection across `extends`/`include`/`import`.
 pub struct TemplateDepGraph {
     nodes: StringSet = StringSet.init(),
-    edges: std.ArrayListUnmanaged(DepEdge) = .empty,
+    edges: ManagedVec<DepEdge> = ManagedVec<DepEdge>.init(std.heap.page_allocator),
 
     pub static fn init(): TemplateDepGraph {
         return TemplateDepGraph{};
@@ -382,7 +385,8 @@ pub struct TemplateDepGraph {
         errdefer { unsafe { alloc.free(f_copy); } }
         const t_copy = unsafe { alloc.dupe(u8, to_tpl) }?;
         errdefer { unsafe { alloc.free(t_copy); } }
-        _.edges.append(alloc, DepEdge{ from: f_copy, to: t_copy })?;
+        if (_.edges.len == 0 && _.edges.buf.len == 0) _.edges.alloc = alloc;
+        _.edges.push(DepEdge{ from: f_copy, to: t_copy })?;
     }
 
     /// Detects whether the template dependency graph contains any cycle using 3-color DFS.
@@ -434,6 +438,6 @@ pub struct TemplateDepGraph {
             unsafe { alloc.free(_.edges.items[i].from); }
             unsafe { alloc.free(_.edges.items[i].to); }
         }
-        _.edges.deinit(alloc);
+        _.edges.deinit();
     }
 }

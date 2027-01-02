@@ -7,6 +7,7 @@
 // Ported from `minijinja@3.1.0/src/tests.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { isAlpha, toLowerByte, toUpperByte } from "cap:ascii";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -19,29 +20,30 @@ pub type CustomTestFn = *const fn (alloc: std.mem.Allocator, val: Value, args: [
 
 /// Registered custom test entry.
 pub struct CustomTestEntry {
-    name: []const u8 = "",
+    name: OwnedBytes,
     func: CustomTestFn,
 }
 
 /// Registry holding user-defined custom tests registered on an `Environment`.
 pub struct TestRegistry {
-    entries: std.ArrayListUnmanaged(CustomTestEntry) = .empty,
+    entries: ManagedVec<CustomTestEntry>,
 
     pub static fn init(): TestRegistry {
-        return TestRegistry{ entries: .empty };
+        return TestRegistry{ entries: ManagedVec<CustomTestEntry>.init(std.heap.page_allocator) };
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, test_name: []const u8, func: CustomTestFn)! {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            if (bytesEq(_.entries.items[i].name, test_name)) {
+            if (bytesEq(_.entries.items[i].name.asSlice(), test_name)) {
                 _.entries.items[i].func = func;
                 return;
             }
         }
-        const dup = alloc.dupe(u8, test_name)?;
-        _.entries.append(alloc, CustomTestEntry{ name: dup, func: func }) catch e => {
-            alloc.free(dup);
+        if (_.entries.len == 0 && _.entries.buf.len == 0) _.entries.alloc = alloc;
+        let dup = OwnedBytes.fromSlice(alloc, test_name)?;
+        _.entries.push(CustomTestEntry{ name: dup, func: func }) catch e => {
+            dup.deinit();
             return e;
         };
     }
@@ -49,7 +51,7 @@ pub struct TestRegistry {
     pub fn get(test_name: []const u8): CustomTestFn? {
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            if (bytesEq(_.entries.items[i].name, test_name)) return _.entries.items[i].func;
+            if (bytesEq(_.entries.items[i].name.asSlice(), test_name)) return _.entries.items[i].func;
         }
         return null;
     }
@@ -66,11 +68,12 @@ pub struct TestRegistry {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        * = alloc;
         let i: usize = 0;
         while (i < _.entries.items.len) : (i += 1) {
-            alloc.free(_.entries.items[i].name);
+            _.entries.items[i].name.deinit();
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 

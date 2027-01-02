@@ -2,6 +2,7 @@
 // Ported from `minijinja@3.1.0/src/output.rs`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { AutoEscape, writeHtmlEscaped, writeJsonString } from "./utils.cp";
 
 /// Mode of a capture frame on `Output`'s capture stack.
@@ -15,24 +16,25 @@ pub enum CaptureMode {
 /// A single capture buffer frame pushed onto `Output`.
 pub struct CaptureFrame {
     mode: CaptureMode = CaptureMode.Capture,
-    buf: std.ArrayListUnmanaged(u8) = .empty,
+    buf: OwnedBytes,
 
     pub static fn capture(): CaptureFrame {
         return CaptureFrame{
             mode: CaptureMode.Capture,
-            buf: .empty,
+            buf: OwnedBytes.init(std.heap.page_allocator),
         };
     }
 
     pub static fn discard(): CaptureFrame {
         return CaptureFrame{
             mode: CaptureMode.Discard,
-            buf: .empty,
+            buf: OwnedBytes.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buf.deinit(alloc);
+        * = alloc;
+        _.buf.deinit();
     }
 }
 
@@ -42,8 +44,8 @@ pub struct CaptureFrame {
 /// Mirrors `minijinja::output::Output`.
 pub struct Output {
     alloc: std.mem.Allocator,
-    primary: std.ArrayListUnmanaged(u8) = .empty,
-    captures: std.ArrayListUnmanaged(CaptureFrame) = .empty,
+    primary: OwnedBytes,
+    captures: ManagedVec<CaptureFrame>,
     auto_escape: AutoEscape = AutoEscape.none(),
     write_limit: usize? = null,
     bytes_written: usize = 0,
@@ -52,8 +54,8 @@ pub struct Output {
     pub static fn init(alloc: std.mem.Allocator): Output {
         return Output{
             alloc: alloc,
-            primary: .empty,
-            captures: .empty,
+            primary: OwnedBytes.init(alloc),
+            captures: ManagedVec<CaptureFrame>.init(alloc),
             auto_escape: AutoEscape.none(),
             write_limit: null,
             bytes_written: 0,
@@ -63,7 +65,7 @@ pub struct Output {
     /// Creates a new `Output` with pre-reserved primary buffer capacity.
     pub static fn initCapacity(alloc: std.mem.Allocator, cap: usize): Output! {
         let out = Output.init(alloc);
-        out.primary.ensureTotalCapacity(alloc, cap)?;
+        out.primary.ensureUnusedCapacity(cap)?;
         return out;
     }
 
@@ -108,9 +110,9 @@ pub struct Output {
 
     /// Pushes a new capture frame onto the capture stack.
     pub fn beginCapture(*_, mode: CaptureMode)! {
-        _.captures.append(_.alloc, CaptureFrame{
+        _.captures.push(CaptureFrame{
             mode: mode,
-            buf: .empty,
+            buf: OwnedBytes.init(_.alloc),
         })?;
     }
 
@@ -125,7 +127,7 @@ pub struct Output {
             frame.deinit(_.alloc);
             return unsafe { _.alloc.dupe(u8, "") };
         }
-        return frame.buf.toOwnedSlice(_.alloc);
+        return frame.buf.toOwnedSlice();
     }
 
     /// Writes raw unescaped bytes to the active buffer (or discards them if discarding).
@@ -139,14 +141,14 @@ pub struct Output {
             if (lim := _.write_limit) {
                 if (_.bytes_written + s.len > lim) return error.WriteLimitExceeded;
             }
-            _.captures.items[idx].buf.appendSlice(_.alloc, s)?;
+            _.captures.items[idx].buf.appendSlice(s)?;
             _.bytes_written += s.len;
             return;
         }
         if (lim := _.write_limit) {
             if (_.bytes_written + s.len > lim) return error.WriteLimitExceeded;
         }
-        _.primary.appendSlice(_.alloc, s)?;
+        _.primary.appendSlice(s)?;
         _.bytes_written += s.len;
     }
 
@@ -172,15 +174,13 @@ pub struct Output {
             return;
         }
         if (_.auto_escape.isHtml()) {
-            let tmp: std.ArrayListUnmanaged(u8) = .empty;
-            defer tmp.deinit(_.alloc);
+            let tmp = OwnedBytes.init(_.alloc);
             writeHtmlEscaped(_.alloc, *tmp, s)?;
             _.writeStr(tmp.items)?;
             return;
         }
         if (_.auto_escape.isJson()) {
-            let tmp: std.ArrayListUnmanaged(u8) = .empty;
-            defer tmp.deinit(_.alloc);
+            let tmp = OwnedBytes.init(_.alloc);
             writeJsonString(_.alloc, *tmp, s, false)?;
             _.writeStr(tmp.items)?;
             return;
@@ -254,7 +254,7 @@ pub struct Output {
 
     /// Transfers ownership of the primary output buffer to the caller.
     pub fn toOwnedSlice(*_): ([]u8)! {
-        return _.primary.toOwnedSlice(_.alloc);
+        return _.primary.toOwnedSlice();
     }
 
     /// Clears the primary buffer without releasing capacity.
@@ -269,7 +269,7 @@ pub struct Output {
         while (i < _.captures.items.len) : (i += 1) {
             _.captures.items[i].deinit(_.alloc);
         }
-        _.captures.deinit(_.alloc);
-        _.primary.deinit(_.alloc);
+        _.captures.deinit();
+        _.primary.deinit();
     }
 }

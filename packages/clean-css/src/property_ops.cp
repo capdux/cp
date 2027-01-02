@@ -32,8 +32,8 @@ import { ManagedVec } from "cap:col";
 pub struct WrappedProperty {
     pub name: string = "",
     pub owns_name: bool = false,
-    pub values: std.ArrayList(string) = std.ArrayList(string).empty,
-    pub components: std.ArrayList(WrappedProperty) = std.ArrayList(WrappedProperty).empty,
+    pub values: ManagedVec<string> = ManagedVec<string>.init(std.heap.page_allocator),
+    pub components: ManagedVec<WrappedProperty> = ManagedVec<WrappedProperty>.init(std.heap.page_allocator),
     pub important: bool = false,
     pub dirty: bool = false,
     pub shorthand: bool = false,
@@ -48,15 +48,16 @@ pub struct WrappedProperty {
         return WrappedProperty{
             name: dup,
             owns_name: true,
-            values: std.ArrayList(string).empty,
-            components: std.ArrayList(WrappedProperty).empty,
+            values: ManagedVec<string>.init(allocator),
+            components: ManagedVec<WrappedProperty>.init(allocator),
             meta: meta,
         };
     }
 
     pub fn addValue(*_, allocator: std.mem.Allocator, val: string)! {
         let dup = unsafe { allocator.dupe(u8, val) }?;
-        _.values.append(allocator, dup)?;
+        if (_.values.buf.len == 0) _.values.alloc = allocator;
+        _.values.push(dup)?;
     }
 
     pub fn setSingleValue(*_, allocator: std.mem.Allocator, val: string)! {
@@ -67,7 +68,8 @@ pub struct WrappedProperty {
         }
         _.values.clearRetainingCapacity();
         let dup = unsafe { allocator.dupe(u8, val) }?;
-        _.values.append(allocator, dup)?;
+        if (_.values.buf.len == 0) _.values.alloc = allocator;
+        _.values.push(dup)?;
         _.dirty = true;
     }
 
@@ -103,7 +105,7 @@ pub struct WrappedProperty {
         let j: usize = 0;
         while (j < _.components.items.len) {
             let cc = _.components.items[j].clone(allocator)?;
-            copy.components.append(allocator, cc)?;
+            copy.components.push(cc)?;
             j += 1;
         }
         return copy;
@@ -132,23 +134,23 @@ pub struct WrappedProperty {
             unsafe { allocator.free(_.values.items[i]); }
             i += 1;
         }
-        _.values.deinit(allocator);
+        _.values.deinit();
         let j: usize = 0;
         while (j < _.components.items.len) {
             _.components.items[j].deinit(allocator);
             j += 1;
         }
-        _.components.deinit(allocator);
+        _.components.deinit();
     }
 }
 
-pub fn deinitWrappedList(allocator: std.mem.Allocator, list: *std.ArrayList(WrappedProperty)) {
+pub fn deinitWrappedList(allocator: std.mem.Allocator, list: *ManagedVec<WrappedProperty>) {
     let i: usize = 0;
     while (i < list.items.len) {
         list.items[i].deinit(allocator);
         i += 1;
     }
-    list.deinit(allocator);
+    list.deinit();
 }
 
 // ---------------------------------------------------------------------------
@@ -159,8 +161,8 @@ pub fn wrapForOptimizing(
     allocator: std.mem.Allocator,
     tokens: []const CssToken,
     include_hacks: bool,
-): std.ArrayList(WrappedProperty)! {
-    let out = std.ArrayList(WrappedProperty).empty;
+): ManagedVec<WrappedProperty>! {
+    let out = ManagedVec<WrappedProperty>.init(allocator);
     errdefer deinitWrappedList(allocator, *out);
 
     let i: usize = 0;
@@ -168,7 +170,7 @@ pub fn wrapForOptimizing(
         let tok = tokens[i];
         if (tok.kind == TokenKind.Property && tok.body.items.len > 0) {
             let wp = wrapSingle(allocator, tok, i, include_hacks)?;
-            out.append(allocator, wp)?;
+            out.push(wp)?;
         }
         i += 1;
     }
@@ -236,7 +238,7 @@ pub fn wrapSingle(
 pub fn restoreFromOptimizing(
     allocator: std.mem.Allocator,
     wrapped: []const WrappedProperty,
-    out_tokens: *std.ArrayList(CssToken),
+    out_tokens: *ManagedVec<CssToken>,
 )! {
     // Clear existing property tokens and rebuild from active wrapped properties
     let i: usize = 0;
@@ -258,7 +260,7 @@ pub fn restoreFromOptimizing(
             continue;
         }
 
-        let ptok = CssToken.initContainer(TokenKind.Property, wp.meta);
+        let ptok = CssToken.initContainerWithAlloc(allocator, TokenKind.Property, wp.meta);
         errdefer ptok.deinit(allocator);
         ptok.is_important = wp.important;
 
@@ -272,21 +274,21 @@ pub fn restoreFromOptimizing(
         defer { unsafe { allocator.free(full_name); } }
 
         let name_tok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyName, full_name, wp.meta)?;
-        ptok.body.append(allocator, name_tok)?;
+        ptok.body.push(name_tok)?;
 
         let v: usize = 0;
         while (v < wp.values.items.len) {
             let vtok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, wp.values.items[v], wp.meta)?;
-            ptok.body.append(allocator, vtok)?;
+            ptok.body.push(vtok)?;
             v += 1;
         }
 
         if (wp.important) {
             let itok = CssToken.initOwnedLeaf(allocator, TokenKind.PropertyValue, "!important", wp.meta)?;
-            ptok.body.append(allocator, itok)?;
+            ptok.body.push(itok)?;
         }
 
-        out_tokens.append(allocator, ptok)?;
+        out_tokens.push(ptok)?;
         k += 1;
     }
 }
@@ -403,7 +405,7 @@ pub fn breakUpShorthand(
             errdefer comp.deinit(allocator);
             comp.important = prop.important;
             comp.addValue(allocator, gv)?;
-            prop.components.append(allocator, comp)?;
+            prop.components.push(comp)?;
             i += 1;
         }
         return true;
@@ -464,7 +466,7 @@ fn breakUpFourValues(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[i])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         i += 1;
     }
     return true;
@@ -488,7 +490,7 @@ fn breakUpTwoValues(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[i])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         i += 1;
     }
     return true;
@@ -534,7 +536,7 @@ fn breakUpBorder(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -589,7 +591,7 @@ fn breakUpBorderRadius(
         if (!strEq(h[k], v[k])) {
             comp.addValue(allocator, v[k])?;
         }
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -634,7 +636,7 @@ fn breakUpOutline(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -679,7 +681,7 @@ fn breakUpListStyle(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -770,14 +772,14 @@ fn breakUpBackground(
     clip.important = prop.important;
     color.important = prop.important;
 
-    prop.components.append(allocator, image)?;
-    prop.components.append(allocator, position)?;
-    prop.components.append(allocator, size)?;
-    prop.components.append(allocator, repeat)?;
-    prop.components.append(allocator, attachment)?;
-    prop.components.append(allocator, origin)?;
-    prop.components.append(allocator, clip)?;
-    prop.components.append(allocator, color)?;
+    prop.components.push(image)?;
+    prop.components.push(position)?;
+    prop.components.push(size)?;
+    prop.components.push(repeat)?;
+    prop.components.push(attachment)?;
+    prop.components.push(origin)?;
+    prop.components.push(clip)?;
+    prop.components.push(color)?;
     return true;
 }
 
@@ -833,7 +835,7 @@ fn breakUpFont(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, fixed_vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
 
@@ -844,7 +846,7 @@ fn breakUpFont(
         family.addValue(allocator, prop.values.items[i])?;
         i += 1;
     }
-    prop.components.append(allocator, family)?;
+    prop.components.push(family)?;
     return true;
 }
 
@@ -904,7 +906,7 @@ fn breakUpAnimation(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -954,7 +956,7 @@ fn breakUpTransition(
         errdefer comp.deinit(allocator);
         comp.important = prop.important;
         comp.addValue(allocator, vals[k])?;
-        prop.components.append(allocator, comp)?;
+        prop.components.push(comp)?;
         k += 1;
     }
     return true;
@@ -1013,8 +1015,9 @@ pub fn restoreShorthandValues(
         unsafe { allocator.free(prop.values.items[i]); }
         i += 1;
     }
-    prop.values.deinit(allocator);
+    prop.values.deinit();
     prop.values = new_vals;
+    new_vals = ManagedVec<string>.init(allocator);
     prop.dirty = true;
     return true;
 }
@@ -1022,7 +1025,7 @@ pub fn restoreShorthandValues(
 pub fn restoreFourValues(
     allocator: std.mem.Allocator,
     comps: []const WrappedProperty,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     if (comps.len != 4) return;
     let v0 = if (comps[0].values.items.len > 0) comps[0].values.items[0] else "0";
@@ -1031,34 +1034,34 @@ pub fn restoreFourValues(
     let v3 = if (comps[3].values.items.len > 0) comps[3].values.items[0] else "0";
 
     if (strEq(v0, v1) && strEq(v1, v2) && strEq(v2, v3)) {
-        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v0) }?)?;
     } else if (strEq(v0, v2) && strEq(v1, v3)) {
-        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v0) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v1) }?)?;
     } else if (strEq(v1, v3)) {
-        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v2) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v0) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v1) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v2) }?)?;
     } else {
-        out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v2) }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, v3) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v0) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v1) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v2) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v3) }?)?;
     }
 }
 
 pub fn restoreTwoValues(
     allocator: std.mem.Allocator,
     comps: []const WrappedProperty,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     if (comps.len != 2) return;
     let v0 = if (comps[0].values.items.len > 0) comps[0].values.items[0] else "0";
     let v1 = if (comps[1].values.items.len > 0) comps[1].values.items[0] else "0";
 
-    out.append(allocator, unsafe { allocator.dupe(u8, v0) }?)?;
+    out.push(unsafe { allocator.dupe(u8, v0) }?)?;
     if (!strEq(v0, v1)) {
-        out.append(allocator, unsafe { allocator.dupe(u8, v1) }?)?;
+        out.push(unsafe { allocator.dupe(u8, v1) }?)?;
     }
 }
 
@@ -1066,7 +1069,7 @@ fn restoreWithoutDefaults(
     allocator: std.mem.Allocator,
     comps: []const WrappedProperty,
     desc: PropertyDescriptor,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     let i: usize = 0;
     while (i < comps.len) {
@@ -1077,7 +1080,7 @@ fn restoreWithoutDefaults(
         if (!is_default) {
             let j: usize = 0;
             while (j < comp.values.items.len) {
-                out.append(allocator, unsafe { allocator.dupe(u8, comp.values.items[j]) }?)?;
+                out.push(unsafe { allocator.dupe(u8, comp.values.items[j]) }?)?;
                 j += 1;
             }
         }
@@ -1087,7 +1090,7 @@ fn restoreWithoutDefaults(
     if (out.items.len == 0) {
         let fallback = if (desc.shortest_value.len > 0) desc.shortest_value else desc.default_value;
         if (fallback.len > 0) {
-            out.append(allocator, unsafe { allocator.dupe(u8, fallback) }?)?;
+            out.push(unsafe { allocator.dupe(u8, fallback) }?)?;
         }
     }
 }
@@ -1095,7 +1098,7 @@ fn restoreWithoutDefaults(
 fn restoreBackground(
     allocator: std.mem.Allocator,
     comps: []const WrappedProperty,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     if (comps.len != 8) return;
     // Order: color, image, position (/ size), repeat, attachment, origin, clip
@@ -1110,11 +1113,11 @@ fn restoreBackground(
 
     // Color
     if (color.values.items.len > 0 && !eqIgnoreCase(color.values.items[0], "transparent")) {
-        out.append(allocator, unsafe { allocator.dupe(u8, color.values.items[0]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, color.values.items[0]) }?)?;
     }
     // Image
     if (image.values.items.len > 0 && !eqIgnoreCase(image.values.items[0], "none")) {
-        out.append(allocator, unsafe { allocator.dupe(u8, image.values.items[0]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, image.values.items[0]) }?)?;
     }
     // Position & Size
     let has_size = size.values.items.len > 0 && !eqIgnoreCase(size.values.items[0], "auto");
@@ -1124,14 +1127,14 @@ fn restoreBackground(
     if (!pos_is_default || has_size) {
         let p: usize = 0;
         while (p < position.values.items.len) {
-            out.append(allocator, unsafe { allocator.dupe(u8, position.values.items[p]) }?)?;
+            out.push(unsafe { allocator.dupe(u8, position.values.items[p]) }?)?;
             p += 1;
         }
         if (has_size) {
-            out.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
+            out.push(unsafe { allocator.dupe(u8, "/") }?)?;
             let s: usize = 0;
             while (s < size.values.items.len) {
-                out.append(allocator, unsafe { allocator.dupe(u8, size.values.items[s]) }?)?;
+                out.push(unsafe { allocator.dupe(u8, size.values.items[s]) }?)?;
                 s += 1;
             }
         }
@@ -1140,57 +1143,57 @@ fn restoreBackground(
     if (repeat.values.items.len > 0 && !(repeat.values.items.len == 1 && eqIgnoreCase(repeat.values.items[0], "repeat"))) {
         let r: usize = 0;
         while (r < repeat.values.items.len) {
-            out.append(allocator, unsafe { allocator.dupe(u8, repeat.values.items[r]) }?)?;
+            out.push(unsafe { allocator.dupe(u8, repeat.values.items[r]) }?)?;
             r += 1;
         }
     }
     // Attachment
     if (attachment.values.items.len > 0 && !eqIgnoreCase(attachment.values.items[0], "scroll")) {
-        out.append(allocator, unsafe { allocator.dupe(u8, attachment.values.items[0]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, attachment.values.items[0]) }?)?;
     }
     // Origin & Clip
     let orig_def = origin.values.items.len == 1 && eqIgnoreCase(origin.values.items[0], "padding-box");
     let clip_def = clip.values.items.len == 1 && eqIgnoreCase(clip.values.items[0], "border-box");
     if (!orig_def || !clip_def) {
         if (origin.values.items.len > 0) {
-            out.append(allocator, unsafe { allocator.dupe(u8, origin.values.items[0]) }?)?;
+            out.push(unsafe { allocator.dupe(u8, origin.values.items[0]) }?)?;
         }
         if (clip.values.items.len > 0 && (origin.values.items.len == 0 || !eqIgnoreCase(clip.values.items[0], origin.values.items[0]))) {
-            out.append(allocator, unsafe { allocator.dupe(u8, clip.values.items[0]) }?)?;
+            out.push(unsafe { allocator.dupe(u8, clip.values.items[0]) }?)?;
         }
     }
 
     if (out.items.len == 0) {
-        out.append(allocator, unsafe { allocator.dupe(u8, "0 0") }?)?;
+        out.push(unsafe { allocator.dupe(u8, "0 0") }?)?;
     }
 }
 
 fn restoreFont(
     allocator: std.mem.Allocator,
     comps: []const WrappedProperty,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     if (comps.len != 7) return;
     // style, variant, weight, stretch
     let i: usize = 0;
     while (i < 4) {
         if (comps[i].values.items.len > 0 && !eqIgnoreCase(comps[i].values.items[0], "normal")) {
-            out.append(allocator, unsafe { allocator.dupe(u8, comps[i].values.items[0]) }?)?;
+            out.push(unsafe { allocator.dupe(u8, comps[i].values.items[0]) }?)?;
         }
         i += 1;
     }
     // size (/ line-height)
     if (comps[4].values.items.len > 0) {
-        out.append(allocator, unsafe { allocator.dupe(u8, comps[4].values.items[0]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, comps[4].values.items[0]) }?)?;
     }
     if (comps[5].values.items.len > 0 && !eqIgnoreCase(comps[5].values.items[0], "normal")) {
-        out.append(allocator, unsafe { allocator.dupe(u8, "/") }?)?;
-        out.append(allocator, unsafe { allocator.dupe(u8, comps[5].values.items[0]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, "/") }?)?;
+        out.push(unsafe { allocator.dupe(u8, comps[5].values.items[0]) }?)?;
     }
     // family
     let f: usize = 0;
     while (f < comps[6].values.items.len) {
-        out.append(allocator, unsafe { allocator.dupe(u8, comps[6].values.items[f]) }?)?;
+        out.push(unsafe { allocator.dupe(u8, comps[6].values.items[f]) }?)?;
         f += 1;
     }
 }

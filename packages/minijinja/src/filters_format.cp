@@ -4,6 +4,7 @@
 // Ported from `minijinja@3.1.0/src/filters.rs`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
 import { parseIntLiteral, parseFloatLiteral } from "./utils.cp";
@@ -107,10 +108,14 @@ pub struct CustomFilterEntry {
 
 /// Registry holding user-defined custom filters registered on an `Environment`.
 pub struct FilterRegistry {
-    entries: std.ArrayListUnmanaged(CustomFilterEntry) = .empty,
+    entries: ManagedVec<CustomFilterEntry>,
 
     pub static fn init(): FilterRegistry {
-        return FilterRegistry{ entries: .empty };
+        return FilterRegistry{ entries: ManagedVec<CustomFilterEntry>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): FilterRegistry {
+        return FilterRegistry{ entries: ManagedVec<CustomFilterEntry>.init(alloc) };
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, flt_name: []const u8, func: CustomFilterFn)! {
@@ -122,7 +127,8 @@ pub struct FilterRegistry {
             }
         }
         const dup = unsafe { alloc.dupe(u8, flt_name) }?;
-        _.entries.append(alloc, CustomFilterEntry{ name: dup, func: func }) catch e => {
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(CustomFilterEntry{ name: dup, func: func }) catch e => {
             unsafe { alloc.free(dup); }
             return e;
         };
@@ -152,7 +158,7 @@ pub struct FilterRegistry {
         while (i < _.entries.items.len) : (i += 1) {
             unsafe { alloc.free(_.entries.items[i].name); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 

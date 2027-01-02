@@ -22,7 +22,7 @@ import { OwnedBytes } from "cap:col";
 // Serializer state
 // ---------------------------------------------------------------------------
 pub struct WriterState {
-    pub out: std.ArrayList(u8) = std.ArrayList(u8).empty,
+    pub out: OwnedBytes = OwnedBytes.init(std.heap.page_allocator),
     pub indent_level: usize = 0,
     pub line_len: usize = 0,
     pub format: FormatOptions = FormatOptions{},
@@ -30,7 +30,7 @@ pub struct WriterState {
 
     pub static fn init(context: CleanCssContext): WriterState {
         return WriterState{
-            out: std.ArrayList(u8).empty,
+            out: OwnedBytes.init(std.heap.page_allocator),
             indent_level: 0,
             line_len: 0,
             format: context.options.format,
@@ -39,27 +39,31 @@ pub struct WriterState {
     }
 
     pub fn writeSlice(*_, allocator: std.mem.Allocator, s: string)! {
-        _.out.appendSlice(allocator, s)?;
+        if (_.out.buf.len == 0) _.out.alloc = allocator;
+        _.out.appendSlice(s)?;
         _.line_len += s.len;
     }
 
     pub fn writeByte(*_, allocator: std.mem.Allocator, ch: u8)! {
-        _.out.append(allocator, ch)?;
+        if (_.out.buf.len == 0) _.out.alloc = allocator;
+        _.out.appendByte(ch)?;
         _.line_len += 1;
     }
 
     pub fn writeBreak(*_, allocator: std.mem.Allocator)! {
         if (!_.format.enabled) return;
-        _.out.appendSlice(allocator, _.format.break_with)?;
+        if (_.out.buf.len == 0) _.out.alloc = allocator;
+        _.out.appendSlice(_.format.break_with)?;
         _.line_len = 0;
     }
 
     pub fn writeIndent(*_, allocator: std.mem.Allocator)! {
         if (!_.format.enabled || _.format.indent_by == 0 || _.indent_level == 0) return;
+        if (_.out.buf.len == 0) _.out.alloc = allocator;
         let total = _.indent_level * _.format.indent_by;
         let i: usize = 0;
         while (i < total) {
-            _.out.append(allocator, _.format.indent_with)?;
+            _.out.appendByte(_.format.indent_with)?;
             _.line_len += 1;
             i += 1;
         }
@@ -72,7 +76,8 @@ pub struct WriterState {
     }
 
     pub fn deinit(*_, allocator: std.mem.Allocator) {
-        _.out.deinit(allocator);
+        * = allocator;
+        _.out.deinit();
     }
 }
 
@@ -85,6 +90,7 @@ pub fn serializeStyles(
     context: CleanCssContext,
 ): string! {
     let state = WriterState.init(context);
+    state.out = OwnedBytes.init(allocator);
     errdefer state.deinit(allocator);
 
     writeTokenList(allocator, *state, tokens, true)?;
@@ -95,11 +101,11 @@ pub fn serializeStyles(
         while (state.out.items.len >= bw.len
             && strEq(state.out.items[(state.out.items.len - bw.len)..], bw))
         {
-            state.out.shrinkRetainingCapacity(state.out.items.len - bw.len);
+            state.out.truncate(state.out.items.len - bw.len);
         }
     }
 
-    return state.out.toOwnedSlice(allocator);
+    return state.out.toOwnedSlice();
 }
 
 // Simple JSON v3 source map stub generator (mirrors lib/writer/source-maps.js)
@@ -123,25 +129,26 @@ pub fn serializeSourceMap(
         out.appendSlice("\"]")?;
     }
     out.appendByte('}')?;
-    return out.toOwnedSlice(allocator);
+    return out.toOwnedSlice();
 }
 
-fn appendJsonEscaped(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: string)! {
+fn appendJsonEscaped(allocator: std.mem.Allocator, out: *OwnedBytes, s: string)! {
+    * = allocator;
     let i: usize = 0;
     while (i < s.len) {
         let ch = s[i];
         if (ch == '"') {
-            out.appendSlice(allocator, "\\\"")?;
+            out.appendSlice("\\\"")?;
         } else if (ch == '\\') {
-            out.appendSlice(allocator, "\\\\")?;
+            out.appendSlice("\\\\")?;
         } else if (ch == '\n') {
-            out.appendSlice(allocator, "\\n")?;
+            out.appendSlice("\\n")?;
         } else if (ch == '\r') {
-            out.appendSlice(allocator, "\\r")?;
+            out.appendSlice("\\r")?;
         } else if (ch == '\t') {
-            out.appendSlice(allocator, "\\t")?;
+            out.appendSlice("\\t")?;
         } else {
-            out.append(allocator, ch)?;
+            out.appendByte(ch)?;
         }
         i += 1;
     }

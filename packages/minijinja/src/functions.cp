@@ -3,7 +3,7 @@
 // Ported from `minijinja@3.1.0/src/functions.rs`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { ManagedVec, OwnedBytes } from "cap:col";
 
 import { bytesEq } from "cap:bin";
 import { MjError, ErrorKind, Result } from "./error.cp";
@@ -28,10 +28,14 @@ pub struct CustomFunctionEntry {
 
 /// Registry holding user-defined custom functions registered on an `Environment`.
 pub struct FunctionRegistry {
-    entries: std.ArrayListUnmanaged(CustomFunctionEntry) = .empty,
+    entries: ManagedVec<CustomFunctionEntry>,
 
     pub static fn init(): FunctionRegistry {
-        return FunctionRegistry{ entries: .empty };
+        return FunctionRegistry{ entries: ManagedVec<CustomFunctionEntry>.init(std.heap.page_allocator) };
+    }
+
+    pub static fn initAlloc(alloc: std.mem.Allocator): FunctionRegistry {
+        return FunctionRegistry{ entries: ManagedVec<CustomFunctionEntry>.init(alloc) };
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, fn_name: []const u8, func: CustomFunctionFn)! {
@@ -43,7 +47,8 @@ pub struct FunctionRegistry {
             }
         }
         const dup = unsafe { alloc.dupe(u8, fn_name) }?;
-        _.entries.append(alloc, CustomFunctionEntry{ name: dup, func: func }) catch e => {
+        if (_.entries.buf.len == 0) _.entries.alloc = alloc;
+        _.entries.push(CustomFunctionEntry{ name: dup, func: func }) catch e => {
             unsafe { alloc.free(dup); }
             return e;
         };
@@ -73,7 +78,7 @@ pub struct FunctionRegistry {
         while (i < _.entries.items.len) : (i += 1) {
             unsafe { alloc.free(_.entries.items[i].name); }
         }
-        _.entries.deinit(alloc);
+        _.entries.deinit();
     }
 }
 

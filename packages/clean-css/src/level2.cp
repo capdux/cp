@@ -18,7 +18,7 @@ import { compactUnusedTokens, sortRuleScopes } from "./level1.cp";
 import { optimizeLevel2Properties, isComponentOf } from "./level2_props.cp";
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 // ---------------------------------------------------------------------------
 // CSS Selector Specificity (mirrors lib/optimizer/level-2/specificity.js)
@@ -358,7 +358,7 @@ pub fn serializeBodyKey(allocator: std.mem.Allocator, body: []const CssToken): s
 // ---------------------------------------------------------------------------
 pub fn mergeAdjacentRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
     validator: Validator,
 ): bool! {
@@ -400,7 +400,7 @@ pub fn mergeAdjacentRules(
             let k: usize = 0;
             while (k < cur.body.items.len) {
                 let c = cur.body.items[k].clone(allocator)?;
-                prev.body.append(allocator, c)?;
+                prev.body.push(c)?;
                 k += 1;
             }
             optimizeLevel2Properties(allocator, *prev.body, context, validator)?;
@@ -439,7 +439,7 @@ pub fn mergeAdjacentRules(
 
 fn appendUniqueScopes(
     allocator: std.mem.Allocator,
-    dst: *std.ArrayList(CssToken),
+    dst: *ManagedVec<CssToken>,
     src: []const CssToken,
 )! {
     let i: usize = 0;
@@ -455,7 +455,7 @@ fn appendUniqueScopes(
         }
         if (!exists) {
             let c = src[i].clone(allocator)?;
-            dst.append(allocator, c)?;
+            dst.push(c)?;
         }
         i += 1;
     }
@@ -466,7 +466,7 @@ fn appendUniqueScopes(
 // ---------------------------------------------------------------------------
 pub fn removeDuplicateRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -525,7 +525,7 @@ pub fn removeDuplicateRules(
 // ---------------------------------------------------------------------------
 pub fn mergeNonAdjacentBySelector(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
     validator: Validator,
 ): bool! {
@@ -564,20 +564,21 @@ pub fn mergeNonAdjacentBySelector(
                 }
                 if (can_move_down) {
                     // Prepend i's properties before j's properties
-                    let merged_body = std.ArrayList(CssToken).empty;
+                    let merged_body = ManagedVec<CssToken>.init(allocator);
                     errdefer deinitTokenList(allocator, *merged_body);
                     let a: usize = 0;
                     while (a < tokens.items[i].body.items.len) {
-                        merged_body.append(allocator, tokens.items[i].body.items[a].clone(allocator)?)?;
+                        merged_body.push(tokens.items[i].body.items[a].clone(allocator)?)?;
                         a += 1;
                     }
                     let b: usize = 0;
                     while (b < tokens.items[j].body.items.len) {
-                        merged_body.append(allocator, tokens.items[j].body.items[b].clone(allocator)?)?;
+                        merged_body.push(tokens.items[j].body.items[b].clone(allocator)?)?;
                         b += 1;
                     }
                     deinitTokenList(allocator, *tokens.items[j].body);
                     tokens.items[j].body = merged_body;
+                    merged_body = ManagedVec<CssToken>.init(allocator);
                     optimizeLevel2Properties(allocator, *tokens.items[j].body, context, validator)?;
                     tokens.items[i].unused = true;
                     changed = true;
@@ -600,7 +601,7 @@ pub fn mergeNonAdjacentBySelector(
 // ---------------------------------------------------------------------------
 pub fn mergeNonAdjacentByBody(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
 ): bool! {
     let changed = false;
@@ -673,7 +674,7 @@ pub fn mergeNonAdjacentByBody(
 // ---------------------------------------------------------------------------
 pub fn reduceNonAdjacentRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -739,7 +740,7 @@ pub fn reduceNonAdjacentRules(
 // ---------------------------------------------------------------------------
 pub fn mergeMediaQueries(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -771,7 +772,7 @@ pub fn mergeMediaQueries(
                         let k: usize = 0;
                         while (k < tokens.items[j].body.items.len) {
                             let c = tokens.items[j].body.items[k].clone(allocator)?;
-                            tokens.items[i].body.append(allocator, c)?;
+                            tokens.items[i].body.push(c)?;
                             k += 1;
                         }
                         tokens.items[j].unused = true;
@@ -797,7 +798,7 @@ pub fn mergeMediaQueries(
 // ---------------------------------------------------------------------------
 pub fn removeDuplicateFontAtRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -839,7 +840,7 @@ pub fn removeDuplicateFontAtRules(
 
 pub fn removeDuplicateMediaQueries(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
     let changed = false;
     let i: usize = 0;
@@ -903,10 +904,9 @@ fn nestedBlocksEqual(allocator: std.mem.Allocator, a: []const CssToken, b: []con
 // ---------------------------------------------------------------------------
 pub fn removeUnusedAtRules(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
 ): bool! {
-    let used_anims = std.ArrayList(string).empty;
-    defer used_anims.deinit(allocator);
+    let used_anims = ManagedVec<string>.init(allocator);
 
     collectUsedAnimationNames(allocator, tokens.items, *used_anims)?;
 
@@ -950,7 +950,7 @@ pub fn removeUnusedAtRules(
 fn collectUsedAnimationNames(
     allocator: std.mem.Allocator,
     tokens: []const CssToken,
-    out: *std.ArrayList(string),
+    out: *ManagedVec<string>,
 )! {
     let i: usize = 0;
     while (i < tokens.len) {
@@ -964,7 +964,7 @@ fn collectUsedAnimationNames(
                     if (strEq(pname, "animation") || strEq(pname, "animation-name")) {
                         let v: usize = 1;
                         while (v < prop.body.items.len) {
-                            out.append(allocator, prop.body.items[v].value)?;
+                            out.push(prop.body.items[v].value)?;
                             v += 1;
                         }
                     }
@@ -983,7 +983,7 @@ fn collectUsedAnimationNames(
 // ---------------------------------------------------------------------------
 pub fn level2Optimize(
     allocator: std.mem.Allocator,
-    tokens: *std.ArrayList(CssToken),
+    tokens: *ManagedVec<CssToken>,
     context: *CleanCssContext,
     is_top_level: bool,
 )! {

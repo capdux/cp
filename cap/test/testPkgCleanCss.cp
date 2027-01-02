@@ -1,4 +1,5 @@
 // Comprehensive test suite for packages/clean-css (npm clean-css@5.3.3 port)
+import { OwnedBytes } from "cap:col";
 import { strEq } from "cap:ascii";
 import {
     CleanCSS,
@@ -274,10 +275,9 @@ fn main()! {
         defer out.deinit(allocator);
         expectTrue(out.source_map.len > 20, "source map generated")?;
 
-        let vlq_buf = std.ArrayList(u8).empty;
-        defer vlq_buf.deinit(allocator);
+        let vlq_buf = OwnedBytes.init(allocator);
         encodeVlqValue(allocator, -15, *vlq_buf)?;
-        let decoded = decodeVlqValue(vlq_buf.items, 0);
+        let decoded = decodeVlqValue(vlq_buf.asSlice(), 0);
         expectTrue(decoded.valid && decoded.value == -15, "VLQ encode/decode roundtrip")?;
 
         let smb = SourceMapBuilder.init();
