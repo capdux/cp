@@ -925,6 +925,6 @@ pub struct SlabCursor {
     /// Return the initialized prefix written so far (`[0..cursor]`).
     pub fn writtenBytes(): []const u8 {
         const end = if (_.cursor <= _.slab.size()) _.cursor else _.slab.size();
-        return _.slab.basePtr()[0..end];
+        return unsafe { _.slab.basePtr()[0..end] };
     }
 }

@@ -697,7 +697,7 @@ pub fn okhsvToOklab(hsv: Vec3): Vec3 {
         const st = okToSt(cusp);
         const s_max = st[0];
         const t_max = st[1];
-        const s0 = 0.5;
+        const s0: f64 = 0.5;
         const k = 1.0 - s0 / s_max;
 
         const lv = 1.0 - (s * s0) / (s0 + t_max - t_max * k * s);
@@ -743,7 +743,7 @@ pub fn oklabToOkhsv(lab: Vec3): Vec3 {
         const st = okToSt(cusp);
         const s_max = st[0];
         const t_max = st[1];
-        const s0 = 0.5;
+        const s0: f64 = 0.5;
         const k = 1.0 - s0 / s_max;
 
         const t = t_max / (c + l * t_max);

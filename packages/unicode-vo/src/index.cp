@@ -23,8 +23,8 @@ pub enum Orientation {
     TransformedOrRotated,
 
     /// Returns the short UAX #50 property value name ("U", "R", "Tu", "Tr").
-    pub fn shortName(self: Orientation): []const u8 {
-        return switch (self) {
+    pub fn shortName(): []const u8 {
+        return switch (_) {
             .Upright => "U",
             .Rotated => "R",
             .TransformedOrUpright => "Tu",
@@ -33,13 +33,13 @@ pub enum Orientation {
     }
 
     /// Returns true if the character is displayed upright (or defaults to upright fallback).
-    pub fn isUpright(self: Orientation): bool {
-        return self == .Upright || self == .TransformedOrUpright;
+    pub fn isUpright(): bool {
+        return _ == .Upright || _ == .TransformedOrUpright;
     }
 
     /// Returns true if the character is displayed rotated (or defaults to rotated fallback).
-    pub fn isRotated(self: Orientation): bool {
-        return self == .Rotated || self == .TransformedOrRotated;
+    pub fn isRotated(): bool {
+        return _ == .Rotated || _ == .TransformedOrRotated;
     }
 }
 
