@@ -17,7 +17,8 @@
   - `task-capcode-20270103-cap-opentui-prebuilt-link`：`cap_cp/src/nativeBuilder.cp` 与 `cap/src/{task,main}.zig` 支持自动链接直接与传递 `@cap/*/prebuilt` 动态库；
   - `task-capsurf-20270103-pack-gunzip-inflate-alloc`：`lib/pack/gzip.cp` 新增返回 `OwnedBytes` 的 0B 泄漏 `gunzipAlloc` / `inflateAlloc`；
   - `task-capflow-20270103-browser-vault-opt-slice-type`：修正 `@agent/browser` `credentialVault.cp` 可选切片参数类型；
-  - **核心生态 Strict-RAII 零违规清零**：`packages/taffy/src/` **20/20**（清零 144 处）、`packages/puppeteer/src/` **28/28**（清零 74 处）、`cap_cp/src/` **18/18** 与 `cpc_cp/src/` **100/100** 全部 0 违规。
+  - **核心生态 Strict-RAII 零违规清零**：`packages/taffy/src/` **20/20**（清零 144 处）、`packages/puppeteer/src/` **28/28**（清零 74 处）、`cap_cp/src/` **18/18** 与 `cpc_cp/src/` **100/100** 全部 0 违规；
+  - **Strict-RAII 生态 Top-40 大满贯（Wave 1–4 40/40 全部清零与实测通过）**：完成 40 个最大债务裸包（累计消除 >10,300 处 `E0230`/`E0231` 违规），覆盖 Wave 1（`testcontainers`/`naga`/`ai`/`async-graphql`/`drizzle-kit`/`cranelift-isle`/`cytoscape`/`httpmock`/`metro`/`async-nats`）、Wave 2（`regalloc2`/`bollard`/`chromium-bidi`/`parley`/`wast`/`cxx-build`/`protobuf-parse`/`ts-morph`/`tabled`/`system-deps`）、Wave 3（`jake`/`trust-dns-proto`/`papergrid`/`testcontainers-modules`/`gix-config`/`goblin`/`cxxbridge-cmd`/`miette`/`hickory-net`/`playwright`）、Wave 4（`jspdf`/`http-types`/`html2canvas`/`minijinja`/`dialoguer`/`clean-css`/`dom-query`/`h3`/`mnemonist`/`google-gax`）；全生态 2,109 裸包 0 违规率提升至 **1,397/2,109 (66.2%)**，并完成 `cpc_cp` `ReleaseFast -fstrip` 正式封板部署（18.20 MB），同步启动 Wave 5 治理。
 
 ## 2027-01-01 — 纯 CP 自举编译器 `cpc_cp v1.0.0-selfhost` 正式切换默认主链
 - **原子自举切换**：完成 `cpc/src` 到纯 Safe CP `cpc_cp/src`（100 文件 / ~100k LOC，0 Strict-RAII 违规）100% 迁移，通过 3 阶段自举不动点验证（`Stage 2 == Stage 3` 128/128 字节级一致，4×–11× 转译提速），将 `/root/.cap/bin/cpc` 正式切至 `cpc_cp v1.0.0-selfhost`，原 Rust 版保留为 `/root/.cap/bin/cpc-stage0` 冷备。

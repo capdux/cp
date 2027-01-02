@@ -3,6 +3,7 @@
 // mTLS endpoint policy, and gRPC ServiceConfig retry/timeout policy parser.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Status, parseStatus } from "./status.cp";
 import { BackoffSettings } from "./gax_settings.cp";
@@ -17,18 +18,27 @@ pub struct MetadataEntry {
 
 /// Ordered multi-value gRPC Metadata container (`src/grpc.js`).
 pub struct MetadataMap {
-    pub entries: std.ArrayListUnmanaged(MetadataEntry);
+    pub entries: ManagedVec<MetadataEntry>? = null;
 
     pub static fn init(): MetadataMap {
-        return MetadataMap{ entries: .empty };
+        return MetadataMap{ entries: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            v.deinit();
+            _.entries = null;
+        }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, key: string, value: string): void! {
-        try _.entries.append(alloc, MetadataEntry{
+        if (_.entries == null) {
+            _.entries = ManagedVec<MetadataEntry>.init(alloc);
+        }
+        const v = &_.entries.?;
+        try v.push(MetadataEntry{
             key: key,
             value: value,
             isBinary: std.mem.endsWith(u8, key, "-bin"),
@@ -36,50 +46,68 @@ pub struct MetadataMap {
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: string, value: string): void! {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (eqIgnoreCase(_.entries.items[i].key, key)) {
-                _.entries.items[i].value = value;
-                return;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const items = v.asMutSlice();
+            let i: usize = 0;
+            while (i < items.len) {
+                if (eqIgnoreCase(items[i].key, key)) {
+                    items[i].value = value;
+                    return;
+                }
+                i += 1;
             }
-            i += 1;
         }
         try _.add(alloc, key, value);
     }
 
     pub fn getFirst(key: string): string? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (eqIgnoreCase(_.entries.items[i].key, key)) return _.entries.items[i].value;
-            i += 1;
+        if (_.entries != null) {
+            const items = _.entries.?.asSlice();
+            let i: usize = 0;
+            while (i < items.len) {
+                if (eqIgnoreCase(items[i].key, key)) return items[i].value;
+                i += 1;
+            }
         }
         return null;
     }
 
     pub fn remove(*_, key: string): usize {
         let removed: usize = 0;
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (eqIgnoreCase(_.entries.items[i].key, key)) {
-                * = _.entries.orderedRemove(i);
-                removed += 1;
-            } else {
-                i += 1;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            let i: usize = 0;
+            while (i < v.length()) {
+                if (eqIgnoreCase(v.asSlice()[i].key, key)) {
+                    * = v.orderedRemove(i);
+                    removed += 1;
+                } else {
+                    i += 1;
+                }
             }
         }
         return removed;
     }
 
     pub fn mergeFrom(*_, alloc: std.mem.Allocator, other: MetadataMap): void! {
-        let i: usize = 0;
-        while (i < other.entries.items.len) {
-            try _.entries.append(alloc, other.entries.items[i]);
-            i += 1;
+        if (other.entries != null) {
+            const items = other.entries.?.asSlice();
+            if (_.entries == null) {
+                _.entries = ManagedVec<MetadataEntry>.init(alloc);
+            }
+            const v = &_.entries.?;
+            let i: usize = 0;
+            while (i < items.len) {
+                try v.push(items[i]);
+                i += 1;
+            }
         }
     }
 
     pub fn count(): usize {
-        return _.entries.items.len;
+        if (_.entries != null) return _.entries.?.length();
+        return 0;
     }
 }
 
@@ -247,10 +275,15 @@ pub struct ServiceConfigRetryPolicy {
     pub initialBackoffMs: u64 = 100;
     pub maxBackoffMs: u64 = 60000;
     pub backoffMultiplier: f64 = 1.3;
-    pub retryableCodes: std.ArrayListUnmanaged(Status) = .empty,
+    pub retryableCodes: ManagedVec<Status>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.retryableCodes.deinit(alloc);
+        * = alloc;
+        if (_.retryableCodes != null) {
+            const v = &_.retryableCodes.?;
+            v.deinit();
+            _.retryableCodes = null;
+        }
     }
 
     pub fn toBackoffSettings(): BackoffSettings {
@@ -263,10 +296,13 @@ pub struct ServiceConfigRetryPolicy {
     }
 
     pub fn isRetryable(code: Status): bool {
-        let i: usize = 0;
-        while (i < _.retryableCodes.items.len) {
-            if (_.retryableCodes.items[i] == code) return true;
-            i += 1;
+        if (_.retryableCodes != null) {
+            const items = _.retryableCodes.?.asSlice();
+            let i: usize = 0;
+            while (i < items.len) {
+                if (items[i] == code) return true;
+                i += 1;
+            }
         }
         return false;
     }
@@ -286,6 +322,7 @@ pub fn buildRetryPolicyFromNames(
         initialBackoffMs: parseGrpcDurationMs(initialBackoff) ?? 100,
         maxBackoffMs: parseGrpcDurationMs(maxBackoff) ?? 60000,
         backoffMultiplier: multiplier,
+        retryableCodes: ManagedVec<Status>.init(alloc),
     };
     errdefer pol.deinit(alloc);
 
@@ -293,7 +330,8 @@ pub fn buildRetryPolicyFromNames(
     while (tok := it.next()) {
         const cleaned = trim(tok);
         if (cleaned.len == 0) continue;
-        try pol.retryableCodes.append(alloc, parseStatus(cleaned));
+        const v = &pol.retryableCodes.?;
+        try v.push(parseStatus(cleaned));
     }
     return pol;
 }

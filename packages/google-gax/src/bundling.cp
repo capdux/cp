@@ -3,7 +3,7 @@
 // BundleDescriptor, BundleTask, BundleExecutor, and BundleApiCaller.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { BundleOptions } from "./gax_settings.cp";
 
@@ -42,7 +42,7 @@ pub struct BundledItem {
 /// Batch container accumulating elements up to threshold/limit (`Task` in `bundlingCalls/task.js`).
 pub struct BundleTask {
     pub bundleId: string;
-    pub items: std.ArrayListUnmanaged(BundledItem);
+    pub items: ManagedVec<BundledItem>? = null;
     pub totalElements: usize;
     pub totalBytes: usize;
     pub createdAtMs: u64;
@@ -51,7 +51,7 @@ pub struct BundleTask {
     pub static fn init(bundleId: string, nowMs: u64): BundleTask {
         return BundleTask{
             bundleId: bundleId,
-            items: .empty,
+            items: null,
             totalElements: 0,
             totalBytes: 0,
             createdAtMs: nowMs,
@@ -60,7 +60,12 @@ pub struct BundleTask {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        if (_.items != null) {
+            const v = &_.items.?;
+            v.deinit();
+            _.items = null;
+        }
     }
 
     /// Check if adding `(elemCount, byteSize)` would exceed hard limits.
@@ -80,22 +85,30 @@ pub struct BundleTask {
 
     /// Append a request item into this batch.
     pub fn extend(*_, alloc: std.mem.Allocator, item: BundledItem): void! {
-        try _.items.append(alloc, item);
+        if (_.items == null) {
+            _.items = ManagedVec<BundledItem>.init(alloc);
+        }
+        const v = &_.items.?;
+        try v.push(item);
         _.totalElements += item.elementCount;
         _.totalBytes += item.byteSize;
     }
 
     /// Cancel an enqueued request before dispatch; returns `true` if found and cancelled.
     pub fn cancelItem(*_, requestId: u64): bool {
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            if (_.items.items[i].requestId == requestId && !_.items.items[i].cancelled) {
-                _.items.items[i].cancelled = true;
-                _.totalElements -= _.items.items[i].elementCount;
-                _.totalBytes -= _.items.items[i].byteSize;
-                return true;
+        if (_.items != null) {
+            const v = &_.items.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].requestId == requestId && !slice[i].cancelled) {
+                    slice[i].cancelled = true;
+                    _.totalElements -= slice[i].elementCount;
+                    _.totalBytes -= slice[i].byteSize;
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }
@@ -103,30 +116,36 @@ pub struct BundleTask {
     /// Count non-cancelled items ready to dispatch.
     pub fn activeItemCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            if (!_.items.items[i].cancelled) cnt += 1;
-            i += 1;
+        if (_.items != null) {
+            const slice = _.items.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (!slice[i].cancelled) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }
 
     /// Split a flat array of subresponses back into per-caller slices matching item `elementCount`.
-    pub fn splitSubresponses(alloc: std.mem.Allocator, allResponses: []const string): std.ArrayListUnmanaged([]const string)! {
-        let out: std.ArrayListUnmanaged([]const string) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn splitSubresponses(alloc: std.mem.Allocator, allResponses: []const string): ManagedVec<[]const string>! {
+        let out = ManagedVec<[]const string>.init(alloc);
+        errdefer out.deinit();
         let offset: usize = 0;
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            const it = _.items.items[i];
-            if (it.cancelled) {
-                try out.append(alloc, allResponses[offset..offset]);
-            } else {
-                const end = if (offset + it.elementCount <= allResponses.len) offset + it.elementCount else allResponses.len;
-                try out.append(alloc, allResponses[offset..end]);
-                offset = end;
+        if (_.items != null) {
+            const slice = _.items.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                const it = slice[i];
+                if (it.cancelled) {
+                    try out.push(allResponses[offset..offset]);
+                } else {
+                    const end = if (offset + it.elementCount <= allResponses.len) offset + it.elementCount else allResponses.len;
+                    try out.push(allResponses[offset..end]);
+                    offset = end;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return out;
     }
@@ -143,35 +162,43 @@ pub enum ScheduleOutcome {
 /// Multi-key bundling scheduler (`BundleExecutor` in `bundlingCalls/bundleExecutor.js`).
 pub struct BundleExecutor {
     pub options: BundleOptions;
-    pub tasks: std.ArrayListUnmanaged(BundleTask);
+    pub tasks: ManagedVec<BundleTask>? = null;
     pub flushedCount: u64;
     pub nextReqId: u64;
 
     pub static fn init(opts: BundleOptions): BundleExecutor {
         return BundleExecutor{
             options: opts,
-            tasks: .empty,
+            tasks: null,
             flushedCount: 0,
             nextReqId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.tasks.items.len) {
-            _.tasks.items[i].deinit(alloc);
-            i += 1;
+        if (_.tasks != null) {
+            const v = &_.tasks.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.tasks = null;
         }
-        _.tasks.deinit(alloc);
     }
 
     fn findTaskIndex(bundleId: string): usize? {
-        let i: usize = 0;
-        while (i < _.tasks.items.len) {
-            if (!_.tasks.items[i].dispatched && std.mem.eql(u8, _.tasks.items[i].bundleId, bundleId)) {
-                return i;
+        if (_.tasks != null) {
+            const slice = _.tasks.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (!slice[i].dispatched && std.mem.eql(u8, slice[i].bundleId, bundleId)) {
+                    return i;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
@@ -195,17 +222,19 @@ pub struct BundleExecutor {
         };
 
         if (idx := _.findTaskIndex(bundleId)) {
-            if (_.tasks.items[idx].wouldExceedLimit(_.options, elemCount, byteSize)) {
-                _.tasks.items[idx].dispatched = true;
+            const v = &_.tasks.?;
+            const slice = v.asMutSlice();
+            if (slice[idx].wouldExceedLimit(_.options, elemCount, byteSize)) {
+                slice[idx].dispatched = true;
                 _.flushedCount += 1;
                 let fresh = BundleTask.init(bundleId, nowMs);
                 try fresh.extend(alloc, item);
-                try _.tasks.append(alloc, fresh);
+                try v.push(fresh);
                 return ScheduleOutcome.FlushedPreviousAndBuffered;
             }
-            try _.tasks.items[idx].extend(alloc, item);
-            if (_.tasks.items[idx].reachedThreshold(_.options, nowMs)) {
-                _.tasks.items[idx].dispatched = true;
+            try slice[idx].extend(alloc, item);
+            if (slice[idx].reachedThreshold(_.options, nowMs)) {
+                slice[idx].dispatched = true;
                 _.flushedCount += 1;
                 return ScheduleOutcome.ReadyToFlush;
             }
@@ -219,21 +248,29 @@ pub struct BundleExecutor {
             task.dispatched = true;
             _.flushedCount += 1;
         }
-        try _.tasks.append(alloc, task);
+        if (_.tasks == null) {
+            _.tasks = ManagedVec<BundleTask>.init(alloc);
+        }
+        const v = &_.tasks.?;
+        try v.push(task);
         return if (ready) ScheduleOutcome.ReadyToFlush else ScheduleOutcome.Buffered;
     }
 
     /// Flush all pending tasks whose `delayThreshold` has elapsed by `nowMs`.
     pub fn flushExpired(*_, nowMs: u64): usize {
         let flushed: usize = 0;
-        let i: usize = 0;
-        while (i < _.tasks.items.len) {
-            if (!_.tasks.items[i].dispatched && _.tasks.items[i].reachedThreshold(_.options, nowMs)) {
-                _.tasks.items[i].dispatched = true;
-                _.flushedCount += 1;
-                flushed += 1;
+        if (_.tasks != null) {
+            const v = &_.tasks.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (!slice[i].dispatched && slice[i].reachedThreshold(_.options, nowMs)) {
+                    slice[i].dispatched = true;
+                    _.flushedCount += 1;
+                    flushed += 1;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return flushed;
     }

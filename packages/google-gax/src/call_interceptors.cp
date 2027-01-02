@@ -2,6 +2,7 @@
 // Composable GAX/gRPC client interceptor chain (header injection, request validation, timeout clamping, short-circuit).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status } from "./status.cp";
 import { MetadataMap } from "./auth_credentials.cp";
 
@@ -55,18 +56,27 @@ pub struct InterceptedCallContext {
 
 /// Ordered chain of client RPC interceptors.
 pub struct InterceptorChain {
-    pub rules: std.ArrayListUnmanaged(InterceptorRule);
+    pub rules: ManagedVec<InterceptorRule>? = null;
 
     pub static fn init(): InterceptorChain {
-        return InterceptorChain{ rules: .empty };
+        return InterceptorChain{ rules: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            const v = &_.rules.?;
+            v.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addHeaderInjection(*_, alloc: std.mem.Allocator, name: string, key: string, value: string): void! {
-        try _.rules.append(alloc, InterceptorRule{
+        if (_.rules == null) {
+            _.rules = ManagedVec<InterceptorRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(InterceptorRule{
             name: name,
             kind: InterceptorKind.InjectHeader,
             key: key,
@@ -75,7 +85,11 @@ pub struct InterceptorChain {
     }
 
     pub fn addRequiredHeader(*_, alloc: std.mem.Allocator, name: string, key: string): void! {
-        try _.rules.append(alloc, InterceptorRule{
+        if (_.rules == null) {
+            _.rules = ManagedVec<InterceptorRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(InterceptorRule{
             name: name,
             kind: InterceptorKind.RequireHeader,
             key: key,
@@ -84,7 +98,11 @@ pub struct InterceptorChain {
     }
 
     pub fn addTimeoutClamp(*_, alloc: std.mem.Allocator, name: string, maxMs: u64): void! {
-        try _.rules.append(alloc, InterceptorRule{
+        if (_.rules == null) {
+            _.rules = ManagedVec<InterceptorRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(InterceptorRule{
             name: name,
             kind: InterceptorKind.ClampTimeout,
             maxTimeoutMs: maxMs,
@@ -92,7 +110,11 @@ pub struct InterceptorChain {
     }
 
     pub fn addMethodBlock(*_, alloc: std.mem.Allocator, name: string, methodName: string, status: Status): void! {
-        try _.rules.append(alloc, InterceptorRule{
+        if (_.rules == null) {
+            _.rules = ManagedVec<InterceptorRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(InterceptorRule{
             name: name,
             kind: InterceptorKind.BlockMethod,
             key: methodName,
@@ -102,46 +124,50 @@ pub struct InterceptorChain {
 
     /// Run all enabled interceptors on `ctx` in registration order.
     pub fn runBeforeSend(alloc: std.mem.Allocator, ctx: *InterceptedCallContext): InterceptorAction! {
-        let i: usize = 0;
-        while (i < _.rules.items.len) {
-            const r = _.rules.items[i];
-            if (!r.enabled) {
+        if (_.rules != null) {
+            const slice = _.rules.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                const r = slice[i];
+                if (!r.enabled) {
+                    i += 1;
+                    continue;
+                }
+                ctx.rulesExecuted += 1;
+                switch (r.kind) {
+                    InterceptorKind.InjectHeader => {
+                        try ctx.metadata.set(alloc, r.key, r.value);
+                    },
+                    InterceptorKind.RequireHeader => {
+                        if (ctx.metadata.getFirst(r.key) == null) {
+                            ctx.aborted = true;
+                            ctx.abortStatus = r.abortStatus;
+                            ctx.abortReason = "required header missing";
+                            return InterceptorAction.AbortWithStatus;
+                        }
+                    },
+                    InterceptorKind.ClampTimeout => {
+                        if (r.maxTimeoutMs > 0 && (ctx.timeoutMs == 0 || ctx.timeoutMs > r.maxTimeoutMs)) {
+                            ctx.timeoutMs = r.maxTimeoutMs;
+                        }
+                    },
+                    InterceptorKind.BlockMethod => {
+                        if (std.mem.eql(u8, ctx.methodName, r.key)) {
+                            ctx.aborted = true;
+                            ctx.abortStatus = r.abortStatus;
+                            ctx.abortReason = "method blocked by interceptor";
+                            return InterceptorAction.AbortWithStatus;
+                        }
+                    },
+                }
                 i += 1;
-                continue;
             }
-            ctx.rulesExecuted += 1;
-            switch (r.kind) {
-                InterceptorKind.InjectHeader => {
-                    try ctx.metadata.set(alloc, r.key, r.value);
-                },
-                InterceptorKind.RequireHeader => {
-                    if (ctx.metadata.getFirst(r.key) == null) {
-                        ctx.aborted = true;
-                        ctx.abortStatus = r.abortStatus;
-                        ctx.abortReason = "required header missing";
-                        return InterceptorAction.AbortWithStatus;
-                    }
-                },
-                InterceptorKind.ClampTimeout => {
-                    if (r.maxTimeoutMs > 0 && (ctx.timeoutMs == 0 || ctx.timeoutMs > r.maxTimeoutMs)) {
-                        ctx.timeoutMs = r.maxTimeoutMs;
-                    }
-                },
-                InterceptorKind.BlockMethod => {
-                    if (std.mem.eql(u8, ctx.methodName, r.key)) {
-                        ctx.aborted = true;
-                        ctx.abortStatus = r.abortStatus;
-                        ctx.abortReason = "method blocked by interceptor";
-                        return InterceptorAction.AbortWithStatus;
-                    }
-                },
-            }
-            i += 1;
         }
         return InterceptorAction.Continue;
     }
 
     pub fn count(): usize {
-        return _.rules.items.len;
+        if (_.rules != null) return _.rules.?.length();
+        return 0;
     }
 }

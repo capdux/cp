@@ -2,6 +2,7 @@
 // Pure-CP port of `google-gax@6.18.0` `longRunningCalls/` and `operationsClient.js`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status, GoogleError } from "./status.cp";
 import { BackoffSettings } from "./gax_settings.cp";
 
@@ -82,76 +83,100 @@ pub struct OperationPoller {
 
 /// In-memory `google.longrunning.Operations` client facade (`src/operationsClient.js`).
 pub struct OperationsClient {
-    pub operations: std.ArrayListUnmanaged(LongRunningOperation);
+    pub operations: ManagedVec<LongRunningOperation>? = null;
 
     pub static fn init(): OperationsClient {
-        return OperationsClient{ operations: .empty };
+        return OperationsClient{ operations: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.operations.deinit(alloc);
+        * = alloc;
+        if (_.operations != null) {
+            const v = &_.operations.?;
+            v.deinit();
+            _.operations = null;
+        }
     }
 
     pub fn upsertOperation(*_, alloc: std.mem.Allocator, op: LongRunningOperation): void! {
+        if (_.operations == null) {
+            _.operations = ManagedVec<LongRunningOperation>.init(alloc);
+        }
+        const v = &_.operations.?;
+        let slice = v.asMutSlice();
         let i: usize = 0;
-        while (i < _.operations.items.len) {
-            if (std.mem.eql(u8, _.operations.items[i].name, op.name)) {
-                _.operations.items[i] = op;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].name, op.name)) {
+                slice[i] = op;
                 return;
             }
             i += 1;
         }
-        try _.operations.append(alloc, op);
+        try v.push(op);
     }
 
     pub fn getOperation(name: string): LongRunningOperation? {
-        let i: usize = 0;
-        while (i < _.operations.items.len) {
-            if (std.mem.eql(u8, _.operations.items[i].name, name)) {
-                return _.operations.items[i];
+        if (_.operations != null) {
+            const slice = _.operations.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].name, name)) {
+                    return slice[i];
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
 
     pub fn cancelOperation(*_, name: string): bool {
-        let i: usize = 0;
-        while (i < _.operations.items.len) {
-            if (std.mem.eql(u8, _.operations.items[i].name, name)) {
-                _.operations.items[i].done = true;
-                _.operations.items[i].hasError = true;
-                _.operations.items[i].errorCode = Status.CANCELLED;
-                _.operations.items[i].errorMessage = "Operation cancelled";
-                return true;
+        if (_.operations != null) {
+            const v = &_.operations.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].name, name)) {
+                    slice[i].done = true;
+                    slice[i].hasError = true;
+                    slice[i].errorCode = Status.CANCELLED;
+                    slice[i].errorMessage = "Operation cancelled";
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }
 
     pub fn deleteOperation(*_, name: string): bool {
-        let i: usize = 0;
-        while (i < _.operations.items.len) {
-            if (std.mem.eql(u8, _.operations.items[i].name, name)) {
-                * = _.operations.swapRemove(i);
-                return true;
+        if (_.operations != null) {
+            const v = &_.operations.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].name, name)) {
+                    * = v.swapRemove(i);
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }
 
     /// List operations matching a name prefix (`listOperations`).
-    pub fn listOperations(alloc: std.mem.Allocator, namePrefix: string): std.ArrayListUnmanaged(LongRunningOperation)! {
-        let out: std.ArrayListUnmanaged(LongRunningOperation) = .empty;
-        errdefer out.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.operations.items.len) {
-            if (namePrefix.len == 0 || std.mem.startsWith(u8, _.operations.items[i].name, namePrefix)) {
-                try out.append(alloc, _.operations.items[i]);
+    pub fn listOperations(alloc: std.mem.Allocator, namePrefix: string): ManagedVec<LongRunningOperation>! {
+        let out = ManagedVec<LongRunningOperation>.init(alloc);
+        errdefer out.deinit();
+        if (_.operations != null) {
+            const slice = _.operations.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (namePrefix.len == 0 || std.mem.startsWith(u8, slice[i].name, namePrefix)) {
+                    try out.push(slice[i]);
+                }
+                i += 1;
             }
-            i += 1;
         }
         return out;
     }

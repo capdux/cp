@@ -3,6 +3,7 @@
 // progress/ETA estimation, and Google Compute Engine regional/zonal LRO adapters.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Status } from "./status.cp";
 import { LongRunningOperation, OperationPoller } from "./longrunning.cp";
@@ -112,59 +113,81 @@ pub fn estimateOperationProgress(startedAtMs: u64, nowMs: u64, percentComplete: 
 
 /// Multi-operation LRO tracker managing concurrent polling of multiple `OperationPoller`s.
 pub struct BatchOperationTracker {
-    pub pollers: std.ArrayListUnmanaged(OperationPoller);
+    pub pollers: ManagedVec<OperationPoller>? = null;
 
     pub static fn init(): BatchOperationTracker {
-        return BatchOperationTracker{ pollers: .empty };
+        return BatchOperationTracker{ pollers: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.pollers.deinit(alloc);
+        * = alloc;
+        if (_.pollers != null) {
+            const v = &_.pollers.?;
+            v.deinit();
+            _.pollers = null;
+        }
     }
 
     pub fn track(*_, alloc: std.mem.Allocator, op: LongRunningOperation, backoff: BackoffSettings, nowMs: u64): usize! {
-        try _.pollers.append(alloc, OperationPoller.init(op, backoff, nowMs));
-        return _.pollers.items.len - 1;
+        if (_.pollers == null) {
+            _.pollers = ManagedVec<OperationPoller>.init(alloc);
+        }
+        const v = &_.pollers.?;
+        try v.push(OperationPoller.init(op, backoff, nowMs));
+        return v.length() - 1;
     }
 
     pub fn updateByName(*_, op: LongRunningOperation): bool {
-        let i: usize = 0;
-        while (i < _.pollers.items.len) {
-            if (std.mem.eql(u8, _.pollers.items[i].latest.name, op.name)) {
-                _.pollers.items[i].update(op);
-                return true;
+        if (_.pollers != null) {
+            const v = &_.pollers.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].latest.name, op.name)) {
+                    slice[i].update(op);
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }
 
     pub fn pendingCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.pollers.items.len) {
-            if (!_.pollers.items[i].latest.done && !_.pollers.items[i].cancelled) cnt += 1;
-            i += 1;
+        if (_.pollers != null) {
+            const slice = _.pollers.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (!slice[i].latest.done && !slice[i].cancelled) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }
 
     pub fn succeededCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.pollers.items.len) {
-            if (_.pollers.items[i].latest.isSucceeded()) cnt += 1;
-            i += 1;
+        if (_.pollers != null) {
+            const slice = _.pollers.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].latest.isSucceeded()) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }
 
     pub fn failedCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.pollers.items.len) {
-            if (_.pollers.items[i].latest.isFailed()) cnt += 1;
-            i += 1;
+        if (_.pollers != null) {
+            const slice = _.pollers.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].latest.isFailed()) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }

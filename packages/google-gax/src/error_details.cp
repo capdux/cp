@@ -3,6 +3,7 @@
 // grpc-status-details-bin decoding, and observability/errorUtil.js error classification.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Base64 } from "cap:encoding";
 import { Status, statusName, parseStatus, statusFromHttpCode, GoogleError, ErrorInfoDetail, FieldViolation, QuotaViolation, HelpLink, ResourceInfoDetail } from "./status.cp";
@@ -21,11 +22,16 @@ pub const TYPE_URL_LOCALIZED_MESSAGE: string = "type.googleapis.com/google.rpc.L
 
 /// `google.rpc.DebugInfo` detail payload.
 pub struct DebugInfoDetail {
-    pub stackEntries: std.ArrayListUnmanaged(string) = .empty,
+    pub stackEntries: ManagedVec<string>? = null;
     pub detail: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.stackEntries.deinit(alloc);
+        * = alloc;
+        if (_.stackEntries != null) {
+            const v = &_.stackEntries.?;
+            v.deinit();
+            _.stackEntries = null;
+        }
     }
 }
 
@@ -60,12 +66,12 @@ pub struct RpcStatusMessage {
     pub servingData: string;
     pub localizedLocale: string;
     pub localizedMessage: string;
-    pub fieldViolations: std.ArrayListUnmanaged(FieldViolation);
-    pub quotaViolations: std.ArrayListUnmanaged(QuotaViolation);
-    pub preconditionViolations: std.ArrayListUnmanaged(PreconditionViolation);
-    pub helpLinks: std.ArrayListUnmanaged(HelpLink);
+    pub fieldViolations: ManagedVec<FieldViolation>? = null;
+    pub quotaViolations: ManagedVec<QuotaViolation>? = null;
+    pub preconditionViolations: ManagedVec<PreconditionViolation>? = null;
+    pub helpLinks: ManagedVec<HelpLink>? = null;
     pub resourceInfo: ResourceInfoDetail?;
-    pub rawDetailTypeUrls: std.ArrayListUnmanaged(string);
+    pub rawDetailTypeUrls: ManagedVec<string>? = null;
     pub ownedRawBuf: ([]u8)? = null;
 
     pub static fn init(code: Status, message: string): RpcStatusMessage {
@@ -80,21 +86,41 @@ pub struct RpcStatusMessage {
             servingData: "",
             localizedLocale: "",
             localizedMessage: "",
-            fieldViolations: .empty,
-            quotaViolations: .empty,
-            preconditionViolations: .empty,
-            helpLinks: .empty,
+            fieldViolations: null,
+            quotaViolations: null,
+            preconditionViolations: null,
+            helpLinks: null,
             resourceInfo: null,
-            rawDetailTypeUrls: .empty,
+            rawDetailTypeUrls: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fieldViolations.deinit(alloc);
-        _.quotaViolations.deinit(alloc);
-        _.preconditionViolations.deinit(alloc);
-        _.helpLinks.deinit(alloc);
-        _.rawDetailTypeUrls.deinit(alloc);
+        if (_.fieldViolations != null) {
+            const v = &_.fieldViolations.?;
+            v.deinit();
+            _.fieldViolations = null;
+        }
+        if (_.quotaViolations != null) {
+            const v = &_.quotaViolations.?;
+            v.deinit();
+            _.quotaViolations = null;
+        }
+        if (_.preconditionViolations != null) {
+            const v = &_.preconditionViolations.?;
+            v.deinit();
+            _.preconditionViolations = null;
+        }
+        if (_.helpLinks != null) {
+            const v = &_.helpLinks.?;
+            v.deinit();
+            _.helpLinks = null;
+        }
+        if (_.rawDetailTypeUrls != null) {
+            const v = &_.rawDetailTypeUrls.?;
+            v.deinit();
+            _.rawDetailTypeUrls = null;
+        }
         if (buf := _.ownedRawBuf) {
             unsafe { alloc.free(buf); }
             _.ownedRawBuf = null;
@@ -110,8 +136,7 @@ pub struct RpcStatusMessage {
 
     /// Encode this `RpcStatusMessage` into `google.rpc.Status` protobuf wire bytes.
     pub fn encodeProtobuf(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
+        let out = OwnedBytes.init(alloc);
 
         try writeProtoVarintField(alloc, &out, 1, u64(@intFromEnum(_.code)));
         if (_.message.len > 0) {
@@ -119,49 +144,44 @@ pub struct RpcStatusMessage {
         }
 
         if (_.errorInfoReason.len > 0 || _.errorInfoDomain.len > 0) {
-            let ei: std.ArrayListUnmanaged(u8) = .empty;
-            defer ei.deinit(alloc);
+            let ei = OwnedBytes.init(alloc);
             if (_.errorInfoReason.len > 0) try writeProtoBytesField(alloc, &ei, 1, _.errorInfoReason);
             if (_.errorInfoDomain.len > 0) try writeProtoBytesField(alloc, &ei, 2, _.errorInfoDomain);
-            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_ERROR_INFO, ei.items);
+            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_ERROR_INFO, ei.asSlice());
             defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
         if (_.retryDelaySeconds > 0 || _.retryDelayNanos > 0) {
-            let dur: std.ArrayListUnmanaged(u8) = .empty;
-            defer dur.deinit(alloc);
+            let dur = OwnedBytes.init(alloc);
             if (_.retryDelaySeconds > 0) try writeProtoVarintField(alloc, &dur, 1, u64(_.retryDelaySeconds));
             if (_.retryDelayNanos > 0) try writeProtoVarintField(alloc, &dur, 2, u64(_.retryDelayNanos));
-            let ri: std.ArrayListUnmanaged(u8) = .empty;
-            defer ri.deinit(alloc);
-            try writeProtoBytesField(alloc, &ri, 1, dur.items);
-            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_RETRY_INFO, ri.items);
+            let ri = OwnedBytes.init(alloc);
+            try writeProtoBytesField(alloc, &ri, 1, dur.asSlice());
+            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_RETRY_INFO, ri.asSlice());
             defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
         if (_.requestId.len > 0 || _.servingData.len > 0) {
-            let rq: std.ArrayListUnmanaged(u8) = .empty;
-            defer rq.deinit(alloc);
+            let rq = OwnedBytes.init(alloc);
             if (_.requestId.len > 0) try writeProtoBytesField(alloc, &rq, 1, _.requestId);
             if (_.servingData.len > 0) try writeProtoBytesField(alloc, &rq, 2, _.servingData);
-            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_REQUEST_INFO, rq.items);
+            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_REQUEST_INFO, rq.asSlice());
             defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
         if (_.localizedMessage.len > 0) {
-            let lm: std.ArrayListUnmanaged(u8) = .empty;
-            defer lm.deinit(alloc);
+            let lm = OwnedBytes.init(alloc);
             if (_.localizedLocale.len > 0) try writeProtoBytesField(alloc, &lm, 1, _.localizedLocale);
             try writeProtoBytesField(alloc, &lm, 2, _.localizedMessage);
-            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_LOCALIZED_MESSAGE, lm.items);
+            const anyBytes = try encodeProtoAny(alloc, TYPE_URL_LOCALIZED_MESSAGE, lm.asSlice());
             defer { unsafe { alloc.free(anyBytes); } }
             try writeProtoBytesField(alloc, &out, 3, anyBytes);
         }
 
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Encode as base64 string suitable for the `grpc-status-details-bin` metadata header.
@@ -178,20 +198,29 @@ pub struct RpcStatusMessage {
         ge.setErrorInfo(_.errorInfoReason, _.errorInfoDomain);
         const rMs = _.retryDelayMillis();
         if (rMs > 0) ge.retryDelayMs = rMs;
-        let i: usize = 0;
-        while (i < _.fieldViolations.items.len) {
-            try ge.addFieldViolation(alloc, _.fieldViolations.items[i].field, _.fieldViolations.items[i].description);
-            i += 1;
+        if (_.fieldViolations != null) {
+            const slice = _.fieldViolations.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                try ge.addFieldViolation(alloc, slice[i].field, slice[i].description);
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.quotaViolations.items.len) {
-            try ge.addQuotaViolation(alloc, _.quotaViolations.items[i].subject, _.quotaViolations.items[i].description);
-            i += 1;
+        if (_.quotaViolations != null) {
+            const slice = _.quotaViolations.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                try ge.addQuotaViolation(alloc, slice[i].subject, slice[i].description);
+                i += 1;
+            }
         }
-        i = 0;
-        while (i < _.helpLinks.items.len) {
-            try ge.addHelpLink(alloc, _.helpLinks.items[i].description, _.helpLinks.items[i].url);
-            i += 1;
+        if (_.helpLinks != null) {
+            const slice = _.helpLinks.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                try ge.addHelpLink(alloc, slice[i].description, slice[i].url);
+                i += 1;
+            }
         }
         ge.resourceInfo = _.resourceInfo;
         return ge;
@@ -228,7 +257,11 @@ pub fn decodeRpcStatusProtobuf(alloc: std.mem.Allocator, data: []const u8): RpcS
                 st.message = slice;
             } else if (fieldNum == 3) {
                 const anyMsg = decodeProtoAny(slice);
-                try st.rawDetailTypeUrls.append(alloc, anyMsg.typeUrl);
+                if (st.rawDetailTypeUrls == null) {
+                    st.rawDetailTypeUrls = ManagedVec<string>.init(alloc);
+                }
+                const rv = &st.rawDetailTypeUrls.?;
+                try rv.push(anyMsg.typeUrl);
                 try decodeDetailIntoStatus(alloc, &st, anyMsg.typeUrl, anyMsg.value);
             }
         } else {
@@ -328,7 +361,11 @@ fn decodeDetailIntoStatus(alloc: std.mem.Allocator, st: *RpcStatusMessage, typeU
             }
         }
     } else if (std.mem.eql(u8, typeUrl, TYPE_URL_BAD_REQUEST)) {
-        try st.fieldViolations.append(alloc, FieldViolation{ field: "request", description: "bad request detail" });
+        if (st.fieldViolations == null) {
+            st.fieldViolations = ManagedVec<FieldViolation>.init(alloc);
+        }
+        const fv = &st.fieldViolations.?;
+        try fv.push(FieldViolation{ field: "request", description: "bad request detail" });
     }
 }
 

@@ -3,6 +3,7 @@
 // GetIamPolicy, SetIamPolicy with ETag optimistic concurrency, TestIamPermissions, AuditConfig, and policy diffs.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { IamPolicy, IamBinding, CelExpr } from "./services_iam_loc.cp";
 import { Status } from "./status.cp";
@@ -18,17 +19,25 @@ pub enum AuditLogType {
 /// `google.iam.v1.AuditLogConfig` entry.
 pub struct AuditLogConfig {
     pub logType: AuditLogType = AuditLogType.AdminRead;
-    pub exemptedMembers: std.ArrayListUnmanaged(string) = .empty,
+    pub exemptedMembers: ManagedVec<string>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.exemptedMembers.deinit(alloc);
+        * = alloc;
+        if (_.exemptedMembers != null) {
+            const v = &_.exemptedMembers.?;
+            v.deinit();
+            _.exemptedMembers = null;
+        }
     }
 
     pub fn isExempted(member: string): bool {
-        let i: usize = 0;
-        while (i < _.exemptedMembers.items.len) {
-            if (std.mem.eql(u8, _.exemptedMembers.items[i], member)) return true;
-            i += 1;
+        if (_.exemptedMembers != null) {
+            const slice = _.exemptedMembers.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i], member)) return true;
+                i += 1;
+            }
         }
         return false;
     }
@@ -60,49 +69,74 @@ pub struct ResourcePolicyRecord {
 
 /// Full in-memory `google.iam.v1.IAMPolicy` manager (`src/iamService.js`).
 pub struct IamPolicyManager {
-    pub records: std.ArrayListUnmanaged(ResourcePolicyRecord);
-    pub rolePerms: std.ArrayListUnmanaged(RolePermissionDef);
-    pub auditConfigs: std.ArrayListUnmanaged(AuditLogConfig);
+    pub records: ManagedVec<ResourcePolicyRecord>? = null;
+    pub rolePerms: ManagedVec<RolePermissionDef>? = null;
+    pub auditConfigs: ManagedVec<AuditLogConfig>? = null;
 
     pub static fn init(): IamPolicyManager {
         return IamPolicyManager{
-            records: .empty,
-            rolePerms: .empty,
-            auditConfigs: .empty,
+            records: null,
+            rolePerms: null,
+            auditConfigs: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.records.items.len) {
-            _.records.items[i].deinit(alloc);
-            i += 1;
+        if (_.records != null) {
+            const v = &_.records.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.records = null;
         }
-        _.records.deinit(alloc);
-        _.rolePerms.deinit(alloc);
-        i = 0;
-        while (i < _.auditConfigs.items.len) {
-            _.auditConfigs.items[i].deinit(alloc);
-            i += 1;
+        if (_.rolePerms != null) {
+            const v = &_.rolePerms.?;
+            v.deinit();
+            _.rolePerms = null;
         }
-        _.auditConfigs.deinit(alloc);
+        if (_.auditConfigs != null) {
+            const v = &_.auditConfigs.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.auditConfigs = null;
+        }
     }
 
     /// Define a permission granted by an IAM role (for `testIamPermissions`).
     pub fn defineRolePermission(*_, alloc: std.mem.Allocator, role: string, permission: string): void! {
-        try _.rolePerms.append(alloc, RolePermissionDef{ role: role, permission: permission });
+        if (_.rolePerms == null) {
+            _.rolePerms = ManagedVec<RolePermissionDef>.init(alloc);
+        }
+        const v = &_.rolePerms.?;
+        try v.push(RolePermissionDef{ role: role, permission: permission });
     }
 
     /// Add an audit log configuration rule.
     pub fn addAuditConfig(*_, alloc: std.mem.Allocator, cfg: AuditLogConfig): void! {
-        try _.auditConfigs.append(alloc, cfg);
+        if (_.auditConfigs == null) {
+            _.auditConfigs = ManagedVec<AuditLogConfig>.init(alloc);
+        }
+        const v = &_.auditConfigs.?;
+        try v.push(cfg);
     }
 
     fn findRecordIndex(resource: string): usize? {
-        let i: usize = 0;
-        while (i < _.records.items.len) {
-            if (std.mem.eql(u8, _.records.items[i].resource, resource)) return i;
-            i += 1;
+        if (_.records != null) {
+            const slice = _.records.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].resource, resource)) return i;
+                i += 1;
+            }
         }
         return null;
     }
@@ -110,7 +144,7 @@ pub struct IamPolicyManager {
     /// `GetIamPolicy(resource, requestedPolicyVersion)`.
     pub fn getIamPolicy(resource: string): IamPolicy? {
         if (idx := _.findRecordIndex(resource)) {
-            return _.records.items[idx].policy;
+            return _.records.?.asSlice()[idx].policy;
         }
         return null;
     }
@@ -118,7 +152,9 @@ pub struct IamPolicyManager {
     /// `SetIamPolicy(resource, policy)` with ETag concurrency check.
     pub fn setIamPolicy(*_, alloc: std.mem.Allocator, resource: string, newPolicy: IamPolicy): SetPolicyOutcome! {
         if (idx := _.findRecordIndex(resource)) {
-            const curEtag = _.records.items[idx].policy.etag;
+            const v = &_.records.?;
+            const slice = v.asMutSlice();
+            const curEtag = slice[idx].policy.etag;
             if (newPolicy.etag.len > 0 && curEtag.len > 0 && !std.mem.eql(u8, newPolicy.etag, curEtag)) {
                 return SetPolicyOutcome{
                     status: Status.ABORTED,
@@ -126,15 +162,19 @@ pub struct IamPolicyManager {
                     errorMessage: "ETag mismatch during concurrent SetIamPolicy",
                 };
             }
-            _.records.items[idx].policy.deinit(alloc);
-            _.records.items[idx].policy = newPolicy;
-            _.records.items[idx].revision += 1;
+            slice[idx].policy.deinit(alloc);
+            slice[idx].policy = newPolicy;
+            slice[idx].revision += 1;
             return SetPolicyOutcome{
                 status: Status.OK,
                 newEtag: newPolicy.etag,
             };
         }
-        try _.records.append(alloc, ResourcePolicyRecord{
+        if (_.records == null) {
+            _.records = ManagedVec<ResourcePolicyRecord>.init(alloc);
+        }
+        const v = &_.records.?;
+        try v.push(ResourcePolicyRecord{
             resource: resource,
             policy: newPolicy,
             revision: 1,
@@ -151,18 +191,18 @@ pub struct IamPolicyManager {
         resource: string,
         member: string,
         requested: []const string,
-    ): std.ArrayListUnmanaged(string)! {
-        let granted: std.ArrayListUnmanaged(string) = .empty;
-        errdefer granted.deinit(alloc);
+    ): ManagedVec<string>! {
+        let granted = ManagedVec<string>.init(alloc);
+        errdefer granted.deinit();
 
         const idx = _.findRecordIndex(resource) orelse return granted;
-        const pol = _.records.items[idx].policy;
+        const pol = _.records.?.asSlice()[idx].policy;
 
         let ri: usize = 0;
         while (ri < requested.len) {
             const perm = requested[ri];
             if (_.memberHasPermission(pol, member, perm)) {
-                try granted.append(alloc, perm);
+                try granted.push(perm);
             }
             ri += 1;
         }
@@ -174,13 +214,16 @@ pub struct IamPolicyManager {
         while (bi < pol.bindings.items.len) {
             const b = pol.bindings.items[bi];
             if (b.hasMember(member) || b.hasMember("allUsers") || b.hasMember("allAuthenticatedUsers")) {
-                let pi: usize = 0;
-                while (pi < _.rolePerms.items.len) {
-                    if (std.mem.eql(u8, _.rolePerms.items[pi].role, b.role) &&
-                        std.mem.eql(u8, _.rolePerms.items[pi].permission, permission)) {
-                        return true;
+                if (_.rolePerms != null) {
+                    const rpSlice = _.rolePerms.?.asSlice();
+                    let pi: usize = 0;
+                    while (pi < rpSlice.len) {
+                        if (std.mem.eql(u8, rpSlice[pi].role, b.role) &&
+                            std.mem.eql(u8, rpSlice[pi].permission, permission)) {
+                            return true;
+                        }
+                        pi += 1;
                     }
-                    pi += 1;
                 }
             }
             bi += 1;

@@ -3,6 +3,7 @@
 // `fallbackServiceStub.js`, and `protobuf.js`.
 
 const std = @import("std");
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { KeyValueParam } from "./routing_header.cp";
 
@@ -66,21 +67,21 @@ pub fn buildRpcHeaders(
     opts: GrpcClientOptions,
     bearerToken: string,
     routingHeader: string,
-): std.ArrayListUnmanaged(KeyValueParam)! {
-    let headers: std.ArrayListUnmanaged(KeyValueParam) = .empty;
-    errdefer headers.deinit(alloc);
+): ManagedVec<KeyValueParam>! {
+    let headers = ManagedVec<KeyValueParam>.init(alloc);
+    errdefer headers.deinit();
 
     if (bearerToken.len > 0) {
-        try headers.append(alloc, KeyValueParam{ key: "authorization", value: bearerToken });
+        try headers.push(KeyValueParam{ key: "authorization", value: bearerToken });
     }
     if (opts.quotaProjectId.len > 0) {
-        try headers.append(alloc, KeyValueParam{ key: "x-goog-user-project", value: opts.quotaProjectId });
+        try headers.push(KeyValueParam{ key: "x-goog-user-project", value: opts.quotaProjectId });
     }
     if (opts.apiKey.len > 0) {
-        try headers.append(alloc, KeyValueParam{ key: "x-goog-api-key", value: opts.apiKey });
+        try headers.push(KeyValueParam{ key: "x-goog-api-key", value: opts.apiKey });
     }
     if (routingHeader.len > 0) {
-        try headers.append(alloc, KeyValueParam{ key: "x-goog-request-params", value: routingHeader });
+        try headers.push(KeyValueParam{ key: "x-goog-request-params", value: routingHeader });
     }
     return headers;
 }
@@ -107,13 +108,14 @@ pub enum ProtoWireType {
 }
 
 /// Encode unsigned 64-bit integer as Protobuf base-128 varint.
-pub fn encodeVarint(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), valIn: u64): void! {
+pub fn encodeVarint(alloc: std.mem.Allocator, out: *OwnedBytes, valIn: u64): void! {
+    * = alloc;
     let v = valIn;
     while (v >= 0x80) {
-        try out.append(alloc, u8((v & 0x7f) | 0x80));
+        try out.appendByte(u8((v & 0x7f) | 0x80));
         v >>= 7;
     }
-    try out.append(alloc, u8(v));
+    try out.appendByte(u8(v));
 }
 
 /// Decoded varint result.
@@ -154,31 +156,30 @@ pub fn zigzagDecode64(u: u64): i64 {
 }
 
 /// Encode a Protobuf field tag `(fieldNumber << 3) | wireType`.
-pub fn encodeProtoTag(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fieldNum: u32, wireType: ProtoWireType): void! {
+pub fn encodeProtoTag(alloc: std.mem.Allocator, out: *OwnedBytes, fieldNum: u32, wireType: ProtoWireType): void! {
     const tag: u64 = (u64(fieldNum) << 3) | u64(@intFromEnum(wireType));
     try encodeVarint(alloc, out, tag);
 }
 
 /// Append a length-delimited string/bytes field to a Protobuf buffer.
-pub fn writeProtoBytesField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fieldNum: u32, payload: []const u8): void! {
+pub fn writeProtoBytesField(alloc: std.mem.Allocator, out: *OwnedBytes, fieldNum: u32, payload: []const u8): void! {
     try encodeProtoTag(alloc, out, fieldNum, ProtoWireType.LengthDelimited);
     try encodeVarint(alloc, out, u64(payload.len));
-    try out.appendSlice(alloc, payload);
+    try out.appendSlice(payload);
 }
 
 /// Append a varint field to a Protobuf buffer.
-pub fn writeProtoVarintField(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), fieldNum: u32, val: u64): void! {
+pub fn writeProtoVarintField(alloc: std.mem.Allocator, out: *OwnedBytes, fieldNum: u32, val: u64): void! {
     try encodeProtoTag(alloc, out, fieldNum, ProtoWireType.Varint);
     try encodeVarint(alloc, out, val);
 }
 
 /// Encode a `google.protobuf.Any` message (`type_url` = field 1, `value` = field 2).
 pub fn encodeProtoAny(alloc: std.mem.Allocator, typeUrl: string, valueBytes: []const u8): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
+    let out = OwnedBytes.init(alloc);
     try writeProtoBytesField(alloc, &out, 1, typeUrl);
     try writeProtoBytesField(alloc, &out, 2, valueBytes);
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Decoded `google.protobuf.Any` message.
@@ -224,21 +225,30 @@ pub struct ServiceMethodStub {
 
 pub struct GrpcClient {
     pub options: GrpcClientOptions;
-    pub stubs: std.ArrayListUnmanaged(ServiceMethodStub);
+    pub stubs: ManagedVec<ServiceMethodStub>? = null;
 
     pub static fn init(opts: GrpcClientOptions): GrpcClient {
         return GrpcClient{
             options: opts,
-            stubs: .empty,
+            stubs: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.stubs.deinit(alloc);
+        * = alloc;
+        if (_.stubs != null) {
+            const v = &_.stubs.?;
+            v.deinit();
+            _.stubs = null;
+        }
     }
 
     pub fn registerStub(*_, alloc: std.mem.Allocator, serviceName: string, methodName: string): void! {
-        try _.stubs.append(alloc, ServiceMethodStub{
+        if (_.stubs == null) {
+            _.stubs = ManagedVec<ServiceMethodStub>.init(alloc);
+        }
+        const v = &_.stubs.?;
+        try v.push(ServiceMethodStub{
             serviceName: serviceName,
             methodName: methodName,
             transport: _.options.fallback,
@@ -246,14 +256,18 @@ pub struct GrpcClient {
     }
 
     pub fn recordInvocation(*_, serviceName: string, methodName: string): bool {
-        let i: usize = 0;
-        while (i < _.stubs.items.len) {
-            if (std.mem.eql(u8, _.stubs.items[i].serviceName, serviceName) &&
-                std.mem.eql(u8, _.stubs.items[i].methodName, methodName)) {
-                _.stubs.items[i].requestCount += 1;
-                return true;
+        if (_.stubs != null) {
+            const v = &_.stubs.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].serviceName, serviceName) &&
+                    std.mem.eql(u8, slice[i].methodName, methodName)) {
+                    slice[i].requestCount += 1;
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }

@@ -2,6 +2,7 @@
 // Per-method GCP client metrics registry tracking call counts, retries, status codes, and byte volumes.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status } from "./status.cp";
 
 /// Aggregated metrics for a single `(service, method)` RPC pair.
@@ -36,30 +37,40 @@ pub struct MethodMetrics {
 
 /// Multi-method metrics collector for a Google Cloud client instance.
 pub struct ClientMetricsRegistry {
-    pub entries: std.ArrayListUnmanaged(MethodMetrics);
+    pub entries: ManagedVec<MethodMetrics>? = null;
 
     pub static fn init(): ClientMetricsRegistry {
-        return ClientMetricsRegistry{ entries: .empty };
+        return ClientMetricsRegistry{ entries: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            v.deinit();
+            _.entries = null;
+        }
     }
 
     fn findOrCreate(*_, alloc: std.mem.Allocator, service: string, method: string): usize! {
+        if (_.entries == null) {
+            _.entries = ManagedVec<MethodMetrics>.init(alloc);
+        }
+        const v = &_.entries.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].serviceName, service) &&
-                std.mem.eql(u8, _.entries.items[i].methodName, method)) {
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].serviceName, service) &&
+                std.mem.eql(u8, slice[i].methodName, method)) {
                 return i;
             }
             i += 1;
         }
-        try _.entries.append(alloc, MethodMetrics{
+        try v.push(MethodMetrics{
             serviceName: service,
             methodName: method,
         });
-        return _.entries.items.len - 1;
+        return v.length() - 1;
     }
 
     pub fn recordCall(
@@ -74,38 +85,46 @@ pub struct ClientMetricsRegistry {
         respBytes: usize,
     ): void! {
         const idx = try _.findOrCreate(alloc, service, method);
-        _.entries.items[idx].totalCalls += 1;
+        const v = &_.entries.?;
+        const slice = v.asMutSlice();
+        slice[idx].totalCalls += 1;
         if (status == Status.OK) {
-            _.entries.items[idx].okCalls += 1;
+            slice[idx].okCalls += 1;
         } else {
-            _.entries.items[idx].errorCalls += 1;
+            slice[idx].errorCalls += 1;
         }
-        _.entries.items[idx].totalRetries += u64(retries);
-        _.entries.items[idx].totalLatencyMs += latencyMs;
-        _.entries.items[idx].requestBytes += u64(reqBytes);
-        _.entries.items[idx].responseBytes += u64(respBytes);
+        slice[idx].totalRetries += u64(retries);
+        slice[idx].totalLatencyMs += latencyMs;
+        slice[idx].requestBytes += u64(reqBytes);
+        slice[idx].responseBytes += u64(respBytes);
         const sIdx = usize(@intFromEnum(status));
-        if (sIdx < 17) _.entries.items[idx].statusCounts[sIdx] += 1;
+        if (sIdx < 17) slice[idx].statusCounts[sIdx] += 1;
     }
 
     pub fn get(service: string, method: string): MethodMetrics? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].serviceName, service) &&
-                std.mem.eql(u8, _.entries.items[i].methodName, method)) {
-                return _.entries.items[i];
+        if (_.entries != null) {
+            const slice = _.entries.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].serviceName, service) &&
+                    std.mem.eql(u8, slice[i].methodName, method)) {
+                    return slice[i];
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
 
     pub fn totalCallsAcrossAll(): u64 {
         let sum: u64 = 0;
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            sum += _.entries.items[i].totalCalls;
-            i += 1;
+        if (_.entries != null) {
+            const slice = _.entries.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                sum += slice[i].totalCalls;
+                i += 1;
+            }
         }
         return sum;
     }

@@ -2,7 +2,7 @@
 // Pure-CP port of `google-gax@6.18.0` `status.js`, `googleError.js`, and `warnings.js`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { eqIgnoreCase } from "cap:ascii";
 
@@ -124,23 +124,45 @@ pub fn isDefaultRetryable(s: Status): bool {
 pub struct ErrorInfoDetail {
     pub reason: string = "";
     pub domain: string = "";
-    pub metadataKeys: std.ArrayListUnmanaged(string) = .empty,
-    pub metadataVals: std.ArrayListUnmanaged(string) = .empty,
+    pub metadataKeys: ManagedVec<string>? = null;
+    pub metadataVals: ManagedVec<string>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.metadataKeys.deinit(alloc);
-        _.metadataVals.deinit(alloc);
+        * = alloc;
+        if (_.metadataKeys != null) {
+            const v = &_.metadataKeys.?;
+            v.deinit();
+            _.metadataKeys = null;
+        }
+        if (_.metadataVals != null) {
+            const v = &_.metadataVals.?;
+            v.deinit();
+            _.metadataVals = null;
+        }
     }
 
     pub fn addMeta(*_, alloc: std.mem.Allocator, k: string, v: string): void! {
-        try _.metadataKeys.append(alloc, k);
-        try _.metadataVals.append(alloc, v);
+        if (_.metadataKeys == null) {
+            _.metadataKeys = ManagedVec<string>.init(alloc);
+        }
+        if (_.metadataVals == null) {
+            _.metadataVals = ManagedVec<string>.init(alloc);
+        }
+        const kv = &_.metadataKeys.?;
+        const vv = &_.metadataVals.?;
+        try kv.push(k);
+        try vv.push(v);
     }
 
     pub fn getMeta(k: string): string? {
+        if (_.metadataKeys == null || _.metadataVals == null) return null;
+        const kv = &_.metadataKeys.?;
+        const vv = &_.metadataVals.?;
+        const kslice = kv.asSlice();
+        const vslice = vv.asSlice();
         let i: usize = 0;
-        while (i < _.metadataKeys.items.len) {
-            if (std.mem.eql(u8, _.metadataKeys.items[i], k)) return _.metadataVals.items[i];
+        while (i < kslice.len) {
+            if (std.mem.eql(u8, kslice[i], k)) return vslice[i];
             i += 1;
         }
         return null;
@@ -186,9 +208,9 @@ pub struct GoogleError {
     pub reason: string;
     pub domain: string;
     pub retryDelayMs: u64?;
-    pub fieldViolations: std.ArrayListUnmanaged(FieldViolation);
-    pub quotaViolations: std.ArrayListUnmanaged(QuotaViolation);
-    pub helpLinks: std.ArrayListUnmanaged(HelpLink);
+    pub fieldViolations: ManagedVec<FieldViolation>? = null;
+    pub quotaViolations: ManagedVec<QuotaViolation>? = null;
+    pub helpLinks: ManagedVec<HelpLink>? = null;
     pub resourceInfo: ResourceInfoDetail?;
 
     pub static fn init(code: Status, message: string): GoogleError {
@@ -199,17 +221,30 @@ pub struct GoogleError {
             reason: "",
             domain: "",
             retryDelayMs: null,
-            fieldViolations: .empty,
-            quotaViolations: .empty,
-            helpLinks: .empty,
+            fieldViolations: null,
+            quotaViolations: null,
+            helpLinks: null,
             resourceInfo: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fieldViolations.deinit(alloc);
-        _.quotaViolations.deinit(alloc);
-        _.helpLinks.deinit(alloc);
+        * = alloc;
+        if (_.fieldViolations != null) {
+            const v = &_.fieldViolations.?;
+            v.deinit();
+            _.fieldViolations = null;
+        }
+        if (_.quotaViolations != null) {
+            const v = &_.quotaViolations.?;
+            v.deinit();
+            _.quotaViolations = null;
+        }
+        if (_.helpLinks != null) {
+            const v = &_.helpLinks.?;
+            v.deinit();
+            _.helpLinks = null;
+        }
     }
 
     pub fn setErrorInfo(*_, reason: string, domain: string) {
@@ -218,15 +253,27 @@ pub struct GoogleError {
     }
 
     pub fn addFieldViolation(*_, alloc: std.mem.Allocator, field: string, desc: string): void! {
-        try _.fieldViolations.append(alloc, FieldViolation{ field: field, description: desc });
+        if (_.fieldViolations == null) {
+            _.fieldViolations = ManagedVec<FieldViolation>.init(alloc);
+        }
+        const v = &_.fieldViolations.?;
+        try v.push(FieldViolation{ field: field, description: desc });
     }
 
     pub fn addQuotaViolation(*_, alloc: std.mem.Allocator, subject: string, desc: string): void! {
-        try _.quotaViolations.append(alloc, QuotaViolation{ subject: subject, description: desc });
+        if (_.quotaViolations == null) {
+            _.quotaViolations = ManagedVec<QuotaViolation>.init(alloc);
+        }
+        const v = &_.quotaViolations.?;
+        try v.push(QuotaViolation{ subject: subject, description: desc });
     }
 
     pub fn addHelpLink(*_, alloc: std.mem.Allocator, desc: string, url: string): void! {
-        try _.helpLinks.append(alloc, HelpLink{ description: desc, url: url });
+        if (_.helpLinks == null) {
+            _.helpLinks = ManagedVec<HelpLink>.init(alloc);
+        }
+        const v = &_.helpLinks.?;
+        try v.push(HelpLink{ description: desc, url: url });
     }
 
     /// Format a full diagnostic string matching `GoogleError.prototype.toString`.
@@ -254,34 +301,57 @@ pub struct GoogleError {
 
 /// Deduplicating runtime warning registry (`src/warnings.js` `warn(code, message)`).
 pub struct WarningRegistry {
-    pub emittedCodes: std.ArrayListUnmanaged(string);
-    pub messages: std.ArrayListUnmanaged(string);
+    pub emittedCodes: ManagedVec<string>? = null;
+    pub messages: ManagedVec<string>? = null;
 
     pub static fn init(): WarningRegistry {
         return WarningRegistry{
-            emittedCodes: .empty,
-            messages: .empty,
+            emittedCodes: null,
+            messages: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.emittedCodes.deinit(alloc);
-        _.messages.deinit(alloc);
+        * = alloc;
+        if (_.emittedCodes != null) {
+            const v = &_.emittedCodes.?;
+            v.deinit();
+            _.emittedCodes = null;
+        }
+        if (_.messages != null) {
+            const v = &_.messages.?;
+            v.deinit();
+            _.messages = null;
+        }
     }
 
     /// Emit warning once per unique `code`; returns `true` if newly emitted.
     pub fn warnOnce(*_, alloc: std.mem.Allocator, code: string, message: string): bool! {
-        let i: usize = 0;
-        while (i < _.emittedCodes.items.len) {
-            if (std.mem.eql(u8, _.emittedCodes.items[i], code)) return false;
-            i += 1;
+        if (_.emittedCodes != null) {
+            const v = &_.emittedCodes.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i], code)) return false;
+                i += 1;
+            }
         }
-        try _.emittedCodes.append(alloc, code);
-        try _.messages.append(alloc, message);
+        if (_.emittedCodes == null) {
+            _.emittedCodes = ManagedVec<string>.init(alloc);
+        }
+        if (_.messages == null) {
+            _.messages = ManagedVec<string>.init(alloc);
+        }
+        const cv = &_.emittedCodes.?;
+        const mv = &_.messages.?;
+        try cv.push(code);
+        try mv.push(message);
         return true;
     }
 
     pub fn count(): usize {
-        return _.emittedCodes.items.len;
+        if (_.emittedCodes == null) return 0;
+        const v = &_.emittedCodes.?;
+        return v.length();
     }
 }

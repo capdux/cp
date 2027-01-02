@@ -4,6 +4,7 @@
 // BidiStreamSession duplex pump, and HTTP chunked-transfer + JSON-array stream decoder.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 import { Status } from "./status.cp";
 import { StreamType, StreamState, StreamArrayParser } from "./streaming.cp";
@@ -74,7 +75,7 @@ pub struct ServerStreamSession {
 pub struct ClientStreamSession {
     pub state: StreamState;
     pub maxPendingFrames: usize;
-    pub encodedFrames: std.ArrayListUnmanaged([]u8);
+    pub encodedFrames: ManagedVec<[]u8>? = null;
     pub totalBytesQueued: u64;
     pub totalFramesSent: u64;
 
@@ -82,37 +83,49 @@ pub struct ClientStreamSession {
         return ClientStreamSession{
             state: StreamState.Open,
             maxPendingFrames: if (maxPendingFrames > 0) maxPendingFrames else 64,
-            encodedFrames: .empty,
+            encodedFrames: null,
             totalBytesQueued: 0,
             totalFramesSent: 0,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.encodedFrames.items.len) {
-            unsafe { alloc.free(_.encodedFrames.items[i]); }
-            i += 1;
+        if (_.encodedFrames != null) {
+            const v = &_.encodedFrames.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                unsafe { alloc.free(slice[i]); }
+                i += 1;
+            }
+            v.deinit();
+            _.encodedFrames = null;
         }
-        _.encodedFrames.deinit(alloc);
     }
 
     pub fn hasWriteCredit(): bool {
-        return _.state == StreamState.Open && _.encodedFrames.items.len < _.maxPendingFrames;
+        const pending: usize = if (_.encodedFrames != null) (&_.encodedFrames.?).length() else 0;
+        return _.state == StreamState.Open && pending < _.maxPendingFrames;
     }
 
     pub fn sendPayload(*_, alloc: std.mem.Allocator, payload: []const u8, compressed: bool): bool! {
         if (!_.hasWriteCredit()) return false;
         const frame = try encodeGrpcFrame(alloc, payload, compressed);
-        try _.encodedFrames.append(alloc, frame);
+        if (_.encodedFrames == null) {
+            _.encodedFrames = ManagedVec<[]u8>.init(alloc);
+        }
+        const v = &_.encodedFrames.?;
+        try v.push(frame);
         _.totalBytesQueued += u64(frame.len);
         _.totalFramesSent += 1;
         return true;
     }
 
     pub fn drainNextFrame(*_): ([]u8)? {
-        if (_.encodedFrames.items.len == 0) return null;
-        return _.encodedFrames.orderedRemove(0);
+        if (_.encodedFrames == null) return null;
+        const v = &_.encodedFrames.?;
+        if (v.length() == 0) return null;
+        return v.orderedRemove(0);
     }
 
     pub fn halfClose(*_) {
@@ -170,15 +183,16 @@ pub struct RestChunkedArrayStream {
 
     /// Decode a complete or partial HTTP/1.1 chunked body (`<hex>\r\n<bytes>\r\n...0\r\n\r\n`)
     /// and extract all completed JSON objects from the streamed array.
-    pub fn feedChunkedBody(*_, alloc: std.mem.Allocator, raw: []const u8): std.ArrayListUnmanaged([]u8)! {
-        let allObjs: std.ArrayListUnmanaged([]u8) = .empty;
+    pub fn feedChunkedBody(*_, alloc: std.mem.Allocator, raw: []const u8): ManagedVec<[]u8>! {
+        let allObjs = ManagedVec<[]u8>.init(alloc);
         errdefer {
+            const aslice = allObjs.asSlice();
             let k: usize = 0;
-            while (k < allObjs.items.len) {
-                unsafe { alloc.free(allObjs.items[k]); }
+            while (k < aslice.len) {
+                unsafe { alloc.free(aslice[k]); }
                 k += 1;
             }
-            allObjs.deinit(alloc);
+            allObjs.deinit();
         }
 
         let pos: usize = 0;
@@ -195,10 +209,11 @@ pub struct RestChunkedArrayStream {
             const chunkData = raw[pos .. pos + chunkLen];
             _.totalDecodedBytes += u64(chunkLen);
             let objs = try _.arrayParser.feed(alloc, chunkData);
-            defer objs.deinit(alloc);
+            defer objs.deinit();
+            const oslice = objs.asSlice();
             let i: usize = 0;
-            while (i < objs.items.len) {
-                try allObjs.append(alloc, objs.items[i]);
+            while (i < oslice.len) {
+                try allObjs.push(oslice[i]);
                 i += 1;
             }
             pos += chunkLen;

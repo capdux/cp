@@ -3,8 +3,9 @@
 // and GCS (`gs://`) / BigQuery / Spanner / PubSub / KMS resource name helpers.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
-import { PathTemplate, PathBinding, lookupBinding } from "./path_template.cp";
+import { PathTemplate, TemplateSegment, PathBinding, lookupBinding } from "./path_template.cp";
 
 /// Validate a Google Cloud project ID per AIP-122 / GCP rules:
 /// 6..30 chars, lowercase letters, digits, hyphens; starts with letter, does not end with hyphen.
@@ -109,7 +110,7 @@ pub fn parseBigQueryTableRef(raw: string): BigQueryTableRef {
 /// Multi-pattern resource name matcher (`google.api.resource.pattern` with multiple patterns).
 pub struct NamedResourcePattern {
     pub patternId: string = "";
-    pub template: PathTemplate = PathTemplate{ raw: "", segments: .empty, bindingCount: 0 },
+    pub template: PathTemplate = PathTemplate{ raw: "", segments: ManagedVec<TemplateSegment>.init(std.heap.page_allocator), bindingCount: 0 },
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.template.deinit(alloc);
@@ -119,51 +120,70 @@ pub struct NamedResourcePattern {
 /// Result of matching a resource name against a `MultiPatternResourceMatcher`.
 pub struct PatternMatchResult {
     pub patternId: string = "";
-    pub bindings: std.ArrayListUnmanaged(PathBinding) = .empty,
+    pub bindings: ManagedVec<PathBinding>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.bindings.deinit(alloc);
+        * = alloc;
+        if (_.bindings != null) {
+            const v = &_.bindings.?;
+            v.deinit();
+            _.bindings = null;
+        }
     }
 
     pub fn get(name: string): string? {
-        return lookupBinding(_.bindings.items, name);
+        if (_.bindings == null) return null;
+        const v = &_.bindings.?;
+        return lookupBinding(v.asSlice(), name);
     }
 }
 
 pub struct MultiPatternResourceMatcher {
     pub resourceType: string;
-    pub patterns: std.ArrayListUnmanaged(NamedResourcePattern);
+    pub patterns: ManagedVec<NamedResourcePattern>? = null;
 
     pub static fn init(resourceType: string): MultiPatternResourceMatcher {
         return MultiPatternResourceMatcher{
             resourceType: resourceType,
-            patterns: .empty,
+            patterns: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.patterns.items.len) {
-            _.patterns.items[i].deinit(alloc);
-            i += 1;
+        if (_.patterns != null) {
+            const v = &_.patterns.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.patterns = null;
         }
-        _.patterns.deinit(alloc);
     }
 
     pub fn addPattern(*_, alloc: std.mem.Allocator, patternId: string, templateStr: string): void! {
         const pt = try PathTemplate.parse(alloc, templateStr);
-        try _.patterns.append(alloc, NamedResourcePattern{
+        if (_.patterns == null) {
+            _.patterns = ManagedVec<NamedResourcePattern>.init(alloc);
+        }
+        const v = &_.patterns.?;
+        try v.push(NamedResourcePattern{
             patternId: patternId,
             template: pt,
         });
     }
 
     pub fn matchAny(alloc: std.mem.Allocator, resourceName: string): PatternMatchResult?! {
+        if (_.patterns == null) return null;
+        const v = &_.patterns.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.patterns.items.len) {
-            if (b := try _.patterns.items[i].template.match(alloc, resourceName)) {
+        while (i < slice.len) {
+            if (b := try slice[i].template.match(alloc, resourceName)) {
                 return PatternMatchResult{
-                    patternId: _.patterns.items[i].patternId,
+                    patternId: slice[i].patternId,
                     bindings: b,
                 };
             }

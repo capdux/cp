@@ -44,10 +44,10 @@ pub fn encodeGrpcWebTrailerFrame(alloc: std.mem.Allocator, trailers: []const Key
         try body.appendSlice("\r\n");
         i += 1;
     }
-    let out = try unsafe { alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + body.items.len) };
+    let out = try unsafe { alloc.alloc(u8, GRPC_FRAME_HEADER_LEN + body.length()) };
     out[0] = GRPC_WEB_FLAG_TRAILER;
-    writeU32BE(out, 1, u32(body.items.len));
-    if (body.items.len > 0) @memcpy(out[5..], body.items);
+    writeU32BE(out, 1, u32(body.length()));
+    if (body.length() > 0) @memcpy(out[5..], body.asSlice());
     return out;
 }
 
@@ -68,46 +68,59 @@ pub fn readGrpcFrame(data: []const u8): GrpcFrame? {
 
 /// Incremental streaming gRPC frame accumulator for chunked HTTP/2 / gRPC-Web responses.
 pub struct GrpcFrameStreamDecoder {
-    pub buffer: std.ArrayListUnmanaged(u8);
+    pub buffer: OwnedBytes? = null;
     pub framesDecoded: u64;
     pub maxMessageLength: usize;
 
     pub static fn init(maxMessageLength: usize): GrpcFrameStreamDecoder {
         return GrpcFrameStreamDecoder{
-            buffer: .empty,
+            buffer: null,
             framesDecoded: 0,
             maxMessageLength: if (maxMessageLength > 0) maxMessageLength else 64 * 1024 * 1024,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.buffer.deinit(alloc);
+        * = alloc;
+        if (_.buffer != null) {
+            const b = &_.buffer.?;
+            b.deinit();
+            _.buffer = null;
+        }
     }
 
     pub fn pushBytes(*_, alloc: std.mem.Allocator, chunk: []const u8): void! {
-        try _.buffer.appendSlice(alloc, chunk);
+        if (_.buffer == null) {
+            _.buffer = OwnedBytes.init(alloc);
+        }
+        const b = &_.buffer.?;
+        try b.appendSlice(chunk);
     }
 
     /// Pop the next complete frame payload (caller owns returned slice), or `null` if incomplete.
     pub fn popFrame(*_, alloc: std.mem.Allocator): ([]u8)?! {
-        if (_.buffer.items.len < GRPC_FRAME_HEADER_LEN) return null;
-        const msgLen = usize(readU32BE(_.buffer.items, 1) ?? 0);
+        if (_.buffer == null) return null;
+        const b = &_.buffer.?;
+        const slice = b.asMutSlice();
+        if (slice.len < GRPC_FRAME_HEADER_LEN) return null;
+        const msgLen = usize(readU32BE(slice, 1) ?? 0);
         if (msgLen > _.maxMessageLength) return error.MessageTooLarge;
         const total = GRPC_FRAME_HEADER_LEN + msgLen;
-        if (_.buffer.items.len < total) return null;
+        if (slice.len < total) return null;
 
-        const copy = try unsafe { alloc.dupe(u8, _.buffer.items[GRPC_FRAME_HEADER_LEN..total]) };
-        const rem = _.buffer.items.len - total;
+        const copy = try unsafe { alloc.dupe(u8, slice[GRPC_FRAME_HEADER_LEN..total]) };
+        const rem = slice.len - total;
         if (rem > 0) {
-            std.mem.copyForwards(u8, _.buffer.items[0..rem], _.buffer.items[total..]);
+            std.mem.copyForwards(u8, slice[0..rem], slice[total..]);
         }
-        _.buffer.items.len = rem;
+        b.truncate(rem);
         _.framesDecoded += 1;
         return copy;
     }
 
     pub fn bufferedBytes(): usize {
-        return _.buffer.items.len;
+        if (_.buffer != null) return _.buffer.?.length();
+        return 0;
     }
 }
 

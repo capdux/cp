@@ -2,7 +2,7 @@
 // Complete Protobuf v3 wire encoder/decoder & Well-Known Types (Timestamp, Duration, FieldMask, Struct).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { readU32BE, readU64BE } from "cap:bin";
 import { trim } from "cap:ascii";
@@ -27,18 +27,31 @@ pub struct ProtoField {
 
 /// Dynamic Protobuf v3 message builder and wire parser (`src/protobuf.js`).
 pub struct ProtoMessage {
-    pub fields: std.ArrayListUnmanaged(ProtoField);
+    pub fields: ManagedVec<ProtoField>? = null;
 
     pub static fn init(): ProtoMessage {
-        return ProtoMessage{ fields: .empty };
+        return ProtoMessage{ fields: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        if (_.fields != null) {
+            const v = &_.fields.?;
+            v.deinit();
+            _.fields = null;
+        }
+    }
+
+    fn pushField(*_, alloc: std.mem.Allocator, f: ProtoField): void! {
+        if (_.fields == null) {
+            _.fields = ManagedVec<ProtoField>.init(alloc);
+        }
+        const v = &_.fields.?;
+        try v.push(f);
     }
 
     pub fn addVarint(*_, alloc: std.mem.Allocator, fieldNum: u32, v: u64): void! {
-        try _.fields.append(alloc, ProtoField{
+        try _.pushField(alloc, ProtoField{
             fieldNumber: fieldNum,
             kind: ProtoFieldKind.Varint,
             varintVal: v,
@@ -50,7 +63,7 @@ pub struct ProtoMessage {
     }
 
     pub fn addBytes(*_, alloc: std.mem.Allocator, fieldNum: u32, data: []const u8): void! {
-        try _.fields.append(alloc, ProtoField{
+        try _.pushField(alloc, ProtoField{
             fieldNumber: fieldNum,
             kind: ProtoFieldKind.Bytes,
             bytesVal: data,
@@ -62,7 +75,7 @@ pub struct ProtoMessage {
     }
 
     pub fn addFixed32(*_, alloc: std.mem.Allocator, fieldNum: u32, v: u32): void! {
-        try _.fields.append(alloc, ProtoField{
+        try _.pushField(alloc, ProtoField{
             fieldNumber: fieldNum,
             kind: ProtoFieldKind.Fixed32,
             fixed32Val: v,
@@ -70,7 +83,7 @@ pub struct ProtoMessage {
     }
 
     pub fn addFixed64(*_, alloc: std.mem.Allocator, fieldNum: u32, v: u64): void! {
-        try _.fields.append(alloc, ProtoField{
+        try _.pushField(alloc, ProtoField{
             fieldNumber: fieldNum,
             kind: ProtoFieldKind.Fixed64,
             fixed64Val: v,
@@ -89,37 +102,40 @@ pub struct ProtoMessage {
 
     /// Encode all fields into canonical Protobuf v3 wire bytes.
     pub fn encode(alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer out.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.fields.items.len) {
-            const f = _.fields.items[i];
-            switch (f.kind) {
-                ProtoFieldKind.Varint => {
-                    try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Varint);
-                    try encodeVarint(alloc, &out, f.varintVal);
-                },
-                ProtoFieldKind.Fixed64 => {
-                    try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Fixed64);
-                    let le: [8]u8 = undefined;
-                    std.mem.writeInt(u64, &le, f.fixed64Val, .little);
-                    try out.appendSlice(alloc, &le);
-                },
-                ProtoFieldKind.Bytes => {
-                    try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.LengthDelimited);
-                    try encodeVarint(alloc, &out, u64(f.bytesVal.len));
-                    try out.appendSlice(alloc, f.bytesVal);
-                },
-                ProtoFieldKind.Fixed32 => {
-                    try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Fixed32);
-                    let le: [4]u8 = undefined;
-                    std.mem.writeInt(u32, &le, f.fixed32Val, .little);
-                    try out.appendSlice(alloc, &le);
-                },
+        let out = OwnedBytes.init(alloc);
+        if (_.fields != null) {
+            const v = &_.fields.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                const f = slice[i];
+                switch (f.kind) {
+                    ProtoFieldKind.Varint => {
+                        try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Varint);
+                        try encodeVarint(alloc, &out, f.varintVal);
+                    },
+                    ProtoFieldKind.Fixed64 => {
+                        try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Fixed64);
+                        let le: [8]u8 = undefined;
+                        std.mem.writeInt(u64, &le, f.fixed64Val, .little);
+                        try out.appendSlice(&le);
+                    },
+                    ProtoFieldKind.Bytes => {
+                        try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.LengthDelimited);
+                        try encodeVarint(alloc, &out, u64(f.bytesVal.len));
+                        try out.appendSlice(f.bytesVal);
+                    },
+                    ProtoFieldKind.Fixed32 => {
+                        try encodeProtoTag(alloc, &out, f.fieldNumber, ProtoWireType.Fixed32);
+                        let le: [4]u8 = undefined;
+                        std.mem.writeInt(u32, &le, f.fixed32Val, .little);
+                        try out.appendSlice(&le);
+                    },
+                }
+                i += 1;
             }
-            i += 1;
         }
-        return out.toOwnedSlice(alloc);
+        return out.toOwnedSlice();
     }
 
     /// Decode a raw Protobuf v3 byte slice into a `ProtoMessage`.
@@ -161,10 +177,13 @@ pub struct ProtoMessage {
     }
 
     pub fn getFirstVarint(fieldNum: u32): u64? {
+        if (_.fields == null) return null;
+        const v = &_.fields.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.fields.items.len) {
-            if (_.fields.items[i].fieldNumber == fieldNum && _.fields.items[i].kind == ProtoFieldKind.Varint) {
-                return _.fields.items[i].varintVal;
+        while (i < slice.len) {
+            if (slice[i].fieldNumber == fieldNum && slice[i].kind == ProtoFieldKind.Varint) {
+                return slice[i].varintVal;
             }
             i += 1;
         }
@@ -172,10 +191,13 @@ pub struct ProtoMessage {
     }
 
     pub fn getFirstBytes(fieldNum: u32): ([]const u8)? {
+        if (_.fields == null) return null;
+        const v = &_.fields.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.fields.items.len) {
-            if (_.fields.items[i].fieldNumber == fieldNum && _.fields.items[i].kind == ProtoFieldKind.Bytes) {
-                return _.fields.items[i].bytesVal;
+        while (i < slice.len) {
+            if (slice[i].fieldNumber == fieldNum && slice[i].kind == ProtoFieldKind.Bytes) {
+                return slice[i].bytesVal;
             }
             i += 1;
         }
@@ -222,41 +244,62 @@ pub struct ProtoDuration {
 
 /// `google.protobuf.FieldMask` Well-Known Type (`"user.display_name,user.email"`).
 pub struct ProtoFieldMask {
-    pub paths: std.ArrayListUnmanaged(string);
+    pub paths: ManagedVec<string>? = null;
 
     pub static fn init(): ProtoFieldMask {
-        return ProtoFieldMask{ paths: .empty };
+        return ProtoFieldMask{ paths: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.paths.deinit(alloc);
+        * = alloc;
+        if (_.paths != null) {
+            const v = &_.paths.?;
+            v.deinit();
+            _.paths = null;
+        }
     }
 
     pub fn parseCommaList(*_, alloc: std.mem.Allocator, csv: string): void! {
-        _.paths.clearRetainingCapacity();
+        if (_.paths != null) {
+            const v = &_.paths.?;
+            v.clearRetainingCapacity();
+        }
         if (csv.len == 0) return;
         let it = std.mem.splitScalar(u8, csv, ',');
         while (tok := it.next()) {
             const cleaned = trim(tok);
-            if (cleaned.len > 0) try _.paths.append(alloc, cleaned);
+            if (cleaned.len > 0) {
+                if (_.paths == null) {
+                    _.paths = ManagedVec<string>.init(alloc);
+                }
+                const v = &_.paths.?;
+                try v.push(cleaned);
+            }
         }
     }
 
     pub fn formatCommaList(alloc: std.mem.Allocator): []u8! {
         let out = OwnedBytes.init(alloc);
-        let i: usize = 0;
-        while (i < _.paths.items.len) {
-            if (i > 0) try out.appendByte(',');
-            try out.appendSlice(_.paths.items[i]);
-            i += 1;
+        if (_.paths != null) {
+            const v = &_.paths.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (i > 0) try out.appendByte(',');
+                try out.appendSlice(slice[i]);
+                i += 1;
+            }
         }
         return out.toOwnedSlice();
     }
 
     pub fn contains(path: string): bool {
+        if (_.paths == null) return false;
+        const v = &_.paths.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.paths.items.len) {
-            if (std.mem.eql(u8, _.paths.items[i], path)) return true;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i], path)) return true;
             i += 1;
         }
         return false;

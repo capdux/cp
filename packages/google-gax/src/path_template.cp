@@ -4,7 +4,7 @@
 
 const std = @import("std");
 
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 /// Segment type inside a compiled `PathTemplate`.
 pub enum SegmentKind {
@@ -31,13 +31,13 @@ pub struct PathBinding {
 /// Compiled Google API `PathTemplate` (`src/pathTemplate.js`).
 pub struct PathTemplate {
     pub raw: string;
-    pub segments: std.ArrayListUnmanaged(TemplateSegment);
+    pub segments: ManagedVec<TemplateSegment>;
     pub bindingCount: usize;
 
     pub static fn parse(alloc: std.mem.Allocator, template: string): PathTemplate! {
         let pt = PathTemplate{
             raw: template,
-            segments: .empty,
+            segments: ManagedVec<TemplateSegment>.init(alloc),
             bindingCount: 0,
         };
         errdefer pt.deinit(alloc);
@@ -66,18 +66,18 @@ pub struct PathTemplate {
                     seg.kind = SegmentKind.SingleWildcard;
                 }
                 pt.bindingCount += 1;
-                try pt.segments.append(alloc, seg);
+                try pt.segments.push(seg);
                 pos = close + 1;
                 if (pos < template.len && template[pos] == '/') pos += 1;
             } else {
                 const nextSlash = std.mem.indexOfScalarPos(u8, template, pos, '/') orelse template.len;
                 const tok = template[pos..nextSlash];
                 if (std.mem.eql(u8, tok, "*")) {
-                    try pt.segments.append(alloc, TemplateSegment{ kind: SegmentKind.SingleWildcard, pattern: "*" });
+                    try pt.segments.push(TemplateSegment{ kind: SegmentKind.SingleWildcard, pattern: "*" });
                 } else if (std.mem.eql(u8, tok, "**")) {
-                    try pt.segments.append(alloc, TemplateSegment{ kind: SegmentKind.PathWildcard, pattern: "**" });
+                    try pt.segments.push(TemplateSegment{ kind: SegmentKind.PathWildcard, pattern: "**" });
                 } else if (tok.len > 0) {
-                    try pt.segments.append(alloc, TemplateSegment{ kind: SegmentKind.Literal, literal: tok });
+                    try pt.segments.push(TemplateSegment{ kind: SegmentKind.Literal, literal: tok });
                 }
                 pos = nextSlash;
                 if (pos < template.len && template[pos] == '/') pos += 1;
@@ -87,30 +87,31 @@ pub struct PathTemplate {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.segments.deinit(alloc);
+        * = alloc;
+        _.segments.deinit();
     }
 
     /// Match a concrete resource path against this template and extract named bindings (`match()`).
-    pub fn match(alloc: std.mem.Allocator, pathIn: string): std.ArrayListUnmanaged(PathBinding)?! {
+    pub fn match(alloc: std.mem.Allocator, pathIn: string): ManagedVec<PathBinding>?! {
         let path = pathIn;
         if (path.len > 0 && path[0] == '/') path = path[1..];
         if (path.len > 0 && path[path.len - 1] == '/') path = path[0 .. path.len - 1];
 
-        let parts: std.ArrayListUnmanaged(string) = .empty;
-        defer parts.deinit(alloc);
+        let parts = ManagedVec<string>.init(alloc);
+        defer parts.deinit();
         if (path.len > 0) {
             let it = std.mem.splitScalar(u8, path, '/');
             while (p := it.next()) {
-                try parts.append(alloc, p);
+                try parts.push(p);
             }
         }
 
-        let bindings: std.ArrayListUnmanaged(PathBinding) = .empty;
-        errdefer bindings.deinit(alloc);
+        let bindings = ManagedVec<PathBinding>.init(alloc);
+        errdefer bindings.deinit();
 
-        const ok = try _.matchRecursive(alloc, parts.items, 0, 0, &bindings);
+        const ok = try _.matchRecursive(alloc, parts.asSlice(), 0, 0, &bindings);
         if (!ok) {
-            bindings.deinit(alloc);
+            bindings.deinit();
             return null;
         }
         return bindings;
@@ -121,12 +122,13 @@ pub struct PathTemplate {
         parts: []const string,
         segIdx: usize,
         partIdx: usize,
-        bindings: *std.ArrayListUnmanaged(PathBinding),
+        bindings: *ManagedVec<PathBinding>,
     ): bool! {
-        if (segIdx == _.segments.items.len) {
+        const segs = _.segments.asSlice();
+        if (segIdx == segs.len) {
             return partIdx == parts.len;
         }
-        const seg = _.segments.items[segIdx];
+        const seg = segs[segIdx];
         switch (seg.kind) {
             SegmentKind.Literal => {
                 if (partIdx >= parts.len) return false;
@@ -136,19 +138,19 @@ pub struct PathTemplate {
             SegmentKind.SingleWildcard => {
                 if (partIdx >= parts.len) return false;
                 if (seg.bindingName.len > 0) {
-                    try bindings.append(alloc, PathBinding{ name: seg.bindingName, value: parts[partIdx] });
+                    try bindings.push(PathBinding{ name: seg.bindingName, value: parts[partIdx] });
                 }
                 return _.matchRecursive(alloc, parts, segIdx + 1, partIdx + 1, bindings);
             },
             SegmentKind.PathWildcard => {
                 // Consume remaining segments except the exact count needed by trailing segments
-                const remainingSegs = _.segments.items.len - segIdx - 1;
+                const remainingSegs = segs.len - segIdx - 1;
                 if (partIdx + remainingSegs > parts.len) return false;
                 const endPart = parts.len - remainingSegs;
                 if (seg.bindingName.len > 0) {
                     // Find raw slice spanning parts[partIdx..endPart]
                     const val = if (endPart > partIdx) parts[partIdx] else "";
-                    try bindings.append(alloc, PathBinding{ name: seg.bindingName, value: val });
+                    try bindings.push(PathBinding{ name: seg.bindingName, value: val });
                 }
                 return _.matchRecursive(alloc, parts, segIdx + 1, endPart, bindings);
             },
@@ -171,7 +173,7 @@ pub struct PathTemplate {
                     subIdx += 1;
                 }
                 if (seg.bindingName.len > 0) {
-                    try bindings.append(alloc, PathBinding{ name: seg.bindingName, value: parts[partIdx] });
+                    try bindings.push(PathBinding{ name: seg.bindingName, value: parts[partIdx] });
                 }
                 return _.matchRecursive(alloc, parts, segIdx + 1, partIdx + subCount, bindings);
             },
@@ -181,11 +183,12 @@ pub struct PathTemplate {
     /// Render a concrete resource path by substituting `bindings` (`render()`).
     pub fn render(alloc: std.mem.Allocator, bindings: []const PathBinding): []u8! {
         let out = OwnedBytes.init(alloc);
+        const segs = _.segments.asSlice();
 
         let i: usize = 0;
-        while (i < _.segments.items.len) {
+        while (i < segs.len) {
             if (i > 0) try out.appendByte('/');
-            const seg = _.segments.items[i];
+            const seg = segs[i];
             switch (seg.kind) {
                 SegmentKind.Literal => {
                     try out.appendSlice(seg.literal);
@@ -204,13 +207,14 @@ pub struct PathTemplate {
     }
 
     /// Return the list of variable names declared in this template (`inspect()`).
-    pub fn variableNames(alloc: std.mem.Allocator): std.ArrayListUnmanaged(string)! {
-        let out: std.ArrayListUnmanaged(string) = .empty;
-        errdefer out.deinit(alloc);
+    pub fn variableNames(alloc: std.mem.Allocator): ManagedVec<string>! {
+        let out = ManagedVec<string>.init(alloc);
+        errdefer out.deinit();
+        const segs = _.segments.asSlice();
         let i: usize = 0;
-        while (i < _.segments.items.len) {
-            if (_.segments.items[i].bindingName.len > 0) {
-                try out.append(alloc, _.segments.items[i].bindingName);
+        while (i < segs.len) {
+            if (segs[i].bindingName.len > 0) {
+                try out.push(segs[i].bindingName);
             }
             i += 1;
         }
@@ -234,8 +238,8 @@ pub fn extractPathVariable(alloc: std.mem.Allocator, template: string, path: str
     defer pt.deinit(alloc);
     if (b := try pt.match(alloc, path)) {
         let bindings = b;
-        defer bindings.deinit(alloc);
-        if (val := lookupBinding(bindings.items, varName)) {
+        defer bindings.deinit();
+        if (val := lookupBinding(bindings.asSlice(), varName)) {
             return try unsafe { alloc.dupe(u8, val) };
         }
     }

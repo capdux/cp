@@ -3,7 +3,7 @@
 // `featureDetection.js`, and `util.js`.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { eqIgnoreCase } from "cap:ascii";
 
@@ -18,21 +18,33 @@ pub struct CelExpr {
 /// `google.iam.v1.Binding` associating a role with members and optional CEL condition.
 pub struct IamBinding {
     pub role: string = "";
-    pub members: std.ArrayListUnmanaged(string) = .empty,
-    pub condition: CelExpr? = null,
+    pub members: ManagedVec<string>? = null;
+    pub condition: CelExpr? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.members.deinit(alloc);
+        * = alloc;
+        if (_.members != null) {
+            const v = &_.members.?;
+            v.deinit();
+            _.members = null;
+        }
     }
 
     pub fn addMember(*_, alloc: std.mem.Allocator, member: string): void! {
-        try _.members.append(alloc, member);
+        if (_.members == null) {
+            _.members = ManagedVec<string>.init(alloc);
+        }
+        const v = &_.members.?;
+        try v.push(member);
     }
 
     pub fn hasMember(member: string): bool {
+        if (_.members == null) return false;
+        const v = &_.members.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.members.items.len) {
-            if (std.mem.eql(u8, _.members.items[i], member)) return true;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i], member)) return true;
             i += 1;
         }
         return false;
@@ -43,37 +55,42 @@ pub struct IamBinding {
 pub struct IamPolicy {
     pub version: i32;
     pub etag: string;
-    pub bindings: std.ArrayListUnmanaged(IamBinding);
+    pub bindings: ManagedVec<IamBinding>;
 
     pub static fn init(version: i32, etag: string): IamPolicy {
         return IamPolicy{
             version: if (version > 0) version else 1,
             etag: etag,
-            bindings: .empty,
+            bindings: ManagedVec<IamBinding>.init(std.heap.page_allocator),
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
+        const slice = _.bindings.asMutSlice();
         let i: usize = 0;
-        while (i < _.bindings.items.len) {
-            _.bindings.items[i].deinit(alloc);
+        while (i < slice.len) {
+            slice[i].deinit(alloc);
             i += 1;
         }
-        _.bindings.deinit(alloc);
+        _.bindings.deinit();
     }
 
     pub fn addBinding(*_, alloc: std.mem.Allocator, binding: IamBinding): void! {
+        if (_.bindings.buf.len == 0) {
+            _.bindings.alloc = alloc;
+        }
         if (binding.condition != null && _.version < 3) {
             _.version = 3;
         }
-        try _.bindings.append(alloc, binding);
+        try _.bindings.push(binding);
     }
 
     /// Check whether `member` holds `role` in this policy.
     pub fn hasRole(role: string, member: string): bool {
+        const slice = _.bindings.asSlice();
         let i: usize = 0;
-        while (i < _.bindings.items.len) {
-            if (std.mem.eql(u8, _.bindings.items[i].role, role) && _.bindings.items[i].hasMember(member)) {
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].role, role) && slice[i].hasMember(member)) {
                 return true;
             }
             i += 1;
@@ -92,38 +109,54 @@ pub struct CloudLocation {
 
 /// In-memory `LocationsClient` (`src/locationService.js`).
 pub struct LocationsClient {
-    pub locations: std.ArrayListUnmanaged(CloudLocation);
+    pub locations: ManagedVec<CloudLocation>? = null;
 
     pub static fn init(): LocationsClient {
-        return LocationsClient{ locations: .empty };
+        return LocationsClient{ locations: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.locations.deinit(alloc);
+        * = alloc;
+        if (_.locations != null) {
+            const v = &_.locations.?;
+            v.deinit();
+            _.locations = null;
+        }
     }
 
     pub fn registerLocation(*_, alloc: std.mem.Allocator, loc: CloudLocation): void! {
-        try _.locations.append(alloc, loc);
+        if (_.locations == null) {
+            _.locations = ManagedVec<CloudLocation>.init(alloc);
+        }
+        const v = &_.locations.?;
+        try v.push(loc);
     }
 
     pub fn getLocation(name: string): CloudLocation? {
+        if (_.locations == null) return null;
+        const v = &_.locations.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.locations.items.len) {
-            if (std.mem.eql(u8, _.locations.items[i].name, name)) return _.locations.items[i];
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].name, name)) return slice[i];
             i += 1;
         }
         return null;
     }
 
-    pub fn listLocationsForProject(alloc: std.mem.Allocator, projectPrefix: string): std.ArrayListUnmanaged(CloudLocation)! {
-        let out: std.ArrayListUnmanaged(CloudLocation) = .empty;
-        errdefer out.deinit(alloc);
-        let i: usize = 0;
-        while (i < _.locations.items.len) {
-            if (std.mem.startsWith(u8, _.locations.items[i].name, projectPrefix)) {
-                try out.append(alloc, _.locations.items[i]);
+    pub fn listLocationsForProject(alloc: std.mem.Allocator, projectPrefix: string): ManagedVec<CloudLocation>! {
+        let out = ManagedVec<CloudLocation>.init(alloc);
+        errdefer out.deinit();
+        if (_.locations != null) {
+            const v = &_.locations.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.startsWith(u8, slice[i].name, projectPrefix)) {
+                    try out.push(slice[i]);
+                }
+                i += 1;
             }
-            i += 1;
         }
         return out;
     }

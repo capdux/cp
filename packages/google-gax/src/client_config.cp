@@ -3,7 +3,7 @@
 // retry_codes, retry_params, method configs, bundling configs, and per-method CallSettings resolution.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { Status, parseStatus } from "./status.cp";
@@ -12,17 +12,25 @@ import { BackoffSettings, BundleOptions, CallSettings, ClientSettingsMap } from 
 /// Named retry code group (`"idempotent": ["UNAVAILABLE", "DEADLINE_EXCEEDED"]`).
 pub struct RetryCodeGroup {
     pub name: string = "";
-    pub codes: std.ArrayListUnmanaged(Status) = .empty,
+    pub codes: ManagedVec<Status>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.codes.deinit(alloc);
+        * = alloc;
+        if (_.codes != null) {
+            const v = &_.codes.?;
+            v.deinit();
+            _.codes = null;
+        }
     }
 
     pub fn contains(code: Status): bool {
-        let i: usize = 0;
-        while (i < _.codes.items.len) {
-            if (_.codes.items[i] == code) return true;
-            i += 1;
+        if (_.codes != null) {
+            const slice = _.codes.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i] == code) return true;
+                i += 1;
+            }
         }
         return false;
     }
@@ -47,66 +55,103 @@ pub struct MethodPolicySpec {
 /// Complete GAPIC service interface configuration (`interfaces["google.pubsub.v1.Publisher"]`).
 pub struct InterfaceConfig {
     pub serviceName: string;
-    pub retryCodeGroups: std.ArrayListUnmanaged(RetryCodeGroup);
-    pub retryParamPresets: std.ArrayListUnmanaged(RetryParamPreset);
-    pub methods: std.ArrayListUnmanaged(MethodPolicySpec);
+    pub retryCodeGroups: ManagedVec<RetryCodeGroup>? = null;
+    pub retryParamPresets: ManagedVec<RetryParamPreset>? = null;
+    pub methods: ManagedVec<MethodPolicySpec>? = null;
 
     pub static fn init(serviceName: string): InterfaceConfig {
         return InterfaceConfig{
             serviceName: serviceName,
-            retryCodeGroups: .empty,
-            retryParamPresets: .empty,
-            methods: .empty,
+            retryCodeGroups: null,
+            retryParamPresets: null,
+            methods: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.retryCodeGroups.items.len) {
-            _.retryCodeGroups.items[i].deinit(alloc);
-            i += 1;
+        if (_.retryCodeGroups != null) {
+            const v = &_.retryCodeGroups.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.retryCodeGroups = null;
         }
-        _.retryCodeGroups.deinit(alloc);
-        _.retryParamPresets.deinit(alloc);
-        _.methods.deinit(alloc);
+        if (_.retryParamPresets != null) {
+            const v = &_.retryParamPresets.?;
+            v.deinit();
+            _.retryParamPresets = null;
+        }
+        if (_.methods != null) {
+            const v = &_.methods.?;
+            v.deinit();
+            _.methods = null;
+        }
     }
 
     pub fn addRetryCodeGroup(*_, alloc: std.mem.Allocator, name: string, codesCsv: string): void! {
-        let grp = RetryCodeGroup{ name: name };
+        let grp = RetryCodeGroup{
+            name: name,
+            codes: ManagedVec<Status>.init(alloc),
+        };
         errdefer grp.deinit(alloc);
         let it = std.mem.splitScalar(u8, codesCsv, ',');
         while (tok := it.next()) {
             const c = trim(tok);
-            if (c.len > 0) try grp.codes.append(alloc, parseStatus(c));
+            if (c.len > 0) {
+                const cv = &grp.codes.?;
+                try cv.push(parseStatus(c));
+            }
         }
-        try _.retryCodeGroups.append(alloc, grp);
+        if (_.retryCodeGroups == null) {
+            _.retryCodeGroups = ManagedVec<RetryCodeGroup>.init(alloc);
+        }
+        const v = &_.retryCodeGroups.?;
+        try v.push(grp);
     }
 
     pub fn addRetryParamPreset(*_, alloc: std.mem.Allocator, name: string, backoff: BackoffSettings): void! {
-        try _.retryParamPresets.append(alloc, RetryParamPreset{
+        if (_.retryParamPresets == null) {
+            _.retryParamPresets = ManagedVec<RetryParamPreset>.init(alloc);
+        }
+        const v = &_.retryParamPresets.?;
+        try v.push(RetryParamPreset{
             name: name,
             backoff: backoff,
         });
     }
 
     pub fn addMethod(*_, alloc: std.mem.Allocator, spec: MethodPolicySpec): void! {
-        try _.methods.append(alloc, spec);
+        if (_.methods == null) {
+            _.methods = ManagedVec<MethodPolicySpec>.init(alloc);
+        }
+        const v = &_.methods.?;
+        try v.push(spec);
     }
 
     pub fn findRetryCodeGroup(name: string): RetryCodeGroup? {
-        let i: usize = 0;
-        while (i < _.retryCodeGroups.items.len) {
-            if (std.mem.eql(u8, _.retryCodeGroups.items[i].name, name)) return _.retryCodeGroups.items[i];
-            i += 1;
+        if (_.retryCodeGroups != null) {
+            const slice = _.retryCodeGroups.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].name, name)) return slice[i];
+                i += 1;
+            }
         }
         return null;
     }
 
     pub fn findRetryParamPreset(name: string): RetryParamPreset? {
-        let i: usize = 0;
-        while (i < _.retryParamPresets.items.len) {
-            if (std.mem.eql(u8, _.retryParamPresets.items[i].name, name)) return _.retryParamPresets.items[i];
-            i += 1;
+        if (_.retryParamPresets != null) {
+            const slice = _.retryParamPresets.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].name, name)) return slice[i];
+                i += 1;
+            }
         }
         return null;
     }
@@ -116,33 +161,36 @@ pub struct InterfaceConfig {
         let map = ClientSettingsMap.init();
         errdefer map.deinit(alloc);
 
-        let i: usize = 0;
-        while (i < _.methods.items.len) {
-            const m = _.methods.items[i];
-            let cs = CallSettings{
-                timeoutMs: m.timeoutMillis,
-                isBundling: m.hasBundling,
-                apiName: _.serviceName,
-                retryOnUnavailable: false,
-                retryOnDeadlineExceeded: false,
-                retryOnResourceExhausted: false,
-                retryOnAborted: false,
-                retryOnInternal: false,
-            };
+        if (_.methods != null) {
+            const slice = _.methods.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                const m = slice[i];
+                let cs = CallSettings{
+                    timeoutMs: m.timeoutMillis,
+                    isBundling: m.hasBundling,
+                    apiName: _.serviceName,
+                    retryOnUnavailable: false,
+                    retryOnDeadlineExceeded: false,
+                    retryOnResourceExhausted: false,
+                    retryOnAborted: false,
+                    retryOnInternal: false,
+                };
 
-            if (preset := _.findRetryParamPreset(m.retryParamsName)) {
-                cs.backoff = preset.backoff;
-            }
-            if (grp := _.findRetryCodeGroup(m.retryCodesName)) {
-                cs.retryOnUnavailable = grp.contains(Status.UNAVAILABLE);
-                cs.retryOnDeadlineExceeded = grp.contains(Status.DEADLINE_EXCEEDED);
-                cs.retryOnResourceExhausted = grp.contains(Status.RESOURCE_EXHAUSTED);
-                cs.retryOnAborted = grp.contains(Status.ABORTED);
-                cs.retryOnInternal = grp.contains(Status.INTERNAL);
-            }
+                if (preset := _.findRetryParamPreset(m.retryParamsName)) {
+                    cs.backoff = preset.backoff;
+                }
+                if (grp := _.findRetryCodeGroup(m.retryCodesName)) {
+                    cs.retryOnUnavailable = grp.contains(Status.UNAVAILABLE);
+                    cs.retryOnDeadlineExceeded = grp.contains(Status.DEADLINE_EXCEEDED);
+                    cs.retryOnResourceExhausted = grp.contains(Status.RESOURCE_EXHAUSTED);
+                    cs.retryOnAborted = grp.contains(Status.ABORTED);
+                    cs.retryOnInternal = grp.contains(Status.INTERNAL);
+                }
 
-            try map.set(alloc, m.methodName, cs);
-            i += 1;
+                try map.set(alloc, m.methodName, cs);
+                i += 1;
+            }
         }
         return map;
     }
@@ -186,29 +234,41 @@ pub struct ApiClientToken {
 
 /// Builder for RFC-compliant `x-goog-api-client` telemetry headers.
 pub struct ApiClientHeaderBuilder {
-    pub tokens: std.ArrayListUnmanaged(ApiClientToken);
+    pub tokens: ManagedVec<ApiClientToken>? = null;
 
     pub static fn init(): ApiClientHeaderBuilder {
-        return ApiClientHeaderBuilder{ tokens: .empty };
+        return ApiClientHeaderBuilder{ tokens: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.tokens.deinit(alloc);
+        * = alloc;
+        if (_.tokens != null) {
+            const v = &_.tokens.?;
+            v.deinit();
+            _.tokens = null;
+        }
     }
 
     pub fn add(*_, alloc: std.mem.Allocator, name: string, version: string): void! {
-        try _.tokens.append(alloc, ApiClientToken{ name: name, version: version });
+        if (_.tokens == null) {
+            _.tokens = ManagedVec<ApiClientToken>.init(alloc);
+        }
+        const v = &_.tokens.?;
+        try v.push(ApiClientToken{ name: name, version: version });
     }
 
     pub fn build(alloc: std.mem.Allocator): []u8! {
         let out = OwnedBytes.init(alloc);
-        let i: usize = 0;
-        while (i < _.tokens.items.len) {
-            if (i > 0) try out.appendByte(' ');
-            try out.appendSlice(_.tokens.items[i].name);
-            try out.appendByte('/');
-            try out.appendSlice(_.tokens.items[i].version);
-            i += 1;
+        if (_.tokens != null) {
+            const slice = _.tokens.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (i > 0) try out.appendByte(' ');
+                try out.appendSlice(slice[i].name);
+                try out.appendByte('/');
+                try out.appendSlice(slice[i].version);
+                i += 1;
+            }
         }
         return out.toOwnedSlice();
     }

@@ -3,6 +3,7 @@
 // ServiceDescriptorIndex, FallbackStubRegistry, Content-Type negotiation, and endpoint health circuit-breaker.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { Status } from "./status.cp";
 import { HttpMethod, HttpRule, KeyValueParam, httpMethodStr } from "./routing_header.cp";
@@ -52,33 +53,45 @@ pub struct FallbackStubRegistry {
     pub endpoint: string;
     pub port: u16;
     pub mode: TransportMode;
-    pub methods: std.ArrayListUnmanaged(FallbackMethodDef);
+    pub methods: ManagedVec<FallbackMethodDef>? = null;
 
     pub static fn init(endpoint: string, port: u16, mode: TransportMode): FallbackStubRegistry {
         return FallbackStubRegistry{
             endpoint: endpoint,
             port: if (port > 0) port else 443,
             mode: mode,
-            methods: .empty,
+            methods: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.methods.deinit(alloc);
+        * = alloc;
+        if (_.methods != null) {
+            const v = &_.methods.?;
+            v.deinit();
+            _.methods = null;
+        }
     }
 
     pub fn registerMethod(*_, alloc: std.mem.Allocator, def: FallbackMethodDef): void! {
-        try _.methods.append(alloc, def);
+        if (_.methods == null) {
+            _.methods = ManagedVec<FallbackMethodDef>.init(alloc);
+        }
+        const v = &_.methods.?;
+        try v.push(def);
     }
 
     pub fn findMethod(serviceName: string, methodName: string): usize? {
-        let i: usize = 0;
-        while (i < _.methods.items.len) {
-            if (std.mem.eql(u8, _.methods.items[i].serviceName, serviceName) &&
-                std.mem.eql(u8, _.methods.items[i].methodName, methodName)) {
-                return i;
+        if (_.methods != null) {
+            const slice = _.methods.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].serviceName, serviceName) &&
+                    std.mem.eql(u8, slice[i].methodName, methodName)) {
+                    return i;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
@@ -93,8 +106,10 @@ pub struct FallbackStubRegistry {
         bodyJson: string,
     ): FallbackHttpRequest?! {
         const idx = _.findMethod(serviceName, methodName) orelse return null;
-        _.methods.items[idx].totalCalls += 1;
-        const m = _.methods.items[idx];
+        const v = &_.methods.?;
+        const slice = v.asMutSlice();
+        slice[idx].totalCalls += 1;
+        const m = slice[idx];
 
         if (_.mode == TransportMode.FallbackRest) {
             return buildFallbackRestRequest(alloc, _.endpoint, m.httpRule, fields, bodyJson);
@@ -112,7 +127,9 @@ pub struct FallbackStubRegistry {
 
     pub fn recordError(*_, serviceName: string, methodName: string) {
         if (idx := _.findMethod(serviceName, methodName)) {
-            _.methods.items[idx].totalErrors += 1;
+            const v = &_.methods.?;
+            const slice = v.asMutSlice();
+            slice[idx].totalErrors += 1;
         }
     }
 }

@@ -2,6 +2,7 @@
 // Protobuf Service / Method / Message Descriptor Registry (`src/protobuf.js` + `src/grpc.js` `loadProtoJSON`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { HttpRule } from "./routing_header.cp";
 
@@ -48,37 +49,52 @@ pub struct ProtoFieldDesc {
 /// Message descriptor (`protobuf.Type` in `src/protobuf.js`).
 pub struct ProtoMessageDesc {
     pub fullName: string;
-    pub fields: std.ArrayListUnmanaged(ProtoFieldDesc);
+    pub fields: ManagedVec<ProtoFieldDesc>? = null;
 
     pub static fn init(fullName: string): ProtoMessageDesc {
         return ProtoMessageDesc{
             fullName: fullName,
-            fields: .empty,
+            fields: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.fields.deinit(alloc);
+        * = alloc;
+        if (_.fields != null) {
+            const v = &_.fields.?;
+            v.deinit();
+            _.fields = null;
+        }
     }
 
     pub fn addField(*_, alloc: std.mem.Allocator, f: ProtoFieldDesc): void! {
-        try _.fields.append(alloc, f);
+        if (_.fields == null) {
+            _.fields = ManagedVec<ProtoFieldDesc>.init(alloc);
+        }
+        const v = &_.fields.?;
+        try v.push(f);
     }
 
     pub fn findByNumber(num: u32): ProtoFieldDesc? {
+        if (_.fields == null) return null;
+        const v = &_.fields.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.fields.items.len) {
-            if (_.fields.items[i].number == num) return _.fields.items[i];
+        while (i < slice.len) {
+            if (slice[i].number == num) return slice[i];
             i += 1;
         }
         return null;
     }
 
     pub fn findByName(name: string): ProtoFieldDesc? {
+        if (_.fields == null) return null;
+        const v = &_.fields.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.fields.items.len) {
-            if (std.mem.eql(u8, _.fields.items[i].name, name) || std.mem.eql(u8, _.fields.items[i].jsonName, name)) {
-                return _.fields.items[i];
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].name, name) || std.mem.eql(u8, slice[i].jsonName, name)) {
+                return slice[i];
             }
             i += 1;
         }
@@ -86,7 +102,9 @@ pub struct ProtoMessageDesc {
     }
 
     pub fn fieldCount(): usize {
-        return _.fields.items.len;
+        if (_.fields == null) return 0;
+        const v = &_.fields.?;
+        return v.length();
     }
 }
 
@@ -114,35 +132,55 @@ pub struct ProtoMethodDesc {
 pub struct ProtoServiceDesc {
     pub fullName: string;
     pub defaultHost: string;
-    pub oauthScopes: std.ArrayListUnmanaged(string);
-    pub methods: std.ArrayListUnmanaged(ProtoMethodDesc);
+    pub oauthScopes: ManagedVec<string>? = null;
+    pub methods: ManagedVec<ProtoMethodDesc>? = null;
 
     pub static fn init(fullName: string, defaultHost: string): ProtoServiceDesc {
         return ProtoServiceDesc{
             fullName: fullName,
             defaultHost: defaultHost,
-            oauthScopes: .empty,
-            methods: .empty,
+            oauthScopes: null,
+            methods: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.oauthScopes.deinit(alloc);
-        _.methods.deinit(alloc);
+        * = alloc;
+        if (_.oauthScopes != null) {
+            const v = &_.oauthScopes.?;
+            v.deinit();
+            _.oauthScopes = null;
+        }
+        if (_.methods != null) {
+            const v = &_.methods.?;
+            v.deinit();
+            _.methods = null;
+        }
     }
 
     pub fn addScope(*_, alloc: std.mem.Allocator, scope: string): void! {
-        try _.oauthScopes.append(alloc, scope);
+        if (_.oauthScopes == null) {
+            _.oauthScopes = ManagedVec<string>.init(alloc);
+        }
+        const v = &_.oauthScopes.?;
+        try v.push(scope);
     }
 
     pub fn addMethod(*_, alloc: std.mem.Allocator, m: ProtoMethodDesc): void! {
-        try _.methods.append(alloc, m);
+        if (_.methods == null) {
+            _.methods = ManagedVec<ProtoMethodDesc>.init(alloc);
+        }
+        const v = &_.methods.?;
+        try v.push(m);
     }
 
     pub fn findMethod(name: string): ProtoMethodDesc? {
+        if (_.methods == null) return null;
+        const v = &_.methods.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.methods.items.len) {
-            if (eqIgnoreCase(_.methods.items[i].name, name)) return _.methods.items[i];
+        while (i < slice.len) {
+            if (eqIgnoreCase(slice[i].name, name)) return slice[i];
             i += 1;
         }
         return null;
@@ -151,52 +189,76 @@ pub struct ProtoServiceDesc {
 
 /// Root Protobuf descriptor pool (`protobuf.Root` in `src/protobuf.js`).
 pub struct ProtoDescriptorPool {
-    pub messages: std.ArrayListUnmanaged(ProtoMessageDesc);
-    pub services: std.ArrayListUnmanaged(ProtoServiceDesc);
+    pub messages: ManagedVec<ProtoMessageDesc>? = null;
+    pub services: ManagedVec<ProtoServiceDesc>? = null;
 
     pub static fn init(): ProtoDescriptorPool {
         return ProtoDescriptorPool{
-            messages: .empty,
-            services: .empty,
+            messages: null,
+            services: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.messages.items.len) {
-            _.messages.items[i].deinit(alloc);
-            i += 1;
+        if (_.messages != null) {
+            const mv = &_.messages.?;
+            const mslice = mv.asMutSlice();
+            let i: usize = 0;
+            while (i < mslice.len) {
+                mslice[i].deinit(alloc);
+                i += 1;
+            }
+            mv.deinit();
+            _.messages = null;
         }
-        _.messages.deinit(alloc);
-        i = 0;
-        while (i < _.services.items.len) {
-            _.services.items[i].deinit(alloc);
-            i += 1;
+        if (_.services != null) {
+            const sv = &_.services.?;
+            const sslice = sv.asMutSlice();
+            let i: usize = 0;
+            while (i < sslice.len) {
+                sslice[i].deinit(alloc);
+                i += 1;
+            }
+            sv.deinit();
+            _.services = null;
         }
-        _.services.deinit(alloc);
     }
 
     pub fn registerMessage(*_, alloc: std.mem.Allocator, desc: ProtoMessageDesc): void! {
-        try _.messages.append(alloc, desc);
+        if (_.messages == null) {
+            _.messages = ManagedVec<ProtoMessageDesc>.init(alloc);
+        }
+        const v = &_.messages.?;
+        try v.push(desc);
     }
 
     pub fn registerService(*_, alloc: std.mem.Allocator, svc: ProtoServiceDesc): void! {
-        try _.services.append(alloc, svc);
+        if (_.services == null) {
+            _.services = ManagedVec<ProtoServiceDesc>.init(alloc);
+        }
+        const v = &_.services.?;
+        try v.push(svc);
     }
 
     pub fn lookupMessage(fullName: string): usize? {
+        if (_.messages == null) return null;
+        const v = &_.messages.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.messages.items.len) {
-            if (std.mem.eql(u8, _.messages.items[i].fullName, fullName)) return i;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].fullName, fullName)) return i;
             i += 1;
         }
         return null;
     }
 
     pub fn lookupService(fullName: string): usize? {
+        if (_.services == null) return null;
+        const v = &_.services.?;
+        const slice = v.asSlice();
         let i: usize = 0;
-        while (i < _.services.items.len) {
-            if (std.mem.eql(u8, _.services.items[i].fullName, fullName)) return i;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].fullName, fullName)) return i;
             i += 1;
         }
         return null;
@@ -204,12 +266,15 @@ pub struct ProtoDescriptorPool {
 
     /// Resolve an RPC method by `"package.Service/Method"` or `"package.Service.Method"`.
     pub fn resolveRpcMethod(fullMethodPath: string): ProtoMethodDesc? {
+        if (_.services == null) return null;
         const clean = if (fullMethodPath.len > 0 && fullMethodPath[0] == '/') fullMethodPath[1..] else fullMethodPath;
         if (slash := std.mem.lastIndexOfScalar(u8, clean, '/')) {
             const svcName = clean[0..slash];
             const methName = clean[slash + 1 ..];
             if (sIdx := _.lookupService(svcName)) {
-                return _.services.items[sIdx].findMethod(methName);
+                const v = &_.services.?;
+                const slice = v.asSlice();
+                return slice[sIdx].findMethod(methName);
             }
         }
         return null;

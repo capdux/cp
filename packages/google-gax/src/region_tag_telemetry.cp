@@ -2,6 +2,7 @@
 // GCP API client-library telemetry attribution, client-side quota rate limiter, and usage tracking.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Client library version metadata for `x-goog-api-client` attribution.
 pub struct LibraryTelemetryInfo {
@@ -60,18 +61,27 @@ pub struct QuotaWindow {
 
 /// Multi-quota client-side tracker keyed by quota metric name.
 pub struct ApiQuotaTracker {
-    pub windows: std.ArrayListUnmanaged(QuotaWindow);
+    pub windows: ManagedVec<QuotaWindow>? = null;
 
     pub static fn init(): ApiQuotaTracker {
-        return ApiQuotaTracker{ windows: .empty };
+        return ApiQuotaTracker{ windows: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.windows.deinit(alloc);
+        * = alloc;
+        if (_.windows != null) {
+            const v = &_.windows.?;
+            v.deinit();
+            _.windows = null;
+        }
     }
 
     pub fn registerQuota(*_, alloc: std.mem.Allocator, name: string, limit: u64, windowMs: u64): void! {
-        try _.windows.append(alloc, QuotaWindow{
+        if (_.windows == null) {
+            _.windows = ManagedVec<QuotaWindow>.init(alloc);
+        }
+        const v = &_.windows.?;
+        try v.push(QuotaWindow{
             quotaName: name,
             limitPerWindow: limit,
             windowDurationMs: if (windowMs > 0) windowMs else 60000,
@@ -79,23 +89,31 @@ pub struct ApiQuotaTracker {
     }
 
     pub fn consume(*_, name: string, units: u64, nowMs: u64): bool {
-        let i: usize = 0;
-        while (i < _.windows.items.len) {
-            if (std.mem.eql(u8, _.windows.items[i].quotaName, name)) {
-                return _.windows.items[i].tryConsume(units, nowMs);
+        if (_.windows != null) {
+            const v = &_.windows.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].quotaName, name)) {
+                    return slice[i].tryConsume(units, nowMs);
+                }
+                i += 1;
             }
-            i += 1;
         }
         return true; // untracked quota allowed
     }
 
     pub fn remainingFor(name: string): u64? {
-        let i: usize = 0;
-        while (i < _.windows.items.len) {
-            if (std.mem.eql(u8, _.windows.items[i].quotaName, name)) {
-                return _.windows.items[i].remaining();
+        if (_.windows != null) {
+            const v = &_.windows.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].quotaName, name)) {
+                    return slice[i].remaining();
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }

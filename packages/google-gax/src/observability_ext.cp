@@ -3,7 +3,7 @@
 // exponential latency histograms, Cloud Logging JSON formatter, and rate-limited trace sampling.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { ObsSeverity, obsSeverityName, TraceContext } from "./observability.cp";
@@ -17,14 +17,19 @@ pub struct TraceStateEntry {
 
 /// W3C `tracestate` header container (`observability/contextUtil.js`).
 pub struct TraceState {
-    pub entries: std.ArrayListUnmanaged(TraceStateEntry);
+    pub entries: ManagedVec<TraceStateEntry>? = null;
 
     pub static fn init(): TraceState {
-        return TraceState{ entries: .empty };
+        return TraceState{ entries: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            v.deinit();
+            _.entries = null;
+        }
     }
 
     pub static fn parse(alloc: std.mem.Allocator, raw: string): TraceState! {
@@ -37,41 +42,60 @@ pub struct TraceState {
             const eq = std.mem.indexOfScalar(u8, part, '=') orelse continue;
             const k = trim(part[0..eq]);
             const v = trim(part[eq + 1 ..]);
-            if (k.len > 0) try ts.entries.append(alloc, TraceStateEntry{ key: k, value: v });
+            if (k.len > 0) {
+                if (ts.entries == null) {
+                    ts.entries = ManagedVec<TraceStateEntry>.init(alloc);
+                }
+                const ev = &ts.entries.?;
+                try ev.push(TraceStateEntry{ key: k, value: v });
+            }
         }
         return ts;
     }
 
     pub fn get(key: string): string? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].key, key)) return _.entries.items[i].value;
-            i += 1;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].key, key)) return slice[i].value;
+                i += 1;
+            }
         }
         return null;
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, key: string, value: string): void! {
+        if (_.entries == null) {
+            _.entries = ManagedVec<TraceStateEntry>.init(alloc);
+        }
+        const v = &_.entries.?;
+        const slice = v.asMutSlice();
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].key, key)) {
-                _.entries.items[i].value = value;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].key, key)) {
+                slice[i].value = value;
                 return;
             }
             i += 1;
         }
-        try _.entries.append(alloc, TraceStateEntry{ key: key, value: value });
+        try v.push(TraceStateEntry{ key: key, value: value });
     }
 
     pub fn format(alloc: std.mem.Allocator): []u8! {
         let out = OwnedBytes.init(alloc);
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (i > 0) try out.appendByte(',');
-            try out.appendSlice(_.entries.items[i].key);
-            try out.appendByte('=');
-            try out.appendSlice(_.entries.items[i].value);
-            i += 1;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (i > 0) try out.appendByte(',');
+                try out.appendSlice(slice[i].key);
+                try out.appendByte('=');
+                try out.appendSlice(slice[i].value);
+                i += 1;
+            }
         }
         return out.toOwnedSlice();
     }
@@ -144,7 +168,7 @@ pub fn formatCloudLogJson(
         try out.appendSlice(traceField);
     }
     try out.appendByte('}');
-    return out.toOwnedSlice(alloc);
+    return out.toOwnedSlice();
 }
 
 /// Fixed-bucket RPC latency histogram (`gcp.client.rpc.duration` in milliseconds).

@@ -3,6 +3,7 @@
 // `normalCalls/retries.js`, `normalCalls/timeout.js`, and `normalCalls/normalApiCaller.js`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status } from "./status.cp";
 
 /// Exponential backoff settings (`BackoffSettings` in `src/gax.js`).
@@ -24,29 +25,41 @@ pub fn createDefaultBackoffSettings(): BackoffSettings {
 
 /// Retry policy pairing retryable gRPC status codes with `BackoffSettings` (`RetryOptions`).
 pub struct RetryOptions {
-    pub retryCodes: std.ArrayListUnmanaged(Status);
+    pub retryCodes: ManagedVec<Status>? = null;
     pub backoffSettings: BackoffSettings;
 
     pub static fn init(backoff: BackoffSettings): RetryOptions {
         return RetryOptions{
-            retryCodes: .empty,
+            retryCodes: null,
             backoffSettings: backoff,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.retryCodes.deinit(alloc);
+        * = alloc;
+        if (_.retryCodes != null) {
+            const v = &_.retryCodes.?;
+            v.deinit();
+            _.retryCodes = null;
+        }
     }
 
     pub fn addCode(*_, alloc: std.mem.Allocator, code: Status): void! {
-        try _.retryCodes.append(alloc, code);
+        if (_.retryCodes == null) {
+            _.retryCodes = ManagedVec<Status>.init(alloc);
+        }
+        const v = &_.retryCodes.?;
+        try v.push(code);
     }
 
     pub fn isRetryable(code: Status): bool {
-        let i: usize = 0;
-        while (i < _.retryCodes.items.len) {
-            if (_.retryCodes.items[i] == code) return true;
-            i += 1;
+        if (_.retryCodes != null) {
+            const slice = _.retryCodes.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i] == code) return true;
+                i += 1;
+            }
         }
         return false;
     }
@@ -54,7 +67,12 @@ pub struct RetryOptions {
     pub fn clone(alloc: std.mem.Allocator): RetryOptions! {
         let out = RetryOptions.init(_.backoffSettings);
         errdefer out.deinit(alloc);
-        try out.retryCodes.appendSlice(alloc, _.retryCodes.items);
+        if (_.retryCodes != null) {
+            let mv = ManagedVec<Status>.init(alloc);
+            errdefer mv.deinit();
+            try mv.appendSlice(_.retryCodes.?.asSlice());
+            out.retryCodes = mv;
+        }
         return out;
     }
 }
@@ -292,41 +310,64 @@ pub struct MethodConfigEntry {
 
 /// Registry mapping RPC method names to resolved `CallSettings` (`constructSettings`).
 pub struct ClientSettingsMap {
-    pub names: std.ArrayListUnmanaged(string);
-    pub settings: std.ArrayListUnmanaged(CallSettings);
+    pub names: ManagedVec<string>? = null;
+    pub settings: ManagedVec<CallSettings>? = null;
 
     pub static fn init(): ClientSettingsMap {
         return ClientSettingsMap{
-            names: .empty,
-            settings: .empty,
+            names: null,
+            settings: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.names.deinit(alloc);
-        _.settings.deinit(alloc);
+        * = alloc;
+        if (_.names != null) {
+            const v = &_.names.?;
+            v.deinit();
+            _.names = null;
+        }
+        if (_.settings != null) {
+            const v = &_.settings.?;
+            v.deinit();
+            _.settings = null;
+        }
     }
 
     pub fn set(*_, alloc: std.mem.Allocator, method: string, cfg: CallSettings): void! {
+        if (_.names == null) {
+            _.names = ManagedVec<string>.init(alloc);
+        }
+        if (_.settings == null) {
+            _.settings = ManagedVec<CallSettings>.init(alloc);
+        }
+        const nv = &_.names.?;
+        const sv = &_.settings.?;
+        const nSlice = nv.asSlice();
+        let sSlice = sv.asMutSlice();
         let i: usize = 0;
-        while (i < _.names.items.len) {
-            if (std.mem.eql(u8, _.names.items[i], method)) {
-                _.settings.items[i] = cfg;
+        while (i < nSlice.len) {
+            if (std.mem.eql(u8, nSlice[i], method)) {
+                sSlice[i] = cfg;
                 return;
             }
             i += 1;
         }
-        try _.names.append(alloc, method);
-        try _.settings.append(alloc, cfg);
+        try nv.push(method);
+        try sv.push(cfg);
     }
 
     pub fn get(method: string): CallSettings? {
-        let i: usize = 0;
-        while (i < _.names.items.len) {
-            if (std.mem.eql(u8, _.names.items[i], method)) {
-                return _.settings.items[i];
+        if (_.names != null && _.settings != null) {
+            const nSlice = _.names.?.asSlice();
+            const sSlice = _.settings.?.asSlice();
+            let i: usize = 0;
+            while (i < nSlice.len) {
+                if (std.mem.eql(u8, nSlice[i], method)) {
+                    return sSlice[i];
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }

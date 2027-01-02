@@ -3,6 +3,7 @@
 // FlowController concurrency/byte semaphore, protobuf wire-size estimator, and partial-failure subresponse router.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status } from "./status.cp";
 
 /// Policy when `FlowController` capacity is exceeded (`LimitExceededBehavior`).
@@ -98,18 +99,27 @@ pub struct SubresponseOutcome {
 
 /// Routes batched RPC results back to individual callers and computes aggregate batch stats.
 pub struct SubresponseRouter {
-    pub outcomes: std.ArrayListUnmanaged(SubresponseOutcome);
+    pub outcomes: ManagedVec<SubresponseOutcome>? = null;
 
     pub static fn init(): SubresponseRouter {
-        return SubresponseRouter{ outcomes: .empty };
+        return SubresponseRouter{ outcomes: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.outcomes.deinit(alloc);
+        * = alloc;
+        if (_.outcomes != null) {
+            const v = &_.outcomes.?;
+            v.deinit();
+            _.outcomes = null;
+        }
     }
 
     pub fn recordOk(*_, alloc: std.mem.Allocator, callerId: u64, responseId: string): void! {
-        try _.outcomes.append(alloc, SubresponseOutcome{
+        if (_.outcomes == null) {
+            _.outcomes = ManagedVec<SubresponseOutcome>.init(alloc);
+        }
+        const v = &_.outcomes.?;
+        try v.push(SubresponseOutcome{
             callerId: callerId,
             status: Status.OK,
             responseId: responseId,
@@ -117,7 +127,11 @@ pub struct SubresponseRouter {
     }
 
     pub fn recordError(*_, alloc: std.mem.Allocator, callerId: u64, status: Status, errMsg: string): void! {
-        try _.outcomes.append(alloc, SubresponseOutcome{
+        if (_.outcomes == null) {
+            _.outcomes = ManagedVec<SubresponseOutcome>.init(alloc);
+        }
+        const v = &_.outcomes.?;
+        try v.push(SubresponseOutcome{
             callerId: callerId,
             status: status,
             errorMessage: errMsg,
@@ -126,20 +140,25 @@ pub struct SubresponseRouter {
 
     pub fn succeededCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.outcomes.items.len) {
-            if (_.outcomes.items[i].status == Status.OK) cnt += 1;
-            i += 1;
+        if (_.outcomes != null) {
+            const slice = _.outcomes.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].status == Status.OK) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }
 
     pub fn failedCount(): usize {
-        return _.outcomes.items.len - _.succeededCount();
+        const total: usize = if (_.outcomes != null) _.outcomes.?.length() else 0;
+        return total - _.succeededCount();
     }
 
     pub fn hasPartialFailure(): bool {
+        const total: usize = if (_.outcomes != null) _.outcomes.?.length() else 0;
         const ok = _.succeededCount();
-        return ok > 0 && ok < _.outcomes.items.len;
+        return ok > 0 && ok < total;
     }
 }

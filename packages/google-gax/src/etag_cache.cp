@@ -2,6 +2,7 @@
 // Conditional HTTP ETag (`If-None-Match` / `If-Match` / `304 Not Modified`) cache for REST fallback & IAM.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 
 /// Compare two HTTP ETags (supporting weak `W/"..."` and strong `"..."` forms per RFC 9110).
@@ -44,7 +45,7 @@ pub struct CachedEtagEntry {
 
 /// Bounded LRU-evicting HTTP ETag response cache for Google REST fallback calls.
 pub struct EtagResponseCache {
-    pub entries: std.ArrayListUnmanaged(CachedEtagEntry);
+    pub entries: ManagedVec<CachedEtagEntry>? = null;
     pub maxEntries: usize;
     pub totalHits: u64;
     pub totalMisses: u64;
@@ -52,7 +53,7 @@ pub struct EtagResponseCache {
 
     pub static fn init(maxEntries: usize): EtagResponseCache {
         return EtagResponseCache{
-            entries: .empty,
+            entries: null,
             maxEntries: if (maxEntries > 0) maxEntries else 128,
             totalHits: 0,
             totalMisses: 0,
@@ -61,25 +62,35 @@ pub struct EtagResponseCache {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.entries.deinit(alloc);
+        * = alloc;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            v.deinit();
+            _.entries = null;
+        }
     }
 
     pub fn put(*_, alloc: std.mem.Allocator, url: string, etag: string, body: string, nowMs: u64, ttlMs: u64): void! {
+        if (_.entries == null) {
+            _.entries = ManagedVec<CachedEtagEntry>.init(alloc);
+        }
+        const v = &_.entries.?;
+        const slice = v.asMutSlice();
         let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].url, url)) {
-                _.entries.items[i].etag = etag;
-                _.entries.items[i].body = body;
-                _.entries.items[i].storedAtMs = nowMs;
-                _.entries.items[i].ttlMs = ttlMs;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].url, url)) {
+                slice[i].etag = etag;
+                slice[i].body = body;
+                slice[i].storedAtMs = nowMs;
+                slice[i].ttlMs = ttlMs;
                 return;
             }
             i += 1;
         }
-        if (_.entries.items.len >= _.maxEntries) {
-            * = _.entries.orderedRemove(0);
+        if (v.length() >= _.maxEntries) {
+            * = v.orderedRemove(0);
         }
-        try _.entries.append(alloc, CachedEtagEntry{
+        try v.push(CachedEtagEntry{
             url: url,
             etag: etag,
             body: body,
@@ -90,17 +101,21 @@ pub struct EtagResponseCache {
 
     /// Return cached body if present and still fresh at `nowMs`.
     pub fn getFresh(*_, url: string, nowMs: u64): string? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].url, url)) {
-                if (_.entries.items[i].isFresh(nowMs)) {
-                    _.entries.items[i].hits += 1;
-                    _.totalHits += 1;
-                    return _.entries.items[i].body;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].url, url)) {
+                    if (slice[i].isFresh(nowMs)) {
+                        slice[i].hits += 1;
+                        _.totalHits += 1;
+                        return slice[i].body;
+                    }
+                    break;
                 }
-                break;
+                i += 1;
             }
-            i += 1;
         }
         _.totalMisses += 1;
         return null;
@@ -108,44 +123,56 @@ pub struct EtagResponseCache {
 
     /// Retrieve stored ETag for conditional `If-None-Match` revalidation.
     pub fn getEtagFor(url: string): string? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].url, url)) {
-                return _.entries.items[i].etag;
+        if (_.entries != null) {
+            const slice = _.entries.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].url, url)) {
+                    return slice[i].etag;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
 
     /// Refresh timestamp on HTTP `304 Not Modified` and return cached body.
     pub fn onNotModified(*_, url: string, nowMs: u64): string? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].url, url)) {
-                _.entries.items[i].storedAtMs = nowMs;
-                _.entries.items[i].hits += 1;
-                _.totalNotModified += 1;
-                return _.entries.items[i].body;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].url, url)) {
+                    slice[i].storedAtMs = nowMs;
+                    slice[i].hits += 1;
+                    _.totalNotModified += 1;
+                    return slice[i].body;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
 
     pub fn invalidate(*_, url: string): bool {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].url, url)) {
-                * = _.entries.orderedRemove(i);
-                return true;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].url, url)) {
+                    * = v.orderedRemove(i);
+                    return true;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return false;
     }
 
     pub fn size(): usize {
-        return _.entries.items.len;
+        if (_.entries != null) return _.entries.?.length();
+        return 0;
     }
 }

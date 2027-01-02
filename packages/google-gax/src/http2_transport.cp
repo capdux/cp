@@ -3,6 +3,7 @@
 // and transport request/response header construction (`src/grpc.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { KeyValueParam } from "./routing_header.cp";
 import { formatGrpcTimeout } from "./grpc_framing.cp";
@@ -42,27 +43,36 @@ pub struct Subchannel {
 /// Multi-subchannel gRPC Channel Pool with PickFirst / RoundRobin / LeastActive load balancing.
 pub struct GrpcChannelPool {
     pub policy: LoadBalancePolicy;
-    pub subchannels: std.ArrayListUnmanaged(Subchannel);
+    pub subchannels: ManagedVec<Subchannel>? = null;
     pub rrCursor: usize;
     pub nextId: u64;
 
     pub static fn init(policy: LoadBalancePolicy): GrpcChannelPool {
         return GrpcChannelPool{
             policy: policy,
-            subchannels: .empty,
+            subchannels: null,
             rrCursor: 0,
             nextId: 1,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.subchannels.deinit(alloc);
+        * = alloc;
+        if (_.subchannels != null) {
+            const v = &_.subchannels.?;
+            v.deinit();
+            _.subchannels = null;
+        }
     }
 
     pub fn addSubchannel(*_, alloc: std.mem.Allocator, target: string, maxStreams: u32): u64! {
         const id = _.nextId;
         _.nextId += 1;
-        try _.subchannels.append(alloc, Subchannel{
+        if (_.subchannels == null) {
+            _.subchannels = ManagedVec<Subchannel>.init(alloc);
+        }
+        const v = &_.subchannels.?;
+        try v.push(Subchannel{
             id: id,
             target: target,
             state: SubchannelState.Ready,
@@ -73,16 +83,19 @@ pub struct GrpcChannelPool {
 
     /// Pick an available subchannel index and increment its active stream count.
     pub fn pickSubchannel(*_): usize? {
-        const n = _.subchannels.items.len;
+        if (_.subchannels == null) return null;
+        const v = &_.subchannels.?;
+        const slice = v.asMutSlice();
+        const n = slice.len;
         if (n == 0) return null;
 
         switch (_.policy) {
             LoadBalancePolicy.PickFirst => {
                 let i: usize = 0;
                 while (i < n) {
-                    if (_.subchannels.items[i].isAccepting()) {
-                        _.subchannels.items[i].activeStreams += 1;
-                        _.subchannels.items[i].totalRequests += 1;
+                    if (slice[i].isAccepting()) {
+                        slice[i].activeStreams += 1;
+                        slice[i].totalRequests += 1;
                         return i;
                     }
                     i += 1;
@@ -93,10 +106,10 @@ pub struct GrpcChannelPool {
                 let tries: usize = 0;
                 while (tries < n) {
                     const idx = (_.rrCursor + tries) % n;
-                    if (_.subchannels.items[idx].isAccepting()) {
+                    if (slice[idx].isAccepting()) {
                         _.rrCursor = (idx + 1) % n;
-                        _.subchannels.items[idx].activeStreams += 1;
-                        _.subchannels.items[idx].totalRequests += 1;
+                        slice[idx].activeStreams += 1;
+                        slice[idx].totalRequests += 1;
                         return idx;
                     }
                     tries += 1;
@@ -108,7 +121,7 @@ pub struct GrpcChannelPool {
                 let bestStreams: u32 = 0xffffffff;
                 let i: usize = 0;
                 while (i < n) {
-                    const sc = _.subchannels.items[i];
+                    const sc = slice[i];
                     if (sc.isAccepting() && sc.activeStreams < bestStreams) {
                         bestStreams = sc.activeStreams;
                         bestIdx = i;
@@ -116,8 +129,8 @@ pub struct GrpcChannelPool {
                     i += 1;
                 }
                 if (idx := bestIdx) {
-                    _.subchannels.items[idx].activeStreams += 1;
-                    _.subchannels.items[idx].totalRequests += 1;
+                    slice[idx].activeStreams += 1;
+                    slice[idx].totalRequests += 1;
                 }
                 return bestIdx;
             },
@@ -125,25 +138,34 @@ pub struct GrpcChannelPool {
     }
 
     pub fn releaseStream(*_, idx: usize, failed: bool) {
-        if (idx >= _.subchannels.items.len) return;
-        if (_.subchannels.items[idx].activeStreams > 0) {
-            _.subchannels.items[idx].activeStreams -= 1;
+        if (_.subchannels == null) return;
+        const v = &_.subchannels.?;
+        const slice = v.asMutSlice();
+        if (idx >= slice.len) return;
+        if (slice[idx].activeStreams > 0) {
+            slice[idx].activeStreams -= 1;
         }
-        if (failed) _.subchannels.items[idx].totalErrors += 1;
+        if (failed) slice[idx].totalErrors += 1;
     }
 
     /// Mark a subchannel as draining after receiving an HTTP/2 `GOAWAY` frame.
     pub fn onGoAway(*_, idx: usize) {
-        if (idx >= _.subchannels.items.len) return;
-        _.subchannels.items[idx].goAwayReceived = true;
+        if (_.subchannels == null) return;
+        const v = &_.subchannels.?;
+        const slice = v.asMutSlice();
+        if (idx >= slice.len) return;
+        slice[idx].goAwayReceived = true;
     }
 
     pub fn readyCount(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.subchannels.items.len) {
-            if (_.subchannels.items[i].isAccepting()) cnt += 1;
-            i += 1;
+        if (_.subchannels != null) {
+            const slice = _.subchannels.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].isAccepting()) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }
@@ -153,19 +175,26 @@ pub struct GrpcChannelPool {
 pub struct GrpcHttp2RequestHeaders {
     pub path: []u8 = "",
     pub timeoutHeader: []u8 = "",
-    pub headers: std.ArrayListUnmanaged(KeyValueParam) = .empty,
+    pub headers: ManagedVec<KeyValueParam>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.path.len > 0) unsafe { alloc.free(_.path); }
         if (_.timeoutHeader.len > 0) unsafe { alloc.free(_.timeoutHeader); }
-        _.headers.deinit(alloc);
+        if (_.headers != null) {
+            const v = &_.headers.?;
+            v.deinit();
+            _.headers = null;
+        }
     }
 
     pub fn get(key: string): string? {
-        let i: usize = 0;
-        while (i < _.headers.items.len) {
-            if (eqIgnoreCase(_.headers.items[i].key, key)) return _.headers.items[i].value;
-            i += 1;
+        if (_.headers != null) {
+            const slice = _.headers.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (eqIgnoreCase(slice[i].key, key)) return slice[i].value;
+                i += 1;
+            }
         }
         return null;
     }
@@ -181,28 +210,31 @@ pub fn buildGrpcHttp2Headers(
     userAgent: string,
     bearerToken: string,
 ): GrpcHttp2RequestHeaders! {
-    let out = GrpcHttp2RequestHeaders{};
+    let out = GrpcHttp2RequestHeaders{
+        headers: ManagedVec<KeyValueParam>.init(alloc),
+    };
     errdefer out.deinit(alloc);
 
+    const hv = &out.headers.?;
     out.path = try std.fmt.allocPrint(alloc, "/{s}/{s}", .{ fullServiceName, methodName });
-    try out.headers.append(alloc, KeyValueParam{ key: ":method", value: "POST" });
-    try out.headers.append(alloc, KeyValueParam{ key: ":scheme", value: "https" });
-    try out.headers.append(alloc, KeyValueParam{ key: ":path", value: out.path });
-    try out.headers.append(alloc, KeyValueParam{ key: ":authority", value: authority });
-    try out.headers.append(alloc, KeyValueParam{ key: "content-type", value: "application/grpc" });
-    try out.headers.append(alloc, KeyValueParam{ key: "te", value: "trailers" });
-    try out.headers.append(alloc, KeyValueParam{ key: "grpc-encoding", value: "identity" });
-    try out.headers.append(alloc, KeyValueParam{ key: "grpc-accept-encoding", value: "identity,gzip" });
+    try hv.push(KeyValueParam{ key: ":method", value: "POST" });
+    try hv.push(KeyValueParam{ key: ":scheme", value: "https" });
+    try hv.push(KeyValueParam{ key: ":path", value: out.path });
+    try hv.push(KeyValueParam{ key: ":authority", value: authority });
+    try hv.push(KeyValueParam{ key: "content-type", value: "application/grpc" });
+    try hv.push(KeyValueParam{ key: "te", value: "trailers" });
+    try hv.push(KeyValueParam{ key: "grpc-encoding", value: "identity" });
+    try hv.push(KeyValueParam{ key: "grpc-accept-encoding", value: "identity,gzip" });
 
     if (userAgent.len > 0) {
-        try out.headers.append(alloc, KeyValueParam{ key: "user-agent", value: userAgent });
+        try hv.push(KeyValueParam{ key: "user-agent", value: userAgent });
     }
     if (timeoutMs > 0) {
         out.timeoutHeader = try formatGrpcTimeout(alloc, timeoutMs);
-        try out.headers.append(alloc, KeyValueParam{ key: "grpc-timeout", value: out.timeoutHeader });
+        try hv.push(KeyValueParam{ key: "grpc-timeout", value: out.timeoutHeader });
     }
     if (bearerToken.len > 0) {
-        try out.headers.append(alloc, KeyValueParam{ key: "authorization", value: bearerToken });
+        try hv.push(KeyValueParam{ key: "authorization", value: bearerToken });
     }
     return out;
 }

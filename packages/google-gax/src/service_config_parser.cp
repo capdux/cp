@@ -2,6 +2,7 @@
 // gRPC Service Config (gRFC A2) methodConfig resolution with exact -> service wildcard -> global default precedence.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { Status } from "./status.cp";
 import { parseGrpcDurationMs } from "./auth_credentials.cp";
 
@@ -26,14 +27,14 @@ pub struct ServiceMethodRule {
 /// 2) service-level `(service, "")` match
 /// 3) global default `("", "")` match
 pub struct ServiceConfigResolver {
-    pub rules: std.ArrayListUnmanaged(ServiceMethodRule);
+    pub rules: ManagedVec<ServiceMethodRule>? = null;
     pub loadBalancingPolicy: string;
     pub retryThrottlingMaxTokens: f64;
     pub retryThrottlingTokenRatio: f64;
 
     pub static fn init(): ServiceConfigResolver {
         return ServiceConfigResolver{
-            rules: .empty,
+            rules: null,
             loadBalancingPolicy: "pick_first",
             retryThrottlingMaxTokens: 10.0,
             retryThrottlingTokenRatio: 0.1,
@@ -41,11 +42,20 @@ pub struct ServiceConfigResolver {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            const v = &_.rules.?;
+            v.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: ServiceMethodRule): void! {
-        try _.rules.append(alloc, rule);
+        if (_.rules == null) {
+            _.rules = ManagedVec<ServiceMethodRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(rule);
     }
 
     /// Add a rule specifying timeout as a gRPC duration string (e.g. `"30s"`, `"500ms"`).
@@ -58,7 +68,7 @@ pub struct ServiceConfigResolver {
         maxAttempts: u32,
         retryUnavailable: bool,
     ): void! {
-        try _.rules.append(alloc, ServiceMethodRule{
+        try _.addRule(alloc, ServiceMethodRule{
             service: service,
             method: method,
             timeoutMs: parseGrpcDurationMs(timeoutStr) ?? 30000,
@@ -69,10 +79,13 @@ pub struct ServiceConfigResolver {
 
     /// Resolve the most specific `ServiceMethodRule` for `(service, method)`.
     pub fn resolve(service: string, method: string): ServiceMethodRule? {
+        if (_.rules == null) return null;
+        const v = &_.rules.?;
+        const slice = v.asSlice();
         // Priority 1: exact (service, method)
         let i: usize = 0;
-        while (i < _.rules.items.len) {
-            const r = _.rules.items[i];
+        while (i < slice.len) {
+            const r = slice[i];
             if (std.mem.eql(u8, r.service, service) && std.mem.eql(u8, r.method, method)) {
                 return r;
             }
@@ -80,8 +93,8 @@ pub struct ServiceConfigResolver {
         }
         // Priority 2: service wildcard (service, "")
         i = 0;
-        while (i < _.rules.items.len) {
-            const r = _.rules.items[i];
+        while (i < slice.len) {
+            const r = slice[i];
             if (std.mem.eql(u8, r.service, service) && r.method.len == 0) {
                 return r;
             }
@@ -89,8 +102,8 @@ pub struct ServiceConfigResolver {
         }
         // Priority 3: global default ("", "")
         i = 0;
-        while (i < _.rules.items.len) {
-            const r = _.rules.items[i];
+        while (i < slice.len) {
+            const r = slice[i];
             if (r.service.len == 0 && r.method.len == 0) {
                 return r;
             }

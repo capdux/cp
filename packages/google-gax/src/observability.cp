@@ -3,6 +3,7 @@
 // LoggerHelper, TracerHelper, contextUtil (W3C traceparent), errorUtil, and sensitive-header redaction.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase, trim } from "cap:ascii";
 import { Status } from "./status.cp";
 
@@ -93,10 +94,15 @@ pub struct SpanRecord {
     pub ended: bool = false;
     pub errorMessage: string = "";
     pub attemptNumber: u32 = 1;
-    pub attrs: std.ArrayListUnmanaged(SpanAttr) = .empty,
+    pub attrs: ManagedVec<SpanAttr>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.attrs.deinit(alloc);
+        * = alloc;
+        if (_.attrs != null) {
+            const v = &_.attrs.?;
+            v.deinit();
+            _.attrs = null;
+        }
     }
 
     pub fn durationMs(): u64 {
@@ -108,22 +114,27 @@ pub struct SpanRecord {
 /// RPC & Attempt OpenTelemetry tracer (`TracerHelper` in `observability/TracerHelper.js`).
 pub struct TracerHelper {
     pub enabled: bool;
-    pub spans: std.ArrayListUnmanaged(SpanRecord);
+    pub spans: ManagedVec<SpanRecord>? = null;
 
     pub static fn init(enabled: bool): TracerHelper {
         return TracerHelper{
             enabled: enabled,
-            spans: .empty,
+            spans: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.spans.items.len) {
-            _.spans.items[i].deinit(alloc);
-            i += 1;
+        if (_.spans != null) {
+            const v = &_.spans.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.spans = null;
         }
-        _.spans.deinit(alloc);
     }
 
     pub fn startRpcSpan(
@@ -135,7 +146,11 @@ pub struct TracerHelper {
         port: u16,
         nowMs: u64,
     ): usize! {
-        try _.spans.append(alloc, SpanRecord{
+        if (_.spans == null) {
+            _.spans = ManagedVec<SpanRecord>.init(alloc);
+        }
+        const v = &_.spans.?;
+        try v.push(SpanRecord{
             name: method,
             rpcSystem: "grpc",
             rpcService: service,
@@ -144,20 +159,30 @@ pub struct TracerHelper {
             serverPort: port,
             startTimeMs: nowMs,
         });
-        return _.spans.items.len - 1;
+        return v.length() - 1;
     }
 
     pub fn addSpanAttr(*_, alloc: std.mem.Allocator, spanIdx: usize, key: string, value: string): void! {
-        if (spanIdx >= _.spans.items.len) return;
-        try _.spans.items[spanIdx].attrs.append(alloc, SpanAttr{ key: key, value: value });
+        if (_.spans == null) return;
+        const v = &_.spans.?;
+        const slice = v.asMutSlice();
+        if (spanIdx >= slice.len) return;
+        if (slice[spanIdx].attrs == null) {
+            slice[spanIdx].attrs = ManagedVec<SpanAttr>.init(alloc);
+        }
+        const av = &slice[spanIdx].attrs.?;
+        try av.push(SpanAttr{ key: key, value: value });
     }
 
     pub fn endSpan(*_, spanIdx: usize, status: Status, errMsg: string, nowMs: u64) {
-        if (spanIdx >= _.spans.items.len) return;
-        _.spans.items[spanIdx].statusCode = status;
-        _.spans.items[spanIdx].errorMessage = errMsg;
-        _.spans.items[spanIdx].endTimeMs = nowMs;
-        _.spans.items[spanIdx].ended = true;
+        if (_.spans == null) return;
+        const v = &_.spans.?;
+        const slice = v.asMutSlice();
+        if (spanIdx >= slice.len) return;
+        slice[spanIdx].statusCode = status;
+        slice[spanIdx].errorMessage = errMsg;
+        slice[spanIdx].endTimeMs = nowMs;
+        slice[spanIdx].ended = true;
     }
 }
 
@@ -177,24 +202,33 @@ pub struct ObsLogRecord {
 pub struct GaxLogger {
     pub minSeverity: ObsSeverity;
     pub enabled: bool;
-    pub records: std.ArrayListUnmanaged(ObsLogRecord);
+    pub records: ManagedVec<ObsLogRecord>? = null;
 
     pub static fn init(enabled: bool, minSeverity: ObsSeverity): GaxLogger {
         return GaxLogger{
             minSeverity: minSeverity,
             enabled: enabled,
-            records: .empty,
+            records: null,
         };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.records.deinit(alloc);
+        * = alloc;
+        if (_.records != null) {
+            const v = &_.records.?;
+            v.deinit();
+            _.records = null;
+        }
     }
 
     pub fn log(*_, alloc: std.mem.Allocator, rec: ObsLogRecord): void! {
         if (!_.enabled) return;
         if (@intFromEnum(rec.severity) < @intFromEnum(_.minSeverity)) return;
-        try _.records.append(alloc, rec);
+        if (_.records == null) {
+            _.records = ManagedVec<ObsLogRecord>.init(alloc);
+        }
+        const v = &_.records.?;
+        try v.push(rec);
     }
 }
 

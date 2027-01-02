@@ -105,14 +105,14 @@ pub fn buildRoutingHeader(alloc: std.mem.Allocator, params: []const KeyValuePara
 }
 
 /// Parse an `x-goog-request-params` header back into key-value pairs.
-pub fn parseRoutingHeader(alloc: std.mem.Allocator, header: string): std.ArrayListUnmanaged(KeyValueParam)! {
-    let out: std.ArrayListUnmanaged(KeyValueParam) = .empty;
-    errdefer out.deinit(alloc);
+pub fn parseRoutingHeader(alloc: std.mem.Allocator, header: string): ManagedVec<KeyValueParam>! {
+    let out = ManagedVec<KeyValueParam>.init(alloc);
+    errdefer out.deinit();
     if (header.len == 0) return out;
     let it = std.mem.splitScalar(u8, header, '&');
     while (pair := it.next()) {
         if (eqPos := std.mem.indexOfScalar(u8, pair, '=')) {
-            try out.append(alloc, KeyValueParam{
+            try out.push(KeyValueParam{
                 key: pair[0..eqPos],
                 value: pair[eqPos + 1 ..],
             });

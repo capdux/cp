@@ -4,7 +4,7 @@
 // and chunked source abstraction.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { writeU32BE, readU32BE } from "cap:bin";
@@ -177,14 +177,14 @@ pub struct ResumableByteSource {
 }
 
 /// Build HTTP headers for starting a resumable upload session (`POST uploadType=resumable`).
-pub fn buildStartSessionHeaders(alloc: std.mem.Allocator, cfg: ResumableUploadConfig): std.ArrayListUnmanaged(KeyValueParam)! {
-    let hdrs: std.ArrayListUnmanaged(KeyValueParam) = .empty;
-    errdefer hdrs.deinit(alloc);
-    try hdrs.append(alloc, KeyValueParam{ key: HDR_UPLOAD_PROTOCOL, value: "resumable" });
-    try hdrs.append(alloc, KeyValueParam{ key: HDR_UPLOAD_COMMAND, value: "start" });
-    try hdrs.append(alloc, KeyValueParam{ key: HDR_UPLOAD_CONTENT_TYPE, value: cfg.contentType });
+pub fn buildStartSessionHeaders(alloc: std.mem.Allocator, cfg: ResumableUploadConfig): ManagedVec<KeyValueParam>! {
+    let hdrs = ManagedVec<KeyValueParam>.init(alloc);
+    errdefer hdrs.deinit();
+    try hdrs.push(KeyValueParam{ key: HDR_UPLOAD_PROTOCOL, value: "resumable" });
+    try hdrs.push(KeyValueParam{ key: HDR_UPLOAD_COMMAND, value: "start" });
+    try hdrs.push(KeyValueParam{ key: HDR_UPLOAD_CONTENT_TYPE, value: cfg.contentType });
     if (cfg.origin.len > 0) {
-        try hdrs.append(alloc, KeyValueParam{ key: "origin", value: cfg.origin });
+        try hdrs.push(KeyValueParam{ key: "origin", value: cfg.origin });
     }
     return hdrs;
 }

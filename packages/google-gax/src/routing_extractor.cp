@@ -3,7 +3,7 @@
 // field path extraction, pathTemplate sub-segment matching, multi-parameter precedence, and header encoding.
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { trim } from "cap:ascii";
 import { KeyValueParam, buildRoutingHeader, percentEncode } from "./routing_header.cp";
@@ -17,11 +17,15 @@ pub struct RoutingParameterRule {
 
 /// Extracted dynamic routing parameter result.
 pub struct RoutingExtractionResult {
-    pub params: std.ArrayListUnmanaged(KeyValueParam) = .empty,
-    pub encodedHeader: []u8 = "",
+    pub params: ManagedVec<KeyValueParam>? = null;
+    pub encodedHeader: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.params.deinit(alloc);
+        if (_.params != null) {
+            const v = &_.params.?;
+            v.deinit();
+            _.params = null;
+        }
         if (_.encodedHeader.len > 0) unsafe { alloc.free(_.encodedHeader); }
     }
 }
@@ -98,40 +102,57 @@ fn trimTrailingSlash(s: string): string {
 
 /// AIP-4222 Dynamic Routing Rule evaluator (`last-match-wins` per routing header key).
 pub struct DynamicRoutingExtractor {
-    pub rules: std.ArrayListUnmanaged(RoutingParameterRule);
+    pub rules: ManagedVec<RoutingParameterRule>? = null;
 
     pub static fn init(): DynamicRoutingExtractor {
-        return DynamicRoutingExtractor{ rules: .empty };
+        return DynamicRoutingExtractor{ rules: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            const v = &_.rules.?;
+            v.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: RoutingParameterRule): void! {
-        try _.rules.append(alloc, rule);
+        if (_.rules == null) {
+            _.rules = ManagedVec<RoutingParameterRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(rule);
     }
 
     /// Evaluate all rules against request fields and produce `x-goog-request-params`.
     pub fn extract(alloc: std.mem.Allocator, requestFields: []const KeyValueParam): RoutingExtractionResult! {
-        let res = RoutingExtractionResult{};
+        let res = RoutingExtractionResult{
+            params: ManagedVec<KeyValueParam>.init(alloc),
+        };
         errdefer res.deinit(alloc);
 
-        let ri: usize = 0;
-        while (ri < _.rules.items.len) {
-            const rule = _.rules.items[ri];
-            if (fieldVal := lookupField(requestFields, rule.field)) {
-                if (m := matchRoutingTemplate(fieldVal, rule.pathTemplate)) {
-                    const keyName = if (m.key.len > 0) m.key else (if (rule.headerKey.len > 0) rule.headerKey else rule.field);
-                    if (m.value.len > 0) {
-                        try upsertParam(alloc, &res.params, keyName, m.value);
+        if (_.rules != null) {
+            const rv = &_.rules.?;
+            const rslice = rv.asSlice();
+            const pv = &res.params.?;
+            let ri: usize = 0;
+            while (ri < rslice.len) {
+                const rule = rslice[ri];
+                if (fieldVal := lookupField(requestFields, rule.field)) {
+                    if (m := matchRoutingTemplate(fieldVal, rule.pathTemplate)) {
+                        const keyName = if (m.key.len > 0) m.key else (if (rule.headerKey.len > 0) rule.headerKey else rule.field);
+                        if (m.value.len > 0) {
+                            try upsertParam(alloc, pv, keyName, m.value);
+                        }
                     }
                 }
+                ri += 1;
             }
-            ri += 1;
         }
 
-        res.encodedHeader = try buildRoutingHeader(alloc, res.params.items);
+        const pv2 = &res.params.?;
+        res.encodedHeader = try buildRoutingHeader(alloc, pv2.asSlice());
         return res;
     }
 }
@@ -145,22 +166,24 @@ fn lookupField(fields: []const KeyValueParam, name: string): string? {
     return null;
 }
 
-fn upsertParam(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(KeyValueParam), key: string, value: string): void! {
+fn upsertParam(alloc: std.mem.Allocator, list: *ManagedVec<KeyValueParam>, key: string, value: string): void! {
+    * = alloc;
+    const slice = list.asMutSlice();
     let i: usize = 0;
-    while (i < list.items.len) {
-        if (std.mem.eql(u8, list.items[i].key, key)) {
-            list.items[i].value = value; // AIP-4222: last matching rule wins
+    while (i < slice.len) {
+        if (std.mem.eql(u8, slice[i].key, key)) {
+            slice[i].value = value; // AIP-4222: last matching rule wins
             return;
         }
         i += 1;
     }
-    try list.append(alloc, KeyValueParam{ key: key, value: value });
+    try list.push(KeyValueParam{ key: key, value: value });
 }
 
 /// Parse query string `?a=1&b=2` into `KeyValueParam` entries.
-pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): std.ArrayListUnmanaged(KeyValueParam)! {
-    let out: std.ArrayListUnmanaged(KeyValueParam) = .empty;
-    errdefer out.deinit(alloc);
+pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): ManagedVec<KeyValueParam>! {
+    let out = ManagedVec<KeyValueParam>.init(alloc);
+    errdefer out.deinit();
     let qs = trim(qsIn);
     if (qs.len > 0 && qs[0] == '?') qs = qs[1..];
     if (qs.len == 0) return out;
@@ -169,9 +192,9 @@ pub fn parseQueryString(alloc: std.mem.Allocator, qsIn: string): std.ArrayListUn
     while (pair := it.next()) {
         if (pair.len == 0) continue;
         if (eq := std.mem.indexOfScalar(u8, pair, '=')) {
-            try out.append(alloc, KeyValueParam{ key: pair[0..eq], value: pair[eq + 1 ..] });
+            try out.push(KeyValueParam{ key: pair[0..eq], value: pair[eq + 1 ..] });
         } else {
-            try out.append(alloc, KeyValueParam{ key: pair, value: "" });
+            try out.push(KeyValueParam{ key: pair, value: "" });
         }
     }
     return out;

@@ -3,6 +3,7 @@
 // pagination, label filtering, region/zone/multi-region classification, and resource name helpers.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { CloudLocation } from "./services_iam_loc.cp";
 
@@ -46,22 +47,34 @@ pub struct LocationLabel {
 /// Enriched `google.cloud.location.Location` record with labels & metadata.
 pub struct EnrichedLocation {
     pub base: CloudLocation = CloudLocation{},
-    pub labels: std.ArrayListUnmanaged(LocationLabel) = .empty,
+    pub labels: ManagedVec<LocationLabel>? = null;
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.labels.deinit(alloc);
+        * = alloc;
+        if (_.labels != null) {
+            const v = &_.labels.?;
+            v.deinit();
+            _.labels = null;
+        }
     }
 
     pub fn addLabel(*_, alloc: std.mem.Allocator, k: string, v: string): void! {
-        try _.labels.append(alloc, LocationLabel{ key: k, value: v });
-        _.base.labelsCount = _.labels.items.len;
+        if (_.labels == null) {
+            _.labels = ManagedVec<LocationLabel>.init(alloc);
+        }
+        const lv = &_.labels.?;
+        try lv.push(LocationLabel{ key: k, value: v });
+        _.base.labelsCount = lv.length();
     }
 
     pub fn getLabel(k: string): string? {
-        let i: usize = 0;
-        while (i < _.labels.items.len) {
-            if (std.mem.eql(u8, _.labels.items[i].key, k)) return _.labels.items[i].value;
-            i += 1;
+        if (_.labels != null) {
+            const slice = _.labels.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].key, k)) return slice[i].value;
+                i += 1;
+            }
         }
         return null;
     }
@@ -69,41 +82,57 @@ pub struct EnrichedLocation {
 
 /// Paginated response from `LocationsManager.listLocations`.
 pub struct ListLocationsPage {
-    pub locations: std.ArrayListUnmanaged(CloudLocation) = .empty,
-    pub nextPageToken: []u8 = "",
+    pub locations: ManagedVec<CloudLocation>? = null;
+    pub nextPageToken: []u8 = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.locations.deinit(alloc);
+        if (_.locations != null) {
+            const v = &_.locations.?;
+            v.deinit();
+            _.locations = null;
+        }
         if (_.nextPageToken.len > 0) unsafe { alloc.free(_.nextPageToken); }
     }
 }
 
 /// Full `google.cloud.location.Locations` directory with pagination and filter evaluation.
 pub struct LocationsManager {
-    pub entries: std.ArrayListUnmanaged(EnrichedLocation);
+    pub entries: ManagedVec<EnrichedLocation>? = null;
 
     pub static fn init(): LocationsManager {
-        return LocationsManager{ entries: .empty };
+        return LocationsManager{ entries: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            _.entries.items[i].deinit(alloc);
-            i += 1;
+        if (_.entries != null) {
+            const v = &_.entries.?;
+            const slice = v.asMutSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                slice[i].deinit(alloc);
+                i += 1;
+            }
+            v.deinit();
+            _.entries = null;
         }
-        _.entries.deinit(alloc);
     }
 
     pub fn addLocation(*_, alloc: std.mem.Allocator, loc: EnrichedLocation): void! {
-        try _.entries.append(alloc, loc);
+        if (_.entries == null) {
+            _.entries = ManagedVec<EnrichedLocation>.init(alloc);
+        }
+        const v = &_.entries.?;
+        try v.push(loc);
     }
 
     pub fn getLocation(name: string): CloudLocation? {
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            if (std.mem.eql(u8, _.entries.items[i].base.name, name)) return _.entries.items[i].base;
-            i += 1;
+        if (_.entries != null) {
+            const slice = _.entries.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].base.name, name)) return slice[i].base;
+                i += 1;
+            }
         }
         return null;
     }
@@ -116,7 +145,9 @@ pub struct LocationsManager {
         pageSize: usize,
         pageToken: string,
     ): ListLocationsPage! {
-        let page = ListLocationsPage{};
+        let page = ListLocationsPage{
+            locations: ManagedVec<CloudLocation>.init(alloc),
+        };
         errdefer page.deinit(alloc);
 
         const startOffset: usize = if (pageToken.len > 0)
@@ -125,22 +156,26 @@ pub struct LocationsManager {
             0;
 
         let matched: usize = 0;
-        let i: usize = 0;
-        while (i < _.entries.items.len) {
-            const e = _.entries.items[i];
-            const projOk = projectName.len == 0 || std.mem.startsWith(u8, e.base.name, projectName);
-            const filtOk = matchesLocationFilter(e, filter);
-            if (projOk && filtOk) {
-                if (matched >= startOffset) {
-                    if (pageSize > 0 && page.locations.items.len >= pageSize) {
-                        page.nextPageToken = try std.fmt.allocPrint(alloc, "{d}", .{ matched });
-                        return page;
+        if (_.entries != null) {
+            const slice = _.entries.?.asSlice();
+            const lv = &page.locations.?;
+            let i: usize = 0;
+            while (i < slice.len) {
+                const e = slice[i];
+                const projOk = projectName.len == 0 || std.mem.startsWith(u8, e.base.name, projectName);
+                const filtOk = matchesLocationFilter(e, filter);
+                if (projOk && filtOk) {
+                    if (matched >= startOffset) {
+                        if (pageSize > 0 && lv.length() >= pageSize) {
+                            page.nextPageToken = try std.fmt.allocPrint(alloc, "{d}", .{ matched });
+                            return page;
+                        }
+                        try lv.push(e.base);
                     }
-                    try page.locations.append(alloc, e.base);
+                    matched += 1;
                 }
-                matched += 1;
+                i += 1;
             }
-            i += 1;
         }
         return page;
     }

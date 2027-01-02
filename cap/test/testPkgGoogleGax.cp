@@ -137,7 +137,7 @@ test("google-gax PathTemplate, transcoding, dynamic routing, and resource patter
     defer pt.deinit(alloc);
 
     let m = (try pt.match(alloc, "projects/my-proj/locations/us-central1/topics/events")).?;
-    defer m.deinit(alloc);
+    defer m.deinit();
     expect_eq(lookupBinding(m.items, "project").?, "my-proj");
     expect_eq(lookupBinding(m.items, "topic").?, "events");
 
@@ -228,7 +228,7 @@ test("google-gax pagination, bundling, LRO, streaming, protobuf, and resumable u
             alloc.free(objs.items[i]);
             i += 1;
         }
-        objs.deinit(alloc);
+        objs.deinit();
     }
     expect_eq(objs.items.len, 2);
 

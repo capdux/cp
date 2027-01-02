@@ -3,6 +3,7 @@
 // deduplicating page merger, prefetch buffer, and pagination telemetry.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { trim } from "cap:ascii";
 import { Base64 } from "cap:encoding";
 
@@ -45,14 +46,14 @@ pub fn decodePageCursor(alloc: std.mem.Allocator, tokenB64: string): PageCursorT
 
 /// Deduplicating multi-page resource aggregator (`paginationCalls/resourceCollector.js` extension).
 pub struct DeduplicatingPageMerger {
-    pub items: std.ArrayListUnmanaged(string);
+    pub items: ManagedVec<string>? = null;
     pub duplicatesSkipped: usize;
     pub pagesMerged: usize;
     pub maxItems: usize;
 
     pub static fn init(maxItems: usize): DeduplicatingPageMerger {
         return DeduplicatingPageMerger{
-            items: .empty,
+            items: null,
             duplicatesSkipped: 0,
             pagesMerged: 0,
             maxItems: maxItems,
@@ -60,14 +61,23 @@ pub struct DeduplicatingPageMerger {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        if (_.items != null) {
+            const v = &_.items.?;
+            v.deinit();
+            _.items = null;
+        }
     }
 
     pub fn contains(item: string): bool {
-        let i: usize = 0;
-        while (i < _.items.items.len) {
-            if (std.mem.eql(u8, _.items.items[i], item)) return true;
-            i += 1;
+        if (_.items != null) {
+            const v = &_.items.?;
+            const slice = v.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i], item)) return true;
+                i += 1;
+            }
         }
         return false;
     }
@@ -78,11 +88,16 @@ pub struct DeduplicatingPageMerger {
         let added: usize = 0;
         let i: usize = 0;
         while (i < pageItems.len) {
-            if (_.maxItems > 0 && _.items.items.len >= _.maxItems) break;
+            const curLen: usize = if (_.items != null) (&_.items.?).length() else 0;
+            if (_.maxItems > 0 && curLen >= _.maxItems) break;
             if (_.contains(pageItems[i])) {
                 _.duplicatesSkipped += 1;
             } else {
-                try _.items.append(alloc, pageItems[i]);
+                if (_.items == null) {
+                    _.items = ManagedVec<string>.init(alloc);
+                }
+                const v = &_.items.?;
+                try v.push(pageItems[i]);
                 added += 1;
             }
             i += 1;
@@ -93,14 +108,14 @@ pub struct DeduplicatingPageMerger {
 
 /// Prefetch ring/queue buffering upcoming pages for smooth async iteration (`listAsync`).
 pub struct PagePrefetchBuffer {
-    pub queuedItems: std.ArrayListUnmanaged(string);
+    pub queuedItems: ManagedVec<string>? = null;
     pub prefetchThreshold: usize;
     pub exhausted: bool;
     pub totalConsumed: u64;
 
     pub static fn init(prefetchThreshold: usize): PagePrefetchBuffer {
         return PagePrefetchBuffer{
-            queuedItems: .empty,
+            queuedItems: null,
             prefetchThreshold: if (prefetchThreshold > 0) prefetchThreshold else 10,
             exhausted: false,
             totalConsumed: 0,
@@ -108,31 +123,46 @@ pub struct PagePrefetchBuffer {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.queuedItems.deinit(alloc);
+        * = alloc;
+        if (_.queuedItems != null) {
+            const v = &_.queuedItems.?;
+            v.deinit();
+            _.queuedItems = null;
+        }
     }
 
     pub fn pushBatch(*_, alloc: std.mem.Allocator, batch: []const string, isLastPage: bool): void! {
-        let i: usize = 0;
-        while (i < batch.len) {
-            try _.queuedItems.append(alloc, batch[i]);
-            i += 1;
+        if (batch.len > 0) {
+            if (_.queuedItems == null) {
+                _.queuedItems = ManagedVec<string>.init(alloc);
+            }
+            const v = &_.queuedItems.?;
+            let i: usize = 0;
+            while (i < batch.len) {
+                try v.push(batch[i]);
+                i += 1;
+            }
         }
         if (isLastPage) _.exhausted = true;
     }
 
     pub fn needsPrefetch(): bool {
         if (_.exhausted) return false;
-        return _.queuedItems.items.len <= _.prefetchThreshold;
+        return _.bufferedCount() <= _.prefetchThreshold;
     }
 
     pub fn popNext(*_): string? {
-        if (_.queuedItems.items.len == 0) return null;
+        if (_.queuedItems == null) return null;
+        const v = &_.queuedItems.?;
+        if (v.length() == 0) return null;
         _.totalConsumed += 1;
-        return _.queuedItems.orderedRemove(0);
+        return v.orderedRemove(0);
     }
 
     pub fn bufferedCount(): usize {
-        return _.queuedItems.items.len;
+        if (_.queuedItems == null) return 0;
+        const v = &_.queuedItems.?;
+        return v.length();
     }
 }
 

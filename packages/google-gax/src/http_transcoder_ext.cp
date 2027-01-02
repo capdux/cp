@@ -3,7 +3,7 @@
 // builder, and Retry-After header parsing (`fallbackRest.js`, `fallbackServiceStub.js`, `transcoding.js`).
 
 const std = @import("std");
-import { OwnedBytes } from "cap:col";
+import { OwnedBytes, ManagedVec } from "cap:col";
 
 import { trim, eqIgnoreCase } from "cap:ascii";
 import { KeyValueParam, HttpMethod, HttpRule, TranscodedRequest, transcodeRequest, httpMethodStr, percentEncode } from "./routing_header.cp";
@@ -11,28 +11,40 @@ import { Status, statusFromHttpCode } from "./status.cp";
 
 /// Multi-binding `google.api.HttpRule` matcher supporting primary + `additionalBindings`.
 pub struct HttpRuleMatcher {
-    pub rules: std.ArrayListUnmanaged(HttpRule);
+    pub rules: ManagedVec<HttpRule>? = null;
 
     pub static fn init(): HttpRuleMatcher {
-        return HttpRuleMatcher{ rules: .empty };
+        return HttpRuleMatcher{ rules: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.rules.deinit(alloc);
+        * = alloc;
+        if (_.rules != null) {
+            const v = &_.rules.?;
+            v.deinit();
+            _.rules = null;
+        }
     }
 
     pub fn addRule(*_, alloc: std.mem.Allocator, rule: HttpRule): void! {
-        try _.rules.append(alloc, rule);
+        if (_.rules == null) {
+            _.rules = ManagedVec<HttpRule>.init(alloc);
+        }
+        const v = &_.rules.?;
+        try v.push(rule);
     }
 
     /// Try each rule in order and return the first successful transcoded HTTP request.
     pub fn matchFirst(alloc: std.mem.Allocator, fields: []const KeyValueParam): TranscodedRequest?! {
-        let i: usize = 0;
-        while (i < _.rules.items.len) {
-            if (res := try transcodeRequest(alloc, _.rules.items[i], fields)) {
-                return res;
+        if (_.rules != null) {
+            const slice = _.rules.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (res := try transcodeRequest(alloc, slice[i], fields)) {
+                    return res;
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
@@ -97,37 +109,36 @@ pub fn parseRetryAfterMs(headerVal: string): u64? {
 
 /// Encode a flat list of key-value parameters as a JSON object string (escaping quotes & backslashes).
 pub fn encodeFieldsAsJsonObject(alloc: std.mem.Allocator, fields: []const KeyValueParam): []u8! {
-    let out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(alloc);
-    try out.append(alloc, '{');
+    let out = OwnedBytes.init(alloc);
+    try out.appendByte('{');
     let i: usize = 0;
     while (i < fields.len) {
-        if (i > 0) try out.append(alloc, ',');
-        try appendJsonEscapedStr(alloc, &out, fields[i].key);
-        try out.append(alloc, ':');
-        try appendJsonEscapedStr(alloc, &out, fields[i].value);
+        if (i > 0) try out.appendByte(',');
+        try appendJsonEscapedStr(&out, fields[i].key);
+        try out.appendByte(':');
+        try appendJsonEscapedStr(&out, fields[i].value);
         i += 1;
     }
-    try out.append(alloc, '}');
-    return out.toOwnedSlice(alloc);
+    try out.appendByte('}');
+    return out.toOwnedSlice();
 }
 
-fn appendJsonEscapedStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): void! {
-    try out.append(alloc, '"');
+fn appendJsonEscapedStr(out: *OwnedBytes, s: string): void! {
+    try out.appendByte('"');
     let i: usize = 0;
     while (i < s.len) {
         const ch = s[i];
         switch (ch) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            else => try out.append(alloc, ch),
+            '"' => try out.appendSlice("\\\""),
+            '\\' => try out.appendSlice("\\\\"),
+            '\n' => try out.appendSlice("\\n"),
+            '\r' => try out.appendSlice("\\r"),
+            '\t' => try out.appendSlice("\\t"),
+            else => try out.appendByte(ch),
         }
         i += 1;
     }
-    try out.append(alloc, '"');
+    try out.appendByte('"');
 }
 
 /// Decoded REST Fallback HTTP response summary (`fallbackRest.js`).

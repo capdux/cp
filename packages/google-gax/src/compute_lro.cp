@@ -3,6 +3,7 @@
 // (`compute_operations` + `operationsClient.js`).
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 import { eqIgnoreCase } from "cap:ascii";
 import { Status } from "./status.cp";
 
@@ -81,37 +82,50 @@ pub struct ComputeOperation {
 
 /// In-memory Compute Engine Operations poller & store.
 pub struct ComputeOperationsClient {
-    pub ops: std.ArrayListUnmanaged(ComputeOperation);
+    pub ops: ManagedVec<ComputeOperation>? = null;
 
     pub static fn init(): ComputeOperationsClient {
-        return ComputeOperationsClient{ ops: .empty };
+        return ComputeOperationsClient{ ops: null };
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.ops.deinit(alloc);
+        * = alloc;
+        if (_.ops != null) {
+            const v = &_.ops.?;
+            v.deinit();
+            _.ops = null;
+        }
     }
 
     pub fn upsert(*_, alloc: std.mem.Allocator, op: ComputeOperation): void! {
+        if (_.ops == null) {
+            _.ops = ManagedVec<ComputeOperation>.init(alloc);
+        }
+        const v = &_.ops.?;
+        let slice = v.asMutSlice();
         let i: usize = 0;
-        while (i < _.ops.items.len) {
-            if (std.mem.eql(u8, _.ops.items[i].name, op.name) &&
-                std.mem.eql(u8, _.ops.items[i].project, op.project)) {
-                _.ops.items[i] = op;
+        while (i < slice.len) {
+            if (std.mem.eql(u8, slice[i].name, op.name) &&
+                std.mem.eql(u8, slice[i].project, op.project)) {
+                slice[i] = op;
                 return;
             }
             i += 1;
         }
-        try _.ops.append(alloc, op);
+        try v.push(op);
     }
 
     pub fn get(project: string, name: string): ComputeOperation? {
-        let i: usize = 0;
-        while (i < _.ops.items.len) {
-            if (std.mem.eql(u8, _.ops.items[i].project, project) &&
-                std.mem.eql(u8, _.ops.items[i].name, name)) {
-                return _.ops.items[i];
+        if (_.ops != null) {
+            const slice = _.ops.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (std.mem.eql(u8, slice[i].project, project) &&
+                    std.mem.eql(u8, slice[i].name, name)) {
+                    return slice[i];
+                }
+                i += 1;
             }
-            i += 1;
         }
         return null;
     }
@@ -127,10 +141,13 @@ pub struct ComputeOperationsClient {
 
     pub fn countDone(): usize {
         let cnt: usize = 0;
-        let i: usize = 0;
-        while (i < _.ops.items.len) {
-            if (_.ops.items[i].isDone()) cnt += 1;
-            i += 1;
+        if (_.ops != null) {
+            const slice = _.ops.?.asSlice();
+            let i: usize = 0;
+            while (i < slice.len) {
+                if (slice[i].isDone()) cnt += 1;
+                i += 1;
+            }
         }
         return cnt;
     }

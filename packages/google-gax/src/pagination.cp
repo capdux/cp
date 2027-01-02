@@ -3,6 +3,7 @@
 // `pagedApiCaller.js`, and `resourceCollector.js`.
 
 const std = @import("std");
+import { ManagedVec } from "cap:col";
 
 /// Describes request/response pagination fields (`PageDescriptor`).
 pub struct PageDescriptor {
@@ -14,11 +15,16 @@ pub struct PageDescriptor {
 
 /// Single page response payload received from a paginated RPC.
 pub struct PageResponse {
-    pub items: std.ArrayListUnmanaged(string) = .empty,
+    pub items: ManagedVec<string>? = null;
     pub nextPageToken: string = "";
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.items.deinit(alloc);
+        * = alloc;
+        if (_.items != null) {
+            const v = &_.items.?;
+            v.deinit();
+            _.items = null;
+        }
     }
 }
 
@@ -33,7 +39,7 @@ pub struct PageRequestState {
 /// Accumulates resources across multiple pages up to `maxResults` (`ResourceCollector`).
 pub struct ResourceCollector {
     pub maxResults: usize;
-    pub resources: std.ArrayListUnmanaged(string);
+    pub resources: ManagedVec<string>;
     pub pagesCollected: usize;
     pub lastNextPageToken: string;
     pub exhausted: bool;
@@ -41,7 +47,7 @@ pub struct ResourceCollector {
     pub static fn init(maxResults: usize): ResourceCollector {
         return ResourceCollector{
             maxResults: maxResults,
-            resources: .empty,
+            resources: ManagedVec<string>.init(std.heap.page_allocator),
             pagesCollected: 0,
             lastNextPageToken: "",
             exhausted: false,
@@ -49,21 +55,25 @@ pub struct ResourceCollector {
     }
 
     pub fn deinit(*_, alloc: std.mem.Allocator) {
-        _.resources.deinit(alloc);
+        * = alloc;
+        _.resources.deinit();
     }
 
     /// Push one page of items into the collector; returns `true` if pagination should continue.
     pub fn pushPage(*_, alloc: std.mem.Allocator, pageItems: []const string, nextToken: string): bool! {
+        if (_.resources.buf.len == 0) {
+            _.resources.alloc = alloc;
+        }
         _.pagesCollected += 1;
         _.lastNextPageToken = nextToken;
 
         let i: usize = 0;
         while (i < pageItems.len) {
-            if (_.maxResults > 0 && _.resources.items.len >= _.maxResults) {
+            if (_.maxResults > 0 && _.resources.length() >= _.maxResults) {
                 _.exhausted = true;
                 return false;
             }
-            try _.resources.append(alloc, pageItems[i]);
+            try _.resources.push(pageItems[i]);
             i += 1;
         }
 
@@ -71,7 +81,7 @@ pub struct ResourceCollector {
             _.exhausted = true;
             return false;
         }
-        if (_.maxResults > 0 && _.resources.items.len >= _.maxResults) {
+        if (_.maxResults > 0 && _.resources.length() >= _.maxResults) {
             _.exhausted = true;
             return false;
         }
@@ -80,8 +90,8 @@ pub struct ResourceCollector {
 
     pub fn remainingCapacity(): usize {
         if (_.maxResults == 0) return 0;
-        if (_.resources.items.len >= _.maxResults) return 0;
-        return _.maxResults - _.resources.items.len;
+        if (_.resources.length() >= _.maxResults) return 0;
+        return _.maxResults - _.resources.length();
     }
 }
 
