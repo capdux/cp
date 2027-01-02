@@ -5,7 +5,7 @@
 // Source parity: `cpc/src/codegen/actor.rs`.
 
 import std from "std";
-import { OwnedBytes, ManagedVec, RaiiColError } from "cap:col";
+import { OwnedBytes, ManagedVec, ManagedStringMap, RaiiColError } from "cap:col";
 import { Span, NO_NODE } from "../span.cp";
 import {
     IdRange, Ident, Function, BlockStmt, TypeId, TypeNode, ExprId, FuncId, MetaItem,
@@ -100,6 +100,20 @@ pub fn formatCallconvMeta(cg: *Codegen, m: MetaItem, out: *OwnedBytes): RaiiColE
 // Function Logic Entry Point (`emitFunctionLogic` — sync + async + main)
 // ============================================================================
 
+fn copyStringSet(
+    dst: *ManagedStringMap<u8>,
+    src: *ManagedStringMap<u8>,
+): RaiiColError!void {
+    dst.clearRetainingCapacity();
+    let si: usize = 0;
+    const sc = src.slotCount();
+    while (si < sc) : (si += 1) {
+        if (src.isOccupied(si)) {
+            dst.put(src.keyAt(si), src.valueAt(si))?;
+        }
+    }
+}
+
 pub fn emitFunctionLogic(
     cg: *Codegen,
     fn_id: FuncId,
@@ -109,10 +123,22 @@ pub fn emitFunctionLogic(
     const prev_comptime = cg.is_comptime;
     const prev_container_const = cg.in_container_const;
     const prev_type_expr_ctx = cg.in_type_expr_ctx;
+    let saved_type_params = ManagedStringMap<u8>.init(cg.alloc);
+    let saved_local_type_ns = ManagedStringMap<u8>.init(cg.alloc);
+    if (cg.fn_nesting_depth > 0) {
+        copyStringSet(*saved_type_params, *cg.type_param_names)?;
+        copyStringSet(*saved_local_type_ns, *cg.local_type_namespace_vars)?;
+    }
+    cg.fn_nesting_depth += 1;
     cg.is_comptime = false;
     cg.in_container_const = false;
     cg.in_type_expr_ctx = false;
     defer {
+        cg.fn_nesting_depth -= 1;
+        if (cg.fn_nesting_depth > 0) {
+            copyStringSet(*cg.type_param_names, *saved_type_params) catch {};
+            copyStringSet(*cg.local_type_namespace_vars, *saved_local_type_ns) catch {};
+        }
         cg.fast_borrow_path = prev_fast;
         cg.is_comptime = prev_comptime;
         cg.in_container_const = prev_container_const;
@@ -241,8 +267,10 @@ fn emitFunctionLogicInner(
         }
     }
 
-    cg.type_param_names.clearRetainingCapacity();
-    cg.local_type_namespace_vars.clearRetainingCapacity();
+    if (cg.fn_nesting_depth <= 1) {
+        cg.type_param_names.clearRetainingCapacity();
+        cg.local_type_namespace_vars.clearRetainingCapacity();
+    }
     const gp_ids = cg.pool.getIdSlice(func.generic_params);
     let gi: usize = 0;
     while (gi < gp_ids.len) : (gi += 1) {
@@ -265,11 +293,13 @@ fn emitFunctionLogicInner(
         cg.current_fn_params.put(pname, 1)?;
         cg.var_scope_depth.put(pname, 0)?;
         cg.var_types.put(pname, p.ty)?;
+        let is_type_param = false;
         if (p.ty != NO_NODE) {
             switch (cg.pool.getType(p.ty)) {
                 .Ref => |rid| {
                     const rsym = cg.astIdentText(rid);
                     if (std.mem.eql(u8, rsym, "type")) {
+                        is_type_param = true;
                         cg.type_param_names.put(pname, 1)?;
                         cg.local_type_namespace_vars.put(pname, 1)?;
                     }
@@ -279,6 +309,10 @@ fn emitFunctionLogicInner(
                 },
                 else => {},
             }
+        }
+        if (!is_type_param) {
+            * = cg.type_param_names.remove(pname);
+            * = cg.local_type_namespace_vars.remove(pname);
         }
         if (p.is_mut || p.is_move) cg.mutable_fn_params.put(pname, 1)?;
         if (p.is_move) cg.move_fn_params.put(pname, 1)?;

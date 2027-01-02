@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error ReplayError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptySessionId, EmptyToolName, SessionAlreadyExists, SessionNotFound, TenantMismatch, SessionClosed, SessionCapacityExceeded, EventCapacityExceeded, PayloadTooLarge, InvalidSequence, CursorOutOfBounds, StubNotFound, StubArgsDrift, InvalidForkStep, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export enum EventKind {
@@ -160,7 +161,7 @@ export class ReplayStateSnapshot {
     last_checkpoint_hash: u64,
     has_last_event: bool,
     last_event_kind: EventKind,
-    tool_summaries: std.ArrayListUnmanaged(ToolCallSummary),
+    tool_summaries: ManagedVec<ToolCallSummary>,
     fn __cp_deinit(_: &mut ReplayStateSnapshot);
     fn deinit(_: auto);
     fn findToolSummary(tool_name: &[]u8): ToolCallSummary?;
@@ -230,8 +231,8 @@ export class TrajectoryDiffReport {
     baseline_guardrail_blocks: u32,
     candidate_guardrail_blocks: u32,
     guardrail_block_delta: i32,
-    tool_diffs: std.ArrayListUnmanaged(ToolDiffEntry),
-    guardrail_diffs: std.ArrayListUnmanaged(GuardrailDiffEntry),
+    tool_diffs: ManagedVec<ToolDiffEntry>,
+    guardrail_diffs: ManagedVec<GuardrailDiffEntry>,
     fn __cp_deinit(_: &mut TrajectoryDiffReport);
     fn deinit(_: auto);
     fn addedToolCount(): usize;
@@ -265,12 +266,13 @@ export fn fnv1a64UpdateU64(seed: u64, v: u64): u64;
 export fn fnv1a64UpdateU32(seed: u64, v: u32): u64;
 export fn fnv1a64UpdateU8(seed: u64, v: u8): u64;
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn computeEventHash(prev_hash: u64, seq: u64, kind: EventKind, timestamp_ms: u64, parent_seq: u64, model: &[]u8, tool_name: &[]u8, payload: &[]u8, args_hash: u64, checkpoint_hash: u64, input_tokens: u64, output_tokens: u64, cost_micros: u64, duration_ms: u64, guardrail_action: GuardrailAction, guardrail_rule: &[]u8, error_code: u32, is_error: bool): u64;
 export fn validateConfig(cfg: ReplayHubConfig): !void;
 export fn signedDeltaU64(candidate: u64, baseline: u64): i64;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -291,10 +293,10 @@ export class BinReader {
     fn readBytes32(_: auto): !&[]u8;
 }
 
-export fn appendStr(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
-export fn appendU64(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u64): !void;
-export fn appendSignedI64(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: i64): !void;
-export fn appendHexU64(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u64): !void;
+export fn appendStr(alloc: std.mem.Allocator, out: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendU64(alloc: std.mem.Allocator, out: &mut OwnedBytes, v: u64): !void;
+export fn appendSignedI64(alloc: std.mem.Allocator, out: &mut OwnedBytes, v: i64): !void;
+export fn appendHexU64(alloc: std.mem.Allocator, out: &mut OwnedBytes, v: u64): !void;
 export class FlightEvent {
     seq: u64,
     kind: EventKind,
@@ -342,7 +344,7 @@ export class SessionRecord {
     total_duration_ms: u64,
     last_checkpoint_hash: u64,
     chain_hash: u64,
-    events: std.ArrayListUnmanaged(FlightEvent),
+    events: ManagedVec<FlightEvent>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn applyEventCounters(_: auto, ev: FlightEvent);
     fn summary(): SessionSummary;
@@ -355,7 +357,7 @@ export class ReplayCursor {
     released: bool,
     tenant_id: []u8,
     session_id: []u8,
-    events: std.ArrayListUnmanaged(FlightEvent),
+    events: ManagedVec<FlightEvent>,
     pos: usize,
     cumulative_input_tokens: u64,
     cumulative_output_tokens: u64,
@@ -405,7 +407,7 @@ export class DeterministicStub {
     alloc: std.mem.Allocator,
     released: bool,
     mode: StubMatchMode,
-    entries: std.ArrayListUnmanaged(StubEntry),
+    entries: ManagedVec<StubEntry>,
     exact_hits: u64,
     relaxed_hits: u64,
     drift_warnings: u64,
@@ -424,7 +426,7 @@ export class FlightRecorder {
     alloc: std.mem.Allocator,
     config: ReplayHubConfig,
     released: bool,
-    sessions: std.ArrayListUnmanaged(SessionRecord),
+    sessions: ManagedVec<SessionRecord>,
     fn init(alloc: std.mem.Allocator): FlightRecorder;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: ReplayHubConfig): !FlightRecorder;
     fn __cp_deinit(_: &mut FlightRecorder);
@@ -467,8 +469,9 @@ export class ToolCallRef {
 }
 
 export fn findToolCallDuration(sess: SessionRecord, call_seq: u64, tool_name: &[]u8): u64;
-export fn extractToolCalls(alloc: std.mem.Allocator, sess: SessionRecord): !std.ArrayListUnmanaged(ToolCallRef);
+export fn extractToolCalls(alloc: std.mem.Allocator, sess: SessionRecord): !ManagedVec<ToolCallRef>;
 export fn eventsMatchForDivergence(a: FlightEvent, b: FlightEvent): &[]u8;
 export fn computeTrajectoryDiff(out_alloc: std.mem.Allocator, base: SessionRecord, cand: SessionRecord): !TrajectoryDiffReport;
 export fn diffTrajectories(out_alloc: std.mem.Allocator, recorder: FlightRecorder, tenant_id: &[]u8, baseline_session_id: &[]u8, candidate_session_id: &[]u8): !TrajectoryDiffReport;
 export fn renderDiffMarkdown(out_alloc: std.mem.Allocator, report: TrajectoryDiffReport): ![]u8;
+export * from "./traceToEval.cp";

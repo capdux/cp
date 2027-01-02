@@ -194,7 +194,7 @@ pub fn demoModernCrypto(): !void {
 | **JWT & PEM** | `jose` / `crypto.KeyObject` | — | `Jwt` (`signHs256/384/512/EdDsa`, `verify*`) / `Pem` (`encode`/`decode`) |
 | **CSPRNG & UUIDv4** | `crypto.randomBytes` / `randomUUID` | `crypto.getRandomValues` / `randomUUID` | `randomBytes` / `fillRandom` / `randomUUID` / `randomInt` |
 | **TLS 主机名校验** | `tls.checkServerIdentity` | `BoringSSL.checkServerIdentity` | `TlsHostnameVerifier.verify` / `matchDnsName` |
-| **零链接动态 TLS 客户端 (`cap:crypto/tlsDyn`)** | `tls.connect` (OpenSSL) | — | `TlsDynClient` (`isAvailable` / `connect` / `exchange`), `TlsDynSession`, `tlsDynExchange` (按需 `dlopen libssl.so.3`，默认强校验系统 CA + `SSL_set1_host`) |
+| **零链接动态 TLS 客户端 (`cap:crypto/tlsDyn`)** | `tls.connect` (OpenSSL) | — | `TlsDynClient` (`isAvailable` / `connect` / `exchange`), `TlsDynSession` (`selectedAlpn` / `read` / `write`), `TlsDynOptions` (`alpn_protos`), `TlsDynError` (`WantRead` / `WantWrite` / `InvalidAlpn`), `tlsDynExchange` (按需 `dlopen libssl.so.3`，默认强校验系统 CA + `SSL_set1_host`、支持 ALPN 协商与非阻塞状态分类) |
 
 ---
 
@@ -705,3 +705,32 @@ import {
   - `setAcmeChallenge(token, key_auth)` / `getAcmeChallenge(token)` / `removeAcmeChallenge(token)`
 - **TLS 服务端会话（`TlsConn`）**：
   - `TlsConn.acceptFd(store: *TlsCertStore, fd: std.posix.socket_t): TlsConn!` — 完成 SNI 选证与 TLS 1.2/1.3 服务端握手，提供加密读写与优雅关闭。
+
+## 零链接动态 TLS 1.2/1.3 客户端（`tlsDyn.cp`）
+
+运行时按需 `dlopen` 系统 OpenSSL（`libssl.so.3` / `libssl.3.dylib` / `libssl-3-x64.dll`），零静态链接开销；默认强校验系统根 CA 与 SAN/CN 主机名，支持 ALPN 协商与非阻塞/超时错误分类：
+
+```cp
+import {
+    TlsDynError,
+    TlsDynOptions,
+    TlsDynSession,
+    TlsDynClient,
+    tlsDynIsAvailable,
+    tlsDynExchange,
+} from "cap:crypto"; // 或 "cap:crypto/tlsDyn"
+```
+
+- **错误枚举（`TlsDynError`）**：
+  - `LibraryNotFound`、`SymbolNotFound`、`ContextInitFailed`、`SessionInitFailed`、`HandshakeFailed`、`WriteFailed`、`ReadFailed`、`WantRead`、`WantWrite`、`InvalidHost`、`InvalidAlpn`、`OutOfMemory`
+- **连接选项（`TlsDynOptions`）**：
+  - `verify_peer: bool = true` — 强制校验对端证书链（系统默认根 CA）。
+  - `verify_hostname: bool = true` — 通过 `SSL_set1_host` 校验 SAN/CN 主机名。
+  - `alpn_protos: []const u8 = ""` — 可选 ALPN 协议列表（wire-format 长度前缀格式，如 `"\x02h2\x08http/1.1"`）；格式非法或超长时 `connect` 返回 `TlsDynError.InvalidAlpn`。
+- **流式会话（`TlsDynSession`）与便捷入口（`TlsDynClient` / `tlsDynIsAvailable` / `tlsDynExchange`）**：
+  - `TlsDynSession.connect(fd: i32, sni_host: []const u8, opts: TlsDynOptions): TlsDynSession!TlsDynError` — 在已连 TCP `fd` 上执行 TLS 握手（含 SNI、可选 ALPN 与默认证书/主机名强校验）。
+  - `selectedAlpn(out: []u8): []const u8` — 将协商结果（如 `"h2"` / `"http/1.1"`）拷贝到 `out` 并返回有效切片；未协商或 `out.len == 0` 时返回 `""`。
+  - `write(data: []const u8): usize!TlsDynError` / `writeAll(data: []const u8): void!TlsDynError` — `SSL_ERROR_WANT_READ` / `SSL_ERROR_WANT_WRITE` 映射为可重试的 `TlsDynError.WantRead` / `TlsDynError.WantWrite`，其它失败返回 `TlsDynError.WriteFailed`。
+  - `read(buf: []u8): usize!TlsDynError` / `readAll(buf: []u8): usize!TlsDynError` — 对端正常 TLS EOF（`SSL_ERROR_ZERO_RETURN`）或 `buf.len == 0` 返回 `0`；非阻塞/超时可重试状态返回 `TlsDynError.WantRead` / `TlsDynError.WantWrite`；真实 I/O 或 TLS 协议错返回 `TlsDynError.ReadFailed`。
+  - `shutdown(*_)` / `close(*_)` — 优雅发送 `SSL_shutdown` 并释放会话句柄。
+  - `tlsDynIsAvailable()` / `tlsDynExchange(fd, sni_host, req, out_buf, opts)` 与命名空间封装 `TlsDynClient.{isAvailable, connect, exchange}`。

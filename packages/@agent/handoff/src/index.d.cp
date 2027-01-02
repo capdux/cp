@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error HandoffBusError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyAgentId, EmptyHandoffId, EmptyCapability, EmptyNamespace, EmptyKey, EmptyRoundId, EmptyOptionId, InvalidWeight, InvalidCapacity, InvalidMaxHops, InvalidTtl, InvalidOptions, InvalidQuorum, TenantNotFound, TenantCapacityExceeded, AgentAlreadyExists, AgentNotFound, AgentNotActive, AgentCapacityExceeded, AgentOverloaded, AgentHasInflightHandoffs, CapabilityCapacityExceeded, NoEligibleAgent, HandoffAlreadyExists, HandoffNotFound, HandoffCapacityExceeded, HandoffCycleDetected, MaxHopsExceeded, HandoffNotPending, HandoffNotAccepted, HandoffAlreadyTerminal, HandoffAssigneeMismatch, HandoffLeaseExpired, BlackboardEntryNotFound, BlackboardCapacityExceeded, BlackboardEntryExpired, VersionConflict, ConsensusRoundAlreadyExists, ConsensusRoundNotFound, ConsensusRoundCapacityExceeded, ConsensusRoundNotOpen, ConsensusRoundExpired, OptionNotFound, VoterNotRegistered, VoterNotEligible, DuplicateVote, VoteCapacityExceeded, NoEligibleVoters, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, CompressionFailed, DecompressionFailed }
 
 export enum AgentStatus {
@@ -422,7 +423,7 @@ export fn dupOwnedStrSlice(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn appendFormatId(alloc: std.mem.Allocator, prefix: &[]u8, seq: u64): ![]u8;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -449,7 +450,7 @@ export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class AgentRecord {
     agent_id: []u8,
     role: []u8,
-    capabilities: std.ArrayListUnmanaged([]u8),
+    capabilities: ManagedVec<[]u8>,
     weight: u32,
     max_inflight: u32,
     inflight_count: u32,
@@ -475,7 +476,7 @@ export class HandoffRecord {
     status: HandoffStatus,
     hop_count: u16,
     max_hops: u16,
-    hop_chain: std.ArrayListUnmanaged([]u8),
+    hop_chain: ManagedVec<[]u8>,
     context_summary: []u8,
     payload_json: []u8,
     payload_hash: u64,
@@ -538,15 +539,15 @@ export class ConsensusRoundRecord {
     topic: []u8,
     policy: ConsensusPolicy,
     status: ConsensusStatus,
-    options: std.ArrayListUnmanaged([]u8),
+    options: ManagedVec<[]u8>,
     required_capability: []u8,
-    eligible_voters: std.ArrayListUnmanaged([]u8),
+    eligible_voters: ManagedVec<[]u8>,
     created_by_agent_id: []u8,
     winning_option_id: []u8,
     quorum_weight: u64,
     total_eligible_weight: u64,
     eligible_voter_count: usize,
-    votes: std.ArrayListUnmanaged(ConsensusVoteRecord),
+    votes: ManagedVec<ConsensusVoteRecord>,
     created_at_ms: i64,
     expires_at_ms: i64,
     decided_at_ms: i64,
@@ -578,12 +579,12 @@ export class TenantSwarmState {
     next_blackboard_seq: u64,
     next_round_seq: u64,
     next_audit_seq: u64,
-    agents: std.ArrayListUnmanaged(AgentRecord),
-    handoffs: std.ArrayListUnmanaged(HandoffRecord),
-    blackboard: std.ArrayListUnmanaged(BlackboardEntryRecord),
-    blackboard_history: std.ArrayListUnmanaged(BlackboardHistoryRecord),
-    consensus_rounds: std.ArrayListUnmanaged(ConsensusRoundRecord),
-    audit_events: std.ArrayListUnmanaged(AuditEventRecord),
+    agents: ManagedVec<AgentRecord>,
+    handoffs: ManagedVec<HandoffRecord>,
+    blackboard: ManagedVec<BlackboardEntryRecord>,
+    blackboard_history: ManagedVec<BlackboardHistoryRecord>,
+    consensus_rounds: ManagedVec<ConsensusRoundRecord>,
+    audit_events: ManagedVec<AuditEventRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findAgentIndex(agent_id: &[]u8): usize?;
     fn findHandoffIndex(handoff_id: &[]u8): usize?;
@@ -602,7 +603,7 @@ export fn agentStatusLabel(s: AgentStatus): &[]u8;
 export class HandoffBusHub {
     alloc: std.mem.Allocator,
     config: HandoffBusConfig,
-    tenants: std.ArrayListUnmanaged(TenantSwarmState),
+    tenants: ManagedVec<TenantSwarmState>,
     freed: bool,
     fn init(alloc: std.mem.Allocator): HandoffBusHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: HandoffBusConfig): !HandoffBusHub;
@@ -652,83 +653,6 @@ export class HandoffBusHub {
     fn importArchive(_: auto, archive: &[]u8): !RestoreReport;
 }
 
-export enum FanOutTaskState {
-    Pending,
-    Succeeded,
-    Failed
-}
-
-export enum FanOutStatus {
-    InProgress,
-    QuorumReached,
-    QuorumFailed
-}
-
-export class FanOutSlot {
-    occupied: bool,
-    task_id: u32,
-    worker_agent_id: u32,
-    state: FanOutTaskState,
-    score: f32,
-    result_summary: string,
-    completed_ms: i64,
-}
-
-export class FanOutSummary {
-    submitted: usize,
-    pending: usize,
-    succeeded: usize,
-    failed: usize,
-    quorum: usize,
-    status: FanOutStatus,
-}
-
-export class FanOutAggregator {
-    slots: []FanOutSlot,
-    submitted_count: usize,
-    succeeded_count: usize,
-    failed_count: usize,
-    quorum: usize,
-    fn init(slots: &mut []FanOutSlot, quorum: usize): FanOutAggregator?;
-    fn submit(_: auto, task_id: u32, worker_agent_id: u32): bool;
-    fn recordSuccess(_: auto, task_id: u32, score: f32, result_summary: string, completed_ms: i64): bool;
-    fn recordFailure(_: auto, task_id: u32, reason: string, completed_ms: i64): bool;
-    fn isQuorumReady(): bool;
-    fn status(): FanOutStatus;
-    fn summary(): FanOutSummary;
-    fn collectSucceeded(out_slots: &mut []FanOutSlot): usize;
-}
-
-export class AgentVote {
-    answer_hash: u64,
-    answer_index: usize,
-    confidence: f64,
-    agent_weight: f64,
-}
-
-export enum VoteConsensusStatus {
-    Reached,
-    NoQuorum,
-    TieUnresolved,
-    Empty
-}
-
-export class ConsensusResult {
-    status: VoteConsensusStatus,
-    winner_hash: u64,
-    winner_index: usize,
-    winner_weight: f64,
-    total_weight: f64,
-    agreement_ratio: f64,
-    disagreement_entropy: f64,
-    unique_answers: usize,
-}
-
-export class BordaResult {
-    winner_candidate: usize,
-    winner_points: f64,
-    is_tie: bool,
-}
-
-export fn resolveConsensus(votes: &[]AgentVote, quorum_ratio: f64, use_confidence_weight: bool, unique_hashes_s: &mut []u64, unique_weights_s: &mut []f64, unique_first_idx_s: &mut []usize): ConsensusResult?;
-export fn resolveBordaRanking(rankings_flat: &[]usize, n_voters: usize, n_candidates: usize, voter_weights: &[]f64, points_out: &mut []f64): BordaResult?;
+export { FanOutTaskState, FanOutStatus, FanOutSlot, FanOutSummary, FanOutAggregator } from "./fanOut.cp";
+export { AgentVote, VoteConsensusStatus, ConsensusResult, BordaResult, resolveConsensus, resolveBordaRanking } from "./borda.cp";
+export * from "./a2a.cp";

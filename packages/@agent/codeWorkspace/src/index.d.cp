@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error WorkspaceError { OutOfMemory, EmptyTenantId, EmptyPath, PathTooLong, PathTraversal, SensitivePathBlocked, QuotaExceeded, TenantNotFound, FileNotFound, ContextMismatch, PatchMalformed, AmbiguousMatch, CompressionFailed, DecompressionFailed, InvalidSnapshotBlob }
 
@@ -60,7 +61,7 @@ export class ChangesetEntry {
 }
 
 export class ChangesetExport {
-    entries: std.ArrayListUnmanaged(ChangesetEntry),
+    entries: ManagedVec<ChangesetEntry>,
     fn len(): usize;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -83,11 +84,12 @@ export class RestoreSummary {
 }
 
 export fn dupeOrEmpty(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, slice: []u8);
 export fn endsWithIgnoreCase(haystack: &[]u8, suffix: &[]u8): bool;
 export fn containsIgnoreCase(haystack: &[]u8, needle: &[]u8): bool;
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn writeU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn writeI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, v: u32): !void;
+export fn writeU64Le(buf: &mut OwnedBytes, v: u64): !void;
+export fn writeI64Le(buf: &mut OwnedBytes, v: i64): !void;
 export fn readU32Le(src: &[]u8, pos: &mut usize): !u32;
 export fn readU64Le(src: &[]u8, pos: &mut usize): !u64;
 export fn readI64Le(src: &[]u8, pos: &mut usize): !i64;
@@ -96,7 +98,7 @@ export class TenantPathJail {
     alloc: std.mem.Allocator,
     max_path_len: usize,
     block_default_sensitive: bool,
-    custom_denied: std.ArrayListUnmanaged([]u8),
+    custom_denied: ManagedVec<[]u8>,
     active: bool,
     fn init(alloc: std.mem.Allocator): TenantPathJail;
     fn __cp_deinit(_: &mut TenantPathJail);
@@ -115,7 +117,7 @@ export class HunkHeader {
     new_count: usize,
 }
 
-export fn splitLines(alloc: std.mem.Allocator, text: &[]u8): !std.ArrayListUnmanaged([]const u8);
+export fn splitLines(alloc: std.mem.Allocator, text: &[]u8): !ManagedVec<[]const u8>;
 export fn parseRangePair(s: &[]u8): !struct { start: usize, count: usize };
 export fn parseHunkHeader(line: &[]u8): !HunkHeader;
 export fn applyUnifiedPatchContent(alloc: std.mem.Allocator, original: &[]u8, diff_text: &[]u8): ![]u8;
@@ -130,8 +132,8 @@ export fn trimLeftSpaces(s: &[]u8): &[]u8;
 export fn trimRightSpacesAndBrace(s: &[]u8): &[]u8;
 export fn indentDepth(line: &[]u8): usize;
 export fn isSymbolLine(lang: SourceLang, line: &[]u8): bool;
-export fn extractFileSymbols(alloc: std.mem.Allocator, lang: SourceLang, content: &[]u8, max_symbols: usize): !std.ArrayListUnmanaged(SymbolEntry);
-export fn tokenizeKeywords(alloc: std.mem.Allocator, query: &[]u8): !std.ArrayListUnmanaged([]const u8);
+export fn extractFileSymbols(alloc: std.mem.Allocator, lang: SourceLang, content: &[]u8, max_symbols: usize): !ManagedVec<SymbolEntry>;
+export fn tokenizeKeywords(alloc: std.mem.Allocator, query: &[]u8): !ManagedVec<[]const u8>;
 export fn isKeywordChar(c: u8): bool;
 export class WorkspaceFile {
     path: []u8,
@@ -154,8 +156,8 @@ export class RevisionRecord {
 export class TenantWorkspace {
     tenant_id: []u8,
     quota: TenantQuota,
-    files: std.ArrayListUnmanaged(WorkspaceFile),
-    revisions: std.ArrayListUnmanaged(RevisionRecord),
+    files: ManagedVec<WorkspaceFile>,
+    revisions: ManagedVec<RevisionRecord>,
     next_rev_id: u64,
     total_bytes: usize,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -166,14 +168,14 @@ export class TenantWorkspace {
 export class RankedFile {
     file_idx: usize,
     score: u32,
-    syms: std.ArrayListUnmanaged(SymbolEntry),
+    syms: ManagedVec<SymbolEntry>,
 }
 
 export class CodeWorkspaceHub {
     alloc: std.mem.Allocator,
     default_quota: TenantQuota,
     jail: TenantPathJail,
-    tenants: std.ArrayListUnmanaged(TenantWorkspace),
+    tenants: ManagedVec<TenantWorkspace>,
     active: bool,
     fn init(alloc: std.mem.Allocator): CodeWorkspaceHub;
     fn initWithQuota(alloc: std.mem.Allocator, default_quota: TenantQuota): CodeWorkspaceHub;

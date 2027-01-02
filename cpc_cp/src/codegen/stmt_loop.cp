@@ -30,6 +30,7 @@ import {
 import { emitExprToOwned } from "./expr/mod.cp";
 import { emitStmt, stmtAlwaysExits } from "./stmt.cp";
 import { formatCallconvMeta } from "./actor.cp";
+import { stmtNeedsStateMachine, emitCurrentCase } from "./actor_cps.cp";
 
 // ============================================================================
 // Shared Block/Stmt Emission Helper
@@ -76,6 +77,176 @@ fn resolveCaptureDropFlagOwner(cg: *Codegen, cond_id: ExprId): ([]const u8)? {
         .Ident => |id| return cg.resolveDropFlagVar(cg.astIdentText(id)),
         .Move => |inner| return resolveCaptureDropFlagOwner(cg, inner),
         else => return null,
+    }
+}
+
+fn appendCpsIndent(buf: *OwnedBytes, level: u32): RaiiColError!void {
+    let i: u32 = 0;
+    while (i < level) : (i += 1) {
+        buf.appendSlice("    ")?;
+    }
+}
+
+fn caseEndsWithControl(content: []const u8): bool {
+    const trimmed = std.mem.trimEnd(u8, content, " \t\r\n");
+    return std.mem.endsWith(u8, trimmed, "return;")
+        || std.mem.endsWith(u8, trimmed, "continue;")
+        || std.mem.endsWith(u8, trimmed, "return");
+}
+
+fn emitCpsIfStmt(
+    cg: *Codegen,
+    if_id: IfStmtId,
+    test_s: []const u8,
+    not_null_vars: []const CgStr,
+    is_null_vars: []const CgStr,
+): RaiiColError!void {
+    const ifs = cg.pool.getIfStmt(if_id);
+    const entry_pc = cg.pc_counter;
+    const entry_indent = cg.indent_level;
+    const entry_prefix = OwnedBytes.fromSlice(cg.alloc, cg.current_case_content.asSlice())?;
+    cg.current_case_content.clear();
+
+    const entry_case_idx = cg.cases.len;
+    cg.cases.push(CgStr.empty())?;
+
+    // Emit `then` branch starting at `then_pc`
+    cg.pc_counter += 1;
+    const then_pc = cg.pc_counter;
+
+    let cap_zig_buf = OwnedBytes.init(cg.alloc);
+    let has_cap = false;
+    let cap_is_wildcard = false;
+
+    cg.pushScope()?;
+    if (cap := ifs.capture) {
+        has_cap = true;
+        const cap_sym_buf = OwnedBytes.fromSlice(cg.alloc, cg.astIdentText(cap))?;
+        const cap_sym = cap_sym_buf.asSlice();
+        const raw_test_ty = inferCpType(cg, ifs.cond)?;
+        const unwrapped_ty = unwrapCaptureType(cg, raw_test_ty)?;
+        if (std.mem.eql(u8, cap_sym, "_")) {
+            cap_is_wildcard = true;
+            cap_zig_buf.appendByte('_')?;
+        } else {
+            const zn = cg.resolveLocalZigName(cap_sym)?;
+            cap_zig_buf.appendSlice(zn.asSlice())?;
+        }
+        cg.var_scope_depth.put(cap_sym, cg.current_scope_depth)?;
+        if (ifs.is_ptr_capture) {
+            cg.mut_borrow_loop_vars.put(cap_sym, 1)?;
+        }
+        cg.setVarType(cap_sym, unwrapped_ty)?;
+    }
+
+    let ni: usize = 0;
+    while (ni < not_null_vars.len) : (ni += 1) {
+        cg.markNarrowedNull(cg.strSlice(not_null_vars[ni]))?;
+    }
+    emitStmtOrBlockBody(cg, ifs.cons)?;
+    if (cap := ifs.capture) {
+        const cap_sym = cg.astIdentText(cap);
+        if (ifs.is_ptr_capture) * = cg.mut_borrow_loop_vars.remove(cap_sym);
+    }
+    cg.popScope();
+
+    let then_needs_join_patch = false;
+    let then_end_pc: u32 = cg.pc_counter;
+    let then_end_indent: u32 = cg.indent_level;
+    let then_end_case_idx: usize = 0;
+    let then_end_content = OwnedBytes.init(cg.alloc);
+
+    if (caseEndsWithControl(cg.current_case_content.asSlice())) {
+        emitCurrentCase(cg)?;
+    } else if (ifs.alt != NO_NODE) {
+        then_needs_join_patch = true;
+        then_end_pc = cg.pc_counter;
+        then_end_indent = cg.indent_level;
+        then_end_content.appendSlice(cg.current_case_content.asSlice())?;
+        cg.current_case_content.clear();
+        then_end_case_idx = cg.cases.len;
+        cg.cases.push(CgStr.empty())?;
+    } else {
+        let jmp = OwnedBytes.init(cg.alloc);
+        jmp.appendFmt("ctx.pc = {d}; continue;", .{cg.pc_counter + 1})?;
+        cg.writeToCase(jmp.asSlice())?;
+        emitCurrentCase(cg)?;
+    }
+
+    // Emit optional `else` branch
+    let else_pc: u32 = 0;
+    if (ifs.alt != NO_NODE) {
+        cg.pc_counter += 1;
+        else_pc = cg.pc_counter;
+        cg.pushScope()?;
+        let ii: usize = 0;
+        while (ii < is_null_vars.len) : (ii += 1) {
+            cg.markNarrowedNull(cg.strSlice(is_null_vars[ii]))?;
+        }
+        emitStmtOrBlockBody(cg, ifs.alt)?;
+        cg.popScope();
+
+        if (!caseEndsWithControl(cg.current_case_content.asSlice())) {
+            let jmp = OwnedBytes.init(cg.alloc);
+            jmp.appendFmt("ctx.pc = {d}; continue;", .{cg.pc_counter + 1})?;
+            cg.writeToCase(jmp.asSlice())?;
+        }
+        emitCurrentCase(cg)?;
+    }
+
+    // Advance to join state for subsequent statements
+    cg.pc_counter += 1;
+    const join_pc = cg.pc_counter;
+    const false_target_pc: u32 = if (ifs.alt != NO_NODE) else_pc else join_pc;
+
+    // Backpatch `entry_pc` case with CPS branch dispatch
+    let entry_case = OwnedBytes.init(cg.alloc);
+    appendCpsIndent(&entry_case, entry_indent)?;
+    entry_case.appendFmt("{d} => {{\n", .{entry_pc})?;
+    entry_case.appendSlice(entry_prefix.asSlice())?;
+    appendCpsIndent(&entry_case, entry_indent + 1)?;
+    if (has_cap) {
+        if (cap_is_wildcard) {
+            entry_case.appendFmt(
+                "if ({s}) |_| {{ ctx.pc = {d}; continue; }} else {{ ctx.pc = {d}; continue; }}\n",
+                .{ test_s, then_pc, false_target_pc },
+            )?;
+        } else {
+            const ptr_p: []const u8 = if (ifs.is_ptr_capture) "*" else "";
+            entry_case.appendFmt(
+                "if ({s}) |{s}{s}| {{ ctx.{s} = {s}; ctx.pc = {d}; continue; }} else {{ ctx.pc = {d}; continue; }}\n",
+                .{
+                    test_s,
+                    ptr_p,
+                    cap_zig_buf.asSlice(),
+                    cap_zig_buf.asSlice(),
+                    cap_zig_buf.asSlice(),
+                    then_pc,
+                    false_target_pc,
+                },
+            )?;
+        }
+    } else {
+        entry_case.appendFmt(
+            "if ({s}) {{ ctx.pc = {d}; continue; }} else {{ ctx.pc = {d}; continue; }}\n",
+            .{ test_s, then_pc, false_target_pc },
+        )?;
+    }
+    appendCpsIndent(&entry_case, entry_indent)?;
+    entry_case.appendSlice("},\n")?;
+    cg.cases.items[entry_case_idx] = cg.internStr(entry_case.asSlice())?;
+
+    // Backpatch `then` fallthrough case when `else` branch exists
+    if (then_needs_join_patch) {
+        let then_case = OwnedBytes.init(cg.alloc);
+        appendCpsIndent(&then_case, then_end_indent)?;
+        then_case.appendFmt("{d} => {{\n", .{then_end_pc})?;
+        then_case.appendSlice(then_end_content.asSlice())?;
+        appendCpsIndent(&then_case, then_end_indent + 1)?;
+        then_case.appendFmt("ctx.pc = {d}; continue;\n", .{join_pc})?;
+        appendCpsIndent(&then_case, then_end_indent)?;
+        then_case.appendSlice("},\n")?;
+        cg.cases.items[then_end_case_idx] = cg.internStr(then_case.asSlice())?;
     }
 }
 
@@ -142,6 +313,21 @@ pub fn emitIfStmt(cg: *Codegen, if_id: IfStmtId): RaiiColError!void {
             emitStmt(cg, ifs.alt)?;
             cg.popScope();
         }
+        return;
+    }
+
+    if (cg.is_state_machine
+        && !ifs.is_comptime
+        && (stmtNeedsStateMachine(cg, ifs.cons) || (ifs.alt != NO_NODE && stmtNeedsStateMachine(cg, ifs.alt))))
+    {
+        emitCpsIfStmt(
+            cg,
+            if_id,
+            test_s,
+            not_null_vars.items[0..not_null_vars.len],
+            is_null_vars.items[0..is_null_vars.len],
+        )?;
+        * = stmtAlwaysExits(cg, ifs.cons);
         return;
     }
 

@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { ManagedVec, ManagedStringMap } from "cap:col";
 export error MemorySyncError { OutOfMemory, EmptyTenantId, EmptyKey, PayloadTooLarge, EntryNotFound, TenantNotFound, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidColdFrame, UnsupportedFrameVersion, ChecksumMismatch, TenantMismatch }
 
 export enum MemoryTier {
@@ -74,7 +75,8 @@ export class ColdArchiveFrame {
 }
 
 export class ColdFrameBatch {
-    frames: std.ArrayListUnmanaged(ColdArchiveFrame),
+    frames: ManagedVec<ColdArchiveFrame>,
+    fn init(alloc: std.mem.Allocator): ColdFrameBatch;
     fn empty(): ColdFrameBatch;
     fn len(): usize;
     fn totalRawBytes(): usize;
@@ -162,7 +164,7 @@ export class TenantTierStats {
 }
 
 export class KeyList {
-    keys: std.ArrayListUnmanaged([]u8),
+    keys: ManagedVec<[]u8>,
     fn empty(): KeyList;
     fn len(): usize;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -209,13 +211,13 @@ export fn candidateLessThan(_ctx: void, a: DemoteCandidate, b: DemoteCandidate):
 export class TieredMemoryPool {
     alloc: std.mem.Allocator,
     config: PoolConfig,
-    entries: std.ArrayListUnmanaged(MemoryEntry),
-    index_map: std.StringHashMapUnmanaged(usize),
-    pending_cold: std.ArrayListUnmanaged(ColdArchiveFrame),
-    cold_counters: std.ArrayListUnmanaged(TenantColdCounter),
-    cold_counter_map: std.StringHashMapUnmanaged(usize),
-    tenant_policies: std.ArrayListUnmanaged(TenantPolicyEntry),
-    policy_map: std.StringHashMapUnmanaged(usize),
+    entries: ManagedVec<MemoryEntry>,
+    index_map: ManagedStringMap<usize>,
+    pending_cold: ManagedVec<ColdArchiveFrame>,
+    cold_counters: ManagedVec<TenantColdCounter>,
+    cold_counter_map: ManagedStringMap<usize>,
+    tenant_policies: ManagedVec<TenantPolicyEntry>,
+    policy_map: ManagedStringMap<usize>,
     hot_entries: usize,
     warm_entries: usize,
     cold_evicted_entries: usize,

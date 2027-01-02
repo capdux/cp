@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error RbacPolicyError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyRoleId, EmptyPrincipalId, EmptyPermission, EmptyRuleId, EmptyGrantId, EmptyAttributeKey, EmptyAction, InvalidPermissionPattern, InvalidTtl, InvalidDelegationDepth, InvalidConditionValue, TenantNotFound, TenantAlreadyExists, TenantCapacityExceeded, RoleNotFound, RoleAlreadyExists, RoleCapacityExceeded, CyclicRoleInheritance, InheritanceDepthExceeded, PrincipalNotFound, PrincipalAlreadyExists, PrincipalCapacityExceeded, RuleNotFound, RuleAlreadyExists, RuleCapacityExceeded, GrantNotFound, GrantAlreadyExists, GrantCapacityExceeded, GrantExpired, GrantRevoked, DelegationDepthExceeded, PrivilegeEscalationDenied, CrossTenantAccessDenied, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum PolicyEffect {
@@ -327,11 +328,11 @@ export fn writeU64LeSlice(buf: []u8, v: u64);
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export fn dupStr(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
 export fn freeStringSlice(alloc: std.mem.Allocator, list: [][]u8);
-export fn freeStringArrayList(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged([]u8));
+export fn freeStringArrayList(alloc: std.mem.Allocator, list: &mut ManagedVec<[]u8>);
 export fn cloneOwnedStringSlice(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn containsStr(list: &[][]u8, needle: &[]u8): bool;
-export fn appendUniqueStr(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged([]u8), value: &[]u8): !bool;
-export fn removeStrInPlace(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged([]u8), needle: &[]u8): bool;
+export fn appendUniqueStr(alloc: std.mem.Allocator, list: &mut ManagedVec<[]u8>, value: &[]u8): !bool;
+export fn removeStrInPlace(alloc: std.mem.Allocator, list: &mut ManagedVec<[]u8>, needle: &[]u8): bool;
 export fn findAttrInSlice(attrs: &[]AttrKv, key: &[]u8): (&[]u8)?;
 export class AttrKvOwned {
     key: []u8,
@@ -351,9 +352,9 @@ export class PolicyConditionOwned {
 export class RoleEntry {
     role_id: []u8,
     description: []u8,
-    allow_permissions: std.ArrayListUnmanaged([]u8),
-    deny_permissions: std.ArrayListUnmanaged([]u8),
-    parent_roles: std.ArrayListUnmanaged([]u8),
+    allow_permissions: ManagedVec<[]u8>,
+    deny_permissions: ManagedVec<[]u8>,
+    parent_roles: ManagedVec<[]u8>,
     created_at_ms: i64,
     updated_at_ms: i64,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -363,8 +364,8 @@ export class PrincipalEntry {
     principal_id: []u8,
     kind: PrincipalKind,
     enabled: bool,
-    roles: std.ArrayListUnmanaged([]u8),
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    roles: ManagedVec<[]u8>,
+    attributes: ManagedVec<AttrKvOwned>,
     created_at_ms: i64,
     updated_at_ms: i64,
     fn findAttr(key: &[]u8): (&[]u8)?;
@@ -380,7 +381,7 @@ export class AbacRuleEntry {
     action_pattern: []u8,
     resource_pattern: []u8,
     role_filter: []u8,
-    conditions: std.ArrayListUnmanaged(PolicyConditionOwned),
+    conditions: ManagedVec<PolicyConditionOwned>,
     created_at_ms: i64,
     updated_at_ms: i64,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -392,7 +393,7 @@ export class DelegatedGrantEntry {
     root_delegator_id: []u8,
     agent_id: []u8,
     parent_grant_id: []u8,
-    permissions: std.ArrayListUnmanaged([]u8),
+    permissions: ManagedVec<[]u8>,
     resource_scope: []u8,
     depth: u8,
     max_sub_delegation_depth: u8,
@@ -407,10 +408,10 @@ export class DelegatedGrantEntry {
 
 export class TenantSpace {
     tenant_id: []u8,
-    roles: std.ArrayListUnmanaged(RoleEntry),
-    principals: std.ArrayListUnmanaged(PrincipalEntry),
-    rules: std.ArrayListUnmanaged(AbacRuleEntry),
-    grants: std.ArrayListUnmanaged(DelegatedGrantEntry),
+    roles: ManagedVec<RoleEntry>,
+    principals: ManagedVec<PrincipalEntry>,
+    rules: ManagedVec<AbacRuleEntry>,
+    grants: ManagedVec<DelegatedGrantEntry>,
     evaluations: u64,
     allows: u64,
     denies: u64,
@@ -429,7 +430,7 @@ export class TenantSpace {
 
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -452,22 +453,22 @@ export class BinReader {
     fn readU64Le(_: auto): !u64;
     fn readI64Le(_: auto): !i64;
     fn readStrAlloc(_: auto, alloc: std.mem.Allocator): ![]u8;
-    fn readStrListAlloc(_: auto, alloc: std.mem.Allocator, max_items: usize): !std.ArrayListUnmanaged([]u8);
+    fn readStrListAlloc(_: auto, alloc: std.mem.Allocator, max_items: usize): !ManagedVec<[]u8>;
 }
 
 export class EffectiveResolution {
-    roles: std.ArrayListUnmanaged([]u8),
-    allow_perms: std.ArrayListUnmanaged([]u8),
-    allow_role_sources: std.ArrayListUnmanaged([]u8),
-    deny_perms: std.ArrayListUnmanaged([]u8),
-    deny_role_sources: std.ArrayListUnmanaged([]u8),
+    roles: ManagedVec<[]u8>,
+    allow_perms: ManagedVec<[]u8>,
+    allow_role_sources: ManagedVec<[]u8>,
+    deny_perms: ManagedVec<[]u8>,
+    deny_role_sources: ManagedVec<[]u8>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export class RbacPolicyEngine {
     alloc: std.mem.Allocator,
     config: PolicyEngineConfig,
-    tenants: std.ArrayListUnmanaged(TenantSpace),
+    tenants: ManagedVec<TenantSpace>,
     global_evaluations: u64,
     global_allows: u64,
     global_denies: u64,

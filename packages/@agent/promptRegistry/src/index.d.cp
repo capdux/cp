@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 export error PromptError { OutOfMemory, EmptyPromptName, EmptyTenantId, EmptyTemplate, EmptyTag, EmptySessionId, DuplicateGlobalPrompt, DuplicateTenant, PromptNotFound, TenantNotFound, VersionNotFound, TagNotFound, NoPreviousTagTarget, ExperimentNotFound, InvalidCanaryBps, MissingVariable, InvalidPlaceholder, UnclosedPlaceholder, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, TenantMismatch }
 
 export enum ExperimentVariant {
@@ -136,7 +137,7 @@ export class GlobalPromptEntry {
 export class TagBinding {
     tag: []u8,
     current_version: u32,
-    history: std.ArrayListUnmanaged(u32),
+    history: ManagedVec<u32>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -152,8 +153,8 @@ export class StoredExperiment {
 
 export class TenantPromptChain {
     name: []u8,
-    versions: std.ArrayListUnmanaged(StoredVersion),
-    tags: std.ArrayListUnmanaged(TagBinding),
+    versions: ManagedVec<StoredVersion>,
+    tags: ManagedVec<TagBinding>,
     has_experiment: bool,
     experiment: StoredExperiment,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -161,12 +162,13 @@ export class TenantPromptChain {
 
 export class TenantStore {
     tenant_id: []u8,
-    prompts: std.ArrayListUnmanaged(TenantPromptChain),
-    prompt_index: std.StringHashMapUnmanaged(usize),
+    prompts: ManagedVec<TenantPromptChain>,
+    prompt_index: ManagedStringMap<usize>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeIfNonEmpty(alloc: std.mem.Allocator, s: []u8);
 export fn validateZstdLevel(level: i32): !void;
 export fn fnv1a64Update(seed: u64, data: &[]u8): u64;
 export fn fnv1a64(data: &[]u8): u64;
@@ -178,11 +180,11 @@ export fn writeU64LE(buf: []u8, offset: usize, v: u64);
 export fn readU32LE(buf: &[]u8, offset: usize): u32;
 export fn readI32LE(buf: &[]u8, offset: usize): i32;
 export fn readU64LE(buf: &[]u8, offset: usize): u64;
-export fn appendU8(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU32LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendU64LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendI64LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn appendStr(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendU8(out: &mut OwnedBytes, v: u8): !void;
+export fn appendU32LE(out: &mut OwnedBytes, v: u32): !void;
+export fn appendU64LE(out: &mut OwnedBytes, v: u64): !void;
+export fn appendI64LE(out: &mut OwnedBytes, v: i64): !void;
+export fn appendStr(out: &mut OwnedBytes, s: &[]u8): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -198,17 +200,17 @@ export fn trimAscii(s: &[]u8): &[]u8;
 export fn toLowerAscii(c: u8): u8;
 export fn startsWithIgnoreCase(haystack: &[]u8, pos: usize, needle_lower: &[]u8): bool;
 export fn findVar(vars: &[]PromptVar, name: &[]u8): (&[]u8)?;
-export fn appendEscapedValue(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: &[]u8, escaped_count: &mut usize): !void;
+export fn appendEscapedValue(out: &mut OwnedBytes, value: &[]u8, escaped_count: &mut usize): !void;
 export fn renderTemplate(alloc: std.mem.Allocator, template: &[]u8, vars: &[]PromptVar, opts: RenderOptions): !RenderedPrompt;
 export fn inspectArchiveHeader(archive_bytes: &[]u8): !ArchiveHeader;
 export class PromptRegistry {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    global_prompts: std.ArrayListUnmanaged(GlobalPromptEntry),
-    global_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantStore),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    global_prompts: ManagedVec<GlobalPromptEntry>,
+    global_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantStore>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): PromptRegistry;
     fn initWithOptions(alloc: std.mem.Allocator, zstd_level: i32, max_archive_bytes: usize): !PromptRegistry;
     fn __cp_deinit(_: &mut PromptRegistry);

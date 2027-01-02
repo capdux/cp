@@ -30,7 +30,7 @@ import {
 import {
     emitExprWithExpectedFixedArray, emitExprWithExpectedTuple,
 } from "./call_spawn.cp";
-import { buildRetStmtForFallback } from "./error_flow.cp";
+import { buildRetStmtForFallback, isClassExtraZigValueConst } from "./error_flow.cp";
 import {
     emitExprToOwned, emitLvalueExpr, escapeZigStringCompat,
 } from "./mod.cp";
@@ -615,10 +615,12 @@ fn emitBorrowExpr(
                 is_type_name = isBorrowIdentType(cg, cg.astIdentText(id));
             },
             .Member => |mid| {
-                const prop = cg.astIdentText(cg.pool.getMemberExpr(mid).prop);
+                const mem = cg.pool.getMemberExpr(mid);
+                const prop = cg.astIdentText(mem.prop);
                 is_type_name = (cg.in_type_expr_ctx || cg.in_container_const || is_mut)
                     && prop.len > 0 && isAsciiUpper(prop[0])
-                    && !isAllCapsConstIdent(prop);
+                    && !isAllCapsConstIdent(prop)
+                    && !isClassExtraZigValueConst(cg, mem.obj, prop);
             },
             .Borrow, .Call => {
                 is_type_name = cg.in_type_expr_ctx || cg.in_container_const;

@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error BrowserKitError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptySessionId, EmptyTabId, EmptyUrl, InvalidUrl, UnsupportedScheme, SsrfBlocked, DomainNotAllowed, DomainDenied, SensitiveFieldBlocked, ActionBudgetExceeded, ActionLoopDetected, ElementRefNotFound, TenantNotFound, TenantCapacityExceeded, SessionNotFound, SessionAlreadyExists, SessionCapacityExceeded, TabNotFound, TabAlreadyExists, TabCapacityExceeded, CannotCloseLastTab, HistoryBoundaryReached, RuleCapacityExceeded, EmptyPattern, InvalidPattern, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, ChecksumMismatch, CorruptedArchive, CompressionFailed, DecompressionFailed }
 
@@ -321,6 +322,7 @@ export fn fnv1aUpdate(hash_in: u64, data: &[]u8): u64;
 export fn fnv1aUpdateU64(hash_in: u64, val: u64): u64;
 export fn computeActionFingerprint(kind: ActionKind, ref_id: u32, url: &[]u8, text_value: &[]u8, selector: &[]u8): u64;
 export fn dupSlice(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn asciiLower(c: u8): u8;
 export fn eqlIgnoreCase(a: &[]u8, b: &[]u8): bool;
 export fn startsWithIgnoreCase(haystack: &[]u8, prefix: &[]u8): bool;
@@ -333,12 +335,12 @@ export fn writeU64LeAt(buf: []u8, offset: usize, v: u64);
 export fn readU16LeAt(buf: &[]u8, offset: usize): u16;
 export fn readU32LeAt(buf: &[]u8, offset: usize): u32;
 export fn readU64LeAt(buf: &[]u8, offset: usize): u64;
-export fn appendU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU16Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): !void;
-export fn appendU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn appendLenPrefixed(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendU8(buf: &mut OwnedBytes, v: u8): !void;
+export fn appendU16Le(buf: &mut OwnedBytes, v: u16): !void;
+export fn appendU32Le(buf: &mut OwnedBytes, v: u32): !void;
+export fn appendU64Le(buf: &mut OwnedBytes, v: u64): !void;
+export fn appendI64Le(buf: &mut OwnedBytes, v: i64): !void;
+export fn appendLenPrefixed(buf: &mut OwnedBytes, s: &[]u8): !void;
 export class BinaryCursor {
     data: &[]u8,
     pos: usize,
@@ -363,8 +365,8 @@ export fn isSensitiveField(input_kind: InputKind, name_attr: &[]u8, dom_id: &[]u
 export fn containsPromptDirective(text: &[]u8): bool;
 export fn nodeIsHidden(n: DomNodeInput): bool;
 export fn estimateNodeRawBytes(n: DomNodeInput): u64;
-export fn appendSanitizedClipped(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, text: &[]u8, max_len: usize): !void;
-export fn appendU32Decimal(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): !void;
+export fn appendSanitizedClipped(buf: &mut OwnedBytes, text: &[]u8, max_len: usize): !void;
+export fn appendU32Decimal(buf: &mut OwnedBytes, val: u32): !void;
 export fn compactAccessibilityTree(alloc: std.mem.Allocator, nodes: &[]DomNodeInput, opts: CompactOptions): !CompactTreeResult;
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class DomainRuleRecord {
@@ -376,7 +378,7 @@ export class DomainRuleRecord {
 export class PolicyTenantRecord {
     tenant_id: []u8,
     policy: TenantPolicyConfig,
-    rules: std.ArrayListUnmanaged(DomainRuleRecord),
+    rules: ManagedVec<DomainRuleRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -385,7 +387,7 @@ export fn evaluateUrlAgainstRules(out_alloc: std.mem.Allocator, raw_url: &[]u8, 
 export class BrowserPolicyEngine {
     alloc: std.mem.Allocator,
     config: BrowserKitConfig,
-    tenants: std.ArrayListUnmanaged(PolicyTenantRecord),
+    tenants: ManagedVec<PolicyTenantRecord>,
     freed: bool,
     fn init(alloc: std.mem.Allocator): !BrowserPolicyEngine;
     fn initWithConfig(alloc: std.mem.Allocator, config: BrowserKitConfig): !BrowserPolicyEngine;
@@ -405,9 +407,9 @@ export class BrowserPolicyEngine {
 export class TabRecord {
     tab_id: []u8,
     title: []u8,
-    history: std.ArrayListUnmanaged([]u8),
+    history: ManagedVec<[]u8>,
     history_index: usize,
-    refs: std.ArrayListUnmanaged(ElementRefEntry),
+    refs: ManagedVec<ElementRefEntry>,
     last_compact_prompt: []u8,
     last_stats: CompactStats,
     created_at_ms: i64,
@@ -421,13 +423,13 @@ export class TabRecord {
 
 export class SessionRecord {
     session_id: []u8,
-    tabs: std.ArrayListUnmanaged(TabRecord),
+    tabs: ManagedVec<TabRecord>,
     active_tab_index: usize,
     step_count: u32,
     last_action_fingerprint: u64,
     consecutive_repeats: u32,
     next_trace_seq: u64,
-    traces: std.ArrayListUnmanaged(ActionTraceEntry),
+    traces: ManagedVec<ActionTraceEntry>,
     created_at_ms: i64,
     updated_at_ms: i64,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -438,8 +440,8 @@ export class SessionRecord {
 export class TenantHubRecord {
     tenant_id: []u8,
     policy: TenantPolicyConfig,
-    rules: std.ArrayListUnmanaged(DomainRuleRecord),
-    sessions: std.ArrayListUnmanaged(SessionRecord),
+    rules: ManagedVec<DomainRuleRecord>,
+    sessions: ManagedVec<SessionRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findSessionIndex(session_id: &[]u8): usize?;
 }
@@ -452,7 +454,7 @@ export class SerializedPayload {
 export class BrowserSessionHub {
     alloc: std.mem.Allocator,
     config: BrowserKitConfig,
-    tenants: std.ArrayListUnmanaged(TenantHubRecord),
+    tenants: ManagedVec<TenantHubRecord>,
     total_actions_evaluated: u64,
     total_actions_allowed: u64,
     total_actions_denied: u64,
@@ -500,3 +502,10 @@ export class BrowserSessionHub {
     fn importArchive(_: auto, archive: &[]u8): !ArchiveImportReport;
 }
 
+export * from "./semanticDom.cp";
+export * from "./networkIdle.cp";
+export * from "./pageState.cp";
+export * from "./recovery.cp";
+export * from "./a11y.cp";
+export * from "./elementGrab.cp";
+export * from "./credentialVault.cp";

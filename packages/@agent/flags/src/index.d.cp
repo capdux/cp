@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error FeatureFlagError { OutOfMemory, InvalidConfig, EmptyFlagKey, EmptyVariantKey, EmptySalt, EmptyTenantId, EmptyRuleId, EmptyAttributeKey, FlagAlreadyExists, FlagNotFound, FlagCapacityExceeded, DuplicateVariantKey, VariantNotFound, VariantCapacityExceeded, NoVariantsDefined, InvalidWeightSum, DuplicateRuleId, RuleNotFound, RuleCapacityExceeded, ConditionCapacityExceeded, InvalidRolloutBps, OverrideCapacityExceeded, PrerequisiteCapacityExceeded, DuplicatePrerequisite, InvalidPrerequisite, CyclicPrerequisite, MaxPrerequisiteDepthExceeded, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum TenantTier {
@@ -281,7 +282,7 @@ export class TargetingRuleRecord {
     rule_id: []u8,
     priority: i32,
     enabled: bool,
-    conditions: std.ArrayListUnmanaged(RuleConditionRecord),
+    conditions: ManagedVec<RuleConditionRecord>,
     serve_variant_key: []u8,
     rollout_bps: u32,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -346,11 +347,11 @@ export class FlagRecord {
     default_variant_key: []u8,
     fallback_variant_key: []u8,
     rollout_bps: u32,
-    variants: std.ArrayListUnmanaged(VariantRecord),
-    rules: std.ArrayListUnmanaged(TargetingRuleRecord),
-    overrides: std.ArrayListUnmanaged(TenantOverrideRecord),
-    tenant_kills: std.ArrayListUnmanaged(TenantKillRecord),
-    prerequisites: std.ArrayListUnmanaged(PrerequisiteRecord),
+    variants: ManagedVec<VariantRecord>,
+    rules: ManagedVec<TargetingRuleRecord>,
+    overrides: ManagedVec<TenantOverrideRecord>,
+    tenant_kills: ManagedVec<TenantKillRecord>,
+    prerequisites: ManagedVec<PrerequisiteRecord>,
     total_evaluations: u64,
     kill_switch_hits: u64,
     prereq_failures: u64,
@@ -367,14 +368,14 @@ export class FlagRecord {
     fn selectVariantByBucket(bucket_bps: u32): usize;
 }
 
-export fn appendU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendI32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i32): !void;
-export fn appendU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn appendStr(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
-export fn appendU64Dec(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendBpsPercent(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, bps: u32): !void;
+export fn appendU8(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u8): !void;
+export fn appendU32Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u32): !void;
+export fn appendI32Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: i32): !void;
+export fn appendU64Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u64): !void;
+export fn appendI64Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: i64): !void;
+export fn appendStr(buf: &mut OwnedBytes, alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendU64Dec(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u64): !void;
+export fn appendBpsPercent(buf: &mut OwnedBytes, alloc: std.mem.Allocator, bps: u32): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -388,7 +389,7 @@ export class BinReader {
 
 export fn computeFflFrameChecksum(frame: &[]u8): u64;
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
-export fn serializeFlagRecord(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, flag: &FlagRecord, tenant_filter: (&[]u8)?): !void;
+export fn serializeFlagRecord(buf: &mut OwnedBytes, alloc: std.mem.Allocator, flag: &FlagRecord, tenant_filter: (&[]u8)?): !void;
 export fn deserializeFlagRecord(reader: &mut BinReader, alloc: std.mem.Allocator, config: EngineConfig): !FlagRecord;
 export class InternalEvalHit {
     variant_index: usize,
@@ -401,9 +402,9 @@ export class InternalEvalHit {
 export class FeatureFlagEngine {
     alloc: std.mem.Allocator,
     config: EngineConfig,
-    flags: std.ArrayListUnmanaged(FlagRecord),
-    exposure_log: std.ArrayListUnmanaged(ExposureEventRecord),
-    kill_log: std.ArrayListUnmanaged(KillSwitchEventRecord),
+    flags: ManagedVec<FlagRecord>,
+    exposure_log: ManagedVec<ExposureEventRecord>,
+    kill_log: ManagedVec<KillSwitchEventRecord>,
     next_exposure_seq: u64,
     next_kill_seq: u64,
     freed: bool,
@@ -434,7 +435,7 @@ export class FeatureFlagEngine {
     fn emergencyKillTenantFlag(_: auto, flag_key: &[]u8, tenant_id: &[]u8, reason: &[]u8, now_ms: i64): !u64;
     fn restoreTenantFlag(_: auto, flag_key: &[]u8, tenant_id: &[]u8, now_ms: i64): !bool;
     fn emergencyKillAll(_: auto, reason: &[]u8, now_ms: i64): !usize;
-    fn evaluateFlagInternal(flag_idx: usize, ctx: EvalContext, visited: &mut std.ArrayListUnmanaged(usize), depth: usize): !InternalEvalHit;
+    fn evaluateFlagInternal(flag_idx: usize, ctx: EvalContext, visited: &mut ManagedVec<usize>, depth: usize): !InternalEvalHit;
     fn recordExposure(_: auto, ctx: EvalContext, flag_key: &[]u8, variant_key: &[]u8, reason: EvalReason, bucket_bps: u32, flag_version: u64): !void;
     fn evaluate(_: auto, out_alloc: std.mem.Allocator, flag_key: &[]u8, ctx: EvalContext): !EvalDecision;
     fn getFlagStats(out_alloc: std.mem.Allocator, flag_key: &[]u8): !FlagStatsView;
@@ -443,7 +444,7 @@ export class FeatureFlagEngine {
     fn getMetrics(): HubMetrics;
     fn renderMarkdownReport(out_alloc: std.mem.Allocator): ![]u8;
     fn encodeRawToFfl1Frame(out_alloc: std.mem.Allocator, raw: &[]u8, flag_count: u32, level: i32): ![]u8;
-    fn serializeEngineState(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, tenant_filter: (&[]u8)?): !void;
+    fn serializeEngineState(buf: &mut OwnedBytes, alloc: std.mem.Allocator, tenant_filter: (&[]u8)?): !void;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, level: i32): ![]u8;
     fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: &[]u8): ![]u8;

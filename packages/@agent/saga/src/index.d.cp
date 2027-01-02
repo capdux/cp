@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error StateMachineError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyWorkflowId, EmptyWorkflowType, EmptyStepId, EmptyStepName, EmptyCompensationId, EmptyActionName, EmptySignalName, EmptyTimerId, InvalidTimestamp, InvalidMaxSteps, InvalidMaxAttempts, TenantNotFound, TenantAlreadyExists, TenantCapacityExceeded, WorkflowNotFound, WorkflowAlreadyExists, WorkflowCapacityExceeded, WorkflowNotRunning, WorkflowAlreadyTerminal, WorkflowNotSuspended, WorkflowNotCompensating, StepNotFound, StepAlreadyInProgress, StepNotRunning, StepCapacityExceeded, MaxStepsExceeded, StepInputMismatch, CompensationNotFound, CompensationAlreadyExists, CompensationCapacityExceeded, CompensationNotRunning, CompensationOrderViolation, NoPendingCompensation, SignalBufferFull, SignalNameMismatch, TimerNotDue, TimerIdMismatch, CrossTenantAccessDenied, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum WorkflowStatus {
@@ -423,7 +424,7 @@ export fn writeU64LeSlice(buf: []u8, v: u64);
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -516,10 +517,10 @@ export class WorkflowRecord {
     next_compensation_seq: u32,
     next_signal_seq: u64,
     next_event_seq: u64,
-    steps: std.ArrayListUnmanaged(StepRecord),
-    compensations: std.ArrayListUnmanaged(CompensationRecord),
-    buffered_signals: std.ArrayListUnmanaged(BufferedSignalRecord),
-    history: std.ArrayListUnmanaged(HistoryEventRecord),
+    steps: ManagedVec<StepRecord>,
+    compensations: ManagedVec<CompensationRecord>,
+    buffered_signals: ManagedVec<BufferedSignalRecord>,
+    history: ManagedVec<HistoryEventRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findStepIndex(step_id: &[]u8): usize?;
     fn findCompensationIndex(compensation_id: &[]u8): usize?;
@@ -529,7 +530,7 @@ export class WorkflowRecord {
 
 export class TenantSpace {
     tenant_id: []u8,
-    workflows: std.ArrayListUnmanaged(WorkflowRecord),
+    workflows: ManagedVec<WorkflowRecord>,
     total_steps_executed: u64,
     total_replayed_step_hits: u64,
     total_compensations_succeeded: u64,
@@ -544,7 +545,7 @@ export class TenantSpace {
 export class AgentStateMachine {
     alloc: std.mem.Allocator,
     config: StateMachineConfig,
-    tenants: std.ArrayListUnmanaged(TenantSpace),
+    tenants: ManagedVec<TenantSpace>,
     deinitialized: bool,
     fn init(alloc: std.mem.Allocator): !AgentStateMachine;
     fn initWithConfig(alloc: std.mem.Allocator, config: StateMachineConfig): !AgentStateMachine;

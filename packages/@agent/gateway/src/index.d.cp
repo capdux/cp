@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error GatewayError { OutOfMemory, EmptyTenantId, TenantNotFound, TenantAlreadyExists, InvalidConfig, RateLimited, DuplicateEvent, SessionLimitReached, InvalidSignature, ReplayWindowExceeded, CompressionFailed, DecompressionFailed, InvalidPayload }
 
 export enum ChannelKind {
@@ -74,8 +75,8 @@ export class TenantState {
     tokens_milli: u64,
     last_refill_ms: i64,
     has_refilled: bool,
-    sessions: std.ArrayListUnmanaged(StickySession),
-    idempotency_ring: std.ArrayListUnmanaged([]u8),
+    sessions: ManagedVec<StickySession>,
+    idempotency_ring: ManagedVec<[]u8>,
     idempotency_cursor: usize,
     idempotency_cap: usize,
     routed_count: u64,
@@ -90,7 +91,7 @@ export class TenantState {
 
 export class GatewayRouter {
     alloc: std.mem.Allocator,
-    tenants: std.ArrayListUnmanaged(TenantState),
+    tenants: ManagedVec<TenantState>,
     next_actor_slot_id: u64,
     idempotency_cap: usize,
     active: bool,
@@ -105,7 +106,7 @@ export class GatewayRouter {
     fn getTenantMetrics(tenant_id: &[]u8): !TenantMetrics;
 }
 
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, val: u32): !void;
 export fn readU32Le(src: &[]u8, pos: &mut usize): !u32;
 export fn encodeOutboundWire(alloc: std.mem.Allocator, env: OutboundEnvelope): ![]u8;
 export fn decodeOutboundWire(alloc: std.mem.Allocator, tenant_id: &[]u8, raw: &[]u8): !OutboundEnvelope;
@@ -118,7 +119,7 @@ export class CompressedDlqEntry {
 
 export class DeadLetterQueue {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(CompressedDlqEntry),
+    entries: ManagedVec<CompressedDlqEntry>,
     raw_bytes_total: usize,
     compressed_bytes_total: usize,
     zstd_level: i32,
@@ -135,3 +136,4 @@ export class DeadLetterQueue {
     fn drainTenant(_: auto, alloc: std.mem.Allocator, tenant_id: &[]u8): ![]OutboundEnvelope;
 }
 
+export * from "./agui.cp";

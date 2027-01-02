@@ -1,6 +1,26 @@
-# CP 变更日志 (CHANGELOG) - 2026-12-19 (热数据)
+# CP 变更日志 (CHANGELOG) - 2027-01-03 (热数据)
 
 > 历史变更记录已完整归档至 [CHANGELOG_H.md](file:///data/dev/cp/CHANGELOG_H.md)。本文件仅保留最新活跃记录。
+
+
+## 2027-01-02 ~ 2027-01-03
+- **Compiler `cpc_cp` `small` Fast-Release Profile, 5-CGU Parallel Build & `cap_cp` Optimization Flags**:
+  - Added 5-CGU parallel builder, `small` (`ReleaseSmall -fstrip`) fast-release profile, native `try` fast-path, and shared `cp_drop`/`cp_errdrop` helpers in `cpc_cp` (`abea2ddb0`, `68c81b9d7`, `6b93fa372`).
+  - Added strict CLI priority `-s`/`--small`/`--safe`/`--fast`/`--opt` flags and opt-aware build stamping in `cap_cp` (`97047e7a0`).
+- **Downstream Compiler Hotfix Waves (`bun_agy`, `capsurf_agy`, `captun_agy`, `capcode_agy`, `capchat_agy`)**:
+  - Resolved `cpc_cp` codegen/sema edge cases across downstream builds: `@callconv(expr)` member/comptime expressions (`74ed180e7`), full `JSON.parse`/`JsonParser`/`FastJsonScanner`/`JsonValue` runtime prelude (`2ad97cff8`), imported/namespaced/generic `T?` call args (`a642fb781`), tuple-element recursion in `returnsBorrowedView` (`320d3202f`), `cp_cast_int` single-eval cast dispatch (`623f32693`), optional `if`/`while` capture drop-flag propagation (`4854158a6`), explicit `&T`/`*T` receiver preservation (`9b40d44f9`), `@extern`/`@fix`/`@opaque` value-struct handling (`923d19beb`), modular actor/task runtime alias exports (`fa3da1d70`, `c670a34c6`), and `void`-value `AutoHashMap` / `switch` arm `return` fixes (`cef6fcf4a`, `6b93fa372`, `40c0479e0`).
+- **Stdlib `cap:doc` & `@agent` Hermes Primitives**:
+  - Added `styledOoxml` (Markdown → Styled `.xlsx`/`.docx`/`.pptx`) and `pdfLayout` (CJK Kinsoku, 115mm mobile PDF, A4 mm seal / cross-page seal) to `cap:doc` (`d43f14548`).
+  - Added 4 Hermes Agent primitives (`ptcRpc`, `toolDeferral`, `skillsGuard`, `credentialVault`) to `@agent/*` (`6abe0ca16`).
+- **4-Node CapDux Global Cluster Spec & `CapNode` v0.3.0 Headless `agy` Integration**:
+  - Published [CAPDUX_4NODE_EDGE_RELAY_SPEC.md](file:///data/dev/cp/doc/CAPDUX_4NODE_EDGE_RELAY_SPEC.md) (`f2639b3f7`) defining the SG/SYD/CN/US 4-node topology (`core-us` hot primary, `compute-syd` 2T cold/compute, `edge-sg`/`edge-cn` diskless `wss://` Relay + STUN edges) alongside `CapNode` v0.3.0 headless `agy` integration.
+- **Language Spec Sync (`cp_ref.md` & `cp_agent_ref.md`)**:
+  - Synced `E0209`/`E0230`/`E0231` Strict-RAII `unsafe { ... }` boundaries and auto-dereference rules into `cp_ref.md` (§6.7.4 & diagnostic table) and cleared `[SYNC_PENDING: 2026-12-21]` from `cp_agent_ref.md`.
+- **2027-01-03 Cross-AGY Hotfix Wave & Self-Hosting / `@agent` Quality Milestones**:
+  - **Bootstrap Fixed-Point Verification**: Re-verified `cpc_cp` `Stage 2 == Stage 3` **128/128** byte-identical (0 drift).
+  - **`@agent/*` Declarations Regenerated**: Regenerated 40 `packages/@agent/*/src/index.d.cp` files (**163/163** Strict-RAII 0 violations + **43/43** `zig ast-check` PASS).
+  - **`cap:crypto` Dynamic TLS ALPN & Error Granularity** (`task-capsurf-20270103-tlsdyn-alpn-and-read-err`): Added `alpn_protos`, `selectedAlpn`, and `SSL_get_error` fine-grained read-error enum to `lib/crypto/tlsDyn.cp`.
+  - **4 `cpc_cp` Compiler Root Fixes**: `task-bun-20270103-buncast-comptime-ptr` (nested function `type_param_names` inherit/restore), `task-cappage-20270103-dux-async-if-await` (`emitCpsIfStmt` state-machine `if+await` branch lowering), `task-capclaw-20270103-cpc-selfhost-comptime-ret` (cross-module/static `.Member` method `comptime T: type` return substitution), and `task-bun-20270103-addr-of-const-array` (prevent class/module value constants from entering `type_namespace_vars`, preserving `&_nm_esm` address-of semantics).
 
 
 ## 2027-01-01

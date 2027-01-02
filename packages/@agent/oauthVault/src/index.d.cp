@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes } from "cap:col";
 export error OAuthVaultError { InvalidVerifierLength, InvalidVerifierChar, InvalidParameter, InvalidUrl, InvalidJson, MissingRequiredField, OAuthRemoteError, InvalidMasterKey, InvalidTenantOrProvider, InvalidSealedBlob, DecryptionFailed, OutOfMemory }
 
 export fn fillCsprngBytes(buf: []u8);
@@ -13,8 +14,8 @@ export fn lowerHexDigit(nibble: u8): u8;
 export fn parseHexNibble(c: u8): u8?;
 export fn encodeHexLower(dst: []u8, src: &[]u8);
 export fn decodeHexExact(dst: []u8, hex: &[]u8): bool;
-export fn appendPercentEncoded(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, input: &[]u8): !void;
-export fn appendFormParam(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, first: &mut bool, key: &[]u8, value: &[]u8): !void;
+export fn appendPercentEncoded(out: &mut OwnedBytes, input: &[]u8): !void;
+export fn appendFormParam(out: &mut OwnedBytes, first: &mut bool, key: &[]u8, value: &[]u8): !void;
 export fn percentEncodeRfc3986(alloc: std.mem.Allocator, input: &[]u8): ![]u8;
 export fn isAllowedAuthorizeEndpoint(url: &[]u8): bool;
 export class PkcePair {
@@ -81,8 +82,8 @@ export class JsonCursor {
 }
 
 export fn unescapeJsonStringAlloc(alloc: std.mem.Allocator, raw: &[]u8): ![]u8;
-export fn appendJsonEscapedString(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
-export fn appendInt64Decimal(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): !void;
+export fn appendJsonEscapedString(out: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendInt64Decimal(out: &mut OwnedBytes, val: i64): !void;
 export class OAuthTokenSet {
     alloc: std.mem.Allocator?,
     access_token: []u8,
@@ -100,7 +101,7 @@ export class OAuthTokenSet {
 }
 
 export fn parseTokenResponseJson(alloc: std.mem.Allocator, json: &[]u8, now_sec: i64): !OAuthTokenSet;
-export fn buildTenantAad(alloc: std.mem.Allocator, tenant_id: &[]u8, provider: &[]u8): ![]u8;
+export fn buildTenantAad(alloc: std.mem.Allocator, tenant_id: &[]u8, provider: &[]u8): !OwnedBytes;
 export fn deriveTenantKey(master_key: &[]u8, tenant_id: &[]u8, provider: &[]u8): ![VAULT_KEY_LEN]u8;
 export class TenantTokenVault {
     alloc: std.mem.Allocator?,

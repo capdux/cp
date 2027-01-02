@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error SchemaGuardError { OutOfMemory, InvalidConfig, EmptyInput, InputTooLarge, NoJsonFound, MaxDepthExceeded, InvalidJsonSyntax, InvalidSchema, EmptyTenantId, EmptySchemaName, EmptySchemaVersion, TenantNotFound, TenantCapacityExceeded, SchemaNotFound, SchemaCapacityExceeded, VersionCapacityExceeded, DuplicateSchemaVersion, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum ValidationMode {
@@ -218,16 +219,20 @@ export fn computeFnv1a64(data: &[]u8): u64;
 export fn countUtf8Codepoints(s: &[]u8): usize;
 export fn dupBytes(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
+export fn freeActionSlice(alloc: std.mem.Allocator, s: []RepairAction);
+export fn freeViolationSlice(alloc: std.mem.Allocator, s: []SchemaViolation);
+export fn actionsToOwnedSlice(alloc: std.mem.Allocator, v: &mut ManagedVec<RepairAction>): ![]RepairAction;
+export fn violationsToOwnedSlice(alloc: std.mem.Allocator, v: &mut ManagedVec<SchemaViolation>): ![]SchemaViolation;
 export fn isJsonWs(b: u8): bool;
 export fn isIdentStart(b: u8): bool;
 export fn isIdentContinue(b: u8): bool;
 export fn isHexDigit(b: u8): bool;
 export fn hexVal(b: u8): u16;
-export fn appendEscapedJsonString(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
-export fn appendUtf8Codepoint(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, cp: u21): !void;
-export fn appendU64Dec(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendI64Dec(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn appendF64Dec(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: f64): !void;
+export fn appendEscapedJsonString(buf: &mut OwnedBytes, alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendUtf8Codepoint(buf: &mut OwnedBytes, alloc: std.mem.Allocator, cp: u21): !void;
+export fn appendU64Dec(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u64): !void;
+export fn appendI64Dec(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: i64): !void;
+export fn appendF64Dec(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: f64): !void;
 export enum JsonNodeTag {
     Null = 0,
     Bool = 1,
@@ -255,10 +260,10 @@ export class JsonNode {
 
 export class JsonDoc {
     alloc: std.mem.Allocator,
-    nodes: std.ArrayListUnmanaged(JsonNode),
-    entries: std.ArrayListUnmanaged(JsonEntry),
-    elems: std.ArrayListUnmanaged(u32),
-    str_buf: std.ArrayListUnmanaged(u8),
+    nodes: ManagedVec<JsonNode>,
+    entries: ManagedVec<JsonEntry>,
+    elems: ManagedVec<u32>,
+    str_buf: OwnedBytes,
     root: u32,
     freed: bool,
     fn nodeCount(): usize;
@@ -268,7 +273,7 @@ export class JsonDoc {
     fn findObjectField(obj_idx: u32, key: &[]u8): u32?;
     fn nodeNumberAsF64(idx: u32): f64?;
     fn toCompactJson(out_alloc: std.mem.Allocator): ![]u8;
-    fn writeNodeJson(out: &mut std.ArrayListUnmanaged(u8), out_alloc: std.mem.Allocator, idx: u32): !void;
+    fn writeNodeJson(out: &mut OwnedBytes, out_alloc: std.mem.Allocator, idx: u32): !void;
     fn deinit(_: auto);
     fn __cp_deinit(_: &mut JsonDoc);
 }
@@ -327,16 +332,16 @@ export class ExtractSlice {
     stripped_trailing: bool,
 }
 
-export fn pushRepairAction(actions: &mut std.ArrayListUnmanaged(RepairAction), alloc: std.mem.Allocator, max_actions: usize, kind: RepairActionKind, offset: usize, detail: &[]u8): !void;
+export fn pushRepairAction(actions: &mut ManagedVec<RepairAction>, alloc: std.mem.Allocator, max_actions: usize, kind: RepairActionKind, offset: usize, detail: &[]u8): !void;
 export fn findCodeFenceSlice(input: &[]u8): ExtractSlice?;
 export fn trimLeadingWsOffset(s: &[]u8, start: usize, end: usize): usize;
 export fn trimTrailingWsOffset(s: &[]u8, start: usize, end: usize): usize;
 export fn locateJsonBoundary(input: &[]u8): !ExtractSlice;
 export fn findMatchingContainerEnd(src: &[]u8): usize;
-export fn markValueCompleted(stack: &mut std.ArrayListUnmanaged(ContainerFrame));
-export fn isExpectingObjectKey(stack: &std.ArrayListUnmanaged(ContainerFrame)): bool;
+export fn markValueCompleted(stack: &mut ManagedVec<ContainerFrame>);
+export fn isExpectingObjectKey(stack: &ManagedVec<ContainerFrame>): bool;
 export fn isWordBoundaryByte(b: u8): bool;
-export fn repairStringToken(src: &[]u8, pos_ptr: &mut usize, base_offset: usize, out: &mut std.ArrayListUnmanaged(u8), actions: &mut std.ArrayListUnmanaged(RepairAction), alloc: std.mem.Allocator, opts: RepairOptions, was_truncated: &mut bool): !void;
+export fn repairStringToken(src: &[]u8, pos_ptr: &mut usize, base_offset: usize, out: &mut OwnedBytes, actions: &mut ManagedVec<RepairAction>, alloc: std.mem.Allocator, opts: RepairOptions, was_truncated: &mut bool): !void;
 export fn isStrictValidJson(alloc: std.mem.Allocator, input: &[]u8, max_depth: usize): bool;
 export fn extractAndRepairJson(alloc: std.mem.Allocator, raw_input: &[]u8, opts: RepairOptions): !RepairResult;
 export fn validateSchemaJson(alloc: std.mem.Allocator, schema_json: &[]u8, max_depth: usize): !void;
@@ -346,14 +351,14 @@ export class SchemaValidatorCtx {
     data_doc: &JsonDoc,
     schema_doc: &JsonDoc,
     opts: ValidationOptions,
-    violations: std.ArrayListUnmanaged(SchemaViolation),
+    violations: ManagedVec<SchemaViolation>,
     checked_nodes: u32,
     fn addViolation(_: auto, kind: ViolationKind, path: &[]u8, expected: &[]u8, actual: &[]u8, message: &[]u8): !void;
     fn matchesExpectedType(val_idx: u32, expected: JsonType): bool;
     fn validateNode(_: auto, val_idx: u32, schema_idx: u32, path: &[]u8, depth: usize): !void;
 }
 
-export fn appendChildFieldPath(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, parent: &[]u8, key: &[]u8): !void;
+export fn appendChildFieldPath(buf: &mut OwnedBytes, alloc: std.mem.Allocator, parent: &[]u8, key: &[]u8): !void;
 export fn validateJsonAgainstSchema(alloc: std.mem.Allocator, json_bytes: &[]u8, schema_json: &[]u8, opts: ValidationOptions): !ValidationResult;
 export fn renderRepairPrompt(out_alloc: std.mem.Allocator, previous_output: &[]u8, schema_json: &[]u8, violations: &[]SchemaViolation, opts: RepairPromptOptions): ![]u8;
 export class SchemaVersionEntry {
@@ -373,14 +378,14 @@ export class SchemaVersionEntry {
 
 export class SchemaGroup {
     schema_name: []u8,
-    versions: std.ArrayListUnmanaged(SchemaVersionEntry),
+    versions: ManagedVec<SchemaVersionEntry>,
     fn findVersionIndex(version: &[]u8): usize?;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export class TenantBucket {
     tenant_id: []u8,
-    schemas: std.ArrayListUnmanaged(SchemaGroup),
+    schemas: ManagedVec<SchemaGroup>,
     fn findSchemaIndex(schema_name: &[]u8): usize?;
     fn totalVersionCount(): u32;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -395,17 +400,17 @@ export class BinReader {
     fn readBytesWithLen(_: auto, alloc: std.mem.Allocator): ![]u8;
 }
 
-export fn appendU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendBytesWithLen(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendU8(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u8): !void;
+export fn appendU32Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u32): !void;
+export fn appendU64Le(buf: &mut OwnedBytes, alloc: std.mem.Allocator, v: u64): !void;
+export fn appendBytesWithLen(buf: &mut OwnedBytes, alloc: std.mem.Allocator, s: &[]u8): !void;
 export fn computeScgFrameChecksum(frame: &[]u8): u64;
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
-export fn serializeTenantBucket(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, t: &TenantBucket): !void;
+export fn serializeTenantBucket(buf: &mut OwnedBytes, alloc: std.mem.Allocator, t: &TenantBucket): !void;
 export class SchemaGuardHub {
     alloc: std.mem.Allocator,
     config: HubConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
+    tenants: ManagedVec<TenantBucket>,
     freed: bool,
     fn init(alloc: std.mem.Allocator): SchemaGuardHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: HubConfig): !SchemaGuardHub;

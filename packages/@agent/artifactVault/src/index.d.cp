@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error ArtifactVaultError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyArtifactId, EmptyContentType, EmptyTag, EmptyUploadId, EmptySigningSecret, EmptyToken, InvalidQuota, InvalidTtl, InvalidPartNumber, InvalidByteRange, InvalidPermission, InvalidTokenFormat, TenantNotFound, TenantCapacityExceeded, TenantQuotaExceeded, ArtifactNotFound, ArtifactAlreadyExists, ArtifactImmutable, ArtifactExpired, ObjectTooLarge, TooManyTags, BlobNotFound, BlobCapacityExceeded, BlobCorrupted, UploadNotFound, UploadCapacityExceeded, UploadPartLimitExceeded, UploadEmpty, UploadTenantMismatch, InvalidTokenSignature, TokenExpired, TokenTenantMismatch, TokenArtifactMismatch, TokenPermissionDenied, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, ChecksumMismatch, CorruptedArchive, CompressionFailed, DecompressionFailed }
 
@@ -275,14 +276,15 @@ export fn encodingFromU8(v: u8): !StorageEncoding;
 export fn hexNibble(c: u8): !u8;
 export fn encodeHexAlloc(alloc: std.mem.Allocator, data: &[]u8): ![]u8;
 export fn decodeHexAlloc(alloc: std.mem.Allocator, hex_str: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn dupSlice(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export fn dupTags(alloc: std.mem.Allocator, src: &[]&[]u8, max_tags: usize): ![][]u8;
 export fn cloneOwnedTags(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn freeOwnedTags(alloc: std.mem.Allocator, tags: [][]u8);
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn writeU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn writeI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn writeBytesLp(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: &[]u8): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, v: u32): !void;
+export fn writeU64Le(buf: &mut OwnedBytes, v: u64): !void;
+export fn writeI64Le(buf: &mut OwnedBytes, v: i64): !void;
+export fn writeBytesLp(buf: &mut OwnedBytes, data: &[]u8): !void;
 export fn readU32LeAt(buf: &[]u8, off: usize): u32;
 export fn readU64LeAt(buf: &[]u8, off: usize): u64;
 export fn writeU32LeAt(buf: []u8, off: usize, v: u32);
@@ -332,7 +334,7 @@ export class TenantState {
     max_bytes: u64,
     max_objects: usize,
     used_logical_bytes: u64,
-    artifacts: std.ArrayListUnmanaged(ArtifactRecord),
+    artifacts: ManagedVec<ArtifactRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -358,7 +360,7 @@ export class MultipartUpload {
     created_at_ms: i64,
     updated_at_ms: i64,
     staged_bytes: u64,
-    parts: std.ArrayListUnmanaged(UploadPart),
+    parts: ManagedVec<UploadPart>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -366,9 +368,9 @@ export class ArtifactVault {
     alloc: std.mem.Allocator,
     config: VaultConfig,
     signing_secret: []u8,
-    blobs: std.ArrayListUnmanaged(BlobRecord),
-    tenants: std.ArrayListUnmanaged(TenantState),
-    uploads: std.ArrayListUnmanaged(MultipartUpload),
+    blobs: ManagedVec<BlobRecord>,
+    tenants: ManagedVec<TenantState>,
+    uploads: ManagedVec<MultipartUpload>,
     next_artifact_seq: u64,
     next_upload_seq: u64,
     next_token_nonce: u64,
@@ -422,7 +424,7 @@ export class ArtifactVault {
     fn getArtifactWithToken(_: auto, out_alloc: std.mem.Allocator, token: &[]u8, expected_tenant_id: &[]u8, expected_artifact_id: &[]u8, now_ms: i64): !ArtifactPayload;
     fn stats(): VaultStats;
     fn renderMarkdownReport(out_alloc: std.mem.Allocator): ![]u8;
-    fn serializeVaultPayload(out_alloc: std.mem.Allocator, tenant_filter: &[]u8): !struct { raw: []u8, artifact_count: u32 };
+    fn serializeVaultPayload(out_alloc: std.mem.Allocator, tenant_filter: &[]u8): !struct { raw: OwnedBytes, artifact_count: u32 };
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, tenant_filter: &[]u8): ![]u8;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: &[]u8): ![]u8;

@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error ApprovalGateError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyRuleId, EmptyTicketId, EmptyAgentId, EmptyRequesterId, EmptyApproverId, EmptyActionKind, EmptyResourceTarget, EmptyActionPattern, EmptyGrantToken, InvalidQuorum, InvalidTtl, TenantNotFound, TenantCapacityExceeded, RuleAlreadyExists, RuleNotFound, RuleCapacityExceeded, RoleCapacityExceeded, TicketAlreadyExists, TicketNotFound, TicketCapacityExceeded, TicketNotPending, TicketExpired, TicketNotApproved, DuplicateVote, ApproverNotAuthorized, SelfApprovalForbidden, VoteCapacityExceeded, GrantInvalid, GrantAlreadyConsumed, GrantExpired, PayloadHashMismatch, IdempotencyPayloadConflict, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, CompressionFailed, DecompressionFailed }
 
@@ -358,23 +359,25 @@ export fn riskTierLabel(tier: RiskTier): &[]u8;
 export fn ticketStatusLabel(status: TicketStatus): &[]u8;
 export fn policyDecisionLabel(decision: PolicyDecision): &[]u8;
 export fn dupeBytes(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
+export fn freeBytes(alloc: std.mem.Allocator, s: []u8);
 export fn dupeStringSlice(alloc: std.mem.Allocator, src: &[]&[]u8): ![][]u8;
 export fn dupeOwnedStringSlice(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn freeStringSlice(alloc: std.mem.Allocator, items: [][]u8);
 export fn roleIsAllowed(allowed_roles: &[][]u8, approver_role: &[]u8): bool;
 export fn mintGrantToken(alloc: std.mem.Allocator, tenant_id: &[]u8, ticket_id: &[]u8, payload_hash: u64, nonce: u64, now_ms: i64): ![]u8;
 export class BinWriter {
-    buf: std.ArrayListUnmanaged(u8),
-    fn deinit(_: auto, alloc: std.mem.Allocator);
-    fn writeU8(_: auto, alloc: std.mem.Allocator, v: u8): !void;
-    fn writeBool(_: auto, alloc: std.mem.Allocator, v: bool): !void;
-    fn writeU16LE(_: auto, alloc: std.mem.Allocator, v: u16): !void;
-    fn writeU32LE(_: auto, alloc: std.mem.Allocator, v: u32): !void;
-    fn writeI32LE(_: auto, alloc: std.mem.Allocator, v: i32): !void;
-    fn writeU64LE(_: auto, alloc: std.mem.Allocator, v: u64): !void;
-    fn writeI64LE(_: auto, alloc: std.mem.Allocator, v: i64): !void;
-    fn writeStr(_: auto, alloc: std.mem.Allocator, s: &[]u8): !void;
-    fn writeStringSlice(_: auto, alloc: std.mem.Allocator, items: &[][]u8): !void;
+    buf: OwnedBytes,
+    fn init(alloc: std.mem.Allocator): BinWriter;
+    fn deinit(_: auto);
+    fn writeU8(_: auto, v: u8): !void;
+    fn writeBool(_: auto, v: bool): !void;
+    fn writeU16LE(_: auto, v: u16): !void;
+    fn writeU32LE(_: auto, v: u32): !void;
+    fn writeI32LE(_: auto, v: i32): !void;
+    fn writeU64LE(_: auto, v: u64): !void;
+    fn writeI64LE(_: auto, v: i64): !void;
+    fn writeStr(_: auto, s: &[]u8): !void;
+    fn writeStringSlice(_: auto, items: &[][]u8): !void;
 }
 
 export class BinReader {
@@ -458,7 +461,7 @@ export class ApprovalTicketState {
     grant_expires_at_ms: i64,
     executed_at_ms: i64,
     executor_id: []u8,
-    votes: std.ArrayListUnmanaged(VoteRecordState),
+    votes: ManagedVec<VoteRecordState>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn hasVoted(approver_id: &[]u8): bool;
     fn toView(alloc: std.mem.Allocator, tenant_id: &[]u8): !ApprovalTicketView;
@@ -481,9 +484,9 @@ export class TenantApprovalState {
     next_ticket_seq: u64,
     next_grant_nonce: u64,
     next_audit_seq: u64,
-    rules: std.ArrayListUnmanaged(PolicyRuleState),
-    tickets: std.ArrayListUnmanaged(ApprovalTicketState),
-    audit_events: std.ArrayListUnmanaged(AuditEventState),
+    rules: ManagedVec<PolicyRuleState>,
+    tickets: ManagedVec<ApprovalTicketState>,
+    audit_events: ManagedVec<AuditEventState>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findRuleIndex(rule_id: &[]u8): usize?;
     fn findTicketIndex(ticket_id: &[]u8): usize?;
@@ -491,14 +494,14 @@ export class TenantApprovalState {
     fn appendAudit(_: auto, alloc: std.mem.Allocator, max_events: usize, kind: AuditEventKind, timestamp_ms: i64, actor_id: &[]u8, target_id: &[]u8, detail: &[]u8): !void;
 }
 
-export fn appendBuf(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
-export fn appendInt(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): !void;
-export fn appendUsize(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: usize): !void;
+export fn appendBuf(buf: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendInt(buf: &mut OwnedBytes, val: i64): !void;
+export fn appendUsize(buf: &mut OwnedBytes, val: usize): !void;
 export fn renderApprovalCardMarkdown(alloc: std.mem.Allocator, ticket: &ApprovalTicketView, options: ApprovalCardOptions): ![]u8;
 export class ApprovalGateHub {
     alloc: std.mem.Allocator,
     config: ApprovalGateConfig,
-    tenants: std.ArrayListUnmanaged(TenantApprovalState),
+    tenants: ManagedVec<TenantApprovalState>,
     freed: bool,
     fn init(alloc: std.mem.Allocator): ApprovalGateHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: ApprovalGateConfig): !ApprovalGateHub;
@@ -534,8 +537,8 @@ export class ApprovalGateHub {
     fn removeTenant(_: auto, tenant_id: &[]u8): !void;
     fn stats(): HubStats;
     fn tenantStats(tenant_id: &[]u8): !HubStats;
-    fn encodeTenant(w: &mut BinWriter, alloc: std.mem.Allocator, tenant: &TenantApprovalState): !void;
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: &[]u8): ![]u8;
+    fn encodeTenant(w: &mut BinWriter, tenant: &TenantApprovalState): !void;
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: &[]u8): !OwnedBytes;
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, raw: &[]u8, tenant_count: u16, ticket_count: u16, zstd_level: i32): ![]u8;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): ![]u8;

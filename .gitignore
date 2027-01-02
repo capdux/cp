@@ -25,6 +25,8 @@ _ref/
 *.o
 *.obj
 *.so
+*.so.*
+*.zcs
 *.dylib
 *.dll
 *.lib

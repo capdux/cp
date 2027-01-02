@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error ModelRouterError { OutOfMemory, InvalidConfig, EmptyModelId, EmptyProvider, EmptyTenantId, InvalidQualityScore, InvalidContextWindow, InvalidParetoWeights, InvalidResidencyMask, InvalidFallbackLimit, ModelAlreadyExists, ModelNotFound, ModelCapacityExceeded, TenantNotFound, TenantCapacityExceeded, NoQualifiedModel, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum DataResidency {
@@ -64,7 +65,7 @@ export fn computeFnv1a64(data: &[]u8): u64;
 export fn residencyMaskContains(mask: u32, region: DataResidency): bool;
 export fn estimateRequestCostMicroUsd(input_tokens: u64, output_tokens: u64, cached_input_tokens: u64, input_price_per_m: u64, output_price_per_m: u64, cached_price_per_m: u64): u64;
 export fn computeEmaLatencyMs(prev_ema_ms: u32, sample_ms: u32, alpha_bps: u32): u32;
-export fn appendDelimited(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), first: &mut bool, label: &[]u8): !void;
+export fn appendDelimited(out: &mut OwnedBytes, first: &mut bool, label: &[]u8): !void;
 export fn formatCapabilityMask(alloc: std.mem.Allocator, mask: u32): ![]u8;
 export fn formatResidencyMask(alloc: std.mem.Allocator, mask: u32): ![]u8;
 export class ModelProfileInput {
@@ -275,11 +276,12 @@ export class ArchiveImportReport {
 }
 
 export fn dupStr(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeStr(alloc: std.mem.Allocator, s: []u8);
 export fn freeStringSlice(alloc: std.mem.Allocator, list: [][]u8);
-export fn cloneStringArrayList(alloc: std.mem.Allocator, src: &[]&[]u8): !std.ArrayListUnmanaged([]u8);
+export fn cloneStringArrayList(alloc: std.mem.Allocator, src: &[]&[]u8): !ManagedVec<[]u8>;
 export fn cloneOwnedStringSlice(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn containsStr(list: &[][]u8, needle: &[]u8): bool;
-export fn freeOwnedArrayList(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged([]u8));
+export fn freeOwnedArrayList(alloc: std.mem.Allocator, list: &mut ManagedVec<[]u8>);
 export class ModelEntry {
     model_id: []u8,
     provider: []u8,
@@ -314,9 +316,9 @@ export class TenantPolicyEntry {
     default_strategy: RoutingStrategy,
     default_max_cost_micro_usd: u64,
     allow_degraded_fallback: bool,
-    allowed_models: std.ArrayListUnmanaged([]u8),
-    blocked_models: std.ArrayListUnmanaged([]u8),
-    blocked_providers: std.ArrayListUnmanaged([]u8),
+    allowed_models: ManagedVec<[]u8>,
+    blocked_models: ManagedVec<[]u8>,
+    blocked_providers: ManagedVec<[]u8>,
     has_custom_pareto: bool,
     pareto_weights: ParetoWeights,
     route_requests: u64,
@@ -345,7 +347,7 @@ export class CandidateScratch {
 
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -369,15 +371,15 @@ export class BinReader {
     fn readI64Le(_: auto): !i64;
     fn readSlice(_: auto): !&[]u8;
     fn readDupStr(_: auto, alloc: std.mem.Allocator): ![]u8;
-    fn readStringList(_: auto, alloc: std.mem.Allocator): !std.ArrayListUnmanaged([]u8);
+    fn readStringList(_: auto, alloc: std.mem.Allocator): !ManagedVec<[]u8>;
 }
 
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class ModelRouter {
     alloc: std.mem.Allocator,
     config: ModelRouterConfig,
-    models: std.ArrayListUnmanaged(ModelEntry),
-    tenants: std.ArrayListUnmanaged(TenantPolicyEntry),
+    models: ManagedVec<ModelEntry>,
+    tenants: ManagedVec<TenantPolicyEntry>,
     total_route_requests: u64,
     total_route_failures: u64,
     total_residency_blocks: u64,

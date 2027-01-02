@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 export error SkillError { OutOfMemory, EmptySkillId, EmptyVersion, EmptyTenantId, InvalidSha256, InvalidPermissionMask, InvalidDomainPattern, DuplicateSkillVersion, DuplicateTenant, SkillNotFound, TenantNotFound, SkillNotInstalled, SkillDisabled, CapabilityDenied, EgressDomainDenied, MissingDependency, CycleDetected, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, TenantMismatch }
 
 export class SkillPerm {
@@ -117,16 +118,16 @@ export class SandboxStats {
     total_installations: usize,
 }
 
-export fn freeStringList(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged([]const u8));
-export fn cloneStringList(alloc: std.mem.Allocator, items: &[]&[]u8): !std.ArrayListUnmanaged([]const u8);
-export fn cloneNormalizedDomainList(alloc: std.mem.Allocator, items: &[]&[]u8): !std.ArrayListUnmanaged([]const u8);
+export fn freeStringList(alloc: std.mem.Allocator, list: &mut ManagedVec<[]const u8>);
+export fn cloneStringList(alloc: std.mem.Allocator, items: &[]&[]u8): !ManagedVec<[]const u8>;
+export fn cloneNormalizedDomainList(alloc: std.mem.Allocator, items: &[]&[]u8): !ManagedVec<[]const u8>;
 export class StoredSkillManifest {
     skill_id: []u8,
     version: []u8,
     sha256_hex: [64]u8,
     requested_perms: u32,
-    allowed_domains: std.ArrayListUnmanaged([]const u8),
-    deps: std.ArrayListUnmanaged([]const u8),
+    allowed_domains: ManagedVec<[]const u8>,
+    deps: ManagedVec<[]const u8>,
     fn asView(): SkillManifest;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -134,7 +135,7 @@ export class StoredSkillManifest {
 export class TenantSkillInstall {
     manifest_index: usize,
     allowed_perms: u32,
-    allowed_domains: std.ArrayListUnmanaged([]const u8),
+    allowed_domains: ManagedVec<[]const u8>,
     enabled: bool,
     installed_at_ms: i64,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -143,12 +144,13 @@ export class TenantSkillInstall {
 export class TenantState {
     tenant_id: []u8,
     max_allowed_perms: u32,
-    global_allowed_domains: std.ArrayListUnmanaged([]const u8),
-    installs: std.ArrayListUnmanaged(TenantSkillInstall),
-    install_index: std.StringHashMapUnmanaged(usize),
+    global_allowed_domains: ManagedVec<[]const u8>,
+    installs: ManagedVec<TenantSkillInstall>,
+    install_index: ManagedStringMap<usize>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
 export fn validateZstdLevel(level: i32): !void;
 export fn trimAscii(s: &[]u8): &[]u8;
@@ -168,11 +170,11 @@ export fn writeU64LE(buf: []u8, offset: usize, v: u64);
 export fn readU32LE(buf: &[]u8, offset: usize): u32;
 export fn readI32LE(buf: &[]u8, offset: usize): i32;
 export fn readU64LE(buf: &[]u8, offset: usize): u64;
-export fn appendU8(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU32LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendU64LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendI64LE(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn appendStr(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn appendU8(out: &mut OwnedBytes, v: u8): !void;
+export fn appendU32LE(out: &mut OwnedBytes, v: u32): !void;
+export fn appendU64LE(out: &mut OwnedBytes, v: u64): !void;
+export fn appendI64LE(out: &mut OwnedBytes, v: i64): !void;
+export fn appendStr(out: &mut OwnedBytes, s: &[]u8): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -183,17 +185,17 @@ export class BinReader {
     fn readSlice(_: auto): !&[]u8;
 }
 
-export fn makeSkillKey(alloc: std.mem.Allocator, skill_id: &[]u8, version: &[]u8): ![]u8;
+export fn makeSkillKey(alloc: std.mem.Allocator, skill_id: &[]u8, version: &[]u8): !OwnedBytes;
 export fn lessThanAscii(a: &[]u8, b: &[]u8): bool;
 export fn inspectStateHeader(archive_bytes: &[]u8): !StateHeader;
 export class SkillSandbox {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    global_skills: std.ArrayListUnmanaged(StoredSkillManifest),
-    global_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantState),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    global_skills: ManagedVec<StoredSkillManifest>,
+    global_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantState>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): SkillSandbox;
     fn initWithOptions(alloc: std.mem.Allocator, zstd_level: i32, max_archive_bytes: usize): !SkillSandbox;
     fn __cp_deinit(_: &mut SkillSandbox);
@@ -221,171 +223,7 @@ export class SkillSandbox {
     fn stats(): SandboxStats;
 }
 
-export fn isSensitiveEnvKey(key: string): bool;
-export fn filterEnvIndices(keys: &[]string, allow_list: &[]string, strip_sensitive: bool, out_indices: &mut []usize): usize;
-export fn matchScopePattern(pattern: &[]u8, target: &[]u8, cap: CapabilityKind): bool;
-export enum CapabilityKind {
-    fs_read,
-    fs_write,
-    net_egress,
-    exec_cmd,
-    env_read,
-    secret_access,
-    mcp_tool
-}
-
-export enum RiskTier {
-    low,
-    medium,
-    high,
-    critical
-}
-
-export enum PolicyAction {
-    allow,
-    deny,
-    require_approval,
-    audit_only
-}
-
-export class SandboxRule {
-    rule_id_buf: [48]u8,
-    rule_id_len: usize,
-    capability: CapabilityKind,
-    scope_buf: [128]u8,
-    scope_len: usize,
-    risk_tier: RiskTier,
-    action: PolicyAction,
-    max_calls: u32,
-    used_calls: u32,
-    priority: u16,
-    occupied: bool,
-    fn ruleIdSlice(): &[]u8;
-    fn scopePatternSlice(): &[]u8;
-    fn remainingQuota(): u32;
-}
-
-export class SandboxRequest {
-    tool_name: &[]u8,
-    capability: CapabilityKind,
-    target: &[]u8,
-    cost_units: u32,
-    human_approved: bool,
-}
-
-export class SandboxPolicyDecision {
-    action: PolicyAction,
-    matched: bool,
-    rule_id_buf: [48]u8,
-    rule_id_len: usize,
-    risk_tier: RiskTier,
-    path_violation: bool,
-    quota_exceeded: bool,
-    has_quota: bool,
-    remaining_quota: u32,
-    fn ruleIdSlice(): &[]u8;
-}
-
-export class SandboxAuditStats {
-    total_checks: u64,
-    allowed: u64,
-    denied: u64,
-    approval_required: u64,
-    audit_only_allowed: u64,
-    path_violations: u64,
-    quota_exceeded: u64,
-}
-
-export class ToolSandboxPolicy {
-    rules: [32]SandboxRule,
-    rule_count: usize,
-    allowed_root_buf: [128]u8,
-    allowed_root_len: usize,
-    audit: SandboxAuditStats,
-    fn init(): ToolSandboxPolicy;
-    fn set_allowed_root(_: auto, root_path: &[]u8): bool;
-    fn normalize_path_raw(path: &[]u8, out_norm: &mut []u8): usize?;
-    fn normalize_and_check_path(path: &[]u8, out_norm: &mut []u8): usize?;
-    fn find_rule(rule_id: &[]u8): usize?;
-    fn add_rule(_: auto, rule_id: &[]u8, capability: CapabilityKind, scope_pattern: &[]u8, risk_tier: RiskTier, action: PolicyAction, max_calls: u32, priority: u16): usize?;
-    fn evaluate(_: auto, req: SandboxRequest): SandboxPolicyDecision;
-    fn reset_session_quotas(_: auto);
-    fn stats(): SandboxAuditStats;
-}
-
-export enum SkillStatus {
-    Active,
-    Disabled,
-    Deprecated
-}
-
-export class SkillDescriptor {
-    id: u32,
-    name: string,
-    version: u32,
-    capability_mask: u64,
-    priority: i32,
-    cost_units: u32,
-    max_concurrency: u32,
-    in_flight: u32,
-    tag_hash_0: u64,
-    tag_hash_1: u64,
-    tag_hash_2: u64,
-    dep_0: u32,
-    dep_1: u32,
-    dep_2: u32,
-    dep_3: u32,
-    status: SkillStatus,
-    occupied: bool,
-}
-
-export class SkillQuery {
-    required_caps: u64,
-    preferred_caps: u64,
-    required_tag_hash: u64,
-    max_cost_units: u32,
-    require_available_slot: bool,
-    include_deprecated: bool,
-}
-
-export class SkillMatch {
-    skill_id: u32,
-    slot_index: usize,
-    score: i64,
-}
-
-export class SkillRegistryStats {
-    total_registered: usize,
-    active_count: usize,
-    disabled_count: usize,
-    deprecated_count: usize,
-    total_in_flight: u64,
-}
-
-export fn skillTagHash(tag: string): u64;
-export class SkillRegistry {
-    slots: &mut []SkillDescriptor,
-    fn init(slots: &mut []SkillDescriptor): SkillRegistry;
-    fn findSlotById(skill_id: u32): usize?;
-    fn findSlotByName(name: string): usize?;
-    fn register(_: auto, desc: SkillDescriptor): usize?;
-    fn unregister(_: auto, skill_id: u32): bool;
-    fn setStatus(_: auto, skill_id: u32, status: SkillStatus): bool;
-    fn enable(_: auto, skill_id: u32): bool;
-    fn disable(_: auto, skill_id: u32): bool;
-    fn findById(skill_id: u32): SkillDescriptor?;
-    fn findByName(name: string): SkillDescriptor?;
-    fn tryAcquire(_: auto, skill_id: u32): bool;
-    fn release(_: auto, skill_id: u32): bool;
-    fn matchTopK(query: SkillQuery, out_matches: &mut []SkillMatch, top_k: usize): usize;
-    fn resolveActivationOrder(include_disabled: bool, out_order: &mut []u32, indeg_s: &mut []u32, done_flags_s: &mut []usize): usize?;
-    fn stats(): SkillRegistryStats;
-}
-
-
-// Re-exported constants from ./toolPolicy.cp and ./skillMatcher.cp
-export const MAX_SANDBOX_RULES: usize = 32;
-export const MAX_RULE_ID_LEN: usize = 48;
-export const MAX_SCOPE_PATTERN_LEN: usize = 128;
-export const MAX_NORMALIZED_PATH_LEN: usize = 256;
-export const SKILL_NO_DEP: u32 = 0xFFFFFFFF;
+export { isSensitiveEnvKey, filterEnvIndices } from "./envFilter.cp";
+export { MAX_SANDBOX_RULES, MAX_RULE_ID_LEN, MAX_SCOPE_PATTERN_LEN, MAX_NORMALIZED_PATH_LEN, CapabilityKind, RiskTier, PolicyAction, SandboxRule, SandboxRequest, SandboxPolicyDecision, SandboxAuditStats, matchScopePattern, ToolSandboxPolicy } from "./toolPolicy.cp";
+export { SKILL_NO_DEP, SkillStatus, SkillDescriptor, SkillQuery, SkillMatch, SkillRegistryStats, skillTagHash, SkillRegistry } from "./skillMatcher.cp";
+export { SKILLS_GUARD_VERSION, MAX_EXCERPT_BYTES, SkillsGuardError, SkillTrustLevel, FindingSeverity, FindingCategory, GuardVerdict, GuardPolicyAction, GuardPolicyDecision, resolveTrustLevel, evaluateInstallPolicy, GuardFinding, SkillScanReport, SkillsGuardScanner, scanSkillContent } from "./skillsGuard.cp";

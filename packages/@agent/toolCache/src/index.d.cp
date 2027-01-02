@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error ToolCacheError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyToolName, EmptyCallerId, EmptyTag, EmptyCacheKey, InvalidTtl, InvalidSwrWindow, InvalidBudget, InvalidEntryLimit, TenantNotFound, TenantCapacityExceeded, EntryTooLarge, EntryNotFound, EntryCapacityExceeded, TooManyTags, InFlightNotFound, InFlightCapacityExceeded, InFlightWaiterCapacityExceeded, InFlightLeaderMismatch, InFlightAlreadyCompleted, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, CompressionFailed, DecompressionFailed }
 
 export enum CacheScope {
@@ -423,13 +424,15 @@ export fn canonicalizeArgs(alloc: std.mem.Allocator, raw_args: &[]u8): ![]u8;
 export fn computeCanonicalArgsHash(raw_args: &[]u8): u64;
 export fn buildCanonicalCacheKey(alloc: std.mem.Allocator, scope: CacheScope, tenant_id: &[]u8, tool_name: &[]u8, args_hash: u64): ![]u8;
 export fn dupStr(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeBytes(alloc: std.mem.Allocator, s: []u8);
+export fn freeBytesSlice(alloc: std.mem.Allocator, s: [][]u8);
 export fn dupStrSlice(alloc: std.mem.Allocator, src: &[]&[]u8): ![][]u8;
 export fn dupOwnedStrSlice(alloc: std.mem.Allocator, src: &[][]u8): ![][]u8;
 export fn computeEntryBytes(cache_key: &[]u8, tenant_id: &[]u8, tool_name: &[]u8, payload: &[]u8, content_type: &[]u8, error_code: &[]u8, error_message: &[]u8, tags: &[]&[]u8): usize;
 export fn computeOwnedEntryBytes(cache_key: &[]u8, tenant_id: &[]u8, tool_name: &[]u8, payload: &[]u8, content_type: &[]u8, error_code: &[]u8, error_message: &[]u8, tags: &[][]u8): usize;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -517,7 +520,7 @@ export class InFlightRecord {
     tool_name: []u8,
     args_hash: u64,
     leader_caller_id: []u8,
-    waiters: std.ArrayListUnmanaged([]u8),
+    waiters: ManagedVec<[]u8>,
     started_at_ms: i64,
     lease_expires_at_ms: i64,
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -537,11 +540,11 @@ export class AuditEventRecord {
 export class ToolCacheEngine {
     alloc: std.mem.Allocator,
     config: ToolCacheConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucketRecord),
-    policies: std.ArrayListUnmanaged(ToolPolicyRecord),
-    entries: std.ArrayListUnmanaged(CacheEntryRecord),
-    inflights: std.ArrayListUnmanaged(InFlightRecord),
-    audits: std.ArrayListUnmanaged(AuditEventRecord),
+    tenants: ManagedVec<TenantBucketRecord>,
+    policies: ManagedVec<ToolPolicyRecord>,
+    entries: ManagedVec<CacheEntryRecord>,
+    inflights: ManagedVec<InFlightRecord>,
+    audits: ManagedVec<AuditEventRecord>,
     used_bytes: usize,
     lru_clock: u64,
     next_version: u64,
@@ -617,10 +620,4 @@ export class ToolCacheEngine {
     fn restoreFromArchive(_: auto, archive: &[]u8, now_ms: i64): !RestoreReport;
 }
 
-export enum ToolSideEffectMode {
-    PureReadOnly,
-    IdempotentWrite,
-    NonIdempotentBypass
-}
-
-export fn isSideEffectCacheable(mode: ToolSideEffectMode): bool;
+export { ToolSideEffectMode, isSideEffectCacheable } from "./sideEffect.cp";

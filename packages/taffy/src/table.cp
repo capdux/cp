@@ -2,6 +2,7 @@
 // Pure CP CSS Table layout algorithm: thead/tbody/tfoot ordering, captions, colspan/rowspan occupancy grid,
 // TableLayout.Fixed & TableLayout.Auto sizing, border-collapse/border-spacing, and RTL column placement.
 
+import { ManagedVec } from "cap:col";
 import {
     Point,
     Size,
@@ -528,6 +529,9 @@ pub fn computeTableLayout(
     let max_cap_min_w: f32 = 0.0;
     let cap_i: usize = 0;
     while (cap_i < cap_count) {
+        const cap_style = store.getStyle(captions[cap_i]);
+        const cap_margin = resolveRectLpa(cap_style.margin, avail_w_opt);
+        const cap_margin_w = cap_margin.left + cap_margin.right;
         const cap_in = LayoutInput{
             run_mode: .ComputeSize,
             known_width: null,
@@ -538,7 +542,7 @@ pub fn computeTableLayout(
             avail_height: AvailableSpace.maxContent(),
         };
         const cap_out = compute_child(store, captions[cap_i], cap_in);
-        max_cap_min_w = f32Max(max_cap_min_w, cap_out.size.width);
+        max_cap_min_w = f32Max(max_cap_min_w, cap_out.size.width + cap_margin_w);
         cap_i += 1;
     }
 
@@ -552,6 +556,8 @@ pub fn computeTableLayout(
     defer store.allocator.free(col_w);
     let col_fixed = store.allocator.alloc(bool, alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(col_fixed);
+    let col_has_explicit_w = ManagedVec<bool>.init(store.allocator);
+    col_has_explicit_w.reserve(alloc_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
 
     let col_init: usize = 0;
     while (col_init < alloc_cols) {
@@ -559,6 +565,7 @@ pub fn computeTableLayout(
         col_max_w[col_init] = 0.0;
         col_w[col_init] = 0.0;
         col_fixed[col_init] = false;
+        col_has_explicit_w.appendAssumeCapacity(false);
         col_init += 1;
     }
 
@@ -730,6 +737,9 @@ pub fn computeTableLayout(
             if (ew := cells[cell_i].explicit_w) {
                 c_max = f32Max(c_min, ew);
                 c_min = f32Max(c_min, f32Min(ew, c_max));
+                if (cells[cell_i].colspan == 1 && cells[cell_i].col < max_cols) {
+                    col_has_explicit_w.items[cells[cell_i].col] = true;
+                }
             }
             cells[cell_i].min_w = c_min;
             cells[cell_i].max_w = c_max;
@@ -826,11 +836,29 @@ pub fn computeTableLayout(
                     c_idx += 1;
                 }
             } else {
-                const extra_each = (target_cols_sum - sum_max_w) / tblUsizeToF32(max_cols);
+                const extra_w = target_cols_sum - sum_max_w;
+                let auto_col_count: usize = 0;
                 c_idx = 0;
                 while (c_idx < max_cols) {
-                    col_w[c_idx] = col_max_w[c_idx] + extra_each;
+                    if (!col_has_explicit_w.items[c_idx]) {
+                        auto_col_count += 1;
+                    }
                     c_idx += 1;
+                }
+                if (auto_col_count > 0) {
+                    const extra_each = extra_w / tblUsizeToF32(auto_col_count);
+                    c_idx = 0;
+                    while (c_idx < max_cols) {
+                        col_w[c_idx] = col_max_w[c_idx] + (if (!col_has_explicit_w.items[c_idx]) extra_each else 0.0);
+                        c_idx += 1;
+                    }
+                } else {
+                    const extra_each = extra_w / tblUsizeToF32(max_cols);
+                    c_idx = 0;
+                    while (c_idx < max_cols) {
+                        col_w[c_idx] = col_max_w[c_idx] + extra_each;
+                        c_idx += 1;
+                    }
                 }
             }
         }
@@ -860,24 +888,35 @@ pub fn computeTableLayout(
         }
     }
 
-    // 8. Lay out / measure captions stacked above the table grid
-    let captions_h: f32 = 0.0;
+    // 8. Lay out / measure top captions stacked above the table grid, and pre-measure bottom captions
+    let top_captions_h: f32 = 0.0;
+    let bottom_captions_h: f32 = 0.0;
     cap_i = 0;
     while (cap_i < cap_count) {
+        const cap_id = captions[cap_i];
+        const cap_style = store.getStyle(cap_id);
+        const cap_margin = resolveRectLpa(cap_style.margin, final_table_w);
+        const cap_avail_w = f32Max(0.0, final_table_w - cap_margin.left - cap_margin.right);
+        const is_bottom = cap_style.caption_side == .Bottom;
         const cap_in = LayoutInput{
-            run_mode: input.run_mode,
-            known_width: final_table_w,
+            run_mode: if (!is_bottom) input.run_mode else .ComputeSize,
+            known_width: cap_avail_w,
             known_height: null,
             parent_width: final_table_w,
             parent_height: known_h,
-            avail_width: AvailableSpace.definite(final_table_w),
+            avail_width: AvailableSpace.definite(cap_avail_w),
             avail_height: AvailableSpace.maxContent(),
         };
-        const cap_out = compute_child(store, captions[cap_i], cap_in);
-        if (input.run_mode == .PerformLayout) {
-            store.setLocation(captions[cap_i], 0.0, captions_h);
+        const cap_out = compute_child(store, cap_id, cap_in);
+        const cap_total_h = cap_margin.top + cap_out.size.height + cap_margin.bottom;
+        if (!is_bottom) {
+            if (input.run_mode == .PerformLayout) {
+                store.setLocation(cap_id, cap_margin.left, top_captions_h + cap_margin.top);
+            }
+            top_captions_h += cap_total_h;
+        } else {
+            bottom_captions_h += cap_total_h;
         }
-        captions_h += cap_out.size.height;
         cap_i += 1;
     }
 
@@ -885,9 +924,12 @@ pub fn computeTableLayout(
     const alloc_rows: usize = if (row_count > 0) row_count else 1;
     let row_h = store.allocator.alloc(f32, alloc_rows) catch return LayoutOutput.fromSize(final_table_w, inset_h);
     defer store.allocator.free(row_h);
+    let row_has_explicit_h = ManagedVec<bool>.init(store.allocator);
+    row_has_explicit_h.reserve(alloc_rows) catch return LayoutOutput.fromSize(final_table_w, inset_h);
     let r_idx: usize = 0;
     while (r_idx < alloc_rows) {
         row_h[r_idx] = 0.0;
+        row_has_explicit_h.appendAssumeCapacity(false);
         r_idx += 1;
     }
 
@@ -901,6 +943,7 @@ pub fn computeTableLayout(
             const rpb_h = rectVerticalSum(rpad) + rectVerticalSum(rbdr);
             if (rh := resolveDimBorderBox(rstyle.size.height, known_h, rpb_h, rstyle.box_sizing)) {
                 row_h[r_idx] = f32Max(row_h[r_idx], rh);
+                row_has_explicit_h.items[r_idx] = true;
             }
         }
         r_idx += 1;
@@ -932,6 +975,10 @@ pub fn computeTableLayout(
 
         if (cells[cell_i].rowspan == 1 && cells[cell_i].row < row_count) {
             row_h[cells[cell_i].row] = f32Max(row_h[cells[cell_i].row], cells[cell_i].measured_h);
+            const cstyle_h = store.getStyle(cells[cell_i].node_id).size.height;
+            if (cstyle_h.isLength() || cstyle_h.isPercent()) {
+                row_has_explicit_h.items[cells[cell_i].row] = true;
+            }
         }
         cell_i += 1;
     }
@@ -968,22 +1015,42 @@ pub fn computeTableLayout(
 
     if (kh := known_h) {
         if (row_count > 0) {
-            const target_grid_inner_h = f32Max(0.0, kh - captions_h - inset_h);
+            const target_grid_inner_h = f32Max(0.0, kh - top_captions_h - bottom_captions_h - inset_h);
             const cur_grid_inner_h = sum_rows_h + total_v_spacing;
             if (target_grid_inner_h > cur_grid_inner_h) {
-                const add_each = (target_grid_inner_h - cur_grid_inner_h) / tblUsizeToF32(row_count);
+                const extra_h = target_grid_inner_h - cur_grid_inner_h;
+                let auto_row_count: usize = 0;
                 r_idx = 0;
                 while (r_idx < row_count) {
-                    row_h[r_idx] += add_each;
+                    if (!row_has_explicit_h.items[r_idx]) {
+                        auto_row_count += 1;
+                    }
                     r_idx += 1;
                 }
-                sum_rows_h += target_grid_inner_h - cur_grid_inner_h;
+                if (auto_row_count > 0) {
+                    const add_each = extra_h / tblUsizeToF32(auto_row_count);
+                    r_idx = 0;
+                    while (r_idx < row_count) {
+                        if (!row_has_explicit_h.items[r_idx]) {
+                            row_h[r_idx] += add_each;
+                        }
+                        r_idx += 1;
+                    }
+                } else {
+                    const add_each = extra_h / tblUsizeToF32(row_count);
+                    r_idx = 0;
+                    while (r_idx < row_count) {
+                        row_h[r_idx] += add_each;
+                        r_idx += 1;
+                    }
+                }
+                sum_rows_h += extra_h;
             }
         }
     }
 
     const grid_total_h: f32 = (if (row_count > 0) (sum_rows_h + total_v_spacing) else 0.0) + inset_h;
-    let final_table_h: f32 = captions_h + grid_total_h;
+    let final_table_h: f32 = top_captions_h + grid_total_h + bottom_captions_h;
     if (kh := known_h) {
         final_table_h = f32Max(final_table_h, kh);
     }
@@ -997,7 +1064,7 @@ pub fn computeTableLayout(
     let row_y = store.allocator.alloc(f32, alloc_rows) catch return LayoutOutput.fromSize(final_table_w, final_table_h);
     defer store.allocator.free(row_y);
 
-    let ry_cur: f32 = captions_h + eff_top + v_spacing;
+    let ry_cur: f32 = top_captions_h + eff_top + v_spacing;
     r_idx = 0;
     while (r_idx < row_count) {
         row_y[r_idx] = ry_cur;
@@ -1025,7 +1092,7 @@ pub fn computeTableLayout(
     while (g_i < group_count) {
         const gb = group_bounds[g_i];
         let glay = Layout.zero();
-        const gy = if (gb.has_rows) gb.min_y else (captions_h + eff_top);
+        const gy = if (gb.has_rows) gb.min_y else (top_captions_h + eff_top);
         const gh = if (gb.has_rows) f32Max(0.0, gb.max_y - gb.min_y) else 0.0;
         glay.location = Point<f32>{ x: eff_left, y: gy };
         glay.size = Size<f32>{ width: grid_inner_w, height: gh };
@@ -1101,7 +1168,7 @@ pub fn computeTableLayout(
                 cell_table_x = col_x[right_col];
             }
         }
-        const cell_table_y: f32 = if (cell.row < row_count) row_y[cell.row] else (captions_h + eff_top);
+        const cell_table_y: f32 = if (cell.row < row_count) row_y[cell.row] else (top_captions_h + eff_top);
 
         let rel_x: f32 = cell_table_x;
         let rel_y: f32 = cell_table_y;
@@ -1120,6 +1187,33 @@ pub fn computeTableLayout(
         }
         store.setLocation(cell.node_id, rel_x, rel_y);
         cell_i += 1;
+    }
+
+    // Lay out bottom captions below the table grid
+    if (cap_count > 0) {
+        let bot_y: f32 = top_captions_h + grid_total_h;
+        cap_i = 0;
+        while (cap_i < cap_count) {
+            const cap_id = captions[cap_i];
+            const cap_style = store.getStyle(cap_id);
+            if (cap_style.caption_side == .Bottom) {
+                const cap_margin = resolveRectLpa(cap_style.margin, final_table_w);
+                const cap_avail_w = f32Max(0.0, final_table_w - cap_margin.left - cap_margin.right);
+                const cap_in = LayoutInput{
+                    run_mode: .PerformLayout,
+                    known_width: cap_avail_w,
+                    known_height: null,
+                    parent_width: final_table_w,
+                    parent_height: known_h,
+                    avail_width: AvailableSpace.definite(cap_avail_w),
+                    avail_height: AvailableSpace.maxContent(),
+                };
+                const cap_out = compute_child(store, cap_id, cap_in);
+                store.setLocation(cap_id, cap_margin.left, bot_y + cap_margin.top);
+                bot_y += cap_margin.top + cap_out.size.height + cap_margin.bottom;
+            }
+            cap_i += 1;
+        }
     }
 
     let lay = Layout.zero();

@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 export error McpError { OutOfMemory, EmptyServerName, EmptyToolName, EmptyTenantId, DuplicateServer, DuplicateTool, DuplicateTenant, ServerNotFound, ToolNotFound, TenantNotFound, InvalidSchemaJson, InvalidJsonRpc, UnsupportedMethod, MissingField, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidSnapshot, UnsupportedSnapshotVersion, ChecksumMismatch, TenantMismatch }
 
 export enum ToolRiskLevel {
@@ -113,7 +114,7 @@ export class HubStats {
 }
 
 export class ToolNameList {
-    names: std.ArrayListUnmanaged([]u8),
+    names: ManagedVec<[]u8>,
     fn len(): usize;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -133,19 +134,19 @@ export class SharedServer {
     version: []u8,
     description: []u8,
     enabled: bool,
-    tool_indices: std.ArrayListUnmanaged(usize),
+    tool_indices: ManagedVec<usize>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export class TenantConfig {
     tenant_id: []u8,
     policy: TenantRiskPolicy,
-    bound_servers: std.ArrayListUnmanaged(usize),
-    allowlist: std.StringHashMapUnmanaged(void),
-    denylist: std.StringHashMapUnmanaged(void),
-    disabled_tools: std.StringHashMapUnmanaged(void),
-    private_tools: std.ArrayListUnmanaged(StoredTool),
-    private_tool_index: std.StringHashMapUnmanaged(usize),
+    bound_servers: ManagedVec<usize>,
+    allowlist: ManagedStringMap<u8>,
+    denylist: ManagedStringMap<u8>,
+    disabled_tools: ManagedStringMap<u8>,
+    private_tools: ManagedVec<StoredTool>,
+    private_tool_index: ManagedStringMap<usize>,
     window_start_ms: i64,
     calls_in_window: u32,
     total_allowed: u64,
@@ -156,9 +157,8 @@ export class TenantConfig {
     fn hasBoundServer(server_idx: usize): bool;
 }
 
-export fn freeStringSet(alloc: std.mem.Allocator, set: &mut std.StringHashMapUnmanaged(void));
-export fn insertStringSet(alloc: std.mem.Allocator, set: &mut std.StringHashMapUnmanaged(void), val: &[]u8): !void;
-export fn removeStringSet(alloc: std.mem.Allocator, set: &mut std.StringHashMapUnmanaged(void), val: &[]u8): bool;
+export fn insertStringSet(set: &mut ManagedStringMap<u8>, val: &[]u8): !void;
+export fn removeStringSet(set: &mut ManagedStringMap<u8>, val: &[]u8): bool;
 export fn fnv1a64(data: &[]u8): u64;
 export fn fnv1a64Update(seed: u64, data: &[]u8): u64;
 export fn validateZstdLevel(level: i32): !void;
@@ -171,11 +171,11 @@ export fn writeU64LE(buf: []u8, offset: usize, v: u64);
 export fn readU32LE(buf: &[]u8, offset: usize): u32;
 export fn readI32LE(buf: &[]u8, offset: usize): i32;
 export fn readU64LE(buf: &[]u8, offset: usize): u64;
-export fn appendU8(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u8): !void;
-export fn appendU32LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u32): !void;
-export fn appendU64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u64): !void;
-export fn appendI64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: i64): !void;
-export fn appendBytes(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
+export fn appendU8(out: &mut OwnedBytes, v: u8): !void;
+export fn appendU32LE(out: &mut OwnedBytes, v: u32): !void;
+export fn appendU64LE(out: &mut OwnedBytes, v: u64): !void;
+export fn appendI64LE(out: &mut OwnedBytes, v: i64): !void;
+export fn appendBytes(out: &mut OwnedBytes, s: &[]u8): !void;
 export class BinCursor {
     data: &[]u8,
     pos: usize,
@@ -188,9 +188,9 @@ export class BinCursor {
 }
 
 export fn isJsonWs(c: u8): bool;
-export fn appendJsonEscaped(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
-export fn appendU64Decimal(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: u64): !void;
-export fn appendI32Decimal(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: i32): !void;
+export fn appendJsonEscaped(out: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendU64Decimal(out: &mut OwnedBytes, val: u64): !void;
+export fn appendI32Decimal(out: &mut OwnedBytes, val: i32): !void;
 export fn hexVal(c: u8): u8?;
 export class JsonScanner {
     src: &[]u8,
@@ -210,12 +210,12 @@ export class McpHub {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_snapshot_bytes: usize,
-    shared_servers: std.ArrayListUnmanaged(SharedServer),
-    shared_server_index: std.StringHashMapUnmanaged(usize),
-    shared_tools: std.ArrayListUnmanaged(StoredTool),
-    shared_tool_index: std.StringHashMapUnmanaged(usize),
-    tenants: std.ArrayListUnmanaged(TenantConfig),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    shared_servers: ManagedVec<SharedServer>,
+    shared_server_index: ManagedStringMap<usize>,
+    shared_tools: ManagedVec<StoredTool>,
+    shared_tool_index: ManagedStringMap<usize>,
+    tenants: ManagedVec<TenantConfig>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): McpHub;
     fn initWithOptions(alloc: std.mem.Allocator, zstd_level: i32, max_snapshot_bytes: usize): !McpHub;
     fn __cp_deinit(_: &mut McpHub);
@@ -243,7 +243,7 @@ export class McpHub {
     fn isToolVisibleForTenant(tenant: &TenantConfig, tool_name: &[]u8, tool_enabled: bool): bool;
     fn authorizeCall(_: auto, tenant_id: &[]u8, tool_name: &[]u8, now_ms: i64): !AuthDecision;
     fn listVisibleTools(out_alloc: std.mem.Allocator, tenant_id: &[]u8): !ToolNameList;
-    fn appendToolJsonItem(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), tool: &StoredTool, server_name: &[]u8, is_private: bool): !void;
+    fn appendToolJsonItem(out: &mut OwnedBytes, tool: &StoredTool, server_name: &[]u8, is_private: bool): !void;
     fn encodeToolsListResponse(out_alloc: std.mem.Allocator, tenant_id: &[]u8, request_id: &[]u8): ![]u8;
     fn tenantStats(tenant_id: &[]u8): !TenantStats;
     fn hubStats(): HubStats;

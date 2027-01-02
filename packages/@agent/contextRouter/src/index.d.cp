@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error RouterError { OutOfMemory, EmptySessionKey, EmptyTenantId, EmptyModelId, EmptyQuery, EmptyResponse, InvalidBudget, InvalidThreshold, InvalidMaxEntries, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, TenantMismatch, TenantNotFound }
 
@@ -138,6 +139,7 @@ export class RestoreReport {
 export fn fnv1a64(data: &[]u8): u64;
 export fn fnv1a64Seeded(seed: u64, data: &[]u8): u64;
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn feedSha256U32(hasher: &mut std.crypto.hash.sha2.Sha256, v: u32);
 export fn feedSha256LenPrefixed(hasher: &mut std.crypto.hash.sha2.Sha256, s: &[]u8);
 export fn digestToHex(digest: [32]u8): [64]u8;
@@ -148,8 +150,8 @@ export fn isAsciiSpaceOrPunct(b: u8): bool;
 export fn toLowerAscii(b: u8): u8;
 export fn normalizeQuery(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
 export fn makeModelQueryKey(alloc: std.mem.Allocator, model_id: &[]u8, normalized_query: &[]u8): ![]u8;
-export fn sortAndDeduplicateU64(alloc: std.mem.Allocator, list: &mut std.ArrayListUnmanaged(u64)): ![]u64;
-export fn buildTokenShingles(alloc: std.mem.Allocator, normalized: &[]u8): ![]u64;
+export fn sortAndDeduplicateU64(list: &mut ManagedVec<u64>);
+export fn buildTokenShingles(alloc: std.mem.Allocator, normalized: &[]u8): !ManagedVec<u64>;
 export fn jaccardSimilarityBps(a: &[]u64, b: &[]u64): u32;
 export class SessionPrefixState {
     session_key: []u8,
@@ -157,15 +159,15 @@ export class SessionPrefixState {
     tools_digest: [32]u8,
     base_digest: [32]u8,
     base_tokens: u64,
-    msg_prefix_digests: std.ArrayListUnmanaged([32]u8),
-    msg_tokens: std.ArrayListUnmanaged(u64),
+    msg_prefix_digests: ManagedVec<[32]u8>,
+    msg_tokens: ManagedVec<u64>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
 export class PrefixCachePlanner {
     alloc: std.mem.Allocator,
-    sessions: std.ArrayListUnmanaged(SessionPrefixState),
-    session_index: std.StringHashMapUnmanaged(usize),
+    sessions: ManagedVec<SessionPrefixState>,
+    session_index: ManagedStringMap<usize>,
     total_plans: u64,
     reused_plans: u64,
     busted_plans: u64,
@@ -182,7 +184,7 @@ export fn truncateToolOutput(alloc: std.mem.Allocator, content: &[]u8, head_char
 export fn compactContextToBudget(alloc: std.mem.Allocator, messages: &[]ChatMessage, policy: CompactionPolicy): !CompactedContext;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -210,7 +212,7 @@ export class CacheEntry {
     normalized_query: []u8,
     exact_key: []u8,
     response_text: []u8,
-    shingles: []u64,
+    shingles: ManagedVec<u64>,
     prompt_tokens: u64,
     completion_tokens: u64,
     created_at_ms: i64,
@@ -223,8 +225,8 @@ export class CacheEntry {
 
 export class TenantBucket {
     tenant_id: []u8,
-    entries: std.ArrayListUnmanaged(CacheEntry),
-    exact_index: std.StringHashMapUnmanaged(usize),
+    entries: ManagedVec<CacheEntry>,
+    exact_index: ManagedStringMap<usize>,
     active_count: usize,
     next_entry_id: u64,
     access_seq: u64,
@@ -248,8 +250,8 @@ export class ContextRouterHub {
     default_min_similarity_bps: u32,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    tenants: ManagedVec<TenantBucket>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): ContextRouterHub;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: HubConfig): !ContextRouterHub;
     fn __cp_deinit(_: &mut ContextRouterHub);
@@ -262,169 +264,6 @@ export class ContextRouterHub {
     fn importTenantArchive(_: auto, expected_tenant_id: &[]u8, archive: &[]u8): !RestoreReport;
 }
 
-export enum CompactMessageRole {
-    system,
-    user,
-    assistant,
-    tool_call,
-    tool_result,
-    summary_anchor
-}
-
-export enum CompactionAction {
-    keep,
-    summarize_drop,
-    drop
-}
-
-export enum CompactionStatus {
-    within_budget,
-    compacted,
-    pinned_exceeds_budget,
-    budget_tight_best_effort
-}
-
-export enum ToolPairIssueKind {
-    none,
-    orphan_tool_call,
-    orphan_tool_result,
-    missing_group_id
-}
-
-export class CompactMessage {
-    msg_id: u32,
-    role: CompactMessageRole,
-    token_count: u32,
-    group_id: u32,
-    pinned: bool,
-    importance_bps: u16,
-}
-
-export class CompactionConfig {
-    max_tokens: u32,
-    target_tokens: u32,
-    summary_reserve_tokens: u32,
-    min_recent_turns: usize,
-    recency_weight_bps: u16,
-    importance_weight_bps: u16,
-    drop_instead_of_summarize_below_bps: u16,
-}
-
-export class ToolPairIntegrityReport {
-    valid: bool,
-    total_tool_calls: usize,
-    total_tool_results: usize,
-    orphan_tool_calls: usize,
-    orphan_tool_results: usize,
-    missing_group_id_count: usize,
-    first_issue_index: usize,
-    first_issue_kind: ToolPairIssueKind,
-}
-
-export class CompactionPlan {
-    status: CompactionStatus,
-    message_count: usize,
-    actions: [COMPACTOR_MAX_MESSAGES]CompactionAction,
-    original_tokens: u32,
-    kept_tokens: u32,
-    saved_tokens: u32,
-    kept_count: usize,
-    summarized_count: usize,
-    dropped_count: usize,
-    has_summary_span: bool,
-    summary_start_idx: usize,
-    summary_end_idx: usize,
-    fn actionAt(idx: usize): CompactionAction?;
-}
-
-export fn validateToolPairIntegrity(messages: &[]CompactMessage): ToolPairIntegrityReport;
-export fn markOrphanToolMessages(messages: &[]CompactMessage, out_is_orphan: &mut []bool): usize;
-export fn planContextCompaction(messages: &[]CompactMessage, cfg: CompactionConfig): CompactionPlan;
-export enum ContextStatus {
-    Ok,
-    CompactSoon,
-    MustCompact,
-    Overflow
-}
-
-export class ContextReport {
-    status: ContextStatus,
-    used_tokens: u64,
-    effective_limit: u64,
-    headroom_tokens: u64,
-    utilization_pct: u8,
-}
-
-export class ContextWindowAdvisor {
-    max_context_tokens: u64,
-    reserved_output_tokens: u64,
-    compact_soon_pct: u8,
-    must_compact_pct: u8,
-    fn init(max_context_tokens: u64, reserved_output_tokens: u64, compact_soon_pct: u8, must_compact_pct: u8): ContextWindowAdvisor?;
-    fn evaluate(used_tokens: u64): ContextReport;
-    fn canFitAdditional(used_tokens: u64, incoming_tokens: u64): bool;
-}
-
-export enum PromptBlockKind {
-    SystemPrompt,
-    ToolDefs,
-    FewShot,
-    DocContext,
-    HistoryTurn,
-    CurrentUser
-}
-
-export class PromptBlockDesc {
-    index: u16,
-    kind: PromptBlockKind,
-    tokens: u32,
-    content_hash: u64,
-    volatile_flag: bool,
-}
-
-export class CachePlanConfig {
-    max_breakpoints: u8,
-    min_cacheable_tokens: u32,
-    expected_future_turns: u32,
-    write_overhead_pct: u32,
-    read_discount_pct: u32,
-}
-
-export class CachePlanResult {
-    breakpoint_count: usize,
-    cached_prefix_tokens: u32,
-    estimated_net_savings_tokens: i64,
-    worth_caching: bool,
-}
-
-export fn planPromptCacheBreakpoints(blocks: &[]PromptBlockDesc, cfg: CachePlanConfig, out_breakpoint_indices: &mut []u16): CachePlanResult?;
-export fn computePrefixMatchTokens(prev_blocks: &[]PromptBlockDesc, curr_blocks: &[]PromptBlockDesc): u32;
-export class ContextSectionRequest {
-    section_id: u16,
-    priority: u8,
-    min_tokens: u32,
-    desired_tokens: u32,
-    weight: u32,
-}
-
-export class ContextSectionAlloc {
-    section_id: u16,
-    allocated_tokens: u32,
-    truncated_tokens: u32,
-    fully_satisfied: bool,
-}
-
-export class ContextBudgetSummary {
-    total_budget: u32,
-    reserved_output: u32,
-    usable_input_budget: u32,
-    total_allocated: u32,
-    total_truncated: u32,
-    unallocated_slack: u32,
-    min_floors_met: bool,
-}
-
-export fn allocateContextBudget(total_window: u32, reserved_output: u32, requests: &[]ContextSectionRequest, out_allocs: &mut []ContextSectionAlloc): ContextBudgetSummary?;
-
-// Re-exported constants from ./toolPairCompactor.cp
-export const COMPACTOR_NO_GROUP: u32 = 0;
+export { COMPACTOR_MAX_MESSAGES, COMPACTOR_NO_GROUP, CompactMessageRole, CompactionAction, CompactionStatus, ToolPairIssueKind, CompactMessage, CompactionConfig, ToolPairIntegrityReport, CompactionPlan, validateToolPairIntegrity, markOrphanToolMessages, planContextCompaction, ContextStatus, ContextReport, ContextWindowAdvisor } from "./toolPairCompactor.cp";
+export { PromptBlockKind, PromptBlockDesc, CachePlanConfig, CachePlanResult, planPromptCacheBreakpoints, computePrefixMatchTokens } from "./cacheBreakpoints.cp";
+export { ContextSectionRequest, ContextSectionAlloc, ContextBudgetSummary, allocateContextBudget } from "./sectionBudget.cp";

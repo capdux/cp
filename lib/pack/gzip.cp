@@ -5,6 +5,8 @@
 // 零外部 C/FFI 依赖，内置 16-lane SIMD LZ77 回放/匹配扩展与完整防畸形安全边界
 // ============================================================================
 
+import std from "std";
+import { OwnedBytes } from "cap:col";
 import { Crc32, Adler32 } from "./checksum.cp";
 
 // ============================================================================
@@ -56,6 +58,7 @@ pub error GzipError {
     BadChecksum,
     BadIsize,
     TrailingGarbage,
+    OutOfMemory,
 }
 
 // ============================================================================
@@ -1236,6 +1239,269 @@ pub fn gunzipWithLimit(src: []const u8, max_output_size: usize): []u8 ! GzipErro
     }
 
     return unsafe { out_raw[0..out_len] };
+}
+
+/// 将 RFC 1951 裸 Deflate 流直接解压追加到调用方 `OwnedBytes`（全程使用注入分配器，零临时缓冲、零泄漏）
+fn inflateRawIntoOwned(src: []const u8, max_output_size: usize, out: *OwnedBytes): usize ! GzipError {
+    let br = InflateBitReader.init(src);
+    const member_start: usize = out.len;
+    if (member_start > max_output_size) {
+        return GzipError.OutputLimitExceeded;
+    }
+
+    const rem_limit: usize = max_output_size - member_start;
+    let init_cap: usize = src.len * 2 + 256;
+    if (init_cap > 65536) {
+        init_cap = 65536;
+    }
+    if (init_cap > rem_limit) {
+        init_cap = rem_limit;
+    }
+    if (init_cap > 0) {
+        out.reserve(init_cap) catch return GzipError.OutOfMemory;
+    }
+
+    let is_final: bool = false;
+    while (!is_final) {
+        const bfinal: u32 = br.readBits(1)?;
+        const btype: u32 = br.readBits(2)?;
+        is_final = bfinal != 0;
+
+        if (btype == 0) {
+            br.alignToByte();
+            const len16: u16 = br.readAlignedU16()?;
+            const nlen16: u16 = br.readAlignedU16()?;
+            if ((len16 ^ nlen16) != 0xFFFF) {
+                return GzipError.BadStoredLength;
+            }
+            const block_len: usize = len16 as usize;
+            const cur_pos: usize = br.currentBytePos();
+            if (cur_pos + block_len > src.len) {
+                return GzipError.TruncatedInput;
+            }
+            if (block_len > max_output_size - out.len) {
+                return GzipError.OutputLimitExceeded;
+            }
+            if (block_len > 0) {
+                out.reserve(block_len) catch return GzipError.OutOfMemory;
+                let dst_slice: []u8 = out.buf;
+                inflateCopyStoredSimd(dst_slice, out.len, src[cur_pos..cur_pos + block_len], block_len);
+                out.len += block_len;
+                out.items = out.buf[0..out.len];
+            }
+            br.byte_pos = cur_pos + block_len;
+            br.bit_buf = 0;
+            br.bit_count = 0;
+        } else if (btype == 1 || btype == 2) {
+            let lit_tbl = HuffTable{};
+            let dist_tbl = HuffTable{};
+
+            if (btype == 1) {
+                lit_tbl = buildFixedLitLenTable()?;
+                dist_tbl = buildFixedDistTable()?;
+            } else {
+                const hlit: usize = (br.readBits(5)? as usize) + 257;
+                const hdist: usize = (br.readBits(5)? as usize) + 1;
+                const hclen: usize = (br.readBits(4)? as usize) + 4;
+                if (hlit > 286 || hdist > 30) {
+                    return GzipError.InvalidHuffmanTable;
+                }
+
+                let cl_lens: [19]u8 = [0; 19];
+                let ci: usize = 0;
+                while (ci < hclen) {
+                    const v: u32 = br.readBits(3)?;
+                    cl_lens[CODELEN_ORDER[ci] as usize] = v as u8;
+                    ci += 1;
+                }
+                const cl_tbl = HuffTable.build(cl_lens[0..19], true)?;
+
+                let total_codes: usize = hlit + hdist;
+                let all_lens: [320]u8 = undefined;
+                let idx: usize = 0;
+                while (idx < total_codes) {
+                    const sym: u16 = cl_tbl.decode(&br)?;
+                    if (sym < 16) {
+                        all_lens[idx] = sym as u8;
+                        idx += 1;
+                    } else if (sym == 16) {
+                        if (idx == 0) {
+                            return GzipError.InvalidHuffmanTable;
+                        }
+                        const rep: usize = (br.readBits(2)? as usize) + 3;
+                        if (idx + rep > total_codes) {
+                            return GzipError.InvalidHuffmanTable;
+                        }
+                        const prev_val: u8 = all_lens[idx - 1];
+                        let r: usize = 0;
+                        while (r < rep) {
+                            all_lens[idx + r] = prev_val;
+                            r += 1;
+                        }
+                        idx += rep;
+                    } else if (sym == 17) {
+                        const rep: usize = (br.readBits(3)? as usize) + 3;
+                        if (idx + rep > total_codes) {
+                            return GzipError.InvalidHuffmanTable;
+                        }
+                        let r: usize = 0;
+                        while (r < rep) {
+                            all_lens[idx + r] = 0;
+                            r += 1;
+                        }
+                        idx += rep;
+                    } else if (sym == 18) {
+                        const rep: usize = (br.readBits(7)? as usize) + 11;
+                        if (idx + rep > total_codes) {
+                            return GzipError.InvalidHuffmanTable;
+                        }
+                        let r: usize = 0;
+                        while (r < rep) {
+                            all_lens[idx + r] = 0;
+                            r += 1;
+                        }
+                        idx += rep;
+                    } else {
+                        return GzipError.InvalidHuffmanTable;
+                    }
+                }
+
+                if (all_lens[256] == 0) {
+                    return GzipError.InvalidHuffmanTable;
+                }
+                lit_tbl = HuffTable.build(all_lens[0..hlit], false)?;
+                dist_tbl = HuffTable.build(all_lens[hlit..hlit + hdist], false)?;
+            }
+
+            while (true) {
+                const sym: u16 = lit_tbl.decode(&br)?;
+                if (sym < 256) {
+                    if (out.len >= max_output_size) {
+                        return GzipError.OutputLimitExceeded;
+                    }
+                    out.appendByte(sym as u8) catch return GzipError.OutOfMemory;
+                } else if (sym == 256) {
+                    break;
+                } else if (sym <= 285) {
+                    const len_idx: usize = (sym - 257) as usize;
+                    const base_len: usize = LEN_BASE[len_idx] as usize;
+                    const extra_bits: u32 = LEN_EXTRA[len_idx] as u32;
+                    const extra_len: usize = if (extra_bits > 0) (br.readBits(extra_bits)? as usize) else 0;
+                    const match_len: usize = base_len + extra_len;
+
+                    const dsym: u16 = dist_tbl.decode(&br)?;
+                    if (dsym >= 30) {
+                        return GzipError.InvalidDistance;
+                    }
+                    const base_dist: usize = DIST_BASE[dsym as usize] as usize;
+                    const dextra_bits: u32 = DIST_EXTRA[dsym as usize] as u32;
+                    const dextra: usize = if (dextra_bits > 0) (br.readBits(dextra_bits)? as usize) else 0;
+                    const dist: usize = base_dist + dextra;
+
+                    const member_pos: usize = out.len - member_start;
+                    if (dist == 0 || dist > DEFLATE_WINDOW_SIZE || dist > member_pos) {
+                        return GzipError.InvalidDistance;
+                    }
+                    if (match_len > max_output_size - out.len) {
+                        return GzipError.OutputLimitExceeded;
+                    }
+                    out.reserve(match_len) catch return GzipError.OutOfMemory;
+                    let dst_slice: []u8 = out.buf;
+                    inflateCopyMatchSimd(dst_slice, out.len, dist, match_len);
+                    out.len += match_len;
+                    out.items = out.buf[0..out.len];
+                } else {
+                    return GzipError.InvalidSymbol;
+                }
+            }
+        } else {
+            return GzipError.InvalidBlockType;
+        }
+    }
+
+    br.alignToByte();
+    return br.currentBytePos();
+}
+
+/// 零泄漏 Allocator 注入 + Strict-RAII 解压 RFC 1950 Zlib 流（支持最大输出上限，自动 `~init()` 释放）
+pub fn inflateAllocWithLimit(alloc: std.mem.Allocator, src: []const u8, max_out: usize): OwnedBytes ! GzipError {
+    if (src.len < 6) {
+        return GzipError.TruncatedInput;
+    }
+    const zhdr = parseZlibHeader(src)?;
+    if (zhdr.fdict) {
+        return GzipError.PresetDictNotSupported;
+    }
+    let out = OwnedBytes.init(alloc);
+    const consumed: usize = inflateRawIntoOwned(src[2..], max_out, *out)?;
+    const trailer_pos: usize = consumed + 2;
+    if (trailer_pos + 4 > src.len) {
+        return GzipError.TruncatedInput;
+    }
+    const expected_adler: u32 = ((src[trailer_pos] as u32) << 24)
+        | ((src[trailer_pos + 1] as u32) << 16)
+        | ((src[trailer_pos + 2] as u32) << 8)
+        | (src[trailer_pos + 3] as u32);
+    const actual_adler: u32 = Adler32.checksum(out.asSlice());
+    if (expected_adler != actual_adler) {
+        return GzipError.BadChecksum;
+    }
+    return out;
+}
+
+/// 零泄漏 Allocator 注入 + Strict-RAII 解压 RFC 1950 Zlib 流（默认上限 `DEFAULT_MAX_OUTPUT_SIZE`）
+pub fn inflateAlloc(alloc: std.mem.Allocator, src: []const u8): OwnedBytes ! GzipError {
+    return inflateAllocWithLimit(alloc, src, DEFAULT_MAX_OUTPUT_SIZE);
+}
+
+/// 零泄漏 Allocator 注入 + Strict-RAII 解压 RFC 1952 Gzip 流（支持 FEXTRA/FNAME/FCOMMENT/FHCRC、串联多成员、CRC32/ISIZE 校验与输出上限）
+pub fn gunzipAllocWithLimit(alloc: std.mem.Allocator, src: []const u8, max_out: usize): OwnedBytes ! GzipError {
+    if (src.len < 18) {
+        return GzipError.TruncatedInput;
+    }
+    let out = OwnedBytes.init(alloc);
+    let pos: usize = 0;
+
+    while (pos < src.len) {
+        const hdr_info = parseGzipHeader(src[pos..])?;
+        const body_start: usize = pos + hdr_info.header_len;
+        if (body_start + 8 > src.len) {
+            return GzipError.TruncatedInput;
+        }
+        const member_start: usize = out.len;
+        const consumed: usize = inflateRawIntoOwned(src[body_start..], max_out, *out)?;
+        const trailer_pos: usize = body_start + consumed;
+        if (trailer_pos + 8 > src.len) {
+            return GzipError.TruncatedInput;
+        }
+        const expected_crc: u32 = (src[trailer_pos] as u32)
+            | ((src[trailer_pos + 1] as u32) << 8)
+            | ((src[trailer_pos + 2] as u32) << 16)
+            | ((src[trailer_pos + 3] as u32) << 24);
+        const expected_isize: u32 = (src[trailer_pos + 4] as u32)
+            | ((src[trailer_pos + 5] as u32) << 8)
+            | ((src[trailer_pos + 6] as u32) << 16)
+            | ((src[trailer_pos + 7] as u32) << 24);
+
+        const member_slice: []const u8 = out.asSlice()[member_start..out.len];
+        const actual_crc: u32 = Crc32.checksum(member_slice);
+        const actual_isize: u32 = (member_slice.len & 0xFFFFFFFF) as u32;
+        if (expected_crc != actual_crc) {
+            return GzipError.BadChecksum;
+        }
+        if (expected_isize != actual_isize) {
+            return GzipError.BadIsize;
+        }
+
+        pos = trailer_pos + 8;
+    }
+
+    return out;
+}
+
+/// 零泄漏 Allocator 注入 + Strict-RAII 解压 RFC 1952 Gzip 流（默认上限 `DEFAULT_MAX_OUTPUT_SIZE`）
+pub fn gunzipAlloc(alloc: std.mem.Allocator, src: []const u8): OwnedBytes ! GzipError {
+    return gunzipAllocWithLimit(alloc, src, DEFAULT_MAX_OUTPUT_SIZE);
 }
 
 // ============================================================================

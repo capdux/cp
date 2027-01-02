@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 export error RagError { OutOfMemory, EmptyTenantId, EmptyDocId, EmptyText, EmptyQuery, EmptyVector, InvalidChunkParams, DimensionMismatch, InvalidTopK, InvalidBm25Params, InvalidRrfParams, InvalidZstdLevel, ReadOnlySharedKnowledge, TenantNotFound, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, TenantMismatch }
 
 export class ChunkConfig {
@@ -118,7 +119,7 @@ export fn dupI8Slice(alloc: std.mem.Allocator, src: &[]i8): ![]i8;
 export fn makeDocChunkKey(alloc: std.mem.Allocator, doc_id: &[]u8, chunk_idx: u32): ![]u8;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU32(_: auto, v: u32): !void;
@@ -182,9 +183,9 @@ export class StoredChunk {
 
 export class TenantIndexBucket {
     tenant_id: []u8,
-    chunks: std.ArrayListUnmanaged(StoredChunk),
-    doc_chunk_index: std.StringHashMapUnmanaged(usize),
-    df_map: std.AutoHashMapUnmanaged(u64, u32),
+    chunks: ManagedVec<StoredChunk>,
+    doc_chunk_index: ManagedStringMap<usize>,
+    df_map: ManagedAutoMap<u64, u32>,
     active_chunks: usize,
     total_doc_len: u64,
     vector_dim: usize,
@@ -215,7 +216,7 @@ export class CandidateScore {
 export fn sortCandidatesByBm25(items: []CandidateScore);
 export fn sortCandidatesByVec(items: []CandidateScore);
 export fn sortCandidatesByRrf(items: []CandidateScore);
-export fn computeBm25ForChunk(chunk: &StoredChunk, query_terms: &[]TermFreq, df_primary: &std.AutoHashMapUnmanaged(u64, u32), df_shared: (&std.AutoHashMapUnmanaged(u64, u32))?, total_docs: f64, avgdl: f64, k1: f64, b: f64): f32;
+export fn computeBm25ForChunk(chunk: &StoredChunk, query_terms: &[]TermFreq, df_primary: &ManagedAutoMap<u64, u32>, df_shared: (&ManagedAutoMap<u64, u32>)?, total_docs: f64, avgdl: f64, k1: f64, b: f64): f32;
 export class RagIndexHub {
     alloc: std.mem.Allocator,
     bm25_k1: f32,
@@ -224,8 +225,8 @@ export class RagIndexHub {
     max_archive_bytes: usize,
     shared_bucket: TenantIndexBucket,
     shared_locked: bool,
-    tenants: std.ArrayListUnmanaged(TenantIndexBucket),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    tenants: ManagedVec<TenantIndexBucket>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): RagIndexHub;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: RagHubConfig): !RagIndexHub;
     fn __cp_deinit(_: &mut RagIndexHub);

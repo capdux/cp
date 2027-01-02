@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { OwnedBytes } from "cap:col";
 import {
     CdpFrameScanner,
     PageNavigateParams,
@@ -53,23 +54,23 @@ fn trimQuotes(s: []const u8): []const u8 {
     return t;
 }
 
-fn appendJsonEscapedList(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void!PuppeteerError {
+fn appendJsonEscapedList(list: *OwnedBytes, s: []const u8): void!PuppeteerError {
     let i: usize = 0;
     while (i < s.len) : (i += 1) {
         const ch = s[i];
         switch (ch) {
-            '"' => list.appendSlice(alloc, "\\\"") catch return PuppeteerError.OutOfMemory,
-            '\\' => list.appendSlice(alloc, "\\\\") catch return PuppeteerError.OutOfMemory,
-            '\n' => list.appendSlice(alloc, "\\n") catch return PuppeteerError.OutOfMemory,
-            '\r' => list.appendSlice(alloc, "\\r") catch return PuppeteerError.OutOfMemory,
-            '\t' => list.appendSlice(alloc, "\\t") catch return PuppeteerError.OutOfMemory,
+            '"' => list.appendSlice("\\\"") catch return PuppeteerError.OutOfMemory,
+            '\\' => list.appendSlice("\\\\") catch return PuppeteerError.OutOfMemory,
+            '\n' => list.appendSlice("\\n") catch return PuppeteerError.OutOfMemory,
+            '\r' => list.appendSlice("\\r") catch return PuppeteerError.OutOfMemory,
+            '\t' => list.appendSlice("\\t") catch return PuppeteerError.OutOfMemory,
             else => {
                 if (ch < 0x20) {
                     let esc_buf: [6]u8 = undefined;
                     const esc = std.fmt.bufPrint(&esc_buf, "\\u00{x:0>2}", .{ch}) catch return PuppeteerError.BufferTooSmall;
-                    list.appendSlice(alloc, esc) catch return PuppeteerError.OutOfMemory;
+                    list.appendSlice(esc) catch return PuppeteerError.OutOfMemory;
                 } else {
-                    list.append(alloc, ch) catch return PuppeteerError.OutOfMemory;
+                    list.appendByte(ch) catch return PuppeteerError.OutOfMemory;
                 }
             },
         }
@@ -443,16 +444,16 @@ pub struct Frame {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         _.doc_root_node_id = 0;
         const alloc = std.heap.page_allocator;
-        let plist: std.ArrayList(u8) = .empty;
-        defer plist.deinit(alloc);
-        plist.appendSlice(alloc, "{\"frameId\":\"") catch return PuppeteerError.OutOfMemory;
-        appendJsonEscapedList(&plist, alloc, _.frame_id)?;
-        plist.appendSlice(alloc, "\",\"html\":\"") catch return PuppeteerError.OutOfMemory;
-        appendJsonEscapedList(&plist, alloc, html)?;
-        plist.appendSlice(alloc, "\"}") catch return PuppeteerError.OutOfMemory;
-        const fbuf = alloc.alloc(u8, plist.items.len + 512) catch return PuppeteerError.OutOfMemory;
-        defer alloc.free(fbuf);
-        const req_id = _.session.send("Page.setDocumentContent", plist.items, fbuf)?;
+        let plist = OwnedBytes.init(alloc);
+        plist.appendSlice("{\"frameId\":\"") catch return PuppeteerError.OutOfMemory;
+        appendJsonEscapedList(&plist, _.frame_id)?;
+        plist.appendSlice("\",\"html\":\"") catch return PuppeteerError.OutOfMemory;
+        appendJsonEscapedList(&plist, html)?;
+        plist.appendSlice("\"}") catch return PuppeteerError.OutOfMemory;
+        const fbuf_len = plist.len + 512;
+        let fbuf = OwnedBytes.init(alloc);
+        fbuf.reserve(fbuf_len) catch return PuppeteerError.OutOfMemory;
+        const req_id = _.session.send("Page.setDocumentContent", plist.asSlice(), fbuf.buf[0..fbuf_len])?;
         if (resp := _.session.endpoint.takeResponse(req_id)) {
             if (resp.is_error) return PuppeteerError.ProtocolError;
         }
@@ -671,7 +672,7 @@ pub struct Frame {
         appendJsonEscapedFrame(&expr_buf, &epos, parts.name)?;
         appendRawFrame(&expr_buf, &epos, "\"; const wantRole = \"")?;
         appendJsonEscapedFrame(&expr_buf, &epos, parts.role)?;
-        appendRawFrame(&expr_buf, &epos, "\"; const implRole = (el) => { const r = el.getAttribute('role'); if (r) return r; const t = el.tagName; if (t === 'BUTTON') return 'button'; if (t === 'A' && el.hasAttribute('href')) return 'link'; if (t === 'TEXTAREA') return 'textbox'; if (t === 'SELECT') return 'combobox'; if (t === 'IMG') return 'img'; if (/^H[1-6]$/.test(t)) return 'heading'; if (t === 'INPUT') { const ty = (el.getAttribute('type') || 'text').toLowerCase(); if (ty === 'checkbox') return 'checkbox'; if (ty === 'radio') return 'radio'; if (ty === 'button' || ty === 'submit' || ty === 'reset') return 'button'; return 'textbox'; } return ''; }; const accName = (el) => (el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || (el.textContent || '')).trim(); const all = Array.from(document.querySelectorAll('*')); for (const el of all) { const nm = accName(el); const rl = implRole(el); if (wantRole && rl !== wantRole) continue; if (wantName && nm !== wantName) continue; if (!wantName && !wantRole) continue; return el; } return null; })()")?;
+        appendRawFrame(&expr_buf, &epos, "\"; const implRole = (el) => { const r = el.getAttribute('role'); if (r) return r; const t = el.tagName; if (t === 'BUTTON') return 'button'; if (t === 'A' && el.hasAttribute('href')) return 'link'; if (t === 'TEXTAREA') return 'textbox'; if (t === 'SELECT') return 'combobox'; if (t === 'IMG') return 'img'; if (/^H[1-6]$/.test(t)) return 'heading'; if (t === 'INPUT') { const ty = (el.getAttribute('type') || 'text').toLowerCase(); if (ty === 'checkbox') return 'checkbox'; if (ty === 'radio') return 'radio'; if (ty === 'button' || ty === 'submit' || ty === 'reset') return 'button'; return 'textbox'; } return ''; }; const accName = (el) => (el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || (el.textContent || '')).replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$/g, ''); const all = Array.from(document.querySelectorAll('*')); for (const el of all) { const nm = accName(el); const rl = implRole(el); if (wantRole && rl !== wantRole) continue; if (wantName && nm !== wantName) continue; if (!wantName && !wantRole) continue; return el; } return null; })()")?;
 
         let pbuf: [2560]u8 = undefined;
         let fbuf: [3072]u8 = undefined;

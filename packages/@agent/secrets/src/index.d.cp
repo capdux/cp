@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error SecretsError { OutOfMemory, InvalidMasterKey, InvalidConfig, EmptyTenantId, EmptySecretName, EmptySubjectId, EmptySecretValue, InvalidScopeMask, InvalidTtl, SecretAlreadyExists, SecretNotFound, SecretVersionNotFound, SecretVersionExpired, DecryptionFailed, InvalidTokenFormat, InvalidTokenSignature, TokenExpired, TokenRevoked, TenantMismatch, InsufficientScope, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export class SecretsBrokerConfig {
@@ -122,18 +123,18 @@ export fn zeroAndFreeSlice(alloc: std.mem.Allocator, buf: []u8);
 export fn constantTimeEql(a: &[]u8, b: &[]u8): bool;
 export fn hexEncode(dst: []u8, src: &[]u8);
 export fn hexNibble(ch: u8): u8?;
-export fn hexDecodeAlloc(alloc: std.mem.Allocator, hex_str: &[]u8): ![]u8;
+export fn hexDecodeAlloc(alloc: std.mem.Allocator, hex_str: &[]u8): !OwnedBytes;
 export fn formatU64Hex(buf: &mut [16]u8, value: u64): &[]u8;
 export fn parseU64Hex(s: &[]u8): !u64;
 export fn formatU32Dec(buf: &mut [16]u8, value: u32): &[]u8;
-export fn buildAadAlloc(alloc: std.mem.Allocator, tenant_id: &[]u8, secret_name: &[]u8, version: u32): ![]u8;
+export fn buildAadAlloc(alloc: std.mem.Allocator, tenant_id: &[]u8, secret_name: &[]u8, version: u32): !OwnedBytes;
 export fn deriveInitialTenantSalt(alloc: std.mem.Allocator, master_key: &[]u8, tenant_id: &[]u8): ![SALT_LEN]u8;
 export fn deriveTenantDek(alloc: std.mem.Allocator, master_key: &[]u8, tenant_salt: &[]u8, tenant_id: &[]u8): ![KEY_LEN]u8;
 export fn deriveTenantTokenKey(alloc: std.mem.Allocator, master_key: &[]u8, tenant_salt: &[]u8, tenant_id: &[]u8): ![KEY_LEN]u8;
 export fn deriveUniqueNonce(alloc: std.mem.Allocator, dek: [KEY_LEN]u8, nonce_counter: u64, version: u32, secret_name: &[]u8): ![NONCE_LEN]u8;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -171,7 +172,7 @@ export class SecretEntry {
     tenant_id: []u8,
     name: []u8,
     current_version: u32,
-    versions: std.ArrayListUnmanaged(SecretVersionRecord),
+    versions: ManagedVec<SecretVersionRecord>,
     fn init(alloc: std.mem.Allocator, tenant_id: &[]u8, name: &[]u8, current_version: u32): !SecretEntry;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -203,9 +204,9 @@ export class SecretsBroker {
     max_token_ttl_ms: u64,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantVault),
-    secrets: std.ArrayListUnmanaged(SecretEntry),
-    revoked_tokens: std.ArrayListUnmanaged(RevokedTokenEntry),
+    tenants: ManagedVec<TenantVault>,
+    secrets: ManagedVec<SecretEntry>,
+    revoked_tokens: ManagedVec<RevokedTokenEntry>,
     fn init(alloc: std.mem.Allocator, master_key: &[]u8, cfg: SecretsBrokerConfig): !SecretsBroker;
     fn __cp_deinit(_: &mut SecretsBroker);
     fn deinit(_: auto);

@@ -5181,3 +5181,213 @@ Phase 3（开发调试生态） │ 实现 cap run --watch 文件热重载 + cap
 Phase 4（真实跨框架 & 仿 Elysia 官网压测） │ 同机实测：CP (1核/8核) vs Elysia(Bun) vs Fastify/Koa/Express(Node) 3 │ 输出可复现脚本、原始 JSON
 │ 场景 HTTP + WebSocket 广播 + SQLite + 原版依赖库(memoirist/zod/fast- │ 数据与真实对比表，绝不估算
 │ decode-uri) 对比（含 QPS、P99、RSS 内存），并同步更新官网 website/ │
+
+    "@gulpjs/messages": "^1.1.0",
+    "chalk": "^4.1.2",
+    "copy-props": "^4.0.0",
+    "gulplog": "^2.2.0",
+    "interpret": "^3.1.1",
+    "liftoff": "^5.0.1",
+    "mute-stdout": "^2.0.0",
+    "replace-homedir": "^2.0.0",
+    "semver-greatest-satisfied-range": "^2.0.0",
+    "string-width": "^4.2.3",
+    "v8flags": "^4.0.0",
+    "yargs": "^16.2.0"
+    "glob-watcher": "^6.0.0",
+
+    "gulp-cli": "^3.1.0",
+    "undertaker": "^2.0.0",
+    "vinyl-fs": "^4.0.2"
+
+请立即执行「Safe CP 零手工内存管理（RAII）」全仓自查与重构，并固化进本仓 GEMINI.md：
+
+    【背景与新编译器硬门禁】
+    上游 cp_agy 已部署新版 Release cpc（支持 `--strict-raii` / `CPC_STRICT_RAII=1`），并在 `cap:col` 新增了可注入分配器的安全 RAII 容器
+    `OwnedBytes`、`OwnedStr`、`ManagedVec<T>`（支持 FailingAllocator / ArenaAllocator，自带双重幂等 `~init()` 自动释放）。
+
+    【请按以下 4 步执行】
+    1. 规则固化：在本仓 `GEMINI.md` 写入铁律——业务代码禁止把 CP 当 Zig 写：在 `unsafe {}` 之外禁止调用
+    `Allocator.{alloc,dupe,dupeZ,free,create,destroy,realloc}`（`E0230`）和无析构裸容器 `std.ArrayListUnmanaged` / `std.ArrayList` /
+    `std.StringHashMapUnmanaged` / `std.AutoHashMapUnmanaged`（`E0231`）；保留 `defer`/`errdefer`
+    仅用于安全业务逻辑收尾（如事务回滚、耗时统计、状态复位）。
+    2. 全仓扫描：运行以下命令定位本仓所有违规文件与行号：
+       `cpc brief --strict-raii src/**/*.cp`（或 `CPC_STRICT_RAII=1 cpc check <file>`）
+    3. 分批重构为 CP 原生 RAII：
+       - `alloc.dupe(u8, s)` + `errdefer alloc.free(...)` -> 改为 `OwnedStr.fromSlice(alloc, s)`（离开作用域自动 `~init()`，零手写 free/errdefer）；
+       - `std.ArrayListUnmanaged(T)` + 手写 `deinit(alloc)` -> 改为 `ManagedVec<T>.init(alloc)` 或 `CpVec<T>`；
+       - 临时请求级缓冲 -> 使用 `@arena` 函数修饰器或自带 `~init()` / `~errinit()` 的 `struct`/`class`；
+       - 极少数确需直接操作原始内存的底层模块 -> 显式隔离在 `unsafe { ... }` 内，并对外封装为带 `~init()` 的安全 RAII 类型。
+    4. 验证交付：
+       - 重构后的源码通过 `cpc brief --strict-raii`（`raw_alloc: 0, zig_unmanaged: 0`）；
+       - 更新 `CHANGELOG.md` / `DEVLOG.md` 后自动 `git commit` 并汇报本仓清零结果。
+
+       - 全量 `cap test -m --jobs 4` 通过，且核心路径使用 `std.heap.DebugAllocator(.{})`（及必要时的 `FailingAllocator`）验证 0 字节泄漏、0 双重释放；
+
+要让国内 Mac 连无公网 IP 的悉尼服务器像局域网一样流畅，分网络层（5 分钟立刻见效，晚高峰正好用得上 CapTun）和终端层（Tabby vs Orca）两步配齐：
+──────
+一、 网络层配置（彻底告别 Cloudflare 隧道卡顿）
+
+整体链路变成两段高速通道：
+
+    [国内 Mac] ──(直连或走 CapTun 443 抗限速)──▶ [新加坡 top252: 43.156.209.252] ◀──(悉尼主动反向隧道 ~90ms)── [悉尼服务器]
+
+第 1 步：在悉尼服务器上建立到新加坡的常驻反向隧道
+
+悉尼（无公网 IP）主动连新加坡 top252，把悉尼本地 22 端口映射到新加坡的 127.0.0.1:2222（新加坡 ↔ 悉尼海底光缆直连 ~90ms、0 丢包，用原生 SSH
+即可，不需要 CapTun）：
+
+    # 先在悉尼服务器测试一条命令：
+    ssh -fN -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
+        -R 127.0.0.1:2222:127.0.0.1:22 top252
+
+(跑通后建议在悉尼配个 systemd 服务用 autossh 守护，断网 3 秒自动重连。)
+
+第 2 步：国内 Mac 配置（什么时候用 CapTun？）
+
+在国内 Mac 的 ~/.ssh/config 中写入（Tabby、自带终端、Orca 全通用）：
+
+    Host top252
+        HostName 43.156.209.252
+        Port 22
+        User root
+        Compression yes
+        ServerAliveInterval 20
+        # ★ 晚高峰直连 22 端口丢包/卡顿时，取消下面这行注释，走本地 CapTun 客户端代理：
+        # ProxyCommand nc -X 5 -x 127.0.0.1:1080 %h %p
+
+    Host sydney
+        HostName 127.0.0.1
+        Port 2222
+        User root
+        ProxyJump top252
+        Compression yes
+        ServerAliveInterval 20
+
+• CapTun 的精准用法：
+• 白天线路好时，国内 Mac 直接 ssh sydney 走 top252:22 延迟最低；
+• 一旦遇到晚高峰国内运营商对 22 端口限速/丢包，打开国内 Mac 上的 CapTun 客户端（走 443 TLS 1.3 或 Hysteria2 QUIC），取消上面 ProxyCommand 注释（把
+1080 换成你本地客户端的 SOCKS5 端口），SSH 流量就会套上 CapTun 抗丢包隧道丝滑直达新加坡 → 悉尼！
+• 如果直接在 Tabby GUI 里配：
+• 新建悉尼配置 → 主机 127.0.0.1、端口 2222 → Jump host（跳板机） 选 top252 → 务必勾选 Compression（压缩）（对 agy 终端文本有 8 倍压缩率）。
+
+──────
+二、 终端层：现在就切 Orca，还是先留 Tabby + tmux？
+
+建议两步走（先稳后优）：
+
+1. 今天立刻做（保留 Tabby + tmux + 你现有的多 AGY 通信与切号脚本）：
+   • 切到上面这套 新加坡中转 + Compression yes（晚高峰叠 CapTun） 后，90% 的卡顿会立刻消失；
+   • 配合 3 个小习惯：tmux attach -d（踢掉旧客户端防窗口尺寸打架重绘）、翻页用 Ctrl+b [ + Ctrl+u/d、太长时 Ctrl+b : clear-history + /compact。
+2. 接下来按需试水 Orca：
+   • Orca 真正解决的是 “Mac 触控板本地 60fps 滚 2 万行历史（0ms 滚动延迟）”，但前提依然是底层网络走上面这套高速新加坡通道；
+   • 建议先开一个测试窗口体验 Orca，确认与你现有的多 AGY 通信队列和自动切号脚本 100% 兼容后再切换，避免影响当前多 AGY 生产线。
+
+(如果需要我直接帮你把悉尼服务器到 top252 的 systemd 常驻反向隧道脚本写好或现在测试连通性，随时告诉我。)
+
+1. 在悉尼服务器上创建 systemd 常驻服务
+
+直接复制执行以下整段命令（已按你之前给的 top252 配置：43.156.209.252 / root / /root/.ssh/id_rsa 填好）：
+
+```bash
+cat <<'EOF' > /etc/systemd/system/top252-tunnel.service
+[Unit]
+Description=Persistent Reverse SSH Tunnel (Sydney -> Singapore top252:2222)
+After=network-online.target ssh.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Environment="AUTOSSH_GATETIME=0"
+ExecStart=/usr/bin/ssh -NT \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=15 \
+  -o ServerAliveCountMax=3 \
+  -o TCPKeepAlive=yes \
+  -o BatchMode=yes \
+  -o StrictHostKeyChecking=accept-new \
+  -i /root/.ssh/id_rsa \
+  -p 22 \
+  -R 127.0.0.1:2222:127.0.0.1:10032 \
+  root@43.156.209.252
+
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now top252-tunnel.service
+systemctl status top252-tunnel.service --no-pager
+```
+
+│ 关键参数说明：
+│
+│ • ExitOnForwardFailure=yes：如果 2222 端口被旧僵死连接占用导致转发失败，立即退出让 systemd 5 秒后重试；
+│ • ServerAliveInterval=15 + ServerAliveCountMax=3：网络闪断 45 秒内自动检测并重连；
+│ • StartLimitIntervalSec=0：永不触发 systemd 的“失败次数过多放弃重启”限制。
+──────
+
+2. 在新加坡服务器（top252）做 1 次检查（防旧连接占端口）
+
+登录 top252 检查 /etc/ssh/sshd_config，确保这两项开启（默认通常已开，改完 systemctl reload sshd 即可）：
+
+```bash
+    # 确保允许转发且 45 秒清理断网残留的 2222 监听
+    grep -E '^(AllowTcpForwarding|ClientAliveInterval|ClientAliveCountMax)' /etc/ssh/sshd_config
+```
+
+如果没有 ClientAliveInterval，建议在 top252 的 /etc/ssh/sshd_config 末尾追加并重载：
+
+```bash
+cat <<'EOF' >> /etc/ssh/sshd_config
+AllowTcpForwarding yes
+ClientAliveInterval 15
+ClientAliveCountMax 3
+EOF
+systemctl reload sshd || systemctl reload ssh
+```
+
+验证隧道是否已打通（在 top252 上执行，应看到 127.0.0.1:2222 处于 LISTEN）：
+
+    ss -tlnp | grep 2222
+
+ss -tlnp | grep 2222
+LISTEN 0 128 127.0.0.1:2222 0.0.0.0:* users:(("sshd-session",pid=2193190,fd=9))
+
+────── 3. 国内 Mac 笔记本直连配置（~/.ssh/config & Tabby）
+
+在国内 Mac 的 ~/.ssh/config 中加入：
+
+    Host top252
+        HostName 43.156.209.252
+        Port 22
+        User root
+        IdentityFile ~/.ssh/id_rsa
+        ServerAliveInterval 15
+        ControlMaster auto
+        ControlPath ~/.ssh/cm-%r@%h:%p
+        ControlPersist 10m
+
+    Host sydney
+        HostName 127.0.0.1
+        Port 2222
+        User root
+        ProxyJump top252
+        Compression yes
+        ServerAliveInterval 15
+
+• 命令行：直接 ssh sydney（秒连，绕过 Cloudflare 隧道，全程直走 国内 → 新加坡 → 悉尼）；
+• Tabby：新建 SSH Profile，主机填 127.0.0.1、端口 2222，在 Jump Host（跳板机） 里直接选中你的 top252 配置即可。
+──────
+常用运维命令（在悉尼服务器执行）
+
+    # 查看隧道日志
+    journalctl -u sydney-to-top252-tunnel.service -n 30 --no-pager
+
+    # 手动重启隧道
+    systemctl restart sydney-to-top252-tunnel.service

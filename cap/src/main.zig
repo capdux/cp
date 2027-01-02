@@ -2898,7 +2898,7 @@ fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: Ru
         for (prebuilt_owned.items) |s| allocator.free(s);
         prebuilt_owned.deinit(allocator);
     }
-    @import("task.zig").collectCapPrebuiltLinkFlags(allocator, filename, &prebuilt_argv, &prebuilt_owned) catch {};
+    @import("task.zig").collectCapPrebuiltLinkFlagsEx(allocator, filename, if (opts.is_modular) mod_zig_dir_opt else null, &prebuilt_argv, &prebuilt_owned) catch {};
     for (prebuilt_argv.items) |arg| {
         if (build_argc < build_args_buf.len) {
             build_args_buf[build_argc] = arg;
@@ -3992,6 +3992,18 @@ fn compileSingleFile(
             scanModularManifestForLinkPragmas(allocator, ws_paths.zig_root_dir, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len);
         }
 
+        var build_prebuilt_argv: std.ArrayList([]const u8) = .empty;
+        defer build_prebuilt_argv.deinit(allocator);
+        var build_prebuilt_owned: std.ArrayList([]u8) = .empty;
+        defer {
+            for (build_prebuilt_owned.items) |s| allocator.free(s);
+            build_prebuilt_owned.deinit(allocator);
+        }
+        @import("task.zig").collectCapPrebuiltLinkFlagsEx(allocator, filename, if (opts.is_modular) ws_paths.zig_root_dir else null, &build_prebuilt_argv, &build_prebuilt_owned) catch {};
+        for (build_prebuilt_argv.items) |arg| {
+            addArg(&child_args, &argc, arg);
+        }
+
         const pre_obj_argc = argc;
         if (par_obj_res.active) {
             for (par_obj_res.obj_paths.items) |obj_p| {
@@ -5019,7 +5031,7 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
         for (prebuilt_owned.items) |s| allocator.free(s);
         prebuilt_owned.deinit(allocator);
     }
-    @import("task.zig").collectCapPrebuiltLinkFlags(allocator, filename, &prebuilt_argv, &prebuilt_owned) catch {};
+    @import("task.zig").collectCapPrebuiltLinkFlagsEx(allocator, filename, if (is_modular) test_mod_dir else null, &prebuilt_argv, &prebuilt_owned) catch {};
     for (prebuilt_argv.items) |arg| {
         if (build_argc < build_args_buf.len) {
             build_args_buf[build_argc] = arg;

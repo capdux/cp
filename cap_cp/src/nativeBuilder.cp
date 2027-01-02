@@ -9,11 +9,13 @@ import { exists, writeFileSync, remove, statSize } from "cap:fs";
 import { parseManifest, deinitBytesVec } from "./manifest.cp";
 import {
     joinPath2,
+    joinPath3,
     ensureDir,
     readFileOwned,
     listDirEntries,
     resolveCpcBin,
 } from "./fastfs.cp";
+import { hostPlatformKey } from "./binaryRelease.cp";
 import { requestZigDaemonBuild } from "./zigDaemon.cp";
 
 pub err BuilderError {
@@ -265,6 +267,238 @@ fn computeBuildStamp(
     return stamp;
 }
 
+fn vecContainsBytes(vec: *const ManagedVec<OwnedBytes>, needle: []const u8): bool {
+    let i: usize = 0;
+    while (i < vec.items.len) : (i += 1) {
+        if (std.mem.eql(u8, vec.items[i].asSlice(), needle)) return true;
+    }
+    return false;
+}
+
+fn vecAppendUnique(alloc: std.mem.Allocator, vec: *ManagedVec<OwnedBytes>, s: []const u8): bool {
+    if (s.len == 0 || vecContainsBytes(vec, s)) return false;
+    let copy = OwnedBytes.init(alloc);
+    copy.appendSlice(s) catch return false;
+    vec.push(move copy) catch return false;
+    return true;
+}
+
+struct PkgRootMatch {
+    root: []const u8,
+    key: []const u8,
+}
+
+fn extractPkgRootAndKey(abs_path: []const u8): PkgRootMatch? {
+    const markers: [2][]const u8 = [ "/cap_modules/", "/packages/" ];
+    let mi: usize = 0;
+    while (mi < markers.len) : (mi += 1) {
+        const marker = markers[mi];
+        if (idx := std.mem.indexOf(u8, abs_path, marker)) {
+            const start = idx + marker.len;
+            if (start >= abs_path.len) continue;
+            const rest = abs_path[start..];
+            let pkg_len: usize = rest.len;
+            if (rest[0] == '@') {
+                if (s1 := std.mem.indexOfScalar(u8, rest, '/')) {
+                    const after1 = rest[s1 + 1 ..];
+                    if (s2 := std.mem.indexOfScalar(u8, after1, '/')) {
+                        pkg_len = s1 + 1 + s2;
+                    }
+                }
+            } else {
+                if (s1 := std.mem.indexOfScalar(u8, rest, '/')) {
+                    pkg_len = s1;
+                }
+            }
+            if (pkg_len == 0) continue;
+            return PkgRootMatch{
+                root: abs_path[0 .. start + pkg_len],
+                key: rest[0..pkg_len],
+            };
+        }
+    }
+    if (src_idx := std.mem.indexOf(u8, abs_path, "/src/")) {
+        if (src_idx > 0) {
+            return PkgRootMatch{
+                root: abs_path[0..src_idx],
+                key: abs_path[0..src_idx],
+            };
+        }
+    }
+    return null;
+}
+
+fn normalizePkgSpec(raw: []const u8): []const u8 {
+    if (raw.len == 0) return "";
+    if (raw[0] == '@') {
+        if (s1 := std.mem.indexOfScalar(u8, raw, '/')) {
+            const after1 = raw[s1 + 1 ..];
+            if (s2 := std.mem.indexOfScalar(u8, after1, '/')) {
+                return raw[0 .. s1 + 1 + s2];
+            }
+        }
+        return raw;
+    }
+    if (s1 := std.mem.indexOfScalar(u8, raw, '/')) {
+        return raw[0..s1];
+    }
+    return raw;
+}
+
+fn appendPrebuiltFromPkgDir(
+    alloc: std.mem.Allocator,
+    pkg_dir: []const u8,
+    target_key: []const u8,
+    seen_pb_dirs: *ManagedVec<OwnedBytes>,
+    out_flags: *OwnedBytes,
+): bool!BuilderError {
+    const pb_dir = joinPath3(alloc, pkg_dir, "prebuilt", target_key) catch return BuilderError.OutOfMemory;
+    if (!exists(pb_dir.asSlice())) return false;
+    if (!vecAppendUnique(alloc, seen_pb_dirs, pb_dir.asSlice())) return true;
+
+    let entries = listDirEntries(alloc, pb_dir.asSlice()) catch return false;
+    defer deinitBytesVec(&entries);
+
+    let static_archives = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&static_archives);
+    let shared_stems = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&shared_stems);
+
+    let i: usize = 0;
+    while (i < entries.items.len) : (i += 1) {
+        const nm = entries.items[i].asSlice();
+        if (std.mem.startsWith(u8, nm, "lib") && std.mem.endsWith(u8, nm, ".a") && nm.len > 5) {
+            const a_path = joinPath2(alloc, pb_dir.asSlice(), nm) catch return BuilderError.OutOfMemory;
+            static_archives.push(move a_path) catch return BuilderError.OutOfMemory;
+        } else if (std.mem.startsWith(u8, nm, "lib") && std.mem.endsWith(u8, nm, ".so") && nm.len > 6) {
+            const stem = nm[3 .. nm.len - 3];
+            * = vecAppendUnique(alloc, &shared_stems, stem);
+        } else if (std.mem.startsWith(u8, nm, "lib") && std.mem.endsWith(u8, nm, ".dylib") && nm.len > 9) {
+            const stem = nm[3 .. nm.len - 6];
+            * = vecAppendUnique(alloc, &shared_stems, stem);
+        }
+    }
+
+    if (static_archives.items.len == 0 && shared_stems.items.len == 0) return false;
+
+    if (shared_stems.items.len > 0) {
+        out_flags.appendFmt(" -L'{s}' -rpath '{s}'", .{ pb_dir.asSlice(), pb_dir.asSlice() }) catch return BuilderError.OutOfMemory;
+    }
+
+    // Append static archives (.a) before shared libs (-l) so ELF linkers resolve shim -> .so symbols
+    let ai: usize = 0;
+    while (ai < static_archives.items.len) : (ai += 1) {
+        out_flags.appendFmt(" '{s}'", .{static_archives.items[ai].asSlice()}) catch return BuilderError.OutOfMemory;
+    }
+    let si: usize = 0;
+    while (si < shared_stems.items.len) : (si += 1) {
+        out_flags.appendFmt(" -l{s}", .{shared_stems.items[si].asSlice()}) catch return BuilderError.OutOfMemory;
+    }
+
+    // If package has C++ shim sources in c/, link libstdc++
+    if (static_archives.items.len > 0) {
+        const c_dir = joinPath2(alloc, pkg_dir, "c") catch return BuilderError.OutOfMemory;
+        if (exists(c_dir.asSlice())) {
+            let c_entries = listDirEntries(alloc, c_dir.asSlice()) catch ManagedVec<OwnedBytes>.init(alloc);
+            defer deinitBytesVec(&c_entries);
+            let ci: usize = 0;
+            while (ci < c_entries.items.len) : (ci += 1) {
+                const cnm = c_entries.items[ci].asSlice();
+                if (std.mem.endsWith(u8, cnm, ".cpp") || std.mem.endsWith(u8, cnm, ".cc") || std.mem.endsWith(u8, cnm, ".cxx")) {
+                    out_flags.appendSlice(" -lstdc++") catch return BuilderError.OutOfMemory;
+                    break;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+fn appendPrebuiltByPkgName(
+    alloc: std.mem.Allocator,
+    pkg_name: []const u8,
+    target_key: []const u8,
+    seen_pb_dirs: *ManagedVec<OwnedBytes>,
+    out_flags: *OwnedBytes,
+): void!BuilderError {
+    const roots: [2][]const u8 = [ "cap_modules", "/data/dev/cp/packages" ];
+    let ri: usize = 0;
+    while (ri < roots.len) : (ri += 1) {
+        const pkg_dir = joinPath2(alloc, roots[ri], pkg_name) catch return BuilderError.OutOfMemory;
+        if (appendPrebuiltFromPkgDir(alloc, pkg_dir.asSlice(), target_key, seen_pb_dirs, out_flags)?) {
+            return;
+        }
+    }
+}
+
+/// Scans `<emit_dir>/.cp_modular_manifest.txt` (capturing all direct + transitive imports)
+/// and `entry_cp` fallback for `@cap/*` / package `prebuilt/<os>-<arch>/lib*.{so,dylib,a}` libraries,
+/// returning `-L<dir> -rpath <dir> <archives...> -l<stem>...` flags.
+fn collectPrebuiltLinkFlags(
+    alloc: std.mem.Allocator,
+    emit_dir: []const u8,
+    entry_cp: []const u8,
+): OwnedBytes!BuilderError {
+    let out_flags = OwnedBytes.init(alloc);
+    const target_key = hostPlatformKey();
+
+    let seen_keys = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&seen_keys);
+    let seen_pb_dirs = ManagedVec<OwnedBytes>.init(alloc);
+    defer deinitBytesVec(&seen_pb_dirs);
+
+    // 1. Primary pass: scan `.cp_modular_manifest.txt` for all direct + transitive modules & usedPkg entries
+    const manifest_path = joinPath2(alloc, emit_dir, ".cp_modular_manifest.txt") catch return BuilderError.OutOfMemory;
+    const manifest = readFileOrEmpty(alloc, manifest_path.asSlice());
+    const mslice = manifest.asSlice();
+    let pos: usize = 0;
+    while (pos < mslice.len) {
+        let nl = pos;
+        while (nl < mslice.len && mslice[nl] != '\n') : (nl += 1) {}
+        const line = std.mem.trim(u8, mslice[pos..nl], " \r\t");
+        pos = if (nl < mslice.len) nl + 1 else mslice.len;
+        if (std.mem.startsWith(u8, line, "module=")) {
+            const body = line["module=".len..];
+            const arrow_opt = std.mem.indexOf(u8, body, " -> ");
+            const abs_path = if (arrow_opt != null) body[0..arrow_opt.?] else body;
+            if (m := extractPkgRootAndKey(abs_path)) {
+                if (vecAppendUnique(alloc, &seen_keys, m.key)) {
+                    * = appendPrebuiltFromPkgDir(alloc, m.root, target_key, &seen_pb_dirs, &out_flags)?;
+                }
+            }
+        } else if (std.mem.startsWith(u8, line, "usedPkg=")) {
+            const raw_pkg = line["usedPkg=".len..];
+            if (raw_pkg.len == 0 || std.mem.startsWith(u8, raw_pkg, "cap:")) continue;
+            const pkg = normalizePkgSpec(raw_pkg);
+            if (vecAppendUnique(alloc, &seen_keys, pkg)) {
+                appendPrebuiltByPkgName(alloc, pkg, target_key, &seen_pb_dirs, &out_flags)?;
+            }
+        }
+    }
+
+    // 2. Fallback pass: scan `entry_cp` source for `@cap/<pkg>` references
+    const src = readFileOrEmpty(alloc, entry_cp);
+    const sslice = src.asSlice();
+    let spos: usize = 0;
+    const needle: []const u8 = "@cap/";
+    while (spos < sslice.len) {
+        const idx_opt = std.mem.indexOfPos(u8, sslice, spos, needle);
+        if (idx_opt == null) break;
+        const start = idx_opt.? + needle.len;
+        let end = start;
+        while (end < sslice.len && sslice[end] != '"' && sslice[end] != '\'' && sslice[end] != '/' && sslice[end] != ' ' && sslice[end] != '\t' && sslice[end] != '\n' && sslice[end] != '\r') : (end += 1) {}
+        spos = if (end < sslice.len) end + 1 else sslice.len;
+        if (end <= start) continue;
+        let pkg_full = OwnedBytes.init(alloc);
+        pkg_full.appendFmt("@cap/{s}", .{sslice[start..end]}) catch return BuilderError.OutOfMemory;
+        if (vecAppendUnique(alloc, &seen_keys, pkg_full.asSlice())) {
+            appendPrebuiltByPkgName(alloc, pkg_full.asSlice(), target_key, &seen_pb_dirs, &out_flags)?;
+        }
+    }
+
+    return out_flags;
+}
+
 /// Transpiles `entry_cp` via `cpc --emit-dir` and compiles native binary via `zig build-exe`.
 /// Skips redundant `zig build-exe` when `!opts.force`, `cpc` reports `transpiled=0`, output binary
 /// and entry Zig exist, and content-addressed `<out_bin>.stamp` matches completely.
@@ -335,17 +569,29 @@ pub fn buildSingleCp(
         }
     }
 
+    // 1.5 Collect prebuilt native link flags (`-L`, `-rpath`, `.a`, `-l`) for direct + transitive packages
+    const prebuilt_flags = collectPrebuiltLinkFlags(alloc, opts.emit_dir, entry_cp)?;
+    let effective_link_libs = OwnedBytes.init(alloc);
+    if (opts.link_libs.len > 0) {
+        effective_link_libs.appendSlice(opts.link_libs) catch return BuilderError.OutOfMemory;
+    }
+    if (prebuilt_flags.asSlice().len > 0) {
+        effective_link_libs.appendSlice(prebuilt_flags.asSlice()) catch return BuilderError.OutOfMemory;
+    }
+    let eff_opts = opts;
+    eff_opts.link_libs = effective_link_libs.asSlice();
+
     // 2. Fast-path check: skip redundant `zig build-exe` only when all 5 freshness conditions hold
     let stamp_path = OwnedBytes.init(alloc);
-    stamp_path.appendFmt("{s}.stamp", .{opts.out_bin}) catch return BuilderError.OutOfMemory;
-    const expected_stamp = computeBuildStamp(alloc, entry_cp, opts, entry_zig.asSlice())?;
+    stamp_path.appendFmt("{s}.stamp", .{eff_opts.out_bin}) catch return BuilderError.OutOfMemory;
+    const expected_stamp = computeBuildStamp(alloc, entry_cp, eff_opts, entry_zig.asSlice())?;
 
     const transpiled_zero = std.mem.indexOf(u8, cpc_out.asSlice(), "transpiled=0 ") != null;
-    if (!opts.force && transpiled_zero && exists(opts.out_bin) && exists(entry_zig.asSlice()) && exists(stamp_path.asSlice())) {
+    if (!eff_opts.force && transpiled_zero && exists(eff_opts.out_bin) && exists(entry_zig.asSlice()) && exists(stamp_path.asSlice())) {
         const saved_stamp = readFileOrEmpty(alloc, stamp_path.asSlice());
         if (std.mem.eql(u8, saved_stamp.asSlice(), expected_stamp.asSlice())) {
             let out_cached = OwnedBytes.init(alloc);
-            out_cached.appendSlice(opts.out_bin) catch return BuilderError.OutOfMemory;
+            out_cached.appendSlice(eff_opts.out_bin) catch return BuilderError.OutOfMemory;
             return out_cached;
         }
     }
@@ -353,11 +599,11 @@ pub fn buildSingleCp(
     // 3. For library / shared / Capdux `.cap` targets, emit `__cp_lib_entry.zig` with `refAllDecls`
     // so Zig 0.17 exports all `pub export fn` symbols while keeping `emit_dir` as root module path.
     let compile_zig = OwnedBytes.init(alloc);
-    if (opts.kind != .Exe && std.mem.endsWith(u8, entry_zig.asSlice(), "__cp_entry.zig")) {
+    if (eff_opts.kind != .Exe && std.mem.endsWith(u8, entry_zig.asSlice(), "__cp_entry.zig")) {
         const entry_src = readFileOrEmpty(alloc, entry_zig.asSlice());
         const nl_idx = std.mem.indexOfScalar(u8, entry_src.asSlice(), '\n') orelse entry_src.asSlice().len;
         const first_line = entry_src.asSlice()[0..nl_idx];
-        const lib_entry_path = joinPath2(alloc, opts.emit_dir, "__cp_lib_entry.zig") catch return BuilderError.OutOfMemory;
+        const lib_entry_path = joinPath2(alloc, eff_opts.emit_dir, "__cp_lib_entry.zig") catch return BuilderError.OutOfMemory;
         let lib_src = OwnedBytes.init(alloc);
         lib_src.appendSlice(first_line) catch return BuilderError.OutOfMemory;
         lib_src.appendSlice("\ncomptime {\n    @import(\"std\").testing.refAllDecls(__entry);\n}\n") catch return BuilderError.OutOfMemory;
@@ -367,42 +613,42 @@ pub fn buildSingleCp(
         compile_zig.appendSlice(entry_zig.asSlice()) catch return BuilderError.OutOfMemory;
     }
 
-    const opt_flag = resolveOptFlag(opts);
+    const opt_flag = resolveOptFlag(eff_opts);
     const is_debug_build = std.mem.eql(u8, opt_flag, "-O Debug");
 
     // 4. Fast resident incremental path (default for Debug Exe unless `-f`/`--no-inc`/`CAP_NO_INC=1`)
-    if (opts.kind == .Exe && is_debug_build && !opts.force && opts.incremental) {
-        if (requestZigDaemonBuild(alloc, compile_zig.asSlice(), opts.link_libs, opts.extra_ldflags, opts.out_bin)) {
+    if (eff_opts.kind == .Exe && is_debug_build && !eff_opts.force && eff_opts.incremental) {
+        if (requestZigDaemonBuild(alloc, compile_zig.asSlice(), eff_opts.link_libs, eff_opts.extra_ldflags, eff_opts.out_bin)) {
             writeFileSync(stamp_path.asSlice(), expected_stamp.asSlice());
             let out_inc = OwnedBytes.init(alloc);
-            out_inc.appendSlice(opts.out_bin) catch return BuilderError.OutOfMemory;
+            out_inc.appendSlice(eff_opts.out_bin) catch return BuilderError.OutOfMemory;
             return out_inc;
         }
     }
 
     // 5. Compile modular Zig -> native executable (`exe`), static/shared library (`lib`/`shared`), or Capdux `.cap`
     let zig_cmd = OwnedBytes.init(alloc);
-    if (opts.kind == .Exe) {
+    if (eff_opts.kind == .Exe) {
         zig_cmd.appendFmt(
             "zig build-exe '{s}' {s} -lc {s}",
-            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+            .{ compile_zig.asSlice(), opt_flag, eff_opts.link_libs },
         ) catch return BuilderError.OutOfMemory;
-    } else if (opts.kind == .Lib) {
+    } else if (eff_opts.kind == .Lib) {
         zig_cmd.appendFmt(
             "zig build-lib '{s}' {s} -lc {s}",
-            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+            .{ compile_zig.asSlice(), opt_flag, eff_opts.link_libs },
         ) catch return BuilderError.OutOfMemory;
     } else {
         // SharedLib (.so) and Capdux (.cap) compile as dynamic native libraries
         zig_cmd.appendFmt(
             "zig build-lib -dynamic '{s}' {s} -lc {s}",
-            .{ compile_zig.asSlice(), opt_flag, opts.link_libs },
+            .{ compile_zig.asSlice(), opt_flag, eff_opts.link_libs },
         ) catch return BuilderError.OutOfMemory;
     }
-    if (opts.extra_ldflags.len > 0) {
-        zig_cmd.appendFmt(" {s}", .{opts.extra_ldflags}) catch return BuilderError.OutOfMemory;
+    if (eff_opts.extra_ldflags.len > 0) {
+        zig_cmd.appendFmt(" {s}", .{eff_opts.extra_ldflags}) catch return BuilderError.OutOfMemory;
     }
-    zig_cmd.appendFmt(" -femit-bin='{s}'", .{opts.out_bin}) catch return BuilderError.OutOfMemory;
+    zig_cmd.appendFmt(" -femit-bin='{s}'", .{eff_opts.out_bin}) catch return BuilderError.OutOfMemory;
 
     const rc_zig = runShellCode(alloc, zig_cmd.asSlice())?;
     if (rc_zig != 0) return BuilderError.CompileFailed;

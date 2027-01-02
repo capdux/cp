@@ -64,7 +64,12 @@
 支持 **RFC 1952 (Gzip)**、**RFC 1950 (Zlib)** 与 **RFC 1951 (Raw Deflate)** 三种标准容器格式，已重构为 **100% 纯 CP 零 C/FFI 依赖引擎**（对标 `Frommi/miniz_oxide` MIT/Apache-2.0/Zlib 加固）：
 
 - **安全边界与上限防护**：Stored 块 `LEN ^ NLEN == 0xFFFF` 校验、Fixed/Dynamic Huffman 过度订阅（`OverSubscribedHuffman`）与不完整码表（`IncompleteHuffman`）拦截、32KB 滑动窗口越界距离拒绝、RFC 1950 Zlib `CM==8 / CINFO<=7 / mod-31 / FDICT` 与 Adler-32 校验、RFC 1952 Gzip 完整 `FEXTRA`/`FNAME`/`FCOMMENT`/`FHCRC`、串联多成员 Gzip 流及 CRC32/ISIZE 精确校验；
-- **新增带上限与零堆 API**：`GzipError`、`GzipHeaderInfo`、`ZlibHeaderInfo`、`GzipHeader.parseFull`、`parseGzipHeader`、`parseZlibHeader`、`inflateRawWithLimit`、`inflateRawInto`、`inflateWithLimit`、`gunzipWithLimit`、`DEFAULT_MAX_OUTPUT_SIZE`、`GZIP_FRESERVED`；
+- **新增带上限与零堆 API**：`GzipError`（含 `OutOfMemory`）、`GzipHeaderInfo`、`ZlibHeaderInfo`、`GzipHeader.parseFull`、`parseGzipHeader`、`parseZlibHeader`、`inflateRawWithLimit`、`inflateRawInto`、`inflateWithLimit`、`gunzipWithLimit`、`DEFAULT_MAX_OUTPUT_SIZE`、`GZIP_FRESERVED`；
+- **零泄漏 Allocator 注入 + Strict-RAII 解压 API（返回 `cap:col` `OwnedBytes`，自动 `~init()` 零泄漏）**：
+  - `inflateAlloc(alloc: std.mem.Allocator, src: []const u8): OwnedBytes ! GzipError`
+  - `inflateAllocWithLimit(alloc: std.mem.Allocator, src: []const u8, max_out: usize): OwnedBytes ! GzipError`
+  - `gunzipAlloc(alloc: std.mem.Allocator, src: []const u8): OwnedBytes ! GzipError`
+  - `gunzipAllocWithLimit(alloc: std.mem.Allocator, src: []const u8, max_out: usize): OwnedBytes ! GzipError`（全程使用注入分配器，多成员 Gzip 原地直解无临时缓冲，在 `DebugAllocator`/`testing.allocator` 下保证 0B 泄漏）；
 - **16-lane `@Vector(16, u8)` SIMD 加速内核**：`inflateCopyStoredSimd`（Stored 块搬运）、`inflateCopyMatchSimd`（`dist == 1` `@splat` RLE + `dist >= 16` 16-lane 块拷贝）与 `deflateMatchLenSimd`（Deflate 匹配长度扩展），与标量参考保持 0 字节差异；
 - **100% 向后兼容 API**：单发极速 API（`gzip` / `gunzip` / `deflate` / `inflate` / `deflateRaw` / `inflateRaw`）与分块流式管道（`GzipStream` / `GunzipStream` / `DeflateStream` / `InflateStream`）：
 

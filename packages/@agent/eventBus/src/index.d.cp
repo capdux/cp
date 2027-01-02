@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error EventBusError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyGroupId, EmptyTopic, InvalidTopic, InvalidTopicPattern, PayloadTooLarge, TooManyHeaders, EmptyHeaderKey, TenantNotFound, TenantCapacityExceeded, TenantQueueFull, TenantMemoryExceeded, GroupAlreadyExists, GroupNotFound, GroupCapacityExceeded, PatternCapacityExceeded, DuplicatePattern, EmptyPatterns, InvalidOffset, OffsetCompacted, EventNotFound, DlqNotFound, DlqCapacityExceeded, InvalidLimit, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum EventPriority {
@@ -270,7 +271,7 @@ export class IdempotencyEntry {
 export class ConsumerGroup {
     group_id: []u8,
     description: []u8,
-    patterns: std.ArrayListUnmanaged([]u8),
+    patterns: ManagedVec<[]u8>,
     read_offset: u64,
     acked_offset: u64,
     delivered_count: u64,
@@ -308,10 +309,10 @@ export class TenantPartition {
     floor_offset: u64,
     next_dlq_id: u64,
     used_bytes: usize,
-    events: std.ArrayListUnmanaged(StoredEvent),
-    idempotency_ring: std.ArrayListUnmanaged(IdempotencyEntry),
-    groups: std.ArrayListUnmanaged(ConsumerGroup),
-    dlq: std.ArrayListUnmanaged(DeadLetterEntry),
+    events: ManagedVec<StoredEvent>,
+    idempotency_ring: ManagedVec<IdempotencyEntry>,
+    groups: ManagedVec<ConsumerGroup>,
+    dlq: ManagedVec<DeadLetterEntry>,
     total_published: u64,
     total_deduplicated: u64,
     total_backpressure_rejected: u64,
@@ -337,7 +338,7 @@ export fn cloneEventView(alloc: std.mem.Allocator, tenant_id: &[]u8, ev: &Stored
 export fn cloneDeadLetterView(alloc: std.mem.Allocator, tenant_id: &[]u8, entry: &DeadLetterEntry): !DeadLetterView;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -366,7 +367,7 @@ export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class EventBusHub {
     alloc: std.mem.Allocator,
     config: EventBusConfig,
-    tenants: std.ArrayListUnmanaged(TenantPartition),
+    tenants: ManagedVec<TenantPartition>,
     deinitialized: bool,
     fn init(alloc: std.mem.Allocator): !EventBusHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: EventBusConfig): !EventBusHub;

@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error RelayError { OutOfMemory, EmptyTenantId, EmptyNodeId, InvalidMaxStreams, NodeAlreadyExists, NodeNotFound, NodeRevoked, NoAvailableRoute, InvalidFrame, UnsupportedVersion, AuthFailed, CompressionFailed, DecompressionFailed, InvalidAuditBlob }
 
 export enum EdgeKind {
@@ -91,9 +92,9 @@ export fn encodeEncryptedFrame(alloc: std.mem.Allocator, key: [32]u8, kind: Rela
 export fn decodeEncryptedFrame(alloc: std.mem.Allocator, key: [32]u8, frame_bytes: &[]u8): !DecodedRelayFrame;
 export fn dupeOrEmpty(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export fn deriveKeyId(alloc: std.mem.Allocator, secret: [32]u8): ![]u8;
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): !void;
-export fn writeU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): !void;
-export fn writeI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, val: u32): !void;
+export fn writeU64Le(buf: &mut OwnedBytes, val: u64): !void;
+export fn writeI64Le(buf: &mut OwnedBytes, val: i64): !void;
 export fn readU32Le(src: &[]u8, pos: &mut usize): !u32;
 export fn readU64Le(src: &[]u8, pos: &mut usize): !u64;
 export fn readI64Le(src: &[]u8, pos: &mut usize): !i64;
@@ -101,8 +102,8 @@ export fn readLenSlice(src: &[]u8, pos: &mut usize): !&[]u8;
 export class EgressRelayHub {
     alloc: std.mem.Allocator,
     config: RelayConfig,
-    nodes: std.ArrayListUnmanaged(EdgeNode),
-    audit_logs: std.ArrayListUnmanaged(RelayAuditEntry),
+    nodes: ManagedVec<EdgeNode>,
+    audit_logs: ManagedVec<RelayAuditEntry>,
     active: bool,
     fn init(alloc: std.mem.Allocator): EgressRelayHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: RelayConfig): EgressRelayHub;

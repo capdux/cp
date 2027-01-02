@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { CHR_MAGIC, ChannelRouterError, ChannelKind, DmPolicy, RouteAction, ChannelEndpointConfig, InboundMessageInput, OutboundMessageInput, ChannelRouterHub, RouterStats, inspectArchiveHeader as inspectChrArchiveHeader } from "@agent/channel";
 import { GRD_MAGIC, GuardDecision, OutputDecision, GuardrailConfig, TenantGuardPolicy, GuardrailHub } from "@agent/guardrail";
 import { TenantTier, QuotaLimits, LeaseAcquireOptions, TenantQuotaHub } from "@agent/quota";
@@ -233,7 +234,7 @@ export fn dupeOrEmpty(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export fn computeFnv1a64(data: &[]u8): u64;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -258,7 +259,7 @@ export class BinReader {
 
 export fn inspectBundleHeader(bundle: &[]u8): !SdkBundleHeader;
 export fn renderReplyTemplate(alloc: std.mem.Allocator, template: &[]u8, masked_prompt: &[]u8, tool_output: &[]u8): ![]u8;
-export fn appendMicroUsd(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, micro_usd: i64): !void;
+export fn appendMicroUsd(buf: &mut OwnedBytes, micro_usd: i64): !void;
 export class TenantProfile {
     tenant_id: []u8,
     tier: TenantTier,
@@ -285,7 +286,7 @@ export class AgentPlatformRuntime {
     cache: ToolCacheEngine,
     audit: AuditTrailHub,
     memory: TieredMemoryPool,
-    tenants: std.ArrayListUnmanaged(TenantProfile),
+    tenants: ManagedVec<TenantProfile>,
     metrics: PlatformMetrics,
     turn_seq: u64,
     initialized: bool,

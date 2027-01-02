@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, OwnedStr, ManagedVec } from "cap:col";
 export error UsageLedgerError { OutOfMemory, EmptyTenantId, EmptyModel, ModelNotFound, InvalidTimeRange, Overflow, Exceeded, InvalidJson, InvalidSnapshot, CompressionFailed, DecompressionFailed }
 
 export class ModelPrice {
@@ -44,33 +45,33 @@ export class ModelRollup {
 
 export fn computeUsageCostMicroUsd(input_tokens: u64, cached_input_tokens: u64, output_tokens: u64, price: ModelPrice): !u64;
 export class StoredModelPrice {
-    model: []u8,
+    model: OwnedStr,
     input_micro_usd_per_1k: u64,
     cached_input_micro_usd_per_1k: u64,
     output_micro_usd_per_1k: u64,
-    fn deinit(_: auto, alloc: std.mem.Allocator);
+    fn deinit(_: auto);
     fn toView(): ModelPrice;
 }
 
 export class StoredUsageEntry {
     id: u64,
-    tenant_id: []u8,
-    agent_id: []u8,
-    model: []u8,
+    tenant_id: OwnedStr,
+    agent_id: OwnedStr,
+    model: OwnedStr,
     input_tokens: u64,
     cached_input_tokens: u64,
     output_tokens: u64,
     cost_micro_usd: u64,
     ts_sec: i64,
-    fn deinit(_: auto, alloc: std.mem.Allocator);
+    fn deinit(_: auto);
     fn toView(): UsageEntry;
 }
 
-export fn dupString(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
-export fn appendU64Str(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: u64): !void;
-export fn appendI64Str(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: i64): !void;
-export fn appendJsonEscapedString(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
-export fn appendCsvField(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), field: &[]u8): !void;
+export fn dupString(alloc: std.mem.Allocator, src: &[]u8): !OwnedStr;
+export fn appendU64Str(out: &mut OwnedBytes, val: u64): !void;
+export fn appendI64Str(out: &mut OwnedBytes, val: i64): !void;
+export fn appendJsonEscapedString(out: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendCsvField(out: &mut OwnedBytes, field: &[]u8): !void;
 export fn sortModelRollups(rollups: []ModelRollup);
 export class JsonCursor {
     src: &[]u8,
@@ -79,7 +80,7 @@ export class JsonCursor {
     fn peek(_: auto): u8?;
     fn expectByte(_: auto, expected: u8): !void;
     fn parseHex4(_: auto): !u16;
-    fn parseString(_: auto, alloc: std.mem.Allocator): ![]u8;
+    fn parseString(_: auto, alloc: std.mem.Allocator): !OwnedStr;
     fn parseU64(_: auto): !u64;
     fn parseI64(_: auto): !i64;
     fn skipValue(_: auto, depth: usize): !void;
@@ -87,8 +88,8 @@ export class JsonCursor {
 
 export class UsageLedger {
     alloc: std.mem.Allocator,
-    prices: std.ArrayListUnmanaged(StoredModelPrice),
-    entries: std.ArrayListUnmanaged(StoredUsageEntry),
+    prices: ManagedVec<StoredModelPrice>,
+    entries: ManagedVec<StoredUsageEntry>,
     next_id: u64,
     active: bool,
     fn init(alloc: std.mem.Allocator): UsageLedger;

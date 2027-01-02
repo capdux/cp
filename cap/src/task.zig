@@ -719,108 +719,268 @@ pub fn scanManifestLicenseNotices(allocator: std.mem.Allocator, manifest_content
     }
 }
 
-/// Scan `task.cp` for `from "@cap/<pkg>"` imports and collect `-L`, `-l`, `-rpath` flags
-/// for any prebuilt native `.so` libraries in `/data/dev/cp/packages/@cap/<pkg>/prebuilt/linux-x86_64/`.
-pub fn collectCapPrebuiltLinkFlags(
+fn hostPrebuiltTargetKey() []const u8 {
+    const builtin = @import("builtin");
+    const os_str = switch (builtin.os.tag) {
+        .linux => "linux",
+        .macos => "macos",
+        .windows => "windows",
+        else => "linux",
+    };
+    const arch_str = switch (builtin.cpu.arch) {
+        .x86_64 => "x86_64",
+        .aarch64 => "aarch64",
+        else => "x86_64",
+    };
+    return os_str ++ "-" ++ arch_str;
+}
+
+fn strListContains(list: []const []const u8, needle: []const u8) bool {
+    for (list) |item| {
+        if (std.mem.eql(u8, item, needle)) return true;
+    }
+    return false;
+}
+
+fn appendPrebuiltFromPkgDir(
     allocator: std.mem.Allocator,
-    task_file: []const u8,
+    pkg_dir: []const u8,
+    pkg_disp: []const u8,
+    target_key: []const u8,
+    seen_pb_dirs: *std.ArrayList([]const u8),
+    zig_argv: *std.ArrayList([]const u8),
+    owned_strs: *std.ArrayList([]u8),
+) !bool {
+    const pb_dir = try std.fmt.allocPrint(allocator, "{s}/prebuilt/{s}", .{ pkg_dir, target_key });
+    if (strListContains(seen_pb_dirs.items, pb_dir)) {
+        allocator.free(pb_dir);
+        return true;
+    }
+    var dir = std.Io.Dir.openDir(.cwd(), main_mod.global_io, pb_dir, .{ .iterate = true }) catch {
+        allocator.free(pb_dir);
+        return false;
+    };
+    defer dir.close(main_mod.global_io);
+
+    var static_archives: std.ArrayList([]u8) = .empty;
+    defer static_archives.deinit(allocator);
+    var shared_flags: std.ArrayList([]u8) = .empty;
+    defer shared_flags.deinit(allocator);
+
+    var it = dir.iterate();
+    while (try it.next(main_mod.global_io)) |entry| {
+        if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".a") and entry.name.len > 5) {
+            const a_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ pb_dir, entry.name });
+            try owned_strs.append(allocator, a_path);
+            try static_archives.append(allocator, a_path);
+        } else if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".so") and entry.name.len > 6) {
+            const lib_stem = entry.name[3 .. entry.name.len - 3];
+            const lflag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib_stem});
+            try owned_strs.append(allocator, lflag);
+            try shared_flags.append(allocator, lflag);
+        } else if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".dylib") and entry.name.len > 9) {
+            const lib_stem = entry.name[3 .. entry.name.len - 6];
+            const lflag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib_stem});
+            try owned_strs.append(allocator, lflag);
+            try shared_flags.append(allocator, lflag);
+        }
+    }
+
+    if (static_archives.items.len == 0 and shared_flags.items.len == 0) {
+        allocator.free(pb_dir);
+        return false;
+    }
+
+    emitPackageLicenseNotice(allocator, pkg_dir, pkg_disp);
+    try owned_strs.append(allocator, pb_dir);
+    try seen_pb_dirs.append(allocator, pb_dir);
+
+    if (shared_flags.items.len > 0) {
+        try zig_argv.append(allocator, "-L");
+        try zig_argv.append(allocator, pb_dir);
+        try zig_argv.append(allocator, "-rpath");
+        try zig_argv.append(allocator, pb_dir);
+    }
+
+    // Append static shims (.a) before shared libs (-l) so ELF linkers resolve shim -> .so symbols
+    for (static_archives.items) |a_path| {
+        try zig_argv.append(allocator, a_path);
+    }
+    for (shared_flags.items) |lflag| {
+        try zig_argv.append(allocator, lflag);
+    }
+    // If package has C++ shim sources in c/, link libstdc++
+    if (static_archives.items.len > 0) {
+        const c_dir_path = try std.fmt.allocPrint(allocator, "{s}/c", .{pkg_dir});
+        defer allocator.free(c_dir_path);
+        if (std.Io.Dir.openDir(.cwd(), main_mod.global_io, c_dir_path, .{ .iterate = true })) |cdir_val| {
+            var cdir = cdir_val;
+            defer cdir.close(main_mod.global_io);
+            var cit = cdir.iterate();
+            while (try cit.next(main_mod.global_io)) |centry| {
+                if (std.mem.endsWith(u8, centry.name, ".cpp") or std.mem.endsWith(u8, centry.name, ".cc") or std.mem.endsWith(u8, centry.name, ".cxx")) {
+                    try zig_argv.append(allocator, "-lstdc++");
+                    break;
+                }
+            }
+        } else |_| {}
+    }
+    return true;
+}
+
+fn appendPrebuiltByPkgName(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    target_key: []const u8,
+    seen_pb_dirs: *std.ArrayList([]const u8),
     zig_argv: *std.ArrayList([]const u8),
     owned_strs: *std.ArrayList([]u8),
 ) !void {
+    const roots = [_][]const u8{
+        "cap_modules",
+        "/data/dev/cp/packages",
+    };
+    for (roots) |root| {
+        const pkg_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ root, pkg_name });
+        defer allocator.free(pkg_dir);
+        if (try appendPrebuiltFromPkgDir(allocator, pkg_dir, pkg_name, target_key, seen_pb_dirs, zig_argv, owned_strs)) {
+            break;
+        }
+    }
+}
+
+/// Scan `task_file` and optional modular manifest directory (`<emit_dir>/.cp_modular_manifest.txt`)
+/// for direct & transitive `@cap/*` / package imports and collect `-L`, `-rpath`, `.a`, `-l` flags
+/// for any prebuilt native libraries in `<pkg>/prebuilt/<os>-<arch>/`.
+pub fn collectCapPrebuiltLinkFlagsEx(
+    allocator: std.mem.Allocator,
+    task_file: []const u8,
+    manifest_dir_opt: ?[]const u8,
+    zig_argv: *std.ArrayList([]const u8),
+    owned_strs: *std.ArrayList([]u8),
+) !void {
+    const target_key = hostPrebuiltTargetKey();
+    var seen_keys: std.ArrayList([]const u8) = .empty;
+    defer seen_keys.deinit(allocator);
+    var seen_pb_dirs: std.ArrayList([]const u8) = .empty;
+    defer seen_pb_dirs.deinit(allocator);
+
+    // 1. Primary pass: scan `.cp_modular_manifest.txt` for all direct + transitive modules & usedPkg entries
+    if (manifest_dir_opt) |mdir| {
+        const mpath = try std.fmt.allocPrint(allocator, "{s}/.cp_modular_manifest.txt", .{mdir});
+        defer allocator.free(mpath);
+        if (main_mod.fs_shim.cwd().readFileAlloc(allocator, mpath, 2 * 1024 * 1024)) |mcontent| {
+            defer allocator.free(mcontent);
+            var lines = std.mem.splitScalar(u8, mcontent, '\n');
+            while (lines.next()) |raw_line| {
+                const line = std.mem.trim(u8, raw_line, " \r\t");
+                if (std.mem.startsWith(u8, line, "module=")) {
+                    const body = line["module=".len..];
+                    const abs_path = if (std.mem.indexOf(u8, body, " -> ")) |arrow| body[0..arrow] else body;
+                    const markers = [_][]const u8{ "/cap_modules/", "/packages/" };
+                    var matched = false;
+                    for (markers) |marker| {
+                        if (std.mem.indexOf(u8, abs_path, marker)) |idx| {
+                            const start = idx + marker.len;
+                            if (start >= abs_path.len) continue;
+                            const rest = abs_path[start..];
+                            var pkg_len: usize = rest.len;
+                            if (rest[0] == '@') {
+                                if (std.mem.indexOfScalar(u8, rest, '/')) |s1| {
+                                    const after1 = rest[s1 + 1 ..];
+                                    if (std.mem.indexOfScalar(u8, after1, '/')) |s2| {
+                                        pkg_len = s1 + 1 + s2;
+                                    }
+                                }
+                            } else if (std.mem.indexOfScalar(u8, rest, '/')) |s1| {
+                                pkg_len = s1;
+                            }
+                            if (pkg_len == 0) continue;
+                            const pkg_key = rest[0..pkg_len];
+                            if (!strListContains(seen_keys.items, pkg_key)) {
+                                const key_dup = try allocator.dupe(u8, pkg_key);
+                                try owned_strs.append(allocator, key_dup);
+                                try seen_keys.append(allocator, key_dup);
+                                const pkg_root = abs_path[0 .. start + pkg_len];
+                                _ = try appendPrebuiltFromPkgDir(allocator, pkg_root, pkg_key, target_key, &seen_pb_dirs, zig_argv, owned_strs);
+                            }
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (!matched) {
+                        if (std.mem.indexOf(u8, abs_path, "/src/")) |src_idx| {
+                            if (src_idx > 0) {
+                                const pkg_root = abs_path[0..src_idx];
+                                if (!strListContains(seen_keys.items, pkg_root)) {
+                                    const key_dup = try allocator.dupe(u8, pkg_root);
+                                    try owned_strs.append(allocator, key_dup);
+                                    try seen_keys.append(allocator, key_dup);
+                                    _ = try appendPrebuiltFromPkgDir(allocator, pkg_root, pkg_root, target_key, &seen_pb_dirs, zig_argv, owned_strs);
+                                }
+                            }
+                        }
+                    }
+                } else if (std.mem.startsWith(u8, line, "usedPkg=")) {
+                    const raw_pkg = line["usedPkg=".len..];
+                    if (raw_pkg.len == 0 or std.mem.startsWith(u8, raw_pkg, "cap:")) continue;
+                    var pkg_len: usize = raw_pkg.len;
+                    if (raw_pkg[0] == '@') {
+                        if (std.mem.indexOfScalar(u8, raw_pkg, '/')) |s1| {
+                            const after1 = raw_pkg[s1 + 1 ..];
+                            if (std.mem.indexOfScalar(u8, after1, '/')) |s2| {
+                                pkg_len = s1 + 1 + s2;
+                            }
+                        }
+                    } else if (std.mem.indexOfScalar(u8, raw_pkg, '/')) |s1| {
+                        pkg_len = s1;
+                    }
+                    const pkg = raw_pkg[0..pkg_len];
+                    if (!strListContains(seen_keys.items, pkg)) {
+                        const key_dup = try allocator.dupe(u8, pkg);
+                        try owned_strs.append(allocator, key_dup);
+                        try seen_keys.append(allocator, key_dup);
+                        try appendPrebuiltByPkgName(allocator, pkg, target_key, &seen_pb_dirs, zig_argv, owned_strs);
+                    }
+                }
+            }
+        } else |_| {}
+    }
+
+    // 2. Fallback pass: scan `task_file` for `@cap/<pkg>` imports
     const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, task_file, 2 * 1024 * 1024) catch return;
     defer allocator.free(content);
-
-    var seen_pkgs: std.ArrayList([]const u8) = .empty;
-    defer seen_pkgs.deinit(allocator);
 
     var pos: usize = 0;
     const needle = "@cap/";
     while (std.mem.indexOfPos(u8, content, pos, needle)) |idx| {
         const start = idx + needle.len;
         var end = start;
-        while (end < content.len and content[end] != '"' and content[end] != '\'' and content[end] != '/') : (end += 1) {}
-        pos = end + 1;
+        while (end < content.len and content[end] != '"' and content[end] != '\'' and content[end] != '/' and content[end] != ' ' and content[end] != '\t' and content[end] != '\n' and content[end] != '\r') : (end += 1) {}
+        pos = if (end < content.len) end + 1 else content.len;
         const pkg_name = content[start..end];
         if (pkg_name.len == 0) continue;
 
-        var already_seen = false;
-        for (seen_pkgs.items) |sp| {
-            if (std.mem.eql(u8, sp, pkg_name)) {
-                already_seen = true;
-                break;
-            }
+        const full_pkg = try std.fmt.allocPrint(allocator, "@cap/{s}", .{pkg_name});
+        if (strListContains(seen_keys.items, full_pkg)) {
+            allocator.free(full_pkg);
+            continue;
         }
-        if (already_seen) continue;
-        try seen_pkgs.append(allocator, pkg_name);
-
-        const roots = [_][]const u8{
-            "cap_modules/@cap",
-            "/data/dev/cp/packages/@cap",
-        };
-        for (roots) |root| {
-            const pb_dir = try std.fmt.allocPrint(allocator, "{s}/{s}/prebuilt/linux-x86_64", .{ root, pkg_name });
-            var dir = std.Io.Dir.openDir(.cwd(), main_mod.global_io, pb_dir, .{ .iterate = true }) catch {
-                allocator.free(pb_dir);
-                continue;
-            };
-            defer dir.close(main_mod.global_io);
-
-            const pkg_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ root, pkg_name });
-            defer allocator.free(pkg_dir);
-            const pkg_disp = try std.fmt.allocPrint(allocator, "@cap/{s}", .{pkg_name});
-            defer allocator.free(pkg_disp);
-            emitPackageLicenseNotice(allocator, pkg_dir, pkg_disp);
-
-            try owned_strs.append(allocator, pb_dir);
-            try zig_argv.append(allocator, "-L");
-            try zig_argv.append(allocator, pb_dir);
-            try zig_argv.append(allocator, "-rpath");
-            try zig_argv.append(allocator, pb_dir);
-
-            var static_archives: std.ArrayList([]u8) = .empty;
-            defer static_archives.deinit(allocator);
-            var shared_flags: std.ArrayList([]u8) = .empty;
-            defer shared_flags.deinit(allocator);
-
-            var it = dir.iterate();
-            while (try it.next(main_mod.global_io)) |entry| {
-                if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".a")) {
-                    const a_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ pb_dir, entry.name });
-                    try owned_strs.append(allocator, a_path);
-                    try static_archives.append(allocator, a_path);
-                } else if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".so")) {
-                    const lib_stem = entry.name[3 .. entry.name.len - 3];
-                    const lflag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib_stem});
-                    try owned_strs.append(allocator, lflag);
-                    try shared_flags.append(allocator, lflag);
-                }
-            }
-            // Append static shims (.a) before shared libs (-l) so ELF linkers resolve shim -> .so symbols
-            for (static_archives.items) |a_path| {
-                try zig_argv.append(allocator, a_path);
-            }
-            for (shared_flags.items) |lflag| {
-                try zig_argv.append(allocator, lflag);
-            }
-            // If package has C++ shim sources in c/, link libstdc++
-            if (static_archives.items.len > 0) {
-                const c_dir_path = try std.fmt.allocPrint(allocator, "{s}/c", .{pkg_dir});
-                defer allocator.free(c_dir_path);
-                if (std.Io.Dir.openDir(.cwd(), main_mod.global_io, c_dir_path, .{ .iterate = true })) |cdir_val| {
-                    var cdir = cdir_val;
-                    defer cdir.close(main_mod.global_io);
-                    var cit = cdir.iterate();
-                    while (try cit.next(main_mod.global_io)) |centry| {
-                        if (std.mem.endsWith(u8, centry.name, ".cpp") or std.mem.endsWith(u8, centry.name, ".cc") or std.mem.endsWith(u8, centry.name, ".cxx")) {
-                            try zig_argv.append(allocator, "-lstdc++");
-                            break;
-                        }
-                    }
-                } else |_| {}
-            }
-            break;
-        }
+        try owned_strs.append(allocator, full_pkg);
+        try seen_keys.append(allocator, full_pkg);
+        try appendPrebuiltByPkgName(allocator, full_pkg, target_key, &seen_pb_dirs, zig_argv, owned_strs);
     }
+}
+
+/// Scan `task.cp` for `from "@cap/<pkg>"` imports and collect `-L`, `-l`, `-rpath` flags
+/// for any prebuilt native `.so` libraries in `/data/dev/cp/packages/@cap/<pkg>/prebuilt/<os>-<arch>/`.
+pub fn collectCapPrebuiltLinkFlags(
+    allocator: std.mem.Allocator,
+    task_file: []const u8,
+    zig_argv: *std.ArrayList([]const u8),
+    owned_strs: *std.ArrayList([]u8),
+) !void {
+    return collectCapPrebuiltLinkFlagsEx(allocator, task_file, null, zig_argv, owned_strs);
 }
 
 pub fn printUsage() void {

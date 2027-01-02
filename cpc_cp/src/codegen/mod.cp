@@ -17,7 +17,7 @@ import {
 import { isCapHubSource } from "../resolver.cp";
 import { ModuleFeatures, emitEarlyPreludes } from "./prelude.cp";
 import { Codegen } from "./state.cp";
-import { escapeZigIdent, lowerStructBody } from "./zig_escape.cp";
+import { escapeZigIdent, isAllCapsConstIdent, lowerStructBody } from "./zig_escape.cp";
 import {
     checkTypeValidityAndCollectErrors, scanStmtTypes, fixedOrVecElemType,
 } from "./types_meta.cp";
@@ -343,9 +343,18 @@ fn collectExtraModuleMetadata(cg: *Codegen, item_ids: []const u32): RaiiColError
                                             .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
                                             else => false,
                                         };
+                                        const is_member_init = v.init_expr != NO_NODE && switch (cg.pool.getExpr(v.init_expr)) {
+                                            .Member => true,
+                                            else => false,
+                                        };
+                                        const is_type_ident_name = name.len > 0
+                                            && name[0] >= 'A' && name[0] <= 'Z'
+                                            && !isAllCapsConstIdent(name);
                                         if (is_explicit_type_ty
-                                            || (v.init_expr != NO_NODE
-                                                && (isTypeNamespaceExpr(cg, v.init_expr) || isTypeExpr(cg, v.init_expr))))
+                                            || (v.ty == NO_NODE && v.init_expr != NO_NODE
+                                                && (isTypeNamespaceExpr(cg, v.init_expr)
+                                                    || (isTypeExpr(cg, v.init_expr)
+                                                        && (!is_member_init || is_type_ident_name)))))
                                         {
                                             cg.type_namespace_vars.put(name, 1)?;
                                         }

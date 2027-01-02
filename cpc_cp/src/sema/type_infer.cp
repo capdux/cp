@@ -12,11 +12,11 @@ import std from "std";
 import { OwnedBytes, ManagedVec, ManagedStringMap, RaiiColError } from "cap:col";
 import { Span, NO_NODE } from "../span.cp";
 import {
-    IdRange, ExprId, StmtId, MemberExprId,
+    IdRange, ExprId, StmtId, MemberExprId, FuncId, ParamId,
     BinaryOp, BinExpr, CallExpr, MemberExpr, Lit, VarDeclKind,
 } from "../ast.cp";
 import {
-    SemaTypeId, NO_SEMA_TYPE, SemaStr, SemaField, SemaType, SemaBorrowType,
+    SemaTypeId, NO_SEMA_TYPE, SemaIdRange, SemaStr, SemaField, SemaType, SemaBorrowType,
     TY_U8, TY_I8, TY_U16, TY_I16, TY_I32, TY_U32, TY_I64, TY_U64,
     TY_I128, TY_U128, TY_ISIZE, TY_USIZE, TY_F32, TY_F64,
     TY_BOOL, TY_STRING, TY_VOID, TY_ANY, TY_PID, TY_UNKNOWN, TY_CSTR, TY_AUTO,
@@ -174,6 +174,26 @@ pub fn exprAsTypeArg(az: *Analyzer, expr_id: ExprId): RaiiColError!SemaTypeId? {
         .Ident => |id| return az.ty_pool.typeFromName(az.pool.identText(az.source, id))?,
         .ReflectType => |rt| return az.astTypeToSemaType(rt.target_ty)?,
         .TypeVal => |tv| return az.astTypeToSemaType(tv.target_ty)?,
+        .Question => |inner| {
+            if (ity := exprAsTypeArg(az, inner)?) {
+                return az.ty_pool.mkOptional(ity)?;
+            }
+            return null;
+        },
+        .Borrow => |b| {
+            if (ity := exprAsTypeArg(az, b.expr)?) {
+                return az.ty_pool.mkBorrow(ity, b.is_mut)?;
+            }
+            return null;
+        },
+        .Member => |mid| {
+            const m = az.pool.getMemberExpr(mid);
+            const prop = az.pool.identText(az.source, m.prop);
+            if (prop.len > 0) {
+                return az.ty_pool.typeFromName(prop)?;
+            }
+            return null;
+        },
         else => return null,
     }
 }
@@ -478,6 +498,123 @@ fn inferBinMode(az: *Analyzer, bin: BinExpr, emit: bool): RaiiColError!SemaTypeI
 // Call Expression Inference (`inferCallMode`)
 // ============================================================================
 
+fn substituteClassGenerics(
+    az: *Analyzer,
+    cls_gparams: IdRange,
+    cls_targs: SemaIdRange,
+    ret_ty: SemaTypeId,
+): RaiiColError!SemaTypeId {
+    if (cls_gparams.len == 0 || cls_targs.isEmpty() || ret_ty == NO_SEMA_TYPE) return ret_ty;
+    let sub_names = ManagedVec<[]const u8>.init(az.alloc);
+    let sub_types = ManagedVec<SemaTypeId>.init(az.alloc);
+    const gids = az.pool.getIdSlice(cls_gparams);
+    const targs = az.ty_pool.getTypeList(cls_targs);
+    let gi: usize = 0;
+    while (gi < gids.len && gi < targs.len) : (gi += 1) {
+        switch (az.pool.getGenericParam(gids[gi])) {
+            .Type => |gt| {
+                sub_names.push(az.pool.identText(az.source, gt.ident))?;
+                sub_types.push(targs[gi])?;
+            },
+            else => {},
+        }
+    }
+    if (sub_names.len > 0) {
+        return substituteGenericType(az, ret_ty, sub_names.asSlice(), sub_types.asSlice())?;
+    }
+    return ret_ty;
+}
+
+fn substituteFuncCallReturn(
+    az: *Analyzer,
+    fn_id: FuncId,
+    ret_ty: SemaTypeId,
+    args: []const ExprId,
+    skip_receiver: bool,
+): RaiiColError!SemaTypeId {
+    if (fn_id == NO_NODE || ret_ty == NO_SEMA_TYPE) return ret_ty;
+    const fdecl = az.pool.getFunc(fn_id);
+    const raw_pids = az.pool.getIdSlice(fdecl.params);
+    let eff_pids = ManagedVec<ParamId>.init(az.alloc);
+    let ri: usize = 0;
+    while (ri < raw_pids.len) : (ri += 1) {
+        const pid = raw_pids[ri];
+        if (skip_receiver) {
+            const pnm = az.pool.identText(az.source, az.pool.getParam(pid).ident);
+            if (std.mem.eql(u8, pnm, "_") || std.mem.eql(u8, pnm, "this") || std.mem.eql(u8, pnm, "self")) {
+                continue;
+            }
+        }
+        eff_pids.push(pid)?;
+    }
+    const pids = eff_pids.asSlice();
+
+    let sub_names = ManagedVec<[]const u8>.init(az.alloc);
+    let sub_types = ManagedVec<SemaTypeId>.init(az.alloc);
+    let pi: usize = 0;
+    while (pi < pids.len) : (pi += 1) {
+        const p = az.pool.getParam(pids[pi]);
+        if (p.is_comptime && p.ty != NO_NODE) {
+            switch (az.pool.getType(p.ty)) {
+                .Ref => |ptid| {
+                    if (std.mem.eql(u8, az.pool.identText(az.source, ptid), "type") && pi < args.len) {
+                        if (aty := exprAsTypeArg(az, args[pi])?) {
+                            sub_names.push(az.pool.identText(az.source, p.ident))?;
+                            sub_types.push(aty)?;
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
+    }
+    if (fdecl.generic_params.len > 0) {
+        let gp_set = ManagedStringMap<u8>.init(az.alloc);
+        const gids = az.pool.getIdSlice(fdecl.generic_params);
+        const has_explicit_targs = args.len >= gids.len + pids.len;
+        let gi: usize = 0;
+        while (gi < gids.len) : (gi += 1) {
+            switch (az.pool.getGenericParam(gids[gi])) {
+                .Type => |gt| {
+                    const gname = az.pool.identText(az.source, gt.ident);
+                    gp_set.put(gname, 1)?;
+                    if (has_explicit_targs) {
+                        if (aty := exprAsTypeArg(az, args[gi])?) {
+                            sub_names.push(gname)?;
+                            sub_types.push(aty)?;
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
+        if (!has_explicit_targs) {
+            let pj: usize = 0;
+            while (pj < pids.len) : (pj += 1) {
+                const p = az.pool.getParam(pids[pj]);
+                if (p.ty != NO_NODE && pj < args.len) {
+                    switch (az.pool.getType(p.ty)) {
+                        .Ref => |pid| {
+                            const pnm = az.pool.identText(az.source, pid);
+                            if (gp_set.contains(pnm)) {
+                                if (aty := tryInferExprType(az, args[pj])?) {
+                                    sub_names.push(pnm)?;
+                                    sub_types.push(aty)?;
+                                }
+                            }
+                        },
+                        else => {},
+                    }
+                }
+            }
+        }
+    }
+    if (sub_names.len > 0) {
+        return substituteGenericType(az, ret_ty, sub_names.asSlice(), sub_types.asSlice())?;
+    }
+    return ret_ty;
+}
+
 fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTypeId? {
     if (call.callee == NO_NODE) return TY_ANY;
     const args = az.pool.getIdSlice(call.args);
@@ -512,71 +649,7 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
                         const sig = az.func_sigs.items[fidx as usize];
                         if (sig.ret != NO_SEMA_TYPE) {
                             if (sig.func_id != NO_NODE) {
-                                const fdecl = az.pool.getFunc(sig.func_id);
-                                let sub_names = ManagedVec<[]const u8>.init(az.alloc);
-                                let sub_types = ManagedVec<SemaTypeId>.init(az.alloc);
-                                const pids = az.pool.getIdSlice(fdecl.params);
-                                let pi: usize = 0;
-                                while (pi < pids.len) : (pi += 1) {
-                                    const p = az.pool.getParam(pids[pi]);
-                                    if (p.is_comptime && p.ty != NO_NODE) {
-                                        switch (az.pool.getType(p.ty)) {
-                                            .Ref => |ptid| {
-                                                if (std.mem.eql(u8, az.pool.identText(az.source, ptid), "type") && pi < args.len) {
-                                                    if (aty := exprAsTypeArg(az, args[pi])?) {
-                                                        sub_names.push(az.pool.identText(az.source, p.ident))?;
-                                                        sub_types.push(aty)?;
-                                                    }
-                                                }
-                                            },
-                                            else => {},
-                                        }
-                                    }
-                                }
-                                if (fdecl.generic_params.len > 0) {
-                                    let gp_set = ManagedStringMap<u8>.init(az.alloc);
-                                    const gids = az.pool.getIdSlice(fdecl.generic_params);
-                                    const has_explicit_targs = args.len >= gids.len + pids.len;
-                                    let gi: usize = 0;
-                                    while (gi < gids.len) : (gi += 1) {
-                                        switch (az.pool.getGenericParam(gids[gi])) {
-                                            .Type => |gt| {
-                                                const gname = az.pool.identText(az.source, gt.ident);
-                                                gp_set.put(gname, 1)?;
-                                                if (has_explicit_targs) {
-                                                    if (aty := exprAsTypeArg(az, args[gi])?) {
-                                                        sub_names.push(gname)?;
-                                                        sub_types.push(aty)?;
-                                                    }
-                                                }
-                                            },
-                                            else => {},
-                                        }
-                                    }
-                                    if (!has_explicit_targs) {
-                                        let pj: usize = 0;
-                                        while (pj < pids.len) : (pj += 1) {
-                                            const p = az.pool.getParam(pids[pj]);
-                                            if (p.ty != NO_NODE && pj < args.len) {
-                                                switch (az.pool.getType(p.ty)) {
-                                                    .Ref => |pid| {
-                                                        const pnm = az.pool.identText(az.source, pid);
-                                                        if (gp_set.contains(pnm)) {
-                                                            if (aty := tryInferExprType(az, args[pj])?) {
-                                                                sub_names.push(pnm)?;
-                                                                sub_types.push(aty)?;
-                                                            }
-                                                        }
-                                                    },
-                                                    else => {},
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (sub_names.len > 0) {
-                                    return substituteGenericType(az, sig.ret, sub_names.asSlice(), sub_types.asSlice())?;
-                                }
+                                return substituteFuncCallReturn(az, sig.func_id, sig.ret, args, false)?;
                             }
                             return sig.ret;
                         }
@@ -666,7 +739,8 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
                                 while (mi < mids.len) : (mi += 1) {
                                     const m = az.pool.getFunc(mids[mi]);
                                     if (std.mem.eql(u8, az.pool.identText(az.source, m.ident), prop)) {
-                                        return if (m.return_type != NO_NODE) az.astTypeToSemaType(m.return_type)? else TY_VOID;
+                                        const rty = if (m.return_type != NO_NODE) az.astTypeToSemaType(m.return_type)? else TY_VOID;
+                                        return substituteFuncCallReturn(az, mids[mi], rty, args, true)?;
                                     }
                                 }
                             }
@@ -702,6 +776,79 @@ fn inferCallMode(az: *Analyzer, call: CallExpr, emit: bool): RaiiColError!SemaTy
                         }
                     },
                     else => {},
+                }
+
+                // Resolve static/instance methods on Class/Struct/Enum (same-file & cross-module)
+                // so `comptime T: type` and generic type parameters substitute into the return type.
+                if (obj_ty := tryInferExprType(az, mem.obj)?) {
+                    let base_ty = obj_ty;
+                    let adepth: usize = 0;
+                    while (adepth < 16) : (adepth += 1) {
+                        switch (az.ty_pool.get(base_ty)) {
+                            .BorrowType => |bt| { base_ty = bt.inner; },
+                            .RawPtr => |rp| { base_ty = rp.inner; },
+                            .Ref => |s| {
+                                if (target := az.type_aliases.get(az.ty_pool.strSlice(s))) {
+                                    base_ty = target;
+                                    continue;
+                                }
+                                break;
+                            },
+                            else => break,
+                        }
+                    }
+                    let target_cls_name: []const u8 = "";
+                    let cls_type_args = SemaIdRange.empty();
+                    switch (az.ty_pool.get(base_ty)) {
+                        .Ref => |s| { target_cls_name = az.ty_pool.strSlice(s); },
+                        .GenericInstance => |gi| {
+                            target_cls_name = az.ty_pool.strSlice(gi.name);
+                            cls_type_args = gi.type_args;
+                        },
+                        else => {},
+                    }
+                    if (target_cls_name.len > 0) {
+                        if (eidx := az.enums.get(target_cls_name)) {
+                            const einfo = az.enum_infos.items[eidx as usize];
+                            if (einfo.enum_id != NO_NODE) {
+                                const en = az.pool.getEnum(einfo.enum_id);
+                                const emids = az.pool.getIdSlice(en.methods);
+                                let emi: usize = 0;
+                                while (emi < emids.len) : (emi += 1) {
+                                    const em = az.pool.getFunc(emids[emi]);
+                                    if (std.mem.eql(u8, az.pool.identText(az.source, em.ident), prop)) {
+                                        const rty = if (em.return_type != NO_NODE) az.astTypeToSemaType(em.return_type)? else TY_VOID;
+                                        return substituteFuncCallReturn(az, emids[emi], rty, args, true)?;
+                                    }
+                                }
+                            }
+                        }
+                        let cur_cls = target_cls_name;
+                        let hops: usize = 0;
+                        while (hops < 32 && cur_cls.len > 0) : (hops += 1) {
+                            if (cidx := az.classes.get(cur_cls)) {
+                                const info = az.class_infos.items[cidx as usize];
+                                if (info.class_id != NO_NODE) {
+                                    const cls = az.pool.getClass(info.class_id);
+                                    const mids = az.pool.getIdSlice(cls.methods);
+                                    let mi: usize = 0;
+                                    while (mi < mids.len) : (mi += 1) {
+                                        const m = az.pool.getFunc(mids[mi]);
+                                        if (std.mem.eql(u8, az.pool.identText(az.source, m.ident), prop)) {
+                                            let rty = if (m.return_type != NO_NODE) az.astTypeToSemaType(m.return_type)? else TY_VOID;
+                                            if (hops == 0 && !cls_type_args.isEmpty() && cls.generic_params.len > 0) {
+                                                rty = substituteClassGenerics(az, cls.generic_params, cls_type_args, rty)?;
+                                            }
+                                            return substituteFuncCallReturn(az, mids[mi], rty, args, true)?;
+                                        }
+                                    }
+                                }
+                                cur_cls = if (!info.extends.isEmpty()) az.ty_pool.strSlice(info.extends) else "";
+                            } else {
+                                break;
+                            }
+                        }
+                    }
                 }
             }
         },

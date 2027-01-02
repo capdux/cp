@@ -10,6 +10,7 @@ import { IdRange, PatternId, StmtId, VarDeclKind } from "../ast.cp";
 import {
     SemaTypeId, SemaIdRange, SemaField, SemaType,
     SemaFixedArray, SemaResultType, SemaBorrowType, SemaGenericInstance,
+    SemaSentinelType, SemaAlignedType,
     TY_ANY,
 } from "./types.cp";
 import { Analyzer, SymbolKind, VarState, OwnershipState, isReservedWord } from "./state.cp";
@@ -111,6 +112,27 @@ fn substDepth(
         .CPtr => |inner| {
             const ni = substDepth(az, inner, param_names, arg_types, depth + 1)?;
             return if (ni == inner) ty else az.ty_pool.mkCPtr(ni)?;
+        },
+        .SentinelPtr => |sp| {
+            const ni = substDepth(az, sp.inner, param_names, arg_types, depth + 1)?;
+            if (ni == sp.inner) return ty;
+            return az.ty_pool.pushNode(SemaType{
+                SentinelPtr: SemaSentinelType{ inner: ni, sentinel: sp.sentinel },
+            });
+        },
+        .SentinelSlice => |ss| {
+            const ni = substDepth(az, ss.inner, param_names, arg_types, depth + 1)?;
+            if (ni == ss.inner) return ty;
+            return az.ty_pool.pushNode(SemaType{
+                SentinelSlice: SemaSentinelType{ inner: ni, sentinel: ss.sentinel },
+            });
+        },
+        .Aligned => |al| {
+            const ni = substDepth(az, al.inner, param_names, arg_types, depth + 1)?;
+            if (ni == al.inner) return ty;
+            return az.ty_pool.pushNode(SemaType{
+                Aligned: SemaAlignedType{ qual: al.qual, inner: ni },
+            });
         },
         .Map => |pair| {
             const nk = substDepth(az, pair.key, param_names, arg_types, depth + 1)?;

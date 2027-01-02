@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 export error HarnessError { OutOfMemory, EmptyTenantId, EmptyRunId, EmptyNodeId, DuplicateRun, DuplicateNode, RunNotFound, NodeNotFound, MissingDependency, SelfDependency, CycleDetected, InvalidState, RunNotActive, BudgetExceeded, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidCheckpoint, UnsupportedCheckpointVersion, ChecksumMismatch, TenantMismatch }
 
 export enum RunStatus {
@@ -72,7 +73,7 @@ export class TaskNode {
     node_id: []u8,
     role: []u8,
     prompt: []u8,
-    deps: std.ArrayListUnmanaged([]u8),
+    deps: ManagedVec<[]u8>,
     status: NodeStatus,
     max_revisions: u32,
     revision: u32,
@@ -84,7 +85,7 @@ export class TaskNode {
     last_score_bps: u32,
     created_at_ms: i64,
     updated_at_ms: i64,
-    critiques: std.ArrayListUnmanaged(CritiqueRecord),
+    critiques: ManagedVec<CritiqueRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn hasDep(dep_id: &[]u8): bool;
 }
@@ -101,7 +102,7 @@ export class ClaimedTask {
 }
 
 export class ClaimBatch {
-    tasks: std.ArrayListUnmanaged(ClaimedTask),
+    tasks: ManagedVec<ClaimedTask>,
     fn len(): usize;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -161,7 +162,7 @@ export class CheckpointArchive {
 }
 
 export class RunList {
-    run_ids: std.ArrayListUnmanaged([]u8),
+    run_ids: ManagedVec<[]u8>,
     fn len(): usize;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -175,8 +176,8 @@ export class PlanRun {
     abort_downstream_on_reject: bool,
     created_at_ms: i64,
     updated_at_ms: i64,
-    nodes: std.ArrayListUnmanaged(TaskNode),
-    node_index: std.StringHashMapUnmanaged(usize),
+    nodes: ManagedVec<TaskNode>,
+    node_index: ManagedStringMap<usize>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findNodeIndex(node_id: &[]u8): usize?;
     fn areDepsVerified(node_idx: usize): bool;
@@ -194,11 +195,11 @@ export fn writeI32LE(buf: []u8, offset: usize, val: i32);
 export fn readI32LE(buf: &[]u8, offset: usize): i32;
 export fn writeU64LE(buf: []u8, offset: usize, val: u64);
 export fn readU64LE(buf: &[]u8, offset: usize): u64;
-export fn appendU8(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u8): !void;
-export fn appendU32LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u32): !void;
-export fn appendU64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u64): !void;
-export fn appendI64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: i64): !void;
-export fn appendBytes(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
+export fn appendU8(out: &mut OwnedBytes, v: u8): !void;
+export fn appendU32LE(out: &mut OwnedBytes, v: u32): !void;
+export fn appendU64LE(out: &mut OwnedBytes, v: u64): !void;
+export fn appendI64LE(out: &mut OwnedBytes, v: i64): !void;
+export fn appendBytes(out: &mut OwnedBytes, s: &[]u8): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -216,8 +217,8 @@ export class HarnessOrchestrator {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_checkpoint_bytes: usize,
-    runs: std.ArrayListUnmanaged(PlanRun),
-    run_index: std.StringHashMapUnmanaged(usize),
+    runs: ManagedVec<PlanRun>,
+    run_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): HarnessOrchestrator;
     fn initWithOptions(alloc: std.mem.Allocator, zstd_level: i32, max_checkpoint_bytes: usize): !HarnessOrchestrator;
     fn __cp_deinit(_: &mut HarnessOrchestrator);
@@ -248,3 +249,13 @@ export class HarnessOrchestrator {
     fn reconcileRunStatus(run: &mut PlanRun, now_ms: i64);
 }
 
+export * from "./pluginKernel.cp";
+export * from "./compactionSpill.cp";
+export * from "./guardInteraction.cp";
+export * from "./subagentTeam.cp";
+export * from "./harnessSpec.cp";
+export * from "./experienceLedger.cp";
+export * from "./proposeProbeCompose.cp";
+export * from "./subagentBatches.cp";
+export * from "./ptcRpc.cp";
+export * from "./toolDeferral.cp";

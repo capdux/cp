@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error CronSchedulerError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyJobId, EmptyAgentId, EmptyCronExpr, EmptyRunId, EmptyDeadLetterId, InvalidCronExpr, InvalidCronField, InvalidCronRange, InvalidCronStep, CronNoMatch, InvalidInterval, InvalidFireAt, InvalidTimezoneOffset, InvalidLeaseTtl, InvalidConcurrencyLimit, TenantNotFound, TenantCapacityExceeded, JobAlreadyExists, JobNotFound, JobCapacityExceeded, JobAlreadyCompleted, JobCircuitOpen, JobNotActive, RunNotFound, LeaseMismatch, LeaseExpired, TenantConcurrencyExceeded, JobConcurrencyExceeded, DeadLetterNotFound, DlqCapacityExceeded, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
@@ -318,7 +319,7 @@ export class ScheduledJob {
     retry_at_ms: i64,
     retry_attempt: u32,
     retry_scheduled_ms: i64,
-    pending_misfires: std.ArrayListUnmanaged(i64),
+    pending_misfires: ManagedVec<i64>,
     consecutive_failures: u32,
     total_runs: u64,
     total_successes: u64,
@@ -371,9 +372,9 @@ export class TenantSchedulerState {
     run_seq: u64,
     dlq_seq: u64,
     lease_token_seq: u64,
-    jobs: std.ArrayListUnmanaged(ScheduledJob),
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
-    dlq: std.ArrayListUnmanaged(DeadLetterEntry),
+    jobs: ManagedVec<ScheduledJob>,
+    active_leases: ManagedVec<ActiveLease>,
+    dlq: ManagedVec<DeadLetterEntry>,
     fn init(alloc: std.mem.Allocator, tenant_id: &[]u8, max_concurrency: u32): !TenantSchedulerState;
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findJobIndex(job_id: &[]u8): usize?;
@@ -382,13 +383,15 @@ export class TenantSchedulerState {
     fn findDlqIndex(dlq_id: &[]u8): usize?;
 }
 
-export fn writeU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn writeU16LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): !void;
-export fn writeU32LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn writeI32LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i32): !void;
-export fn writeU64LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn writeI64LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn writeStr(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
+export fn writeU8(buf: &mut OwnedBytes, v: u8): !void;
+export fn writeU16LE(buf: &mut OwnedBytes, v: u16): !void;
+export fn writeU32LE(buf: &mut OwnedBytes, v: u32): !void;
+export fn writeI32LE(buf: &mut OwnedBytes, v: i32): !void;
+export fn writeU64LE(buf: &mut OwnedBytes, v: u64): !void;
+export fn writeI64LE(buf: &mut OwnedBytes, v: i64): !void;
+export fn writeStr(buf: &mut OwnedBytes, s: &[]u8): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -406,7 +409,7 @@ export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class CronSchedulerHub {
     alloc: std.mem.Allocator,
     config: CronSchedulerConfig,
-    tenants: std.ArrayListUnmanaged(TenantSchedulerState),
+    tenants: ManagedVec<TenantSchedulerState>,
     freed: bool,
     fn init(alloc: std.mem.Allocator): CronSchedulerHub;
     fn initWithConfig(alloc: std.mem.Allocator, config: CronSchedulerConfig): !CronSchedulerHub;
@@ -423,7 +426,7 @@ export class CronSchedulerHub {
     fn deleteJob(_: auto, tenant_id: &[]u8, job_id: &[]u8): !void;
     fn createLeaseForJob(_: auto, out_alloc: std.mem.Allocator, tenant: &mut TenantSchedulerState, job: &mut ScheduledJob, scheduled_at_ms: i64, jitter_ms: i64, now_ms: i64, attempt: u32, is_misfire_catchup: bool, is_manual_trigger: bool): !DueRunLease;
     fn triggerNow(_: auto, out_alloc: std.mem.Allocator, tenant_id: &[]u8, job_id: &[]u8, now_ms: i64): !DueRunLease;
-    fn pollTenantInternal(_: auto, out_alloc: std.mem.Allocator, tenant: &mut TenantSchedulerState, now_ms: i64, max_batch: usize, out_list: &mut std.ArrayListUnmanaged(DueRunLease)): !void;
+    fn pollTenantInternal(_: auto, out_alloc: std.mem.Allocator, tenant: &mut TenantSchedulerState, now_ms: i64, max_batch: usize, out_list: &mut ManagedVec<DueRunLease>): !void;
     fn pollDueRuns(_: auto, out_alloc: std.mem.Allocator, now_ms: i64, max_batch: usize): !DueRunBatch;
     fn pollTenantDueRuns(_: auto, out_alloc: std.mem.Allocator, tenant_id: &[]u8, now_ms: i64, max_batch: usize): !DueRunBatch;
     fn renewLease(_: auto, tenant_id: &[]u8, run_id: &[]u8, lease_token: u64, extend_ms: i64, now_ms: i64): !i64;
@@ -438,7 +441,7 @@ export class CronSchedulerHub {
     fn getJobSnapshot(out_alloc: std.mem.Allocator, tenant_id: &[]u8, job_id: &[]u8): !JobSnapshot;
     fn tenantStats(tenant_id: &[]u8): !TenantStats;
     fn stats(): HubStats;
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: (&[]u8)?): ![]u8;
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: (&[]u8)?): !OwnedBytes;
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, raw: &[]u8, tenant_count: u16, job_count: u16, zstd_level: i32): ![]u8;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): ![]u8;
@@ -447,3 +450,4 @@ export class CronSchedulerHub {
     fn importArchive(_: auto, archive: &[]u8): !RestoreReport;
 }
 
+export { DEFAULT_NIGHTLY_CRON_EXPR, DEFAULT_NIGHTLY_JOB_ID, DEFAULT_NIGHTLY_AGENT_ID, DEFAULT_NIGHTLY_TENANT_ID, DEFAULT_NIGHTLY_USER_ID, DEFAULT_NIGHTLY_JITTER_MS, DEFAULT_NIGHTLY_MAX_DURATION_MS, DEFAULT_NIGHTLY_MAX_CPU_LOAD_PCT, DEFAULT_NIGHTLY_MAX_TOKEN_BUDGET, DEFAULT_NIGHTLY_REQUIRE_IDLE_SEC, DEFAULT_NIGHTLY_MIN_MEM_MB, DEFAULT_NIGHTLY_DEFER_RETRY_MS, DEFAULT_NIGHTLY_HOT_TTL_MS, DEFAULT_NIGHTLY_HISTORY_CAPACITY, NIGHTLY_PHASE_COUNT, NightlyEvolutionError, NightlyWindowMode, NightlyPhaseKind, NightlyPhaseStatus, NightlyDeferReason, NightlyRunOutcome, NightlyDeferDetail, ResourceGateDecision, NightlyEvolutionConfig, NightlyHostProbe, evaluateResourceGate, formatCalendarDayKey, formatIdempotencyKey, NightlyPhaseInput, NightlyPhaseOutput, NightlyPhaseFn, NightlyPhaseCallback, NightlyPhaseResult, NightlyRunRecord, NightlyEvolutionReport, renderNightlyReportJson, renderNightlyReportMarkdown, NightlyEvolutionScheduler } from "./nightlyEvolutionJob.cp";

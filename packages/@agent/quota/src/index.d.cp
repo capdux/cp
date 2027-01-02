@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec, ManagedStringMap, ManagedAutoMap } from "cap:col";
 export error QuotaError { OutOfMemory, EmptyTenantId, InvalidQuotaLimits, InvalidClusterPolicy, InvalidLeaseTtl, InvalidZstdLevel, TenantNotFound, LeaseNotFound, TenantSuspended, ConcurrencyLimitExceeded, RateLimitExceeded, MemoryQuotaExceeded, StorageQuotaExceeded, DailyCostQuotaExceeded, ClusterOverloaded, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export enum TenantTier {
@@ -118,7 +119,7 @@ export fn utcDayFromMs(now_ms: u64): u64;
 export fn dupSlice(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -156,8 +157,8 @@ export class TenantRecord {
     total_leases_granted: u64,
     total_leases_expired: u64,
     total_rejections: u64,
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
-    rpm_timestamps: std.ArrayListUnmanaged(u64),
+    active_leases: ManagedVec<ActiveLease>,
+    rpm_timestamps: ManagedVec<u64>,
     rpm_head: usize,
     fn init(alloc: std.mem.Allocator, tenant_id: &[]u8, tier: TenantTier, limits: QuotaLimits): !TenantRecord;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -181,9 +182,9 @@ export class TenantQuotaHub {
     total_active_runs: u32,
     total_memory_bytes: u64,
     total_cluster_rejections: u64,
-    tenants: std.ArrayListUnmanaged(TenantRecord),
-    tenant_index: std.StringHashMapUnmanaged(usize),
-    lease_owner: std.AutoHashMapUnmanaged(u64, usize),
+    tenants: ManagedVec<TenantRecord>,
+    tenant_index: ManagedStringMap<usize>,
+    lease_owner: ManagedAutoMap<u64, usize>,
     fn init(alloc: std.mem.Allocator): TenantQuotaHub;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: TenantQuotaHubConfig): !TenantQuotaHub;
     fn __cp_deinit(_: &mut TenantQuotaHub);
@@ -209,7 +210,7 @@ export class TenantQuotaHub {
     fn canAdmit(tenant_id: &[]u8, now_ms: u64, opts: LeaseAcquireOptions): bool;
     fn getTenantLimits(tenant_id: &[]u8): !QuotaLimits;
     fn countTenantsByTier(tier: TenantTier): usize;
-    fn listHotTenants(_: auto, min_util_bps: u32, now_ms: u64, out_alloc: std.mem.Allocator): !std.ArrayListUnmanaged(HotTenantEntry);
+    fn listHotTenants(_: auto, min_util_bps: u32, now_ms: u64, out_alloc: std.mem.Allocator): !ManagedVec<HotTenantEntry>;
     fn getTenantSnapshot(_: auto, tenant_id: &[]u8, now_ms: u64): !TenantQuotaSnapshot;
     fn getClusterSnapshot(_: auto, now_ms: u64): ClusterQuotaSnapshot;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;

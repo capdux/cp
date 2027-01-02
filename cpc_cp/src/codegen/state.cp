@@ -353,6 +353,7 @@ pub struct Codegen {
     pub current_fn_ret_ty: TypeId = NO_NODE,
     pub current_stmt_idx: usize = 0,
     pub current_scope_depth: usize = 0,
+    pub fn_nesting_depth: u32 = 0,
     pub fast_borrow_path: bool = false,
     pub force_slow_borrow_path: bool = false,
     pub fast_borrow_path_hits: usize = 0,

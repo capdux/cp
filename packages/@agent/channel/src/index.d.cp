@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error ChannelRouterError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyAccountId, EmptyPeerId, EmptyMessageId, EmptySessionId, EmptyAgentId, EmptyDeliveryId, EmptyPairingCode, EmptyPayload, TenantAlreadyExists, TenantNotFound, TenantCapacityExceeded, ChannelAlreadyExists, ChannelNotFound, ChannelDisabled, ChannelCapacityExceeded, AccessDenied, SenderBlocked, PairingRequired, PairingCodeNotFound, PairingCodeExpired, PairingCodeAlreadyUsed, DuplicateMessage, SessionNotFound, SessionCapacityExceeded, InvalidChunkLimit, DeliveryNotFound, DeliveryAlreadyFinalized, OutboundCapacityExceeded, DeadLetterNotFound, DlqCapacityExceeded, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
@@ -187,7 +188,7 @@ export class ChunkResult {
     released: bool,
     channel: ChannelKind,
     max_bytes: usize,
-    chunks: std.ArrayListUnmanaged([]u8),
+    chunks: ManagedVec<[]u8>,
     fn count(): usize;
     fn at(idx: usize): &[]u8;
     fn deinit(_: auto);
@@ -216,7 +217,7 @@ export class DeliveryView {
 export class DeliveryBatch {
     alloc: std.mem.Allocator,
     released: bool,
-    items: std.ArrayListUnmanaged(DeliveryView),
+    items: ManagedVec<DeliveryView>,
     fn count(): usize;
     fn at(idx: usize): DeliveryView;
     fn deinit(_: auto);
@@ -271,17 +272,18 @@ export fn fnv1a64(data: &[]u8): u64;
 export fn fnv1a64Update(h_in: u64, data: &[]u8): u64;
 export fn fnv1a64UpdateByte(h_in: u64, b: u8): u64;
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn trimAscii(s: &[]u8): &[]u8;
 export fn asciiLowerEq(a: &[]u8, b: &[]u8): bool;
 export fn computeRouteKeyHash(tenant_id: &[]u8, channel: ChannelKind, account_id: &[]u8, peer_id: &[]u8, thread_id: &[]u8): u64;
 export fn formatDeterministicSessionId(alloc: std.mem.Allocator, tenant_id: &[]u8, route_key_hash: u64, generation: u32): ![]u8;
 export fn formatDeterministicPairingCode(alloc: std.mem.Allocator, tenant_id: &[]u8, channel: ChannelKind, account_id: &[]u8, peer_id: &[]u8, now_ms: i64, seq: u64): ![]u8;
-export fn writeU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn writeU16LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u16): !void;
-export fn writeU32LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn writeU64LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn writeI64LE(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn writeStr(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: &[]u8): !void;
+export fn writeU8(buf: &mut OwnedBytes, v: u8): !void;
+export fn writeU16LE(buf: &mut OwnedBytes, v: u16): !void;
+export fn writeU32LE(buf: &mut OwnedBytes, v: u32): !void;
+export fn writeU64LE(buf: &mut OwnedBytes, v: u64): !void;
+export fn writeI64LE(buf: &mut OwnedBytes, v: i64): !void;
+export fn writeStr(buf: &mut OwnedBytes, s: &[]u8): !void;
 export class BinReader {
     data: &[]u8,
     pos: usize,
@@ -387,13 +389,13 @@ export class OutboundDelivery {
 export class TenantRouterState {
     tenant_id: []u8,
     pairing_seq: u64,
-    channels: std.ArrayListUnmanaged(ChannelEndpoint),
-    access_rules: std.ArrayListUnmanaged(AccessRule),
-    pairing_codes: std.ArrayListUnmanaged(PairingRecord),
-    dedup_window: std.ArrayListUnmanaged(DedupEntry),
-    sessions: std.ArrayListUnmanaged(SessionBinding),
-    outbound: std.ArrayListUnmanaged(OutboundDelivery),
-    dlq: std.ArrayListUnmanaged(OutboundDelivery),
+    channels: ManagedVec<ChannelEndpoint>,
+    access_rules: ManagedVec<AccessRule>,
+    pairing_codes: ManagedVec<PairingRecord>,
+    dedup_window: ManagedVec<DedupEntry>,
+    sessions: ManagedVec<SessionBinding>,
+    outbound: ManagedVec<OutboundDelivery>,
+    dlq: ManagedVec<OutboundDelivery>,
     fn init(alloc: std.mem.Allocator, tenant_id: &[]u8): !TenantRouterState;
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findChannelIndex(channel: ChannelKind, account_id: &[]u8): usize?;
@@ -411,7 +413,7 @@ export class ChannelRouterHub {
     alloc: std.mem.Allocator,
     released: bool,
     config: ChannelRouterConfig,
-    tenants: std.ArrayListUnmanaged(TenantRouterState),
+    tenants: ManagedVec<TenantRouterState>,
     fn init(alloc: std.mem.Allocator): ChannelRouterHub;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: ChannelRouterConfig): !ChannelRouterHub;
     fn deinit(_: auto);
@@ -442,9 +444,9 @@ export class ChannelRouterHub {
     fn replayDeadLetter(_: auto, tenant_id: &[]u8, delivery_id: &[]u8, now_ms: i64): !void;
     fn purgeDeadLetter(_: auto, tenant_id: &[]u8, delivery_id: &[]u8): !void;
     fn stats(): RouterStats;
-    fn encodeDelivery(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, d: OutboundDelivery): !void;
+    fn encodeDelivery(buf: &mut OwnedBytes, d: OutboundDelivery): !void;
     fn decodeDelivery(r: &mut BinReader, alloc: std.mem.Allocator): !OutboundDelivery;
-    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: (&[]u8)?): ![]u8;
+    fn encodeRawPayload(out_alloc: std.mem.Allocator, filter_tenant: (&[]u8)?): !OwnedBytes;
     fn buildArchiveFrame(out_alloc: std.mem.Allocator, raw: &[]u8, tenant_count: u16, session_count: u16, zstd_level: i32): ![]u8;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportArchiveWithLevel(out_alloc: std.mem.Allocator, zstd_level: i32): ![]u8;
@@ -453,3 +455,4 @@ export class ChannelRouterHub {
     fn importArchive(_: auto, archive: &[]u8): !RestoreReport;
 }
 
+import {  } from "./im/index.cp";

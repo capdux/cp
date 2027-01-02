@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error MemoryGraphError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyEntityId, EmptyEntityType, EmptyEntityName, EmptyEdgeId, EmptyRelationType, EmptyAttrKey, InvalidConfidence, InvalidTimeRange, InvalidTimestamp, InvalidDepth, InvalidMaxResults, SelfLoopNotAllowed, TenantNotFound, TenantCapacityExceeded, EntityNotFound, EntityCapacityExceeded, EdgeNotFound, EdgeAlreadyExists, EdgeAlreadyInvalidated, EdgeCapacityExceeded, AttrCapacityExceeded, DuplicateAttrKey, PathNotFound, InvalidArchiveMagic, UnsupportedArchiveVersion, TruncatedArchive, CorruptArchive, ChecksumMismatch, ArchiveTooLarge, ZstdError }
 
 export enum EdgeStatus {
@@ -314,7 +315,7 @@ export fn writeU64LeSlice(dst: []u8, v: u64);
 export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -345,7 +346,7 @@ export class EntityRecord {
     version: u32,
     created_at_ms: i64,
     updated_at_ms: i64,
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    attributes: ManagedVec<AttrKvOwned>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -364,7 +365,7 @@ export class EdgeRecord {
     invalidation_reason: []u8,
     superseded_by_edge_id: []u8,
     status: EdgeStatus,
-    attributes: std.ArrayListUnmanaged(AttrKvOwned),
+    attributes: ManagedVec<AttrKvOwned>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -373,19 +374,19 @@ export class TenantGraph {
     next_edge_seq: u64,
     functional_conflict_count: u64,
     latest_update_ms: i64,
-    entities: std.ArrayListUnmanaged(EntityRecord),
-    edges: std.ArrayListUnmanaged(EdgeRecord),
+    entities: ManagedVec<EntityRecord>,
+    edges: ManagedVec<EdgeRecord>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
     fn findEntityIndex(entity_id: &[]u8): usize?;
     fn findEdgeIndex(edge_id: &[]u8): usize?;
 }
 
-export fn cloneAttrList(alloc: std.mem.Allocator, attrs: &[]AttrKv, max_attrs: usize): !std.ArrayListUnmanaged(AttrKvOwned);
+export fn cloneAttrList(alloc: std.mem.Allocator, attrs: &[]AttrKv, max_attrs: usize): !ManagedVec<AttrKvOwned>;
 export fn cloneOwnedAttrSlice(alloc: std.mem.Allocator, src: &[]AttrKvOwned): ![]AttrKvOwned;
 export fn asciiContainsIgnoreCase(haystack: &[]u8, needle: &[]u8): bool;
 export fn buildEntityView(alloc: std.mem.Allocator, rec: &EntityRecord): !EntityView;
 export fn buildEdgeView(alloc: std.mem.Allocator, rec: &EdgeRecord): !EdgeView;
-export fn appendLimited(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), chunk: &[]u8, max_chars: usize): !bool;
+export fn appendLimited(alloc: std.mem.Allocator, out: &mut OwnedBytes, chunk: &[]u8, max_chars: usize): !bool;
 export fn renderSubgraphContext(alloc: std.mem.Allocator, subgraph: SubgraphView, options: ContextRenderOptions): ![]u8;
 export class BfsItem {
     entity_idx: usize,
@@ -395,7 +396,7 @@ export class BfsItem {
 export class MemoryGraphHub {
     alloc: std.mem.Allocator,
     config: MemoryGraphConfig,
-    tenants: std.ArrayListUnmanaged(TenantGraph),
+    tenants: ManagedVec<TenantGraph>,
     total_upserts: u64,
     total_relations_added: u64,
     total_functional_supersessions: u64,
@@ -437,7 +438,7 @@ export class MemoryGraphHub {
     fn getMetrics(): GraphHubMetrics;
     fn renderMarkdownReport(alloc: std.mem.Allocator): ![]u8;
     fn serializeAttrs(w: &mut BinWriter, attrs: &[]AttrKvOwned): !void;
-    fn deserializeAttrs(r: &mut BinReader, alloc: std.mem.Allocator, max_attrs: usize): !std.ArrayListUnmanaged(AttrKvOwned);
+    fn deserializeAttrs(r: &mut BinReader, alloc: std.mem.Allocator, max_attrs: usize): !ManagedVec<AttrKvOwned>;
     fn serializeTenant(w: &mut BinWriter, tenant: &TenantGraph): !void;
     fn deserializeTenant(r: &mut BinReader, alloc: std.mem.Allocator, config: MemoryGraphConfig, entities_total: &mut usize, edges_total: &mut usize): !TenantGraph;
     fn buildArchiveFrame(alloc: std.mem.Allocator, raw: &[]u8, tenant_count: u32, level: i32, max_archive_bytes: usize): ![]u8;
@@ -448,3 +449,5 @@ export class MemoryGraphHub {
     fn importArchive(_: auto, archive: &[]u8, replace_existing: bool): !ArchiveImportReport;
 }
 
+import {  } from "./hypercube.cp";
+export { HypercubeError, TAG_BIT_SAFETY, TAG_BIT_CONSTRAINT, TAG_BIT_DESIGNATOR, TAG_BIT_THERMAL, TAG_BIT_POWER, TAG_BIT_SCHEDULE, TAG_BIT_COST, TAG_BIT_RULE, TAG_BIT_CROSS_APP, RANK_SYS_PINNED_SAFETY, RANK_EXACT_ENTITY, RANK_GRAPH_1HOP_FLOOR, RANK_PINNED_BOOST, SQLITE_WAL_PRAGMAS, SQLITE_HYPERCUBE_SCHEMA_DDL, buildSqliteRememberSql, buildSqliteFtsInsertSql, buildSqliteEdgeUpsertSql, buildSqliteSkillResolveSql, buildSqliteRecallSql, ScopeLayer, Visibility, MemoryTier, OverlayCascadeMode, HypercubeCoord, AccessContext, VisibilityDecision, parseScopeLayer, scopeLayerName, formatCanonicalLayerKey, csvHasToken, canRead, canWrite, evaluateReadDecision, HypercubeMemoryInput, HypercubeEdgeInput, RecallOptions, RecallItem, RecallResult, OneHopNeighborEdge, OneHopExpansion, SkillOverlayInput, ResolvedSkillItem, SkillResolution, SkillOverlayResolver, InspectorOptions, LayerStat, InspectorSnapshot, CompactionReport, HypercubeStore } from "./hypercube.cp";

@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error DocChunkerError { OutOfMemory, InvalidConfig, EmptyTenantId, EmptyDocId, EmptyDocument, EmptyQuote, InvalidChunkParams, OverlapTooLarge, TenantNotFound, TenantCapacityExceeded, DocumentNotFound, DocumentCapacityExceeded, ChunkNotFound, ChunkCapacityExceeded, InvalidAnchorRange, ArchiveTooSmall, ArchiveTooLarge, InvalidArchiveMagic, UnsupportedArchiveVersion, UnsupportedArchiveFlags, ChecksumMismatch, CorruptArchive, ZstdError }
 
 export enum DocFormat {
@@ -223,7 +224,7 @@ export class LineSpan {
 
 export class LineIndex {
     alloc: std.mem.Allocator,
-    lines: std.ArrayListUnmanaged(LineSpan),
+    lines: ManagedVec<LineSpan>,
     fn build(alloc: std.mem.Allocator, text: &[]u8): !LineIndex;
     fn deinit(_: auto);
     fn lineCount(): u32;
@@ -248,7 +249,7 @@ export fn isTableSeparatorLine(line: &[]u8): bool;
 export fn isTableRowLine(line: &[]u8): bool;
 export fn buildHeadingBreadcrumb(alloc: std.mem.Allocator, stack: &[DEFAULT_MAX_HEADING_DEPTH]&[]u8, sep: &[]u8): ![]u8;
 export fn findSafeSplitPoint(text: &[]u8, start: usize, max_bytes: usize): usize;
-export fn appendProseRangeChunks(alloc: std.mem.Allocator, out_chunks: &mut std.ArrayListUnmanaged(DocumentChunk), doc_id: &[]u8, full_text: &[]u8, range_start: usize, range_end: usize, kind: ChunkKind, line_index: &LineIndex, heading_path: &[]u8, symbol_name: &[]u8, config: ChunkConfig, enable_overlap: bool): !void;
+export fn appendProseRangeChunks(alloc: std.mem.Allocator, out_chunks: &mut ManagedVec<DocumentChunk>, doc_id: &[]u8, full_text: &[]u8, range_start: usize, range_end: usize, kind: ChunkKind, line_index: &LineIndex, heading_path: &[]u8, symbol_name: &[]u8, config: ChunkConfig, enable_overlap: bool): !void;
 export class MdAtom {
     kind: ChunkKind,
     start: usize,
@@ -257,7 +258,7 @@ export class MdAtom {
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
-export fn chunkMarkdown(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut std.ArrayListUnmanaged(DocumentChunk)): !void;
+export fn chunkMarkdown(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut ManagedVec<DocumentChunk>): !void;
 export fn isIdentChar(c: u8): bool;
 export fn extractCodeSymbol(line: &[]u8): (&[]u8)?;
 export fn isCommentLine(line: &[]u8): bool;
@@ -269,19 +270,19 @@ export class CodeBlockSpan {
     kind: ChunkKind,
 }
 
-export fn chunkCode(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut std.ArrayListUnmanaged(DocumentChunk)): !void;
-export fn chunkProse(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut std.ArrayListUnmanaged(DocumentChunk)): !void;
-export fn chunkJsonLines(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut std.ArrayListUnmanaged(DocumentChunk)): !void;
+export fn chunkCode(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut ManagedVec<DocumentChunk>): !void;
+export fn chunkProse(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut ManagedVec<DocumentChunk>): !void;
+export fn chunkJsonLines(alloc: std.mem.Allocator, doc_id: &[]u8, text: &[]u8, line_index: &LineIndex, config: ChunkConfig, out_chunks: &mut ManagedVec<DocumentChunk>): !void;
 export fn chunkDocument(alloc: std.mem.Allocator, doc_id: &[]u8, content: &[]u8, config: ChunkConfig): !ChunkResult;
 export fn diffDocumentChunks(alloc: std.mem.Allocator, old_chunks: &[]DocumentChunk, new_chunks: &[]DocumentChunk): !ChunkDiffReport;
 export fn countNewlines(s: &[]u8): u32;
 export fn makeCitationFailure(alloc: std.mem.Allocator, reason: CitationFailureReason, content_hash: u64, heading_path: &[]u8): !CitationVerifyResult;
 export fn verifyCitationQuote(alloc: std.mem.Allocator, chunk: &DocumentChunk, quote: &[]u8, expected_content_hash: u64): !CitationVerifyResult;
 export fn verifyCitationQuoteWithHeading(alloc: std.mem.Allocator, chunk: &DocumentChunk, quote: &[]u8, expected_content_hash: u64, expected_heading_path: &[]u8): !CitationVerifyResult;
-export fn appendU8(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u8): !void;
-export fn appendU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn appendU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn appendBytesWithLen(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: &[]u8): !void;
+export fn appendU8(buf: &mut OwnedBytes, v: u8): !void;
+export fn appendU32Le(buf: &mut OwnedBytes, v: u32): !void;
+export fn appendU64Le(buf: &mut OwnedBytes, v: u64): !void;
+export fn appendBytesWithLen(buf: &mut OwnedBytes, data: &[]u8): !void;
 export fn readU32LeAt(data: &[]u8, off: usize): u32;
 export fn readU64LeAt(data: &[]u8, off: usize): u64;
 export class BinReader {
@@ -310,7 +311,7 @@ export class DocRecord {
 
 export class TenantBucket {
     tenant_id: []u8,
-    docs: std.ArrayListUnmanaged(DocRecord),
+    docs: ManagedVec<DocRecord>,
     total_ingests: u64,
     total_reused_chunks: u64,
     total_embedded_chunks: u64,
@@ -321,7 +322,7 @@ export class TenantBucket {
 export class DocChunkerHub {
     alloc: std.mem.Allocator,
     config: HubConfig,
-    tenants: std.ArrayListUnmanaged(TenantBucket),
+    tenants: ManagedVec<TenantBucket>,
     total_citation_checks: u64,
     total_citation_passed: u64,
     total_citation_rejected: u64,
@@ -346,7 +347,7 @@ export class DocChunkerHub {
     fn getTenantStats(tenant_id: &[]u8): !TenantDocStats;
     fn getMetrics(): HubMetrics;
     fn renderMarkdownReport(out_alloc: std.mem.Allocator): ![]u8;
-    fn serializeTenantBucket(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, t: &TenantBucket): !void;
+    fn serializeTenantBucket(buf: &mut OwnedBytes, t: &TenantBucket): !void;
     fn encodeRawToDck1Frame(out_alloc: std.mem.Allocator, raw: &[]u8, doc_count: u32): ![]u8;
     fn exportArchive(out_alloc: std.mem.Allocator): ![]u8;
     fn exportTenantArchive(out_alloc: std.mem.Allocator, tenant_id: &[]u8): ![]u8;

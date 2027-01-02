@@ -661,6 +661,16 @@ pub fn checkBorrowOnExprImpl(cg: *Codegen, expr_id: ExprId): RaiiColError!void {
             }
         },
         .Borrow => |b| {
+            let is_comptime_type_param = false;
+            if (b.expr != NO_NODE) {
+                switch (cg.pool.getExpr(b.expr)) {
+                    .Ident => |id| {
+                        is_comptime_type_param = cg.type_param_names.contains(cg.astIdentText(id));
+                    },
+                    else => {},
+                }
+            }
+            if (is_comptime_type_param) return;
             if (b.is_mut) {
                 checkMutationAllowedInternal(cg, b.expr, "mutable borrow '*'")?;
             } else {

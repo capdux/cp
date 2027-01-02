@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error RateShieldError { OutOfMemory, InvalidConfig, EmptyKeyId, EmptyProvider, EmptyTenantId, DuplicateKeyId, KeyNotFound, TenantNotFound, LeaseNotFound, RateLimitExceeded, TokenLimitExceeded, ConcurrencyLimitExceeded, CircuitOpen, RetryBudgetExhausted, NoHealthyKeyAvailable, InvalidHeaderValue, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export enum KeyTier {
@@ -372,7 +373,7 @@ export class ActiveLease {
 
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -403,9 +404,9 @@ export fn inspectArchiveHeader(archive: &[]u8): !ArchiveHeader;
 export class RateShieldHub {
     alloc: std.mem.Allocator,
     config: RateShieldConfig,
-    keys: std.ArrayListUnmanaged(KeyEntry),
-    tenant_limits: std.ArrayListUnmanaged(TenantLimitEntry),
-    active_leases: std.ArrayListUnmanaged(ActiveLease),
+    keys: ManagedVec<KeyEntry>,
+    tenant_limits: ManagedVec<TenantLimitEntry>,
+    active_leases: ManagedVec<ActiveLease>,
     retry_budget: RetryBudget,
     stats: ShieldStats,
     next_lease_id: u64,
@@ -455,144 +456,4 @@ export class KeyPoolRouter {
     fn importSnapshot(_: auto, archive: &[]u8): !RestoreReport;
 }
 
-export enum ToolBreakerState {
-    closed = 0,
-    open = 1,
-    half_open = 2
-}
-
-export enum ToolGovDecisionKind {
-    allowed = 0,
-    reject_unknown_tool = 1,
-    reject_circuit_open = 2,
-    reject_duplicate_call = 3,
-    reject_concurrency_limit = 4,
-    reject_rate_limit = 5,
-    reject_cost_limit = 6,
-    reject_lease_table_full = 7
-}
-
-export enum ToolReleaseStatus {
-    ok = 0,
-    invalid_lease = 1,
-    already_released = 2
-}
-
-export class ToolGovPolicy {
-    tool_id: u32,
-    max_concurrency: u32,
-    max_calls_per_window: u32,
-    window_ms: u64,
-    dedupe_window_ms: u64,
-    failure_trip_threshold: u32,
-    cooldown_ms: u64,
-    max_cost_micro_usd_per_window: u64,
-    fn defaults(tool_id: u32): ToolGovPolicy;
-    fn isValid(): bool;
-}
-
-export class ToolLeaseHandle {
-    lease_id: u64,
-    tool_id: u32,
-    slot_idx: u16,
-    is_probe: bool,
-    fn isValid(): bool;
-}
-
-export class ToolAcquireDecision {
-    kind: ToolGovDecisionKind,
-    lease: ToolLeaseHandle,
-    breaker_state: ToolBreakerState,
-    active_concurrency: u32,
-    window_calls_used: u32,
-    window_cost_used_micro_usd: u64,
-}
-
-export class ToolGovToolSnapshot {
-    tool_id: u32,
-    breaker_state: ToolBreakerState,
-    active_concurrency: u32,
-    consecutive_failures: u32,
-    window_calls_used: u32,
-    window_cost_used_micro_usd: u64,
-    total_allowed: u64,
-    total_rejected: u64,
-    total_trips: u64,
-}
-
-export class ToolGovernorStats {
-    registered_tools: usize,
-    active_leases: usize,
-    total_acquires: u64,
-    total_allowed: u64,
-    total_releases: u64,
-    rejected_unknown: u64,
-    rejected_circuit_open: u64,
-    rejected_duplicate: u64,
-    rejected_concurrency: u64,
-    rejected_rate_limit: u64,
-    rejected_cost_limit: u64,
-    duplicate_release_rejects: u64,
-}
-
-export class AgentToolGovernor {
-    tools: [TOOL_GOV_MAX_TOOLS]ToolGovSlot,
-    tool_count: usize,
-    dedupe: [TOOL_GOV_MAX_DEDUPE_ENTRIES]DedupeSlot,
-    dedupe_cursor: usize,
-    leases: [TOOL_GOV_MAX_ACTIVE_LEASES]ActiveLeaseSlot,
-    active_leases: usize,
-    next_lease_id: u64,
-    last_now_ms: u64,
-    total_acquires: u64,
-    total_allowed: u64,
-    total_releases: u64,
-    rejected_unknown: u64,
-    rejected_circuit_open: u64,
-    rejected_duplicate: u64,
-    rejected_concurrency: u64,
-    rejected_rate_limit: u64,
-    rejected_cost_limit: u64,
-    duplicate_release_rejects: u64,
-    fn init(): AgentToolGovernor;
-    fn monotonicNow(_: auto, now_ms: u64): u64;
-    fn findToolSlot(tool_id: u32): usize?;
-    fn pruneAndSumWindow(_: auto, t_idx: usize, eff_now_ms: u64): [2]u64;
-    fn isDuplicateInWindow(tool_id: u32, args_hash: u64, eff_now_ms: u64): bool;
-    fn recordDedupe(_: auto, tool_id: u32, args_hash: u64, expires_at_ms: u64);
-    fn registerTool(_: auto, policy: ToolGovPolicy): bool;
-    fn acquireToolCall(_: auto, tool_id: u32, args_hash: u64, est_cost_micro_usd: u64, now_ms: u64): ToolAcquireDecision;
-    fn releaseToolCall(_: auto, lease: ToolLeaseHandle, succeeded: bool, actual_cost_micro_usd: u64, now_ms: u64): ToolReleaseStatus;
-    fn getToolSnapshot(_: auto, tool_id: u32, now_ms: u64): ToolGovToolSnapshot?;
-    fn stats(): ToolGovernorStats;
-}
-
-export enum LoopAction {
-    Allow,
-    RepeatLoop,
-    PingPongLoop
-}
-
-export class CallSignature {
-    tool_hash: u64,
-    args_hash: u64,
-    fn fromBytes(tool_name: &[]u8, args: &[]u8): CallSignature;
-    fn eql(other: CallSignature): bool;
-}
-
-export class LoopGuard {
-    ring: []CallSignature,
-    write_pos: usize,
-    count: usize,
-    max_consecutive_repeats: usize,
-    max_ping_pong_cycles: usize,
-    fn init(ring_buf: &mut []CallSignature, max_consecutive_repeats: usize, max_ping_pong_cycles: usize): LoopGuard?;
-    fn reset(_: auto);
-    fn recentAt(ago: usize): CallSignature;
-    fn recordAndCheck(_: auto, sig: CallSignature): LoopAction;
-}
-
-
-// Re-exported constants from ./toolGovernor.cp
-export const TOOL_GOV_MAX_WINDOW_EVENTS: usize = 64;
-export const TOOL_GOV_INVALID_LEASE: u64 = 0;
+export { TOOL_GOV_MAX_TOOLS, TOOL_GOV_MAX_WINDOW_EVENTS, TOOL_GOV_MAX_DEDUPE_ENTRIES, TOOL_GOV_MAX_ACTIVE_LEASES, TOOL_GOV_INVALID_LEASE, ToolBreakerState, ToolGovDecisionKind, ToolReleaseStatus, ToolGovPolicy, ToolLeaseHandle, ToolAcquireDecision, ToolGovToolSnapshot, ToolGovernorStats, AgentToolGovernor, LoopAction, CallSignature, LoopGuard } from "./toolGovernor.cp";

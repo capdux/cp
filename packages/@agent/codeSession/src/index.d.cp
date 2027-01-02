@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error SessionError { OutOfMemory, EmptyTenantId, EmptySessionId, EmptyModelId, EmptyPath, SessionNotFound, SessionAlreadyExists, NodeNotFound, TenantMismatch, ModelNotFound, ModelAlreadyExists, NoEligibleModel, CompressionFailed, DecompressionFailed, InvalidSnapshotBlob }
 
@@ -34,16 +35,16 @@ export enum CapabilityTier {
 
 export fn dupeOrEmpty(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
 export fn freeIfNonEmpty(alloc: std.mem.Allocator, slice: []u8);
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u32): !void;
-export fn writeU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: u64): !void;
-export fn writeI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, v: i64): !void;
-export fn writeLenSlice(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, data: &[]u8): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, v: u32): !void;
+export fn writeU64Le(buf: &mut OwnedBytes, v: u64): !void;
+export fn writeI64Le(buf: &mut OwnedBytes, v: i64): !void;
+export fn writeLenSlice(buf: &mut OwnedBytes, data: &[]u8): !void;
 export fn readU32Le(data: &[]u8, pos: &mut usize): !u32;
 export fn readU64Le(data: &[]u8, pos: &mut usize): !u64;
 export fn readI64Le(data: &[]u8, pos: &mut usize): !i64;
 export fn readLenSlice(data: &[]u8, pos: &mut usize): !&[]u8;
 export fn computeContentHash(content: &[]u8): u64;
-export fn appendU32Decimal(out: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, value: u32): !void;
+export fn appendU32Decimal(out: &mut OwnedBytes, value: u32): !void;
 export class MessageInput {
     role: MessageRole,
     content: &[]u8,
@@ -83,7 +84,7 @@ export class SessionRecord {
     next_node_id: u64,
     created_at_ms: i64,
     updated_at_ms: i64,
-    nodes: std.ArrayListUnmanaged(SessionNode),
+    nodes: ManagedVec<SessionNode>,
     fn findNodeIndex(node_id: u64): usize?;
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
@@ -111,7 +112,7 @@ export class LinearMessage {
 }
 
 export class LinearHistory {
-    messages: std.ArrayListUnmanaged(LinearMessage),
+    messages: ManagedVec<LinearMessage>,
     used_tokens: u32,
     total_branch_nodes: usize,
     dropped_nodes: usize,
@@ -145,7 +146,7 @@ export class SessionStore {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     next_fork_seq: u64,
-    sessions: std.ArrayListUnmanaged(SessionRecord),
+    sessions: ManagedVec<SessionRecord>,
     active: bool,
     fn init(alloc: std.mem.Allocator): SessionStore;
     fn initWithZstdLevel(alloc: std.mem.Allocator, zstd_level: i32): SessionStore;
@@ -192,7 +193,7 @@ export class FileDiagnosticEntry {
     file_path: []u8,
     content_hash: u64,
     updated_at_ms: i64,
-    items: std.ArrayListUnmanaged(DiagnosticItem),
+    items: ManagedVec<DiagnosticItem>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -215,7 +216,7 @@ export class DiagRef {
 
 export class DiagnosticCache {
     alloc: std.mem.Allocator,
-    entries: std.ArrayListUnmanaged(FileDiagnosticEntry),
+    entries: ManagedVec<FileDiagnosticEntry>,
     active: bool,
     fn init(alloc: std.mem.Allocator): DiagnosticCache;
     fn __cp_deinit(_: &mut DiagnosticCache);
@@ -299,7 +300,7 @@ export class ModelRouter {
     alloc: std.mem.Allocator,
     failure_threshold: u32,
     cooldown_ms: i64,
-    models: std.ArrayListUnmanaged(RegisteredModel),
+    models: ManagedVec<RegisteredModel>,
     active: bool,
     fn init(alloc: std.mem.Allocator): ModelRouter;
     fn initWithPolicy(alloc: std.mem.Allocator, failure_threshold: u32, cooldown_ms: i64): ModelRouter;
@@ -318,3 +319,4 @@ export class ModelRouter {
     fn selectModel(_: auto, alloc: std.mem.Allocator, req: RouteRequest): !RouteDecision;
 }
 
+export * from "./sessionDeep.cp";

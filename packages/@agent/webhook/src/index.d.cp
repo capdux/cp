@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error WebhookError { OutOfMemory, InvalidUrl, InsecureScheme, CredentialsInUrl, SsrfBlocked, InvalidSecret, InvalidSignatureHeader, TimestampOutOfWindow, SignatureMismatch, EmptyTenantId, EmptyEndpointId, EmptyEventType, DuplicateEndpoint, EndpointNotFound, DeliveryNotFound, DeliveryNotInFlight, InvalidConfig, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export enum EndpointStatus {
@@ -72,7 +73,7 @@ export class ClaimedDelivery {
 
 export class ClaimedDeliveryBatch {
     alloc: std.mem.Allocator,
-    items: std.ArrayListUnmanaged(ClaimedDelivery),
+    items: ManagedVec<ClaimedDelivery>,
     fn init(alloc: std.mem.Allocator): ClaimedDeliveryBatch;
     fn __cp_deinit(_: &mut ClaimedDeliveryBatch);
     fn deinit(_: auto);
@@ -144,7 +145,7 @@ export fn parseU64Decimal(s: &[]u8): u64?;
 export fn constantTimeEql64(a: &[64]u8, b: &[64]u8): bool;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -182,7 +183,7 @@ export class EndpointRecord {
     tenant_id: []u8,
     url: []u8,
     secret: []u8,
-    event_filters: std.ArrayListUnmanaged([]u8),
+    event_filters: ManagedVec<[]u8>,
     retry_policy: RetryPolicy,
     status: EndpointStatus,
     consecutive_failures: u32,
@@ -238,9 +239,9 @@ export class WebhookSinkHub {
     max_archive_bytes: usize,
     next_delivery_id: u64,
     next_dead_letter_id: u64,
-    endpoints: std.ArrayListUnmanaged(EndpointRecord),
-    deliveries: std.ArrayListUnmanaged(DeliveryRecord),
-    dead_letters: std.ArrayListUnmanaged(DeadLetterRecord),
+    endpoints: ManagedVec<EndpointRecord>,
+    deliveries: ManagedVec<DeliveryRecord>,
+    dead_letters: ManagedVec<DeadLetterRecord>,
     fn init(alloc: std.mem.Allocator): WebhookSinkHub;
     fn initWithConfig(alloc: std.mem.Allocator, cfg: WebhookSinkHubConfig): !WebhookSinkHub;
     fn __cp_deinit(_: &mut WebhookSinkHub);

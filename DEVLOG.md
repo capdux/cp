@@ -1,6 +1,22 @@
-# CP 开发日志 (DEVLOG) - 2026-12-19 (热数据)
+# CP 开发日志 (DEVLOG) - 2027-01-03 (热数据)
 
 > 历史开发日志已完整归档至 [DEVLOG_H.md](file:///data/dev/cp/DEVLOG_H.md)。本文件仅保留最新活跃记录。
+
+
+## 2027-01-02 ~ 2027-01-03 — `cpc_cp` `small` 快速发版、多批下游热修与 4 节点 CapDux / `CapNode` v0.3.0
+- **5-CGU 并行构建与 `small` 快速发版档位**：为 `cpc_cp` 新增 5-CGU 并行编译与 `small`（`ReleaseSmall -fstrip`）快速发版档位，`cap_cp` 同步落地 `-s`/`--small`/`--safe`/`--fast`/`--opt` 严格 CLI 优先级与优化感知构建标记；新增 native `try` 快路径与共享 `cp_drop`/`cp_errdrop` 辅助函数。
+- **多批下游编译器热修闭环（`bun_agy` / `capsurf_agy` / `captun_agy` / `capcode_agy` / `capchat_agy`）**：集中根治 20+ 自举回归与代码生成缺陷，覆盖 `@callconv(expr)` 成员/编译期表达式、完整 `JSON.parse`/`JsonParser`/`FastJsonScanner`/`JsonValue` 运行时前导、imported/namespaced/generic `T?` 实参识别、元组元素借用视图递归防栈 UAF、`cp_cast_int` 统一分发、可选 `if`/`while` 捕获 drop-flag 别名传播防 double-drop、`@extern/@fix/@opaque` 值结构体判定、`void` 值 `AutoHashMap` 与 `switch` 表达式冗余 `return`。
+- **标准库与 `@agent` 扩展**：`cap:doc` 新增 `styledOoxml`（Markdown → 带样式 `.xlsx`/`.docx`/`.pptx`）与 `pdfLayout`（中日韩禁则、115mm 移动 PDF、A4 毫米印章/骑缝章）；`@agent` 新增 4 项 Hermes Agent 原语（`ptcRpc`、`toolDeferral`、`skillsGuard`、`credentialVault`）。
+- **4 节点 CapDux 全球集群规范与 `CapNode` v0.3.0 无头 `agy` 接入**：落盘 [CAPDUX_4NODE_EDGE_RELAY_SPEC.md](file:///data/dev/cp/doc/CAPDUX_4NODE_EDGE_RELAY_SPEC.md)（硅谷 `core-us` 热主库 + 悉尼 `compute-syd` 2T 冷库/重算力 + 新加坡 `edge-sg` / 国内 `edge-cn` 无盘边缘与全双工 `wss://` Relay/STUN 拓扑），并推进 `CapNode` v0.3.0 无头 `agy` 集群节点接入。
+- **2027-01-03 跨 AGY 热修与质量里程碑**：
+  - `cpc_cp` 自举不动点验证 `Stage 2 == Stage 3` **128/128** 字节级一致（0 漂移）；
+  - `packages/@agent/*` 40 个 `index.d.cp` 重生（**163/163** Strict-RAII 0 违规 + **43/43** `zig ast-check` PASS）；
+  - `task-capsurf-20270103-tlsdyn-alpn-and-read-err`：`lib/crypto/tlsDyn.cp` 补齐 `alpn_protos`、`selectedAlpn`、`SSL_get_error` 细粒度读错误枚举；
+  - 4 项 `cpc_cp` 编译器根治：`task-bun-20270103-buncast-comptime-ptr`（嵌套函数 `type_param_names` 继承与恢复）、`task-cappage-20270103-dux-async-if-await`（`emitCpsIfStmt` 状态机 `if+await` 分支降级）、`task-capclaw-20270103-cpc-selfhost-comptime-ret`（跨模块/静态 `.Member` 方法 `comptime T: type` 返回值替换）、`task-bun-20270103-addr-of-const-array`（类内/模块级值常量不再误入 `type_namespace_vars`，保留 `&_nm_esm` 取地址语义）。
+
+## 2027-01-01 — 纯 CP 自举编译器 `cpc_cp v1.0.0-selfhost` 正式切换默认主链
+- **原子自举切换**：完成 `cpc/src` 到纯 Safe CP `cpc_cp/src`（100 文件 / ~100k LOC，0 Strict-RAII 违规）100% 迁移，通过 3 阶段自举不动点验证（`Stage 2 == Stage 3` 128/128 字节级一致，4×–11× 转译提速），将 `/root/.cap/bin/cpc` 正式切至 `cpc_cp v1.0.0-selfhost`，原 Rust 版保留为 `/root/.cap/bin/cpc-stage0` 冷备。
+- **`cap:web` 32 MiB 大包体与 CapBIM 生态包下沉**：新增 `lib/web/largeBody.cp`（chunked/`100-continue`/`413`，4/4 PASS）；发布 `@cap/async-worker`、`@cap/ai-media`、`@cap/pano360`、`@cap/bom-rfq`（0 泄漏）。
 
 
 ## 2026-12-20 — `packages/acme/` Pure-CP RFC 8555 ACME v2 Package & `/data/dev/captun/` Incubation

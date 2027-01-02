@@ -914,9 +914,12 @@ pub fn lowerExtraZigMember(cg: *Codegen, raw_code: []const u8): RaiiColError!Own
                                 const mty = mapTypeToOwned(cg, v.ty)?;
                                 ty_str.appendFmt(": {s}", .{mty.asSlice()})?;
                             }
+                            const saved_ct = cg.is_comptime;
                             const saved_cc = cg.in_container_const;
+                            cg.is_comptime = true;
                             cg.in_container_const = true;
                             const raw_init = emitExprToOwned(cg, v.init_expr)?;
+                            cg.is_comptime = saved_ct;
                             cg.in_container_const = saved_cc;
 
                             let is_slice_ty = std.mem.startsWith(u8, ty_str.asSlice(), ": []");
@@ -1083,6 +1086,13 @@ fn prescanClassExtraZigTypeDecls(cg: *Codegen, extra_zig_range: IdRange): RaiiCo
                 }
             }
             if (all_caps) continue;
+            const after = std.mem.trimStart(u8, rest[end..], " \t\r\n");
+            if (after.len > 0 && after[0] == ':') {
+                const ty_rest = std.mem.trimStart(u8, after[1..], " \t\r\n");
+                const is_type_kw = std.mem.startsWith(u8, ty_rest, "type")
+                    && (ty_rest.len == 4 || !(std.ascii.isAlphanumeric(ty_rest[4]) || ty_rest[4] == '_'));
+                if (!is_type_kw) continue;
+            }
         }
         const interned = cg.strSlice(cg.internStr(name)?);
         cg.value_classes.put(interned, 1)?;

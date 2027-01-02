@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error GuardrailError { OutOfMemory, InvalidConfig, EmptyTenantId, TenantNotFound, TenantMismatch, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch }
 
 export enum GuardDecision {
@@ -65,7 +66,7 @@ export class InputInspectionResult {
     alloc: std.mem.Allocator,
     decision: GuardDecision,
     risk_score_bps: u32,
-    hits: std.ArrayListUnmanaged(RuleHit),
+    hits: ManagedVec<RuleHit>,
     fn __cp_deinit(_: &mut InputInspectionResult);
     fn deinit(_: auto);
     fn hitCount(): usize;
@@ -79,7 +80,7 @@ export class OutputInspectionResult {
     secrets_redacted: usize,
     blocked_terms_matched: usize,
     sanitized_text: []u8,
-    hits: std.ArrayListUnmanaged(RuleHit),
+    hits: ManagedVec<RuleHit>,
     fn __cp_deinit(_: &mut OutputInspectionResult);
     fn deinit(_: auto);
     fn asSlice(): &[]u8;
@@ -171,7 +172,7 @@ export fn zeroAndFreeSlice(alloc: std.mem.Allocator, buf: []u8);
 export fn formatU32Dec(buf: &mut [16]u8, value: u32): &[]u8;
 export class BinWriter {
     alloc: std.mem.Allocator,
-    buf: std.ArrayListUnmanaged(u8),
+    buf: OwnedBytes,
     fn init(alloc: std.mem.Allocator): BinWriter;
     fn deinit(_: auto);
     fn writeU8(_: auto, v: u8): !void;
@@ -218,7 +219,7 @@ export class PiiMaskSession {
     alloc: std.mem.Allocator,
     opts: PiiMaskOptions,
     next_seq: u32,
-    entries: std.ArrayListUnmanaged(PiiVaultEntry),
+    entries: ManagedVec<PiiVaultEntry>,
     fn init(alloc: std.mem.Allocator, opts: PiiMaskOptions): PiiMaskSession;
     fn __cp_deinit(_: &mut PiiMaskSession);
     fn deinit(_: auto);
@@ -239,7 +240,7 @@ export class TenantGuardState {
     block_on_canary_leak: bool,
     redact_output_secrets: bool,
     system_prompt_canary: []u8,
-    custom_blocked_terms: std.ArrayListUnmanaged([]u8),
+    custom_blocked_terms: ManagedVec<[]u8>,
     stats: TenantGuardStats,
     fn initFromPolicy(alloc: std.mem.Allocator, tenant_id: &[]u8, policy: TenantGuardPolicy): !TenantGuardState;
     fn deinit(_: auto, alloc: std.mem.Allocator);
@@ -250,7 +251,7 @@ export class GuardrailHub {
     alloc: std.mem.Allocator,
     zstd_level: i32,
     max_archive_bytes: usize,
-    tenants: std.ArrayListUnmanaged(TenantGuardState),
+    tenants: ManagedVec<TenantGuardState>,
     fn init(alloc: std.mem.Allocator, cfg: GuardrailConfig): !GuardrailHub;
     fn __cp_deinit(_: &mut GuardrailHub);
     fn deinit(_: auto);
@@ -267,52 +268,4 @@ export class GuardrailHub {
     fn importTenantArchive(_: auto, expected_tenant_id: &[]u8, archive: &[]u8): !RestoreReport;
 }
 
-export fn findControlCharAnomaly(text: string): usize?;
-export enum GuardAction {
-    Allow,
-    Warn,
-    Block
-}
-
-export enum GuardReason {
-    None,
-    RuleBlocked,
-    SecretLeak,
-    MaxLengthExceeded,
-    NestingTooDeep,
-    ControlCharAnomaly
-}
-
-export class GuardRule {
-    id: u32,
-    pattern: string,
-    case_insensitive: bool,
-    action: GuardAction,
-    weight: u16,
-}
-
-export class GuardVerdict {
-    action: GuardAction,
-    reason: GuardReason,
-    matched_rule_id: u32,
-    risk_score: u32,
-    match_offset: usize,
-}
-
-export class GuardConfig {
-    max_bytes: usize,
-    max_json_depth: u16,
-    block_secret_leaks: bool,
-    warn_risk_threshold: u32,
-    block_risk_threshold: u32,
-    fn default(): GuardConfig;
-}
-
-export class JsonDepthReport {
-    valid_balance: bool,
-    max_depth: u16,
-    string_count: u32,
-}
-
-export fn inspectJsonPayloadDepth(payload: string, max_allowed_depth: u16): JsonDepthReport;
-export fn evaluateGuardrails(text: string, rules: &[]GuardRule, cfg: GuardConfig): GuardVerdict;
+export { GuardAction, GuardReason, GuardRule, GuardVerdict, GuardConfig, JsonDepthReport, findControlCharAnomaly, inspectJsonPayloadDepth, evaluateGuardrails } from "./jsonGuard.cp";

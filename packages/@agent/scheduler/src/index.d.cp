@@ -1,6 +1,7 @@
 // Type definitions for CP
 
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
+import { OwnedBytes, ManagedVec } from "cap:col";
 export error SchedulerError { OutOfMemory, InvalidCronExpr, EmptyJobId, EmptyTenantId, JobAlreadyExists, JobNotFound, InvalidInterval, NoNextFire, CompressionFailed, DecompressionFailed, InvalidCheckpoint }
 
 export class UtcDateTime {
@@ -68,11 +69,12 @@ export class DueTrigger {
 }
 
 export fn freeDueTriggers(alloc: std.mem.Allocator, triggers: []DueTrigger);
+export fn freeOrEmpty(alloc: std.mem.Allocator, s: []u8);
 export fn dupeOrEmpty(alloc: std.mem.Allocator, src: &[]u8): ![]u8;
-export fn writeU16Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u16): !void;
-export fn writeU32Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u32): !void;
-export fn writeU64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): !void;
-export fn writeI64Le(buf: &mut std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): !void;
+export fn writeU16Le(buf: &mut OwnedBytes, val: u16): !void;
+export fn writeU32Le(buf: &mut OwnedBytes, val: u32): !void;
+export fn writeU64Le(buf: &mut OwnedBytes, val: u64): !void;
+export fn writeI64Le(buf: &mut OwnedBytes, val: i64): !void;
 export fn readU16Le(src: &[]u8, pos: &mut usize): !u16;
 export fn readU32Le(src: &[]u8, pos: &mut usize): !u32;
 export fn readU64Le(src: &[]u8, pos: &mut usize): !u64;
@@ -80,7 +82,7 @@ export fn readI64Le(src: &[]u8, pos: &mut usize): !i64;
 export fn readLenSlice(src: &[]u8, pos: &mut usize): !&[]u8;
 export class AgentScheduler {
     alloc: std.mem.Allocator,
-    jobs: std.ArrayListUnmanaged(ScheduleJob),
+    jobs: ManagedVec<ScheduleJob>,
     zstd_level: i32,
     active: bool,
     fn init(alloc: std.mem.Allocator): AgentScheduler;

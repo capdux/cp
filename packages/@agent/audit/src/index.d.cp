@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { OwnedBytes, ManagedVec, ManagedStringMap } from "cap:col";
 import { zstdCompressWithLevel, zstdDecompress } from "cap:pack";
 export error AuditError { OutOfMemory, EmptyTenantId, EmptyActorId, EmptyAction, TenantNotFound, DuplicateTenant, EventIndexOutOfBounds, TamperDetected, InvalidZstdLevel, CompressionFailed, DecompressionFailed, InvalidArchive, UnsupportedArchiveVersion, ChecksumMismatch, TenantMismatch }
 
@@ -70,7 +71,7 @@ export class AuditQuery {
 }
 
 export class AuditQueryResult {
-    events: std.ArrayListUnmanaged(AuditEvent),
+    events: ManagedVec<AuditEvent>,
     fn deinit(_: auto, alloc: std.mem.Allocator);
 }
 
@@ -105,7 +106,7 @@ export class AuditArchive {
 
 export class TenantChain {
     tenant_id: []u8,
-    events: std.ArrayListUnmanaged(AuditEvent),
+    events: ManagedVec<AuditEvent>,
     next_seq: u64,
     head_hash: [32]u8,
     total_redacted: u64,
@@ -122,17 +123,18 @@ export fn fnv1a64Update(seed: u64, data: &[]u8): u64;
 export fn fnv1a64(data: &[]u8): u64;
 export fn validateZstdLevel(level: i32): !void;
 export fn dupSlice(alloc: std.mem.Allocator, s: &[]u8): ![]u8;
+export fn freeSlice(alloc: std.mem.Allocator, s: []u8);
 export fn writeU32LE(buf: []u8, offset: usize, v: u32);
 export fn writeI32LE(buf: []u8, offset: usize, v: i32);
 export fn writeU64LE(buf: []u8, offset: usize, v: u64);
 export fn readU32LE(buf: &[]u8, offset: usize): u32;
 export fn readI32LE(buf: &[]u8, offset: usize): i32;
 export fn readU64LE(buf: &[]u8, offset: usize): u64;
-export fn appendU8(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u8): !void;
-export fn appendU32LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u32): !void;
-export fn appendU64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: u64): !void;
-export fn appendI64LE(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), v: i64): !void;
-export fn appendBytes(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
+export fn appendU8(out: &mut OwnedBytes, v: u8): !void;
+export fn appendU32LE(out: &mut OwnedBytes, v: u32): !void;
+export fn appendU64LE(out: &mut OwnedBytes, v: u64): !void;
+export fn appendI64LE(out: &mut OwnedBytes, v: i64): !void;
+export fn appendBytes(out: &mut OwnedBytes, s: &[]u8): !void;
 export fn isAsciiAlpha(c: u8): bool;
 export fn isAsciiUpperOrDigit(c: u8): bool;
 export fn isAsciiDigit(c: u8): bool;
@@ -153,10 +155,10 @@ export class KvSecretMatch {
 
 export fn matchKeyValueSecret(s: &[]u8, pos: usize): KvSecretMatch?;
 export fn redactSecrets(alloc: std.mem.Allocator, input: &[]u8): !RedactionResult;
-export fn appendJsonEscaped(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), s: &[]u8): !void;
-export fn appendU64Decimal(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: u64): !void;
-export fn appendI64Decimal(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), val: i64): !void;
-export fn appendEventNdjsonLine(alloc: std.mem.Allocator, out: &mut std.ArrayListUnmanaged(u8), tenant_id: &[]u8, ev: &AuditEvent): !void;
+export fn appendJsonEscaped(out: &mut OwnedBytes, s: &[]u8): !void;
+export fn appendU64Decimal(out: &mut OwnedBytes, val: u64): !void;
+export fn appendI64Decimal(out: &mut OwnedBytes, val: i64): !void;
+export fn appendEventNdjsonLine(out: &mut OwnedBytes, tenant_id: &[]u8, ev: &AuditEvent): !void;
 export class BinCursor {
     data: &[]u8,
     pos: usize,
@@ -168,7 +170,7 @@ export class BinCursor {
     fn readBytesOwned(_: auto, alloc: std.mem.Allocator): ![]u8;
 }
 
-export fn serializeChainPayload(alloc: std.mem.Allocator, chain: &TenantChain): ![]u8;
+export fn serializeChainPayload(alloc: std.mem.Allocator, chain: &TenantChain): !OwnedBytes;
 export fn deserializeChainPayload(alloc: std.mem.Allocator, plain: &[]u8): !TenantChain;
 export fn inspectArchiveHeader(archive_bytes: &[]u8): !ArchiveHeader;
 export fn verifyChainIntegrity(chain: &TenantChain): VerifyReport;
@@ -178,8 +180,8 @@ export class AuditTrailHub {
     auto_redact: bool,
     zstd_level: i32,
     max_archive_bytes: usize,
-    chains: std.ArrayListUnmanaged(TenantChain),
-    tenant_index: std.StringHashMapUnmanaged(usize),
+    chains: ManagedVec<TenantChain>,
+    tenant_index: ManagedStringMap<usize>,
     fn init(alloc: std.mem.Allocator): AuditTrailHub;
     fn initWithOptions(alloc: std.mem.Allocator, auto_redact: bool, zstd_level: i32, max_archive_bytes: usize): !AuditTrailHub;
     fn __cp_deinit(_: &mut AuditTrailHub);

@@ -14,7 +14,7 @@ import {
 } from "../ast.cp";
 import { ReceiverMode } from "./prelude.cp";
 import { Codegen, CgStr } from "./state.cp";
-import { escapeZigIdent, appendEscapedZigIdent, lowerStructBody } from "./zig_escape.cp";
+import { escapeZigIdent, appendEscapedZigIdent, isAllCapsConstIdent, lowerStructBody } from "./zig_escape.cp";
 import {
     isCopyType, isRawPtrOrBorrowType, typeHasRelease, typeHasErrRelease,
     currentFnReturnsErrorUnion, isNativeErrorUnionErr, mapErrorType,
@@ -814,11 +814,23 @@ fn emitIdentVarDecl(
         cg.clearConstVar(sym)?;
     }
 
-    const is_type_ns = (vd.ty != NO_NODE && switch (cg.pool.getType(vd.ty)) {
+    const is_explicit_type_ty = vd.ty != NO_NODE && switch (cg.pool.getType(vd.ty)) {
         .Ref => |tid| std.mem.eql(u8, cg.astIdentText(tid), "type"),
         else => false,
-    }) || isTypeNamespaceExpr(cg, init_id)
-        || (vd.kind == VarDeclKind.Const && isTypeExpr(cg, init_id));
+    };
+    const is_member_init = init_id != NO_NODE && switch (cg.pool.getExpr(init_id)) {
+        .Member => true,
+        else => false,
+    };
+    const is_type_ident_name = sym.len > 0
+        && sym[0] >= 'A' && sym[0] <= 'Z'
+        && !isAllCapsConstIdent(sym);
+    const is_type_ns = is_explicit_type_ty
+        || (vd.ty == NO_NODE
+            && (isTypeNamespaceExpr(cg, init_id)
+                || (vd.kind == VarDeclKind.Const
+                    && isTypeExpr(cg, init_id)
+                    && (!is_member_init || is_type_ident_name))));
     if (is_type_ns) {
         cg.local_type_namespace_vars.put(sym, 1)?;
     } else {

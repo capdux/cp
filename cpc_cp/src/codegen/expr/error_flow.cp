@@ -103,6 +103,71 @@ pub fn isZigTypeCtorProp(prop: []const u8): bool {
     return false;
 }
 
+pub fn isClassExtraZigValueConst(cg: *Codegen, obj_expr: ExprId, prop: []const u8): bool {
+    if (obj_expr == NO_NODE || prop.len == 0) return false;
+    const cls_name = switch (cg.pool.getExpr(obj_expr)) {
+        .Ident => |id| cg.astIdentText(id),
+        else => return false,
+    };
+    const cid = cg.class_defs.get(cls_name) orelse return false;
+    const cls = cg.pool.getClass(cid);
+    const ezids = cg.pool.getIdSlice(cls.extra_zig);
+    let zi: usize = 0;
+    while (zi < ezids.len) : (zi += 1) {
+        let s = std.mem.trimStart(u8, cg.astStrText(cg.pool.getStr(ezids[zi])), " \t\r\n");
+        while (true) {
+            if (std.mem.startsWith(u8, s, "pub ")) {
+                s = std.mem.trimStart(u8, s[4..], " \t");
+            } else if (std.mem.startsWith(u8, s, "export ")) {
+                s = std.mem.trimStart(u8, s[7..], " \t");
+            } else if (std.mem.startsWith(u8, s, "extern ")) {
+                s = std.mem.trimStart(u8, s[7..], " \t");
+            } else if (std.mem.startsWith(u8, s, "threadlocal ")) {
+                s = std.mem.trimStart(u8, s[12..], " \t");
+            } else {
+                break;
+            }
+        }
+        let is_var = false;
+        let rest: []const u8 = "";
+        if (std.mem.startsWith(u8, s, "const ")) {
+            rest = std.mem.trimStart(u8, s[6..], " \t");
+        } else if (std.mem.startsWith(u8, s, "var ")) {
+            rest = std.mem.trimStart(u8, s[4..], " \t");
+            is_var = true;
+        } else {
+            continue;
+        }
+        let end: usize = 0;
+        while (end < rest.len && (std.ascii.isAlphanumeric(rest[end]) || rest[end] == '_')) : (end += 1) {}
+        if (end == 0 || !std.mem.eql(u8, rest[0..end], prop)) continue;
+        if (is_var) return true;
+        const after = std.mem.trimStart(u8, rest[end..], " \t\r\n");
+        if (after.len == 0) return false;
+        if (after[0] == ':') {
+            const ty_rest = std.mem.trimStart(u8, after[1..], " \t\r\n");
+            const is_type_kw = std.mem.startsWith(u8, ty_rest, "type")
+                && (ty_rest.len == 4 || !(std.ascii.isAlphanumeric(ty_rest[4]) || ty_rest[4] == '_'));
+            return !is_type_kw;
+        }
+        if (after[0] == '=') {
+            const val_rest = std.mem.trimStart(u8, after[1..], " \t\r\n");
+            if (val_rest.len == 0) return false;
+            const c0 = val_rest[0];
+            if (c0 == '[' || c0 == '"' || c0 == '\'' || c0 == '-' || (c0 >= '0' && c0 <= '9')) return true;
+            if (std.mem.startsWith(u8, val_rest, ".{")
+                || std.mem.startsWith(u8, val_rest, "true")
+                || std.mem.startsWith(u8, val_rest, "false")
+                || std.mem.startsWith(u8, val_rest, "null"))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
 fn isTypeNamespaceRoot(cg: *Codegen, expr_id: ExprId): bool {
     if (expr_id == NO_NODE) return false;
     switch (cg.pool.getExpr(expr_id)) {
@@ -187,6 +252,7 @@ pub fn isTypeExpr(cg: *Codegen, expr_id: ExprId): bool {
             const ps = cg.astIdentText(mem.prop);
             const prop_upper = ps.len > 0 && isAsciiUpper(ps[0]) && !isAllCapsConstIdent(ps);
             if (!prop_upper) return false;
+            if (isClassExtraZigValueConst(cg, mem.obj, ps)) return false;
             return cg.in_type_expr_ctx || isTypeExpr(cg, mem.obj) || isTypeNamespaceRoot(cg, mem.obj);
         },
         .Builtin => |b| {
